@@ -77,7 +77,7 @@ impl Handle<VisitorsAttest> for VouchingArea {
         let visit = Visit { toward, window_key };
         let voucher = self.voucher.as_ref().ok_or(unavailable())?;
         let known = self.known(voucher, caller).await.ok_or(unavailable())?;
-        let facts = known.facts(caller, &visit);
+        let facts = known.facts(caller, &visit.toward);
         if let VisitorDecision::Deny(rule) = voucher.policy.evaluate_vouch(&facts) {
             return Err(voucher.refuse(caller, &visit, &known, &rule).await);
         }
@@ -93,9 +93,6 @@ impl Handle<VisitorsListOffers> for VouchingArea {
         _: NoParams,
     ) -> Result<VisitorsListOffersResult, Refused<VisitorsListOffersError>> {
         let unavailable = || Refused::Shared(SharedRefusal::Unavailable);
-        if caller.session().kind() != SessionKind::Person {
-            return Err(Refused::Because(VisitorsListOffersError::NotAPerson));
-        }
         let Some(voucher) = &self.voucher else {
             return Ok(VisitorsListOffersResult {
                 items: Vec::new(),
@@ -109,23 +106,28 @@ impl Handle<VisitorsListOffers> for VouchingArea {
         let view = view
             .filter(|view| fresh(view, known.now_ms))
             .ok_or(Refused::Because(VisitorsListOffersError::ViewTooOld))?;
-        if !known.sharing_in() {
-            return Err(Refused::Because(VisitorsListOffersError::SharingInOff));
-        }
-        let person = known.person.as_ref();
-        let person = person.filter(|person| view.is_member(person, view.organization()));
-        let offers = person.map_or_else(Vec::new, |person| {
+        let offers = known.person.as_ref().map_or_else(Vec::new, |person| {
             offers_to(view, person, &known.groups(caller, person))
         });
-        let items = offers.into_iter().map(|(entry, offer)| VisitorOffer {
-            organization: DirectoryOrganization {
-                organization: entry.organization.as_str().to_owned(),
-                name: entry.name.as_str().to_owned(),
-            },
-            subject: subject(&offer.subject, view.organization()),
-            offer_revision: offer.offer_revision,
-        });
-        let (items, complete) = fit(items.collect(), MOST_OFFERS, LISTED_ROOM_BYTES);
+        let mut items = Vec::new();
+        for (entry, offer) in offers {
+            let facts = known.facts(caller, &entry.organization);
+            if let VisitorDecision::Deny(rule) = voucher.policy.evaluate_vouch(&facts) {
+                match listing_nothing(&rule) {
+                    Some(code) => return Err(Refused::Because(code)),
+                    None => continue,
+                }
+            }
+            items.push(VisitorOffer {
+                organization: DirectoryOrganization {
+                    organization: entry.organization.as_str().to_owned(),
+                    name: entry.name.as_str().to_owned(),
+                },
+                subject: subject(&offer.subject, view.organization()),
+                offer_revision: offer.offer_revision,
+            });
+        }
+        let (items, complete) = fit(items, MOST_OFFERS, LISTED_ROOM_BYTES);
         Ok(VisitorsListOffersResult {
             items,
             server_now_ms: known.now_ms,
@@ -161,12 +163,11 @@ impl VouchingArea {
 }
 
 impl Known {
-    fn facts(&self, caller: &Caller, visit: &Visit) -> VisitorVouchFacts {
+    fn facts(&self, caller: &Caller, toward: &OrganizationId) -> VisitorVouchFacts {
         let vouch = self.view.as_ref().map(|view| match &self.person {
-            Some(person) => vouch_facts(view, person, &visit.toward, self.now_ms),
+            Some(person) => vouch_facts(view, person, toward, self.now_ms),
             None => VouchFacts {
-                target_joined: visit.toward != *view.organization()
-                    && view.is_joined(&visit.toward),
+                target_joined: toward != view.organization() && view.is_joined(toward),
                 active_member_here: false,
                 view_fresh: fresh(view, self.now_ms),
             },
@@ -178,7 +179,7 @@ impl Known {
             target_joined: vouch.is_some_and(|vouch| vouch.target_joined),
             active_member_here: vouch.is_some_and(|vouch| vouch.active_member_here),
             sharing_in_on: self.sharing_in(),
-            target_has_origin: self.origin(&visit.toward).is_some(),
+            target_has_origin: self.origin(toward).is_some(),
         }
     }
 
@@ -312,6 +313,16 @@ impl Voucher {
             server_now_ms: known.now_ms,
         })
     }
+}
+
+fn listing_nothing(rule: &str) -> Option<VisitorsListOffersError> {
+    use VisitorsListOffersError as Code;
+    Some(match rule {
+        "not_person_session" => Code::NotAPerson,
+        "view_too_old" => Code::ViewTooOld,
+        "sharing_in_off" => Code::SharingInOff,
+        _ => return None,
+    })
 }
 
 fn refusing(rule: &str) -> Option<VisitorsAttestError> {

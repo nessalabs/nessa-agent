@@ -89,6 +89,10 @@ export type OfferedReaches = {
   readonly items: readonly { readonly gatewayKey: string }[]
 }
 
+function retryPause(failures: number): number {
+  return Math.min(GUEST_RETRY_MAX_MS, 1000 * 2 ** (failures - 1))
+}
+
 type Running = { done: Promise<void>; abort: AbortController }
 
 /**
@@ -218,10 +222,7 @@ class GuestReach<S> {
       this.show({ shown: "opening" }, signal)
       failures += 1
       if (failures > 1) {
-        await this.ports.wait(
-          Math.min(GUEST_RETRY_MAX_MS, 1000 * 2 ** (failures - 2)),
-          signal,
-        )
+        await this.ports.wait(retryPause(failures - 1), signal)
       }
     }
   }
@@ -244,6 +245,7 @@ class GuestReach<S> {
     signal: AbortSignal,
   ): Promise<GuestReachOutcome> {
     let refreshMs = firstRefreshMs
+    let failures = 0
     const ticks = new AbortController()
     const stop = () => ticks.abort()
     signal.addEventListener("abort", stop, { once: true })
@@ -255,12 +257,15 @@ class GuestReach<S> {
         if (next !== "tick") return next
         try {
           refreshMs = (await this.sign(guestKey, signal)).refreshMs
+          failures = 0
         } catch (error) {
           if (signal.aborted) throw error
           if (this.ports.outcome(error) === "ended") {
             this.ports.close(session)
             return "ended"
           }
+          failures += 1
+          refreshMs = retryPause(failures)
         }
       }
     } finally {

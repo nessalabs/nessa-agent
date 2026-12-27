@@ -156,7 +156,7 @@ class Session {
 
 function world() {
   let vouched = 0
-  const offered = { items: [offer("b")] }
+  const offered = { items: [offer("b")], complete: true }
   const home = {
     organization: {
       listVisitorOffers: vi.fn(async () => ({
@@ -178,7 +178,7 @@ function world() {
   let refuses = false
   const reaches = visitorReaches<Session>(
     {
-      homes: [home as never],
+      homes: async () => ({ homes: [home as never], complete: offered.complete }),
       key: async () => ({ publicKey: "k", sign: async () => "s" }),
       connect: {
         role: "surface",
@@ -306,6 +306,25 @@ describe("visiting another organization", () => {
     }),
   )
 
+  it(
+    "[VISIT-017|test|unread-home-ends-nothing] keeps trying soon, and ends nothing, while a home was not read",
+    timed(async () => {
+      const at = world()
+      at.read("b")
+      await settle()
+      at.offered.items = []
+      at.offered.complete = false
+      await settle(150_000)
+      expect(at.sessions[0]!.statements).toEqual([])
+      expect(at.views.at(-1)?.shown).toBe("live")
+      at.offered.items = [offer("b")]
+      await settle(1000)
+      expect(at.sessions[0]!.statements).toEqual(["s2"])
+      expect(at.sessions).toHaveLength(1)
+      await at.reaches.stop()
+    }),
+  )
+
   it("lists each organization once, and none from a home that takes nothing in", async () => {
     const at = world()
     at.offered.items = [offer("b"), offer("c")]
@@ -321,13 +340,14 @@ describe("visiting another organization", () => {
       },
     })
     const homes = [refusing("sharing_in_off"), at.home, at.home] as never[]
-    const listed = await visitorOffers(homes)
-    expect(listed.map(({ offer: each }) => each.organization.organization)).toEqual([
-      "b",
-      "c",
-    ])
-    await expect(
-      visitorOffers([refusing("view_too_old"), at.home] as never[]),
-    ).rejects.toThrow()
+    const listed = async (homes: never[], complete = true) => {
+      const read = await visitorOffers({ homes, complete })
+      const names = read.items.map(({ offer: each }) => each.organization.organization)
+      return [names, read.complete]
+    }
+    expect(await listed(homes)).toEqual([["b", "c"], true])
+    const unread = [refusing("view_too_old"), at.home] as never[]
+    expect(await listed(unread)).toEqual([["b", "c"], false])
+    expect(await listed(homes, false)).toEqual([["b", "c"], false])
   })
 })

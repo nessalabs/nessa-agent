@@ -13,4 +13,20 @@ export const screens = [
     },
     sources: sharingSources,
   })),
+  ...["who it is shared with", "who it can be shared with"].map((shown, at) => ({
+    name: `share-dialog${at === 0 ? "" : "-offers"}`,
+    page: "/shares-preview.html?view=share",
+    ready: ".shares-dialog .shares-row",
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      if (at === 0) await page.locator("[data-share-find]").blur()
+      else await page.locator("[data-share-find]").click()
+      await page.waitForTimeout(400)
+    },
+    sources: [
+      "src/desktop/shares/ui/share-dialog.tsx",
+      "src/desktop/shares/ui/share-row.tsx",
+      "src/desktop/shares/ui/shares.css",
+    ],
+  })),
 ]

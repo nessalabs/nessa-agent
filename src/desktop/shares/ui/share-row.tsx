@@ -24,6 +24,7 @@ import {
   shareStatus,
   subjectKey,
   subjectName,
+  subjectOrganization,
   type Candidates,
   type Share,
   type ShareAccess,
@@ -52,6 +53,7 @@ export function ShareRow({
   onChange: (change: RowChange) => void
 }) {
   const name = subjectName(share.subject, candidates)
+  const organization = subjectOrganization(share.subject, candidates)
   const now = useClock()
   const [picking, setPicking] = useState(false)
   const keptEnd = share.ended ? undefined : share.endsAtMs
@@ -64,6 +66,9 @@ export function ShareRow({
       <OwnerMark owner={share.subject} name={name} />
       <span className="teams-row-text">
         <span className="teams-row-name">{name}</span>
+        {organization ? (
+          <span className="teams-row-detail">In {organization.name}</span>
+        ) : null}
       </span>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>

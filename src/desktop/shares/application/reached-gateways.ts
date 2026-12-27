@@ -9,6 +9,7 @@
 import type { SessionSummary as ConversationRow } from "@nessa/client/internal"
 import type { GuestChat } from "../../workspace"
 import {
+  offeredStill,
   reachedAnswered,
   reachedAway,
   reachedOffers,
@@ -48,7 +49,10 @@ export interface ReachOrganization<S> {
    * over a client since replaced, are not this one's.
    */
   readonly id: string
-  offers(): Promise<readonly OfferedGateway[]>
+  offers(): Promise<{
+    readonly items: readonly OfferedGateway[]
+    readonly complete: boolean
+  }>
   /** Starts the reaches, each told as it changes. */
   reaches(changed: (gatewayKey: string, view: ReachView<S> | undefined) => void): Reaches
 }
@@ -372,8 +376,9 @@ export function reachedGateways<S, W extends GuestSource>(
       return
     }
     if (running && running.id !== organization.id) await restart()
-    const offers = await organization.offers()
+    const { items, complete } = await organization.offers()
     if (ending || mine !== offersAsked) return
+    const offers = complete ? items : offeredStill(held, items)
     if (!running)
       running = {
         id: organization.id,

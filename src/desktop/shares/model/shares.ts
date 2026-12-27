@@ -159,6 +159,17 @@ export function knownSubjectName(
   )?.name
 }
 
+export function subjectOrganization(
+  subject: ShareSubject,
+  candidates?: Candidates,
+): CandidateOrganization | undefined {
+  const { organizationId } = subject
+  if (organizationId === undefined || !candidates) return undefined
+  return [...candidates.people, ...candidates.teams].find(
+    (each) => each.organization?.organizationId === organizationId,
+  )?.organization
+}
+
 /** The name a person reads for who a share is with. */
 export function subjectName(subject: ShareSubject, candidates?: Candidates): string {
   return (

@@ -1195,16 +1195,18 @@ function windowReached(
     visitedPorts({
       ...window,
       homes: async (last) => {
-        if (last.some((gatewayId) => ports.organizationWaiting(gatewayId)))
-          return "unreachable"
-        const own = { gatewayId: LOCAL_GATEWAY_ID, client: await mac() }
-        const organizations = await Promise.all(
-          connectedIds().map(async (gatewayId) => ({
+        const waiting = last.some((gatewayId) => ports.organizationWaiting(gatewayId))
+        const found = await Promise.allSettled([
+          mac().then((client) => ({ gatewayId: LOCAL_GATEWAY_ID, client })),
+          ...connectedIds().map(async (gatewayId) => ({
             gatewayId,
             client: (await ports.organization(gatewayId)).source,
           })),
+        ])
+        const homes = found.flatMap((each) =>
+          each.status === "fulfilled" ? [each.value] : [],
         )
-        return [own, ...organizations]
+        return { homes, complete: !waiting && homes.length === found.length }
       },
     }),
     count,

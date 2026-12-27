@@ -63,8 +63,8 @@ pub(super) use self::sign_in::{
 use self::standing::current_snapshot;
 pub use self::standing::{admission_code, admit_grant, admit_now};
 pub(super) use self::standing::{
-    admit_action, close_reason, current_identity, expired, is_outside, is_visitor, outside_admits,
-    Standing,
+    admit_action, calling_identity, close_reason, current_identity, expired, is_outside,
+    is_visitor, outside_admits, Standing,
 };
 use self::standing::{current_session_error, ensure_browser_session_present, outside_changes};
 pub(super) use self::writer::{close_session, send, within_deadline};
@@ -249,15 +249,19 @@ async fn serve_authenticated<S>(
                 authority_updates,
             ))
         });
-    let agent_tab_task = state.conversation.service.as_ref().and_then(|service| {
-        service.subscribe_browser_agent().map(|feed| {
+    let agent_tab_task = state
+        .conversation
+        .service
+        .as_ref()
+        .filter(|_| !is_outside(&session))
+        .and_then(|service| service.subscribe_browser_agent())
+        .map(|feed| {
             tokio::spawn(forward_browser_agent(
                 feed,
                 ordinary_send.clone(),
                 Arc::clone(&ordinary_slots),
             ))
-        })
-    });
+        });
     let pairing_task = state
         .linking
         .commands
@@ -814,7 +818,7 @@ async fn answer_request(
     let (request, _place) = admitted.into_parts();
     let frame = request.frame();
     let session_of_socket = session;
-    let (session, standing) = match current_identity(state, session).await {
+    let (session, standing) = match calling_identity(state, session, &frame.method).await {
         Ok(current) => current,
         Err(error) => return nothing_done(&frame.id, admission_code(error)),
     };

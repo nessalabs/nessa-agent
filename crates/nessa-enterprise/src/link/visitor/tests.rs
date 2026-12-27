@@ -496,6 +496,32 @@ async fn spec_visit006_statement_refreshed_before_expiry_and_subject_gone_closes
 }
 
 #[tokio::test]
+async fn spec_visit_007_a_refused_call_names_who_called_and_an_unasked_check_names_nobody() {
+    for method in [Some("shares.listReceived"), None] {
+        let now = 1_000_000;
+        let fx = Fixture::new(now).await;
+        let subject = ShareSubject::Person(fx.person_id.clone());
+        let offer = fx.offers.offer(subject.clone());
+        let key = id_from_seed(20).device_key();
+        let statement = fx.sign_statement(key, 1, now, now + 60_000, vec![]);
+        let admit = fx
+            .roster
+            .admit(&statement, &key, subject.clone(), offer.revision, true);
+        let mut admitted = admit.await.unwrap();
+        let visitor = admitted.session.identity.context().principal_id().clone();
+        fx.offers.withdraw(&subject);
+        let slot = &admitted.session.slot;
+        let checked = fx.roster.check_call(slot, &mut admitted.gate, method, true);
+        assert!(checked.await.is_err());
+        let records = fx.journal.records();
+        let mut denied = records.iter().filter(|r| r.event == SessionEvent::Denied);
+        let denied = denied.next().unwrap();
+        assert_eq!(denied.method.as_deref(), method);
+        assert_eq!(denied.initiator, method.map(|_| visitor));
+    }
+}
+
+#[tokio::test]
 async fn spec_visit006_home_leaves_sharing_off_and_view_ages_closes() {
     let now = 1_000_000;
     let fx = Fixture::new(now).await;

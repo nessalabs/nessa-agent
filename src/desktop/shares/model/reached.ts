@@ -89,6 +89,14 @@ export function offeredGateways(
   }))
 }
 
+export function offeredStill(
+  held: Reached,
+  read: readonly OfferedGateway[],
+): readonly OfferedGateway[] {
+  const named = new Set(read.map((offer) => offer.gatewayKey))
+  return [...read, ...[...held.values()].filter((each) => !named.has(each.gatewayKey))]
+}
+
 /**
  * The gateways after an offers read: each newly offered one starts a new
  * generation, opening, holding nothing; one no longer offered is let go with

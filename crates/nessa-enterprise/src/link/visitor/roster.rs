@@ -105,6 +105,21 @@ pub enum VisitorAdmitError {
     Unavailable,
 }
 
+impl VisitorAdmitError {
+    pub fn is_momentary(&self) -> bool {
+        match self {
+            Self::Unavailable => true,
+            Self::Refused(rule) => {
+                matches!(
+                    rule.as_str(),
+                    "roster_warming" | "view_too_old" | "dial_ahead"
+                )
+            }
+            Self::Statement(_) => false,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct SweepResult {
     pub released: Vec<ReleasedVisitor>,
@@ -891,6 +906,8 @@ impl VisitorRoster {
                 .map(|v| self.call_facts_locked(v, &guard.held, &session, now_ms, b_sharing_out));
             (now_ms, gen_now, view, session, facts)
         };
+        let visitor = session.identity.context().principal_id();
+        let caller = method.as_ref().map(|_| visitor.clone());
         let _ = now_ms;
 
         let (Some(view), Some(facts)) = (view, facts) else {
@@ -901,7 +918,7 @@ impl VisitorRoster {
                     credential: Some(session.identity.context().credential_id().clone()),
                     principal: Some(session.identity.context().principal_id().clone()),
                     organization: &self.organization,
-                    initiator: Some(session.identity.context().principal_id().clone()),
+                    initiator: caller.clone(),
                     method: method.clone(),
                     claim: &session.claim,
                     b_view_revision: 0,
@@ -936,7 +953,7 @@ impl VisitorRoster {
                         credential: Some(session.identity.context().credential_id().clone()),
                         principal: Some(session.identity.context().principal_id().clone()),
                         organization: &self.organization,
-                        initiator: Some(session.identity.context().principal_id().clone()),
+                        initiator: caller.clone(),
                         method: method.clone(),
                         claim: &session.claim,
                         b_view_revision: view.revision().get(),
@@ -954,10 +971,15 @@ impl VisitorRoster {
         }
     }
 
-    pub async fn journal_forbidden_call(&self, session: &VisitorSession, method: &str) {
+    pub async fn journal_forbidden_call(&self, admitted: &VisitorSession, method: &str) {
         if self.journal.is_none() {
             return;
         }
+        let current = {
+            let inner = self.inner.lock().await;
+            inner.sessions.get(&admitted.slot).cloned()
+        };
+        let session = current.as_ref().unwrap_or(admitted);
         let b_view_rev = self
             .view_cache
             .held()

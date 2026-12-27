@@ -23,8 +23,8 @@ use nessa_auth::domain::{
 use nessa_contract_people::methods::{VisitorsAttest, VisitorsListOffers};
 use nessa_enterprise::application::{VisitorDecision, VisitorPolicyEvaluator};
 use nessa_enterprise::domain::{
-    Membership, OrgName, Revision, ShareSubject, Sharing, ViewOffer, ViewParts, VisitorAdmitFacts,
-    VisitorCallFacts, VisitorShareGrantFacts, VisitorVouchFacts,
+    Membership, OrgName, Revision, ShareSubject, Sharing, Standing, ViewOffer, ViewParts,
+    ViewPerson, VisitorAdmitFacts, VisitorCallFacts, VisitorShareGrantFacts, VisitorVouchFacts,
 };
 use nessa_enterprise::infrastructure::cedar::CedarVisitorPolicy;
 use nessa_enterprise::link::application::{EnterpriseLink, ViewCachePersonNames};
@@ -467,11 +467,36 @@ async fn spec_visit_016_offers_are_told_from_a_fresh_view_while_sharing_in_is_on
     late.now_ms = NOW_MS + 60_001;
     let mut shut = view();
     shut.policy.sharing_in = Sharing::Off;
+    shut.offers = BTreeSet::from([offered("o2", ShareSubject::Person(person(5)), 1)]);
     for (world, rule) in [
         (World::holding(None), "view_too_old"),
         (late, "view_too_old"),
         (World::holding(Some(shut)), "sharing_in_off"),
     ] {
         assert_eq!(offers(world, &caller()).await, nothing(rule));
+    }
+}
+
+#[tokio::test]
+async fn spec_visit_016_only_what_the_caller_may_be_vouched_for_is_listed() {
+    let mut shared = view();
+    shared.offers = BTreeSet::from([offered("o2", ShareSubject::Person(person(5)), 1)]);
+    let mut suspended = shared.clone();
+    for held in &mut suspended.people {
+        *held = ViewPerson::from_parts(
+            held.id().clone(),
+            held.bindings().cloned().collect(),
+            None,
+            PersonName::new("Suspended").unwrap(),
+            Standing::Suspended,
+            None,
+            Revision::FIRST,
+        );
+    }
+    let mut kept_in = shared.clone();
+    kept_in.orgs[1].effective_policy.sharing_out = Sharing::Off;
+    for (view, listed) in [(shared, 1), (suspended, 0), (kept_in, 0)] {
+        let said = offers(World::holding(Some(view)), &caller()).await.unwrap();
+        assert_eq!(said["items"].as_array().unwrap().len(), listed, "{said}");
     }
 }

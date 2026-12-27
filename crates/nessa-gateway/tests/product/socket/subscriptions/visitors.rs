@@ -1,5 +1,6 @@
 use super::*;
 use crate::product::visitor::{VisitorDial, VisitorRuntime};
+use nessa_agent_ports::agent_execution::permissions::IdlePermissionRules;
 use nessa_auth::application::org_publication::{
     LeaveOutcome, LeaveRequest, OrganizationRegistry, OrganizationSnapshot, RuleChangeError,
     RuleChangeRequest,
@@ -8,6 +9,10 @@ use nessa_auth::application::ports::RegistryFence;
 use nessa_auth::application::session::SessionJournal;
 use nessa_auth::domain::org_statement::{CLOCK_SKEW_MS, MAX_SESSION_LIFE_MS};
 use nessa_auth::domain::PersonName;
+use nessa_conversation::application::{
+    BrowserAudit, BrowserAuditRecord, ConversationFuture, EffectLink, EffectLinkFault,
+};
+use nessa_conversation_stores::infrastructure::CedarBrowserPolicyEvaluator;
 use nessa_enterprise::application::{
     ApplyAnswer, AuthorityApply, AuthorityFeed, FeedAnswer, OrgBindAnswer,
 };
@@ -26,6 +31,20 @@ use nessa_enterprise::link::publication::OwnFacts;
 use nessa_enterprise::link::visitor::{OfferLedger, VisitorRoster, VisitorRosterConfig};
 use nessa_gateway_people::VisitorSessions;
 use std::collections::BTreeSet;
+
+struct Quiet;
+
+impl BrowserAudit for Quiet {
+    fn record(&self, _: BrowserAuditRecord) -> ConversationFuture<'_, ()> {
+        Box::pin(async { Ok(()) })
+    }
+}
+
+impl EffectLink for Quiet {
+    fn exchange(&self, _: String) -> Result<String, EffectLinkFault> {
+        Err(EffectLinkFault::Before)
+    }
+}
 
 struct Silent;
 
@@ -428,7 +447,7 @@ async fn spec_visit_015_a_statement_opens_only_a_dialed_connection_of_its_own_ke
 }
 
 #[tokio::test]
-async fn spec_visit_015_a_visitor_is_not_sent_the_owners_waiting_reviews() {
+async fn spec_visit_015_a_visitor_is_not_sent_the_owners_notices() {
     let linked = linked().await;
     let now = linked.visitors.now();
     let fixture = &linked.fixture;
@@ -441,6 +460,10 @@ async fn spec_visit_015_a_visitor_is_not_sent_the_owners_waiting_reviews() {
         tool: "Bash".into(),
     });
     let state = linked.state.clone().with_permission_rules(board);
+    let service = state.conversation.service.as_ref().unwrap();
+    let policy = CedarBrowserPolicyEvaluator::validated().unwrap();
+    let (rules, quiet) = (Arc::new(IdlePermissionRules), Arc::new(Quiet));
+    service.bind_browser_acts(Arc::new(policy), rules, quiet.clone(), quiet);
     let mut visitor = linked.visitors.arrives(state, 43);
     let ready = visitor.authenticate(&statement(43, now, 1)).await;
     assert_eq!(ready["ok"], true, "{ready}");
@@ -449,9 +472,7 @@ async fn spec_visit_015_a_visitor_is_not_sent_the_owners_waiting_reviews() {
         assert_eq!(read.unwrap()["ok"], true);
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    let sent = visitor.events.iter();
-    let notices = nessa_contract_sessions::events::REVIEWS_WAITING_CHANGED;
-    assert!(sent.clone().all(|event| event["event"] != notices));
+    assert!(visitor.events.is_empty(), "{:?}", visitor.events);
 }
 
 #[tokio::test]

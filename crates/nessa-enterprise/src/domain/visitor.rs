@@ -155,7 +155,10 @@ pub fn offers_to<'a>(
             offer.resource_org != *view.organization() && view.is_joined(&offer.resource_org);
         let reached = subject_reaches(&offer.subject, view.organization(), person, groups);
         let entry = view.org(&offer.resource_org);
-        let entry = entry.filter(|entry| elsewhere && reached && entry.origin.is_some());
+        let entry = entry.filter(|entry| {
+            let shares_out = entry.effective_policy.sharing_out == Sharing::On;
+            elsewhere && reached && shares_out && entry.origin.is_some()
+        });
         let Some(entry) = entry else {
             continue;
         };

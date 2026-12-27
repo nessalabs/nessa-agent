@@ -163,9 +163,13 @@ failure is tried again after a pause, because the window can't tell a refusal
 that will pass (the organization has just started, or its view is behind)
 from one that won't.
 
-While a gateway that named an organization is away for a moment, the window
-keeps every visit it has. When it is signed out, or another gateway joins, the
-visits start again over the gateways the window has now.
+While a gateway the window is signed in to is away, or its offers were not read
+whole, the window goes on through the other gateways and keeps every visit it
+has: a visit ends only once every gateway was read and none names its
+organization. A gateway that joins, leaves or gets a new client changes who is
+asked next, not the visits already open. A statement that could not be renewed
+is asked for again after one second, then with growing pauses, inside the time
+the old one still has.
 
 ## Guest-only gateways
 

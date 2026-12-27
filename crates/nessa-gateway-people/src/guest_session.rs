@@ -88,6 +88,7 @@ impl VisitorSessions {
             .await;
         next.map(|next| next.claim.until_ms)
             .map_err(|refused| match refused {
+                refused if refused.is_momentary() => Refused::Shared(SharedRefusal::Unavailable),
                 VisitorAdmitError::Unavailable => Refused::Shared(SharedRefusal::Unavailable),
                 VisitorAdmitError::Statement(refusal) => because(refusal),
                 VisitorAdmitError::Refused(rule) => refused_by(&rule),
@@ -136,9 +137,6 @@ fn refused_by(rule: &str) -> Refused<GuestsRefreshError> {
     Refused::Because(match rule {
         "older_statement" | "not_newer_in_window" => GuestsRefreshError::StatementOlder,
         "not_toward_here" => GuestsRefreshError::StatementOtherGateway,
-        "unavailable" | "roster_warming" | "view_too_old" | "dial_ahead" => {
-            return Refused::Shared(SharedRefusal::Unavailable)
-        }
         _ => GuestsRefreshError::GuestEnded,
     })
 }

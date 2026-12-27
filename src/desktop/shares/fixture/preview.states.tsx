@@ -13,4 +13,10 @@ export const NotReached = { render: shared("") }
 export const Reached = { render: shared("?reached=1") }
 export const ReachedAway = { render: shared("?reached=1&away=1"), tags: ["error"] }
 export const SharedWork = { render: shared("?scenario=shared-work") }
+export const ShareDialog = {
+  render: page("/shares-preview.html?view=share", {
+    height: 800,
+    ready: ".shares-dialog",
+  }),
+}
 export const LeadNotListed = { render: shared("?lead=unlisted"), tags: ["empty"] }

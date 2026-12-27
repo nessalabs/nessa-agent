@@ -15,8 +15,8 @@ use nessa_auth::domain::{CredentialId, GroupId, OrganizationId};
 use nessa_enterprise::application::VisitorPolicyEvaluator;
 use nessa_enterprise::domain::{PersonId, ShareSubject};
 use nessa_enterprise::link::visitor::{
-    sharing_out_now as linked_sharing_out, verify_dial_proof, OfferLedger, VisitorAdmitError,
-    VisitorGate, VisitorRoster, VisitorSession,
+    sharing_out_now as linked_sharing_out, verify_dial_proof, OfferLedger, VisitorGate,
+    VisitorRoster, VisitorSession,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
 use serde::Deserialize;
@@ -59,11 +59,9 @@ impl VisitorRuntime {
         seats.insert(credential, Arc::new(VisitorSeat { admitted, gate }));
     }
 
-    pub(super) async fn forbidden(&self, credential: &CredentialId, method: &str) {
-        if let Some(seat) = self.seat(credential) {
-            let visitor = &seat.admitted;
-            self.roster.journal_forbidden_call(visitor, method).await;
-        }
+    pub(super) async fn forbidden(&self, seat: &VisitorSeat, method: &str) {
+        let visitor = &seat.admitted;
+        self.roster.journal_forbidden_call(visitor, method).await;
     }
 
     pub(super) async fn leave(&self, credential: &CredentialId, cause: SessionEnd) {
@@ -87,14 +85,18 @@ impl VisitorSeat {
         *self.admitted.end_watch().borrow()
     }
 
-    pub(super) async fn current(&self, state: &ProductRouteState) -> Result<VisitorSession, ()> {
+    pub(super) async fn current(
+        &self,
+        state: &ProductRouteState,
+        method: Option<&str>,
+    ) -> Result<VisitorSession, ()> {
         let visitors = state.accounts.visitor.as_ref().ok_or(())?;
         let sharing_out = sharing_out_now(state).await;
         let mut gate = self.gate.lock().await;
         let slot = &self.admitted.slot;
         let asked = visitors
             .roster
-            .check_call(slot, &mut gate, None, sharing_out);
+            .check_call(slot, &mut gate, method, sharing_out);
         asked.await.map_err(|_| ())
     }
 }
@@ -240,21 +242,16 @@ pub(super) async fn enter(
         dial.offer_revision,
         sharing_out,
     );
-    let admitted = admitted.await.map_err(|refused| match refused {
-        VisitorAdmitError::Unavailable => AccessError::Unavailable,
-        VisitorAdmitError::Refused(rule) if passes(&rule) => AccessError::Unavailable,
-        VisitorAdmitError::Refused(_) | VisitorAdmitError::Statement(_) => {
-            AccessError::InvalidCredential
-        }
-    })?;
+    let admitted = admitted
+        .await
+        .map_err(|refused| match refused.is_momentary() {
+            true => AccessError::Unavailable,
+            false => AccessError::InvalidCredential,
+        })?;
     let identity = admitted.session.identity.clone();
     visitors.sit(admitted.session, admitted.gate);
     let journal = SocketJournal::visitor(state, visitors, identity.clone());
     Ok((identity, journal))
-}
-
-fn passes(rule: &str) -> bool {
-    matches!(rule, "roster_warming" | "view_too_old" | "dial_ahead")
 }
 
 async fn sharing_out_now(state: &ProductRouteState) -> bool {

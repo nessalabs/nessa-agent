@@ -184,10 +184,11 @@ fn ended_as(end: Option<SessionEnd>) -> AccessError {
 async fn visitor_current(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
+    method: Option<&str>,
 ) -> Result<(AuthenticatedSession, Standing), AccessError> {
     let seat = visiting(state, session)?;
     let current = seat
-        .current(state)
+        .current(state, method)
         .await
         .map_err(|()| ended_as(seat.ended()))?;
     Ok((
@@ -252,7 +253,8 @@ pub async fn admit_now(
     session: &AuthenticatedSession,
     method: &str,
 ) -> Result<AuthenticatedSession, &'static str> {
-    let current = current_session_now(state, session).await?;
+    let current = calling_identity(state, session, method).await;
+    let (current, _) = current.map_err(admission_code)?;
     if is_outside(&current) {
         return match outside_admits(state, &current, method) {
             Ok(true) => Ok(current),
@@ -325,12 +327,26 @@ pub(in crate::product) async fn current_identity(
     .map_err(|_| AccessError::Unavailable)?
 }
 
+pub(in crate::product) async fn calling_identity(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    method: &str,
+) -> Result<(AuthenticatedSession, Standing), AccessError> {
+    if !is_visitor(session) {
+        return current_identity(state, session).await;
+    }
+    let calling = visitor_current(state, session, Some(method));
+    let limit = state.settings.handshake_timeout();
+    let called = timeout(limit, calling).await;
+    called.map_err(|_| AccessError::Unavailable)?
+}
+
 pub(super) async fn current_identity_inner(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
 ) -> Result<(AuthenticatedSession, Standing), AccessError> {
     if is_visitor(session) {
-        return visitor_current(state, session).await;
+        return visitor_current(state, session, None).await;
     }
     if is_outside(session) {
         return guest_current(state, session);

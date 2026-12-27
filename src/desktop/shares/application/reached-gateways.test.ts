@@ -61,6 +61,7 @@ function setup() {
     reject: (error: unknown) => void
   }[] = []
   let organizationId = "org"
+  let complete = true
   let link: "linked" | "unlinked" | "unreachable" = "linked"
   const sources: FakeSource[] = []
   const sourceIds: string[] = []
@@ -77,11 +78,13 @@ function setup() {
         ? link
         : {
             id: organizationId,
-            offers: async () =>
-              offeredGateways(
+            offers: async () => ({
+              items: offeredGateways(
                 organizationId,
                 offered.map((offer) => ({ from: "saurav", ...offer })),
               ),
+              complete,
+            }),
             reaches: (told) => {
               log.push("start")
               changed = told
@@ -121,6 +124,9 @@ function setup() {
     settle,
     offer: (...keys: string[]) => {
       offered = keys.map((gatewayKey) => ({ gatewayKey, title: `${gatewayKey}'s Mac` }))
+    },
+    readWhole: (whole: boolean) => {
+      complete = whole
     },
     show: (key: string, view: ReachView<Session> | undefined) => changed?.(key, view),
     log,
@@ -236,6 +242,23 @@ describe("the window's reaches", () => {
     expect(run.sources[0]?.disposed).toBe(true)
     expect(run.sources[1]?.disposed).toBe(true)
     expect(run.reached.entries()).toEqual([])
+  })
+
+  it("[VISIT-017|test|unread-home-ends-nothing] lets go only of what a whole read no longer offers", async () => {
+    const run = setup()
+    run.offer("k", "m")
+    run.reached.read()
+    await run.settle()
+    run.offer("m")
+    run.readWhole(false)
+    run.reached.read()
+    await run.settle()
+    expect(run.read.at(-1)).toBe("m,k")
+    expect([...run.reached.reached().keys()].sort()).toEqual(["k", "m"])
+    run.readWhole(true)
+    run.reached.read()
+    await run.settle()
+    expect([...run.reached.reached().keys()]).toEqual(["m"])
   })
 
   it("waits for the next session while the one it holds has closed, and makes one wait for every connect", async () => {

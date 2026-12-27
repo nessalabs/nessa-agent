@@ -53,6 +53,7 @@ body {
   /* The one outline recipe; a surface says only its `outline-offset`. (Two inset box-shadow rings remain: the picture band's adjust state and the Agents peek story.) */
   --desktop-focus-outline: 1.5px solid var(--desktop-focus-ring);
   --desktop-gutter: 8px;
+  --desktop-radius-xs: 6px;
   --desktop-radius-sm: 8px;
   --desktop-row-pad: 8px;
   --desktop-row-gap: 8px;
@@ -182,7 +183,6 @@ body {
   );
 
   /* Radii, beside the panes' own `--desktop-radius`. */
-  --desktop-radius-xs: 6px;
   --desktop-radius-lg: 16px;
   --desktop-radius-xl: 20px;
   /*

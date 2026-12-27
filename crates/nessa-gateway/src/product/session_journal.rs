@@ -144,9 +144,10 @@ impl SocketJournal {
     pub(super) fn denied(&self, current: &AuthenticatedSession, method: &str) {
         if let Some(visiting) = &self.visitor {
             let visitors = visiting.visitors.clone();
-            let credential = self.identity.context().credential_id().clone();
-            let method = method.to_owned();
-            tokio::spawn(async move { visitors.forbidden(&credential, &method).await });
+            if let Some(seat) = visitors.seat(self.identity.context().credential_id()) {
+                let method = method.to_owned();
+                tokio::spawn(async move { visitors.forbidden(&seat, &method).await });
+            }
             return;
         }
         let Some(journal) = self.journal.clone() else {

@@ -22,7 +22,7 @@ use super::refusals::{nothing_done, on_the_wire};
 use super::request_runs;
 use super::session_journal::SocketJournal;
 use super::socket::{
-    admission_code, current_identity, failure, failure_with_details, fits, success,
+    admission_code, calling_identity, failure, failure_with_details, fits, success,
     valid_product_request,
 };
 use super::state::{note_limit, ProductRouteState};
@@ -721,7 +721,7 @@ impl Gate for SocketGate<'_> {
         params: &Value,
     ) -> Result<Allowed, NotAdmitted> {
         let refused = |code| NotAdmitted { code };
-        let (session, _) = current_identity(self.state, connected)
+        let (session, _) = calling_identity(self.state, connected, method)
             .await
             .map_err(|error| refused(admission_code(error)))?;
         if !self.well_formed {

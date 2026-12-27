@@ -22,8 +22,14 @@ import { DecisionAnswersProvider } from "../../workspace/ui/decisions/decision-a
 import type { SharesGateway } from "../adapters/shares-gateway"
 import { reachedGatewayId, type ReachedGateways } from "../application/reached-gateways"
 import type { Reached } from "../model/reached"
-import { guestChats, type ProjectChats, type Share } from "../model/shares"
+import {
+  guestChats,
+  type Candidates,
+  type ProjectChats,
+  type Share,
+} from "../model/shares"
 import { qualifyEntityId } from "../../workspace/model/gateway-id"
+import { ShareDialog } from "../ui/share-dialog"
 import { SharedIssue } from "../ui/shared-issue"
 import { SharedProject } from "../ui/shared-project"
 import { SharedWithYouPage } from "../ui/shared-with-you"
@@ -94,14 +100,44 @@ const guests = [
   chat("chat-copy", "Pricing page copy", "Tightened the second paragraph.", 86_400_000),
 ]
 
+const globex = { organizationId: "globex", name: "Globex Research Institute" }
+const everyone: Candidates = {
+  people: [
+    { id: "person-kai", name: "Kai Moreno", you: false },
+    { id: owner.id, name: "Mira Klein", you: false },
+    { id: "person-mira-there", name: "Mira Klein", you: false, organization: globex },
+    {
+      id: "person-alexandra",
+      name: "Alexandra Montgomery",
+      you: false,
+      organization: globex,
+    },
+    { id: "person-noor", name: "Noor Haddad", you: false, organization: globex },
+  ],
+  teams: [
+    { id: "team-design", name: "Design", people: 4 },
+    { id: "team-legal", name: "Legal and Compliance", people: 12, organization: globex },
+  ],
+  complete: true,
+}
+const sharedNow: Share[] = [
+  ["person", owner.id, undefined, "comment"],
+  ["person", "person-mira-there", globex.organizationId, "read"],
+  ["group", "team-legal", globex.organizationId, "use"],
+].map(([kind, id, organizationId, access]) => ({
+  work: { kind: "session", id: "chat-hero" },
+  subject: { kind, id, ...(organizationId && { organizationId }) } as Share["subject"],
+  access: access as Share["access"],
+  ended: false,
+  revision: 1,
+}))
+const sharing = new URLSearchParams(location.search).get("view") === "share"
+
 const gateway: SharesGateway = {
-  list: async () => ({ shares: [], nowMs: now }),
+  list: async () => ({ shares: sharing ? sharedNow : [], nowMs: now }),
   received: async () => ({ shares, nowMs: now }),
-  candidates: async () => ({
-    people: directory,
-    teams: [],
-    complete: true,
-  }),
+  candidates: async () =>
+    sharing ? everyone : { people: directory, teams: [], complete: true },
   change: async () => undefined,
   chats: async () => {
     if (chatsFail) throw new Error("chats unavailable")
@@ -367,6 +403,14 @@ function Preview() {
       <section className="place-view" data-place="shared" style={{ left: 0 }}>
         {regressions ? (
           <SharedWorkScenario />
+        ) : view === "share" ? (
+          <ShareDialog
+            gateway={gateway}
+            work={{ kind: "session", id: "chat-hero" }}
+            workName="Hero image sizes"
+            listShares
+            onDone={() => undefined}
+          />
         ) : view === "list" ? (
           <SharedWithYouPage />
         ) : view === "issue" ? (

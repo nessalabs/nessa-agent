@@ -1,6 +1,6 @@
 use super::application::{EnterpriseLink, Left, LinkPorts, OwnTeamsRefused, Passed, ViewCache};
 use super::infrastructure::{InProcessApply, InProcessFeed, RandomIds};
-use super::publication::OwnFacts;
+use super::publication::{content_of, publication_of, OwnFacts};
 use crate::application::{
     ApplyAnswer, Authority, AuthorityApply, AuthorityCalls, EnterpriseFeed, EnterpriseStore,
     OrgBindAnswer, StoreAnswer, ViewAnswer,
@@ -25,6 +25,8 @@ use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{
     DirectoryListing, GroupId, GroupName, OrganizationId, OrganizationRule, PersonName, PrincipalId,
 };
+use nessa_types::http_origin::HttpOrigin;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -533,6 +535,31 @@ async fn spec_entorg_017_unchanged_not_republished() {
         "a registry write that changes nothing the enterprise sees publishes nothing"
     );
     assert!(world.apply.calls().is_empty());
+}
+
+#[tokio::test]
+async fn spec_visit_018_an_address_a_late_publication_brought_back_is_replaced() {
+    let world = world(served_world(&org("o1")).await, "ent-e", &[5]).await;
+    assert_eq!(world.publish().await, Passed::Published);
+    let earlier = OwnFacts {
+        keys: keys(OWN_SEED),
+        origin: Some(HttpOrigin::parse("https://earlier.example").unwrap()),
+        local_issuer: None,
+    };
+    let snapshot = snapshot(1, &[5]);
+    let member = world.person_of(&world.held(), "sub-5").unwrap();
+    let people = BTreeMap::from([(principal(5), member)]);
+    let content = content_of(&snapshot, &people, &BTreeSet::new());
+    let publication = publication_of(&org("o1"), 1, &content, &earlier).unwrap();
+    let late = Change::Publish { publication };
+    let landed = world.apply.apply(&org("o1"), late).await;
+    assert!(matches!(landed, ApplyAnswer::Committed));
+    world.link.refresh().await;
+    let address = || world.held().org(&org("o1")).unwrap().origin.clone();
+    assert_eq!(address(), earlier.origin);
+    assert_eq!(world.publish().await, Passed::Published);
+    assert_eq!(address(), None);
+    assert_eq!(world.publish().await, Passed::Unchanged);
 }
 
 #[tokio::test]

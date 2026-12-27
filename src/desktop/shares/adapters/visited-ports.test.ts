@@ -27,12 +27,12 @@ function home(
   }
 }
 
-function visited(homes: () => readonly VisitingHome[] | "unreachable") {
+function visited(homes: () => readonly VisitingHome[], away = () => false) {
   const asked: (readonly string[])[] = []
   const ports = visitedPorts({
     homes: async (last) => {
       asked.push(last)
-      return homes()
+      return { homes: homes(), complete: !away() }
     },
     onGateways: () => () => {},
     organizationIds: () => [],
@@ -52,36 +52,41 @@ describe("the organizations the window visits", () => {
     const { ports } = visited(() => homes)
     const organization = await ports.organization()
     if (typeof organization === "string") throw new Error(organization)
-    expect(await organization.offers()).toEqual([
-      { gatewayKey: "globex", title: "GLOBEX" },
-      { gatewayKey: "initech", title: "INITECH" },
-    ])
+    expect(await organization.offers()).toEqual({
+      items: [
+        { gatewayKey: "globex", title: "GLOBEX" },
+        { gatewayKey: "initech", title: "INITECH" },
+      ],
+      complete: true,
+    })
   })
 
-  it("start again only when a home or its client is another one", async () => {
-    let homes = [home("acme", [])]
-    const { ports } = visited(() => homes)
-    const id = async () => {
-      const organization = await ports.organization()
-      if (typeof organization === "string") throw new Error(organization)
-      return organization.id
-    }
-    const first = await id()
-    expect(await id()).toBe(first)
-    homes = [home("acme", [])]
-    expect(await id()).not.toBe(first)
+  it("[VISIT-017|test|unread-home-ends-nothing] keep going through the homes that answer while another is away", async () => {
+    const { ports } = visited(
+      () => [home("acme", ["globex"])],
+      () => true,
+    )
+    const organization = await ports.organization()
+    if (typeof organization === "string") throw new Error(organization)
+    expect(await organization.offers()).toEqual({
+      items: [{ gatewayKey: "globex", title: "GLOBEX" }],
+      complete: false,
+    })
   })
 
   it("are none where no home sends visitors, and stay while a home is away", async () => {
-    let homes: readonly VisitingHome[] | "unreachable" = [
-      home("mac", []),
-      home("old", [], []),
-    ]
-    const { ports, asked } = visited(() => homes)
+    let homes: readonly VisitingHome[] = [home("mac", []), home("old", [], [])]
+    let away = false
+    const { ports, asked } = visited(
+      () => homes,
+      () => away,
+    )
     await ports.organization()
-    homes = "unreachable"
+    homes = []
+    away = true
     expect(await ports.organization()).toBe("unreachable")
     homes = [home("old", [], [])]
+    away = false
     expect(await ports.organization()).toBe("unlinked")
     expect(asked).toEqual([[], ["mac"], ["mac"]])
   })

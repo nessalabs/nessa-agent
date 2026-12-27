@@ -47,7 +47,7 @@ function offers(candidates: Candidates | undefined): readonly Offer[] {
   if (!candidates) return []
   const where = (organization: CandidateOrganization | undefined) =>
     organization ? `In ${organization.name}` : undefined
-  return [
+  return byTurns([
     ...candidates.people
       .filter((person) => !person.you)
       .map((person) => ({
@@ -69,7 +69,23 @@ function offers(candidates: Candidates | undefined): readonly Offer[] {
           [people, where(team.organization)].filter(Boolean).join(" · ") || undefined,
       }
     }),
-  ]
+  ])
+}
+
+function byTurns(all: readonly Offer[]): readonly Offer[] {
+  const organizations = new Map<string | undefined, Offer[]>([[undefined, []]])
+  for (const offer of all) {
+    const { organizationId } = offer.subject
+    organizations.set(organizationId, [
+      ...(organizations.get(organizationId) ?? []),
+      offer,
+    ])
+  }
+  const lists = [...organizations.values()]
+  const longest = Math.max(...lists.map((list) => list.length))
+  return Array.from({ length: longest }, (_, at) =>
+    lists.flatMap((list) => list[at] ?? []),
+  ).flat()
 }
 
 function matches(offer: Offer, needle: string): boolean {

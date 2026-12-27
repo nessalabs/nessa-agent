@@ -1164,6 +1164,9 @@ impl EnterpriseLink {
             .published
             .as_ref()
             .is_some_and(|(sent_to, sent)| *sent_to == enterprise && *sent == content)
+            && view
+                .org(&self.organization)
+                .is_some_and(|entry| entry.origin == self.own.origin)
         {
             return Passed::Unchanged;
         }
