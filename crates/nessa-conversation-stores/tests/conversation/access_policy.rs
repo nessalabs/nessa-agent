@@ -1172,6 +1172,65 @@ fn spec_appchats_003_an_agent_in_a_chat_made_for_an_app_leads_threads_there() {
 }
 
 #[test]
+fn spec_appchats_006_an_apps_agent_publishes_only_with_the_apps_right_to_change_artifacts() {
+    let policy = policy();
+    let (org, elsewhere, app, guest) = (
+        organization("org"),
+        organization("elsewhere"),
+        principal("app-lab"),
+        principal("guest"),
+    );
+    let made =
+        |deleted| conversation("org", "owner", deleted).in_project_made_for(Some(app.clone()));
+    let ask = |chat: &Conversation,
+               organization: &OrganizationId,
+               principal: &PrincipalId,
+               owner_initiated,
+               held: PluginRight| {
+        policy.evaluate(&AccessAsk {
+            subject: AccessSubject::AgentTurn {
+                organization,
+                principal,
+                owner_initiated,
+                conversation: "source",
+                is_helper: false,
+            },
+            action: AccessAction::PublishFile,
+            resource: AccessResource::of(chat),
+            held: None,
+            request: RequestShape {
+                app_holds: Some(&[held]),
+                app_needs: Some(PluginRight::ArtifactsChange),
+                ..RequestShape::default()
+            },
+            target: None,
+        })
+    };
+    for right in PluginRight::ALL {
+        for asked in [true, false] {
+            assert_eq!(
+                allowed(&ask(&made(false), &org, &app, asked, right)),
+                right.includes(PluginRight::ArtifactsChange),
+                "{right:?}"
+            );
+        }
+    }
+    let held = PluginRight::ArtifactsChange;
+    assert_eq!(
+        allowed_by(&ask(&made(false), &org, &app, false, held)),
+        Some(&["app.agent_publishes".to_owned()][..])
+    );
+    for (chat, organization, principal) in [
+        (made(false), &org, &guest),
+        (made(false), &elsewhere, &app),
+        (made(true), &org, &app),
+        (conversation("org", "owner", false), &org, &app),
+    ] {
+        assert!(!allowed(&ask(&chat, organization, principal, true, held)));
+    }
+}
+
+#[test]
 fn spec_plugrec_006_a_turn_reaches_records_only_in_its_apps_live_chat_while_they_are_on() {
     let policy = policy();
     let (org, elsewhere, owner, app, guest) = (

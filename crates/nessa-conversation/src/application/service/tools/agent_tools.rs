@@ -159,6 +159,9 @@ fn app_needs(tool: &str) -> Option<PluginRight> {
             Some(PluginRight::SessionsChange)
         }
         "subscribe" => Some(PluginRight::SessionsRead),
+        PUBLISH_FILE_TOOL | EDIT_ARTIFACT_TOOL | REPLY_TO_ARTIFACT_COMMENT_TOOL => {
+            Some(PluginRight::ArtifactsChange)
+        }
         _ => None,
     }
 }
