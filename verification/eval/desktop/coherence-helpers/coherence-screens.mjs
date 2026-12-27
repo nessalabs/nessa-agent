@@ -3346,6 +3346,21 @@ export const screens = [
     ],
   },
   {
+    name: "settings-organization-join",
+    page: "/settings-preview.html?view=people&enterprise=alone",
+    ready: "[data-people-page]",
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator(".settings-nav-item", { hasText: "Organization" }).click()
+      await page.getByRole("button", { name: "Join an enterprise…" }).waitFor()
+    },
+    sources: [
+      "src/desktop/settings/ui/organization-tab.tsx",
+      "src/desktop/settings/enterprise/ui/admin-sections.tsx",
+      "src/desktop/settings/enterprise/fixture/preview-alone.ts",
+    ],
+  },
+  {
     name: "settings-teams-add-people",
     page: "/settings-preview.html?view=people",
     ready: "[data-people-page]",
