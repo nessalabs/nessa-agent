@@ -10,6 +10,7 @@
   --node: light-dark(#fff, #1a1a1e);
   --glass: light-dark(#ffffffd9, #1b1b1fd9);
   --solid: light-dark(#ffffff, #1e1e23);
+  --list: light-dark(#ffffff, #1f1f1f);
   --rim: light-dark(#fff, #ffffff24);
   --shade: light-dark(#1c1c3a2b, #00000099);
   --good: light-dark(#2b8a57, #74d9a0);
@@ -40,7 +41,7 @@ body {
   overflow: hidden;
 }
 body {
-  background: var(--bg);
+  background: var(--nessa-page-ground, var(--bg));
   color: var(--ink);
   font: 14px/1.5 var(--nessa-font-sans, var(--font-sans, system-ui, sans-serif));
   -webkit-font-smoothing: antialiased;
@@ -146,6 +147,9 @@ header:has(.menu:not(.off)) {
   padding: 6px;
   cursor: default;
   transform-origin: 40px 0;
+}
+.pop.menu {
+  background: var(--list);
 }
 .menu .list {
   overflow-y: auto;

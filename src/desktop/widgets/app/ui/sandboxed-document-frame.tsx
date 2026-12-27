@@ -144,6 +144,7 @@ const NESSA_HOST_TOKENS = [
   "--desktop-hover",
   "--desktop-selected",
   "--nessa-font-sans",
+  "--nessa-font-mono",
   "--font-sans",
   "--font-mono",
 ] as const
@@ -254,6 +255,7 @@ export function readNessaHostTheme(doc: Document, frame?: Element): PageHostCont
   }
   const ground = frame && standsOn(frame)
   if (ground) tokens["--background"] = sanitizeCssValue(ground)
+  if (frame) tokens["--nessa-page-ground"] = "transparent"
   return { theme, tokens }
 }
 
@@ -482,6 +484,7 @@ export function SandboxedDocumentFrame({
         const hostTheme = injectRef.current
           ? readNessaHostTheme(element.ownerDocument, element)
           : undefined
+        if (hostTheme) element.style.colorScheme = hostTheme.theme
         element.contentWindow?.postMessage(
           {
             jsonrpc: "2.0",
@@ -605,6 +608,7 @@ export function SandboxedDocumentFrame({
     const sendHostContext = () => {
       if (!ready.current) return
       const next = readNessaHostTheme(doc, element)
+      element.style.colorScheme = next.theme
       element.contentWindow?.postMessage(
         {
           jsonrpc: "2.0",

@@ -223,6 +223,8 @@ describe("a mounted frame's calls (PLUGIN-003)", () => {
     show("rgb(250, 250, 250)", "@font-face{font-family:Nessa}")
     show("rgba(255, 255, 255, 0.04)")
     expect(posted[0]).toContain("--background:rgb(250, 250, 250);")
+    expect(posted[0]).toContain("--nessa-page-ground:transparent;")
+    expect(container.querySelector("iframe")?.style.colorScheme).toBe("light")
     expect(posted[0]).toContain("<style>@font-face{font-family:Nessa}</style>")
     expect(posted[1]).toContain("--background:rgb(17, 17, 17);")
     expect(posted[1]).not.toContain("@font-face")

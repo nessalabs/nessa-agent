@@ -473,7 +473,7 @@ trust tag, and the app then shows under Installed.
   Required scenarios: folder-through-setup-sheet, folder-updates-installed, folder-refusal-said, folder-unfinished-said, replaced-gateway-changes-nothing
 - **PLUGIN-024**: A person who has never written a plugin gets from an empty folder to a page that works in Nessa by following [Your first plugin](../../../docs/guides/your-first-plugin.md), and to a changed version of it. The story takes every file and command of its three steps from that page, and presses the buttons it names.
   Required scenarios: guide-from-an-empty-folder
-- **PLUGIN-025**: An app's page in Nessa's window looks like the page of the window it stands in: Nessa hands it its own font files, as data that needs no network, and as `--background` the color of what the page stands on, in the theme that is on. A page that brings its own font or color keeps it.
+- **PLUGIN-025**: An app's page in Nessa's window looks like the page of the window it stands in: Nessa hands it its own font files, as data that needs no network, as `--background` the color of what the page stands on, and as `--nessa-page-ground` a see-through one, for a page that lets the window's light through. All follow the theme that is on. A page uses them by naming them; one that brings its own font or color keeps it.
   Required scenarios: same-font, same-ground
 
 ## Model rules

@@ -23,14 +23,14 @@ export const starters: readonly Starter[] = [
     words:
       "When I press Run, read the new refund requests. If one is over $50, ask me first. Then write the reply.",
     byItself: false,
-    steps: ["agent", "ask", "agent"],
+    steps: ["script", "ask", "agent"],
   },
   {
     name: "Weekly report",
     line: "On Monday, the numbers are fetched and written up.",
     words: "Every Monday at 9, get last week's numbers and write a one-page report.",
     byItself: true,
-    steps: ["agent", "script", "agent"],
+    steps: ["script", "agent"],
   },
 ]
 
