@@ -1639,6 +1639,14 @@
     "readOnly": false,
     "destructive": true
   },
+  "simulators.install": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "simulators.cancelInstall": {
+    "readOnly": false,
+    "destructive": true
+  },
   "workflows.list": {
     "readOnly": true,
     "destructive": false

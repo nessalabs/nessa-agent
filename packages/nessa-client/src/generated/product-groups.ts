@@ -537,6 +537,8 @@ export const productGroups = {
     drag: "simulators.drag",
     type: "simulators.type",
     press: "simulators.press",
+    install: "simulators.install",
+    cancelInstall: "simulators.cancelInstall",
   },
   workflows: {
     list: "workflows.list",
@@ -709,6 +711,8 @@ export const pluginGroups = {
     drag: "simulators.drag",
     type: "simulators.type",
     press: "simulators.press",
+    install: "simulators.install",
+    cancelInstall: "simulators.cancelInstall",
   },
   workflows: {
     list: "workflows.list",

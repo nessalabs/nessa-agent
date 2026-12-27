@@ -515,6 +515,8 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "simulators.drag",
     "simulators.type",
     "simulators.press",
+    "simulators.install",
+    "simulators.cancelInstall",
     "workflows.list",
     "workflows.followList",
     "workflows.get",
@@ -1052,6 +1054,8 @@ pub enum ProductMethod {
     SimulatorsDrag,
     SimulatorsType,
     SimulatorsPress,
+    SimulatorsInstall,
+    SimulatorsCancelInstall,
     WorkflowsList,
     WorkflowsFollowList,
     WorkflowsGet,
@@ -1586,6 +1590,8 @@ impl ProductMethod {
         ProductMethod::SimulatorsDrag,
         ProductMethod::SimulatorsType,
         ProductMethod::SimulatorsPress,
+        ProductMethod::SimulatorsInstall,
+        ProductMethod::SimulatorsCancelInstall,
         ProductMethod::WorkflowsList,
         ProductMethod::WorkflowsFollowList,
         ProductMethod::WorkflowsGet,
@@ -2122,6 +2128,8 @@ impl ProductMethod {
             "simulators.drag" => Some(ProductMethod::SimulatorsDrag),
             "simulators.type" => Some(ProductMethod::SimulatorsType),
             "simulators.press" => Some(ProductMethod::SimulatorsPress),
+            "simulators.install" => Some(ProductMethod::SimulatorsInstall),
+            "simulators.cancelInstall" => Some(ProductMethod::SimulatorsCancelInstall),
             "workflows.list" => Some(ProductMethod::WorkflowsList),
             "workflows.followList" => Some(ProductMethod::WorkflowsFollowList),
             "workflows.get" => Some(ProductMethod::WorkflowsGet),
@@ -2658,6 +2666,8 @@ impl ProductMethod {
             ProductMethod::SimulatorsDrag => "simulators.drag",
             ProductMethod::SimulatorsType => "simulators.type",
             ProductMethod::SimulatorsPress => "simulators.press",
+            ProductMethod::SimulatorsInstall => "simulators.install",
+            ProductMethod::SimulatorsCancelInstall => "simulators.cancelInstall",
             ProductMethod::WorkflowsList => "workflows.list",
             ProductMethod::WorkflowsFollowList => "workflows.followList",
             ProductMethod::WorkflowsGet => "workflows.get",
@@ -3193,6 +3203,8 @@ impl ProductMethod {
             ProductMethod::SimulatorsDrag => Some("simulators.manage"),
             ProductMethod::SimulatorsType => Some("simulators.manage"),
             ProductMethod::SimulatorsPress => Some("simulators.manage"),
+            ProductMethod::SimulatorsInstall => Some("simulators.manage"),
+            ProductMethod::SimulatorsCancelInstall => Some("simulators.manage"),
             ProductMethod::WorkflowsList => Some("workflows.read"),
             ProductMethod::WorkflowsFollowList => Some("workflows.read"),
             ProductMethod::WorkflowsGet => Some("workflows.read"),
@@ -4304,6 +4316,18 @@ impl ProductMethod {
                 access: nessa_types::app_rights::AppRightAccess::Change,
                 reach: nessa_types::app_rights::AppRightReach::Everywhere,
             }),
+            ProductMethod::SimulatorsInstall => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Simulators,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
+            ProductMethod::SimulatorsCancelInstall => {
+                Some(nessa_types::app_rights::AppMethodRight {
+                    group: nessa_types::app_rights::AppRightGroup::Simulators,
+                    access: nessa_types::app_rights::AppRightAccess::Change,
+                    reach: nessa_types::app_rights::AppRightReach::Everywhere,
+                })
+            }
             ProductMethod::WorkflowsList => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Workflows,
                 access: nessa_types::app_rights::AppRightAccess::Read,
@@ -4903,6 +4927,8 @@ impl ProductMethod {
             ProductMethod::SimulatorsDrag => false,
             ProductMethod::SimulatorsType => false,
             ProductMethod::SimulatorsPress => false,
+            ProductMethod::SimulatorsInstall => false,
+            ProductMethod::SimulatorsCancelInstall => false,
             ProductMethod::WorkflowsList => false,
             ProductMethod::WorkflowsFollowList => false,
             ProductMethod::WorkflowsGet => false,
@@ -5438,6 +5464,8 @@ impl ProductMethod {
             ProductMethod::SimulatorsDrag => false,
             ProductMethod::SimulatorsType => false,
             ProductMethod::SimulatorsPress => false,
+            ProductMethod::SimulatorsInstall => false,
+            ProductMethod::SimulatorsCancelInstall => false,
             ProductMethod::WorkflowsList => false,
             ProductMethod::WorkflowsFollowList => false,
             ProductMethod::WorkflowsGet => false,
@@ -5973,6 +6001,8 @@ impl ProductMethod {
             ProductMethod::SimulatorsDrag => true,
             ProductMethod::SimulatorsType => true,
             ProductMethod::SimulatorsPress => true,
+            ProductMethod::SimulatorsInstall => true,
+            ProductMethod::SimulatorsCancelInstall => true,
             ProductMethod::WorkflowsList => false,
             ProductMethod::WorkflowsFollowList => false,
             ProductMethod::WorkflowsGet => false,
@@ -6508,6 +6538,8 @@ impl ProductMethod {
             ProductMethod::SimulatorsDrag => true,
             ProductMethod::SimulatorsType => true,
             ProductMethod::SimulatorsPress => true,
+            ProductMethod::SimulatorsInstall => true,
+            ProductMethod::SimulatorsCancelInstall => true,
             ProductMethod::WorkflowsList => false,
             ProductMethod::WorkflowsFollowList => false,
             ProductMethod::WorkflowsGet => false,
@@ -7043,6 +7075,8 @@ impl ProductMethod {
             ProductMethod::SimulatorsDrag => ProductLane::Requests,
             ProductMethod::SimulatorsType => ProductLane::Requests,
             ProductMethod::SimulatorsPress => ProductLane::Requests,
+            ProductMethod::SimulatorsInstall => ProductLane::Requests,
+            ProductMethod::SimulatorsCancelInstall => ProductLane::Requests,
             ProductMethod::WorkflowsList => ProductLane::Requests,
             ProductMethod::WorkflowsFollowList => ProductLane::Requests,
             ProductMethod::WorkflowsGet => ProductLane::Requests,
@@ -7436,6 +7470,12 @@ impl ProductMethod {
             }
             ProductMethod::SimulatorsPress => {
                 within::<nessa_contract_machines::methods::SimulatorsPress>()
+            }
+            ProductMethod::SimulatorsInstall => {
+                within::<nessa_contract_machines::methods::SimulatorsInstall>()
+            }
+            ProductMethod::SimulatorsCancelInstall => {
+                within::<nessa_contract_machines::methods::SimulatorsCancelInstall>()
             }
             ProductMethod::WorkflowsRunScript => {
                 within::<nessa_contract_work::methods::WorkflowsRunScript>()
@@ -8973,6 +9013,12 @@ impl ProductMethod {
             }
             ProductMethod::SimulatorsPress => {
                 decodes::<nessa_contract_machines::methods::SimulatorsPress>(params)
+            }
+            ProductMethod::SimulatorsInstall => {
+                decodes::<nessa_contract_machines::methods::SimulatorsInstall>(params)
+            }
+            ProductMethod::SimulatorsCancelInstall => {
+                decodes::<nessa_contract_machines::methods::SimulatorsCancelInstall>(params)
             }
             ProductMethod::WorkflowsList => {
                 decodes::<nessa_contract_work::methods::WorkflowsList>(params)

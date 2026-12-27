@@ -15,19 +15,18 @@ use tokio::{
 
 use nessa_simulators::{
     application::{Helper, HelperFailure, Helpers, Picture},
-    domain::{Ask, Button, Element, SimulatorId, Spot},
+    domain::{Ask, Button, Element, Missing, SimulatorId, Spot},
 };
 
 use crate::{
     picture::{self, Asks},
-    ProgramEnv,
+    ProgramEnv, SERVE_SIM_VERSION,
 };
 
 const HELPER: &str = include_str!("helper.mjs");
 const OPEN_TIME: Duration = Duration::from_secs(30);
 const ANSWER_TIME: Duration = Duration::from_secs(40);
 const END_TIME: Duration = Duration::from_secs(2);
-pub const SERVE_SIM_VERSION: &str = "0.1.50";
 
 pub struct NodeHelpers {
     pub node: PathBuf,
@@ -114,8 +113,12 @@ impl NodeHelpers {
 
 #[async_trait]
 impl Helpers for NodeHelpers {
-    fn are_here(&self) -> bool {
-        self.serve_sim.join("dist").join("middleware.js").is_file() && self.finds_node()
+    fn missing(&self) -> Option<Missing> {
+        if !self.finds_node() {
+            return Some(Missing::Node);
+        }
+        let program = self.serve_sim.join("dist").join("middleware.js");
+        (!program.is_file()).then_some(Missing::Helper)
     }
 
     async fn open(&self, id: &SimulatorId) -> Result<Box<dyn Helper>, String> {

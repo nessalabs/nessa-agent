@@ -5452,6 +5452,20 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
     ],
     answeredWithin: { ms: 400000 },
   },
+  "simulators.install": {
+    changes: true,
+    repeat: "remembered",
+    requestId: true,
+    errors: ["simulator_failed", "simulators_not_ready"],
+    answeredWithin: { ms: 100000 },
+  },
+  "simulators.cancelInstall": {
+    changes: true,
+    repeat: "remembered",
+    requestId: true,
+    errors: ["simulator_failed"],
+    answeredWithin: { ms: 130000 },
+  },
   "workflows.list": { changes: false, repeat: "safe", requestId: false, errors: [] },
   "workflows.followList": {
     changes: false,

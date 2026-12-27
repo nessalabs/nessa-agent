@@ -1,34 +1,80 @@
 #![allow(clippy::disallowed_types)]
 
-use std::{collections::BTreeMap, io, path::PathBuf, process::Stdio, time::Duration};
+use std::{
+    cmp::Reverse,
+    collections::BTreeMap,
+    io,
+    path::{Path, PathBuf},
+    process::Stdio,
+    sync::Arc,
+    time::Duration,
+};
 
 use async_trait::async_trait;
 use nessa_timer::clock;
 use serde::Deserialize;
-use tokio::process::Command;
+use tokio::{
+    io::{AsyncRead, AsyncReadExt},
+    process::{Child, Command},
+};
 
 use nessa_simulators::{
-    application::{Apple, SimulatorError},
+    application::{Apple, Cancel, NotInstalled, SimulatorError},
     domain::{Mac, Missing, Power, Simulator, SimulatorId, System},
 };
 
-use crate::ProgramEnv;
+use crate::{installer::why, Xcode};
 
 const READ_TIME: Duration = Duration::from_secs(30);
 pub const POWER_TIME: Duration = Duration::from_secs(180);
 const IOS: &str = "com.apple.CoreSimulator.SimRuntime.iOS-";
+const XCODE_NOT_AGREED_TO: i32 = 69;
 const NO_SUCH_TOOL: i32 = 72;
 const MOST_WORDS: usize = 600;
+const TOO_LATE: &str = "Apple's Simulator did not answer in time";
+const LONGEST_LINE: usize = 4096;
 
 pub struct Xcrun {
     pub program: Option<PathBuf>,
-    pub env: ProgramEnv,
+    pub xcode: Arc<Xcode>,
     pub power_time: Duration,
 }
 
 #[derive(Deserialize)]
 struct Devices {
     devices: BTreeMap<String, Vec<Device>>,
+}
+
+#[derive(Deserialize)]
+struct Runtimes {
+    runtimes: Vec<Runtime>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Runtime {
+    identifier: String,
+    #[serde(default)]
+    is_available: bool,
+    #[serde(default)]
+    supported_device_types: Vec<Model>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Model {
+    identifier: String,
+    name: String,
+    #[serde(default)]
+    product_family: String,
+    #[serde(default)]
+    min_runtime_version: u64,
+}
+
+#[derive(Deserialize)]
+struct Models {
+    #[serde(rename = "devicetypes")]
+    models: Vec<Model>,
 }
 
 #[derive(Deserialize)]
@@ -44,6 +90,18 @@ struct Ended {
     code: Option<i32>,
     stdout: Vec<u8>,
     words: String,
+}
+
+impl Ended {
+    fn well(self) -> Result<Self, SimulatorError> {
+        match (self.code, self.words.is_empty()) {
+            (Some(0), _) => Ok(self),
+            (_, false) => Err(SimulatorError::failed(self.words)),
+            (_, true) => Err(SimulatorError::failed(
+                "Apple's program ended and said nothing",
+            )),
+        }
+    }
 }
 
 impl Device {
@@ -64,42 +122,64 @@ impl Device {
     }
 }
 
+impl Runtime {
+    fn system(&self) -> Option<System> {
+        self.is_available.then_some(())?;
+        System::ios(self.identifier.strip_prefix(IOS)?)
+    }
+}
+
+fn short(words: &str) -> String {
+    words.trim().chars().take(MOST_WORDS).collect()
+}
+
+fn read<T: for<'a> Deserialize<'a>>(ended: Ended) -> Result<T, SimulatorError> {
+    let ended = ended.well()?;
+    serde_json::from_slice(&ended.stdout).map_err(|error| SimulatorError::failed(error.to_string()))
+}
+
+fn percent(line: &str) -> Option<u8> {
+    let (before, _) = line.split_once('%')?;
+    let number = before.rsplit(|each: char| !each.is_ascii_digit() && each != '.');
+    let number: f64 = number.into_iter().next()?.parse().ok()?;
+    (0.0..=100.0).contains(&number).then_some(number as u8)
+}
+
 impl Xcrun {
-    async fn run(&self, args: &[&str], time: Duration) -> Result<Ended, SimulatorError> {
+    fn begin(&self, args: &[&str]) -> Result<Child, SimulatorError> {
         let Some(program) = &self.program else {
             return Err(SimulatorError::NotReady(Missing::Mac));
         };
+        let env = self.xcode.env().map_err(SimulatorError::NotReady)?;
         let child = Command::new(program)
-            .arg("simctl")
             .args(args)
             .env_clear()
-            .envs((self.env)())
+            .envs(env)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .kill_on_drop(true)
             .spawn();
-        let child = match child {
-            Ok(child) => child,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                return Err(SimulatorError::NotReady(Missing::Xcode));
-            }
-            Err(error) => return Err(SimulatorError::failed(error.to_string())),
-        };
+        child.map_err(|error| match error.kind() {
+            io::ErrorKind::NotFound => SimulatorError::NotReady(self.xcode.instead()),
+            _ => SimulatorError::failed(error.to_string()),
+        })
+    }
+
+    async fn simctl(&self, args: &[&str], time: Duration) -> Result<Ended, SimulatorError> {
+        self.run(&[&["simctl"], args].concat(), time).await
+    }
+
+    async fn run(&self, args: &[&str], time: Duration) -> Result<Ended, SimulatorError> {
+        let child = self.begin(args)?;
         match clock::timeout(time, child.wait_with_output()).await {
             Ok(Ok(output)) => Ok(Ended {
                 code: output.status.code(),
                 stdout: output.stdout,
-                words: String::from_utf8_lossy(&output.stderr)
-                    .trim()
-                    .chars()
-                    .take(MOST_WORDS)
-                    .collect(),
+                words: short(&String::from_utf8_lossy(&output.stderr)),
             }),
             Ok(Err(error)) => Err(SimulatorError::failed(error.to_string())),
-            Err(_) => Err(SimulatorError::perhaps(
-                "Apple's Simulator did not answer in time",
-            )),
+            Err(_) => Err(SimulatorError::perhaps(TOO_LATE)),
         }
     }
 }
@@ -126,10 +206,9 @@ impl Xcrun {
     }
 }
 
-#[async_trait]
-impl Apple for Xcrun {
-    async fn read(&self) -> Result<Mac, SimulatorError> {
-        let ended = match self.run(&["list", "devices", "-j"], READ_TIME).await {
+impl Xcrun {
+    async fn look(&self) -> Result<Mac, SimulatorError> {
+        let ended = match self.simctl(&["list", "devices", "-j"], READ_TIME).await {
             Ok(ended) => ended,
             Err(SimulatorError::NotReady(missing)) => return Ok(Mac::lacking(missing)),
             Err(SimulatorError::Failed { words, .. }) => return Err(SimulatorError::failed(words)),
@@ -137,11 +216,12 @@ impl Apple for Xcrun {
         };
         match ended.code {
             Some(0) => {}
-            Some(NO_SUCH_TOOL) => return Ok(Mac::lacking(Missing::Xcode)),
+            Some(NO_SUCH_TOOL) => return Ok(Mac::lacking(self.xcode.instead())),
+            Some(XCODE_NOT_AGREED_TO) => return Ok(Mac::lacking(Missing::XcodeOpened)),
+            _ if !self.was_opened().await? => return Ok(Mac::lacking(Missing::XcodeOpened)),
             _ => return Err(SimulatorError::failed(ended.words)),
         }
-        let read: Devices = serde_json::from_slice(&ended.stdout)
-            .map_err(|error| SimulatorError::failed(error.to_string()))?;
+        let read: Devices = read(ended)?;
         let simulators: Vec<Simulator> = read
             .devices
             .into_iter()
@@ -155,21 +235,155 @@ impl Apple for Xcrun {
             })
             .flatten()
             .collect();
+        if simulators.is_empty() {
+            return self.without_phones().await;
+        }
         Ok(Mac {
-            missing: simulators.is_empty().then_some(Missing::System),
             simulators,
+            ..Mac::default()
         })
+    }
+
+    async fn was_opened(&self) -> Result<bool, SimulatorError> {
+        let asked = ["xcodebuild", "-checkFirstLaunchStatus"];
+        Ok(self.run(&asked, READ_TIME).await?.code == Some(0))
+    }
+
+    async fn newest_system(&self) -> Result<Option<(System, Runtime)>, SimulatorError> {
+        let ended = self.simctl(&["list", "runtimes", "-j"], READ_TIME).await?;
+        let Runtimes { runtimes } = read(ended)?;
+        let able = runtimes
+            .into_iter()
+            .filter_map(|each| Some((each.system()?, each)));
+        Ok(able.max_by(|(left, _), (right, _)| left.cmp(right)))
+    }
+
+    async fn without_phones(&self) -> Result<Mac, SimulatorError> {
+        if !self.was_opened().await? {
+            return Ok(Mac::lacking(Missing::XcodeOpened));
+        }
+        if self.newest_system().await?.is_some() {
+            return Ok(Mac::lacking(Missing::Phone));
+        }
+        Ok(Mac {
+            free_bytes: fs2::available_space(Path::new("/")).ok(),
+            ..Mac::lacking(Missing::System)
+        })
+    }
+
+    pub(crate) async fn make_phone(&self) -> Result<(), SimulatorError> {
+        let until = clock::now() + READ_TIME;
+        let left = || until.saturating_duration_since(clock::now());
+        let (_, runtime) = self
+            .newest_system()
+            .await?
+            .ok_or(SimulatorError::NotReady(Missing::System))?;
+        let ended = self.simctl(&["list", "devicetypes", "-j"], left()).await?;
+        let Models { models } = read(ended)?;
+        let supported = |model: &Model| {
+            let mut all = runtime.supported_device_types.iter();
+            all.any(|each| each.identifier == model.identifier)
+        };
+        let model = models
+            .into_iter()
+            .filter(|model| model.product_family == "iPhone" && supported(model))
+            .max_by_key(|model| {
+                let words = model.name.split_whitespace().count();
+                let is_numbered = model.name.contains(|each: char| each.is_ascii_digit());
+                (model.min_runtime_version, is_numbered, Reverse(words))
+            })
+            .ok_or_else(|| SimulatorError::failed("Xcode has no iPhone for this iOS"))?;
+        let asked = [
+            "create",
+            &model.name,
+            &model.identifier,
+            &runtime.identifier,
+        ];
+        self.simctl(&asked, left()).await?.well().map(drop)
+    }
+
+    pub(crate) async fn download_ios(
+        &self,
+        reached: &(dyn Fn(u8) + Send + Sync),
+        mut cancel: Cancel,
+    ) -> Result<(), NotInstalled> {
+        let child = self.begin(&["xcodebuild", "-downloadPlatform", "iOS"]);
+        let mut child = child.map_err(why)?;
+        let (told, wrong) = (child.stdout.take(), child.stderr.take());
+        let said = async {
+            tokio::join!(
+                last_line(told, |line| {
+                    let now = percent(line);
+                    now.into_iter().for_each(reached);
+                    now.is_none()
+                }),
+                last_line(wrong, |_| true),
+                child.wait()
+            )
+        };
+        let ended = tokio::select! {
+            biased;
+            ended = said => Some(ended),
+            () = cancel.asked() => None,
+        };
+        let Some((last, words, status)) = ended else {
+            let _ = child.kill().await;
+            let ended = child.try_wait().ok().flatten();
+            let is_done = ended.is_some_and(|status| status.success());
+            return is_done.then_some(()).ok_or(NotInstalled::Cancelled);
+        };
+        let status = status.map_err(|error| NotInstalled::Failed(error.to_string()))?;
+        let words = if words.is_empty() { last } else { words };
+        let ended = Ended {
+            code: status.code(),
+            stdout: Vec::new(),
+            words,
+        };
+        ended.well().map(drop).map_err(why)
+    }
+}
+
+async fn last_line(from: Option<impl AsyncRead + Unpin>, is_kept: impl Fn(&str) -> bool) -> String {
+    let (mut last, mut line, mut buffer) = (String::new(), Vec::new(), [0; 4096]);
+    let Some(mut from) = from else {
+        return last;
+    };
+    let mut ended = |line: &mut Vec<u8>| {
+        let text = short(&String::from_utf8_lossy(line));
+        line.clear();
+        if !text.is_empty() && is_kept(&text) {
+            last = text;
+        }
+    };
+    while let Ok(read @ 1..) = from.read(&mut buffer).await {
+        for byte in &buffer[..read] {
+            if matches!(byte, b'\n' | b'\r') {
+                ended(&mut line);
+            } else if line.len() < LONGEST_LINE {
+                line.push(*byte);
+            }
+        }
+    }
+    ended(&mut line);
+    last
+}
+
+#[async_trait]
+impl Apple for Xcrun {
+    async fn read(&self) -> Result<Mac, SimulatorError> {
+        let read = clock::timeout(READ_TIME, self.look()).await;
+        read.unwrap_or_else(|_| Err(SimulatorError::failed(TOO_LATE)))
     }
 
     async fn turn_on(&self, id: &SimulatorId) -> Result<(), SimulatorError> {
         let until = clock::now() + self.power_time;
-        let boot = self.run(&["boot", id.as_str()], self.power_time).await;
+        let boot = self.simctl(&["boot", id.as_str()], self.power_time).await;
         let boot = match boot {
             Ok(ended) => ended,
             Err(error) => return self.settled(id, Power::On, error).await,
         };
         let left = until.saturating_duration_since(clock::now());
-        let ready = match self.run(&["bootstatus", id.as_str()], left).await {
+        let ready = match self.simctl(&["bootstatus", id.as_str()], left).await {
             Ok(ended) if ended.code == Some(0) => return Ok(()),
             Ok(ended) => SimulatorError::failed(ended.words),
             Err(error) => error,
@@ -183,7 +397,10 @@ impl Apple for Xcrun {
     }
 
     async fn turn_off(&self, id: &SimulatorId) -> Result<(), SimulatorError> {
-        let why = match self.run(&["shutdown", id.as_str()], self.power_time).await {
+        let why = match self
+            .simctl(&["shutdown", id.as_str()], self.power_time)
+            .await
+        {
             Ok(ended) if ended.code == Some(0) => return Ok(()),
             Ok(ended) => SimulatorError::failed(ended.words),
             Err(error) => error,

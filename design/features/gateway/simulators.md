@@ -12,7 +12,8 @@ the work so any plugin can get the same level of access as well".
 
 So Nessa owns the calls, and its own screen uses only calls a plugin can be
 given. This document is the calls. The picture goes over a
-[live feed](live-feeds.md). The steps that install what a Mac lacks come later.
+[live feed](live-feeds.md). What a Mac lacks, and how Nessa
+installs it, is in [getting a Mac ready](simulator-setup.md).
 
 ## The pieces
 
@@ -89,7 +90,7 @@ sequenceDiagram
 
 - **SIM-001** [test]: `simulators.list` answers every iOS simulator that can be used, with its id, name, system and whether it is on, those that are on first and then the newest system. At most 200 are listed and `complete` is false when some were left out.
   Required scenarios: ios-only, on-first, at-most-200
-- **SIM-002** [test]: When something is missing the list names the first of: a Mac, Xcode, a system for the phone, the helper. The simulators that were found are still listed. A call that needs it then changes nothing and says the same.
+- **SIM-002** [test]: When something is missing the list names the first thing, in the order of [SIMSETUP-001](simulator-setup.md#requirements). The simulators that were found are still listed. A call that needs it then changes nothing and says the same.
   Required scenarios: each-missing-part, calls-refused
 - **SIM-003** [test]: `simulators.start` turns a simulator on and answers when it is ready to use. One that is on is left as it is. Two starts turn it on once. One that takes longer than 3 minutes is answered as perhaps done, however it looks then, and so is a stop.
   Required scenarios: ready-when-answered, already-on, two-starts, too-slow
@@ -122,7 +123,8 @@ sequenceDiagram
 
 ## Cost
 
-A list is one run of `simctl`, O(n) for n simulators. A call on a simulator is
+A list is one run of `simctl`, O(n) for n simulators, and at most two more of
+Apple's programs when there are none. A call on a simulator is
 one run of `simctl` when no helper is running, and one message to the helper. A
 description is O(e) for e elements. Nessa keeps one lock and at most one Node
 process for each simulator that is in use.
@@ -130,7 +132,6 @@ process for each simulator that is in use.
 ## Not here
 
 - Touches while a finger moves.
-- Installing Xcode, a system or serve-sim.
 - Turning the phone, photos and recordings.
 - Android.
 

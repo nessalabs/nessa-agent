@@ -4,7 +4,9 @@ use async_trait::async_trait;
 use nessa_auth::application::ports::Clock;
 use nessa_local_storage::{create_directory, sync_directory, PrivateTempFile};
 use nessa_simulators::{
-    application::{PowerAudit, PowerChange, PowerEnd, SimulatorError},
+    application::{
+        Audit, Change, InstallChange, InstallEnd, PowerChange, PowerEnd, Request, SimulatorError,
+    },
     domain::Power,
 };
 use nessa_telemetry::{Fact, Run};
@@ -65,26 +67,67 @@ impl DurableSimulatorAudit {
     }
 }
 
+fn power(change: &PowerChange) -> (Value, Option<Fact>) {
+    let (end, fact) = change.end.as_ref().map(|end| ended(change, end)).unzip();
+    let told = json!({
+        "kind": "simulator_power",
+        "simulatorId": change.simulator.as_str(),
+        "before": change.before.as_str(),
+        "asked": change.asked.as_str(),
+        "end": end,
+    });
+    (told, fact)
+}
+
+fn by(request: &Request) -> Value {
+    json!({ "kind": "principal", "principalId": request.by })
+}
+
+fn install(change: &InstallChange) -> (Value, Option<Fact>) {
+    let part = change.part.as_str();
+    let end = change.end.as_ref().map(|end| match end {
+        InstallEnd::Done => (json!({ "after": "installed" }), "simulators.installed"),
+        InstallEnd::Failed(words) => (
+            json!({ "after": null, "failure": "failed", "error": words }),
+            "simulators.install_failed",
+        ),
+        InstallEnd::Cancelled(request) => (
+            json!({
+                "after": null,
+                "failure": "cancelled",
+                "requestId": request.id,
+                "initiator": by(request),
+            }),
+            "simulators.install_cancelled",
+        ),
+    });
+    let (end, name) = end.unzip();
+    let told = json!({
+        "kind": "simulator_install",
+        "part": part,
+        "before": "missing",
+        "asked": "installed",
+        "end": end,
+    });
+    (told, name.map(|name| Fact::new(name).word("part", part)))
+}
+
 #[async_trait]
-impl PowerAudit for DurableSimulatorAudit {
-    async fn record(&self, change: PowerChange) -> Result<(), String> {
+impl Audit for DurableSimulatorAudit {
+    async fn record(&self, change: Change) -> Result<(), String> {
         let audit = self.clone();
         nessa_telemetry::blocking(move || {
             let at = audit.clock.unix_milliseconds();
             let id = format!("simulator-{at:013}-{}", Uuid::new_v4());
-            let (end, fact) = change.end.as_ref().map(|end| ended(&change, end)).unzip();
-            let value = json!({
-                "recordId": id,
-                "observedAtMs": at,
-                "kind": "simulator_power",
-                "simulatorId": change.simulator.as_str(),
-                "requestId": change.request.id,
-                "before": change.before.as_str(),
-                "asked": change.asked.as_str(),
-                "end": end,
-                "cause": "caller_requested",
-                "initiator": { "kind": "principal", "principalId": change.request.by },
-            });
+            let ((mut value, fact), request) = match &change {
+                Change::Power(change) => (power(change), &change.request),
+                Change::Install(change) => (install(change), &change.request),
+            };
+            value["recordId"] = json!(id);
+            value["observedAtMs"] = json!(at);
+            value["requestId"] = json!(request.id);
+            value["cause"] = json!("caller_requested");
+            value["initiator"] = by(request);
             create_directory(&audit.directory)?;
             let mut file = PrivateTempFile::new_in(&audit.directory)?;
             serde_json::to_writer(file.as_file_mut(), &value)?;

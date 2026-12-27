@@ -12,7 +12,7 @@ async fn spec_sim_011_only_who_manages_the_gateway_uses_a_simulator() {
         .copied()
         .filter(|method| method.as_str().starts_with("simulators."))
         .collect();
-    assert_eq!(methods.len(), 9);
+    assert_eq!(methods.len(), 11);
     for method in methods {
         let asked = request("1", method.as_str());
         let refused = code_of(dispatch(&state, &session, asked).await);

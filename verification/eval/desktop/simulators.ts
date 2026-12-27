@@ -31,6 +31,7 @@ export function standInPhone() {
         process.execPath,
         join(STAND_IN, "xcrun.mjs"),
       ]),
+      NESSA_SIMULATORS_XCODE: join(STAND_IN, "Xcode"),
       NESSA_SIMULATORS_NODE: program("node", [process.execPath]),
       NESSA_SIMULATORS_SERVE_SIM: join(STAND_IN, "serve-sim"),
     },

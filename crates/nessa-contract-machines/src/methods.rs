@@ -147,6 +147,8 @@ pub mod names {
     pub const SIMULATORS_DRAG: &str = "simulators.drag";
     pub const SIMULATORS_TYPE: &str = "simulators.type";
     pub const SIMULATORS_PRESS: &str = "simulators.press";
+    pub const SIMULATORS_INSTALL: &str = "simulators.install";
+    pub const SIMULATORS_CANCEL_INSTALL: &str = "simulators.cancelInstall";
     pub const ALL: &[&str] = &[
         AGENT_ACCOUNTS_LIST,
         AGENT_ACCOUNTS_ADD,
@@ -288,6 +290,8 @@ pub mod names {
         SIMULATORS_DRAG,
         SIMULATORS_TYPE,
         SIMULATORS_PRESS,
+        SIMULATORS_INSTALL,
+        SIMULATORS_CANCEL_INSTALL,
     ];
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -2971,6 +2975,43 @@ impl ErrorCode for SimulatorsPressError {
         }
     }
 }
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SimulatorsInstallError {
+    SimulatorFailed(shapes::SimulatorFailedDetails),
+    SimulatorsNotReady(shapes::SimulatorsNotReadyDetails),
+}
+impl ErrorCode for SimulatorsInstallError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::SimulatorFailed(_) => "simulator_failed",
+            Self::SimulatorsNotReady(_) => "simulators_not_ready",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::SimulatorFailed(details) => Some(json!(details)),
+            Self::SimulatorsNotReady(details) => Some(json!(details)),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SimulatorsCancelInstallError {
+    SimulatorFailed(shapes::SimulatorFailedDetails),
+}
+impl ErrorCode for SimulatorsCancelInstallError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::SimulatorFailed(_) => "simulator_failed",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::SimulatorFailed(details) => Some(json!(details)),
+        }
+    }
+}
 pub struct AgentAccountsList;
 impl Method for AgentAccountsList {
     const NAME: &'static str = names::AGENT_ACCOUNTS_LIST;
@@ -4510,4 +4551,26 @@ impl Method for SimulatorsPress {
     type Params = shapes::SimulatorPressParams;
     type Answer = nessa_product_values::shapes::EmptyResult;
     type Error = SimulatorsPressError;
+}
+pub struct SimulatorsInstall;
+impl Method for SimulatorsInstall {
+    const NAME: &'static str = names::SIMULATORS_INSTALL;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("simulators.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(100000));
+    type Params = shapes::SimulatorsInstallParams;
+    type Answer = nessa_product_values::shapes::EmptyResult;
+    type Error = SimulatorsInstallError;
+}
+pub struct SimulatorsCancelInstall;
+impl Method for SimulatorsCancelInstall {
+    const NAME: &'static str = names::SIMULATORS_CANCEL_INSTALL;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("simulators.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(130000));
+    type Params = shapes::SimulatorsCancelInstallParams;
+    type Answer = nessa_product_values::shapes::EmptyResult;
+    type Error = SimulatorsCancelInstallError;
 }

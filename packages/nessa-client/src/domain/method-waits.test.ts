@@ -147,6 +147,8 @@ it("[CONTRACT-022|test|a-client-waits-longer-than-the-gateway-works] waits longe
     "simulators.drag": 400_000 + travelMs,
     "simulators.type": 400_000 + travelMs,
     "simulators.press": 400_000 + travelMs,
+    "simulators.install": 100_000 + travelMs,
+    "simulators.cancelInstall": 130_000 + travelMs,
     "modelKeys.set": 60_000 + travelMs,
     "peerGateways.add": 60_000 + travelMs,
     "peerGateways.setCopied": 40_000 + travelMs,

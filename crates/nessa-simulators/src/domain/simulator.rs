@@ -1,5 +1,7 @@
 use std::{cmp::Reverse, fmt};
 
+use super::setup::{Install, Missing};
+
 pub const MOST_LISTED: usize = 200;
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -73,17 +75,10 @@ pub struct Simulator {
     pub power: Power,
 }
 
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub enum Missing {
-    Mac,
-    Xcode,
-    System,
-    Helper,
-}
-
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Mac {
     pub missing: Option<Missing>,
+    pub free_bytes: Option<u64>,
     pub simulators: Vec<Simulator>,
 }
 
@@ -91,7 +86,7 @@ impl Mac {
     pub fn lacking(missing: Missing) -> Self {
         Self {
             missing: Some(missing),
-            simulators: Vec::new(),
+            ..Self::default()
         }
     }
 
@@ -104,13 +99,16 @@ impl Mac {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Listed {
     pub missing: Option<Missing>,
+    pub install: Option<Install>,
+    pub free_bytes: Option<u64>,
     pub simulators: Vec<Simulator>,
     pub more: bool,
 }
 
-pub fn listed(mac: Mac) -> Listed {
+pub fn listed(mac: Mac, install: Option<Install>) -> Listed {
     let Mac {
         missing,
+        free_bytes,
         mut simulators,
     } = mac;
     simulators.sort_by(|left, right| {
@@ -123,7 +121,9 @@ pub fn listed(mac: Mac) -> Listed {
     let more = simulators.len() > MOST_LISTED;
     simulators.truncate(MOST_LISTED);
     Listed {
+        install,
         missing,
+        free_bytes,
         simulators,
         more,
     }
@@ -145,7 +145,6 @@ mod tests {
     #[test]
     fn spec_sim_001_those_that_are_on_come_first_and_then_the_newest_system() {
         let mac = Mac {
-            missing: None,
             simulators: vec![
                 simulator(1, "iPhone 15", "9.3", Power::Off),
                 simulator(2, "iPhone 17", "26.2", Power::Off),
@@ -155,8 +154,9 @@ mod tests {
                 simulator(6, "iPhone 12", "26.1", Power::Starting),
                 simulator(7, "iPhone 13", "26.1", Power::Stopping),
             ],
+            ..Mac::default()
         };
-        let listed = listed(mac);
+        let listed = listed(mac, None);
         let told: Vec<String> = listed
             .simulators
             .iter()
@@ -183,10 +183,11 @@ mod tests {
             let simulators = (0..found)
                 .map(|number| simulator(number, "iPhone", "26.2", Power::Off))
                 .collect();
-            let listed = listed(Mac {
-                missing: None,
+            let mac = Mac {
                 simulators,
-            });
+                ..Mac::default()
+            };
+            let listed = listed(mac, None);
             assert_eq!((listed.simulators.len(), listed.more), (200, more));
         }
     }

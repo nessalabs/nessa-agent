@@ -3305,6 +3305,20 @@
       "destructive": true
     },
     {
+      "name": "simulators.install",
+      "params": "SimulatorsInstallParams",
+      "grant": "simulators.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "simulators.cancelInstall",
+      "params": "SimulatorsCancelInstallParams",
+      "grant": "simulators.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
       "name": "workflows.list",
       "params": null,
       "grant": "workflows.read",
