@@ -913,7 +913,7 @@ mod registry_adapters {
         let group = child.id();
         #[cfg(windows)]
         nessa_processes::jobs::let_run_recorded(
-            std::os::windows::io::AsRawHandle::as_raw_handle(&child),
+            std::os::windows::io::AsHandle::as_handle(&child),
             |group| lease.spawned(group),
         )
         .expect("recorded, then run");

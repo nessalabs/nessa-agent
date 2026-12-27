@@ -69,8 +69,24 @@ enum Process {
 struct LocalProcess {
     child: Child,
     group: u32,
+    #[cfg(windows)]
+    started: u64,
     /// The admission this process runs under, dropped with it.
     _lease: Option<Box<dyn OpeningLease>>,
+}
+
+#[cfg(unix)]
+type GroupKey = u32;
+#[cfg(windows)]
+type GroupKey = (u32, u64);
+
+impl LocalProcess {
+    fn key(&self) -> GroupKey {
+        #[cfg(unix)]
+        return self.group;
+        #[cfg(windows)]
+        return (self.group, self.started);
+    }
 }
 
 /// The harness's standard input: this process's pipe to its child, or the
@@ -331,9 +347,9 @@ impl ProcessScope {
 
     /// Start `command` under `lease`: the child is held before it runs
     /// anything until the lease has recorded its process group, so no
-    /// process runs that its lease does not name. If the gateway dies while
-    /// the child is held, the child sees its hold close and exits unrun
-    /// ([`spawn_held`]).
+    /// process runs that its lease does not name. A child whose gateway dies
+    /// while it is held never runs
+    /// (`docs/state/services/gateway/agent-accounts.md`).
     ///
     /// # Errors
     /// [`AgentError::Transport`] when the process could not be started, and
@@ -365,7 +381,9 @@ impl ProcessScope {
         #[cfg(unix)]
         command.process_group(0);
         #[cfg(windows)]
-        let (mut child, lease) = spawn_held(command, lease)?;
+        let mut lease = lease;
+        #[cfg(windows)]
+        let (mut child, started) = spawn_held(command, &mut lease)?;
         #[cfg(unix)]
         let (mut child, lease) = match lease {
             None => (
@@ -392,6 +410,8 @@ impl ProcessScope {
             process: Process::Local(Box::new(LocalProcess {
                 child,
                 group,
+                #[cfg(windows)]
+                started,
                 _lease: lease,
             })),
             stdin: stdin.map(ProcessInput::Local),
@@ -594,7 +614,7 @@ impl ProcessScope {
         let Process::Local(local) = &self.process else {
             unreachable!("only a local scope is waited on here")
         };
-        let group = local.group;
+        let group = local.key();
         let mut gone = self.wait_scope(grace).await;
         if !gone {
             // Forced only if a signal reached the group; a group that already
@@ -640,8 +660,8 @@ impl ProcessScope {
         let Process::Local(local) = &mut self.process else {
             return false;
         };
-        let LocalProcess { child, group, .. } = &mut **local;
-        let group = *group;
+        let group = local.key();
+        let child = &mut local.child;
         let end = nessa_timer::clock::now() + budget;
         loop {
             // try_wait reaps the parent; unreaped descendants still count as live.
@@ -724,16 +744,19 @@ fn not_started(why: NotStarted<OpeningRefusal>) -> AgentError {
 #[cfg(windows)]
 fn spawn_held(
     mut command: Command,
-    mut lease: Option<Box<dyn OpeningLease>>,
-) -> Result<(Child, Option<Box<dyn OpeningLease>>), AgentError> {
+    lease: &mut Option<Box<dyn OpeningLease>>,
+) -> Result<(Child, u64), AgentError> {
+    use std::os::windows::io::BorrowedHandle;
     let child = command.creation_flags(HELD).spawn().map_err(transport)?;
     let process = child.raw_handle().expect("newly spawned, unpolled child");
-    jobs::let_run_recorded(process, |group| match &mut lease {
+    // SAFETY: the child owns this handle and is neither polled nor dropped here.
+    let process = unsafe { BorrowedHandle::borrow_raw(process) };
+    let started = jobs::let_run_recorded(process, |group| match lease {
         Some(lease) => lease.spawned(group),
         None => Ok(()),
     })
     .map_err(not_started)?;
-    Ok((child, lease))
+    Ok((child, started))
 }
 
 /// [`spawn_held_std`] on Windows: the child starts suspended, in a job object
@@ -747,9 +770,9 @@ pub fn spawn_held_std(
     mut command: std::process::Command,
     lease: &mut dyn OpeningLease,
 ) -> Result<std::process::Child, AgentError> {
-    use std::os::windows::{io::AsRawHandle, process::CommandExt};
+    use std::os::windows::{io::AsHandle, process::CommandExt};
     let mut child = command.creation_flags(HELD).spawn().map_err(transport)?;
-    let ran = jobs::let_run_recorded(child.as_raw_handle(), |group| lease.spawned(group));
+    let ran = jobs::let_run_recorded(child.as_handle(), |group| lease.spawned(group));
     if let Err(why) = ran {
         let _ended = child.kill();
         let _reaped = child.wait();
@@ -764,7 +787,7 @@ impl Drop for ProcessScope {
         // dropped unconfirmed (`HarnessControl`).
         if let Process::Local(local) = &self.process {
             if self.outcome.is_none() {
-                let _ = signal_group(local.group, true);
+                let _ = signal_group(local.key(), true);
             }
         }
     }
@@ -891,10 +914,10 @@ fn group_exists(group: u32) -> Result<bool, AgentError> {
     }
 }
 #[cfg(windows)]
-fn signal_group(group: u32, _: bool) -> Result<SignalDelivery, AgentError> {
-    let Some(started) = groups::started(group) else {
+fn signal_group((group, started): GroupKey, _: bool) -> Result<SignalDelivery, AgentError> {
+    if !groups::still_runs(group, started) {
         return Ok(SignalDelivery::NotDelivered);
-    };
+    }
     if groups::end(group, started) {
         Ok(SignalDelivery::Delivered)
     } else {
@@ -902,8 +925,8 @@ fn signal_group(group: u32, _: bool) -> Result<SignalDelivery, AgentError> {
     }
 }
 #[cfg(windows)]
-fn group_exists(group: u32) -> Result<bool, AgentError> {
-    Ok(groups::started(group).is_some_and(|started| groups::still_runs(group, started)))
+fn group_exists((group, started): GroupKey) -> Result<bool, AgentError> {
+    Ok(groups::still_runs(group, started))
 }
 
 #[cfg(all(test, unix))]

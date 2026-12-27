@@ -18,6 +18,9 @@ sources:
   - crates/nessa-gateway-machines/src/agents/application/ports.rs
   - crates/nessa-conversation/src/application/service/ending/parking.rs
   - crates/nessa-acp/src/process.rs
+  - crates/nessa-processes/src/groups.rs
+  - crates/nessa-processes/src/hold.rs
+  - crates/nessa-processes/src/jobs.rs
   - crates/nessa-agent-ports/src/agent_execution/providers/executable_use.rs
 sourceRevision: "cf177f7e809decf513ef09754bfcb1931671c3d2"
 diagramLinks: {}

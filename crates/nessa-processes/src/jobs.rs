@@ -2,7 +2,7 @@ use super::NotStarted;
 use std::collections::BTreeMap;
 use std::io;
 use std::mem::size_of;
-use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle, RawHandle};
+use std::os::windows::io::{AsRawHandle, BorrowedHandle, FromRawHandle, OwnedHandle};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use windows_sys::Win32::Foundation::{ERROR_NOT_FOUND, FILETIME, INVALID_HANDLE_VALUE};
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
@@ -30,17 +30,18 @@ fn jobs() -> MutexGuard<'static, BTreeMap<(u32, u64), OwnedHandle>> {
 }
 
 pub fn let_run_recorded<R>(
-    process: RawHandle,
+    process: BorrowedHandle<'_>,
     record: impl FnOnce(u32) -> Result<(), R>,
-) -> Result<(), NotStarted<R>> {
+) -> Result<u64, NotStarted<R>> {
     // SAFETY: a process handle the caller holds.
-    let pid = unsafe { GetProcessId(process) };
-    contain(pid, process).map_err(NotStarted::Failed)?;
+    let pid = unsafe { GetProcessId(process.as_raw_handle()) };
+    let started = contain(pid, process).map_err(NotStarted::Failed)?;
     record(pid).map_err(NotStarted::Refused)?;
-    let_run(pid).map_err(NotStarted::Failed)
+    let_run(pid).map_err(NotStarted::Failed)?;
+    Ok(started)
 }
 
-fn contain(pid: u32, process: RawHandle) -> io::Result<()> {
+fn contain(pid: u32, process: BorrowedHandle<'_>) -> io::Result<u64> {
     let started = creation(process)?;
     // SAFETY: a job of its own, with no name and no inheritable handle.
     let made = unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) };
@@ -64,13 +65,13 @@ fn contain(pid: u32, process: RawHandle) -> io::Result<()> {
         return Err(io::Error::last_os_error());
     }
     // SAFETY: both handles are live, and the caller holds the process.
-    if unsafe { AssignProcessToJobObject(job.as_raw_handle(), process) } == 0 {
+    if unsafe { AssignProcessToJobObject(job.as_raw_handle(), process.as_raw_handle()) } == 0 {
         return Err(io::Error::last_os_error());
     }
     let mut jobs = jobs();
     jobs.retain(|_, job| running(job));
     jobs.insert((pid, started), job);
-    Ok(())
+    Ok(started)
 }
 
 fn let_run(pid: u32) -> io::Result<()> {
@@ -158,11 +159,11 @@ fn running(job: &OwnedHandle) -> bool {
     read == 0 || counts.ActiveProcesses > 0
 }
 
-fn creation(process: RawHandle) -> io::Result<u64> {
+fn creation(process: BorrowedHandle<'_>) -> io::Result<u64> {
     let mut times = [FILETIME::default(); 4];
     let [created, exited, kernel, user] = &mut times;
     // SAFETY: a process handle the caller holds and four live out-parameters.
-    if unsafe { GetProcessTimes(process, created, exited, kernel, user) } == 0 {
+    if unsafe { GetProcessTimes(process.as_raw_handle(), created, exited, kernel, user) } == 0 {
         return Err(io::Error::last_os_error());
     }
     Ok((u64::from(created.dwHighDateTime) << 32) | u64::from(created.dwLowDateTime))
@@ -171,7 +172,7 @@ fn creation(process: RawHandle) -> io::Result<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::windows::process::CommandExt;
+    use std::os::windows::{io::AsHandle, process::CommandExt};
     use std::process::{Child, Command, Stdio};
     use std::time::Duration;
 
@@ -183,7 +184,7 @@ mod tests {
             .creation_flags(HELD)
             .spawn()
             .unwrap();
-        contain(child.id(), child.as_raw_handle()).unwrap();
+        contain(child.id(), child.as_handle()).unwrap();
         child
     }
 
@@ -216,6 +217,9 @@ mod tests {
         let_run(pid).unwrap();
         child.wait().unwrap();
         assert!(still_runs(pid, begun), "what it started outlives it");
+        assert!(end(pid, begun + 1));
+        assert!(!still_runs(pid, begun + 1));
+        assert!(still_runs(pid, begun), "another start is another process");
         assert!(end(pid, begun));
         assert!(soon(|| !still_runs(pid, begun)));
         assert_eq!(started(pid), None);
