@@ -417,7 +417,8 @@ a run is O(steps).
 - WORKFLOW-035: `app/model/starters.test.ts` and `app/model/when.test.ts` beside the
   page, and `workflows-page.ts` in the window.
 - WORKFLOW-036: `crates/nessa-gateway-work/tests/workflows.rs` over the real database and
-  engine, and `workflows-page.ts` in the window.
+  engine, `crates/nessa-conversation/tests/conversation/channels.rs` for what counts as
+  the plugin's work, and `workflows-page.ts` in the window.
 - WORKFLOW-001, 002: `proof_workflow_*` in `crates/nessa-workflows-core/src/*_proofs.rs`.
 - WORKFLOW-003 to 005: `crates/nessa-workflows-core/tests/`.
 - WORKFLOW-005 to 014: `crates/nessa-workflows-keel/tests/`, over the real database, the
