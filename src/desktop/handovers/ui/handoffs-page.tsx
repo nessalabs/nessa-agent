@@ -11,6 +11,7 @@ import { formatFileSize } from "@nessa-ui/react/file-preview"
 import { RandomAvatar } from "@nessa-ui/react/random-avatar"
 import { useNow } from "../../../clock"
 import { useOwnProjects } from "../../issues/ui/own-projects"
+import { IconButton } from "../../ui/icon-button"
 import { DesktopIcon } from "../../ui/icons"
 import {
   DropdownMenu,
@@ -61,7 +62,8 @@ export default function HandoffsPage({ channel }: { channel?: string }) {
   const { asks: asked, answers } = useWorkspaceSelector(selectHandoverDesk)
   const { trouble } = asked
   const { asks, arriving, given } = useHandoffs(channel)
-  const [accepted, setAccepted] = useState<readonly string[]>([])
+  const [accepted, setAccepted] = useState<Readonly<Record<string, string | null>>>({})
+  const opening = Object.keys(accepted)
   const [isOver, setOver] = useState(false)
   const title = useRef<HTMLHeadingElement>(null)
   const count = asks.length + arriving.length + given.length
@@ -72,7 +74,7 @@ export default function HandoffsPage({ channel }: { channel?: string }) {
     if (document.activeElement === document.body) title.current?.focus()
   }, [count, answers])
   const settled = (sessionId: string, came: boolean) => {
-    setAccepted((held) => held.filter((each) => each !== sessionId))
+    setAccepted(({ [sessionId]: _, ...others }) => others)
     if (!came) setOver(true)
   }
   return (
@@ -87,10 +89,10 @@ export default function HandoffsPage({ channel }: { channel?: string }) {
         {isOver ? (
           <QuietNote>That chat was taken back before it arrived.</QuietNote>
         ) : null}
-        {count === 0 && accepted.length === 0 && !isOver ? (
+        {count === 0 && opening.length === 0 && !isOver && trouble === null ? (
           <p className="handoffs-empty">Nothing is being handed over.</p>
         ) : null}
-        {accepted.map((each) => (
+        {opening.map((each) => (
           <OpensOnceHere key={each} sessionId={each} onSettled={settled} />
         ))}
         <Group name="Received" count={asks.length + arriving.length}>
@@ -101,12 +103,18 @@ export default function HandoffsPage({ channel }: { channel?: string }) {
               channel={channel}
               onAccepted={(sessionId) => {
                 setOver(false)
-                setAccepted((held) => [...new Set([...held, sessionId])])
+                setAccepted((held) => ({ ...held, [sessionId]: ask.title }))
               }}
             />
           ))}
           {arriving.map((each) => (
-            <Handed key={each.sessionId} handover={each} />
+            <Handed
+              key={each.sessionId}
+              handover={each}
+              title={
+                Object.hasOwn(accepted, each.sessionId) ? accepted[each.sessionId] : null
+              }
+            />
           ))}
         </Group>
         <Group name="Sent" count={given.length}>
@@ -237,23 +245,26 @@ function Ask({
     <Row
       data-handover-ask={invitationId}
       username={username}
-      title={title ?? "Untitled chat"}
+      title={title ?? "New chat"}
       detail={`${username} · ${formatFileSize(bytes)} · ${ago(askedAtMs, now)}`}
       note={answer?.said && toldAs(answer.said, username)}
     >
-      <Button
-        variant="plain"
-        size="28"
-        disabled={isWaiting}
-        onClick={() => void dispatch(declineHandover(invitationId))}
-      >
-        Decline
-      </Button>
       <Accept
         channel={channel}
         isWaiting={isWaiting}
         onAccept={(projectId) => void accept(projectId)}
       />
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <IconButton icon="moreHorizontal" label="More" size="sm" disabled={isWaiting} />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <MenuItem onSelect={() => void dispatch(declineHandover(invitationId))}>
+            <DesktopIcon name="close" />
+            Decline
+          </MenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </Row>
   )
 }
@@ -308,7 +319,13 @@ function Accept({
   )
 }
 
-function Handed({ handover }: { handover: Handover }) {
+function Handed({
+  handover,
+  title = null,
+}: {
+  handover: Handover
+  title?: string | null
+}) {
   const dispatch = useWorkspaceDispatch()
   const open = useOpenChat()
   const { sessionId, side, stage, username } = handover
@@ -320,7 +337,9 @@ function Handed({ handover }: { handover: Handover }) {
       data-handed={stage}
       username={username}
       title={
-        session?.title ?? (side === "given" ? "Untitled chat" : `Chat from ${username}`)
+        session?.title.trim() ||
+        title ||
+        (side === "given" ? "New chat" : `Chat from ${username}`)
       }
       detail={standing(handover)}
       note={noteOn(handover, said)}

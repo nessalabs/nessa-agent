@@ -291,7 +291,7 @@ const handoverScreens = [
     await page.locator("[data-take-back]").waitFor()
   }),
   handover("new-tab", "invitations", inTheProject),
-  handover("tab", "invitations", handoffsTab),
+  { ...handover("tab", "invitations", handoffsTab), scope: "[data-handoffs]" },
   handover("place", "invitations", async (page) => {
     await page.getByRole("button", { name: /^Handoffs/ }).click()
     await page.locator("[data-handoffs]").waitFor()

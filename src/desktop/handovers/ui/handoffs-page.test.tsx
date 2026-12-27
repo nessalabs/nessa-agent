@@ -63,12 +63,16 @@ const button = (name: string) => {
   return found
 }
 
-async function acceptOutsideProjects() {
+async function openMenu(trigger: HTMLElement | null) {
   await act(async () => {
-    button("Accept").dispatchEvent(
+    trigger?.dispatchEvent(
       new MouseEvent("pointerdown", { bubbles: true, cancelable: true, button: 0 }),
     )
   })
+}
+
+async function acceptOutsideProjects() {
+  await openMenu(button("Accept"))
   const places = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
   expect(places.length).toBeGreaterThan(1)
   expect(places[0]?.textContent).toBe("No project")
@@ -91,7 +95,10 @@ describe("the Handoffs page", () => {
     await acceptOutsideProjects()
     await vi.waitFor(() => expect(accept).toHaveBeenCalledWith("i1", null))
     expect(groups[0]?.textContent).toContain("Codex isn’t set up on this computer.")
-    await act(async () => button("Decline").click())
+    await openMenu(document.querySelector<HTMLElement>('[aria-label="More"]'))
+    await act(async () =>
+      document.querySelector<HTMLElement>('[role="menuitem"]')?.click(),
+    )
     expect(decline).toHaveBeenCalledWith("i1")
   })
 
