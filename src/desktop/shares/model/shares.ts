@@ -9,8 +9,8 @@ export const shareAccesses: readonly ShareAccess[] = ["read", "comment", "use"]
 
 /**
  * Who a share is with: a person, or a team (a group, in the gateway's
- * words), of the gateway's own organization, or of the organization it is
- * linked to (`organizationId`).
+ * words), of the gateway's own organization, or of another one it is linked
+ * to or shares an enterprise with (`organizationId`).
  */
 export interface ShareSubject {
   readonly kind: "person" | "group"
@@ -50,7 +50,7 @@ export interface SharesRead {
   readonly more?: boolean
 }
 
-/** The organization a candidate is in, when it is the one the Mac is linked to. */
+/** The organization a candidate is in, when it is not the gateway's own. */
 export interface CandidateOrganization {
   readonly organizationId: string
   readonly name: string
@@ -66,14 +66,14 @@ export interface CandidatePerson {
 export interface CandidateTeam {
   readonly id: string
   readonly name: string
-  readonly people: number
+  readonly people?: number
   readonly organization?: CandidateOrganization
 }
 
 /**
- * Who work can be shared with: the gateway's own people and teams, then
- * those of the organization the Mac is linked to, each read from that
- * organization's own gateway.
+ * Who work can be shared with: the gateway's own people and teams, those of
+ * the other organizations it may share with, then those of the organization
+ * the Mac is linked to, read from that organization's own gateway.
  */
 export interface Candidates {
   readonly people: readonly CandidatePerson[]

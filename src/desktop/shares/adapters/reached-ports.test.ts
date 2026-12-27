@@ -71,9 +71,9 @@ describe("the reaches over the window's clients", () => {
     const { ports } = clients()
     const organization = await ports.organization()
     if (typeof organization === "string") throw new Error(organization)
-    const { items: offers } = await organization.offers()
-    expect(organization.organizationId).toBe("acme")
-    expect(offers).toMatchObject([{ gatewayKey: kais, from: "kai" }])
+    expect(await organization.offers()).toMatchObject([
+      { gatewayKey: kais, from: { kind: "person", id: "kai", organizationId: "acme" } },
+    ])
   })
 
   it("returns unlinked without calling shareOffers.list when shareOffers.list or organization.attestGuest is unadvertised", async () => {

@@ -56,12 +56,17 @@ function offers(candidates: Candidates | undefined): readonly Offer[] {
         detail: where(person.organization),
       })),
     ...candidates.teams.map((team) => {
-      const people = team.people === 1 ? "1 person" : `${team.people} people`
-      const organization = where(team.organization)
+      const people =
+        team.people === undefined
+          ? undefined
+          : team.people === 1
+            ? "1 person"
+            : `${team.people} people`
       return {
         subject: candidateSubject("group", team),
         name: team.name,
-        detail: organization ? `${people} · ${organization}` : people,
+        detail:
+          [people, where(team.organization)].filter(Boolean).join(" · ") || undefined,
       }
     }),
   ]

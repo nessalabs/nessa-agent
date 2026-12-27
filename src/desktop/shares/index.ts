@@ -1,9 +1,12 @@
 export {
+  readCount,
   reachedGateways,
   lastingGatewayId,
   reachedGatewayId,
   type ReachedGateways,
 } from "./application/reached-gateways"
+export { reachedTogether } from "./application/reached-together"
+export { visitedPorts } from "./adapters/visited-ports"
 export { reachedPorts, type BridgedConnect } from "./adapters/reached-ports"
 export { withReachedGateways } from "./adapters/reached-backing"
 export {

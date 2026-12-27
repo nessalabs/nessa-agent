@@ -22,6 +22,7 @@ import {
   endFromDateField,
   shareAccesses,
   shareStatus,
+  subjectKey,
   subjectName,
   type Candidates,
   type Share,
@@ -57,7 +58,7 @@ export function ShareRow({
   return (
     <div
       className="teams-item shares-row"
-      data-share-row={`${share.subject.kind}:${share.subject.id}`}
+      data-share-row={subjectKey(share.subject)}
       data-ended={share.ended || undefined}
     >
       <OwnerMark owner={share.subject} name={name} />

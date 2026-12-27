@@ -6,13 +6,9 @@
  * each gateway's chats open in. `guestReaches` (`@nessa/client`) owns every
  * reach's own loop; this keeps the window's side of it.
  */
-import type {
-  SessionSummary as ConversationRow,
-  ShareOffersListResult,
-} from "@nessa/client/internal"
+import type { SessionSummary as ConversationRow } from "@nessa/client/internal"
 import type { GuestChat } from "../../workspace"
 import {
-  offeredGateways,
   reachedAnswered,
   reachedAway,
   reachedOffers,
@@ -21,6 +17,7 @@ import {
   reachedRestarted,
   reachedUnread,
   reachedShown,
+  type OfferedGateway,
   type Reached,
   type ReachedGateway,
   type ReachShown,
@@ -40,7 +37,7 @@ export interface ReachView<S> {
 
 /** The reaches the window runs, over one organization. */
 export interface Reaches {
-  read(offers: ShareOffersListResult): void
+  read(offers: { readonly items: readonly OfferedGateway[] }): void
   stop(): Promise<void>
 }
 
@@ -51,8 +48,7 @@ export interface ReachOrganization<S> {
    * over a client since replaced, are not this one's.
    */
   readonly id: string
-  readonly organizationId: string
-  offers(): Promise<ShareOffersListResult>
+  offers(): Promise<readonly OfferedGateway[]>
   /** Starts the reaches, each told as it changes. */
   reaches(changed: (gatewayKey: string, view: ReachView<S> | undefined) => void): Reaches
 }
@@ -155,13 +151,23 @@ class Unavailable extends Error {
   }
 }
 
+export interface ReadCount {
+  asked(): number
+  next(): number
+}
+
+export function readCount(): ReadCount {
+  let asked = 0
+  return { asked: () => asked, next: () => (asked += 1) }
+}
+
 export function reachedGateways<S, W extends GuestSource>(
   ports: ReachedPorts<S, W>,
+  count: ReadCount = readCount(),
 ): ReachedGateways<W> {
   let held: Reached = new Map()
   let known: Candidates | undefined
   let generations = 0
-  let asked = 0
   let chatsAsked = 0
   let offersAsked = 0
   let ending = false
@@ -279,8 +285,7 @@ export function reachedGateways<S, W extends GuestSource>(
     const gateway = held.get(gatewayKey)
     const session = liveSession(gatewayKey)
     if (ending || gateway === undefined || session === undefined) return
-    asked += 1
-    const seq = asked
+    const seq = count.next()
     newestAsked.set(gatewayKey, seq)
     const { generation } = gateway
     ports.received(session, pages).then(
@@ -374,14 +379,8 @@ export function reachedGateways<S, W extends GuestSource>(
         id: organization.id,
         reaches: organization.reaches(changed(organization.id)),
       }
-    running.reaches.read(offers)
-    set(
-      reachedOffers(
-        held,
-        offeredGateways(organization.organizationId, offers.items),
-        () => ++generations,
-      ),
-    )
+    running.reaches.read({ items: offers })
+    set(reachedOffers(held, offers, () => ++generations))
     for (const gatewayKey of held.keys()) ask(gatewayKey)
   }
 
@@ -395,7 +394,7 @@ export function reachedGateways<S, W extends GuestSource>(
       )
     },
     reached: () => held,
-    asked: () => asked,
+    asked: count.asked,
     onOrganizations: (listener) => ports.onOrganizations(listener),
     setCandidates(candidates) {
       if (known === candidates) return

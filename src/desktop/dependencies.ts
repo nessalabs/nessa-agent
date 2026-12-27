@@ -73,9 +73,12 @@ import { windowHostedReturn } from "./devices"
 import { usageGateway, type UsageGateway } from "./settings/adapters/usage-gateway"
 import {
   lastingGatewayId,
+  readCount,
   reachedGateways,
   reachedPorts,
+  reachedTogether,
   sharesGateway,
+  visitedPorts,
   withReachedGateways,
   type BridgedConnect,
   type ReachedGateways,
@@ -607,7 +610,7 @@ export function createDesktopDependencies(
       ? windowOrgLink(source, gatewayRegistry, now, newId)
       : undefined
   const reached =
-    source && gatewayRegistry && orgLink && options.bridged
+    source && gatewayRegistry && orgLink
       ? windowReached(source, orgLink.ports, options.bridged, {
           now,
           after,
@@ -1158,22 +1161,58 @@ function windowOrgLink(
 }
 
 /**
- * Other people's own gateways that offer the person something: reached
- * through the Mac over the organization the Mac is linked to, each one's
- * shared chats opened in a guest-only source of its own.
+ * The gateways that share something with the person and that they are not
+ * signed in to, each one's shared chats opened in a guest-only source of its
+ * own: other people's own gateways, reached through the Mac over the
+ * organization it is linked to, and other organizations of the enterprises
+ * the window is signed in to, visited directly.
  */
 function windowReached(
   source: GatewaySource<WindowGatewayClient>,
   ports: SignedInPorts,
-  bridged: BridgedConnect,
+  bridged: BridgedConnect | undefined,
   parts: {
     now: () => number
     after: Timers["after"]
     newId: () => string
   },
 ): ReachedGateways<GatewaySource<WindowClient>> {
-  return reachedGateways(
+  const mac = async () => (await source.connected()) as unknown as WindowClient
+  const connectedIds = () => ports.organizations().map(({ gatewayId }) => gatewayId)
+  const window = {
+    onGateways: ports.onOrganizations,
+    organizationIds: connectedIds,
+    source: (_: string, connect: () => Promise<WindowClient>) =>
+      gatewaySource<WindowClient>({
+        connect,
+        clock: { now: parts.now, after: parts.after },
+        listed: false,
+      }),
+    newId: parts.newId,
+  }
+  const count = readCount()
+  const visited = reachedGateways(
+    visitedPorts({
+      ...window,
+      homes: async (last) => {
+        if (last.some((gatewayId) => ports.organizationWaiting(gatewayId)))
+          return "unreachable"
+        const own = { gatewayId: LOCAL_GATEWAY_ID, client: await mac() }
+        const organizations = await Promise.all(
+          connectedIds().map(async (gatewayId) => ({
+            gatewayId,
+            client: (await ports.organization(gatewayId)).source,
+          })),
+        )
+        return [own, ...organizations]
+      },
+    }),
+    count,
+  )
+  if (!bridged) return visited
+  const bridges = reachedGateways(
     reachedPorts({
+      ...window,
       organization: async (last) => {
         const found = await linkedGateway(ports, last)
         if (typeof found === "string") return found
@@ -1183,19 +1222,12 @@ function windowReached(
           client: found.organization.source,
         }
       },
-      mac: async () => (await source.connected()) as unknown as WindowClient,
+      mac,
       bridged,
-      onGateways: ports.onOrganizations,
-      organizationIds: () => ports.organizations().map(({ gatewayId }) => gatewayId),
-      source: (_, connect) =>
-        gatewaySource<WindowClient>({
-          connect,
-          clock: { now: parts.now, after: parts.after },
-          listed: false,
-        }),
-      newId: parts.newId,
     }),
+    count,
   )
+  return reachedTogether([bridges, visited], count)
 }
 
 /** A gateway client the window can show conversations, draw apps, read held files and decisions, manage MCP servers, pair devices, set native hooks, sign in to GitHub, share sessions and start voice calls through. */

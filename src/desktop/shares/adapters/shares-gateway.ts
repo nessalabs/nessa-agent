@@ -4,6 +4,7 @@ import {
   ShareErrorCode,
   type ClientGroups,
   type SessionSummary,
+  type ShareCandidateOrganization,
   type SharesGetCandidatesResult,
   type SharesListReceivedResult,
   type ShareView,
@@ -174,6 +175,18 @@ function candidatesFrom(
   }
 }
 
+function candidatesElsewhere({
+  organization: { organization: organizationId, name },
+  people,
+  teams,
+}: ShareCandidateOrganization): Pick<Candidates, "people" | "teams"> {
+  const organization = { organizationId, name }
+  return {
+    people: people.map((person) => ({ ...person, you: false, organization })),
+    teams: teams.map((team) => ({ ...team, organization })),
+  }
+}
+
 export function sharesGateway({
   connected,
   chats,
@@ -211,7 +224,13 @@ export function sharesGateway({
           return undefined
         }),
       ])
-      const own = candidatesFrom(read)
+      const home = candidatesFrom(read)
+      const elsewhere = (read.elsewhere ?? []).map(candidatesElsewhere)
+      const own = {
+        ...home,
+        people: [...home.people, ...elsewhere.flatMap(({ people }) => people)],
+        teams: [...home.teams, ...elsewhere.flatMap(({ teams }) => teams)],
+      }
       if (!organization) return own
       const { found } = organization
       const theirs = candidatesFrom(organization.read, {

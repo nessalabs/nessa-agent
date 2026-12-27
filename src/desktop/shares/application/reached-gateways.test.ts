@@ -2,6 +2,7 @@ import type { SessionSummary } from "@nessa/client/internal"
 import { describe, expect, it, vi } from "vitest"
 import type { GuestChat } from "../../workspace"
 import type { Share, SharesRead } from "../model/shares"
+import { offeredGateways } from "../model/reached"
 import {
   lastingGatewayId,
   reachedGatewayId,
@@ -76,16 +77,11 @@ function setup() {
         ? link
         : {
             id: organizationId,
-            organizationId,
-            offers: async () => ({
-              items: offered.map((offer, at) => ({
-                offerId: `o${at}`,
-                from: "saurav",
-                subject: { kind: "person" as const, id: "kai" },
-                offeredAtMs: 1,
-                ...offer,
-              })),
-            }),
+            offers: async () =>
+              offeredGateways(
+                organizationId,
+                offered.map((offer) => ({ from: "saurav", ...offer })),
+              ),
             reaches: (told) => {
               log.push("start")
               changed = told
