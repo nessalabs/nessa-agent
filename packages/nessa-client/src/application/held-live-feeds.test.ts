@@ -46,3 +46,14 @@ it("[FEED-007|test|client-closes] holds on to no feed that is over", () => {
   expect(all.closed).toEqual(["left"])
   expect(all.ends).toEqual(["ended"])
 })
+
+it("[FEED-007|test|client-closes] tells no end that comes after its own", () => {
+  const all = held()
+  all.open("left").close()
+  all.readers[0]?.ended?.("lost")
+  expect(all.ends).toEqual([])
+  all.open("closed")
+  all.close()
+  all.readers[1]?.ended?.("lost")
+  expect(all.ends).toEqual(["lost"])
+})

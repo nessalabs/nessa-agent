@@ -16,6 +16,7 @@ export function heldLiveFeeds(holder: FeedHolder, open: LiveFeeds["open"]): Live
       const feed = open(ticket, {
         packet: (packet) => reader.packet(packet),
         ended: (why) => {
+          if (isOver) return
           over()
           reader.ended?.(why)
         },
