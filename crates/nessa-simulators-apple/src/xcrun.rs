@@ -299,13 +299,7 @@ impl Xcrun {
             &model.identifier,
             &runtime.identifier,
         ];
-        match self.simctl(&asked, left()).await {
-            Ok(ended) => ended.well().map(drop),
-            Err(SimulatorError::Failed {
-                perhaps_done: true, ..
-            }) => Ok(()),
-            Err(error) => Err(error),
-        }
+        self.simctl(&asked, left()).await?.well().map(drop)
     }
 
     pub(crate) async fn download_ios(

@@ -87,6 +87,7 @@ if (action === "list" && rest[0] === "runtimes") {
     },
   ]
   writeFileSync(file, JSON.stringify(now))
+  await new Promise((done) => setTimeout(done, world.createMs ?? 0))
 } else if (action === "list") {
   if (world.listFails) refuse("CoreSimulatorService connection became invalid", 1)
   process.stdout.write(JSON.stringify({ devices: world.devices }))

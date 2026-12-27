@@ -1024,6 +1024,28 @@ async fn spec_simsetup_007_a_phone_is_made_for_the_newest_ios() {
     assert_eq!(systems, ["iOS 26.2"]);
 }
 
+#[tokio::test]
+async fn spec_simsetup_004_a_phone_that_took_too_long_is_not_told_as_made() {
+    let world = world_without_phones(json!({
+        "runtimes": [ios("26-2")],
+        "createMs": 60_000
+    }));
+    world.all.install(new(), Part::Phone).await.unwrap();
+    until(|| world.asked("simctl create") == 1).await;
+    while world.all.list().await.unwrap().simulators.is_empty() {
+        sleep(Duration::from_millis(5)).await;
+    }
+    tokio::time::pause();
+    tokio::time::advance(Duration::from_secs(31)).await;
+    tokio::time::resume();
+    until(|| world.audit.installs.lock().unwrap().len() == 2).await;
+    let ended = world.audit.installs.lock().unwrap()[1].clone();
+    let failed = matches!(&ended, Some(InstallEnd::Failed(why)) if why.contains("in time"));
+    assert!(failed, "{ended:?}");
+    let listed = world.all.list().await.unwrap();
+    assert_eq!((listed.missing, listed.install), (None, None));
+}
+
 struct Stalls {
     asked: Arc<AtomicUsize>,
     until: Arc<tokio::sync::Mutex<()>>,
