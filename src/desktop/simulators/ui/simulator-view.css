@@ -174,7 +174,8 @@
 }
 
 .phone-start:focus-visible .phone-start-mark {
-  outline: 2px solid #f4f4f5;
+  outline: var(--desktop-focus-outline);
+  outline-color: #f4f4f5;
   outline-offset: 2px;
 }
 
