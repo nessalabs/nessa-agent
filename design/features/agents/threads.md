@@ -125,6 +125,9 @@ sources are [agent thread tools](../../../docs/design/agent-thread-tools.md)
 - **THREAD-019**: A chat's menu has Copy Link, which puts the chat's address on the clipboard. The address holds no server name: it opens where the reader's window knows that chat.
   Required scenarios: copies-the-link
   Tier: pr
+- **THREAD-020**: Pointing at a message in an open chat, or moving the keyboard to it, shows a copy icon: beside the person's own message, under an agent's reply that has ended. It puts the message's address on the clipboard, `nessa://session/<threadId>/turn/<turnId>`, with `/reply` for a reply, and shows for a moment that it did or could not. Pressed, that address opens the same message (THREAD-018). A message that is not a turn yet, a note and copied fork text have none. It takes no room of its own, so nothing moves when it shows.
+  Required scenarios: names-the-message, copies-a-message-link, message-link-copied-in-window
+  Tier: pr
 
 ## Plan
 
@@ -150,6 +153,11 @@ sources are [agent thread tools](../../../docs/design/agent-thread-tools.md)
   `src/desktop/workspace/model/message-turn.test.ts` and
   `src/desktop/workspace/ui/transcript/turn-visit.test.tsx`; Copy Link, in
   `src/desktop/workspace/ui/session-list/session-list.test.tsx`.
+- [x] `unit` Copying one message's link, in
+  `src/desktop/workspace/model/message-turn.test.ts` and
+  `src/desktop/workspace/ui/transcript/message-link.test.tsx`.
+- [x] `eval` Story `verification/eval/turns/stories/thread-message-link-copied.ts`
+  on a local world in Chromium and WebKit with mock Codex.
 - [x] `eval` Story `verification/eval/turns/stories/thread-message-linked.ts`
   on a local world in Chromium and WebKit with mock Codex.
 - [x] `eval` Story `verification/eval/turns/stories/thread-named-as-pill.ts`

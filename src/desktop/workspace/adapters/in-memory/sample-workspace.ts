@@ -128,6 +128,7 @@ export function sampleWorkspace(
                 id: `${sample.id}-${index + 1}`,
                 role,
                 at: ago(minutes),
+                turn: index,
                 parts,
                 ...asked,
               },
