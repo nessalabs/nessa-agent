@@ -59,7 +59,7 @@ import "./handoffs-page.css"
 
 export default function HandoffsPage({ channel }: { channel?: string }) {
   const dispatch = useWorkspaceDispatch()
-  const { asks: asked, answers } = useWorkspaceSelector(selectHandoverDesk)
+  const { asks: asked } = useWorkspaceSelector(selectHandoverDesk)
   const { trouble } = asked
   const { asks, arriving, given } = useHandoffs(channel)
   const [accepted, setAccepted] = useState<Readonly<Record<string, string | null>>>({})
@@ -72,7 +72,7 @@ export default function HandoffsPage({ channel }: { channel?: string }) {
   }, [dispatch])
   useLayoutEffect(() => {
     if (document.activeElement === document.body) title.current?.focus()
-  }, [count, answers])
+  }, [count])
   const settled = (sessionId: string, came: boolean) => {
     setAccepted(({ [sessionId]: _, ...others }) => others)
     if (!came) setOver(true)
@@ -237,7 +237,11 @@ function Ask({
   const { invitationId, username, title, bytes, askedAtMs } = ask
   const answer = Object.hasOwn(answers, invitationId) ? answers[invitationId] : undefined
   const isWaiting = answer?.isWaiting === true
+  const decline = () => {
+    if (!isWaiting) void dispatch(declineHandover(invitationId))
+  }
   const accept = async (projectId: string | null) => {
+    if (isWaiting) return
     const sessionId = await dispatch(acceptHandover({ invitationId, projectId }))
     if (sessionId !== null) onAccepted(sessionId)
   }
@@ -256,10 +260,16 @@ function Ask({
       />
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <IconButton icon="moreHorizontal" label="More" size="sm" disabled={isWaiting} />
+          <IconButton
+            className="handoffs-more"
+            icon="moreHorizontal"
+            label="More"
+            size="sm"
+            aria-disabled={isWaiting}
+          />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          <MenuItem onSelect={() => void dispatch(declineHandover(invitationId))}>
+          <MenuItem onSelect={decline}>
             <DesktopIcon name="close" />
             Decline
           </MenuItem>
@@ -288,7 +298,7 @@ function Accept({
       <Button
         variant="tinted"
         size="28"
-        disabled={isWaiting}
+        aria-disabled={isWaiting}
         onClick={() => onAccept(here)}
       >
         Accept
@@ -297,7 +307,7 @@ function Accept({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="tinted" size="28" disabled={isWaiting}>
+        <Button variant="tinted" size="28" aria-disabled={isWaiting}>
           Accept
           <DesktopIcon name="chevronDown" size={12} />
         </Button>

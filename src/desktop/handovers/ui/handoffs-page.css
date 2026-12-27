@@ -115,12 +115,22 @@ button.handoffs-words:focus-visible {
   gap: 4px;
 }
 
+.handoffs-actions [aria-disabled="true"] {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
 .handoffs-projects {
   max-height: min(440px, var(--radix-dropdown-menu-content-available-height));
   overflow-y: auto;
 }
 
 @media (hover: hover) and (pointer: fine) {
+  .handoffs-row:not(:hover, :has(:focus-visible), :has([aria-expanded="true"]))
+    .handoffs-more {
+    opacity: 0;
+  }
+
   .handoffs-row:has(button.handoffs-words:hover) {
     background: var(--desktop-hover);
   }

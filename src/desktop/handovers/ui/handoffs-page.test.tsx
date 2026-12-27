@@ -191,4 +191,23 @@ describe("the Handoffs of one project", () => {
     await act(async () => button("Accept").click())
     await vi.waitFor(() => expect(accept).toHaveBeenCalledWith("i1", project))
   })
+
+  it("the keyboard stays on Accept while it waits and once it is answered", async () => {
+    const { accept } = await asked(undefined, testIndex().sessions[0]?.channelId)
+    let refuse = () => {}
+    accept.mockImplementationOnce(
+      () => new Promise((_, no) => (refuse = () => no(new Error("no answer")))),
+    )
+    button("Accept").focus()
+    await act(async () => button("Accept").click())
+    expect(button("Accept").getAttribute("aria-disabled")).toBe("true")
+    expect(document.activeElement).toBe(button("Accept"))
+    await act(async () => button("Accept").click())
+    expect(accept).toHaveBeenCalledTimes(1)
+    await act(async () => refuse())
+    await vi.waitFor(() =>
+      expect(button("Accept").getAttribute("aria-disabled")).toBe("false"),
+    )
+    expect(document.activeElement).toBe(button("Accept"))
+  })
 })
