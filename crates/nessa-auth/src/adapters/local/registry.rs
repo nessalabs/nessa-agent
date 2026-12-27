@@ -20,7 +20,7 @@ use crate::{
         },
         credential_registry::{
             CredentialRegistryFault, CredentialRegistryStorageRole, JsonFaultCategory,
-            RegistryInvariant,
+            LocalStoreError, RegistryInvariant,
         },
         dto::{
             CredentialGrantDto, CredentialMetadataDto, CredentialTransitionDto, InitiatorDto,
@@ -55,7 +55,6 @@ use sha2::{Digest, Sha256};
 use std::{
     cell::RefCell,
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
-    fmt,
     fs::File,
     io::{self, Read, Write},
     ops::{Deref, DerefMut},
@@ -132,103 +131,6 @@ impl LocalStoreConfig {
             return Err(LocalStoreError::Capacity);
         }
         Ok(())
-    }
-}
-
-#[derive(Debug)]
-pub enum LocalStoreError {
-    /// The credential commit succeeded but its attribution effect remains owed.
-    PersonLinksUnavailable,
-    Locked,
-    NotInitialized,
-    AlreadyInitialized,
-    Corrupt,
-    /// Existing registry bytes were refused at open and left unchanged.
-    InvalidRegistry {
-        /// Absolute registry path that was read.
-        path: PathBuf,
-        /// Safe structural reason the bytes were refused.
-        fault: CredentialRegistryFault,
-    },
-    Capacity,
-    Conflict,
-    Deposed,
-    NotFound,
-    /// A matching webhook receipt retains an older ambiguous issuance origin.
-    OriginRecoveryRequired,
-    NameRequired,
-    Io(io::Error),
-}
-
-impl fmt::Display for LocalStoreError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Locked => formatter.write_str("credential registry is locked"),
-            Self::NotInitialized => formatter.write_str("credential registry is not initialized"),
-            Self::AlreadyInitialized => formatter.write_str("credential registry is initialized"),
-            Self::Corrupt => formatter.write_str("credential registry is invalid"),
-            Self::InvalidRegistry { path, fault } => {
-                let path = path
-                    .to_str()
-                    .map(str::to_owned)
-                    .unwrap_or_else(|| format!("{path:?}"));
-                write!(
-                    formatter,
-                    "credential registry at {path} was refused: {fault}. The file was left unchanged. "
-                )?;
-                match fault {
-                    CredentialRegistryFault::UnsafeStorage(
-                        CredentialRegistryStorageRole::Registry,
-                    ) => formatter.write_str(
-                        "Preserve the current file and path as evidence. If the registry is verified, restore private current-user ownership, a single regular-file link, and private permissions (0600 for the file and 0700 for its directories on Unix), then retry. Otherwise restore a verified private backup to the same path. ",
-                    )?,
-                    CredentialRegistryFault::UnsafeStorage(
-                        CredentialRegistryStorageRole::Lock,
-                    ) => {
-                        return formatter.write_str(
-                            "Stop every Nessa process using this namespace and preserve the unsafe lock path as evidence. If it is a verified regular lock file, restore private current-user ownership, one link, and private permissions (0600 for the file and 0700 for its directories on Unix), then retry. Otherwise move only the unsafe lock to secure evidence storage and retry; the credential registry is not changed or reinitialized",
-                        );
-                    }
-                    _ => formatter.write_str(
-                        "Restore a verified backup to the same path to preserve credential identities and revocations. ",
-                    )?,
-                }
-                formatter.write_str(
-                    "As a last resort, move the invalid file to secure evidence storage, then run `nessa auth init --local --owner-token-file <new-absolute-path>`; reinitializing creates new identities, invalidates old tokens, and can orphan access tied to the old organization",
-                )
-            }
-            Self::PersonLinksUnavailable => {
-                formatter.write_str("credential commit succeeded; person attribution remains owed")
-            }
-            Self::Capacity => formatter.write_str("credential registry capacity reached"),
-            Self::Deposed => {
-                formatter.write_str("a newer leader holds the shared credential registry")
-            }
-            Self::Conflict => formatter.write_str("credential command conflicts with stored state"),
-            Self::NotFound => formatter.write_str("credential was not found"),
-            Self::NameRequired => formatter.write_str("a new person needs a display name"),
-            Self::OriginRecoveryRequired => formatter
-                .write_str("credential origin requires explicit revoke and reissue recovery"),
-            Self::Io(error) => write!(formatter, "credential registry I/O failed: {error}"),
-        }
-    }
-}
-
-impl std::error::Error for LocalStoreError {}
-
-impl LocalStoreError {
-    /// Return the refused target and safe fault for application audit.
-    pub fn invalid_registry(&self) -> Option<(&Path, &CredentialRegistryFault)> {
-        match self {
-            Self::InvalidRegistry { path, fault } => Some((path, fault)),
-            _ => None,
-        }
-    }
-}
-
-impl From<io::Error> for LocalStoreError {
-    fn from(value: io::Error) -> Self {
-        Self::Io(value)
     }
 }
 

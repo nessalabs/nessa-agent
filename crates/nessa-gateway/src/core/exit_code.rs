@@ -12,7 +12,7 @@ use std::sync::LazyLock;
 
 use serde::Deserialize;
 
-use nessa_auth::adapters::local::LocalStoreError;
+use nessa_auth::application::credential_registry::LocalStoreError;
 
 use super::{error::NativeFailure, RunError};
 

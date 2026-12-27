@@ -17,7 +17,7 @@
 //! else keeps the behaviour it had, because a service that retries too often is
 //! a worse bug than one that retries when it did not need to, but a service
 //! that gives up on a failure that would have cleared is worse than both.
-use nessa_auth::adapters::local::LocalStoreError;
+use nessa_auth::application::credential_registry::LocalStoreError;
 use nessa_auth::application::pairing::{PairingStoreError, PrivateStateError};
 use nessa_device_pairing::infrastructure::{GatewayIdentityError, PairingRuntimeError};
 

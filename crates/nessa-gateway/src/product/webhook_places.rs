@@ -17,7 +17,7 @@ use crate::webhooks::infrastructure::WebhookRuntime;
 use nessa_auth::{
     application::{
         authorization::AuthorizeAction,
-        ports::{AccessAdmission, AccessHold, AccessReader, Decision},
+        ports::{AccessHold, Decision},
         session::AuthenticatedSession,
     },
     domain::{Action, CredentialId, IssuanceCause, OwnerRef},

@@ -28,7 +28,7 @@ use nessa_conversation_stores::infrastructure::LocalReceiverAuthority;
 use nessa_device_pairing::{
     application::PairingReceivers,
     infrastructure::{
-        restore_gateway_identity, GatewayPairing, NativeEnrollmentConnections,
+        restore_gateway_identity, GatewayIdSource, GatewayPairing, NativeEnrollmentConnections,
         NativeEnrollmentListener, PairingRuntimeDependencies, ProtectedSessions,
         TcpEnrollmentAccept,
     },
@@ -52,6 +52,18 @@ use std::{
 };
 use tempfile::TempDir;
 use tokio::{net::TcpListener as TokioTcpListener, sync::oneshot, task::JoinHandle};
+
+struct RegistryGatewayId(Arc<LocalCredentialStore>);
+
+impl GatewayIdSource for RegistryGatewayId {
+    fn gateway_id(&self) -> Result<AudienceId, PairingStoreError> {
+        let raw = self
+            .0
+            .gateway_id()
+            .map_err(|_| PairingStoreError::Unavailable)?;
+        AudienceId::new(raw).map_err(|_| PairingStoreError::Unavailable)
+    }
+}
 
 /// Wall time the owner session is authenticated at.
 pub const NOW_MS: u64 = 110_001;
@@ -213,10 +225,15 @@ impl Fixture {
         .unwrap();
         let owner_token = String::from_utf8(issued.evidence.expose_bytes().to_vec()).unwrap();
         let (_, keys) = pending(directory.path(), "gateway-private");
-        let identity =
-            restore_gateway_identity(registry.clone(), keys.clone(), Arc::new(Time), OsEntropy)
-                .await
-                .unwrap();
+        let identity = restore_gateway_identity(
+            registry.clone(),
+            Arc::new(RegistryGatewayId(registry.clone())),
+            keys.clone(),
+            Arc::new(Time),
+            OsEntropy,
+        )
+        .await
+        .unwrap();
         let resource = Resource::new(
             OrganizationId::new("org").unwrap(),
             ResourceId::new("gateway").unwrap(),
@@ -286,10 +303,15 @@ impl Fixture {
         let keys = Arc::new(
             FilePairingState::open(&parent.join("gateway-private"), Path::new("state")).unwrap(),
         );
-        let identity =
-            restore_gateway_identity(registry.clone(), keys.clone(), Arc::new(Time), OsEntropy)
-                .await
-                .unwrap();
+        let identity = restore_gateway_identity(
+            registry.clone(),
+            Arc::new(RegistryGatewayId(registry.clone())),
+            keys.clone(),
+            Arc::new(Time),
+            OsEntropy,
+        )
+        .await
+        .unwrap();
         let resource = Resource::new(
             OrganizationId::new("org").unwrap(),
             ResourceId::new("gateway").unwrap(),

@@ -1,9 +1,6 @@
 //! Restore audited native identity before opening enrollment or listener admission.
 use nessa_auth::{
-    adapters::{
-        local::LocalCredentialStore,
-        pairing::{CryptoRng, NativeIdentity, PairingCryptoError, RngCore},
-    },
+    adapters::pairing::{CryptoRng, NativeIdentity, PairingCryptoError, RngCore},
     application::{
         pairing::{
             GatewayKeyStore, PairingStore, PairingStoreError, PairingWorkerFault, PrivateStateError,
@@ -14,6 +11,10 @@ use nessa_auth::{
 };
 use nessa_protocol::pairing::socket::worker_fault;
 use std::sync::Arc;
+
+pub trait GatewayIdSource: Send + Sync {
+    fn gateway_id(&self) -> Result<AudienceId, PairingStoreError>;
+}
 
 /// Startup preserves private publication/audit facts and unexpected worker faults.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -31,18 +32,16 @@ pub enum GatewayIdentityError {
 /// The closure owns registry/private-store locks through physical drain even if
 /// its waiter is dropped.
 pub async fn restore_gateway_identity<R: RngCore + CryptoRng + Send + 'static>(
-    registry: Arc<LocalCredentialStore>,
+    registry: Arc<dyn PairingStore>,
+    gateway_id: Arc<dyn GatewayIdSource>,
     keys: Arc<dyn GatewayKeyStore>,
     clock: Arc<dyn Clock>,
     mut entropy: R,
 ) -> Result<NativeIdentity, GatewayIdentityError> {
     nessa_telemetry::blocking(move || {
-        let gateway = AudienceId::new(
-            registry
-                .gateway_id()
-                .map_err(|_| GatewayIdentityError::Registry(PairingStoreError::Unavailable))?,
-        )
-        .map_err(|_| GatewayIdentityError::Registry(PairingStoreError::Unavailable))?;
+        let gateway = gateway_id
+            .gateway_id()
+            .map_err(GatewayIdentityError::Registry)?;
         if let Some(key) = keys
             .restore_gateway_key(&gateway, clock.as_ref())
             .map_err(GatewayIdentityError::PrivateState)?

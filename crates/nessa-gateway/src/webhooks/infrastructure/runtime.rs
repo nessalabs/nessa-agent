@@ -5,14 +5,13 @@ use crate::conversation::application::ConversationError;
 pub use delivery::DeliveryDependencies;
 use delivery::PendingSettlement;
 use futures_util::FutureExt;
-use nessa_auth::adapters::local::LocalCredentialStore;
 use nessa_auth::application::{
     credential_admin::{
         CredentialAdmin, CredentialAdminError, CredentialListing, IssueCredentialOutcome,
         IssueCredentialRequest, ListCredentialsRequest, RevokeCredentialOutcome,
         RevokeCredentialRequest,
     },
-    ports::{AccessError, AccessReader, Clock, PortFuture},
+    ports::{AccessAdmission, AccessError, AccessReader, Clock, PortFuture},
 };
 use nessa_auth::domain::{CredentialId, IssuanceCause, PrincipalId};
 use nessa_contract_desk::shapes::{
@@ -68,10 +67,14 @@ impl Commands {
         }
     }
 }
+pub trait WebhookCredentials: AccessReader + AccessAdmission {}
+
+impl<T: AccessReader + AccessAdmission> WebhookCredentials for T {}
+
 struct Owner {
     configurations: HashMap<String, RegistrationConfig>,
     base: Arc<dyn CredentialAdmin>,
-    credentials: Arc<LocalCredentialStore>,
+    credentials: Arc<dyn WebhookCredentials>,
     store: Arc<SqlOutbox>,
     clock: Arc<dyn Clock>,
     issuance: AsyncMutex<()>,
@@ -98,7 +101,7 @@ impl WebhookRuntime {
     pub fn new(
         configurations: Vec<ConfiguredWebhook>,
         base: Arc<dyn CredentialAdmin>,
-        credentials: Arc<LocalCredentialStore>,
+        credentials: Arc<dyn WebhookCredentials>,
         store: Arc<SqlOutbox>,
         clock: Arc<dyn Clock>,
     ) -> Result<Self, OutboxError> {
@@ -278,8 +281,8 @@ impl WebhookRuntime {
                 .unwrap_or_else(std::sync::PoisonError::into_inner),
         }
     }
-    pub fn credentials(&self) -> &LocalCredentialStore {
-        &self.owner.credentials
+    pub fn credentials(&self) -> &dyn WebhookCredentials {
+        self.owner.credentials.as_ref()
     }
     pub async fn is_webhook(
         &self,

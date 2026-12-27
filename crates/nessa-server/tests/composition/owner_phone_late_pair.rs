@@ -131,10 +131,15 @@ async fn signed_owner_phone_lost_observer_retains_late_pair_and_first_expiry_unt
     nessa_local_storage::create_directory(&private).unwrap();
     nessa_local_storage::create_directory_beneath(&private, std::path::Path::new("state")).unwrap();
     let keys = Arc::new(FilePairingState::open(&private, std::path::Path::new("state")).unwrap());
-    let identity =
-        restore_gateway_identity(registry.clone(), keys.clone(), clock.clone(), OsEntropy)
-            .await
-            .unwrap();
+    let identity = restore_gateway_identity(
+        registry.clone(),
+        Arc::new(RegistryGatewayId(registry.clone())),
+        keys.clone(),
+        clock.clone(),
+        OsEntropy,
+    )
+    .await
+    .unwrap();
     let receivers = namespace.receivers();
     let (entered, parked) = oneshot::channel();
     let (release, released) = mpsc::sync_channel(1);

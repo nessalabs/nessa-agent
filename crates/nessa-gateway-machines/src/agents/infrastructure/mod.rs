@@ -27,7 +27,6 @@ mod agent_credentials;
 #[cfg(target_os = "macos")]
 mod agent_credentials_macos;
 mod baseline_catalog;
-mod caller_kinds;
 pub(in crate::agents) mod credentials;
 mod enablement_audit;
 mod launch_sources;

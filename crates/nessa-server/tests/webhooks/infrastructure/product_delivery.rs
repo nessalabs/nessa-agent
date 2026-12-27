@@ -587,7 +587,7 @@ async fn actual_post_holds_revocation_and_production_cleanup_joins_it_before_con
         .unwrap();
     // This canonical adapter future polls its actual write-fence acquisition
     // directly, before any task spawn or registry publication.
-    let mut revoke = f.runtime.credentials().revoke(RevokeCredentialRequest {
+    let mut revoke = f.credentials.revoke(RevokeCredentialRequest {
         request_id: "delivery-held-revoke".into(),
         issuer_principal_id: "owner".into(),
         credential_id: credential,

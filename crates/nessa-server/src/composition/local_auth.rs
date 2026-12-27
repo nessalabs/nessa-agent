@@ -72,7 +72,7 @@ use nessa_attachments::infrastructure::ModelImageNormalizer;
 use nessa_auth::{
     adapters::{
         cedar::CedarPolicyEvaluator,
-        local::{HostedBootstrapRequest, LocalCredentialStore, LocalStoreError},
+        local::{HostedBootstrapRequest, LocalCredentialStore},
     },
     application::{
         credential_admin::{
@@ -80,6 +80,7 @@ use nessa_auth::{
             IssueCredentialRequest, ListCredentialsRequest, RevokeCredentialOutcome,
             RevokeCredentialRequest,
         },
+        credential_registry::LocalStoreError,
         dto::OrganizationInputDto,
         group_admin::{OwnerWorkStores, WorkStore},
         pairing::PairingStore,
@@ -1000,7 +1001,7 @@ pub(super) async fn product_state(
         Arc::new(SystemClock),
     )
     .await?;
-    let caller_kinds = store.clone();
+    let caller_kinds = super::machines_area::caller_kinds(store.clone());
     let groups = store.clone();
     let people = store.clone();
     let group_admission = store.clone();
