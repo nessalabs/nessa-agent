@@ -1,4 +1,4 @@
-import type { PhoneInput, Spot } from "./phone-inputs"
+import type { InputLimits, PhoneInput, Spot } from "./phone-inputs"
 
 export interface Finger {
   readonly x: number
@@ -16,7 +16,6 @@ export interface Box {
 const whole = 10_000
 const stillPixels = 6
 const heldMs = 450
-export const longestMs = 5_000
 
 const part = (length: number, of: number) =>
   Math.round(Math.min(1, Math.max(0, length / of)) * whole)
@@ -26,8 +25,13 @@ export const spotIn = ({ left, top, width, height }: Box, finger: Finger): Spot 
   y: part(finger.y - top, height),
 })
 
-export function inputOfTouch(box: Box, down: Finger, up: Finger): PhoneInput {
-  const milliseconds = Math.min(longestMs, Math.max(1, Math.round(up.at - down.at)))
+export function inputOfTouch(
+  box: Box,
+  down: Finger,
+  up: Finger,
+  { dragMs }: Pick<InputLimits, "dragMs">,
+): PhoneInput {
+  const milliseconds = Math.min(dragMs, Math.max(1, Math.round(up.at - down.at)))
   const from = spotIn(box, down)
   if (Math.hypot(up.x - down.x, up.y - down.y) >= stillPixels)
     return { kind: "drag", from, to: spotIn(box, up), milliseconds }

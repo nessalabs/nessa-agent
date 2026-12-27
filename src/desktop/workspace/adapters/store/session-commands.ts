@@ -1,4 +1,4 @@
-import type { Companion, CompanionRef } from "../../model/companion"
+import type { Companion, CompanionToRemove } from "../../model/companion"
 import { addListener, type UnknownAction } from "@reduxjs/toolkit"
 import type { DesktopStore } from "../../../store"
 import type { SignInAgent } from "../../../../provider-authentication/model/recovery"
@@ -1182,7 +1182,7 @@ export function removeCompanion({
   companion,
 }: {
   sessionId: string
-  companion: CompanionRef
+  companion: CompanionToRemove
 }): WorkspaceCommand<Promise<ChangeOutcome>> {
   return async (_dispatch, _getState, { workspace }) => {
     try {

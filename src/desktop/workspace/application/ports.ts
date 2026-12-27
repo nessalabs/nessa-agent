@@ -1,4 +1,4 @@
-import type { Companion, CompanionRef } from "../model/companion"
+import type { Companion, CompanionToRemove } from "../model/companion"
 import type { ChatPlace } from "../model/chat-place"
 import type { Handover, HandoverAsks, HandoverWish } from "../model/handover"
 import type { CloudKind } from "../model/cloud-box"
@@ -358,7 +358,7 @@ export interface WorkspaceSource {
   ): Promise<void>
   removeCompanion(
     sessionId: string,
-    companion: CompanionRef,
+    companion: CompanionToRemove,
     initiator: Initiator,
   ): Promise<void>
   /**

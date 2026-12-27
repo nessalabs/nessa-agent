@@ -432,4 +432,65 @@ it("[SIMVIEW-001,SIMVIEW-004,SIMVIEW-008|test|opens-from-the-menu,beside-the-cha
   await press("Turn off")
   expect(button()).toBeNull()
   expect(view()?.textContent).toContain("Start")
+  expect(fake.calls).toContainEqual([
+    "removeCompanion",
+    "a",
+    { ...companion, at: "17" },
+    "person",
+  ])
+})
+
+it("[SIMVIEW-008|test|late-answer] a phone that is off at last takes away only itself, also when its view was closed", async () => {
+  const sample = sampleSimulators({ after: (_, run) => run() })
+  let finish = () => {}
+  const stopped = new Promise<void>((resolve) => {
+    finish = resolve
+  })
+  const source = {
+    ...sample,
+    stop: async (phoneId: string) => {
+      await stopped
+      return sample.stop(phoneId)
+    },
+  }
+  await sample.start("17")
+  const { store, fake } = await render({ source, draw: drawNothing })
+  const companion = { appId: null, view: "simulator" }
+  const stands = async (at: string, revision: number) => {
+    const companions = [{ ...companion, at, title: at }]
+    const transcript = { ...emptyTranscript("a"), companions, revision }
+    await act(async () => fake.emit({ kind: "transcript", transcript }))
+    await frames()
+  }
+  await stands("17", 1001)
+  await act(
+    async () =>
+      void store.dispatch(openView({ kind: "companion", sessionId: "a", companion })),
+  )
+  await settle()
+  await frames()
+  await act(async () =>
+    view()
+      ?.querySelector(".phone-menu-button")
+      ?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })),
+  )
+  const off = [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find(
+    (each) => each.textContent === "Turn off",
+  )
+  await act(async () => off?.click())
+  await act(async () => void store.dispatch(closeView()))
+  await settle()
+  await stands("air", 1002)
+  await act(async () => finish())
+  await settle()
+  await frames()
+  expect(fake.calls).toContainEqual([
+    "removeCompanion",
+    "a",
+    { ...companion, at: "17" },
+    "person",
+  ])
+  expect(host.querySelector("[data-companion]")?.getAttribute("aria-label")).toBe(
+    "Open air",
+  )
 })

@@ -43,7 +43,10 @@ export function ChatSimulator({
         const outcome = await dispatch(putCompanion({ sessionId, companion: placed }))
         return outcome === "sent"
       }}
-      onTurnedOff={() => void dispatch(removeCompanion({ sessionId, companion }))}
+      onTurnedOff={(phoneId) => {
+        const off = { ...companion, at: phoneId }
+        void dispatch(removeCompanion({ sessionId, companion: off }))
+      }}
     >
       {({ toolbar, page }) => (
         <FocusView

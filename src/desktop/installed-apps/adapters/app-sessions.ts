@@ -6,7 +6,7 @@ import {
   type AppRelayApi,
   type AppFollowTold,
   type ConnectionState,
-  type LiveFeed,
+  type OpenedFeed,
   type LiveFeeds,
 } from "@nessa/client/internal"
 import {
@@ -43,7 +43,7 @@ export interface AppSessions {
   want(appId: string, holder: string, tell: (news: SessionNews) => void): void
   release(appId: string, holder: string): boolean
   call(...asked: [appId: string, ...Parameters<AppRelayApi["call"]>]): Promise<unknown>
-  openFeed(appId: string, ...asked: Parameters<LiveFeeds["open"]>): LiveFeed
+  openFeed(appId: string, ...asked: Parameters<LiveFeeds["open"]>): OpenedFeed
 }
 
 export class AppSessionClosed extends Error {

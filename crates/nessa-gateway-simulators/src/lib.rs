@@ -4,6 +4,9 @@ use std::{sync::Arc, time::Duration};
 
 use async_trait::async_trait;
 use futures_util::future::BoxFuture;
+use nessa_contract_machines::limits::{
+    MAX_SIMULATOR_DRAG_MS, MAX_SIMULATOR_KEYS, MAX_SIMULATOR_TEXT_BYTES,
+};
 use nessa_contract_machines::methods::{
     SimulatorsCancelInstall, SimulatorsCancelInstallError, SimulatorsDrag, SimulatorsDragError,
     SimulatorsGetScreen, SimulatorsGetScreenError, SimulatorsInstall, SimulatorsInstallError,
@@ -20,7 +23,7 @@ use nessa_gateway_frame::{Caller, Feeds, Handle, LiveSource, Refused, Routes, To
 use nessa_product_values::{shapes::EmptyResult, NoParams, SharedRefusal, MAX_REQUEST_ID_BYTES};
 use nessa_simulators::{
     application::{Request, Simulators, Watched},
-    domain::{Ask, Button, Part, SimulatorId, Spot, LONGEST_DRAG, LONGEST_TEXT, MOST_KEYS},
+    domain::{Ask, Button, Part, SimulatorId, Spot},
 };
 
 mod audit;
@@ -207,7 +210,7 @@ impl Handle<SimulatorsDrag> for SimulatorsArea {
         let time = params
             .milliseconds
             .map_or(USUAL_DRAG, Duration::from_millis);
-        if time.is_zero() || time > LONGEST_DRAG {
+        if time.is_zero() || time > Duration::from_millis(MAX_SIMULATOR_DRAG_MS) {
             return Err(Odd.into());
         }
         let ask = Ask::Drag {
@@ -227,11 +230,11 @@ impl Handle<SimulatorsType> for SimulatorsArea {
         caller: &Caller,
         params: SimulatorTypeParams,
     ) -> Result<EmptyResult, Refused<SimulatorsTypeError>> {
-        if params.text.is_empty() || params.text.len() > LONGEST_TEXT {
+        if params.text.is_empty() || params.text.len() > MAX_SIMULATOR_TEXT_BYTES {
             return Err(Odd.into());
         }
         let by_keys = params.by_keys.unwrap_or_default();
-        if by_keys && params.text.chars().count() > MOST_KEYS {
+        if by_keys && params.text.chars().count() > MAX_SIMULATOR_KEYS {
             return Err(Odd.into());
         }
         let request = request(caller, params.request_id)?;

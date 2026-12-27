@@ -1,5 +1,5 @@
 import type { InstallPart, PhonesListed } from "../model/phones"
-import type { PhoneInput } from "../model/phone-inputs"
+import type { InputLimits, PhoneInput } from "../model/phone-inputs"
 import type { PicturePacket } from "../model/picture-packet"
 import type { SimulatorRefusal } from "../model/words"
 
@@ -19,6 +19,7 @@ export interface OpenPicture {
 }
 
 export interface SimulatorsSource {
+  readonly limits: InputLimits
   list(): Promise<Answered<PhonesListed>>
   start(phoneId: string): Promise<Answered<void>>
   stop(phoneId: string): Promise<Answered<void>>

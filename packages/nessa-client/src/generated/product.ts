@@ -3616,7 +3616,7 @@ export interface SessionsSetCompanionParams {
   /** How it is doing now, in a few words. Absent when there is nothing to say. */
   status?: string
 }
-/** Take a view away from beside a session. applied is false when it was not there. A plugin takes away only its own. */
+/** Take a view away from beside a session. applied is false when it was not there, or showed something else than at. A plugin takes away only its own. */
 export interface SessionsRemoveCompanionParams {
   /** Canonical lowercase hyphenated UUID identifying the session within the authenticated organization. */
   sessionId: string
@@ -3626,6 +3626,8 @@ export interface SessionsRemoveCompanionParams {
   pluginId?: string
   /** Which view. */
   view: string
+  /** Take it away only while this is what it shows. Leave it out to take it away whatever it shows. */
+  at?: string
 }
 /** Rename a session: the title sessions.list and a read show from now on. A later message does not rename it back. applied is false when it already has that title, and for a session nothing was said in, which has no title to change. */
 export interface SessionsRenameParams {
@@ -14526,6 +14528,7 @@ export const liveFeedWire = { feedsOfOne: 8, closeCode: 4000, took: "took" } as 
 export const maxViewCursorIncarnationLength = 128 as const
 export const maxLibraryPage = 200 as const
 export const maxLibraryQueryCharacters = 128 as const
+export const simulatorLimits = { dragMs: 5000, textBytes: 16384, keys: 200 } as const
 export const transcriptStates = [
   "not_loaded",
   "partial",

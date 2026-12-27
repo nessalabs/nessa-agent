@@ -1,3 +1,4 @@
+import { simulatorBounds } from "@nessa/client/internal"
 import type { PictureReader, SimulatorsSource } from "../../application/ports"
 import type { PhoneInput } from "../../model/phone-inputs"
 import {
@@ -101,6 +102,7 @@ export function sampleSimulators({
     after(200, () => goOn(part, percent + 5))
   }
   return {
+    limits: simulatorBounds,
     list: async () => ({ ok: true, value: listed }),
     start: (phoneId) => {
       turn(phoneId, "starting")

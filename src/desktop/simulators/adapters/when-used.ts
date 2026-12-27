@@ -1,3 +1,4 @@
+import { simulatorBounds } from "@nessa/client/internal"
 import type { OpenPicture, SimulatorsSource } from "../application/ports"
 
 const refused = () => ({ ok: false, why: "unanswered" }) as const
@@ -12,6 +13,7 @@ export function simulatorsWhenUsed(
       throw cause
     }))
   return {
+    limits: simulatorBounds,
     list: () => source().then((from) => from.list(), refused),
     start: (phoneId) => source().then((from) => from.start(phoneId), refused),
     stop: (phoneId) => source().then((from) => from.stop(phoneId), refused),

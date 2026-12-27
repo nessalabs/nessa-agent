@@ -3,6 +3,10 @@ export interface CompanionRef {
   readonly view: string
 }
 
+export interface CompanionToRemove extends CompanionRef {
+  readonly at?: string
+}
+
 export interface Companion extends CompanionRef {
   readonly at?: string
   readonly title: string

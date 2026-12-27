@@ -47,10 +47,15 @@ impl ChatCompanions for KeptCompanions {
         Ok(true)
     }
 
-    async fn remove(&self, _: Opened, key: CompanionKey) -> Result<bool, CompanionFailed> {
+    async fn remove(
+        &self,
+        _: Opened,
+        key: CompanionKey,
+        at: Option<String>,
+    ) -> Result<bool, CompanionFailed> {
         let mut kept = self.admitted()?;
         let before = kept.len();
-        kept.retain(|one| one.key != key);
+        kept.retain(|one| one.key != key || (at.is_some() && one.words.at != at));
         Ok(kept.len() < before)
     }
 }

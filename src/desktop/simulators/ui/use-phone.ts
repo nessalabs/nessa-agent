@@ -148,7 +148,7 @@ export function usePhone({
       if (!answer.ok)
         return tell({ type: "stopped", phoneId, trouble: troubleOf("stop", answer) })
       tell({ type: "stopped", phoneId })
-      if (standing.current === phoneId) onTurnedOff(phoneId)
+      onTurnedOff(phoneId)
     },
     download: () => change("install", () => source.install("system")),
     cancelDownload: () => change("cancel", () => source.cancelInstall()),

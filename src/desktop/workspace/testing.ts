@@ -415,7 +415,9 @@ export function fakeSource(index: WorkspaceIndex = testIndex()): FakeSource {
         const next = {
           ...transcript,
           companions: transcript.companions?.filter(
-            (each) => companionKey(each) !== gone,
+            (each) =>
+              companionKey(each) !== gone ||
+              (companion.at !== undefined && each.at !== companion.at),
           ),
           revision: transcript.revision + 1,
         }

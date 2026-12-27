@@ -176,7 +176,7 @@ impl Beside {
     async fn removes(&self, who: &str, view: &str) -> Result<bool, CompanionError> {
         self.fixture
             .service
-            .remove_companion(self.chat.clone(), caller(who, "remove"), key(view))
+            .remove_companion(self.chat.clone(), caller(who, "remove"), key(view), None)
             .await
     }
 
@@ -240,6 +240,49 @@ async fn spec_companion_003_listed_in_order_and_followers_told() {
     assert!(heard.has_changed().unwrap());
     assert!(!beside.removes("person", "phone").await.unwrap());
     assert_eq!(beside.shown().await, ["Logs"]);
+}
+
+#[tokio::test]
+async fn spec_companion_002_removed_while_it_is_being_set_stays_away() {
+    let beside = Beside::a_chat().await;
+    beside.sets(PHONES, "phone", "iPhone 17").await.unwrap();
+    let pause = Arc::new(tokio::sync::Barrier::new(2));
+    *beside.views.pauses.lock().unwrap() = Some(pause.clone());
+    let removed_meanwhile = async {
+        pause.wait().await;
+        let goes_on = async {
+            for _ in 0..50 {
+                tokio::task::yield_now().await;
+            }
+            pause.wait().await;
+        };
+        tokio::join!(beside.removes("person", "phone"), goes_on).0
+    };
+    let (set, removed) = tokio::join!(
+        beside.sets(PHONES, "phone", "iPhone Air"),
+        removed_meanwhile
+    );
+    assert!(set.unwrap() && removed.unwrap());
+    assert!(beside.fixture.service.no_companions());
+}
+
+#[tokio::test]
+async fn spec_companion_002_removed_only_while_it_shows_what_is_named() {
+    let beside = Beside::a_chat().await;
+    let mut phone = companion("phone", "iPhone");
+    phone.words.at = Some("17".to_owned());
+    let service = &beside.fixture.service;
+    let chat = || beside.chat.clone();
+    let set = service.set_companion(chat(), caller(PHONES, "set"), phone);
+    assert!(set.await.unwrap());
+    let removes = |at: &str| {
+        let person = caller("person", "remove");
+        service.remove_companion(chat(), person, key("phone"), Some(at.to_owned()))
+    };
+    assert!(!removes("air").await.unwrap());
+    assert_eq!(beside.shown().await, ["iPhone"]);
+    assert!(removes("17").await.unwrap());
+    assert!(service.no_companions());
 }
 
 #[tokio::test]
@@ -614,7 +657,7 @@ async fn spec_lent_007_an_agent_is_told_once_when_the_tools_are_gone() {
     assert_eq!(fixture.says(chat, "first").await.len(), 1);
     fixture
         .service
-        .remove_companion(chat.clone(), caller("person", "remove"), key("phone"))
+        .remove_companion(chat.clone(), caller("person", "remove"), key("phone"), None)
         .await
         .unwrap();
     assert_eq!(

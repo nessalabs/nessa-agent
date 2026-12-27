@@ -171,13 +171,16 @@ impl Companions {
         })
     }
 
-    pub fn remove(&self, chat: &ConversationId, key: &CompanionKey) -> bool {
+    pub fn remove(&self, chat: &ConversationId, key: &CompanionKey, at: Option<&str>) -> bool {
         self.with(|chats| {
             let Some(kept) = chats.get_mut(chat) else {
                 return false;
             };
             let before = kept.len();
-            kept.retain(|one| &one.companion.key != key);
+            kept.retain(|one| {
+                let shows = one.companion.words.at.as_deref();
+                &one.companion.key != key || (at.is_some() && shows != at)
+            });
             let removed = kept.len() < before;
             if kept.is_empty() {
                 chats.remove(chat);

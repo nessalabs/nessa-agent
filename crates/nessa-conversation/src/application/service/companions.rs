@@ -273,7 +273,7 @@ impl ConversationService {
             }
             let standing = service.standing(&record, &others, &of_others)?;
             for (other, _) in others.iter().zip(standing).filter(|(_, stands)| !stands) {
-                companions.remove(&id, &other.companion.key);
+                companions.remove(&id, &other.companion.key, None);
             }
             let changed = companions
                 .set(&id, kept)
@@ -291,15 +291,18 @@ impl ConversationService {
         id: ConversationId,
         caller: ConversationCaller,
         key: CompanionKey,
+        at: Option<String>,
     ) -> Result<bool, CompanionError> {
         let service = self.clone();
         to_its_end(async move {
             let _admission = service.admit().await.map_err(ConversationError::from)?;
+            let companions = &service.inner.companions;
+            let _order = companions.in_order().await;
             let remove = AccessAction::CompanionRemove;
             service
                 .may_change_companion(remove, &id, &caller, &key)
                 .await?;
-            let removed = service.inner.companions.remove(&id, &key);
+            let removed = companions.remove(&id, &key, at.as_deref());
             if removed {
                 service.inner.live_changes.publish(&id);
             }

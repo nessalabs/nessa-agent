@@ -2240,7 +2240,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
           }),
         )
       }),
-    removeCompanion: (sessionId, { appId, view }) =>
+    removeCompanion: (sessionId, { appId, view, at }) =>
       within(async (live) => {
         held(sessionId)
         await dispatch(live, (connected) =>
@@ -2248,6 +2248,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
             sessionId,
             view,
             ...(appId === null ? {} : { pluginId: appId }),
+            ...(at === undefined ? {} : { at }),
           }),
         )
       }),

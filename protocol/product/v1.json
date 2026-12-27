@@ -31,6 +31,7 @@
     "askAgainMs": 60000,
     "writeMs": 10000
   },
+  "x-simulatorLimits": { "keysAtOnce": 200 },
   "x-connectionCalls": { "controls": 4 },
   "x-liveFeed": { "feedsOfOne": 8, "closeCode": 4000, "took": "took" },
   "x-channelRules": {
@@ -9853,7 +9854,7 @@
     "SessionsRemoveCompanionParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Take a view away from beside a session. applied is false when it was not there. A plugin takes away only its own.",
+      "description": "Take a view away from beside a session. applied is false when it was not there, or showed something else than at. A plugin takes away only its own.",
       "properties": {
         "sessionId": {
           "type": "string",
@@ -9884,6 +9885,13 @@
           "x-utf8MaxBytes": 32,
           "pattern": "^[a-z0-9][a-z0-9_-]*$",
           "description": "Which view."
+        },
+        "at": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "x-utf8MaxBytes": 512,
+          "description": "Take it away only while this is what it shows. Leave it out to take it away whatever it shows."
         }
       },
       "required": ["sessionId", "requestId", "view"]

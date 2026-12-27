@@ -7,7 +7,7 @@
  * every mutation strictly to its owning gateway without cross-gateway fallback
  * (G2, G9).
  */
-import type { Companion, CompanionRef } from "../../model/companion"
+import type { Companion, CompanionToRemove } from "../../model/companion"
 import type { ChatFate } from "../../model/session-lifecycle"
 import { chatRoutes, knownAs, runsOn, type ChatRoutes } from "../../model/chat-place"
 import {
@@ -606,7 +606,7 @@ export function multiGatewaySource(
 
     async removeCompanion(
       sessionId: string,
-      companion: CompanionRef,
+      companion: CompanionToRemove,
       initiator: Initiator,
     ): Promise<void> {
       const { gateway, rawId } = ownerNow(sessionId)

@@ -379,7 +379,7 @@ it("[SIMVIEW-008|test|another-picked] turning one phone off leaves another that 
   expect(onBeside).toHaveBeenCalledWith(expect.objectContaining({ phoneId: "16" }))
   await act(async () => stopped.finish(done))
   await pass(0)
-  expect(onTurnedOff).not.toHaveBeenCalled()
+  expect(onTurnedOff).toHaveBeenCalledExactlyOnceWith("17")
 })
 
 it("[SIMVIEW-005|test|chat-first] waits until the chat is known before it chooses a phone", async () => {

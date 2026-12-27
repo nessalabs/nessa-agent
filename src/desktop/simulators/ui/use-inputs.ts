@@ -54,23 +54,23 @@ export function useInputs({
   const press = useCallback(
     (input: PhoneInput, isRepeat = false) => {
       if (isRepeat && waiting.current.length > 0) return
-      waiting.current = withInput(waiting.current, input)
+      waiting.current = withInput(waiting.current, input, source.limits)
       void send()
     },
-    [send],
+    [send, source],
   )
   const paste = useCallback(
     (text: string) => {
       if (text.length > mostPasted)
         return told.current.onTrouble({ words: "That’s too long to paste" })
-      const pieces = pastedPieces(text)
+      const pieces = pastedPieces(text, source.limits)
       if (!isRoomFor(waiting.current, pieces.length))
         return told.current.onTrouble({
           words: "Still busy. Paste it again",
         })
       pieces.forEach((piece) => press(piece))
     },
-    [press],
+    [press, source],
   )
   return { press, paste }
 }

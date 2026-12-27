@@ -13,7 +13,7 @@ export type {
   HeldFileParams,
 } from "./application/client-files.js"
 export type {
-  LiveFeed,
+  OpenedFeed,
   LiveFeedEnd,
   LiveFeedReader,
   LiveFeeds,

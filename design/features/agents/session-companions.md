@@ -47,12 +47,14 @@ A file on a message is an attachment, so this has another word.
 
 ## State and order
 
-A companion is set, set again, and gone. Setting and deleting a chat take turns, so one
+A companion is set, set again, and gone. Setting, removing and deleting a chat take turns, so one
 set last is never left on a chat that is gone.
 
 | Order | Result |
 |---|---|
 | The same view set twice | One companion, with the newest title and status, in its first place |
+| Removed, while it is being set | Gone: the one asked last is done last |
+| Removed for what it showed (`at`), after another took its place | The other stays |
 | Set, while the chat is being deleted | Refused, or gone with the chat |
 | Set, then the plugin is removed or loses the right | The next read of the chat leaves it out, and open windows read again |
 | The plugin gets the right again before anyone let go | It shows again |
@@ -69,8 +71,8 @@ set last is never left on a chat that is gone.
 
 - **COMPANION-001**: `sessions.setCompanion` puts a view of the calling plugin beside a chat, with a title and, if given, a status and what the page should show (`at`). It needs `sessions.change` for that chat. The view must be declared by the plugin for the place `focus`, else `not_supported`. Setting it again replaces its words and moves nothing. A person puts only Nessa's own views there, today `simulator` with the simulator's id as `at`; another view of Nessa's is `not_supported`, and a plugin can't put one of Nessa's there.
   Required scenarios: set, set-again, undeclared-view, other-chat, person-sets-nessas, plugin-cannot-set-nessas
-- **COMPANION-002**: `sessions.removeCompanion` takes one away, and answers whether there was one. A plugin takes away its own; a person takes away any in a chat they may change.
-  Required scenarios: plugin-removes-its-own, plugin-cannot-remove-anothers, person-lets-go, nothing-there
+- **COMPANION-002**: `sessions.removeCompanion` takes one away, and answers whether there was one. A plugin takes away its own; a person takes away any in a chat they may change. With `at`, it is taken away only while it shows that.
+  Required scenarios: plugin-removes-its-own, plugin-cannot-remove-anothers, person-lets-go, nothing-there, removed-while-set, only-what-is-named
 - **COMPANION-003**: A chat's view lists its companions, the one set first first. A change is told to everyone who follows the chat. One whose plugin is not installed, no longer declares the view, or may not change that chat is left out, and followers hear that too. So is one set for a person whose chat it no longer is, unless the chat is the plugin's own. What needs waiting for, such as the installed plugins, is looked up first. Then whose chat it is, who may read it and what stands beside it are decided from one read of the chat, and so is setting one.
   Required scenarios: listed-in-order, followers-told, plugin-removed, right-turned-off, chat-given-to-another, chat-given-to-the-readers-team
 - **COMPANION-004**: A chat has at most 8 companions. One more is refused `plugin_limit_reached` with nothing changed. Deleting a chat takes them along, also when one is being set at that moment. One that may no longer be shown gives its place to a new one. The most there can be fit the chat's view: older turns give way.

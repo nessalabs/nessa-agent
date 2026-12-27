@@ -32,7 +32,12 @@ pub enum CompanionFailed {
 pub trait ChatCompanions: Send + Sync {
     async fn set(&self, chat: Opened, companion: Companion) -> Result<bool, CompanionFailed>;
 
-    async fn remove(&self, chat: Opened, key: CompanionKey) -> Result<bool, CompanionFailed>;
+    async fn remove(
+        &self,
+        chat: Opened,
+        key: CompanionKey,
+        at: Option<String>,
+    ) -> Result<bool, CompanionFailed>;
 }
 
 pub struct CompanionsArea {
@@ -43,6 +48,15 @@ pub struct CompanionsArea {
 type Changed<E> = Result<SessionMutationResult, Refused<E>>;
 
 const INVALID: SharedRefusal = SharedRefusal::InvalidRequest;
+
+fn place(at: Option<String>) -> Result<Option<String>, SharedRefusal> {
+    let is_odd =
+        |at: &String| at.is_empty() || at.len() > MAX_AT_BYTES || at.contains(char::is_control);
+    if at.as_ref().is_some_and(is_odd) {
+        return Err(INVALID);
+    }
+    Ok(at)
+}
 
 fn not_changed<E: ReadBack>(failed: CompanionFailed) -> Refused<E> {
     match failed {
@@ -105,18 +119,14 @@ impl Handle<SessionsSetCompanion> for CompanionsArea {
         )
         .await
         .map_err(NotOpened::told)?;
-        if params.at.as_ref().is_some_and(|at| {
-            at.is_empty() || at.len() > MAX_AT_BYTES || at.contains(char::is_control)
-        }) {
-            return Err(Refused::Shared(INVALID));
-        }
+        let at = place(params.at).map_err(Refused::Shared)?;
         let companion = Companion {
             key: CompanionKey {
                 owner: owner_named(caller, None).map_err(Refused::Shared)?,
                 view: view_id(params.view).map_err(Refused::Shared)?,
             },
             words: CompanionWords {
-                at: params.at,
+                at,
                 title: shown(params.title, MAX_TITLE_CHARS).map_err(Refused::Shared)?,
                 status: params
                     .status
@@ -152,6 +162,7 @@ impl Handle<SessionsRemoveCompanion> for CompanionsArea {
         )
         .await
         .map_err(NotOpened::told)?;
+        let at = place(params.at).map_err(Refused::Shared)?;
         let key = CompanionKey {
             owner: owner_named(caller, params.plugin_id).map_err(Refused::Shared)?,
             view: view_id(params.view).map_err(Refused::Shared)?,
@@ -160,7 +171,7 @@ impl Handle<SessionsRemoveCompanion> for CompanionsArea {
             request_id: params.request_id,
             applied: self
                 .companions
-                .remove(chat, key)
+                .remove(chat, key, at)
                 .await
                 .map_err(not_changed)?,
         })

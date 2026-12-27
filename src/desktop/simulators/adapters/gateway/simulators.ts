@@ -1,8 +1,9 @@
 import {
   refusalCode,
   refusalDetails,
+  simulatorBounds,
   type ClientGroups,
-  type LiveFeed,
+  type OpenedFeed,
   type LiveFeedEnd,
   type LiveFeeds,
   type SimulatorFailedDetails,
@@ -95,6 +96,7 @@ export function gatewaySimulators(
       }
     })
   return {
+    limits: simulatorBounds,
     list: () => ask(async (simulators) => listedOf(await simulators.list({}))),
     start: (simulatorId) =>
       change((simulators, once) => simulators.start({ simulatorId }, once)),
@@ -105,7 +107,7 @@ export function gatewaySimulators(
     input: sent,
     watch: (simulatorId, reader) => {
       let isClosed = false
-      let feed: LiveFeed | undefined
+      let feed: OpenedFeed | undefined
       const open = async () => {
         const client = await connected()
         const { ticket } = await client.simulators.watch({ simulatorId })

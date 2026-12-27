@@ -68,7 +68,7 @@ export function LivePhone({
     down.current = undefined
     if (!began || state.is !== "shown") return
     const box = event.currentTarget.getBoundingClientRect()
-    onInput(inputOfTouch(box, began, finger(event)))
+    onInput(inputOfTouch(box, began, finger(event), here.source.limits))
   }
   const onKeyDown = (event: KeyboardEvent) => {
     const input = inputOfKey({

@@ -1,9 +1,5 @@
 use std::time::Duration;
 
-pub const LONGEST_TEXT: usize = 16 * 1024;
-pub const MOST_KEYS: usize = 200;
-pub const LONGEST_DRAG: Duration = Duration::from_secs(5);
-
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Spot {
     x: f64,
