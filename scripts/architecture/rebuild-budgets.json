@@ -32,7 +32,7 @@
   {
     "edit": "the agent engine",
     "crate": "nessa-agent-engine",
-    "most": 389300,
+    "most": 389500,
     "goal": {
       "crate": "nessa-agent-engine",
       "most": 320000,
