@@ -406,6 +406,18 @@ it("[SIMVIEW-005|test|not-put] says so when the phone couldn't be put beside the
   expect(host.textContent).toContain("The phone couldn’t be put beside this chat")
 })
 
+it("[SIMVIEW-005|test|placed-late] stays on the phone that was picked when the one placed before it arrives", async () => {
+  const { source } = phones(two("on", "off"))
+  const { onBeside, draw } = await show(source, undefined)
+  await pass(0)
+  expect(onBeside).toHaveBeenCalledTimes(1)
+  await menuItem("iPhone 16")
+  await draw("17")
+  await pass(0)
+  expect(the("Start iPhone 16")).toBeDefined()
+  expect(onBeside).toHaveBeenCalledTimes(1)
+})
+
 it("[SIMVIEW-005|test|closed-first] closes one phone's picture before it opens another's", async () => {
   const { source, readers } = phones(two("on", "on"))
   await show(source, "17")

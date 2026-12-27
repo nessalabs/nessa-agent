@@ -23,6 +23,7 @@ export interface PhoneSession {
   readonly listed?: PhonesListed
   readonly refused?: "denied" | "unanswered"
   readonly picked?: string
+  readonly placing?: readonly string[]
   readonly starting?: Starting
   readonly stopping?: string
   readonly trouble?: Trouble
@@ -32,7 +33,9 @@ export type PhoneEvent =
   | { readonly type: "listed"; readonly listed: PhonesListed }
   | { readonly type: "refused"; readonly why: "denied" | "unanswered" }
   | { readonly type: "picked"; readonly phoneId: string }
-  | { readonly type: "beside" }
+  | { readonly type: "placing"; readonly phoneId: string }
+  | { readonly type: "notPlaced"; readonly phoneId: string; readonly trouble: Trouble }
+  | { readonly type: "beside"; readonly phoneId?: string }
   | { readonly type: "start"; readonly phoneId?: string }
   | { readonly type: "chosen"; readonly phoneId: string }
   | { readonly type: "began"; readonly part: StartsWith }
@@ -73,6 +76,24 @@ function afterList(session: PhoneSession, listed: PhonesListed): PhoneSession {
   return { ...without(next, "starting"), trouble }
 }
 
+const withoutPlacing = (session: PhoneSession, phoneId: string): PhoneSession =>
+  session.placing
+    ? { ...session, placing: session.placing.filter((one) => one !== phoneId) }
+    : session
+
+function afterBeside(session: PhoneSession, phoneId: string | undefined): PhoneSession {
+  if (phoneId === undefined) return session
+  const placing = session.placing ?? []
+  const own = placing.indexOf(phoneId)
+  if (own >= 0) return { ...session, placing: placing.slice(own + 1) }
+  return session.starting ? session : without(session, "picked")
+}
+
+export const standsBeside = (
+  { placing }: PhoneSession,
+  beside: string | undefined,
+): string | undefined => placing?.at(-1) ?? beside
+
 export function phoneSession(session: PhoneSession, event: PhoneEvent): PhoneSession {
   switch (event.type) {
     case "listed":
@@ -83,8 +104,14 @@ export function phoneSession(session: PhoneSession, event: PhoneEvent): PhoneSes
         : { ...session, refused: event.why }
     case "picked":
       return { ...without(session, "starting", "trouble"), picked: event.phoneId }
+    case "placing":
+      return session.placing?.at(-1) === event.phoneId
+        ? session
+        : { ...session, placing: [...(session.placing ?? []), event.phoneId] }
+    case "notPlaced":
+      return { ...withoutPlacing(session, event.phoneId), trouble: event.trouble }
     case "beside":
-      return session.starting ? session : without(session, "picked")
+      return afterBeside(session, event.phoneId)
     case "start": {
       const { phoneId } = event
       const starting = phoneId === undefined ? {} : { phoneId }
@@ -116,8 +143,9 @@ export function phoneSession(session: PhoneSession, event: PhoneEvent): PhoneSes
     case "stop":
       return { ...without(session, "starting", "trouble"), stopping: event.phoneId }
     case "stopped": {
+      const placed = withoutPlacing(session, event.phoneId)
       const rest =
-        session.stopping === event.phoneId ? without(session, "stopping") : session
+        session.stopping === event.phoneId ? without(placed, "stopping") : placed
       return event.trouble ? { ...rest, trouble: event.trouble } : rest
     }
     case "troubled":

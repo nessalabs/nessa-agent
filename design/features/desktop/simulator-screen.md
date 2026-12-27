@@ -66,8 +66,8 @@ what the person is doing.
   Required scenarios: download, cancel, download-failed
 - **SIMVIEW-004** [test]: Start installs a missing phone and helper, turns the phone on, and puts it beside the chat under its name. A failure is said in plain words and Start is there again.
   Required scenarios: installs-first, beside-the-chat, start-failed, another-came-on, focus
-- **SIMVIEW-005** [test]: The one shown is the phone beside the chat, else one that is on, else the newest iPhone. Another can be picked by name, and the picked one is put beside the chat when it is on.
-  Required scenarios: which-one, picked, chat-first, not-put, closed-first
+- **SIMVIEW-005** [test]: The one shown is the phone beside the chat, else one that is on, else the newest iPhone. Another can be picked by name, and the picked one is put beside the chat when it is on. A pick holds until someone else puts another phone there, not when one this screen put there arrives late.
+  Required scenarios: which-one, picked, placed-late, chat-first, not-put, closed-first
 - **SIMVIEW-006** [test]: The live picture fills the phone in its own shape. One that breaks is opened again after 1, 2 and 4 seconds, and then only when asked. It is closed with the view, with the phone, and before another is opened.
   Required scenarios: drawn, opened-again, gives-up, words, closed
 - **SIMVIEW-007** [test]: A press on the picture is a tap at that place, a press that moves is a drag of the same length and time, and a long press is held. Letters go to the phone as presses of their keys, pasted text as a paste, delete and return as their keys. They reach it in the order they were made, one at a time.

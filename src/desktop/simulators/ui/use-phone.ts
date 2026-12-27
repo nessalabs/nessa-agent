@@ -7,6 +7,7 @@ import {
   nextStep,
   phoneSession,
   phonesShown,
+  standsBeside,
   type NextStep,
   type Trouble,
 } from "../model/phone-session"
@@ -88,29 +89,23 @@ export function usePhone({
     void take(step)
   }, [key])
 
-  const standing = useRef(beside)
   useEffect(() => {
-    standing.current = beside
-    tell({ type: "beside" })
+    tell({ type: "beside", ...(beside === undefined ? {} : { phoneId: beside }) })
   }, [beside])
 
   const on = shown.kind === "phone" && shown.power === "on" ? shown.phone : undefined
   const onId = on?.phoneId
-  const wasOn = useRef(on)
-  wasOn.current = on
-  const isBeside = useRef(beside)
-  isBeside.current = beside
+  const placement = useRef({ on, stands: beside })
+  placement.current = { on, stands: standsBeside(session, beside) }
   useEffect(() => {
-    const phone = wasOn.current
-    if (!phone || phone.phoneId === standing.current) return
-    standing.current = phone.phoneId
+    const { on: phone, stands } = placement.current
+    if (!phone || phone.phoneId === stands) return
+    const { phoneId } = phone
+    tell({ type: "placing", phoneId })
     void latest.current.onBeside(phone).then((isPut) => {
       if (isPut) return
-      if (standing.current === phone.phoneId) standing.current = isBeside.current
-      tell({
-        type: "troubled",
-        trouble: { words: "The phone couldn’t be put beside this chat" },
-      })
+      const trouble = { words: "The phone couldn’t be put beside this chat" }
+      tell({ type: "notPlaced", phoneId, trouble })
     })
   }, [onId])
 

@@ -4,6 +4,7 @@ import {
   nextStep,
   phoneSession,
   phonesShown,
+  standsBeside,
   type PhoneEvent,
   type PhoneSession,
 } from "./phone-session"
@@ -79,8 +80,35 @@ it("[SIMVIEW-005|test|picked] keeps the picked phone until another stands beside
   const both = listed({ phones: [phone, other] })
   const picked = after(both, { type: "picked", phoneId: "16" })
   expect(phonesShown(picked, "17")).toMatchObject({ phone: other })
-  const placed = phoneSession(picked, { type: "beside" })
+  const placed = phoneSession(picked, { type: "beside", phoneId: "17" })
   expect(phonesShown(placed, "17")).toMatchObject({ phone })
+  const gone = phoneSession(picked, { type: "beside" })
+  expect(phonesShown(gone, undefined)).toMatchObject({ phone: other })
+})
+
+it("[SIMVIEW-005|test|placed-late] keeps a newer pick when a phone this screen placed arrives beside the chat", () => {
+  const other: Phone = { ...phone, phoneId: "16", name: "iPhone 16" }
+  const picked = after(
+    listed({ phones: [phone, other] }),
+    { type: "placing", phoneId: "18" },
+    { type: "placing", phoneId: "17" },
+    { type: "picked", phoneId: "16" },
+  )
+  expect(standsBeside(picked, undefined)).toBe("17")
+  const placed = phoneSession(picked, { type: "beside", phoneId: "17" })
+  expect(phonesShown(placed, "17")).toMatchObject({ phone: other })
+  expect(standsBeside(placed, "17")).toBe("17")
+  const byAnother = phoneSession(placed, { type: "beside", phoneId: "17" })
+  expect(phonesShown(byAnother, "17")).toMatchObject({ phone })
+})
+
+it("[SIMVIEW-005|test|not-put] no longer counts a phone that wasn't placed, or was turned off, as beside the chat", () => {
+  const placing = after({ type: "placing", phoneId: "17" })
+  const trouble = { words: "No" }
+  const failed = phoneSession(placing, { type: "notPlaced", phoneId: "17", trouble })
+  expect(standsBeside(failed, "16")).toBe("16")
+  const off = phoneSession(placing, { type: "stopped", phoneId: "17" })
+  expect(standsBeside(off, undefined)).toBeUndefined()
 })
 
 it("[SIMVIEW-002|test|goes-on-by-itself] keeps the last list through one lost answer and says so only when there never was one", () => {
