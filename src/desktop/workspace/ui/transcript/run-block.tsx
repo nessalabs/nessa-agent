@@ -104,30 +104,18 @@ export const RunBlock = memo(function RunBlock({
     (folded ?? (run?.state === "exited" && run.exitStatus === 0 && !seenRunning.current))
   useEffect(() => setFolded(null), [run?.id])
   const output = useRef<HTMLDivElement>(null)
-  const [pointerInside, setPointerInside] = useState(false)
   const [box, setBox] = useState<RunBox>("printed")
-  const nextBox = nextRunBox(box, { running, shut, pointerInside })
+  const block = useRef<HTMLDivElement>(null)
+  const pointerInChat = usePointerInChat(block, running || box === "whole")
+  const nextBox = nextRunBox(box, { running, shut, pointerInChat })
   if (nextBox !== box) setBox(nextBox)
   const printed = usePrintedHeight(output, run?.id, nextBox === "whole", shut)
-  const block = useRef<HTMLDivElement>(null)
-  const heldForPointer = nextBox === "whole" && !running
-  useEffect(() => {
-    if (!heldForPointer) return
-    const follow = (event: PointerEvent) =>
-      setPointerInside(
-        event.target instanceof Node && block.current?.contains(event.target) === true,
-      )
-    document.addEventListener("pointermove", follow, { capture: true, passive: true })
-    return () => document.removeEventListener("pointermove", follow, { capture: true })
-  }, [heldForPointer])
   return (
     <div
       ref={block}
       className="workspace-run-block"
       data-run-block
       data-run-state={run ? run.state : "idle"}
-      onPointerEnter={() => setPointerInside(true)}
-      onPointerLeave={() => setPointerInside(false)}
     >
       <CodeBlock code={fence.code} language={fence.language} />
       <div className="workspace-run-bar">
@@ -244,4 +232,29 @@ function usePrintedHeight(
     return () => cancelAnimationFrame(frame)
   }, [box, runId, whole, shut])
   return height
+}
+
+const chatSurfaces = ".workspace-transcript, .agents-peek"
+
+function usePointerInChat(
+  block: React.RefObject<HTMLElement | null>,
+  watching: boolean,
+): boolean {
+  const [inside, setInside] = useState(false)
+  useLayoutEffect(() => {
+    const chat = block.current?.closest(chatSurfaces)
+    if (!watching || !chat) return
+    const isIn = (at: EventTarget | null) => at instanceof Node && chat.contains(at)
+    const moved = (event: PointerEvent) => setInside(isIn(event.target))
+    const left = (event: PointerEvent) => setInside(isIn(event.relatedTarget))
+    const options = { capture: true, passive: true }
+    setInside(chat.matches(":hover"))
+    document.addEventListener("pointermove", moved, options)
+    document.addEventListener("pointerout", left, options)
+    return () => {
+      document.removeEventListener("pointermove", moved, options)
+      document.removeEventListener("pointerout", left, options)
+    }
+  }, [block, watching])
+  return inside
 }

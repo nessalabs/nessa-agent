@@ -373,6 +373,7 @@ function startWindow(
     initialWorkspaceChosen: backend === "host" ? undefined : true,
     now: seeded?.now,
     issues: seeded?.issues,
+    terminals: seeded?.terminals,
     sshHostOps:
       backend === "host" && hasNativeHost()
         ? {
