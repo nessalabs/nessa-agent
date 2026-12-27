@@ -169,6 +169,15 @@ describe("the Handoffs of one project", () => {
     expect(accept).not.toHaveBeenCalled()
   })
 
+  it("a project of another computer can’t take the chat, so it asks where", async () => {
+    const { accept } = await asked(undefined, "somewhere-else")
+    await act(async () => button("Accept").click())
+    await act(() => settle())
+    expect(accept).not.toHaveBeenCalled()
+    await acceptOutsideProjects()
+    await vi.waitFor(() => expect(accept).toHaveBeenCalledWith("i1", null))
+  })
+
   it("an accepted chat goes to the project whose tab it is", async () => {
     const project = testIndex().sessions[0]?.channelId
     const { accept } = await asked(undefined, project)

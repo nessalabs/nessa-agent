@@ -83,14 +83,13 @@ export function handovers(world: HandoverWorld): FollowedHandovers {
         projectId,
       })
       await answered(handover && handoverFrom(handover))
-      if (stays === null || current().some(({ stage }) => stage === "arriving"))
-        await asks.look()
+      if (stays === null || handover !== null) asks.answered(invitationId)
       return { sessionId: handover?.sessionId ?? null, stays }
     },
     async decline(invitationId) {
       const { machines } = await connected()
       const { stays } = await machines.declineHandover({ invitationId })
-      if (stays === null) await asks.look()
+      if (stays === null) asks.answered(invitationId)
       return stays
     },
   }
@@ -107,7 +106,9 @@ function followedAsks({
   after,
   onAttention,
   isVisible,
-}: HandoverWorld): FollowedHandovers["asks"] {
+}: HandoverWorld): FollowedHandovers["asks"] & {
+  answered(invitationId: string): void
+} {
   let listener: ((asks: HandoverAsks) => void) | undefined
   let held: HandoverAsks = signedOut
   let account: string | null = null
@@ -123,34 +124,37 @@ function followedAsks({
         attend()
       })
   }
-  const asked = async (): Promise<HandoverAsks> => {
-    const { cloud, machines } = await connected()
-    const status = await cloud.getStatus()
-    account = accountOf(status)
-    if (account === null) return signedOut
-    const { items, complete, trouble } = await machines.listHandoverAsks()
-    return {
-      isSignedIn: true,
-      items: items.map(askFrom),
-      trouble: trouble ?? (complete ? null : MORE_ASKS),
-    }
-  }
   const hear = (heard: HandoverAsks) => {
     if (JSON.stringify(heard) === JSON.stringify(held)) return
     held = heard
     listener?.(held)
   }
+  const belongTo = (now: string | null) => {
+    if (now === account) return
+    account = now
+    hear(signedOut)
+  }
   const look = async () => {
     const mine = ++looks
     isDue = false
     try {
-      const heard = await asked()
+      const { cloud, machines } = await connected()
+      const status = await cloud.getStatus()
       if (mine !== looks) return
-      hear(heard)
+      belongTo(accountOf(status))
+      if (account === null) return
+      const { items, complete, trouble } = await machines.listHandoverAsks()
+      if (mine !== looks) return
+      hear({
+        isSignedIn: true,
+        items: trouble === null ? items.map(askFrom) : held.items,
+        trouble: trouble ?? (complete ? null : MORE_ASKS),
+      })
     } catch (error) {
-      isDue = true
       console.warn("Reading who hands a chat over failed", error)
-      if (mine === looks) hear({ ...held, trouble: UNREAD_ASKS })
+      if (mine !== looks) return
+      isDue = true
+      hear({ ...held, trouble: UNREAD_ASKS })
     } finally {
       if (mine === looks) wait()
     }
@@ -164,8 +168,12 @@ function followedAsks({
     look,
     signedInAs(status) {
       if (accountOf(status) === account) return
-      account = accountOf(status)
-      hear(signedOut)
+      belongTo(accountOf(status))
+      void look()
+    },
+    answered(invitationId) {
+      const items = held.items.filter((ask) => ask.invitationId !== invitationId)
+      hear({ ...held, items })
       void look()
     },
     follow(heard) {

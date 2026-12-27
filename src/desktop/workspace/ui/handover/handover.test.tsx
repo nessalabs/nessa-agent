@@ -7,11 +7,12 @@ import { selectMovesAway, selectTakesMessages } from "../../adapters/store/selec
 import { moveChat } from "../../adapters/store/chat-move-commands"
 import {
   acceptHandover,
+  declineHandover,
   handOff,
   notAnswered,
 } from "../../adapters/store/handover-commands"
 import { workspaceActions } from "../../adapters/store/slice"
-import type { Handover } from "../../model/handover"
+import type { Handover, HandoverAsks } from "../../model/handover"
 import { settle } from "../../testing"
 import { HandoverBar } from "./handover-bar"
 import { HandoverDialogHost } from "./handover-dialog-host"
@@ -106,33 +107,53 @@ describe("a step without an answer", () => {
     expect(await send()).toBe(null)
   })
 
-  it("an acceptance that came through hands its chat over", async () => {
-    const { store, accept, read } = await shown()
-    store.dispatch(
-      workspaceActions.handoverAsksHeard({
-        asks: {
-          isSignedIn: true,
-          trouble: null,
-          items: [
-            { invitationId: "i1", username: "maya", title: null, bytes: 1, askedAtMs: 0 },
-          ],
-        },
-      }),
-    )
-    accept.mockRejectedValue(lost)
-    const arrived: Handover = {
-      sessionId: "new",
-      side: "received",
-      stage: "arriving",
-      username: "maya",
-      trouble: null,
-      told: null,
-    }
+  const waits: HandoverAsks = {
+    isSignedIn: true,
+    trouble: null,
+    items: [
+      { invitationId: "i1", username: "maya", title: null, bytes: 1, askedAtMs: 0 },
+    ],
+  }
+
+  it("a cancel that didn’t happen isn’t taken for one because the other person accepted", async () => {
+    const { store, sessionId, end, read, hear } = await shown()
+    end.mockRejectedValue(lost)
+    await hear({ stage: "theirs" })
+    read.mockResolvedValue([
+      store.getState().workspace.handover.chats[sessionId] as Handover,
+    ])
+    await hear({ stage: "asked" })
+    await press("[data-handover-bar] button")
+    expect(find("[data-handover-bar]")?.textContent).toContain(notAnswered)
+  })
+
+  it("an acceptance is asked for again, by its invitation", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const { store, accept } = await shown()
     const take = () =>
       store.dispatch(acceptHandover({ invitationId: "i1", projectId: null }))
-    expect(await take()).toBe(null)
-    read.mockResolvedValue([arrived])
+    accept.mockRejectedValueOnce(lost)
+    accept.mockResolvedValueOnce({ sessionId: "new", stays: null })
     expect(await take()).toBe("new")
+    accept.mockRejectedValue(lost)
+    expect(await take()).toBe(null)
+    expect(store.getState().workspace.handover.answers.i1?.said).toBe(notAnswered)
+    warn.mockRestore()
+  })
+
+  it("a decline counts once the invitation is no longer listed", async () => {
+    const { store, decline, look } = await shown()
+    const hears = (asks: HandoverAsks) => {
+      store.dispatch(workspaceActions.handoverAsksHeard({ asks }))
+    }
+    const said = () => store.getState().workspace.handover.answers.i1?.said
+    decline.mockRejectedValue(lost)
+    hears(waits)
+    await store.dispatch(declineHandover("i1"))
+    expect(said()).toBe(notAnswered)
+    look.mockImplementation(async () => hears({ ...waits, items: [] }))
+    await store.dispatch(declineHandover("i1"))
+    expect(said()).toBeUndefined()
   })
 })
 

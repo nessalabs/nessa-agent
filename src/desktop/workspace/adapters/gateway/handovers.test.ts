@@ -43,7 +43,7 @@ function setUp({ state = "connected" }: { state?: string } = {}) {
   const listHandoverAsks = vi.fn(async () => ({
     items: world.asks,
     complete: world.isWhole,
-    trouble: null,
+    trouble: null as string | null,
   }))
   const listHandovers = vi.fn(async () => ({
     items: world.items,
@@ -206,6 +206,30 @@ describe("invitations", () => {
     world.state = "disconnected"
     held.asks.signedInAs(status())
     expect(heard).toHaveBeenLastCalledWith(signedOut)
+  })
+
+  it("an account changed elsewhere drops the old invitations before the new ones are read", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const { world, held, listHandoverAsks } = setUp()
+    const heard = vi.fn()
+    held.asks.follow(heard)
+    await vi.waitFor(() => expect(heard).toHaveBeenCalledTimes(1))
+    world.account = "ben"
+    listHandoverAsks.mockRejectedValueOnce(new Error("gone"))
+    await held.asks.look()
+    expect(heard).toHaveBeenLastCalledWith({ ...signedOut, trouble: UNREAD_ASKS })
+    warn.mockRestore()
+  })
+
+  it("Nessa Cloud out of reach keeps the invitations that were read", async () => {
+    const { held, listHandoverAsks } = setUp()
+    const heard = vi.fn()
+    held.asks.follow(heard)
+    await vi.waitFor(() => expect(heard).toHaveBeenCalledTimes(1))
+    const trouble = "Nessa Cloud can’t be reached"
+    listHandoverAsks.mockResolvedValueOnce({ items: [], complete: true, trouble })
+    await held.asks.look()
+    expect(heard).toHaveBeenLastCalledWith({ isSignedIn: true, items: [ask], trouble })
   })
 
   it("a list that can’t be read keeps what was read and says so", async () => {

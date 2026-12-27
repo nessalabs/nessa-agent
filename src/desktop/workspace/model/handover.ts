@@ -97,6 +97,13 @@ export function standing({ side, stage, username, told }: Handover): string {
   }
 }
 
+export function isWishDone(wish: HandoverWish, now: Handover | undefined): boolean {
+  if (!now) return wish !== "hand_back"
+  if (wish === "cancel") return false
+  if (wish === "take_back") return now.stage === "returning" && now.told === null
+  return now.stage === "returning" || now.stage === "over"
+}
+
 export function toldAs(why: string, username: string): string {
   const isName =
     username !== "" &&

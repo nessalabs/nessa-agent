@@ -50,10 +50,11 @@ async function computerOf(
   await client.account.confirmVaultRecoveryCode({ code })
   await client.cloud.createAccountKey({}, { requestId: "make" })
   const claude = world.agent("claude")
-  const open = async () => {
+  const open = async (layout: "columns" | "issues") => {
     const handle = await world.person("owner").window("chromium", { host: "desktop" })
-    await handle.page.evaluate(() =>
-      window.localStorage.setItem("nessa.desktop.workspace-layout", "issues"),
+    await handle.page.evaluate(
+      (id) => window.localStorage.setItem("nessa.desktop.workspace-layout", id),
+      layout,
     )
     await handle.page.reload()
     await handle.page.setViewportSize({ width: 1280, height: 860 })
@@ -122,9 +123,9 @@ export default story(
         model: claude.defaultModel,
         coordinator: false,
       })
-      const windows = [await ana.open(), await ben.open()] as const
+      const windows = [await ana.open("columns"), await ben.open("issues")] as const
       const [hers, his] = [windows[0].page, windows[1].page]
-      await side(hers).getByText("Trip", { exact: true }).click()
+      await hers.getByRole("button", { name: "Trip", exact: true }).click()
       await hers.locator(`[data-session-row$="${sessionId}"]`).first().click()
       await composer(hers).waitFor()
       await side(his).getByText("Work", { exact: true }).click()

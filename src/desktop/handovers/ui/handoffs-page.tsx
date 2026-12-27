@@ -47,7 +47,10 @@ import {
   type HandoverAsk,
 } from "../../workspace/model/handover"
 import { ago } from "../../model/when"
-import { parseRemoteQualifiedId } from "../../workspace/model/gateway-id"
+import {
+  isDefaultChannel,
+  parseRemoteQualifiedId,
+} from "../../workspace/model/gateway-id"
 import { pageNames } from "../../workspace/model/sidebar-view"
 import { useSidebarView } from "../../workspace/ui/chrome/sidebar-view"
 import { useHandoffs } from "../../workspace/ui/handover/use-handoffs"
@@ -55,7 +58,8 @@ import "./handoffs-page.css"
 
 export default function HandoffsPage({ channel }: { channel?: string }) {
   const dispatch = useWorkspaceDispatch()
-  const { trouble } = useWorkspaceSelector(selectHandoverDesk).asks
+  const { asks: asked, answers } = useWorkspaceSelector(selectHandoverDesk)
+  const { trouble } = asked
   const { asks, arriving, given } = useHandoffs(channel)
   const [accepted, setAccepted] = useState<readonly string[]>([])
   const [isOver, setOver] = useState(false)
@@ -66,7 +70,7 @@ export default function HandoffsPage({ channel }: { channel?: string }) {
   }, [dispatch])
   useLayoutEffect(() => {
     if (document.activeElement === document.body) title.current?.focus()
-  }, [count])
+  }, [count, answers])
   const settled = (sessionId: string, came: boolean) => {
     setAccepted((held) => held.filter((each) => each !== sessionId))
     if (!came) setOver(true)
@@ -97,7 +101,7 @@ export default function HandoffsPage({ channel }: { channel?: string }) {
               channel={channel}
               onAccepted={(sessionId) => {
                 setOver(false)
-                setAccepted((held) => [...held, sessionId])
+                setAccepted((held) => [...new Set([...held, sessionId])])
               }}
             />
           ))}
@@ -200,13 +204,11 @@ function OpensOnceHere({
   const isHeld = useWorkspaceSelector(
     (state) => selectHandover(state, sessionId) !== undefined,
   )
-  const wasHeld = useRef(false)
   const settles = useEffectEvent(() => {
     if (isHere) {
       onSettled(sessionId, true)
       open(sessionId)
-    } else if (wasHeld.current && !isHeld) onSettled(sessionId, false)
-    wasHeld.current ||= isHeld
+    } else if (!isHeld) onSettled(sessionId, false)
   })
   useEffect(() => settles(), [isHere, isHeld])
   return null
@@ -269,7 +271,8 @@ function Accept({
     ({ id }) => parseRemoteQualifiedId(id) === null,
   )
   const here = projects.find(({ id }) => id === channel)?.id ?? null
-  if (channel !== undefined || projects.length === 0)
+  const isPlaced = here !== null || (channel !== undefined && isDefaultChannel(channel))
+  if (isPlaced || projects.length === 0)
     return (
       <Button
         variant="tinted"
