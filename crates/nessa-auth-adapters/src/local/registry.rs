@@ -318,6 +318,9 @@ pub struct RegistryFile {
     healthy: AtomicBool,
     person_links: RwLock<Option<Arc<dyn nessa_auth::application::pairing::PairingPersonLinks>>>,
     person_standings: RwLock<Option<Arc<dyn nessa_auth::application::ports::PersonStandings>>>,
+    pub(super) stage_gates: Mutex<
+        HashMap<nessa_auth::domain::pairing::InvitationId, Arc<nessa_auth::for_stores::StageGate>>,
+    >,
     #[cfg(test)]
     pub(super) fail_directory_sync: AtomicBool,
     #[cfg(test)]
@@ -546,6 +549,7 @@ impl RegistryFile {
             healthy: AtomicBool::new(true),
             person_links: RwLock::new(None),
             person_standings: RwLock::new(None),
+            stage_gates: Mutex::new(HashMap::new()),
             #[cfg(test)]
             fail_directory_sync: AtomicBool::new(false),
             #[cfg(test)]

@@ -4316,3 +4316,18 @@ fn discovery_revocation_evidence_is_scoped_to_the_exact_issued_enrollment() {
         .unwrap()
         .is_none());
 }
+
+#[test]
+fn separate_device_stores_sharing_one_registry_file_share_stage_gates() {
+    let fixture = enrolled_claim();
+    stage(&fixture);
+    let first = Arc::new(DeviceStore::new(Arc::clone(&fixture.devices.file)));
+    let second = Arc::new(DeviceStore::new(Arc::clone(&fixture.devices.file)));
+    let lease = first.acquire_stage(fixture.record.id()).unwrap();
+    assert!(matches!(
+        second.clone().acquire_stage(fixture.record.id()),
+        Err(PairingStoreError::StageOccupied)
+    ));
+    drop(lease);
+    assert!(second.acquire_stage(fixture.record.id()).is_ok());
+}

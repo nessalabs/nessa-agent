@@ -72,6 +72,7 @@ impl PairingStore for DeviceStore {
         }
         let gate = {
             let mut gates = self
+                .file
                 .stage_gates
                 .lock()
                 .map_err(|_| PairingStoreError::Unavailable)?;
@@ -93,6 +94,7 @@ impl PairingStore for DeviceStore {
         let admitted = nessa_auth::for_stores::no_receiver_cleanup_record(proof);
         {
             let gates = self
+                .file
                 .stage_gates
                 .lock()
                 .map_err(|_| PairingStoreError::Unavailable)?;
