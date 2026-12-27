@@ -10,11 +10,11 @@ summary: A claim adds one credential to the principal the desktop window lists
 parent: host-startup
 sourceRevision: "457cb7b042da49ba95073d7a63d2f7905d8c35db"
 sources:
-  - crates/nessa-auth/src/adapters/local/registry/windows.rs
+  - crates/nessa-auth-adapters/src/local/registry/windows.rs
   - crates/nessa-auth/src/application/credential_admin.rs
   - crates/nessa-browser-sessions/src/domain/value_objects/login_code.rs
-  - crates/nessa-auth/src/adapters/cedar/policies.cedar
-  - crates/nessa-auth/src/adapters/local/registry.rs
+  - crates/nessa-auth-adapters/src/cedar/policies.cedar
+  - crates/nessa-auth-adapters/src/local/registry.rs
   - crates/nessa-auth/src/application/ports.rs
   - crates/nessa-browser-sessions/src/application/login_codes.rs
   - crates/nessa-gateway/src/product/socket.rs

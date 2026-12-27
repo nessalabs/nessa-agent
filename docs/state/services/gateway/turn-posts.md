@@ -15,7 +15,7 @@ sources:
   - crates/nessa-projection/src/posts.rs
   - crates/nessa-agent-ports/src/agent_execution/sessions/posts.rs
   - crates/nessa-conversation/src/application/service/sending/posts.rs
-  - crates/nessa-conversation/src/mcp_servers/post_tool.rs
+  - crates/nessa-agent-tools/src/post_tool.rs
 model:
   spec: tla/services/gateway/TurnPosts.tla
   config: tla/services/gateway/TurnPosts.cfg

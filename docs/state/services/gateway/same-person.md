@@ -14,14 +14,14 @@ sources:
   - crates/nessa-server/src/composition/local_auth.rs
   - protocol/product/v1.json
   - crates/nessa-server/src/composition/auth_command.rs
-  - crates/nessa-gateway/src/cli/application/call.rs
-  - crates/nessa-gateway/src/cli/infrastructure/gateway.rs
+  - crates/nessa-gateway-host/src/cli/application/call.rs
+  - crates/nessa-gateway-host/src/cli/infrastructure/gateway.rs
   - crates/nessa-auth/src/domain/pairing/value_objects/person_link.rs
   - crates/nessa-auth/src/domain/pairing/value_objects/values.rs
   - crates/nessa-auth/src/application/pairing/person_links.rs
   - crates/nessa-auth/src/domain/pairing/aggregates/invitation.rs
-  - crates/nessa-auth/src/adapters/local/registry/pairing/person_links.rs
-  - crates/nessa-auth/src/adapters/local/registry/pairing/enrollment.rs
+  - crates/nessa-auth-adapters/src/local/registry/pairing/person_links.rs
+  - crates/nessa-auth-adapters/src/local/registry/pairing/enrollment.rs
   - crates/nessa-device-pairing/src/application/activation.rs
   - crates/nessa-conversation-stores/src/infrastructure/store/person_links.rs
   - crates/nessa-conversation-stores/src/infrastructure/store/grant_database.rs

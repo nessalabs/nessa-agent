@@ -37,7 +37,7 @@ an agent.
 Credential kinds that exist (`crates/nessa-auth/src/domain/models.rs`):
 `human`, `agent`, `integration`, `gateway`. Pairing is what creates a
 `gateway` principal (`gateway:<key>`). `credentials.issue` refuses one.
-`hold.person` in `crates/nessa-auth/src/adapters/cedar/policies.cedar`
+`hold.person` in `crates/nessa-auth-adapters/src/cedar/policies.cedar`
 lets a human, agent, or integration hold `machines.read`,
 `sessions.history`, and the other permissions of a
 person's own work and reading, and those of administration.
@@ -48,12 +48,12 @@ member role. `AuthenticateSession` refuses an inactive membership
 (`crates/nessa-auth/src/application/session.rs`).
 
 A second `credentials.issue` with a new request id adds another credential
-on that principal (`crates/nessa-auth/src/adapters/local/registry.rs`).
+on that principal (`crates/nessa-auth-adapters/src/local/registry.rs`).
 The webhook proposal's one-registration refusal is not this registry.
 
 `nessa auth token` is already an integration. The CLI issues one with
 `machines.read` and `sessions.change`, a new member, and no receiver
-(`crates/nessa-gateway/src/cli/infrastructure/gateway.rs`). It is admitted
+(`crates/nessa-gateway-host/src/cli/infrastructure/gateway.rs`). It is admitted
 by the no-binding owner path. An application cannot be "an integration"
 with that path turned off, or those tokens stop being able to write.
 
@@ -110,7 +110,7 @@ conversation, the execution, and the tool call. The desktop registers the
 plugin when a conversation view has a tool with UI
 (`src/desktop/widgets/app/adapters/gateway/gateway-apps.ts`). The gateway
 refuses `mcpApps.callTool` unless that call exists and declared a UI
-(`crates/nessa-conversation/src/mcp_servers/domain/app_call.rs`,
+(`crates/nessa-mcp-servers/src/domain/app_call.rs`,
 `AppRefusal::AppUnknown`). `app_facts` selects the call by `turnId`
 and `toolId`. Policy and audit name the app by those two.
 `instanceId` is one mount
@@ -268,7 +268,7 @@ the child. The slice tests that outcome and chooses the platform
 primitive.
 
 The auth directory is the one `Environment::auth_directory_from_system`
-resolves (`crates/nessa-gateway/src/env/environment.rs`). It holds
+resolves (`crates/nessa-gateway-host/src/env/environment.rs`). It holds
 `credentials.v1.json`, `credentials.v1.lock`, and `auth/surfaces`.
 Offline `nessa auth init`, `nessa auth recover-owner`, and `nessa auth
 provision-surface` are never gateway commands
@@ -640,7 +640,7 @@ registry close, before a credential replacement, and before the signal. It also 
 
 A stored stdio server is a different process: one child per harness
 session, ended with that session (`open_admitted` in
-`crates/nessa-conversation/src/mcp_servers/infrastructure/relay.rs`). The
+`crates/nessa-conversation-local/src/mcp_servers/infrastructure/relay.rs`). The
 application process is not that child.
 
 ## One record
@@ -1069,7 +1069,7 @@ version, and the install deadline, before a principal exists. A second
 command for that identity resumes the record and does not mint. The id
 is the registry receipt for the principal, the membership, and the
 registration, the way `issue_receipts` in
-`crates/nessa-auth/src/adapters/local/registry.rs` remembers a credential
+`crates/nessa-auth-adapters/src/local/registry.rs` remembers a credential
 issue. A repeated id returns that principal. Principal creation has no
 such receipt today. Slice 1 adds one. Slice 2's install command is the
 only caller. The command returns when the record is `installed`, when
@@ -1151,7 +1151,7 @@ credential the way a paired revoke is.
 Product `credentials.issue` does not mint a credential for this
 principal. `issue.member` permits an integration member on every issue
 path today
-(`crates/nessa-auth/src/adapters/cedar/policies.cedar`). `issue_sync`
+(`crates/nessa-auth-adapters/src/cedar/policies.cedar`). `issue_sync`
 always uses `IssuePath::ProductIssue`. Slice 1 passes the registration
 fact into `may_issue`. Cedar forbids the issue when that fact is set
 and the path is not the start. Rust gathers the fact and the path and
@@ -1172,7 +1172,7 @@ it. Attach is [What a path may do](#what-a-path-may-do), and
 `machines.read` does not match it.
 
 The issue uses a new request id. The registry stores the verifier only
-(`crates/nessa-auth/src/adapters/local/registry.rs`). The secret is in
+(`crates/nessa-auth-adapters/src/local/registry.rs`). The secret is in
 the issue result and nowhere else the gateway keeps. A repeated request
 id returns `ExistingSecretUnavailable` and no secret, so a start does
 not retry an old id to recover one. The gateway writes the secret once,
@@ -2277,7 +2277,7 @@ effect's place in the body. The dashboard document is not that receipt.
 The gateway command uses the request id joined with its place, and the
 receipt key is the calling principal together with that id, the pair
 `issue_receipts` already uses (`issuer_principal_id`, `request_id` in
-`crates/nessa-auth/src/adapters/local/registry.rs`). The gateway
+`crates/nessa-auth-adapters/src/local/registry.rs`). The gateway
 treats that pair as the same command. A different principal does not
 match it. Cedar runs inside that command,
 once, as the gateway's existing admission. The process does not ask
@@ -2550,7 +2550,7 @@ it lands before any view. A signed feed is out of scope.
 
 A stored stdio server is one process per harness session, ended with
 that session (`open_admitted` in
-`crates/nessa-conversation/src/mcp_servers/infrastructure/relay.rs`). The
+`crates/nessa-conversation-local/src/mcp_servers/infrastructure/relay.rs`). The
 application process is not that child. Its tools are a remote server
 the gateway dials at the row's endpoint. The harness does not receive
 that socket name or the endpoint capability. If that endpoint is not live, R2

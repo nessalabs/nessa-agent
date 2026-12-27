@@ -12,15 +12,15 @@ sources:
   - protocol/product/surface-exclusions.json
   - protocol/product/surface-hints.json
   - protocol/product/surface-catalog.generated.json
-  - crates/nessa-gateway/src/cli/application/call.rs
-  - crates/nessa-gateway/src/cli/application/surface.rs
-  - crates/nessa-gateway/src/cli/infrastructure/mcp.rs
-  - crates/nessa-gateway/src/cli/infrastructure/gateway.rs
+  - crates/nessa-gateway-host/src/cli/application/call.rs
+  - crates/nessa-gateway-host/src/cli/application/surface.rs
+  - crates/nessa-gateway-host/src/cli/infrastructure/mcp.rs
+  - crates/nessa-gateway-host/src/cli/infrastructure/gateway.rs
   - crates/nessa-client-core/src/local_product.rs
   - crates/nessa-gateway/src/product/read_access.rs
   - crates/nessa-gateway/src/product/socket.rs
-  - crates/nessa-gateway/tests/cli/surface.rs
-  - crates/nessa-gateway/tests/cli/gateway.rs
+  - crates/nessa-gateway-host/tests/cli/surface.rs
+  - crates/nessa-gateway-host/tests/cli/gateway.rs
 model:
   spec: tla/services/gateway/SurfaceCall.tla
   config: tla/services/gateway/SurfaceCall.cfg

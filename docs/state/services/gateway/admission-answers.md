@@ -16,7 +16,7 @@ sources:
   - crates/nessa-gateway/src/product/socket/writer.rs
   - crates/nessa-gateway/src/product/pairing.rs
   - crates/nessa-gateway/src/product/session_refresh.rs
-  - crates/nessa-auth/src/adapters/cedar/evaluator.rs
+  - crates/nessa-auth-adapters/src/cedar/evaluator.rs
   - docs/state/tla/services/gateway/AdmissionAnswers.tla
 model:
   spec: tla/services/gateway/AdmissionAnswers.tla

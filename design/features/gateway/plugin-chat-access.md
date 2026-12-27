@@ -112,7 +112,7 @@ Sources:
   - 004: `a_full_access_chat_is_not_driven_once_all_chats_is_off` and
     `a_stop_ends_what_an_app_started_after_all_chats_is_off`.
 - APPCHATS-002: `the_owners_desktop_window_issues_and_no_other_surface_does`
-  in `crates/nessa-auth/src/adapters/local/registry/app_credentials.rs`: a
+  in `crates/nessa-auth-adapters/src/local/registry/app_credentials.rs`: a
   plugin reaches the desktop window's chats, whichever of the owner's sign-ins
   issued its credential (PLUGIN-021).
 - APPCHATS-003: the `app-calls-its-right` and `app-full-access` rows in nessa-auth's `policy_table_tests.rs`

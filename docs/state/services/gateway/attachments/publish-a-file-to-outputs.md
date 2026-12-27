@@ -10,11 +10,11 @@ summary: An agent's publish_file call keeps a file from its chat's folder and
 sources:
   - docs/state/tla/services/gateway/attachments/PublishFile.tla
   - crates/nessa-projection/src/projection.rs
-  - crates/nessa-conversation/src/application/service/publishing/publish_file.rs
+  - crates/nessa-chat-artifacts/src/publish_file.rs
   - crates/nessa-conversation-stores/src/infrastructure/folder_files.rs
   - crates/nessa-artifacts/src/application/store.rs
   - crates/nessa-conversation/src/application/publish_file.rs
-  - crates/nessa-conversation/src/mcp_servers/conversation_tools.rs
+  - crates/nessa-agent-tools/src/conversation_tools.rs
 sourceRevision: "c1968f862450edd853740b85230c2bc9b91b1b51"
 diagramLinks: {}
 model:

@@ -18,7 +18,7 @@ sources:
   - crates/nessa-conversation-stores/src/infrastructure/store.rs
   - crates/nessa-conversation/tests/conversation/principals.rs
   - crates/nessa-server/src/composition/app_credentials.rs
-  - crates/nessa-auth/src/adapters/cedar/policies.cedar
+  - crates/nessa-auth-adapters/src/cedar/policies.cedar
 diagramLinks: {}
 model:
   spec: tla/services/gateway/AppPrincipalGate.tla

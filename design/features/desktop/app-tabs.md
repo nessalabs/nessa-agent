@@ -116,7 +116,7 @@ places.
 ## Verification
 
 - APPTAB-001: `spec_apptab_001_*` in `crates/nessa-gateway/tests/product/socket/installed_apps.rs`
-  and the row table in `crates/nessa-auth/src/adapters/cedar/policy_table_tests.rs`,
+  and the row table in `crates/nessa-auth-adapters/src/cedar/policy_table_tests.rs`,
   whose mutants each break a row.
 - APPTAB-002, 005: `src/desktop/installed-apps/model/app-tabs.test.ts` visits every
   reachable state of the bridge and catches seven broken versions of it;

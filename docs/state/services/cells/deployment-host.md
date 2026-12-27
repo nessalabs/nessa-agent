@@ -9,8 +9,8 @@ summary: "The cell host keeps one slot per deployment. It starts a runtime only
   frees the slot only when nothing of the old runtime is left."
 sources:
   - docs/state/tla/services/cells/DeploymentHost.tla
-  - crates/nessa-gateway/src/cell/slot.rs
-  - crates/nessa-gateway/src/cell/host.rs
+  - crates/nessa-gateway-host/src/cell/slot.rs
+  - crates/nessa-gateway-host/src/cell/host.rs
   - docs/design/logical-gateway/enterprise-contracts.md
   - design/features/gateway/cell-host.md
 diagramLinks: {}
@@ -121,7 +121,7 @@ Excluded: all exclusions stated in the Bounded rule model section remain
 outside verification.
 
 The slot's transitions are one pure function, `step`, in
-`crates/nessa-gateway/src/cell/slot.rs`. A test walks every event from every
+`crates/nessa-gateway-host/src/cell/slot.rs`. A test walks every event from every
 reachable slot and checks the model's rules on it; the host's tests run the
 same sequences through the async shell with a fake factory. The plan and its
 rules are in `design/features/gateway/cell-host.md`.

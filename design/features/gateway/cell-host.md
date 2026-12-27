@@ -92,6 +92,6 @@ no second runtime until it stopped.
 
 ## Verification
 
-- `spec_cellhost_002_*` in `crates/nessa-gateway/src/cell/slot.rs`: every event from every reachable slot, with the model's rules checked on each, and each slot's answer to a read and to a result.
-- `spec_cellhost_001_*` and `spec_cellhost_003_*` in `crates/nessa-gateway/src/cell/host.rs` and `slot.rs`.
+- `spec_cellhost_002_*` in `crates/nessa-gateway-host/src/cell/slot.rs`: every event from every reachable slot, with the model's rules checked on each, and each slot's answer to a read and to a result.
+- `spec_cellhost_001_*` and `spec_cellhost_003_*` in `crates/nessa-gateway-host/src/cell/host.rs` and `slot.rs`.
 - The conversation stress suite does not reach this code yet: no running gateway builds a cell until `composition/cell.rs` exists. Its steps (`orgRetire`, `twoOrgIsolation`, `twoOrgAgents`, `twoOrgTelemetry`) stay placeholders until then.

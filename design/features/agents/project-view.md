@@ -48,7 +48,7 @@ are general ones made of primitives, not lead features
 - [x] `kani` PVIEW-002: `proof_pview_002` in
   `crates/nessa-projection-core/src/chat_state_proofs.rs`.
 - [x] `unit` PVIEW-001, PVIEW-003 to PVIEW-006:
-  `crates/nessa-conversation/tests/conversation/project_view.rs`.
+  `crates/nessa-agent-tools/tests/conversation/project_view.rs`.
 - [x] `unit` PVIEW-003: `only_the_lead_reads_its_projects_chats` in
   `crates/nessa-conversation-stores/tests/conversation/access_policy.rs`.
 - [x] `eval` Story `verification/eval/turns/stories/pview-lead-reads-its-project.ts`

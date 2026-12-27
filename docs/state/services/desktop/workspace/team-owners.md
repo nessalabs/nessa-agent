@@ -13,7 +13,7 @@ summary: Settings › Teams, the New project owner question and a project's Acce
 sources:
   - docs/state/tla/services/desktop/workspace/TeamOwners.tla
   - crates/nessa-gateway-people/src/owners.rs
-  - crates/nessa-auth/src/adapters/local/registry/groups.rs
+  - crates/nessa-auth-adapters/src/local/registry/groups.rs
   - src/desktop/teams/model/team-reads.ts
   - src/desktop/teams/ui/use-team-read.ts
   - src/desktop/teams/ui/move-owner-dialog.tsx

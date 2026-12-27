@@ -76,9 +76,9 @@ No row needed a decision: every one follows from a source above.
 
 ## Verification
 
-- `crates/nessa-auth/src/adapters/cedar/guest_bridge/tests.rs`
-- `crates/nessa-auth/src/adapters/cedar/guest_call/tests.rs`
-- `crates/nessa-auth/src/adapters/offer_policy/cedar/policy_tests.rs`
+- `crates/nessa-auth-adapters/src/cedar/guest_bridge/tests.rs`
+- `crates/nessa-auth-adapters/src/cedar/guest_call/tests.rs`
+- `crates/nessa-auth-adapters/src/offer_policy/cedar/policy_tests.rs`
 - `verification/eval/enterprise/stories/org-offers-and-attestation.ts`
 - `verification/eval/enterprise/stories/org-link-and-offers-window.ts`
 - `verification/eval/enterprise/stories/guest-share-bridge-lifecycle.ts`

@@ -72,7 +72,7 @@ needs to read, and nothing else.
 - [x] `unit` POST-004: `only_the_owners_agent_posts` in
   `crates/nessa-conversation-stores/tests/conversation/access_policy.rs`, and
   `a_post_says_something_within_its_bound` in
-  `crates/nessa-conversation/src/mcp_servers/post_tool.rs`.
+  `crates/nessa-agent-tools/src/post_tool.rs`.
 - [x] `unit` POST-005: `crates/nessa-conversation/tests/conversation/channels.rs`.
 - [x] `eval` Story
   `verification/eval/turns/stories/post-lead-chat-shows-only-posts.ts` on a

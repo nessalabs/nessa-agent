@@ -73,7 +73,7 @@ Both are re-exported from `nessa_deployment` beside `Epoch`. The name is `LeaseT
 P2-5 thread 5.0 then edits P2-2 files, which it may do because P2-5 consumes P2-2:
 - `crates/nessa-deployment/src/application/lease.rs`: `pub struct LeaseGrant { pub replica: ReplicaId, pub epoch: Epoch, pub ttl: Duration, pub store: StoreIncarnation }` and `fn term(&self) -> LeaseTerm`.
 - `crates/nessa-postgres/src/lease.rs`: the `LEASE` component goes to version 2. It adds the column `store_incarnation uuid NOT NULL DEFAULT gen_random_uuid()` and a read-only `read_term() -> Option<LeaseTerm>`, which the egress `EpochView` uses. The existing `incarnation bigint` column stays: it is the replica's incarnation.
-- Locally the term is two files in the serving namespace (`nessa_gateway::env::paths::namespace_directory`), both owned by `LocalLease` in `crates/nessa-gateway/src/env/namespace_lock.rs` (module `nessa_gateway::env::namespace_lock`, a P2-2 file that 5.0 edits under consumes): `deployment.epoch` (today's) and `deployment.incarnation` (new: the lowercase hyphenated UUID text, written with a random value, through a temporary file and a rename, when absent). `LocalLease`'s grant carries it as `store`. The local restore is the only other writer of `deployment.incarnation`, in its accept step and its install (§13), beside the rollback of a host update. `nessa_gateway::env::read_local_term(namespace) -> io::Result<Option<LeaseTerm>>` is the one reader of the two files (with `epoch_file` and `incarnation_file` naming them); the local `EpochView` (`nessa-model-egress::infrastructure::route_term`) calls it and parses nothing itself. There is no `deployment_term` table.
+- Locally the term is two files in the serving namespace (`nessa_gateway::env::paths::namespace_directory`), both owned by `LocalLease` in `crates/nessa-gateway-host/src/env/namespace_lock.rs` (module `nessa_gateway::env::namespace_lock`, a P2-2 file that 5.0 edits under consumes): `deployment.epoch` (today's) and `deployment.incarnation` (new: the lowercase hyphenated UUID text, written with a random value, through a temporary file and a rename, when absent). `LocalLease`'s grant carries it as `store`. The local restore is the only other writer of `deployment.incarnation`, in its accept step and its install (§13), beside the rollback of a host update. `nessa_gateway::env::read_local_term(namespace) -> io::Result<Option<LeaseTerm>>` is the one reader of the two files (with `epoch_file` and `incarnation_file` naming them); the local `EpochView` (`nessa-model-egress::infrastructure::route_term`) calls it and parses nothing itself. There is no `deployment_term` table.
 - The memory adapter gets the same field. The contract suite checks that `acquire` returns the row's store incarnation, and that only the writers of §0 change it.
 
 ### 1.2 Agent launch (`nessa-agent-launch`; stubbed by P2-0 in PR B, built by P2-5 thread 5.0)
@@ -328,7 +328,7 @@ As built by P2-6.0:
 
 `SandboxSpec.egress` is the egress host, the public origin host and the blob host, plus the conversation's allow set at create time (§11). The runner's CONNECT proxy enforces the allow set for every turn and task; it is the authority for turn traffic. A change to the allow set between wakes reaches the provider's outside rules at the next generation's create. `EgressRule::InjectHeader` and `SandboxRef` are deleted.
 
-### 1.6 Served origin (P2-H; `crates/nessa-gateway/src/core/served_origin.rs`)
+### 1.6 Served origin (P2-H; `crates/nessa-browser-sessions/src/served_origin.rs`)
 
 `core/trusted_origin.rs` is folded into this module and deleted, so there is one place.
 
@@ -389,7 +389,7 @@ pub enum TenancyApplied { Committed(Revision), Conflict, Refused(TenancyRefusal)
 pub enum TenancyError { Unavailable(String), Corrupt(String) }
 pub fn decide(stored: Option<&OrgTenancy>, expected: Option<Revision>, next: &OrgTenancy) -> TenancyApplied;  // the one rule, called by every adapter
 
-// crates/nessa-gateway/src/cell/ (no vendor code)
+// crates/nessa-gateway-host/src/cell/ (no vendor code)
 pub struct Generation(u64);                                 // one per factory start, never reused in a process
 pub enum Slot { Idle, Starting(Generation), Running(Generation), Closing { generation: Generation, flight: bool, runtime: bool } }
 pub enum Event { Serving { next: Generation }, NotServing, Started(Generation), StartFailed(Generation), Stopped(Generation) }
@@ -1386,7 +1386,7 @@ Smoke: `deployment check`, then one sign-in and one turn. The HostedRestore base
 
 ## 14. Cedar (every policy written out; each action listed once)
 
-### 14.1 Namespace `Nessa` (`crates/nessa-auth/src/adapters/cedar/schema.json`, `policies.cedar`; P2-5 appends)
+### 14.1 Namespace `Nessa` (`crates/nessa-auth-adapters/src/cedar/schema.json`, `policies.cedar`; P2-5 appends)
 
 Usage and cost limits are the permission `usage.manage`, and model keys are
 `account.manage`: two of the permissions of administration, which the one policy

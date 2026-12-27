@@ -100,7 +100,7 @@ process. Its callers hold ports (`McpOpener`, `McpServerSet`,
 `McpSessionCalls` and the others in
 `crates/nessa-agent-ports/src/agent_execution/mcp_servers/ports.rs`); only
 `nessa-server` names the client. `nessa-conversation`
-(`crates/nessa-conversation/src/mcp_servers/`) owns the
+(`crates/nessa-conversation-local/src/mcp_servers/`) owns the
 socket, the `mcp-relay` command, and the lookup the conversation view asks.
 
 **Which conversation a stand-in belongs to.** What a harness is launched

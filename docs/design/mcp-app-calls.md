@@ -1162,14 +1162,14 @@ leave a release unread.
 
 Each row above has a test, named after it:
 
-- Policy, one per row: `crates/nessa-conversation/tests/mcp_servers/app_call.rs`
+- Policy, one per row: `crates/nessa-mcp-servers/tests/mcp_servers/app_call.rs`
   for the pure rules, and `crates/nessa-conversation-stores/tests/conversation/app_call_policy.rs`
   for each Cedar policy id.
 - Reviews: `crates/nessa-conversation/tests/conversation/app_reviews.rs`.
 - The flow, each row of "A tool call" and "A resource read":
   `crates/nessa-conversation/tests/conversation/app_calls.rs`.
 - Audit records: `crates/nessa-conversation-stores/tests/conversation/mcp_app_audit.rs`.
-- Tickets and the route: `crates/nessa-conversation/tests/mcp_servers/resource_tickets.rs`,
+- Tickets and the route: `crates/nessa-conversation-local/tests/mcp_servers/resource_tickets.rs`,
   `http.rs`, and `gateway.rs` (a redeemed ticket in no log line or trace).
 - Lanes over the socket: `mcp_app_lane` in
   `crates/nessa-gateway/tests/mcp_servers/gateway.rs`.

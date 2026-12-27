@@ -96,7 +96,7 @@ Policy bundles, each the decider for its question:
 
 | Question | Bundle |
 | --- | --- |
-| Which grants a credential may hold, and who may be issued one | `crates/nessa-auth/src/adapters/cedar/policies.cedar` (`hold.peer` allows a gateway `sessions.history`, `artifacts.read` and `environment.serve`) |
+| Which grants a credential may hold, and who may be issued one | `crates/nessa-auth-adapters/src/cedar/policies.cedar` (`hold.peer` allows a gateway `sessions.history`, `artifacts.read` and `environment.serve`) |
 | What the owner may do with a conversation | `crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/ownership.cedar` |
 | What a paired reader may do | `crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/readers.cedar` |
 | Who may share | `crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/shares.cedar` |
@@ -573,7 +573,7 @@ grant row is the same fact, subject kind `principal` and the
 conversation resource, with no receiver. The decision is one active
 registration per integration principal. `credentials.issue` only adds a
 credential on that principal
-([local registry](../../crates/nessa-auth/src/adapters/local/registry.rs)),
+([local registry](../../crates/nessa-auth-adapters/src/local/registry.rs)),
 so a second registration would POST to a URL the owner did not register
 for the first. While a registration is active and this request's read of
 its credential is still current, another `credentials.issue` for that

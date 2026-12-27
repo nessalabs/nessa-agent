@@ -13,16 +13,16 @@ sources:
   - crates/nessa-auth/src/application/ports.rs
   - crates/nessa-auth/src/domain/transition.rs
   - crates/nessa-auth/src/application/dto.rs
-  - crates/nessa-auth/src/adapters/cedar/schema.json
+  - crates/nessa-auth-adapters/src/cedar/schema.json
   - crates/nessa-auth/src/application/origin.rs
   - crates/nessa-auth/src/application/session.rs
   - crates/nessa-auth/tests/origin.rs
   - crates/nessa-auth/src/application/mapping.rs
-  - crates/nessa-auth/src/adapters/cedar/attributes.rs
-  - crates/nessa-auth/src/adapters/cedar/policies.cedar
-  - crates/nessa-auth/src/adapters/cedar/evaluator_tests.rs
-  - crates/nessa-auth/src/adapters/local/registry.rs
-  - crates/nessa-auth/tests/adapters/local/webhook_issue.rs
+  - crates/nessa-auth-adapters/src/cedar/attributes.rs
+  - crates/nessa-auth-adapters/src/cedar/policies.cedar
+  - crates/nessa-auth-adapters/src/cedar/evaluator_tests.rs
+  - crates/nessa-auth-adapters/src/local/registry.rs
+  - crates/nessa-auth-adapters/tests/adapters/local/webhook_issue.rs
   - crates/nessa-gateway/src/product/socket.rs
   - crates/nessa-gateway-people/src/credentials/issuing.rs
   - crates/nessa-gateway-people/src/credentials/revoking.rs
@@ -33,10 +33,10 @@ sources:
   - crates/nessa-server/src/composition/runtime_config.rs
   - crates/nessa-server/src/composition/local_auth.rs
   - crates/nessa-server/src/composition/root.rs
-  - crates/nessa-gateway/src/core/shutdown.rs
-  - crates/nessa-gateway/src/webhooks/infrastructure/runtime.rs
+  - crates/nessa-gateway-host/src/core/shutdown.rs
+  - crates/nessa-webhook-delivery/src/webhooks/infrastructure/runtime.rs
   - crates/nessa-server/tests/webhooks/infrastructure/product.rs
-  - crates/nessa-gateway/tests/webhooks/infrastructure/runtime.rs
+  - crates/nessa-webhook-delivery/tests/webhooks/infrastructure/runtime.rs
   - crates/nessa-server/tests/composition/webhooks.rs
   - crates/nessa-webhooks/src/application/registration.rs
   - crates/nessa-webhooks/src/infrastructure/outbox/intents.rs
@@ -48,7 +48,7 @@ sources:
   - crates/nessa-webhooks/tests/infrastructure/outbox/registration_origin.rs
   - crates/nessa-webhooks/tests/infrastructure/outbox/intent_rows.rs
   - crates/nessa-webhooks/tests/infrastructure/outbox/schema.rs
-  - crates/nessa-gateway/src/webhooks/infrastructure/runtime/delivery.rs
+  - crates/nessa-webhook-delivery/src/webhooks/infrastructure/runtime/delivery.rs
   - crates/nessa-server/tests/webhooks/infrastructure/product_delivery.rs
 diagramLinks: {}
 diagramDetails:
