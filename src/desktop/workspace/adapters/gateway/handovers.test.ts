@@ -38,6 +38,7 @@ function setUp({ state = "connected" }: { state?: string } = {}) {
     isWhole: true,
     areChatsWhole: true,
     account: "ana",
+    isReachable: true,
     stays: null as string | null,
   }
   const listHandoverAsks = vi.fn(async () => ({
@@ -72,7 +73,12 @@ function setUp({ state = "connected" }: { state?: string } = {}) {
     connected: async () =>
       ({
         machines,
-        cloud: { getStatus: async () => status() },
+        cloud: {
+          getStatus: async () => {
+            if (!world.isReachable) throw new Error("gone")
+            return status()
+          },
+        },
       }) as unknown as Awaited<ReturnType<Parameters<typeof handovers>[0]["connected"]>>,
     onAttention: (run) => {
       attention.add(run)
@@ -218,6 +224,24 @@ describe("invitations", () => {
     listHandoverAsks.mockRejectedValueOnce(new Error("gone"))
     await held.asks.look()
     expect(heard).toHaveBeenLastCalledWith({ ...signedOut, trouble: UNREAD_ASKS })
+    warn.mockRestore()
+  })
+
+  it("a failed look is forgotten once it is known that nobody is signed in", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const { world, held, listHandoverAsks } = setUp()
+    const heard = vi.fn()
+    held.asks.follow(heard)
+    await vi.waitFor(() => expect(heard).toHaveBeenCalledTimes(1))
+    world.state = "disconnected"
+    await held.asks.look()
+    world.isReachable = false
+    await held.asks.look()
+    expect(heard).toHaveBeenLastCalledWith({ ...signedOut, trouble: UNREAD_ASKS })
+    world.isReachable = true
+    await held.asks.look()
+    expect(heard).toHaveBeenLastCalledWith(signedOut)
+    expect(listHandoverAsks).toHaveBeenCalledTimes(1)
     warn.mockRestore()
   })
 

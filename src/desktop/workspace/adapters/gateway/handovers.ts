@@ -142,7 +142,10 @@ function followedAsks({
       const status = await cloud.getStatus()
       if (mine !== looks) return
       belongTo(accountOf(status))
-      if (account === null) return
+      if (account === null) {
+        hear(signedOut)
+        return
+      }
       const { items, complete, trouble } = await machines.listHandoverAsks()
       if (mine !== looks) return
       hear({

@@ -114,3 +114,8 @@ Taking a history in is O(n) in its length, and a step on the record is O(1).
 - A giver who deletes their account while the chat is with someone else leaves it with
   that person. Their own copy stays readable and closed, since only the account that
   gave the chat can ask for it.
+- Why a hand-off ended, such as "alex declined", stands in the chat's details beside where
+  it runs. The chat itself only takes messages again.
+- A saved record that can't be read leaves its chat out of what the window hears, and the
+  list says it isn't whole. The window then offers a composer, and the server refuses what
+  is sent. Naming such chats, so the window keeps them closed, comes later.
