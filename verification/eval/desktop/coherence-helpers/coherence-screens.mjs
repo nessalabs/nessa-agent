@@ -1489,6 +1489,28 @@ export const screens = [
       "nessa-ui-revision",
     ],
   },
+  {
+    name: "run-blocks",
+    page: `/desktop.html${seededSearch({ ...longChatSpec, unreadTurns: undefined })}&commands`,
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator(selectorFor.sessionListRowFor("load-00000")).click()
+      const blocks = page.locator("[data-run-block]")
+      await blocks.nth(1).locator("[data-run-button]").click()
+      await blocks.nth(1).locator("[data-run-fold]").click()
+      await blocks.nth(1).locator("[data-run-output]").waitFor()
+      await page.locator(css.transcript).evaluate((element) => {
+        element.scrollTop = element.scrollHeight
+      })
+      await page.waitForTimeout(300)
+    },
+    sources: [
+      "src/desktop/workspace/ui/transcript/run-block.",
+      "src/desktop/workspace/ui/terminals/terminal-view.tsx",
+      "src/desktop/seeded-window.ts",
+    ],
+  },
   ...[
     ["plan-in-chat", "top"],
     ["plan-in-chat-unfolded", "unfold"],

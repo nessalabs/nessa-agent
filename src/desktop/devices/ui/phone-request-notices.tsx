@@ -6,7 +6,6 @@ import { lazySurface, SurfaceBoundary } from "../../lazy/lazy-surface"
 import { IconButton } from "../../ui/icon-button"
 import { DesktopIcon } from "../../ui/icons"
 import type { Approval, Enrollment, Outcome } from "../../settings/model/linked-devices"
-import { waitingPhoneNotices } from "../adapters/phone-notices"
 import {
   allowed,
   allowPhoneText,
@@ -19,34 +18,38 @@ import "./phone-request-notices.css"
 
 const allowPhoneSurface = lazySurface("Allow phone", () => import("./allow-phone-dialog"))
 
-export function PhoneRequestNotices({
-  host,
-  surface,
-}: {
+interface NoticesPlace {
   host?: string
   surface: "window" | "browser"
+}
+
+export function PhoneRequestNotices({
+  covered,
+  ...place
+}: NoticesPlace & { covered: boolean }) {
+  const [closed, setClosed] = useState<ReadonlySet<string>>(() => new Set())
+  const close = (phone: IntroducedPhone) =>
+    setClosed((last) => new Set(last).add(phone.invitationId))
+  return covered ? null : <OpenRequests {...place} closed={closed} close={close} />
+}
+
+function OpenRequests({
+  host,
+  surface,
+  closed,
+  close,
+}: NoticesPlace & {
+  closed: ReadonlySet<string>
+  close: (phone: IntroducedPhone) => void
 }) {
   const gateway = useContext(DevicesGatewayContext)
   const [waiting, setWaiting] = useState<readonly IntroducedPhone[]>([])
-  const [announced, setAnnounced] = useState<ReadonlySet<string>>(() => new Set())
-  const [closed, setClosed] = useState<ReadonlySet<string>>(() => new Set())
   const [reviewing, setReviewing] = useState<IntroducedPhone | null>(null)
   const [layer, setLayer] = useState<HTMLDivElement | null>(null)
   const now = useNow(1_000)
-  useEffect(() => {
-    if (!gateway) return
-    const announce = waitingPhoneNotices((phone) =>
-      setAnnounced((last) => new Set(last).add(phone.invitationId)),
-    )
-    return gateway.onWaiting((phones) => {
-      announce(phones)
-      setWaiting(phones)
-    })
-  }, [gateway])
+  useEffect(() => gateway?.onWaiting(setWaiting), [gateway])
   if (!gateway) return null
-  const close = (phone: IntroducedPhone) =>
-    setClosed((last) => new Set(last).add(phone.invitationId))
-  const shown = phonesToNotice(waiting, announced, closed, now)
+  const shown = phonesToNotice(waiting, closed, now)
   const actions = {
     allow: (phone: IntroducedPhone): Promise<Outcome<Approval>> =>
       gateway.allow(phone).then((outcome) => {

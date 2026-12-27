@@ -2,7 +2,7 @@ use nessa_auth::{
     application::{
         pairing::{
             AccountIntroductions, Introduced, IntroductionEvidence, IntroductionFailure,
-            IntroductionStore, PairingStore, VerifiedIntroduction,
+            IntroductionStore, PairingStore, PairingStoreError, VerifiedIntroduction,
         },
         ports::{Clock, PortFuture},
     },
@@ -45,6 +45,10 @@ pub trait IntroductionAudit: Send + Sync {
         &'a self,
         record: &'a IntroductionAuditRecord,
     ) -> PortFuture<'a, (), IntroductionAuditUnavailable>;
+}
+
+pub trait WaitingIntroductions: Send + Sync {
+    fn end_with_sign_in(&self) -> PortFuture<'_, (), PairingStoreError>;
 }
 
 pub type IntroductionAnswer = Result<Introduced, IntroductionRefusal>;

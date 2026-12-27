@@ -104,21 +104,21 @@ describe("the height of a run's output box", () => {
     const running = nextRunBox("printed", {
       running: true,
       shut: false,
-      pointerInside: true,
+      pointerInChat: true,
     })
     const ended = nextRunBox(running, {
       running: false,
       shut: false,
-      pointerInside: true,
+      pointerInChat: true,
     })
-    const left = nextRunBox(ended, { running: false, shut: false, pointerInside: false })
-    const back = nextRunBox(left, { running: false, shut: false, pointerInside: true })
+    const left = nextRunBox(ended, { running: false, shut: false, pointerInChat: false })
+    const back = nextRunBox(left, { running: false, shut: false, pointerInChat: true })
     expect([running, ended, left, back]).toEqual(["whole", "whole", "printed", "printed"])
   })
 
   it("fits an ended run at once when the pointer is elsewhere", () => {
     expect(
-      nextRunBox("whole", { running: false, shut: false, pointerInside: false }),
+      nextRunBox("whole", { running: false, shut: false, pointerInChat: false }),
     ).toBe("printed")
   })
 
@@ -126,9 +126,9 @@ describe("the height of a run's output box", () => {
     for (const box of boxes)
       for (const running of either)
         for (const shut of either)
-          for (const pointerInside of either) {
-            const now = { running, shut, pointerInside }
-            const open = running || (box === "whole" && pointerInside)
+          for (const pointerInChat of either) {
+            const now = { running, shut, pointerInChat }
+            const open = running || (box === "whole" && pointerInChat)
             const next = nextRunBox(box, now)
             expect(next, JSON.stringify({ box, ...now })).toBe(
               !shut && open ? "whole" : "printed",

@@ -173,6 +173,7 @@ impl PairingStore for DeviceStore {
             let cause = match cause {
                 RuntimeEnd::Expired => TerminalCause::Expired,
                 RuntimeEnd::Restarted => TerminalCause::Restarted,
+                RuntimeEnd::SignedOut => return record.end_with_sign_in(now),
             };
             record
                 .transition(PairingEvent::end(cause), PairingInitiator::System, now)

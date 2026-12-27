@@ -6494,6 +6494,7 @@ export const PairingTerminalCause = {
   Cancelled: "cancelled",
   Expired: "expired",
   Restarted: "restarted",
+  SignedOut: "signed_out",
 } as const
 export type PairingTerminalCause =
   (typeof PairingTerminalCause)[keyof typeof PairingTerminalCause]

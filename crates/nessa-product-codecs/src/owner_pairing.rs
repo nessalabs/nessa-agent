@@ -69,6 +69,7 @@ pub fn owner_status(record: &PairingRecord) -> PairingOwnerStatus {
                 TerminalCause::Cancelled => PairingTerminalCause::Cancelled,
                 TerminalCause::Expired => PairingTerminalCause::Expired,
                 TerminalCause::Restarted => PairingTerminalCause::Restarted,
+                TerminalCause::SignedOut => PairingTerminalCause::SignedOut,
             },
             initiator: match initiator {
                 PairingInitiator::LocalOperator => of_kind(InitiatorKind::LocalOperator),

@@ -183,6 +183,7 @@ enum StoredTerminal {
     Cancelled,
     Expired,
     Restarted,
+    SignedOut,
 }
 
 impl StoredPairing {
@@ -513,6 +514,7 @@ impl StoredTerminal {
             TerminalCause::Cancelled => Self::Cancelled,
             TerminalCause::Expired => Self::Expired,
             TerminalCause::Restarted => Self::Restarted,
+            TerminalCause::SignedOut => Self::SignedOut,
         }
     }
     fn domain(self) -> TerminalCause {
@@ -522,6 +524,7 @@ impl StoredTerminal {
             Self::Cancelled => TerminalCause::Cancelled,
             Self::Expired => TerminalCause::Expired,
             Self::Restarted => TerminalCause::Restarted,
+            Self::SignedOut => TerminalCause::SignedOut,
         }
     }
 }

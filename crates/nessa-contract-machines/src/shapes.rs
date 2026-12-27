@@ -1220,6 +1220,8 @@ pub enum PairingTerminalCause {
     Expired,
     #[serde(rename = "restarted")]
     Restarted,
+    #[serde(rename = "signed_out")]
+    SignedOut,
 }
 impl PairingTerminalCause {
     pub fn as_str(self) -> &'static str {
@@ -1229,6 +1231,7 @@ impl PairingTerminalCause {
             Self::Cancelled => "cancelled",
             Self::Expired => "expired",
             Self::Restarted => "restarted",
+            Self::SignedOut => "signed_out",
         }
     }
 }

@@ -2472,7 +2472,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   PairingTerminal:
     '{"type":["object"],"additionalProperties":false,"properties":{"cause":{"$ref":"PairingTerminalCause"},"initiator":{"$ref":"PairingInitiator"}},"required":["cause","initiator"]}',
   PairingTerminalCause:
-    '{"type":["string"],"enum":["credential_revoked","denied","cancelled","expired","restarted"]}',
+    '{"type":["string"],"enum":["credential_revoked","denied","cancelled","expired","restarted","signed_out"]}',
   PairingTunnelMode: '{"type":["string"],"enum":["quick","named"]}',
   PairingTunnelStatus: '{"type":["string"],"enum":["off","starting","ready","failed"]}',
   PairingWaiting:

@@ -19,7 +19,7 @@ use nessa_auth::{
         },
         pairing::PairingStore,
     },
-    domain::pairing::{AttemptId, PairingPhase},
+    domain::pairing::{AttemptId, PairingInitiator, PairingPhase, TerminalCause},
 };
 use nessa_cloud_client::{
     contract::{Device, DeviceKind, DeviceList},
@@ -29,8 +29,12 @@ use nessa_cloud_sealing::{
     introduction_statement, sign_as_device, signing_half, to_text, IntroductionStatement,
     SigningSecret,
 };
-use nessa_device_pairing::infrastructure::{IntroductionWiring, NativeEnrollmentConnections};
+use nessa_device_pairing::{
+    application::WaitingIntroductions,
+    infrastructure::{IntroductionWiring, NativeEnrollmentConnections},
+};
 use nessa_gateway_cloud::nessa_cloud::{
+    application::CloudConnectionWatcher,
     directory::application::{AccountDevices, NewDescription},
     infrastructure::{CloudIntroductionAudit, CloudIntroductionVerifier, DurableNessaCloudAudit},
 };
@@ -86,23 +90,27 @@ impl AccountDevices for OnePhone {
     }
 }
 
-fn sign_in(fixture: &Fixture) {
-    bind(fixture, Arc::new(OnePhone));
+fn sign_in(fixture: &Fixture) -> Arc<CloudIntroductionVerifier> {
+    bind(fixture, Arc::new(OnePhone))
 }
 
-pub fn bind(fixture: &Fixture, devices: Arc<dyn AccountDevices>) {
+pub fn bind(fixture: &Fixture, devices: Arc<dyn AccountDevices>) -> Arc<CloudIntroductionVerifier> {
     let audit = Arc::new(DurableNessaCloudAudit::new(
         fixture.directory.path().join("nessa-cloud-audit"),
         fixture.time.clone(),
     ));
     let signed_in = StandInSignIns::of(Some(sign_in_of(ACCOUNT, "device")));
+    let gateway: Arc<dyn WaitingIntroductions> = fixture.gateway.clone();
+    let verifier = Arc::new(CloudIntroductionVerifier::new(
+        Arc::new(SignedIn::new(Arc::new(signed_in))),
+        devices,
+        Arc::downgrade(&gateway),
+    ));
     fixture.gateway.bind_introductions(IntroductionWiring {
-        verifier: Arc::new(CloudIntroductionVerifier::new(
-            Arc::new(SignedIn::new(Arc::new(signed_in))),
-            devices,
-        )),
+        verifier: verifier.clone(),
         audit: Arc::new(CloudIntroductionAudit::new(audit)),
     });
+    verifier
 }
 
 fn introduction(fixture: &Fixture, seed: u8, account: &str) -> PhoneOnListIntroduction {
@@ -355,5 +363,55 @@ async fn spec_ndev_059_two_identical_asks_at_once_share_one_record() {
             .all(|record| record["event"] == "phone-introduced"),
         "neither ask is refused: {audit:?}"
     );
+    fixture.gateway.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn spec_ndev_073_signing_out_ends_what_the_owner_has_not_answered() {
+    let fixture = Fixture::phone_owner().await;
+    let verifier = sign_in(&fixture);
+    let address = serve(&fixture, true).await;
+    let token = fixture.owner_token.clone();
+    let mut owner = blocking(|| ProductClient::connect(address, &token));
+    assert_eq!(
+        blocking(|| owner.event("pairings.waitingChanged")),
+        json!({"items": []})
+    );
+    let NativePairingReply::Status(NativePairingStatus::Claimed(consent)) =
+        introduce(&fixture, 0x51, introduction(&fixture, 0x51, ACCOUNT)).await
+    else {
+        panic!("the phone is answered Claimed");
+    };
+    let waiting = blocking(|| owner.event("pairings.waitingChanged"));
+    assert_eq!(waiting["items"].as_array().unwrap().len(), 1);
+
+    verifier.connection_ends().await;
+
+    assert_eq!(
+        blocking(|| owner.event("pairings.waitingChanged")),
+        json!({"items": []})
+    );
+    let record = fixture
+        .devices
+        .read_pairing(consent.public().invitation())
+        .unwrap();
+    assert_eq!(
+        record.terminal(),
+        Some((TerminalCause::SignedOut, &PairingInitiator::System))
+    );
+    let id = *consent.public().invitation().bytes();
+    let approved = blocking(|| {
+        owner.refused(
+            "pairings.approve",
+            json!({"invitationId": id, "deviceKey": phone(0x51).device_key().bytes()}),
+        )
+    });
+    assert_eq!(approved, "pairing_conflict");
+    assert!(matches!(
+        introduce(&fixture, 0x51, introduction(&fixture, 0x51, ACCOUNT)).await,
+        NativePairingReply::IntroductionRefused(
+            nessa_auth::domain::pairing::IntroductionRefusal::Unavailable
+        )
+    ));
     fixture.gateway.shutdown().await;
 }
