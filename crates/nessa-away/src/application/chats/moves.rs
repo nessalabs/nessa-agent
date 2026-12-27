@@ -891,9 +891,6 @@ impl ChatMoves {
                 tracing::warn!(%error, chat = record.chat, "a step of a chat's move is noted later");
             }
         }
-        if !matches!(record.runs, ChatRuns::Ours { .. }) {
-            return Ok(());
-        }
         if self.here.stands(&record.chat).await? != ChatStands::Kept {
             return self.forget(&record.chat).await;
         }
