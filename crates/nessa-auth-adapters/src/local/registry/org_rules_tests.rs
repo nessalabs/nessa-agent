@@ -1,4 +1,9 @@
 use super::super::tests::{bootstrap, member_issue, open_store, ready};
+use crate::local::LocalCredentialStore;
+
+fn orgs(store: &LocalCredentialStore) -> OrganizationStore {
+    OrganizationStore::new(Arc::clone(store.file()))
+}
 use super::*;
 use nessa_auth::application::credential_admin::IssueCredentialRequest;
 use nessa_auth::application::dto::PrincipalKindDto;
@@ -20,7 +25,7 @@ fn set(
     base: u64,
     rule: Option<OrganizationRule>,
 ) -> Result<u64, RuleChangeError> {
-    ready(store.set_rule(RuleChangeRequest {
+    ready(orgs(store).set_rule(RuleChangeRequest {
         organization: organization(),
         initiator: PrincipalId::new(initiator).unwrap(),
         base_revision: base,
@@ -47,7 +52,7 @@ fn opened(directory: &tempfile::TempDir) -> (LocalCredentialStore, u64) {
 }
 
 fn snapshot(store: &LocalCredentialStore) -> OrganizationSnapshot {
-    ready(store.snapshot(&organization())).unwrap()
+    ready(orgs(store).snapshot(&organization())).unwrap()
 }
 
 #[test]
@@ -244,19 +249,19 @@ fn a_leave_request_is_recorded_with_who_asked() {
             at: 160,
         };
         assert_eq!(
-            ready(store.note_leave(request("stranger"))),
+            ready(orgs(&store).note_leave(request("stranger"))),
             Err(RuleChangeError::NotMember)
         );
-        let noted = ready(store.note_leave(request("owner"))).unwrap();
+        let noted = ready(orgs(&store).note_leave(request("owner"))).unwrap();
         assert_eq!(noted, base + 1);
-        let settled = ready(store.settle_leave(
+        let settled = ready(orgs(&store).settle_leave(
             &organization(),
             noted,
             LeaveOutcome::Refused("enterprise_of_one".into()),
         ))
         .unwrap();
         assert_eq!(
-            ready(store.settle_leave(&organization(), noted, LeaveOutcome::Leaving)),
+            ready(orgs(&store).settle_leave(&organization(), noted, LeaveOutcome::Leaving)),
             Ok(settled),
             "an outcome is recorded once"
         );
@@ -304,12 +309,12 @@ fn an_evicted_leave_request_cannot_be_settled() {
         initiator: PrincipalId::new("owner").unwrap(),
         at: 160,
     };
-    let first = ready(store.note_leave(request())).unwrap();
+    let first = ready(orgs(&store).note_leave(request())).unwrap();
     for _ in 0..KEPT_LEAVE_REQUESTS {
-        ready(store.note_leave(request())).unwrap();
+        ready(orgs(&store).note_leave(request())).unwrap();
     }
     assert_eq!(
-        ready(store.settle_leave(&organization(), first, LeaveOutcome::Leaving)),
+        ready(orgs(&store).settle_leave(&organization(), first, LeaveOutcome::Leaving)),
         Err(RuleChangeError::Capacity),
         "an outcome whose request was trimmed away is a recording failure"
     );

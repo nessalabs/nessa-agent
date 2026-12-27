@@ -83,7 +83,7 @@ use nessa_auth::{
 };
 use nessa_auth_adapters::{
     cedar::CedarPolicyEvaluator,
-    local::{AppStore, HostedBootstrapRequest, LocalCredentialStore},
+    local::{AppStore, HostedBootstrapRequest, LocalCredentialStore, OrganizationStore},
 };
 use nessa_browser_session_store::PersistentSessions;
 #[cfg(unix)]
@@ -287,8 +287,8 @@ pub(super) async fn product_state(
         &leader.registry_source(),
     )?);
     let app_store = Arc::new(AppStore::new(Arc::clone(store.file())));
-    let org_offers: Arc<dyn nessa_auth::application::org_offers::OrgOffers> = store.clone();
-    let org_registry = store.clone();
+    let org_registry = Arc::new(OrganizationStore::new(Arc::clone(store.file())));
+    let org_offers: Arc<dyn nessa_auth::application::org_offers::OrgOffers> = org_registry.clone();
     let identity = match store.identity() {
         Ok(identity) => identity,
         Err(LocalStoreError::NotInitialized) if config.hosted_identity().is_some() => {
@@ -1348,7 +1348,7 @@ pub(super) async fn product_state(
         statement_signer.clone(),
     )
     .await?;
-    org_registry.set_person_standings(Arc::new(
+    store.file().set_person_standings(Arc::new(
         nessa_enterprise::link::application::ViewCachePersonStandings::with_local_issuer(
             enterprise.link.cache().clone(),
             enterprise
@@ -1380,7 +1380,7 @@ pub(super) async fn product_state(
             enterprise.link.clone(),
             nessa_enterprise::link::application::LinkRegistry {
                 registry: org_registry.clone(),
-                revisions: org_registry.clone(),
+                revisions: store.clone(),
             },
             nessa_enterprise::domain::DEFAULT_MAX_AGE_MS,
         )),
@@ -1401,7 +1401,7 @@ pub(super) async fn product_state(
     let linked = Arc::new(nessa_enterprise::link::application::LinkedOrganization {
         link: enterprise.link.clone(),
         registry: org_registry.clone(),
-        fence: org_registry.clone(),
+        fence: store.clone(),
         codec: Some(Arc::new(
             nessa_enterprise::infrastructure::caller_proof::StandardWireCodec,
         )),

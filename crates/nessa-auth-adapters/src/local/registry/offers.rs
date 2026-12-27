@@ -1,6 +1,6 @@
 use super::{
     groups::{membership_of, person_of, tree},
-    LocalCredentialStore, LocalStoreError, Registry,
+    org_rules::OrganizationStore, LocalStoreError, Registry,
 };
 use nessa_auth::{
     application::{
@@ -599,7 +599,7 @@ fn bounded_text(text: Option<&String>, most: usize) -> Result<(), OfferRefusal> 
     }
 }
 
-impl LocalCredentialStore {
+impl OrganizationStore {
     async fn change_offers<T>(
         &self,
         now_ms: u64,
@@ -608,7 +608,7 @@ impl LocalCredentialStore {
         operation: Operation,
         change: impl FnOnce(&mut Registry, &PrincipalId, &MembershipId) -> Result<T, OfferRefusal>,
     ) -> Result<T, OfferRefusal> {
-        let mut slot = self
+        let mut slot = self.file
             .waited_slot()
             .await
             .map_err(|_| OfferRefusal::Unavailable)?;
@@ -629,15 +629,15 @@ impl LocalCredentialStore {
             person: person.as_str().to_owned(),
         };
         journal(&mut registry, &pruned, operation, Some(&actor), now_ms)?;
-        self.persist(&registry).map_err(|error| match error {
+        self.file.persist(&registry).map_err(|error| match error {
             LocalStoreError::Capacity => OfferRefusal::Capacity,
             _ => OfferRefusal::Unavailable,
         })?;
         let revision = registry.revision;
         *slot = Some(registry.clone());
-        self.publish_snapshot(registry)
+        self.file.publish_snapshot(registry)
             .map_err(|_| OfferRefusal::Unavailable)?;
-        self.publish_revision(revision);
+        self.file.publish_revision(revision);
         Ok(answer)
     }
 
@@ -646,7 +646,7 @@ impl LocalCredentialStore {
         read: impl FnOnce(&Registry) -> Result<T, OfferRefusal>,
     ) -> Result<T, OfferRefusal> {
         let mut answer = None;
-        self.with_published_registry(|registry| {
+        self.file.with_published_registry(|registry| {
             answer = Some(read(registry));
             Ok(())
         })
@@ -655,7 +655,7 @@ impl LocalCredentialStore {
     }
 }
 
-impl OrgOffers for LocalCredentialStore {
+impl OrgOffers for OrganizationStore {
     fn register<'a>(
         &'a self,
         organization: &'a OrganizationId,

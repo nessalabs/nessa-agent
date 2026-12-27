@@ -1,4 +1,9 @@
 use super::super::tests::{bootstrap, member_issue, open_store, ready};
+use crate::local::LocalCredentialStore;
+
+fn orgs(store: &LocalCredentialStore) -> OrganizationStore {
+    OrganizationStore::new(Arc::clone(store.file()))
+}
 use super::*;
 use nessa_auth::application::credential_registry::{CredentialRegistryFault, RegistryInvariant};
 use nessa_auth::application::group_admin::{
@@ -57,7 +62,7 @@ fn register_proved(
     until: u64,
     proved_at_ms: u64,
 ) -> Result<(), OfferRefusal> {
-    ready(store.register(
+    ready(orgs(&store).register(
         &org(),
         &who(owner),
         GatewayRegistration {
@@ -87,11 +92,11 @@ fn offer(
     request: OfferRequest,
     now: u64,
 ) -> Result<String, OfferRefusal> {
-    ready(store.offer(&org(), &who(from), request, now, &policy()))
+    ready(orgs(&store).offer(&org(), &who(from), request, now, &policy()))
 }
 
 fn reaching_ids(store: &LocalCredentialStore, person: &str, now: u64) -> Vec<String> {
-    ready(store.reaching(&org(), &who(person), now, &policy()))
+    ready(orgs(&store).reaching(&org(), &who(person), now, &policy()))
         .unwrap()
         .offers
         .into_iter()
@@ -260,7 +265,7 @@ fn a_team_offer_follows_membership_and_the_caller_must_be_active() {
         NOW,
     )
     .unwrap();
-    let reach = ready(store.reaching(&org(), &who("reader"), NOW, &policy())).unwrap();
+    let reach = ready(orgs(&store).reaching(&org(), &who("reader"), NOW, &policy())).unwrap();
     assert!(reach.groups.contains(&design));
     assert_eq!(reach.person, who("reader"));
     assert_eq!(
@@ -295,7 +300,7 @@ fn a_team_offer_follows_membership_and_the_caller_must_be_active() {
         store.publish_snapshot(next).unwrap();
     }
     assert_eq!(
-        ready(store.reaching(&org(), &who("reader"), NOW, &policy())),
+        ready(orgs(&store).reaching(&org(), &who("reader"), NOW, &policy())),
         Err(OfferRefusal::NotAMember)
     );
 }
@@ -318,10 +323,10 @@ fn only_the_sender_withdraws_and_offers_survive_reopen() {
     let store = open_store(&path).unwrap();
     assert_eq!(reaching_ids(&store, "reader", NOW), vec![id.clone()]);
     assert_eq!(
-        ready(store.withdraw(&org(), &who("eve"), &id, NOW, &policy())),
+        ready(orgs(&store).withdraw(&org(), &who("eve"), &id, NOW, &policy())),
         Err(OfferRefusal::NotFound)
     );
-    ready(store.withdraw(&org(), &who("owner"), &id, NOW, &policy())).unwrap();
+    ready(orgs(&store).withdraw(&org(), &who("owner"), &id, NOW, &policy())).unwrap();
     assert!(reaching_ids(&store, "reader", NOW).is_empty());
 }
 
@@ -352,9 +357,9 @@ fn a_sender_reads_every_offer_they_posted_and_none_of_anyone_else() {
         NOW,
     )
     .unwrap();
-    ready(store.withdraw(&org(), &who("owner"), &gone, NOW, &policy())).unwrap();
+    ready(orgs(&store).withdraw(&org(), &who("owner"), &gone, NOW, &policy())).unwrap();
     let sent = |person: &str| -> Vec<String> {
-        ready(store.sent(&org(), &who(person), &policy()))
+        ready(orgs(&store).sent(&org(), &who(person), &policy()))
             .unwrap()
             .into_iter()
             .map(|offer| offer.id)
@@ -365,7 +370,7 @@ fn a_sender_reads_every_offer_they_posted_and_none_of_anyone_else() {
     assert!(reaching_ids(&store, "reader", NOW + 2 * DAY).is_empty());
     assert_eq!(sent("owner"), vec![kept]);
     assert_eq!(
-        ready(store.sent(&org(), &who("stranger"), &policy())).map(|offers| offers.len()),
+        ready(orgs(&store).sent(&org(), &who("stranger"), &policy())).map(|offers| offers.len()),
         Err(OfferRefusal::NotAMember)
     );
 }
@@ -458,7 +463,7 @@ fn history(directory: &tempfile::TempDir) -> std::path::PathBuf {
         NOW,
     )
     .unwrap();
-    ready(store.withdraw(&org(), &who("owner"), &id, NOW, &policy())).unwrap();
+    ready(orgs(&store).withdraw(&org(), &who("owner"), &id, NOW, &policy())).unwrap();
     offer(
         &store,
         "owner",
@@ -592,7 +597,7 @@ fn a_retried_offer_after_its_withdrawal_answers_the_withdrawn_offer_even_after_r
             NOW,
         )
         .unwrap();
-        ready(store.withdraw(&org(), &who("owner"), &id, NOW, &policy())).unwrap();
+        ready(orgs(&store).withdraw(&org(), &who("owner"), &id, NOW, &policy())).unwrap();
         id
     };
     let store = open_store(&path).unwrap();
@@ -641,7 +646,7 @@ fn admit_with(
     gateway: u8,
     now: u64,
 ) -> Result<Reaching, OfferRefusal> {
-    ready(store.admit_guest(
+    ready(orgs(&store).admit_guest(
         &org(),
         &who(reader),
         GuestAdmission {
@@ -701,7 +706,7 @@ fn every_guest_session_decision_is_kept_as_evidence_in_the_save_that_makes_it() 
         assert_eq!(admit(&store, "eve", 7, NOW), Err(OfferRefusal::NoOffer));
         assert_eq!(admit(&store, "reader", 8, NOW), Err(OfferRefusal::NoOffer));
         assert_eq!(
-            ready(store.admit_guest(
+            ready(orgs(&store).admit_guest(
                 &org(),
                 &who("reader"),
                 GuestAdmission {

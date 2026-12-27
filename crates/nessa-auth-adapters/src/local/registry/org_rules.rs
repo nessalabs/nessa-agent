@@ -1,4 +1,4 @@
-use super::{external, groups, LocalCredentialStore, LocalStoreError, Registry, RegistrySlot};
+use super::{external, groups, LocalStoreError, Registry, RegistryFile, RegistrySlot};
 use nessa_auth::{
     application::{
         credential_registry::{CredentialRegistryFault, RegistryInvariant},
@@ -13,6 +13,17 @@ use nessa_auth::{
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
+use std::sync::Arc;
+
+pub struct OrganizationStore {
+    pub(super) file: Arc<RegistryFile>,
+}
+
+impl OrganizationStore {
+    pub fn new(file: Arc<RegistryFile>) -> Self {
+        Self { file }
+    }
+}
 
 pub const KEPT_RULE_TRANSITIONS: usize = 512;
 pub const KEPT_LEAVE_REQUESTS: usize = 512;
@@ -221,7 +232,7 @@ pub(super) fn validate_org_rules(registry: &Registry) -> Result<(), CredentialRe
     Ok(())
 }
 
-impl LocalCredentialStore {
+impl OrganizationStore {
     fn set_rule_in_slot(
         &self,
         request: RuleChangeRequest,
@@ -277,15 +288,15 @@ impl LocalCredentialStore {
             .map(|held| held.organization_id.clone())
             .collect();
         trim_transitions(&mut registry.org_rule_transitions, &live)?;
-        self.persist(&registry).map_err(|error| match error {
+        self.file.persist(&registry).map_err(|error| match error {
             LocalStoreError::Capacity => RuleChangeError::Capacity,
             _ => RuleChangeError::Unavailable,
         })?;
         let revision = registry.revision;
         **slot = Some(registry.clone());
-        self.publish_snapshot(registry)
+        self.file.publish_snapshot(registry)
             .map_err(|_| RuleChangeError::Unavailable)?;
-        self.publish_revision(revision);
+        self.file.publish_revision(revision);
         Ok(revision)
     }
 }
@@ -309,7 +320,7 @@ fn trim_transitions(
     Ok(())
 }
 
-impl LocalCredentialStore {
+impl OrganizationStore {
     fn note_leave_in_slot(
         &self,
         request: LeaveRequest,
@@ -344,20 +355,20 @@ impl LocalCredentialStore {
             .len()
             .saturating_sub(KEPT_LEAVE_REQUESTS);
         registry.enterprise_leave_requests.drain(..overflow);
-        self.persist(&registry).map_err(|error| match error {
+        self.file.persist(&registry).map_err(|error| match error {
             LocalStoreError::Capacity => RuleChangeError::Capacity,
             _ => RuleChangeError::Unavailable,
         })?;
         let revision = registry.revision;
         **slot = Some(registry.clone());
-        self.publish_snapshot(registry)
+        self.file.publish_snapshot(registry)
             .map_err(|_| RuleChangeError::Unavailable)?;
-        self.publish_revision(revision);
+        self.file.publish_revision(revision);
         Ok(revision)
     }
 }
 
-impl LocalCredentialStore {
+impl OrganizationStore {
     fn settle_leave_in_slot(
         &self,
         organization: &OrganizationId,
@@ -384,32 +395,32 @@ impl LocalCredentialStore {
             .revision
             .checked_add(1)
             .ok_or(RuleChangeError::Capacity)?;
-        self.persist(&registry).map_err(|error| match error {
+        self.file.persist(&registry).map_err(|error| match error {
             LocalStoreError::Capacity => RuleChangeError::Capacity,
             _ => RuleChangeError::Unavailable,
         })?;
         let revision = registry.revision;
         **slot = Some(registry.clone());
-        self.publish_snapshot(registry)
+        self.file.publish_snapshot(registry)
             .map_err(|_| RuleChangeError::Unavailable)?;
-        self.publish_revision(revision);
+        self.file.publish_revision(revision);
         Ok(revision)
     }
 }
 
-impl OrganizationRegistry for LocalCredentialStore {
+impl OrganizationRegistry for OrganizationStore {
     fn snapshot<'a>(
         &'a self,
         organization: &'a OrganizationId,
     ) -> PortFuture<'a, OrganizationSnapshot> {
         Box::pin(async move {
-            self.with_published_registry(|registry| snapshot_of(registry, organization))
+            self.file.with_published_registry(|registry| snapshot_of(registry, organization))
         })
     }
 
     fn set_rule<'a>(&'a self, request: RuleChangeRequest) -> PortFuture<'a, u64, RuleChangeError> {
         Box::pin(async move {
-            let mut slot = self
+            let mut slot = self.file
                 .waited_slot()
                 .await
                 .map_err(|_| RuleChangeError::Unavailable)?;
@@ -419,7 +430,7 @@ impl OrganizationRegistry for LocalCredentialStore {
 
     fn note_leave<'a>(&'a self, request: LeaveRequest) -> PortFuture<'a, u64, RuleChangeError> {
         Box::pin(async move {
-            let mut slot = self
+            let mut slot = self.file
                 .waited_slot()
                 .await
                 .map_err(|_| RuleChangeError::Unavailable)?;
@@ -434,7 +445,7 @@ impl OrganizationRegistry for LocalCredentialStore {
         outcome: LeaveOutcome,
     ) -> PortFuture<'a, u64, RuleChangeError> {
         Box::pin(async move {
-            let mut slot = self
+            let mut slot = self.file
                 .waited_slot()
                 .await
                 .map_err(|_| RuleChangeError::Unavailable)?;
@@ -448,7 +459,7 @@ impl OrganizationRegistry for LocalCredentialStore {
         principal: &'a nessa_auth::domain::PrincipalId,
     ) -> PortFuture<'a, Option<nessa_auth::domain::PrincipalId>> {
         Box::pin(async move {
-            self.with_published_registry(|registry| {
+            self.file.with_published_registry(|registry| {
                 let candidate = registry.memberships.iter().find(|member| {
                     member.organization_id == organization.as_str()
                         && member.principal_id == principal.as_str()

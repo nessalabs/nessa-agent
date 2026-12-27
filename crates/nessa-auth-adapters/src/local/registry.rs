@@ -81,6 +81,7 @@ use windows::{
 use windows::{RESERVED_ROOM, WINDOW_LIMIT};
 mod pairing;
 pub use app_credentials::AppStore;
+pub use org_rules::OrganizationStore;
 use app_credentials::{
     approved_app_binding, check_app_registration, AppIssueCommit, AppProof, StoredAppScope,
 };
