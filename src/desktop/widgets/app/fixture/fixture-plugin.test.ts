@@ -1,8 +1,3 @@
-/**
- * The fixture app's conversation (#390, D-J): a message is held to the
- * client's bounds as the gateway's adapter holds it, so the sample draws no
- * message the gateway would refuse (gate 7).
- */
 import { MAX_MCP_MESSAGE_BYTES, mcpAppRequestProblem } from "@nessa/client/internal"
 import { describe, expect, it, vi } from "vitest"
 import type { AppAddress } from "../application/ports"

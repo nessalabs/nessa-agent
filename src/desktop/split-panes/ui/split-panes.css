@@ -1,16 +1,3 @@
-/*
- * Split panes: the grid and where its panes are placed, where the edges that
- * resize them stand, and what a drag draws (`adapters/dom/drag.ts`). A pane's
- * own look — its surface, header, focus — is its host's, and an edge's look
- * the desktop's (`src/desktop/ui/resize-edge.css`); what is here places,
- * resizes and carries a pane. Panes are placed from the layout's fractions
- * (`--cx`, `--cw`, … the frame sets on each pane's root), so one keeps its
- * identity when it moves; a change of layout lands at once and each pane
- * travels from where it was by transform alone (`adapters/dom/flip.tsx`).
- */
-
-/* Placement belongs to the pane/edge root. Inheriting these values made a
- * four-pane drop restyle the conversations as well (#914, drag.mjs pane-placement-local). */
 @property --cx {
   syntax: "<number>";
   inherits: false;
@@ -59,8 +46,6 @@
   initial-value: 1;
 }
 
-/* ——— The grid ——— */
-
 .split-panes-grid {
   --g: var(--desktop-gutter);
   position: relative;
@@ -68,8 +53,6 @@
   min-width: 0;
 }
 
-/* A pane at its placement: the frame's custom properties, as the grid's
-   fractions. `paneBox` in model/pane-sizing.ts computes this same box. */
 .split-panes-grid > [data-pane-key] {
   position: absolute;
   left: calc((100% - (var(--cn) - 1) * var(--g)) * var(--cx) + var(--ci) * var(--g));
@@ -77,8 +60,6 @@
   top: calc((100% - (var(--rn) - 1) * var(--g)) * var(--ry) + var(--ri) * var(--g));
   height: calc((100% - (var(--rn) - 1) * var(--g)) * var(--rh));
 }
-
-/* ——— Edges between panes: the desktop's `ResizeEdge`, placed as the panes are ——— */
 
 .split-panes-grid > .split-panes-pane-edge {
   position: absolute;
@@ -98,11 +79,6 @@
   cursor: row-resize;
 }
 
-/*
- * No glow: while the pointer is on an edge, or it is dragged, an even 1px
- * line down the middle of the gutter brightens along its whole length. At
- * rest it is clear; the host draws the hairline itself (`panes.css`).
- */
 .split-panes-grid > .split-panes-pane-edge::before {
   opacity: 1;
   background: transparent;
@@ -128,31 +104,10 @@
   background: color-mix(in oklab, var(--foreground) 22%, transparent);
 }
 
-/*
- * While panes travel — a flight (`data-split-flipping`), or a drag's preview of
- * where a drop would put them (`data-drag-reflow`) — the edges between them
- * wait out of sight.
- */
 :is([data-split-flipping], [data-drag-reflow]) .split-panes-pane-edge {
   visibility: hidden;
 }
 
-/* ——— Carrying a pane or an item (`adapters/dom/drag.ts`) ——— */
-
-/*
- * The copy carried: the pane itself, cloned once, at its own size. The
- * carrier is moved to the pointer, one to one; the copy is drawn about it,
- * gliding from where it was grabbed until its centre is under the pointer
- * (`drag.ts`). Translucent and lifted. On a drop its box scales into the
- * place it takes while its content counter-scales, so it never lays out again.
- */
-/*
- * Everything carried is drawn in this layer, which begins below the titlebar
- * row and clips what passes above it: nothing carried is painted under the
- * window's controls (ADR 238 › _Drag and drop_). The carrier inside it is
- * placed back at the window's origin, so it moves in the pointer's own
- * coordinates.
- */
 .split-panes-layer {
   position: fixed;
   z-index: 60;
@@ -171,7 +126,6 @@
   will-change: transform;
 }
 
-/* Where the copy was grabbed, gliding to where its centre is under the pointer. */
 .split-panes-glider {
   position: absolute;
   top: 0;
@@ -185,33 +139,22 @@
   position: absolute;
   top: 0;
   left: 0;
-  /*
-   * Its size set once per shape it takes (`drag.ts`): nothing inside it lays
-   * out anything outside.
-   */
   contain: strict;
   overflow: hidden;
   border-radius: var(--desktop-radius);
-  /* Opaque. A translucent copy composites the blurred ambient on every
-     shape change and misses the frame budget (`styles.test.ts`). */
   opacity: 1;
   background: var(--background);
   pointer-events: none;
   transform-origin: 0 0;
-  /* No shadow. Painting a blur again as the copy changes shape misses the
-     frame budget (`styles.test.ts`). */
   box-shadow: none;
   -webkit-user-select: none;
   user-select: none;
 }
 
-/* Shown, it is its own layer. While it waits, it is not: promoting the hidden
-   copy rasters it under the glass blur (`styles.test.ts`). */
 .split-panes-ghost:not([data-drag-waiting]) {
   will-change: transform;
 }
 
-/* Made as the press begins, it waits on the page unseen until the press becomes a drag. */
 .split-panes-ghost[data-drag-waiting] {
   opacity: 0;
   content-visibility: hidden;
@@ -224,7 +167,6 @@
   transform-origin: 0 0;
 }
 
-/* The pane copied, or what the host made of an item, filling the copy. */
 .split-panes-ghost .split-panes-ghost-pane {
   position: absolute;
   top: 0;
@@ -235,10 +177,6 @@
   background: color-mix(in oklab, var(--background) 88%, var(--foreground));
 }
 
-/* A picture: nothing in it blurs what is behind, casts a shadow, moves on its
-   own, or eases. Naming it as a pane container lays the real panes' text out
-   on the lift's hit-test, and container queries would lay the picture out at
-   every shape (`styles.test.ts`). */
 .split-panes-ghost * {
   animation: none !important;
   transition: none !important;
@@ -250,11 +188,6 @@
   container-name: none !important;
 }
 
-/*
- * Where the drop would land: a calm placeholder at exactly the rect the pane
- * will take — a soft fill and a hairline in the theme's edge light, a pane's
- * radius. It moves between zones on its own; less motion, it moves at once.
- */
 .split-panes-placeholder {
   position: fixed;
   contain: strict;
@@ -262,25 +195,15 @@
   top: 0;
   left: 0;
   border-radius: var(--desktop-radius);
-  /* Opaque. A tint over transparent composites the blurred ambient on every
-     move (`styles.test.ts`). */
   background: color-mix(in oklab, var(--desktop-light-edge) 9%, var(--background));
   box-shadow: inset 0 0 0 1px
     color-mix(in oklab, var(--desktop-light-edge) 40%, transparent);
   pointer-events: none;
   transform-origin: 0 0;
   will-change: transform;
-  /* Width and height land at once. Transitioning them lays the page out on
-     every frame of the move, which misses the frame budget (`styles.test.ts`). */
   transition: transform var(--desktop-base) var(--desktop-ease);
 }
 
-/*
- * Over the page while something is carried: the grabbing hand wherever the
- * pointer goes, and nothing under it hovered or selected. One element of its
- * own, so beginning a drag restyles it alone, not every element of the window
- * as an inherited cursor or selection on the root would.
- */
 .split-panes-shield {
   position: fixed;
   z-index: 58;
@@ -289,7 +212,6 @@
   cursor: grabbing;
 }
 
-/* The zone, said to assistive technology and drawn nowhere. */
 .split-panes-announcer {
   position: absolute;
   width: 1px;

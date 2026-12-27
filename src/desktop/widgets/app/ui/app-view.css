@@ -1,8 +1,3 @@
-/*
- * An MCP App's view: the sandbox proxy's frame, filling its pane or the
- * window, or as tall as the app asks inline; the plugin's name over it while
- * it loads, and notices above it while it runs.
- */
 .widget-app {
   position: relative;
   display: flex;
@@ -30,7 +25,6 @@
   border-radius: inherit;
 }
 
-/* Loading beneath the placeholder: laid out, so the app measures its room, but not seen. */
 .widget-app-frame[data-hidden] {
   position: absolute;
   inset: 0;

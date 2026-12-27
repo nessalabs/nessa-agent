@@ -13,12 +13,6 @@ interface Rects {
   readonly slides: Map<string, DOMRect>
   readonly regions: Map<string, DOMRect>
 }
-/**
- * What kind of change is flown: `drawer`, a side column folding or unfolding
- * with the panes as they were — everything beside it follows on the
- * drawer's curve (`--desktop-drawer`); `layout`, the panes themselves
- * rearranged, on the flight's (`--desktop-flight`).
- */
 type Motion = "drawer" | "layout"
 type Snapshot = {
   readonly root: HTMLElement
@@ -26,7 +20,6 @@ type Snapshot = {
   readonly motion: Motion
 }
 
-/** The duration a kind of change flies for, from the window's tokens. */
 const durationOf = (root: HTMLElement, motion: Motion) =>
   durationToken(root, motion === "drawer" ? "--desktop-drawer" : "--desktop-flight")
 
@@ -48,37 +41,20 @@ const moved = (a: DOMRect, b: DOMRect) =>
   Math.abs(a.width - b.width) >= 0.5 ||
   Math.abs(a.height - b.height) >= 0.5
 
-/** A pane where it landed, read with everything else before any flight starts. */
 interface Landed {
   readonly pane: HTMLElement
   readonly to: DOMRect
-  /** Each child and where it sits in the pane. */
   readonly children: readonly { element: HTMLElement; top: number }[]
 }
 
-/** How many steps a pane's flight, and what rides in it, is sampled in. */
 const flightSteps = 14
 
-/**
- * A sideways shift from `shift` to none, sampled on `ease` in the steps a
- * pane flies in (`flyPane`), so played linearly beside it the two agree at
- * every frame.
- */
 function sampled(shift: number, ease: (t: number) => number): Keyframe[] {
   return Array.from({ length: flightSteps + 1 }, (_, i) => ({
     transform: `translateX(${shift * (1 - ease(i / flightSteps))}px)`,
   }))
 }
 
-/**
- * FLIP with scale correction: the pane's box travels and resizes from `from`
- * to `to` by transform, while its children counter-scale on the same curve,
- * so the text, laid out once at its final size, never stretches. Both scale
- * about the pane's centre, so what is centred in it glides from its old
- * centre to its new one. It only writes: what it needs of the page was read
- * beforehand (`Landed`), so flights begun one after another never make the
- * page lay out again between them.
- */
 export function flyPane(
   { pane, to, children }: Landed,
   from: DOMRect,
@@ -106,18 +82,12 @@ export function flyPane(
   return [
     pane.animate(box, timing),
     ...children.map(({ element, top }) => {
-      // The pane's centre, in the child's own box.
       element.style.transformOrigin = `${to.width / 2}px ${to.height / 2 - top}px`
       return element.animate(inner, timing)
     }),
   ]
 }
 
-/**
- * A `cubic-bezier(x1, y1, x2, y2)` timing as a function of progress, so a
- * flight sampled in steps keeps the curve the columns beside it move on.
- * Anything else is ease-out.
- */
 export function curveOf(easing: string): (t: number) => number {
   const match = /cubic-bezier\(([^)]*)\)/.exec(easing)
   const points = match?.[1].split(",").map(Number)
@@ -129,7 +99,6 @@ export function curveOf(easing: string): (t: number) => number {
   return (t) => {
     if (t <= 0) return 0
     if (t >= 1) return 1
-    // The curve's parameter whose x is `t`, by bisection: monotone in x.
     let low = 0
     let high = 1
     for (let i = 0; i < 24; i++) {
@@ -189,15 +158,10 @@ function play(root: HTMLElement, from: Rects, motion: Motion) {
     ...moveDockedColumns(root, from, motion),
   ]
   const shifted = new Map<HTMLElement, number>()
-  // Where everything landed, read before anything starts: a slide begun first
-  // would be read back into the place of what it carries, and every write
-  // between two reads lays the page out again.
   const landed = [
     ...root.querySelectorAll<HTMLElement>('[data-flip="slide"][data-flip-id]'),
   ].map((element) => ({ element, after: element.getBoundingClientRect() }))
   const panes: { landed: Landed; before: DOMRect }[] = []
-  // A pane that was not there before enters from the grid's edge it lands
-  // against — by translation alone, painted and at its size throughout.
   const entering: { pane: HTMLElement; dx: number; dy: number }[] = []
   const grid = root
     .querySelector<HTMLElement>(".split-panes-grid")
@@ -215,8 +179,6 @@ function play(root: HTMLElement, from: Rects, motion: Motion) {
       if (dx || dy) entering.push({ pane, dx, dy })
       continue
     }
-    // A settled drop has already previewed where these panes land. Its
-    // stationary contents need no counter-scale offsets (flip.test.tsx).
     if (!before || !moved(before, to)) continue
     if (motion === "drawer" && pane.closest('[data-flip="region"]')) continue
     panes.push({
@@ -231,8 +193,6 @@ function play(root: HTMLElement, from: Rects, motion: Motion) {
       },
     })
   }
-  // A flown pane carries everything in it sideways by its centre's shift:
-  // its contents counter-scale, so they only travel (`flyPane`).
   panes.forEach(({ landed, before }) => {
     const { to } = landed
     shifted.set(landed.pane, before.left + before.width / 2 - (to.left + to.width / 2))
@@ -245,12 +205,6 @@ function play(root: HTMLElement, from: Rects, motion: Motion) {
       '[data-flip="slide"], [data-flip="pane"]',
     )
     const inPane = outer?.dataset.flip === "pane"
-    // Only what is on screen slides; a column folding away has its own
-    // transition. A host marks it hidden from assistive tech as it folds,
-    // and may make it inert only once it has slid away. What a pane holds
-    // is on screen with its pane, said aloud or not (a pane's unshown name).
-    // What a cover hides is inert too, but on screen under it: it slides with
-    // its cover, or the cover's slide would show it (`ui/cover.ts`).
     if (
       !inPane &&
       element.closest('[inert]:not([data-under-cover]), [aria-hidden="true"]')
@@ -263,8 +217,6 @@ function play(root: HTMLElement, from: Rects, motion: Motion) {
     if (Math.abs(own) < 0.5) return
     slides.push({ element, own, inPane })
   })
-  // A settled preview can leave nothing to animate. Resolving root styles
-  // then does work for no flight (flip.test.tsx holds this no-flight path).
   const moving = [
     ...panes.map(({ landed }) => landed.pane),
     ...entering.map((e) => e.pane),
@@ -273,26 +225,16 @@ function play(root: HTMLElement, from: Rects, motion: Motion) {
     return { flying, moving }
   const ease = motionToken(root, "--desktop-ease") ?? "linear"
   const duration = durationOf(root, motion)
-  // Every pane keeps the columns' curve, frame for frame.
   const curve = curveOf(ease)
   slides.forEach(({ element, own, inPane }) => {
     flying.push(
       inPane
-        ? // In a pane, on the pane's clock and its sampled curve, so the two
-          // cancel frame for frame. Over whatever transform it keeps of its
-          // own (a pane's hidden name sits lower). No `slideAnimation` id:
-          // `holdStill` answers columns' slides, and undoing this one alone
-          // would leave what is in it riding the pane.
-          element.animate(sampled(own, curve), {
+        ? element.animate(sampled(own, curve), {
             duration,
             easing: "linear",
             composite: "add",
           })
-        : // On the panes' sampled curve too, so a column, a cover and the
-          // panes it covers keep one place to each other on every frame: on
-          // the browser's own easing a column ran up to 8px ahead of a pane
-          // beside it mid-drawer, and a cover's edge showed the pane under it.
-          element.animate(sampled(own, curve), {
+        : element.animate(sampled(own, curve), {
             duration,
             easing: "linear",
             id: slideAnimation,
@@ -376,13 +318,7 @@ function moveDockedColumns(root: HTMLElement, from: Rects, motion: Motion): Anim
 }
 
 export class FlipScope extends Component<{
-  /** What the layout looks like, ignoring sizes; motion plays when it changes. */
   shape: string
-  /**
-   * Which side columns are open. A change of these alone — the panes as they
-   * were — is a drawer: the columns and panes beside it follow on the
-   * drawer's curve.
-   */
   columns?: string
   root: RefObject<HTMLElement | null>
   children: ReactNode
@@ -421,16 +357,9 @@ export class FlipScope extends Component<{
     const panesChanged = previous.shape !== this.props.shape
     const columnsChanged = previous.columns !== this.props.columns
     if ((!panesChanged && !columnsChanged) || !root || !this.shown) return null
-    // A side column folded for a split's room, while the grid holds it in
-    // the row until the new boxes paint (`data-spare-held`): one change,
-    // flown once with the boxes, from where everything stood — never a
-    // drawer first and the boxes after it.
     if (!panesChanged && root.hasAttribute("data-spare-held")) return null
     const motion: Motion = panesChanged || this.playing === "layout" ? "layout" : "drawer"
-    // Zero for this kind — reduced motion, or a layout's instant landing
-    // (#914): nothing to measure for.
     if (durationOf(root, motion) === 0) return null
-    // Read mid-flight too: a change during a flight starts from where things are now.
     return { root, rects: measure(root), motion }
   }
 
@@ -446,11 +375,6 @@ export class FlipScope extends Component<{
     }
     if (!root) return
     const from = snapshot?.root === root ? snapshot.rects : null
-    // A drag's preview put panes where this change puts them: measured through
-    // it before the change, it is let go before measuring where they landed,
-    // so a drop that lands where it previewed has nowhere to fly. With less
-    // motion nothing is measured, but the preview goes all the same: left
-    // on, it would draw the landed panes moved again.
     if (previous.shape !== this.props.shape) letGoOfDragPreview(root)
     const changed =
       previous.shape !== this.props.shape || previous.columns !== this.props.columns
@@ -468,7 +392,6 @@ export class FlipScope extends Component<{
         columnTransitions(root, "drawer").forEach((transition) => transition.finish())
       return
     }
-    // Measure the new layout with content visible; the flight changes transforms only.
     reflectMark(root, marks.flipping, true)
     root.setAttribute(marks.measuring, "")
     let plan: ReturnType<typeof play>

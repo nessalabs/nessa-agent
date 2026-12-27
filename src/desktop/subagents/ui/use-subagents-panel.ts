@@ -1,9 +1,3 @@
-/**
- * What the panel shows for one conversation: the source's read, the child
- * it has open, and the scroller that follows that child's transcript.
- * Opening registers a step back; a child that leaves the source is no
- * longer open (`subagents-panel.test.tsx`).
- */
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react"
 import type { WidgetHost } from "../../widgets/ui/plugin"
 import { useNow } from "../../../clock"
@@ -32,8 +26,6 @@ export function useSubagentsPanel(sessionId: string, host: WidgetHost) {
       : null
   const openId = present?.id ?? null
 
-  // A failed or unread read is not the child leaving. Clear only once the
-  // source is ready and no longer lists the open child.
   useEffect(() => {
     if (!chosenId || read.kind !== "ready") return
     if (!read.subagents.some((subagent) => subagent.id === chosenId))
@@ -45,8 +37,6 @@ export function useSubagentsPanel(sessionId: string, host: WidgetHost) {
     return host.onEscape(() => chooseSubagent(sessionId, null))
   }, [openId, host, sessionId])
 
-  // The open child is named in the widget's chrome, the one breadcrumb, with
-  // its way back to the list (`WidgetHost.crumb`).
   const openName = present?.name ?? null
   useEffect(() => {
     if (!openName) return
@@ -54,7 +44,6 @@ export function useSubagentsPanel(sessionId: string, host: WidgetHost) {
     return () => host.crumb?.(null)
   }, [openName, host, sessionId])
 
-  // Opened, the child's conversation takes the keyboard.
   const rootRef = useRef<HTMLElement | null>(null)
   useLayoutEffect(() => {
     if (!openId) return

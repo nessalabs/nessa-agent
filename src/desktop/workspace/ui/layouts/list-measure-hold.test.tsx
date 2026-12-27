@@ -66,9 +66,6 @@ it.each(["split beside", "close stacked pane"] as const)(
         } else store.dispatch(closePane())
       })
       expect(selectColumnCount(store.getState())).toBe(2)
-      // These marks follow FoldMark and the grid's published frame order.
-      // jsdom checks CSS destinations; actual animation geometry is a
-      // separate browser acceptance gate, not simulated layout evidence.
       for (let frame = 1; frame < 5; frame++) {
         if (action === "split beside") {
           workspace.toggleAttribute("data-spare-held", frame < 3)
@@ -76,14 +73,9 @@ it.each(["split beside", "close stacked pane"] as const)(
         }
         await act(async () => frames.runFrame())
         expect(workspace.hasAttribute("data-list-held")).toBe(true)
-        // Preserve the existing body-hold destination; only the header
-        // is independent of this hold.
         expect(getComputedStyle(inner).paddingLeft).toBe(
           action === "split beside" ? bodyPadding : "0",
         )
-        // The flat window reserves the controls vertically, including
-        // while the list's body measure is held. jsdom checks destinations;
-        // browser safe-area sampling owns the painted geometry.
         expect(getComputedStyle(column).paddingTop).toBe("var(--desktop-titlebar-height)")
         expect(getComputedStyle(inner).paddingTop).toBe("var(--desktop-titlebar-height)")
         expect(getComputedStyle(bar).paddingLeft).toBe("12px")

@@ -26,8 +26,6 @@ it("is signed out when the gateway refused the credential, at the handshake or t
 })
 
 it("is not signed out for no credential, no answer, another refusal, or a host's sentence", () => {
-  // A configuration fault in the desktop app (a gateway URL that is not
-  // loopback), which signing in would not repair.
   expect(isSignedOut(new NessaCredentialUnavailableError())).toBe(false)
   expect(isSignedOut(new NessaConnectionClosedError(1006, ""))).toBe(false)
   expect(isSignedOut(new NessaRpcError("busy", ""))).toBe(false)
@@ -36,8 +34,6 @@ it("is not signed out for no credential, no answer, another refusal, or a host's
       new SessionHealthError("probe", new NessaConnectionClosedError(1006, "")),
     ),
   ).toBe(false)
-  // The host's refusals cross IPC as sentences (`loadAssignedSurfaceCredential`):
-  // which repair they need is not this rule's to guess from the words.
   expect(isSignedOut(new Error("No local surface credential is available."))).toBe(false)
 })
 

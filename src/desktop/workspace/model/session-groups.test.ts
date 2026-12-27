@@ -86,7 +86,6 @@ describe("grouping by status", () => {
     expect(
       groupByStatus(sessions, { coordinatorId: "coord", runningFirst: false })[0].id,
     ).toBe("coordinator")
-    // A coordinator the search left out, or none: no group for it.
     expect(groupByStatus([session("a", 1)], { coordinatorId: "coord" })).toHaveLength(1)
   })
 

@@ -1,9 +1,3 @@
-/*
- * A boundary that resizes what is on either side of it (`resize-edge.tsx`):
- * the gutter itself, lit on hover or keyboard focus. Shared by the window's side
- * columns and the split panes' edges, which place it (`split-panes.css`).
- */
-
 .desktop-resize-edge {
   position: relative;
   width: var(--desktop-gutter);
@@ -14,7 +8,6 @@
   user-select: none;
 }
 
-/* A centered glow needs no geometry read as the pointer moves. */
 .desktop-resize-edge::before {
   content: "";
   position: absolute;
@@ -36,7 +29,6 @@
   opacity: 1;
 }
 
-/* While an edge is dragged the cursor holds everywhere, and nothing selects (`pointer-resize.ts`). */
 html[data-desktop-resizing],
 html[data-desktop-resizing] * {
   cursor: col-resize !important;

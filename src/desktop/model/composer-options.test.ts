@@ -117,7 +117,6 @@ describe("thinkingLevelsFor", () => {
     const levels = thinkingLevelsFor(model("x", "y", ["low", "max", "ultra"]))
     expect(levels.map((level) => level.utmost ?? false)).toEqual([false, false, true])
     expect(levels[2]).toMatchObject({ label: "Ultra", utmost: true })
-    // A name the control does not word is shown as its provider writes it.
     expect(thinkingLevelsFor(model("x", "y", ["turbo"]))[0]).toMatchObject({
       value: "turbo",
       label: "Turbo",
@@ -160,9 +159,7 @@ describe("offeredLevelIndex", () => {
 
   it("shows a level the model lacks as the highest it offers below it", () => {
     expect(offeredLevelIndex(upToMax, "xhigh")).toBe(2)
-    // Below all it offers: its least.
     expect(offeredLevelIndex(upToMax, "none")).toBe(0)
-    // A level past Max stands below nothing, so a carried High is never shown as it.
     expect(
       offeredLevelIndex(
         thinkingLevelsFor(model("x", "y", ["low", "max", "ultra"])),

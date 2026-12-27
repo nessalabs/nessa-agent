@@ -15,13 +15,8 @@ export type AppConversationCalls = Pick<
   "sendMcpAppMessage" | "setMcpAppModelContext"
 >
 
-/** Taken: a message is the conversation's turn, a context is recorded (C17). */
 const taken: ConversationAnswer = { kind: "ok", result: {} }
 
-/**
- * An update dropped unsent, its turn come after its request was over. No
- * one reads it: the bridge has answered the request, or the mount is gone.
- */
 const unsent: ConversationAnswer = { kind: "failed" }
 
 function answered(error: unknown): ConversationAnswer {
@@ -35,8 +30,6 @@ function answered(error: unknown): ConversationAnswer {
 export function gatewayAppConversation(
   gateway: AppConversationCalls,
 ): McpAppConversation {
-  // Each mount's last update, sent or waiting to be, by its `instanceId`;
-  // settled, whatever it answered, before the next is sent.
   const updating = new Map<string, Promise<unknown>>()
   const inTurn = (
     mount: string,
@@ -58,7 +51,6 @@ export function gatewayAppConversation(
   }
 
   return {
-    // The client waits a call's deadline for both: a review, then the send (K-2).
     within: mcpAppDeadlines.callToolMs,
 
     async sendMessage(address, content) {
@@ -79,7 +71,6 @@ export function gatewayAppConversation(
 
     async updateModelContext(address, context, signal) {
       const text = contentText(context.content ?? [])
-      // Absent parts are left out: with neither, the update is a clear.
       const update = {
         ...(text ? { text } : {}),
         ...(context.structuredContent

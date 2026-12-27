@@ -13,7 +13,6 @@ import type { Release } from "../../host"
 
 const published: Release = { from: "0.1.0", version: "0.1.1", notes: null }
 
-/** The panel, after everything that has happened to it so far. */
 function panel(...events: readonly UpdateEvent[]): UpdateState {
   return events.reduce(afterUpdate, noUpdate)
 }
@@ -28,8 +27,6 @@ describe("an update that has been found", () => {
     const notice = updateNotice(panel({ kind: "announced", release: published }))
 
     expect(notice?.version).toBe("0.1.1")
-    // The two controls carry no text, so their names are the only thing a
-    // screen reader has to tell them apart by.
     expect(notice?.installLabel).toBe("Install update 0.1.1")
     expect(notice?.dismissLabel).toBe("Dismiss update 0.1.1")
   })
@@ -58,8 +55,6 @@ describe("dismissing the notice", () => {
   })
 
   it("does not silence a newer version", () => {
-    // The whole point of scoping the dismissal to a version: turning down
-    // 0.1.1 is not turning down everything that comes after it.
     const after = panel(
       { kind: "announced", release: published },
       { kind: "dismiss" },
@@ -133,13 +128,6 @@ describe("taking the install", () => {
     expect(updateTab(after)?.progress).toMatchObject({ percent: 100 })
   })
 
-  /**
-   * Closing a running download hides it; it cannot stop it, because the host
-   * has neither a cancel nor a timeout. Refusing the close instead left a tab
-   * reading "Downloading the update" for the rest of the launch whenever a
-   * download stalled — a gateway that accepts the connection and then answers
-   * nothing produces no bytes, no error and no end.
-   */
   it("closes while running, and the install carries on without it", () => {
     const running = panel({ kind: "announced", release: published }, { kind: "install" })
     expect(running.stage).toBe("downloading")
@@ -149,12 +137,10 @@ describe("taking the install", () => {
 
     expect(hidden.stage).toBe("installing")
     expect(updateTab(hidden)).toBeNull()
-    // Not a dismissal: the version was not turned down, it is being installed.
     expect(hidden.dismissed).toEqual([])
     expect(hidden.release).not.toBeNull()
   })
 
-  /** The answer is still owed to whoever asked for the install. */
   it("brings the tab back when a download it stopped watching fails", () => {
     const hidden = panel(
       { kind: "announced", release: published },
@@ -168,13 +154,11 @@ describe("taking the install", () => {
 
     expect(failed.stage).toBe("failed")
     expect(updateTab(failed)?.progress.kind).toBe("failed")
-    // And closing it now is the turning-down the closed tab was not.
     const gone = afterUpdate(failed, { kind: "closed" })
     expect(updateTab(gone)).toBeNull()
     expect(gone.dismissed).toEqual([published.version])
   })
 
-  /** A hidden download still counts, so a later failure is not a blank one. */
   it("keeps counting bytes while nobody is watching", () => {
     const hidden = panel(
       { kind: "announced", release: published },
@@ -201,8 +185,6 @@ describe("a download that was refused", () => {
       statement: "The download did not finish. Nessa is still on the version it had.",
       retryLabel: "Retry update 0.1.1",
     })
-    // Nothing technical, and nothing that leaves somebody wondering which
-    // version they are on.
     expect(progress?.kind === "failed" && progress.statement).not.toMatch(/error|http/i)
   })
 
@@ -232,16 +214,12 @@ describe("a download that was refused", () => {
 
     const closed = afterUpdate(failed, { kind: "closed" })
     expect(updateTab(closed)).toBeNull()
-    // Closing it is an answer about this version, so it does not come straight
-    // back as a notice.
     expect(
       updateNotice(afterUpdate(closed, { kind: "announced", release: published })),
     ).toBeNull()
   })
 
   it("can be refused before a single byte arrives", () => {
-    // What a simulated offer does: there is no release behind it, so the
-    // refusal comes back instead of any progress at all.
     const after = panel(
       { kind: "announced", release: published },
       { kind: "install" },
@@ -278,8 +256,6 @@ describe("the headline, which is the tab's loudest line", () => {
   })
 
   it("stops claiming a download the moment one is refused", () => {
-    // The defect this exists for: the tab headed "Downloading the update" while
-    // the sentence under it said the download had not finished.
     const failed = afterUpdate(taken, { kind: "failed" })
     const tab = updateTab(failed)
 
@@ -345,10 +321,6 @@ describe("what the release published", () => {
   })
 
   it("never lets the release's own title stand in for the state", () => {
-    // The title is whatever the release called itself; the headline is what the
-    // download is doing. Keeping them apart is the whole of the fix — a tab
-    // that says "Downloading" because of a *string in the manifest* would say
-    // it over a failure too.
     const after = panel(
       {
         kind: "announced",

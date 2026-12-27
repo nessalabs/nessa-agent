@@ -3,21 +3,6 @@ import { parseFlag, parseOptIn } from "../model/window-preferences"
 import { parsePanel, serializePanel } from "../model/right-panel"
 import { storedPreference } from "./stored-preference"
 
-/**
- * The window's own on-or-off preferences, chosen in Settings and remembered
- * like its others (`stored-preference.ts`):
- *
- * - **greeting** — the hour's greeting ("Working late?" at night) above a new session's composer;
- * - **drifting light** — the slow drift of the light behind the window,
- *   carried on the page's root as `data-drift` for the stylesheet;
- * - **⌘-click opens beside** — a row ⌘-clicked, or ⌘↩'d, opens beside the
- *   focused pane; off, it opens in its place;
- * - **running first** — the session list keeps running sessions in a group
- *   above the rest; off, they are listed with the rest, newest first;
- * - **subagents** — the panel of agents a conversation put to work, offered
- *   under Settings › Advanced › Experimental. Off, the widget says so; the
- *   source is unchanged.
- */
 const flag = (key: string, event: string) =>
   storedPreference({
     key: `nessa.desktop.${key}`,
@@ -44,7 +29,6 @@ export const usePictureInConversationsPreference = flag(
 
 export const useSubagentsPreview = flag("subagents", "desktop-subagents").usePreference
 
-/** Keeps the root's `data-drift` to the drifting-light preference. Mounted once, by the window. */
 export function useDriftInEffect(): void {
   const [drift] = useDriftPreference()
   useLayoutEffect(() => {
@@ -52,7 +36,6 @@ export function useDriftInEffect(): void {
   }, [drift])
 }
 
-/** The right panel's place: open or not, and its width (`model/right-panel.ts`). */
 export const usePanelPreference = storedPreference({
   key: "nessa.desktop.right-panel",
   event: "nessa:desktop-right-panel",

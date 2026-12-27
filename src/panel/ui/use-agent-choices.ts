@@ -5,13 +5,6 @@ import type {
 } from "../adapters/agent-choices"
 import * as React from "react"
 
-/**
- * The choices the pickers offer, held while the gateway is available: the
- * catalog is followed, not read once, so an agent that is installed or
- * removed while the panel is open is offered, or no longer, as it happens.
- * Nothing is offered until the first catalog arrives; the follow is stopped
- * when the gateway goes or the panel unmounts.
- */
 export function useConversationChoices(
   available: boolean,
   follow: FollowConversationChoices,
@@ -27,10 +20,6 @@ export function useConversationChoices(
   return choices
 }
 
-/**
- * Creation reads the stored draft choice, so bind the catalog choice shown by
- * the panel to a draft that has none yet.
- */
 export function useBindCatalogFallback({
   id,
   selection,

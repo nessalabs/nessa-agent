@@ -14,7 +14,6 @@ import { linkRefusalText } from "./refusal-text"
 import { useMacLinkStatus, useOrgLink } from "./org-link-context"
 import "./org-link.css"
 
-/** The organizations the window is signed in to, each named by its own gateway. */
 function useOrganizations(ports: OrgLinkPorts): readonly OrganizationFacts[] {
   const [signedIn, setSignedIn] = useState(() => ports.organizations())
   useEffect(() => {
@@ -58,12 +57,6 @@ function possessive(name: string): string {
   return name.endsWith("s") ? `${name}'` : `${name}'s`
 }
 
-/**
- * This Mac's organization: whether the Mac is linked, as the Mac says, and
- * the way to link it to an organization the window is signed in to, or to
- * unlink it. Shown only once the window is signed in to an organization or
- * the Mac holds a link.
- */
 export function MacOrganization() {
   const orgLink = useOrgLink()
   if (!orgLink) return null

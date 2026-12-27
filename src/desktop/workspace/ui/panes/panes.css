@@ -1,24 +1,4 @@
-/*
- * The chat area and its panes. The grid and where each pane is placed are the
- * split panes' (`split-panes/ui/split-panes.css`): a pane is placed from the
- * layout's fractions, so one keeps its identity when it moves, and a change
- * of layout lands at once, each pane then travelling from where it was by
- * transform alone (`split-panes/adapters/dom/flip.tsx`), so no frame of the
- * motion reflows text. The workspace uses zero-duration layout flights (#914).
- * What a pane looks like is here.
- */
-/*
- * The chat area is one flat surface, from the side columns to the window's
- * edges and up behind the titlebar: the panes are regions of it, not cards
- * floating on the window, so no card's rim or corner stands beside the
- * window's controls. The panes keep their gutters — the window's edges and
- * between each other, which the surface fills; beside a column, the gutter is
- * that column's resize edge, outside the surface. A hairline down the middle
- * of each gutter between two panes is all that divides them, and one down the
- * surface's left edge sets it apart from the columns beside it.
- */
 .workspace-chat {
-  /* The gutter between the surface's left edge and the panes. */
   --workspace-chat-lead: 0px;
   display: flex;
   flex: 1;
@@ -32,33 +12,17 @@
   flex-direction: column;
   container: workspace-pane / size;
   isolation: isolate;
-  /* The top row's header is its titlebar row (below); a lower row's header
-     is the pane's own top. */
   --workspace-pane-top: calc(max(0, 1 - var(--ri)) * var(--desktop-gutter));
-  /* No edge of its own: the line between panes is the edge in their gutter
-     (`split-panes.css`), so there is one, not two. */
   background: transparent;
-  /* A clipping surface, not another scroll container. Hidden overflow let
-     the pane retain an offset after a long conversation and split, moving
-     its header out of the titlebar (#1184, conversation-stress.mjs window).
-     The transcript owns its scrolling. */
   overflow: clip;
 }
 
-/*
- * The pane being carried leaves its place empty and dimmed — its slot, which
- * a preview moves to where it would land, under the placeholder.
- */
 .workspace:not([data-drag-card]) .workspace-pane[data-drag-lifted] {
   background: color-mix(in oklab, var(--foreground) 2%, transparent);
   box-shadow: inset 0 0 0 1px var(--desktop-rim);
-  /* The slot snaps: nothing of it is interpolated on the lift frame
-     (`styles.test.ts`). */
   transition: none;
 }
 
-/* Not painted while carried. Opacity would still raster the conversation on
-   the frame it lifts (`styles.test.ts`). */
 .workspace:not([data-drag-card])
   .workspace-pane[data-drag-lifted]
   > .workspace-pane-header,
@@ -68,18 +32,6 @@
   content-visibility: hidden;
 }
 
-/*
- * While panes travel — a flight (`data-split-flying`), or a drag's preview of
- * where a drop would put them (`data-drag-reflow`) — each pane moves as one
- * layer, and nothing inside it changes how it looks. The composer keeps its
- * glass blur and shadow: taking them off for the flight and putting them back
- * on landing flashed the composer on every fold, split and drop
- * (`styles.test.ts`). One set of rules for both, so a drop that hands a
- * preview over to a flight changes no style. A pane's two parts are named
- * rather than matched as `> *`: a rule whose subject is any element makes the
- * browser restyle every element in every pane as a flight begins; named, two
- * per pane.
- */
 .workspace:is([data-split-measuring], [data-drag-reflow]) .workspace-pane,
 .workspace-pane[data-split-flying],
 .workspace:is([data-split-measuring], [data-drag-reflow])
@@ -95,16 +47,6 @@
   transition: none;
 }
 
-/* ——— The pane's header ——— */
-
-/*
- * The header is the pane's titlebar row, level with the window's controls —
- * one header per chat, its name, menu and ×, with no tab above it. What
- * follows it begins below the titlebar's height wherever the pane is, so a
- * transcript scrolled, a narrow pane's heading, or a home's picture's
- * controls never pass under the window's controls. Above the body, whose
- * header picture reaches up behind it.
- */
 .workspace-pane-header {
   position: relative;
   z-index: 1;
@@ -121,12 +63,6 @@
   transition: opacity var(--desktop-base) ease;
 }
 
-/*
- * The top-right pane's header ends before the panel's toggle over the
- * window's top-right corner (`.workspace-titlebar-trailing`) while the panel
- * is closed; open, the panel holds that corner and its own tabs keep clear.
- * `--ci` the last column and the top row is that pane.
- */
 .workspace[data-panel="closed"] .workspace-pane-header {
   padding-right: calc(
     var(--desktop-control-inset) + max(0, 1 - (var(--cn) - 1 - var(--ci))) *
@@ -142,16 +78,6 @@
   --workspace-titlebar-toggle: var(--desktop-control-size);
 }
 
-/*
- * In the window's corner, with nothing beside it, the header steps past the
- * window controls — and so it does where a drag's preview would put it
- * (`data-drag-corner`, `split-panes/adapters/dom/drag.ts`), and not where it
- * would leave. The picture behind the header still reaches the window's edge.
- * A flight changes none of this: the header is laid out where it lands, and
- * its name slides there straight from where it stood (`pane-header-frame.tsx`),
- * so it never rides its pane from under the window's controls, nor stands
- * where neither end of the flight puts it.
- */
 .workspace[data-panes-alone]
   .workspace-pane:is(
     [data-split-corner]:not([data-drag-corner="no"]),
@@ -163,7 +89,6 @@
 
 .split-panes-grid[data-split-multi] .workspace-pane-header {
   cursor: grab;
-  /* Carries the pane, never the window (`pane-header.tsx`). */
   -webkit-app-region: no-drag;
   app-region: no-drag;
 }
@@ -208,10 +133,6 @@
   align-self: stretch;
 }
 
-/*
- * Pane actions wait for the pointer or keyboard focus, as in Safari's tabs.
- * They only fade: their room is always kept, so revealing them moves nothing.
- */
 .workspace-pane-actions {
   display: flex;
   flex: none;
@@ -249,12 +170,6 @@
   container: workspace-pane-body / size;
 }
 
-/*
- * A pane clips what it holds, and with no edge of its own that clip would show
- * as a line wherever a shadow reached it. So the composer's lift stays inside
- * the least room a pane leaves round it: 6px, in the shortest pane
- * (`conversation.css`).
- */
 .workspace-pane .desktop-composer,
 .chat-views-side-chat .desktop-composer {
   box-shadow:
@@ -262,16 +177,6 @@
     0 3px 8px -5px rgb(0 0 0 / 40%);
 }
 
-/* ——— Between panes ——— */
-
-/*
- * The hairline that divides two panes, down the middle of the gutter between
- * them (the edge that resizes them, `split-panes.css`). It runs on through the
- * surface's own gutter to the window's edge where it meets one, so the
- * regions read as one surface cut in two. Where it ends is the edge's own
- * placement (`--cx`, `--cw`, which only the edge itself holds), so it is
- * worked out there, as lengths its hairline inherits.
- */
 @property --workspace-edge-start {
   syntax: "<length>";
   inherits: true;
@@ -289,17 +194,13 @@
   --workspace-edge-end: var(--desktop-gutter);
 }
 
-/* A row's edge reaches the surface's side only from the first or last column. */
 .workspace-chat .split-panes-pane-edge[data-axis="y"] {
-  /* 1 where the row's edge meets the surface's side, 0 where it meets a column's edge. */
   --workspace-edge-first: calc(1 - min(1, var(--cx) * 10000));
   --workspace-edge-last: calc(1 - min(1, max(0, 1 - var(--cx) - var(--cw)) * 10000));
-  /* At a column's edge it runs on half a gutter, to that edge's hairline. */
   --workspace-edge-start: calc(
     var(--workspace-chat-lead) * var(--workspace-edge-first) + var(--desktop-gutter) / 2 *
       (1 - var(--workspace-edge-first))
   );
-  /* The panes reach the surface's right edge: there it stops with them. */
   --workspace-edge-end: calc(
     var(--desktop-gutter) / 2 * (1 - var(--workspace-edge-last))
   );
@@ -313,9 +214,6 @@
 }
 
 .workspace-chat .split-panes-pane-edge[data-axis="x"]::after {
-  /* The window's height, as the panes beside it run: up through the
-     titlebar row, where it fades out as the columns' edges do, and down to
-     the bottom. */
   top: 0;
   bottom: 0;
   left: calc(50% - 0.5px);
@@ -334,9 +232,6 @@
   height: 1px;
 }
 
-/* ——— Empty states ——— */
-
-/* Where the workspace's empty state sits (the kit's `EmptyState`, `styles.css`): the room the panes would take. */
 .workspace-empty {
   flex: 1;
   padding: 32px;
@@ -347,7 +242,6 @@
   inset: 0;
 }
 
-/* Why a picture chosen from the pane's menu was not taken, for a moment, before its actions. */
 .workspace-pane-refusal {
   flex: none;
   margin-right: 8px;
@@ -356,16 +250,6 @@
   animation: workspace-fade-in var(--desktop-base) ease both;
 }
 
-/*
- * The window (`widget-window.tsx`, ADR 326): a widget over the chat area, in
- * the chat area's own gutters, on its surface as a pane is. The panes stay laid out
- * beneath it — their size, scroll, caret and what is typed — unseen and out
- * of reach, so a pane command measures the room they really have and coming
- * back lays nothing out again. The session list beside it stays in reach.
- */
-/* The window widget, marked on the chat by the grid (`pane-grid.tsx`).
-   `data-content` also changes when the overview opens, so a selector on it
-   would restyle the chat on that key. */
 .workspace-chat[data-window-widget] {
   position: relative;
 }
@@ -373,10 +257,6 @@
 .workspace-widget-window {
   position: absolute;
   z-index: 2;
-  /* The chat surface itself, as a pane is: up to the window's top, its
-     header in the titlebar row, on the window's own ground and light — no
-     slab with an edge of its own. The panes beneath are hidden while it is
-     up (`[data-window-widget]`, below), so nothing shows through. */
   --workspace-pane-top: var(--desktop-gutter);
   top: 0;
   right: 0;
@@ -389,12 +269,10 @@
   overflow: hidden;
 }
 
-/* With nothing to its left, its header steps past the window's controls, as a corner pane's does. */
 .workspace[data-panes-alone] .workspace-widget-window .workspace-pane-header {
   padding-left: var(--desktop-titlebar-safe-start);
 }
 
-/* And it ends before the panel's toggle, as the top-right pane's does. */
 .workspace[data-panel="closed"] .workspace-widget-window .workspace-pane-header {
   padding-right: calc(
     var(--desktop-control-inset) + var(--workspace-titlebar-extra, 0px) +
@@ -410,7 +288,6 @@
   visibility: hidden;
 }
 
-/* A widget's way back, at the header's type: the trail truncates before the actions do. */
 .workspace-widget-trail {
   min-width: 0;
   font-size: var(--desktop-text-body);

@@ -1,10 +1,3 @@
-/**
- * Product state the shell — and later an agent — can dispatch into.
- *
- * Verticals own their slices. This file is the composition root: it mounts
- * those projections. It imports slices, not UI barrels, so tests do not pull
- * the design system.
- */
 import { configureStore, isPlain } from "@reduxjs/toolkit"
 
 import {
@@ -21,7 +14,6 @@ import {
   type AppDependencies,
 } from "./composition/dependencies"
 
-/** The dependencies the store itself owns and passes to conversation commands. */
 export type StoreDependencies = Pick<
   AppDependencies,
   "attachments" | "canChoosePaths" | "conversation"
@@ -50,9 +42,6 @@ export function makeStore(dependencies: StoreDependencies = createDependencies()
       session: sessionReducer,
     },
   })
-  // One store lifetime owns its retained resources. The application publishes
-  // whether shared originals are still needed or retained only for previews;
-  // every command reconciles, including rejected attachment admissions.
   store.subscribe(() => {
     preparedOperations.prune(store.getState().conversation.conversations)
     dependencies.attachments.retain(

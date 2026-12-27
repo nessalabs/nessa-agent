@@ -10,7 +10,6 @@ const run = (...events: EdgePeekEvent[]): EdgePeek =>
   events.reduce(stepEdgePeek, edgePeekHidden)
 const shown: EdgePeek = { ...edgePeekHidden, shown: true, inside: true }
 const revealed = ["enter", "reveal-due"] as const
-/** What is shown, and what is on its way: the part of the state a person sees. */
 const seen = ({ shown, pending }: EdgePeek) => ({ shown, pending })
 
 describe("stepEdgePeek", () => {
@@ -86,7 +85,6 @@ describe("a press freezes the peek", () => {
   it("cancels a hide on its way: pressed just after leaving, it stays shown however long the press", () => {
     const pressed = run(...revealed, "leave", "press")
     expect(seen(pressed)).toEqual({ shown: true, pending: null })
-    // The hide's timer, if it still fires, is stale.
     expect(seen(stepEdgePeek(pressed, "hide-due"))).toEqual({
       shown: true,
       pending: null,

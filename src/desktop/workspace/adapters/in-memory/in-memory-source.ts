@@ -1,17 +1,3 @@
-/**
- * A `WorkspaceSource` held in memory: the sample workspace, and agents that
- * answer from a script. A message sent is thought about, then read around,
- * then answered a couple of words at a time; an approval runs its command or
- * is let go. The gateway's source (`../gateway/`) implements the same port;
- * this one is what the window shows without a gateway — the verification
- * fixtures and previews — and the only place sample data and scripted
- * replies exist.
- *
- * The timers are its own, taken from `schedule`, and `dispose` cancels every
- * one; a session sent to again while it is still answering drops the old
- * answer. What it holds is replaced, never changed: every update it emits is
- * a new value, and a value it has handed out stays as it was.
- */
 import { companionKey, withCompanion } from "../../model/companion"
 import { conversationTitle } from "@nessa/client/internal"
 import { LOCAL_GATEWAY_ID } from "../../model/gateway-id"
@@ -57,45 +43,19 @@ import {
 
 export interface Schedule {
   now(): number
-  /** Runs `run` after `ms`; the returned function cancels it. */
   after(ms: number, run: () => void): () => void
 }
 
-/**
- * A session as it stood for an audited call: its revision, pin, the approval
- * it waited on, the turn at work, and the access its agent ran at. `turn` is
- * what a `stop` cancels, and `access` what a `set-access` changed from (the
- * entry's own `access` is what it asked for).
- */
 export interface AuditedState {
   readonly revision: number
   readonly pinned: boolean
   readonly waitingOn: { readonly approvalId: string; readonly command: string } | null
-  /** The message that began the turn at work (`atWork`); null when none is. */
   readonly turn: string | null
-  /** The access the conversation said it ran at; null where it said none. */
   readonly access: AccessMode | null
 }
 
-/**
- * A consequential call, as the source recorded it: what was asked, of which
- * session, by whom and when — on record as the source begins to carry it out,
- * before the effect, and in that carry-out order — then the session as it
- * stood (`before`), what became of it and when, and, taken, the revision it
- * produced (`after`: the new summary's, the removal's, or, for a question
- * answered or declined, the transcript revision that dropped it — the
- * summary does not move). An answer keeps the ask as it was held and the
- * structured choices, including the answerer's own words. Those words stay
- * on this record: they are not copied onto the session, the transcript, or
- * a log. Calls asked in one
- * tick are carried out in the order they were asked, so a message and the
- * answer it overtakes stay in that order. This source refuses only by type;
- * it has no faults of its own to tell apart. Kept in memory only, for as long
- * as the source lives; entries are frozen and replaced, never changed.
- */
 export interface AuditEntry {
   readonly sessionId: string
-  /** `let-go`: a message sent while an approval waited moved the turn on without it. */
   readonly action:
     | "allow-once"
     | "allow-always"
@@ -114,53 +74,26 @@ export interface AuditEntry {
     | "stop"
     | "set-access"
     | "usage-limit-auto-continue"
-  /** The approval answered, or let go. */
   readonly approvalId?: string
-  /** The question answered or declined, and the execution it belongs to. */
   readonly questionId?: string
   readonly executionId?: string
-  /** The ask as held when it was answered, declined, or the answer was refused. */
   readonly question?: TranscriptQuestion
-  /**
-   * Structured choices for an answer, including own words. Absent when the
-   * ask was declined. Own words are this controlled record's only copy.
-   */
   readonly choices?: readonly QuestionChoice[]
-  /** The access asked for, for a `set-access`. */
   readonly access?: AccessMode
-  /** The title asked for, for a `rename`. */
   readonly title?: string
-  /** The message that let an approval go, for a `let-go`. */
   readonly messageId?: string
   readonly initiator: Initiator
   readonly at: number
-  /** The session when the source came to carry the call out, if it held it; absent until then. */
   readonly before?: AuditedState | null
   readonly outcome: "asked" | "taken" | { readonly refused: WorkspaceFailureReason }
-  /**
-   * The revision the call produced, once taken: the summary's, the removal's,
-   * or the transcript's when a question was answered or declined.
-   */
   readonly after?: number
   readonly settledAt?: number
 }
 
 export interface InMemorySource extends WorkspaceSource {
-  /**
-   * A message of the person's, written by the MCP App `app` (`ui/message`,
-   * #390), as the gateway takes one: only while the session is idle — refused
-   * `not-waiting` while its agent is at work or waits on the person — so it
-   * never waits behind anything.
-   */
   appMessage(sessionId: string, app: MessageApp, text: string): Promise<void>
-  /** Every consequential call, in order — answers, pins, archives — refused ones included. */
   audit(): readonly AuditEntry[]
-  /** Stops every scripted reply and refuses every later call; nothing is emitted afterwards. */
   dispose(): void
-  /**
-   * Lists a channel made beside it (`in-memory-channels.ts`) in every later
-   * index, in the seed's first section; once per id. Answers it as listed.
-   */
   addChannel(channel: Omit<Channel, "sectionId">): Channel
   ownerDecisions(sessionId: string): readonly Decision[]
   onFollowUp(listener: (askId: string) => void): void
@@ -170,34 +103,24 @@ export function inMemorySource(
   schedule: Schedule,
   seed: ReturnType<typeof sampleWorkspace> = sampleWorkspace(schedule.now()),
 ): InMemorySource {
-  // Archived and deleted ids: none is begun again, so no revision of one counts from 1 twice.
   const archived = new Set<string>()
   const deleted = new Set<string>()
   const sessions = new Map(seed.index.sessions.map((session) => [session.id, session]))
   const answered = new Map<string, Decision[]>()
   const followUps = new Set<(askId: string) => void>()
   const transcripts = new Map(seed.transcripts)
-  // The seed's channels, then each made since, in the order they were.
   let channels: readonly Channel[] = seed.index.channels
   const listeners = new Set<(update: WorkspaceUpdate) => void>()
-  // Each session's running script, so a new message or `dispose` can stop it.
   const scripts = new Map<string, Set<() => void>>()
   let disposed = false
   const guard = () => {
     if (disposed) throw new WorkspaceSourceError("unavailable")
   }
-  // A disposed source answers nothing: every later call is refused, and none schedules.
   const live = <T>(work: () => T): Promise<T> =>
     run(() => {
       guard()
       return work()
     })
-  // On record as the call is carried out — a refused call, a disposed source's,
-  // too — before its effect, then given the session as the source found it,
-  // and what became of it. Appending here, not when the caller asked, keeps a
-  // same-tick message ahead of the answer it overtakes: each call is one
-  // microtask, and those run in the order the calls were made. Entries are
-  // frozen and replaced, never changed.
   let entries: readonly AuditEntry[] = Object.freeze([])
   const stateOf = (sessionId: string): AuditedState | null => {
     const held = sessions.get(sessionId)
@@ -218,7 +141,6 @@ export function inMemorySource(
       access: transcript?.access?.mode ?? null,
     })
   }
-  /** Runs a consequential call; `work` answers with the revision it produced. */
   const audited = (
     asked: Pick<
       AuditEntry,
@@ -269,8 +191,6 @@ export function inMemorySource(
   }
   const emit = (update: WorkspaceUpdate) => {
     if (disposed) return
-    // A listener's fault is its own: it neither stops the others nor turns a
-    // call the source carried out into one it refused.
     for (const listener of listeners) tell(listener, update)
   }
 
@@ -280,7 +200,6 @@ export function inMemorySource(
     return session
   }
 
-  // Every change the source makes to a session is a new revision of it.
   const putSession = (change: SessionSummary): SessionSummary => {
     const { running: _was, ...rest } = change
     const session: SessionSummary = {
@@ -296,13 +215,10 @@ export function inMemorySource(
   const putTranscript = (change: Transcript): Transcript => {
     const transcript = {
       ...change,
-      // Counted from what a read would have said, so no two contents share a revision.
       revision: transcriptOf(change.sessionId).revision + 1,
     }
     transcripts.set(transcript.sessionId, transcript)
     emit({ kind: "transcript", transcript })
-    // The session's summary lists what its agent waits on, as a gateway's
-    // list row does: the transcript's questions are the one record of it.
     const session = sessions.get(transcript.sessionId)
     const asked = transcript.questions ?? []
     const listed = session?.questions ?? []
@@ -318,14 +234,11 @@ export function inMemorySource(
   }
 
   const transcriptOf = (sessionId: string): Transcript =>
-    // A session with no history yet: still the source's word, so revision 1.
     transcripts.get(sessionId) ?? { ...emptyTranscript(sessionId), revision: 1 }
 
   const stopScript = (sessionId: string) => {
     for (const cancel of scripts.get(sessionId) ?? []) cancel()
     scripts.delete(sessionId)
-    // A reply cut off where it got to has ended with its turn: it is no
-    // longer being written.
     const current = transcriptOf(sessionId)
     const writing = (message: Message) => "working" in message && message.working
     if (current.messages.some(writing))
@@ -339,7 +252,6 @@ export function inMemorySource(
       })
   }
 
-  /** Runs `run` after `ms` as part of a session's script. */
   const later = (sessionId: string, ms: number, run: () => void) => {
     const timers = scripts.get(sessionId) ?? new Set<() => void>()
     scripts.set(sessionId, timers)
@@ -357,7 +269,6 @@ export function inMemorySource(
     parts,
   })
 
-  /** Ends a script: the agent's message in place, and the session at rest, with nothing going on. */
   const settle = (sessionId: string, preview: string) => {
     putSession({
       ...known(sessionId),
@@ -369,13 +280,11 @@ export function inMemorySource(
     stopScript(sessionId)
   }
 
-  /** What is going on in a session now, said with its summary's next revision. */
   const sayNow = (sessionId: string, now: string) => {
     const session = known(sessionId)
     if (session.now !== now) putSession({ ...session, now })
   }
 
-  /** Streams `reply` into a new agent message, a couple of words at a time. */
   const stream = (
     sessionId: string,
     steps: readonly Part[],
@@ -383,7 +292,6 @@ export function inMemorySource(
     now: string,
   ) => {
     const words = reply.split(/(?<=\s)/)
-    // Being written until its last words are: then its turn has ended.
     const message: TurnMessage = {
       ...agentMessage(sessionId, [...steps, { kind: "text", text: "" }]),
       working: true,
@@ -412,11 +320,6 @@ export function inMemorySource(
     later(sessionId, scriptTiming.stepMs, () => step(0))
   }
 
-  /**
-   * What a running session is at, as its list row previews it: the step it
-   * is on, rather than the message that started it. Its place in the lists
-   * (`updatedAt`) stays where it is.
-   */
   const previewStep = (sessionId: string, step: string) => {
     const session = known(sessionId)
     if (session.preview !== step) putSession({ ...session, preview: step })
@@ -431,7 +334,6 @@ export function inMemorySource(
     sayNow(sessionId, now)
   }
 
-  /** The channel a session is in — or, not begun yet, the one it starts in. */
   const channelName = (sessionId: string, starting?: string) =>
     channels.find(
       (channel) => channel.id === (sessions.get(sessionId)?.channelId ?? starting),
@@ -444,7 +346,6 @@ export function inMemorySource(
     const existing = sessions.get(message.sessionId)
     if ((!existing && !message.start) || archived.has(message.sessionId))
       throw new WorkspaceSourceError("unknown-session")
-    // Taken once: the same message sent again is already here.
     if (
       transcriptOf(message.sessionId).messages.some(
         (held) => held.id === message.messageId,
@@ -487,8 +388,6 @@ export function inMemorySource(
         ...(answered.get(message.sessionId) ?? []),
       ])
     }
-    // The person wrote in it, so nothing it asked waits on them any more,
-    // as the gateway lets an ask go on the person's next message.
     const session: SessionSummary = existing
       ? {
           ...(message.followUpOf === undefined ? unasked(existing) : existing),
@@ -524,9 +423,6 @@ export function inMemorySource(
       parts: [{ kind: "text", text: message.text }],
       ...(app ? { app } : {}),
     }
-    // An approval the message lets go is on record, with who sent it, before
-    // anyone hears of it: a subscriber shown the approval gone finds its
-    // `let-go` in the audit already.
     if (found?.waitingOn)
       entries = Object.freeze([
         ...entries,
@@ -549,10 +445,8 @@ export function inMemorySource(
         ...transcript.messages.filter((other) => other.id !== written.id),
         written,
       ],
-      // A new message moves the turn on: every approval still asked is let go.
       approvals: [],
       activity: { label: "Thinking", since: at },
-      // A session begins at the access chosen for it; one begun keeps its own.
       ...(!existing && message.start?.access
         ? { access: { mode: message.start.access, modes: ["ask", "auto", "full"] } }
         : {}),
@@ -588,7 +482,6 @@ export function inMemorySource(
     return transcript
   }
 
-  /** An option the review does not offer, or of another choice, is not supported. */
   const offered = (approval: Approval, choice: ApprovalChoice, optionId: string) => {
     const option = approval.options.find((each) => each.id === optionId)
     if (!option || option.choice !== choice)
@@ -781,7 +674,6 @@ export function inMemorySource(
         settle(sessionId, reply.preview)
         return known(sessionId).revision
       }),
-    // The turn ends where it got to: its script stops, what it waited on is let go.
     stop: (sessionId, initiator) =>
       audited({ sessionId, action: "stop", initiator }, () => {
         known(sessionId)
@@ -861,7 +753,6 @@ export function inMemorySource(
       ),
     archive: (sessionId, initiator) =>
       audited({ sessionId, action: "archive", initiator }, () => {
-        // The removal is the summary's next revision (`WorkspaceUpdate`).
         const revision = known(sessionId).revision + 1
         stopScript(sessionId)
         sessions.delete(sessionId)
@@ -890,7 +781,6 @@ export function inMemorySource(
           ),
         }).revision
       }),
-    // As the gateway keeps a typed title; nothing left of it changes nothing.
     rename: (sessionId, typed, initiator) =>
       audited({ sessionId, action: "rename", title: typed, initiator }, () => {
         const title = conversationTitle(typed)
@@ -899,9 +789,6 @@ export function inMemorySource(
           ? session.revision
           : putSession({ ...session, title }).revision
       }),
-    // As the gateway: a new session listed as this one is, whose transcript
-    // is the turns copied and the line saying so, and that has said nothing
-    // of its own yet.
     fork: (sessionId, initiator) => {
       const forked = crypto.randomUUID()
       return audited({ sessionId, action: "fork", initiator }, () => {
@@ -944,7 +831,6 @@ export function inMemorySource(
         return session.revision
       }).then(() => forked)
     },
-    // As the gateway: nothing of it is kept, and its id is never begun again.
     delete: (sessionId, initiator) =>
       audited({ sessionId, action: "delete", initiator }, () => {
         const revision = known(sessionId).revision + 1
@@ -956,7 +842,6 @@ export function inMemorySource(
         emit({ kind: "session-removed", sessionId, revision })
         return revision
       }),
-    // Every session's changes reach every listener here: nothing to keep.
     keepFollowing: () => {},
     markRead: (sessionId) =>
       live(() => {
@@ -972,7 +857,6 @@ export function inMemorySource(
   }
 }
 
-/** Settles a call the way a remote one would: later, and rejecting rather than throwing. */
 function run<T>(work: () => T): Promise<T> {
   return new Promise((resolve, reject) => {
     queueMicrotask(() => {
@@ -985,7 +869,6 @@ function run<T>(work: () => T): Promise<T> {
   })
 }
 
-/** A chat's summary with no ask held in it. */
 function unasked({ ask: _answered, ...summary }: SessionSummary): SessionSummary {
   return summary
 }

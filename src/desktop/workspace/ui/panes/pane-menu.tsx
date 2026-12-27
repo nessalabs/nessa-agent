@@ -47,17 +47,6 @@ const moves: readonly [Direction, string, ShortcutCommand, DesktopIconRole][] = 
   ["down", "Move Down", "moveDown", "moveDown"],
 ]
 
-/**
- * What a pane offers, in its "…" menu and on its header's context menu:
- * split it with a new session, open another beside it (where the layout has
- * a switcher), move it (context menu), even the panes out, show its session
- * in the sidebar, choose how much of the agent's work conversations show
- * (`transcript-view.ts`; one choice for every pane), change the header
- * picture, close it. Mounted only while a
- * menu is open: the picture is chosen through `onChooseHeaderPicture`, which
- * the pane's header holds, since the file dialog answers after the menu has
- * gone.
- */
 export function PaneMenuItems({
   pane,
   sessionId,
@@ -67,9 +56,7 @@ export function PaneMenuItems({
 }: {
   pane: PaneKey
   sessionId: string
-  /** Whether it offers the Move items, as the header's context menu does. */
   moves: boolean
-  /** Asks for a header picture (`useChooseHeaderPicture`). */
   onChooseHeaderPicture: () => void
   openBrowser?: () => void
 }) {
@@ -96,8 +83,6 @@ export function PaneMenuItems({
     const label = frame.shortcut(command)
     return label ? <MenuShortcut>{label}</MenuShortcut> : null
   }
-  // Asked of the one rule the commands follow, as the menu opens: an item is
-  // offered only where it will do what it says.
   const fits = (side: "right" | "bottom") =>
     dispatch(canOpenBeside({ target: pane, side }))
   const besideFits = dispatch(canOpenBeside({ target: pane }))
@@ -125,7 +110,6 @@ export function PaneMenuItems({
         }}
       >
         <DesktopIcon name={besideFits ? "openBeside" : "open"} />
-        {/* With no room beside, what is picked opens here, and the item says so. */}
         {besideFits ? "Open Beside…" : "Open Here…"}
         {besideFits ? shortcut("openBeside") : null}
       </MenuItem>
@@ -203,7 +187,6 @@ export function PaneMenuItems({
         ))}
       </MenuRadioGroup>
       <MenuSeparator />
-      {/* The header's own choices, from any pane, however small. */}
       <MenuItem onSelect={onChooseHeaderPicture}>
         <DesktopIcon name="picture" />
         Choose Header Picture…

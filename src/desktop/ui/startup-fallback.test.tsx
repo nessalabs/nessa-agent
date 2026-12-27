@@ -83,8 +83,6 @@ it("stays off a window that is only signed out", async () => {
   expect(host.querySelector("[data-nessa-startup-screen]")).toBeNull()
 })
 
-// A startup still running when the host's hold ended is no failure (the
-// 26.7 s launch on a busy Mac that showed STARTUP_GATEWAY): no screen.
 it("stays off a window whose server is still starting", async () => {
   const source = fakeSource()
   source.refuse("index", "still-starting")

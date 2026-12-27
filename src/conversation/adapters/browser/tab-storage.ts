@@ -8,7 +8,6 @@ type StoragePort = Pick<Storage, "getItem" | "setItem">
 function key(owner: Owner) {
   return `nessa.tabs:${JSON.stringify([owner.gatewayId, owner.organizationId, owner.principalId])}`
 }
-/** Only authenticated, identity-scoped references persist; messages and credentials never do. */
 export function createTabStorage(storage: StoragePort) {
   return {
     read(owner: Owner): SavedConversationTabs | null {
@@ -23,8 +22,8 @@ export function createTabStorage(storage: StoragePort) {
     write(owner: Owner, tabs: SavedConversationTabs) {
       try {
         storage.setItem(key(owner), JSON.stringify(tabs))
-      } catch {
-        // Browser storage restrictions must not interrupt a live conversation.
+      } catch (ignored) {
+        void ignored
       }
     },
   }

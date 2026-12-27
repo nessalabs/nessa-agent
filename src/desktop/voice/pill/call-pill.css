@@ -1,8 +1,3 @@
-/*
- * The call pill: one capsule that fills its small window. The window is
- * transparent, so the capsule draws its own ground and edge; nothing around
- * it is painted.
- */
 html:has(.call-pill-page),
 html:has(.call-pill-page) body {
   background: transparent;
@@ -39,7 +34,6 @@ html:has(.call-pill-page) body {
   font: inherit;
 }
 
-/* The chat's name: what the call is, and the handle the pill is moved by. */
 .call-pill-name {
   display: flex;
   min-width: 0;
@@ -80,11 +74,6 @@ html:has(.call-pill-page) body {
   font-size: var(--desktop-text-caption);
 }
 
-/*
- * The light: the rim's colours in one dot. Sky blue for the person,
- * periwinkle for the voice, grey with the microphone off; it breathes while
- * the call connects or the agent works.
- */
 .call-pill-light {
   width: 8px;
   height: 8px;
@@ -104,7 +93,6 @@ html:has(.call-pill-page) body {
   box-shadow: none;
 }
 
-/* Paused: the light goes out to a hollow ring, and the name steps back. */
 .call-pill[data-phase="paused"] .call-pill-light {
   background: transparent;
   box-shadow: inset 0 0 0 1.5px var(--desktop-muted);

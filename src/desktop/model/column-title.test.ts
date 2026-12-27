@@ -11,7 +11,6 @@ describe("a column's title placement", () => {
 
   it("goes to its own row below when it does not", () => {
     expect(titlePlacement({ room: 77, title: 110, now: null })).toBe("below")
-    // Fits bare, but with no room to breathe: below.
     expect(titlePlacement({ room: 115, title: 110, now: "below" })).toBe("below")
   })
 

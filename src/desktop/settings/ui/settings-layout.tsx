@@ -1,7 +1,3 @@
-/**
- * Settings' markup. It takes what `useSettingsSurface` decided and does not
- * read the workspace store or dispatch.
- */
 import {
   Fragment,
   useCallback,
@@ -52,7 +48,6 @@ import type { SettingsSurfaceModel } from "./use-settings-surface"
 import "./settings.css"
 import { tooltip } from "../../ui/tooltip"
 
-/** Each category's icon in the sidebar, for every category the catalogue has. */
 const categoryIcons: Record<SettingsCategoryId, DesktopIconRole> = {
   appearance: "appearance",
   workspace: "workspace",
@@ -129,9 +124,6 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
   const pageTitle = settingsCategory(category).label
   const sidebarLabel = `${sidebarAction} (${sidebarShortcut})`
   const scopeListRef = useRef<HTMLDivElement>(null)
-  // Where the UI kit's layers opened from a page land — a modal, a menu, a
-  // tooltip. Settings is a fixed layer above the window, so one portalled to
-  // the body would be drawn underneath it; inside, it paints over the page.
   const [layers, setLayers] = useState<HTMLDivElement | null>(null)
   const { showSheetIn } = useContext(InstalledAppsContext)
   const placeLayers = useCallback(
@@ -356,7 +348,6 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
               </ul>
             )}
 
-            {/* Where "nessa Studio" opened Settings, the way back to the app. */}
             <IdentityRow as="div" mark="none">
               <IdentityButton
                 product="Studio"
@@ -492,11 +483,6 @@ function SettingsPage({
   )
 }
 
-/**
- * Places the tab pill by measurement, written straight to the strip's style
- * so moving it is not a render. Only after the first placement does the pill
- * glide, so it never slides in from nowhere.
- */
 function useSettingsTabPill(
   listRef: RefObject<HTMLDivElement | null>,
   selected: SettingsTabId,
@@ -524,10 +510,6 @@ function useSettingsTabPill(
   }, [listRef, selected, tabs])
 }
 
-/**
- * The tabs across the top of a category's page. One tab stop: the arrow keys,
- * Home, and End move between tabs and show each as it is reached.
- */
 function SettingsTabStrip({
   tabs,
   selected,

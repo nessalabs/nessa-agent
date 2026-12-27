@@ -6,11 +6,6 @@ import {
 } from "../application/gateway-startup"
 import type { GatewayStartupSource } from "../application/ports"
 
-/**
- * The host's startup projection for a surface that is not setup (ADR 221).
- * `undefined` until the host has answered, so a surface says nothing about
- * startup before it knows something.
- */
 export function useGatewayStartup(source: GatewayStartupSource = nativeGatewayStartup): {
   status: GatewayStartupStatus | undefined
   retry: () => void

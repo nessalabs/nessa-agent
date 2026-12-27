@@ -20,7 +20,6 @@ it("answers false with nothing registered, so the host's own Escape follows", ()
   expect(steps.escape()).toBe(false)
   const remove = steps.push(() => {})
   remove()
-  // Removed twice, it takes nothing else with it.
   const kept = vi.fn()
   steps.push(kept)
   remove()

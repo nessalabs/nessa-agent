@@ -1,11 +1,3 @@
-/**
- * Switching where a project runs (docs/state/services/desktop/workspace/
- * project-place.md). The reducer (`model/project-place.ts`) decides; this
- * runs the step it asks for and hands back the answer with the version of
- * the pick that asked. The gateways own every lasting fact: the box, the
- * twin, and the root's home. Each step asks them again rather than keeping
- * an answer here, which is safe because every one of them is idempotent.
- */
 import { channelRules } from "@nessa/client/internal"
 import { ChannelCreationError, type ChannelSource } from "../../application/ports"
 import { channelOf, gatewayStartsOn } from "../../application/workspace-state"
@@ -28,11 +20,6 @@ import { workspaceActions } from "./slice"
 
 const { placeChanged } = workspaceActions
 
-/**
- * Where a project's new sessions start now, as the window last read it: the
- * gateway its new sessions are routed to (`homeGateway`). The tick and the
- * routing read this one fact, so they can never say different places.
- */
 export function placeOf(
   state: { readonly channels: readonly Channel[] },
   channelId: string,
@@ -48,7 +35,6 @@ function switchOf(
   return state.places[channelId] ?? settledPlace
 }
 
-/** Applies one event to the project's switch and runs the step it asks for. */
 function placeEvent(channelId: string, event: PlaceEvent): WorkspaceCommand {
   return (dispatch, getState) => {
     const next = placeTransition(switchOf(getState().workspace, channelId), event)
@@ -57,7 +43,6 @@ function placeEvent(channelId: string, event: PlaceEvent): WorkspaceCommand {
   }
 }
 
-/** The name the window gives a gateway where sessions run. */
 function placeName(state: { gateways: Readonly<Record<string, { label: string }>> }) {
   return (gatewayId: string) =>
     gatewayId === LOCAL_GATEWAY_ID
@@ -65,10 +50,6 @@ function placeName(state: { gateways: Readonly<Record<string, { label: string }>
       : "your cloud box"
 }
 
-/**
- * The person picks where a project runs. The place it already runs in lets
- * any switch go; another one asks first when sessions work elsewhere.
- */
 export function pickPlace({
   channelId,
   to,
@@ -87,7 +68,6 @@ export function pickPlace({
   }
 }
 
-/** Switch after all, from the dialog that said what stays where it is. */
 export function confirmPlace(channelId: string): WorkspaceCommand {
   return (dispatch) => dispatch(placeEvent(channelId, { kind: "confirm" }))
 }
@@ -109,7 +89,6 @@ const refused = (error: unknown): PlaceFailure | undefined =>
         : undefined
     : undefined
 
-/** Runs one step of a switch and hands its answer back to the reducer. */
 function runStep(
   channelId: string,
   effect: PlaceEffect,
@@ -138,11 +117,7 @@ function runStep(
         outcome =
           failure === "changed" ? "changed" : failure === "refused" ? "refused" : "lost"
       }
-      // The root as the gateway has it now, whatever the answer said.
       await dispatch(loadWorkspace())
-      // Settled only once the gateway said yes and the window's copy, which
-      // routes new sessions, says so too. A yes the read has not brought in
-      // yet is unconfirmed: the switch stays open and Try again reads again.
       const confirmed =
         outcome === "ok" && placeOf(getState().workspace, channelId) === target
       dispatch(

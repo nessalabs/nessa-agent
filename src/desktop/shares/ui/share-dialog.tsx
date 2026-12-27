@@ -36,7 +36,6 @@ import { PickDateDialog, ShareRow, type RowChange } from "./share-row"
 import { useFreshShareCandidates, useWorkShares } from "./shares-context"
 import "./shares.css"
 
-/** One person or team the picker offers. */
 interface Offer {
   readonly subject: ShareSubject
   readonly name: string
@@ -77,12 +76,6 @@ function matches(offer: Offer, needle: string): boolean {
 
 const SEARCH_AFTER_MS = 200
 
-/**
- * The gateway's own matches for `needle`, for an organization too big for
- * one read of its people and teams; undefined while there is nothing to ask
- * or the answer for this needle has not come. An answer for an older needle
- * is dropped.
- */
 function useSearch(
   needle: string,
   search: (query: string) => Promise<Candidates>,
@@ -107,13 +100,6 @@ function useSearch(
   return found && found.needle === needle ? found.value : undefined
 }
 
-/**
- * Share… for a project, a chat or an issue: pick people or teams of the
- * organization, how much they may do and until when, then Share. A chat's or
- * an issue's dialog also lists who it is shared with now, each changeable in
- * place; a project's are on its Access page. The gateway decides whether
- * each share lands; a refusal is shown and the shares are read again.
- */
 export function ShareDialog({
   gateway,
   work,
@@ -124,7 +110,6 @@ export function ShareDialog({
   gateway: SharesGateway
   work: SharedWork
   workName: string
-  /** Whether the dialog lists the work's current shares (a chat's or an issue's). */
   listShares: boolean
   onDone: (shared: boolean) => void
 }) {
@@ -347,11 +332,6 @@ function CurrentShares({
   )
 }
 
-/**
- * Who to share with: chips for the picked, and a field that finds people and
- * teams of the organization as the person types. Someone the work is already
- * shared with is listed as Has access and cannot be picked again here.
- */
 function Picker({
   candidates,
   held,

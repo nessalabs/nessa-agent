@@ -1,4 +1,3 @@
-/** Renew only while this browser is visible. Failed checks retry without signing out. */
 export function maintainBrowserSession(options: {
   check: () => Promise<boolean>
   ended: () => void
@@ -16,9 +15,7 @@ export function maintainBrowserSession(options: {
       .then((valid) => {
         if (!disposed && !valid) options.ended()
       })
-      .catch(() => {
-        // A service outage is not a confirmed logout. The next check retries.
-      })
+      .catch(() => {})
       .finally(() => {
         pending = false
       })

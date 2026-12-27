@@ -1,28 +1,17 @@
-/* The overview owns this group's inert state; each region keeps its own. */
 .workspace-content {
   display: contents;
 }
 
-/* What the maximized right panel covers (`workspace-layout.tsx`): only its inert state. */
 .workspace-covered {
   display: contents;
 }
 
-/*
- * The Agents overview's layer (`ui/overview/overview-layer.tsx`): over the
- * session list and the panes, from where the list begins — past the sidebar
- * and its edge, or the window's edge with the sidebar away — to the window's
- * right, with the chat area's gutters. It is on the page, empty, while the
- * overview is closed, so its width is known before it opens.
- */
 .workspace-overview-layer {
   position: absolute;
   z-index: 3;
   top: 0;
   right: 0;
   bottom: 0;
-  /* From the sidebar's own edge: the resize edge's gutter is under the
-     cover too, so no strip of what lies beneath shows beside the sidebar. */
   left: calc(var(--desktop-gutter) + var(--workspace-sidebar-width));
   display: flex;
   padding: var(--desktop-titlebar-height) var(--desktop-gutter) var(--desktop-gutter)
@@ -35,8 +24,6 @@
   padding-left: var(--desktop-gutter);
 }
 
-/* While the spare hold keeps the sidebar in the row, the layer keeps the
-   place it had, so the fold's attribute does not move it. */
 .workspace[data-spare-held][data-folding][data-sidebar="closed"]
   .workspace-overview-layer {
   left: calc(var(--desktop-gutter) + var(--workspace-sidebar-width));
@@ -47,11 +34,6 @@
   pointer-events: auto;
 }
 
-/* The cover is its own frame, after the one that opens (`overview-layer.tsx`).
-   Opaque. A translucent fill would composite the ambient light across the
-   whole content region (`styles.test.ts`). While it is up the light is not
-   drawn: WebKit still repaints that layer on every overview row, and the
-   list then misses its wait (#1249). The drift clock keeps running. */
 .workspace-overview-layer[data-covered] {
   background: var(--background);
 }
@@ -60,16 +42,6 @@
   content-visibility: hidden;
 }
 
-/*
- * Under a cover (`ui/cover.ts`: the Agents overview, the New channel flow),
- * the session list and the panes keep their boxes — their size, scroll,
- * caret and what is typed — so a pane command measures the room the panes
- * really have. What their boxes hold is skipped while covered: not painted,
- * not laid out again as a transcript streams, so nothing under the cover can
- * show through it and the window does no work for what cannot be seen.
- * `content-visibility` keeps the skipped part's layout to come back to, and
- * touches no descendant's style; `visibility` would restyle every one.
- */
 [data-under-cover] .workspace-pane-body,
 [data-under-cover] .workspace-list-scroll {
   content-visibility: hidden;

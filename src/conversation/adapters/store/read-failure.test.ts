@@ -101,7 +101,6 @@ const viewing = (read: () => Promise<ConversationView>) => ({
   },
 })
 
-/** A follow tries again after a failure; here, never within the test. */
 const never = () => new Promise<void>(() => {})
 
 function reading(read: () => Promise<ConversationView>) {
@@ -235,9 +234,6 @@ it.each([false, true])(
 )
 
 it("still explains a configuration change when the gateway sends a sentence, not its code", async () => {
-  // The failure this panel used to recognise only because the gateway happened
-  // to repeat the code as the message. A gateway writing prose there must not
-  // take the notice away.
   const tab = await refreshed(
     refusal(
       SessionErrorCode.SessionSetupChanged,
@@ -253,15 +249,7 @@ it("still explains a configuration change when the gateway sends a sentence, not
 })
 
 it("shows no code for a gateway outage, and promises no recovery it cannot make", async () => {
-  for (const code of [
-    SessionErrorCode.Busy,
-    // A read waits for the conversation's agent to open, so a restored tab
-    // polling a cold gateway meets this one routinely — and so does one whose
-    // conversation the gateway has stopped serving until it restarts. The
-    // gateway sends the same code for both, so this says only what holds of
-    // both: the view is stale, and the panel is still asking.
-    SessionErrorCode.AgentStartupDeadline,
-  ]) {
+  for (const code of [SessionErrorCode.Busy, SessionErrorCode.AgentStartupDeadline]) {
     const tab = await refreshed(refusal(code, code))
     expect(tab.readError).toBe("unavailable")
     const notice = conversationNotice(tab)
@@ -270,17 +258,12 @@ it("shows no code for a gateway outage, and promises no recovery it cannot make"
       retry: { kind: "refresh" },
     })
     expect(notice?.description).not.toMatch(/catch(es)? up|in a moment|shortly|soon/)
-    // The gateway's word for it reaches nobody.
     expect(JSON.stringify(notice)).not.toContain(code)
   }
 })
 
 it("does not reinterpret a code this build has never heard of, or claim a cause for it", async () => {
-  const tab = await refreshed(
-    // A code from a newer gateway, whose message happens to be a code this
-    // build *does* know. Neither may decide anything.
-    refusal("conversation_quiesced", "session_setup_changed"),
-  )
+  const tab = await refreshed(refusal("conversation_quiesced", "session_setup_changed"))
   expect(tab.readError).toBe("unavailable")
   const notice = conversationNotice(tab)
   expect(notice).toMatchObject({
@@ -292,7 +275,6 @@ it("does not reinterpret a code this build has never heard of, or claim a cause 
 })
 
 it("says the same for a read that never reached a gateway answer", async () => {
-  // A dropped connection has no code at all, and nothing is invented for it.
   const tab = await refreshed(new Error("socket closed"))
   expect(tab.readError).toBe("unavailable")
   expect(conversationNotice(tab)?.description).not.toContain("socket closed")
@@ -312,7 +294,6 @@ it("lets the next view clear the read failure, notice and all", async () => {
   expect(conversationNotice(tab)).toBeNull()
 })
 
-/** A close whose acknowledgement is lost, with the refresh behind it failing too. */
 function closedWithFailingRead(readCause: unknown) {
   const { client: answering } = answeringClient({
     "sessions.create": ({ sessionId: conversationId }) => ({ sessionId: conversationId }),
@@ -342,9 +323,6 @@ function closedWithFailingRead(readCause: unknown) {
 }
 
 it("keeps a failed command and a failed read as two facts that cannot contradict", async () => {
-  // Both at once, in their own fields and their own vocabularies. An ordinary
-  // stale view adds nothing to the control's own sentence, so the sentence
-  // somebody is waiting for is the one shown, and the read never rewrites it.
   const tab = await closedWithFailingRead(new Error("socket closed"))
   expect(tab.failure).toBeUndefined()
   expect(tab.error).toBe(
@@ -359,10 +337,6 @@ it("keeps a failed command and a failed read as two facts that cannot contradict
 })
 
 it("never offers a refresh for a conversation the gateway has stopped serving", async () => {
-  // The same lost acknowledgement, over a conversation whose configuration the
-  // gateway no longer has. Its sentence invites a refresh, and the refresh is
-  // exactly what can no longer succeed — so the permanent fact wins the notice,
-  // and the retry goes with it. Both facts are still on the tab.
   const tab = await closedWithFailingRead(
     refusal(SessionErrorCode.SessionSetupChanged, "setup changed"),
   )
@@ -378,9 +352,6 @@ it("never offers a refresh for a conversation the gateway has stopped serving", 
 })
 
 it("reports what a read failure was translated from, including a code it could not name", async () => {
-  // The tab keeps the word; the console keeps the cause. Without this the one
-  // case with no other way out — a gateway answering about a different
-  // conversation — reads as an ordinary stale view and the evidence is gone.
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
   try {
     const unnamed = refusal("conversation_quiesced", "the gateway said so")
@@ -390,8 +361,6 @@ it("reports what a read failure was translated from, including a code it could n
       "unavailable",
       expect.objectContaining({ cause: unnamed }),
     )
-    // The gateway serving another conversation's data: not an adapter failure
-    // at all, so the word is all the tab has and the sentence lives only here.
     const store = reading(async () => view("somebody-else"))
     await store.dispatch(followConversation("c0"))
     expect(store.getState().conversation.conversations[0]!.readError).toBe("unavailable")

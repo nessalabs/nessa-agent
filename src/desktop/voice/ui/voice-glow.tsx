@@ -1,12 +1,3 @@
-/**
- * The call's light: a soft glow that rises from behind the composer, in the
- * colour of the agent the chat runs (`data-agent`, `voice.css`), swelling
- * with whoever is talking. It lies behind the composer's dock and takes no
- * pointer. What each phase looks like is `model/rim.ts`'s table; this file
- * eases towards it once a frame and hands the numbers to the stylesheet as
- * custom properties, so nothing is drawn by script. With less motion it
- * holds each phase's still look (`stillRim`).
- */
 import { useEffect, useRef } from "react"
 import { reducedMotion } from "../../adapters/motion-preference"
 import type { VoicePhase } from "../model/phase"
@@ -19,11 +10,9 @@ export function VoiceGlow({
 }: {
   phase: VoicePhase
   microphoneOn: boolean
-  /** How loud the person and the voice are now, 0–1. */
   levels: () => { readonly input: number; readonly output: number }
 }) {
   const ref = useRef<HTMLDivElement>(null)
-  // What the frame loop reads: the newest props, without restarting the loop.
   const now = useRef({ phase, microphoneOn, levels })
   now.current = { phase, microphoneOn, levels }
 
@@ -40,8 +29,6 @@ export function VoiceGlow({
       shown = reducedMotion()
         ? stillRim(phase, microphoneOn)
         : easeRim(shown, rimLook(phase, levels(), microphoneOn), seconds)
-      // A circling light has no place in a glow from below: it shows as the
-      // glow breathing, slowly, at the light's strength.
       const breath = shown.sweep * (0.5 + 0.5 * Math.sin(time / 600))
       const strength = Math.min(1, shown.glow * 1.4 + shown.level * 0.5 + breath * 0.25)
       glow.style.setProperty("--voice-glow", strength.toFixed(3))

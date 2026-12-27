@@ -1,10 +1,4 @@
 // @vitest-environment jsdom
-/**
- * ADR 238's promise, measured: a pane renders for its own session and
- * nothing else. Four real panes over a real store, each in a React Profiler;
- * a reply streaming into one, another's status changing, and typing in a
- * composer each render exactly the pane they concern.
- */
 import { act, StrictMode, Profiler, useLayoutEffect, useRef, type ReactNode } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
@@ -23,11 +17,6 @@ import { emptyTranscript } from "../../model/transcript"
 import { fakeSource, settle, summary, testStore } from "../../testing"
 import { Pane } from "./pane"
 
-/**
- * What a pane's content renders: the home and the conversation it hands its
- * callbacks to, counted by session. Wrapped in `memo` exactly as the real
- * ones are, so a count only rises when the pane hands them something new.
- */
 const contentRenders = vi.hoisted(() => new Map<string, number>())
 vi.mock("./conversation", async (load) => {
   const { memo, createElement } = await import("react")
@@ -58,7 +47,6 @@ let root: Root
 let host: HTMLDivElement
 const renders = new Map<string, number>()
 
-/** Set by the focus-mark test: whether the mark was on the article before paint. */
 let markBeforePaint: boolean | null = null
 
 function Frame({ children }: { children: ReactNode }) {
@@ -73,7 +61,6 @@ function Frame({ children }: { children: ReactNode }) {
 beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   Object.assign(globalThis, { ResizeObserver: Observer, IntersectionObserver: Observer })
-  // jsdom lays nothing out, so it has nothing to scroll.
   Element.prototype.scrollTo ??= () => {}
   window.matchMedia ??= ((query: string) => ({
     matches: false,
@@ -123,7 +110,6 @@ async function fourPanes() {
       </StrictMode>,
     )
   })
-  // Each pane fills in a frame after its shell; let every one land.
   await act(async () => new Promise((resolve) => setTimeout(resolve, 50)))
   renders.clear()
   contentRenders.clear()
@@ -155,7 +141,6 @@ describe("a pane renders for its own session only", () => {
       })
     }
     expect(rendered()).toEqual(["c"])
-    // Nor does the layout change: the grid that places the panes stays as it was.
     expect(host.textContent).toContain("On it. Reading")
   })
 
@@ -189,7 +174,6 @@ describe("a pane renders for its own session only", () => {
     await act(async () => {
       if (target) store.dispatch(focusPane({ pane: target.key }))
     })
-    // The click writes nothing on screen. The mark and the picture wait a frame.
     expect(rendered()).toEqual([])
     expect([...contentRenders.keys()]).toEqual([])
     await act(
@@ -199,7 +183,6 @@ describe("a pane renders for its own session only", () => {
     const sessionOf = (key: number) => selectPaneSession(store.getState(), key) ?? ""
     const picture = [sessionOf(target.key)]
     if (before !== null && before !== target.key) picture.push(sessionOf(before))
-    // The picture of the two panes follows on that frame. Their conversations do not.
     expect(rendered()).toEqual(picture.sort())
     expect([...contentRenders.keys()]).toEqual([])
     const marked = (key: number) =>

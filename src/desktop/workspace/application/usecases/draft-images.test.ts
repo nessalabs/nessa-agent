@@ -28,16 +28,13 @@ describe("a pasted image's bytes", () => {
       ...initialWorkspace,
       composerImages: { s: [image("a"), image("b")] },
     }
-    // Sent: both now on the message, so nothing is let go.
     const sending: WorkspaceState = {
       ...pasted,
       composerImages: {},
       outbox: { s: [sent([image("a"), image("b")])] },
     }
     expect(releasedImageUrls(pasted, sending)).toEqual([])
-    // The conversation holds the message: its images are the conversation's now.
     expect(releasedImageUrls(sending, { ...sending, outbox: {} })).toEqual(["a", "b"])
-    // One taken off the composer goes; the other stays.
     expect(
       releasedImageUrls(pasted, { ...pasted, composerImages: { s: [image("b")] } }),
     ).toEqual(["a"])

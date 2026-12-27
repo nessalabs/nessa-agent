@@ -1,9 +1,3 @@
-/*
- * The right panel (`right-panel.tsx`): the sidebar's material, mirrored. Full
- * height and up behind the titlebar, reaching the window's right edge, with a
- * hairline on its inner edge that fades in below the titlebar, so nothing
- * rules across the window's top row.
- */
 .workspace-panel {
   position: relative;
   z-index: 1;
@@ -11,7 +5,6 @@
   width: calc(var(--workspace-panel-width) + var(--desktop-gutter));
   flex: none;
   flex-direction: column;
-  /* Its tabs are its titlebar row; what is in front starts below them. */
   padding: 0 var(--desktop-gutter) var(--desktop-gutter) 0;
   outline: none;
   background:
@@ -33,9 +26,6 @@
     visibility 0s;
 }
 
-/* Closed, it leaves the row and slides out past the window's right edge on
-   the drawer's curve, as the sidebar does past its left; reduced motion
-   makes the drawer instant. */
 .workspace[data-panel="closed"] .workspace-panel {
   position: absolute;
   top: 0;
@@ -48,7 +38,6 @@
     visibility 0s linear var(--desktop-drawer);
 }
 
-/* Maximized, it covers the workspace, the overview's layer included. */
 .workspace-panel[data-maximized] {
   position: absolute;
   z-index: 35;
@@ -70,18 +59,10 @@
   padding: 0 var(--desktop-gutter);
 }
 
-/* With nothing open, the note starts below the titlebar row, as a tab's widget does. */
 .workspace-panel > .workspace-panel-body[data-panel-empty] {
   margin-top: var(--desktop-titlebar-height);
 }
 
-/*
- * The panel's tabs: one per widget open for the chat in front, in the
- * titlebar row, level with the window's controls. They stop short of the
- * panel's own buttons over its top corner (`.workspace-titlebar-trailing`:
- * Expand and Hide, two controls and the titlebar's end inset); maximized,
- * with nothing to their left, they start after the window's controls too.
- */
 .workspace-panel-tabs {
   display: flex;
   height: var(--desktop-titlebar-height);
@@ -101,8 +82,6 @@
   padding-left: var(--desktop-titlebar-safe-start);
 }
 
-/* A native browser fills its panel. Keep insets on the controls themselves
-   so the toolbar shares the tab strip's material and the page reaches the edge. */
 .workspace-panel:has(> .workspace-browser:not([hidden])) {
   padding: 0;
 }
@@ -111,14 +90,11 @@
   background: transparent;
 }
 
-/* Expanding hides the workspace navigation buttons. Only the host window
-   controls still need clearance. */
 .workspace-panel[data-maximized]:has(> .workspace-browser:not([hidden]))
   .workspace-panel-tabs {
   padding-left: calc(var(--desktop-window-controls-inset) + var(--desktop-gutter));
 }
 
-/* The tab in front: its widget's trail and Open in Window, then its body. */
 .workspace-panel-widget {
   display: flex;
   min-height: 0;
@@ -150,12 +126,10 @@
   overflow: auto;
 }
 
-/* The overview covers the list and the panes, not the panel beside them. */
 .workspace[data-panel="open"] .workspace-overview-layer {
   right: calc(var(--workspace-panel-width) + var(--desktop-gutter));
 }
 
-/* The titlebar's own end: the panel's buttons, over its top corner. */
 .workspace-titlebar-trailing {
   pointer-events: auto;
   display: flex;

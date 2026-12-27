@@ -1,10 +1,4 @@
 // @vitest-environment jsdom
-/**
- * A pick in the quick switcher hands the caret to the focused pane's
- * composer, which may still be filling in; the hand-off is called off when
- * the person presses somewhere else first, so the caret never lands after
- * they have moved on.
- */
 import { act, useState } from "react"
 import { createRoot } from "react-dom/client"
 import { Provider } from "react-redux"
@@ -32,7 +26,6 @@ const frames = (count: number) =>
       await new Promise<void>((done) => requestAnimationFrame(() => done()))
   })
 
-/** A composer that appears only a few frames after the pick, as a new pane's does. */
 function composerLater() {
   const pane = document.createElement("div")
   pane.setAttribute(focusedPaneAttribute, "")
@@ -121,7 +114,6 @@ it("lets go of its watch for a press once the caret has landed", async () => {
     host.append(pane)
     await frames(3)
     expect(document.activeElement).toBe(pane.querySelector("textarea"))
-    // Every press watch it added, it took away once the caret landed.
     expect(added.length).toBeGreaterThan(0)
     expect(added.every((listener) => removed.includes(listener))).toBe(true)
     await act(async () => root.unmount())

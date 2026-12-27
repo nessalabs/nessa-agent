@@ -8,12 +8,6 @@ import { TranscriptBuilder, type Transcript } from "@nessalabs/agent-stream/tran
 import { contentText, type Turn, type UserTurn } from "../../model"
 import type { ConversationView } from "../../application/view"
 
-/**
- * The provider's own word for what a call does, in the stream's vocabulary.
- * A title cannot stand in for it — "grep -l" and "Find" are both searches
- * and neither title says so — and an unsaid kind stays `other` rather than
- * being guessed at.
- */
 function toolKind(kind: string): ToolKind {
   switch (kind) {
     case "read":
@@ -34,11 +28,6 @@ function toolKind(kind: string): ToolKind {
       return "other"
   }
 }
-/**
- * A tool's structured result, as the stream's JSON value. Absent — the
- * harness gave none, or the view could not carry it — is `null`, as is text
- * that is not JSON: the result's text is in `details` either way.
- */
 function structured(json: string | undefined): JsonValue {
   if (json === undefined) return null
   try {
@@ -47,10 +36,6 @@ function structured(json: string | undefined): JsonValue {
     return null
   }
 }
-/** Map a bounded replacement view, never append polling snapshots to a live log.
- * Provider offsets preserve observation order; steering offsets mark local admission.
- * Raw DTOs retain details the common contract does not model, such as partial output.
- */
 export function agentTranscript(
   sessionId: string,
   turns: readonly Turn[],
@@ -205,12 +190,10 @@ export function agentTranscript(
       if (tool.input) {
         try {
           input = JSON.parse(tool.input) as JsonValue
-        } catch {
-          /* exact plain text */
+        } catch (ignored) {
+          void ignored
         }
       }
-      // The gateway gives a tool call one part (nessa-protocol tests/conversation/tool_parts.rs),
-      // so its start, and its result once it has one, are told here.
       push(
         `${callId}:start`,
         {

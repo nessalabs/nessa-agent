@@ -14,7 +14,6 @@ import { useConversationDispatch } from "../adapters/store/hooks"
 import { conversationNotice } from "./notification"
 import type { SessionPhase } from "../../session"
 
-/** Transport recovery and explicit submission retry remain separate commands. */
 export function ConversationNotification({
   conversation,
   connection,
@@ -38,10 +37,6 @@ export function ConversationNotification({
       <AgentNotification
         className="mb-2"
         state="disconnected"
-        // This notice is the only account of the failure: the label under the
-        // avatar names the state and leaves the reason here. An `Error` whose
-        // message is empty reaches `detail` as "", which would leave a Retry
-        // button with nothing said about what it retries.
         description={connection.detail || "The local server could not be reached."}
         onRetry={connection.retry}
       />
@@ -98,12 +93,6 @@ export function ConversationNotification({
       retryLabel={
         notice.retry?.kind === "refresh" ? "Refresh conversation" : "Retry message"
       }
-      // Unreachable, not absent. Whether the gateway is up and whether a
-      // control is already in flight both change while the notice is on
-      // screen, and withdrawing `onRetry` for either would unmount the control
-      // — out from under anybody whose focus is on it, which then lands on the
-      // notice's own text and paints a focus ring around it. The notice keeps
-      // offering the action and lets the component disable it in place.
       retryPending={!gatewayAvailable || Boolean(conversation.controlPending)}
       onRetry={
         notice.retry

@@ -35,9 +35,6 @@ for (const folding of [false, true])
             if (!found) throw new Error(`missing ${selector}`)
             return getComputedStyle(found)
           }
-          // These are actual stylesheet destinations; jsdom supplies no
-          // animated geometry. The marker's real frame order is exercised
-          // by layouts.test.tsx, and browser geometry is a separate gate.
           const retained = held && folding
           expect(element(".workspace-sidebar").position).toBe(
             retained ? "relative" : "absolute",

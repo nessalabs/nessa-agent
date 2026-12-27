@@ -1,24 +1,15 @@
-/*
- * The voice call in a conversation's pane: a tab tucked onto the top of the
- * composer (`voice-dock.tsx`) and a light rising from behind the composer
- * (`voice-glow.tsx`). The light has its own fixed colours rather than theme
- * tokens: each agent's call looks the same in every theme.
- */
 .voice-dock {
   display: flex;
   flex-direction: column;
   align-items: center;
-  /* The tab sits on the composer: its foot meets the composer's top edge. */
   margin-bottom: -1px;
 }
 
-/* The light lies behind the dock's composer, so the dock is its own layer. */
 .workspace-dock:has(.voice-glow) {
   position: relative;
   isolation: isolate;
 }
 
-/* Each agent's light: Claude warm, Codex blue, OpenCode green, else graphite. */
 .voice-dock {
   --voice-light: 190 190 200;
 }
@@ -35,14 +26,6 @@
   --voice-light: 96 200 160;
 }
 
-/*
- * The light: a wide soft bloom centred on the composer's foot, behind the
- * composer, fading out below as well as above (a home's composer sits
- * mid-page, with room under it; a conversation's pane cuts it off), swelling with whoever talks (`--voice-glow`, `--voice-reach`,
- * set each frame by `voice-glow.tsx`) and draining to grey with the
- * microphone off (`--voice-grey`). A fine dot screen over it keeps a broad
- * gradient from banding.
- */
 .voice-glow {
   position: absolute;
   z-index: -1;
@@ -73,10 +56,6 @@
   mask-image: radial-gradient(55% 44% at 50% 63%, #000, transparent 75%);
 }
 
-/*
- * The tab: the composer's width less its corners, so it reads as part of the
- * composer, and the composer's glass. Its width never follows what is said.
- */
 .voice-tab {
   width: calc(100% - 44px);
   border-radius: var(--desktop-radius-lg) var(--desktop-radius-lg) 0 0;
@@ -92,7 +71,6 @@
   overflow: hidden;
 }
 
-/* A call that stopped is its header alone, and needs no square foot to join. */
 .voice-tab[data-ended] {
   padding-bottom: 2px;
 }
@@ -133,7 +111,6 @@
   color: var(--desktop-faint);
 }
 
-/* End: the tab's one colour, a small red disc. */
 .voice-tab-end {
   margin-left: 4px;
   background: var(--destructive);
@@ -149,11 +126,6 @@
   margin-left: 2px;
 }
 
-/*
- * The lines. Closed: three lines high, the newest at the foot and older
- * ones fading out at the top; nothing scrolls. Open: taller, every line of
- * the call with who said it, to scroll back through.
- */
 .voice-tab-words {
   --voice-line: calc(var(--desktop-text-body) * 1.5);
   display: flex;
@@ -200,7 +172,6 @@
   opacity: 0.45;
 }
 
-/* Who said it shows only in the open tab, above each line. */
 .voice-tab-who {
   display: none;
 }
@@ -218,7 +189,6 @@
   text-transform: uppercase;
 }
 
-/* A new word fades in from a blur; the words already there stay still. */
 .voice-tab-word {
   animation: voice-word 320ms ease both;
 }
@@ -238,7 +208,6 @@
   transition: none;
 }
 
-/* The composer's voice button, pressed while a call talks to this chat. */
 .desktop-voice-start[data-active] {
   color: var(--foreground);
   background: color-mix(in oklab, var(--foreground) 10%, transparent);

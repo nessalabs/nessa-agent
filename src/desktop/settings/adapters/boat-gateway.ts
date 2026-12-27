@@ -4,17 +4,12 @@ import {
   type BoatStatus,
   type ClientGroups,
 } from "@nessa/client/internal"
-/** Narrow settings dependency. Boat is connected only by Sign in with Boat:
- * the gateway holds the sign-in, and the window never sees a token. */
 export interface BoatGateway {
   read(): Promise<BoatStatus>
-  /** Begin Sign in with Boat on the gateway; its status names the page to open. */
   signIn(): Promise<BoatStatus>
   cancelSignIn(): Promise<BoatStatus>
   disconnect(): Promise<BoatStatus>
-  /** Open Boat's sign-in page in the person's own browser. */
   open(url: string): void
-  /** How often a sign-in in progress is read again. */
   readonly pollMs: number
 }
 export function boatSignInUnavailable(cause: unknown): boolean {
@@ -36,12 +31,6 @@ export function boatGateway(
   }
 }
 
-/**
- * Boat's page in the person's browser. In the app a plain link's navigation
- * is handed to the system browser and the window stays where it is
- * (`src-tauri/src/links.rs`), while `window.open` is not seen there; in a
- * browser tab a new tab is the browser.
- */
 export function openInBrowser(nativeHost: boolean): (url: string) => void {
   return (url) => {
     if (nativeHost) {

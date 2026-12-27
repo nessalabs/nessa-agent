@@ -1,10 +1,3 @@
-/**
- * The decisions agents in the sample workspace wait on, by chat: what the
- * Decisions view and the chats' pointers to it show in a preview. They run
- * from a quick yes or no to a technical choice with every fact an agent can
- * give, so the view is seen at each depth. A chat listed here waits on the
- * person (`needs-you`), as a chat whose agent asked does.
- */
 import type { TranscriptQuestion } from "../../model/transcript"
 import type { OwnerAsk } from "../../model/workspace-index"
 
@@ -117,10 +110,6 @@ export const sampleAsks: Readonly<Record<string, OwnerAsk>> = {
   },
 }
 
-/**
- * The questions agents in the sample workspace asked with their own question
- * tool, by chat: each thing asked is its own page in the Decisions view.
- */
 export const sampleQuestions: Readonly<Record<string, TranscriptQuestion>> = {
   "release-notes": {
     key: "sample-release-notes",

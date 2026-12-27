@@ -1,16 +1,10 @@
 // @vitest-environment jsdom
-/**
- * The column's title goes where the laid-out widths say (`titlePlacement`):
- * inline in the titlebar row when it fits there, below it when not — and
- * moves when the room changes, before the frame paints.
- */
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { titleBreathingRoom } from "../model/column-title"
 import { ColumnHeader } from "./column-header"
 
-/** A ResizeObserver whose widths the test sets, as the page's layout would. */
 const observed = new Set<{ callback: ResizeObserverCallback; targets: Element[] }>()
 const widths = new Map<string, number>()
 const widthOf = (element: Element) =>
@@ -96,7 +90,6 @@ it("sits inline in the titlebar row when it fits, and below it when it does not"
   expect(title()?.dataset.placement).toBe("inline")
   expect(title()?.parentElement?.classList.contains("desktop-column-bar")).toBe(true)
 
-  // The sidebar folds: the row's content now starts after the window's controls.
   act(() => layOut({ row: 110, title: 110, action: 28 }))
   act(paint)
   expect(title()?.dataset.placement).toBe("below")
@@ -104,7 +97,6 @@ it("sits inline in the titlebar row when it fits, and below it when it does not"
     true,
   )
 
-  // Room again, with room to breathe.
   act(() => layOut({ row: 110 + 28 + titleBreathingRoom, title: 110, action: 28 }))
   act(paint)
   expect(title()?.dataset.placement).toBe("inline")
@@ -226,16 +218,13 @@ it("starts the glide where the title's row left the body", () => {
         </ColumnHeader>,
       ),
     )
-    // The first placement has nothing to glide from.
     act(() => layOut({ row: 100, title: 110, action: 0 }))
     act(paint)
     expect(title()?.dataset.placement).toBe("below")
     expect(starts).toEqual([])
-    // The below row goes away and the body moves up, so the glide starts below.
     act(() => layOut({ row: 400, title: 110, action: 0 }))
     act(paint)
     expect(title()?.dataset.placement).toBe("inline")
-    // The below row arrives and the body moves down, so the glide starts above.
     act(() => layOut({ row: 100, title: 110, action: 0 }))
     act(paint)
     expect(title()?.dataset.placement).toBe("below")

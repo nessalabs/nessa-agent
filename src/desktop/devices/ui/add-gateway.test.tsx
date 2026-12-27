@@ -107,7 +107,6 @@ it("does not create before the choice, authenticates explicitly, and renders the
   expect(gateway.open).toHaveBeenCalledWith("owner-secret", expect.any(AbortSignal))
   expect(container.querySelector('[type="password"]')).toBeNull()
   expect(scope.pairing.create).not.toHaveBeenCalled()
-  // A returned false is rendered as false, not overwritten by the earlier toggle.
   vi.mocked(scope.pairing.create).mockResolvedValue({
     code: "ABCD-EFGH",
     status: saved(false),

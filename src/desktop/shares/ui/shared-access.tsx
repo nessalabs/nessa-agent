@@ -16,19 +16,6 @@ import {
 import { useSharedPlace, type SharedPlace } from "./shares-context"
 import "./shares.css"
 
-/**
- * Whether the view says the person's access ended
- * (`docs/state/services/desktop/workspace/shared-with-you.md`): only when a
- * read of what is shared with them, complete and newer than the view, lists
- * no share reaching the work. A refused step reads again at once; the
- * refusal alone may be a share lowered under them, which that read shows.
- * Only the gateway the work was opened from (`gatewayId`, the window's own
- * when absent) is read, and work from a gateway the window no longer holds
- * has ended (`docs/state/services/desktop/workspace/shared-reach.md`).
- * Once ended, the view stays ended until a read of the same gateway, asked
- * after it ended, lists a share reaching the work again: then it shows the
- * work live again.
- */
 export function useEnded(work: SharedWork, gatewayId?: string) {
   const place = useSharedPlace(gatewayId)
   const { read, reread, asked, askedAt } = place
@@ -52,12 +39,6 @@ export function useEnded(work: SharedWork, gatewayId?: string) {
   return { ended, refuse: reread, away: place.away, place }
 }
 
-/**
- * Names for shared work's owner and the people on it. A gateway other than
- * the window's own names people in its own directory, which the window does
- * not read: its owner is the person who offered it, and a guest is named by
- * its organization id.
- */
 export function placeNames(
   place: SharedPlace,
   owner: ShareSubject,
@@ -81,17 +62,12 @@ export function placeNames(
   }
 }
 
-/**
- * The share the view last held: once the share ends, a newer read no longer
- * lists it, and the ended page still names the work and when it ended.
- */
 export function useLastShare(share: Share | undefined): Share | undefined {
   const [last, setLast] = useState(share)
   if (share && share !== last) setLast(share)
   return share ?? last
 }
 
-/** The page a share's end leaves: what ended, and Close. */
 export function AccessEnded({
   title,
   endsAtMs,
@@ -116,10 +92,6 @@ export function AccessEnded({
   )
 }
 
-/**
- * The note shared work shows while its gateway is away: what it showed
- * stays, and it opens again when the gateway is back, as a shared chat says.
- */
 export function SharedAway({
   name,
   what,
@@ -142,13 +114,6 @@ export function SharedAway({
   )
 }
 
-/**
- * Who views shared work in the one chat or issue view, and the share behind
- * it: the most a share in force gives by the newest read (or the share the
- * view was opened with, before any read), and whether access ended. The
- * viewer is the held share's access, so a read cut short that leaves the
- * work out keeps both, until a whole read ends it.
- */
 export function useSharedViewer(
   work: SharedWork,
   opened: Share | undefined,

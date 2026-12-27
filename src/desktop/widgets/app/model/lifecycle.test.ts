@@ -1,4 +1,3 @@
-/** The lifecycle rows of the design table on #349, one at least one test. */
 import { describe, expect, it } from "vitest"
 import {
   advance,

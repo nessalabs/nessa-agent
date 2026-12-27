@@ -57,7 +57,6 @@ type TranscriptProps = {
   onOpenPaste: (text: string) => void
   onProviderSignIn?: (provider: SignInAgent) => Promise<void>
   canSignInToProvider?: (provider: SignInAgent) => Promise<boolean>
-  /** Turns this gateway's usage-limit continuation preference on or off. */
   onUsageLimitAutoContinue?: (enabled: boolean) => Promise<void>
   onSendAgain?: (words: string) => void
 }
@@ -113,8 +112,6 @@ export const Transcript = React.memo(function Transcript({
   onUsageLimitAutoContinue,
   onSendAgain,
 }: TranscriptProps) {
-  // Scoped to the conversation, so a key that happens to recur in the next
-  // tab does not open that tab's sheet.
   const [workFor, setWorkFor] = React.useState<{
     conversationId: string
     key: string
@@ -177,9 +174,6 @@ export const Transcript = React.memo(function Transcript({
             className="mt-auto gap-5 select-text"
           >
             {conversation.turns.length === 0 &&
-            // A file the agent published, or a note somebody left, is
-            // something in the conversation, even with no turn shown: it is
-            // listed, not an empty welcome.
             (conversation.remote?.artifacts ?? []).length === 0 &&
             (conversation.remote?.notes ?? []).length === 0 &&
             (conversation.remote?.unreadable ?? []).length === 0 &&
@@ -328,7 +322,6 @@ export const Transcript = React.memo(function Transcript({
               conversation={conversation}
               gatewayAvailable={gatewayAvailable}
             />
-            {/* Its countdown reads the clock composition placed above this tree. */}
             <ConversationControls
               conversation={conversation}
               gatewayAvailable={gatewayAvailable}
@@ -376,7 +369,6 @@ const TurnRow = React.memo(function TurnRow({
   animateMount,
 }: {
   turn: Turn
-  /** The gateway's identity for the conversation, to read referenced images from. */
   conversationId: string | undefined
   onOpenPaste: (text: string) => void
   onSendAgain?: (words: string) => void
@@ -457,11 +449,6 @@ function NotSent({
   )
 }
 
-/**
- * The files the agent published, by row: under the row of the turn that was
- * running when each was published — the first row that names it — and the
- * rest before the first row or after the last, as `placePublished` rules.
- */
 function publishedByRow(
   conversation: Conversation,
   rows: readonly { key: string; promptId?: string; sourceTurnId?: string }[],
@@ -482,23 +469,15 @@ function publishedByRow(
   return { byRow, before: placed.before, after: placed.after }
 }
 
-/**
- * The notes left in the conversation, by row: right after the row of the turn
- * each followed — the last row that names it, so a note comes after all of
- * that turn — one that followed an input shown waiting right after that
- * input, and the rest before the first row, as `placeNotes` rules.
- */
 function notesByRow(
   conversation: Conversation,
   rows: readonly { key: string; promptId?: string; sourceTurnId?: string }[],
-  /** The inputs shown waiting after every row. */
   waitingUsers: readonly Turn[],
 ): { byRow: Map<string, Note[]>; before: Note[]; byWaiting: Map<string, Note[]> } {
   const notes = conversation.remote?.notes ?? []
   const byRow = new Map<string, Note[]>()
   if (notes.length === 0) return { byRow, before: [], byWaiting: new Map() }
   const rowOf = rowsByExecution(conversation, rows, "last")
-  // Only the inputs this panel draws waiting, so no note waits on one it does not.
   const waiting = waitingUsers.flatMap((turn) => (turn.turnId ? [turn.turnId] : []))
   const placed = placeNotes(notes, rowOf.keys(), waiting)
   for (const [execution, left] of placed.byExecution) {
@@ -508,10 +487,6 @@ function notesByRow(
   return { byRow, before: placed.before, byWaiting: placed.byWaiting }
 }
 
-/**
- * Records this read could not apply, placed the same way as notes: after the
- * turn that was the last accepted when each was skipped.
- */
 function unreadableByRow(
   conversation: Conversation,
   rows: readonly { key: string; promptId?: string; sourceTurnId?: string }[],
@@ -534,10 +509,6 @@ function unreadableByRow(
   return { byRow, before: placed.before, byWaiting: placed.byWaiting }
 }
 
-/**
- * The row each turn's execution is shown in: the first row that names it, or
- * the last.
- */
 function rowsByExecution(
   conversation: Conversation,
   rows: readonly { key: string; promptId?: string; sourceTurnId?: string }[],
@@ -559,12 +530,6 @@ function rowsByExecution(
   return rowOf
 }
 
-/**
- * How a turn ended, when it did not simply finish. It belongs to the turn, not
- * to a bubble — a turn cancelled before it said anything has no bubble to hang
- * it on — and it is a mark on the transcript rather than a line the agent
- * said, so it is drawn as the same rule the compaction divider draws.
- */
 function TurnStatus({ status }: { status: string }) {
   if (["running", "completed"].includes(status)) return null
   return (

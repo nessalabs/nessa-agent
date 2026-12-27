@@ -1,23 +1,11 @@
 import { AttachmentResource } from "../../conversation/testing"
 // @vitest-environment jsdom
-/**
- * What pressing send does when the draft cannot go, driven through the form.
- *
- * `sendDraft` refusing a draft whose files cannot go, each with its reason, is
- * tested against the store in `attachments.test.ts`. This is the half that test
- * cannot see: that the composer's submit reaches it. A submit that returns
- * early for a draft holding files shows no reason at all, and the panel looks
- * broken while behaving exactly as its store says.
- */
 import * as React from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import type { ChatComposerEditorHandle } from "@nessa-ui/react/chat-composer-editor"
 
-// The conversation barrel also exports its components, which need the whole UI
-// package resolved. Its `testing` entry is the same pure functions with no
-// component among them, so the barrel is mocked with that: one definition.
 vi.mock("../../conversation", () => import("../../conversation/testing"))
 
 import { createDependencies } from "../../composition/dependencies"
@@ -39,7 +27,6 @@ const file = {
   }),
 }
 
-/** An editor holding "hello"; file tiles live in the draft, never in the editor. */
 const editor: ChatComposerEditorHandle = {
   focus: () => {},
   clear: () => {},
@@ -93,8 +80,6 @@ function storeWithAttachedFile(connected = true) {
   const store = makeStore(
     createDependencies({ conversation: { ...scenarioEffects("echo"), submit: send } }),
   )
-  // Connected, as the panel usually is. Only the phase and the presence of a
-  // hello are read.
   if (connected)
     store.dispatch(
       sessionReady({ hello: {}, health: {} } as Parameters<typeof sessionReady>[0]),
@@ -126,9 +111,6 @@ it("shows why a draft whose image has not uploaded did not send, and keeps the d
   expect(conversation.draft).toContainEqual({ ...file, placementId: "a1" })
   expect(conversation.turns).toEqual([])
   expect(send).not.toHaveBeenCalled()
-  // Nothing left the composer, so nothing downstream is told that it did. The
-  // panel puts down what it was saying about the draft's files on this, and a
-  // draft that is still here has not answered anything.
   expect(sent).not.toHaveBeenCalled()
 })
 
@@ -153,7 +135,6 @@ it("asks the panel to explain a read still in flight, and submits nothing", asyn
   const declines = vi.fn(() => true)
   await pressSend(store, declines)
   expect(declines).toHaveBeenCalledWith("c0")
-  // Declined here, so the conversation carries no refusal of its own.
   expect(store.getState().conversation.conversations[0]!.error).toBeUndefined()
   expect(send).not.toHaveBeenCalled()
 })
@@ -181,8 +162,6 @@ it("shows why a draft holding a file that is not an image did not send", async (
 })
 
 it("says why nothing was sent when there is no session yet, and keeps the draft", async () => {
-  // Idle, connecting, or ready without a hello: the notification above the
-  // composer says nothing for these, so a silent return here was a dead button.
   const { send, store } = storeWithAttachedFile(false)
   await pressSend(store, () => false)
   const conversation = store.getState().conversation.conversations[0]!
@@ -242,8 +221,6 @@ it("keeps B expanded after A submit and tab switch in the same task with the rea
       }),
     ),
   )
-  // The qualified counterexample batches send and switch before the emptied
-  // A draft is observed. Separate human-click reachability is not established.
   await React.act(async () => {
     hook.submit({ preventDefault() {} } as React.FormEvent<HTMLFormElement>)
     store.dispatch(setActive(b))

@@ -126,8 +126,6 @@ it("names the model and its agent once the gateway reports them", () => {
 
   expect(document.body.textContent).toContain("Sonnet 5Claude")
   expect(document.body.querySelector("p > svg")).not.toBeNull()
-  // The composer chooses and shows the approval mode; the sheet does not
-  // repeat it or the provider's approval plumbing.
   expect(group("Approvals")).toBeNull()
   expect(document.body.textContent).not.toMatch(
     /Tool calls|Deny a request|Answer later|Native hooks/,
@@ -227,7 +225,6 @@ it("says why a lease ended, and of a refused one only why nothing runs", () => {
     "Where it runsComputerThis computerSandboxThe agent's ownStatusEnded when Nessa restarted",
   )
 
-  // The sandbox a refused lease carries is the one it asked for.
   show(
     attached({
       lease: {

@@ -1,8 +1,3 @@
-/**
- * The panel for one conversation: the agents it put to work, and one
- * child's conversation with no composer. The hook decides what is open
- * (`use-subagents-panel.ts`); this draws it.
- */
 import { EmptyState } from "@nessa-ui/react/empty-state"
 import { GroupHeader } from "@nessa-ui/react/group-header"
 import { Meter } from "@nessa-ui/react/meter"
@@ -63,7 +58,6 @@ function SubagentList({
   return (
     <div className="subagents-list">
       <div className="subagents-scroll">
-        {/* Sections as the session list groups its rows: the same caption. */}
         {model.groups.map((group, index) => (
           <section
             key={group.id}
@@ -165,7 +159,6 @@ function SubagentDetail({
 }) {
   return (
     <div className="subagents-detail" data-subagent-detail>
-      {/* Named, with its way back, in the widget's own breadcrumb (`WidgetHost.crumb`). */}
       <div
         className="subagents-scroll"
         data-subagent-scroll

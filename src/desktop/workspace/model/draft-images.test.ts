@@ -32,15 +32,12 @@ describe("attachments on one message", () => {
   })
 
   it("holds files to their own bounds, beside the images", () => {
-    // A file larger than any image may be is still a file a message carries.
     expect(draftImagesRefusal([png(10), png(5)], [file(18)], limits)).toBe(null)
     expect(draftImagesRefusal([file(1)], [file(1), file(1)], limits)).toBe(
       "too-many-files",
     )
     expect(draftImagesRefusal([file(15)], [file(6)], limits)).toBe("too-heavy-files")
     expect(draftImagesRefusal([], [file(0)], limits)).toBe("empty")
-    // The gateway stores any image as an image: one no message names is
-    // refused here rather than sent as a file it would convert or refuse.
     expect(draftImagesRefusal([], [{ ...file(1), mimeType: "image/heic" }], limits)).toBe(
       "unsupported",
     )

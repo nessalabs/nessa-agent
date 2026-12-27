@@ -29,13 +29,11 @@ afterEach(() => {
   container.remove()
 })
 
-/** A gateway that keeps what it is given, as the real one does. */
 function keeping(start: TerminalResumeState) {
   let kept = start
   const gateway = {
     read: vi.fn(async () => kept),
     set: vi.fn(async (settings: TerminalsSetResumeSettingsParams) => {
-      // As the gateway refuses a path that does not start with /.
       if (
         settings.rules.some(
           (rule) => rule.program.includes("/") && !rule.program.startsWith("/"),

@@ -13,12 +13,6 @@ import { overviewKeys } from "./overview-keys"
 import { SessionPeek } from "./session-peek"
 import type { OnAnswer } from "./settling"
 
-/**
- * A session working, finished and not yet looked at, or earlier: its agent,
- * its title, the last thing it said, and — working — the turning glyph the
- * rest of the window shows, or else how long ago. A click peeks at it,
- * ↩ or a double-click opens it.
- */
 export const SessionRow = memo(function SessionRow({
   sessionId,
   kind,
@@ -34,9 +28,7 @@ export const SessionRow = memo(function SessionRow({
   sessionId: string
   kind: "working" | "finished" | "earlier"
   current: boolean
-  /** The one the peek beside the list shows. */
   selected: boolean
-  /** Showing its peek beneath it, where there is no room beside the list. */
   expanded: boolean
   onFocus: (sessionId: string) => void
   onChoose: (sessionId: string) => void
@@ -48,7 +40,6 @@ export const SessionRow = memo(function SessionRow({
   const now = useNow(30_000)
   if (!summary) return null
 
-  // ↩ opens, where a button would otherwise take it as a click: a click peeks.
   const onKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
     const binding = overviewKeys.find((candidate) =>
       matchesChord(event.nativeEvent, candidate.chord, isMac),
@@ -66,7 +57,6 @@ export const SessionRow = memo(function SessionRow({
         data-kind={kind}
         data-overview-item={sessionId}
         selected={selected}
-        // Finished and not yet looked at, as unread reads everywhere in the window.
         unread={kind === "finished"}
         aria-expanded={expanded}
         tabIndex={current ? 0 : -1}

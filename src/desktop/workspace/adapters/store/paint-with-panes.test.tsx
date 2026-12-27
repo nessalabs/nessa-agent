@@ -1,9 +1,4 @@
 // @vitest-environment jsdom
-/**
- * A fold that happens while the window is mounting, before the paint gate
- * exists. The gate has to read that store on the way in, or the window
- * keeps the sidebar it rendered first.
- */
 import { act, useLayoutEffect } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
@@ -136,7 +131,6 @@ function PaintedCount({ frames, mark }: { frames: number; mark: string }) {
   return <output data-mark={mark} data-value={String(count)} />
 }
 
-/** Runs `count` frames the gate already asked for. */
 async function runFrames(
   frames: ReturnType<typeof controlledAnimationFrames>,
   count: number,

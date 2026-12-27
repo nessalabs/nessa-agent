@@ -1,8 +1,4 @@
 // @vitest-environment jsdom
-/**
- * Settings › Access review notifications: the row rests where the browser
- * has no notifications, and Allow is what asks for permission.
- */
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"

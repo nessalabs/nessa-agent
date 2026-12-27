@@ -17,14 +17,6 @@ import { failureWords, useDecisionAnswersIfAny } from "../decisions/decision-ans
 import { openDecisions } from "../decisions/decisions-opening"
 import "./owner-ask.css"
 
-/**
- * A question the agent asked with its own question tool, as the chat says
- * it: who asks, what it asks (each thing on its own line, with what the
- * person decided so far), and Answer, which opens Needs you on it, one page
- * per thing asked. Skip declines the whole question. Deciding and sending
- * belong to the viewer (`decisions-viewer.ts`), the same one answer whichever
- * surface the person used.
- */
 export function QuestionCard({
   sessionId,
   question,
@@ -37,8 +29,6 @@ export function QuestionCard({
   const model = useWorkspaceSelector((state) => selectSession(state, sessionId)?.model)
   const listed = useWorkspaceSelector(selectWaitingDecisions)
   const key = question.key
-  // Listed, but all it asks is still being read: nothing is offered to a
-  // question nobody has seen (`TranscriptQuestion.loading`).
   if (question.loading)
     return (
       <Questionnaire

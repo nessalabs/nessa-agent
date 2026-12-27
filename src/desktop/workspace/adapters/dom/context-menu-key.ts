@@ -1,9 +1,3 @@
-/**
- * The keyboard's way to a row's context menu: Shift-F10, or the context-menu
- * key, where a pointer would right-click. The menus open on the page's
- * `contextmenu` event, so the key sends one to the focused row, at its
- * leading edge; not every webview does that for these keys itself.
- */
 export function contextMenuFromKey(event: {
   key: string
   shiftKey: boolean

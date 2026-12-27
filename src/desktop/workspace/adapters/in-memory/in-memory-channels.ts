@@ -1,10 +1,3 @@
-/**
- * A `ChannelSource` held in memory, for the sample workspace and tests: it
- * makes a channel from the draft, lists it through `add` (the sample
- * source's index, which places it in a section), and answers the same channel for the same request
- * id, as the gateway does. A refusal is one a test asks for (`refuse`), as a
- * typed `ChannelCreationError`.
- */
 import {
   ChannelCreationError,
   type ChannelSource,
@@ -20,9 +13,7 @@ import type { StepAgent } from "../../model/step-agents"
 import type { Channel } from "../../model/workspace-index"
 
 export interface InMemoryChannels extends ChannelSource {
-  /** Each Create asked, in order, with its request id and draft. */
   readonly calls: readonly { readonly requestId: string; readonly draft: ChannelDraft }[]
-  /** The next Create is refused with `failure`. */
   refuse(failure: ChannelFailure): void
 }
 

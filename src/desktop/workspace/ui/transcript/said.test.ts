@@ -1,7 +1,3 @@
-/**
- * How a command and a name are shown (#553): bidi controls are visible, and
- * a JSON argument still parses to the argument that runs.
- */
 import { describe, expect, it } from "vitest"
 import { bidiControls } from "./bidi-controls.mjs"
 import { shownCommand, shownJson, shownName } from "./said"

@@ -43,7 +43,6 @@ export interface AwsSignInGateway {
 }
 
 export interface AwsSetupGateway {
-  /** How often an open page reads a setup the gateway is still working on. */
   readonly pollMs: number
   readonly signIn: AwsSignInGateway
   profiles(): Promise<AwsAnswer<AwsProfiles>>

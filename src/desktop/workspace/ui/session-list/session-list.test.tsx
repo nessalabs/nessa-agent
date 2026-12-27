@@ -1,9 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The session list draws its search, captions and empty action with the kit
- * (#657). Its rows stay ListRow (#668): a listbox option the kit's
- * SidebarMenuItem is not. `shared-controls.mjs` measures both.
- */
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
@@ -45,20 +40,11 @@ beforeEach(() => {
 afterEach(async () => {
   unfollow()
   await act(async () => root.unmount())
-  // A menu or dialog open at unmount hands focus back from a timer of its
-  // own (see `focusSettled`); it runs here, not in the next test.
   await act(async () => new Promise((resolve) => setTimeout(resolve, 0)))
   host.remove()
   letFocusGo()
 })
 
-/**
- * Leaves the document with nothing focused, as a fresh one starts. When the
- * focused element is removed, jsdom keeps the Document itself as the focused
- * area (its focus fixup), and the next `focus()` then fires `blur` at the
- * window: an open Radix menu closes on that, and the next test's menu would
- * close as it opens. Focusing an element and letting it go clears it.
- */
 function letFocusGo() {
   const holder = document.createElement("div")
   holder.tabIndex = -1
@@ -73,7 +59,6 @@ async function shown(
   write: (text: string) => Promise<void> = async () => {},
 ) {
   const store = testStore(source)
-  // The source's updates reach the store, as the window follows them.
   unfollow = store.dispatch(followWorkspace())
   await store.dispatch(loadWorkspace())
   await act(async () => {
@@ -164,14 +149,12 @@ it("a waiting session in Needs you is a plain row: what it asks is answered in i
   const row = group?.querySelector('[data-session-row="b"]')
   expect(row?.getAttribute("role")).toBe("option")
   expect(group?.getAttribute("role")).toBe("listbox")
-  // Nothing of the request is drawn in the list: no answers, no form.
   const controls = [...(group?.querySelectorAll("button, input, textarea") ?? [])].filter(
     (control) => !control.closest("[data-session-row]"),
   )
   expect(controls).toEqual([])
   expect(group?.textContent).not.toContain("How should I proceed?")
   expect(group?.textContent).not.toContain("rm -rf dist")
-  // Not in a pane, it is not on screen: nothing answers it from the list.
   expect(onScreen(store.getState().workspace, "b")).toBe(false)
 })
 
@@ -206,12 +189,6 @@ it("a query that matches nothing shows the kit's empty state, and clearing it br
   expect(host.querySelectorAll(".desktop-list-row").length).toBeGreaterThan(0)
 })
 
-/**
- * Waits for where focus lands once a menu or dialog has closed. Radix's focus
- * scope hands focus back (`onCloseAutoFocus`) from a `setTimeout(0)` after
- * unmounting, and `act` ends on a `setImmediate`, which may run before or
- * after it: read at once, focus is wherever the race left it.
- */
 async function focusSettled(check: (row: string | null | undefined) => void) {
   await act(async () => {
     await vi.waitFor(() =>
@@ -220,7 +197,6 @@ async function focusSettled(check: (row: string | null | undefined) => void) {
   })
 }
 
-/** The first row that is not the open one, and its id. */
 function quietRow() {
   const row = [...host.querySelectorAll<HTMLElement>("[data-session-row]")].find(
     (each) => !each.hasAttribute("data-selected"),
@@ -240,11 +216,6 @@ async function press(element: Element | null) {
   })
 }
 
-/**
- * Opens a row's "More" menu, as the pointer does. A pointer press does not
- * focus the button, and focus stays where it was; `keep` leaves it there
- * (in jsdom a menu opened from a focused trigger closes as it opens).
- */
 async function more(row: HTMLElement, keep = false) {
   const trigger = row.querySelector<HTMLElement>('[data-session-action="more"]')
   if (!trigger) throw new Error("no More button")
@@ -305,7 +276,6 @@ it("a row's More menu holds what the row can do, less the ways to open it, and R
   ])
   expect(row.getAttribute("data-actions")).toBe("true")
 
-  // Rename edits the title in place: Escape keeps what was there, ↩ what was typed.
   const before = selectSession(store.getState(), id)?.title
   await press(
     [...document.querySelectorAll("[role=menuitem]")].find(
@@ -322,7 +292,6 @@ it("a row's More menu holds what the row can do, less the ways to open it, and R
   await act(async () => store.dispatch(renameStarted({ sessionId: id })))
   await type(row, "  Rain   plan  ", "Enter")
   expect(field(row)).toBeNull()
-  // What was typed goes to the source, which keeps what its store does of it.
   expect(source.calls).toContainEqual(["rename", id, "  Rain   plan  ", "person"])
   expect(selectSession(store.getState(), id)?.title).toBe("Rain plan")
 })
@@ -383,7 +352,6 @@ it("a rename outlives its row being drawn again in another group", async () => {
   const { row, id } = quietRow()
   await act(async () => store.dispatch(renameStarted({ sessionId: id })))
   await type(row, "Half typed")
-  // The agent starts: the session moves to Running, and its row is drawn there afresh.
   const session = selectSession(store.getState(), id)
   if (!session) throw new Error("no session")
   await act(async () => {
@@ -402,7 +370,6 @@ it("a rename outlives its row being drawn again in another group", async () => {
   expect(source.calls.some((call) => call[0] === "rename")).toBe(false)
 })
 
-/** Chooses `name` in the open menu. */
 async function choose(name: string) {
   await press(
     [...document.querySelectorAll("[role=menuitem]")].find(
@@ -411,7 +378,6 @@ async function choose(name: string) {
   )
 }
 
-/** The row focus is on, if it is one of this list's. */
 const focusedHere = () =>
   host.contains(document.activeElement)
     ? document.activeElement?.getAttribute("data-session-row")
@@ -426,7 +392,6 @@ it("Delete asks first: Cancel deletes nothing, Delete deletes, and keys in it st
   await more(row)
   await choose("Delete…")
   expect(dialog()?.textContent).toContain("Delete this chat?")
-  // ↓ in the question walks nothing in the list behind it.
   await act(async () => {
     dialog()?.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }),
@@ -441,7 +406,6 @@ it("Delete asks first: Cancel deletes nothing, Delete deletes, and keys in it st
   expect(dialog()).toBeNull()
   expect(source.calls.some((call) => call[0] === "delete")).toBe(false)
   expect(host.querySelector(`[data-session-row="${id}"]`)).not.toBeNull()
-  // Focus comes back to the row asked about, where the list's keys work.
   await focusSettled((row) => expect(row).toBe(id))
 
   await more(row)
@@ -450,7 +414,6 @@ it("Delete asks first: Cancel deletes nothing, Delete deletes, and keys in it st
   expect(dialog()).toBeNull()
   expect(source.calls).toContainEqual(["delete", id, "person"])
   expect(host.querySelector(`[data-session-row="${id}"]`)).toBeNull()
-  // Deleted, it hands focus to the row beside it.
   await focusSettled((now) => {
     expect(now).toBeTruthy()
     expect(now).not.toBe(id)
@@ -488,7 +451,6 @@ it("focus given back after a delete stays in the list it was asked from, though 
   const source = fakeSource()
   await shown(source)
   const { row, id } = quietRow()
-  // The sidebar's row for the same session, earlier in the document.
   const elsewhere = document.createElement("button")
   elsewhere.setAttribute("data-session-row", id)
   document.body.prepend(elsewhere)
@@ -571,7 +533,6 @@ it("a delete question cancelled gives focus back where it was as its menu opened
   }
 })
 
-/** The test index, with a coordinator kept for one of its channels. */
 function coordinated(channelId: string, coordinatorOn = true) {
   const index = testIndex()
   return {
@@ -597,7 +558,6 @@ it("a coordinator not yet begun is a row at the top, and opening it opens its ch
   })
   expect(groupIds()[0]).toBe("coordinator")
   const group = host.querySelector("[data-list-group=coordinator]")
-  // No count: the group holds the one chat, whether or not it has begun.
   expect(group?.getAttribute("aria-label")).toBe("Coordinator")
   const start = group?.querySelector<HTMLElement>("[data-coordinator-start=main]")
   expect(start?.getAttribute("role")).toBe("option")
@@ -610,7 +570,6 @@ it("a coordinator not yet begun is a row at the top, and opening it opens its ch
   expect(selectFocusedSessionId(store.getState())).toBe("main")
   const row = () => host.querySelector<HTMLElement>("[data-coordinator-start=main]")
   expect(row()?.getAttribute("aria-selected")).toBe("true")
-  // Open, it is the list's one Tab stop, and the keys walk it with the rows.
   expect(row()?.tabIndex).toBe(0)
   expect(host.querySelectorAll("[role=option][tabindex='0']")).toHaveLength(1)
   const key = async (from: Element | null, name: string) =>
@@ -634,7 +593,6 @@ it("a coordinator not yet begun is a row at the top, and opening it opens its ch
   expect(selectFocusedSessionId(store.getState())).not.toBe("main")
   await key(document.activeElement, "Home")
   expect(selectFocusedSessionId(store.getState())).toBe("main")
-  // Spaces alone are no search; a search lists only what it finds.
   await act(async () => {
     store.dispatch(searchList({ query: " " }))
     await settle()

@@ -104,7 +104,6 @@ it("shows only the agent's mark, and names the model for a tooltip and a reader"
   expect(hint?.textContent).toBe("Sonnet 5")
   expect(hint?.querySelector("svg path")).not.toBeNull()
   expect(hint?.getAttribute("aria-hidden")).toBe("true")
-  // Not the native tooltip, which waits before it shows.
   expect(container.querySelector("[title]")).toBeNull()
   expect(trigger().querySelector("svg path")).not.toBeNull()
 })
@@ -121,7 +120,6 @@ it("keeps the model's name away once the mark is pressed, until the pointer leav
       new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
     )
   })
-  // Pressed: the label stays hidden over the trigger after the picker closes.
   expect(wrapper.hasAttribute("data-dismissed")).toBe(true)
 
   act(() => {
@@ -131,8 +129,6 @@ it("keeps the model's name away once the mark is pressed, until the pointer leav
   })
   expect(wrapper.hasAttribute("data-dismissed")).toBe(false)
 
-  // Pressed, then the picker closed with the pointer elsewhere: no leave is
-  // reported, so the next arrival clears it.
   open()
   expect(wrapper.hasAttribute("data-dismissed")).toBe(true)
   act(() => {
@@ -228,8 +224,6 @@ it("names a model by its id when neither the catalog nor the gateway names it", 
 })
 
 it("relies on the trigger's order: mark, then label, then chevron", () => {
-  // The icon-only styling hides the second span and the last svg. If the
-  // design system reorders its trigger, this fails before the label shows.
   render()
   const children = [...trigger().children]
   expect(children[0]?.tagName).toBe("SPAN")

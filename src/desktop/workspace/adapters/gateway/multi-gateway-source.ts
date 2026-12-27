@@ -1,12 +1,3 @@
-/**
- * Composite `WorkspaceSource` across 1..N gateways (ADR 1417, #1419).
- *
- * Qualifies every remote gateway's section, channel, session, and coordinator
- * IDs with `(gatewayId, rawId)` at this adapter boundary (G10), isolates
- * failures so an offline gateway never disturbs live gateways (G1), and routes
- * every mutation strictly to its owning gateway without cross-gateway fallback
- * (G2, G9).
- */
 import type { Companion, CompanionToRemove } from "../../model/companion"
 import type { ChatFate } from "../../model/session-lifecycle"
 import { chatRoutes, knownAs, runsOn, type ChatRoutes } from "../../model/chat-place"
@@ -54,25 +45,15 @@ export interface ManagedWorkspaceGateway {
   readonly label: string
   readonly status: GatewayConnectionState
   readonly workspace: WorkspaceSource
-  /** The Cloud Box this gateway runs on, when it is one. */
   readonly boxId?: string
-  /**
-   * `false` for a gateway the window reaches only for chats shared with the
-   * person: routed to, never listed in the index.
-   */
   readonly listed?: false
 }
 
 export interface MultiGatewayWorkspaceBacking {
-  /** Current gateways in display order (local first, then remotes). */
   entries(): readonly ManagedWorkspaceGateway[]
-  /** Lookup one gateway by `gatewayId`. */
   entry(gatewayId: string): ManagedWorkspaceGateway | undefined
-  /** Notified whenever the set of gateways, labels, or connection states changes. */
   onTopologyChange(listener: () => void): () => void
-  /** The Mac gateway's own identity, once its handshake said it. */
   localIdentity?(): Promise<string | undefined>
-  /** Wakes a sleeping Cloud Box gateway; resolves once it answers. */
   wake?(gatewayId: string): Promise<void>
 }
 
@@ -152,17 +133,11 @@ function offlineError(status: GatewayConnectionState): WorkspaceSourceError {
   return new WorkspaceSourceError("unavailable")
 }
 
-/**
- * Create a composite `WorkspaceSource` backed by all gateways in `backing`.
- */
 export function multiGatewaySource(
   backing: MultiGatewayWorkspaceBacking,
   chatPlaces?: ChatPlaces,
   handovers?: Pick<Handovers, "read">,
 ): WorkspaceSource {
-  // Preserve each gateway's last known index across transient disconnects and
-  // reconnects so `indexLoaded` never treats an unavailable partition as
-  // authoritative session deletions (`removedSince` tombstones).
   const lastKnownIndexByGateway = new Map<string, WorkspaceIndex>()
   let rows = noChatRows
   const keep = <T>([next, said]: RowStep<T>): T => {
@@ -228,8 +203,6 @@ export function multiGatewaySource(
     return { gateway, rawId }
   }
 
-  // A box asleep is woken for a message to it, once, rather than refused:
-  // a project's new sessions start there and never fall back to the Mac.
   async function reachable(at: QualifiedEntityId) {
     try {
       return ownerAt(at)
@@ -258,8 +231,6 @@ export function multiGatewaySource(
       const asked = readPlaces()
       const settled = await Promise.allSettled(
         entries.map(async (gateway) => {
-          // M4 / G1: never block local startup waiting on a remote gateway that
-          // is not yet connected; once it connects, topology change emits resync.
           if (!readsFrom(gateway)) {
             throw offlineError(gateway.status)
           }
@@ -310,8 +281,6 @@ export function multiGatewaySource(
               sessions.push(qualifySession(gateway.gatewayId, session))
             }
           } else {
-            // G1: keep a never-loaded offline/connecting gateway visible as a
-            // section in the sidebar so its status badge remains visible.
             sections.push({
               id: qualifyEntityId(gateway.gatewayId, "gateway"),
               name: gateway.label,
@@ -380,8 +349,6 @@ export function multiGatewaySource(
         }
         for (const entry of current) {
           const existing = childUnsubs.get(entry.gatewayId)
-          // B2: re-pairing replaces the underlying WorkspaceSource instance under
-          // the same gatewayId — unsubscribe the old one and bind the new one.
           if (existing && existing.source !== entry.workspace) {
             existing.unsub()
             childUnsubs.delete(entry.gatewayId)

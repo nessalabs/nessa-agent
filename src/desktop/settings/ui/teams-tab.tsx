@@ -37,7 +37,6 @@ import { useTeamAccounts } from "./use-team-accounts"
 import type { TeamsGateway } from "../adapters/teams-gateway"
 import { scopeName } from "../model/scope-name"
 
-/** What a just-made team is called until it is renamed. */
 const newTeamName = "New team"
 
 export function TeamsTab() {
@@ -267,7 +266,6 @@ function Teams({
   )
 }
 
-/** Moving a team's project to another owner, from the delete dialog's Move…. */
 function MoveWork({
   channelId,
   name,

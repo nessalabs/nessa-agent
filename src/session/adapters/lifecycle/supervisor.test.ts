@@ -142,7 +142,6 @@ describe("application session supervision", () => {
     expect(connect).toHaveBeenCalledTimes(1)
     expect(owner.failed).toHaveBeenCalledWith("Credential unavailable")
     owner.dispose()
-    // An explicit Retry remounts the lifetime, with fresh credential discovery.
     const next = connection(),
       retry = setup(vi.fn().mockResolvedValue(next.established))
     await vi.advanceTimersByTimeAsync(0)

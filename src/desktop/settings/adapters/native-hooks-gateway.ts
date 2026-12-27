@@ -7,14 +7,10 @@ import { agentChoices, type AgentId } from "../../../onboarding/model/onboarding
 
 export type NativeHooksCalls = Pick<ClientGroups, "agents">
 
-/** The choice for one harness the caller can change. */
 export type NativeHooksAgentName = AgentId
 
-/** What the next process start of each such agent will do. True allows hooks. */
 export type NativeHooksChoice = Readonly<Record<NativeHooksAgentName, boolean>>
 
-/** A read, or the word that it could not be done. `unconfigured` names the
- * agents the catalog does not run here. */
 export type NativeHooksRead =
   | {
       readonly ok: true
@@ -23,7 +19,6 @@ export type NativeHooksRead =
     }
   | { readonly ok: false }
 
-/** The described agents whose own hooks a person may allow, in listing order. */
 export function nativeHooksAgents(): readonly {
   readonly id: AgentId
   readonly name: string
@@ -31,19 +26,12 @@ export function nativeHooksAgents(): readonly {
   return agentChoices().filter((choice) => choice.description.nativeHooks)
 }
 
-/** A change, or the word that it could not be done. */
 export type NativeHooksWrite =
   | { readonly ok: true; readonly agent: NativeHooksAgentName; readonly enabled: boolean }
   | { readonly ok: false }
 
-/** The two switches, as Settings › Native hooks manages them. */
 export interface NativeHooksGateway {
-  /** The stored choice. A missing catalog row does not change it. */
   read(): Promise<NativeHooksRead>
-  /**
-   * Change one harness. `requestId` names this attempt. A refusal leaves the
-   * previous choice in effect.
-   */
   set(
     agent: NativeHooksAgentName,
     enabled: boolean,

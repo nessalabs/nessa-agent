@@ -1,23 +1,3 @@
-/**
- * The window's tooltip, drawn in its own glass rather than the system's plain
- * box. A control asks for it with `tooltip(...)` (`ui/tooltip.ts`); nothing
- * else about the control changes.
- *
- * One tooltip for the whole window, placed and filled here rather than
- * rendered per control, so hovering never renders a component. It behaves
- * as macOS's do:
- *
- * - it shows after a rest on a control, or when the keyboard (not a press)
- *   focuses one; once one has shown, the next shows at once for a moment;
- * - a press, a key, Escape, a scroll, the pointer leaving or the window
- *   losing focus hides it;
- * - it never shows while the control's own menu is open, or while a button
- *   is held — a drag, a resize.
- *
- * Placement is `model/tooltip-placement.ts`, clear of the traffic lights;
- * the look is `.desktop-tooltip` in `styles.css`. It is drawn inside the
- * surface of the control it names, so it wears that surface's theme.
- */
 import { useEffect } from "react"
 import {
   placeTooltip,
@@ -26,23 +6,18 @@ import {
   type TooltipSide,
 } from "../model/tooltip-placement"
 
-/** How long the pointer rests on a control before its tooltip shows. */
 export const tooltipRestMs = 1000
-/** How long after one tooltip hides the next shows at once. */
 export const tooltipWarmMs = 300
-/** The traffic lights' box at the zoom the host last applied (`window-zoom.ts` puts it on the root). */
 function trafficLights(): Box {
   return trafficLightsBox(Number(document.documentElement.dataset.zoom) || 1)
 }
 
-/** The box a control is drawn in; a wrapper that only groups its child is measured by the child. */
 function boxOf(target: HTMLElement): DOMRect {
   const drawn =
     getComputedStyle(target).display === "contents" ? target.firstElementChild : null
   return (drawn ?? target).getBoundingClientRect()
 }
 
-/** Whether a menu or popover the control opens is open now. */
 function menuOpen(target: HTMLElement): boolean {
   const open = '[data-state="open"], [aria-haspopup][aria-expanded="true"]'
   return target.matches(open) || target.querySelector(open) !== null
@@ -65,7 +40,6 @@ export function useWindowTooltips(): void {
     tip.append(label, key)
 
     let anchor: HTMLElement | null = null
-    // The control just pressed: it shows nothing more until the pointer leaves it.
     let pressed: HTMLElement | null = null
     let timer = 0
     let warmUntil = 0
@@ -77,8 +51,6 @@ export function useWindowTooltips(): void {
       const shortcut = target.dataset.tooltipShortcut ?? ""
       key.textContent = shortcut
       key.hidden = shortcut === ""
-      // Drawn inside the surface the control sits in — the workspace or
-      // Settings — so it takes that surface's tokens and theme.
       const surface = target.closest<HTMLElement>("[data-surface]")
       const home = surface ?? document.body
       if (tip.parentElement !== home) home.append(tip)
@@ -95,18 +67,15 @@ export function useWindowTooltips(): void {
       )
       tip.dataset.side = placed.side
       tip.style.transform = `translate(${placed.x}px, ${placed.y}px)`
-      // Replayed each time it shows: the fade belongs to this showing.
       delete tip.dataset.shown
       void tip.offsetWidth
       tip.dataset.shown = ""
-      // Describes the control only where its words say more than its name.
       if (!(target.getAttribute("aria-label") ?? "").includes(text))
         target.setAttribute("aria-describedby", tip.id)
     }
 
     const hide = () => {
       window.clearTimeout(timer)
-      // Nothing shown or waiting: touch nothing, so a key press lays nothing out again.
       if (tip.hidden && anchor === null) return
       if (anchor?.getAttribute("aria-describedby") === tip.id)
         anchor.removeAttribute("aria-describedby")
@@ -131,7 +100,6 @@ export function useWindowTooltips(): void {
       node instanceof Element ? node.closest<HTMLElement>("[data-tooltip]") : null
 
     const onPointerOver = (event: PointerEvent) => {
-      // A held button is a drag or a resize under way; a touch has no hover.
       if (event.pointerType === "touch" || event.buttons !== 0) return
       const target = tooltipped(event.target)
       if (target !== pressed) aim(target)
@@ -147,12 +115,10 @@ export function useWindowTooltips(): void {
     }
     const onFocusIn = (event: FocusEvent) => {
       const focused = event.target
-      // Only focus the keyboard gave: a press already shows what it pressed.
       if (focused instanceof Element && focused.matches(":focus-visible"))
         aim(tooltipped(focused))
     }
     const onKeyDown = (event: KeyboardEvent) => {
-      // Moving on with Tab is how the next control's tooltip comes; any other key acts.
       if (event.key === "Tab" || event.key === "Shift") return
       hide()
     }

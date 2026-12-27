@@ -35,7 +35,6 @@ const emptyMacLinkStatus: MacLinkStatusState = {
 
 const MacLinkStatusContext = createContext<MacLinkStatusState>(emptyMacLinkStatus)
 
-/** How often the window keeps its Mac's offers when nothing asked sooner. */
 const KEEP_EVERY_MS = 30_000
 
 export function OrgLinkProvider({

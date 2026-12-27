@@ -1,38 +1,20 @@
-/**
- * What the in-memory source's agents say: a reply to a message, the outcome
- * of an approved command, and the answer to a refused one. Words only; the
- * source decides when they arrive.
- */
 import type { ApprovalScope } from "../../application/ports"
 import type { Part } from "../../model/transcript"
 
-/** When each beat of a scripted answer arrives, in milliseconds. */
 export const scriptTiming = {
-  /** "Thinking" gives way to "Reading the workspace". */
   readingMs: 900,
-  /** The reply starts to stream. */
   answerMs: 1600,
-  /** Between each few words of a streamed reply. */
   stepMs: 38,
   wordsPerStep: 2,
-  /** An approved command's run. */
   commandMs: 2400,
 } as const
 
-/**
- * What the source says is going on in a session at each beat of its script
- * (`SessionSummary.now`): one line, the way a person would say it.
- */
 export interface ScriptedNow {
-  /** Just sent: the agent is thinking about it. */
   readonly thinking: string
-  /** Looking around the channel. */
   readonly reading: string
-  /** Its reply streaming in. */
   readonly writing: string
 }
 
-/** The reply to a message: a look around the channel, then a short plan. */
 export function replyTo(
   text: string,
   channel: string,
@@ -58,7 +40,6 @@ export function replyTo(
   }
 }
 
-/** What is going on while an allowed command runs. */
 export function runningNow(command: string): string {
   return `Running ${command.split(" ").slice(0, 2).join(" ")}, as you allowed`
 }

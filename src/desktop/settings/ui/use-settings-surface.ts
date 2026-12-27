@@ -1,9 +1,3 @@
-/**
- * Settings' orchestration: the sidebar's fold, its chords, which category
- * and tab are showing, search, and where focus and the scroll go.
- * `SettingsLayout` renders the result. See
- * `docs/design/workspace-shell-split.md`.
- */
 import {
   useCallback,
   useContext,
@@ -76,10 +70,8 @@ import {
 import { giveKeyboardBack } from "../../widgets/app/adapters/dom/frame-focus"
 import { isSettingsKey } from "../model/settings-keys"
 
-/** ⌘B shows and hides Settings' sidebar, as it does the window's. */
 const sidebarChord: Chord = { code: "KeyB", command: true }
 
-/** ⌘F goes to Settings' search, as it does in the system's own settings. */
 const searchChord: Chord = { code: "KeyF", command: true }
 
 export interface SettingsSurfaceModel {
@@ -143,12 +135,7 @@ export function useSettingsSurface({
   onClose: () => void
 }): SettingsSurfaceModel {
   const [theme] = useThemePreference()
-  // Shown or hidden by the person; folded by the window when a page would be
-  // squeezed beside it, and back once there is room (`side-column.ts`).
   const windowWidth = useWindowWidth()
-  // Refitted as the window's width changes, in the render that sees it — not
-  // in a later effect, which a resize observer's synchronous render would
-  // flush out of turn.
   const [sidebar, setSidebar] = useState(() => ({
     column: fitted({ open: true, folded: false }, settingsSidebarFits(windowWidth)),
     width: windowWidth,
@@ -176,9 +163,7 @@ export function useSettingsSurface({
     () => setSidebarColumn((column) => chosen(column, true)),
     [setSidebarColumn],
   )
-  // Folded, the sidebar can be revealed from the window's edge, as the app's can.
   const rootRef = useRef<HTMLDivElement>(null)
-  // Settings is a dialog itself: its own reveal is not under one.
   const peek = useEdgePeek(!sidebarOpen, sidebarOpen, rootRef)
   const revealed = peek.shown && !peek.handingOff
   const initialCategory: SettingsCategoryId = openedOn
@@ -188,8 +173,6 @@ export function useSettingsSurface({
   const activeWorkspace = useActiveWorkspace()
   const activeWorkspaceId = activeWorkspace?.activeWorkspaceId ?? LOCAL_GATEWAY_ID
   const isLocalWorkspace = activeWorkspace?.isLocal ?? true
-  // A category the app's mode hides is listed nowhere (`categoryFeature`);
-  // asked for anyway — opened on, or hidden while shown — Appearance shows.
   const featureSettings = useFeatureSettings()
   const limits = useContext(LimitsContext)
   const readLimitsAgain = limits.reread
@@ -298,14 +281,12 @@ export function useSettingsSurface({
     },
     [belonging, shows],
   )
-  // The tab last shown in each category, kept while Settings is open.
   const [chosenTabs, setChosenTabs] = useState<
     Partial<Record<SettingsCategoryId, SettingsTabId>>
   >(() => (openedOn ? { [settingsTab(openedOn).category]: openedOn } : {}))
   const [query, setQuery] = useState("")
   const [ownHeader, setOwnHeader] = useState(false)
   const [pageChosen, setPageChosen] = useState(0)
-  // The setting a search just jumped to, shown briefly on its row.
   const [found, setFound] = useState<SettingId | null>(null)
   const [foundSection, setFoundSection] = useState<{
     tab: SettingsTabId
@@ -322,7 +303,6 @@ export function useSettingsSurface({
   const searchRef = useRef<HTMLInputElement>(null)
   const resultsRef = useRef<HTMLUListElement>(null)
   const contentRef = useRef<HTMLElement>(null)
-  // ⌘F with the sidebar away shows it, then searches once it is there.
   const [searchAsked, setSearchAsked] = useState(false)
 
   const tabs = tabsOf(category, gateOpen)
@@ -344,8 +324,6 @@ export function useSettingsSurface({
     [belonging, query, shows, gateOpen, reachesLocal],
   )
 
-  // Focus comes in on opening and goes back on closing: to what opened
-  // Settings, or — gone meanwhile — to what is in front (`focusInFront`).
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null
     rootRef.current?.focus()
@@ -356,15 +334,9 @@ export function useSettingsSurface({
     }
   }, [])
 
-  // ⌘B toggles this sidebar, and only this one: caught before the app's own
-  // listeners, so the sidebar under Settings stays as it was. Settings is
-  // modal, so the workspace's shortcuts wait too — ⌘W must not close a
-  // pane nobody can see — and only the window's own zoom goes by. Only their listeners are stopped: text editing in
-  // Settings' own fields is the browser's default, and still happens.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (!commandKey(event, isMac) && !event.ctrlKey) return
-      // The zoom is the window's, not the workspace's: it works here too.
       if (zoomShortcuts.some(({ chord }) => matchesChord(event, chord, isMac))) return
       if (isSettingsKey(event)) return
       event.stopPropagation()
@@ -392,10 +364,6 @@ export function useSettingsSurface({
     searchRef.current?.focus()
   }, [searchAsked, sidebarOpen])
 
-  // The sidebar's room changes at once, and the page slides into its new
-  // place by transform, as the workspace's columns do; the bar's title holds
-  // still at its own place meanwhile (`holdStill`), clear of the window's
-  // controls, rather than ride the slide from under them.
   const sidebarWas = useRef(sidebarOpen)
   useLayoutEffect(() => {
     const was = sidebarWas.current
@@ -409,17 +377,12 @@ export function useSettingsSurface({
     if (title) holdStill(title)
   }, [sidebarOpen])
 
-  // Focus left in a sidebar that slides away — folded, or its reveal over —
-  // would be lost; it moves to the toggle.
   useEffect(() => {
     const active = document.activeElement
-    // Inert, it may have let go of focus already, to the page.
     const lost = active === document.body || sidebarRef.current?.contains(active)
     if (!sidebarOpen && !revealed && lost) toggleRef.current?.focus()
   }, [sidebarOpen, revealed])
 
-  // A new page starts at its top; a jump to a setting brings that setting
-  // to the middle of the view, where the eye is.
   useLayoutEffect(() => {
     scrollRef.current?.scrollTo({ top: 0 })
   }, [pageKey])
@@ -444,9 +407,6 @@ export function useSettingsSurface({
     })
   }, [foundSection])
 
-  // Once the masthead's title has scrolled under the bar, the bar shows the
-  // page's name small. Read on scroll, at most once a frame, and written
-  // straight to the page's attribute, so a scroll is not a render.
   useEffect(() => {
     const scroller = scrollRef.current
     const content = contentRef.current

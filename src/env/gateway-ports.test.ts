@@ -3,11 +3,6 @@ import { gatewayOrigin, gatewayPort, parseStage, type Stage } from "./gateway-po
 
 const stages: Stage[] = ["dev", "ci", "alpha", "prod"]
 
-/**
- * Names no table put in itself, which every object answers to anyway. `in`
- * found all of them and a plain read returned them, so each one used to arrive
- * at `gatewayOrigin` as a port.
- */
 const inherited = [
   "toString",
   "constructor",
@@ -37,13 +32,6 @@ describe("gateway ports", () => {
     expect(() => gatewayPort("staging" as Stage)).toThrow()
   })
 
-  /**
-   * `Stage` is only as good as the narrowing that made it, and a cast makes
-   * none — which is exactly how the Vite proxy reached this function before
-   * `parseStage` refused these names. A port is a number; an inherited member
-   * is not, and the old `port === undefined` test could not tell the
-   * difference.
-   */
   it("refuses a name every object answers to, cast or not", () => {
     for (const named of inherited) {
       expect(() => gatewayPort(named as Stage)).toThrow(/No gateway port/)
@@ -69,13 +57,6 @@ describe("reading NESSA_STAGE", () => {
     expect(() => parseStage("staging")).toThrow(/dev, ci, alpha, prod/)
   })
 
-  /**
-   * The bug this file is the flagship of. `named in stages` walks the
-   * prototype chain, so the guard did not fire; `stages.toString` is a
-   * function, so the `undefined` check downstream did not fire either; and
-   * `NESSA_STAGE=toString` built
-   * `http://127.0.0.1:function toString() { [native code] }`.
-   */
   it("refuses a name every object answers to", () => {
     for (const named of inherited) {
       expect(() => parseStage(named)).toThrow(/is not a stage/)

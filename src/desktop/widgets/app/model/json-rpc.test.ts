@@ -1,4 +1,3 @@
-/** Reading a frame's message into a bounded copy (#349, L27–L28). */
 import { describe, expect, it } from "vitest"
 import { copyJson, readEnvelope } from "./json-rpc"
 

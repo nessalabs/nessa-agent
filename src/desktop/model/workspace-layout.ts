@@ -1,11 +1,5 @@
 import { projectMockOn } from "./project-mock"
 
-/**
- * How the window lays out its workspace, chosen in Settings › Workspace ›
- * Layout: three columns (sidebar, a channel's session list, chat), sessions
- * listed under their channels in the sidebar, or a project's issues beside the
- * sidebar (`src/desktop/issues/`).
- */
 export const workspaceLayouts = [
   { id: "columns", label: "Three columns" },
   { id: "sidebar", label: "Chats in sidebar" },
@@ -18,7 +12,6 @@ export const defaultWorkspaceLayout: WorkspaceLayoutId = projectMockOn
   ? "issues"
   : "columns"
 
-/** Reads a stored or requested layout, falling back to the default for anything unknown. */
 export function parseWorkspaceLayout(value: unknown): WorkspaceLayoutId {
   return (
     workspaceLayouts.find((layout) => layout.id === value)?.id ?? defaultWorkspaceLayout

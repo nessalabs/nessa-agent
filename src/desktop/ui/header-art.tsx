@@ -35,7 +35,6 @@ import {
 export function HeaderArt() {
   const [image, , clear] = useHeaderImage()
   const [framing, keepFraming] = useHeaderFraming()
-  // While adjusting, the framing being tried; it replaces the kept one on Done.
   const [draft, setDraft] = useState<HeaderFraming | null>(null)
   const adjusting = draft !== null
   const adjustingRef = useRef(adjusting)
@@ -46,8 +45,6 @@ export function HeaderArt() {
   const [palette, setPalette] = useState<PaletteColor[]>([])
   const [tint, setTint] = useTintFromPicture()
 
-  // The picture's main colours. A picture the webview cannot decode simply
-  // has none, and the window keeps its own theme.
   useEffect(() => {
     setPalette([])
     if (!image) return
@@ -62,9 +59,6 @@ export function HeaderArt() {
     }
   }, [image])
 
-  // Tinting the window: the picture's theme is written over the chosen one on
-  // the surface that carries it, and taken off again, restoring that theme,
-  // when the picture goes or tinting is turned off.
   useEffect(() => {
     const surface = headerRef.current?.closest<HTMLElement>("[data-desktop-theme]")
     if (!surface || !tint || palette.length === 0) return
@@ -87,7 +81,6 @@ export function HeaderArt() {
     return () => window.clearTimeout(timer)
   }, [refusal])
 
-  // A new picture starts centred, and straight into adjusting it.
   const choosePicture = useChooseHeaderPicture({
     onChosen: useCallback(() => {
       setRefusal(null)
@@ -137,7 +130,6 @@ export function HeaderArt() {
             side="bottom"
             align="end"
             sideOffset={8}
-            // Adjusting takes focus to the picture; the menu must not take it back.
             onCloseAutoFocus={(event) => {
               if (adjustingRef.current) event.preventDefault()
             }}

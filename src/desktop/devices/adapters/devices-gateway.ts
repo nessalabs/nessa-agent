@@ -26,28 +26,21 @@ export interface PairingNews {
   ): () => void
 }
 
-/** An answer, or that none came that this window can read. */
 export type Outcome<T> = { readonly ok: true; readonly value: T } | { readonly ok: false }
 
 export interface DevicesRead {
   readonly hub?: DeviceMachine
-  /** The address the hub listens on, such as `0.0.0.0:47650`. */
   readonly listening?: string
 }
 
-/** Whether a cloud (Boat) connection is saved. */
 export type CloudState = "connected" | "disconnected" | "locked"
 
 export interface DevicesGateway {
-  /** Explicitly scoped reader-gateway invitations, when composition supplies them. */
   readonly gatewayPairing?: GatewayPairing
-  /** Setting up a team gateway on AWS, when composition supplies it. */
   readonly awsSetup?: AwsSetupGateway
-  /** How often an open view reads again. */
   readonly pollMs: number
   list(): Promise<Outcome<DevicesRead>>
   cloud(): Promise<Outcome<CloudState>>
-  /** Phones and apps linked to the hub (Settings › Linked devices). */
   linked(): Promise<Outcome<readonly LinkedDevice[]>>
   allow(phone: IntroducedPhone): Promise<PairingOutcome<Approval>>
   decline(phone: IntroducedPhone): Promise<PairingOutcome<Enrollment>>

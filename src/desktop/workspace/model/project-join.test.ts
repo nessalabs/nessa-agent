@@ -56,7 +56,6 @@ describe("one project wherever its sessions run", () => {
     )
     expect(joined.channels.map((each) => each.id)).toEqual(["proj"])
     expect(joined.sessions.map((each) => each.channelId)).toEqual(["proj", "proj"])
-    // Each session keeps the gateway it runs on.
     expect(joined.sessions.map((each) => each.gatewayId)).toEqual(["local", BOX_GW])
     const project = joined.channels[0]!
     expect(project.places).toEqual({
@@ -91,7 +90,6 @@ describe("one project wherever its sessions run", () => {
     expect(joinProjects([twin], [], context).channels.map((each) => each.id)).toEqual([
       twinId,
     ])
-    // Before the Mac says who it is, nothing is joined.
     expect(
       joinProjects([root(BOX), twin], [], { ...context, localIdentity: undefined })
         .channels,

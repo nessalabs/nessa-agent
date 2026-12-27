@@ -1,19 +1,3 @@
-/**
- * A fixture MCP App: a document that speaks the `ui/*` bridge by hand, as the
- * spec shows an app can without an SDK (*Transport Layer*), and puts what it
- * hears where a test or `verification/desktop/scripts/mcp-apps.mjs` can read
- * it. It is the app of the fixture server (`fixture-plugin.ts`).
- *
- * What it does, by `data-fixture` control: `call-allowed` calls a tool the
- * server lets apps call, `call-hidden` one it does not; `fetch` asks the
- * network for a page no CSP of its declares; `fullscreen` asks for the
- * fullscreen mode; `message` sends its conversation a message as the app
- * (`ui/message`) and `context` gives the model context
- * (`ui/update-model-context`, #390); `close` asks the host to tear it down, and it answers the
- * teardown a moment later, as an app saving its work would; `navigate`,
- * `refresh`, `rewrite` and `forge` try what its sandbox must refuse. What it heard is
- * in `data-fixture-*` attributes on its body.
- */
 import { frameTokenSlot, sandboxMethods } from "../model/sandbox-methods"
 
 export const fixtureAppHtml = `<!doctype html>

@@ -1,7 +1,3 @@
-/**
- * Switching where a project runs, over a store: what each step asks of the
- * gateways, in what order, and what the switch shows after each answer.
- */
 import { describe, expect, it, vi } from "vitest"
 import { makeDesktopStore } from "../../../store"
 import {
@@ -84,7 +80,6 @@ async function storeWith(
       agents: runs,
       defaults: { model: gateways.boxStartsOn, access: "ask" },
     })
-  // The root as the gateway has it now; immer freezes what the store read.
   const root = { get: () => listed[at]! }
   const created: unknown[][] = []
   const twinFolder = { staged: [] as number[], seeded: false, packs: 0 }
@@ -118,7 +113,6 @@ async function storeWith(
             ? [{ box: home.box, channel: home.channel }]
             : root.get().place!.twins,
         }
-        // The window's join of the root with its twin, as the source makes it.
         const twin = home ? qualifyEntityId(BOX_GW, home.channel) : undefined
         listed[at] = {
           ...root.get(),
@@ -154,7 +148,6 @@ describe("switching where a project runs", () => {
     const { places, asked } = cloud()
     const { store, channels, created, phase } = await storeWith(places)
     store.dispatch(pickPlace({ channelId: "desktop", to: "cloud" }))
-    // Two of the project's sessions work on this Mac and stay there.
     expect(phase()).toMatchObject({ phase: "confirming", target: "cloud" })
     expect(phase()?.phase === "confirming" && phase()).toMatchObject({
       working: [{ count: 2 }],
@@ -170,8 +163,6 @@ describe("switching where a project runs", () => {
       "box boat",
       "box boat",
     ])
-    // The twin step and the commit both ask for the twin, under one request
-    // id, so the box answers the same channel both times.
     expect(created.map((each) => each[1])).toEqual([
       "home-mac-identity-desktop",
       "home-mac-identity-desktop",
@@ -179,7 +170,6 @@ describe("switching where a project runs", () => {
     expect(created[0]?.[0]).toMatchObject({
       gatewayId: BOX_GW,
       coordinator: false,
-      // The root's notes never change, so its twin is told the same.
       notes: "Answer in short sentences.",
       resources: [],
       twinOf: { gateway: "mac-identity", channel: "desktop" },
@@ -339,7 +329,6 @@ describe("switching where a project runs", () => {
     expect(asked[0]).toBe("connect boat")
     expect(root.get().place?.homeBox).toBe(BOX)
     asked.length = 0
-    // Back home: nothing works on the box, so no question; no cloud step.
     store.dispatch(pickPlace({ channelId: "desktop", to: "here" }))
     await vi.waitFor(() => expect(phase()).toMatchObject({ phase: "settled" }))
     expect(asked).toEqual([])
@@ -359,7 +348,6 @@ describe("switching where a project runs", () => {
       () => new Promise((resolve) => (answer = resolve)),
     )
     const { store, channels, phase } = await storeWith(places)
-    // Nothing works on this Mac in a project of its own: no question.
     store.dispatch(pickPlace({ channelId: "desktop", to: "cloud" }))
     if (phase()?.phase === "confirming") store.dispatch(confirmPlace("desktop"))
     expect(phase()).toMatchObject({ phase: "moving", step: "signIn" })
@@ -409,8 +397,6 @@ describe("switching where a project runs", () => {
   it("keeps a yes the window has not read yet unconfirmed, and Try again settles it", async () => {
     const { places } = cloud()
     const { store, phase, source } = await storeWith(places)
-    // The gateway takes the switch, but the read after it fails: the window
-    // still routes new sessions to this Mac, so the switch does not settle.
     source.refuse("index", "unavailable")
     store.dispatch(pickPlace({ channelId: "desktop", to: "cloud" }))
     store.dispatch(confirmPlace("desktop"))

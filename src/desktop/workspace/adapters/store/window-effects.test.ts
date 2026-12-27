@@ -44,12 +44,10 @@ describe("telling what the window shows", () => {
     store.dispatch(openBeside({ sessionId: "b" }))
     expect(told.at(-1)?.columns).toHaveLength(2)
     const before = told.length
-    // The same window said again is not said twice.
     store.dispatch(arrangementShown({ arrangement: "columns" }))
     expect(told).toHaveLength(before)
     store.dispatch(toggleSidebar({ open: false }))
     expect(told.at(-1)?.sidebar).toBe(false)
-    // The layout gone: the window shows no panes.
     store.dispatch(arrangementShown({ arrangement: null }))
     expect(told.at(-1)).toBeNull()
   })

@@ -10,7 +10,6 @@ import { indexLoaded, sessionRemoved } from "./updates"
 const loaded = () =>
   indexLoaded(initialWorkspace, { index: testIndex(), draftId: "unused", read: "r" })
 
-/** Session ids per column, as drawn. */
 const drawn = (state: WorkspaceState) =>
   state.panes?.columns.map((column) => column.panes.map(shownBy))
 const focused = (state: WorkspaceState) =>
@@ -35,7 +34,6 @@ describe("opening a widget in its chat's panel", () => {
     expect(two.panels.a).toEqual({ tabs: [run, notes], front: notes })
     const again = openWidgetInPanel(two, { widget: { plugin: "experiments", id: "run" } })
     expect(again.panels.a).toEqual({ tabs: [run, notes], front: run })
-    // Asked for again, the panel is asked for again too.
     expect(again.panelAsked).toBe(two.panelAsked + 1)
   })
 
@@ -61,7 +59,6 @@ describe("opening a widget in its chat's panel", () => {
       loaded(),
     )
     expect(opened.panels.a).toEqual({ tabs: [second, run], front: second })
-    // A native widget is not held there; both calls are, after their tabs close.
     expect(opened.panelled).toEqual(
       [first, second].map((widget) => paneItemKey(widgetItem(widget))),
     )

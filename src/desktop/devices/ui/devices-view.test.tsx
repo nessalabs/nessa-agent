@@ -113,12 +113,9 @@ const text = (host: HTMLElement, selector: string) =>
 
 it("lists the hub, the cloud and the linked phone, and no other computer", async () => {
   const { host, root } = await mount(fakeGateway().gateway)
-  // The title stands alone: no line of instructions under it.
   expect(host.querySelector(".devices-heading p")).toBeNull()
   expect(text(host, "#devices-hub-name")).toBe("Studio")
   expect(text(host, '[data-devices-stat="CPU"] .devices-stat-value')).toBe("61%")
-  // Every gateway runs only its own agents (ADR 1417): no computer works
-  // for this one, so none is listed.
   expect(host.querySelector("[data-devices-worker]")).toBeNull()
   expect(
     host.querySelector("[data-devices-cloud]")?.getAttribute("data-devices-cloud"),
@@ -128,7 +125,6 @@ it("lists the hub, the cloud and the linked phone, and no other computer", async
     "Set it up again",
   )
   await act(async () => root.unmount())
-  // Nothing keeps reading once the page is gone.
   expect(vi.getTimerCount()).toBe(0)
 })
 
@@ -137,10 +133,7 @@ it("shows every device in one list, each saying what it is, and one Add device",
   const list = host.querySelector("[data-devices-list]")
   expect(
     [...(list?.children ?? [])]
-      .map(
-        // A tile with a star is held beside it.
-        (child) => child.querySelector(":scope > .devices-tile") ?? child,
-      )
+      .map((child) => child.querySelector(":scope > .devices-tile") ?? child)
       .map((tile) =>
         tile.hasAttribute("data-devices-cloud")
           ? "cloud"
@@ -193,7 +186,6 @@ it("manages Boat from its own page, with no trip to Settings", async () => {
   expect(calls).toEqual(["disconnect"])
   expect(text(host, "[data-devices-cloud-state]")).toContain("Not connected")
   expect(pageBoat()?.hasAttribute("data-afloat")).toBe(false)
-  // The list reads again, so going back shows the new state.
   expect(reads.filter((call) => call === "list").length).toBeGreaterThan(before)
   await act(async () => root.unmount())
 })
@@ -217,7 +209,6 @@ it("offers Unlock, not Sign in with Boat, while the vault is locked, then reads 
   expect(text(host, "[data-devices-cloud-state]")).toContain("Locked")
   expect(host.querySelector('[data-boat-action="sign-in"]')).toBeNull()
   expect(host.querySelector('[data-boat-action="unlock"]')).not.toBeNull()
-  // The vault opens elsewhere: the list's next read notices, and the page reads again.
   locked = false
   cloud = "connected"
   await act(async () => vi.advanceTimersByTime(5_000))
@@ -292,7 +283,6 @@ it("adds a phone or the cloud from Add device, and no computer", async () => {
   await act(async () =>
     (host.querySelector('[data-devices-add="cloud"]') as HTMLElement).click(),
   )
-  // Every cloud in the registry is offered, each leading to its own page.
   expect(
     [...host.querySelectorAll("[data-devices-add-cloud]")].map((each) =>
       each.getAttribute("data-devices-add-cloud"),

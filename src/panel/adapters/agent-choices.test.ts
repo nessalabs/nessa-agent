@@ -25,7 +25,6 @@ function gateway() {
   return { client, opens, send }
 }
 
-/** A retry the test lets go by hand. */
 function retries() {
   const waiting: (() => void)[] = []
   return {
@@ -34,7 +33,6 @@ function retries() {
   }
 }
 
-/** Two catalogs told apart by Claude's hooks switch. */
 const catalog = (claude: "on" | "off"): AgentsListResult => ({
   items: [],
   defaultAgent: "claude",
@@ -176,7 +174,6 @@ it("shows a choice setup recorded against the catalog already shown", async () =
       return unlisten
     },
   )(show)
-  // Nothing shown yet: there is no catalog to show the choice against.
   recorded?.()
   await settle()
   expect(show).not.toHaveBeenCalled()
@@ -186,7 +183,6 @@ it("shows a choice setup recorded against the catalog already shown", async () =
     catalog: catalog("off"),
     chosenAgent: "claude",
   })
-  // A replay finished on another agent, and the gateway sent no new catalog.
   agent = "codex"
   recorded?.()
   await settle()

@@ -1,8 +1,4 @@
 // @vitest-environment jsdom
-/**
- * Settings › Advanced › Mock agents: the rows rest without a gateway, show
- * the stored choice beside what this run started from, and send a change.
- */
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"

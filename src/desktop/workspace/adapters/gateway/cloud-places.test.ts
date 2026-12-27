@@ -48,7 +48,6 @@ function setup(options: {
     after: (ms, run) => {
       const timer = { at: clock.now + ms, run }
       timers.push(timer)
-      // A poll's wait is answered on the next tick; a deadline never comes.
       if (ms <= 1000)
         queueMicrotask(() => {
           clock.now = Math.max(clock.now, timer.at)

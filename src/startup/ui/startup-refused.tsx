@@ -4,10 +4,6 @@ import type { HostStartup, InstallSnapshot } from "../application/ports"
 import { InstallRequired } from "./install-required"
 import { StartupScreen } from "./startup-screen"
 
-/**
- * What the panel shows when the host could not put itself together.
- * Generic refusals show Restart and Quit and log the technical reason.
- */
 export function StartupRefused({
   startup,
   onTryAgain,

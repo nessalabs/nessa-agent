@@ -5,7 +5,6 @@ import { selectOverviewOpen, selectStatusCounts } from "../../adapters/store/sel
 import { useWorkspaceFrame } from "../workspace-frame"
 import { SidebarRow } from "./sidebar-row"
 
-/** The sidebar's overview entry publishes its selected paint after opening. */
 export function OverviewRow() {
   const dispatch = useWorkspaceDispatch()
   const frame = useWorkspaceFrame()

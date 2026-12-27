@@ -166,7 +166,6 @@ it("UP4: an aborted upload cannot mark another parent's file failed", async () =
   const other = state(store, "c0")
   pending.abort()
   await pending
-  // Wait for the real adapter rejection handler, not just the thunk's abort race.
   await Promise.resolve()
   await Promise.resolve()
   expect(state(store, "c0")).toBe(other)

@@ -31,8 +31,6 @@ it("retries a failed session once, when the host says the gateway became ready",
   await render("error")
   expect(retry).toHaveBeenCalledOnce()
 
-  // Still ready, still failing: that failure is the session's own now, and it
-  // keeps its own notice and Retry rather than being retried on every render.
   await render("error")
   await render("error")
   expect(retry).toHaveBeenCalledOnce()
@@ -61,7 +59,6 @@ it("retries once when the session fails after the gateway became ready", async (
   startup.status = { revision: 2, state: "ready" }
   await render("connecting")
   expect(retry).not.toHaveBeenCalled()
-  // The attempt that was in flight when the gateway became ready fails.
   await render("error")
   expect(retry).toHaveBeenCalledOnce()
   await render("connecting")
@@ -86,7 +83,6 @@ it("owes no retry once the session has connected after the gateway became ready"
   startup.status = { revision: 2, state: "ready" }
   await render("connecting")
   await render("ready")
-  // Much later, an ordinary session failure against a ready gateway.
   await render("error")
   expect(retry).not.toHaveBeenCalled()
   await React.act(async () => root.unmount())

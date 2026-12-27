@@ -55,9 +55,7 @@ export interface InstalledAppsGateway {
     requestId: string,
     digest?: string,
   ): Promise<PluginsIssueCredentialResult>
-  /** End every credential issued to the app, and the sessions using them. */
   revokeCredentials(appId: string, requestId: string): Promise<number>
-  /** Stop every running conversation the app started; how many. */
   stop(appId: string, requestId: string): Promise<number>
 }
 
@@ -163,7 +161,6 @@ export class AppNotPlacedError extends Error {
   }
 }
 
-/** What a refusal means to the person, in a sentence; generic otherwise. */
 export function refusalWords(cause: unknown): string {
   if (cause instanceof AppNotPlacedError)
     return `${appName(cause.appId)} is installed, but this computer couldn’t finish setting it up. Open it from Settings › Plugins to try again.`

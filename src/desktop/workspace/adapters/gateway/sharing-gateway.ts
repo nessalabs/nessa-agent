@@ -20,10 +20,6 @@ import type {
   ToolPolicy,
 } from "../../model/sharing"
 
-/**
- * How many times a walk may start again after a later page names another
- * catalogue revision. The next drift is unanswered.
- */
 const shareWalkRestarts = 2
 
 export type SharingCalls = {
@@ -33,11 +29,8 @@ export type SharingCalls = {
   >
 } & Pick<ClientGroups, "connection" | "organization">
 
-/** Every conversation code, as what it means to sharing. */
 const conversationFailure: Record<SessionErrorCode, SharingFailure> = {
   [SessionErrorCode.DeviceNotPaired]: "not-paired",
-  // Cedar denied the capabilities this share would write. Nothing was
-  // written. The dialog has no sentence of its own for which set was refused.
   [SessionErrorCode.CapabilitiesRefused]: "other",
   [SessionErrorCode.SandboxResetDenied]: "other",
   [SessionErrorCode.RevisionMoved]: "changed",
@@ -55,8 +48,6 @@ const conversationFailure: Record<SessionErrorCode, SharingFailure> = {
   [SessionErrorCode.AuditUnavailable]: "audit",
   [SessionErrorCode.NotSupported]: "not-configured",
   [SessionErrorCode.DrivePolicyUnenforceable]: "unenforceable",
-  // Codes the share methods do not answer with: said as a refusal this
-  // dialog has no words of its own for, never as one it does.
   [SessionErrorCode.AgentNotConfigured]: "other",
   [SessionErrorCode.AgentUnsupported]: "other",
   [SessionErrorCode.AgentUnavailable]: "other",
@@ -108,9 +99,6 @@ const conversationFailure: Record<SessionErrorCode, SharingFailure> = {
   [SessionErrorCode.McpUnreachable]: "other",
   [SessionErrorCode.McpInsufficientScope]: "other",
   [SessionErrorCode.NoteLimitReached]: "other",
-  // A Drive turn's grant moved. Sharing does not send or steer, so these
-  // are not a share or an unshare.
-  // A channel is named only when a conversation is made.
   [SessionErrorCode.ProjectNotFound]: "other",
   [SessionErrorCode.Revoked]: "other",
   [SessionErrorCode.RevokedAfterSave]: "other",
@@ -143,7 +131,6 @@ const sessionFailure = {
   not_signed_in: "signed-out",
 } as const satisfies Record<string, SharingFailure>
 
-/** A wire code as sharing's failure; one this build does not know is unanswered. */
 function failureOfCode(code: string | undefined): SharingFailure {
   if (code === undefined) return "unanswered"
   if (Object.hasOwn(conversationFailure, code))
@@ -157,7 +144,6 @@ export function failureOf(error: unknown): SharingFailure {
   return error instanceof SharingError ? error.reason : failureOfCode(refusalCode(error))
 }
 
-/** A listed policy in the model's words. */
 function policyOf(policy: SessionToolPolicy): ToolPolicy {
   return policy.preset !== undefined
     ? { kind: "preset", preset: policy.preset }
@@ -168,14 +154,12 @@ function policyOf(policy: SessionToolPolicy): ToolPolicy {
       }
 }
 
-/** A policy as the wire takes it. */
 export function wirePolicy(policy: ToolPolicy): SessionToolPolicy {
   return policy.kind === "preset"
     ? { preset: policy.preset }
     : { allow: [...policy.allow], deny: [...policy.deny] }
 }
 
-/** The wire set for one of the three choices the dialog offers. */
 function capabilitiesOf(role: ShareRole): SessionCapability[] {
   switch (role) {
     case "read":
@@ -187,7 +171,6 @@ function capabilitiesOf(role: ShareRole): SessionCapability[] {
   }
 }
 
-/** The dialog's choice for a wire set. Any other set is not a grant this build reads. */
 function roleOf(capabilities: readonly string[]): ShareRole {
   const names = [...capabilities].sort().join("+")
   switch (names) {
@@ -228,14 +211,6 @@ function choicesOf(
   }
 }
 
-/**
- * Run `call` — the connection and the gateway's calls only — its refusal as
- * a typed `SharingError`. What the window makes of an answer runs outside
- * it, so a fault of this build reaches `sharingFailure` as one and is logged.
- * An `unanswered` is logged here, with what made it so: no connection, an
- * answer the client's own validation refused, or a code this build does not
- * know. The dialog says only that no answer came.
- */
 async function typed<T>(call: () => Promise<T>): Promise<T> {
   try {
     return await call()
@@ -267,8 +242,6 @@ export function sharingGateway(options: {
               limit: sharePage.limit,
               ...(cursor === undefined ? {} : { after: cursor }),
             })
-            // This page was sliced with the cursor of another revision, so
-            // it is not part of the list that revision names.
             if (revision !== undefined && page.changeRevision !== revision) {
               restarts += 1
               if (restarts > shareWalkRestarts)

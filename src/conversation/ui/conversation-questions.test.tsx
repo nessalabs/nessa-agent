@@ -1,13 +1,4 @@
 // @vitest-environment jsdom
-/**
- * That an ask is answered under the agent's own field names, whatever they are,
- * and that Answer is offered only for an answer the agent will accept.
- *
- * Question keys come from the agent. Held in plain objects, `toString` and
- * `__proto__` read back what the object inherited rather than a selection, and
- * the first render threw. Required questions are the agent's other rule: an
- * answer that leaves one out is refused, so the panel must not offer to send it.
- */
 import * as React from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { act } from "react"
@@ -24,7 +15,6 @@ vi.mock("../adapters/store/slice", () => ({
 
 const { ConversationQuestions } = await import("./conversation-questions")
 
-// React only treats `act` as real in an environment that claims to support it.
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 type Asked = NonNullable<Conversation["remote"]>["questions"][number]["questions"][number]
@@ -107,8 +97,6 @@ function write(key: string, words: string) {
     `input[name="${CSS.escape(`${key}_custom`)}"]`,
   )
   if (!input) throw new Error(`no own-words field for ${key}`)
-  // React tracks the value it last rendered; setting it through the native
-  // setter is what makes the input event read as a change.
   const setValue = Object.getOwnPropertyDescriptor(
     HTMLInputElement.prototype,
     "value",
@@ -163,8 +151,6 @@ describe("an ask in the conversation", () => {
   })
 
   it("does not take own words in place of a required choice", () => {
-    // The agent required the choice field; prose travels in another, so
-    // words alone would send it an answer its own schema refuses.
     show([{ ...question("needed", true), freeText: true }])
     write("needed", "somewhere else")
     expect(answer().disabled).toBe(true)
@@ -173,7 +159,6 @@ describe("an ask in the conversation", () => {
   })
 
   it("takes own words alone for an optional question", () => {
-    // The guard for the test above: the same words do reach the answer.
     show([{ ...question("optional", false), freeText: true }])
     write("optional", "somewhere else")
     expect(answer().disabled).toBe(false)

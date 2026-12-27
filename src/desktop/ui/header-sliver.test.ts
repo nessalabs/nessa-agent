@@ -11,7 +11,6 @@ const rule = (sheet: string, start: string) => {
   if (index < 0) throw new Error(`missing header rule: ${start}`)
   return sheet.slice(sheet.lastIndexOf("}", index) + 1).split("}")[0] + "}"
 }
-// Include a legacy art inset if one returns, so full-width assertions reject it.
 const artCorner = ".workspace[data-panes-alone]"
 const sliverStyles =
   rule(styles, ".desktop-header[data-sliver] {") +
@@ -51,18 +50,11 @@ for (const alone of [false, true])
         document.head.append(sheet)
         document.body.append(windowShell)
         try {
-          // JSDOM retains CSS-variable destinations but does not resolve
-          // the base padding shorthand. Compare release with the same
-          // source rule outside a corner; browser sampling owns pixels.
           const normalPadding = getComputedStyle(normalControls).paddingLeft
           const controls = pane.querySelector("header")
           const art = pane.querySelector("[data-sliver]")
           if (!controls || !art) throw new Error("header fixture is incomplete")
-          // A flight never changes it: the header is laid out where its pane
-          // lands, and its name slides there on its own (`flip.tsx`).
           const reserved = (corner === "actual" || corner === "preview") && alone
-          // Selector destinations, not simulated animation geometry. The
-          // maintained safe-area browser check samples the moving boxes.
           expect(getComputedStyle(art).left).toBe("0px")
           expect(getComputedStyle(art).width).toBe("100%")
           expect(getComputedStyle(art).visibility).toBe("visible")

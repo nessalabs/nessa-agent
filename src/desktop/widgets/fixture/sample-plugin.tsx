@@ -1,15 +1,3 @@
-/**
- * A plugin of samples, registered by composition only while the sample
- * workspace is in use (`dependencies.ts`), so the hosts can be seen and
- * measured (`verification/desktop/scripts/widgets.mjs`) before any real
- * plugin lands. It holds nothing: what it answers is `sampleState`, and each
- * view keeps its own trail, as a plugin's places keep theirs (ADR 326).
- *
- * The trail is the case Escape and focus are built for: a step opened is a
- * detail the view registers a step back for (`onEscape`) while it is open;
- * Back, or Escape, closes it, and the caret that was in it falls back to the
- * widget's body.
- */
 import { useEffect, useMemo, useState } from "react"
 import { Button } from "@nessa-ui/react/button"
 import type { WidgetState } from "../model/widget-state"
@@ -23,8 +11,6 @@ import "./sample-plugin.css"
 
 const steps = ["Read the case", "Try a change", "Measure it"] as const
 
-/** A widget of the sample plugin's, in a chat's panel or in the window. */
-/** The place's size as the host reports it, for `widgets.mjs` to hold to the box it measures. */
 function PlaceSize({ context }: { context: WidgetViewProps["context"] }) {
   const size = context.size
   return (
@@ -39,7 +25,6 @@ function PlaceSize({ context }: { context: WidgetViewProps["context"] }) {
 
 function SampleView({ id, place, host, context }: WidgetViewProps) {
   const [detail, setDetail] = useState<number | null>(null)
-  // While a step is open, Escape steps back out of it, before the host's own.
   useEffect(() => {
     if (detail === null) return
     return host.onEscape(() => setDetail(null))
@@ -110,7 +95,6 @@ function SampleView({ id, place, host, context }: WidgetViewProps) {
   )
 }
 
-/** A sample widget's card in a message: its title, and the two places it opens in. */
 function SampleCard({ id, host, context }: WidgetViewProps) {
   return (
     <div className="sample-card" data-sample-card>
@@ -126,7 +110,6 @@ function SampleCard({ id, host, context }: WidgetViewProps) {
   )
 }
 
-/** What the sample plugin draws in its own session's header: a way to its notes. */
 function sampleAccessory(origin: string) {
   return function SampleAccessory({ sessionId, openWidget }: SessionAccessoryProps) {
     if (sessionId !== origin) return null
@@ -143,7 +126,6 @@ function sampleAccessory(origin: string) {
   }
 }
 
-/** The sample plugin, its ready widgets belonging to the session `origin`. */
 export function samplePlugin(origin: string): NativeWidgetPlugin {
   return {
     kind: "native",

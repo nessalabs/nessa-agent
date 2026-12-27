@@ -1,6 +1,5 @@
 import { channelFailure } from "../application/ports"
 
-/** What a refused move says: the gateway's reason, in the window's words. */
 export function moveRefusal(error: unknown): string {
   switch (channelFailure(error)) {
     case "holds-issues":

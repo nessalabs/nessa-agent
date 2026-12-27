@@ -16,16 +16,6 @@ import { gatewayEffects, type ChatConnection } from "../gateway/effects"
 import { scenarioEffects } from "../scenario/effects"
 import { bindConversation, controlConversation, sendDraft } from "./slice"
 
-/**
- * What a control's failure becomes on the tab, and what the panel then says.
- *
- * The client has one sentence for every failed control — "Conversation control
- * did not return a trustworthy acknowledgement" — which names neither the
- * command nor its cause, and calls the outcome unknown even where the gateway
- * refused the control outright. So these check both halves: the reason reaches
- * the tab in the panel's own words, and the sentence shown is one that is true
- * of what actually happened.
- */
 const conversationId = "00000000-0000-4000-8000-000000000001"
 const CLIENT_CONSTANT =
   "Conversation control did not return a trustworthy acknowledgement"
@@ -42,7 +32,6 @@ async function stopAfterFailing(error: unknown) {
   return store.getState().conversation.conversations[0]!
 }
 
-/** As the gateway adapter builds one: the reason, the outcome, the client's text. */
 function controlFailure(reason: CommandFailure | undefined, outcome: ControlOutcome) {
   const failed = new ControlFailedError(reason, outcome)
   failed.message = CLIENT_CONSTANT
@@ -50,8 +39,6 @@ function controlFailure(reason: CommandFailure | undefined, outcome: ControlOutc
 }
 
 it("says a close whose cleanup failed in the panel's words, by its reason", async () => {
-  // Not a refusal: the conversation did close, and only letting go of the files
-  // it held did not. The client's constant would call that unknown.
   const tab = await stopAfterFailing(
     controlFailure("attachment-cleanup-unavailable", "unknown"),
   )
@@ -62,15 +49,11 @@ it("says a close whose cleanup failed in the panel's words, by its reason", asyn
     title: "Conversation needs attention",
     retry: { kind: "refresh" },
   })
-  // The close is over either way: nothing is left pending or mid-cancellation.
   expect(tab.controlPending).toBe(false)
   expect(tab.cancellationStatus).toBeUndefined()
 })
 
 it("tells somebody whose control the gateway refused that nothing was done", async () => {
-  // The client records these as decided before anything was applied, so saying
-  // the acknowledgement could not be trusted would claim the opposite. Every
-  // reason answers, including none at all: the outcome is what is being said.
   const startup = await stopAfterFailing(
     controlFailure("agent-startup-deadline", "refused"),
   )
@@ -102,9 +85,6 @@ it("tells somebody whose control the gateway refused that nothing was done", asy
 })
 
 it("tells somebody whose choice the gateway recorded that it need not be made again", async () => {
-  // The opposite certainty, and the one a flag could not carry: the review's
-  // option was consumed, so the choice took effect even though the command
-  // failed. Calling that untrustworthy would understate what the gateway said.
   const tab = await stopAfterFailing(controlFailure(undefined, "applied"))
   expect(tab.failure).toBeUndefined()
   expect(tab.error).toMatch(/nothing to answer again/)
@@ -112,9 +92,6 @@ it("tells somebody whose choice the gateway recorded that it need not be made ag
 })
 
 it("keeps the client's sentence where the outcome really is open", async () => {
-  // The same reasons, with the gateway saying nothing about what became of the
-  // command. "Not a trustworthy acknowledgement" is then exactly right, so it
-  // stands — the reason alone never licenses either of the other sentences.
   for (const reason of [
     "agent-startup-deadline",
     "invalid-request",
@@ -138,9 +115,6 @@ function withoutAView(answers: Answers) {
 }
 
 it("carries a refused creation's reason through the control that asked for it", async () => {
-  // A control opens the conversation first, so a cold agent stops it here, with
-  // nothing sent and no failed turn. The whole path runs, through the real
-  // adapter: the gateway's code, the client's error, the translation, the notice.
   const client = withoutAView({
     "sessions.create": () => {
       throw refusing(SessionErrorCode.AgentStartupDeadline)
@@ -155,14 +129,11 @@ it("carries a refused creation's reason through the control that asked for it", 
       ),
     }),
   )
-  // Bound but never sent into, so no failed turn can be what answers below.
   store.dispatch(bindConversation({ id: "c0", serverId: conversationId }))
   await store.dispatch(controlConversation({ id: "c0", control: { kind: "close" } }))
   const tab = store.getState().conversation.conversations[0]!
   expect(tab.turns).toEqual([])
   expect(tab.failure).toBe("agent-startup-deadline")
-  // Creation is a message's refusal, and for this one the client does have a
-  // sentence of its own, which names the remedy at length. It is kept.
   expect(tab.error).toMatch(/still starting and ran out of time/)
   expect(conversationNotice(tab)).toEqual({
     title: "Agent was still starting",
@@ -172,15 +143,11 @@ it("carries a refused creation's reason through the control that asked for it", 
 })
 
 it.each([
-  // The gateway attaches the review's state to an ordinary diagnostic code, so
-  // the case that matters most is the one with no word for the reason at all.
   ["audit_unavailable", undefined],
   ["session_not_found", "conversation-not-found"],
 ] as const)(
   "never tells somebody the gateway left a review pending that it could not be trusted, under %s",
   async (code, reason) => {
-    // The whole path: the gateway's answer, the client's typed error with its
-    // selection state, the adapter's translation, the store, and the notice.
     const client = withoutAView({
       "sessions.create": ({ sessionId: conversationId }) => ({
         sessionId: conversationId,
@@ -211,8 +178,6 @@ it.each([
     )
     const tab = store.getState().conversation.conversations[0]!
     expect(tab.failure).toBe(reason)
-    // A pending review is the gateway saying the option was not taken. Whether
-    // this build has a word for the code beside it changes nothing about that.
     expect(tab.error).toMatch(/nothing was done/)
     expect(tab.error).not.toBe(CLIENT_CONSTANT)
     expect(conversationNotice(tab)).toMatchObject({
@@ -261,10 +226,6 @@ it("clears the previous failure when the next control starts, reason and sentenc
 })
 
 it("does not tell a refused retry its message is back in the draft, because it is not", async () => {
-  // A retry re-sends a turn whose delivery was unknown. Unlike `sendDraft` it
-  // acts on nothing when that is refused — the turn keeps its receipt and the
-  // draft is untouched — so a message's sentences, every one of which promises
-  // the draft is back with its images, would describe what did not happen.
   const effects = scenarioEffects("echo")
   let attempts = 0
   const store = makeStore(
@@ -273,8 +234,6 @@ it("does not tell a refused retry its message is back in the draft, because it i
         ...effects,
         submit: () => {
           attempts += 1
-          // First the acknowledgement is lost, which is what leaves a turn to
-          // retry at all. Then the gateway refuses the retry outright.
           if (attempts === 1) return Promise.reject(new Error("acknowledgement lost"))
           const refused = new SubmissionRefusedError("conversation-capacity")
           refused.message = "Conversation command failed"
@@ -306,8 +265,6 @@ it("does not tell a refused retry its message is back in the draft, because it i
   expect(tab.failure).toBe("conversation-capacity")
   expect(tab.error).not.toMatch(/back in the draft/)
   expect(tab.draft).toEqual([])
-  // The turn's own receipt is what says whether it went, and it still says
-  // unknown, because nothing about the refused retry changed that.
   expect(tab.turns[0]).toMatchObject({ receipt: "unknown" })
   expect(conversationNotice(tab)).toMatchObject({ title: "Delivery unknown" })
 })

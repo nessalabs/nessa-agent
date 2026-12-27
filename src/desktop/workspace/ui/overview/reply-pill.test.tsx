@@ -44,7 +44,6 @@ describe("sizeReplyPill", () => {
     const textarea = field()
     Object.defineProperty(textarea, "scrollHeight", { value: 400 })
     sizeReplyPill(textarea, "a draft long enough to pass four lines")
-    // 18px line, 5px padding each side, four lines: 18 * 4 + 10.
     expect(textarea.style.height).toBe("82px")
   })
 })

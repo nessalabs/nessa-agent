@@ -53,7 +53,6 @@ export type FakeGatewayClient = GatewayClient &
     ): () => void
   }
 
-/** Canonical identities for named test conversations; display names stay separate. */
 export const gatewayConversationIds = {
   a: "00000000-0000-4000-8000-000000000001",
   b: "00000000-0000-4000-8000-000000000002",
@@ -97,12 +96,6 @@ type Method =
   | "profilesFor"
   | "setProfile"
 
-/**
- * The product method each recorded call stands for, held to the manifest's
- * generated list (`ProductMethod`): when the manifest renames or drops a
- * method the fake still answers, this table stops compiling. `null` is a
- * call the client makes off the product socket: the upload transport.
- */
 export const fakeCallMethods = {
   followView: "sessions.followView",
   followList: "sessions.followList",
@@ -142,7 +135,6 @@ export const fakeCallMethods = {
   (typeof ProductMethod)[keyof typeof ProductMethod] | null
 >
 
-/** A turn's reply as a fork copies it: its text, joined. */
 function turnReply(turn: SessionView["messages"][number]): string | undefined {
   const text = turn.parts
     .flatMap((part) => (part.kind === "text" ? [part.text] : []))
@@ -177,7 +169,6 @@ type Call =
       readonly args: readonly unknown[]
     }
 
-/** How one call is answered instead: given the normal answer, the promise to return. */
 type Behaviour = (normal: () => unknown) => Promise<unknown>
 
 export interface Deferred<T> {
@@ -196,7 +187,6 @@ export function deferred<T = void>(): Deferred<T> {
   return { promise, resolve, reject }
 }
 
-/** A list row: what a list frame says of one conversation. */
 export function row(
   conversationId: string,
   change: Partial<SessionSummary> = {},
@@ -213,11 +203,6 @@ export function row(
   }
 }
 
-/**
- * A note somebody left in a conversation, as a view lists it: a note the
- * owner left from the desktop, only to be read, unless changed. A view
- * carries it in `notes` (`view(id, { notes: [note("n1")] })`).
- */
 export function note(
   messageId: string,
   change: Partial<SessionView["notes"][number]> = {},
@@ -233,29 +218,18 @@ export function note(
   }
 }
 
-/**
- * What a review or question shows, its key optional: a fake view lists it
- * under the key it makes for it (`reviewKey`, `questionKey`).
- */
 export type Unkeyed<T extends { reviewId: string } | { questionSetId: string }> = Omit<
   T,
   "reviewId" | "questionSetId"
 > &
   Partial<Pick<T, keyof T & ("reviewId" | "questionSetId")>>
 
-/** The gateway's time each fake view is stamped with, unless changed. */
 export const GATEWAY_NOW_MS = 1_700_000_000_000
 
-/** A conversation view: what a view frame says, empty unless changed. */
-/**
- * The key a fake view lists `permission` under: the same for the same
- * execution and review, so a test can name the approval before the view.
- */
 export function reviewKey(permission: Unkeyed<SessionPermission>): string {
   return keyOf([permission.turnId, permission.permissionId])
 }
 
-/** 32 hex digits, the same for the same `seed`. */
 function keyOf(seed: readonly string[]): string {
   let key = ""
   for (const start of [0x811c9dc5, 0x01000193, 0x2545f491, 0x9e3779b9]) {
@@ -267,17 +241,12 @@ function keyOf(seed: readonly string[]): string {
   return key
 }
 
-/**
- * The key a fake view lists `question` under unless it names its own: the
- * same for the same execution and ask, so a test can name it before the view.
- */
 export function questionKey(
   question: Pick<SessionQuestion, "turnId" | "questionId">,
 ): string {
   return keyOf(["question", question.turnId, question.questionId])
 }
 
-/** How a fake view lists `question`. */
 export function questionEntry(question: Unkeyed<SessionQuestion>): SessionQuestionEntry {
   return {
     questionSetId: question.questionSetId ?? questionKey(question),
@@ -285,12 +254,10 @@ export function questionEntry(question: Unkeyed<SessionQuestion>): SessionQuesti
   }
 }
 
-/** All the question a fake view lists under `key` asks. */
 export function shownQuestion(key: string): SessionQuestion | undefined {
   return shownQuestions.get(key)
 }
 
-/** How a fake view lists `permission`. */
 export function reviewEntry(permission: Unkeyed<SessionPermission>): SessionReviewEntry {
   return {
     reviewId: reviewKey(permission),
@@ -299,17 +266,11 @@ export function reviewEntry(permission: Unkeyed<SessionPermission>): SessionRevi
   }
 }
 
-/**
- * The start of `text` whose JSON encoding fits `max` UTF-8 bytes, cut between
- * characters: what the gateway lists in an entry (`projection.rs`,
- * `clipped_encoded`).
- */
 function clipped(text: string, max: number): string {
   const encoder = new TextEncoder()
   let end = 0
   let bytes = 0
   for (const character of text) {
-    // The quotes JSON wraps one character in are not the text's.
     bytes += encoder.encode(JSON.stringify(character)).byteLength - 2
     if (bytes > max) break
     end += character.length
@@ -317,17 +278,9 @@ function clipped(text: string, max: number): string {
   return text.slice(0, end)
 }
 
-// Every review a fake view was built with, by its key: what any fake
-// gateway's `permissionReview` answers with while a view lists it.
 const shownReviews = new Map<string, SessionPermission>()
-// And every question, which `questionReview` answers with.
 const shownQuestions = new Map<string, SessionQuestion>()
 
-/**
- * A gateway view. Its `permissions` may be what each review shows, and its
- * `questions` all each question asks: the view lists each by its key, and
- * `permissionReview` or `questionReview` answers with it.
- */
 export function view(
   conversationId: string,
   {
@@ -405,28 +358,13 @@ export function view(
 
 export interface FakeGateway {
   readonly client: FakeGatewayClient
-  /** Every call made, in order. */
   readonly calls: Call[]
-  /** Each window the client was told, newest last, with its revision; `undefined` withdrew it. */
   readonly windows: { revision: number; window: WorkspaceWindow | undefined }[]
   readonly windowAnswers: WindowAnswerParams[]
   readonly rows: Map<string, SessionSummary>
   readonly views: Map<string, SessionView>
-  /**
-   * Each conversation's turns before the first its view lists, oldest
-   * first, whole. `readEarlier` answers two at a time, nearest the point.
-   */
   readonly earlier: Map<string, readonly SessionView["messages"][number][]>
-  /**
-   * The execution each conversation's peek says is active, which a stop
-   * names. Apart from the views on purpose: a view's message can still say
-   * running after its turn stopped.
-   */
   readonly active: Map<string, string>
-  /**
-   * What each waiting review shows, by the key its view lists it under, that
-   * `permissionReview` answers with, as the review's live owner holds it.
-   */
   readonly reviews: Map<string, Unkeyed<SessionPermission>>
   readonly channels: {
     readonly requestId: string
@@ -439,9 +377,7 @@ export interface FakeGateway {
   firstListRest: Promise<void> | null
   channelsPerPage: number | null
   agentsCatalog: AgentsListResult
-  /** The next call of `method` is answered by `behaviour` instead. */
   once(method: Exclude<Method, "answer">, behaviour: Behaviour): void
-  /** Answer the next review with its captured SDK arguments, rather than a global last call. */
   onceAnswer(behaviour: AnswerBehaviour): void
   publish(conversationId: string): void
   incarnation: string
@@ -454,7 +390,6 @@ export interface FakeGateway {
   followedAgents(): number
   live(target: string): number
   setState(state: ConnectionState): void
-  /** Delivers a server push to the handlers registered on the client. A push with no handler is dropped. */
   publishEvent(event: string, payload: unknown): void
   readonly profiles: TeamProfile[]
   readonly profileBindings: Map<string, string>
@@ -483,11 +418,6 @@ const refusedForGood = new Set([
 
 export function fakeGateway(
   options: {
-    /**
-     * The gateway's own clock. When given, each view frame is stamped with it
-     * as it is sent, as the gateway stamps each read; otherwise a view is sent
-     * with the `serverNowMs` it was stored with.
-     */
     readonly now?: () => number
   } = {},
 ): FakeGateway {
@@ -519,8 +449,6 @@ export function fakeGateway(
   let closed = false
   const fake = {
     incarnation: "history-1",
-    // `null` omits the field. An array, including an empty one, is the
-    // shared membership the list claims.
     sharedSessionIds: null as string[] | null,
     sharedCanBeRead: true,
     firstListParts: null as number | null,
@@ -798,11 +726,9 @@ export function fakeGateway(
                 ? {}
                 : { followUpOf: prepared.followUpOf }),
               ifSelection: prepared.ifSelection,
-              // Named only when the message carries other files.
               ...(prepared.uploads.length ? { uploads: prepared.uploads } : {}),
               ...(prepared.mode === "steering" ? { mode: "steering" } : {}),
             },
-            // Recorded only when given, so a plain send's arguments stay as they were.
             ...(options.waitsOnWorkspace ? [options] : []),
           ],
           () => ({
@@ -877,8 +803,6 @@ export function fakeGateway(
             effect: "nextTurn",
           }
         }) as never,
-      // As the gateway: the conversation carries on under the agent and
-      // model asked for, and its view lists the switch after its last turn.
       setAgent: ({ sessionId: id, agent, model }, { requestId }) =>
         asked("switchAgent", [id, agent, model, { requestId }], () => {
           const current = views.get(id)
@@ -1252,11 +1176,6 @@ export function fakeGateway(
   })
 }
 
-/**
- * Terminals as the gateway keeps them, with a pretend shell: an attached view
- * is sent a prompt, what is typed is echoed, and Enter answers a line. It
- * speaks the runtime's protocol, so a view draws it as it draws a real one.
- */
 function fakeTerminals(
   publish: (event: string, payload: unknown) => void,
 ): TerminalCalls {

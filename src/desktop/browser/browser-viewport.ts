@@ -7,9 +7,6 @@ export type BrowserPlace =
 
 const none: BrowserPlace = { kind: "none" }
 
-/** A native sibling view cannot be clipped by CSS. Hide it when the desktop
- * has a modal, popup, or clipped pane over the slot. The address bar stays in
- * the trusted desktop page even when navigation changes the child's origin. */
 export function browserViewport(slot: HTMLElement): PreviewBounds | null {
   const place = browserPlace(slot)
   return place.kind === "shown" ? place.bounds : null
@@ -28,8 +25,6 @@ export function browserPlace(slot: HTMLElement): BrowserPlace {
   let right = Math.min(innerWidth, rect.right)
   let bottom = Math.min(innerHeight, rect.bottom)
   if (right - left < 2 || bottom - top < 2) return none
-  // Intersect the padding box of every clipping or scrolling ancestor. A
-  // native child is a window sibling, so the browser cannot perform this clip.
   for (let parent = slot.parentElement; parent; parent = parent.parentElement) {
     const style = getComputedStyle(parent)
     const clipsX = /^(auto|scroll|hidden|clip|overlay)$/.test(
@@ -61,8 +56,6 @@ export function browserPlace(slot: HTMLElement): BrowserPlace {
   const over: Element[] = []
   const within = slot.closest('[role="dialog"]:not([data-popup-window])')
   for (const overlay of overlays) {
-    // The expanded panel covers inert workspace columns. Their listboxes
-    // still have layout rectangles underneath the browser.
     if (overlay.closest("[inert]") || overlay.contains(slot)) continue
     if (
       within &&

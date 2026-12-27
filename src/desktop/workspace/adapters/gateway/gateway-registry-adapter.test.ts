@@ -135,7 +135,6 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
     expect("credential" in current()[0]).toBe(false)
     expect(credentialStore.read("gw-cloud-1")).toBe("tok-1")
 
-    // Re-pairing updates URL, label, and credential in place without duplicating.
     const repaired = await registry.add({
       label: "Cloud Box v2",
       url: "wss://box1-rotated.example.com",
@@ -230,7 +229,6 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
       "auth-refused",
     )
 
-    // reconnect() and wake() must both refuse when auth-refused (G9, R2-M2).
     registry.reconnect("gw-live")
     expect(connectRemote).toHaveBeenCalledTimes(1)
     await expect(registry.wake!("gw-live")).rejects.toMatchObject({
@@ -427,7 +425,6 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
       credential: "tok",
     })
     registry.updateEndpoint!("gw-original", "wss://box-reassigned.example.com")
-    // Allow reconnect promise to settle.
     await Promise.resolve()
     await Promise.resolve()
     expect(imposter.closed).toHaveBeenCalledTimes(1)
@@ -539,7 +536,6 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
     resolveWake()
     await Promise.all([p1, p2])
 
-    // G4: wake refusal marks gateway refused with detail.
     mode = "fail"
     const p3 = registry.wake!("gw-sleepy")
     rejectWake(new Error("quota exceeded"))
@@ -572,7 +568,6 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
       wake: vi.fn(async () => ({
         url: "wss://box-1-rotated.example.com",
       })),
-      // Still being made: a failure asks again later and changes nothing here.
       state: vi.fn(async () => "provisioning" as const),
       sleep: vi.fn(async () => {}),
       delete: vi.fn(async () => {}),
@@ -589,17 +584,13 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
       newId: () => "11111111-2222-3333-4444-555555555555",
     })
 
-    // Two projects switching at once share one enrollment, so the second
-    // never replaces the connection the first was given.
     const [created, together] = await Promise.all([
       registry.ensureCloudBox!("agent37"),
       registry.ensureCloudBox!("agent37"),
     ])
     expect(together).toBe(created)
-    // The gateway's id is the one its own handshake reported.
     expect(created.gatewayId).toBe("gw-cloud-1")
     expect(cloudBoxes.ensure).toHaveBeenCalledWith("agent37")
-    // Held now, asking again is the same box, with nothing asked of the cloud.
     expect((await registry.ensureCloudBox!("agent37")).gatewayId).toBe("gw-cloud-1")
     expect(cloudBoxes.ensure).toHaveBeenCalledTimes(1)
     expect(created.cloudBox).toEqual({
@@ -615,12 +606,10 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
       "disconnected",
     )
 
-    // G8: wake refreshes rotated URL and reconnects.
     await registry.wake!("gw-cloud-1")
     expect(cloudBoxes.wake).toHaveBeenCalledWith("11111111-2222-3333-4444-555555555555")
     expect(current()[0]?.url).toBe("wss://box-1-rotated.example.com/")
 
-    // G11: deleteCloudBox destroys VM and removes gateway.
     await registry.deleteCloudBox!("gw-cloud-1")
     expect(cloudBoxes.delete).toHaveBeenCalledWith("11111111-2222-3333-4444-555555555555")
     expect(registry.list().map((g) => g.gatewayId)).toEqual(["local"])
@@ -738,7 +727,6 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
       asleep.drop(0)
       await vi.waitFor(() => expect(asleep.row()?.detail).toBe("Sleeping"))
       expect(asleep.row()?.status).toBe("disconnected")
-      // Parked: the old socket's later failures no longer reach the row.
       asleep.clock.now += CLOUD_BOX_FIND_INTERVAL_MS + 1
       asleep.drop(0)
       await new Promise((resolve) => setTimeout(resolve, 20))
@@ -800,18 +788,14 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
       )
       drop(0)
       await vi.waitFor(() => expect(cloudBoxes.state).toHaveBeenCalledTimes(1))
-      // Pressed by a person while the cloud is still being asked. The woken
-      // gateway takes a moment to answer at its new address.
       let opened!: () => void
       box.opening = new Promise<void>((resolve) => {
         opened = resolve
       })
       await registry.wake!("gw-moved")
       await vi.waitFor(() => expect(dialed).toHaveLength(2))
-      // The older answer arrives while the woken entry is still connecting.
       answer("sleeping")
       await new Promise((resolve) => setTimeout(resolve, 20))
-      // It is still the woken box connecting, not a parked one.
       expect(row()?.detail).not.toBe("Sleeping")
       expect(row()?.status).not.toBe("disconnected")
       opened()
@@ -833,7 +817,6 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
       )
       drop(0)
       await vi.waitFor(() => expect(cloudBoxes.state).toHaveBeenCalledTimes(1))
-      // The credential is then refused on the same entry.
       clients[0]!.emitState({
         status: "closed",
         error: new NessaConnectionClosedError(4003, ""),
@@ -871,8 +854,6 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
       expect(row()).toBeDefined()
       expect(cloudBoxes.wake).not.toHaveBeenCalled()
 
-      // Once the cloud answers, the row is asleep and nothing it refused ran.
-      // Only the attempt to pair again dialed, and the entry kept its mount.
       box.releaseSleep()
       await sleeping
       expect(row()?.detail).toBe("Sleeping")
@@ -915,7 +896,6 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
       await expect(registry.sleepCloudBox!("gw-moved")).rejects.toThrow("still at work")
       expect(row()?.status).toBe("connected")
       expect(row()?.detail).toBe("This Cloud Box is still at work")
-      // The connection that never dropped is kept, not dialed again.
       expect(dialed).toHaveLength(1)
       registry.dispose()
     })
@@ -942,7 +922,6 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
       fire(CLOUD_BOX_ANSWER_TIMEOUT_MS)
       await expect(sleeping).rejects.toMatchObject({ reason: "offline" })
       expect(row()?.status).toBe("connected")
-      // The entry is offered again, and the sleep's late answer changes nothing.
       box.releaseSleep()
       await new Promise((resolve) => setTimeout(resolve, 20))
       expect(row()?.detail).not.toBe("Sleeping")
@@ -994,7 +973,6 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
     it(`wakes a box at most ${CLOUD_BOX_AUTO_WAKES} times by itself, then asks for Wake`, async () => {
       const { registry, cloudBoxes, box, clock, row, drop } = movingBox()
       await registry.ensureCloudBox!("boat")
-      // The box runs, but its gateway never answers at the woken address.
       box.answers = false
       drop(0)
       for (let wake = 1; wake <= CLOUD_BOX_AUTO_WAKES; wake += 1) {
@@ -1009,7 +987,6 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
       )
       expect(cloudBoxes.wake).toHaveBeenCalledTimes(CLOUD_BOX_AUTO_WAKES)
 
-      // Pressed by a person, it is woken again, and answers.
       box.answers = true
       await registry.wake!("gw-moved")
       expect(cloudBoxes.wake).toHaveBeenCalledTimes(CLOUD_BOX_AUTO_WAKES + 1)
@@ -1035,7 +1012,6 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
       ...noOtherBoxes,
       ensure: vi.fn(async () => {
         createCount += 1
-        // The first answer is lost (a timeout carries no refusal).
         if (createCount === 1) throw new Error("request timed out")
         return {
           boxId: "22222222-3333-4444-5555-666666666666",
@@ -1051,7 +1027,6 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
             resolveWake = resolve
           }),
       ),
-      // Still being made: a failure asks again later and changes nothing here.
       state: vi.fn(async () => "provisioning" as const),
       sleep: vi.fn(async () => {}),
       delete: vi.fn(
@@ -1073,15 +1048,12 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
       newId: () => "22222222-3333-4444-5555-666666666666",
     })
 
-    // A lost answer, then an enrollment that cannot connect, then success:
-    // the gateway keeps one box per person, so nothing is made twice or deleted.
     const created = await registry.ensureCloudBox!("agent37")
     expect(created.gatewayId).toBe("gw-box-2")
     expect(cloudBoxes.ensure).toHaveBeenCalledTimes(3)
     expect(cloudBoxes.delete).not.toHaveBeenCalled()
     expect(credentialStore.read("gw-box-2")).toBe("tok-3")
 
-    // sleepCloudBox refuses while wake is in flight, and an invalid wake URL rejects.
     const wakePromise = registry.wake!("gw-box-2")
     await expect(registry.sleepCloudBox!("gw-box-2")).rejects.toMatchObject({
       reason: "offline",
@@ -1089,7 +1061,6 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
     resolveWake({ url: "ws://insecure.example.com" })
     await expect(wakePromise).rejects.toMatchObject({ reason: "invalid-url" })
 
-    // dispose() mid-delete still cleans credentialStore and persisted store.
     const deletePromise = registry.deleteCloudBox!("gw-box-2")
     registry.dispose()
     resolveDelete()
@@ -1106,7 +1077,6 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
         throw refusing("box_admission_refused")
       }),
       wake: vi.fn(async () => ({ url: "wss://unused.example.com" })),
-      // Still being made: a failure asks again later and changes nothing here.
       state: vi.fn(async () => "provisioning" as const),
       sleep: vi.fn(async () => {}),
       delete: vi.fn(async () => {}),
@@ -1153,7 +1123,6 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
         }
       }),
       wake: vi.fn(async () => ({ url: "wss://unused.example.com" })),
-      // Still being made: a failure asks again later and changes nothing here.
       state: vi.fn(async () => "provisioning" as const),
       sleep: vi.fn(async () => {}),
       delete: vi.fn(async () => {}),
@@ -1189,7 +1158,6 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
         credential: "tok-3",
       })),
       wake: vi.fn(async () => ({ url: "wss://box-3.example.com" })),
-      // Still being made: a failure asks again later and changes nothing here.
       state: vi.fn(async () => "provisioning" as const),
       sleep: vi.fn(async () => {}),
       delete: vi.fn(async () => {
@@ -1211,7 +1179,6 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
 
     await expect(registry.ensureCloudBox!("agent37")).rejects.toThrow("socket refused")
     expect(cloudBoxes.ensure).toHaveBeenCalledTimes(CLOUD_BOX_ENSURE_ATTEMPTS)
-    // The box is the person's, and other projects may run on it: never deleted here.
     expect(cloudBoxes.delete).not.toHaveBeenCalled()
     expect(current()).toEqual([])
     registry.dispose()

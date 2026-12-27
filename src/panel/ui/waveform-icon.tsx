@@ -1,13 +1,5 @@
 import * as React from "react"
 
-/**
- * The iMessage-style voice-input glyph, ported from the design system's
- * pill-composer story, where it is defined locally rather than exported.
- *
- * Drawn in `currentColor`, so the composer action owns its colour. While
- * `active` the bars pulse like a live level meter, which lets a running
- * recording read as recording without swapping the icon out from under it.
- */
 export function WaveformIcon({
   className,
   active = false,
@@ -40,7 +32,6 @@ export function WaveformIcon({
     return () => animations.forEach((animation) => animation.cancel())
   }, [active])
 
-  // x, y, height, and whether the bar is one of the dimmed outer ones.
   const bars: [number, number, number, boolean][] = [
     [1.25, 7.5, 3, true],
     [4.25, 3, 12, false],

@@ -1,10 +1,4 @@
 // @vitest-environment jsdom
-/**
- * Widgets in the workspace (ADR 326), through the whole shell and the sample
- * plugin: a card in a message opening a tab in its chat's right panel, the
- * panel's tabs and chrome, the window over the panes and the ways it is
- * left, Escape's order, and where focus lands.
- */
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
@@ -75,7 +69,6 @@ afterEach(async () => {
 
 type Store = ReturnType<typeof testStore>
 
-/** The shell over session a — whose conversation carries the sample trail's card — with the sample plugin registered. */
 async function render(): Promise<Store> {
   const source = fakeSource()
   source.transcripts.set("a", {
@@ -114,11 +107,9 @@ async function render(): Promise<Store> {
   return store
 }
 
-/** The frames focus asked for, run because the test says so. */
 const frames = () => flushAnimationFrames(animation, act)
 const shown = (store: Store) => shownIn(store.getState().workspace.panes)
 const content = (store: Store) => store.getState().workspace.content
-/** `value`, or a failed test saying what was not there. */
 function present<T>(value: T | null | undefined, what: string): T {
   if (value === null || value === undefined) throw new Error(`no ${what}`)
   return value
@@ -136,7 +127,6 @@ const press = (command: string) => {
     new KeyboardEvent("keydown", { ...chordEvent(binding.chord, isMac), bubbles: true }),
   )
 }
-/** Escape where focus is, as the browser sends it: from the focused element up. */
 const escape = async (from: Element | null = document.activeElement) => {
   await act(async () =>
     (from ?? document.body).dispatchEvent(
@@ -161,7 +151,6 @@ const button = (scope: ParentNode | null | undefined, name: string) =>
       each.textContent === name || each.getAttribute("aria-label")?.startsWith(name),
   )
 const panel = () => present(host.querySelector<HTMLElement>("#workspace-panel"), "panel")
-/** The panel's tab in front: its widget's part of the panel. */
 const inFront = () =>
   present(
     panel().querySelector<HTMLElement>("[data-panel-widget]"),
@@ -171,16 +160,10 @@ const tabTitles = () =>
   [...panel().querySelectorAll('.workspace-panel-tabs [role="tab"]')].map((tab) =>
     tab.getAttribute("title"),
   )
-/** The focused pane's Chat context column, when it shows. */
 const paneContext = () =>
   host.querySelector(
     '[data-pane-focused] [data-chat-details-card][data-state="open"] [data-chat-context]',
   )
-/**
- * A plugin's part for the chat lives in Chat context (`chat-context.tsx`),
- * a column in the chat's pane: shown from the pane header's button, then the
- * sample plugin's own.
- */
 const openAccessory = async () => {
   if (!paneContext())
     await click(host.querySelector("[data-pane-focused] [data-chat-context-button]"))
@@ -207,10 +190,8 @@ describe("a card in a message", () => {
     expect(panel().hasAttribute("inert")).toBe(false)
     expect(tabTitles()).toEqual(["Sample trail"])
     expect(shownPanel.querySelector("[data-sample-view]")).not.toBeNull()
-    // Its chat is the one the panel is for: no way back to it is drawn.
     expect(shownPanel.querySelector("nav")?.textContent).toBe("Sample trail")
     expect(caret()).toBe(bodyOf(shownPanel))
-    // The panel's tabs are the only ones: none for the chats.
     expect(
       [...host.querySelectorAll('[role="tablist"]')].filter(
         (list) => !list.closest("#workspace-panel"),
@@ -261,7 +242,6 @@ describe("the chat's panel", () => {
     await click(panel().querySelector('[title^="Close Sample trail"]'))
     expect(panelOf(store, "a")).toBeUndefined()
     expect(panel().textContent).toBe("Nothing open")
-    // The panel stays open, as the person left it.
     expect(panel().hasAttribute("inert")).toBe(false)
   })
 
@@ -274,11 +254,9 @@ describe("the chat's panel", () => {
         panel().querySelector<HTMLElement>(`[title^="Close ${title}"]`),
         `close of ${title}`,
       )
-    // Focus on a tab's close falls away with it: into the tab now in front.
     await act(async () => closeOf("Sample notes").focus())
     await click(closeOf("Sample notes"))
     expect(caret()).toBe(bodyOf(inFront()))
-    // The last one gone, into the focused chat's composer.
     await act(async () => closeOf("Sample trail").focus())
     await click(closeOf("Sample trail"))
     expect(caret()).toBe(host.querySelector(".desktop-composer textarea"))
@@ -308,7 +286,6 @@ describe("the chat's panel", () => {
     await frames()
     expect(layout(store).focused).toBe(firstPane(store))
     expect(tabTitles()).toEqual(["Sample notes"])
-    // Opened for a chat no pane shows, it takes the focused pane's place.
     await act(
       async () =>
         void store.dispatch(
@@ -347,11 +324,9 @@ describe("the chat's panel", () => {
     expect(caret()?.hasAttribute("data-sample-back")).toBe(true)
     await escape()
     expect(shownPanel.querySelector("[data-sample-detail]")).toBeNull()
-    // The detail's Back held the caret; gone, the caret falls back to the widget's body.
     expect(caret()).toBe(bodyOf(shownPanel))
     await escape()
     expect(panelOf(store, "a")?.tabs).toEqual([sampleWidgets.trail])
-    // With focus outside the panel, its steps back are not Escape's.
     await click(shownPanel.querySelector('[data-sample-step="0"]'))
     await act(async () => store.dispatch(focusPane({ pane: firstPane(store) })))
     host.querySelector<HTMLElement>(".desktop-composer textarea")?.focus()
@@ -364,7 +339,6 @@ describe("the chat's panel", () => {
 describe("the session's header", () => {
   it("draws each plugin's accessory for its session in its Chat context, which opens in that session's panel", async () => {
     const store = await render()
-    // Not in the header any more: Chat context holds everything about a chat.
     expect(
       host.querySelector("[data-pane-focused] header [data-sample-accessory]"),
     ).toBeNull()
@@ -383,7 +357,6 @@ describe("the session's header", () => {
     await act(async () => void store.dispatch(openSession({ sessionId: "b" })))
     await frames()
     const header = present(host.querySelector("[data-pane-focused] header"), "header")
-    // Straight from the spacer to the pane's actions, as with no plugin at all.
     expect(header.querySelector(".workspace-spacer")?.nextElementSibling?.className).toBe(
       "workspace-pane-actions",
     )
@@ -402,7 +375,6 @@ describe("Chat context", () => {
     expect(paneContext()).toBeNull()
     await click(toggle())
     expect(toggle().getAttribute("aria-expanded")).toBe("true")
-    // In the pane, beside the conversation, never in the window's panel.
     expect(paneContext()).not.toBeNull()
     expect(panel().querySelector("[data-chat-context]")).toBeNull()
     expect(tabTitles()).toEqual(["Sample trail"])
@@ -416,7 +388,6 @@ describe("Chat context", () => {
     await click(section("environment").querySelector("button[aria-expanded]"))
     expect(section("environment").getAttribute("data-open")).toBe("false")
     expect(section("environment").querySelector(".chat-context-body")).toBeNull()
-    // Hidden and shown again, folded stays folded.
     await click(toggle())
     expect(paneContext()).toBeNull()
     await click(toggle())
@@ -505,7 +476,6 @@ describe("the window", () => {
     await act(async () => press("showOverview"))
     await frames()
     expect(content(store)).toBe("agents")
-    // ⌘1 on the pane already focused goes back to the panes all the same.
     await act(async () => press("focusPane1"))
     await frames()
     expect(content(store)).toBe("panes")
@@ -547,7 +517,6 @@ describe("the window", () => {
     )
     search.focus()
     await act(async () => {
-      // As typing does: through the input's own setter, which React hears.
       const set = present(
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set,
         "value setter",
@@ -589,7 +558,6 @@ describe("the window", () => {
     expect(caret()).toBe(bodyOf(windowShown()))
     await show(sampleWidgets.trail)
     expect(theWindow().querySelector("[data-sample-detail]")).toBeNull()
-    // No step back left over: the first Escape is the host's.
     await escape()
     expect(content(store)).toBe("panes")
   })

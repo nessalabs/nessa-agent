@@ -1,9 +1,3 @@
-/**
- * The sample workspace's decisions: a few settled ones for the split-panes
- * chat, newest first as the gateway lists them, so Chat context and the
- * decisions dialog have rows to show. Times are minutes before the window
- * opened.
- */
 import type { DecisionSource } from "../../application/ports"
 import type { Decision } from "../../model/decisions"
 
@@ -170,7 +164,6 @@ export function sampleDecisions({
       ...(live?.(sessionId) ?? []),
       ...(bySession[sessionId] ?? []),
     ],
-    // Nothing waits in the sample, so there is nothing to pause.
     pauseAutoPick: async () => false,
   }
 }
