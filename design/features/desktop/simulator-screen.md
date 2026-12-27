@@ -59,7 +59,7 @@ what the person is doing.
 ## Requirements
 
 - **SIMVIEW-001** [test]: A chat's menu has "Open Simulator". It opens the big view with the chat at its side, also when no phone stands beside the chat yet. A chat of another person's, or one that has not begun, doesn't have it.
-  Required scenarios: opens-from-the-menu, not-for-a-shared-chat
+  Required scenarios: opens-from-the-menu, not-for-a-shared-chat, not-for-a-guest
 - **SIMVIEW-002** [test]: While something is missing that Start can't get, the screen names it, says what comes after, and has one button for what can be done now. It goes on by itself when the thing is there.
   Required scenarios: each-missing-part, goes-on-by-itself
 - **SIMVIEW-003** [test]: iOS downloads after a press, shows how far it is, can be cancelled, and says why it failed with a way to try again.

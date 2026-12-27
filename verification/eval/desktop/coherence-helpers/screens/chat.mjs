@@ -24,6 +24,7 @@ import {
   appPaneSources,
   openAppPane,
   companionScreens,
+  simulatorScreens,
   reloadedInTheme,
 } from "../shared.mjs"
 
@@ -110,6 +111,7 @@ export const screens = [
   },
   ...handoverScreens,
   ...companionScreens,
+  ...simulatorScreens,
   {
     name: "chat-image-tile",
     page: "/desktop.html",

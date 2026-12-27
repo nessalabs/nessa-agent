@@ -40,6 +40,20 @@ function screenAfter(screen: SampleScreen, input: PhoneInput): SampleScreen {
   }
 }
 
+const macs: Readonly<Record<string, Partial<PhonesListed>>> = {
+  "no-system": { phones: [], missing: "system", freeMegabytes: 98_000 },
+}
+
+export function sampleMacFor(search: string): Partial<PhonesListed> {
+  const name = new URLSearchParams(search).get("simulatorsOn")
+  if (name === null) return {}
+  if (!Object.hasOwn(macs, name))
+    throw new Error(
+      `No sample is named simulatorsOn=${name}. Pick one of: ${Object.keys(macs).join(", ")}`,
+    )
+  return macs[name] ?? {}
+}
+
 export function sampleSimulators({
   after,
   mac = {},
