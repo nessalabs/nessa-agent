@@ -31,13 +31,10 @@ export function stillWaiting(
 
 export function phonesToNotice(
   waiting: readonly IntroducedPhone[],
-  announced: ReadonlySet<string>,
   closed: ReadonlySet<string>,
   now: number,
 ): readonly IntroducedPhone[] {
-  return stillWaiting(waiting, now).filter(
-    (phone) => announced.has(phone.invitationId) && !closed.has(phone.invitationId),
-  )
+  return stillWaiting(waiting, now).filter((phone) => !closed.has(phone.invitationId))
 }
 
 export type AllowStep =

@@ -312,6 +312,36 @@ macro_rules! mapped_enum {
         }
     };
 }
-mapped_enum!(WireTerminalCause, TerminalCause, {CredentialRevoked, Denied, Cancelled, Expired, Restarted});
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) enum WireTerminalCause {
+    CredentialRevoked,
+    Denied,
+    Cancelled,
+    Expired,
+    Restarted,
+}
+impl From<TerminalCause> for WireTerminalCause {
+    fn from(value: TerminalCause) -> Self {
+        match value {
+            TerminalCause::CredentialRevoked => Self::CredentialRevoked,
+            TerminalCause::Denied => Self::Denied,
+            TerminalCause::Cancelled | TerminalCause::SignedOut => Self::Cancelled,
+            TerminalCause::Expired => Self::Expired,
+            TerminalCause::Restarted => Self::Restarted,
+        }
+    }
+}
+impl From<WireTerminalCause> for TerminalCause {
+    fn from(value: WireTerminalCause) -> Self {
+        match value {
+            WireTerminalCause::CredentialRevoked => Self::CredentialRevoked,
+            WireTerminalCause::Denied => Self::Denied,
+            WireTerminalCause::Cancelled => Self::Cancelled,
+            WireTerminalCause::Expired => Self::Expired,
+            WireTerminalCause::Restarted => Self::Restarted,
+        }
+    }
+}
 mapped_enum!(WireAttemptFailure, AttemptFailure, {InvalidProof, ConnectionClosed, HandshakeDeadline, VerifierUnavailable});
 mapped_enum!(WireIntroductionRefusal, IntroductionRefusal, {NotThisAccount, Unavailable, Busy, RecentlyDeclined, Invalid});

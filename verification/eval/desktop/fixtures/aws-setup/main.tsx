@@ -177,7 +177,6 @@ const devices: DevicesGateway = {
   list: () => ok({}),
   cloud: () => ok("disconnected" as const),
   linked: () => ok([]),
-  introduced: () => ok([]),
   allow: unanswered,
   decline: unanswered,
   onWaiting: () => () => {},

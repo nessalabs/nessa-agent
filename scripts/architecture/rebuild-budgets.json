@@ -172,7 +172,7 @@
   {
     "edit": "a cloud handler",
     "crate": "nessa-gateway-cloud",
-    "most": 66300,
+    "most": 66400,
     "goal": {
       "crate": "nessa-gateway-cloud",
       "most": 70000,

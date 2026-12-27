@@ -147,6 +147,15 @@ owns the chart. The desktop approval is
 - **NDEV-072**: A name from the list is cut to what the app takes, without letters that can't be seen or that turn the text around. One device's name never keeps the others from being listed.
   Required scenarios: a-name-from-the-list-always-fits-and-hides-nothing
 
+- **NDEV-073**: When the computer's sign-in ends (signing out, an end by Nessa Cloud, or another sign-in in its place), every introduction the owner has not answered ends `SignedOut`, by `System`, before the sign-in is gone from the computer, and `pairings.waitingChanged` no longer holds it. One past its deadline keeps `Expired`. It starts no cool-down. The phone hears `cancelled`, which says nothing about the sign-in.
+  Required scenarios: only-a-waiting-introduction-ends-with-the-sign-in, signing-out-ends-what-the-owner-has-not-answered
+
+- **NDEV-074**: An introduction that was checked while the sign-in was still there, and is recorded after it ended, ends `SignedOut` too.
+  Required scenarios: a-phone-checked-before-the-sign-in-ended-is-not-left-waiting
+
+- **NDEV-075**: The end of the sign-in leaves an approved or linked phone, and a pairing by code, as they are.
+  Required scenarios: the-end-of-a-sign-in-leaves-an-allowed-phone-and-a-code-alone
+
 ## Plan
 
 - [x] `protocol` Freeze the introduction envelope, `pairings.waitingChanged` and the directory status (NDEV-008 to NDEV-014).
@@ -161,6 +170,7 @@ owns the chart. The desktop approval is
 - [x] `own-list` The check uses the computer's own sign-in, by [the one client](cloud-client.md).
 - [x] `one-list` Settings reads and removes from the one list (NDEV-068 to NDEV-072).
 - [x] `one-introduction` Remove the introduction by token, its token and signature code, and the signed gateway and phone records of the older device directory.
+- [x] `sign-out` End what waits for the owner with the sign-in it was asked under (NDEV-073 to NDEV-075; `IntroducedPhoneSignOut.tla`; #2159).
 
 ## Verification
 

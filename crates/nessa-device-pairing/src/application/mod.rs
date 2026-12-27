@@ -32,6 +32,7 @@ pub use cleanup::{CleanupError, SettleCleanup};
 pub use introduction::{
     IntroducePhone, IntroductionAnswer, IntroductionAudit, IntroductionAuditOutcome,
     IntroductionAuditRecord, IntroductionAuditUnavailable, IntroductionVerifier,
+    WaitingIntroductions,
 };
 pub use linking::{
     LinkingApply, LinkingAudit, LinkingAuditPhase, LinkingAuditRecord, LinkingAuditUnavailable,

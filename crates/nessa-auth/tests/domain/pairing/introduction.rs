@@ -303,3 +303,43 @@ fn spec_ndev_030_only_an_open_record_for_the_phone_is_busy() {
         );
     }
 }
+
+#[test]
+fn spec_ndev_073_only_a_waiting_introduction_ends_with_the_sign_in() {
+    let ended = claimed().end_with_sign_in(CREATED + 2).unwrap().unwrap();
+    assert_eq!(
+        ended.after().terminal(),
+        Some((TerminalCause::SignedOut, &PairingInitiator::System))
+    );
+    assert_eq!(ended.after().ended_at_ms(), Some(CREATED + 2));
+    assert_eq!(ended.after().end_with_sign_in(CREATED + 3), Ok(None));
+    for untouched in [available(), approved(), active()] {
+        assert_eq!(untouched.end_with_sign_in(CREATED + 9), Ok(None));
+        assert_eq!(
+            untouched.transition(
+                PairingEvent::end(TerminalCause::SignedOut),
+                PairingInitiator::System,
+                CREATED + 9
+            ),
+            Err(PairingError::Invalid)
+        );
+    }
+    assert_eq!(
+        claimed().transition(
+            PairingEvent::end(TerminalCause::SignedOut),
+            owner(),
+            CREATED + 2
+        ),
+        Err(PairingError::Invalid)
+    );
+    let late = claimed().expires_at_ms();
+    let lapsed = claimed().end_with_sign_in(late).unwrap().unwrap();
+    assert_eq!(
+        lapsed.after().terminal(),
+        Some((TerminalCause::Expired, &PairingInitiator::System))
+    );
+    assert_eq!(
+        admit_introduction(&[ended.after().clone()], &[0x17; 32], phone(), CREATED + 3),
+        Ok(None)
+    );
+}
