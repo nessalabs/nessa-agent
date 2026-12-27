@@ -1,4 +1,4 @@
-use super::{KnownWords, LocalCredentialStore, LocalStoreError, Registry, PANEL_PRINCIPAL};
+use super::{KnownWords, LocalStoreError, Registry, SignInStore, PANEL_PRINCIPAL};
 use nessa_auth::application::{
     credential_admin::{CredentialIssuePurpose, IssueCredentialOutcome, IssueCredentialRequest},
     dto::{
@@ -131,7 +131,7 @@ pub(super) fn check_window(
     Ok(())
 }
 
-impl LocalCredentialStore {
+impl SignInStore {
     pub fn issue_window(
         &self,
         credential_id: String,
@@ -150,7 +150,7 @@ impl LocalCredentialStore {
         minter_credential_id: &str,
         read_at: u64,
     ) -> Result<IssueCredentialRequest, LocalStoreError> {
-        let slot = self.registry()?;
+        let slot = self.file.registry()?;
         let current = slot.as_ref().ok_or(LocalStoreError::NotInitialized)?;
         let membership = catalogue_membership(current)?.clone();
         let principal = current
@@ -162,7 +162,7 @@ impl LocalCredentialStore {
         let grants = window_grants(
             current,
             &membership,
-            &KnownWords::new(self.grants.as_ref()),
+            &KnownWords::new(self.file.grants.as_ref()),
             read_at,
         )?;
         let issuer_principal_id = current
@@ -194,7 +194,7 @@ impl LocalCredentialStore {
         clock: &dyn Clock,
         lifetime_seconds: Option<u64>,
     ) -> Result<IssueCredentialOutcome, LocalStoreError> {
-        self.commit_issue(
+        self.file.commit_issue(
             request,
             IssuePath::Window,
             super::IssueAdmission::Window(WindowCommit {
@@ -202,7 +202,7 @@ impl LocalCredentialStore {
                 clock,
                 lifetime_seconds,
             }),
-            self.slot()?,
+            self.file.slot()?,
         )
     }
 }

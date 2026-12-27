@@ -3,7 +3,7 @@ use super::*;
 use nessa_auth::application::credential_admin::ListCredentialsRequest;
 use nessa_auth::application::{pairing::OwnerPhonePurposeSource, ports::IssuePath};
 fn active_signed(f: &SignedFixture) -> PairingRecord {
-    let approved = ready(f.store.authorize_owner_phone(
+    let approved = ready(f.devices.authorize_owner_phone(
         &f.initial,
         &f.proof,
         &signed_admission(f, f.initial.intent()),
@@ -12,7 +12,7 @@ fn active_signed(f: &SignedFixture) -> PairingRecord {
     .unwrap();
     let credential = CredentialId::new("owner-phone-device").unwrap();
     let request = AttemptId::new([77; 16]);
-    f.store
+    f.devices
         .stage_pairing(
             approved.id(),
             credential.clone(),
@@ -29,10 +29,10 @@ fn active_signed(f: &SignedFixture) -> PairingRecord {
         approved.intent().generation(),
     )
     .unwrap();
-    f.store
+    f.devices
         .remember_receiver(approved.id(), &receipt, &Time)
         .unwrap();
-    f.store
+    f.devices
         .publish_pairing(
             approved.id(),
             &signed_admission(f, approved.intent()),
@@ -60,11 +60,12 @@ fn tls_channel(seed: u8) -> NativeTransport<UnixStream> {
     server.join().unwrap()
 }
 fn device_session(
-    store: &LocalCredentialStore,
+    store: &SignInStore,
     channel: &NativeTransport<UnixStream>,
     id: &str,
 ) -> Result<AuthenticatedSession, AccessError> {
-    let verifier = store.device_verifier(channel.device_proof());
+    let devices = DeviceStore::new(Arc::clone(store.file()));
+    let verifier = devices.device_verifier(channel.device_proof());
     ready(
         AuthenticateSession {
             policy: &crate::cedar::CedarPolicyEvaluator::new().unwrap(),
@@ -82,12 +83,12 @@ fn device_session(
 fn purpose_requires_actual_signed_active_device_and_retains_original_receiver_scope() {
     let f = signed_fixture();
     active_signed(&f);
-    assert!(ready(f.store.owner_phone_purpose(&f.session, &Time))
+    assert!(ready(f.devices.owner_phone_purpose(&f.session, &Time))
         .unwrap()
         .is_none());
     let channel = tls_channel(42);
     let session = device_session(&f.store, &channel, "owner-phone-device").unwrap();
-    let purpose = ready(f.store.owner_phone_purpose(&session, &Time))
+    let purpose = ready(f.devices.owner_phone_purpose(&session, &Time))
         .unwrap()
         .unwrap();
     assert_eq!(purpose.credential().as_str(), "owner-phone-device");
@@ -106,13 +107,14 @@ fn spec_authz_009_a_phone_whose_signed_words_changed_loads_and_is_refused() {
     let path = f.directory.path().join("native/credentials.v1.json");
     let current: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
-    let outdated = |store: &LocalCredentialStore| {
+    let outdated = |store: &SignInStore| {
         let request = ListCredentialsRequest {
             organization_id: "org-1".into(),
         };
         store.listing_sync(&request).unwrap().outdated
     };
     assert!(outdated(&f.store).is_empty());
+    drop(f.devices);
     drop(f.store);
     let phone_grants = |value: &mut serde_json::Value, words: &[&str]| {
         let phone = value["credentials"]
@@ -189,7 +191,7 @@ fn active_purpose_survives_expired_and_revoked_bootstrap_but_not_device_revocati
     active_signed(&f);
     let channel = tls_channel(42);
     let session = device_session(&f.store, &channel, "owner-phone-device").unwrap();
-    assert!(ready(f.store.owner_phone_purpose(&session, &Later))
+    assert!(ready(f.devices.owner_phone_purpose(&session, &Later))
         .unwrap()
         .is_some());
     f.store
@@ -200,7 +202,7 @@ fn active_purpose_survives_expired_and_revoked_bootstrap_but_not_device_revocati
             revoked_at: 110,
         })
         .unwrap();
-    assert!(ready(f.store.owner_phone_purpose(&session, &Time))
+    assert!(ready(f.devices.owner_phone_purpose(&session, &Time))
         .unwrap()
         .is_some());
     f.store
@@ -212,7 +214,7 @@ fn active_purpose_survives_expired_and_revoked_bootstrap_but_not_device_revocati
         })
         .unwrap();
     assert!(matches!(
-        ready(f.store.owner_phone_purpose(&session, &Time)),
+        ready(f.devices.owner_phone_purpose(&session, &Time)),
         Err(AccessError::CredentialRevoked)
     ));
 }
@@ -221,7 +223,7 @@ fn all_legacy_canonical_pairing_classes_remain_without_owner_phone_purpose() {
     for fixture in [enrolled_claim(), peer_claim(), environment_claim()] {
         publish(&fixture);
         let session = device_session(&fixture.store, &fixture.channel, "native-device").unwrap();
-        assert!(ready(fixture.store.owner_phone_purpose(&session, &Time))
+        assert!(ready(fixture.devices.owner_phone_purpose(&session, &Time))
             .unwrap()
             .is_none());
     }
@@ -248,7 +250,7 @@ fn all_coarse_grants_on_an_ordinary_issued_credential_never_make_owner_phone_pur
         .execute(&evidence, &AudienceId::new("gateway-1").unwrap()),
     )
     .unwrap();
-    assert!(ready(f.store.owner_phone_purpose(&session, &Time))
+    assert!(ready(f.devices.owner_phone_purpose(&session, &Time))
         .unwrap()
         .is_none());
 }
@@ -288,7 +290,7 @@ fn delegated_membership_loss_is_an_error_never_missing_purpose() {
     f.store.publish_revision(revision);
     drop(slot);
     assert!(matches!(
-        ready(f.store.owner_phone_purpose(&session, &Time)),
+        ready(f.devices.owner_phone_purpose(&session, &Time)),
         Err(AccessError::InactiveMembership)
     ));
 }
@@ -296,7 +298,7 @@ fn delegated_membership_loss_is_an_error_never_missing_purpose() {
 #[test]
 fn purpose_refuses_revision_changed_after_current_session_snapshot() {
     struct RevokeAfterSnapshot<'a> {
-        store: &'a LocalCredentialStore,
+        store: &'a SignInStore,
         fired: std::sync::atomic::AtomicBool,
     }
     impl Clock for RevokeAfterSnapshot<'_> {
@@ -322,12 +324,12 @@ fn purpose_refuses_revision_changed_after_current_session_snapshot() {
         fired: std::sync::atomic::AtomicBool::new(false),
     };
     assert!(matches!(
-        ready(f.store.owner_phone_purpose(&session, &clock)),
+        ready(f.devices.owner_phone_purpose(&session, &clock)),
         Err(AccessError::StaleRevision)
     ));
     assert!(clock.fired.load(std::sync::atomic::Ordering::SeqCst));
     assert!(matches!(
-        ready(f.store.owner_phone_purpose(&session, &Time)),
+        ready(f.devices.owner_phone_purpose(&session, &Time)),
         Err(AccessError::CredentialRevoked)
     ));
 }
@@ -339,8 +341,8 @@ mod original_projection;
 #[test]
 fn a_credential_says_what_it_was_issued_to_even_after_revocation() {
     use nessa_auth::application::pairing::{CredentialDevice, CredentialDeviceSource};
-    let device = |store: &LocalCredentialStore, id: &str| {
-        ready(store.credential_device(&CredentialId::new(id).unwrap())).unwrap()
+    let device = |store: &SignInStore, id: &str| {
+        ready(DeviceStore::new(Arc::clone(store.file())).credential_device(&CredentialId::new(id).unwrap())).unwrap()
     };
     let f = signed_fixture();
     active_signed(&f);

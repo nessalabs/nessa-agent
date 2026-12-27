@@ -286,7 +286,7 @@ fn keep_request(registry: &mut Registry, issuer: &str, request: &ProviderRequest
     registry.external.provider_requests.drain(..overflow);
 }
 
-impl LocalCredentialStore {
+impl PeopleStore {
     fn roster_write(
         &self,
         act: &HostedAct,
@@ -295,7 +295,7 @@ impl LocalCredentialStore {
         if !keeps_roster(act.source) {
             return Err(HostedPeopleError::ManagedByProvider);
         }
-        let mut slot = self.slot().map_err(refusal)?;
+        let mut slot = self.file.slot().map_err(refusal)?;
         let current = slot.as_ref().ok_or(HostedPeopleError::Unavailable)?;
         let mut next = next_of(current).map_err(refusal)?;
         if !fenced(&mut next, act.epoch) {
@@ -310,7 +310,7 @@ impl LocalCredentialStore {
         if !keeps_roster(act.source) {
             return Err(HostedPeopleError::ManagedByProvider);
         }
-        let slot = self.registry().map_err(refusal)?;
+        let slot = self.file.registry().map_err(refusal)?;
         let current = slot.as_ref().ok_or(HostedPeopleError::Unavailable)?;
         Ok(current
             .external
@@ -327,7 +327,7 @@ impl LocalCredentialStore {
         at: u64,
         epoch: u64,
     ) -> Result<bool, HostedPeopleError> {
-        let mut slot = self.slot().map_err(refusal)?;
+        let mut slot = self.file.slot().map_err(refusal)?;
         let current = slot.as_ref().ok_or(HostedPeopleError::Unavailable)?;
         let mut next = next_of(current).map_err(refusal)?;
         if !fenced(&mut next, epoch) {
@@ -354,9 +354,9 @@ impl LocalCredentialStore {
     }
 }
 
-impl LocalCredentialStore {
+impl PeopleStore {
     fn hosted_subject(&self, person: &PrincipalId) -> Result<HostedSubject, HostedPeopleError> {
-        let slot = self.registry().map_err(refusal)?;
+        let slot = self.file.registry().map_err(refusal)?;
         let current = slot.as_ref().ok_or(HostedPeopleError::Unavailable)?;
         let (issuer, subject, _) = hosted_person(current, person)?;
         Ok(HostedSubject { issuer, subject })
@@ -371,7 +371,7 @@ impl LocalCredentialStore {
         if act.source != MembershipSource::Listing {
             return Err(HostedPeopleError::ManagedByProvider);
         }
-        let mut slot = self.slot().map_err(refusal)?;
+        let mut slot = self.file.slot().map_err(refusal)?;
         let current = slot.as_ref().ok_or(HostedPeopleError::Unavailable)?;
         let mut next = next_of(current).map_err(refusal)?;
         if !fenced(&mut next, act.epoch) {
@@ -382,7 +382,7 @@ impl LocalCredentialStore {
     }
 }
 
-impl ProviderRequests for LocalCredentialStore {
+impl ProviderRequests for PeopleStore {
     fn subject_of<'a>(
         &'a self,
         person: &'a PrincipalId,
@@ -400,7 +400,7 @@ impl ProviderRequests for LocalCredentialStore {
     }
 }
 
-impl HostedPeople for LocalCredentialStore {
+impl HostedPeople for PeopleStore {
     fn manages(&self, source: MembershipSource) -> bool {
         keeps_roster(source)
     }

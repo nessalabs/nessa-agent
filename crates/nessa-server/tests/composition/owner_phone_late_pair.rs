@@ -119,6 +119,8 @@ async fn signed_owner_phone_lost_observer_retains_late_pair_and_first_expiry_unt
 {
     let namespace = Namespace::new();
     let registry = namespace.registry();
+    let sign_in = Arc::new(SignInStore::new(Arc::clone(&registry)));
+    let devices = Arc::new(DeviceStore::new(Arc::clone(&registry)));
     let token = credential(&registry);
     let clock = Arc::new(Time(AtomicU64::new(SystemClock.unix_milliseconds())));
     // A canonicalized temp path is a reparse point on Windows, which the
@@ -132,8 +134,8 @@ async fn signed_owner_phone_lost_observer_retains_late_pair_and_first_expiry_unt
     nessa_local_storage::create_directory_beneath(&private, std::path::Path::new("state")).unwrap();
     let keys = Arc::new(FilePairingState::open(&private, std::path::Path::new("state")).unwrap());
     let identity = restore_gateway_identity(
-        registry.clone(),
-        Arc::new(RegistryGatewayId(registry.clone())),
+        devices.clone(),
+        Arc::new(RegistryGatewayId(sign_in.clone())),
         keys.clone(),
         clock.clone(),
         OsEntropy,
@@ -154,10 +156,10 @@ async fn signed_owner_phone_lost_observer_retains_late_pair_and_first_expiry_unt
     });
     let gateway = Arc::new(
         GatewayPairing::open(PairingRuntimeDependencies {
-            enrollments: registry.clone(),
-            originals: registry.clone(),
-            introductions: registry.clone(),
-            access: registry.clone(),
+            enrollments: devices.clone(),
+            originals: devices.clone(),
+            introductions: devices.clone(),
+            access: sign_in.clone(),
             policy: Arc::new(CedarPolicyEvaluator::new().unwrap()),
             receivers: held.clone(),
             clock: clock.clone(),
@@ -206,7 +208,7 @@ async fn signed_owner_phone_lost_observer_retains_late_pair_and_first_expiry_unt
     });
     let observed_socket = tokio::task::block_in_place(|| observer(address, &token, params.clone()));
     let paired = tokio::time::timeout(WAIT, parked).await.unwrap().unwrap();
-    let staging = registry
+    let staging = devices
         .pending_pairings()
         .unwrap()
         .iter()
@@ -218,7 +220,7 @@ async fn signed_owner_phone_lost_observer_retains_late_pair_and_first_expiry_unt
     assert!(staging.receiver_binding().is_none());
     assert!(
         matches!(
-            registry.clone().acquire_stage(original_id),
+            devices.clone().acquire_stage(original_id),
             Err(PairingStoreError::StageOccupied)
         ),
         "physical Pair owns the stage before observer loss"
@@ -232,7 +234,7 @@ async fn signed_owner_phone_lost_observer_retains_late_pair_and_first_expiry_unt
     };
     drop(observed_socket);
     assert!(matches!(
-        registry.clone().acquire_stage(original_id),
+        devices.clone().acquire_stage(original_id),
         Err(PairingStoreError::StageOccupied)
     ));
     clock.0.store(staging.expires_at_ms() + 1, Ordering::SeqCst);
@@ -244,7 +246,7 @@ async fn signed_owner_phone_lost_observer_retains_late_pair_and_first_expiry_unt
     assert_eq!(terminal["terminal"]["cause"], "expired");
     assert_eq!(terminal["cleanupPending"], true);
     assert!(matches!(
-        registry.clone().acquire_stage(original_id),
+        devices.clone().acquire_stage(original_id),
         Err(PairingStoreError::StageOccupied)
     ));
     assert_eq!(held.pairs.load(Ordering::SeqCst), 1);
@@ -275,7 +277,7 @@ async fn signed_owner_phone_lost_observer_retains_late_pair_and_first_expiry_unt
         .unwrap()
         .unwrap();
     tokio::time::timeout(WAIT, shutdown).await.unwrap().unwrap();
-    let settled = registry.read_pairing(original_id).unwrap();
+    let settled = devices.read_pairing(original_id).unwrap();
     assert_eq!(settled.phase(), PairingPhase::Terminal);
     assert_eq!(
         settled.terminal().unwrap().0,
@@ -293,7 +295,7 @@ async fn signed_owner_phone_lost_observer_retains_late_pair_and_first_expiry_unt
     assert_eq!(binding.access_epoch, fenced.epoch());
     // No canonical delegated publication occurred; the stopped stage is historical evidence.
     assert!(matches!(
-        registry.read(paired.credential()).await,
+        sign_in.read(paired.credential()).await,
         Err(AccessError::InvalidCredential)
     ));
     stop.send(()).unwrap();

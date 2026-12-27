@@ -3,7 +3,7 @@
 
 use super::{
     access_snapshot, check_secret, issue_fingerprint, parse_token, windows::catalogue_membership,
-    LocalCredentialStore, LocalStoreError, Registry, StoredCredential, StoredProof,
+    LocalStoreError, Registry, RegistryFile, StoredCredential, StoredProof,
 };
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use nessa_auth::{
@@ -33,6 +33,17 @@ use nessa_auth::{
 use nessa_types::app_identity::ExtensionAppId;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use std::sync::Arc;
+
+pub struct AppStore {
+    file: Arc<RegistryFile>,
+}
+
+impl AppStore {
+    pub fn new(file: Arc<RegistryFile>) -> Self {
+        Self { file }
+    }
+}
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
@@ -57,7 +68,7 @@ pub(super) struct AppIssueCommit<'a> {
     pub(super) observed_revision: u64,
 }
 
-impl LocalCredentialStore {
+impl AppStore {
     /// The principal `app` has under this registry's owner, in
     /// `organization` at `audience`: the one its credentials sign in as, and
     /// the owner of every conversation it starts. The same whether or not
@@ -70,6 +81,7 @@ impl LocalCredentialStore {
         app: &ExtensionAppId,
     ) -> Result<PrincipalId, LocalStoreError> {
         let owner = self
+            .file
             .with_published_registry(owner_principal)
             .map_err(|_| LocalStoreError::Corrupt)?;
         app_principal(&owner, organization, audience, app).map_err(|_| LocalStoreError::Corrupt)
@@ -85,8 +97,9 @@ impl LocalCredentialStore {
         clock: &dyn Clock,
         policy: &dyn PolicyEvaluator,
     ) -> Result<IssueCredentialOutcome, LocalStoreError> {
+        let access = self.file.access_reader();
         let snapshot = ReadCurrentSession {
-            access: self,
+            access: &access,
             clock,
         }
         .execute(session)
@@ -94,6 +107,7 @@ impl LocalCredentialStore {
         .map_err(|_| LocalStoreError::Conflict)?;
         let context = session.context();
         let (owner_membership, owner_principal, panel_membership) = self
+            .file
             .with_published_registry(|registry| {
                 if registry.revision != snapshot.revision {
                     return Err(AccessError::StaleRevision);
@@ -144,7 +158,7 @@ impl LocalCredentialStore {
         .to_owned();
         let organization = context.organization_id().as_str();
         let audience = context.audience_id().as_str();
-        self.commit_issue(
+        self.file.commit_issue(
             IssueCredentialRequest {
                 purpose: CredentialIssuePurpose::Product,
                 request_id: approval.request_id,
@@ -192,7 +206,7 @@ impl LocalCredentialStore {
                 },
                 observed_revision: snapshot.revision,
             }),
-            self.waited_slot().await?,
+            self.file.waited_slot().await?,
         )
     }
 
@@ -203,8 +217,8 @@ impl LocalCredentialStore {
         id: &CredentialId,
         now: u64,
     ) -> Result<AppCredentialBinding, AccessError> {
-        let standings = self.current_standings();
-        self.with_published_registry(|registry| {
+        let standings = self.file.current_standings();
+        self.file.with_published_registry(|registry| {
             let stored = registry
                 .credentials
                 .iter()
@@ -233,23 +247,7 @@ impl LocalCredentialStore {
     }
 }
 
-impl LocalCredentialStore {
-    /// Whether `issuer` already revoked a credential under `request_id`: a
-    /// retried revoke command answers from this once nothing is left live.
-    pub fn revoked_under(
-        &self,
-        issuer: &PrincipalId,
-        request_id: &str,
-    ) -> Result<bool, AccessError> {
-        self.with_published_registry(|registry| {
-            Ok(registry.revoke_receipts.iter().any(|receipt| {
-                receipt.issuer_principal_id == issuer.as_str() && receipt.request_id == request_id
-            }))
-        })
-    }
-}
-
-impl AppCredentials for LocalCredentialStore {
+impl AppCredentials for AppStore {
     fn verify_app<'a>(
         &'a self,
         evidence: &'a CredentialEvidence,
@@ -257,7 +255,7 @@ impl AppCredentials for LocalCredentialStore {
     ) -> PortFuture<'a, AppCredentialSnapshot> {
         Box::pin(async move {
             let (credential_id, secret) = parse_token(evidence.expose_bytes())?;
-            self.with_published_registry(|registry| {
+            self.file.with_published_registry(|registry| {
                 let stored = registry
                     .credentials
                     .iter()
@@ -273,34 +271,34 @@ impl AppCredentials for LocalCredentialStore {
                     return Err(AccessError::InvalidCredential);
                 };
                 check_secret(verifier, &secret)?;
-                scoped_snapshot(registry, stored, self.current_standings().as_deref())
+                scoped_snapshot(registry, stored, self.file.current_standings().as_deref())
             })
         })
     }
 
     fn read_app<'a>(&'a self, id: &'a CredentialId) -> PortFuture<'a, AppCredentialSnapshot> {
         Box::pin(async move {
-            self.with_published_registry(|registry| {
+            self.file.with_published_registry(|registry| {
                 let stored = registry
                     .credentials
                     .iter()
                     .find(|entry| entry.metadata.id == id.as_str())
                     .ok_or(AccessError::InvalidCredential)?;
-                scoped_snapshot(registry, stored, self.current_standings().as_deref())
+                scoped_snapshot(registry, stored, self.file.current_standings().as_deref())
             })
         })
     }
 }
 
-impl AppReaches for LocalCredentialStore {
+impl AppReaches for AppStore {
     fn reach(
         &self,
         organization: &OrganizationId,
         principal: &PrincipalId,
         now: u64,
     ) -> Result<Option<AppReach>, AccessError> {
-        let standings = self.current_standings();
-        self.with_published_registry(|registry| {
+        let standings = self.file.current_standings();
+        self.file.with_published_registry(|registry| {
             let live = registry.credentials.iter().rev().find(|entry| {
                 let held = &entry.metadata;
                 held.principal_id == principal.as_str()
@@ -580,6 +578,10 @@ mod tests {
         },
     };
 
+    fn app_store(store: &crate::local::SignInStore) -> AppStore {
+        AppStore::new(Arc::clone(store.file()))
+    }
+
     struct Time(u64);
     impl Clock for Time {
         fn unix_milliseconds(&self) -> u64 {
@@ -652,7 +654,7 @@ mod tests {
         let panel = surface("nessa-panel", "panel-one");
         let other = surface("helper", "helper-one");
         assert!(matches!(
-            ready(store.issue_app(
+            ready(app_store(&store).issue_app(
                 &other,
                 request("app-from-helper", "notes", PluginRight::SessionsRead),
                 &clock,
@@ -660,7 +662,7 @@ mod tests {
             )),
             Err(LocalStoreError::Conflict)
         ));
-        let IssueCredentialOutcome::Issued { evidence, .. } = ready(store.issue_app(
+        let IssueCredentialOutcome::Issued { evidence, .. } = ready(app_store(&store).issue_app(
             &panel,
             request("app-from-panel", "notes", PluginRight::SessionsRead),
             &clock,
@@ -671,7 +673,7 @@ mod tests {
         };
         let acts_for = |app: &nessa_auth::application::session::ScopedAppSession| {
             let context = app.app_identity().context();
-            store
+            app_store(&store)
                 .reach(context.organization_id(), context.principal_id(), 120)
                 .unwrap()
                 .unwrap()
@@ -679,7 +681,7 @@ mod tests {
         };
         let app = ready(
             AuthenticateAppSession {
-                credentials: &store,
+                credentials: &app_store(&store),
                 clock: &clock,
                 policy: &policy,
             }
@@ -705,7 +707,7 @@ mod tests {
             .execute(&owner_proof, &audience),
         )
         .unwrap();
-        let IssueCredentialOutcome::Issued { evidence, .. } = ready(store.issue_app(
+        let IssueCredentialOutcome::Issued { evidence, .. } = ready(app_store(&store).issue_app(
             &owner,
             request("app-from-owner", "notes", PluginRight::SessionsRead),
             &clock,
@@ -716,7 +718,7 @@ mod tests {
         };
         let again = ready(
             AuthenticateAppSession {
-                credentials: &store,
+                credentials: &app_store(&store),
                 clock: &clock,
                 policy: &policy,
             }
@@ -753,7 +755,7 @@ mod tests {
         assert!(owner.context().app_namespace().is_default());
         let app_a = CredentialId::new("app-credential-a").unwrap();
         let app_b = CredentialId::new("app-credential-b").unwrap();
-        let issued = ready(store.issue_app(
+        let issued = ready(app_store(&store).issue_app(
             &owner,
             request(app_a.as_str(), "calendar", PluginRight::RecordsRead),
             &clock,
@@ -780,7 +782,7 @@ mod tests {
             panic!("app identity has one marker, not Product grants");
         };
         assert_eq!(marker.action().as_str(), "app.identity");
-        assert!(!store
+        assert!(!crate::local::DeviceStore::new(Arc::clone(store.file()))
             .active_device_credential_ids(&audience)
             .unwrap()
             .contains(&app_a));
@@ -795,7 +797,7 @@ mod tests {
             ready(resume.execute(&opaque, &audience)),
             Err(AccessError::Denied)
         ));
-        ready(store.issue_app(
+        ready(app_store(&store).issue_app(
             &owner,
             request(app_b.as_str(), "notes", PluginRight::RecordsChange),
             &clock,
@@ -814,7 +816,7 @@ mod tests {
         };
         let owner = ready(reopen_auth.execute(&bootstrap.evidence, &audience)).unwrap();
         let before_replay = fs::read(&path).unwrap();
-        let replay = ready(store.issue_app(
+        let replay = ready(app_store(&store).issue_app(
             &owner,
             request(app_a.as_str(), "calendar", PluginRight::RecordsRead),
             &reopen_time,
@@ -835,7 +837,7 @@ mod tests {
             ("notes", PluginRight::RecordsRead),
         ] {
             assert!(matches!(
-                ready(store.issue_app(
+                ready(app_store(&store).issue_app(
                     &owner,
                     request(app_a.as_str(), app, operation),
                     &reopen_time,
@@ -845,22 +847,22 @@ mod tests {
             ));
         }
         assert_eq!(fs::read(&path).unwrap(), before_replay);
-        let binding = store.app_binding(&app_a, 120).unwrap();
+        let binding = app_store(&store).app_binding(&app_a, 120).unwrap();
         assert_eq!(binding.app().as_str(), "calendar");
         assert_eq!(
             binding.rights().iter().collect::<Vec<_>>(),
             [PluginRight::RecordsRead]
         );
         assert_eq!(
-            store.app_binding(&app_b, 120).unwrap().app().as_str(),
+            app_store(&store).app_binding(&app_b, 120).unwrap().app().as_str(),
             "notes"
         );
         assert!(matches!(
-            store.app_binding(&app_b, 180),
+            app_store(&store).app_binding(&app_b, 180),
             Err(AccessError::CredentialExpired)
         ));
         assert!(matches!(
-            store.app_binding(owner.context().credential_id(), 120),
+            app_store(&store).app_binding(owner.context().credential_id(), 120),
             Err(AccessError::InvalidCredential)
         ));
         store
@@ -872,10 +874,10 @@ mod tests {
             })
             .unwrap();
         assert!(matches!(
-            store.app_binding(&app_a, 130),
+            app_store(&store).app_binding(&app_a, 130),
             Err(AccessError::CredentialRevoked)
         ));
-        assert!(store.app_binding(&app_b, 130).is_ok());
+        assert!(app_store(&store).app_binding(&app_b, 130).is_ok());
         let auth = AuthenticateSession {
             policy: &policy,
             verifier: &store,
@@ -890,7 +892,7 @@ mod tests {
         drop(store);
         let reopened = open_store(&path).unwrap();
         assert!(matches!(
-            reopened.app_binding(&app_a, 130),
+            app_store(&reopened).app_binding(&app_a, 130),
             Err(AccessError::CredentialRevoked)
         ));
     }
@@ -914,7 +916,7 @@ mod tests {
             .execute(&bootstrap.evidence, &audience),
         )
         .unwrap();
-        let IssueCredentialOutcome::Issued { evidence, .. } = ready(store.issue_app(
+        let IssueCredentialOutcome::Issued { evidence, .. } = ready(app_store(&store).issue_app(
             &owner,
             request("app-old", "notes", PluginRight::SessionsRead),
             &clock,
@@ -962,7 +964,7 @@ mod tests {
         let store = open_store(&path).unwrap();
         let session = ready(
             AuthenticateAppSession {
-                credentials: &store,
+                credentials: &app_store(&store),
                 clock: &clock,
                 policy: &policy,
             }
@@ -973,7 +975,7 @@ mod tests {
         assert!(matches!(
             ready(
                 AdmitAppCall {
-                    credentials: &store,
+                    credentials: &app_store(&store),
                     clock: &clock,
                     policy: &policy,
                 }
@@ -1019,13 +1021,13 @@ mod tests {
             &[PluginRight::WindowChange, PluginRight::IssuesChange],
         );
         let IssueCredentialOutcome::Issued { evidence, .. } =
-            ready(store.issue_app(&owner, approval, &clock, &policy)).unwrap()
+            ready(app_store(&store).issue_app(&owner, approval, &clock, &policy)).unwrap()
         else {
             panic!("one new app credential")
         };
         let session = ready(
             AuthenticateAppSession {
-                credentials: &store,
+                credentials: &app_store(&store),
                 clock: &clock,
                 policy: &policy,
             }
@@ -1033,7 +1035,7 @@ mod tests {
         )
         .unwrap();
         let admit = AdmitAppCall {
-            credentials: &store,
+            credentials: &app_store(&store),
             clock: &clock,
             policy: &policy,
         };
@@ -1110,7 +1112,7 @@ mod tests {
         // alone where the work takes effect: a 33rd at work waits for one of
         // 32 to settle, and a call that starts none is not held back.
         let usage = AdmitAppUsage {
-            credentials: &store,
+            credentials: &app_store(&store),
             clock: &clock,
             policy: &policy,
         };
@@ -1212,7 +1214,7 @@ mod tests {
             clock: &clock,
         };
         let app_auth = AuthenticateAppSession {
-            credentials: &store,
+            credentials: &app_store(&store),
             clock: &clock,
             policy: &policy,
         };
@@ -1229,7 +1231,7 @@ mod tests {
             ("app-b", "notes", PluginRight::RecordsRead),
         ] {
             let IssueCredentialOutcome::Issued { evidence, .. } =
-                ready(store.issue_app(&owner, request(id, name, op), &clock, &policy)).unwrap()
+                ready(app_store(&store).issue_app(&owner, request(id, name, op), &clock, &policy)).unwrap()
             else {
                 panic!("one new app credential")
             };
@@ -1257,7 +1259,7 @@ mod tests {
             apps[1].context().principal_id()
         );
         let current = ReadCurrentAppSession {
-            credentials: &store,
+            credentials: &app_store(&store),
             clock: &Time(120),
         };
         for (session, expected) in apps
@@ -1287,7 +1289,7 @@ mod tests {
         ));
         assert!(ready(current.execute(&apps[1])).is_ok());
         let expired = ReadCurrentAppSession {
-            credentials: &store,
+            credentials: &app_store(&store),
             clock: &Time(180),
         };
         assert!(matches!(
@@ -1347,7 +1349,7 @@ mod tests {
                 metadata,
                 transitions,
                 ..
-            } = ready(store.issue_app(&owner, request(id, "calendar", operation), &clock, &policy))
+            } = ready(app_store(&store).issue_app(&owner, request(id, "calendar", operation), &clock, &policy))
                 .unwrap()
             else {
                 panic!("each distinct credential has a fresh issue receipt")
@@ -1377,7 +1379,7 @@ mod tests {
         let mut ambiguous_retry = request("app-c", "calendar", PluginRight::RecordsRead);
         ambiguous_retry.request_id = "register-app-a".into();
         assert!(matches!(
-            ready(store.issue_app(&owner, ambiguous_retry, &clock, &policy)),
+            ready(app_store(&store).issue_app(&owner, ambiguous_retry, &clock, &policy)),
             Err(LocalStoreError::Conflict)
         ));
         // It stays ended after a restart, and the new one stays good.
@@ -1386,10 +1388,10 @@ mod tests {
         let first = CredentialId::new("app-a").unwrap();
         let second = CredentialId::new("app-b").unwrap();
         assert!(matches!(
-            store.app_binding(&first, 120),
+            app_store(&store).app_binding(&first, 120),
             Err(AccessError::CredentialRevoked)
         ));
-        let preserved = store.app_binding(&second, 120).unwrap();
+        let preserved = app_store(&store).app_binding(&second, 120).unwrap();
         assert_eq!(preserved.app().as_str(), "calendar");
         assert_eq!(
             preserved.rights().iter().collect::<Vec<_>>(),
@@ -1430,7 +1432,7 @@ mod tests {
         .unwrap();
         let IssueCredentialOutcome::Issued {
             metadata, evidence, ..
-        } = ready(store.issue_app(
+        } = ready(app_store(&store).issue_app(
             &owner,
             request("app-a", "notes", PluginRight::UsageChangeEverywhere),
             &clock,
@@ -1443,7 +1445,7 @@ mod tests {
         let app = PrincipalId::new(metadata.principal_id).unwrap();
         let session = ready(
             AuthenticateAppSession {
-                credentials: &store,
+                credentials: &app_store(&store),
                 clock: &clock,
                 policy: &policy,
             }
@@ -1451,17 +1453,17 @@ mod tests {
         )
         .unwrap();
         let admit = AdmitAppCall {
-            credentials: &store,
+            credentials: &app_store(&store),
             clock: &clock,
             policy: &policy,
         };
         let organization = owner.context().organization_id().clone();
         assert_eq!(
-            store.closure(&organization, &app).unwrap_err(),
+            crate::local::GroupStore::new(Arc::clone(store.file())).closure(&organization, &app).unwrap_err(),
             AccessError::Denied,
             "an app is in no team, the whole organization's included"
         );
-        assert!(!store
+        assert!(!crate::local::GroupStore::new(Arc::clone(store.file()))
             .closure(&organization, owner.context().principal_id())
             .unwrap()
             .groups
@@ -1494,7 +1496,7 @@ mod tests {
             ));
             assert_eq!(called.is_ok(), reaches, "{standing:?}");
             assert_eq!(
-                store.reach(&organization, &app, 120).unwrap().is_some(),
+                app_store(&store).reach(&organization, &app, 120).unwrap().is_some(),
                 reaches
             );
         }
@@ -1520,7 +1522,7 @@ mod tests {
         .unwrap();
         let issue = |id: &str, capability| {
             let IssueCredentialOutcome::Issued { metadata, .. } =
-                ready(store.issue_app(&owner, request(id, "notes", capability), &clock, &policy))
+                ready(app_store(&store).issue_app(&owner, request(id, "notes", capability), &clock, &policy))
                     .unwrap()
             else {
                 panic!("issued once")
@@ -1530,7 +1532,7 @@ mod tests {
         let person = owner.context().principal_id().clone();
         let organization = owner.context().organization_id().clone();
         let app = issue("app-a", PluginRight::SessionsChangeEverywhere);
-        let reach = |principal: &PrincipalId, at| store.reach(&organization, principal, at);
+        let reach = |principal: &PrincipalId, at| app_store(&store).reach(&organization, principal, at);
         let held = reach(&app, 120).unwrap().unwrap();
         assert_eq!(held.app.as_str(), "notes");
         assert_eq!(held.acts_for, person);
@@ -1540,7 +1542,7 @@ mod tests {
         );
         assert_eq!(reach(&person, 120).unwrap(), None);
         assert_eq!(
-            store
+            app_store(&store)
                 .reach(&OrganizationId::new("elsewhere").unwrap(), &app, 120)
                 .unwrap(),
             None
@@ -1631,7 +1633,7 @@ mod tests {
         };
         let before = fs::read(&path).unwrap();
         assert!(matches!(
-            ready(store.issue_app(&owner, proposal, &clock, &policy)),
+            ready(app_store(&store).issue_app(&owner, proposal, &clock, &policy)),
             Err(LocalStoreError::Conflict)
         ));
         assert_eq!(fs::read(&path).unwrap(), before);
@@ -1713,11 +1715,11 @@ mod tests {
             // that expires during this second case.
             approval.expires_at = 250;
             assert!(matches!(
-                ready(store.issue_app(&owner, approval, &clock, &policy)),
+                ready(app_store(&store).issue_app(&owner, approval, &clock, &policy)),
                 Err(LocalStoreError::Conflict)
             ));
             assert!(matches!(
-                store.app_binding(&CredentialId::new("app-late").unwrap(), 110),
+                app_store(&store).app_binding(&CredentialId::new("app-late").unwrap(), 110),
                 Err(AccessError::InvalidCredential)
             ));
             if revoke_owner {
@@ -1760,9 +1762,9 @@ mod tests {
             panic!("new test surface")
         };
         let other = ready(auth.execute(&evidence, &audience)).unwrap();
-        let before = std::fs::read(store.root.join(&store.path)).unwrap();
+        let before = std::fs::read(store.file.root.join(&store.file.path)).unwrap();
         assert!(matches!(
-            ready(store.issue_app(
+            ready(app_store(&store).issue_app(
                 &other,
                 request("app-new", "notes", PluginRight::RecordsRead),
                 &clock,
@@ -1770,9 +1772,9 @@ mod tests {
             )),
             Err(LocalStoreError::Conflict)
         ));
-        store.fail_before_replace.store(true, Ordering::Release);
+        store.file.fail_before_replace.store(true, Ordering::Release);
         assert!(matches!(
-            ready(store.issue_app(
+            ready(app_store(&store).issue_app(
                 &owner,
                 request("app-new", "notes", PluginRight::RecordsRead),
                 &clock,
@@ -1780,9 +1782,12 @@ mod tests {
             )),
             Err(LocalStoreError::Io(_))
         ));
-        assert_eq!(std::fs::read(store.root.join(&store.path)).unwrap(), before);
+        assert_eq!(
+            std::fs::read(store.file.root.join(&store.file.path)).unwrap(),
+            before
+        );
         assert!(matches!(
-            store.app_binding(&CredentialId::new("app-new").unwrap(), 110),
+            app_store(&store).app_binding(&CredentialId::new("app-new").unwrap(), 110),
             Err(AccessError::InvalidCredential)
         ));
     }

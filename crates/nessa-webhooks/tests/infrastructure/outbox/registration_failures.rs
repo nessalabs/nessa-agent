@@ -8,7 +8,7 @@ use nessa_auth::domain::{Membership, MembershipId, MembershipStatus};
 
 type Alter = fn(&mut CredentialMetadataDto, &mut Vec<CredentialTransitionDto>);
 struct ChangedIssue<'a> {
-    auth: &'a LocalCredentialStore,
+    auth: &'a SignInStore,
     alter: Alter,
     rewrite: Option<fn(&mut IssueCredentialRequest)>,
 }
@@ -167,7 +167,7 @@ async fn contradictory_existing_receipt_does_not_discard_the_known_issued_intent
 }
 
 struct FailedIssue<'a> {
-    auth: &'a LocalCredentialStore,
+    auth: &'a SignInStore,
     error: CredentialAdminError,
     commit: bool,
 }
@@ -251,7 +251,7 @@ impl AccessAdmission for FailedHold {
         Box::pin(async move { Err(self.0) })
     }
 }
-struct ChangedMembership<'a>(&'a LocalCredentialStore, bool);
+struct ChangedMembership<'a>(&'a SignInStore, bool);
 impl AccessAdmission for ChangedMembership<'_> {
     fn hold<'a>(&'a self, id: &'a CredentialId) -> PortFuture<'a, AccessHold> {
         Box::pin(async move {
@@ -579,7 +579,7 @@ async fn actual_original_actor_cannot_be_replaced_by_a_claimed_reply_actor() {
     assert_eq!(f.count("registration_intents"), 1);
 }
 
-struct FutureOrigin<'a>(&'a LocalCredentialStore);
+struct FutureOrigin<'a>(&'a SignInStore);
 impl AccessAdmission for FutureOrigin<'_> {
     fn hold<'a>(&'a self, id: &'a CredentialId) -> PortFuture<'a, AccessHold> {
         Box::pin(async move {

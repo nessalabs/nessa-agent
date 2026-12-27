@@ -1,4 +1,9 @@
 use super::super::tests::{bootstrap, member_issue, open_store, ready};
+use crate::local::SignInStore;
+
+fn people_store(store: &SignInStore) -> PeopleStore {
+    PeopleStore::new(Arc::clone(store.file()))
+}
 use super::*;
 use nessa_auth::application::credential_admin::IssueCredentialRequest;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
@@ -8,12 +13,12 @@ fn organization() -> OrganizationId {
 }
 
 fn rename(
-    store: &LocalCredentialStore,
+    store: &SignInStore,
     base: u64,
     person: &str,
     name: &str,
 ) -> Result<u64, PersonAdminError> {
-    ready(store.rename(PersonRenameRequest {
+    ready(people_store(store).rename(PersonRenameRequest {
         organization: organization(),
         initiator: PrincipalId::new("owner").unwrap(),
         base_revision: base,
@@ -23,7 +28,7 @@ fn rename(
     }))
 }
 
-fn names(store: &LocalCredentialStore) -> Vec<(String, Option<String>)> {
+fn names(store: &SignInStore) -> Vec<(String, Option<String>)> {
     let registry = store.registry().unwrap();
     registry
         .as_ref()
@@ -42,7 +47,7 @@ fn person_issue(request_id: &str, credential_id: &str) -> IssueCredentialRequest
     request
 }
 
-fn opened(directory: &tempfile::TempDir) -> (LocalCredentialStore, u64) {
+fn opened(directory: &tempfile::TempDir) -> (SignInStore, u64) {
     let store = open_store(directory.path().join("auth/credentials.v1.json")).unwrap();
     store.bootstrap(bootstrap()).unwrap();
     store
@@ -124,11 +129,11 @@ fn names_are_read_for_members_and_nobody_else() {
     let (store, base) = opened(&directory);
     rename(&store, base, "reader", "Grace Hopper").unwrap();
     let people = ["reader", "outsider"].map(|id| PrincipalId::new(id).unwrap());
-    let named = ready(store.names(&organization(), &people)).unwrap();
+    let named = ready(people_store(&store).names(&organization(), &people)).unwrap();
     assert_eq!(
         named.into_iter().collect::<Vec<_>>(),
         vec![(people[0].clone(), PersonName::new("Grace Hopper").unwrap())]
     );
     let elsewhere = OrganizationId::new("org-2").unwrap();
-    assert!(ready(store.names(&elsewhere, &people)).unwrap().is_empty());
+    assert!(ready(people_store(&store).names(&elsewhere, &people)).unwrap().is_empty());
 }

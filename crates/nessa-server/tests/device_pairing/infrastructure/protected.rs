@@ -69,7 +69,7 @@ fn access_policy() -> Arc<CedarConversationAccessPolicy> {
 }
 
 /// The registry's device verifier, as composition supplies it.
-struct Devices(Arc<nessa_auth_adapters::local::LocalCredentialStore>);
+struct Devices(Arc<nessa_auth_adapters::local::DeviceStore>);
 impl DeviceCredentials for Devices {
     fn verify<'a>(
         &'a self,
@@ -96,11 +96,11 @@ impl DeviceCredentials for Devices {
 /// The product state a native session is served with: the fixture's registry
 /// and receivers, and a real conversation store for catalogue reads.
 fn sessions(fixture: &Fixture) -> Arc<dyn ProtectedSessions> {
-    sessions_with(fixture, Arc::new(Devices(fixture.registry.clone())))
+    sessions_with(fixture, Arc::new(Devices(fixture.devices.clone())))
 }
 /// The registry's device verifier whose key lookup cannot read the registry:
 /// the failure a registry that is unavailable reports.
-struct Unreadable(Arc<nessa_auth_adapters::local::LocalCredentialStore>);
+struct Unreadable(Arc<nessa_auth_adapters::local::DeviceStore>);
 impl DeviceCredentials for Unreadable {
     fn verify<'a>(
         &'a self,
@@ -163,7 +163,7 @@ fn sessions_on(
         OrganizationId::new("org").unwrap(),
         AudienceId::new("gateway").unwrap(),
         ProductDependencies {
-            owner_phone_purpose: fixture.registry.clone(),
+            owner_phone_purpose: fixture.devices.clone(),
             owner_phone_policy: Arc::new(
                 nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
                     .unwrap(),
@@ -197,7 +197,7 @@ fn sessions_on(
         .with_areas(super::sessions_area::sessions(&state, None, None));
     Arc::new(
         NativeSessions::new(state, devices)
-            .with_record_mount(Some(record_mounted), fixture.registry.clone()),
+            .with_record_mount(Some(record_mounted), fixture.devices.clone()),
     )
 }
 
@@ -248,7 +248,7 @@ async fn pair_as(
     .unwrap();
     let id = created.record().id();
     let (_, key) = fixture
-        .registry
+        .devices
         .read_pairing(id)
         .unwrap()
         .claim_binding()
@@ -440,7 +440,7 @@ async fn a_phone_paired_by_code_reads_every_owned_conversation() {
     let metadata = conversation_store(&fixture);
     let sessions = sessions_on(
         &fixture,
-        Arc::new(Devices(fixture.registry.clone())),
+        Arc::new(Devices(fixture.devices.clone())),
         metadata.clone(),
         false,
     );
@@ -718,7 +718,7 @@ async fn an_environment_is_paired_but_never_shared_with() {
     let metadata = conversation_store(&fixture);
     let sessions = sessions_on(
         &fixture,
-        Arc::new(Devices(fixture.registry.clone())),
+        Arc::new(Devices(fixture.devices.clone())),
         metadata.clone(),
         false,
     );
@@ -811,7 +811,7 @@ async fn k3_a_worker_reads_nothing_on_the_gateway_it_serves() {
     let metadata = conversation_store(&fixture);
     let sessions = sessions_on(
         &fixture,
-        Arc::new(Devices(fixture.registry.clone())),
+        Arc::new(Devices(fixture.devices.clone())),
         metadata.clone(),
         false,
     );
@@ -941,7 +941,7 @@ async fn a_peer_reads_only_what_it_was_granted() {
     let metadata = conversation_store(&fixture);
     let sessions = sessions_on(
         &fixture,
-        Arc::new(Devices(fixture.registry.clone())),
+        Arc::new(Devices(fixture.devices.clone())),
         metadata.clone(),
         false,
     );
@@ -1524,7 +1524,7 @@ async fn an_idle_record_carrier_uses_product_wake_while_status_and_product_keep_
     let metadata = conversation_store(&fixture);
     let sessions = sessions_on(
         &fixture,
-        Arc::new(Devices(fixture.registry.clone())),
+        Arc::new(Devices(fixture.devices.clone())),
         metadata.clone(),
         true,
     );
@@ -1784,7 +1784,7 @@ async fn unregistered_and_revoked_keys_take_no_product_permit() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_unreadable_registry_refuses_product_admission() {
     let fixture = Fixture::new().await;
-    let devices = Arc::new(Unreadable(fixture.registry.clone()));
+    let devices = Arc::new(Unreadable(fixture.devices.clone()));
     let (address, stop, listener, connections) = fixture
         .listener_serving(Some(sessions_with(&fixture, devices)))
         .await;

@@ -1,4 +1,15 @@
-use super::{LocalCredentialStore, LocalStoreError, Registry, RegistrySlot};
+use super::{LocalStoreError, Registry, RegistryFile, RegistrySlot};
+use std::sync::Arc;
+
+pub struct PeopleStore {
+    pub(in crate::local::registry) file: Arc<RegistryFile>,
+}
+
+impl PeopleStore {
+    pub fn new(file: Arc<RegistryFile>) -> Self {
+        Self { file }
+    }
+}
 use nessa_auth::{
     application::{
         credential_registry::{CredentialRegistryFault, RegistryInvariant},
@@ -154,7 +165,7 @@ pub(super) fn validate_people(registry: &Registry) -> Result<(), CredentialRegis
     Ok(())
 }
 
-impl LocalCredentialStore {
+impl PeopleStore {
     fn rename_in_slot(
         &self,
         request: PersonRenameRequest,
@@ -207,23 +218,23 @@ impl LocalCredentialStore {
             .len()
             .saturating_sub(KEPT_PERSON_RENAMES);
         registry.person_renames.drain(..overflow);
-        self.persist(&registry).map_err(|error| match error {
+        self.file.persist(&registry).map_err(|error| match error {
             LocalStoreError::Capacity => PersonAdminError::Capacity,
             _ => PersonAdminError::Unavailable,
         })?;
         let revision = registry.revision;
         **slot = Some(registry.clone());
-        self.publish_snapshot(registry)
+        self.file.publish_snapshot(registry)
             .map_err(|_| PersonAdminError::Unavailable)?;
-        self.publish_revision(revision);
+        self.file.publish_revision(revision);
         Ok(revision)
     }
 }
 
-impl PersonAdmin for LocalCredentialStore {
+impl PersonAdmin for PeopleStore {
     fn rename<'a>(&'a self, request: PersonRenameRequest) -> PortFuture<'a, u64, PersonAdminError> {
         Box::pin(async move {
-            let mut slot = self
+            let mut slot = self.file
                 .waited_slot()
                 .await
                 .map_err(|_| PersonAdminError::Unavailable)?;
@@ -237,7 +248,7 @@ impl PersonAdmin for LocalCredentialStore {
         people: &'a [PrincipalId],
     ) -> PortFuture<'a, BTreeMap<PrincipalId, PersonName>, PersonAdminError> {
         Box::pin(async move {
-            self.with_published_registry(|registry| {
+            self.file.with_published_registry(|registry| {
                 Ok(people
                     .iter()
                     .filter(|person| {

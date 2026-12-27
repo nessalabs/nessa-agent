@@ -48,7 +48,7 @@ use nessa_auth::{
     },
     domain::{pairing::OwnerPhoneRequest, AudienceId, Resource},
 };
-use nessa_auth_adapters::local::LocalCredentialStore;
+use nessa_auth_adapters::local::{DeviceStore, SignInStore};
 use nessa_client_core::retained::TranscriptAdvanced;
 use nessa_conversation_stores::infrastructure::LocalReceiverAuthority;
 use nessa_device_pairing::application::{Announced, LinkingAnnouncement, LinkingAnnouncer};
@@ -92,7 +92,8 @@ const PEER_AUDIT_DIRECTORY: &str = "peer-gateways-audit";
 pub(super) struct NativeInputs {
     /// The namespace directory: the parent of `auth/`.
     pub namespace: PathBuf,
-    pub registry: Arc<LocalCredentialStore>,
+    pub devices: Arc<DeviceStore>,
+    pub registry: Arc<SignInStore>,
     pub policy: Arc<dyn PolicyEvaluator>,
     /// The receiver authority conversations read through, shared.
     pub receivers: Arc<LocalReceiverAuthority>,
@@ -115,7 +116,7 @@ pub(super) struct PreparedNative {
     /// The gateway's public id, as it is announced.
     audience: String,
     address: SocketAddr,
-    registry: Arc<LocalCredentialStore>,
+    devices: Arc<DeviceStore>,
     /// The peer commands the poller reads through once serving starts.
     peers: Arc<PeerCommands>,
     /// Their audit, closed and drained when native pairing stops.
@@ -215,7 +216,8 @@ const STATEMENT_SIGNER_DIRECTORY: &str = "statement-signer";
 
 pub(super) async fn restore_statement_signer(
     namespace: &Path,
-    registry: Arc<LocalCredentialStore>,
+    devices: Arc<DeviceStore>,
+    registry: Arc<SignInStore>,
     clock: Arc<dyn nessa_auth::application::ports::Clock>,
 ) -> Result<Arc<dyn StatementSigner>, RunError> {
     #[cfg(unix)]
@@ -242,7 +244,7 @@ pub(super) async fn restore_statement_signer(
             .map_err(|error| RunError::Native(NativeFailure::PrivateState(error)))?,
     );
     let identity = restore_gateway_identity(
-        registry.clone(),
+        devices,
         Arc::new(RegistryGatewayId(registry)),
         keys,
         clock,
@@ -253,7 +255,7 @@ pub(super) async fn restore_statement_signer(
     Ok(Arc::new(identity))
 }
 
-struct RegistryGatewayId(Arc<LocalCredentialStore>);
+struct RegistryGatewayId(Arc<SignInStore>);
 
 impl GatewayIdSource for RegistryGatewayId {
     fn gateway_id(&self) -> Result<AudienceId, PairingStoreError> {
@@ -266,13 +268,13 @@ impl GatewayIdSource for RegistryGatewayId {
 }
 
 struct RegistryIds {
-    registry: Arc<LocalCredentialStore>,
+    devices: Arc<DeviceStore>,
     audience: AudienceId,
 }
 
 impl ActiveDeviceCredentials for RegistryIds {
     fn ids(&self) -> Result<Vec<String>, SecretError> {
-        self.registry
+        self.devices
             .active_device_credential_ids(&self.audience)
             .map(|ids| ids.into_iter().map(|id| id.as_str().to_owned()).collect())
             .map_err(|_| SecretError::Storage)
@@ -339,7 +341,7 @@ pub(super) async fn prepare(
             .map_err(|error| RunError::Native(NativeFailure::PrivateState(error)))?,
     );
     let identity = restore_gateway_identity(
-        inputs.registry.clone(),
+        inputs.devices.clone(),
         Arc::new(RegistryGatewayId(inputs.registry.clone())),
         keys.clone(),
         inputs.clock.clone(),
@@ -353,6 +355,7 @@ pub(super) async fn prepare(
         inputs.clock.as_ref(),
     )
     .map_err(|error| RunError::Native(error.into()))?;
+    let devices = inputs.devices;
     let registry = inputs.registry;
     let audience_id = inputs.audience.clone();
     let audience = inputs.audience.as_str().to_owned();
@@ -383,9 +386,9 @@ pub(super) async fn prepare(
     let wall = inputs.clock.clone();
     let gateway = Arc::new(
         GatewayPairing::open(PairingRuntimeDependencies {
-            enrollments: registry.clone(),
-            originals: registry.clone(),
-            introductions: registry.clone(),
+            enrollments: devices.clone(),
+            originals: devices.clone(),
+            introductions: devices.clone(),
             access: registry.clone(),
             policy: inputs.policy,
             receivers: Arc::new(ConversationReceivers::new(inputs.receivers)),
@@ -397,7 +400,7 @@ pub(super) async fn prepare(
                 nessa_device_pairing::tunnel::infrastructure::secrets::FileDeviceSecrets::open(
                     &root,
                     Arc::new(RegistryIds {
-                        registry: registry.clone(),
+                        devices: devices.clone(),
                         audience: audience_id,
                     }),
                     wall.clone(),
@@ -418,7 +421,7 @@ pub(super) async fn prepare(
             gateway,
             audience,
             address: config.listen_address,
-            registry,
+            devices,
             peers: peers.clone(),
             audit,
             clock: wall,
@@ -487,7 +490,7 @@ pub(super) struct BoundNative {
     peers: Arc<PeerCommands>,
     audit: Arc<DurablePeerAudit>,
     clock: Arc<dyn Clock>,
-    registry: Arc<LocalCredentialStore>,
+    devices: Arc<DeviceStore>,
     /// Concrete address a paired peer can dial. Absent when the listener is
     /// loopback, ephemeral, or has no routable address: nothing is announced.
     dial_address: Option<SocketAddr>,
@@ -551,7 +554,7 @@ pub(super) async fn bind(
         gateway,
         audience,
         address,
-        registry,
+        devices,
         peers,
         audit,
         clock: wall,
@@ -601,8 +604,8 @@ pub(super) async fn bind(
         .service
         .as_ref()
         .map(|service| service.retained_transcript_publisher());
-    let sessions = NativeSessions::new(product, Arc::new(RegistryDevices(registry.clone())))
-        .with_record_mount(record_carrier, registry.clone());
+    let sessions = NativeSessions::new(product, Arc::new(RegistryDevices(devices.clone())))
+        .with_record_mount(record_carrier, devices.clone());
     #[cfg(test)]
     let sessions = if record_page_pair {
         sessions.with_record_page_pair_for_test()
@@ -613,7 +616,7 @@ pub(super) async fn bind(
     let connections = NativeEnrollmentConnections::new(gateway.clone(), clock.clone())
         .with_protected_sessions(sessions.clone())
         .with_discovery(Arc::new(RegistryDiscovery {
-            store: registry.clone(),
+            store: devices.clone(),
             clock: wall.clone(),
         }));
     let connections = if sessions.record_mounted() {
@@ -730,7 +733,7 @@ pub(super) async fn bind(
         peers,
         audit,
         clock: wall,
-        registry,
+        devices,
         dial_address,
         #[cfg(unix)]
         tunnel,
@@ -739,7 +742,7 @@ pub(super) async fn bind(
 
 /// The registry's device verifier, for credential evidence presented on a
 /// native connection.
-pub(super) struct RegistryDevices(pub(super) Arc<LocalCredentialStore>);
+pub(super) struct RegistryDevices(pub(super) Arc<DeviceStore>);
 impl DeviceCredentials for RegistryDevices {
     fn verify<'a>(
         &'a self,
@@ -803,7 +806,7 @@ pub(super) fn start(
     let poller = bound.start_poller();
     let lan = Some(LanTask::start(
         bound.peers.clone(),
-        bound.registry.clone(),
+        bound.devices.clone(),
         bound.clock.clone(),
         bound.dial_address,
     ));

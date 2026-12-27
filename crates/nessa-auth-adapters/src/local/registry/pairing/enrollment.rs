@@ -1,5 +1,6 @@
+use super::DeviceStore;
 use super::super::{
-    domain_credential, record_transition, DeviceProofBinding, LocalCredentialStore, Registry,
+    domain_credential, record_transition, DeviceProofBinding,  Registry,
     StoredCredential, StoredProof,
 };
 use super::projection::StoredPairing;
@@ -27,12 +28,12 @@ use nessa_auth::{
     },
 };
 use std::sync::Arc;
-impl PairingStore for LocalCredentialStore {
+impl PairingStore for DeviceStore {
     fn validate_same_person_owner(
         &self,
         intent: &nessa_auth::domain::pairing::ConsentIntent,
     ) -> Result<(), PairingStoreError> {
-        let slot = self
+        let slot = self.file
             .registry()
             .map_err(|_| PairingStoreError::Unavailable)?;
         super::owner_principal(slot.as_ref().ok_or(PairingStoreError::Unavailable)?, intent)
@@ -46,7 +47,7 @@ impl PairingStore for LocalCredentialStore {
         key: &PrivateKeyMaterial,
         clock: &dyn Clock,
     ) -> Result<(), PairingStoreError> {
-        let slot = self
+        let slot = self.file
             .registry()
             .map_err(|_| PairingStoreError::Unavailable)?;
         let current = slot.as_ref().ok_or(PairingStoreError::Unavailable)?;
@@ -71,6 +72,7 @@ impl PairingStore for LocalCredentialStore {
         }
         let gate = {
             let mut gates = self
+                .file
                 .stage_gates
                 .lock()
                 .map_err(|_| PairingStoreError::Unavailable)?;
@@ -92,6 +94,7 @@ impl PairingStore for LocalCredentialStore {
         let admitted = nessa_auth::for_stores::no_receiver_cleanup_record(proof);
         {
             let gates = self
+                .file
                 .stage_gates
                 .lock()
                 .map_err(|_| PairingStoreError::Unavailable)?;
@@ -127,7 +130,7 @@ impl PairingStore for LocalCredentialStore {
     }
 
     fn pending_pairings(&self) -> Result<Box<[PairingRecord]>, PairingStoreError> {
-        let slot = self
+        let slot = self.file
             .registry()
             .map_err(|_| PairingStoreError::Unavailable)?;
         let current = slot.as_ref().ok_or(PairingStoreError::Unavailable)?;
@@ -176,7 +179,7 @@ impl PairingStore for LocalCredentialStore {
     }
 
     fn read_pairing(&self, id: InvitationId) -> Result<PairingRecord, PairingStoreError> {
-        let slot = self
+        let slot = self.file
             .registry()
             .map_err(|_| PairingStoreError::Unavailable)?;
         let current = slot.as_ref().ok_or(PairingStoreError::Unavailable)?;
@@ -199,7 +202,7 @@ impl PairingStore for LocalCredentialStore {
             if record.signed_original() || record.account_introduced() {
                 return Err(PairingStoreError::Domain(PairingError::Ineligible));
             }
-            let mut slot = self
+            let mut slot = self.file
                 .waited_mutation_registry()
                 .await
                 .map_err(|_| PairingStoreError::Unavailable)?;
@@ -213,7 +216,7 @@ impl PairingStore for LocalCredentialStore {
                 return Err(PairingStoreError::Domain(PairingError::Invalid));
             }
             super::owner_principal(current, record.intent()).map_err(PairingStoreError::Domain)?;
-            self.config
+            self.file.config
                 .validate_pairing_count(
                     current
                         .pairings
@@ -237,13 +240,13 @@ impl PairingStore for LocalCredentialStore {
                 .revision
                 .checked_add(1)
                 .ok_or(PairingStoreError::Domain(PairingError::Capacity))?;
-            self.persist(&next)
+            self.file.persist(&next)
                 .map_err(|_| PairingStoreError::Unavailable)?;
             let revision = next.revision;
             *slot = Some(next.clone());
-            self.publish_snapshot(next)
+            self.file.publish_snapshot(next)
                 .map_err(|_| PairingStoreError::Unavailable)?;
-            self.publish_revision(revision);
+            self.file.publish_revision(revision);
             Ok(record.clone())
         })
     }
@@ -418,7 +421,7 @@ impl PairingStore for LocalCredentialStore {
                     .map(Some)
             },
             |next, transition, current| {
-                self.require_person_link_absent(current, transition.after())
+                self.file.require_person_link_absent(current, transition.after())
                     .map_err(|error| match error {
                         nessa_auth::application::pairing::PersonLinkError::Conflict => {
                             PairingStoreError::Domain(PairingError::Conflict)
@@ -427,7 +430,7 @@ impl PairingStore for LocalCredentialStore {
                             PairingStoreError::Unavailable
                         }
                     })?;
-                if next.credentials.len() >= self.config.max_credentials {
+                if next.credentials.len() >= self.file.config.max_credentials {
                     return Err(PairingStoreError::Domain(PairingError::Capacity));
                 }
                 let record = transition.after();
@@ -536,7 +539,7 @@ impl PairingStore for LocalCredentialStore {
         clock: &'a dyn Clock,
     ) -> PortFuture<'a, PairingRecord, PairingStoreError> {
         Box::pin(async move {
-            let mut slot = self
+            let mut slot = self.file
                 .waited_mutation_registry()
                 .await
                 .map_err(|_| PairingStoreError::Unavailable)?;
@@ -623,18 +626,18 @@ impl PairingStore for LocalCredentialStore {
                         .map_err(|_| PairingStoreError::Unavailable)?;
                 }
             }
-            self.persist(&next)
+            self.file.persist(&next)
                 .map_err(|_| PairingStoreError::Unavailable)?;
             let revision = next.revision;
             *slot = Some(next.clone());
-            self.publish_snapshot(next)
+            self.file.publish_snapshot(next)
                 .map_err(|_| PairingStoreError::Unavailable)?;
-            self.publish_revision(revision);
+            self.file.publish_revision(revision);
             if record.phase() == PairingPhase::Active
                 && decision == OwnerDecision::Cancel
                 && record.intent().same_person()
             {
-                self.reconcile_person_links(slot.as_ref().ok_or(PairingStoreError::Unavailable)?)
+                self.file.reconcile_person_links(slot.as_ref().ok_or(PairingStoreError::Unavailable)?)
                     .map_err(|_| PairingStoreError::Unavailable)?;
             }
             Ok(transition.after().clone())
@@ -653,7 +656,7 @@ impl PairingCommit {
         }
     }
 }
-impl LocalCredentialStore {
+impl DeviceStore {
     fn commit_authorized_pairing(
         &self,
         id: InvitationId,
@@ -670,7 +673,7 @@ impl LocalCredentialStore {
             &Registry,
         ) -> Result<(), PairingStoreError>,
     ) -> Result<PairingRecord, PairingStoreError> {
-        let mut slot = self
+        let mut slot = self.file
             .mutation_registry()
             .map_err(|_| PairingStoreError::Unavailable)?;
         let current = slot.as_ref().ok_or(PairingStoreError::Unavailable)?;
@@ -691,7 +694,7 @@ impl LocalCredentialStore {
             transition(current, &record, now).map_err(PairingStoreError::Domain)?
         else {
             if record.phase() == PairingPhase::Active && record.intent().same_person() {
-                self.reconcile_person_links(current)
+                self.file.reconcile_person_links(current)
                     .map_err(|_| PairingStoreError::Unavailable)?;
             }
             return Ok(record);
@@ -705,17 +708,17 @@ impl LocalCredentialStore {
             .checked_add(1)
             .ok_or(PairingStoreError::Domain(PairingError::Capacity))?;
         effect(&mut next, &transition, current)?;
-        self.persist(&next)
+        self.file.persist(&next)
             .map_err(|_| PairingStoreError::Unavailable)?;
         let revision = next.revision;
         *slot = Some(next.clone());
-        self.publish_snapshot(next)
+        self.file.publish_snapshot(next)
             .map_err(|_| PairingStoreError::Unavailable)?;
-        self.publish_revision(revision);
+        self.file.publish_revision(revision);
         if transition.after().phase() == PairingPhase::Active
             && transition.after().intent().same_person()
         {
-            self.reconcile_person_links(slot.as_ref().ok_or(PairingStoreError::Unavailable)?)
+            self.file.reconcile_person_links(slot.as_ref().ok_or(PairingStoreError::Unavailable)?)
                 .map_err(|_| PairingStoreError::Unavailable)?;
         }
         Ok(transition.after().clone())
@@ -726,7 +729,7 @@ impl LocalCredentialStore {
         clock: &dyn Clock,
         operation: impl FnOnce(&PairingRecord, u64) -> Result<Option<PairingTransition>, PairingError>,
     ) -> Result<PairingCommit, PairingStoreError> {
-        let mut slot = self
+        let mut slot = self.file
             .mutation_registry()
             .map_err(|_| PairingStoreError::Unavailable)?;
         let current = slot.as_ref().ok_or(PairingStoreError::Unavailable)?;
@@ -751,13 +754,13 @@ impl LocalCredentialStore {
             .revision
             .checked_add(1)
             .ok_or(PairingStoreError::Domain(PairingError::Capacity))?;
-        self.persist(&next)
+        self.file.persist(&next)
             .map_err(|_| PairingStoreError::Unavailable)?;
         let revision = next.revision;
         *slot = Some(next.clone());
-        self.publish_snapshot(next)
+        self.file.publish_snapshot(next)
             .map_err(|_| PairingStoreError::Unavailable)?;
-        self.publish_revision(revision);
+        self.file.publish_revision(revision);
         Ok(PairingCommit::Applied(transition.after().clone()))
     }
 }

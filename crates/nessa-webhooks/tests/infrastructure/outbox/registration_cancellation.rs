@@ -1017,7 +1017,7 @@ async fn only_a_drained_registration_can_retain_a_published_initial_projection()
     }
 }
 
-struct RevokeAfterIssue<'a>(&'a LocalCredentialStore);
+struct RevokeAfterIssue<'a>(&'a SignInStore);
 impl CredentialAdmin for RevokeAfterIssue<'_> {
     fn issue<'a>(
         &'a self,
@@ -1094,7 +1094,7 @@ async fn revocation_between_issue_reply_and_hold_cleans_uninstalled_and_installe
 }
 
 struct ChangedHeldBinding<'a> {
-    auth: &'a LocalCredentialStore,
+    auth: &'a SignInStore,
     audience: bool,
 }
 impl AccessAdmission for ChangedHeldBinding<'_> {

@@ -1,4 +1,5 @@
-use super::super::{LocalCredentialStore, Registry};
+use super::DeviceStore;
+use super::super::{ Registry};
 use super::{super::windows::catalogue_membership, projection::StoredPairing};
 use nessa_auth::{
     application::{
@@ -75,7 +76,7 @@ enum Prepared {
     },
 }
 
-impl LocalCredentialStore {
+impl DeviceStore {
     fn prepare_introduction(
         &self,
         current: &Registry,
@@ -119,7 +120,7 @@ impl LocalCredentialStore {
                 now,
             )
             .map_err(store)?;
-        self.config
+        self.file.config
             .validate_pairing_count(
                 current
                     .pairings
@@ -147,9 +148,10 @@ impl LocalCredentialStore {
     }
 }
 
-impl IntroductionStore for LocalCredentialStore {
+impl IntroductionStore for DeviceStore {
     fn introduction_owner(&self) -> Result<IntroductionOwner, IntroductionFailure> {
         let slot = self
+            .file
             .registry()
             .map_err(|_| IntroductionFailure::Store(PairingStoreError::Unavailable))?;
         single_owner(
@@ -169,7 +171,7 @@ impl IntroductionStore for LocalCredentialStore {
         Box::pin(async move {
             let failed = IntroductionFailure::Store(PairingStoreError::Unavailable);
             let prepared = {
-                let slot = self.waited_mutation_registry().await.map_err(|_| failed)?;
+                let slot = self.file.waited_mutation_registry().await.map_err(|_| failed)?;
                 let current = slot.as_ref().ok_or(failed)?;
                 self.prepare_introduction(
                     current,
@@ -187,7 +189,7 @@ impl IntroductionStore for LocalCredentialStore {
                 .introduced(&audited)
                 .await
                 .map_err(|()| IntroductionFailure::Unaudited)?;
-            let mut slot = self.waited_mutation_registry().await.map_err(|_| failed)?;
+            let mut slot = self.file.waited_mutation_registry().await.map_err(|_| failed)?;
             let current = slot.as_ref().ok_or(failed)?;
             let (record, next) = match self.prepare_introduction(
                 current,
@@ -202,11 +204,11 @@ impl IntroductionStore for LocalCredentialStore {
                     return Err(IntroductionFailure::Store(PairingStoreError::StaleRevision))
                 }
             };
-            self.persist(&next).map_err(|_| failed)?;
+            self.file.persist(&next).map_err(|_| failed)?;
             let revision = next.revision;
             *slot = Some(next.clone());
-            self.publish_snapshot(next).map_err(|_| failed)?;
-            self.publish_revision(revision);
+            self.file.publish_snapshot(next).map_err(|_| failed)?;
+            self.file.publish_revision(revision);
             Ok(Introduced::Created(record))
         })
     }

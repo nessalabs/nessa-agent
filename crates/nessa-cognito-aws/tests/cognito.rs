@@ -215,7 +215,7 @@ impl ProviderHarness for Cognito {
         let mut hosted = self.fresh.hosted();
         hosted.people = Arc::new(ManagedPeople {
             provider: self.users.clone(),
-            requests: self.fresh.store.clone(),
+            requests: self.fresh.people.clone(),
             nudge: Arc::new(NoNudge),
         });
         hosted

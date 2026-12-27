@@ -130,12 +130,12 @@ pub(super) fn agent_programs(
 }
 
 pub(super) fn caller_kinds(
-    store: Arc<nessa_auth_adapters::local::LocalCredentialStore>,
+    store: Arc<nessa_auth_adapters::local::SignInStore>,
 ) -> Arc<dyn CallerKindSource> {
     Arc::new(RegistryCallerKinds(store))
 }
 
-struct RegistryCallerKinds(Arc<nessa_auth_adapters::local::LocalCredentialStore>);
+struct RegistryCallerKinds(Arc<nessa_auth_adapters::local::SignInStore>);
 
 impl CallerKindSource for RegistryCallerKinds {
     fn caller_kind(&self, principal_id: &str) -> &'static str {

@@ -209,7 +209,7 @@ impl ProviderHarness for Groups {
         if self.managed {
             hosted.people = Arc::new(ManagedPeople {
                 provider: self.list.clone(),
-                requests: self.base.fresh.store.clone(),
+                requests: self.base.fresh.people.clone(),
                 nudge: Arc::new(NoNudge),
             });
         }

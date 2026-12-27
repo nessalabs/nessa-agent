@@ -18,7 +18,7 @@ use nessa_auth::application::dto::{
 use nessa_auth::application::ports::{Clock, PortFuture};
 use nessa_auth::domain::{AudienceId, CredentialId};
 use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
-use nessa_auth_adapters::local::{BootstrapRequest, LocalCredentialStore};
+use nessa_auth_adapters::local::{BootstrapRequest, SignInStore};
 use nessa_contract_people::methods::{
     CredentialsCreateLoginCode, CredentialsIssue, CredentialsIssueForWindow, CredentialsList,
     CredentialsRevoke,
@@ -51,7 +51,7 @@ fn caller() -> Caller {
 }
 
 struct Faulty {
-    store: Arc<LocalCredentialStore>,
+    store: Arc<SignInStore>,
     codes: Arc<Codes>,
     claimable: Mutex<Vec<bool>>,
     fails: Mutex<Option<CredentialAdminError>>,
@@ -218,7 +218,7 @@ fn world() -> World {
     let auth = home.path().join("auth");
     nessa_local_storage::create_directory(&auth).unwrap();
     let policy = Arc::new(CedarPolicyEvaluator::new().unwrap());
-    let store = LocalCredentialStore::open(&auth, "credentials.json", policy).unwrap();
+    let store = SignInStore::new(std::sync::Arc::new(nessa_auth_adapters::local::RegistryFile::open(&auth, "credentials.json", policy).unwrap()));
     let kai = PrincipalInputDto {
         id: "kai".to_owned(),
         kind: PrincipalKindDto::Human,

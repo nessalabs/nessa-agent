@@ -101,7 +101,7 @@ async fn phone_authorization_corrupted_signed_fields_refuse_without_registry_eff
             );
             unchanged(&path, &before);
             assert_eq!(receiver_effects(&namespace), journal_before);
-            assert!(registry.pending_pairings().unwrap().is_empty());
+            assert!(DeviceStore::new(Arc::clone(&registry)).pending_pairings().unwrap().is_empty());
             assert!(receivers
                 .binding(&CredentialId::new("phone-root").unwrap())
                 .unwrap()
@@ -206,7 +206,7 @@ async fn phone_existing_socket_revocation_cannot_commit_a_saved_signed_original(
     tokio::task::block_in_place(|| {
         let mut client = ProductClient::connect(address, &token);
         let params = signed(&mut client, 65);
-        registry
+        SignInStore::new(Arc::clone(&registry))
             .revoke_sync(RevokeCredentialRequest {
                 request_id: "revoke-mounted-bootstrap".into(),
                 issuer_principal_id: "owner".into(),
@@ -229,7 +229,7 @@ async fn phone_existing_socket_revocation_cannot_commit_a_saved_signed_original(
         assert_eq!(termination.retry_after_ms, None);
         unchanged(&path, &before);
         assert_eq!(receiver_effects(&namespace), journal_before);
-        assert!(registry.pending_pairings().unwrap().is_empty());
+        assert!(DeviceStore::new(Arc::clone(&registry)).pending_pairings().unwrap().is_empty());
     });
     serving.abort();
     let _ = serving.await;

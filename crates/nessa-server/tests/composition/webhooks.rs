@@ -11,7 +11,7 @@ impl Clock for Time {
 struct Fixture {
     _root: tempfile::TempDir,
     directory: std::path::PathBuf,
-    credentials: Arc<LocalCredentialStore>,
+    credentials: Arc<SignInStore>,
 }
 impl Fixture {
     fn new() -> Self {
@@ -19,12 +19,11 @@ impl Fixture {
         let directory = root.path().join("private");
         nessa_local_storage::create_directory(&directory).unwrap();
         let credentials = Arc::new(
-            LocalCredentialStore::open(
+            SignInStore::new(std::sync::Arc::new(nessa_auth_adapters::local::RegistryFile::open(
                 &directory,
                 "auth.json",
                 Arc::new(CedarPolicyEvaluator::new().unwrap()),
-            )
-            .unwrap(),
+            ).unwrap())),
         );
         Self {
             _root: root,

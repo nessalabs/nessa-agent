@@ -1,6 +1,7 @@
 //! The discovery field on a peer pairing record. It is not a pairing phase
 //! and it does not enroll anyone.
-use super::super::{LocalCredentialStore, LocalStoreError, Registry};
+use super::DeviceStore;
+use super::super::{ LocalStoreError, Registry};
 use nessa_auth::domain::pairing::{
     ConsentClass, DeviceKey, InvitationId, PairingPhase, PublicIntent,
 };
@@ -24,11 +25,11 @@ pub struct GrantorPeer {
     pub discovery_json: Option<String>,
 }
 
-impl LocalCredentialStore {
+impl DeviceStore {
     /// Peer enrollments and their discovery field. A credential that is not
     /// current leaves `phase_active` as the record has it.
     pub fn peer_discoveries(&self, now_seconds: u64) -> Result<Vec<GrantorPeer>, LocalStoreError> {
-        let slot = self.registry()?;
+        let slot = self.file.registry()?;
         let registry = slot.as_ref().ok_or(LocalStoreError::NotInitialized)?;
         peers(registry, now_seconds)
     }
@@ -66,7 +67,7 @@ impl LocalCredentialStore {
         if discovery_json.is_some_and(|json| json.len() > DISCOVERY_JSON_BYTES) {
             return Err(LocalStoreError::Capacity);
         }
-        let mut slot = self.mutation_registry()?;
+        let mut slot = self.file.mutation_registry()?;
         let current = slot.as_ref().ok_or(LocalStoreError::NotInitialized)?;
         let index = peer_index(current, invitation, key)?.ok_or(LocalStoreError::NotFound)?;
         let record = current.pairings[index]
@@ -88,11 +89,11 @@ impl LocalCredentialStore {
             .revision
             .checked_add(1)
             .ok_or(LocalStoreError::Capacity)?;
-        self.persist(&next)?;
+        self.file.persist(&next)?;
         let revision = next.revision;
         *slot = Some(next.clone());
-        self.publish_snapshot(next)?;
-        self.publish_revision(revision);
+        self.file.publish_snapshot(next)?;
+        self.file.publish_revision(revision);
         Ok(())
     }
 }

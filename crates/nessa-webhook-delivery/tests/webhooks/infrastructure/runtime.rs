@@ -6,7 +6,7 @@ use nessa_auth::application::dto::{
     OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
 };
 use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
-use nessa_auth_adapters::local::{BootstrapRequest, LocalCredentialStore};
+use nessa_auth_adapters::local::{BootstrapRequest, SignInStore};
 use nessa_webhooks::application::{MacKey, RegistrationIntents};
 use nessa_webhooks::domain::Destination;
 use std::task::{Context, Poll, Wake, Waker};
@@ -82,18 +82,17 @@ fn runtime_with_outbox() -> (
     tempfile::TempDir,
     WebhookRuntime,
     Arc<SqlOutbox>,
-    Arc<LocalCredentialStore>,
+    Arc<SignInStore>,
 ) {
     let root = tempfile::tempdir().unwrap();
     let private = root.path().join("private");
     nessa_local_storage::create_directory(&private).unwrap();
     let credentials = Arc::new(
-        LocalCredentialStore::open(
+        SignInStore::new(std::sync::Arc::new(nessa_auth_adapters::local::RegistryFile::open(
             &private,
             "auth.json",
             Arc::new(CedarPolicyEvaluator::new().unwrap()),
-        )
-        .unwrap(),
+        ).unwrap())),
     );
     let clock = Arc::new(Time);
     let store = Arc::new(

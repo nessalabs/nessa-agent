@@ -133,7 +133,7 @@ async fn serve_relaying(
         OrganizationId::new("org").unwrap(),
         AudienceId::new("gateway").unwrap(),
         ProductDependencies {
-            owner_phone_purpose: fixture.registry.clone(),
+            owner_phone_purpose: fixture.devices.clone(),
             owner_phone_policy: Arc::new(
                 nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
                     .unwrap(),
@@ -196,7 +196,7 @@ async fn owner_route_create_orders_code_after_commit() {
     assert!(status.get("terminal").is_none());
     let id: [u8; 16] = serde_json::from_value(invitation(status)).unwrap();
     let record = fixture
-        .registry
+        .devices
         .read_pairing(InvitationId::new(id))
         .unwrap();
     assert_eq!(record.phase(), PairingPhase::Available);
@@ -241,7 +241,7 @@ async fn owner_route_creates_a_peer_gateway_invitation() {
     let id: [u8; 16] = serde_json::from_value(invitation(&peer["status"])).unwrap();
     assert_eq!(
         fixture
-            .registry
+            .devices
             .read_pairing(InvitationId::new(id))
             .unwrap()
             .intent()
@@ -265,7 +265,7 @@ async fn owner_route_refuses_an_environment_invitation() {
             "invalid_request"
         );
     });
-    assert!(fixture.registry.pending_pairings().unwrap().is_empty());
+    assert!(fixture.devices.pending_pairings().unwrap().is_empty());
 }
 
 /// Row O2: a lost create answer keeps its slot; pending finds it without its
@@ -370,7 +370,7 @@ async fn owner_route_refuses_a_member_before_disclosure() {
     let owned =
         blocking(|| ProductClient::connect(address, &token).ok("pairings.create", json!({})));
     let id = invitation(&owned["status"]);
-    let before = fixture.registry.pending_pairings().unwrap();
+    let before = fixture.devices.pending_pairings().unwrap();
     blocking(|| {
         let mut client = ProductClient::connect(address, &member);
         for (method, params) in [
@@ -392,7 +392,7 @@ async fn owner_route_refuses_a_member_before_disclosure() {
             assert_eq!(client.refused(method, params), "not_allowed", "{method}");
         }
     });
-    assert_eq!(fixture.registry.pending_pairings().unwrap(), before);
+    assert_eq!(fixture.devices.pending_pairings().unwrap(), before);
     assert!(linking.asked().is_empty(), "Cedar refused before the port");
     assert!(linking.tunnels.lock().unwrap().is_empty());
     let missing = blocking(|| {
@@ -513,7 +513,7 @@ async fn owner_route_hides_another_owners_invitation() {
     let owned =
         blocking(|| ProductClient::connect(address, &token).ok("pairings.create", json!({})));
     let id = invitation(&owned["status"]);
-    let before = fixture.registry.pending_pairings().unwrap();
+    let before = fixture.devices.pending_pairings().unwrap();
     blocking(|| {
         let mut other = ProductClient::connect(address, &second);
         for (method, params) in [
@@ -542,7 +542,7 @@ async fn owner_route_hides_another_owners_invitation() {
         // Listing shows only the caller's own enrollments.
         assert_eq!(other.ok("pairings.list", json!({}))["items"], json!([]));
     });
-    assert_eq!(fixture.registry.pending_pairings().unwrap(), before);
+    assert_eq!(fixture.devices.pending_pairings().unwrap(), before);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -558,7 +558,7 @@ async fn owner_route_without_the_consent_grant_is_forbidden() {
         // Listing asks the same check per record; with none, nothing is shown.
         assert_eq!(owner.ok("pairings.list", json!({}))["items"], json!([]));
     });
-    assert!(fixture.registry.pending_pairings().unwrap().is_empty());
+    assert!(fixture.devices.pending_pairings().unwrap().is_empty());
 }
 
 /// Row W1: malformed params are refused by the generated DTO before the
@@ -605,7 +605,7 @@ async fn owner_route_refuses_malformed_params_before_the_store() {
             );
         }
     });
-    assert!(fixture.registry.pending_pairings().unwrap().is_empty());
+    assert!(fixture.devices.pending_pairings().unwrap().is_empty());
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -624,7 +624,7 @@ async fn owner_route_without_native_pairing_is_not_configured() {
             assert_eq!(owner.refused(method, params), "not_supported");
         }
     });
-    assert!(fixture.registry.pending_pairings().unwrap().is_empty());
+    assert!(fixture.devices.pending_pairings().unwrap().is_empty());
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -891,7 +891,7 @@ async fn same_person_choice_requires_an_authoritative_human_not_an_admin_surface
         assert_eq!(plain["status"]["samePerson"], false);
         let id = invitation(&plain["status"]);
         assert!(!fixture
-            .registry
+            .devices
             .read_pairing(InvitationId::new(
                 serde_json::from_value(id.clone()).unwrap()
             ))
@@ -901,7 +901,7 @@ async fn same_person_choice_requires_an_authoritative_human_not_an_admin_surface
         let ended = surface.ok("pairings.cancel", json!({"invitationId":id}));
         assert_eq!(ended["samePerson"], false);
     });
-    let before = fixture.registry.pending_pairings().unwrap();
+    let before = fixture.devices.pending_pairings().unwrap();
     let revision = fixture.registry.identity().unwrap().revision;
     blocking(|| {
         let mut surface = ProductClient::connect(address, &token);
@@ -913,7 +913,7 @@ async fn same_person_choice_requires_an_authoritative_human_not_an_admin_surface
             "pairing_ineligible"
         );
     });
-    assert_eq!(fixture.registry.pending_pairings().unwrap(), before);
+    assert_eq!(fixture.devices.pending_pairings().unwrap(), before);
     assert_eq!(fixture.registry.identity().unwrap().revision, revision);
     blocking(|| {
         use std::io::Write as _;
@@ -946,7 +946,7 @@ async fn same_person_choice_requires_an_authoritative_human_not_an_admin_surface
             nessa_server::cli::application::invoke(&mut cli, "pairings.list", json!({})).unwrap();
         assert_eq!(pending["items"][0]["samePerson"], true);
         let record = fixture
-            .registry
+            .devices
             .read_pairing(InvitationId::new(
                 serde_json::from_value(invitation(&human["status"])).unwrap(),
             ))

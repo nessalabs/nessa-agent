@@ -140,7 +140,7 @@ async fn original_tls_recovery_is_exact_read_only_and_survives_bootstrap_revocat
         assert_eq!(receivers.binding(&device).unwrap(), binding);
     };
     verify("before bootstrap revocation");
-    registry
+    SignInStore::new(Arc::clone(&registry))
         .revoke_sync(
             nessa_auth::application::credential_admin::RevokeCredentialRequest {
                 request_id: "recovery-bootstrap-revoke".into(),

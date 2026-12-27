@@ -98,7 +98,7 @@ async fn owner_phone_delete_retry_returns_the_idempotent_receipt() {
             access: phone.registry.clone(),
             clock: clock.clone(),
             policy,
-            owner_phone_purpose: phone.registry.clone(),
+            owner_phone_purpose: phone.devices.clone(),
             owner_phone_policy: Arc::new(
                 nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
                     .unwrap(),
@@ -188,7 +188,7 @@ async fn owner_phone_model_target_refusal_precedes_intent_and_native_control() {
             access: phone.registry.clone(),
             clock: clock.clone(),
             policy: Arc::new(CedarPolicyEvaluator::new().unwrap()),
-            owner_phone_purpose: phone.registry.clone(),
+            owner_phone_purpose: phone.devices.clone(),
             owner_phone_policy: Arc::new(
                 nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
                     .unwrap(),

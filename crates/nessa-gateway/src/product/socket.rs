@@ -4373,7 +4373,9 @@ mod tests {
             nessa_gateway_people::AttestArea {
                 attest: nessa_gateway_people::OrgAttest::new(
                     Arc::new(nessa_gateway_people::SignerSeal(Arc::new(signer))),
-                    super::super::groups::registry(&directory),
+                    Arc::new(nessa_auth_adapters::local::OrganizationStore::new(
+                        super::super::groups::registry(&directory),
+                    )),
                     Arc::new(CedarOfferPolicyEvaluator::new().unwrap()),
                     Arc::new(FixedClock),
                     Some("Acme".to_owned()),
@@ -5374,16 +5376,15 @@ mod tests {
             MembershipInputDto, MembershipRoleDto, MembershipStateDto, OrganizationInputDto,
             PrincipalInputDto, PrincipalKindDto,
         };
-        use nessa_auth_adapters::local::{BootstrapRequest, LocalCredentialStore};
+        use nessa_auth_adapters::local::{BootstrapRequest, SignInStore};
         let directory = tempfile::tempdir().unwrap();
         let auth = directory.path().join("auth");
         nessa_local_storage::create_directory(&auth).unwrap();
-        let store = LocalCredentialStore::open(
+        let store = SignInStore::new(std::sync::Arc::new(nessa_auth_adapters::local::RegistryFile::open(
             &auth,
             "credentials.json",
             Arc::new(CedarPolicyEvaluator::new().unwrap()),
-        )
-        .unwrap();
+        ).unwrap()));
         store
             .bootstrap(BootstrapRequest {
                 gateway_id: "gateway".into(),
@@ -5462,7 +5463,7 @@ mod tests {
             OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
         };
         use nessa_auth::application::ports::Clock;
-        use nessa_auth_adapters::local::{BootstrapRequest, LocalCredentialStore};
+        use nessa_auth_adapters::local::{BootstrapRequest, SignInStore};
 
         struct At(u64);
         impl Clock for At {
@@ -5474,7 +5475,7 @@ mod tests {
                 self.0 * 1_000
             }
         }
-        struct StoreWindows(Arc<LocalCredentialStore>);
+        struct StoreWindows(Arc<SignInStore>);
         impl WindowCredentials for StoreWindows {
             fn issue_window<'a>(
                 &'a self,
@@ -5497,12 +5498,11 @@ mod tests {
         let auth = directory.path().join("auth");
         nessa_local_storage::create_directory(&auth).unwrap();
         let store = Arc::new(
-            LocalCredentialStore::open(
+            SignInStore::new(std::sync::Arc::new(nessa_auth_adapters::local::RegistryFile::open(
                 &auth,
                 "credentials.json",
                 Arc::new(CedarPolicyEvaluator::new().unwrap()),
-            )
-            .unwrap(),
+            ).unwrap())),
         );
         let grant = |action: &str| CredentialGrantDto {
             action: action.into(),

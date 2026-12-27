@@ -1,6 +1,7 @@
 //! What a credential was issued to comes from its stored proof: a bearer
 //! token, or the pairing its device key was issued under.
-use super::super::{DeviceProofBinding, LocalCredentialStore, StoredProof};
+use super::DeviceStore;
+use super::super::{DeviceProofBinding,  StoredProof};
 use nessa_auth::{
     application::{
         pairing::{CredentialDevice, CredentialDeviceSource},
@@ -8,13 +9,13 @@ use nessa_auth::{
     },
     domain::{pairing::ConsentClass, CredentialId},
 };
-impl CredentialDeviceSource for LocalCredentialStore {
+impl CredentialDeviceSource for DeviceStore {
     fn credential_device<'a>(
         &'a self,
         credential: &'a CredentialId,
     ) -> PortFuture<'a, Option<CredentialDevice>> {
         Box::pin(async move {
-            self.with_published_registry(|registry| {
+            self.file.with_published_registry(|registry| {
                 let Some(stored) = registry
                     .credentials
                     .iter()

@@ -157,7 +157,7 @@ async fn owner_phone_creation_in_a_channel_is_judged_by_the_channels_preset() {
             access: phone.registry.clone(),
             clock: clock.clone(),
             policy: Arc::new(CedarPolicyEvaluator::new().unwrap()),
-            owner_phone_purpose: phone.registry.clone(),
+            owner_phone_purpose: phone.devices.clone(),
             owner_phone_policy: Arc::new(
                 nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
                     .unwrap(),

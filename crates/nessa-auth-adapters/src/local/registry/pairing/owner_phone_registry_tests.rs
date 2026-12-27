@@ -7,7 +7,8 @@ use nessa_auth::{
 };
 struct SignedFixture {
     directory: TempDir,
-    store: Arc<LocalCredentialStore>,
+    store: Arc<SignInStore>,
+    devices: Arc<DeviceStore>,
     session: AuthenticatedSession,
     request: OwnerPhoneRequest,
     proof: nessa_auth::application::pairing::VerifiedOwnerPhoneDeviceProof,
@@ -17,6 +18,7 @@ struct SignedFixture {
 fn signed_fixture() -> SignedFixture {
     let directory = tempfile::tempdir().unwrap();
     let store = Arc::new(open_store(directory.path().join("native/credentials.v1.json")).unwrap());
+    let devices = Arc::new(DeviceStore::new(Arc::clone(store.file())));
     let mut bootstrap_request = bootstrap();
     for action in nessa_types::permissions::person_and(&[]) {
         bootstrap_request.grants.push(grant("org-1", action));
@@ -79,6 +81,7 @@ fn signed_fixture() -> SignedFixture {
     SignedFixture {
         directory,
         store,
+        devices,
         session,
         request,
         proof,
@@ -102,7 +105,7 @@ fn signed_original_replay_requires_original_intent_and_keeps_one_record() {
     let f = signed_fixture();
     let admission = signed_admission(&f, f.initial.intent());
     let approved = ready(
-        f.store
+        f.devices
             .authorize_owner_phone(&f.initial, &f.proof, &admission, &Time),
     )
     .unwrap();
@@ -110,7 +113,7 @@ fn signed_original_replay_requires_original_intent_and_keeps_one_record() {
     assert_eq!(approved.charged_attempts(), 0);
     let fresh = signed_admission(&f, approved.intent());
     let repeated = ready(
-        f.store
+        f.devices
             .authorize_owner_phone(&f.initial, &f.proof, &fresh, &Time),
     )
     .unwrap();
@@ -127,13 +130,13 @@ fn signed_original_replay_requires_original_intent_and_keeps_one_record() {
     .unwrap();
     let wrong = signed_admission(&f, &wrong_intent);
     assert!(ready(
-        f.store
+        f.devices
             .authorize_owner_phone(&f.initial, &f.proof, &wrong, &Time)
     )
     .is_err());
-    assert_eq!(f.store.pending_pairings().unwrap().len(), 1);
+    assert_eq!(f.devices.pending_pairings().unwrap().len(), 1);
     assert_eq!(
-        f.store.read_owner_phone(&f.request, &fresh, &Time).unwrap(),
+        f.devices.read_owner_phone(&f.request, &fresh, &Time).unwrap(),
         approved
     );
 }
@@ -142,7 +145,7 @@ fn signed_original_changed_endpoint_conflicts_even_with_valid_new_signature() {
     let f = signed_fixture();
     let admission = signed_admission(&f, f.initial.intent());
     let approved = ready(
-        f.store
+        f.devices
             .authorize_owner_phone(&f.initial, &f.proof, &admission, &Time),
     )
     .unwrap();
@@ -161,12 +164,12 @@ fn signed_original_changed_endpoint_conflicts_even_with_valid_new_signature() {
     .unwrap();
     let fresh = signed_admission(&f, approved.intent());
     assert!(ready(
-        f.store
+        f.devices
             .authorize_owner_phone(&f.initial, &proof, &fresh, &Time)
     )
     .is_err());
     assert_eq!(
-        f.store
+        f.devices
             .find_owner_phone(f.request.source(), f.request.id())
             .unwrap(),
         approved
@@ -175,7 +178,7 @@ fn signed_original_changed_endpoint_conflicts_even_with_valid_new_signature() {
 #[test]
 fn signed_original_cold_registry_preserves_approval_and_rejects_removed_history() {
     let f = signed_fixture();
-    let approved = ready(f.store.authorize_owner_phone(
+    let approved = ready(f.devices.authorize_owner_phone(
         &f.initial,
         &f.proof,
         &signed_admission(&f, f.initial.intent()),
@@ -184,10 +187,11 @@ fn signed_original_cold_registry_preserves_approval_and_rejects_removed_history(
     .unwrap();
     let path = f.directory.path().join("native/credentials.v1.json");
     let request = f.request.clone();
+    drop(f.devices);
     drop(f.store);
     let cold = open_store(path.clone()).unwrap();
     assert_eq!(
-        cold.find_owner_phone(request.source(), request.id())
+        DeviceStore::new(Arc::clone(cold.file())).find_owner_phone(request.source(), request.id())
             .unwrap(),
         approved
     );
@@ -201,7 +205,7 @@ fn signed_original_cold_registry_preserves_approval_and_rejects_removed_history(
 #[test]
 fn signed_original_namespace_duplicate_is_rejected_even_with_distinct_record_ids() {
     let f = signed_fixture();
-    ready(f.store.authorize_owner_phone(
+    ready(f.devices.authorize_owner_phone(
         &f.initial,
         &f.proof,
         &signed_admission(&f, f.initial.intent()),
@@ -209,6 +213,7 @@ fn signed_original_namespace_duplicate_is_rejected_even_with_distinct_record_ids
     ))
     .unwrap();
     let path = f.directory.path().join("native/credentials.v1.json");
+    drop(f.devices);
     drop(f.store);
     let mut value: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
@@ -222,7 +227,7 @@ fn signed_original_namespace_duplicate_is_rejected_even_with_distinct_record_ids
 #[test]
 fn genuine_tls_key_recovers_only_original_public_state_without_advancing_it() {
     let f = signed_fixture();
-    let approved = ready(f.store.authorize_owner_phone(
+    let approved = ready(f.devices.authorize_owner_phone(
         &f.initial,
         &f.proof,
         &signed_admission(&f, f.initial.intent()),
@@ -252,7 +257,7 @@ fn genuine_tls_key_recovers_only_original_public_state_without_advancing_it() {
         let _client = NativeTransport::connect(b, &peer, GatewayTrust::Pinned(pin)).unwrap();
         let channel = server.join().unwrap();
         let result =
-            f.store
+            f.devices
                 .recover_owner_phone(f.request.id(), f.proof.digest(), channel.device_proof());
         if correct {
             assert_eq!(result.unwrap(), approved);
@@ -260,7 +265,7 @@ fn genuine_tls_key_recovers_only_original_public_state_without_advancing_it() {
             assert!(result.is_err());
         }
         assert_eq!(
-            f.store
+            f.devices
                 .find_owner_phone(f.request.source(), f.request.id())
                 .unwrap(),
             approved
@@ -270,7 +275,7 @@ fn genuine_tls_key_recovers_only_original_public_state_without_advancing_it() {
 #[test]
 fn another_valid_owner_credential_cannot_stage_the_original_signed_consent() {
     let f = signed_fixture();
-    let approved = ready(f.store.authorize_owner_phone(
+    let approved = ready(f.devices.authorize_owner_phone(
         &f.initial,
         &f.proof,
         &signed_admission(&f, f.initial.intent()),
@@ -316,7 +321,7 @@ fn another_valid_owner_credential_cannot_stage_the_original_signed_consent() {
     )
     .unwrap();
     assert!(f
-        .store
+        .devices
         .stage_pairing(
             approved.id(),
             CredentialId::new("phone-credential").unwrap(),
@@ -326,7 +331,7 @@ fn another_valid_owner_credential_cannot_stage_the_original_signed_consent() {
         )
         .is_err());
     assert_eq!(
-        f.store
+        f.devices
             .find_owner_phone(f.request.source(), f.request.id())
             .unwrap(),
         approved
@@ -338,7 +343,7 @@ fn a_replacement_owner_can_end_the_enrollment_and_cannot_stage_or_approve_it() {
     use nessa_auth::domain::pairing::DeviceKey;
 
     let f = signed_fixture();
-    let approved = ready(f.store.authorize_owner_phone(
+    let approved = ready(f.devices.authorize_owner_phone(
         &f.initial,
         &f.proof,
         &signed_admission(&f, f.initial.intent()),
@@ -377,7 +382,7 @@ fn a_replacement_owner_can_end_the_enrollment_and_cannot_stage_or_approve_it() {
         PairingPolicy::initial(),
     )
     .unwrap();
-    let denied_target = ready(f.store.authorize_owner_phone(
+    let denied_target = ready(f.devices.authorize_owner_phone(
         &second_initial,
         &second_proof,
         &signed_admission(&f, second_initial.intent()),
@@ -425,7 +430,7 @@ fn a_replacement_owner_can_end_the_enrollment_and_cannot_stage_or_approve_it() {
         .unwrap()
     };
     assert!(matches!(
-        f.store.stage_pairing(
+        f.devices.stage_pairing(
             approved.id(),
             CredentialId::new("phone-credential").unwrap(),
             AttemptId::new([77; 16]),
@@ -435,7 +440,7 @@ fn a_replacement_owner_can_end_the_enrollment_and_cannot_stage_or_approve_it() {
         Err(PairingStoreError::Domain(PairingError::Conflict))
     ));
     assert!(matches!(
-        ready(f.store.decide_pairing(
+        ready(f.devices.decide_pairing(
             approved.id(),
             OwnerDecision::Approve(DeviceKey::new([2; 32])),
             &admit(approved.intent()),
@@ -443,7 +448,7 @@ fn a_replacement_owner_can_end_the_enrollment_and_cannot_stage_or_approve_it() {
         )),
         Err(PairingStoreError::Domain(PairingError::Conflict))
     ));
-    let cancelled = ready(f.store.decide_pairing(
+    let cancelled = ready(f.devices.decide_pairing(
         approved.id(),
         OwnerDecision::Cancel,
         &admit(approved.intent()),
@@ -455,7 +460,7 @@ fn a_replacement_owner_can_end_the_enrollment_and_cannot_stage_or_approve_it() {
         cancelled.terminal().map(|(cause, _)| cause),
         Some(TerminalCause::Cancelled)
     );
-    let denied = ready(f.store.decide_pairing(
+    let denied = ready(f.devices.decide_pairing(
         denied_target.id(),
         OwnerDecision::Deny,
         &admit(denied_target.intent()),

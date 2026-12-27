@@ -1176,7 +1176,7 @@ mod tests {
     use nessa_auth::application::session::AuthenticateSession;
     use nessa_auth::domain::{AudienceId, OrganizationId, ResourceId};
     use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
-    use nessa_auth_adapters::local::{BootstrapRequest, LocalCredentialStore};
+    use nessa_auth_adapters::local::{BootstrapRequest, DeviceStore, RegistryFile, SignInStore};
     use nessa_product_values::shapes::SessionSummary;
     use nessa_projection::{CommittedCursor, Projection};
     use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame};
@@ -1439,8 +1439,10 @@ mod tests {
         let root = directory.path().join("auth");
         nessa_local_storage::create_directory(&root).unwrap();
         let policy = Arc::new(CedarPolicyEvaluator::new().unwrap());
+        let file = Arc::new(RegistryFile::open(&root, "credentials.json", policy.clone()).unwrap());
+        let devices = Arc::new(DeviceStore::new(Arc::clone(&file)));
         let auth = Arc::new(
-            LocalCredentialStore::open(&root, "credentials.json", policy.clone()).unwrap(),
+            SignInStore::new(Arc::clone(&file)),
         );
         let grant = |action: &str| CredentialGrantDto {
             action: action.into(),
@@ -1518,7 +1520,7 @@ mod tests {
             OrganizationId::new("org").unwrap(),
             AudienceId::new("gateway").unwrap(),
             ProductDependencies {
-                owner_phone_purpose: auth.clone(),
+                owner_phone_purpose: devices.clone(),
                 owner_phone_policy: Arc::new(
                     nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new(
                     )

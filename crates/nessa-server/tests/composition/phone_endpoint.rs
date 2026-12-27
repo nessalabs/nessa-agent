@@ -6,8 +6,8 @@ use tokio::task::JoinHandle;
 
 use super::owner_phone::client::ProductClient;
 
-fn token(registry: &LocalCredentialStore, read: bool) -> String {
-    let issued = registry
+fn token(registry: &Arc<RegistryFile>, read: bool) -> String {
+    let issued = SignInStore::new(Arc::clone(registry))
         .bootstrap(BootstrapRequest {
             gateway_id: "gateway".into(),
             organization: OrganizationInputDto { id: "org".into() },
@@ -93,7 +93,7 @@ async fn endpoint_discloses_actual_bound_port_and_current_source_without_allocat
     let expected = commands.native_endpoint().unwrap();
     assert_eq!(expected.0, bound.local_address());
     assert_ne!(expected.0.port(), 0);
-    let before = registry.pending_pairings().unwrap();
+    let before = DeviceStore::new(Arc::clone(&registry)).pending_pairings().unwrap();
     let registry_path = namespace.root().join("auth/credentials.json");
     let registry_before = std::fs::read(&registry_path).unwrap();
     let (address, serving) = serve(state).await;
@@ -124,7 +124,7 @@ async fn endpoint_discloses_actual_bound_port_and_current_source_without_allocat
         }
     });
     assert_eq!(
-        registry.pending_pairings().unwrap(),
+        DeviceStore::new(Arc::clone(&registry)).pending_pairings().unwrap(),
         before,
         "passive repeats allocate nothing"
     );
@@ -277,7 +277,7 @@ async fn endpoint_asks_current_socket_policy_before_native_disclosure() {
     )
     .await
     .unwrap();
-    let before = registry.pending_pairings().unwrap();
+    let before = DeviceStore::new(Arc::clone(&registry)).pending_pairings().unwrap();
     let (address, serving) = serve(state).await;
     tokio::task::block_in_place(|| {
         assert_eq!(
@@ -285,7 +285,7 @@ async fn endpoint_asks_current_socket_policy_before_native_disclosure() {
             "not_allowed"
         );
     });
-    assert_eq!(registry.pending_pairings().unwrap(), before);
+    assert_eq!(DeviceStore::new(Arc::clone(&registry)).pending_pairings().unwrap(), before);
     serving.abort();
     let _ = serving.await;
     drop(bound);

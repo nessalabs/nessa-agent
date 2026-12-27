@@ -11,7 +11,7 @@ use nessa_auth::application::identity_verifier::{
 };
 use nessa_auth::application::ports::{AccessError, AccessReader};
 use nessa_auth_adapters::local::contract_store::{fresh_store, shared_stores, FreshStore};
-use nessa_auth_adapters::local::LocalCredentialStore;
+use nessa_auth_adapters::local::PeopleStore;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
@@ -40,7 +40,7 @@ impl Listing {
     fn follow(&self, epoch: u64) -> FollowDirectory<'_> {
         FollowDirectory {
             feed: &self.feed,
-            members: self.fresh.store.as_ref(),
+            members: self.fresh.people.as_ref(),
             organization: ORG,
             epoch,
         }
@@ -67,7 +67,7 @@ impl Listing {
             enterprise_person: None,
         };
         self.fresh
-            .store
+            .people
             .admit(&identity, &self.fresh.hosted().audience, &admission)
             .await
     }
@@ -87,7 +87,7 @@ impl Listing {
     }
 
     async fn cursor(&self) -> Option<FeedCursor> {
-        self.fresh.store.feed_state().await.unwrap().cursor
+        self.fresh.people.feed_state().await.unwrap().cursor
     }
 }
 
@@ -203,7 +203,7 @@ async fn no_cursor_or_another_sources_cursor_counts_as_expired() {
 
 fn leader<'a>(
     feed: &'a ListingFeed<Arc<MemoryList>>,
-    store: &'a Arc<LocalCredentialStore>,
+    store: &'a Arc<PeopleStore>,
     epoch: u64,
 ) -> FollowDirectory<'a> {
     FollowDirectory {
@@ -221,7 +221,7 @@ async fn spec_idp_003_a_list_that_returned_to_an_earlier_content_does_not_let_a_
     list.set(listed("a", ExternalRole::Member, None));
     let feed = ListingFeed::new(list.clone(), ORG, Arc::new(FixedClock(NOW)));
     let stores = shared_stores();
-    let old = stores.lead(1);
+    let old = Arc::new(PeopleStore::new(stores.lead(1)));
     let feed = &feed;
     assert!(leader(feed, &old, 1).poll(NOW).await.unwrap().resynced);
     let read_by_old_leader = old.feed_state().await.unwrap().cursor;
@@ -229,7 +229,7 @@ async fn spec_idp_003_a_list_that_returned_to_an_earlier_content_does_not_let_a_
     let held_by_old_leader = feed.snapshot(ORG, NOW).await.unwrap();
     list.remove("b");
 
-    let new = stores.lead(2);
+    let new = Arc::new(PeopleStore::new(stores.lead(2)));
     assert_eq!(
         leader(feed, &new, 2).poll(NOW).await.unwrap(),
         PollReport::default(),

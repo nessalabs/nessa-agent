@@ -10,7 +10,7 @@ use nessa_app_package::{
 };
 use nessa_apps_core::record::{Cursor, Expected};
 use nessa_auth::domain::{AudienceId, OrganizationId, PrincipalId};
-use nessa_auth_adapters::local::LocalCredentialStore;
+use nessa_auth_adapters::local::AppStore;
 use nessa_installed_apps::application::{reason, AppsError, InstalledApps};
 use nessa_installed_apps::records::RecordsError;
 use nessa_sdk::sessions::SessionId;
@@ -30,7 +30,7 @@ const WRITE: &str = "write_record";
 
 pub(super) struct AppsByPrincipal {
     pub(super) apps: Arc<InstalledApps>,
-    pub(super) store: Arc<LocalCredentialStore>,
+    pub(super) store: Arc<AppStore>,
     pub(super) organization: OrganizationId,
     pub(super) audience: AudienceId,
 }

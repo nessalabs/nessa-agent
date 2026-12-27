@@ -15,7 +15,7 @@ impl Clock for At {
     }
 }
 
-fn owner_store(root: &Path) -> LocalCredentialStore {
+fn owner_store(root: &Path) -> SignInStore {
     let store = open_store(root.join("auth/credentials.v1.json")).unwrap();
     let mut request = bootstrap();
     request.expires_at = None;
@@ -23,7 +23,7 @@ fn owner_store(root: &Path) -> LocalCredentialStore {
     store
 }
 
-fn provision_panel(store: &LocalCredentialStore, id: &str, at: u64) {
+fn provision_panel(store: &SignInStore, id: &str, at: u64) {
     store
         .provision_surface(
             "nessa-panel",
@@ -43,7 +43,7 @@ fn issued(outcome: IssueCredentialOutcome) -> CredentialMetadataDto {
     }
 }
 
-fn metadata(store: &LocalCredentialStore, id: &str) -> CredentialMetadataDto {
+fn metadata(store: &SignInStore, id: &str) -> CredentialMetadataDto {
     let slot = store.registry().unwrap();
     slot.as_ref()
         .unwrap()

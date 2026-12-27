@@ -29,7 +29,7 @@ use nessa_auth::{
 };
 use nessa_auth_adapters::{
     cedar::CedarPolicyEvaluator,
-    local::{BootstrapRequest, LocalCredentialStore},
+    local::{BootstrapRequest, SignInStore},
 };
 use nessa_conversation_stores::infrastructure::{
     CedarConversationAccessPolicy, CedarOwnerPhonePolicyEvaluator, GrantWritePause,
@@ -102,7 +102,7 @@ impl nessa_protocol::clock::Clock for Time {
     }
 }
 struct NoReceivers {
-    credentials: Arc<LocalCredentialStore>,
+    credentials: Arc<SignInStore>,
 }
 impl ReceiverAuthority for NoReceivers {
     fn resolve<'a>(
@@ -132,7 +132,7 @@ struct IssuePause {
     panic_after_commit: bool,
 }
 struct BaseAdmin {
-    store: Arc<LocalCredentialStore>,
+    store: Arc<SignInStore>,
     issued: Arc<Mutex<HashMap<String, Vec<u8>>>>,
     pause: Option<Arc<IssuePause>>,
 }
@@ -278,7 +278,7 @@ struct Harness {
     clock: Arc<Time>,
     state: ProductRouteState,
     runtime: Arc<WebhookRuntime>,
-    credentials: Arc<LocalCredentialStore>,
+    credentials: Arc<SignInStore>,
     store: Arc<SqlOutbox>,
     grants: Arc<LocalConversationStore>,
     issued: Arc<Mutex<HashMap<String, Vec<u8>>>>,
@@ -329,14 +329,15 @@ impl Harness {
         let root = Arc::new(tempfile::tempdir().unwrap());
         let private = root.path().join("private");
         nessa_local_storage::create_directory(&private).unwrap();
-        let credentials = Arc::new(
-            LocalCredentialStore::open(
+        let registry_file = Arc::new(
+            nessa_auth_adapters::local::RegistryFile::open(
                 &private,
                 "auth.json",
                 Arc::new(CedarPolicyEvaluator::new().unwrap()),
             )
             .unwrap(),
         );
+        let credentials = Arc::new(SignInStore::new(Arc::clone(&registry_file)));
         let grant = |action: &str| CredentialGrantDto {
             action: action.into(),
             resource: ResourceDto {
@@ -434,7 +435,9 @@ impl Harness {
             ProductDependencies {
                 verifier: credentials.clone(),
                 access: credentials.clone(),
-                owner_phone_purpose: credentials.clone(),
+                owner_phone_purpose: Arc::new(nessa_auth_adapters::local::DeviceStore::new(
+                    registry_file,
+                )),
                 owner_phone_policy: Arc::new(CedarOwnerPhonePolicyEvaluator::new().unwrap()),
                 owner_phone_receivers: None,
                 clock: clock.clone(),
@@ -686,12 +689,11 @@ async fn first_issue_worker_panic_seals_admission_and_does_not_confirm_cleanup()
     // dropped. No current seed is supplied; replay owns the original intent.
     let private = root.path().join("private");
     let credentials = Arc::new(
-        LocalCredentialStore::open(
+        SignInStore::new(std::sync::Arc::new(nessa_auth_adapters::local::RegistryFile::open(
             &private,
             "auth.json",
             Arc::new(CedarPolicyEvaluator::new().unwrap()),
-        )
-        .unwrap(),
+        ).unwrap())),
     );
     let clock = Arc::new(Time::new(2000));
     let store = Arc::new(
@@ -1243,12 +1245,11 @@ async fn cold_runtime_without_seeds_replays_webhook_history_before_ordinary_rout
     f.close().await.unwrap();
     let private = root.path().join("private");
     let credentials = Arc::new(
-        LocalCredentialStore::open(
+        SignInStore::new(std::sync::Arc::new(nessa_auth_adapters::local::RegistryFile::open(
             &private,
             "auth.json",
             Arc::new(CedarPolicyEvaluator::new().unwrap()),
-        )
-        .unwrap(),
+        ).unwrap())),
     );
     let clock = Arc::new(Time::new(3000));
     let store = Arc::new(

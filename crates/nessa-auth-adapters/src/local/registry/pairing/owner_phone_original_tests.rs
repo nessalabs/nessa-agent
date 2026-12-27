@@ -2,7 +2,7 @@
 use super::*;
 fn assert_original(f: &SignedFixture, record: &PairingRecord) {
     let receipt = f
-        .store
+        .devices
         .find_owner_phone_original(f.request.source(), f.request.id())
         .unwrap();
     assert_eq!(receipt.original(), &f.request);
@@ -13,7 +13,7 @@ fn assert_original(f: &SignedFixture, record: &PairingRecord) {
 #[test]
 fn original_projection_retains_one_original_through_every_published_stage() {
     let f = signed_fixture();
-    let approved = ready(f.store.authorize_owner_phone(
+    let approved = ready(f.devices.authorize_owner_phone(
         &f.initial,
         &f.proof,
         &signed_admission(&f, f.initial.intent()),
@@ -24,7 +24,7 @@ fn original_projection_retains_one_original_through_every_published_stage() {
     let credential = CredentialId::new("owner-phone-device").unwrap();
     let request = AttemptId::new([77; 16]);
     let staged = f
-        .store
+        .devices
         .stage_pairing(
             approved.id(),
             credential.clone(),
@@ -43,12 +43,12 @@ fn original_projection_retains_one_original_through_every_published_stage() {
     )
     .unwrap();
     let remembered = f
-        .store
+        .devices
         .remember_receiver(approved.id(), &outcome, &Time)
         .unwrap();
     assert_original(&f, &remembered);
     let active = f
-        .store
+        .devices
         .publish_pairing(
             approved.id(),
             &signed_admission(&f, approved.intent()),
@@ -79,9 +79,10 @@ fn original_projection_cold_reopen_preserves_historical_endpoint_and_pin() {
     .unwrap();
     assert_ne!(changed.gateway_pin(), original.gateway_pin());
     assert_ne!(changed.endpoint(), original.endpoint());
+    drop(f.devices);
     drop(f.store);
     let cold = open_store(path).unwrap();
-    let receipt = cold
+    let receipt = DeviceStore::new(Arc::clone(cold.file()))
         .find_owner_phone_original(original.source(), original.id())
         .unwrap();
     assert_eq!(receipt.original(), &original);
@@ -98,18 +99,18 @@ fn original_projection_stale_admission_cannot_disclose_a_newer_record() {
     let f = signed_fixture();
     let admission = signed_admission(&f, f.initial.intent());
     ready(
-        f.store
+        f.devices
             .authorize_owner_phone(&f.initial, &f.proof, &admission, &Time),
     )
     .unwrap();
     assert!(matches!(
-        f.store
+        f.devices
             .read_owner_phone_original(&f.request, &admission, &Time),
         Err(PairingStoreError::StaleRevision)
     ));
     let fresh = signed_admission(&f, f.initial.intent());
     let receipt = f
-        .store
+        .devices
         .read_owner_phone_original(&f.request, &fresh, &Time)
         .unwrap();
     assert_eq!(receipt.original(), &f.request);
@@ -131,7 +132,7 @@ fn original_projection_tls_recovery_after_bootstrap_retirement_has_no_write_effe
     let before = std::fs::read(&path).unwrap();
     let channel = tls_channel(42);
     let receipt = f
-        .store
+        .devices
         .recover_owner_phone_original(f.request.id(), f.proof.digest(), channel.device_proof())
         .unwrap();
     assert_eq!(receipt.original(), &f.request);
@@ -139,7 +140,7 @@ fn original_projection_tls_recovery_after_bootstrap_retirement_has_no_write_effe
     assert_eq!(receipt.digest(), f.proof.digest());
     let wrong = tls_channel(43);
     assert!(matches!(
-        f.store.recover_owner_phone_original(
+        f.devices.recover_owner_phone_original(
             f.request.id(),
             f.proof.digest(),
             wrong.device_proof()
@@ -147,7 +148,7 @@ fn original_projection_tls_recovery_after_bootstrap_retirement_has_no_write_effe
         Err(PairingStoreError::NotFound)
     ));
     assert!(matches!(
-        f.store.recover_owner_phone_original(
+        f.devices.recover_owner_phone_original(
             OwnerPhoneRequestId::new([17; 16]).unwrap(),
             f.proof.digest(),
             channel.device_proof()
@@ -157,18 +158,19 @@ fn original_projection_tls_recovery_after_bootstrap_retirement_has_no_write_effe
     let mut digest = *f.proof.digest();
     digest[0] ^= 1;
     assert!(matches!(
-        f.store
+        f.devices
             .recover_owner_phone_original(f.request.id(), &digest, channel.device_proof()),
         Err(PairingStoreError::NotFound)
     ));
     assert_eq!(std::fs::read(path).unwrap(), before);
-    assert_eq!(f.store.read_pairing(active.id()).unwrap(), active);
+    assert_eq!(f.devices.read_pairing(active.id()).unwrap(), active);
 }
 #[test]
 fn original_projection_corrupt_stored_endpoint_is_refused_at_sign_in() {
     let f = signed_fixture();
     active_signed(&f);
     let path = f.directory.path().join("native/credentials.v1.json");
+    drop(f.devices);
     drop(f.store);
     let mut value: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
@@ -191,7 +193,7 @@ fn original_projection_corrupt_stored_endpoint_is_refused_at_sign_in() {
 #[test]
 fn original_projection_rejects_other_valid_owner_bootstrap_credential() {
     let f = signed_fixture();
-    let approved = ready(f.store.authorize_owner_phone(
+    let approved = ready(f.devices.authorize_owner_phone(
         &f.initial,
         &f.proof,
         &signed_admission(&f, f.initial.intent()),
@@ -237,12 +239,12 @@ fn original_projection_rejects_other_valid_owner_bootstrap_credential() {
     )
     .unwrap();
     assert!(matches!(
-        f.store
+        f.devices
             .read_owner_phone_original(&f.request, &admission, &Time),
         Err(PairingStoreError::Domain(PairingError::Conflict))
     ));
     assert_eq!(
-        f.store
+        f.devices
             .find_owner_phone_original(f.request.source(), f.request.id())
             .unwrap()
             .record(),

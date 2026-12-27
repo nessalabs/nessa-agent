@@ -1,5 +1,9 @@
 use super::super::super::tests::{bootstrap, open_store, ready};
 use super::*;
+
+fn people_store(store: &crate::local::SignInStore) -> PeopleStore {
+    PeopleStore::new(Arc::clone(store.file()))
+}
 use nessa_auth::application::identity_verifier::{Admission, Admitted};
 use nessa_auth::application::people_admin::PersonAdmin;
 use nessa_auth::domain::MembershipRole;
@@ -7,7 +11,7 @@ use nessa_auth::domain::MembershipRole;
 const ISSUER: &str = "https://idp.example";
 const DAY: u64 = 24 * 60 * 60;
 
-fn store(directory: &tempfile::TempDir) -> LocalCredentialStore {
+fn store(directory: &tempfile::TempDir) -> SignInStore {
     let store = open_store(directory.path().join("auth/credentials.v1.json")).unwrap();
     store.bootstrap(bootstrap()).unwrap();
     store
@@ -31,14 +35,14 @@ fn email(value: &str) -> NormalizedEmail {
 }
 
 fn invite(
-    store: &LocalCredentialStore,
+    store: &SignInStore,
     address: &str,
     role: ExternalRole,
     name: Option<&str>,
     at: u64,
 ) -> Result<InviteId, HostedPeopleError> {
     ready(HostedPeople::invite(
-        store,
+        &people_store(store),
         InviteRequest {
             email: email(address),
             role,
@@ -64,7 +68,7 @@ fn token(subject: &str, address: Option<&str>, name: Option<&str>) -> ExternalId
 }
 
 fn sign_in(
-    store: &LocalCredentialStore,
+    store: &SignInStore,
     who: &ExternalIdentity,
     at: u64,
 ) -> Result<CredentialId, AccessError> {
@@ -72,7 +76,7 @@ fn sign_in(
 }
 
 fn sign_in_as(
-    store: &LocalCredentialStore,
+    store: &SignInStore,
     who: &ExternalIdentity,
     at: u64,
     epoch: u64,
@@ -83,21 +87,21 @@ fn sign_in_as(
         at,
         enterprise_person: None,
     };
-    match ready(store.admit(who, &AudienceId::new("gateway-1").unwrap(), &admission))? {
+    match ready(people_store(store).admit(who, &AudienceId::new("gateway-1").unwrap(), &admission))? {
         Admitted::Credential(credential) => Ok(credential),
         Admitted::Unlisted => panic!("only a listing answers unlisted"),
     }
 }
 
-fn membership(store: &LocalCredentialStore, credential: &CredentialId) -> Membership {
+fn membership(store: &SignInStore, credential: &CredentialId) -> Membership {
     ready(AccessReader::read(store, credential))
         .unwrap()
         .membership
 }
 
-fn name(store: &LocalCredentialStore, credential: &CredentialId) -> Option<String> {
+fn name(store: &SignInStore, credential: &CredentialId) -> Option<String> {
     let member = membership(store, credential);
-    ready(store.names(
+    ready(people_store(store).names(
         member.organization_id(),
         std::slice::from_ref(member.principal_id()),
     ))
@@ -106,12 +110,12 @@ fn name(store: &LocalCredentialStore, credential: &CredentialId) -> Option<Strin
     .map(|name| name.as_str().to_owned())
 }
 
-fn external(store: &LocalCredentialStore) -> ExternalState {
+fn external(store: &SignInStore) -> ExternalState {
     store.registry().unwrap().as_ref().unwrap().external.clone()
 }
 
-fn waiting(store: &LocalCredentialStore, at: u64) -> Vec<String> {
-    ready(store.list_invites(&act(at)))
+fn waiting(store: &SignInStore, at: u64) -> Vec<String> {
+    ready(people_store(store).list_invites(&act(at)))
         .unwrap()
         .into_iter()
         .map(|invite| invite.email.as_str().to_owned())
@@ -207,7 +211,7 @@ fn an_invite_lapses_after_fourteen_days_and_a_new_one_replaces_the_old() {
     );
     invite(&store, "ada@example.com", ExternalRole::Member, None, 2_000).unwrap();
     invite(&store, "ADA@example.com", ExternalRole::Admin, None, 3_000).unwrap();
-    let invites = ready(store.list_invites(&act(3_000))).unwrap();
+    let invites = ready(people_store(&store).list_invites(&act(3_000))).unwrap();
     assert_eq!(invites.len(), 1, "unique per normalised email");
     assert_eq!(invites[0].role, ExternalRole::Admin);
     assert_eq!(invites[0].expires_at, Some(3_000 + INVITE_LIFETIME_SECONDS));
@@ -230,12 +234,12 @@ fn spec_idp_002_a_withdrawn_invite_lets_nobody_in() {
     let again = invite(&store, "Ada@example.com", ExternalRole::Member, None, 1_000).unwrap();
     assert_ne!(first, again, "inviting an email again is a new invite");
     assert_eq!(
-        ready(store.withdraw(&first, &act(1_001))),
+        ready(people_store(&store).withdraw(&first, &act(1_001))),
         Err(HostedPeopleError::NotFound),
         "the replaced invite is gone, and its id withdraws nothing"
     );
-    assert_eq!(ready(store.list_invites(&act(1_001))).unwrap()[0].id, again);
-    ready(store.withdraw(&again, &act(1_001))).unwrap();
+    assert_eq!(ready(people_store(&store).list_invites(&act(1_001))).unwrap()[0].id, again);
+    ready(people_store(&store).withdraw(&again, &act(1_001))).unwrap();
     assert_eq!(
         sign_in(
             &store,
@@ -246,7 +250,7 @@ fn spec_idp_002_a_withdrawn_invite_lets_nobody_in() {
     );
 }
 
-fn second_admin(store: &LocalCredentialStore) -> PrincipalId {
+fn second_admin(store: &SignInStore) -> PrincipalId {
     invite(store, "grace@example.com", ExternalRole::Admin, None, 900).unwrap();
     let grace = token("sub_grace", Some("grace@example.com"), None);
     let credential = sign_in(store, &grace, 901).unwrap();
@@ -263,11 +267,11 @@ fn spec_idp_010_the_only_admin_is_neither_removed_nor_made_a_member() {
     let person = membership(&store, &credential).principal_id().clone();
     let before = external(&store).transitions.len();
     assert_eq!(
-        ready(store.remove(&person, &act(1_002))),
+        ready(people_store(&store).remove(&person, &act(1_002))),
         Err(HostedPeopleError::LastAdmin)
     );
     assert_eq!(
-        ready(store.set_role(&person, ExternalRole::Member, &act(1_003))),
+        ready(people_store(&store).set_role(&person, ExternalRole::Member, &act(1_003))),
         Err(HostedPeopleError::LastAdmin)
     );
     assert_eq!(
@@ -290,16 +294,16 @@ fn spec_idp_010_with_another_admin_either_one_may_go_but_not_both() {
     let ada = token("sub_1", Some("ada@example.com"), None);
     let credential = sign_in(&store, &ada, 1_001).unwrap();
     let person = membership(&store, &credential).principal_id().clone();
-    ready(store.set_role(&person, ExternalRole::Member, &act(1_002))).unwrap();
+    ready(people_store(&store).set_role(&person, ExternalRole::Member, &act(1_002))).unwrap();
     assert_eq!(
-        ready(store.remove(&grace, &act(1_003))),
+        ready(people_store(&store).remove(&grace, &act(1_003))),
         Err(HostedPeopleError::LastAdmin),
         "a removed or demoted admin does not count"
     );
-    ready(store.set_role(&person, ExternalRole::Admin, &act(1_004))).unwrap();
-    ready(store.remove(&grace, &act(1_005))).unwrap();
+    ready(people_store(&store).set_role(&person, ExternalRole::Admin, &act(1_004))).unwrap();
+    ready(people_store(&store).remove(&grace, &act(1_005))).unwrap();
     assert_eq!(
-        ready(store.remove(&person, &act(1_006))),
+        ready(people_store(&store).remove(&person, &act(1_006))),
         Err(HostedPeopleError::LastAdmin)
     );
 }
@@ -315,20 +319,20 @@ fn spec_idp_002_an_admin_removes_restores_and_changes_roles_with_evidence() {
     let person = membership(&store, &credential).principal_id().clone();
     let stranger = PrincipalId::new("ext_principal_nobody").unwrap();
     assert_eq!(
-        ready(store.remove(&stranger, &act(1_002))),
+        ready(people_store(&store).remove(&stranger, &act(1_002))),
         Err(HostedPeopleError::NotFound)
     );
     assert_eq!(
-        ready(store.restore(&person, ExternalRole::Member, &act(1_002))),
+        ready(people_store(&store).restore(&person, ExternalRole::Member, &act(1_002))),
         Err(HostedPeopleError::Conflict),
         "only a removed person is restored"
     );
-    ready(store.set_role(&person, ExternalRole::Admin, &act(1_003))).unwrap();
+    ready(people_store(&store).set_role(&person, ExternalRole::Admin, &act(1_003))).unwrap();
     assert_eq!(
         membership(&store, &credential).role(),
         MembershipRole::Admin
     );
-    ready(store.remove(&person, &act(1_004))).unwrap();
+    ready(people_store(&store).remove(&person, &act(1_004))).unwrap();
     assert!(!membership(&store, &credential).is_active());
     assert_eq!(
         sign_in(&store, &ada, 1_005),
@@ -336,10 +340,10 @@ fn spec_idp_002_an_admin_removes_restores_and_changes_roles_with_evidence() {
         "a token alone never brings a removed person back"
     );
     assert_eq!(
-        ready(store.set_role(&person, ExternalRole::Admin, &act(1_005))),
+        ready(people_store(&store).set_role(&person, ExternalRole::Admin, &act(1_005))),
         Err(HostedPeopleError::Conflict)
     );
-    ready(store.restore(&person, ExternalRole::Member, &act(1_006))).unwrap();
+    ready(people_store(&store).restore(&person, ExternalRole::Member, &act(1_006))).unwrap();
     let member = membership(&store, &credential);
     assert!(member.is_active());
     assert_eq!(member.role(), MembershipRole::Member);
@@ -396,7 +400,7 @@ fn a_removed_person_invited_again_keeps_their_principal_and_another_subject_is_a
     let ada = token("sub_1", Some("ada@example.com"), None);
     let credential = sign_in(&store, &ada, 1_001).unwrap();
     let person = membership(&store, &credential).principal_id().clone();
-    ready(store.remove(&person, &act(1_002))).unwrap();
+    ready(people_store(&store).remove(&person, &act(1_002))).unwrap();
     invite(&store, "ada@example.com", ExternalRole::Member, None, 1_003).unwrap();
     assert_eq!(sign_in(&store, &ada, 1_004), Ok(credential.clone()));
     let back = membership(&store, &credential);
@@ -405,7 +409,7 @@ fn a_removed_person_invited_again_keeps_their_principal_and_another_subject_is_a
     assert_eq!(back.principal_id(), &person);
     assert!(waiting(&store, 1_005).is_empty());
 
-    ready(store.remove(&person, &act(1_006))).unwrap();
+    ready(people_store(&store).remove(&person, &act(1_006))).unwrap();
     invite(&store, "ada@example.com", ExternalRole::Member, None, 1_007).unwrap();
     let other = sign_in(
         &store,
@@ -486,42 +490,42 @@ fn spec_idp_002_roster_operations_are_refused_for_another_source_and_below_the_f
     ] {
         let other = act_of(1_000, 1, source);
         let person = PrincipalId::new("owner").unwrap();
-        assert!(!store.manages(source));
+        assert!(!people_store(&store).manages(source));
         assert_eq!(
-            ready(HostedPeople::invite(&store, request(), &other)),
+            ready(HostedPeople::invite(&people_store(&store), request(), &other)),
             Err(HostedPeopleError::ManagedByProvider)
         );
         assert_eq!(
-            ready(store.withdraw(&InviteId::numbered(1), &other)),
+            ready(people_store(&store).withdraw(&InviteId::numbered(1), &other)),
             Err(HostedPeopleError::ManagedByProvider)
         );
         assert_eq!(
-            ready(store.remove(&person, &other)),
+            ready(people_store(&store).remove(&person, &other)),
             Err(HostedPeopleError::ManagedByProvider)
         );
         assert_eq!(
-            ready(store.restore(&person, ExternalRole::Member, &other)),
+            ready(people_store(&store).restore(&person, ExternalRole::Member, &other)),
             Err(HostedPeopleError::ManagedByProvider)
         );
         assert_eq!(
-            ready(store.set_role(&person, ExternalRole::Member, &other)),
+            ready(people_store(&store).set_role(&person, ExternalRole::Member, &other)),
             Err(HostedPeopleError::ManagedByProvider)
         );
         assert_eq!(
-            ready(store.list_invites(&other)),
+            ready(people_store(&store).list_invites(&other)),
             Err(HostedPeopleError::ManagedByProvider)
         );
     }
     assert!(external(&store).is_empty());
-    assert!(store.manages(MembershipSource::Roster));
+    assert!(people_store(&store).manages(MembershipSource::Roster));
     let newer = act_of(1_000, 2, MembershipSource::Roster);
-    ready(HostedPeople::invite(&store, request(), &newer)).unwrap();
+    ready(HostedPeople::invite(&people_store(&store), request(), &newer)).unwrap();
     assert_eq!(
-        ready(HostedPeople::invite(&store, request(), &act(1_001))),
+        ready(HostedPeople::invite(&people_store(&store), request(), &act(1_001))),
         Err(HostedPeopleError::Deposed)
     );
     assert_eq!(
-        ready(store.withdraw(&InviteId::numbered(1), &act(1_001))),
+        ready(people_store(&store).withdraw(&InviteId::numbered(1), &act(1_001))),
         Err(HostedPeopleError::Deposed)
     );
     assert_eq!(
@@ -549,19 +553,19 @@ fn spec_idp_002_the_first_admin_is_seeded_only_into_an_empty_roster() {
     let directory = tempfile::tempdir().unwrap();
     let store = store(&directory);
     let first = email("first@example.com");
-    assert_eq!(ready(store.seed_first_admin(&first, 1_000, 1)), Ok(true));
+    assert_eq!(ready(people_store(&store).seed_first_admin(&first, 1_000, 1)), Ok(true));
     assert_eq!(
-        ready(store.seed_first_admin(&email("second@example.com"), 1_001, 1)),
+        ready(people_store(&store).seed_first_admin(&email("second@example.com"), 1_001, 1)),
         Ok(false),
         "an invite already waits"
     );
-    let invites = ready(store.list_invites(&act(1_002))).unwrap();
+    let invites = ready(people_store(&store).list_invites(&act(1_002))).unwrap();
     assert_eq!(invites.len(), 1);
     assert_eq!(invites[0].email, first);
     assert_eq!(invites[0].role, ExternalRole::Admin);
     assert_eq!(invites[0].invited_by, InvitedBy::Deployment);
     assert_eq!(
-        ready(store.seed_first_admin(&first, 1_000 + 14 * DAY, 1)),
+        ready(people_store(&store).seed_first_admin(&first, 1_000 + 14 * DAY, 1)),
         Ok(true),
         "a lapsed seed is stored again at the next start"
     );
@@ -580,12 +584,12 @@ fn spec_idp_002_the_first_admin_is_seeded_only_into_an_empty_roster() {
         ExternalInitiator::Deployment
     );
     assert_eq!(
-        ready(store.seed_first_admin(&first, 2_000 + 14 * DAY, 1)),
+        ready(people_store(&store).seed_first_admin(&first, 2_000 + 14 * DAY, 1)),
         Ok(false),
         "a hosted person exists"
     );
     assert_eq!(
-        ready(store.seed_first_admin(&first, 2_000 + 14 * DAY, 0)),
+        ready(people_store(&store).seed_first_admin(&first, 2_000 + 14 * DAY, 0)),
         Err(HostedPeopleError::Deposed)
     );
     drop(store);
@@ -606,19 +610,19 @@ fn spec_idp_007_a_provider_request_is_kept_with_who_asked_and_only_under_a_listi
         MembershipSource::Token,
     ] {
         assert_eq!(
-            ready(store.record(ISSUER, &remove, &act_of(1_000, 1, source))),
+            ready(people_store(&store).record(ISSUER, &remove, &act_of(1_000, 1, source))),
             Err(HostedPeopleError::ManagedByProvider)
         );
     }
     assert!(external(&store).is_empty());
 
     let listing = act_of(1_000, 2, MembershipSource::Listing);
-    ready(store.record(ISSUER, &remove, &listing)).unwrap();
+    ready(people_store(&store).record(ISSUER, &remove, &listing)).unwrap();
     let invite = ProviderRequest::Invite {
         email: email("ada@example.com"),
         role: ExternalRole::Admin,
     };
-    ready(store.record(ISSUER, &invite, &listing)).unwrap();
+    ready(people_store(&store).record(ISSUER, &invite, &listing)).unwrap();
     let kept = external(&store).provider_requests;
     assert_eq!(kept.len(), 2);
     assert_eq!(kept[0].sequence, 1);
@@ -645,7 +649,7 @@ fn spec_idp_007_a_provider_request_is_kept_with_who_asked_and_only_under_a_listi
     assert!(kept[0].revision < kept[1].revision);
 
     assert_eq!(
-        ready(store.record(
+        ready(people_store(&store).record(
             ISSUER,
             &remove,
             &act_of(1_001, 1, MembershipSource::Listing)
@@ -664,7 +668,7 @@ fn spec_idp_007_the_newest_provider_requests_are_kept() {
         let request = ProviderRequest::Remove {
             subject: format!("sub-{number}"),
         };
-        ready(store.record(ISSUER, &request, &listing)).unwrap();
+        ready(people_store(&store).record(ISSUER, &request, &listing)).unwrap();
     }
     let kept = external(&store).provider_requests;
     assert_eq!(kept.len(), KEPT_PROVIDER_REQUESTS);
@@ -688,20 +692,20 @@ fn spec_idp_006_a_principal_resolves_to_the_subject_its_row_holds() {
     .unwrap();
     let person = membership(&store, &credential).principal_id().clone();
     assert_eq!(
-        ready(store.subject_of(&person)),
+        ready(people_store(&store).subject_of(&person)),
         Ok(HostedSubject {
             issuer: ISSUER.into(),
             subject: "sub-ada".into()
         })
     );
     assert_eq!(
-        ready(store.subject_of(&PrincipalId::new("owner").unwrap())),
+        ready(people_store(&store).subject_of(&PrincipalId::new("owner").unwrap())),
         Err(HostedPeopleError::NotFound)
     );
 }
 
 fn invite_evidence(
-    store: &LocalCredentialStore,
+    store: &SignInStore,
 ) -> Vec<(String, InviteChange, ExternalInitiator, u64)> {
     external(store)
         .invite_transitions
@@ -725,7 +729,7 @@ fn spec_idp_002_every_end_of_an_invite_is_kept_with_who_and_when() {
     let first = invite(&store, "ada@example.com", ExternalRole::Member, None, 1_000).unwrap();
     let second = invite(&store, "ada@example.com", ExternalRole::Admin, None, 1_010).unwrap();
     let other = invite(&store, "bob@example.com", ExternalRole::Member, None, 1_020).unwrap();
-    ready(store.withdraw(&other, &act(1_030))).unwrap();
+    ready(people_store(&store).withdraw(&other, &act(1_030))).unwrap();
     let ada = token("sub_ada", Some("ada@example.com"), None);
     sign_in(&store, &ada, 1_040).unwrap();
     let lapsing = invite(&store, "cy@example.com", ExternalRole::Member, None, 1_050).unwrap();

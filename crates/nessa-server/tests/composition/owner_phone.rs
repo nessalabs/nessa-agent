@@ -14,8 +14,8 @@ use zeroize::Zeroizing;
 pub(super) mod client;
 use client::ProductClient;
 
-fn credential(registry: &LocalCredentialStore) -> String {
-    let issued = registry
+fn credential(registry: &Arc<RegistryFile>) -> String {
+    let issued = SignInStore::new(Arc::clone(registry))
         .bootstrap(BootstrapRequest {
             gateway_id: "gateway".into(),
             organization: OrganizationInputDto { id: "org".into() },
@@ -96,7 +96,7 @@ async fn signed_setup_from_empty_ledger_activates_once_and_reads_exact_original(
             .unwrap();
     });
     assert!(
-        registry.pending_pairings().unwrap().is_empty(),
+        DeviceStore::new(Arc::clone(&registry)).pending_pairings().unwrap().is_empty(),
         "positive must begin without seeded consent"
     );
     tokio::task::block_in_place(|| {
@@ -146,7 +146,7 @@ async fn signed_setup_from_empty_ledger_activates_once_and_reads_exact_original(
         );
     });
     assert!(
-        registry.pending_pairings().unwrap().is_empty(),
+        DeviceStore::new(Arc::clone(&registry)).pending_pairings().unwrap().is_empty(),
         "completed setup leaves no unfinished enrollment"
     );
     serving.abort();

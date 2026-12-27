@@ -34,7 +34,7 @@ use nessa_auth::domain::{
     AudienceId, CredentialId, OrganizationId, PrincipalId, Resource, ResourceId,
 };
 use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
-use nessa_auth_adapters::local::{BootstrapRequest, LocalCredentialStore};
+use nessa_auth_adapters::local::{BootstrapRequest, DeviceStore, RegistryFile, SignInStore};
 use nessa_client_core::retained::{
     FollowRule, RetainedCache, FOLLOW_KEEP_MAX, FOLLOW_KEEP_MIN, HANDSHAKE,
 };
@@ -93,16 +93,17 @@ pub(super) async fn owned(
     root: &Path,
     gateway: &str,
     organization: &str,
-) -> (Arc<LocalCredentialStore>, AuthenticatedSession, String) {
+) -> (Arc<RegistryFile>, AuthenticatedSession, String) {
     nessa_local_storage::create_directory(root).unwrap();
-    let auth = Arc::new(
-        LocalCredentialStore::open(
+    let file = Arc::new(
+        RegistryFile::open(
             root,
             "credentials.json",
             std::sync::Arc::new(nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap()),
         )
         .unwrap(),
     );
+    let auth = Arc::new(SignInStore::new(Arc::clone(&file)));
     let owner = uuid();
     let grant = |action: &str| CredentialGrantDto {
         action: action.into(),
@@ -150,19 +151,20 @@ pub(super) async fn owned(
     .execute(&boot.evidence, &AudienceId::new(gateway).unwrap())
     .await
     .unwrap();
-    (auth, session, owner)
+    (file, session, owner)
 }
 
 pub(super) fn inputs(
     root: &Path,
-    auth: &Arc<LocalCredentialStore>,
+    auth: &Arc<RegistryFile>,
     receivers: Arc<LocalReceiverAuthority>,
     gateway: &str,
     organization: &str,
 ) -> NativeInputs {
     NativeInputs {
         namespace: root.to_path_buf(),
-        registry: auth.clone(),
+        devices: Arc::new(DeviceStore::new(Arc::clone(auth))),
+        registry: Arc::new(SignInStore::new(Arc::clone(auth))),
         policy: Arc::new(CedarPolicyEvaluator::new().unwrap()),
         receivers,
         clock: Arc::new(SystemClock),
@@ -179,7 +181,7 @@ pub(super) fn inputs(
 /// Gateway A, composed as `local_auth` composes it: native pairing, passive
 /// reads over its conversation metadata and record storage.
 struct Peer {
-    auth: Arc<LocalCredentialStore>,
+    auth: Arc<RegistryFile>,
     session: AuthenticatedSession,
     owner: String,
     organization: String,
@@ -259,15 +261,15 @@ impl Peer {
             OrganizationId::new(organization.clone()).unwrap(),
             AudienceId::new(gateway.clone()).unwrap(),
             ProductDependencies {
-                owner_phone_purpose: auth.clone(),
+                owner_phone_purpose: Arc::new(DeviceStore::new(Arc::clone(&auth))),
                 owner_phone_policy: Arc::new(
                     nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new(
                     )
                     .unwrap(),
                 ),
                 owner_phone_receivers: None,
-                verifier: auth.clone(),
-                access: auth.clone(),
+                verifier: Arc::new(SignInStore::new(Arc::clone(&auth))),
+                access: Arc::new(SignInStore::new(Arc::clone(&auth))),
                 clock: Arc::new(SystemClock),
                 policy: Arc::new(CedarPolicyEvaluator::new().unwrap()),
                 uptime_clock: RuntimeDependencies::default().clock,
@@ -1123,7 +1125,7 @@ async fn reads(refuse: bool) {
     // R11: A's owner revokes B's credential. B's next read is refused, its
     // pinned status says the enrollment ended, and B removes the cache,
     // marks the record revoked, and reads A no more.
-    a.auth
+    SignInStore::new(Arc::clone(&a.auth))
         .revoke_sync(RevokeCredentialRequest {
             request_id: uuid(),
             issuer_principal_id: a.owner.clone(),
@@ -3118,8 +3120,7 @@ async fn native_discovery_agrees_keys_retries_installed_and_observes_revocation(
     let (_, dialer_key) = claim.claim_binding().unwrap();
     tokio::time::timeout(WAIT, async {
         loop {
-            let granted = a
-                .auth
+            let granted = DeviceStore::new(Arc::clone(&a.auth))
                 .peer_discovery(
                     &dialer_key,
                     &intent,
@@ -3149,7 +3150,7 @@ async fn native_discovery_agrees_keys_retries_installed_and_observes_revocation(
     };
     assert_eq!(retried.discovery().installed_mac(), Some(&mac));
     assert!(retried.credential_current());
-    a.auth
+    SignInStore::new(Arc::clone(&a.auth))
         .revoke_sync(RevokeCredentialRequest {
             request_id: uuid(),
             issuer_principal_id: a.owner.clone(),

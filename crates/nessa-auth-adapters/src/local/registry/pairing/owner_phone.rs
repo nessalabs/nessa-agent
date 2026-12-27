@@ -1,6 +1,6 @@
 //! One registry commit owns both the signed original receipt and owner approval.
 use super::{
-    super::LocalCredentialStore, enrollment::validate_pairing_admission, projection::StoredPairing,
+    super::DeviceStore, enrollment::validate_pairing_admission, projection::StoredPairing,
 };
 use nessa_auth::{
     application::{
@@ -55,7 +55,7 @@ fn original(
     }
     Ok(found)
 }
-impl OwnerPhoneStore for LocalCredentialStore {
+impl OwnerPhoneStore for DeviceStore {
     fn authorize_owner_phone<'a>(
         &'a self,
         initial: &'a PairingRecord,
@@ -64,7 +64,7 @@ impl OwnerPhoneStore for LocalCredentialStore {
         clock: &'a dyn Clock,
     ) -> PortFuture<'a, PairingRecord, PairingStoreError> {
         Box::pin(async move {
-            let mut slot = self
+            let mut slot = self.file
                 .waited_mutation_registry()
                 .await
                 .map_err(|_| PairingStoreError::Unavailable)?;
@@ -102,7 +102,7 @@ impl OwnerPhoneStore for LocalCredentialStore {
             {
                 return Err(PairingStoreError::Domain(PairingError::Invalid));
             }
-            self.config
+            self.file.config
                 .validate_pairing_count(
                     current
                         .pairings
@@ -142,13 +142,13 @@ impl OwnerPhoneStore for LocalCredentialStore {
                 .revision
                 .checked_add(1)
                 .ok_or(PairingStoreError::Domain(PairingError::Capacity))?;
-            self.persist(&next)
+            self.file.persist(&next)
                 .map_err(|_| PairingStoreError::Unavailable)?;
             let revision = next.revision;
             *slot = Some(next.clone());
-            self.publish_snapshot(next)
+            self.file.publish_snapshot(next)
                 .map_err(|_| PairingStoreError::Unavailable)?;
-            self.publish_revision(revision);
+            self.file.publish_revision(revision);
             Ok(record)
         })
     }
@@ -157,7 +157,7 @@ impl OwnerPhoneStore for LocalCredentialStore {
         source: &OwnerPhoneSource,
         id: OwnerPhoneRequestId,
     ) -> Result<OwnerPhoneOriginalReceipt, PairingStoreError> {
-        let slot = self
+        let slot = self.file
             .registry()
             .map_err(|_| PairingStoreError::Unavailable)?;
         let current = slot.as_ref().ok_or(PairingStoreError::Unavailable)?;
@@ -172,7 +172,7 @@ impl OwnerPhoneStore for LocalCredentialStore {
         admission: &PairingAdmission,
         clock: &dyn Clock,
     ) -> Result<OwnerPhoneOriginalReceipt, PairingStoreError> {
-        let slot = self
+        let slot = self.file
             .registry()
             .map_err(|_| PairingStoreError::Unavailable)?;
         let current = slot.as_ref().ok_or(PairingStoreError::Unavailable)?;
@@ -205,7 +205,7 @@ impl OwnerPhoneStore for LocalCredentialStore {
         fingerprint: &[u8; 32],
         proof: &DeviceConnectionProof,
     ) -> Result<OwnerPhoneOriginalReceipt, PairingStoreError> {
-        let slot = self
+        let slot = self.file
             .registry()
             .map_err(|_| PairingStoreError::Unavailable)?;
         let current = slot.as_ref().ok_or(PairingStoreError::Unavailable)?;
