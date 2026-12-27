@@ -6,7 +6,6 @@ use crate::application::{
 };
 use nessa_auth::application::app_credential::{AppReach, AppReaches, AppRights};
 use nessa_auth::application::group_admin::{GroupClosure, GroupClosureReader};
-use nessa_auth::application::owner_moves::OwnerMoves;
 use nessa_auth::application::ports::AccessError;
 use nessa_auth::domain::{GroupId, OrganizationId, Owner, OwnerRef};
 use nessa_types::app_identity::ExtensionAppId;
@@ -192,7 +191,7 @@ impl Beside {
             action: "give".into(),
             at_ms: 5,
         };
-        let moving = OwnerMoves::default().moving().await;
+        let moving = self.fixture.service.owner_moves().moving().await;
         let moved = self
             .fixture
             .metadata
@@ -475,9 +474,12 @@ async fn spec_lent_002_one_removed_or_moved_while_it_is_read_no_longer_lends() {
     let read_while = |changed: Option<Companion>| async move {
         let beside = Beside::a_chat().await;
         beside.sets(PHONES, "phone", "iPhone").await.unwrap();
+        let service = &beside.fixture.service;
+        let read = service.standing_companions(&beside.chat).await;
+        let read = read.unwrap().remove(0);
+        assert_eq!(read.companion.words.at.as_deref(), Some("udid-1"));
         let pause = Arc::new(tokio::sync::Barrier::new(2));
         *beside.views.pauses.lock().unwrap() = Some(pause.clone());
-        let service = &beside.fixture.service;
         let changes = async {
             pause.wait().await;
             beside.removes("person", "phone").await.unwrap();
@@ -488,10 +490,9 @@ async fn spec_lent_002_one_removed_or_moved_while_it_is_read_no_longer_lends() {
             }
             pause.wait().await;
         };
-        let (read, ()) = tokio::join!(service.standing_companions(&beside.chat), changes);
-        let read = read.unwrap().remove(0);
-        assert_eq!(read.companion.words.at.as_deref(), Some("udid-1"));
-        service.companion_still_lends(&beside.chat, &read)
+        let lends = service.companion_lends_steady(&beside.chat, &read);
+        let (lends, ()) = tokio::join!(lends, changes);
+        lends.unwrap().is_some()
     };
     assert!(!read_while(None).await);
     let mut moved = companion("phone", "iPhone");
@@ -500,6 +501,37 @@ async fn spec_lent_002_one_removed_or_moved_while_it_is_read_no_longer_lends() {
     let mut says_more = companion("phone", "iPhone 17e");
     says_more.words.status = Some("Locked".to_owned());
     assert!(read_while(Some(says_more)).await);
+}
+
+#[tokio::test]
+async fn spec_lent_004_a_chat_given_away_lends_nothing_and_waits_for_a_use_let_through() {
+    let beside = Beside::a_chat().await;
+    beside.sets(PHONES, "phone", "iPhone").await.unwrap();
+    let service = &beside.fixture.service;
+    let read = service.standing_companions(&beside.chat).await;
+    let read = read.unwrap().remove(0);
+    let lends = || service.companion_lends_steady(&beside.chat, &read);
+    let person = |who: &str| OwnerRef::Person(PrincipalId::new(who).unwrap());
+    let team = || OwnerRef::Group(GroupId::new("team").unwrap());
+
+    let let_through = lends().await.unwrap().expect("it still lends");
+    let gives = beside.moves(person("person"), team());
+    tokio::pin!(gives);
+    let moment = std::time::Duration::from_millis(50);
+    assert!(tokio::time::timeout(moment, &mut gives).await.is_err());
+    drop(let_through);
+    gives.await;
+
+    let pause = Arc::new(tokio::sync::Barrier::new(2));
+    *beside.views.pauses.lock().unwrap() = Some(pause.clone());
+    let gives_on = async {
+        pause.wait().await;
+        beside.moves(team(), person("another")).await;
+        pause.wait().await;
+    };
+    let (lent, ()) = tokio::join!(lends(), gives_on);
+    assert!(lent.unwrap().is_none());
+    assert!(service.inner.companions.kept(&beside.chat).contains(&read));
 }
 
 struct Names(Mutex<Vec<String>>);

@@ -507,7 +507,10 @@ struct Lending {
 }
 
 #[derive(Default)]
-struct Beside(Mutex<Vec<(String, String, Value)>>);
+struct Beside(
+    Mutex<Vec<(String, String, Value)>>,
+    Mutex<Option<watch::Receiver<bool>>>,
+);
 
 impl BuiltInServer for Beside {
     fn name(&self) -> &str {
@@ -525,8 +528,12 @@ impl BuiltInServer for Beside {
         _call: String,
         operation: String,
         arguments: Value,
-        _stop: watch::Receiver<bool>,
+        stop: watch::Receiver<bool>,
     ) -> BuiltInFuture {
+        if arguments["hold"] == true {
+            *self.1.lock().unwrap() = Some(stop);
+            return Box::pin(std::future::pending());
+        }
         let refused = arguments["refuse"] == true;
         let asked = (session.as_str().to_owned(), operation, arguments);
         self.0.lock().unwrap().push(asked);
@@ -662,4 +669,23 @@ async fn spec_lent_005_a_pass_ends_with_its_own_session_and_outlives_anothers() 
         lending.ask(&pass, json!({})).await,
         Err(LentToolsFailure::PassEnded)
     );
+}
+
+#[tokio::test]
+async fn spec_lent_005_a_running_use_is_stopped_before_its_sessions_end_returns() {
+    let mut lending = lending();
+    let pass = lending.pass();
+    let grant = lending.grant.take();
+    let running = lending.ask(&pass, json!({"hold": true}));
+    tokio::pin!(running);
+    let stop = loop {
+        let moment = Duration::from_millis(5);
+        assert!(tokio::time::timeout(moment, &mut running).await.is_err());
+        if let Some(stop) = lending.fake.1.lock().unwrap().take() {
+            break stop;
+        }
+    };
+    assert!(!*stop.borrow());
+    drop(grant);
+    assert!(*stop.borrow());
 }

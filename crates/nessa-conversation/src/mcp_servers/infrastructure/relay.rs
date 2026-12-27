@@ -368,11 +368,11 @@ impl Relay {
             }
             let served = Served {
                 server,
-                session: borrower.session().clone(),
+                owner: borrower,
                 gate: None,
                 runs: self.runs.clone(),
             };
-            serve(served, hello.session, self.grants.clone(), input, output).await;
+            serve(served, input, output).await;
             return;
         }
         // Whose it is, before anything about the server is said.
@@ -430,12 +430,10 @@ impl Relay {
             serve(
                 Served {
                     server: server.clone(),
-                    session,
+                    owner,
                     gate,
                     runs: self.runs.clone(),
                 },
-                hello.session,
-                self.grants.clone(),
                 input,
                 output,
             )

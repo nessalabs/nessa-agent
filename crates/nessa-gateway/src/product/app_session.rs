@@ -314,10 +314,13 @@ async fn keep_call(
     method: &str,
     target: Option<String>,
 ) -> Result<(), &'static str> {
-    if let Err(code) = journal.may_go_on() {
-        journal.denied_to_app(session, method, target);
-        return Err(code);
-    }
+    let _steady = match journal.may_go_on().await {
+        Ok(steady) => steady,
+        Err(code) => {
+            journal.denied_to_app(session, method, target);
+            return Err(code);
+        }
+    };
     if !keeps_each_call(method) && !journal.for_an_agent() {
         return Ok(());
     }

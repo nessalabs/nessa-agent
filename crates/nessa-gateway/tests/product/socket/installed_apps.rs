@@ -4127,6 +4127,7 @@ mod admission {
     #[tokio::test]
     async fn spec_lent_004_a_use_whose_companion_or_agent_is_gone_by_admission_is_denied() {
         use crate::product::lent_tools::{tests as lent, UseRefused};
+        use crate::product::session_journal::MayGoOn;
 
         let (gateway, state, terminal) =
             lending_a_terminal(PluginRight::TerminalsChangeEverywhere).await;
@@ -4137,7 +4138,7 @@ mod admission {
         ] {
             let phone = lent::phone(Some(OPEN_TERMINAL), &principal);
             let named = json!({ "title": "x" });
-            let gone = move || Err(code);
+            let gone = move || -> MayGoOn { Box::pin(async move { Err(code) }) };
             let used = lent::uses_while(&state, phone, "notes/name-it", named, gone).await;
             assert_eq!(used, Err(said));
         }

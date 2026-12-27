@@ -1,12 +1,15 @@
 use super::state::{GuestRoutes, ProductRouteState};
 use crate::guest_bridge::application::BridgeEnd;
 use nessa_auth::adapters::guest_roster::GuestSlot;
+use nessa_auth::application::owner_moves::OwnersSteady;
 use nessa_auth::application::ports::{AccessError, AccessRefusal};
 use nessa_auth::application::session::{
     AgentAsk, AppRecordFacts, AuthenticatedSession, RefusedSignIn, ScopedAppSession, SessionEnd,
     SessionEvent, SessionJournal, SessionKind, SessionRecord,
 };
 use nessa_auth::domain::{pairing::DeviceKey, PrincipalId};
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::{Arc, OnceLock};
 use tokio::sync::watch;
 
@@ -23,8 +26,11 @@ pub(super) struct SocketJournal {
 
 pub(super) struct AgentsUse {
     pub(super) ask: AgentAsk,
-    pub(super) may_go_on: Box<dyn Fn() -> Result<(), &'static str> + Send + Sync>,
+    pub(super) may_go_on: Box<dyn Fn() -> MayGoOn + Send + Sync>,
 }
+
+pub(super) type MayGoOn =
+    Pin<Box<dyn Future<Output = Result<Option<OwnersSteady>, &'static str>> + Send>>;
 
 impl SocketJournal {
     pub(super) fn guest(
@@ -66,10 +72,11 @@ impl SocketJournal {
         self.asked_by.is_some()
     }
 
-    pub(super) fn may_go_on(&self) -> Result<(), &'static str> {
-        self.asked_by
-            .as_ref()
-            .map_or(Ok(()), |used| (used.may_go_on)())
+    pub(super) async fn may_go_on(&self) -> Result<Option<OwnersSteady>, &'static str> {
+        match &self.asked_by {
+            Some(used) => (used.may_go_on)().await,
+            None => Ok(None),
+        }
     }
 
     pub(super) async fn enter(

@@ -13,7 +13,7 @@ use tokio::sync::{watch, Semaphore};
 
 use super::app_session::MOST_CALLS_WAITING;
 use super::app_session::{self, session_of_app};
-use super::session_journal::{AgentsUse, SocketJournal};
+use super::session_journal::{AgentsUse, MayGoOn, SocketJournal};
 use super::socket::FULL;
 use super::state::{note_limit, ProductRouteState};
 use crate::conversation::application::{CompanionOwner, KeptCompanion};
@@ -91,17 +91,21 @@ impl LentTools {
             }
             let service = self.state.conversation.service.clone();
             let (of, read) = (chat.clone(), now.beside.clone());
-            let may_go_on = move || {
-                if *stopped.borrow() {
-                    return Err(UNAVAILABLE);
-                }
-                let lends = service
-                    .as_ref()
-                    .is_some_and(|service| service.companion_still_lends(&of, &read));
-                if !lends {
-                    return Err(NOT_LENT);
-                }
-                Ok(())
+            let may_go_on = move || -> MayGoOn {
+                let (service, of) = (service.clone(), of.clone());
+                let (read, stopped) = (read.clone(), stopped.clone());
+                Box::pin(async move {
+                    let service = service.ok_or(NOT_LENT)?;
+                    let steady = service
+                        .companion_lends_steady(&of, &read)
+                        .await
+                        .map_err(|_| UNAVAILABLE)?
+                        .ok_or(NOT_LENT)?;
+                    if *stopped.borrow() {
+                        return Err(UNAVAILABLE);
+                    }
+                    Ok(Some(steady))
+                })
             };
             self.call(chat, now, session, added, may_go_on).await
         })
@@ -135,7 +139,7 @@ impl LentTools {
         lent: Lent,
         session: ScopedAppSession,
         added: Map<String, Value>,
-        may_go_on: impl Fn() -> Result<(), &'static str> + Send + Sync + 'static,
+        may_go_on: impl Fn() -> MayGoOn + Send + Sync + 'static,
     ) -> Result<Value, UseRefused> {
         let place = lent.beside.companion.words.at.as_deref();
         let params = lent_call_params(&lent.tool, place, added).map_err(UseRefused::Input)?;
@@ -279,7 +283,7 @@ pub(super) mod tests {
         name: &str,
         added: Value,
     ) -> Result<Value, UseRefused> {
-        uses_while(state, beside, name, added, || Ok(())).await
+        uses_while(state, beside, name, added, || Box::pin(async { Ok(None) })).await
     }
 
     pub(in crate::product) async fn uses_while(
@@ -287,7 +291,7 @@ pub(super) mod tests {
         beside: KeptCompanion,
         name: &str,
         added: Value,
-        may_go_on: impl Fn() -> Result<(), &'static str> + Send + Sync + 'static,
+        may_go_on: impl Fn() -> MayGoOn + Send + Sync + 'static,
     ) -> Result<Value, UseRefused> {
         let app = ExtensionAppId::new("notes").unwrap();
         let apps = state.accounts.apps.as_ref().unwrap();

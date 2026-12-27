@@ -42,9 +42,6 @@ struct Grants {
     tokens: Arc<dyn TokenSource>,
     live: Mutex<HashMap<TokenDigest, Pass>>,
     lending_at: Option<PathBuf>,
-    /// Counts revocations, so what the gateway serves itself under a grant
-    /// can look again whether its grant still lives.
-    revocations: tokio::sync::watch::Sender<u64>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -74,7 +71,6 @@ impl ConversationGrants {
                 tokens,
                 lending_at,
                 live: Mutex::default(),
-                revocations: tokio::sync::watch::Sender::new(0),
             }),
         }
     }
@@ -93,17 +89,6 @@ impl ConversationGrants {
         let live = self.inner.live.lock().expect("grants");
         let pass = live.get(&TokenDigest::of(token))?;
         (pass.opens == opens).then(|| pass.owner.clone())
-    }
-
-    pub fn lives(&self, token: &str) -> bool {
-        let live = self.inner.live.lock().expect("grants");
-        live.contains_key(&TokenDigest::of(token))
-    }
-
-    /// A watch that changes on every revocation: whoever holds a token
-    /// looks again with [`Self::owner`] whether its grant lives.
-    pub fn revocations(&self) -> tokio::sync::watch::Receiver<u64> {
-        self.inner.revocations.subscribe()
     }
 
     /// How many grants are live now.
@@ -187,8 +172,5 @@ impl Drop for Revoke {
         }
         drop(live);
         self.owner.revoke();
-        self.grants
-            .revocations
-            .send_modify(|count| *count = count.wrapping_add(1));
     }
 }
