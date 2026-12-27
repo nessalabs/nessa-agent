@@ -50,7 +50,7 @@ pub struct HarnessLaunch {
 /// variables with the binding's own. The binding admits the launch before
 /// calling [`HarnessHost::start`] and owns its [`super::ExecutableUseGuard`];
 /// credentials are never in it because the host supplies the harness's sign-in.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct HereLaunch {
     /// The configured executable, already admitted by the binding for this
     /// start. Hosts spawn [`super::ExecutableUseSnapshot::executable`] without
@@ -63,6 +63,21 @@ pub struct HereLaunch {
     pub environment: BTreeMap<OsString, OsString>,
     /// The chat's resolved workspace: the child's working directory.
     pub workspace: std::path::PathBuf,
+}
+
+/// Prints the variables' names and never their values: one may be a pass the
+/// open was granted.
+impl std::fmt::Debug for HereLaunch {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let names: Vec<_> = self.environment.keys().collect();
+        formatter
+            .debug_struct("HereLaunch")
+            .field("executable", &self.executable)
+            .field("arguments", &self.arguments)
+            .field("environment", &names)
+            .field("workspace", &self.workspace)
+            .finish()
+    }
 }
 
 impl PartialEq for HereLaunch {

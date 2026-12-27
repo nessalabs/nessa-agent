@@ -659,6 +659,7 @@ async fn spec_lent_005_a_host_here_passes_on_the_sessions_pass_and_one_elsewhere
         let launches = host.launches.lock().unwrap();
         assert_eq!(launches.len(), 1);
         let pass = OsString::from("NESSA_TOOL_PASS");
+        assert!(!format!("{:?}", launches[0]).contains("team-chat"));
         assert!(!launches[0].environment.contains_key(&pass));
         let given = launches[0]
             .here
