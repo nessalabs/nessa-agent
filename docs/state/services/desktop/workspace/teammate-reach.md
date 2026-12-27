@@ -18,6 +18,8 @@ sources:
   - src/desktop/shares/application/reached-gateways.ts
   - src/desktop/shares/adapters/reached-ports.ts
   - src/desktop/shares/adapters/reached-backing.ts
+  - src/desktop/shares/adapters/visited-ports.ts
+  - src/desktop/shares/application/reached-together.ts
   - src/desktop/org-link/application/link-mac.ts
   - src/desktop/dependencies.ts
   - crates/nessa-auth-adapters/src/cedar/guest_call/policies.cedar
@@ -27,6 +29,7 @@ sources:
   - src/desktop/workspace/adapters/gateway/multi-gateway-source.ts
   - src/desktop/workspace/ui/panes/conversation.tsx
   - packages/nessa-client/src/application/guest-reach.ts
+  - packages/nessa-client/src/presentation/visitor-reach.ts
   - crates/nessa-gateway/src/product/socket.rs
 diagramLinks: {}
 model:
@@ -134,6 +137,35 @@ stateDiagram-v2
   same route.
 - An offer of the window's own Mac (a person offering it to a team they are
   in) is not reached: the Mac never reaches itself as a guest.
+
+## Other organizations
+
+An organization of the same enterprise that shares something with the person is
+reached the same way, by a second set of reaches under the same rules
+(`visitedPorts`), and both sets are shown as one list (`reachedTogether`). What
+differs is who tells the window about it and how it gets there:
+
+| | A colleague's own gateway | Another organization |
+| --- | --- | --- |
+| Named by | `shareOffers.list` of the organization the Mac is linked to | `visitors.listOffers` of every gateway the window is signed in to, the first that names an organization wins |
+| Key and title | the gateway's key, the offer's title | the organization's id and name |
+| Vouched for by | `organization.attestGuest` | `visitors.attest`, for a key the window makes and keeps to itself |
+| Connection | through the person's own Mac | the window dials the organization's address itself ([visitor connection](../../enterprise/visitor-connection.md)) |
+| Needs a Mac | yes | no: a browser window visits too |
+
+Every read of the offers has the home organization ask the enterprise for its
+newest view first, waiting at most two seconds, so an open window shows a new
+share at its next read (every 30 seconds, and when the window is looked at
+again). Each attempt reads the offers again, so it dials with the revision the offer
+has now. An organization that is no longer named ends its reach. If it is
+named again, the next read of the offers starts a new one. Every other
+failure is tried again after a pause, because the window can't tell a refusal
+that will pass (the organization has just started, or its view is behind)
+from one that won't.
+
+While a gateway that named an organization is away for a moment, the window
+keeps every visit it has. When it is signed out, or another gateway joins, the
+visits start again over the gateways the window has now.
 
 ## Guest-only gateways
 

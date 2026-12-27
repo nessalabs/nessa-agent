@@ -30,7 +30,7 @@ Today's link between a personal gateway and one organization is unchanged.
   Required scenarios: visitor-opens-session, visitor-opens-shared-chat, offer-withdrawn-closes, new-share-keeps-session, home-leaves-closes, sharing-in-off-closes, sharing-out-off-closes, view-ages-closes, subject-gone-closes, statement-refreshed-before-expiry, two-windows, replayed-older-statement-refused, restart-warms-up
 - **VISIT-007**: Every visitor admission, refusal, denial, vouch, and end is recorded in the session journal with the signer, the person, the statement's view revision and the cause; journal unavailability refuses admission while sweep still ends sessions.
   Required scenarios: admission-journaled, refusal-journaled, denied-journaled, end-journaled, journal-down-on-admission, journal-down-on-sweep, vouch-journaled
-- **VISIT-008**: Today's guest link between a personal gateway and one organization keeps working unchanged; unlinking a guest leaves enterprise visitors running; a visitor reaches only visitor and shared-chat methods and receives forbidden on every other product method.
+- **VISIT-008**: Today's guest link between a personal gateway and one organization keeps working unchanged; unlinking a guest leaves enterprise visitors running; a visitor reaches only the methods the product manifest marks for someone let in by a statement (`guest`), and is refused every other with `not_allowed`, by the same policy as a guest.
   Required scenarios: guest-share-unchanged, unlink-leaves-visitors, visitor-reaches-only-visitor-methods
 - **VISIT-009** [property]: Every visitor dial proof is bound to the exact challenge nonce, target organization, window key, share subject, and offer revision under the `nessa-visitor-dial/v1` domain.
 - **VISIT-010** [model]: Every admitted visitor session ends with at most one journaled end record under concurrent sweep, refresh, hang-up, and shutdown.
@@ -44,12 +44,25 @@ Today's link between a personal gateway and one organization is unchanged.
 - **VISIT-014** [model]: Per-connection visitor gate caches re-evaluate whenever the view revision, offer ledger generation, or roster generation advances, or the cached statement expires.
   Model rules: enterprise-visitor-gate-cache#NoStaleCacheAllow, enterprise-visitor-gate-cache#DeniedLoggedOncePerGeneration
 
+- **VISIT-015**: A visitor's connection is the product connection. After the dial proof the visitor signs in by the ordinary handshake with the statement as its credential, and is served by the same loop as every session: it follows a shared chat, its turns, artifacts and issues as they change, and renews its statement with `guests.refresh`. The visitor roster is asked again for every call and every followed change, and its answer closes the connection when a fact the session rests on is gone. What a visitor leaves in a chat carries the name the enterprise knows them by.
+  Required scenarios: visitor-follows-a-shared-chat, refresh-keeps-the-session, roster-end-closes-the-socket, dial-without-proof-opens-nothing, statement-refused-on-the-plain-connection, not-sent-the-owners-notices, named-as-the-enterprise-knows-them
+- **VISIT-016**: `visitors.listOffers` answers the organizations that offer the caller something now, each once, with its name, the subject to dial as and that offer's revision, from the home organization's fresh view, which it asks the enterprise for again first, so that a share made a moment ago is told: an offer to the caller, or to a team the caller is in. A person's offer comes before a team's. A view too old, or sharing in turned off, is refused rather than answered empty.
+  Required scenarios: offered-to-me, offered-to-my-team, not-anothers-offer, one-per-organization, new-offer-at-once, view-too-old, sharing-in-off
+- **VISIT-017**: The window keeps one reach per organization that offers it something, from the offers read that names it until one that doesn't. Each attempt reads the offers again, asks for a statement for the window's own key and dials with the subject and revision it just read; a lost or refused connection is tried again with bounded backoff, and an organization that offers nothing any more ends its reach. The window key is made in the window, never leaves it and is not kept.
+  Required scenarios: dials-with-the-newest-offer, refreshes-before-expiry, offer-gone-ends, offered-again-starts-again, refused-dial-waits, every-home-is-asked, visited-and-reached-are-one-list
+- **VISIT-018**: An organization publishes the public address its gateway is served at, and the enterprise dials it there. A move to another address is published at the registry revision already kept; an older publication never brings an address back. A gateway served only on its own machine publishes none and is not visited.
+  Required scenarios: moved-address-is-published
+
 ## Plan
 
 - [x] `model` VisitorSession, VisitorConnection, VisitorEndRace, VisitorWindows, VisitorAgeTimer, and VisitorGateCache with negative controls.
 - [x] `trust` sibling trust from the view, the statement fields, Cedar visitor policy, B's admission rule (ENT-4 PR 1).
 - [x] `connection` window key, direct dial `/visitor/session`, offer ledger, visitor roster, age timer (ENT-4 PR 1).
 - [x] `shares` cross-org shares, Cedar conversation permits (`VisitorGroupClosures`), `visitor-opens-shared-chat`, immediate team publication on offer, and `verification/eval/` story (ENT-4 PR 2).
+
+- [x] `one connection` the visitor socket is the product connection after its dial proof (VISIT-015); `visitor.refresh`, `visitor.status` and `visitor.hangUp` are gone: `guests.refresh`, the handshake's answer and closing the socket do their work.
+- [x] `offers read` `visitors.listOffers` (VISIT-016).
+- [x] `window` the reach in `@nessa/client` and Shared with you (VISIT-017).
 
 ## Adversarial review
 

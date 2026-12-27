@@ -71,7 +71,7 @@ owns which crate may name which.
   Required scenarios: a-closed-door, no-chats, a-door-told-by-its-code
 - **WORKAREA-027**: What a person does with one issue is the area's: editing it, moving its status, giving its lead and helpers, commenting, linking, and reading its long text, its sub-issues and its linked GitHub work. An edit changes only what it names. `null` takes the parent or the lead away, and is refused for everything else that can be left out here.
   Required scenarios: an-edit, null-where-it-takes-away, every-status, threads-and-links, reads, the-lead
-- **WORKAREA-028**: The gateway says whose issues a caller reaches, through the port `IssueDoor`, before anything is read or changed, and what it holds lasts until the answer. A share comments as a share, so the lead isn't sent it. A visitor and a plugin without a project reach none of these methods, and no plugin reads the linked GitHub work. What a plugin with a project may do is in [managed work](managed-work.md).
+- **WORKAREA-028**: The gateway says whose issues a caller reaches, through the port `IssueDoor`, before anything is read or changed, and what it holds lasts until the answer. A share comments as a share, so the lead isn't sent it. A visitor from another organization goes through the same port as everybody, which lets it read and comment what was shared with it and nothing else. A plugin without a project reaches none of these methods, and no plugin reads the linked GitHub work. What a plugin with a project may do is in [managed work](managed-work.md).
   Required scenarios: a-share-and-the-owner, no-project-and-no-name, a-closed-door
 - **WORKAREA-029**: Each of these methods says why it was refused in its own codes. A save whose end the store didn't tell may have happened. A change waits while its project moves to another owner.
   Required scenarios: every-method, a-lost-save, a-moving-project
@@ -95,7 +95,7 @@ owns which crate may name which.
   Required scenarios: everything-it-was-given, a-bad-request, a-lead-whose-issue-did-not-land, a-lead-that-may-exist
 - **WORKAREA-039**: A list and a read show only issues of projects the caller sees. A list over a shared board names its project. A page past one frame ends early and says that there is more.
   Required scenarios: a-hidden-project, a-later-page, a-shared-board
-- **WORKAREA-040**: A plugin makes, lists and reads issues as itself, and only when it has a project of its own. Each project it reaches is asked of its rights again. The head of its list tells nothing of issues it isn't shown. A visitor reaches none of them.
+- **WORKAREA-040**: A plugin makes, lists and reads issues as itself, and only when it has a project of its own. Each project it reaches is asked of its rights again. The head of its list tells nothing of issues it isn't shown. A visitor reads what was shared with it and makes none.
   Required scenarios: a-plugin-as-itself, a-plugin-without-a-project, a-visitor
 - **WORKAREA-041**: Where a project takes its issues from is read, chosen and brought up to date by the area. Only the person whose board it is chooses a tracker's program or leaves it, and is offered one. While that choice is saved, the caller's rights and the owner of the project can't change. A change begun is finished, also when nobody waits for it any more.
   Required scenarios: nessa-and-github, a-bad-source, choosing-and-leaving-a-provider, a-share, plugins-and-visitors, a-moving-project
