@@ -1,5 +1,6 @@
 import type { Applied } from "../../widgets/app/model/json-rpc"
 import type { ShownPlace } from "../../workspace/model/app-view"
+import { pickAskOf, type AppPick, type PickedFolder, type PickedModel } from "./app-pick"
 import { tabAskOf, tabKindsOf, tabMethod, type TabAsk, type TabKind } from "./app-tabs"
 import {
   endsAll,
@@ -29,6 +30,15 @@ export interface FrameCall {
   readonly follow?: string
   readonly atLeastMs?: number
 }
+
+export interface BridgePick {
+  readonly document: number
+  readonly id: string | number
+}
+
+export type PickAnswer =
+  | { readonly kind: "picked"; readonly picked: PickedFolder | PickedModel | null }
+  | { readonly kind: "refused"; readonly code: "unavailable" }
 
 export interface BridgeLimits {
   readonly calls: number
@@ -64,6 +74,7 @@ export interface BridgeState {
   readonly tabsDrawn: boolean
   readonly follows: FrameFollows
   readonly yielded: boolean
+  readonly picking: BridgePick | undefined
 }
 
 export type BridgeRefusal =
@@ -74,6 +85,8 @@ export type BridgeRefusal =
   | "too_many_requests"
   | "app_tab_needs_press"
   | "app_tabs_not_drawn"
+  | "app_pick_needs_press"
+  | "app_pick_open"
   | "unavailable"
 
 export type BridgeEvent =
@@ -110,6 +123,17 @@ export type BridgeEvent =
       readonly type: "answered"
       readonly call: FrameCall
       readonly answer: BridgeAnswer
+    }
+  | {
+      readonly type: "pickAsked"
+      readonly document: number
+      readonly id: unknown
+      readonly params: unknown
+    }
+  | {
+      readonly type: "pickAnswered"
+      readonly pick: BridgePick
+      readonly answer: PickAnswer
     }
   | { readonly type: "documentLeft" }
   | { readonly type: "documentListening"; readonly document: number }
@@ -153,6 +177,8 @@ export type BridgeEffect =
   | { readonly kind: "tabRefused"; readonly code: string }
   | { readonly kind: "tabsEnded" }
   | { readonly kind: "asksDropped" }
+  | { readonly kind: "pick"; readonly pick: BridgePick; readonly ask: AppPick }
+  | { readonly kind: "pickDropped" }
   | { readonly kind: "command"; readonly document: number }
 
 export function openBridge(
@@ -175,6 +201,7 @@ export function openBridge(
     tabsDrawn: false,
     follows: noFollows,
     yielded: false,
+    picking: undefined,
   }
 }
 
@@ -491,6 +518,29 @@ export function bridgeStep(
         ? [state, []]
         : [{ ...state, follows }, posted(state, posts)]
     }
+    case "pickAsked": {
+      const { document, id } = event
+      if (document !== state.document) return [state, []]
+      if (typeof id !== "string" && typeof id !== "number") return [state, []]
+      const refusal = (code: BridgeRefusal): readonly BridgeEffect[] => [
+        { kind: "post", document, id, answer: { kind: "error", code, applied: "no" } },
+      ]
+      const ask = pickAskOf(event.params)
+      if (!ask) return [state, refusal("invalid_request")]
+      if (state.picking) return [state, refusal("app_pick_open")]
+      if (!state.pressed) return [state, refusal("app_pick_needs_press")]
+      const pick = { document, id }
+      return [{ ...state, pressed: false, picking: pick }, [{ kind: "pick", pick, ask }]]
+    }
+    case "pickAnswered": {
+      if (state.picking !== event.pick) return [state, []]
+      const { document, id } = event.pick
+      const answer: BridgeAnswer =
+        event.answer.kind === "picked"
+          ? { kind: "result", result: { picked: event.answer.picked } }
+          : { kind: "error", code: event.answer.code, applied: "no" }
+      return [{ ...state, picking: undefined }, [{ kind: "post", document, id, answer }]]
+    }
     case "documentLeft":
       return [
         {
@@ -500,8 +550,13 @@ export function bridgeStep(
           listening: false,
           pressed: false,
           follows: noFollows,
+          picking: undefined,
         },
-        [{ kind: "asksDropped" }, ...stops(state, askedNames(state))],
+        [
+          { kind: "asksDropped" },
+          ...(state.picking ? [{ kind: "pickDropped" } as const] : []),
+          ...stops(state, askedNames(state)),
+        ],
       ]
     case "pressed":
       return event.document === state.document && !state.pressed

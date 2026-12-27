@@ -31,7 +31,9 @@ async function sha256Hex(text: string): Promise<string> {
 }
 
 const labHtml =
-  "<!doctype html><title>Lab notes</title><h1>Lab notes</h1><p>No experiments yet.</p>"
+  "<!doctype html><title>Lab notes</title><h1>Lab notes</h1><p>No experiments yet.</p>" +
+  `<button onclick="nessa.pick({ kind: 'folder', asks: 'Where are your notes?' })">Choose a folder</button> ` +
+  `<button onclick="nessa.pick({ kind: 'model' })">Choose a model</button>`
 
 const labViews: readonly DeclaredView[] = [
   { id: "main", title: "Lab notes", places: ["sidebar", "pane"], opens: "here" },

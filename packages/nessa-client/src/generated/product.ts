@@ -8397,6 +8397,93 @@ export interface CloudChoice {
   /** The cloud chosen for new thread VMs. */
   cloud: Cloud
 }
+/** A usual place on a computer. */
+export const MachinePlaceKind = {
+  Home: "home",
+  Desktop: "desktop",
+  Documents: "documents",
+  Downloads: "downloads",
+} as const
+export type MachinePlaceKind = (typeof MachinePlaceKind)[keyof typeof MachinePlaceKind]
+/** A usual place on this computer. */
+export interface MachinePlace {
+  /** Which one it is. */
+  kind: MachinePlaceKind
+  /** The folder's name. */
+  name: string
+  /** The folder, as a whole path. */
+  path: string
+}
+/** The usual places of this computer. */
+export interface MachineFoldersListPlacesResult {
+  /** The home folder first, then the ones that are there. */
+  items: MachinePlace[]
+}
+/** What a name in a folder is. */
+export const MachineEntryKind = { Folder: "folder", File: "file" } as const
+export type MachineEntryKind = (typeof MachineEntryKind)[keyof typeof MachineEntryKind]
+/** One name in a folder of this computer. */
+export interface MachineEntry {
+  /** The name. */
+  name: string
+  /** Where it is, as a whole path. */
+  path: string
+  /** What it is. A link is what it leads to. */
+  kind: MachineEntryKind
+  /** True for a folder that git keeps. */
+  repository: boolean
+  /** When it was last changed, in milliseconds since 1970. Absent when the computer doesn't say. */
+  changedAtMs?: number
+}
+/** List what is in a folder of this computer (machineFolders.list). Only for who may administer it. */
+export interface MachineFoldersListParams {
+  /** The folder, as a whole path. */
+  path: string
+  /** The previous page's next. Omit for the first page. */
+  after?: string
+}
+/** One page of what is in a folder. */
+export interface MachineFoldersListResult {
+  /** The folder, as a whole path. */
+  path: string
+  /** Its folders and files by name, without those that begin with a dot. */
+  items: MachineEntry[]
+  /** Send as after to read the next page. Absent at the end. */
+  next?: string
+}
+/** Look for a name below a folder of this computer (machineFolders.search). Only for who may administer it. */
+export interface MachineFoldersSearchParams {
+  /** Where to look, as a whole path. */
+  path: string
+  /** Part of the name, in any case. */
+  words: string
+}
+/** The names found below a folder, the nearest first. */
+export interface MachineFoldersSearchResult {
+  /** The folders and files found. */
+  items: MachineEntry[]
+  /** True when there may be more than was found in time. */
+  truncated: boolean
+}
+/** Make a folder on this computer (machineFolders.create). Only for who may administer it. */
+export interface MachineFoldersCreateParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The folder to make it in, as a whole path. */
+  path: string
+  /** The new folder's name. */
+  name: string
+}
+/** Why a folder of this computer could not be listed or made. path_not_found: there is no such folder. not_a_folder: the path is a file. folder_denied: the computer doesn't let Nessa in. folder_exists: something there has the name. folder_name_refused: a folder can't have the name. */
+export const MachineFolderErrorCode = {
+  PathNotFound: "path_not_found",
+  NotAFolder: "not_a_folder",
+  FolderDenied: "folder_denied",
+  FolderExists: "folder_exists",
+  FolderNameRefused: "folder_name_refused",
+} as const
+export type MachineFolderErrorCode =
+  (typeof MachineFolderErrorCode)[keyof typeof MachineFolderErrorCode]
 /** Typed refusals of the AWS setup and sign-in methods. Unavailable: this gateway does not offer the setup. Not open: no setup is open. Moved on: the press named a setup or an attempt that is over. Signed out: the profile signs in with the browser and has to be signed in again. Denied, unavailable and stuck say why opening the profile's AWS clients or reading the release failed. Region unknown: Nessa cannot sign in through that region. No browser sign-in: the profile gets its keys another way. Sign-in not open and moved on: no sign-in was started, or the press named one that is over or something that was not shown. Audit unavailable: the record of who asked could not be kept, so nothing was asked for or its record is missing. */
 export const AwsSetupErrorCode = {
   InvalidRequest: "invalid_request",
@@ -14603,6 +14690,10 @@ export const ProductMethod = {
   BoxesGetProvider: "boxes.getProvider",
   BoxesSetProvider: "boxes.setProvider",
   PreviewsOpen: "previews.open",
+  MachineFoldersListPlaces: "machineFolders.listPlaces",
+  MachineFoldersList: "machineFolders.list",
+  MachineFoldersSearch: "machineFolders.search",
+  MachineFoldersCreate: "machineFolders.create",
   AwsSetupListProfiles: "awsSetup.listProfiles",
   AwsSetupBegin: "awsSetup.begin",
   AwsSetupGet: "awsSetup.get",
@@ -15356,6 +15447,10 @@ export const productReadyMethods = [
   "boxes.getProvider",
   "boxes.setProvider",
   "previews.open",
+  "machineFolders.listPlaces",
+  "machineFolders.list",
+  "machineFolders.search",
+  "machineFolders.create",
   "awsSetup.listProfiles",
   "awsSetup.begin",
   "awsSetup.get",
@@ -15867,6 +15962,10 @@ export const productMethodGrants = {
   "boxes.getProvider": "machines.manage",
   "boxes.setProvider": "machines.manage",
   "previews.open": "window.manage",
+  "machineFolders.listPlaces": "machines.manage",
+  "machineFolders.list": "machines.manage",
+  "machineFolders.search": "machines.manage",
+  "machineFolders.create": "machines.manage",
   "awsSetup.listProfiles": "machines.manage",
   "awsSetup.begin": "machines.manage",
   "awsSetup.get": "machines.manage",

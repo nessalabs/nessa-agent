@@ -8,6 +8,7 @@ import {
   pageCall,
   pageForget,
   pageOpen,
+  pagePick,
   pageListening,
   pageActivated,
   pagePressed,
@@ -49,6 +50,7 @@ function recorder() {
     followHeard: () => heard.push({ followHeard: true }),
     attended: () => {},
     open: () => said.push("open"),
+    pick: (id, params) => said.push(`pick ${String(id)} ${JSON.stringify(params)}`),
     left: () => said.push("left"),
   }
   return { link, heard, said }
@@ -431,6 +433,33 @@ describe("a press in the page (APPPANE-003)", () => {
       refused(6, "invalid_request"),
     )
     expect(asked).toHaveLength(1)
+  })
+
+  it("passes on what a page asks the person for only while it has the keyboard", () => {
+    const { link, said } = recorder()
+    act(() =>
+      root.render(
+        <SandboxedDocumentFrame
+          html="<p>hi</p>"
+          title="Page"
+          sandbox={sandbox}
+          bridge={link}
+        />,
+      ),
+    )
+    proofGiven()
+    const frame = container.querySelector("iframe")
+    const post = vi.mocked((frame?.contentWindow as Window).postMessage)
+    post.mockClear()
+    said.length = 0
+    say({ jsonrpc: "2.0", id: 1, method: pagePick, params: { kind: "model" } })
+    expect(said).toEqual([])
+    expect(post.mock.calls.map(([message]) => message)).toMatchObject([
+      { id: 1, error: { data: { code: "not_focused" } } },
+    ])
+    frame?.focus()
+    say({ jsonrpc: "2.0", id: 2, method: pagePick, params: { kind: "model" } })
+    expect(said).toEqual(['pick 2 {"kind":"model"}'])
   })
 
   it("[APPREF-004|test|pick-lets-its-page-open, newer-pick-stops-an-older-ask] lets a page without the keyboard ask while a pick allows it, before and after the gateway answers", () => {

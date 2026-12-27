@@ -264,6 +264,10 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "boxes.getProvider",
     "boxes.setProvider",
     "previews.open",
+    "machineFolders.listPlaces",
+    "machineFolders.list",
+    "machineFolders.search",
+    "machineFolders.create",
     "awsSetup.listProfiles",
     "awsSetup.begin",
     "awsSetup.get",
@@ -779,6 +783,10 @@ pub enum ProductMethod {
     BoxesGetProvider,
     BoxesSetProvider,
     PreviewsOpen,
+    MachineFoldersListPlaces,
+    MachineFoldersList,
+    MachineFoldersSearch,
+    MachineFoldersCreate,
     AwsSetupListProfiles,
     AwsSetupBegin,
     AwsSetupGet,
@@ -1291,6 +1299,10 @@ impl ProductMethod {
         ProductMethod::BoxesGetProvider,
         ProductMethod::BoxesSetProvider,
         ProductMethod::PreviewsOpen,
+        ProductMethod::MachineFoldersListPlaces,
+        ProductMethod::MachineFoldersList,
+        ProductMethod::MachineFoldersSearch,
+        ProductMethod::MachineFoldersCreate,
         ProductMethod::AwsSetupListProfiles,
         ProductMethod::AwsSetupBegin,
         ProductMethod::AwsSetupGet,
@@ -1805,6 +1817,10 @@ impl ProductMethod {
             "boxes.getProvider" => Some(ProductMethod::BoxesGetProvider),
             "boxes.setProvider" => Some(ProductMethod::BoxesSetProvider),
             "previews.open" => Some(ProductMethod::PreviewsOpen),
+            "machineFolders.listPlaces" => Some(ProductMethod::MachineFoldersListPlaces),
+            "machineFolders.list" => Some(ProductMethod::MachineFoldersList),
+            "machineFolders.search" => Some(ProductMethod::MachineFoldersSearch),
+            "machineFolders.create" => Some(ProductMethod::MachineFoldersCreate),
             "awsSetup.listProfiles" => Some(ProductMethod::AwsSetupListProfiles),
             "awsSetup.begin" => Some(ProductMethod::AwsSetupBegin),
             "awsSetup.get" => Some(ProductMethod::AwsSetupGet),
@@ -2319,6 +2335,10 @@ impl ProductMethod {
             ProductMethod::BoxesGetProvider => "boxes.getProvider",
             ProductMethod::BoxesSetProvider => "boxes.setProvider",
             ProductMethod::PreviewsOpen => "previews.open",
+            ProductMethod::MachineFoldersListPlaces => "machineFolders.listPlaces",
+            ProductMethod::MachineFoldersList => "machineFolders.list",
+            ProductMethod::MachineFoldersSearch => "machineFolders.search",
+            ProductMethod::MachineFoldersCreate => "machineFolders.create",
             ProductMethod::AwsSetupListProfiles => "awsSetup.listProfiles",
             ProductMethod::AwsSetupBegin => "awsSetup.begin",
             ProductMethod::AwsSetupGet => "awsSetup.get",
@@ -2832,6 +2852,10 @@ impl ProductMethod {
             ProductMethod::BoxesGetProvider => Some("machines.manage"),
             ProductMethod::BoxesSetProvider => Some("machines.manage"),
             ProductMethod::PreviewsOpen => Some("window.manage"),
+            ProductMethod::MachineFoldersListPlaces => Some("machines.manage"),
+            ProductMethod::MachineFoldersList => Some("machines.manage"),
+            ProductMethod::MachineFoldersSearch => Some("machines.manage"),
+            ProductMethod::MachineFoldersCreate => Some("machines.manage"),
             ProductMethod::AwsSetupListProfiles => Some("machines.manage"),
             ProductMethod::AwsSetupBegin => Some("machines.manage"),
             ProductMethod::AwsSetupGet => Some("machines.manage"),
@@ -3653,6 +3677,10 @@ impl ProductMethod {
                 reach: nessa_types::app_rights::AppRightReach::Everywhere,
             }),
             ProductMethod::PreviewsOpen => None,
+            ProductMethod::MachineFoldersListPlaces => None,
+            ProductMethod::MachineFoldersList => None,
+            ProductMethod::MachineFoldersSearch => None,
+            ProductMethod::MachineFoldersCreate => None,
             ProductMethod::AwsSetupListProfiles => None,
             ProductMethod::AwsSetupBegin => None,
             ProductMethod::AwsSetupGet => None,
@@ -4452,6 +4480,10 @@ impl ProductMethod {
             ProductMethod::BoxesGetProvider => false,
             ProductMethod::BoxesSetProvider => false,
             ProductMethod::PreviewsOpen => false,
+            ProductMethod::MachineFoldersListPlaces => false,
+            ProductMethod::MachineFoldersList => false,
+            ProductMethod::MachineFoldersSearch => false,
+            ProductMethod::MachineFoldersCreate => false,
             ProductMethod::AwsSetupListProfiles => false,
             ProductMethod::AwsSetupBegin => false,
             ProductMethod::AwsSetupGet => false,
@@ -4965,6 +4997,10 @@ impl ProductMethod {
             ProductMethod::BoxesGetProvider => false,
             ProductMethod::BoxesSetProvider => false,
             ProductMethod::PreviewsOpen => false,
+            ProductMethod::MachineFoldersListPlaces => false,
+            ProductMethod::MachineFoldersList => false,
+            ProductMethod::MachineFoldersSearch => false,
+            ProductMethod::MachineFoldersCreate => false,
             ProductMethod::AwsSetupListProfiles => false,
             ProductMethod::AwsSetupBegin => false,
             ProductMethod::AwsSetupGet => false,
@@ -5478,6 +5514,10 @@ impl ProductMethod {
             ProductMethod::BoxesGetProvider => false,
             ProductMethod::BoxesSetProvider => true,
             ProductMethod::PreviewsOpen => true,
+            ProductMethod::MachineFoldersListPlaces => false,
+            ProductMethod::MachineFoldersList => false,
+            ProductMethod::MachineFoldersSearch => false,
+            ProductMethod::MachineFoldersCreate => true,
             ProductMethod::AwsSetupListProfiles => false,
             ProductMethod::AwsSetupBegin => true,
             ProductMethod::AwsSetupGet => false,
@@ -5991,6 +6031,10 @@ impl ProductMethod {
             ProductMethod::BoxesGetProvider => ProductLane::Requests,
             ProductMethod::BoxesSetProvider => ProductLane::Requests,
             ProductMethod::PreviewsOpen => ProductLane::Requests,
+            ProductMethod::MachineFoldersListPlaces => ProductLane::Requests,
+            ProductMethod::MachineFoldersList => ProductLane::Requests,
+            ProductMethod::MachineFoldersSearch => ProductLane::Requests,
+            ProductMethod::MachineFoldersCreate => ProductLane::Requests,
             ProductMethod::AwsSetupListProfiles => ProductLane::Requests,
             ProductMethod::AwsSetupBegin => ProductLane::Requests,
             ProductMethod::AwsSetupGet => ProductLane::Requests,
@@ -7371,6 +7415,18 @@ impl ProductMethod {
             }
             ProductMethod::PreviewsOpen => {
                 decodes::<nessa_contract_desk::methods::PreviewsOpen>(params)
+            }
+            ProductMethod::MachineFoldersListPlaces => {
+                decodes::<nessa_contract_machines::methods::MachineFoldersListPlaces>(params)
+            }
+            ProductMethod::MachineFoldersList => {
+                decodes::<nessa_contract_machines::methods::MachineFoldersList>(params)
+            }
+            ProductMethod::MachineFoldersSearch => {
+                decodes::<nessa_contract_machines::methods::MachineFoldersSearch>(params)
+            }
+            ProductMethod::MachineFoldersCreate => {
+                decodes::<nessa_contract_machines::methods::MachineFoldersCreate>(params)
             }
             ProductMethod::AwsSetupListProfiles => {
                 decodes::<nessa_contract_machines::methods::AwsSetupListProfiles>(params)

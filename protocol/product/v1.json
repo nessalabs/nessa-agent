@@ -21742,6 +21742,227 @@
       "required": ["cloud"],
       "description": "The cloud new thread VMs are made on."
     },
+    "MachinePlaceKind": {
+      "type": "string",
+      "enum": ["home", "desktop", "documents", "downloads"],
+      "description": "A usual place on a computer."
+    },
+    "MachinePlace": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A usual place on this computer.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/MachinePlaceKind",
+          "description": "Which one it is."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "x-utf8MaxBytes": 1020,
+          "description": "The folder's name."
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "x-utf8MaxBytes": 4096,
+          "description": "The folder, as a whole path."
+        }
+      },
+      "required": ["kind", "name", "path"]
+    },
+    "MachineFoldersListPlacesResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The usual places of this computer.",
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 4,
+          "x-whole": "crates/nessa-gateway-machines/src/machine_folders/domain.rs#MAX_PLACES",
+          "items": {
+            "$ref": "#/$defs/MachinePlace"
+          },
+          "description": "The home folder first, then the ones that are there."
+        }
+      },
+      "required": ["items"]
+    },
+    "MachineEntryKind": {
+      "type": "string",
+      "enum": ["folder", "file"],
+      "description": "What a name in a folder is."
+    },
+    "MachineEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One name in a folder of this computer.",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "x-utf8MaxBytes": 1020,
+          "description": "The name."
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "x-utf8MaxBytes": 4096,
+          "description": "Where it is, as a whole path."
+        },
+        "kind": {
+          "$ref": "#/$defs/MachineEntryKind",
+          "description": "What it is. A link is what it leads to."
+        },
+        "repository": {
+          "type": "boolean",
+          "description": "True for a folder that git keeps."
+        },
+        "changedAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When it was last changed, in milliseconds since 1970. Absent when the computer doesn't say."
+        }
+      },
+      "required": ["name", "path", "kind", "repository"]
+    },
+    "MachineFoldersListParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "List what is in a folder of this computer (machineFolders.list). Only for who may administer it.",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "x-utf8MaxBytes": 4096,
+          "description": "The folder, as a whole path."
+        },
+        "after": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "description": "The previous page's next. Omit for the first page."
+        }
+      },
+      "required": ["path"]
+    },
+    "MachineFoldersListResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One page of what is in a folder.",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "x-utf8MaxBytes": 4096,
+          "description": "The folder, as a whole path."
+        },
+        "items": {
+          "type": "array",
+          "maxItems": 500,
+          "items": {
+            "$ref": "#/$defs/MachineEntry"
+          },
+          "description": "Its folders and files by name, without those that begin with a dot."
+        },
+        "next": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "description": "Send as after to read the next page. Absent at the end."
+        }
+      },
+      "required": ["path", "items"]
+    },
+    "MachineFoldersSearchParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Look for a name below a folder of this computer (machineFolders.search). Only for who may administer it.",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "x-utf8MaxBytes": 4096,
+          "description": "Where to look, as a whole path."
+        },
+        "words": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "description": "Part of the name, in any case."
+        }
+      },
+      "required": ["path", "words"]
+    },
+    "MachineFoldersSearchResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The names found below a folder, the nearest first.",
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 60,
+          "items": {
+            "$ref": "#/$defs/MachineEntry"
+          },
+          "description": "The folders and files found."
+        },
+        "truncated": {
+          "type": "boolean",
+          "x-continues": "items",
+          "description": "True when there may be more than was found in time."
+        }
+      },
+      "required": ["items", "truncated"]
+    },
+    "MachineFoldersCreateParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Make a folder on this computer (machineFolders.create). Only for who may administer it.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "x-utf8MaxBytes": 4096,
+          "description": "The folder to make it in, as a whole path."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "x-utf8MaxBytes": 1020,
+          "description": "The new folder's name."
+        }
+      },
+      "required": ["requestId", "path", "name"]
+    },
+    "MachineFolderErrorCode": {
+      "type": "string",
+      "enum": [
+        "path_not_found",
+        "not_a_folder",
+        "folder_denied",
+        "folder_exists",
+        "folder_name_refused"
+      ],
+      "description": "Why a folder of this computer could not be listed or made. path_not_found: there is no such folder. not_a_folder: the path is a file. folder_denied: the computer doesn't let Nessa in. folder_exists: something there has the name. folder_name_refused: a folder can't have the name."
+    },
     "AwsSetupErrorCode": {
       "type": "string",
       "enum": [
