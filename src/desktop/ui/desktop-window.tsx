@@ -98,7 +98,8 @@ const placeViews = {
 }
 
 const renderMountedApp = (shown: ShownApp) => {
-  const key = `${shown.place}:${shown.appId}:${shown.view ?? ""}:${shown.at ?? ""}:${shown.tab ?? ""}`
+  const at = shown.place === "focus" ? "" : (shown.at ?? "")
+  const key = `${shown.place}:${shown.appId}:${shown.view ?? ""}:${at}:${shown.tab ?? ""}:${shown.sessionId ?? ""}`
   const surface = (
     <SurfaceBoundary key={key} place="inline">
       <Suspense fallback={null}>

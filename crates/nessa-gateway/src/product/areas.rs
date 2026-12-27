@@ -84,7 +84,9 @@ answered_by_areas! {
     QuestionsRead
     SessionsGetWebhookCursor
     SessionsResetWebhookCursor
+    SessionsRemoveCompanion
     SessionsRename
+    SessionsSetCompanion
     SessionsArchive
     SessionsUnarchive
     SessionsDelete

@@ -42,7 +42,8 @@ when {
      "turns.remove", "turns.stop", "sessions.addNote",
      "reviews.answer", "questions.answer", "reviews.cancel",
      "sessions.close", "sessions.archive", "sessions.unarchive",
-     "sessions.delete", "sessions.rename", "sessions.reorderTurns"].contains(context.method)
+     "sessions.delete", "sessions.rename", "sessions.reorderTurns",
+     "sessions.removeCompanion"].contains(context.method)
 };
 
 @id("owner-phone.uploads")

@@ -78,6 +78,8 @@ impl ProductLane {
             | "sessions.close"
             | "sessions.archive"
             | "sessions.unarchive"
+            | "sessions.setCompanion"
+            | "sessions.removeCompanion"
             | "sessions.rename"
             | "sessions.reorderTurns"
             | "artifacts.markOpened"

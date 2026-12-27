@@ -429,6 +429,20 @@
       "lane": "controls",
       "result": "SessionMutationResult"
     },
+    "sessions.setCompanion": {
+      "params": "SessionsSetCompanionParams",
+      "grant": "sessions.change",
+      "right": "sessions.change",
+      "lane": "controls",
+      "result": "SessionMutationResult"
+    },
+    "sessions.removeCompanion": {
+      "params": "SessionsRemoveCompanionParams",
+      "grant": "sessions.change",
+      "right": "sessions.change",
+      "lane": "controls",
+      "result": "SessionMutationResult"
+    },
     "sessions.rename": {
       "params": "SessionsRenameParams",
       "grant": "sessions.change",

@@ -375,6 +375,14 @@
     "readOnly": false,
     "destructive": false
   },
+  "sessions.setCompanion": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "sessions.removeCompanion": {
+    "readOnly": false,
+    "destructive": false
+  },
   "sessions.rename": {
     "readOnly": false,
     "destructive": false

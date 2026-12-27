@@ -493,6 +493,59 @@ async function appChatsTab(page) {
   await page.getByRole("heading", { name: "Chats", exact: true }).waitFor()
 }
 
+async function chatWithCompanions(page) {
+  await appChatsTab(page)
+  await page
+    .getByText("Plan the week before the biology exam", { exact: true })
+    .first()
+    .click()
+  await page.locator("[data-companion], [data-companions]").first().waitFor()
+}
+
+async function companionBig(page) {
+  await chatWithCompanions(page)
+  await page.locator('[data-companion="lab-notes/bench"]').click()
+  await page.locator("[data-companion-view] [data-mounted-app-frame]").waitFor()
+  await page.waitForTimeout(400)
+}
+
+async function companionList(page) {
+  await page.locator("[data-companions]").last().click()
+  await page.locator('[role="menuitem"][data-companion]').first().waitFor()
+}
+
+async function companionsListed(page) {
+  await chatWithCompanions(page)
+  await companionList(page)
+  await page.waitForTimeout(400)
+}
+
+async function companionInAdvanced(page) {
+  await advancedMode(page)
+  await chatWithCompanions(page)
+  await companionList(page)
+  await page.locator('[role="menuitem"][data-companion="lab-notes/bench"]').click()
+  await page.locator("[data-companion-view] [data-companions]").waitFor()
+  await page.waitForTimeout(400)
+}
+
+const companionSources = [
+  "src/desktop/workspace/ui/chat-views/chat-companion.",
+  "src/desktop/workspace/ui/panes/composer-companions.tsx",
+  "src/desktop/ui/composer.",
+  "src/desktop/workspace/adapters/in-memory/sample-app-project.ts",
+]
+
+const companionScreens = [
+  appChats("companion-button", "few&beside=one", chatWithCompanions),
+  appChats("companions-several", "few&beside=several", companionsListed),
+  appChats("companion-big", "few&beside=one", companionBig),
+  {
+    ...appChats("companion-narrow", "few&beside=several", companionInAdvanced),
+    size: { width: 800, height: 760 },
+  },
+].map((screen) => ({ ...screen, sources: companionSources }))
+
 const appChatsScreens = [
   appChats("page", "few", appHome),
   appChats("new-tab", "few", appNewTab),
@@ -977,6 +1030,7 @@ export const screens = [
   },
   ...chatPlaceScreens,
   ...appChatsScreens,
+  ...companionScreens,
   ...linkedFolderScreens,
   {
     name: "chat-image-tile",

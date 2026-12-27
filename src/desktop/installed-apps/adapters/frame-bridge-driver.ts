@@ -70,6 +70,7 @@ export const commandNotification = pageMessages.command
 
 export interface FrameBridge extends FrameBridgeLink {
   project(projectId: string | undefined): void
+  at(at: string | undefined): void
   tabsDrawn(drawn: boolean): void
   commandWaiting(): void
   attended(): void
@@ -263,6 +264,7 @@ export function frameBridge(
     followHeard: () => dispatch({ type: "followHeard", document: state.document }),
     commandWaiting: () => dispatch({ type: "commandWaiting" }),
     project: (projectId) => dispatch({ type: "project", projectId }),
+    at: (at) => dispatch({ type: "at", at }),
     pressed: () => {
       const { document } = state
       keepPress()

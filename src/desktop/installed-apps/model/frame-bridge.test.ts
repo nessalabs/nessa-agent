@@ -106,6 +106,7 @@ function events(world: World): readonly BridgeEvent[] {
       type: "project" as const,
       projectId,
     })),
+    ...["udid-1", undefined].map((at) => ({ type: "at" as const, at })),
     { type: "commandWaiting" },
   ]
 }

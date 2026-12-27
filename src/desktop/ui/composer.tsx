@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react"
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import {
   ComposerAccessMode,
   ComposerAccessModeIcon,
@@ -131,6 +131,7 @@ export function Composer({
   placeholder = "What would you like to work on?",
   settings = true,
   profile,
+  companions,
 }: {
   /** Whether the composer shows as a full writing page rather than a card. */
   page: boolean
@@ -189,6 +190,7 @@ export function Composer({
    */
   settings?: boolean
   profile?: ComposerProfile
+  companions?: ReactNode
 }) {
   const draft = text
   const onSend = unsendable ? undefined : offeredSend
@@ -421,6 +423,7 @@ export function Composer({
             {simplified || !settings || profile ? null : (
               <span className="desktop-composer-divider" aria-hidden="true" />
             )}
+            {companions}
             {voice ? <VoiceControls voice={voice} /> : null}
             {onStop ? (
               <button

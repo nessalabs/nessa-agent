@@ -12,6 +12,7 @@
  * answer. What it holds is replaced, never changed: every update it emits is
  * a new value, and a value it has handed out stays as it was.
  */
+import { companionKey } from "../../model/companion"
 import { conversationTitle } from "@nessa/client/internal"
 import { LOCAL_GATEWAY_ID } from "../../model/gateway-id"
 import { fixtureCatalog } from "./fixture-catalog"
@@ -101,6 +102,7 @@ export interface AuditEntry {
     | "deny"
     | "pin"
     | "unpin"
+    | "remove-companion"
     | "archive"
     | "rename"
     | "fork"
@@ -865,6 +867,17 @@ export function inMemorySource(
         archived.add(sessionId)
         emit({ kind: "session-removed", sessionId, revision })
         return revision
+      }),
+    removeCompanion: (sessionId, companion, initiator) =>
+      audited({ sessionId, action: "remove-companion", initiator }, () => {
+        const transcript = transcripts.get(sessionId) ?? emptyTranscript(sessionId)
+        const gone = companionKey(companion)
+        return putTranscript({
+          ...transcript,
+          companions: transcript.companions?.filter(
+            (each) => companionKey(each) !== gone,
+          ),
+        }).revision
       }),
     // As the gateway keeps a typed title; nothing left of it changes nothing.
     rename: (sessionId, typed, initiator) =>

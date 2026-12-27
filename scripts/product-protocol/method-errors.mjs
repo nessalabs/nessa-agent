@@ -172,6 +172,8 @@ export const methodErrorEnums = {
     "sessions.resetSandbox",
     "sessions.archive",
     "sessions.unarchive",
+    "sessions.setCompanion",
+    "sessions.removeCompanion",
     "sessions.rename",
     "sessions.delete",
     "sessions.listDecisions",

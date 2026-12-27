@@ -886,6 +886,28 @@ describe("the app's own context", () => {
     expect(posted).toEqual([before, context])
   })
 
+  it("[COMPANION-007|unit|told-again-when-it-shows-another] tells a listening document what it shows now, once per change", () => {
+    const { sessions } = world()
+    const bridge = frameBridge(
+      "phones",
+      { view: "phone", place: "focus", sessionId: "chat-1" },
+      sessions,
+      "a",
+      noTabs,
+    )
+    const posted: unknown[] = []
+    bridge.at("udid-1")
+    bridge.opened((message) => posted.push(message))
+    bridge.listening()
+    for (const at of ["udid-1", "udid-2", undefined]) bridge.at(at)
+    const page = { view: "phone", place: "focus", sessionId: "chat-1" }
+    expect(posted.map((message) => (message as { params: unknown }).params)).toEqual([
+      { ...page, at: "udid-1" },
+      { ...page, at: "udid-2" },
+      page,
+    ])
+  })
+
   it("[APPPANE-005|unit|page-told-view-and-place] tells a page its view and place before it has a project", () => {
     const { sessions } = world()
     const bridge = frameBridge(

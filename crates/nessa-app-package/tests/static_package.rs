@@ -515,6 +515,15 @@ fn spec_apppane_001_a_manifest_names_its_views_and_their_places() {
 }
 
 #[test]
+fn spec_companion_005_a_view_may_stand_beside_a_chat_and_only_there() {
+    let mut input = manifest(vec![declaration("index.html", b"abc")]);
+    input["views"] = json!([{"id": "phone", "title": "Phone", "places": ["focus"]}]);
+    let parsed = parse_manifest(encoded(&input)).unwrap();
+    assert_eq!(parsed.views()[0].places(), [ViewPlace::Focus]);
+    assert!(!parsed.asks_for_sidebar());
+}
+
+#[test]
 fn spec_apppane_001_views_nessa_cannot_offer_are_refused() {
     let view = |id: &str, title: &str, places: serde_json::Value| json!({"id": id, "title": title, "places": places});
     let pane = || json!(["pane"]);

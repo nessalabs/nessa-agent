@@ -73,6 +73,10 @@ Sources:
   person returns. Panes that belong to no tab have nowhere to be kept, so there
   it opens behind. Only a new chat, which the person asked to write in, leaves
   such panes, as going to any other place does.
+- What an app's page in the big view beside a chat
+  ([COMPANION-007](../agents/session-companions.md)) opens is treated like a pane's,
+  but always comes to the front, also over panes that belong to no tab: the big
+  view closes, so something has to take its place.
 - What is already in a pane is brought forward there, not opened again.
 - A chat has one tab in the window. Opening it for an app moves that tab to
   the app's place, unless the person is reading it: then it stays where it is.

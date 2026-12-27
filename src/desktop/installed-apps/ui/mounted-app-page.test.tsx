@@ -473,7 +473,8 @@ describe("MountedAppPage (MNTAPP-003)", () => {
     const gateway = { read: vi.fn().mockResolvedValue(pkg) }
     const shown = () => JSON.stringify(store.getState().workspace.panes)
     const before = shown()
-    await mountPage("open-notes", gateway, listing(projectId))
+    const onOpened = vi.fn()
+    await mountPage("open-notes", gateway, listing(projectId), { onOpened })
     admitted.mockRejectedValueOnce(new NessaRpcError("not_found", "", undefined))
     const page = await openedFrame()
     expect(await page.ask(1, { sessionId: "b" })).toMatchObject({
@@ -491,6 +492,7 @@ describe("MountedAppPage (MNTAPP-003)", () => {
     })
     expect(shown()).toBe(before)
     expect(left).not.toHaveBeenCalled()
+    expect(onOpened).not.toHaveBeenCalled()
     expect(await page.ask(3, { sessionId: "b" })).toEqual({
       jsonrpc: "2.0",
       id: 3,
@@ -498,6 +500,7 @@ describe("MountedAppPage (MNTAPP-003)", () => {
     })
     expect(shown()).toContain('"s:b"')
     expect(left).toHaveBeenCalledWith({ type: "workspaceMoved" })
+    expect(onOpened).toHaveBeenCalledOnce()
 
     left.mockClear()
     const other = Object.keys(store.getState().workspace.sessions).find(

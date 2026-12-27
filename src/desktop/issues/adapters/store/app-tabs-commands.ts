@@ -87,6 +87,14 @@ function pageInFront(
   { appId, inView }: AppTabAsked<ReadyTab>,
 ) {
   if (inView === null || workspace.content !== "panes") return false
+  if (inView.kind === "focus") {
+    const big = workspace.chatDetails.view
+    return (
+      big?.kind === "companion" &&
+      big.companion.appId === appId &&
+      big.companion.view === inView.view
+    )
+  }
   if (inView.kind !== "pane") {
     const shown = shownTab(issues.places)
     if (inView.kind === "newTab") return shown?.tab?.id === inView.tab
@@ -158,11 +166,12 @@ export function openAppTab(asked: AppTabAsked<ReadyTab>): WorkspaceCommand<boole
     const { appId, tab } = asked
     if (!isListed(root.workspace, tab)) return false
     const front = pageInFront(root, asked)
+    const overPanes = asked.inView?.kind === "pane" || asked.inView?.kind === "focus"
     const from = asked.inView?.kind === "newTab" ? asked.inView.tab : undefined
     if (tab.kind === "newSession") {
       const place = appSpaceOf(appId)
       if (!front) return true
-      if (asked.inView?.kind === "pane") dispatch(showProject(place))
+      if (overPanes) dispatch(showProject(place))
       dispatch(from ? newChatInNewTab(place, from) : newChatTab(place))
       return true
     }
@@ -173,9 +182,9 @@ export function openAppTab(asked: AppTabAsked<ReadyTab>): WorkspaceCommand<boole
       dispatch(focusPane({ pane: pane.key }))
       return true
     }
-    if (front && asked.inView?.kind === "pane" && dispatch(besideThePage(tab)))
-      return true
-    const keepsPanes = root.issues.places.shown.kind === "panes"
+    if (front && overPanes && dispatch(besideThePage(tab))) return true
+    const keepsPanes =
+      root.issues.places.shown.kind === "panes" && asked.inView?.kind !== "focus"
     if (lead !== null) {
       if (!keepsPanes) dispatch(showLead(lead))
       return true

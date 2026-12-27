@@ -53,6 +53,7 @@ export interface BridgeShown {
   readonly view: string
   readonly place: ShownPlace
   readonly at?: string
+  readonly sessionId?: string
 }
 
 export interface BridgeContext extends BridgeShown {
@@ -138,6 +139,7 @@ export type BridgeEvent =
   | { readonly type: "documentLeft" }
   | { readonly type: "documentListening"; readonly document: number }
   | { readonly type: "project"; readonly projectId: string | undefined }
+  | { readonly type: "at"; readonly at: string | undefined }
   | { readonly type: "pressed"; readonly document: number }
   | { readonly type: "pressLapsed"; readonly document: number }
   | { readonly type: "tabsDrawn"; readonly drawn: boolean }
@@ -580,6 +582,15 @@ export function bridgeStep(
     case "project": {
       if (event.projectId === state.projectId) return [state, []]
       const next = { ...state, projectId: event.projectId }
+      return [next, contextFor(next)]
+    }
+    case "at": {
+      const { at, ...shown } = state.shown
+      if (event.at === at) return [state, []]
+      const next = {
+        ...state,
+        shown: event.at === undefined ? shown : { ...shown, at: event.at },
+      }
       return [next, contextFor(next)]
     }
   }

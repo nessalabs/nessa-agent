@@ -6029,6 +6029,51 @@
       },
       "required": ["server", "tool"]
     },
+    "SessionCompanion": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One view that stands beside a session now. The window shows a button for it and opens it large, with the session at its side.",
+      "properties": {
+        "pluginId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "description": "The plugin whose view it is. Absent for a view of Nessa's own."
+        },
+        "view": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "x-utf8MaxBytes": 32,
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "description": "Which of its views."
+        },
+        "at": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "x-utf8MaxBytes": 512,
+          "description": "What the page shows, in the plugin's own words. The page is told it in nessa/app-context."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "x-utf8MaxBytes": 320,
+          "description": "What it is called, such as a phone's name."
+        },
+        "status": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "x-utf8MaxBytes": 480,
+          "description": "How it is doing now, in a few words. Absent when there is nothing to say."
+        }
+      },
+      "required": ["view", "title"]
+    },
     "SessionSetup": {
       "type": "object",
       "additionalProperties": false,
@@ -6187,6 +6232,13 @@
           "maxItems": 2,
           "items": { "$ref": "#/$defs/SessionSetup" },
           "description": "Getting a cloud machine ready for this session's agent, as this gateway saw it since it started, oldest first: the opening under way, if any, and the last one that finished. Held in memory only, so absent after a restart and for a session that runs on no cloud machine."
+        },
+        "companions": {
+          "x-whole": "crates/nessa-conversation/src/application/companions.rs#MAX_COMPANIONS",
+          "type": "array",
+          "maxItems": 8,
+          "items": { "$ref": "#/$defs/SessionCompanion" },
+          "description": "What stands beside this session now, the one put there first first. Held in memory only, so absent after a restart and while there is none."
         },
         "lease": {
           "$ref": "#/$defs/SessionLease",
@@ -9700,6 +9752,95 @@
       },
       "required": ["sessionId", "requestId"]
     },
+    "SessionsSetCompanionParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Put one of the calling plugin's views beside a session, or change what is said of the one there. From a plugin's own connection only; a person's is refused not_allowed. The view must name the place focus in the plugin's manifest, or the answer is not_supported. A session has at most 8, and one more is refused plugin_limit_reached. applied is false when it already said the same. Kept in memory: a gateway that starts again has none.",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "Canonical lowercase hyphenated UUID identifying the session within the authenticated organization."
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "view": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "x-utf8MaxBytes": 32,
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "description": "Which of the plugin's views."
+        },
+        "at": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "x-utf8MaxBytes": 512,
+          "description": "What the page shows, in the plugin's own words. The page is told it in nessa/app-context."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "x-utf8MaxBytes": 320,
+          "description": "What it is called, such as a phone's name."
+        },
+        "status": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "x-utf8MaxBytes": 480,
+          "description": "How it is doing now, in a few words. Absent when there is nothing to say."
+        }
+      },
+      "required": ["sessionId", "requestId", "view", "title"]
+    },
+    "SessionsRemoveCompanionParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Take a view away from beside a session. applied is false when it was not there. A plugin takes away only its own.",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "Canonical lowercase hyphenated UUID identifying the session within the authenticated organization."
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "pluginId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "description": "The plugin whose view it is. A plugin leaves it out, since it can name only itself. A person leaves it out for a view of Nessa's own."
+        },
+        "view": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "x-utf8MaxBytes": 32,
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "description": "Which view."
+        }
+      },
+      "required": ["sessionId", "requestId", "view"]
+    },
     "SessionsRenameParams": {
       "type": "object",
       "additionalProperties": false,
@@ -11237,8 +11378,8 @@
     },
     "PluginViewPlace": {
       "type": "string",
-      "enum": ["sidebar", "pane", "newTab"],
-      "description": "A place inside Nessa a view can be shown: the sidebar's top row, a pane beside chats and terminals, or a new tab in the app's own place, instead of Nessa's."
+      "enum": ["sidebar", "pane", "newTab", "focus"],
+      "description": "A place inside Nessa a view can be shown: the sidebar's top row, a pane beside chats and terminals, a new tab in the app's own place, instead of Nessa's, or large, with the session it stands beside at its side (sessions.setCompanion)."
     },
     "PluginViewOpens": {
       "type": "string",
@@ -11269,7 +11410,7 @@
           "x-whole": "crates/nessa-app-package/src/domain/view.rs#ViewPlace",
           "items": { "$ref": "#/$defs/PluginViewPlace" },
           "minItems": 1,
-          "maxItems": 3,
+          "maxItems": 4,
           "uniqueItems": true,
           "description": "Where the view can be shown, the preferred place first."
         },

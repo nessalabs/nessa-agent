@@ -1,5 +1,6 @@
 mod answering;
 mod changes;
+mod companions;
 mod decision_book;
 mod decisions;
 mod door;
@@ -17,6 +18,7 @@ mod webhook_places;
 
 pub use answering::{Came as AnswerCame, KeptAnswers};
 pub use changes::{KeptChanges, SmallRepository, REPOSITORY};
+pub use companions::KeptCompanions;
 pub use decision_book::{BookFault, Came, KeptDecisionBook, SENT_BACK};
 pub use decisions::{KeptDecisions, Paused, StandInCallDoor};
 pub use door::{Asked, StandInDoor};

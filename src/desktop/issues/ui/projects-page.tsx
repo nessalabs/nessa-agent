@@ -47,13 +47,13 @@ export function ProjectsPage() {
                 onPin={() => toggle(channel.id)}
               />
             ))}
-            {apps.map(({ appId, project, name }) => (
+            {apps.map(({ appId, project, name, mayPin }) => (
               <ProjectCard
                 key={project}
                 id={project}
                 name={name}
                 pinned={false}
-                onPin={() => void setMounted(appId, true)}
+                onPin={mayPin ? () => void setMounted(appId, true) : undefined}
               />
             ))}
           </ul>
@@ -72,7 +72,7 @@ function ProjectCard({
   id: string
   name: string
   pinned: boolean
-  onPin: () => void
+  onPin?: () => void
 }) {
   const dispatch = useWorkspaceDispatch()
   const sidebar = useSidebarView()

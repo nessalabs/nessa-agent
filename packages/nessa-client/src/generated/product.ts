@@ -2294,6 +2294,19 @@ export interface SessionMcpTool {
   /** The call's arguments, one JSON object encoded, as the gateway's MCP connection saw them. The same bound as a review and an app's own call (maxMcpArgumentsBytes). Absent when the call did not go through that connection, the harness named no call id it could match, or the arguments did not fit — never cut. */
   argumentsJson?: string
 }
+/** One view that stands beside a session now. The window shows a button for it and opens it large, with the session at its side. */
+export interface SessionCompanion {
+  /** The plugin whose view it is. Absent for a view of Nessa's own. */
+  pluginId?: string
+  /** Which of its views. */
+  view: string
+  /** What the page shows, in the plugin's own words. The page is told it in nessa/app-context. */
+  at?: string
+  /** What it is called, such as a phone's name. */
+  title: string
+  /** How it is doing now, in a few words. Absent when there is nothing to say. */
+  status?: string
+}
 /** One opening of a session's cloud machine: each step it took, while it runs and once it ended. */
 export interface SessionSetup {
   /** running: a step is under way. ready: the agent started. failed: the machine or the agent did not start; the send or turn that waited says why. */
@@ -2349,6 +2362,8 @@ export interface SessionView {
   runtime?: SessionRuntime
   /** Getting a cloud machine ready for this session's agent, as this gateway saw it since it started, oldest first: the opening under way, if any, and the last one that finished. Held in memory only, so absent after a restart and for a session that runs on no cloud machine. */
   setup?: SessionSetup[]
+  /** What stands beside this session now, the one put there first first. Held in memory only, so absent after a restart and while there is none. */
+  companions?: SessionCompanion[]
   /** The session's latest lease: where its agent runs and under what limits, or why it could not. Absent before any lease was recorded. */
   lease?: SessionLease
   /** The newest version of each artifact the session records, whether its agent published it under a lease the session held or a person wrote it, the newest 64 in the order they were recorded; empty before any was. A record is history and stays when the hold is let go, as closing the session does; whether the bytes are still held is asked when they are fetched. An older one is left out of the list, not out of the session, and the list may give up its oldest entries to bound the response. */
@@ -3570,6 +3585,32 @@ export interface SessionsArchiveParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
 }
+/** Put one of the calling plugin's views beside a session, or change what is said of the one there. From a plugin's own connection only; a person's is refused not_allowed. The view must name the place focus in the plugin's manifest, or the answer is not_supported. A session has at most 8, and one more is refused plugin_limit_reached. applied is false when it already said the same. Kept in memory: a gateway that starts again has none. */
+export interface SessionsSetCompanionParams {
+  /** Canonical lowercase hyphenated UUID identifying the session within the authenticated organization. */
+  sessionId: string
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** Which of the plugin's views. */
+  view: string
+  /** What the page shows, in the plugin's own words. The page is told it in nessa/app-context. */
+  at?: string
+  /** What it is called, such as a phone's name. */
+  title: string
+  /** How it is doing now, in a few words. Absent when there is nothing to say. */
+  status?: string
+}
+/** Take a view away from beside a session. applied is false when it was not there. A plugin takes away only its own. */
+export interface SessionsRemoveCompanionParams {
+  /** Canonical lowercase hyphenated UUID identifying the session within the authenticated organization. */
+  sessionId: string
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The plugin whose view it is. A plugin leaves it out, since it can name only itself. A person leaves it out for a view of Nessa's own. */
+  pluginId?: string
+  /** Which view. */
+  view: string
+}
 /** Rename a session: the title sessions.list and a read show from now on. A later message does not rename it back. applied is false when it already has that title, and for a session nothing was said in, which has no title to change. */
 export interface SessionsRenameParams {
   /** Canonical lowercase hyphenated UUID identifying the session within the authenticated organization. */
@@ -4158,11 +4199,12 @@ export interface PluginPackage {
   /** Every file the manifest declares, each once. */
   assets: PluginPackageAsset[]
 }
-/** A place inside Nessa a view can be shown: the sidebar's top row, a pane beside chats and terminals, or a new tab in the app's own place, instead of Nessa's. */
+/** A place inside Nessa a view can be shown: the sidebar's top row, a pane beside chats and terminals, a new tab in the app's own place, instead of Nessa's, or large, with the session it stands beside at its side (sessions.setCompanion). */
 export const PluginViewPlace = {
   Sidebar: "sidebar",
   Pane: "pane",
   NewTab: "newTab",
+  Focus: "focus",
 } as const
 export type PluginViewPlace = (typeof PluginViewPlace)[keyof typeof PluginViewPlace]
 /** Where a view asks to open among the panes: in the focused pane's place, or beside it where there is room. */
@@ -14592,6 +14634,8 @@ export const ProductMethod = {
   SessionsClose: "sessions.close",
   SessionsArchive: "sessions.archive",
   SessionsUnarchive: "sessions.unarchive",
+  SessionsSetCompanion: "sessions.setCompanion",
+  SessionsRemoveCompanion: "sessions.removeCompanion",
   SessionsRename: "sessions.rename",
   SessionsListDecisions: "sessions.listDecisions",
   DecisionsSetAutoPick: "decisions.setAutoPick",
@@ -15355,6 +15399,8 @@ export const productReadyMethods = [
   "sessions.close",
   "sessions.archive",
   "sessions.unarchive",
+  "sessions.setCompanion",
+  "sessions.removeCompanion",
   "sessions.rename",
   "sessions.listDecisions",
   "decisions.setAutoPick",
@@ -15876,6 +15922,8 @@ export const productMethodGrants = {
   "sessions.close": "sessions.change",
   "sessions.archive": "sessions.change",
   "sessions.unarchive": "sessions.change",
+  "sessions.setCompanion": "sessions.change",
+  "sessions.removeCompanion": "sessions.change",
   "sessions.rename": "sessions.change",
   "sessions.listDecisions": "sessions.read",
   "decisions.setAutoPick": "sessions.change",

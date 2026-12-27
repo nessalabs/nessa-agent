@@ -1,4 +1,5 @@
 import type { OpenedImage } from "../../../conversation"
+import type { CompanionRef } from "./companion"
 
 export type ArtifactMode = "viewing" | "editing"
 
@@ -49,6 +50,7 @@ export type ChatView =
       readonly chosen: SidebarChoice
     })
   | (ViewBase & { readonly kind: "image"; readonly image: OpenedImage })
+  | (ViewBase & { readonly kind: "companion"; readonly companion: CompanionRef })
 
 export type ChatViewRequest =
   | {
@@ -59,6 +61,11 @@ export type ChatViewRequest =
   | { readonly kind: "outputs"; readonly sessionId: string; readonly file?: string }
   | { readonly kind: "changes"; readonly sessionId: string }
   | { readonly kind: "image"; readonly sessionId: string; readonly image: OpenedImage }
+  | {
+      readonly kind: "companion"
+      readonly sessionId: string
+      readonly companion: CompanionRef
+    }
   | {
       readonly kind: "artifact"
       readonly sessionId: string
@@ -122,6 +129,8 @@ export function chatViewOf(request: ChatViewRequest): ChatView {
       return { ...base, kind: "changes", mode: "overview", chosen: "unset" }
     case "image":
       return { ...base, kind: "image", image: request.image }
+    case "companion":
+      return { ...base, sideChat: true, kind: "companion", companion: request.companion }
   }
 }
 

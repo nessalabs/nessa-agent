@@ -24,7 +24,14 @@ export function asksForSidebar(views: readonly DeclaredView[]): boolean {
 }
 
 export function sidebarView(app: HasViews): DeclaredView | undefined {
-  return app.views.find((view) => view.places.includes("sidebar")) ?? app.views[0]
+  return (
+    app.views.find((view) => view.places.includes("sidebar")) ??
+    app.views.find((view) => view.places.some((place) => place !== "focus"))
+  )
+}
+
+export function mayHaveSidebarRow(app: HasViews): boolean {
+  return app.views.length === 0 || sidebarView(app) !== undefined
 }
 
 export function newTabView(

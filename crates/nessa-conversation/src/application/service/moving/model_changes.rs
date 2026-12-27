@@ -863,8 +863,7 @@ impl ConversationService {
         } else {
             bound_view(view)
         };
-        let view = self.with_background_tasks(id, view).await?;
-        self.check_view_access(id, caller).await?;
+        let view = self.completed_view(id, caller, view).await?;
         Ok((view, cursor))
     }
 

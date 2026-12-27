@@ -1,3 +1,4 @@
+use super::super::companions::with_companions;
 use super::super::records::SelectionHeld;
 use super::super::{
     agent_question_entries, agent_review_entries, lifecycle_view, ConversationCaller,
@@ -93,6 +94,18 @@ impl ConversationService {
             view.setup = steps.view(&id);
         }
         Ok((view, cursor))
+    }
+
+    pub(in crate::application::service) async fn completed_view(
+        &self,
+        id: &ConversationId,
+        caller: &ConversationCaller,
+        view: ConversationView,
+    ) -> Result<ConversationView, ConversationError> {
+        let view = self.with_background_tasks(id, view).await?;
+        let found = self.found_companions(id).await;
+        let record = self.viewed(id, caller).await?;
+        Ok(with_companions(view, self.companions_shown(&record, found)))
     }
 
     async fn read_at_without_setup(
@@ -249,8 +262,7 @@ impl ConversationService {
         if !same_owner {
             return Err(ConversationError::Closed);
         }
-        let view = self.with_background_tasks(&id, view).await?;
-        self.check_view_access(&id, &caller).await?;
+        let view = self.completed_view(&id, &caller, view).await?;
         Ok((view, cursor))
     }
 
@@ -436,8 +448,7 @@ impl ConversationService {
         view.title = self.title(id).await;
         view.sandbox = self.sandbox_view(id);
         self.check_view_access(id, caller).await?;
-        let view = self.with_background_tasks(id, bound_view(view)).await?;
-        self.check_view_access(id, caller).await?;
+        let view = self.completed_view(id, caller, bound_view(view)).await?;
         Ok((view, cursor))
     }
 

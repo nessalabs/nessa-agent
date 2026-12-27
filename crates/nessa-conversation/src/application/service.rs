@@ -1,3 +1,4 @@
+mod companions;
 mod creating;
 mod ending;
 mod moving;
@@ -1239,6 +1240,7 @@ struct Inner {
     /// What getting each conversation's cloud machine ready is doing
     /// (`bind_setup_steps`); unbound, no view lists any.
     setup: OnceLock<Arc<super::SetupSteps>>,
+    companions: super::Companions,
     /// Remembered permission rules. Unbound, no turn is offered a remember
     /// choice and no review is answered by a rule.
     permission_rules: Arc<OnceLock<Arc<dyn PermissionRules>>>,
@@ -1726,6 +1728,7 @@ impl ConversationService {
                 drive: Arc::new(OnceLock::new()),
                 directory: Arc::new(OnceLock::new()),
                 setup: OnceLock::new(),
+                companions: super::Companions::default(),
                 permission_rules: Arc::new(OnceLock::new()),
                 creating: creating::CreatingState::new(message_commit_clock, creation_audit),
                 sending: sending::SendingState::new(turn_origin_audit),
@@ -1764,11 +1767,19 @@ impl ConversationService {
         id: &ConversationId,
         caller: &ConversationCaller,
     ) -> Result<(), ConversationError> {
+        self.viewed(id, caller).await.map(drop)
+    }
+
+    async fn viewed(
+        &self,
+        id: &ConversationId,
+        caller: &ConversationCaller,
+    ) -> Result<Conversation, ConversationError> {
         let record = load_conversation(self.inner.metadata.as_ref(), id)
             .await?
             .ok_or(ConversationError::NotFound)?;
         self.access().admit_reader(&record, caller)?;
-        Ok(())
+        Ok(record)
     }
 
     /// Bind what tells each conversation's view how its cloud machine is

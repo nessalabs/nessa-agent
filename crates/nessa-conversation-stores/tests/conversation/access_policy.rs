@@ -8,7 +8,7 @@
 //! behaviour now that the Rust is gone.
 use super::*;
 use crate::application::{
-    AccessAction, AgentBilling, AgentBillings, OwnerAccess, PairedAccess, PairedParty,
+    AccessAction, AgentBilling, AgentBillings, CompanionOf, OwnerAccess, PairedAccess, PairedParty,
     PairedRefusal, ThreadAccess,
 };
 use crate::domain::Creation;
@@ -18,6 +18,7 @@ use crate::domain::{
 use nessa_agent_domain::agent_execution::executions::{
     AgentSource, ExecutionId, GrantInitiator, Initiator, SharedInitiator,
 };
+use nessa_auth::application::app_credential::{AppReach, AppReaches, AppRights};
 use nessa_auth::application::resource_shares::ShareRole;
 use nessa_auth::domain::{
     Action, Grant, MembershipRole, OrganizationId, PrincipalId, Resource, ResourceId,
@@ -26,6 +27,7 @@ use nessa_conversation_core::ConversationId;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_session_view::view::DecisionActor;
 use nessa_types::agents::AgentId;
+use nessa_types::app_identity::ExtensionAppId;
 use nessa_types::app_rights::PluginRight;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -1542,6 +1544,143 @@ fn spec_workflow_031_a_due_workflow_starts_as_its_maker_may_now() {
     assert!(may("owner", own("owner"), Some(&changes[..])));
     assert!(!may("owner", own("owner"), Some(&reads[..])));
     assert!(!may("owner", own("owner"), Some(&[])));
+}
+
+#[test]
+fn spec_companion_003_a_view_is_shown_while_its_app_may_change_the_chat() {
+    let policy = policy();
+    let may_for = |acts_for: Option<&str>,
+                   chat: &Conversation,
+                   organization_id: &str,
+                   who: &str,
+                   app_holds| {
+        let acts_for = acts_for.map(principal);
+        let (org, who) = (organization(organization_id), principal(who));
+        let decision = policy.evaluate(&AccessAsk {
+            subject: AccessSubject::Person {
+                organization: &org,
+                principal: &who,
+                app_namespace: &nessa_auth::domain::AppNamespace::DEFAULT,
+            },
+            action: AccessAction::CompanionShow,
+            resource: AccessResource::of(chat),
+            held: None,
+            request: RequestShape {
+                app_holds,
+                app_acts_for: acts_for.as_ref(),
+                ..RequestShape::default()
+            },
+            target: None,
+        });
+        assert_ne!(decision, AccessDecision::Deny(AccessDenial::Unavailable));
+        allowed(&decision)
+    };
+    let may = |chat: &Conversation, organization_id: &str, who: &str, app_holds| {
+        may_for(Some("owner"), chat, organization_id, who, app_holds)
+    };
+    let everywhere = [PluginRight::SessionsChangeEverywhere];
+    let own = [PluginRight::SessionsChange];
+    let reads = [PluginRight::SessionsReadEverywhere];
+    let persons = conversation("org", "owner", false);
+    assert!(may(&persons, "org", "app", Some(&everywhere[..])));
+    for acts_for in [Some("another"), Some("app"), None] {
+        assert!(
+            !may_for(acts_for, &persons, "org", "app", Some(&everywhere[..])),
+            "{acts_for:?}"
+        );
+    }
+    for refused in [Some(&own[..]), Some(&reads[..]), Some(&[][..]), None] {
+        assert!(!may(&persons, "org", "app", refused), "{refused:?}");
+    }
+    assert!(!may(&persons, "other", "app", Some(&everywhere[..])));
+    let deleted = conversation("org", "owner", true);
+    assert!(!may(&deleted, "org", "app", Some(&everywhere[..])));
+    let team = nessa_auth::domain::GroupId::new("team").unwrap();
+    let given_to_a_team = Conversation::new(
+        persons.id().clone(),
+        Creation::new(
+            nessa_auth::domain::Owner::new(
+                organization("org"),
+                nessa_auth::domain::OwnerRef::Group(team),
+            ),
+            principal("owner"),
+            "panel".into(),
+            "create".into(),
+            1,
+        )
+        .unwrap(),
+        AgentId::CLAUDE,
+        ConversationModelId::new("test-model").unwrap(),
+        ConversationApprovalMode::Ask,
+    );
+    assert!(!may(&given_to_a_team, "org", "app", Some(&everywhere[..])));
+    let made = persons.in_project_made_for(Some(principal("app")));
+    assert!(may(&made, "org", "app", Some(&own[..])));
+    assert!(!may(&made, "org", "another", Some(&own[..])));
+    assert!(!may(&made, "org", "app", Some(&reads[..])));
+}
+
+#[test]
+fn spec_companion_001_002_a_plugin_changes_its_own_and_a_person_only_removes() {
+    let policy = policy().with_apps(Arc::new(PhonesApp));
+    let (phones, other) = (
+        ExtensionAppId::new("phones").unwrap(),
+        ExtensionAppId::new("other").unwrap(),
+    );
+    let live = conversation("org", "owner", false);
+    let may = |action, chat: &Conversation, org: &str, who: &str, of| {
+        let (org, who) = (organization(org), principal(who));
+        let mut ask = AccessAsk::person(action, chat, &org, &who);
+        ask.request.companion_of = of;
+        let decision = policy.evaluate(&ask);
+        assert_ne!(decision, AccessDecision::Deny(AccessDenial::Unavailable));
+        allowed(&decision)
+    };
+    let (set, remove) = (AccessAction::CompanionSet, AccessAction::CompanionRemove);
+    let (own, others, nessas) = (
+        Some(CompanionOf::App(&phones)),
+        Some(CompanionOf::App(&other)),
+        Some(CompanionOf::Nessa),
+    );
+    for (who, of, may_set, may_remove) in [
+        ("app:owner:phones", own, true, true),
+        ("app:owner:phones", others, false, false),
+        ("app:owner:phones", nessas, false, false),
+        ("app:owner:phones", None, false, false),
+        ("app:owner:gone", own, false, false),
+        ("owner", own, false, true),
+        ("owner", nessas, false, true),
+        ("owner", None, false, false),
+    ] {
+        assert_eq!(may(set, &live, "org", who, of), may_set, "{who} {of:?}");
+        assert_eq!(
+            may(remove, &live, "org", who, of),
+            may_remove,
+            "{who} {of:?}"
+        );
+        let deleted = conversation("org", "owner", true);
+        for action in [set, remove] {
+            assert!(!may(action, &deleted, "org", who, of));
+            assert!(!may(action, &live, "elsewhere", who, of));
+        }
+    }
+}
+
+struct PhonesApp;
+
+impl AppReaches for PhonesApp {
+    fn reach(
+        &self,
+        _: &OrganizationId,
+        app: &PrincipalId,
+        _: u64,
+    ) -> Result<Option<AppReach>, AccessError> {
+        Ok((app.as_str() == "app:owner:phones").then(|| AppReach {
+            app: ExtensionAppId::new("phones").unwrap(),
+            acts_for: principal("owner"),
+            rights: AppRights::new(PluginRight::SessionsChange, &[]),
+        }))
+    }
 }
 
 #[test]

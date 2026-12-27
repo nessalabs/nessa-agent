@@ -1554,6 +1554,16 @@ pub(super) async fn product_state(
         let shared_service = Arc::new(service);
         if let Some(by_principal) = apps_by_principal {
             shared_service.bind_app_holdings(by_principal.clone());
+            shared_service.bind_companion_views(Arc::new(super::companion_views::DeclaredViews {
+                apps: by_principal.apps.clone(),
+            }));
+            leader.scheduler().spawn(
+                "companion_views",
+                Box::pin(super::companion_views::keep_told(
+                    by_principal.apps.changes(),
+                    (*shared_service).clone(),
+                )),
+            );
             record_tools.attach((*shared_service).clone(), by_principal);
             machine_tools.attach((*shared_service).clone());
         }

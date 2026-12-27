@@ -43,6 +43,7 @@ const labViews: readonly DeclaredView[] = [
     places: ["pane"],
     opens: "beside",
   },
+  { id: "bench", title: "Bench", places: ["focus"], opens: "here" },
 ]
 
 const labCommands: InstalledPlugin["commands"] = [

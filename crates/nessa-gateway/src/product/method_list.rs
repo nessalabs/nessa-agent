@@ -52,6 +52,8 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "sessions.close",
     "sessions.archive",
     "sessions.unarchive",
+    "sessions.setCompanion",
+    "sessions.removeCompanion",
     "sessions.rename",
     "sessions.listDecisions",
     "decisions.setAutoPick",
@@ -577,6 +579,8 @@ pub enum ProductMethod {
     SessionsClose,
     SessionsArchive,
     SessionsUnarchive,
+    SessionsSetCompanion,
+    SessionsRemoveCompanion,
     SessionsRename,
     SessionsListDecisions,
     DecisionsSetAutoPick,
@@ -1099,6 +1103,8 @@ impl ProductMethod {
         ProductMethod::SessionsClose,
         ProductMethod::SessionsArchive,
         ProductMethod::SessionsUnarchive,
+        ProductMethod::SessionsSetCompanion,
+        ProductMethod::SessionsRemoveCompanion,
         ProductMethod::SessionsRename,
         ProductMethod::SessionsListDecisions,
         ProductMethod::DecisionsSetAutoPick,
@@ -1623,6 +1629,8 @@ impl ProductMethod {
             "sessions.close" => Some(ProductMethod::SessionsClose),
             "sessions.archive" => Some(ProductMethod::SessionsArchive),
             "sessions.unarchive" => Some(ProductMethod::SessionsUnarchive),
+            "sessions.setCompanion" => Some(ProductMethod::SessionsSetCompanion),
+            "sessions.removeCompanion" => Some(ProductMethod::SessionsRemoveCompanion),
             "sessions.rename" => Some(ProductMethod::SessionsRename),
             "sessions.listDecisions" => Some(ProductMethod::SessionsListDecisions),
             "decisions.setAutoPick" => Some(ProductMethod::DecisionsSetAutoPick),
@@ -2147,6 +2155,8 @@ impl ProductMethod {
             ProductMethod::SessionsClose => "sessions.close",
             ProductMethod::SessionsArchive => "sessions.archive",
             ProductMethod::SessionsUnarchive => "sessions.unarchive",
+            ProductMethod::SessionsSetCompanion => "sessions.setCompanion",
+            ProductMethod::SessionsRemoveCompanion => "sessions.removeCompanion",
             ProductMethod::SessionsRename => "sessions.rename",
             ProductMethod::SessionsListDecisions => "sessions.listDecisions",
             ProductMethod::DecisionsSetAutoPick => "decisions.setAutoPick",
@@ -2670,6 +2680,8 @@ impl ProductMethod {
             ProductMethod::SessionsClose => Some("sessions.change"),
             ProductMethod::SessionsArchive => Some("sessions.change"),
             ProductMethod::SessionsUnarchive => Some("sessions.change"),
+            ProductMethod::SessionsSetCompanion => Some("sessions.change"),
+            ProductMethod::SessionsRemoveCompanion => Some("sessions.change"),
             ProductMethod::SessionsRename => Some("sessions.change"),
             ProductMethod::SessionsListDecisions => Some("sessions.read"),
             ProductMethod::DecisionsSetAutoPick => Some("sessions.change"),
@@ -3253,6 +3265,18 @@ impl ProductMethod {
                 access: nessa_types::app_rights::AppRightAccess::Change,
                 reach: nessa_types::app_rights::AppRightReach::Own,
             }),
+            ProductMethod::SessionsSetCompanion => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Sessions,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Own,
+            }),
+            ProductMethod::SessionsRemoveCompanion => {
+                Some(nessa_types::app_rights::AppMethodRight {
+                    group: nessa_types::app_rights::AppRightGroup::Sessions,
+                    access: nessa_types::app_rights::AppRightAccess::Change,
+                    reach: nessa_types::app_rights::AppRightReach::Own,
+                })
+            }
             ProductMethod::SessionsRename => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Sessions,
                 access: nessa_types::app_rights::AppRightAccess::Change,
@@ -4310,6 +4334,8 @@ impl ProductMethod {
             ProductMethod::SessionsClose => false,
             ProductMethod::SessionsArchive => false,
             ProductMethod::SessionsUnarchive => false,
+            ProductMethod::SessionsSetCompanion => false,
+            ProductMethod::SessionsRemoveCompanion => false,
             ProductMethod::SessionsRename => false,
             ProductMethod::SessionsListDecisions => false,
             ProductMethod::DecisionsSetAutoPick => false,
@@ -4833,6 +4859,8 @@ impl ProductMethod {
             ProductMethod::SessionsClose => false,
             ProductMethod::SessionsArchive => false,
             ProductMethod::SessionsUnarchive => false,
+            ProductMethod::SessionsSetCompanion => false,
+            ProductMethod::SessionsRemoveCompanion => false,
             ProductMethod::SessionsRename => false,
             ProductMethod::SessionsListDecisions => true,
             ProductMethod::DecisionsSetAutoPick => false,
@@ -5356,6 +5384,8 @@ impl ProductMethod {
             ProductMethod::SessionsClose => true,
             ProductMethod::SessionsArchive => true,
             ProductMethod::SessionsUnarchive => true,
+            ProductMethod::SessionsSetCompanion => true,
+            ProductMethod::SessionsRemoveCompanion => true,
             ProductMethod::SessionsRename => true,
             ProductMethod::SessionsListDecisions => false,
             ProductMethod::DecisionsSetAutoPick => true,
@@ -5879,6 +5909,8 @@ impl ProductMethod {
             ProductMethod::SessionsClose => ProductLane::Controls,
             ProductMethod::SessionsArchive => ProductLane::Controls,
             ProductMethod::SessionsUnarchive => ProductLane::Controls,
+            ProductMethod::SessionsSetCompanion => ProductLane::Controls,
+            ProductMethod::SessionsRemoveCompanion => ProductLane::Controls,
             ProductMethod::SessionsRename => ProductLane::Controls,
             ProductMethod::SessionsListDecisions => ProductLane::Requests,
             ProductMethod::DecisionsSetAutoPick => ProductLane::Requests,
@@ -6862,6 +6894,12 @@ impl ProductMethod {
             }
             ProductMethod::SessionsUnarchive => {
                 decodes::<nessa_contract_sessions::methods::SessionsUnarchive>(params)
+            }
+            ProductMethod::SessionsSetCompanion => {
+                decodes::<nessa_contract_sessions::methods::SessionsSetCompanion>(params)
+            }
+            ProductMethod::SessionsRemoveCompanion => {
+                decodes::<nessa_contract_sessions::methods::SessionsRemoveCompanion>(params)
             }
             ProductMethod::SessionsRename => {
                 decodes::<nessa_contract_sessions::methods::SessionsRename>(params)

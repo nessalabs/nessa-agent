@@ -1,3 +1,4 @@
+import type { Companion } from "../../model/companion"
 import type { MoreSample } from "./sample-workspace"
 import { exchange, models, type SampleSession } from "./sample-content"
 
@@ -6,6 +7,35 @@ export const sampleAppProject = "study-app"
 const scenes = { none: 0, few: 3, many: 40 } as const
 
 export const sampleAppScenes: readonly string[] = Object.keys(scenes)
+
+const beside: Readonly<Record<string, readonly Companion[]>> = {
+  one: [
+    {
+      appId: "lab-notes",
+      view: "bench",
+      title: "Incubator camera",
+      status: "37.0 °C, steady",
+    },
+  ],
+  several: [
+    {
+      appId: "lab-notes",
+      view: "bench",
+      title: "Incubator camera",
+      status: "37.0 °C, steady",
+    },
+    {
+      appId: "student-workspace",
+      view: "gone",
+      title:
+        "A week of revision for biology, chemistry and the spoken part of the French exam",
+      status: "Updating the timetable from the school’s calendar",
+    },
+    { appId: "side-chat", view: "gone", title: "Notes" },
+    { appId: "side-chat", view: "later", title: "Reading list" },
+    { appId: "lab-notes", view: "later", title: "Centrifuge", status: "Spinning" },
+  ],
+}
 
 const chats: readonly Pick<SampleSession, "title" | "status" | "updated" | "preview">[] =
   [
@@ -40,6 +70,11 @@ export function sampleAppProjectScene(
       `No sample is named appChats=${name}. Pick one of: ${sampleAppScenes.join(", ")}`,
     )
   const count = scenes[name as keyof typeof scenes]
+  const standing = asked.get("beside")
+  if (standing !== null && !Object.hasOwn(beside, standing))
+    throw new Error(
+      `No sample is named beside=${standing}. Pick one of: ${Object.keys(beside).join(", ")}`,
+    )
   return {
     ownNewTab: asked.get("appNewTab") === "own",
     pinned: asked.get("appPinned") !== "no",
@@ -60,6 +95,7 @@ export function sampleAppProjectScene(
         ...(again > 0
           ? { status: "idle", title: `${chat.title}, week ${again + 1}` }
           : {}),
+        ...(at === 0 && standing !== null ? { companions: beside[standing] } : {}),
         id: `study-chat-${at + 1}`,
         channelId: sampleAppProject,
         model: models.sonnet,

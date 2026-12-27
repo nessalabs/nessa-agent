@@ -46,14 +46,18 @@ export function MountedAppPage({
   place = "sidebar",
   at,
   tab,
+  sessionId,
   onPressed,
+  onOpened,
 }: {
   appId: string
   view?: string
   place?: ShownPlace
   at?: string
   tab?: string
+  sessionId?: string
   onPressed?: () => void
+  onOpened?: () => void
 }) {
   const { gateway, sandbox, installable, listing, requestId } =
     useContext(InstalledAppsContext)
@@ -73,7 +77,13 @@ export function MountedAppPage({
           ? undefined
           : { kind: "view_removed" }
   const { picks, picking, closed } = useAppPicks()
-  const bridge = useFrameBridge(appId, view, place, { at, tab, picks })
+  const bridge = useFrameBridge(appId, view, place, {
+    at,
+    tab,
+    sessionId,
+    onOpened,
+    picks,
+  })
   const openReference = useOpenReference({ appId, view }, place)
   const [loaded, setPhase] = useState<MountPhase>(() =>
     sandbox ? { kind: "loading" } : { kind: "no_sandbox" },
@@ -133,7 +143,7 @@ export function MountedAppPage({
       .then(async (checked) => {
         if (cancelled) return
         if (
-          place === "pane" &&
+          (place === "pane" || place === "focus") &&
           !checked.review.views.some((declared) => declared.id === view)
         ) {
           setPhase({ kind: "view_removed" })
@@ -209,7 +219,11 @@ export function MountedAppPage({
             className="mounted-app-frame"
             injectHostTokens
             onOpenLink={(url) => void openExternalLink(url)}
-            onOpen={openReference.open}
+            onOpen={(reference, opens) => {
+              const refused = openReference.open(reference, opens)
+              if (refused === undefined) onOpened?.()
+              return refused
+            }}
             openPass={openReference.pass}
             onSaveFile={({ filename, mime, content }) =>
               void saveFile(new Blob([content], { type: mime }), filename).catch(

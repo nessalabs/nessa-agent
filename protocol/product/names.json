@@ -2041,6 +2041,12 @@
       "permission": "sessions.history",
       "right": null
     },
+    "sessions.removeCompanion": {
+      "area": "sessions",
+      "client": "sessions.removeCompanion",
+      "permission": "sessions.change",
+      "right": "sessions.change"
+    },
     "sessions.rename": {
       "area": "sessions",
       "client": "sessions.rename",
@@ -2089,6 +2095,12 @@
       "client": "sessions.setApprovalMode",
       "permission": "sessions.change",
       "right": null
+    },
+    "sessions.setCompanion": {
+      "area": "sessions",
+      "client": "sessions.setCompanion",
+      "permission": "sessions.change",
+      "right": "sessions.change"
     },
     "sessions.setModel": {
       "area": "sessions",

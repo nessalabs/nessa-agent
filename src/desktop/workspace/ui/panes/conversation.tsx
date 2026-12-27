@@ -37,6 +37,7 @@ import { Transcript } from "../transcript/transcript"
 import { useSecretStep } from "../../../secrets"
 import { useComposerVoice, VoiceDock } from "../../../voice"
 import { useComposerAccess } from "./composer-access"
+import { ComposerCompanions } from "./composer-companions"
 import { useComposerImages } from "./composer-images"
 import { useComposerQuotes } from "./composer-quotes"
 import { useUnsendable } from "./composer-unsendable"
@@ -324,6 +325,7 @@ const DockComposer = memo(function DockComposer({ sessionId }: { sessionId: stri
         access={access}
         images={images}
         quotes={quotes}
+        companions={<ComposerCompanions sessionId={sessionId} />}
         // In a conversation the field is a reply, and says so in fewer words than the home's question.
         placeholder={nothingSaid ? "Ask something…" : "Reply…"}
       />

@@ -296,6 +296,7 @@ function ChatPeek({
       className="project-peek"
       data-peek={sessionId}
       onKeyDown={(event) => {
+        if (!event.currentTarget.contains(event.target as Node)) return
         if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
           event.preventDefault()
           open()
