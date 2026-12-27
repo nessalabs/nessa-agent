@@ -1,14 +1,14 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { chat, openChat } from "../pages/chat.ts"
-import { STEP_MS, replyText, sendFromDock, waitForTurn } from "../turns.ts"
+import { STEP_MS, replyText, waitForTurn } from "../turns.ts"
 import { newChat, sendText } from "../../src/client-steps.ts"
 
 export default story(
   {
     rule: "THREAD-016",
     scenario: "own-words-open-the-chat",
-    needs: ["world.local", "agent.mock", "world.window.chromium"],
+    needs: ["world.local", "agent.mock", "world.window.chromium", "world.window.webkit"],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
   async ({ world, people, abort }) => {
@@ -22,9 +22,6 @@ export default story(
     const seedPrompt = "seed"
     await sendText(client, parentId, seedPrompt)
     await waitForTurn(client, parentId, new Set(), seedPrompt, abort, "the seed turn")
-    const window = await people.owner.window("chromium")
-    const dock = await openChat(window.page, parentId)
-
     await world.agent("codex").queueTurn({
       steps: [
         {
@@ -45,11 +42,11 @@ export default story(
       ],
     })
     const prompt = "start a thread"
-    const seen = await sendFromDock(client, parentId, dock, prompt)
+    await sendText(client, parentId, prompt)
     const turn = await waitForTurn(
       client,
       parentId,
-      seen,
+      new Set(),
       prompt,
       abort,
       "the turn to end",
@@ -60,28 +57,33 @@ export default story(
     )?.[1]
     assert.ok(childId, "the reply did not link the new thread")
 
-    const page = window.page
-    const link = page.locator(
-      `.workspace-message[data-role="agent"] ${chat.chatLink(childId)}`,
-    )
-    await link.waitFor({ state: "visible", timeout: STEP_MS })
-    assert.equal((await link.innerText()).trim(), "the child work")
-    assert.equal(await link.locator("strong").innerText(), "child")
-    const shown = await page.locator(chat.row(childId)).first().innerText()
-    const title = await link.getAttribute("title")
-    assert.ok(
-      title && shown.includes(title),
-      `${title} is not the chat's title: ${shown}`,
-    )
+    for (const engine of ["chromium", "webkit"] as const) {
+      const window = await people.owner.window(engine)
+      const { page } = window
+      await openChat(page, parentId)
+      const link = page.locator(
+        `.workspace-message[data-role="agent"] ${chat.chatLink(childId)}`,
+      )
+      await link.waitFor({ state: "visible", timeout: STEP_MS })
+      assert.equal((await link.innerText()).trim(), "the child work")
+      assert.equal(await link.locator("strong").innerText(), "child")
+      const shown = await page.locator(chat.row(childId)).first().innerText()
+      const title = await link.getAttribute("title")
+      assert.ok(
+        title && shown.includes(title),
+        `${title} is not the chat's title: ${shown}`,
+      )
 
-    await link.click({ timeout: STEP_MS })
-    await waitFor(
-      async () =>
-        (await page.locator(`${chat.row(childId)}[aria-selected="true"]`).count()) > 0,
-      (selected) => selected,
-      abort,
-      "pressing the linked words to bring the new thread to the front",
-    )
-    assert.deepEqual(window.errors(), [])
+      await link.click({ timeout: STEP_MS })
+      await waitFor(
+        async () =>
+          (await page.locator(`${chat.row(childId)}[aria-selected="true"]`).count()) > 0,
+        (selected) => selected,
+        abort,
+        "pressing the linked words to bring the new thread to the front",
+      )
+      assert.deepEqual(window.errors(), [])
+      await window.close()
+    }
   },
 )

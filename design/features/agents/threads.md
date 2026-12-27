@@ -134,7 +134,7 @@ sources are [agent thread tools](../../../docs/design/agent-thread-tools.md)
 - [x] `unit` The linked words, in
   `src/desktop/workspace/ui/transcript/chat-pill.test.tsx`.
 - [x] `eval` Story `verification/eval/turns/stories/thread-linked-by-own-words.ts`
-  on a local world with the Chromium window and mock Codex.
+  on a local world in Chromium and WebKit with mock Codex.
 - [x] `eval` Story `verification/eval/turns/stories/thread-named-as-pill.ts`
   on a local world with the Chromium window and mock Codex.
 - [x] `eval` Story `verification/eval/turns/stories/thread-create-sends-first-message.ts`
