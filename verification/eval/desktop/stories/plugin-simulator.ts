@@ -143,11 +143,15 @@ export default story(
       const after = await reader.simulators.list()
       assert.equal(after.items[0]?.power, "off")
       const records = await world.records.read<AuditRecord>(SIMULATORS_AUDIT)
+      const recorded = ({ value }: { value: AuditRecord }) =>
+        JSON.stringify([value.asked, value.end ?? null, value.initiator])
+      const by = { kind: "principal", principalId: plugin }
       assert.deepEqual(
-        records
-          .map(({ value }) => [value.asked, value.initiator])
-          .toSorted(([left], [right]) => String(left).localeCompare(String(right))),
-        ["off", "on"].map((power) => [power, { kind: "principal", principalId: plugin }]),
+        records.map(recorded).toSorted(),
+        ["off", "on"]
+          .flatMap((power) => [null, { after: power }].map((end) => [power, end, by]))
+          .map((record) => JSON.stringify(record))
+          .toSorted(),
       )
       app.close()
       reader.close()
