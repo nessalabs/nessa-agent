@@ -610,6 +610,31 @@ fn spec_lent_001_tools_nessa_cannot_lend_are_refused() {
 }
 
 #[test]
+fn spec_lent_001_a_name_given_twice_in_a_tool_is_refused() {
+    let mut tool = tap();
+    tool["call"]["params"] = json!({"fingers": {"left": 1, "least": [{"right": null}]}});
+    let mut input = manifest(vec![declaration("index.html", b"abc")]);
+    input["views"] =
+        json!([{"id": "phone", "title": "Phone", "places": ["focus"], "tools": [tool]}]);
+    let written = input.to_string();
+    let hold = tap()["input"]["hold"].to_string();
+    assert!(parse_manifest(written.clone().into_bytes()).is_ok());
+    for (once, twice) in [
+        (r#""fingers":"#, r#""fingers":2,"fingers":"#.to_owned()),
+        (r#""left":"#, r#""left":2,"left":"#.to_owned()),
+        (r#""right":"#, r#""right":2,"right":"#.to_owned()),
+        (r#""hold":"#, format!(r#""hold":{hold},"hold":"#)),
+    ] {
+        assert_eq!(written.matches(once).count(), 1, "{once}");
+        assert_eq!(
+            parse_manifest(written.replace(once, &twice).into_bytes()).unwrap_err(),
+            PackageError::MalformedManifest,
+            "{once}"
+        );
+    }
+}
+
+#[test]
 fn spec_lent_003_what_a_tool_sends_is_its_own_then_the_agents() {
     let parsed = lending(&["focus"], json!([tap()])).unwrap();
     let tool = &parsed.views()[0].tools()[0];

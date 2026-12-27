@@ -6,10 +6,10 @@ use serde::{
     de::{value::MapAccessDeserializer, MapAccess, Visitor},
     Deserialize, Deserializer, Serialize,
 };
-use serde_json::{Map, Value};
 
 use sha2::{Digest, Sha256};
 
+use super::named_once::{NamedOnce, Plain};
 use crate::domain::command::CommandDeclaration;
 use crate::domain::lent_tool::{InputDeclaration, ToolDeclaration};
 use crate::domain::static_package::{self, AssetDeclaration, ManifestDeclarations};
@@ -72,8 +72,8 @@ struct View {
 struct Tool {
     name: String,
     description: String,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    input: BTreeMap<String, Object<ToolInput>>,
+    #[serde(default, skip_serializing_if = "NamedOnce::is_empty")]
+    input: NamedOnce<Object<ToolInput>>,
     call: Object<ToolCall>,
 }
 
@@ -91,8 +91,8 @@ struct ToolInput {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct ToolCall {
     method: String,
-    #[serde(default, skip_serializing_if = "Map::is_empty")]
-    params: Map<String, Value>,
+    #[serde(default, skip_serializing_if = "NamedOnce::is_empty")]
+    params: NamedOnce<Plain>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     at: Option<String>,
 }
@@ -105,6 +105,7 @@ impl From<Tool> for ToolDeclaration {
             description: tool.description,
             input: tool
                 .input
+                .0
                 .into_iter()
                 .map(|(name, Object(input))| {
                     let declared = InputDeclaration {
@@ -118,8 +119,9 @@ impl From<Tool> for ToolDeclaration {
             method: call.method,
             fixed: call
                 .params
+                .0
                 .into_iter()
-                .map(|(name, value)| (name, value.to_string()))
+                .map(|(name, Plain(value))| (name, value.to_string()))
                 .collect(),
             at: call.at,
         }

@@ -8,6 +8,7 @@ pub(super) mod inline;
 pub(super) mod launcher;
 pub(super) mod lent_call;
 pub(super) mod manifest;
+mod named_once;
 pub(crate) mod record_json;
 pub(super) mod server;
 pub(super) mod server_process;
