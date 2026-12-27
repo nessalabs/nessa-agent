@@ -1,10 +1,10 @@
 //! Reads the existing GitHub sign-in owner. No separate CLI credential,
 //! client secret, or token copy on disk belongs to the relay.
-use crate::github::{
-    application::GithubConnections,
+use nessa_github::{
+    application::GithubApp,
     domain::{AccessToken, GithubStatus},
-    infrastructure::GithubApp,
 };
+use nessa_github_access::GithubConnections;
 use crate::github_relay::{
     application::{ConnectedGithub, GitHubCredentials},
     domain::{Binding, Failure},

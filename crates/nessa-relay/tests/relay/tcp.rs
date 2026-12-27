@@ -1,5 +1,6 @@
 use super::*;
-use crate::{relay::application::RelayLimits, timer::TokioTimer};
+use crate::relay::application::RelayLimits;
+use nessa_timer::TokioTimer;
 use nessa_auth::{adapters::pairing::NativeIdentity, application::pairing::PrivateKeyMaterial};
 use nessa_protocol::relay::{read_frame, write_frame, RelayFrame};
 use std::{

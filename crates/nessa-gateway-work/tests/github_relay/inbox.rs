@@ -378,8 +378,8 @@ impl crate::github_relay::application::RelayWait for ManualWait {
 struct Credentials;
 #[async_trait::async_trait]
 impl crate::github_relay::application::GitHubCredentials for Credentials {
-    async fn token(&self) -> Result<crate::github::domain::AccessToken, Failure> {
-        Ok(crate::github::domain::AccessToken::new("test-token".into()).unwrap())
+    async fn token(&self) -> Result<nessa_github::domain::AccessToken, Failure> {
+        Ok(nessa_github::domain::AccessToken::new("test-token".into()).unwrap())
     }
     async fn identify(&self, _: &str) -> Result<Binding, Failure> {
         Err(Failure::InvalidResponse)
@@ -546,11 +546,11 @@ struct ConnectedAccount {
 }
 #[async_trait::async_trait]
 impl crate::github_relay::application::GitHubCredentials for ConnectedAccount {
-    async fn token(&self) -> Result<crate::github::domain::AccessToken, Failure> {
+    async fn token(&self) -> Result<nessa_github::domain::AccessToken, Failure> {
         if self.user.load(Ordering::SeqCst) == 0 {
             Err(Failure::CredentialsUnavailable)
         } else {
-            Ok(crate::github::domain::AccessToken::new("held-by-sign-in-owner".into()).unwrap())
+            Ok(nessa_github::domain::AccessToken::new("held-by-sign-in-owner".into()).unwrap())
         }
     }
     async fn identify(&self, _: &str) -> Result<Binding, Failure> {
@@ -825,8 +825,8 @@ async fn follower_refreshes_credentials_per_request_and_acquires_none_while_idle
     struct Rotating(AtomicUsize);
     #[async_trait::async_trait]
     impl GitHubCredentials for Rotating {
-        async fn token(&self) -> Result<crate::github::domain::AccessToken, Failure> {
-            Ok(crate::github::domain::AccessToken::new(format!(
+        async fn token(&self) -> Result<nessa_github::domain::AccessToken, Failure> {
+            Ok(nessa_github::domain::AccessToken::new(format!(
                 "fixture-token-{}",
                 self.0.fetch_add(1, Ordering::SeqCst)
             ))

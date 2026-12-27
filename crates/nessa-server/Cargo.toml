@@ -60,6 +60,8 @@ nessa-compute = { path = "../nessa-compute" }
 nessa-workflows = { path = "../nessa-workflows" }
 nessa-workflows-keel = { path = "../nessa-workflows-keel" }
 nessa-gateway = { path = "../nessa-gateway" }
+nessa-relay = { path = "../nessa-relay" }
+nessa-sandbox-host = { path = "../nessa-sandbox-host" }
 nessa-lambda-client = { path = "../nessa-lambda-client" }
 tempfile = "3"
 nessa-account-key = { path = "../nessa-account-key" }

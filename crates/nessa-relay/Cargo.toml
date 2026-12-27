@@ -1,0 +1,36 @@
+[package]
+name = "nessa-relay"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+description = "Out-of-band TCP relay and HA leader relay adapters"
+
+[dependencies]
+nessa-auth = { path = "../nessa-auth" }
+nessa-deployment = { path = "../nessa-deployment" }
+nessa-device-pairing = { path = "../nessa-device-pairing" }
+nessa-enterprise = { path = "../nessa-enterprise" }
+nessa-protocol = { path = "../nessa-protocol" }
+nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
+async-trait = "0.1"
+axum = "0.8"
+getrandom = "0.3"
+hyper-util = { version = "0.1", features = ["server-auto", "http1", "tokio", "service"] }
+socket2 = "0.6"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "sync", "time", "io-util"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+tracing = "0.1"
+
+[dev-dependencies]
+base64 = "0.22"
+nessa-client-core = { path = "../nessa-client-core", default-features = false }
+nessa-device-pairing = { path = "../nessa-device-pairing", features = ["test-support"] }
+nessa-sandbox = { path = "../nessa-sandbox" }
+nessa-timer = { path = "../nessa-timer", features = ["test-support"] }
+rcgen = { version = "=0.14.10", default-features = false, features = ["crypto", "ring"] }
+tokio = { version = "1", features = ["test-util"] }
+zeroize = "=1.9.0"
+
+[lints]
+workspace = true

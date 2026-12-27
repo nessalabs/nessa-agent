@@ -1285,7 +1285,7 @@ fn team_context(team_homes: &Path, agent: AgentId) -> Option<Vec<(OsString, OsSt
             .variable
             .into(),
         team_homes
-            .join(nessa_gateway::local_team::native_home_name(launch))
+            .join(nessa_sandbox_host::local_team::native_home_name(launch))
             .into_os_string(),
     )])
 }

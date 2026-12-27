@@ -1,4 +1,4 @@
-use crate::github::domain::AccessToken;
+use nessa_github::domain::AccessToken;
 use crate::github_relay::domain::{Binding, Event, Failure, Page};
 #[async_trait::async_trait]
 pub trait GitHubCredentials: Send + Sync {

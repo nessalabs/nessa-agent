@@ -2,7 +2,7 @@ use crate::github_relay::{
     application::{RelayReporter, RelayWait},
     domain::{Binding, Failure},
 };
-use crate::timer::clock;
+use nessa_timer::clock;
 pub struct TokioRelayWait;
 #[async_trait::async_trait]
 impl RelayWait for TokioRelayWait {

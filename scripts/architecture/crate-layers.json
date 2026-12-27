@@ -591,6 +591,12 @@
         "nessa-timer"
       ]
     },
+    "nessa-relay": {
+      "layer": "adapters"
+    },
+    "nessa-sandbox-host": {
+      "layer": "adapters"
+    },
     "nessa-session-store": {
       "layer": "adapters",
       "only": [
@@ -684,11 +690,6 @@
       "from": "nessa-conversation",
       "to": "nessa-telemetry",
       "piece": "V"
-    },
-    {
-      "from": "nessa-gateway",
-      "to": "nessa-agent-launch",
-      "piece": "P"
     },
     {
       "from": "nessa-gateway",
@@ -787,11 +788,6 @@
     },
     {
       "from": "nessa-gateway",
-      "to": "nessa-model-egress",
-      "piece": "P"
-    },
-    {
-      "from": "nessa-gateway",
       "to": "nessa-peer-gateways",
       "piece": "P"
     },
@@ -818,11 +814,6 @@
     {
       "from": "nessa-gateway",
       "to": "nessa-ssh-forward",
-      "piece": "P"
-    },
-    {
-      "from": "nessa-gateway",
-      "to": "nessa-vault",
       "piece": "P"
     },
     {

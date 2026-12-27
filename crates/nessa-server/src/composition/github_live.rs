@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_gateway::github_relay::application::LiveEvents as Relay;
-use nessa_gateway::github_relay::domain::Failure;
+use nessa_gateway_work::github_relay::application::LiveEvents as Relay;
+use nessa_gateway_work::github_relay::domain::Failure;
 use nessa_gateway_work::github::{LiveChoice, LiveEvents, LiveNow, LiveUnread, NotChosen};
 
 pub(super) struct RelayEvents(pub(super) Arc<Relay>);

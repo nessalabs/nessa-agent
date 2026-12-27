@@ -19,7 +19,7 @@
 //! direct readers whatever the relay does. What a relayed connection
 //! carries afterwards is the same TLS a direct one does, which the relay
 //! cannot read.
-use crate::timer::{within, Timer};
+use nessa_timer::{within, Timer};
 use nessa_auth::application::org_relay::OrgRelayServe;
 use nessa_device_pairing::tunnel::application::DeviceTunnelSecrets;
 use nessa_protocol::relay::wire::{next_frame, read_frame, write_frame};

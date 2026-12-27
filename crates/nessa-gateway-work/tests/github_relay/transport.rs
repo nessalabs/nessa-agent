@@ -334,8 +334,8 @@ async fn oversized_refusal_bodies_are_rejected_before_decoding() {
 struct Credentials;
 #[async_trait::async_trait]
 impl crate::github_relay::application::GitHubCredentials for Credentials {
-    async fn token(&self) -> Result<crate::github::domain::AccessToken, Failure> {
-        Ok(crate::github::domain::AccessToken::new("fixture_token_1234".into()).unwrap())
+    async fn token(&self) -> Result<nessa_github::domain::AccessToken, Failure> {
+        Ok(nessa_github::domain::AccessToken::new("fixture_token_1234".into()).unwrap())
     }
     async fn identify(&self, _: &str) -> Result<Binding, Failure> {
         Err(Failure::InvalidResponse)
