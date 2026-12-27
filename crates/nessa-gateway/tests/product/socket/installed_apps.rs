@@ -3124,6 +3124,15 @@ mod admission {
         ) -> crate::conversation::application::ConversationFuture<'a, Vec<PluginRight>> {
             Box::pin(async { Ok(Vec::new()) })
         }
+        fn project_of<'a>(
+            &'a self,
+            _: &'a PrincipalId,
+        ) -> crate::conversation::application::ConversationFuture<
+            'a,
+            Option<crate::conversation::domain::ChannelId>,
+        > {
+            Box::pin(async { Ok(None) })
+        }
     }
 
     struct Board {
