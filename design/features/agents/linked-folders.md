@@ -63,7 +63,18 @@ A request is O(1) in what is linked elsewhere and O(n) in the folders of its pro
 
 - Chats in no project, since a folder is linked to a project. The agent is told so.
 - Fetching requests while no Nessa window is open. The computer asks a box only while a window looked at it in the last 90 seconds or a chat there was at work when it last asked, so a box that rests can sleep. A turn begun from a phone while no window is open hears that the computer can't be reached.
-
 - Running commands in a linked folder. They run on the box, in the chat's own copy.
 - Files that aren't text, and files over 1 MB.
 - Threads on other machines, which bring their files home after every turn.
+
+## A run on a real cloud
+
+`node verification/eval/desktop/real-cloud-chat.ts --spend-money` moves one chat to one
+new Boat machine and back, uses a folder of this computer there, and deletes the
+machine. It costs money and is Saurav's decision. The same script with `--pretend`
+rehearses it for free. The agent there is a scripted one, so no key is needed:
+`real-cloud-chat-bundle.ts` packs it into the build the machine gets. The run needs that
+build's `test-boxes.json` in `NESSA_TEST_BOXES` and the `boat` command signed in.
+
+It passed on 2026-12-26 from a Mac, with a build of `520d56af`. A real agent on a real
+machine is still untried.
