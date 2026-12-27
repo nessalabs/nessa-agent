@@ -521,6 +521,7 @@ impl SubscriptionFixture {
             .with_shown_agents(Arc::new(
                 crate::product::shown_agents::stand_in::ListedAgents::of(composed_catalog()),
             ));
+        let state = crate::product::library_door::tests::with_work_follows(state, None);
         let session = authenticate(&state).await;
         let mut fixture = Self {
             state,
@@ -863,6 +864,7 @@ impl SubscriptionFixture {
             self.state
                 .clone()
                 .with_passive_read(devices, metadata.clone(), metadata, policy);
+        self.state = crate::product::library_door::tests::with_work_follows(self.state.clone(), None);
         if self.state.methods_not_set_up().contains(&"grants.set") {
             self.state = self.state.clone().with_areas(chat_grants(&self.state));
         }

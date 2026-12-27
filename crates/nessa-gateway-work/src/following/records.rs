@@ -1,35 +1,67 @@
-use super::access::request_turn;
-use crate::product::state::ProductRouteState;
+use std::sync::Arc;
+
 use async_trait::async_trait;
-use nessa_app_package::{AppRecord, RecordPrefix};
+use nessa_app_package::{AppRecord, RecordPage, RecordPrefix};
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_contract_work::shapes::PluginRecord;
 use nessa_gateway_follows::{Followed, NotRead, Place, Read, Row, Then, Woken};
-use nessa_installed_apps::{application::AppsError, record::Cursor, records::RecordsError};
+use nessa_installed_apps::{
+    application::{AppsError, InstalledApps},
+    record::Cursor,
+    records::RecordsError,
+};
 use nessa_product_codecs::plugin_records::shown;
 use nessa_product_values::SharedRefusal;
 use nessa_types::app_identity::ExtensionAppId;
 use tokio::sync::watch;
 
-pub(in crate::product) struct Records {
-    state: ProductRouteState,
+#[async_trait]
+pub trait RecordsFollowDoor: Send + Sync {
+    fn record_changes(&self, app: &ExtensionAppId) -> watch::Receiver<u64>;
+
+    async fn records(
+        &self,
+        app: ExtensionAppId,
+        prefix: RecordPrefix,
+        after: Option<Cursor>,
+    ) -> Result<RecordPage, RecordsError>;
+}
+
+#[async_trait]
+impl RecordsFollowDoor for InstalledApps {
+    fn record_changes(&self, app: &ExtensionAppId) -> watch::Receiver<u64> {
+        InstalledApps::record_changes(self, app)
+    }
+
+    async fn records(
+        &self,
+        app: ExtensionAppId,
+        prefix: RecordPrefix,
+        after: Option<Cursor>,
+    ) -> Result<RecordPage, RecordsError> {
+        InstalledApps::records(self, app, prefix, after).await
+    }
+}
+
+pub struct Records {
+    apps: Option<Arc<dyn RecordsFollowDoor>>,
     app: ExtensionAppId,
     prefix: RecordPrefix,
     changes: Option<watch::Receiver<u64>>,
 }
 
 impl Records {
-    pub(in crate::product) fn new(
-        state: &ProductRouteState,
+    pub fn new(
+        apps: Option<Arc<dyn RecordsFollowDoor>>,
         app: ExtensionAppId,
         prefix: RecordPrefix,
     ) -> Self {
-        let apps = state.accounts.apps.as_ref();
+        let changes = apps.as_ref().map(|apps| apps.record_changes(&app));
         Self {
-            state: state.clone(),
-            changes: apps.map(|apps| apps.record_changes(&app)),
+            apps,
             app,
             prefix,
+            changes,
         }
     }
 
@@ -70,8 +102,7 @@ impl Followed for Records {
         after: Option<&Place>,
     ) -> Result<Read<PluginRecord>, NotRead> {
         let never = || NotRead::Refused(SharedRefusal::NotSupported.into());
-        let apps = self.state.accounts.apps.as_ref().ok_or_else(never)?;
-        let _turn = request_turn(&self.state).await?;
+        let apps = self.apps.as_ref().ok_or_else(never)?;
         let after = after.and_then(|place| self.cursor(place));
         let page = apps
             .records(self.app.clone(), self.prefix.clone(), after)

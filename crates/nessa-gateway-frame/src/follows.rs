@@ -311,6 +311,18 @@ pub fn none_is_null(params: &Value, options: &[&str]) -> Result<(), &'static str
     Ok(())
 }
 
+pub fn not_admitted(code: &'static str) -> NotRead {
+    let refusal = nessa_gateway_follows::Refusal {
+        code,
+        details: None,
+    };
+    if SharedRefusal::passes(code) {
+        NotRead::Again(Some(refusal))
+    } else {
+        NotRead::Refused(refusal)
+    }
+}
+
 pub trait OpensFollows: Send + Sync {
     fn methods(&self) -> &'static [&'static str];
 
@@ -571,6 +583,18 @@ mod tests {
         );
         assert_eq!(none_is_null(&json!({ "after": "p1" }), &["after"]), Ok(()));
         assert_eq!(none_is_null(&json!({}), &["after"]), Ok(()));
+    }
+
+    #[test]
+    fn not_admitted_distinguishes_passing_and_refused_codes() {
+        assert!(matches!(
+            not_admitted(SharedRefusal::Unavailable.code()),
+            NotRead::Again(Some(refusal)) if refusal.code == SharedRefusal::Unavailable.code()
+        ));
+        assert!(matches!(
+            not_admitted(SharedRefusal::NotAllowed.code()),
+            NotRead::Refused(refusal) if refusal.code == SharedRefusal::NotAllowed.code()
+        ));
     }
 
     #[test]

@@ -86,9 +86,10 @@ pub(super) fn with_apps_area(state: ProductRouteState) -> ProductRouteState {
         trusted: service
             .map(|service| Arc::new(ServiceTrustedApps(service)) as Arc<dyn TrustedApps>),
     };
-    state
+    let state = state
         .with_areas(apps.routes().join(trusted.routes()))
-        .with_connection_work(OnConnections::default().and("work", Arc::new(transfers)))
+        .with_connection_work(OnConnections::default().and("work", Arc::new(transfers)));
+    crate::product::library_door::tests::with_work_follows(state, None)
 }
 
 struct Window {

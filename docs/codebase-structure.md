@@ -973,7 +973,7 @@ engine's state in one database, and `scripts/` runs a script in a process of its
 service, asks there what the maker of a schedule may do (`makers.rs`), and gives agents the `nessa-workflows` tools (`tools.rs`); and `crates/nessa-server/src/composition/workflows.rs` wires it. The page is
 the plugin in `packages/nessa-client/examples/workflows`: `app/desk.ts` holds its state,
 `app/follows.ts` keeps it up to date by following the list, the runs and one run
-(`crates/nessa-gateway/src/product/following/workflows.rs` tells them),
+(`crates/nessa-gateway-work/src/following/workflows.rs` tells them),
 `app/writers.ts` asks an agent to write and follows its chat, `app/model` is pure and `app/screen` draws.
 
 `crates/nessa-compute` rents machines from Boat, Modal and Lambda

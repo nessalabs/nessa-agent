@@ -39,7 +39,14 @@ impl ArtifactAccess {
     }
 
     pub async fn without_a_chat(&self, caller: &Caller) -> Result<(), &'static str> {
-        own_session(&self.0, caller.session()).await
+        self.session_without_a_chat(caller.session()).await
+    }
+
+    pub async fn session_without_a_chat(
+        &self,
+        session: &AuthenticatedSession,
+    ) -> Result<(), &'static str> {
+        own_session(&self.0, session).await
     }
 
     pub async fn to_read(
@@ -47,7 +54,15 @@ impl ArtifactAccess {
         caller: &Caller,
         chat: &ConversationId,
     ) -> Result<CommentReader, &'static str> {
-        reads_through(&self.0, caller.session(), chat).await
+        self.session_to_read(caller.session(), chat).await
+    }
+
+    pub async fn session_to_read(
+        &self,
+        session: &AuthenticatedSession,
+        chat: &ConversationId,
+    ) -> Result<CommentReader, &'static str> {
+        reads_through(&self.0, session, chat).await
     }
 
     pub async fn to_change(

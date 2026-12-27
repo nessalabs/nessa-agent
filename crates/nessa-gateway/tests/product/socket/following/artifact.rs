@@ -1,10 +1,12 @@
 use super::super::artifacts::library;
 use super::*;
-use crate::product::following::OneArtifact;
 use async_trait::async_trait;
 use nessa_agent_ports::agent_execution::sessions::ArtifactId;
+use nessa_chat_artifacts::ArtifactReach;
 use nessa_gateway_follows::contract_tests::{whole_contract, SourceHarness};
 use nessa_gateway_follows::{Followed, Read, Then};
+use nessa_gateway_frame::follows::Admitted;
+use nessa_gateway_work::following::OneArtifact;
 use std::sync::atomic::AtomicUsize;
 
 struct ArtifactFixture {
@@ -48,11 +50,14 @@ impl SourceHarness for ArtifactFixture {
     type Source = OneArtifact;
 
     async fn follow(&self) -> OneArtifact {
-        OneArtifact::new(&self.inner.state, self.id(), None)
+        OneArtifact::new(self.inner.state.conversation.artifacts.clone(), self.id())
     }
 
-    fn caller(&self) -> AuthenticatedSession {
-        self.inner.session.clone()
+    fn caller(&self) -> Admitted<ArtifactReach> {
+        Admitted {
+            session: self.inner.session.clone(),
+            proof: ArtifactReach::Artifact,
+        }
     }
 
     async fn change(&self) -> String {

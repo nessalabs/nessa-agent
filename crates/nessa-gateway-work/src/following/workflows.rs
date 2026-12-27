@@ -1,49 +1,77 @@
-use super::access::{not_admitted, request_turn};
-use super::asker::Asker;
-use crate::product::shown_workflows::{ShownWorkflows, WorkflowsOwner, WorkflowsPicture};
-use crate::product::state::ProductRouteState;
+use std::{sync::Arc, time::Duration};
+
 use async_trait::async_trait;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_gateway_follows::{Followed, NotRead, Place, Read, Woken};
+use nessa_gateway_frame::not_admitted;
 use nessa_product_values::SharedRefusal;
+pub use nessa_workflows::domain::Owner as WorkflowsOwner;
 use serde_json::Value;
-use std::{sync::Arc, time::Duration};
 use tokio::sync::watch;
+
+use crate::workflows::ShownWorkflows;
 
 const GATHERS: Duration = Duration::from_millis(50);
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum WorkflowsPicture {
+    List,
+    RunsOf(String),
+    Run(String),
+}
+
+#[async_trait]
+pub trait WorkflowsView: Send + Sync {
+    fn changes(&self) -> watch::Receiver<u64>;
+
+    async fn shown(
+        &self,
+        owner: &WorkflowsOwner,
+        what: &WorkflowsPicture,
+    ) -> Result<Value, &'static str>;
+}
+
+#[async_trait]
+impl WorkflowsView for ShownWorkflows {
+    fn changes(&self) -> watch::Receiver<u64> {
+        ShownWorkflows::changes(self)
+    }
+
+    async fn shown(
+        &self,
+        owner: &WorkflowsOwner,
+        what: &WorkflowsPicture,
+    ) -> Result<Value, &'static str> {
+        match what {
+            WorkflowsPicture::List => self.list(owner).await,
+            WorkflowsPicture::RunsOf(workflow) => self.runs(owner, workflow).await,
+            WorkflowsPicture::Run(run) => self.run(owner, run).await,
+        }
+    }
+}
+
 struct Kept {
-    workflows: Arc<dyn ShownWorkflows>,
+    workflows: Arc<dyn WorkflowsView>,
     changes: watch::Receiver<u64>,
 }
 
-pub(in crate::product) struct Workflows {
-    state: ProductRouteState,
+pub struct Workflows {
     kept: Option<Kept>,
     owner: WorkflowsOwner,
     what: WorkflowsPicture,
 }
 
 impl Workflows {
-    pub(in crate::product) fn new(
-        state: &ProductRouteState,
-        asker: &Asker,
+    pub fn new(
+        workflows: Option<Arc<dyn WorkflowsView>>,
+        owner: WorkflowsOwner,
         what: WorkflowsPicture,
     ) -> Self {
-        let kept = state.workflows.clone().map(|workflows| Kept {
+        let kept = workflows.map(|workflows| Kept {
             changes: workflows.changes(),
             workflows,
         });
-        let organization = asker.session().context().organization_id();
-        Self {
-            state: state.clone(),
-            kept,
-            owner: WorkflowsOwner {
-                organization: organization.as_str().into(),
-                person: asker.person().as_str().into(),
-            },
-            what,
-        }
+        Self { kept, owner, what }
     }
 }
 
@@ -69,7 +97,6 @@ impl Followed for Workflows {
     ) -> Result<Read<Value>, NotRead> {
         let never = || NotRead::Refused(SharedRefusal::NotSupported.into());
         let kept = self.kept.as_ref().ok_or_else(never)?;
-        let _turn = request_turn(&self.state).await?;
         let shown = kept.workflows.shown(&self.owner, &self.what).await;
         shown.map(Read::picture).map_err(not_admitted)
     }
