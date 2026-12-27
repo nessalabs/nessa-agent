@@ -451,6 +451,8 @@ export function showPage({ main, desk, nessa }: PageParts): void {
     if (picks) put(pick, stage.spot(picks.at), pickMoved, [20, 40])
   }
 
+  new ResizeObserver(followSpots).observe(card)
+
   const isControl = (target: EventTarget | null) =>
     (target as Element).closest("button, input, textarea, select, a") !== null
 

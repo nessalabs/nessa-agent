@@ -14,6 +14,7 @@ export function openTitle({ desk, opens, pick, create }: TitleParts) {
   const press = button("", () => show(!isOpen), "name")
   press.append(name, icon("down"))
   press.setAttribute("aria-haspopup", "dialog")
+  press.setAttribute("aria-expanded", "false")
   const next = make("small", { className: "next" })
   const list = make("div", { className: "list" })
   const add = button("", () => leave(create), "new")

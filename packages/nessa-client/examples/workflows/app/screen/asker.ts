@@ -113,12 +113,13 @@ export function openAsker({ desk, nessa, named, build }: AskerParts) {
   }
 
   function write(text: string) {
+    words.focus()
+    words.select()
+    document.execCommand("insertText", false, text)
+    if (words.value !== text) words.value = text
     typed.set(of, text)
-    words.value = text
     fit()
     canSend()
-    words.focus()
-    words.setSelectionRange(text.length, text.length)
   }
 
   return { show, write, isFree, isAlone }

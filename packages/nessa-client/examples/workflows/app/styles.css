@@ -93,13 +93,16 @@ header {
   gap: 6px;
   padding: 12px clamp(12px, 3vw, 36px) 0;
 }
+header:has(.menu:not(.off)) {
+  z-index: 10;
+}
 .title {
   position: relative;
   display: flex;
   flex: 1;
   align-items: center;
   gap: 8px;
-  margin-left: -8px;
+  margin-left: -2px;
 }
 .title .name {
   display: flex;
@@ -166,11 +169,19 @@ header {
   grid-area: 1 / 2 / 3 / 3;
 }
 .menu .new {
+  position: relative;
   display: flex;
   flex: none;
   gap: 8px;
   min-height: 36px;
-  margin-top: 5px;
+  margin-top: 13px;
+}
+.menu .new::before {
+  position: absolute;
+  inset: -7px 4px auto;
+  height: 1px;
+  background: var(--line);
+  content: "";
 }
 .menu .new .i {
   width: 14px;
@@ -250,7 +261,7 @@ header {
 }
 .prompt ol {
   margin: 0;
-  padding: 0 calc(clamp(12px, 3vw, 36px) + 92px) 0 clamp(20px, 3.4vw, 44px);
+  padding: 0 calc(clamp(12px, 3vw, 36px) + 92px) 0 calc(clamp(12px, 3vw, 36px) + 8px);
   list-style: none;
   transition: transform 280ms var(--ease-out);
 }
@@ -406,6 +417,9 @@ header {
   color: var(--soft);
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+}
+.empty .heard {
+  padding: 0 11px;
 }
 .empty .heard p {
   text-align: center;
@@ -1393,7 +1407,7 @@ header {
   .zoom .step {
     display: none;
   }
-  .next {
+  .next:not(.bad) {
     display: none;
   }
   .told small {

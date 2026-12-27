@@ -193,6 +193,41 @@ describe("a mounted frame's calls (PLUGIN-003)", () => {
     expect(posted[1]).not.toContain("theClient")
   })
 
+  it("[PLUGIN-025|test|same-font, same-ground] hands the page Nessa's font and the color it stands on", () => {
+    const { link } = recorder()
+    const posted: string[] = []
+    const show = (ground: string, fonts?: string) => {
+      act(() =>
+        root.render(
+          <div style={{ background: "rgb(17, 17, 17)" }}>
+            <div style={{ background: ground }}>
+              <SandboxedDocumentFrame
+                key={ground}
+                html="<p>app</p>"
+                title="App"
+                sandbox={sandbox}
+                bridge={link}
+                injectHostTokens
+                fonts={fonts}
+              />
+            </div>
+          </div>,
+        ),
+      )
+      const inside = container.querySelector("iframe")?.contentWindow as Window
+      vi.spyOn(inside, "postMessage").mockImplementation((message: unknown) => {
+        posted.push((message as { params: { html: string } }).params.html)
+      })
+      say({ jsonrpc: "2.0", method: sandboxMethods.proxyReady, params: {} })
+    }
+    show("rgb(250, 250, 250)", "@font-face{font-family:Nessa}")
+    show("rgba(255, 255, 255, 0.04)")
+    expect(posted[0]).toContain("--background:rgb(250, 250, 250);")
+    expect(posted[0]).toContain("<style>@font-face{font-family:Nessa}</style>")
+    expect(posted[1]).toContain("--background:rgb(17, 17, 17);")
+    expect(posted[1]).not.toContain("@font-face")
+  })
+
   it("says the document left when the frame goes", () => {
     const { link, said } = recorder()
     render(link, () => {})

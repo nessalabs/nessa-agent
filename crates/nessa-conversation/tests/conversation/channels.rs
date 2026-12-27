@@ -2538,6 +2538,35 @@ async fn create_in(
 }
 
 #[tokio::test]
+async fn spec_plugin_016_a_workflows_step_in_an_apps_project_uses_none_of_its_limit() {
+    let fixture = Fixture::new();
+    fixture
+        .service
+        .bind_principal_admission(Arc::new(AppKeeps(1)));
+    let app = PrincipalId::new("app:person:notes").unwrap();
+    let project = app_project(&fixture, &app).await;
+    let step = new_id();
+    let asked = RequestedConversation {
+        begun_by: Some(app.clone()),
+        ..RequestedConversation::default()
+    };
+    let by_a_workflow = ConversationCaller {
+        surface_id: "workflow:refunds".into(),
+        ..caller("person", "open")
+    };
+    let made = fixture.service.create(step.clone(), by_a_workflow, asked);
+    made.await.unwrap();
+    let kept = fixture.service.channel_id_of(&step).await.unwrap();
+    assert_eq!(kept.as_ref(), Some(project.id()));
+    let activity = caller(app.as_str(), "activity");
+    let activity = fixture.service.principal_activity(&activity).await.unwrap();
+    assert_eq!(activity.kept, 0);
+    create_in(&fixture, app.as_str(), Some(&project))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
 async fn spec_plugin_016_chats_in_an_apps_project_count_toward_what_the_app_may_keep() {
     let fixture = Fixture::new();
     fixture

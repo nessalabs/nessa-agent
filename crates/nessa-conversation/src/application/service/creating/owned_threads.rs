@@ -127,6 +127,7 @@ impl Preparation {
                 .map(ChannelId::new)
                 .transpose()
                 .map_err(|_| ConversationError::InvalidInput)?,
+            begun_by: None,
             fork: false,
             effort: self
                 .effort

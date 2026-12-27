@@ -447,7 +447,7 @@ trust tag, and the app then shows under Installed.
   Required scenarios: artifact-by-app, issue-by-app, library-filters-by-app, library-app-menu-offers-apps-that-exist
 - **PLUGIN-011**: Uninstall ends the app through AppPrincipalTeardown and also removes its project and the conversations started in it, under the app's gate, so a reinstall starts with a new project and none of the old chats. A placement left by a create that never wrote its chat is let go, with every create held off, before the project goes. A folder Nessa made for the project is let go once the project is gone; if that fails, a retry of the uninstall lets it go even though the project row is already removed.
   Required scenarios: uninstall-leaves-nothing, reinstall-starts-clean
-- **PLUGIN-016**: An app starts chats in the project made for its install and lists and acts on them (send, steer, read) because the chat's project was made for it; the person owns every such chat, so it is listed and controlled like the rest of the project. Each such chat, whoever started it, still counts as the app's own work: its kept count, its running limit (across a restart too) and a stop of its work include it; only uninstall's removal of the project deletes it, never the app's own delete. An app reaches no chat in any other project this way, and drives one with full access only with `sessions.change.everywhere`.
+- **PLUGIN-016**: An app starts chats in the project made for its install and lists and acts on them (send, steer, read) because the chat's project was made for it; the person owns every such chat, so it is listed and controlled like the rest of the project. Each such chat, whoever started it, still counts as the app's own work: its kept count, its running limit (across a restart too) and a stop of its work include it, except the chat of a workflow's step ([WORKFLOW-036](workflows.md)), which is the workflow's work; only uninstall's removal of the project deletes it, never the app's own delete. An app reaches no chat in any other project this way, and drives one with full access only with `sessions.change.everywhere`.
   Required scenarios: app-starts-chat-in-own-project, app-lists-own-project-chats, app-acts-on-own-project-chat, app-refused-other-project-chat, project-chats-count-toward-app-limits, restored-project-chat-work-counted-and-stopped
 - **PLUGIN-012**: An app's methods are reachable only from its own session (its own credential); agents and other apps can't call as it.
   Required scenarios: agent-cannot-call, other-app-cannot-call
@@ -473,6 +473,8 @@ trust tag, and the app then shows under Installed.
   Required scenarios: folder-through-setup-sheet, folder-updates-installed, folder-refusal-said, folder-unfinished-said, replaced-gateway-changes-nothing
 - **PLUGIN-024**: A person who has never written a plugin gets from an empty folder to a page that works in Nessa by following [Your first plugin](../../../docs/guides/your-first-plugin.md), and to a changed version of it. The story takes every file and command of its three steps from that page, and presses the buttons it names.
   Required scenarios: guide-from-an-empty-folder
+- **PLUGIN-025**: An app's page in Nessa's window looks like the page of the window it stands in: Nessa hands it its own font files, as data that needs no network, and as `--background` the color of what the page stands on, in the theme that is on. A page that brings its own font or color keeps it.
+  Required scenarios: same-font, same-ground
 
 ## Model rules
 

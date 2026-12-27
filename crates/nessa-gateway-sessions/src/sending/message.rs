@@ -140,6 +140,7 @@ pub(super) fn wanted(params: SessionsCreateParams) -> Result<RequestedConversati
         approval_mode: params.approval_mode.map(mode),
         environment: params.environment,
         channel: project(params.project_id)?,
+        begun_by: None,
         fork: false,
         effort: None,
     })
@@ -157,6 +158,7 @@ pub(super) fn wanted_before(
         approval_mode: params.approval_mode.map(mode),
         environment: params.environment,
         channel: project(params.project_id)?,
+        begun_by: None,
         fork: false,
         effort: None,
     })

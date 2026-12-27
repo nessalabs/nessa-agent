@@ -288,7 +288,13 @@ export function fillCard(card: HTMLElement, stepId: string, parts: CardParts): v
     const { sessionId } = seen
     const chat = button("Open its chat", () => {
       parts.openChat(sessionId).catch(() => {
-        chat.replaceWith(make("p", {}, "Its chat can't be shown here."))
+        chat.replaceWith(
+          make(
+            "p",
+            {},
+            "Its chat is not one of Workflows. Look for it in your chats, archived ones too.",
+          ),
+        )
       })
     })
     actions(chat)

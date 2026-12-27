@@ -149,9 +149,15 @@ impl ConversationService {
         // conversation that does not need that agent at all. The same is
         // true of a name no adapter exists for, which is why that one is
         // carried this far instead of being refused where it was parsed.
-        let channel = service
-            .channel_for_creation(&caller, requested.channel.as_ref())
-            .await?;
+        let channel = match (&requested.channel, &requested.begun_by) {
+            (Some(_), Some(_)) => return Err(ConversationError::InvalidInput),
+            (None, Some(app)) => service.newest_project_made_for(&caller, app).await?,
+            (channel, None) => {
+                service
+                    .channel_for_creation(&caller, channel.as_ref())
+                    .await?
+            }
+        };
         if let Some(asked) = requested.environment.as_deref() {
             if requested.fork || (!new_only && channel.is_some()) {
                 return Err(ConversationError::InvalidInput);
@@ -162,13 +168,14 @@ impl ConversationService {
         }
         // What the caller left out starts as its channel says. The channel's
         // model is its agent's, so it is the default only on that agent.
-        let defaults = channel.as_ref().map(|channel| channel.defaults());
+        let says = channel.as_ref().filter(|_| requested.begun_by.is_none());
+        let defaults = says.map(|channel| channel.defaults());
         let agent_request = match requested.agent {
             Some(RequestedAgent::Known(agent)) => Some(agent),
             Some(RequestedAgent::Unknown) => return Err(ConversationError::InvalidInput),
             None => None,
         };
-        let agent = service.agent_to_start(agent_request, channel.as_ref())?;
+        let agent = service.agent_to_start(agent_request, says)?;
         let approval_mode = Self::starting_mode(requested.approval_mode, channel.as_ref());
         let model = requested.model.clone().or_else(|| {
             defaults

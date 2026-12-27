@@ -36,6 +36,7 @@ use nessa_types::agents::AgentId;
 use nessa_types::app_identity::MAX_EXTENSION_APP_ID_BYTES;
 use std::path::{Path, PathBuf};
 use std::{
+    collections::HashSet,
     future::Future,
     sync::Arc,
     task::{Context, Poll, Wake, Waker},
@@ -5895,6 +5896,29 @@ async fn a_chat_that_moves_away_is_a_change_only_its_readers_are_told() {
     let gone = [private, shared, other];
     assert_eq!(left(&Reader::Owner, seen).await, gone);
     assert_eq!(left(&phone, seen_by_phone).await, gone[1..]);
+}
+
+#[tokio::test]
+async fn spec_plugin_016_a_workflows_step_is_listed_for_the_app_and_is_not_its_work() {
+    let opened = opened();
+    let store = &opened.store;
+    let app = PrincipalId::new("app:alice:notes").unwrap();
+    let [own, step] = [(); 2].map(|()| new_id());
+    for (id, surface) in [(&own, "panel"), (&step, "workflow:refunds")] {
+        store.create(owned(id)).await.unwrap();
+        raw(&opened.path)
+            .execute(
+                "UPDATE conversations SET made_for = ?1, creator_surface = ?2 WHERE id = ?3",
+                [app.as_str(), surface, &id.to_string()],
+            )
+            .unwrap();
+    }
+    let listed = store.of_app(&org(), &app).await.unwrap();
+    assert_eq!(
+        HashSet::from_iter(listed),
+        HashSet::from([own.clone(), step])
+    );
+    assert_eq!(store.work_of_app(&org(), &app).await.unwrap(), [own]);
 }
 
 #[tokio::test]

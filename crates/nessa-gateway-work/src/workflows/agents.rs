@@ -8,8 +8,8 @@ use async_trait::async_trait;
 use nessa_agent_ports::agent_execution::commands::MutationFailure;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation::application::{
-    error_code, ConversationCaller, ConversationError, ConversationService, RequestedAgent,
-    RequestedConversation, SubmissionMode, SubmittedMessage, ThreadTurn, WORKFLOW_SURFACE_PREFIX,
+    error_code, ConversationCaller, ConversationError, ConversationService, RequestedConversation,
+    SubmissionMode, SubmittedMessage, ThreadTurn, WORKFLOW_SURFACE_PREFIX,
 };
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationId};
 use nessa_timer::clock;
@@ -156,13 +156,8 @@ async fn begin(
         let caller = session.caller("open")?;
         let app = PrincipalId::new(&session.begun_by)
             .map_err(|_| StepProblem::Broken("who began the run".into()))?;
-        let channel = service.project_made_for(&caller, &app).await;
-        let usual = service.usual_agent().await;
-        let (agent, model) = usual.map_err(|error| refused(&error))?;
         let asked = RequestedConversation {
-            agent: Some(RequestedAgent::Known(agent)),
-            model: Some(model),
-            channel: channel.map_err(|error| refused(&error))?,
+            begun_by: Some(app),
             approval_mode: Some(ConversationApprovalMode::Auto),
             ..RequestedConversation::default()
         };

@@ -125,13 +125,16 @@ check for gaps, and the saved workflow.
 - **An agent's step is an ordinary chat** of the person's, under the
   approvals setting Auto. It is in the project of whoever began the run: a plugin's in
   the project made for that plugin, so everything of Workflows is found inside
-  Workflows and what the agent makes is kept there, and a person's in no project. Being
-  in that project, it starts with that project's agent, model and folder, the plugin
-  may open it (APPTAB-001), and it counts as the plugin's work (PLUGIN-016). It is
-  archived when the step is done or stopped, so a list isn't filled with them, and
-  stays listed when the step failed, so a person can see why. What the agent may do is
-  decided where it always is. Its id is made from run, step and try, which is how it
-  is found again after a crash.
+  Workflows and what the agent makes is kept there, and a person's in no project, as
+  when that project is gone. It works in that project's folder, on Nessa's usual agent
+  and model, since nobody chose the ones the project was made with. The plugin
+  may open it (APPTAB-001), but it is the workflow's work and not the plugin's: it uses
+  none of the plugin's limits, and an update of the plugin doesn't stop it (PLUGIN-016).
+  Uninstalling the plugin removes its project with these chats, and a step under way in
+  one fails. It is archived when the step is done or stopped, so a list isn't filled
+  with them, and stays listed when the step failed, so a person can see why. What the
+  agent may do is decided where it always is. Its id is made from run, step and try,
+  which is how it is found again after a crash.
 - **Whoever shows workflows follows them.** `workflows.followList`,
   `workflowRuns.followList` and `workflowRuns.followView` are three more things a caller
   can [follow](following.md), with the right that reading them needs. The page uses them

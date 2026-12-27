@@ -24,6 +24,10 @@ export default story(
     const opened = await people.owner.window("chromium", { host: "desktop" })
     const { page } = opened
     await page.setViewportSize({ width: 1600, height: 900 })
+    await page.evaluate(() =>
+      window.localStorage.setItem("nessa.desktop.workspace-layout", "issues"),
+    )
+    await page.reload()
     await openSettings(page, abort, "Plugins")
     await pressAdd(page, WORKFLOWS, shipped.digest)
     await page
@@ -42,13 +46,23 @@ export default story(
       { requestId: randomUUID() },
     )
     await closeSettings(page, abort)
-    await page.locator(".sidebar-mounted-app").filter({ hasText: "Workflows" }).click()
+    await page
+      .locator(".issues-side")
+      .getByText("Workflows", { exact: true })
+      .first()
+      .click()
     const app = page
       .frameLocator(`iframe[data-mounted-app-frame="${WORKFLOWS}"]`)
       .frameLocator("iframe")
 
     const pick = app.getByRole("dialog", { name: "Add a step" })
     const box = app.getByRole("textbox", { name: "What should happen" })
+    await box.waitFor()
+    assert.equal(
+      await app.getByRole("heading", { name: "What should run by itself?" }).count(),
+      1,
+      "WORKFLOW-035 nothing-yet",
+    )
     await app.getByRole("button", { name: /^Check refunds/ }).click()
     assert.match(
       await box.inputValue(),
@@ -132,7 +146,12 @@ export default story(
     )
     await card.getByRole("button", { name: "Open its chat" }).click()
     const front = page.getByRole("tab", { selected: true })
-    await front.filter({ hasText: "Say hello." }).waitFor()
+    await waitFor(
+      () => front.first().textContent(),
+      (shown) => shown?.includes("Say hello.") === true,
+      abort,
+      "WORKFLOW-036 opened-from-the-page",
+    )
     await page.getByRole("tab", { name: "Workflows" }).click()
     await app.getByRole("button", { name: "Stop", exact: true }).click()
     await app.getByRole("button", { name: "Run again" }).waitFor()
@@ -161,7 +180,12 @@ export default story(
     await menu.getByRole("button", { name: "New workflow" }).click()
     await app.getByRole("button", { name: "My workflow 2", exact: true }).click()
     await menu.getByRole("button", { name: /^My workflow When you press Run/ }).click()
-    await name.waitFor()
+    await waitFor(
+      () => name.count(),
+      (count) => count === 1,
+      abort,
+      "WORKFLOW-035 names-and-switches",
+    )
     await name.click()
     await menu.waitFor()
     await name.click()
