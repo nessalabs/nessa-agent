@@ -16,7 +16,7 @@ use crate::conversation::application::{
     MAX_PENDING_DIRECTORY_RECORDS,
 };
 use crate::conversation::domain::{ToolRules, MAX_DIRECTORY_PATH_BYTES};
-use crate::mcp_servers::infrastructure::{MAX_BUILT_IN_CALLS, MAX_BUILT_IN_LINE_BYTES};
+use crate::mcp_servers::application::{MAX_BUILT_IN_CALLS, MAX_BUILT_IN_LINE_BYTES};
 use crate::product::operational_limits::EVENT_SLOTS;
 use crate::product::passive_read::deadlines::RECORD_SEND_TIMEOUT;
 use crate::product::{

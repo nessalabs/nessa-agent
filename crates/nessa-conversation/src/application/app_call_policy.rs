@@ -21,7 +21,7 @@
 //! the question it was asked would have: a server it could not confirm as
 //! the app's own, or a tool it could not confirm the app may call.
 
-use crate::mcp_servers::domain::AppRefusal;
+use nessa_mcp_servers::domain::AppRefusal;
 
 use super::{ToolDecision, ToolPolicyUnavailable};
 

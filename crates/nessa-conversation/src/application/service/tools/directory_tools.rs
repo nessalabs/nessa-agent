@@ -34,6 +34,10 @@ pub const MAX_DIRECTORY_READ_BYTES: u64 = 1024 * 1024;
 /// arrives as one built-in MCP message, which has to fit
 /// `MAX_BUILT_IN_LINE_BYTES` however the harness escapes it.
 pub const MAX_DIRECTORY_WRITE_BYTES: usize = 256 * 1024;
+const _: () = assert!(
+    nessa_mcp_servers::application::MAX_BUILT_IN_LINE_BYTES
+        == 64 * 1024 + 12 * (MAX_DIRECTORY_WRITE_BYTES + MAX_DIRECTORY_PATH_BYTES)
+);
 
 pub enum DirectoryToolRequest {
     List { path: String },

@@ -2,7 +2,7 @@
 //! refusal each maps to, and an error refusing.
 use super::*;
 use crate::application::admit_app_question;
-use nessa_conversation::mcp_servers::domain::AppRefusal;
+use nessa_mcp_servers::domain::AppRefusal;
 
 fn evaluator() -> CedarAppCallPolicyEvaluator {
     CedarAppCallPolicyEvaluator::new().expect("the checked-in bundle validates")

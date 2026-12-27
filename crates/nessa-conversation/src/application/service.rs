@@ -1135,7 +1135,7 @@ struct Slot {
     /// included; `None` until an open asked. Kept with the agent it
     /// describes, so it goes with that agent and no other agent's open
     /// writes it.
-    offered: std::sync::Mutex<Option<crate::mcp_servers::application::TeamSession>>,
+    offered: std::sync::Mutex<Option<nessa_mcp_servers::application::TeamSession>>,
 }
 impl Slot {
     fn failed_opening_released(&self) -> bool {

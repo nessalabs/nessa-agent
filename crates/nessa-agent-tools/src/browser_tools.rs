@@ -13,7 +13,7 @@ use nessa_conversation::application::{
     ConversationService,
 };
 use nessa_conversation::domain::BrowserTool;
-use nessa_conversation::mcp_servers::infrastructure::MAX_BUILT_IN_LINE_BYTES;
+use nessa_mcp_servers::application::MAX_BUILT_IN_LINE_BYTES;
 
 pub(super) fn is_read_tool(name: &str) -> bool {
     name == BrowserTool::Tabs.name()

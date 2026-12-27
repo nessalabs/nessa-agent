@@ -8,13 +8,11 @@ use nessa_agent_domain::{
     mcp_skills::{SkillCatalog, SkillDefinition, SkillFile},
 };
 use nessa_contract_work::shapes::WorkflowForm;
-use nessa_conversation::{
-    application::{
-        derived_id, AgentToolRequest, ConversationError, ConversationService,
-        CHANGE_WORKFLOWS_TOOL, READ_WORKFLOWS_TOOL, WORKFLOW_SURFACE_PREFIX,
-    },
-    mcp_servers::application::{BuiltInFuture, BuiltInServer},
+use nessa_conversation::application::{
+    derived_id, AgentToolRequest, ConversationError, ConversationService, CHANGE_WORKFLOWS_TOOL,
+    READ_WORKFLOWS_TOOL, WORKFLOW_SURFACE_PREFIX,
 };
+use nessa_mcp_servers::application::{BuiltInFuture, BuiltInServer};
 use nessa_session_view::domain::ConversationId;
 use nessa_workflows::{
     application::{Asker, ChangeProblem, Keep, KeptWorkflow, RunProblem, Workflows},

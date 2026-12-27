@@ -7,7 +7,7 @@ use nessa_contract_work::shapes::{
     McpServersInvalidDetails, McpServersRevisionConflictDetails,
     McpServersStorageUnavailableDetails,
 };
-use nessa_conversation::mcp_servers::application::{
+use nessa_mcp_servers::application::{
     EditProblem, InspectFailure, McpServerSettingsError, ServerProblem,
 };
 use nessa_gateway_frame::{Reason, Refused};

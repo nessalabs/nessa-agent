@@ -24,6 +24,7 @@ nessa-github-access = { path = "../nessa-github-access" }
 nessa-installed-apps = { path = "../nessa-installed-apps" }
 nessa-local-storage = { path = "../nessa-local-storage" }
 nessa-mcp-authorization = { path = "../nessa-mcp-authorization" }
+nessa-mcp-servers = { workspace = true }
 nessa-product-codecs = { path = "../nessa-product-codecs" }
 nessa-product-values = { path = "../nessa-product-values" }
 nessa-protocol = { path = "../nessa-protocol" }
@@ -60,6 +61,7 @@ axum = { version = "0.8", features = ["ws"] }
 rusqlite = { version = "0.40", default-features = false, features = ["bundled"] }
 nessa-artifacts = { path = "../nessa-artifacts", features = ["test-support"] }
 nessa-conversation = { path = "../nessa-conversation", features = ["test-support"] }
+nessa-conversation-local = { path = "../nessa-conversation-local", features = ["test-support"] }
 nessa-conversation-stores = { path = "../nessa-conversation-stores", features = ["test-support"] }
 nessa-gateway-frame = { path = "../nessa-gateway-frame", features = ["test-support"] }
 nessa-gateway-frame-core = { path = "../nessa-gateway-frame-core" }

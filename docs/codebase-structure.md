@@ -1388,15 +1388,22 @@ crate twice, with two sets of types. `scripts/architecture/crate-includes.json`
 counts those files and the number only falls. The stores' own tests are behind
 the `own-tests` feature, so they run in their crate only.
 
+`nessa-mcp-servers` (`crates/nessa-mcp-servers/src/`) is the `use cases` crate for stored
+MCP server rules, stand-in admission, resource ticket digests, team stand-in sessions,
+and `McpServerSettings` over its ports (`application/ports.rs`, `application/settings.rs`,
+`application/team.rs`, and `domain/`).
+
 `nessa-conversation-local` holds what those ports need from this computer apart from
-the stores: `mcp_servers/config_files.rs` (`config.json` and its lock, both opened
-without blocking and refused unless they are regular files),
+the stores: `mcp_servers/infrastructure/` (the relay, built-in server loop, conversation
+grants, stored server config store, live set, inspector, resource ticket store, team
+relay, session apps, and tool UIs), `mcp_servers/config_files.rs` (`config.json` and its
+lock, both opened without blocking and refused unless they are regular files),
 `mcp_servers/settings_audit.rs`, `mcp_servers/relay_socket.rs` (the relay's Unix socket,
 whose `<socket>.lock` decides which gateway holds it, and the `mcp-relay` command's end),
 `mcp_servers/http.rs` (HTTP to a remote MCP server) and `desktop_runtime/` (the retirement
-files). Only nessa-server names it. So nessa-conversation opens no socket, sends no
-request and keeps no file of its own, and a change here compiles only this crate and
-nessa-server again.
+files). Only nessa-server names it (and tests in `[dev-dependencies]`). So
+nessa-conversation and nessa-gateway open no MCP socket and keep no MCP infrastructure
+file of their own, and a change here compiles only this crate and nessa-server again.
 
 The conversation service (`crates/nessa-conversation/src/application/service/`) has one
 folder per use case. A new method goes with the use case it serves. `service.rs` keeps
@@ -1760,26 +1767,25 @@ legacy stream, server stream, or recovery), the owning `http_shutdown`
 close-fence tests, `connection_end`
 for the Connection-private State/watch admission snapshot, `post_streams`
 and their shared `post_body` test fixture, tested in
-`tests/infrastructure/mcp/` against in-process and process fixtures. The
-gateway's `src/mcp_servers/` owns the stand-in rules, the session token and
+`tests/infrastructure/mcp/` against in-process and process fixtures. `crates/nessa-mcp-servers/src/` owns the stand-in rules, the session token and
 the resource ticket, and a user's server as stored with the edits made to
-the stored list (`domain/configured_server.rs`), the relay and the `mcp-relay`
-command's own part (their socket is in `nessa-conversation-local`), the
-grants that tie each stand-in to its conversation (each the owner's own
-grant, carrying what its stand-ins forward), the store an MCP App's
-resources wait in behind their tickets, and the view's tool UI lookup
-(`infrastructure`), and `GET /mcp-resources`, where a ticket is redeemed
-(`entrypoint`); managing the stored servers — `mcpServers.list`, `.save`,
-`.remove` and `.inspect`, their wire in `nessa-gateway-work/src/mcp_servers`
-(which fits an inspection to the frame's bound) — is `application/settings.rs` over its
-ports (`application/ports.rs`), with the adapters
-`infrastructure/stored_servers.rs` (the one reader and writer of
-`agents.mcpServers`), `infrastructure/config_store.rs` (`config.json`'s
-edits and the lock's bounded wait, over the `ConfigFiles` port), `infrastructure/live_set.rs` (the live set
-over the `McpServerSet` port, and `LaunchSettings`, the one place a stored server becomes
-a launch), `infrastructure/inspector.rs` (one server started once with
-`McpOnceOpener::open_once`, read within its bounds, then stopped; tested against
-real processes in `tests/mcp_servers/inspect.rs`) and
+the stored list (`domain/configured_server.rs`); `crates/nessa-conversation-local/src/mcp_servers/infrastructure/`
+owns the relay and the `mcp-relay` command's own part (beside their socket in
+`nessa-conversation-local`), the grants that tie each stand-in to its conversation
+(each the owner's own grant, carrying what its stand-ins forward), the store an MCP App's
+resources wait in behind their tickets, and the view's tool UI lookup; and
+`crates/nessa-gateway/src/mcp_servers/entrypoint/` owns `GET /mcp-resources`, where a
+ticket is redeemed through `ResourceTicketRedeemer`. Managing the stored servers —
+`mcpServers.list`, `.save`, `.remove` and `.inspect`, their wire in
+`nessa-gateway-work/src/mcp_servers` (which fits an inspection to the frame's bound) — is
+`nessa-mcp-servers/src/application/settings.rs` over its ports (`application/ports.rs`),
+with the adapters in `nessa-conversation-local/src/mcp_servers/infrastructure/`:
+`stored_servers.rs` (the one reader and writer of `agents.mcpServers`), `config_store.rs`
+(`config.json`'s edits and the lock's bounded wait, over the `ConfigFiles` port),
+`live_set.rs` (the live set over the `McpServerSet` port, and `LaunchSettings`, the one
+place a stored server becomes a launch), `inspector.rs` (one server started once with
+`McpOnceOpener::open_once`, read within its bounds, then stopped; tested against real
+processes in `crates/nessa-conversation-local/tests/mcp_servers/inspect.rs`) and
 `nessa-conversation-local/src/mcp_servers/settings_audit.rs`
 ([design](design/mcp-connections.md#managing-the-stored-servers)); in
 `@nessa/client` they are in `client.plugins`, its refusals in

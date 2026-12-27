@@ -18,7 +18,7 @@ use nessa_conversation::application::{
     MAX_DIRECTORY_WRITE_BYTES, MAX_EARLIER_TURNS, MAX_TURN_HOPS, PROJECT_RULES_TOOL,
     PUBLISH_FILE_TOOL, PUBLISH_PAGE_TOOL, READ_TURN_TOOL, REQUEST_ACCESS_TOOL,
 };
-use nessa_conversation::mcp_servers::application::{BuiltInAnswer, BuiltInFuture, BuiltInServer};
+use nessa_mcp_servers::application::{BuiltInAnswer, BuiltInFuture, BuiltInServer};
 use crate::decision_helper_tools;
 use crate::helper_answers;
 pub use crate::owner_ask::{owner_ask, owner_ask_input_schema};
@@ -3084,7 +3084,7 @@ mod tests {
             MAX_DIRECTORY_WRITE_BYTES
         );
         assert!(
-            line.len() < nessa_conversation::mcp_servers::infrastructure::MAX_BUILT_IN_LINE_BYTES,
+            line.len() < nessa_mcp_servers::application::MAX_BUILT_IN_LINE_BYTES,
             "a write its schema admits ends the connection"
         );
     }

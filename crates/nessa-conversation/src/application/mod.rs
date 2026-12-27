@@ -303,7 +303,8 @@ pub use live_changes::{LiveChangePublisher, LiveChanges};
 pub use mcp_apps::{
     ContextDrop, DroppedContexts, HeldResource, McpAppAsk, McpAppAudit, McpAppAuditPhase,
     McpAppAuditRecord, McpAppError, McpAppFailure, McpAppFuture, McpAppInitiator, McpAppOutcome,
-    McpAppPorts, McpAppRef, McpAppWithdrawal, McpApps, ResourceTickets, TicketEnd, TicketRefusal,
+    McpAppPorts, McpAppRef, McpAppWithdrawal, McpApps, Redemption, ResourceTicketRedeemer,
+    ResourceTickets, TicketEnd, TicketRefusal,
     TrustNotKept, TrustedApps, MAX_HELD_RESOURCE_BYTES, MAX_HELD_TICKETS,
     RESOURCE_TICKET_LIFETIME_MS,
 };

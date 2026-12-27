@@ -34,7 +34,7 @@ use super::warm_up::{CurrentKeyedWarmUp, PreparedRuntime};
 use crate::agents::application::{RefusedSignIns, SignInEvidenceStore, SignInObserver};
 use crate::conversation::application::{ChannelWorkStore, ChannelWorkStores};
 #[cfg(unix)]
-use crate::mcp_servers::infrastructure::{ConfigCheck, ConfigJson};
+use nessa_conversation_local::mcp_servers::infrastructure::{ConfigCheck, ConfigJson};
 use crate::webhooks::infrastructure::DeliveryDependencies;
 #[cfg(unix)]
 use crate::{
@@ -61,9 +61,9 @@ use crate::{
     },
     core::RunError,
     env::Environment,
-    mcp_servers::infrastructure::ResourceTicketStore,
     product::{ProductDependencies, ProductRouteState},
 };
+use nessa_conversation_local::mcp_servers::infrastructure::ResourceTicketStore;
 use nessa_agent_credentials::CredentialNamespace;
 use nessa_agent_launch::spec::LaunchAgent;
 use nessa_attachments::application::{AttachmentService, HeldReads};
@@ -2035,7 +2035,7 @@ pub(super) fn mcp_app_ports(
 ) -> McpAppPorts {
     let dropped = mcp.start_recorders(audit.clone());
     McpAppPorts {
-        apps: Arc::new(crate::mcp_servers::infrastructure::SessionApps(Arc::new(
+        apps: Arc::new(nessa_conversation_local::mcp_servers::infrastructure::SessionApps(Arc::new(
             mcp.servers.clone(),
         ))),
         audit,
@@ -2776,7 +2776,7 @@ async fn conversations(
     resolver.register_session_eraser(&mut erasers);
     // The view finds each MCP call's UI in its server's open sessions' lists.
     let tool_uis: Arc<dyn McpToolUis> = match &mcp {
-        Some(mcp) => Arc::new(crate::mcp_servers::infrastructure::ListedToolUis(Arc::new(
+        Some(mcp) => Arc::new(nessa_conversation_local::mcp_servers::infrastructure::ListedToolUis(Arc::new(
             mcp.servers.clone(),
         ))),
         None => Arc::new(NoMcpToolUis),

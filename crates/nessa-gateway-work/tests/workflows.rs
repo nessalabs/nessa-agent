@@ -8,7 +8,7 @@ use nessa_conversation::application::{
     AgentToolAudit, AgentToolAuditRecord, ConversationCaller, ConversationFuture,
     ConversationService, RequestedConversation, SubmissionMode, SubmittedMessage, TurnOrigin,
 };
-use nessa_conversation::mcp_servers::application::BuiltInServer;
+use nessa_mcp_servers::application::BuiltInServer;
 use nessa_conversation_stores::conversation_test_support::{self, ProviderFactory};
 use nessa_gateway_frame::testing::{connected, person, KeptEnds, StandInGate, StandInWire, Told};
 use nessa_gateway_frame::{AdmittedAs, LaneSizes, Lanes, Refusal, WayIn};

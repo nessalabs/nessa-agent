@@ -4,13 +4,13 @@ use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use nessa_agent_domain::mcp_apps::{UiCsp, UiPermissions};
-use nessa_conversation::mcp_servers::application::{
+use nessa_mcp_servers::application::{
     EditProblem, Edited, InspectCut, InspectFailure, InspectedTool, InspectedUi, Inspection,
     ListedServer, LiveSetOutcome, McpServerAuditPhase, McpServerInitiator, McpServerOutcome,
     McpServerSettingsError, ServerList, ServerProblem,
 };
-use nessa_conversation::mcp_servers::domain::{ServerEdit, StdioServer};
-use nessa_conversation::mcp_servers::infrastructure::settings_test_support::{
+use nessa_mcp_servers::domain::{ServerEdit, StdioServer};
+use nessa_conversation_local::mcp_servers::infrastructure::settings_test_support::{
     absolute, config, entry, inspected_over, settings_at_full_size, settings_for, LeapingClock,
     MemoryFiles, RecordingAudit, ScriptedInspector,
 };

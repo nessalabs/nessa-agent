@@ -2,7 +2,7 @@ use super::*;
 use nessa_conversation::application::TestWriter as Writer;
 use nessa_conversation::application::{AgentToolAuditRecord, ConversationSummaries};
 use nessa_agent_tools::conversation_tools::ConversationTools;
-use nessa_conversation::mcp_servers::application::BuiltInServer;
+use nessa_mcp_servers::application::BuiltInServer;
 use nessa_agent_domain::agent_execution::{
     executions::{AgentSource, ExecutionId, Initiation},
     sessions::SessionId,

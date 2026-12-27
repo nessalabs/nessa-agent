@@ -9,7 +9,7 @@ use crate::app_call_test_support::{caller, Fixture, Hold, INSTANCE, OTHER_INSTAN
 use crate::application::app_reviews::{ALLOW, DENY, MAX_APP_REVIEW_BYTES, MAX_OPEN_APP_REVIEWS};
 use crate::application::mcp_apps::TicketEnd;
 use crate::application::DeletionFailures;
-use crate::mcp_servers::domain::MAX_APP_ARGUMENTS_BYTES;
+use nessa_mcp_servers::domain::MAX_APP_ARGUMENTS_BYTES;
 use nessa_agent_domain::agent_execution::permissions::MAX_OPEN_REVIEWS;
 use nessa_agent_domain::agent_execution::questions::MAX_OPEN_QUESTIONS;
 use nessa_agent_domain::mcp_apps::{ToolHints, ToolUi, UiCsp, UiResource, UiVisibility};

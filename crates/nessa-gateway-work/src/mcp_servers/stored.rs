@@ -10,8 +10,8 @@ use nessa_contract_work::shapes::{
     McpServersConfigTooLargeDetails, McpServersDeleteParams, McpServersListResult,
     McpServersSaveParams, McpServersWriteResult,
 };
-use nessa_conversation::mcp_servers::application::{Edited, LiveSetOutcome};
-use nessa_conversation::mcp_servers::domain::{
+use nessa_mcp_servers::application::{Edited, LiveSetOutcome};
+use nessa_mcp_servers::domain::{
     RemoteServerSave, ServerEdit, ServerSave, StdioServer,
 };
 use nessa_gateway_frame::{Caller, Handle, Refused};

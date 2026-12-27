@@ -9,7 +9,7 @@ use crate::mcp_servers::application::{
     McpServerSettingsError,
 };
 use crate::mcp_servers::domain::{ServerEdit, ServerSave};
-use crate::mcp_servers::infrastructure::settings_test_support::{
+use nessa_conversation_local::mcp_servers::infrastructure::settings_test_support::{
     config, entry, initiator, inspected_over, server, settings_for, settings_over, LeapingClock,
     ManualClock, MemoryFiles, RecordingAudit, ScriptedInspector,
 };

@@ -3449,7 +3449,7 @@ mod tests {
 
     #[tokio::test]
     async fn s1_mcp_servers_are_forbidden_without_plugins_manage_before_params() {
-        use crate::mcp_servers::infrastructure::settings_test_support::{
+        use nessa_conversation_local::mcp_servers::infrastructure::settings_test_support::{
             config, settings_for, MemoryFiles, RecordingAudit,
         };
         let files = MemoryFiles::holding(config(vec![]));

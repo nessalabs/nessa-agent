@@ -4,7 +4,7 @@ use nessa_contract_work::shapes::{
     McpServerAuthorization, McpServerKind, McpServerListEntry, McpServersCheckResult,
     McpServersInspectCut, McpServersListResult,
 };
-use nessa_conversation::mcp_servers::application::{
+use nessa_mcp_servers::application::{
     InspectCut, Inspection, ListedServer, ServerList,
 };
 use nessa_mcp_authorization::application::ListedAuthorization;

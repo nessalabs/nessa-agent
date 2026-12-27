@@ -6,13 +6,10 @@ use crate::conversation::application::{
     CatalogueReadSource, ConversationAccessPolicyEvaluator, ConversationMetadataReader,
     ConversationRepository, ConversationService, McpAppAudit, OwnerPhonePolicyEvaluator,
     OwnerPhoneReceiverAuthority, ReceiverAuthority, RecordReadSource, RememberedRules,
-    ReviewNoticeAuditor, ShareGrants, WatchCatalogue, WatchRecords,
+    ResourceTicketRedeemer, ReviewNoticeAuditor, ShareGrants, WatchCatalogue, WatchRecords,
 };
 pub use crate::core::limit_log::note_limit;
-use crate::mcp_servers::{
-    application::McpServerSettings, entrypoint::http::ResourceRoute,
-    infrastructure::ResourceTicketStore,
-};
+use crate::mcp_servers::{application::McpServerSettings, entrypoint::http::ResourceRoute};
 use crate::providers::Probe;
 use crate::timer::clock;
 use crate::webhooks::infrastructure::WebhookRuntime;
@@ -195,7 +192,7 @@ pub struct McpRoutes {
     /// service, redeemed at `GET /mcp-resources`, which records each
     /// redemption in the audit beside it before serving. `None` when no MCP server is
     /// composed, and then that route answers every ticket `404`.
-    pub resource_tickets: Option<(Arc<ResourceTicketStore>, Arc<dyn McpAppAudit>)>,
+    pub resource_tickets: Option<(Arc<dyn ResourceTicketRedeemer>, Arc<dyn McpAppAudit>)>,
     pub settings: Option<Arc<McpServerSettings>>,
     /// Remote MCP authorization. `None` when this gateway is not managing
     /// stored servers. `mcpServers.authorize` and `mcpServers.revoke` use it.
@@ -884,7 +881,7 @@ impl ProductRouteState {
     /// redemption in. Composed only with MCP servers.
     pub fn with_resource_tickets(
         mut self,
-        tickets: Arc<ResourceTicketStore>,
+        tickets: Arc<dyn ResourceTicketRedeemer>,
         audit: Arc<dyn McpAppAudit>,
     ) -> Self {
         self.mcp.resource_tickets = Some((tickets, audit));

@@ -28,9 +28,9 @@ use nessa_conversation::{
         SandboxPhase, SandboxResetError, SandboxRun, SandboxView,
     },
     domain::{BackgroundCommand, TaskCause, TaskOutcome, TaskPlace, TaskStop},
-    mcp_servers::domain::RELAY_SUBCOMMAND,
 };
 use nessa_deployment::Epoch;
+use nessa_mcp_servers::domain::RELAY_SUBCOMMAND;
 use nessa_model_egress::{application::TurnRevocations, domain::RunRef};
 use nessa_protocol::{
     lease::{CommandEnd, MAX_DATA_BYTES},

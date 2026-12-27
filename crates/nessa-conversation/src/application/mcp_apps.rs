@@ -329,6 +329,33 @@ pub trait ResourceTickets: Send + Sync {
     fn release_app(&self, conversation: &ConversationId, app: &McpAppRef, by: &McpAppInitiator);
 }
 
+/// A ticket redeemed: the bytes it held, which the route serves once their
+/// redemption is on record, and which ticket it was.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Redemption {
+    pub resource: HeldResource,
+    pub ticket_digest: nessa_mcp_servers::domain::ResourceTicketDigest,
+}
+impl Redemption {
+    /// The reading call's record of the redemption: `TicketRedeemed`, taken
+    /// by the app that read the resource, on behalf of its caller.
+    pub fn audit_record(&self) -> McpAppAuditRecord {
+        self.resource.audit_record(
+            McpAppAuditPhase::TicketRedeemed {
+                ticket_digest: self.ticket_digest.to_hex(),
+            },
+            self.resource.record.initiator.clone(),
+        )
+    }
+}
+
+/// Redeems a held resource ticket once, handing back its bytes and audit
+/// context. Implemented by the ticket store in `nessa-conversation-local` and
+/// wired into the HTTP resource route by `nessa-server`.
+pub trait ResourceTicketRedeemer: Send + Sync {
+    fn redeem(&self, ticket: &[u8]) -> Option<Redemption>;
+}
+
 pub const RESOURCE_TICKET_LIFETIME_MS: u64 = MCP_RESOURCE_TICKET_MS;
 /// The most a conversation may hold behind tickets at once.
 pub const MAX_HELD_RESOURCE_BYTES: usize = 16 * 1024 * 1024;

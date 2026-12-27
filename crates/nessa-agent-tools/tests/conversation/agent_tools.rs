@@ -7,12 +7,11 @@ use nessa_conversation::application::{
 #[cfg(unix)]
 use nessa_agent_tools::conversation_tools::ConversationTools;
 #[cfg(unix)]
-use nessa_conversation::mcp_servers::{
-    domain::ConfigurationKey,
-    infrastructure::{
-        built_in_digest, read_line, write_line, Answer, ConversationGrants, Hello, OsTokens, Relay,
-    },
+use nessa_conversation_local::mcp_servers::infrastructure::{
+    built_in_digest, read_line, write_line, Answer, ConversationGrants, Hello, OsTokens, Relay,
 };
+#[cfg(unix)]
+use nessa_mcp_servers::domain::ConfigurationKey;
 #[cfg(unix)]
 use nessa_acp::sessions::StandInGrants;
 use nessa_agent_domain::agent_execution::executions::{ExecutionId, Initiation};

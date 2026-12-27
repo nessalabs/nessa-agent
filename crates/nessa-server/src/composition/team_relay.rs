@@ -1,7 +1,7 @@
 use crate::conversation::application::{ConversationError, ConversationService};
 use crate::mcp_servers::application::{TeamSession, TeamStandIn};
-use crate::mcp_servers::infrastructure::TeamRelay;
-use crate::mcp_servers::infrastructure::TeamSlot;
+use nessa_conversation_local::mcp_servers::infrastructure::TeamRelay;
+use nessa_conversation_local::mcp_servers::infrastructure::TeamSlot;
 use nessa_mcp_authorization::application::team_connectors::ConnectorId;
 use nessa_mcp_authorization::application::team_owner::TeamConnectorOwner;
 use nessa_mcp_authorization::application::{AdmissionRefusal, AdmittedToken};

@@ -303,6 +303,7 @@
         "nessa-changes",
         "nessa-docs",
         "nessa-mcp-authorization",
+        "nessa-mcp-servers",
         "nessa-projection",
         "nessa-protocol"
       ]
@@ -372,6 +373,10 @@
     "nessa-mcp-authorization": {
       "layer": "use cases",
       "whole": true
+    },
+    "nessa-mcp-servers": {
+      "layer": "use cases",
+      "beside": ["nessa-auth", "nessa-mcp-authorization"]
     },
     "nessa-model-egress": {
       "layer": "use cases",
@@ -532,6 +537,7 @@
         "nessa-gateway-frame",
         "nessa-github",
         "nessa-mcp-protocol",
+        "nessa-mcp-servers",
         "nessa-product-codecs",
         "nessa-product-values",
         "nessa-projection-core",
@@ -693,6 +699,12 @@
       "from": "nessa-conversation",
       "to": "nessa-telemetry",
       "piece": "V"
+    },
+    {
+      "from": "nessa-mcp-servers",
+      "to": "nessa-telemetry",
+      "piece": "V",
+      "movedFrom": "nessa-conversation"
     },
     {
       "from": "nessa-gateway",
