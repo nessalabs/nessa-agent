@@ -1,7 +1,7 @@
 use super::*;
 use crate::application::{
     AppHoldings, Companion, CompanionKey, CompanionOwner, CompanionViews, CompanionWords,
-    ConversationFuture, ConversationRepository, OwnerTransfer, MAX_COMPANIONS,
+    ConversationFuture, ConversationRepository, OwnerTransfer, ReadOpening, MAX_COMPANIONS,
 };
 use nessa_auth::application::owner_moves::OwnerMoves;
 use nessa_auth::domain::{GroupId, Owner, OwnerRef};
@@ -13,6 +13,7 @@ struct Views {
     undeclared: Mutex<Vec<String>>,
     unread: Mutex<bool>,
     holds_nothing: Mutex<bool>,
+    pauses: Mutex<Option<Arc<tokio::sync::Barrier>>>,
     deletes: Mutex<Option<(ConversationService, ConversationId)>>,
     deleting: Mutex<Option<tokio::task::JoinHandle<()>>>,
 }
@@ -23,6 +24,11 @@ impl CompanionViews for Views {
         views: &'a [(ExtensionAppId, String)],
     ) -> ConversationFuture<'a, Vec<bool>> {
         Box::pin(async move {
+            let pauses = self.pauses.lock().unwrap().take();
+            if let Some(pause) = pauses {
+                pause.wait().await;
+                pause.wait().await;
+            }
             let deletes = self.deletes.lock().unwrap().take();
             if let Some((service, id)) = deletes {
                 let mut deleting = tokio::spawn(async move { delete(&service, &id).await });
@@ -217,6 +223,31 @@ async fn spec_companion_003_not_shown_once_the_chat_is_anothers() {
     }
     beside.moves(person("another"), person("person")).await;
     assert_eq!(beside.shown().await, ["iPhone"]);
+}
+
+#[tokio::test]
+async fn spec_companion_003_chat_given_away_while_its_companions_are_checked() {
+    for opening in [ReadOpening::Open, ReadOpening::LiveOnly] {
+        let beside = Beside::a_chat().await;
+        beside.sets("person", "phone", "iPhone").await.unwrap();
+        let pause = Arc::new(tokio::sync::Barrier::new(2));
+        *beside.views.pauses.lock().unwrap() = Some(pause.clone());
+        let person = |who: &str| OwnerRef::Person(PrincipalId::new(who).unwrap());
+        let team = || OwnerRef::Group(GroupId::new("team").unwrap());
+        let reads =
+            beside
+                .fixture
+                .service
+                .read_at(beside.chat.clone(), caller("person", "read"), opening);
+        let gives_away = async {
+            pause.wait().await;
+            beside.moves(person("person"), team()).await;
+            beside.moves(team(), person("another")).await;
+            pause.wait().await;
+        };
+        let (read, ()) = tokio::join!(reads, gives_away);
+        assert!(matches!(read, Err(ConversationError::NotFound)));
+    }
 }
 
 #[tokio::test]
