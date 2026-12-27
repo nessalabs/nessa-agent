@@ -1,4 +1,3 @@
-//! Parsed online requests carry no invented source identity.
 use super::*;
 use uuid::Uuid;
 #[test]
@@ -59,7 +58,6 @@ fn device_commands_take_only_a_profile() {
     assert!(matches!(parse(&blank), Err(CommandError::Arguments)));
     let status = ["status", "profile"].map(str::to_owned);
     assert!(matches!(parse(&status), Ok(Command::Status { .. })));
-    // Review F2: online commands take no cache; the profile names its one.
     for cached in [
         vec!["status", "cache", "profile"],
         vec![
@@ -77,15 +75,12 @@ fn device_commands_take_only_a_profile() {
             "{cached:?}"
         );
     }
-    // The code is never an argument.
     let code = ["pair", "profile", "ABCD-EFGH"].map(str::to_owned);
     assert!(matches!(parse(&code), Err(CommandError::Arguments)));
     let bare = ["status"].map(str::to_owned);
     assert!(matches!(parse(&bare), Err(CommandError::Arguments)));
 }
 
-/// The recheck pass is mandatory and counts, so a run of zero passes
-/// is an argument error; counts are the same digits-only grammar as pages.
 #[test]
 fn follow_requires_a_positive_pass_count() {
     let target = Uuid::new_v4().to_string();
@@ -105,8 +100,6 @@ fn follow_requires_a_positive_pass_count() {
     assert!(matches!(parse(&missing), Err(CommandError::Arguments)));
 }
 
-/// `fetch` names the file exactly as the view does; each part is checked by
-/// the value that owns its syntax before anything is opened or dialled.
 #[test]
 fn fetch_names_a_held_file_and_its_output() {
     let target = Uuid::new_v4().to_string();

@@ -148,8 +148,6 @@ impl AgentError {
         if self.validate_retained_size().is_ok() {
             return self;
         }
-        // Compact leaf diagnostics without expanding a bounded report. WorkStatus
-        // and resource status are explicit facts outside this diagnostic tree.
         let self_error = match self {
             Self::Configuration(text) => return Self::Configuration(compact_diagnostic(text)),
             Self::Unsupported(text) => return Self::Unsupported(compact_diagnostic(text)),

@@ -215,8 +215,6 @@ async fn save_units_remain_private_to_source_and_receiver_until_completion() {
     assert!(receiver.snapshot().is_none());
     let checkpoint = receiver.checkpoint().unwrap();
     let mut restarted = TranscriptFold::restore(scope, 0, &checkpoint).unwrap();
-    // The existing downloaded journal restages from published A, including
-    // the already downloaded but unpublished unit.
     restarted.apply(&page.records).unwrap();
     assert_eq!(restarted.applied(), 2);
     assert_eq!(restarted.fact_count(), 1);

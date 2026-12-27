@@ -277,8 +277,6 @@ fn tool_content_is_compact_exact_and_distinguishes_unknown_from_empty_prior_text
             new: ""
         }
     );
-    // Cloning FilePath may compact it; use the owned path to prove accounting
-    // includes capacity still retained by an immutable path value.
     let changed = ToolContent::diff(path, Some(reserved("é")), reserved("new"));
     assert_eq!(changed.payload_bytes(), 8192 + "é".len() + 3);
     let update = ToolCallUpdate::new(
@@ -360,12 +358,10 @@ fn an_mcp_identity_is_observed_once_carried_through_sparse_updates_and_counted()
     let named = update("tool").with_mcp_tool(mcp.clone());
     assert_eq!(named.mcp_tool(), Some(&mcp));
     assert_eq!(update("tool").mcp_tool(), None);
-    // The names, and the box that holds them apart from the observation.
     let retained = std::mem::size_of::<McpTool>() + mcp.payload_bytes();
     assert_eq!(named.payload_bytes(), retained);
     let mut session = session(&execution);
     session.observe_tool(&execution, named.clone()).unwrap();
-    // A later update that names nothing keeps what was observed.
     let status = ToolCallUpdate::new(
         id.clone(),
         None,
@@ -383,8 +379,6 @@ fn an_mcp_identity_is_observed_once_carried_through_sparse_updates_and_counted()
         tool.payload_bytes(),
         execution.as_str().len() + id.as_str().len() + retained
     );
-    // Arguments are counted with the identity: on the update, on the tool,
-    // and after a later update that replaces them or leaves them.
     let json = r#"{"city":"Oslo"}"#;
     let arguments = McpCallArguments::new(json).unwrap();
     assert_eq!(
@@ -399,9 +393,6 @@ fn an_mcp_identity_is_observed_once_carried_through_sparse_updates_and_counted()
     let held = execution.as_str().len() + id.as_str().len() + retained + argument_bytes;
     assert_eq!(tool.payload_bytes(), held);
     assert_eq!(tool.payload_bytes_after(&status), held);
-    // Naming the tool again keeps the arguments just counted. Both the
-    // identity branch and the argument branch of the prediction have to run:
-    // each is a retained allocation.
     assert_eq!(tool.payload_bytes_after(&named), held);
     let replaced = "{}";
     let replacement = update("tool").with_mcp_arguments(McpCallArguments::new(replaced).unwrap());
@@ -413,7 +404,6 @@ fn an_mcp_identity_is_observed_once_carried_through_sparse_updates_and_counted()
             + std::mem::size_of::<McpCallArguments>()
             + replaced.len()
     );
-    // A tool no update named stays without one.
     session.observe_tool(&execution, update("plain")).unwrap();
     let plain = session.tool(&ToolCallId::new("plain").unwrap()).unwrap();
     assert_eq!(plain.observation().mcp_tool(), None);
@@ -426,7 +416,6 @@ fn a_structured_result_is_bounded_exact_json_text_beside_the_result_text() {
     assert_eq!(structured.view(), ToolContentView::Structured(json));
     assert_eq!(structured.payload_bytes(), json.len());
     assert_ne!(structured, ToolContent::text(json));
-    // A JSON string exactly at the bound, and one byte past it.
     let exact = format!("\"{}\"", "a".repeat(MAX_STRUCTURED_RESULT_BYTES - 2));
     assert!(ToolContent::structured(exact.clone()).is_ok());
     assert_eq!(
@@ -492,10 +481,8 @@ fn a_live_tool_call_keeps_its_first_mcp_identity_and_refuses_another() {
             session.observe_tool(&execution, conflicting),
             Err(ExecutionError::DifferentMcpTool)
         );
-        // Refused whole: nothing of the update was applied.
         assert_eq!(session.tool(&id).unwrap().observation(), &before);
     }
-    // The same identity again, or none, is accepted.
     session
         .observe_tool(&execution, update("tool").with_mcp_tool(first.clone()))
         .unwrap();
@@ -578,7 +565,6 @@ fn a_structured_result_must_be_one_json_value() {
             "{invalid:?}"
         );
     }
-    // Deep nesting is checked without recursion.
     let deep = format!("{}{}", "[".repeat(30_000), "]".repeat(30_000));
     assert!(ToolContent::structured(deep).is_ok());
     let unbalanced = format!("{}{}", "[".repeat(30_000), "]".repeat(29_999));

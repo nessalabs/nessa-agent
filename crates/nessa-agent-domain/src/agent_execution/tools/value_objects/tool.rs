@@ -94,8 +94,6 @@ pub struct ToolCallUpdate {
     status: Option<ToolStatus>,
     locations: Option<Vec<FileLocation>>,
     content: Option<Vec<ToolContent>>,
-    // Boxed: most tools are not MCP calls, and an observation is held (and
-    // undone) inline in larger values.
     mcp_tool: Option<Box<McpTool>>,
     /// Arguments the gateway's connection saw for this call. None leaves any
     /// already observed as they were: an update that does not repeat them
@@ -237,8 +235,6 @@ pub struct ToolObservation {
     status: Option<ToolStatus>,
     locations: Option<Vec<FileLocation>>,
     content: Option<Vec<ToolContent>>,
-    // Boxed: most tools are not MCP calls, and an observation is held (and
-    // undone) inline in larger values.
     mcp_tool: Option<Box<McpTool>>,
     mcp_arguments: Option<McpCallArguments>,
     input: Option<ToolCallInput>,
@@ -797,8 +793,6 @@ mod reversible_tests {
             })
         ));
         assert_eq!(
-            // One instantiation (String) meets every arm: the coverage gate
-            // scores a generic function by its best single instantiation.
             ToolCallInput::new(String::from("[1]")).unwrap_err(),
             ExecutionError::InvalidToolInput
         );
@@ -808,7 +802,6 @@ mod reversible_tests {
         let original = ToolObservation::default().with_update(bare().with_input(input.clone()));
         assert_eq!(original.input(), Some(&input));
         assert!(original.payload_bytes() >= input.as_str().len());
-        // Sizing an update counts its input in place of the observed one.
         let longer = ToolCallInput::new(r#"{"cmd":"ls -la"}"#).unwrap();
         assert_eq!(
             original.payload_bytes_after(&bare()),
@@ -818,8 +811,6 @@ mod reversible_tests {
             original.payload_bytes_after(&bare().with_input(longer)),
             original.payload_bytes() + 4
         );
-        // The gate scores this function per test binary, so this one names
-        // the MCP arguments arm too.
         let arguments = McpCallArguments::new(String::from(r#"{"q":1}"#)).unwrap();
         assert_eq!(
             original.payload_bytes_after(&bare().with_mcp_arguments(arguments.clone())),

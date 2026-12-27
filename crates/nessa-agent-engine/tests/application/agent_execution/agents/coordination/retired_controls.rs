@@ -34,8 +34,6 @@ async fn restore_attachment(agent: &Agent, prior: &WorkPermit) {
         .run_preparation(preparation, async { Ok(()) })
         .await
         .unwrap();
-    // Confirmed restoration changes the attachment generation, not the work
-    // generation. Comparing the latter alone cannot reject old state effects.
     assert_eq!(
         agent.inner.lifecycle.work_generation(),
         prior.work_generation()
@@ -68,8 +66,6 @@ async fn retired_control_failure_returns_without_stopping_restored_attachment() 
         assert!(poll_fn(|cx| Poll::Ready(control.as_mut().poll(cx)))
             .await
             .is_pending());
-        // Hold the older control's polling while another operation reports
-        // cleanup and the next invocation prepares a new attachment.
         restore_attachment(&agent, &admission).await;
         release.send(()).unwrap();
         assert_eq!(control.await, Err(AgentError::StalePermission));
@@ -170,7 +166,6 @@ async fn retired_control_supervisor_failure_cannot_block_restored_attachment() {
     let (agent, backend) = agent_with_backend().await;
     let old = agent.accept_control().unwrap();
     restore_attachment(&agent, &old).await;
-    // The old task's failed join resumes after a different attachment is ready.
     agent.inner.lifecycle.block_control(old.control_origin());
     let current = agent
         .accept_control()
@@ -180,7 +175,6 @@ async fn retired_control_supervisor_failure_cannot_block_restored_attachment() {
         Ok(())
     );
     assert!(backend.closes.lock().unwrap().is_empty());
-    // The same failure still fences the attachment that actually owns the task.
     agent
         .inner
         .lifecycle
@@ -191,7 +185,6 @@ async fn retired_control_supervisor_failure_cannot_block_restored_attachment() {
     agent.close(actor()).await.unwrap();
 }
 
-// #922 R1: unwind belongs to the admitted permit's captured attachment.
 #[tokio::test]
 async fn permit_unwind_fences_current_but_not_retired_attachment_or_ordinary_drop() {
     for (execution_started, unwind, replacement) in [

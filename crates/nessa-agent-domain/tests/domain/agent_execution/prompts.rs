@@ -83,7 +83,6 @@ fn prompt_builder_preserves_each_contribution_and_exact_text_in_append_order() {
     assert_eq!(prompt.contributions().next().unwrap().source(), &core);
     assert_eq!(prompt, SystemPrompt::new(expected).unwrap());
     assert_eq!(prompt.clone(), prompt);
-    // Equal provider text does not erase differences in provenance.
     let single_source = SystemPromptBuilder::new()
         .text(core.clone(), prompt.text().as_str())
         .build()
@@ -126,7 +125,6 @@ fn a_carried_turn_holds_bounded_text_and_a_clipped_one_keeps_its_start() {
     let only = CarriedTurn::new(Some(" "), Some("reply"), None).unwrap();
     assert_eq!((only.said(), only.reply()), (None, Some("reply")));
 
-    // "é" is two bytes, so an odd bound falls inside one and steps back.
     let long = format!("a{}", "é".repeat(max));
     let clipped = CarriedTurn::clipped(Some(&long), Some(" short "), None).unwrap();
     assert_eq!(clipped.said().unwrap().len(), max - 1);
@@ -146,7 +144,6 @@ fn carried_history_keeps_the_newest_within_its_bounds_and_refuses_more() {
     assert_eq!(empty.text_bytes(), 0);
     assert!(!CarriedHistory::newest(1, Vec::new()).is_empty());
 
-    // The byte bound stops it before the turn count does.
     let big =
         || CarriedTurn::new(Some(&"x".repeat(CarriedTurn::MAX_PART_BYTES)), None, None).unwrap();
     let fits = CarriedHistory::MAX_TEXT_BYTES / CarriedTurn::MAX_PART_BYTES;

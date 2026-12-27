@@ -473,7 +473,6 @@ async fn cycle9_cleanup_proof_writer_precedes_replacement_retirement() {
             .await
             .is_pending()
     };
-    // Settle both actual owners before asserting the captured ordering.
     release.send(()).unwrap();
     timeout(Duration::from_secs(2), proof)
         .await

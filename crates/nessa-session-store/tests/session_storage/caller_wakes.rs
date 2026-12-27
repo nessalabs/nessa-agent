@@ -286,7 +286,6 @@ async fn panicking_first_identity_waiter_leaves_the_worker_answering() {
     )
     .await;
     assert_first_wake(observed, COLD_OPEN_BOUND);
-    // The ready oneshot wakes first; find_stream is a second await.
     let found = tokio::time::timeout(STATEMENT_BOUND, async {
         loop {
             if let Poll::Ready(result) = identity
@@ -324,8 +323,6 @@ async fn held_exclusive_lock_past_the_deadline_is_still_cold_open() {
     .await;
     assert_eq!(observed, FirstWake::ColdOpenStillRunning);
     drop(lock);
-    // Poll the parked open itself. A second `initialize` would wait on this
-    // same cell and never drive it.
     tokio::time::timeout(COLD_OPEN_BOUND, async {
         let noop = Waker::noop();
         loop {
@@ -490,8 +487,6 @@ async fn panicking_open_waiter_leaves_the_worker_answering() {
         .await
         .unwrap()
         .unwrap();
-    // create_stream wakes first; replay is a second await. Drive until the
-    // lease is ready. A dead worker fails that replay.
     let opened = tokio::time::timeout(STATEMENT_BOUND, async {
         loop {
             if let Poll::Ready(result) = open.as_mut().poll(&mut Context::from_waker(Waker::noop()))

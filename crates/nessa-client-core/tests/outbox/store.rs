@@ -1,4 +1,3 @@
-//! The phone outbox against a real SQLite file and a scripted gateway.
 use super::sqlite::{open, SqliteIntents};
 use crate::outbox::application::{CommandIds, IntentStore, PhoneOutbox, StoreError};
 use crate::outbox::domain::{
@@ -36,7 +35,6 @@ impl CommandIds for FailMint {
     }
 }
 
-/// The first mint succeeds. The replay's mint fails.
 #[derive(Default)]
 struct MintOnce {
     minted: bool,
@@ -553,8 +551,6 @@ fn audit(cause: Cause, outcome: PhoneOutcome) -> IntentEvent {
     }
 }
 
-/// The first replace that would store `when` instead leaves `planted` committed
-/// and reports a conflict, as another connection's save would.
 struct PlantOn {
     rows: BTreeMap<String, PhoneRecord>,
     events: BTreeMap<String, Vec<IntentEvent>>,
@@ -1327,7 +1323,6 @@ fn the_departure_winner_reloads_before_it_sends() {
     let right = spawn(path.clone(), gate.clone(), sends.clone());
     assert_eq!(left.join().unwrap(), PhoneOutcome::Accepted);
     assert_eq!(right.join().unwrap(), PhoneOutcome::Accepted);
-    // The departure winner reloads the direct receipt rather than sending again.
     assert_eq!(sends.load(Ordering::SeqCst), 1);
     assert_eq!(gate.0.lock().expect("gate").leases, 2);
     let mut check = opened(&path, Scripted::new(Vec::new(), Vec::new()));
@@ -1351,7 +1346,6 @@ fn the_departure_winner_reloads_before_it_sends() {
     );
 }
 
-/// Select which draft contender takes the physical lease first.
 #[derive(Clone, Copy, Debug)]
 enum DepartureOrder {
     LoserCommitted,
@@ -1359,7 +1353,6 @@ enum DepartureOrder {
     LoserFirst,
 }
 
-/// Records actual departure/lease results; gates only the fixture's ordering.
 #[derive(Debug)]
 struct DepartureGate {
     drafts: HashSet<ThreadId>,
@@ -1450,8 +1443,6 @@ impl IntentStore for YieldingLease {
             }
             gate.departures.push((thread::current().id(), result));
             cv.notify_all();
-            // Finish both CAS attempts before either can hold the writer lock.
-            // Otherwise the loser can be blocked in replace rather than lease.
             let _gate = wait_for(cv, gate, |gate| gate.departures.len() >= gate.readers);
         }
         result
@@ -1496,8 +1487,6 @@ impl IntentStore for YieldingLease {
         gate.attempts.insert(me);
         cv.notify_all();
         drop(gate);
-        // This is a substituted store failure, separate from the real SQLite
-        // busy-timeout boundary test. No production timing is changed.
         let result = if fail {
             Err(StoreError::Unavailable)
         } else {
@@ -2330,10 +2319,6 @@ fn a_transition_keeps_its_cause_and_initiator() {
     assert_eq!(events[2].outcome, PhoneOutcome::Accepted);
 }
 
-/// The second sender's lease writes SendLost, a lookup that changes the
-/// outcome, and ForegroundSend. That commit rolls back. Those three events
-/// are written again, and `list` still loads the row
-/// (`docs/design/phone-outbox.md` S15).
 #[test]
 fn an_uncertain_lease_rewrites_every_transition() {
     let mut store = RollbackLease::new();
@@ -2967,7 +2952,6 @@ fn a_replayed_explicit_retry_keeps_its_prefix_after_a_competing_answer() {
             SendAnswer::Receipt(Delivery::Settled),
             failure(SessionErrorCode::TurnRunning),
         ] {
-            // A direct accepted answer outranks a direct turn_running refusal.
             let kept = matches!(
                 contender,
                 PlantedAnswer::WeakerDirect | PlantedAnswer::TwoSendAccepted
@@ -3350,12 +3334,9 @@ fn turn_running_outcome() -> PhoneOutcome {
     PhoneOutcome::Failed(PhoneFailure::Conversation(SessionErrorCode::TurnRunning))
 }
 
-/// How the answer lease's commit ends.
 #[derive(Clone, Copy)]
 enum LeaseCommit {
-    /// The first finished lease rolls back. A later commit lands.
     UncertainOnce,
-    /// The finish reports [`StoreError::Unavailable`] and publishes nothing.
     Unavailable,
 }
 
@@ -3373,7 +3354,6 @@ struct ScriptedLease {
     commit: LeaseCommit,
 }
 
-/// A writer lease whose commit outcome the test chooses.
 #[derive(Clone)]
 struct LeaseScript {
     state: Arc<Mutex<ScriptedLease>>,
@@ -3876,21 +3856,15 @@ fn planted_outbox(path: &Path, kind: PlantedAnswer) -> PhoneOutbox<PlantLookup, 
     )
 }
 
-/// The answer lease rolls back, then a committed answer lands before replay.
 #[derive(Clone, Copy)]
 enum PlantedAnswer {
     LookupFailed,
-    /// Normal retries reset the count before the first lease and after rollback.
     RetryReset(SendAnswer),
     Done,
     TurnRunning,
-    /// The replacement draft departed before the direct answer was saved.
     DepartedDraft,
-    /// A lower-ranked direct answer is committed before the stronger one is replayed.
     WeakerDirect,
-    /// That direct answer is itself the second send.
     TwoSendAccepted,
-    /// A direct unresolved answer, which `turn_running` outranks.
     WeakerUnresolved,
 }
 
@@ -4178,8 +4152,6 @@ impl PhoneGateway for CountingGateway {
     }
 }
 
-/// Compare-and-swap rows. The second lease commit discards its writes and
-/// returns [`StoreError::Uncertain`]. `list` asks the same replay as SQLite.
 struct RollbackLease {
     state: Arc<Mutex<LeaseState>>,
     cv: Arc<Condvar>,

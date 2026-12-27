@@ -1,7 +1,3 @@
-//! One current JSON representation for source and private-cache metadata.
-//! Decode bounds raw input before parsing and asks product field owners. Core
-//! descriptor/revision/page checks and cache atomicity remain with their owners.
-
 use super::catalogue_metadata::CatalogueMetadata;
 use super::domain::{
     ConversationApprovalMode, ConversationModelId, ConversationPreview, ConversationSummary,
@@ -13,7 +9,6 @@ use nessa_types::agents::AgentId;
 use serde::{Deserialize, Deserializer, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-/// Why a catalogue payload could not be written or read.
 pub enum CataloguePayloadError {
     Oversized,
     Malformed,
@@ -58,8 +53,6 @@ fn correlate_entry(metadata: &str, expected: &str) -> Result<(), CataloguePayloa
     Ok(())
 }
 
-/// Write `metadata` as the catalogue entry `entry`'s payload. The entry and
-/// the metadata must name the same conversation.
 pub fn encode(entry: &str, metadata: &CatalogueMetadata) -> Result<Vec<u8>, CataloguePayloadError> {
     let raw = RawMetadata {
         id: metadata.id().to_string(),
@@ -75,8 +68,6 @@ pub fn encode(entry: &str, metadata: &CatalogueMetadata) -> Result<Vec<u8>, Cata
         }),
     };
     correlate_entry(&raw.id, entry)?;
-    // Value uses the same map ordering as the former JSON-object writer,
-    // including a workspace that enables serde_json's preserve_order feature.
     let value = serde_json::to_value(raw).map_err(|_| CataloguePayloadError::Malformed)?;
     let payload = serde_json::to_vec(&value).map_err(|_| CataloguePayloadError::Malformed)?;
     if payload.len() > MAX_CATALOGUE_PAYLOAD_BYTES {
@@ -85,7 +76,6 @@ pub fn encode(entry: &str, metadata: &CatalogueMetadata) -> Result<Vec<u8>, Cata
     Ok(payload)
 }
 
-/// Read the catalogue entry `expected`'s payload back into its metadata.
 pub fn decode(expected: &str, payload: &[u8]) -> Result<CatalogueMetadata, CataloguePayloadError> {
     if payload.len() > MAX_CATALOGUE_PAYLOAD_BYTES {
         return Err(CataloguePayloadError::Oversized);

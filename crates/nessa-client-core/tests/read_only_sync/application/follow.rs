@@ -1,4 +1,3 @@
-//! The follow loop against scripted substitutes, one test per behavior.
 use super::*;
 use crate::read_only_sync::application::FollowRefusal;
 use nessa_contract_sessions::shapes::RecordReadErrorCode;
@@ -11,12 +10,10 @@ enum Call {
     Wait,
     Pass,
 }
-/// A session that answers each call from its script, in order.
 struct Script {
     follow: Option<Result<Following, GatewayError>>,
     waits: VecDeque<Result<Wait, GatewayError>>,
     passes: VecDeque<PassResult>,
-    /// The next pass cannot begin, with this cause.
     unbegun: Option<GatewayError>,
     calls: Vec<Call>,
 }
@@ -72,7 +69,6 @@ enum Line {
     Pass(Trigger, usize),
     View(ViewCursor, bool),
 }
-/// Lines as written; the line numbered `refuse_at` (from zero) is refused.
 #[derive(Default)]
 struct Lines {
     written: Vec<Line>,
@@ -162,8 +158,6 @@ fn an_end_as_the_first_frame_runs_no_pass() {
     assert_eq!(lines, [Line::Following(2)]);
 }
 
-/// The recheck pass runs first even when the session already holds a newer
-/// view, which `wait` then returns at once.
 #[test]
 fn first_pass_is_the_recheck_even_with_a_kept_view() {
     let mut script = Script::new([PassResult::Complete; 2], [view(2, true)]);
@@ -184,7 +178,6 @@ fn first_pass_is_the_recheck_even_with_a_kept_view() {
     assert_eq!(end.reason, EndReason::PassesExhausted);
 }
 
-/// A view whose cursor moved, read while waiting, starts exactly one pass.
 #[test]
 fn a_moved_view_while_waiting_starts_one_pass() {
     let mut script = Script::new(
@@ -203,9 +196,6 @@ fn a_moved_view_while_waiting_starts_one_pass() {
     assert_eq!(end.reason, EndReason::Idle);
 }
 
-/// A view at the cursor already copied changed only live facts: it writes
-/// no line and runs no pass. That includes the first view again, which the
-/// recheck pass already covered. A new incarnation is a moved cursor.
 #[test]
 fn a_view_at_the_same_cursor_runs_no_pass() {
     let moved = ViewCursor {
@@ -240,8 +230,6 @@ fn a_view_at_the_same_cursor_runs_no_pass() {
     assert_eq!(end.reason, EndReason::Idle);
 }
 
-/// An incomplete pass is followed at once by the next one, with no
-/// wait between them.
 #[test]
 fn incomplete_pass_continues_without_waiting() {
     let mut script = Script::new(
@@ -268,8 +256,6 @@ fn incomplete_pass_continues_without_waiting() {
     assert_eq!(end.reason, EndReason::Idle);
 }
 
-/// An authority refusal during a pass ends the run after its line,
-/// with the cause the PC5 recheck is asked for.
 #[test]
 fn authority_failure_ends_unauthorized() {
     let cause = GatewayError::Record(RecordReadErrorCode::WrongReceiver);
@@ -287,9 +273,6 @@ fn authority_failure_ends_unauthorized() {
     assert!(!end.clean());
 }
 
-/// A transport, timeout or protocol failure during a pass, or a
-/// wait's protocol failure, is `unavailable`; a pass that failed with no
-/// gateway cause is `passFailed`. Neither waits or passes again.
 #[test]
 fn transport_or_cache_failure_ends_the_follow() {
     for cause in [
@@ -319,8 +302,6 @@ fn transport_or_cache_failure_ends_the_follow() {
     assert_eq!(run(&mut script, 5).0.reason, EndReason::Unavailable);
 }
 
-/// A pass that cannot begin has no report, so it writes no pass
-/// line; the run ends on its cause.
 #[test]
 fn pass_that_cannot_begin_ends_without_a_pass_line() {
     let mut script = Script::new([], []);
@@ -356,10 +337,6 @@ fn the_follows_end_stops_after_the_running_pass() {
     assert!(asks_status(revoked));
 }
 
-/// A closed connection, while waiting or during a pass, ends
-/// `connectionClosed` whether or not the close carries a reason. Plain EOF
-/// asks for no status recheck. A terminal revoke stays `connectionClosed`
-/// and does ask, so the composition reports that recheck on the ended line.
 #[test]
 fn connection_close_stays_connection_closed() {
     let plain = GatewayError::Closed(None);
@@ -382,7 +359,6 @@ fn connection_close_stays_connection_closed() {
     assert!(asks_status(revoked));
 }
 
-/// A wait that reaches its deadline with nothing read ends cleanly.
 #[test]
 fn idle_wait_ends_cleanly() {
     let mut script = Script::new([PassResult::Complete], [Err(GatewayError::TimedOut)]);
@@ -397,8 +373,6 @@ fn idle_wait_ends_cleanly() {
     assert!(end.clean());
 }
 
-/// The recheck counts toward the budget, and the last pass is not
-/// followed by a wait, even when it was incomplete.
 #[test]
 fn pass_budget_ends_cleanly() {
     let mut script = Script::new([PassResult::Complete], []);
@@ -420,7 +394,6 @@ fn pass_budget_ends_cleanly() {
     assert_eq!(script.calls.last(), Some(&Call::Pass));
 }
 
-/// A refused line stops the loop there; nothing after it is called.
 #[test]
 fn output_failure_stops_the_follow() {
     for (refuse_at, calls) in [
@@ -438,9 +411,6 @@ fn output_failure_stops_the_follow() {
     }
 }
 
-/// A pass answered `source_preparing` is the same pass again, at
-/// once and uncounted toward `MAX_PASSES`; the attempt that succeeds
-/// continues the follow loop as any complete pass does.
 #[test]
 fn preparing_pass_is_retried_until_it_succeeds() {
     let preparing = PassResult::Failed(Some(GatewayError::Record(
@@ -463,13 +433,10 @@ fn preparing_pass_is_retried_until_it_succeeds() {
             Line::Pass(Trigger::Preparing, 3),
         ]
     );
-    // The one counted pass is the one that succeeded.
     assert_eq!(end.reason, EndReason::PassesExhausted);
     assert!(end.clean());
 }
 
-/// A source still preparing after `PREPARING_ATTEMPTS` attempts ends
-/// the run explicitly with that cause; it is never reported as success.
 #[test]
 fn preparing_beyond_the_attempt_bound_ends_unavailable() {
     let (captured, _guard) = limit_log();
@@ -504,8 +471,6 @@ fn preparing_beyond_the_attempt_bound_ends_unavailable() {
     );
 }
 
-/// Discovery attempts answering these failures in order, and the attempts
-/// `discover` made before it returned the one it reports.
 fn discovery(answers: &[Option<GatewayError>]) -> (Option<GatewayError>, u64) {
     let mut answers = answers.iter().copied();
     let mut made = 0_u64;
@@ -530,8 +495,6 @@ fn preparing_discovery_is_retried_until_it_succeeds() {
     assert_eq!(discovery(&[preparing, preparing, None]), (None, 3));
 }
 
-/// A discovery still preparing after `PREPARING_ATTEMPTS` attempts is reported
-/// with that cause; any other failure is reported at once.
 #[test]
 fn discovery_retries_only_preparing_and_only_up_to_the_bound() {
     let (captured, _guard) = limit_log();

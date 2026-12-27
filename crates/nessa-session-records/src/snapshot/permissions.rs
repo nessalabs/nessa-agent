@@ -133,8 +133,6 @@ pub(super) fn decode_choices(values: Vec<Choice>) -> Result<PermissionOptions, S
             .map_err(corrupt)?,
         );
     }
-    // Distinct option identities may offer the same decision. Reconstruct the
-    // exact policy once in first-seen order without scanning the growing list.
     let mut seen = HashSet::with_capacity(options.len());
     let decisions = options
         .iter()

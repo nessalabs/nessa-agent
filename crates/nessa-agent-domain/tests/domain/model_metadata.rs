@@ -84,9 +84,6 @@ fn every_provider_round_trips_through_the_one_name_it_is_written_as() {
             Ok(provider)
         );
     }
-    // Opencode is the gateway, not the harness: a catalogue that named the
-    // harness instead would be asking for a provider this domain has never
-    // heard of, and must be told so rather than resolved to something near it.
     assert!(ModelProvider::listed(&AgentRegistry::compiled(), "opencode-zen").is_err());
 }
 
@@ -378,11 +375,8 @@ fn image_input_limits_are_positive_consistent_and_derive_what_is_worth_sending()
     let limits = ImageInputLimits::new(vec![Jpeg, Png], 5_000_000, 8000, 2000, 2576).unwrap();
     assert_eq!(limits.media_types(), [Jpeg, Png]);
     assert_eq!(limits.max_encoded_bytes(), 5_000_000);
-    // Base64 turns three bytes into four characters.
     assert_eq!(limits.max_raw_bytes(), 3_750_000);
     assert_eq!(limits.max_edge_px(), 8000);
-    // All the model sees, but never past the many-image ceiling a long
-    // conversation reaches.
     assert_eq!(limits.target_long_edge_px(), 2000);
     let standard = ImageInputLimits::new(vec![Png], 5_000_000, 8000, 2000, 1568).unwrap();
     assert_eq!(standard.target_long_edge_px(), 1568);
@@ -391,7 +385,6 @@ fn image_input_limits_are_positive_consistent_and_derive_what_is_worth_sending()
         ImageInputLimits::new(vec![], 4, 1, 1, 1),
         ImageInputLimits::new(vec![Png, Jpeg, Png], 4, 1, 1, 1),
         ImageInputLimits::new(vec![Png], 0, 1, 1, 1),
-        // Fewer than one base64 group would admit no byte at all.
         ImageInputLimits::new(vec![Png], 1, 1, 1, 1),
         ImageInputLimits::new(vec![Png], 3, 1, 1, 1),
         ImageInputLimits::new(vec![Png], 4, 0, 1, 1),
@@ -421,7 +414,6 @@ fn the_smallest_image_limit_still_admits_an_image() {
 
 #[test]
 fn an_image_is_checked_against_the_models_encodings_and_byte_limit() {
-    // Eight base64 characters carry six bytes.
     let limits = ImageInputLimits::new(vec![Png, Jpeg], 8, 1, 1, 1).unwrap();
     assert_eq!(limits.check(Png, 6), Ok(()));
     assert_eq!(limits.check(Jpeg, 1), Ok(()));
@@ -432,12 +424,10 @@ fn an_image_is_checked_against_the_models_encodings_and_byte_limit() {
             max_bytes: 6
         })
     );
-    // The encoding is named first: a smaller GIF would be refused as well.
     assert_eq!(
         limits.check(Gif, 7),
         Err(ImageInputViolation::MediaType(Gif))
     );
-    // Each says which limit, in words a person can act on.
     assert_eq!(
         limits.check(Gif, 1).unwrap_err().to_string(),
         "the model does not accept image/gif"
@@ -510,7 +500,6 @@ fn effort_level_names_are_held_to_the_alphabet_providers_write_them_in() {
 #[test]
 fn effort_levels_keep_the_providers_order_and_refuse_none_or_a_repeat() {
     let levels = EffortLevels::new(vec![level("none"), level("max"), level("low")]).unwrap();
-    // The provider's order, not any sorting of the names.
     assert_eq!(
         levels
             .levels()
@@ -580,7 +569,6 @@ fn a_model_lists_at_most_sixteen_levels() {
         refused.to_string(),
         "reasoning effort: must list at most 16 levels"
     );
-    // A repeat is still found at the far end of the longest list.
     let mut repeated = named(EffortLevels::MAX_LEVELS - 1);
     repeated.push(level("level-0"));
     assert_eq!(
@@ -600,13 +588,11 @@ fn catalogue(listed: &[&str]) -> EffortLevels {
 #[test]
 fn an_agent_narrows_the_catalogues_levels_and_never_widens_them() {
     let gpt = catalogue(&["none", "low", "medium", "high", "xhigh", "max"]);
-    // codex-acp 1.12 on gpt-5.6-sol: no `none`, and an `ultra` past `max`.
     let offered = gpt.offered_by(["low", "medium", "high", "xhigh", "max", "ultra"]);
     assert_eq!(
         names(&gpt.restricted_to(offered).unwrap()),
         ["low", "medium", "high", "xhigh", "max"]
     );
-    // claude-agent-acp: its own `default` is not a catalogue level.
     let opus = catalogue(&["low", "medium", "high", "xhigh", "max"]);
     let offered = opus.offered_by(["default", "low", "medium", "high", "xhigh", "max"]);
     assert_eq!(names(&opus.restricted_to(offered).unwrap()), names(&opus));

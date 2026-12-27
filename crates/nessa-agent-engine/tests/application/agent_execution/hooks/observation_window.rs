@@ -27,7 +27,6 @@ impl Started {
 
     async fn wait(&self) {
         loop {
-            // Register before checking, so a set in between is not lost.
             let signalled = self.signal.notified();
             if self.flag.load(Ordering::SeqCst) {
                 return;
@@ -185,7 +184,6 @@ impl ProviderSessionBackend for ScriptedBackend {
                 return ProviderExecutionReply::Rejected(error);
             }
 
-            // Register for release before the stream can run to its end.
             let released = release.notified();
             tokio::pin!(released);
             admit_reviews(&controller, &input.execution_id, &reviews);
@@ -193,14 +191,10 @@ impl ProviderSessionBackend for ScriptedBackend {
             loop {
                 tokio::select! {
                     _ = &mut released => break,
-                    // A control that needs the execution polled is acknowledged
-                    // only while something polls it.
                     _ = handshake.request.notified() => handshake.reply.notify_one(),
                 }
             }
             if handshake.settles_execution.load(Ordering::SeqCst) {
-                // The reply is ready one poll after the release, as when a
-                // provider hands it over through its own task.
                 tokio::task::yield_now().await;
             }
             ProviderExecutionReply::Finished(ExecutionReport::new(
@@ -235,8 +229,6 @@ impl ProviderSessionBackend for ScriptedBackend {
                 .expect("fixture answers")
                 .push(answer.clone());
             if fail {
-                // A failure that reports cleanup has ended the session, and
-                // its execution with it.
                 if failure_state != ProviderSessionState::Usable {
                     release.notify_waiters();
                 }
@@ -281,8 +273,6 @@ impl ProviderSessionBackend for ScriptedBackend {
                 .expect("fixture withdrawals")
                 .push(input.clone());
             if fail {
-                // A failure that reports cleanup has ended the session, and
-                // its execution with it.
                 if failure_state != ProviderSessionState::Usable {
                     release.notify_waiters();
                 }
@@ -314,8 +304,6 @@ impl ProviderSessionBackend for ScriptedBackend {
         Box::pin(async move {
             turn_cancels.fetch_add(1, Ordering::SeqCst);
             if fail {
-                // A failure that reports cleanup has ended the session, and
-                // its execution with it.
                 if failure_state != ProviderSessionState::Usable {
                     release.notify_waiters();
                 }
@@ -890,8 +878,6 @@ async fn an_end_turn_refusal_does_not_close_the_session() {
         .invoke(request(), Submitter::owner(close_action()))
         .await
         .expect("ending the turn leaves the session open");
-    // An end-turn withdraws the review rather than answering it, so no answer
-    // carries a terminal outcome an adapter could replay.
     assert_eq!(fixture.answered.load(Ordering::SeqCst), 0);
     assert_eq!(fixture.cancelled.load(Ordering::SeqCst), 1);
     assert_eq!(fixture.turn_cancels.load(Ordering::SeqCst), 1);
@@ -1084,7 +1070,6 @@ async fn hook_code_runs_after_the_hook_registry_is_released() {
         .agent
         .invoke(request(), Submitter::owner(close_action()))
         .await;
-    // Break the agent -> hook -> agent cycle so the agent is dropped.
     agent.lock().unwrap().take();
     invoked.expect("the turn runs");
     assert!(
@@ -1513,8 +1498,6 @@ async fn a_verdict_first_seen_after_the_deadline_is_a_timeout() {
         );
         tokio::time::sleep(std::time::Duration::from_millis(5)).await;
     }
-    // Pass the deadline and let the hook allow, while this test holds the
-    // only runtime thread, so the supervisor next sees both at once.
     clock.advance(std::time::Duration::from_secs(2));
     release.store(true, Ordering::SeqCst);
     let returned_by = std::time::Instant::now() + std::time::Duration::from_secs(2);
@@ -1525,7 +1508,6 @@ async fn a_verdict_first_seen_after_the_deadline_is_a_timeout() {
         );
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
-    // The hook has its verdict; give its blocking task time to complete.
     std::thread::sleep(std::time::Duration::from_millis(100));
     turn.await.unwrap().expect("timeout is deny-and-continue");
     let answers = fixture.answers.lock().unwrap();
@@ -1750,8 +1732,6 @@ async fn a_hook_refusal_leaves_evidence_of_who_refused_and_why() {
         .invoke(request(), Submitter::owner(close_action()))
         .await
         .unwrap();
-    // The session snapshot does not store an approval basis. The answer the
-    // adapter received is the refusal evidence.
     let answers = fixture.answers.lock().unwrap();
     let refusal = hook_refusal(&answers[0]);
     assert_eq!(refusal.reason(), "UNIQUE_HOOK_REASON");
@@ -1959,9 +1939,7 @@ async fn a_recorded_hook_withdrawal_cannot_withdraw_the_same_review_in_another_s
         .invoke(request(), Submitter::owner(close_action()))
         .await
         .unwrap();
-    // The recorded reason is a value any adapter can copy from the evidence.
     let copied = fixture.withdrawals.lock().unwrap()[0].reason.clone();
-    // Another session reuses the turn and review ids the hook refused.
     let execution = ExecutionId::new("turn").unwrap();
     let other = PermissionId::new("review").unwrap();
     let mut controller = ExecutionController::new(ExecutionSessionId::new("other").unwrap());
@@ -2005,7 +1983,6 @@ async fn a_recorded_hook_withdrawal_cannot_withdraw_the_same_review_in_another_s
         controller.cancel_permissions(&execution, copied, as_the_hook),
         Err(AgentError::InvalidInput(_))
     ));
-    // The review stayed pending, so a caller's own reason still withdraws it.
     assert!(controller
         .cancel_permission(
             &execution,
@@ -2135,7 +2112,6 @@ async fn a_failed_turn_cancel_that_reports_cleanup_is_still_reported() {
         },
     )
     .await;
-    // The failed cancel confirms cleanup, which ends the turn's activity.
     *fixture.failure_state.lock().unwrap() =
         ProviderSessionState::CleanupReported(CleanupReport::confirmed(CloseOutcome {
             forced: false,
@@ -2167,8 +2143,6 @@ async fn a_reply_that_arrives_during_a_failed_delivery_needs_no_cancel() {
         },
     )
     .await;
-    // The failed withdrawal confirms cleanup, which ends the execution: its
-    // reply arrives while the withdrawal is still being awaited.
     *fixture.failure_state.lock().unwrap() =
         ProviderSessionState::CleanupReported(CleanupReport::confirmed(CloseOutcome {
             forced: false,
@@ -2227,8 +2201,6 @@ async fn a_reply_seen_while_cancelling_keeps_the_session() {
         })],
     )
     .await;
-    // The withdrawal settles the execution, but its reply is first polled
-    // while the turn cancel runs.
     fixture
         .handshake
         .settles_execution

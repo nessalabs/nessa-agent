@@ -71,7 +71,6 @@ fn complete(graph: &mut OwnershipGraph, name: &str) {
     graph
         .acknowledge_completion(&token, EvidenceFact::Acknowledged)
         .unwrap();
-    // A later failed attempt cannot erase an already acknowledged exact token.
     graph
         .acknowledge_completion(&token, EvidenceFact::Failed)
         .unwrap();
@@ -137,8 +136,6 @@ async fn reject_body_without_rewrite(path: &Path, body: &str, case: &str) {
             Some(&OwnershipError::Contradictory),
             "{case}"
         );
-        // The decoded carrier retains duplicate rows; the refused graph indexes
-        // identities once. Unique histories must remain exactly unchanged.
         if !matches!(case, "duplicate settlement" | "Completion duplicate") {
             assert_eq!(refused.snapshot(), expected, "{case}");
         }
@@ -567,9 +564,6 @@ async fn empty_resource_proof_is_rejected_unchanged_with_matching_pending_summar
     );
     assert!(restored.snapshot().close_completions.is_empty());
     let mut invalid: Value = serde_json::from_str(&stored_body(&path)).unwrap();
-    // Preserve valid owner/operation/cause/actor and the exact three-slot shape.
-    // The coarse facts also match an unobserved Pending target, so this case
-    // isolates the missing actual observation rather than a forged summary.
     invalid["settlements"][0]["proof"]["observations"] = json!([null, null, null]);
     assert_eq!(invalid["settlements"][0]["physical"], json!("pending"));
     assert_eq!(invalid["settlements"][0]["evidence"], json!("pending"));

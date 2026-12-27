@@ -1,19 +1,12 @@
-//! The real image library behind the port, with limits shaped like the
-//! catalog's, and the system decoder that only composition supplies.
 use super::*;
 use crate::application::{ImageNormalizer, NormalizeError};
 use image::{Rgba, RgbaImage};
 use nessa_images::DecodedImage;
 
-/// What only the operating system can read: the first bytes of an iPhone
-/// photograph, an ISO media file of brand `heic`. Nothing else reaches a
-/// system decoder, so this is what a substitute is asked about.
 const HEIC: [u8; 16] = [
     0, 0, 0, 24, b'f', b't', b'y', b'p', b'h', b'e', b'i', b'c', 0, 0, 0, 0,
 ];
 
-/// A system decoder that always refuses, as one does for a file its own
-/// operating system cannot read either.
 struct Refusing;
 impl PlatformDecoder for Refusing {
     fn decode(&self, _: &[u8], _: u32) -> Result<DecodedImage, Error> {
@@ -22,8 +15,6 @@ impl PlatformDecoder for Refusing {
 }
 static REFUSING: Refusing = Refusing;
 
-/// A system decoder that ignores the edge it was asked for and hands back
-/// far more pixels than that, as a decoder scaling on its own terms may.
 struct Oversized;
 impl PlatformDecoder for Oversized {
     fn decode(&self, _: &[u8], _: u32) -> Result<DecodedImage, Error> {
@@ -36,8 +27,6 @@ impl PlatformDecoder for Oversized {
 }
 static OVERSIZED: Oversized = Oversized;
 
-/// A system decoder that stops dead, as an operating system library handed
-/// bytes it did not expect can.
 struct Panicking;
 impl PlatformDecoder for Panicking {
     fn decode(&self, _: &[u8], _: u32) -> Result<DecodedImage, Error> {
@@ -80,7 +69,6 @@ fn claude() -> ImageInputLimits {
     model(vec![Jpeg, Png, Gif, Webp], 5_000_000, 2576)
 }
 
-/// An uncompressed bitmap: the one image encoding simple enough to write by hand.
 fn bitmap(width: u32, height: u32, mut pixel: impl FnMut() -> [u8; 3]) -> Vec<u8> {
     let row = (width * 3).div_ceil(4) * 4;
     let mut bytes = b"BM".to_vec();
@@ -116,8 +104,6 @@ const PNG_MAGIC: &[u8] = b"\x89PNG\r\n\x1a\n";
 
 #[tokio::test]
 async fn an_encoding_the_model_does_not_take_is_kept_as_one_it_does() {
-    // What an upload is comes from its bytes: these say bitmap, and the model
-    // takes no bitmaps.
     let kept = fitting(&claude())
         .normalize(&image_model(), bitmap(40, 20, || [10, 20, 30]))
         .await
@@ -125,7 +111,6 @@ async fn an_encoding_the_model_does_not_take_is_kept_as_one_it_does() {
     assert_eq!(kept.media_type, "image/png");
     assert!(kept.bytes.starts_with(PNG_MAGIC));
 
-    // An image already inside every limit is kept byte for byte.
     let again = fitting(&claude())
         .normalize(&image_model(), kept.bytes.clone())
         .await
@@ -135,7 +120,6 @@ async fn an_encoding_the_model_does_not_take_is_kept_as_one_it_does() {
 
 #[tokio::test]
 async fn the_long_edge_kept_is_the_smaller_of_what_the_model_sees_and_the_many_image_ceiling() {
-    // Sees 2576 px, but a long conversation's images are held to 2000.
     let kept = fitting(&claude())
         .normalize(&image_model(), bitmap(2400, 10, || [1, 2, 3]))
         .await
@@ -145,7 +129,6 @@ async fn the_long_edge_kept_is_the_smaller_of_what_the_model_sees_and_the_many_i
         [2000_u32.to_be_bytes(), 8_u32.to_be_bytes()].concat()
     );
 
-    // A model that sees less is sent less.
     let standard = model(vec![ImageMediaType::Png], 5_000_000, 1568);
     let kept = fitting(&standard)
         .normalize(&image_model(), bitmap(2400, 10, || [1, 2, 3]))
@@ -156,8 +139,6 @@ async fn the_long_edge_kept_is_the_smaller_of_what_the_model_sees_and_the_many_i
 
 #[tokio::test]
 async fn the_byte_limit_is_the_models_base64_limit_counted_in_stored_bytes() {
-    // 400 000 base64 characters hold 300 000 bytes. Noise this size is 480 KB
-    // as a bitmap and over a megabyte as PNG, so only JPEG gets under.
     let tight = model(
         vec![ImageMediaType::Png, ImageMediaType::Jpeg],
         400_000,
@@ -190,7 +171,6 @@ async fn refusals_are_typed_by_whether_the_image_or_its_size_is_the_problem() {
         Err(NormalizeError::Unsupported)
     );
 
-    // Nothing legible fits 1 500 bytes.
     let tiny = model(vec![ImageMediaType::Png, ImageMediaType::Jpeg], 2_000, 2576);
     assert_eq!(
         fitting(&tiny)
@@ -208,7 +188,6 @@ async fn a_model_with_no_recorded_image_limits_is_offered_none_and_prepares_none
         normalizer
             .normalize(&image_model(), bitmap(4, 4, || [0, 0, 0]))
             .await,
-        // Not a bad image: a perfectly good one, for a model offered none.
         Err(NormalizeError::NotOffered)
     );
     assert!(fitting(&claude()).offers_images(&image_model()));
@@ -223,7 +202,6 @@ fn a_model_that_takes_neither_png_nor_jpeg_cannot_be_prepared_for() {
 
 #[tokio::test]
 async fn an_encoding_only_the_system_reads_goes_to_the_decoder_composition_supplied() {
-    // Without one, a photograph nothing here can read is simply unreadable.
     assert_eq!(
         limited(Some(&claude()), None)
             .normalize(&image_model(), HEIC.to_vec())
@@ -231,8 +209,6 @@ async fn an_encoding_only_the_system_reads_goes_to_the_decoder_composition_suppl
         Err(NormalizeError::Unsupported)
     );
 
-    // What the system hands back is fitted here, to this model's own edge,
-    // however many pixels it chose to return.
     let normalizer = limited(Some(&claude()), Some(&OVERSIZED));
     let kept = normalizer
         .normalize(&image_model(), HEIC.to_vec())
@@ -242,7 +218,6 @@ async fn an_encoding_only_the_system_reads_goes_to_the_decoder_composition_suppl
     let decoded = image::load_from_memory(&kept.bytes).unwrap();
     assert_eq!((decoded.width(), decoded.height()), (900, 600));
 
-    // A model that sees a shorter edge than the decoder returned gets less.
     let narrow = model(
         vec![ImageMediaType::Jpeg, ImageMediaType::Png],
         5_000_000,
@@ -259,13 +234,11 @@ async fn an_encoding_only_the_system_reads_goes_to_the_decoder_composition_suppl
 
 #[tokio::test]
 async fn a_system_decoder_that_refuses_or_stops_is_this_uploads_failure_only() {
-    // The system cannot read it either: not a readable image.
     let refusing = limited(Some(&claude()), Some(&REFUSING));
     assert_eq!(
         refusing.normalize(&image_model(), HEIC.to_vec()).await,
         Err(NormalizeError::Unsupported)
     );
-    // And the next upload is answered as ever; nothing was left broken.
     assert_eq!(
         refusing
             .normalize(&image_model(), bitmap(40, 20, || [10, 20, 30]))
@@ -275,8 +248,6 @@ async fn a_system_decoder_that_refuses_or_stops_is_this_uploads_failure_only() {
         "image/png"
     );
 
-    // A decoder that stops dead is a failure the same upload may survive next
-    // time, and it takes nothing else with it.
     let panicking = limited(Some(&claude()), Some(&PANICKING));
     assert_eq!(
         panicking.normalize(&image_model(), HEIC.to_vec()).await,

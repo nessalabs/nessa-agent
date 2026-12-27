@@ -1,4 +1,3 @@
-//! Offline selection consumes saved identities and the existing entry admission.
 use super::{
     catalogue_tests::{catalogue_scope, page, start, value},
     fixtures::{
@@ -426,8 +425,6 @@ fn offline_catalogue_refuses_selected_corruption_without_payload_acquisition() {
         )
         .unwrap();
     let target = transcript_scope();
-    // The entry reader owns metadata identity; a valid JSON value for another
-    // conversation is refused by that same codec when reached offline.
     let mut foreign = value(1, false);
     foreign.payload=serde_json::to_vec(&serde_json::json!({"id":"00000000-0000-0000-0000-000000000009","createdAtMs":20,"agent":null,"model":"model","approvalMode":"ask","summary":null})).unwrap();
     cache
@@ -451,8 +448,6 @@ fn offline_catalogue_refuses_selected_corruption_without_payload_acquisition() {
         .is_none());
 }
 
-/// The first offline show of a checkpoint this build cannot read is not
-/// loaded. The discarded rows stay gone, and a second show is the same.
 #[test]
 fn an_unmarked_checkpoint_is_not_loaded_on_the_first_offline_show() {
     let root = tempfile::tempdir().unwrap();
@@ -605,8 +600,6 @@ fn offline_catalogue_bounds_aggregate_before_payload_acquisition() {
     second.manifest.key.creation = 2;
     second.manifest.key.id = id("00000000-0000-0000-0000-000000000002");
     second.payload = serde_json::to_vec(&serde_json::json!({"id":second.manifest.key.id.as_str(),"createdAtMs":20,"agent":null,"model":"model","approvalMode":"ask","summary":null})).unwrap();
-    // Legal whitespace preserves the current metadata representation while
-    // making each input bounded and their combined acquisition over budget.
     first
         .payload
         .resize(MAX_CATALOGUE_PAYLOAD_BYTES / 2 + 1, b' ');
@@ -616,8 +609,6 @@ fn offline_catalogue_bounds_aggregate_before_payload_acquisition() {
     let pass = start(&mut cache, 2);
     let first_payload = first.payload.clone();
     let second_payload = second.payload.clone();
-    // The core page aggregate ceiling also governs writes, so establish a
-    // valid small page then grow only retained raw evidence for this read test.
     first.payload = value(1, false).payload;
     second.payload.truncate(
         second
@@ -666,7 +657,6 @@ fn offline_catalogue_bounds_identifier_lookahead_before_text_acquisition() {
     let mut cache = cache(&cache_path(root.path(), "cache.sqlite3"));
     let pass = start(&mut cache, 1);
     CatalogueStore::apply_page(&mut cache, page(pass, vec![value(1, false)])).unwrap();
-    // Add a malformed next row while retaining the first page's valid value.
     cache.connection.execute("INSERT INTO catalogue_entries SELECT receiver,origin,stream,?1,?2,?2,0,payload FROM catalogue_entries",nessa_data::local::rusqlite::params!["x".repeat(super::rows::MAX_STORED_ID_BYTES+1),2u64.to_be_bytes().as_slice()]).unwrap();
     let scope = catalogue_scope();
     super::rows::IDENTIFIER_TEXT_READS.with(|count| count.set(0));
@@ -675,7 +665,6 @@ fn offline_catalogue_bounds_identifier_lookahead_before_text_acquisition() {
         cache.retained_catalogue_page(scope.receiver(), scope.origin(), scope.stream(), None, 1),
         Err(CacheError::Corrupt)
     ));
-    // Three retained-scope fields and the first identifier were admitted.
     assert_eq!(
         super::rows::IDENTIFIER_TEXT_READS.with(|count| count.get()),
         4

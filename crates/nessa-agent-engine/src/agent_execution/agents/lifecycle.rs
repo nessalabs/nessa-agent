@@ -56,13 +56,10 @@ use std::{
 use tokio::sync::oneshot;
 use tokio::sync::{watch, Mutex as AsyncMutex};
 
-// Stopping invalidates commands accepted in the previous work generation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct WorkGeneration(u64);
-// Restoring the provider connection starts a new provider generation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct ProviderGeneration(u64);
-// Supervisor diagnostics retain identity without keeping completed work admitted.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) struct ControlOrigin {
     work_generation: WorkGeneration,
@@ -95,10 +92,8 @@ struct Cleanup {
 #[derive(Clone, Copy)]
 enum WorkPhase {
     Waiting,
-    // Automatic attachment failure owns final settlement for this queued input.
     Settling,
     Active,
-    // The serialized native executor accepted the input after preparation.
     Executing,
 }
 struct OwnedWork {
@@ -111,7 +106,6 @@ struct OwnedWork {
     /// Its outcome is known.
     retired: bool,
     asks: StopAsks,
-    // The first stop affecting this owner; later cleanup/close cannot replace its cause.
     cancellation: watch::Sender<Option<InvocationCancellationEvent>>,
 }
 /// A message under the id it was sent with, and its run that this agent holds. They
@@ -243,7 +237,6 @@ struct State {
     closers: usize,
     work_generation: WorkGeneration,
     provider_generation: ProviderGeneration,
-    // Only successful preparation enables controls for this provider generation.
     provider_ready: bool,
     work_status: WorkStatus,
     cleanup: Option<Cleanup>,
@@ -256,11 +249,7 @@ struct State {
     attachment_evidence_failure: Option<AttachmentFailure>,
     attachment_evidence: Vec<AttachmentEvidenceSlot>,
     automatic_recovery_ready: bool,
-    // The attachment generation a stop's own retirement of the attachment it
-    // closed produced: its cleanup proof still names the one it retired.
     stop_retirement: Option<StopRetirement>,
-    // Set when the first caller close is the host's own shutdown
-    // (`Agent::suspend`): the work it stops stays owed rather than final.
     suspended: bool,
     closes_for_good: bool,
 }
@@ -556,8 +545,6 @@ impl WorkPermit {
 impl Drop for WorkPermit {
     fn drop(&mut self) {
         let mut state = self.owner.state.lock().expect("session lifecycle");
-        // An admitted owner's unwind requires cleanup even before native entry.
-        // The captured generations prevent a retired owner fencing its replacement.
         if std::thread::panicking() {
             self.owner.apply_control_state(
                 &mut state,
@@ -962,9 +949,6 @@ impl SessionLifecycle {
             open_control: ProviderOpenControl::new(open_control),
             started_evidence,
         };
-        // Starting a replacement establishes its resource generation before
-        // provider I/O begins, so a delayed control from the retired attachment
-        // cannot report cleanup against the replacement while it is opening.
         state.provider_generation.0 += 1;
         state.attachment = AttachmentState::Starting {
             generation: start.generation,
@@ -1153,7 +1137,6 @@ impl SessionLifecycle {
             let _transition = self.resource_transition.lock().await;
             self.retire_cleanup_proof().await?;
         }
-        // The actual audit receipt is independent of physical resource release.
         self.record_attachment_audit(record).await
     }
     pub(super) async fn run_attachment<T, E>(
@@ -1175,8 +1158,6 @@ impl SessionLifecycle {
         };
         self.run_attachment_transition(generation, operation).await
     }
-    // The same resource fence orders durable proof publication against a
-    // replacement's acknowledged retirement before its first external effect.
     pub(super) async fn record_cleanup_proof(
         &self,
         ticket: &CloseAttempt,
@@ -1416,9 +1397,6 @@ impl SessionLifecycle {
         if state.draining.is_some() && matches!(purpose, Purpose::NewTurn | Purpose::Setting) {
             return Err(AgentError::Closed);
         }
-        // Stated as what is accepted and then negated once, rather than as two
-        // negations joined: an open session takes work, and a closing one still
-        // takes the waiting kind for as long as it accepts it.
         let accepted = matches!(state.work_status, WorkStatus::Open)
             || (matches!(phase, WorkPhase::Waiting) && self.accepts_waiting(state));
         if !accepted {
@@ -1607,8 +1585,6 @@ impl SessionLifecycle {
     }
     pub(super) fn acknowledge_active_configuration(&self, configured: Arc<dyn AgentProvider>) {
         let mut state = self.state.lock().expect("session lifecycle");
-        // The configuration control holds Scheduler through publication. A new
-        // invocation cannot replace this owner while the control awaits its ACK.
         if let Some(active) = state.active.as_mut() {
             active.configured = configured;
         }
@@ -1803,8 +1779,6 @@ impl SessionLifecycle {
             self.apply_provider_state(&mut state, work_generation, provider_state);
         }
     }
-    // Control receipts can arrive after restoration. Return their result, but
-    // apply resource effects only to the attachment that admitted the control.
     pub(super) fn record_control_state(
         &self,
         permit: &WorkPermit,
@@ -1835,8 +1809,6 @@ impl SessionLifecycle {
         if state.provider_generation != permit.provider_generation_value() {
             return None;
         }
-        // Applying this control's failure may already have stopped its work
-        // generation. Cleanup still belongs to that same provider attachment.
         Some(self.start_stop_locked(&mut state, SessionCloseRequest::ExecutionFailed, false))
     }
     fn apply_provider_state(
@@ -1848,10 +1820,6 @@ impl SessionLifecycle {
         if let ProviderSessionState::CleanupReported(report) = provider_state {
             let report = self.attachment.reconcile_cleanup(report.clone());
             if report.is_confirmed() {
-                // Resource confirmation belongs to the provider attachment, even
-                // when a concurrent stop already advanced the work generation.
-                // Control callers checked the provider generation before this call;
-                // execution reports are serialized with provider restoration.
                 if Self::retire_confirmed_provider_generation(state) {
                     state.automatic_recovery_ready = report.audit().is_ok();
                 }
@@ -1921,10 +1889,6 @@ impl SessionLifecycle {
                     });
                 }
                 if report.audit().is_err() && matches!(state.work_status, WorkStatus::Open) {
-                    // Physical retirement and audit acknowledgement are separate facts.
-                    // The completed report is the stop owner: every admission mode
-                    // observes the same failed acknowledgement, while an earlier
-                    // stop keeps its original request and work generation.
                     state.work_generation.0 += 1;
                     let attempt_id = state
                         .cleanup
@@ -1958,8 +1922,6 @@ impl SessionLifecycle {
         {
             return;
         }
-        // The caller starts cleanup through start_stop; this fence immediately
-        // prevents another control between observing failure and starting cleanup.
         if matches!(state.work_status, WorkStatus::Open) {
             let report = match provider_state {
                 ProviderSessionState::CleanupReported(report) => Some(report.clone()),
@@ -2054,8 +2016,6 @@ impl SessionLifecycle {
             work_generation,
             &ProviderSessionState::CleanupRequired,
         );
-        // A supervisor or storage failure cannot prove that local settlement is
-        // complete merely because provider resources were released.
         if let WorkStatus::Blocked(stop) | WorkStatus::Stopping(stop) = &mut state.work_status {
             if matches!(
                 stop.recovery,
@@ -2103,9 +2063,6 @@ impl SessionLifecycle {
             }
         }
     }
-    // The CleanupRequired settlement owns a policy refusal or a missed end-turn
-    // grace. It may name an unstarted execution-failed fence. Every other stop,
-    // including an observation deadline, keeps that fence.
     pub(super) fn start_stop_naming_fence(
         self: &Arc<Self>,
         request: SessionCloseRequest,
@@ -2114,7 +2071,6 @@ impl SessionLifecycle {
         let mut state = self.state.lock().expect("session lifecycle");
         self.start_stop_locked(&mut state, request, true)
     }
-    // Old invocation evidence cannot stop a newer work generation.
     pub(super) fn start_stop_for(
         self: &Arc<Self>,
         work_generation: WorkGeneration,
@@ -2165,10 +2121,6 @@ impl SessionLifecycle {
             WorkStatus::Blocked(stop) | WorkStatus::Stopping(stop)
                 if !matches!(request, SessionCloseRequest::Explicit(_)) =>
             {
-                // The provider-state fence blocks admission before its owner
-                // can start cleanup. Once owned cleanup starts, confirmed
-                // cleanup and audit may recover it automatically. A concurrent
-                // explicit close keeps ownership of its completion boundary.
                 match stop.recovery {
                     RecoveryPolicy::CleanupNotStarted => RecoveryPolicy::Automatic,
                     recovery => recovery,
@@ -2179,11 +2131,6 @@ impl SessionLifecycle {
             }
             _ => RecoveryPolicy::Automatic,
         };
-        // A provider-state fence blocks admission before its owner names the
-        // cause. Cleanup has not started, so only the CleanupRequired settlement
-        // may replace that unstarted execution-failed request: a policy refusal
-        // or a missed end-turn grace. An observation deadline keeps the fence.
-        // A later join keeps the cause that already started cleanup.
         let fence_only = name_unstarted_fence
             && matches!(
                 (&state.work_status, &request),
@@ -2287,8 +2234,6 @@ impl SessionLifecycle {
         if let SessionCloseRequest::Explicit(actor) = &request {
             self.close.send_replace(Some(actor.clone()));
         }
-        // Joining cleanup does not reuse its cause for newly affected work.
-        // notify_stop preserves first causes for owners that already stopped.
         self.notify_stop(
             state,
             &request,
@@ -2390,15 +2335,9 @@ impl SessionLifecycle {
                 .borrow()
                 .clone()
                 .unwrap_or_else(|| report.clone());
-            // An explicit caller may join an already-finalized automatic stop and
-            // change only its recovery authority. Apply that authoritative policy
-            // under the same attempt-id fence; outstanding work owners still gate
-            // reopening in `maybe_reopen`.
             self.maybe_reopen(&mut state);
             return report;
         }
-        // A concurrent retry or operation may have supplied newer evidence while
-        // this waiter was settling work. Never republish its earlier snapshot.
         let latest = state
             .cleanup
             .as_ref()
@@ -2446,8 +2385,6 @@ impl SessionLifecycle {
             Self::retire_confirmed_provider_generation(&mut state);
         }
         if !report.is_confirmed() || report.audit().is_err() {
-            // Final cleanup failure removes the promised restoration boundary.
-            // Waiting receipts must settle instead of waiting for a future close.
             self.notify_stop(&mut state, &ticket.request, true);
         }
         self.maybe_reopen(&mut state);
@@ -2531,7 +2468,6 @@ impl SessionLifecycle {
             state.work_status = WorkStatus::Open;
             state.active = None;
             state.automatic_recovery_ready = automatic;
-            // A suspend decides one stop's cause, not the next one's.
             state.suspended = false;
             self.close.send_replace(None);
         }
@@ -2603,8 +2539,6 @@ impl SessionLifecycle {
             match self.poll_control(permit, operation.as_mut(), cx, preparation, &mut started) {
                 Poll::Ready(result) => Poll::Ready(result),
                 Poll::Pending if stopped.as_mut().poll(cx).is_ready() => {
-                    // Shutdown may have won the lock just after the first poll.
-                    // Give a concurrently delivered receipt the same final check.
                     match self.poll_control(
                         permit,
                         operation.as_mut(),
@@ -2638,9 +2572,6 @@ impl SessionLifecycle {
             || state.provider_generation != provider_generation
             || (!preparation && !state.provider_ready)
             || !matches!(state.work_status, WorkStatus::Open);
-        // Never start provider work after its admission closes. Once started,
-        // retain an already-ready acknowledgement before honoring a concurrent
-        // stop; otherwise a confirmed external effect would be lost.
         if stopped && (!*started || preparation) {
             return Poll::Ready(Err(ProviderOperationFailure::new(
                 AgentError::Closed,
@@ -2650,8 +2581,6 @@ impl SessionLifecycle {
         *started = true;
         let result = catch_unwind(AssertUnwindSafe(|| {
             if stopped {
-                // One final poll must see a ready acknowledgement even when this
-                // task has spent its cooperative budget. Never await after stop.
                 let final_poll = tokio::task::unconstrained(operation);
                 tokio::pin!(final_poll);
                 final_poll.poll(cx)

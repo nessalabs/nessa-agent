@@ -536,8 +536,6 @@ pub fn wait_ms(wait: Duration) -> u64 {
 
 #[doc(hidden)]
 pub fn checked_deadline_reason(reason: String) -> Result<DeadlineReason, ExecutionError> {
-    // Blank as the client and the product schema read it: JavaScript's
-    // whitespace also counts U+FEFF, which Rust's does not.
     if reason
         .chars()
         .all(|character| character.is_whitespace() || character == '\u{feff}')
@@ -626,7 +624,6 @@ mod tests {
             PermissionToolClass::ReadOnly
         );
         assert_eq!(PermissionToolClass::of(None), PermissionToolClass::Other);
-        // Every kind is classified. A new kind fails to compile until it is.
         for kind in [
             ToolKind::Read,
             ToolKind::Search,

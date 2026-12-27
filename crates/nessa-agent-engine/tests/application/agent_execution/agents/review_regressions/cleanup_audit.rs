@@ -35,7 +35,6 @@ async fn confirmed_cleanup_audit_failure_survives_repeated_explicit_close() {
                 backend.closes.load(Ordering::SeqCst),
                 usize::from(!report_from_control)
             );
-            // Even a now-successful backend cannot acknowledge the prior missing audit.
             *backend.cleanup_report.lock().unwrap() =
                 Some(CleanupReport::confirmed(CloseOutcome { forced: false }));
         }

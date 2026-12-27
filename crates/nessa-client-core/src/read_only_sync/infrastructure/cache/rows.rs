@@ -8,7 +8,6 @@ use nessa_sync::replication::domain::{Id, Scope, MAX_ID_BYTES};
 #[cfg(test)]
 use std::cell::Cell;
 
-// Storage conversion envelope; semantic acceptance remains with Id::new.
 pub(super) const MAX_STORED_ID_BYTES: usize = 2 * MAX_ID_BYTES;
 
 #[cfg(test)]

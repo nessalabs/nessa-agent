@@ -70,8 +70,6 @@ async fn saved_retry(mode: SubmissionMode, narrowing: Narrowing) {
     let audit = prior.backend.audit.lock().unwrap().len();
     let dispatches = prior.backend.inner.prompts.load(Ordering::SeqCst);
     let retry = admit(&agent, mode, request.clone(), submitter.clone()).await;
-    // Check the conflict and fresh boundaries even when the before-probe loses
-    // the exact receipt, so the witness retains all three public outcomes.
     let mut changed = request.clone();
     changed.reserved_output_tokens += 1;
     let conflict = admit(&agent, mode, changed, submitter.clone()).await.err();

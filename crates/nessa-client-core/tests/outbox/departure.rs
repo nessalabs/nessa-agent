@@ -1,4 +1,3 @@
-//! Controlled orderings for a shared SQLite departure and its receipt.
 use super::*;
 use std::panic::{catch_unwind, panic_any, resume_unwind};
 use std::sync::PoisonError;
@@ -43,7 +42,6 @@ fn overlapping_drafts_with_preparation(
         &mut opened(&path, Scripted::new(Vec::new(), Vec::new())),
         text_intent("command-1", "hello"),
     );
-    // Open before a sender holds the lease: opening validates under a writer lock.
     let mut observer = SqliteIntents::open(&path).unwrap();
     let gate = Arc::new((
         Mutex::new(DepartureGate::new(order, 2, fail_waiter)),
@@ -53,8 +51,6 @@ fn overlapping_drafts_with_preparation(
     let entered = Arc::new((Mutex::new(false), Condvar::new()));
     let release = ReleaseSend::new();
     let (done_tx, done_rx) = mpsc::channel();
-    // Opening validates under a writer lock. Prepare both stores before either
-    // concurrent send starts, outside the send-entry observation window.
     let prepared = || {
         prepare();
         let mut store = YieldingLease::open(&path, Arc::clone(&gate));
@@ -151,7 +147,6 @@ fn overlapping_drafts_with_preparation(
             state.results
         );
     }
-    // The physical sender (and, with a live wait, the contender) must stay pending.
     let early = done_rx.recv_timeout(Duration::from_millis(400));
     assert_eq!(
         early,
@@ -171,7 +166,6 @@ fn overlapping_drafts_with_preparation(
     assert_eq!(state.leases, if fail_waiter { 1 } else { 2 }, "{state:?}");
     drop(state);
     assert_accepted(&mut observer);
-    // A caller that returned unknown can subsequently read the durable receipt.
     let mut later = opened(&path, Scripted::new(Vec::new(), Vec::new()));
     assert_eq!(
         later.send(&command("command-1")).unwrap().outcome(),
@@ -192,8 +186,6 @@ fn a_sender_first_reading_departure_can_return_before_the_send() {
         Mutex::new(DepartureGate::new(DepartureOrder::WinnerFirst, 1, false)),
         Condvar::new(),
     ));
-    // Both stores are opened before physical send. The second caller's initial
-    // load happens only after entry into the gateway, so it cannot see Draft.
     let store = YieldingLease::open(&path, Arc::clone(&gate));
     let later_store = YieldingLease::open(&path, Arc::clone(&gate));
     let mut observer = SqliteIntents::open(&path).unwrap();
@@ -288,7 +280,6 @@ fn assert_accepted(store: &mut SqliteIntents) {
     );
 }
 
-/// The sender and ordering failures stay distinct through cleanup.
 struct SenderTimeout;
 struct OrderingFailure;
 
@@ -297,7 +288,6 @@ fn a_poisoned_sender_release_preserves_the_ordering_failure() {
     let released = Arc::new((Mutex::new(false), Condvar::new()));
     let sender_release = Arc::clone(&released);
     let sender = thread::spawn(move || {
-        // PausingSend's deadline assertion can panic while holding this guard.
         let _guard = sender_release.0.lock().unwrap();
         panic_any(SenderTimeout);
     });
@@ -309,7 +299,6 @@ fn a_poisoned_sender_release_preserves_the_ordering_failure() {
         panic_any(OrderingFailure);
     });
     assert!(failure.unwrap_err().is::<OrderingFailure>());
-    // Cleanup releases the flag while retaining the sender's poison evidence.
     assert!(*released.0.lock().unwrap_err().into_inner());
 }
 
@@ -335,15 +324,12 @@ fn an_entry_timeout_does_not_poison_a_later_physical_sender() {
     assert!(*entered.0.lock().unwrap());
 }
 
-/// Release even when a main-thread assertion fails, so the physical owner can exit.
 struct ReleaseSend(Arc<(Mutex<bool>, Condvar)>);
 impl ReleaseSend {
     fn new() -> Self {
         Self(Arc::new((Mutex::new(false), Condvar::new())))
     }
     fn release(&self) {
-        // A sender timeout may poison this flag. Cleanup must still release
-        // it without replacing the main thread's ordering failure.
         *self.0 .0.lock().unwrap_or_else(PoisonError::into_inner) = true;
         self.0 .1.notify_all();
     }

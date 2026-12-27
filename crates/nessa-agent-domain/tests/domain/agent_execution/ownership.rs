@@ -576,7 +576,6 @@ fn s11_exact_direct_child_depth_and_retained_request_bounds() {
 fn retained_request_limit_is_the_published_constant() {
     let mut graph = OwnershipGraph::new();
     root(&mut graph, "parent");
-    // Direct-child limit would trip first, so close each child before the next reserve.
     for index in 0..MAX_RETAINED_REQUESTS {
         let child = format!("c{index}");
         admit(&mut graph, "parent", &child, &format!("r{index}"));
@@ -2034,8 +2033,6 @@ fn row_20_private_root_discard_preserves_neighbors_closed_history_reports_and_re
     graph.discard_private_root(&life("private")).unwrap();
     assert_eq!(graph.snapshot(), expected);
     assert!(graph.recovery_records().is_empty());
-    // A live rollback via restore would change this interrupted-cascade neighbor.
-    // Preserve an intentionally open descendant without invoking restoration.
     let mut snapshot = graph.snapshot();
     snapshot
         .lifetimes

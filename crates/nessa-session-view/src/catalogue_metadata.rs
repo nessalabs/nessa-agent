@@ -1,15 +1,9 @@
-//! Immutable current metadata returned to passive catalogue consumers.
-//! Product value constructors own field validity; this read model grants no
-//! permission and contains neither live controls nor transcript state.
-
 use super::domain::{
     ConversationApprovalMode, ConversationModelId, ConversationSummary, LATEST_TIME_MS,
 };
 use nessa_conversation_core::ConversationId;
 use nessa_types::agents::AgentId;
 
-/// A current catalogue entry's validated product metadata, separate from its
-/// core revision/deletion descriptor. Saving both remains the cache's job.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CatalogueMetadata {
     id: ConversationId,
@@ -20,20 +14,12 @@ pub struct CatalogueMetadata {
     summary: Option<ConversationSummary>,
 }
 
-/// Invalid grouping of otherwise typed metadata fields.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CatalogueMetadataError {
-    /// Creation time exceeds the product's published JSON time ceiling.
     CreationTime,
 }
 
 impl CatalogueMetadata {
-    /// Constructs a passive snapshot from validated product values.
-    /// `created_at_ms` is the creation request observation in Unix milliseconds.
-    /// Inputs are owned and retained immutably; this operation performs no I/O.
-    ///
-    /// # Errors
-    /// Returns [`CatalogueMetadataError::CreationTime`] above [`LATEST_TIME_MS`].
     pub fn new(
         id: ConversationId,
         created_at_ms: u64,

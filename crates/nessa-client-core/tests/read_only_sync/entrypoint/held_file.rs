@@ -1,5 +1,3 @@
-//! `fetch`'s line: the file as named, how far the fetch got, and a typed
-//! cause when it kept nothing.
 use super::*;
 use nessa_agent_domain::common::value_objects::{MediaType, Sha256Digest};
 use nessa_product_values::shapes::SessionErrorCode;

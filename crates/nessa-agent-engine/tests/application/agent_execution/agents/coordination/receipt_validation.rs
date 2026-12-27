@@ -228,8 +228,6 @@ async fn received_permission_receipt_finishes_validation_after_close() {
             assert!(poll_fn(|cx| Poll::Ready(closing.as_mut().poll(cx)))
                 .await
                 .is_pending());
-            // Let every ready task observe stop while storage still owns the
-            // evidence lock. A received receipt must remain pending validation.
             assert!(timeout(Duration::from_millis(1), &mut control)
                 .await
                 .is_err());

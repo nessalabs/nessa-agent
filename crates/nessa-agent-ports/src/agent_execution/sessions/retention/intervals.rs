@@ -33,7 +33,6 @@ impl Intervals {
         point: usize,
         bytes: usize,
     ) -> Result<IntervalUndo, AgentError> {
-        // At its own point the request already charged itself before release.
         self.update(point + 1, self.points, bytes)
     }
     fn update(

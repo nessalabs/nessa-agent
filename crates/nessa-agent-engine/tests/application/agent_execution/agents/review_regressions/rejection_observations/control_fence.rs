@@ -173,7 +173,6 @@ async fn rejected_observation_fences_permission_controls_before_its_save_resumes
                 paused.await.unwrap();
                 let result = if let Some(admitted) = admitted {
                     let result = admitted.await.unwrap();
-                    // The suspended provider callback was discarded, never resumed.
                     assert!(control_release.is_closed());
                     result
                 } else {

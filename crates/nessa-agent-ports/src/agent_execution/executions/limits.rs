@@ -56,8 +56,6 @@ impl ObservationUsage {
     }
 }
 
-// Snapshot clones compact Vec capacity. Grow explicitly so a valid non-power-of-
-// two length cannot double beyond the separately bounded spare-slot allowance.
 pub(crate) fn reserve_observation_slot(events: &mut Vec<ExecutionEvent>) {
     if events.len() == events.capacity() {
         let capacity = events

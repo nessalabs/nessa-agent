@@ -1,5 +1,3 @@
-//! The hosted link carries one product message per frame each way, and ends
-//! on anything that is not one.
 use super::dial;
 use crate::local_product::HostedAddress;
 use futures_util::{SinkExt, StreamExt};
@@ -10,14 +8,10 @@ use std::time::Duration;
 use tokio::net::TcpListener;
 use tokio_tungstenite::tungstenite::protocol::Message;
 
-/// What the fake gateway does with the first message the phone sends.
 #[derive(Clone, Copy)]
 enum Answer {
-    /// Send it back as text, then wait for the phone to close.
     Echo,
-    /// Answer with a binary message, which a product session never carries.
     Binary,
-    /// Report whether the WebSocket ended without another message.
     Ends,
 }
 

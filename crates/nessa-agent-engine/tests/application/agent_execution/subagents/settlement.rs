@@ -429,8 +429,6 @@ async fn parent_joins_failed_independent_child_and_preserves_its_first_close_own
         Initiator::Host(actor("delete-parent")),
     ));
     poll_pending(parent_close.as_mut());
-    // On this current-thread runtime, the immediate MemoryStore write signals
-    // without yielding; the parent worker then runs until the held child wait.
     bounded(store.intent_saved.notified()).await;
     gate.release.notify_one();
     assert_eq!(

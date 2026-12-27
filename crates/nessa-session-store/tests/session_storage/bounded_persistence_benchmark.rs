@@ -130,9 +130,7 @@ fn benchmark_single_store_root_rows() {
                     assert_eq!(loaded.lifetimes.len(), roots);
                     writeln!(raw, "{roots},{closed},{},{},{},{},{live},{body_bytes},1,1,read,{sample},{elapsed}", snapshot.lifetimes.len(), snapshot.spawns.len(), snapshot.settlements.len(), snapshot.reports.len()).unwrap();
                 }
-                // Four scheduled callers through one instance.
                 for batch in 0..(samples / 4) {
-                    // Wall scope includes scheduling: before spawning until all complete.
                     let batch_start = Instant::now();
                     let mut calls = Vec::new();
                     for caller in 0..4 {

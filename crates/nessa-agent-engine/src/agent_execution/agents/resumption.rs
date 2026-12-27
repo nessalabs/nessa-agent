@@ -303,13 +303,10 @@ impl Agent {
         actor: ActionContext,
         mode: Option<ApprovalMode>,
     ) -> Result<Resumed, AgentError> {
-        // Asked first, so a successor that would be refused does not record
-        // the turn's stop for nothing.
         if mode.is_some() && mode != self.approval_mode() {
             return Err(AgentError::ApprovalModeChanged);
         }
         let successor = Resumption::of(&turn.execution_id).successor();
-        // A spent chain is ended by this decision, so it is no longer owed.
         let end = successor.is_none().then(|| actor.clone());
         let decision = OwedDecision::Resume(end);
         let Some(OwedSettlement {
@@ -461,8 +458,6 @@ impl Agent {
                     return Ok(self.ended_as(turn).await);
                 };
                 let edge = settlement.record.scheduling.last().cloned();
-                // settle_owed may have just recorded Interrupted. Read that
-                // edge while this attempt still holds the scheduler.
                 let edge = self
                     .inner
                     .manager
@@ -501,9 +496,6 @@ impl Agent {
         if decision.acknowledged() {
             return Ok(Declined::LeftUndone);
         }
-        // The NotResumed edge is part of the same scheduler hold as the
-        // preparation. Releasing between them lets resume admit a successor
-        // after this decline has already won.
         let saved = self
             .inner
             .manager
@@ -759,9 +751,6 @@ impl Agent {
                                 .any(|record| record.request.execution_id == next)
                         })
                 {
-                    // A canonical successor made this turn NotOwed above. An
-                    // occupied noncanonical ID cannot be adopted by first
-                    // recording an owed stop. Decline remains available.
                     return Err(AgentError::SubmissionConflict);
                 }
                 Ok(found)

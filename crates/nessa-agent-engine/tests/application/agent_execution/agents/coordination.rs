@@ -135,8 +135,6 @@ async fn close_before_the_attachment_worker_joins_its_actual_started_audit() {
     let attachment = agent.start_attachment(authorization).unwrap();
     let generation = attachment.generation;
     let closer = ActionContext::new("person", "panel", "close-before-worker").unwrap();
-    // Current-thread scheduling: neither the attachment nor shutdown worker
-    // can run between these synchronous lifecycle decisions.
     let _shutdown = agent.start_shutdown(SessionCloseRequest::Explicit(closer.clone()));
     let closed = timeout(Duration::from_secs(5), agent.close(closer.clone()))
         .await
@@ -191,7 +189,6 @@ async fn close_before_the_attachment_worker_keeps_real_started_rejection_and_lat
             .authorize_attachment(AttachmentRequest::CallerRequested(actor()))
             .unwrap();
         let attachment = agent.start_attachment(authorization).unwrap();
-        // Seal synchronously before either installed worker can first poll.
         let shutdown = agent.start_shutdown(SessionCloseRequest::Explicit(actor()));
         let closing = tokio::spawn({
             let agent = agent.clone();
@@ -655,8 +652,6 @@ fn input() -> ExecutionRequest {
 async fn uncertain_control_result_closes_admission_before_returning_to_its_caller() {
     let agent = agent().await;
     let admission = agent.accept_control().unwrap();
-    // This return boundary is where another runtime thread can run close before
-    // the answer/cancel wrapper processes the completed control result.
     let result = agent
         .run_control(admission, async {
             Err::<(), _>(ProviderOperationFailure::new(
@@ -686,8 +681,6 @@ async fn old_control_supervisor_failure_cannot_close_a_recovered_attachment() {
     let old_epoch = old.work_generation();
     drop(old);
     agent.close(actor()).await.unwrap();
-    // A caller can resume an already-failed supervisor join after close returns.
-    // The old admission ticket must not acquire authority over this new lifecycle.
     agent.inner.lifecycle.block(old_epoch);
     assert!(!agent.inner.lifecycle.is_closed());
     reattach(&agent).await;
@@ -802,15 +795,11 @@ async fn cleanup_retry_preserves_original_queue_cancellation_actor_and_cause() {
 async fn assert_shutdown_queue_attribution(first: SessionCloseRequest, uncertain: bool) {
     let (agent, backend) = agent_with_backend().await;
     backend.fail_cleanup_once.store(uncertain, Ordering::SeqCst);
-    // Keep the admitted input queued without relying on a provider or timing.
     let invocation = agent.inner.invocation.lock().await;
     let queued = agent
         .enqueue(input(), Submitter::owner(actor()))
         .await
         .unwrap();
-    // Suspend the first shutdown caller immediately after shutdown admission,
-    // before queue cancellation. A different explicit caller will therefore
-    // own queue cancellation even though it did not choose the shutdown cause.
     let release = if uncertain {
         let first_attempt = agent.start_shutdown(first.clone());
         assert_eq!(
@@ -846,8 +835,6 @@ async fn assert_shutdown_queue_attribution(first: SessionCloseRequest, uncertain
     assert_eq!(queued.wait().await, Err(AgentError::Closed));
     let expected_actor = match &first {
         SessionCloseRequest::Explicit(actor) => Some(actor.clone()),
-        // Automatic cleanup did not stop this waiting input. The later explicit
-        // close is its first cancellation, even if it joins an earlier attempt.
         _ => Some(expected_notice),
     };
     let snapshot = agent.inner.manager.snapshot().await.unwrap();
@@ -877,8 +864,6 @@ async fn assert_shutdown_queue_attribution(first: SessionCloseRequest, uncertain
 async fn new_close_after_completed_cleanup_owns_newly_queued_cancellation() {
     let (agent, backend) = agent_with_backend().await;
     agent.close(actor()).await.unwrap();
-    // WorkStatus can resume before a queued worker restores the provider. Hold
-    // that boundary so the second Stop cancels saved input without reopening it.
     let invocation = agent.inner.invocation.lock().await;
     let queued = agent
         .enqueue(input(), Submitter::owner(actor()))
@@ -953,7 +938,6 @@ async fn close_after_work_admission_preserves_input_and_closer_before_handoff() 
             .unwrap();
         let invocation = if caller_lost {
             invocation.abort();
-            // Abandon the caller's wait; close is the independent completion barrier.
             None
         } else {
             Some(invocation)
@@ -1095,8 +1079,6 @@ async fn local_failure_during_automatic_cleanup_requires_explicit_recovery() {
     let agent = agent().await;
     let work = agent.inner.lifecycle.accept_preparation().unwrap();
     let attempt = agent.start_shutdown(SessionCloseRequest::ExecutionFailed);
-    // The provider cleanup is now known, but a local supervisor reports a
-    // failure before its evidence has settled. Resource success cannot clear it.
     agent
         .inner
         .lifecycle
@@ -1257,7 +1239,6 @@ async fn scheduling_a_close_before_native_steer_is_polled_releases_the_save_chec
     })
     .await
     .expect("steer paused before the provider future was polled");
-    // `start_shutdown` flips the lifecycle without the scheduler lock `steer` holds.
     let attempt = agent.start_shutdown(SessionCloseRequest::Explicit(actor()));
     release.send(()).unwrap();
     match timeout(Duration::from_secs(5), &mut steer)
@@ -1283,7 +1264,6 @@ async fn scheduling_a_close_before_native_steer_is_polled_releases_the_save_chec
         check.released.load(Ordering::SeqCst),
         "the save check still held its permit after control stopped"
     );
-    // Close may already have dropped the running turn.
     let _ = execute_release.send(());
     let _ = event_release.send(());
     let _ = timeout(Duration::from_secs(5), running.wait()).await;

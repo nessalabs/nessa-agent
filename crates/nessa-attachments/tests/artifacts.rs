@@ -1,4 +1,3 @@
-//! Exact held-lifetime manifests and durable retirement/reupload boundaries.
 use super::*;
 use crate::application::{
     ArtifactReadError, ArtifactState, AttachmentArtifacts, AttachmentDependencies,
@@ -64,7 +63,6 @@ async fn manifests_keep_the_exact_stored_lifetime_across_restart_and_reupload() 
             .await,
         Ok(Discard::NotMine)
     );
-    // Private cleanup also cannot erase a retirement or change its evidence.
     store.files.discard_generation(&hold, old.as_str());
     assert_eq!(
         fs::read(root.path().join("attachments").join(path_of(&hold))).unwrap(),
@@ -274,8 +272,6 @@ async fn retirement_success_survives_a_separate_blob_cleanup_failure_and_retry()
         .path()
         .join("attachments")
         .join(blob_path(hold.stored().digest()));
-    // A real filesystem obstruction makes remove_file fail deterministically,
-    // independent of the test runner's OS user or permission overrides.
     fs::remove_file(&blob).unwrap();
     fs::create_dir(&blob).unwrap();
     assert_eq!(
@@ -648,8 +644,6 @@ async fn an_identical_retired_archive_is_idempotent_but_an_active_archive_is_ref
     assert_ne!(new, old);
     assert_eq!(fs::read(&archive).unwrap(), retired);
     store.confirm(&hold, &new).await.unwrap();
-    // A file at the archive name is not authority: its record must actually be
-    // Retired and its embedded owner/generation must agree with that path.
     fs::write(&archive, active).unwrap();
     assert_eq!(
         store
@@ -681,7 +675,6 @@ async fn an_unrelated_corrupt_primary_prevents_live_manifest_without_releasing_i
         b"invalid saved record",
     )
     .unwrap();
-    // This must fail even if the exact Live match was enumerated first.
     assert_eq!(
         store
             .manifest(first.organization_id(), first.conversation_id(), &id)
@@ -712,7 +705,6 @@ async fn an_unrelated_corrupt_primary_prevents_live_manifest_without_releasing_i
     );
 }
 
-// Actual local store and durable sink; only unrelated application ports are doubles.
 async fn retry_retirement_case(kept: bool, reopen: bool, audit_refuses: bool, reversal: bool) {
     let root = tempfile::tempdir().unwrap();
     let mut store = Arc::new(open(root.path()));
@@ -773,8 +765,6 @@ async fn retry_retirement_case(kept: bool, reopen: bool, audit_refuses: bool, re
         fs::remove_dir(&blob).unwrap();
         fs::write(&blob, b"bytes").unwrap();
     } else {
-        // Keep actual cleanup pending after the scan confirms the transiently
-        // failed publication, so the changed-request retry removes bytes later.
         fs::remove_file(&blob).unwrap();
         fs::create_dir(&blob).unwrap();
         *store.files.publication_fault.lock().unwrap() =
@@ -945,7 +935,6 @@ async fn mixed_media_digest_cleanup_keeps_all_original_retirements_in_actual_dur
                 .path()
                 .join("attachments")
                 .join(blob_path(first.stored().digest()));
-            // A second active primary still protects the shared bytes.
             assert_eq!(
                 store
                     .discard(&first, &first_claim, RevertCause::ConfirmationFailed)
@@ -1266,8 +1255,6 @@ async fn confirmed_retirement_survives_conservative_real_primary_reread_failure(
         let reread_path = path.clone();
         *store.files.before_retention_scan.lock().unwrap() = Some(Box::new(move || {
             *retained.lock().unwrap() = Some(fs::read(&reread_path).unwrap());
-            // A real private primary becomes undecodable only after acknowledgement.
-            // The scan must retain its filename digest without losing the known fact.
             fs::write(&reread_path, b"unreadable record").unwrap();
         }));
         let support = Fixture::new(AttachmentLimits::default());
@@ -1350,8 +1337,6 @@ async fn confirmed_retirement_survives_conservative_real_primary_reread_failure(
 async fn cleanup_distinguishes_active_unrelated_and_candidate_uncertain_retention() {
     for kept in [false, true] {
         for discard in [false, true] {
-            // 0=unheld, 1=valid foreign holder, 2=unrelated corruption,
-            // 3=unknown candidate, 4=valid holder plus unknown candidate.
             for case in 0..5 {
                 let root = tempfile::tempdir().unwrap();
                 let store = open(root.path());
@@ -1436,8 +1421,6 @@ async fn cleanup_distinguishes_active_unrelated_and_candidate_uncertain_retentio
                     assert!(holds(&store, active).await);
                 }
                 if let Some((unknown, path, original)) = uncertain {
-                    // Actual restore establishes retention again; it does not
-                    // invent retirement or remove another conversation's hold.
                     fs::write(path, original).unwrap();
                     let retry = store
                         .release(

@@ -37,7 +37,7 @@ async fn cleaned_control_generation_fences_permissions_through_gated_restoration
             }
         });
         backend.executing.notified().await;
-        backend.preparing.notified().await; // Consume initial preparation notification.
+        backend.preparing.notified().await;
         *backend.control_attachment.lock().unwrap() =
             ProviderSessionState::CleanupReported(CleanupReport::confirmed(CloseOutcome {
                 forced: false,
@@ -51,13 +51,10 @@ async fn cleaned_control_generation_fences_permissions_through_gated_restoration
         let expected = if matches!(source, ProviderControl::Steer) {
             AgentError::Closed
         } else {
-            // No attachment holds a review, so every key is stale; the
-            // provider is not reached either way.
             AgentError::StalePermission
         };
         let stage = format!("after the {source:?} cleanup-reporting control");
         assert_permissions_fenced(&agent, &backend, calls, expected, &stage).await;
-        // Steering after cleanup queues for preparation instead of targeting the retired context.
         let (release_prepare, prepare_gate) = oneshot::channel();
         *backend.prepare_gate.lock().unwrap() = Some(prepare_gate);
         let following = agent
@@ -115,8 +112,6 @@ async fn already_pending_permission_cannot_resume_against_a_cleaned_generation()
             .await
             .is_err());
         *backend.control_attachment.lock().unwrap() = ProviderSessionState::Usable;
-        // Both controls were admitted before cleanup; the pending control must
-        // recheck provider-generation readiness before its next backend poll.
         assert_eq!(
             timeout(Duration::from_secs(2), waiting)
                 .await
@@ -191,8 +186,6 @@ async fn restoration_cannot_erase_confirmed_cleanup_audit_failure() {
                 "after confirmed cleanup whose audit failed",
             )
             .await;
-            // A later successful physical-cleanup report from the already-running
-            // execution must not acknowledge the control's earlier failed audit.
             if later_success_report {
                 *backend.execution_attachment.lock().unwrap() =
                     ProviderSessionState::CleanupReported(CleanupReport::confirmed(CloseOutcome {
@@ -240,8 +233,6 @@ async fn restoration_cannot_erase_confirmed_cleanup_audit_failure() {
                     .invocations
                     .iter()
                     .find(|record| record.request.execution_id.as_str() == id);
-                // The retained cleanup-audit failure is an admission fence, so
-                // none of the direct calls can create another invocation.
                 assert!(admission.is_none());
                 if matches!(source, ProviderControl::Steer) {
                     assert_eq!(

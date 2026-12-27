@@ -117,7 +117,6 @@ fn cancelled_discard_retains_exclusion_until_queued_file_removal_finishes() {
         let (started, running) = oneshot::channel();
         let blocker = tokio::task::spawn_blocking(move || {
             started.send(()).unwrap();
-            // Dropping `release` also frees the worker if the test fails.
             let _ = gate.recv();
         });
         running.await.unwrap();
@@ -129,15 +128,11 @@ fn cancelled_discard_retains_exclusion_until_queued_file_removal_finishes() {
             Poll::Pending
         ));
         admitted.store(true, Ordering::SeqCst);
-        // Idle means the detached discard has been polled to its blocking
-        // receipt: the only blocking worker still waits on `gate`.
         tokio::time::timeout(Duration::from_secs(10), idle)
             .await
             .unwrap()
             .unwrap();
         drop(discard);
-        // Physical removal cannot finish before `blocker` releases the pool,
-        // regardless of whether the caller still wants its result.
         let mut competing = storage.open_existing(id.clone());
         let excluded = matches!(
             competing
@@ -228,8 +223,6 @@ async fn failed_discard_releases_its_reservation_without_resetting_history() {
         Err(StorageError::Io(_))
     ));
     watch_pending(&mut watch);
-    // Removing the obstructing directory lets a new opener prove both release
-    // of exclusion and preservation of the original semantic history.
     std::fs::remove_dir(journal).unwrap();
     let lease = storage.open_existing(id).await.unwrap().unwrap();
     assert_eq!(lease.load().await.unwrap().snapshot(), Some(&snapshot));
@@ -714,7 +707,6 @@ async fn killed_childs_cut_unit_is_dropped_and_the_next_save_follows() {
                     tail.push_str(&line);
                     const LIMIT: usize = 8 * 1024;
                     if tail.len() > LIMIT {
-                        // `drain` panics when the cut falls inside a multibyte character.
                         let mut excess = tail.len() - LIMIT;
                         while !tail.is_char_boundary(excess) {
                             excess += 1;
@@ -754,7 +746,6 @@ async fn killed_childs_cut_unit_is_dropped_and_the_next_save_follows() {
             }
         }
     };
-    // Always reap this original child, including a failed readiness boundary.
     let killed = child.kill();
     let status = child.wait();
     reader.join().unwrap();
@@ -821,7 +812,6 @@ async fn child_unpublished_unit_crash_probe() {
             vec![SessionSaveUnit::new(vec![change]).unwrap()],
         )
         .await;
-    // The same public writer emitted Start and its first Piece; no Unit seal exists.
     assert!(matches!(result, Err(StorageError::Io(_))));
     assert_eq!(rows(&root), before + 2);
     let database = Connection::open(root.join("records.sqlite3")).unwrap();
@@ -854,7 +844,6 @@ async fn child_unpublished_unit_crash_probe() {
     drop(database);
     println!("\nNESSA_UNSEALED_PREFIX_DURABLE");
     std::io::stdout().flush().unwrap();
-    // Keep this original process and its actual storage/lease alive until killed.
     std::thread::park();
     drop(lease);
     drop(storage);
@@ -887,14 +876,12 @@ async fn predecessor_semantic_sqlite_record_refuses_without_mutation() {
             |row| Ok((row.get(0)?, row.get(1)?)),
         )
         .unwrap();
-    // Fixed handcrafted retired-shape input, not a historical producer capture.
     let unsupported = include_bytes!("fixtures/retired-opening.bin").as_slice();
     assert_eq!(database.execute(
         "UPDATE event_records SET event_id=?1,payload=?2 WHERE offset=?3",
         rusqlite::params!["nessa-fact-d819b917251c1029a94eeb8cafc383ec1e913cab2f92e9b3215c04cbaa787787-start", unsupported, 1u64.to_be_bytes().as_slice()]
     ).unwrap(), 1);
     let count = rows(&root);
-    // Preserve every persisted record and stream field across both refused opens.
     let evidence = || {
         let records = database.prepare(
             "SELECT quote(stream_key)||'|'||quote(offset)||'|'||quote(event_id)||'|'||quote(schema_id)||'|'||quote(schema_version)||'|'||quote(payload) FROM event_records ORDER BY stream_key,offset"

@@ -1,4 +1,3 @@
-//! Failure injection at the batch publication boundary, without a socket race.
 use super::{
     lock, Calls, Owner, ProductCompletion, ProductFailure, ProductLane, ProductLimits,
     ProductTicket, State, Ticket, TicketState,
@@ -102,7 +101,7 @@ fn completion_wake_failure_settles_the_whole_batch_with_the_effective_cause() {
                 let queued = queued.clone();
                 std::thread::spawn(move || (active.wait(), queued.wait()))
             });
-            owner.stop(); // First wake succeeds; completion wake is the fault.
+            owner.stop();
             assert_eq!(lock(&owner.state).failure, Some(ProductFailure::Cancelled));
             owner.finish(ProductFailure::Cancelled);
             assert_eq!(
@@ -146,7 +145,6 @@ fn completion_wake_failure_preserves_a_decoded_failure_and_factual_response() {
         let completion = ProductCompletion::Response(Box::new(
             ResponseFrame::success("1", &serde_json::json!({})).unwrap(),
         ));
-        // A factual reply was committed before this close boundary.
         factual
             .ticket
             .settle(&mut lock(&factual.ticket.state), completion.clone());
@@ -196,9 +194,6 @@ fn observer_does_not_settle_a_batch_already_owned_by_a_finisher() {
         inner: ThreadProductWake::default(),
     });
     let ticket = ticket(&physical, 1, 1);
-    // The physical finisher was preempted after taking active/queue and
-    // before locking its tickets. Its local batch still owns dispatch=true;
-    // the shared active/queue are empty and cannot prove non-dispatch.
     let batch = (ticket.ticket.clone(), true);
     lock(&physical.state).drained = true;
     let observer = ticket.clone();

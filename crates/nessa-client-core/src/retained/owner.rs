@@ -5,8 +5,6 @@ use crate::pairing::owner_recovery::{
 };
 use crate::retained::{ReadFailure, RetainedPurge};
 
-// A failed recovery has no settlement/purge slot. Only an actual recovered value
-// can construct Completed and reach the existing retained settlement callback.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum OwnerOperation {
     RecoveryFailed(OwnerPhoneRecoveryFailure),
@@ -25,7 +23,6 @@ pub struct RetainedOwnerStatus {
     operation: OwnerOperation,
 }
 impl RetainedOwnerStatus {
-    // Only retained composition constructs either branch, while still admitted.
     pub(super) fn recovery_failed(failure: OwnerPhoneRecoveryFailure) -> Self {
         Self {
             operation: OwnerOperation::RecoveryFailed(failure),

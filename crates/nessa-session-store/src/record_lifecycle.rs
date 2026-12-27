@@ -34,8 +34,6 @@ impl Default for ReadSlots {
 #[derive(Default)]
 struct State {
     leases: HashSet<String>,
-    // Retained event readers. Not bounded here: each belongs to a follower
-    // its host already bounds, so the total grows with the followers.
     event_readers: usize,
     reads: Vec<ReadTask>,
     read_failure: Option<StorageError>,
@@ -229,7 +227,6 @@ mod tests {
         for _ in 0..MAX_READS {
             let (release, gate) = mpsc::channel();
             gates.push(release);
-            // Dropping the async receipt cannot free the owned worker slot.
             drop(
                 owner
                     .read(move || {
@@ -257,7 +254,6 @@ mod tests {
                 .unwrap(),
             Ok(7)
         );
-        // Fill the place the finished reads left, so the next one waits.
         let (release, gate) = mpsc::channel();
         gates.push(release);
         drop(
@@ -269,7 +265,6 @@ mod tests {
                 .await
                 .unwrap(),
         );
-        // A read still waiting when shutdown starts is refused, not left waiting.
         let late = tokio::spawn({
             let owner = owner.clone();
             async move { owner.read(|| Ok(())).await.map(|_| ()) }
@@ -312,7 +307,6 @@ mod tests {
                 .await
                 .is_err()
         );
-        // Cancellation of that first waiter leaves the shared task outcome owned.
         let error = StorageError::Unresolved;
         first.finish(Err(error.clone()));
         assert_eq!(second.wait().await, Err(error));

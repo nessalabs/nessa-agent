@@ -501,7 +501,7 @@ fn stopped_executor_input_drop_fault_keeps_slot() {
             assert!(future.as_mut().poll(cx).is_pending());
             std::task::Poll::Ready(())
         }));
-        drop(runtime); // Before submission; already queued blocking jobs would run.
+        drop(runtime);
         let release = std::thread::spawn(move || {
             admission_gate.enter();
             drop(held);
@@ -634,9 +634,6 @@ async fn independent_instances_progress() {
     let worker = first.clone();
     let held = tokio::spawn(async move { worker.write(&OwnershipSnapshot::default()).await });
     physical_tests::reached(&probe.started, 1).await;
-    // Thirty seconds is the hang detector if this write waits on the first
-    // instance's slot. It is not the observation window. The capture stays
-    // held until `release` below.
     tokio::time::timeout(
         std::time::Duration::from_secs(30),
         second.write(&OwnershipSnapshot::default()),
@@ -645,8 +642,6 @@ async fn independent_instances_progress() {
     .expect("the second instance progresses while the first is held")
     .unwrap();
     assert_eq!(probe.cleaned.load(Ordering::SeqCst), 0);
-    // The neighbor write can outlast a fixed sleep. Release only after the
-    // capture is still shown held, then let it finish.
     release.release();
     held.await.unwrap().unwrap();
     assert_eq!(watchdog.join().unwrap(), (1, 1, 0));

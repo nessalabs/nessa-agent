@@ -281,7 +281,6 @@ async fn close_joins_admission_save_after_the_invoke_caller_disappears() {
     assert!(running.await.unwrap_err().is_cancelled());
     let closer = agent.clone();
     let closing = tokio::spawn(async move { closer.close(close_action()).await });
-    // Wait for the backend cleanup, then prove close still joins local evidence.
     while provider.calls.closes.lock().unwrap().is_empty() {
         tokio::task::yield_now().await;
     }
@@ -392,7 +391,6 @@ async fn corrupt_reconciliation_cannot_prove_absence_and_deep_errors_are_safely_
             }
             corrupt.invocations[0].result = Some(Err(error));
         } else {
-            // Individually valid events cannot invent duplicate terminal evidence.
             let terminal = corrupt.invocations[0].events.last().unwrap().clone();
             corrupt.invocations[0].events.push(terminal);
         }
@@ -409,7 +407,6 @@ async fn corrupt_reconciliation_cannot_prove_absence_and_deep_errors_are_safely_
                 .await
         });
         observing.await.unwrap();
-        // Move the untrusted tree: even the fixture must not recursively clone it.
         *storage.loaded_snapshot.lock().unwrap() = Some(corrupt);
         drop(release);
         assert!(matches!(

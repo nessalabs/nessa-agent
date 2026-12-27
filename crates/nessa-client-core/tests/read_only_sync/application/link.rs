@@ -1,4 +1,3 @@
-//! The runner calls the quantum only when the schedule admits it.
 use super::*;
 use crate::read_only_sync::domain::{
     Billing, Deferral, Interest, LinkSpec, Presence, Quote, Route, Subscription,

@@ -26,14 +26,12 @@ pub(super) struct RecordChanges {
 struct Registry {
     state: Mutex<State>,
 }
-// Each registration's signal under its own id, so one leaves in constant time.
 type Bucket = HashMap<u64, Arc<CommittedChangeSignal>>;
 #[derive(Default)]
 struct State {
     closed: bool,
     next: u64,
     by_session: HashMap<SessionId, Bucket>,
-    // Interest in every session's commits.
     any: Bucket,
 }
 impl State {
@@ -101,8 +99,6 @@ impl RecordChanges {
         state.every().count()
     }
     pub fn publish(&self, target: &SessionId) {
-        // Only this session's and every-session interest is captured. Waking
-        // outside the registry lock permits a waker to retire/register interest.
         let signals = {
             let state = self
                 .inner
@@ -152,7 +148,6 @@ impl Drop for Registration {
             return;
         };
         bucket.remove(&self.id);
-        // An emptied session's entry goes with its last registration.
         if bucket.is_empty() {
             if let Some(target) = &self.target {
                 state.by_session.remove(target);
@@ -218,7 +213,6 @@ mod tests {
             wait.as_mut().poll(&mut Context::from_waker(Waker::noop())),
             Poll::Pending
         ));
-        // Dropping this future cancels only this wait, not the registration.
     }
 
     #[tokio::test]

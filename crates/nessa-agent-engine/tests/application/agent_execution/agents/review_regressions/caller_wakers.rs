@@ -66,8 +66,6 @@ struct CallerWake {
 impl Wake for CallerWake {
     fn wake(self: Arc<Self>) {
         let first = self.calls.fetch_add(1, Ordering::SeqCst) == 0;
-        // Signal the test before the fault, with no fixture lock held. The
-        // callback never polls the wait it belongs to.
         let observed = self.observed.lock().unwrap().take();
         if let Some(observed) = observed {
             let _ = observed.send(());
@@ -139,8 +137,6 @@ impl Warnings {
         let writer = warnings.clone();
         let subscriber = tracing_subscriber::fmt()
             .with_max_level(tracing::Level::WARN)
-            // CI's package selection unifies tracing-subscriber's `ansi`
-            // feature in, which would colour field names in the capture.
             .with_ansi(false)
             .with_writer(move || writer.clone())
             .finish();
@@ -201,12 +197,8 @@ async fn panicking_receipt_consumer_preserves_independent_queued_work() {
             healthy.push((counter, wait));
         }
         release.send(()).unwrap();
-        // Do not await any receipt before this witness: that would replace its
-        // custom caller registration before publication.
         timeout(BOUND, notification).await.unwrap().unwrap();
         let tail_result = timeout(BOUND, tail.wait()).await;
-        // The tail settled after the original's publication returned, so every
-        // registered sibling has been notified by now if it ever will be.
         let unwoken = healthy
             .iter()
             .filter(|(counter, _)| counter.0.load(Ordering::SeqCst) == 0)
@@ -341,7 +333,6 @@ async fn panicking_event_subscriber_does_not_stop_the_invocation_that_published(
         assert_eq!(tail, Ok(ExecutionOutcome::Completed));
         assert_eq!(backend.executions.load(Ordering::SeqCst), 2);
         assert_eq!(agent.attachment_status().phase(), AttachmentPhase::Attached);
-        // The update that woke the subscriber is still there to read.
         let event = timeout(BOUND, next).await.unwrap().unwrap().unwrap();
         assert_eq!(event.execution_id().as_str(), "first");
         timeout(BOUND, agent.close(actor())).await.unwrap().unwrap();
@@ -370,7 +361,6 @@ async fn panicking_attachment_cancellation_waiter_does_not_interrupt_close() {
         assert_eq!(caller.calls.load(Ordering::SeqCst), 1);
         timeout(BOUND, cancelled).await.unwrap();
         drop(authorization);
-        // The lifecycle stays usable: its state was not left mid-update.
         assert_eq!(agent.attachment_status().phase(), AttachmentPhase::Absent);
         reattach_after_explicit_close(&agent).await;
         assert_eq!(
@@ -456,7 +446,6 @@ async fn panicking_provider_open_stop_waiter_does_not_interrupt_close() {
         let caller = provider.caller.lock().unwrap().clone().unwrap();
         assert_eq!(caller.calls.load(Ordering::SeqCst), 1);
         assert!(timeout(BOUND, attaching.wait()).await.unwrap().is_err());
-        // The lifecycle stays usable: its state was not left mid-update.
         assert_ne!(agent.attachment_status().phase(), AttachmentPhase::Attached);
         timeout(BOUND, agent.close(actor())).await.unwrap().unwrap();
     }
@@ -479,8 +468,6 @@ async fn panicking_lock_waiter_does_not_fail_the_admission_that_released_it() {
     ] {
         for fault in [false, true] {
             let (agent, backend, storage) = probe(false).await;
-            // Admission holds the scheduler lock, and the manager its evidence
-            // lock, across this save.
             let (saving, release) = storage.pause_next_save();
             let admitting = {
                 let agent = agent.clone();
@@ -510,8 +497,6 @@ async fn panicking_lock_waiter_does_not_fail_the_admission_that_released_it() {
             release.send(()).unwrap();
             timeout(BOUND, notification).await.unwrap().unwrap();
 
-            // Tokio hands a released lock to its next waiter, so the waiting
-            // call holds the lock until it is polled again.
             timeout(BOUND, waiting).await.unwrap();
             let admitted = timeout(BOUND, admitting).await.unwrap().unwrap();
             let admitted = match admitted {
@@ -644,9 +629,6 @@ fn panicking_payload_close_waiter_does_not_abort_the_runtime() {
 fn double_fault_close_waiter_child() {
     multi_thread_child_runtime().block_on(async {
         let (agent, backend, _storage) = probe(false).await;
-        // On worker threads the spawned close could finish before the first
-        // poll; holding the provider close keeps it running until the
-        // caller's waker is registered.
         let (release, gate) = oneshot::channel();
         *backend.close_gate.lock().unwrap() = Some(gate);
         let (caller, notification) = caller_wake(Fault::PanicWithPanickingPayload);
@@ -690,9 +672,6 @@ fn triple_fault_attachment_waiter_child() {
         let authorization = agent
             .authorize_attachment(AttachmentRequest::CallerRequested(actor()))
             .unwrap();
-        // On worker threads the attachment task could finish before the
-        // first poll; holding the provider open keeps it running until the
-        // caller's waker is registered.
         let (release, gate) = oneshot::channel();
         *backend.open_gate.lock().unwrap() = Some(gate);
         let (caller, notification) = caller_wake(Fault::PanicWithTwicePanickingPayload);

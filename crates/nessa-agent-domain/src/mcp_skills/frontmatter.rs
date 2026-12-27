@@ -9,8 +9,6 @@ use std::collections::BTreeMap;
 pub fn parse_frontmatter(markdown: &str) -> Result<SkillFrontmatter, McpSkillError> {
     let text = markdown.strip_prefix('\u{feff}').unwrap_or(markdown);
     let mut lines = text.split('\n');
-    // `split` always yields a first piece; an empty file's is `""`, which is
-    // refused below like any other first line that is not `---`.
     let first = lines.next().unwrap_or_default();
     if first.trim_end_matches('\r') != "---" {
         return Err(McpSkillError::InvalidFrontmatter(

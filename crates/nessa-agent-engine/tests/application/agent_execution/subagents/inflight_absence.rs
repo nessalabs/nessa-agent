@@ -17,8 +17,6 @@ struct HeldRevocationAudit {
 #[async_trait]
 impl OwnershipAudit for HeldRevocationAudit {
     async fn record(&self, record: &OwnershipEvidence) -> Result<(), PortFailure> {
-        // Select only the first actual child's revocation intent. The original
-        // Reserved audit is accepted, making this a public eligible child.
         let selected = record.parent_lifetime != self.root
             && record.close_operation.is_some()
             && record.close_detail.is_none()
@@ -70,9 +68,6 @@ async fn bounded<T>(future: impl Future<Output = T>) -> T {
 async fn eligible_store_rejection_keeps_live_flight_until_durable_absence_excludes_binding() {
     let world = World::new(1);
     let root = bounded(world.root()).await;
-    // Reuse the acknowledged root snapshot but replace only the audit seam.
-    // The positive root control distinguishes absence exclusion from private
-    // identity rejection; the child Reserved audit below returns real Ok.
     let (release, held) = oneshot::channel();
     let audit = Arc::new(HeldRevocationAudit {
         root: root.clone(),
@@ -123,7 +118,6 @@ async fn eligible_store_rejection_keeps_live_flight_until_durable_absence_exclud
     assert_eq!(closes.load(Ordering::SeqCst), 0);
     assert_eq!(drops.load(Ordering::SeqCst), 0);
     assert_eq!(world.factory.prepares(), 0);
-    // This root-only durable copy contains no invented empty-map absence.
     assert!(bounded(world.store.read())
         .await
         .unwrap()
@@ -184,8 +178,6 @@ async fn eligible_store_rejection_keeps_live_flight_until_durable_absence_exclud
         room: Arc::new(LiveCapacity::new(1)),
     });
     bounded(restored.resume()).await.unwrap();
-    // Check synchronously before a background reconciliation can move Closing
-    // to Closed: these refusals come from retained proof, not Closed state.
     assert_eq!(
         restored.lifetime_state(&child),
         Some(LifetimeState::Closing)

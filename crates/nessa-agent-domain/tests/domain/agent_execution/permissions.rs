@@ -3,7 +3,6 @@ use nessa_agent_domain::agent_execution::sessions::{ExecutionSession, ExecutionS
 
 #[test]
 fn a_caller_cannot_write_a_hook_refusal_code() {
-    // Only the runner, which carried the refusal out, records one.
     for code in [
         "hook-refusal.continue",
         "hook-refusal.end_turn",

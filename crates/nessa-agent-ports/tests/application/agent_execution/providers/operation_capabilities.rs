@@ -196,7 +196,6 @@ fn offered_effort_levels_count_only_once_negotiated() {
         OperationCapabilities::resolve(reported(true)).effort_levels(),
         offered
     );
-    // Opening or restoring: whatever an earlier connection offered is not claimed.
     assert!(OperationCapabilities::resolve(reported(false))
         .effort_levels()
         .is_empty());

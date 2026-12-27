@@ -84,8 +84,6 @@ pub(crate) fn validate_hook_withdrawal(
 #[must_use = "cancellation evidence must be recorded or its delivery failure reported"]
 pub struct PermissionCancellation {
     session_id: ExecutionSessionId,
-    // Only terminal evidence is shared. The private Arc and borrowed accessor
-    // never grant another mutable permission authority to an audit consumer.
     request: Arc<PermissionRequest>,
     input: ToolReviewInput,
     origin: CancellationOrigin,

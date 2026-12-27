@@ -91,8 +91,6 @@ async fn unreadable_sdk_lease_cleanup_still_refuses_without_writing_an_ack() {
         )
         .unwrap();
         snapshot.lease = Some(unknown.clone());
-        // The reader may retain a future record; this build's writer cannot
-        // manufacture one. Restore through the existing continuation reader.
         evidence.observed = Continuation::restore(Some(snapshot)).unwrap();
         unknown
     };
@@ -418,8 +416,6 @@ async fn manager_showing(
         ),
         invocations,
     };
-    // Explicit fixture decisions seed the real adapter rather than bypassing
-    // its current save contract with a snapshot-only write.
     let mut setup = vec![SessionChange::Opened {
         id: id.clone(),
         provider: snapshot.provider.clone(),
@@ -839,8 +835,6 @@ async fn admission_takes_only_an_app_an_observed_mcp_tool_call_drew() {
             .await,
         Err(AgentError::UnknownApp(UnknownApp::DifferentMcpTool))
     );
-    // A message admitted with its own id names its own turn: no call of its
-    // came before it.
     let mut own = request("own", show());
     own.user_message = own.user_message.sent_by(MessageSender::App(
         McpAppSource::new(
@@ -1022,7 +1016,6 @@ async fn observations_never_rescan_prior_turns_and_output_after_the_terminal_is_
             manager.validate_event_retention(&event).await.unwrap();
             manager.event(event).await.unwrap();
         }
-        // Each chunk is applied as a record, which checks only its own turn.
         assert_eq!(counts(), (0, 0), "no chunk rescans the conversation");
         assert_eq!(
             manager.snapshot().await.unwrap().invocations[1001]
@@ -1063,7 +1056,6 @@ async fn observations_never_rescan_prior_turns_and_output_after_the_terminal_is_
 async fn local_failure_preserves_inferred_prior_success_before_save_and_after_reload() {
     for retain_receipt in [false, true] {
         let (manager, lease, active) = manager(0).await;
-        // The public snapshot contract also accepts success without duplicating its outcome.
         {
             let mut evidence = manager.evidence.lock().await;
             evidence
@@ -1097,7 +1089,6 @@ async fn local_failure_preserves_inferred_prior_success_before_save_and_after_re
             saved.invocations[0].result,
             Some(Err(AgentError::AuditFailure))
         );
-        // Rebuild authority from persisted facts, discarding any earlier history cache.
         manager.evidence.lock().await.observed =
             Continuation::restore(Some(saved.clone())).unwrap();
         assert!(manager
@@ -1132,8 +1123,6 @@ async fn local_failure_preserves_inferred_prior_success_before_save_and_after_re
 #[tokio::test]
 async fn a_refused_reorder_retains_no_mutation_and_never_changes_the_live_queue() {
     let (manager, _lease, _active) = manager(0).await;
-    // An order whose members this session never admitted cannot be replayed, so
-    // retention must refuse it.
     let change = QueueOrderChange::new(
         vec![
             (ExecutionId::new("first").unwrap(), InvocationKind::Queued),
@@ -1161,8 +1150,6 @@ async fn a_refused_reorder_retains_no_mutation_and_never_changes_the_live_queue(
         .await;
 
     assert!(matches!(refused, Err(StorageError::Corrupt(_))));
-    // The live queue is never touched, and the rejected record is not left in
-    // observed evidence for a later save to publish.
     assert!(!applied.load(Ordering::SeqCst));
     let evidence = manager.evidence.lock().await;
     assert_eq!(evidence.observed().unwrap().queue_history, queued);
@@ -1295,7 +1282,6 @@ mod lease_records {
             refused,
             Err(LeaseRecordError::Refused(StorageError::Corrupt(_)))
         ));
-        // Row L13: a second issuance while the first is live.
         let refused = manager
             .record_lease(|_| (vec![issued(), issued()], ()))
             .await;
@@ -1716,7 +1702,6 @@ mod note_records {
     async fn a_full_conversation_refuses_a_new_note() {
         let (manager, _, clock) = at(0).await;
         for index in 0..NoteRecord::MAX_PER_CONVERSATION {
-            // A new minute for each batch keeps the rate out of it.
             let minute = (index / NoteRecord::MAX_PER_AUTHOR_IN_WINDOW) as u64;
             *clock.0.lock().unwrap() =
                 std::time::Duration::from_millis(minute * NoteRecord::RATE_WINDOW_MS);
@@ -1859,11 +1844,8 @@ mod note_records {
                 NoteState::Pending,
             ]
         );
-        // What was saved reads back the same.
         let saved = lease.load().await.unwrap();
         assert_eq!(saved.snapshot().unwrap(), &snapshot);
-        // The saved message holds the person's words alone; the notes are
-        // read from the records for the provider.
         assert!(turn.request.user_message.notes().is_empty());
         assert_eq!(
             manager.taken_notes(index).await.unwrap(),
@@ -2238,7 +2220,6 @@ async fn evidence_preparation_preserves_retained_refusal_across_failed_save_and_
             .records(),
         &[refusal]
     );
-    // Recording a refusal confers no authority to restore another provider.
     assert!(matches!(
         manager.prepare(&RecordOnlyProvider).await,
         Err(AgentError::Storage(StorageError::IdentityMismatch))
@@ -2529,10 +2510,6 @@ async fn decline_receipt_flush_does_not_take_unrelated_pending_write_ownership()
         .unwrap()
         .provider_context
         .clone();
-    // Clearing this context is refused: its watermark is below the live
-    // invocation, so the context has admitted work. The unrelated pending
-    // write is a different native id at the same boundary, which publication
-    // allows and decline flushing must not save.
     let after = ProviderContext::recorded_after(
         ExecutionSessionId::new("unrelated-pending-context").unwrap(),
         before.admission_watermark().unwrap(),

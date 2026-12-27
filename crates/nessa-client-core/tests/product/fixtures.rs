@@ -1,4 +1,3 @@
-//! A real pinned TLS peer whose product replies are controlled independently.
 use crate::product::{
     ConnectedProduct, LocalProductConnector, ProductConnector, ProductLimits, ProductSession,
     ProductStream, ProductWake, ThreadProductWake,

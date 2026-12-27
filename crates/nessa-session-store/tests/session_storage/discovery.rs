@@ -175,8 +175,6 @@ async fn competing_historical_query_advances_original_scan_and_preserves_forward
     let directory = tempfile::tempdir().unwrap();
     let storage = RecordStorage::new(directory.path().join("records")).unwrap();
     let id = SessionId::new("competing-history").unwrap();
-    // This fixed large history exercises Preparing on an older publication.
-    // Intermediate Unit11 is not a completed publication.
     save_publications(&storage, &id, 96).await;
     let mut original = storage
         .record_source(&id, sid("origin"))
@@ -354,7 +352,6 @@ async fn malformed_completion_remains_refused_after_physical_validator_advanced(
         .unwrap();
     drop(lease);
     assert_eq!(head(&storage, &id).await, RecordReadStatus::Ready(2));
-    // A fresh process cache must validate the substituted persisted row.
     storage.shutdown().await.unwrap();
     drop(storage);
     let storage = RecordStorage::new(directory.path().join("records")).unwrap();
@@ -385,8 +382,6 @@ async fn malformed_completion_remains_refused_after_physical_validator_advanced(
             |row| row.get(0),
         )
         .unwrap();
-    // Keep the actual complete physical envelope at its generated position2.
-    // Its foreign semantic save identity disagrees with this stream's original Unit.
     assert_eq!(
         Connection::open(directory.path().join("records/records.sqlite3"))
             .unwrap()
@@ -457,8 +452,6 @@ async fn historical_miss_preserves_known_forward_failure_and_clean_head() {
         assert_eq!(receipt.next_for(&binding, 1).unwrap().base(), 194);
         drop(lease);
         if malformed {
-            // Corrupt only a newly appended physical row, never a validated prefix.
-            // Keep its original stream identity, offset, event id and schema.
             let changed = Connection::open(root.join("records.sqlite3"))
                 .unwrap()
                 .execute(

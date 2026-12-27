@@ -1,4 +1,3 @@
-//! Source-bound admission shares the real mutation-command fixture and provider.
 use super::*;
 #[cfg(unix)]
 use nessa_acp::sessions::StandInGrants;
@@ -196,8 +195,6 @@ enum SourceChange {
     MetadataFailure,
 }
 
-/// The initial metadata reply is stale while live() waits; a real deletion
-/// fence commits without stopping the retained Agent or changing its snapshot.
 #[tokio::test]
 async fn source_admission_reloads_metadata_after_waiting_for_live_evidence() {
     for change in [
@@ -259,8 +256,6 @@ async fn source_admission_reloads_metadata_after_waiting_for_live_evidence() {
             })
         };
         initial_read.await.unwrap();
-        // The captured initial reply cannot become source authority merely
-        // because live() was delayed behind an unrelated map holder.
         let map = service.test_lock_conversations().await;
         release.send(()).unwrap();
         let fence = match change {
@@ -481,8 +476,6 @@ impl McpClient {
         self.next += 1;
         write_line(&mut self.output, &json!({"jsonrpc":"2.0","id":self.next,"method":"tools/call","params":{"name":tool,"arguments":arguments}})).await.unwrap();
         let answer = tokio::time::timeout(Duration::from_secs(30), async {
-            // An answer is not a hello: `read_line` takes at most a hello's
-            // bytes, and a page of events is longer than that.
             let mut line = Vec::new();
             self.input.read_until(b'\n', &mut line).await.unwrap();
             serde_json::from_slice::<Value>(&line).unwrap()
@@ -736,8 +729,6 @@ async fn create_thread_sends_its_first_message_once_at_an_access_within_the_call
     retire(service, storage, metadata).await;
 }
 
-/// The model-facing path carries only a source grant, then uses actual service
-/// command coordinators and committed reads. A fast worker emits a tool event.
 #[cfg(unix)]
 #[tokio::test]
 async fn agent_tools_relay_create_send_replay_and_refuse_a_foreign_target() {
@@ -980,8 +971,6 @@ async fn agent_tools_relay_create_send_replay_and_refuse_a_foreign_target() {
         invalid_wait["structuredContent"]["error"],
         "invalid_request"
     );
-    // Hold a real worker execution, steer through the provider's existing
-    // non-native fallback, then stop the captured running parent through MCP.
     let (release_active, active_gate) = oneshot::channel();
     *provider.execution_gate.lock().unwrap() = Some(active_gate);
     let active = client
@@ -1146,15 +1135,11 @@ async fn agent_tools_relay_create_send_replay_and_refuse_a_foreign_target() {
     );
     assert_eq!(provider.cancel_calls.load(Ordering::SeqCst), 1);
     drop(release_active);
-    // The fallback steer is ordinary queued work. Let it settle before reusing
-    // this fixture's shared provider gate for a different source conversation.
     let steering_turn = ExecutionId::new(steering_execution).unwrap();
     let steered = live.turn(steering_turn.as_str()).await.unwrap();
     tokio::time::timeout(TURN_HOLD_HANG, is_over(&steered))
         .await
         .expect("queued steering settles before another source uses the provider gate");
-    // The sends above report back into the source. Let those land, so the
-    // refusal below meets no other command of the same person.
     tokio::time::timeout(TURN_HOLD_HANG, async {
         while service.test_waiting_thread_reports() > 0 {
             tokio::time::sleep(Duration::from_millis(10)).await;
@@ -1177,7 +1162,6 @@ async fn agent_tools_relay_create_send_replay_and_refuse_a_foreign_target() {
         .await;
     assert_eq!(refused["isError"], true);
     assert_eq!(refused["structuredContent"]["error"], "session_not_found");
-    // The same explicit logical request stays scoped to each tool command.
     let same_request_create = client
         .call(
             "create_thread",
@@ -1235,8 +1219,6 @@ async fn agent_tools_relay_create_send_replay_and_refuse_a_foreign_target() {
         assert_ne!(command("stop_thread"), command("send_message"));
         assert_ne!(command("create_thread"), command("stop_thread"));
     }
-    // A second live source uses the same Relay and raw request, but owns a
-    // different command and created target. No model-facing source argument exists.
     let other_source = id();
     opened(&service, &provider, &other_source).await;
     let release_other = hold_turn(&service, &provider, &other_source, "other-source-turn").await;
@@ -1359,8 +1341,6 @@ async fn admitted_agent_tool_audit_finishes_after_its_response_caller_is_lost() 
     retire(service, storage, metadata).await;
 }
 
-/// The source's saved turns whose message is a thread report, once there are
-/// `count` of them and no report waits.
 #[cfg(unix)]
 async fn reports_in(
     service: &ConversationService,
@@ -1411,9 +1391,6 @@ async fn reports_until(
     .expect("the reports were queued into the source")
 }
 
-/// A turn an agent sends to another thread reports back when it ends: its
-/// outcome and final reply are queued into the sender as a new turn, once,
-/// however often the send is retried; a steering send reports as well.
 #[cfg(unix)]
 #[tokio::test]
 async fn a_thread_turn_reports_its_outcome_and_reply_back_to_the_sender() {
@@ -1514,7 +1491,6 @@ async fn a_thread_turn_reports_its_outcome_and_reply_back_to_the_sender() {
         "text before the last tool step and thinking stay out: {}",
         reports[0]
     );
-    // A retry of the finished send answers from the same report.
     let retried = client
         .call(
             "send_message",
@@ -1523,7 +1499,6 @@ async fn a_thread_turn_reports_its_outcome_and_reply_back_to_the_sender() {
         .await;
     assert_eq!(retried["structuredContent"]["executionId"], execution);
     assert_eq!(reports_after(&service, &source, 1, 1).await.len(), 1);
-    // A refused retry of the same request leaves nothing waiting.
     let conflict = client
         .call(
             "send_message",
@@ -1533,9 +1508,6 @@ async fn a_thread_turn_reports_its_outcome_and_reply_back_to_the_sender() {
     assert_eq!(conflict["structuredContent"]["error"], "request_conflict");
     assert_eq!(reports_after(&service, &source, 1, 1).await.len(), 1);
 
-    // An agent's steer cannot enter a person-initiated running turn, even
-    // when the provider supports native steering. It runs as its own turn
-    // and reports its own outcome and reply.
     provider.inject_steers.store(true, Ordering::SeqCst);
     let release_worker = hold_turn(&service, &provider, &worker_id, "worker-active").await;
     send(&service, &worker_id, "worker-queued", "after").await;
@@ -1583,7 +1555,6 @@ async fn a_thread_turn_reports_its_outcome_and_reply_back_to_the_sender() {
         steer_record.scheduling.last().map(|event| event.stage),
         Some(InvocationStage::Settled)
     );
-    // The queued turn after it runs and adds no second report.
     tokio::time::timeout(TURN_HOLD_HANG, async {
         while !provider
             .executions
@@ -1599,8 +1570,6 @@ async fn a_thread_turn_reports_its_outcome_and_reply_back_to_the_sender() {
     .expect("the queued turn ran");
     assert_eq!(reports_after(&service, &source, 1, 2).await.len(), 2);
 
-    // Runner failure leaves queued work owed. Its report must wait for the
-    // host's exact Stop decision instead of reporting a premature cancellation.
     *provider.execution_reply.lock().unwrap() = Some(providers::ProviderExecutionReply::Finished(
         providers::ExecutionReport::new(
             Some(Err(AgentError::Unsupported("worker failed".into()))),
@@ -1693,8 +1662,6 @@ async fn a_thread_turn_reports_its_outcome_and_reply_back_to_the_sender() {
         reports[2]
     );
 
-    // A queued turn withdrawn while the turn ahead still runs reports as
-    // cancelled, though no invocation ends.
     let release_ahead = hold_turn(&service, &provider, &worker_id, "worker-ahead").await;
     let withdrawn = client
         .call(
@@ -1720,8 +1687,6 @@ async fn a_thread_turn_reports_its_outcome_and_reply_back_to_the_sender() {
     assert!(reports[3].contains(": cancelled."), "{}", reports[3]);
     drop(release_ahead);
 
-    // The same request id sent to another thread is refused before anything
-    // is sent or waits, so two threads never share one report.
     let other = client
         .call(
             "create_thread",
@@ -1742,7 +1707,6 @@ async fn a_thread_turn_reports_its_outcome_and_reply_back_to_the_sender() {
     assert_eq!(elsewhere["structuredContent"]["error"], "request_conflict");
     assert_eq!(reports_in(&service, &source, 6).await.len(), 6);
 
-    // A thread cannot report to itself.
     assert_eq!(
         service
             .report_thread_turn(
@@ -1764,10 +1728,6 @@ async fn a_thread_turn_reports_its_outcome_and_reply_back_to_the_sender() {
     retire(service, storage, metadata).await;
 }
 
-/// One subscribe call naming the sent turn waits for it and returns its
-/// reply, and the turn's report is then not sent; a turn that already ended
-/// answers at once. Read as events, pages of message text are read past, never
-/// answered as an empty page, and the ended turn carries its reply.
 #[cfg(unix)]
 #[tokio::test]
 async fn one_subscribe_naming_the_sent_turn_returns_its_reply_in_place_of_the_report() {
@@ -1805,7 +1765,6 @@ async fn one_subscribe_naming_the_sent_turn_returns_its_reply_in_place_of_the_re
         .as_str()
         .unwrap()
         .to_owned();
-    // Many more streamed chunks than one read takes, none of them an event.
     let mut updates: Vec<ExecutionUpdate> = (0..60)
         .map(|index| ExecutionUpdate::Message(MessageChunk::text(format!("chunk {index} "))))
         .collect();
@@ -1832,14 +1791,11 @@ async fn one_subscribe_naming_the_sent_turn_returns_its_reply_in_place_of_the_re
         .as_str()
         .unwrap()
         .to_owned();
-    // The provider's own text follows the last chunk; the chunks before
-    // the tool step are not the answer.
     let said = |turn: &Value| {
         turn["reply"]
             .as_str()
             .is_some_and(|reply| reply.starts_with("Hello back.") && !reply.contains("chunk"))
     };
-    // The call starts while the turn is held, and returns once it ends.
     let (waited, ()) = tokio::join!(
         client.call(
             "subscribe",
@@ -1865,11 +1821,9 @@ async fn one_subscribe_naming_the_sent_turn_returns_its_reply_in_place_of_the_re
     assert_eq!(turn["outcome"], "completed", "{waited}");
     assert!(said(turn), "{waited}");
     assert_eq!(waited["structuredContent"]["timedOut"], false, "{waited}");
-    // The reply reached the sender in its turn: no report follows.
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert!(reports_after(&service, &source, 1, 0).await.is_empty());
 
-    // Asked again after it ended, the same call answers at once.
     let started = std::time::Instant::now();
     let again = client
         .call(
@@ -1884,8 +1838,6 @@ async fn one_subscribe_naming_the_sent_turn_returns_its_reply_in_place_of_the_re
         started.elapsed()
     );
 
-    // Read as events from the start: no empty page says more is waiting, and
-    // the ended turn comes with its reply.
     let mut after: Option<String> = None;
     let mut ended = None;
     for _ in 0..20 {
@@ -1913,7 +1865,6 @@ async fn one_subscribe_naming_the_sent_turn_returns_its_reply_in_place_of_the_re
     assert!(said(&ended), "{ended}");
     assert_eq!(ended["outcome"], "completed", "{ended}");
 
-    // A call that gives up before the turn ends leaves the report to come.
     let (finish, gate) = oneshot::channel();
     *provider.execution_gate.lock().unwrap() = Some(gate);
     provider
@@ -1946,8 +1897,6 @@ async fn one_subscribe_naming_the_sent_turn_returns_its_reply_in_place_of_the_re
     let reports = reports_after(&service, &source, 1, 1).await;
     assert_eq!(reports.len(), 1, "{reports:?}");
     assert!(reports[0].contains("Its reply:\nLater."), "{}", reports[0]);
-    // Named after its report was already queued, the call still answers;
-    // the report stays, so the reply comes twice, never not at all.
     let late = client
         .call(
             "subscribe",
@@ -1960,8 +1909,6 @@ async fn one_subscribe_naming_the_sent_turn_returns_its_reply_in_place_of_the_re
     );
     assert_eq!(reports_after(&service, &source, 1, 1).await.len(), 1);
 
-    // Reading the thread's events past a turn's end leaves its report to
-    // come: only a call naming the turn takes the reply in its place.
     provider
         .execution_updates
         .lock()
@@ -2007,7 +1954,6 @@ async fn one_subscribe_naming_the_sent_turn_returns_its_reply_in_place_of_the_re
         reports[1]
     );
 
-    // executionId and replay do not go together.
     let both = client
         .call(
             "subscribe",
@@ -2023,7 +1969,6 @@ async fn one_subscribe_naming_the_sent_turn_returns_its_reply_in_place_of_the_re
     retire(service, storage, metadata).await;
 }
 
-/// Send `text` to `target` as the person and wait until its turn settles.
 #[cfg(unix)]
 async fn settled_send(
     service: &ConversationService,
@@ -2059,16 +2004,12 @@ async fn settled_send(
     .expect("the earlier turn did not settle");
 }
 
-/// A thread a person's turn asked an agent to message can follow that
-/// message back to the person's own words, and the thread that created it can
-/// close it. A thread it did not create it cannot.
 #[cfg(unix)]
 #[tokio::test]
 async fn a_relayed_message_reads_back_to_the_person_and_its_creator_closes_it() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");
     let provider = Arc::new(ProviderFactory::default());
-    // Only an agent that can resume its session is ever closed.
     provider.session_resume.store(true, Ordering::SeqCst);
     let (service, storage, metadata) = fixture(&root, provider.clone());
     super::parent_stop::bind(&service, &storage, &root, true).await;
@@ -2077,12 +2018,9 @@ async fn a_relayed_message_reads_back_to_the_person_and_its_creator_closes_it() 
     opened(&service, &provider, &source).await;
     let stranger = id();
     opened(&service, &provider, &stranger).await;
-    // What the person said before the turn that asks for the relay.
     for (execution, text) in [("first-turn", "first ask"), ("second-turn", "second ask")] {
         settled_send(&service, &source, execution, text).await;
     }
-    // Those turns' starts left the provider's start signal set; take it, so
-    // the held turn below is waited for, not one of theirs.
     let _ = tokio::time::timeout(Duration::ZERO, provider.execution_started.notified()).await;
     let release = hold_turn(&service, &provider, &source, "source-turn").await;
     let tools = ConversationTools::new(std::sync::Arc::new(
@@ -2130,7 +2068,6 @@ async fn a_relayed_message_reads_back_to_the_person_and_its_creator_closes_it() 
         "{waited}"
     );
 
-    // The worker's turn came from the source's turn, which the person typed.
     let read = client
         .call(
             "read_turn",
@@ -2150,11 +2087,8 @@ async fn a_relayed_message_reads_back_to_the_person_and_its_creator_closes_it() 
     assert_eq!(turns[1]["origin"], "person");
     assert_eq!(turns[1]["threadId"], source.to_string());
     assert_eq!(turns[1]["said"], "active");
-    // No credential registry is bound here, so the device is not known.
     assert_eq!(turns[1]["device"], "unknown");
 
-    // Asked for, the person's earlier messages in the source thread come
-    // too, oldest first; without asking, none do.
     assert!(chain.get("earlier").is_none(), "{read}");
     let wider = client
         .call(
@@ -2183,7 +2117,6 @@ async fn a_relayed_message_reads_back_to_the_person_and_its_creator_closes_it() 
         .await;
     assert_eq!(too_many["isError"], true, "{too_many}");
 
-    // A turn that is not saved is not found, and says nothing else.
     let missing = client
         .call(
             "read_turn",
@@ -2192,7 +2125,6 @@ async fn a_relayed_message_reads_back_to_the_person_and_its_creator_closes_it() 
         .await;
     assert_eq!(missing["isError"], true, "{missing}");
 
-    // Only the thread this one created can be closed by it.
     let refused = client
         .call("close_thread", json!({"threadId":stranger.to_string()}))
         .await;
@@ -2224,12 +2156,6 @@ async fn a_relayed_message_reads_back_to_the_person_and_its_creator_closes_it() 
     retire(service, storage, metadata).await;
 }
 
-/// An agent asks its owner a question: it is admitted and audited under its
-/// own action, the list row carries it until the person writes in the
-/// conversation, and a later ask replaces it, out of the archive. A device
-/// the chat is shared with does not see it. A message refused on its way,
-/// or an external event sent for the person, answers nothing. An ask past its bounds is
-/// refused with what to fix, before it is admitted or audited.
 #[cfg(unix)]
 #[tokio::test]
 async fn an_ask_waits_on_the_list_until_the_person_writes() {
@@ -2283,7 +2209,6 @@ async fn an_ask_waits_on_the_list_until_the_person_writes() {
         }
     };
 
-    // Too long is refused with what to fix, and nothing is admitted.
     let too_long = client.call("ask_owner", asking(&"word ".repeat(30))).await;
     assert_eq!(too_long["isError"], true, "{too_long}");
     assert_eq!(
@@ -2315,8 +2240,6 @@ async fn an_ask_waits_on_the_list_until_the_person_writes() {
     assert_eq!(kept.recommended, 0);
     assert!(kept.asked_at_ms > 0);
 
-    // A later ask replaces it, and brings an archived chat back to the list
-    // the owner reads, dated when it was asked, so it is never out of sight.
     assert!(service
         .archive(source.clone(), caller("archive"), true)
         .await
@@ -2337,8 +2260,6 @@ async fn an_ask_waits_on_the_list_until_the_person_writes() {
     assert!(!lifted.archived);
     assert!(lifted.updated_at_ms >= replaced.asked_at_ms);
 
-    // A device the chat is shared with lists the chat, not the question:
-    // an agent asks its owner.
     nessa_conversation_stores::conversation_test_support::grant_as(
         metadata.as_ref(),
         &source,
@@ -2373,8 +2294,6 @@ async fn an_ask_waits_on_the_list_until_the_person_writes() {
     drop(grant);
     serving.await.unwrap();
     drop(release);
-    // A message refused on its way never reached the agent, so it answered
-    // nothing: the question still waits.
     assert!(service
         .submit(
             source.clone(),
@@ -2386,8 +2305,6 @@ async fn an_ask_waits_on_the_list_until_the_person_writes() {
         .await
         .is_err());
     assert_eq!(row(service.clone()).await.unwrap().ask_id, replaced.ask_id);
-    // An external event the gateway sends for the person is not their
-    // answer either.
     service
         .submit(
             source.clone(),
@@ -2399,11 +2316,8 @@ async fn an_ask_waits_on_the_list_until_the_person_writes() {
         .await
         .unwrap();
     assert_eq!(row(service.clone()).await.unwrap().ask_id, replaced.ask_id);
-    // The person's next message is the answer: the ask is gone.
     settled_send(&service, &source, "answer-turn", "Ship").await;
     assert_eq!(row(service.clone()).await, None);
-    // Both asks are the chat's decisions, newest first: the second answered
-    // by that message, naming its choice, and the first replaced by it.
     {
         use nessa_session_view::view::OwnerDecisionOutcome;
         let decisions = service
@@ -2422,7 +2336,6 @@ async fn an_ask_waits_on_the_list_until_the_person_writes() {
             &decisions[1].outcome,
             Some(OwnerDecisionOutcome::Replaced { by, .. }) if *by == replaced.ask_id
         ));
-        // They are the owner's alone.
         assert!(service
             .decisions(
                 source.clone(),
@@ -2437,9 +2350,6 @@ async fn an_ask_waits_on_the_list_until_the_person_writes() {
     retire(service, storage, metadata).await;
 }
 
-/// Write `ask` as the one waiting in `source`, under the summary lock every
-/// other summary write takes: a reply from an earlier turn settling late
-/// then writes after it, keeping the ask, rather than over it.
 #[cfg(unix)]
 async fn record_ask<S: nessa_conversation::application::ConversationSummaries + ?Sized>(
     service: &ConversationService,
@@ -2461,7 +2371,6 @@ async fn record_ask<S: nessa_conversation::application::ConversationSummaries + 
     .unwrap();
 }
 
-/// Wait until the agent has run turn `execution`.
 #[cfg(unix)]
 async fn ran(provider: &ProviderFactory, execution: &str) {
     tokio::time::timeout(Duration::from_secs(30), async {
@@ -2933,10 +2842,6 @@ async fn dvoice_006_a_call_pauses_auto_pick_before_it_is_handed_out() {
     );
 }
 
-/// An ask the agent allowed auto-pick on is answered with its recommended
-/// choice once its owner's wait has passed: the answer is the owner's own
-/// message, says it was picked for them, and settles that ask only. A pause
-/// holds it, and a pick sent for another ask settles nothing.
 #[cfg(unix)]
 #[tokio::test]
 async fn spec_dset_002_a_due_ask_is_answered_with_its_recommended_choice_unless_paused() {
@@ -2961,7 +2866,6 @@ async fn spec_dset_002_a_due_ask_is_answered_with_its_recommended_choice_unless_
         detail: None,
         picks: None,
     };
-    // Asked long ago, so the default five minutes have passed.
     let ask = OwnerAsk {
         assumptions: Vec::new(),
         ask_id: "0123456789abcdef0123456789abcdef".into(),
@@ -2994,7 +2898,6 @@ async fn spec_dset_002_a_due_ask_is_answered_with_its_recommended_choice_unless_
             .into_iter()
             .any(|(id, person)| id == source && person.as_str() == "person")
     };
-    // The settle pass reads every waiting question, paused ones too.
     assert!(waiting().await);
     let decision = |service: ConversationService| {
         let source = source.clone();
@@ -3012,7 +2915,6 @@ async fn spec_dset_002_a_due_ask_is_answered_with_its_recommended_choice_unless_
         Some(301_000)
     );
 
-    // Paused, it is neither due nor picked.
     assert!(service
         .pause_auto_pick(source.clone(), caller("pause"), &ask.ask_id, true)
         .await
@@ -3042,9 +2944,7 @@ async fn spec_dset_002_a_due_ask_is_answered_with_its_recommended_choice_unless_
     );
     assert_eq!(picked.auto_pick_due_at_ms, None);
     assert!(!waiting().await);
-    // And the agent was sent it, under the ask's own action.
     ran(&provider, "auto-pick-0123456789abcdef0123456789abcdef").await;
-    // Settled, it is not paused or picked again.
     assert!(!service
         .pause_auto_pick(source.clone(), caller("late-pause"), &ask.ask_id, true)
         .await
@@ -3073,8 +2973,6 @@ async fn spec_dset_002_a_due_ask_is_answered_with_its_recommended_choice_unless_
         })
     ));
 
-    // A pick read as due, whose ask the owner answered before it was sent,
-    // sends nothing: the owner's answer stands and the agent gets only it.
     let later = OwnerAsk {
         ask_id: "fedcba9876543210fedcba9876543210".into(),
         asked_at_ms: 2_000,
@@ -3274,12 +3172,6 @@ async fn spec_dset_006_withdraw_takes_only_the_waiting_ask_of_that_person() {
     retire(service, storage, metadata).await;
 }
 
-/// An agent asks its owner to raise the chat's access: the ask is admitted
-/// under `owner.request_access` and audited, and Nessa writes it, the agent
-/// giving only the access and why. A reason that is not one line is refused
-/// before admission. (A chat already at that access or more is not asked;
-/// this fixture's agent runs only at Ask, so that rule is
-/// `RaisedAccess::held_at`'s test, in nessa-protocol.)
 #[cfg(unix)]
 #[tokio::test]
 async fn an_access_request_is_nessas_card_with_the_agents_reason() {
@@ -3322,7 +3214,6 @@ async fn an_access_request_is_nessas_card_with_the_agents_reason() {
         }
     };
 
-    // The agent words only the reason; a question of its own is off-schema.
     let worded = client
         .call(
             "request_access",
@@ -3376,7 +3267,6 @@ async fn an_access_request_is_nessas_card_with_the_agents_reason() {
             .collect::<Vec<_>>(),
         [ACCESS_APPROVE, ACCESS_DECLINE]
     );
-    // Not now is recommended, and nothing may pick for the person.
     assert_eq!(kept.recommended, 1);
     assert!(kept.access.is_some());
     assert_eq!(kept.reason, "The toolchain installs outside the project.");
@@ -3386,13 +3276,9 @@ async fn an_access_request_is_nessas_card_with_the_agents_reason() {
     drop(grant);
     serving.await.unwrap();
     drop(release);
-    // The person's next message answers it, whatever it says.
     settled_send(&service, &source, "answer-turn", ACCESS_DECLINE).await;
     assert_eq!(row(service.clone()).await, None);
 
-    // Another chat at ask is asked for auto too. (Which access holds which
-    // is RaisedAccess::held_at's, tested with the ask's words; this fixture's
-    // agent runs only at ask.)
     let asking = id();
     service
         .create(
@@ -3418,10 +3304,6 @@ async fn an_access_request_is_nessas_card_with_the_agents_reason() {
     retire(service, storage, metadata).await;
 }
 
-/// Reports saved by one run of the gateway are delivered by the next: a turn
-/// that finished before the restart reports its outcome, and one the earlier
-/// run never finished reports that it was interrupted. Each leaves the store
-/// once its parent has it.
 #[cfg(unix)]
 #[tokio::test]
 async fn saved_thread_reports_are_delivered_after_a_restart() {
@@ -3448,9 +3330,6 @@ async fn saved_thread_reports_are_delivered_after_a_restart() {
         opened(&service, &provider, &source).await;
         opened(&service, &provider, &worker).await;
         finish_turn(&service, &provider, &worker, "done").await;
-        // The turn's scheduling has settled, so its after-hook has returned
-        // without these rows. A run that stopped before it could deliver
-        // leaves them.
         for execution in ["done", "never"] {
             assert_eq!(
                 service
@@ -3479,8 +3358,6 @@ async fn saved_thread_reports_are_delivered_after_a_restart() {
     service.bind_commands(storage.clone());
     let store = Arc::new(LocalThreadReports::open(&saved).unwrap());
     service.bind_thread_reports(store.clone());
-    // A retry of the send before the start reads its report keeps it the
-    // earlier run's.
     assert_eq!(
         service
             .report_thread_turn(worker.clone(), "never".into(), report("never"))
@@ -3514,7 +3391,6 @@ async fn saved_thread_reports_are_delivered_after_a_restart() {
     retire(service, storage, metadata).await;
 }
 
-/// A report is whole within the parent's input limit, however long the reply.
 #[test]
 fn a_long_reply_is_cut_so_the_whole_report_fits_the_input_limit() {
     let limit = ConversationLimits::default().max_input_bytes;
@@ -3527,7 +3403,6 @@ fn a_long_reply_is_cut_so_the_whole_report_fits_the_input_limit() {
     );
     assert!(text.len() <= limit, "{} > {limit}", text.len());
     assert!(text.ends_with("\n[cut to fit]"));
-    // A limit smaller than the report's own heading still holds.
     for limit in [0, 5, 40] {
         let text = nessa_conversation::application::report_text_for_test(
             &id(),
@@ -3540,9 +3415,6 @@ fn a_long_reply_is_cut_so_the_whole_report_fits_the_input_limit() {
     }
 }
 
-/// The report's first line is a contract with the desktop, which shows a
-/// report as one line naming the chat and how its turn ended
-/// (`src/desktop/workspace/model/thread-report.ts`). Both read the same cases.
 #[test]
 fn a_report_heading_is_the_one_the_desktop_reads() {
     let cases: serde_json::Value = serde_json::from_str(include_str!(
@@ -3561,7 +3433,6 @@ fn a_report_heading_is_the_one_the_desktop_reads() {
         );
         assert_eq!(text.lines().next(), case["header"].as_str());
     }
-    // Every outcome a report can name is a case the desktop reads.
     let named: Vec<&str> = cases["cases"]
         .as_array()
         .expect("cases")
@@ -3573,8 +3444,6 @@ fn a_report_heading_is_the_one_the_desktop_reads() {
     }
 }
 
-/// Holds a save that wrote its row, so a test can act between a send's save
-/// and its registration. A save that found the row already there is not held.
 #[cfg(unix)]
 struct HeldSave {
     store: Arc<nessa_conversation_stores::infrastructure::LocalThreadReports>,
@@ -3620,8 +3489,6 @@ impl nessa_conversation::application::ThreadReportStore for HeldSave {
     }
 }
 
-/// A start that reads the store between a send's save and its registration
-/// leaves that report to the send: it is not reported interrupted.
 #[cfg(unix)]
 #[tokio::test]
 async fn a_start_reading_a_report_this_run_saved_leaves_it_to_its_send() {
@@ -3676,8 +3543,6 @@ async fn a_start_reading_a_report_this_run_saved_leaves_it_to_its_send() {
     retire(service, storage, metadata).await;
 }
 
-/// Two registrations of the same report at once: the second waits for the
-/// first, and the report is this run's, not an earlier run's restored one.
 #[cfg(unix)]
 #[tokio::test]
 async fn a_second_registration_of_a_report_at_once_does_not_mark_it_restored() {
@@ -3741,10 +3606,6 @@ mod publish_file_tests;
 #[path = "thread_report_settlement.rs"]
 mod thread_report_settlement_tests;
 
-/// A governed principal's chat whose turn has settled, with an ask waiting
-/// that auto-pick will answer, is still at work: the answer arrives from
-/// the service with no credential, so it must find the chat busy. The
-/// principal's stop pauses that ask, leaving it for a person.
 #[cfg(unix)]
 #[tokio::test]
 async fn an_ask_auto_pick_will_answer_keeps_a_governed_chat_at_work_until_its_stop() {
@@ -3787,7 +3648,6 @@ async fn an_ask_auto_pick_will_answer_keeps_a_governed_chat_at_work_until_its_st
         choices: vec![choice("Rename"), choice("Keep")],
         recommended: 0,
         reason: "It matches the issue.".into(),
-        // Not yet due, so nothing answers it during the test.
         asked_at_ms: u64::MAX / 2,
         shown_at_ms: Some(4_000_000_000_000),
         call_pause_ended_at_ms: None,
@@ -3809,7 +3669,6 @@ async fn an_ask_auto_pick_will_answer_keeps_a_governed_chat_at_work_until_its_st
             .unwrap()
             .busy
     };
-    // The turn asked, then settled: the ask is what is left of its work.
     record_ask(&service, metadata.as_ref(), &source, &ask).await;
     assert_eq!(busy(service.clone()).await, 1);
     assert_eq!(service.stop_principal(&caller("stop")).await.unwrap(), 1);

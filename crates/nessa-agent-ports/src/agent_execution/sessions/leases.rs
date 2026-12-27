@@ -476,8 +476,6 @@ impl CurrentLease {
         let phase = prior.and_then(Self::held).map(Lease::phase);
         let known = prior.and_then(Self::revision);
         let expected = Lease::next_revision(phase, known).map_err(lease_error)?;
-        // After an unreadable lease the revision it took is not known for
-        // certain, so a later one is accepted; it may not go backwards.
         let unreadable =
             prior.is_some_and(|prior| matches!(prior.state, CurrentLeaseState::Unreadable { .. }));
         if revision == expected || (unreadable && revision > expected) {
@@ -543,15 +541,10 @@ impl CurrentLease {
             LeaseRecord::CommandIssued { lease: command, .. } => {
                 lease.admit_command(command.clone()).map_err(lease_error)
             }
-            // A refusal changes nothing: it is kept in the stream, as evidence
-            // of who asked, and only checked to name this lease.
             LeaseRecord::CommandRefused { .. } => Ok(()),
             LeaseRecord::CommandEnded { lease: command, .. } => {
                 lease.end_command(command).map_err(lease_error)
             }
-            // A fetch changes nothing the lease itself holds: it is asked
-            // only while the lease is Live, and may end at any time after,
-            // its records kept as `keep` says.
             LeaseRecord::FetchAsked { .. } if lease.phase() != LeasePhase::Live => {
                 Err(corrupt("a fetch is asked under a lease that is not Live"))
             }

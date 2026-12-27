@@ -72,9 +72,6 @@ impl Connector<'_> {
             state.interrupt = Some(connected.interrupt.clone());
             state.closing
         };
-        // Install the independent handle before Session starts pinned TLS. A
-        // close that arrived during OS connect stops this same original socket.
-        // The interrupt is injected; the owner records a panic from it.
         if stopped {
             self.owner.interrupt(connected.interrupt.as_ref());
         }
@@ -133,7 +130,6 @@ pub(super) fn run(owner: Arc<Owner>, open: Open) {
         .unwrap_or(Err(ProductFailure::WorkerPanicked))
         .err()
         .unwrap_or(ProductFailure::Cancelled);
-    // pump's socket has dropped before the owner announces physical drain.
     owner.finish(cause);
 }
 /// The client id the phone opens every product session as.
@@ -179,11 +175,8 @@ fn pump(owner: &Arc<Owner>, open: &Open) -> Result<(), ProductFailure> {
         )?,
     };
     let (mut channel, ready) = session.into_product_channel();
-    // Retain the factual opening even when a simultaneous stop fences new work.
     lock(&owner.state).ready = Some(Arc::new(ready));
     owner.notify();
-    // The borrowed channel survives result and panic capture. Record the first
-    // known refusal before Drop starts possibly delayed physical shutdown.
     let result = catch_unwind(AssertUnwindSafe(|| exchange(owner, &mut channel)))
         .unwrap_or(Err(ProductFailure::WorkerPanicked));
     if let Err(cause) = result {

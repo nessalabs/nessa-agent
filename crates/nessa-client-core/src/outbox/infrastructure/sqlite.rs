@@ -67,8 +67,6 @@ pub fn open<G: PhoneGateway, I: CommandIds>(
 impl IntentStore for SqliteIntents {
     fn load(&mut self, id: &PhoneCommandId) -> Result<Option<PhoneRecord>, StoreError> {
         let Some(record) = read_record(&self.connection, id.as_str())? else {
-            // Events left behind a deleted row are not "never saved"
-            // (`an_orphaned_audit_history_is_corrupt`).
             if events_without_owner(&self.connection, Some(id.as_str()))? {
                 return Err(StoreError::Corrupt);
             }
@@ -117,8 +115,6 @@ impl IntentStore for SqliteIntents {
     }
 
     fn list(&mut self) -> Result<Vec<PhoneRecord>, StoreError> {
-        // The same orphan is corrupt when enumerating, so a surviving row is
-        // not returned in its place (`an_orphaned_audit_history_is_corrupt`).
         if events_without_owner(&self.connection, None)? {
             return Err(StoreError::Corrupt);
         }
@@ -703,8 +699,6 @@ fn parse_outcome(
     failure: Option<&str>,
     unknown: Option<&str>,
 ) -> Result<PhoneOutcome, StoreError> {
-    // The same tagged union as `phone_intent`. An extra column is corrupt,
-    // not dropped (`an_event_column_contradiction_is_corrupt`).
     let columns = match outcome {
         "failed" => failure.is_some() && unknown.is_none(),
         "unknown" => unknown.is_some() && failure.is_none(),

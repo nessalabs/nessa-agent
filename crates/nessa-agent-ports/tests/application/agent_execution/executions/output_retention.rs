@@ -80,7 +80,6 @@ fn retained_output_counts_exact_utf8_bytes_and_empty_event_slots() {
 #[test]
 fn compacted_snapshot_output_grows_without_exceeding_the_slot_budget() {
     let event = message(String::new());
-    // WorkStatus clones existing snapshots, producing exact non-power-of-two capacity.
     let mut events = vec![event.clone(); MAX_RETAINED_OUTPUT_EVENTS / 2 + 1].clone();
     assert_eq!(events.capacity(), events.len());
     reserve_observation_slot(&mut events);

@@ -92,7 +92,6 @@ fn all_delivery_modes_share_terminal_ordering_and_settlement_rules() {
             };
             assert!(evidence.record_local_result(Ok(different)).is_err());
             evidence.record_local_result(Ok(outcome)).unwrap();
-            // Later local observation/storage failure does not rewrite terminal evidence.
             evidence.record_local_result(Err(())).unwrap();
             evidence.validate_checkpoint().unwrap();
         }
@@ -301,7 +300,6 @@ fn provider_facts_require_dispatch_and_conflicts_require_local_failure() {
             )
             .unwrap();
         evidence.record_provider_result(Some(actual)).unwrap();
-        // A transient checkpoint retains both observations before SDK settlement.
         evidence.validate_checkpoint().unwrap();
         assert!(evidence
             .record_local_result(Ok(ExecutionOutcome::Completed))
@@ -351,7 +349,6 @@ fn local_result_repeats_or_degrades_but_never_changes_or_recovers_success() {
         for prior in results {
             for next in results {
                 let mut history = scheduled(mode);
-                // No provider/terminal fact can incidentally enforce this local rule.
                 history.record_local_result(prior).unwrap();
                 let accepted = prior == next || next.is_err();
                 assert_eq!(
@@ -362,8 +359,6 @@ fn local_result_repeats_or_degrades_but_never_changes_or_recovers_success() {
                 if accepted {
                     history.record_local_result(next).unwrap();
                 } else {
-                    // Rejection cannot mutate history: repeating the rejected write
-                    // still fails, while the original result remains idempotent.
                     assert!(history.record_local_result(next).is_err());
                     history.record_local_result(prior).unwrap();
                 }
@@ -414,7 +409,6 @@ fn execution_settled_checkpoints_require_exact_outcomes_from_any_retained_source
                     if result_first {
                         history.record_local_result(local).unwrap();
                     }
-                    // Saving a result before the final scheduling edge remains valid.
                     history.validate_checkpoint().unwrap();
                     history
                         .schedule(edge(
@@ -515,8 +509,6 @@ fn execution_failure_cause_requires_local_failure_without_a_known_outcome() {
             ))
             .unwrap();
         assert!(unrecorded.validate_checkpoint().is_err());
-        // The failure edge may be assembled before its local result, but a
-        // checkpoint is complete only after the result is retained.
         assert!(unrecorded
             .record_local_result(Ok(ExecutionOutcome::Completed))
             .is_err());
@@ -797,7 +789,6 @@ fn recorded_failure_prevents_dispatch_without_preventing_final_scheduling() {
                     SchedulingCause::Dispatched
                 ))
                 .is_err());
-            // Rejected dispatch neither changes the prior stage nor permits provider work.
             assert!(history
                 .observe(&id("run"), InvocationObservation::Output)
                 .is_err());
@@ -850,8 +841,6 @@ fn dispatched_results_and_restored_final_results_remain_valid() {
                         cause,
                     ))
                     .unwrap();
-                // Snapshot replay reconstructs scheduling before its final result;
-                // it does not claim that result existed before dispatch.
                 if restoring {
                     history.record_local_result(result).unwrap();
                 }
@@ -975,7 +964,6 @@ fn failed_dispatch_rejects_output_in_both_orders_but_retains_cleanup_only() {
                     .observe(&id("run"), InvocationObservation::Output)
                     .unwrap();
                 assert!(history.schedule(failed).is_err());
-                // Rejection keeps Running and its actual execution failure can settle.
                 history
                     .schedule(edge(
                         kind,
@@ -990,7 +978,6 @@ fn failed_dispatch_rejects_output_in_both_orders_but_retains_cleanup_only() {
                 assert!(history
                     .observe(&id("run"), InvocationObservation::Output)
                     .is_err());
-                // Mandatory cleanup remains valid and cannot become provider output.
                 history
                     .observe(&id("run"), InvocationObservation::PermissionCancellation)
                     .unwrap();
@@ -1147,7 +1134,6 @@ fn dispatched_local_cancellation_retains_independent_provider_facts_in_both_orde
                         }
                         assert_eq!(history.local_outcome(), Some(ExecutionOutcome::Cancelled));
                         history.validate_checkpoint().unwrap();
-                        // Later local diagnostics retain both the local decision and provider facts.
                         history.record_local_result(Err(())).unwrap();
                         assert_eq!(history.local_outcome(), Some(ExecutionOutcome::Cancelled));
                         history.validate_checkpoint().unwrap();
@@ -1394,7 +1380,6 @@ fn the_hosts_decision_follows_only_an_ending_that_left_work_owed_or_a_failure() 
             decided,
             "{cause:?}"
         );
-        // A decision is itself final.
         if decided {
             assert!(history
                 .schedule(decide(InvocationStage::Cancelled))

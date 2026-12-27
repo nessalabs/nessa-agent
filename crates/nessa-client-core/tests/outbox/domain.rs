@@ -1,4 +1,3 @@
-//! Canonical bytes and the outcome a gateway answer becomes.
 use super::{
     after_lookup, after_send, history_reaches, replaces, stored_evidence, submit_outcome, Cause,
     Delivery, Evidence, Initiator, IntentError, IntentEvent, LookupAnswer, PhoneCommandId,

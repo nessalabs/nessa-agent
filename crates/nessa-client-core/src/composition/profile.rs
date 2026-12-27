@@ -65,8 +65,6 @@ impl Profile {
     /// beneath the root the first time. The state owner refuses unsafe
     /// existing storage and a second opener.
     pub(super) fn private_state(&self) -> Result<FilePairingState, ProfileError> {
-        // The private-state owner wants a trusted absolute root; on Unix that
-        // is the canonical spelling, as gateway composition opens its own.
         #[cfg(unix)]
         let root = self
             .state_root

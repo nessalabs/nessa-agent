@@ -125,7 +125,6 @@ impl Clock for RuntimeClock {
     fn unix_ms_at(&self, at: ClockInstant) -> u64 {
         match self.timer.instant_at(Moment::from_origin(at.0)) {
             Some(instant) => process_unix_ms_at(instant.into_std()),
-            // Past what the runtime can represent: no wall time reaches it.
             None => u64::MAX,
         }
     }
@@ -174,8 +173,6 @@ mod tests {
         let earlier = RuntimeClock::new();
         std::thread::sleep(Duration::from_millis(5));
         let later = RuntimeClock::new();
-        // Clocks made at different moments still agree on what time it is,
-        // and that time is the process timeline's, which only moves forward.
         let (a, b) = (
             earlier.unix_ms_at(earlier.now()),
             later.unix_ms_at(later.now()),

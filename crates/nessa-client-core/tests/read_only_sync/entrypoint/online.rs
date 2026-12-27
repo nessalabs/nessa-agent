@@ -1,4 +1,3 @@
-//! Presentation preserves independent typed evidence and redacts adapter diagnostics.
 use super::*;
 use crate::read_only_sync::application::{driver::CapturedCheck, GatewayError, GatewayOutcome};
 use nessa_agent_ports::agent_execution::sessions::StorageError;
@@ -43,15 +42,11 @@ fn online_failure_output_keeps_captured_check_and_independent_causes() {
     assert_eq!(value["cacheRefusal"]["code"], "stale");
     assert_eq!(value["freshnessFailure"]["code"], "quota");
     assert_eq!(value["successful"], false);
-    // The enrollment the run was admitted under, and its recheck, join the
-    // report beside the transport and driver causes.
     assert_eq!(value["enrollment"]["phase"], "active");
     assert_eq!(value["recheck"]["enrollment"]["phase"], "terminal");
 }
 #[test]
 fn refused_open_product_is_reported_as_product_refused() {
-    // The example client reads this code to tell a refused `openProduct`
-    // from a malformed frame, and re-asks status only for the former.
     assert_eq!(
         gateway_failure(GatewayError::ProductRefused),
         json!({"code":"productRefused","productCode":null})

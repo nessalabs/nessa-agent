@@ -137,21 +137,15 @@ fn records_the_lease_rules_refuse_are_corrupt() {
         LeaseRecord::Interrupted { lease: id("a") },
     ];
     let cases: Vec<Vec<LeaseRecord>> = vec![
-        // A transition before any issuance.
         vec![ending("a", LeaseEndCause::Stopped)],
-        // A record naming another lease.
         vec![issued("a", 1), ending("b", LeaseEndCause::Stopped)],
-        // A second end (row L6: the first cause stands, nothing more recorded).
         vec![
             issued("a", 1),
             ending("a", LeaseEndCause::Stopped),
             ending("a", LeaseEndCause::Closed),
         ],
-        // Cleanup before any end.
         vec![issued("a", 1), ended("a")],
-        // An interrupted lease cannot end.
         [interrupted.as_slice(), &[ended("a")]].concat(),
-        // Late evidence for a lease that was never interrupted.
         vec![
             issued("a", 1),
             ending("a", LeaseEndCause::Stopped),
@@ -160,7 +154,6 @@ fn records_the_lease_rules_refuse_are_corrupt() {
                 cleanup: LeaseCleanup::NotHeld,
             },
         ],
-        // A drop while events are still accepted.
         vec![
             issued("a", 1),
             LeaseRecord::EventDropped {
@@ -169,9 +162,7 @@ fn records_the_lease_rules_refuse_are_corrupt() {
                 cursor: 0,
             },
         ],
-        // Interrupting a live lease.
         vec![issued("a", 1), LeaseRecord::Interrupted { lease: id("a") }],
-        // A refused lease has nothing after it.
         vec![refused("a", 1), ending("a", LeaseEndCause::Stopped)],
     ];
     for records in cases {
@@ -224,8 +215,6 @@ fn l16_revisions_follow_one_another_across_refusals_and_replacements() {
 #[test]
 fn an_unreadable_record_makes_the_lease_unreadable_until_the_next_issuance() {
     let live = fold(&[issued("a", 1)]).unwrap();
-    // Even over a live lease: a later build may have ended it in a way this
-    // build cannot read, so nothing further is checked against it.
     let unreadable_lease = CurrentLease::apply(Some(&live), &unreadable()).unwrap();
     assert_eq!(
         unreadable_lease.state(),
@@ -237,7 +226,6 @@ fn an_unreadable_record_makes_the_lease_unreadable_until_the_next_issuance() {
     let absorbed = CurrentLease::apply(Some(&unreadable_lease), &ended("zzz")).unwrap();
     let absorbed = CurrentLease::apply(Some(&absorbed), &unreadable()).unwrap();
     assert_eq!(absorbed.records().len(), 3);
-    // The revision it took is not known, so any later one is accepted.
     assert!(is_corrupt(CurrentLease::apply(
         Some(&absorbed),
         &issued("b", 1)
@@ -294,8 +282,6 @@ fn a_saved_lease_resumes_with_its_revision() {
         CurrentLease::resume(None, &[]),
         Err(StorageError::Corrupt(_))
     ));
-    // Only the latest lease is saved: it begins at the revision it names,
-    // which the saved revision must match, and nothing comes before it.
     let later = [issued("b", 3), ending("b", LeaseEndCause::Closed)];
     let resumed = CurrentLease::resume(Some(revision(3)), &later).unwrap();
     assert_eq!(resumed.revision(), Some(revision(3)));
@@ -308,7 +294,6 @@ fn a_saved_lease_resumes_with_its_revision() {
         CurrentLease::resume(Some(revision(1)), &[ending("a", LeaseEndCause::Closed)]),
         Err(StorageError::Corrupt(_))
     ));
-    // An unreadable lease keeps the newest revision known before it.
     let resumed = CurrentLease::resume(Some(revision(4)), &[unreadable()]).unwrap();
     assert_eq!(resumed.revision(), Some(revision(4)));
     assert!(matches!(
@@ -370,7 +355,6 @@ fn l14_a_command_lease_lives_under_its_parent_and_is_kept_only_while_live() {
     ])
     .unwrap();
     assert_eq!(live_commands(&current), ["c1", "c3"]);
-    // A refusal is evidence in the stream and changes nothing saved.
     assert_eq!(
         current.records(),
         [
@@ -385,10 +369,8 @@ fn l14_a_command_lease_lives_under_its_parent_and_is_kept_only_while_live() {
         current.records(),
         [issued("a", 1), command_issued("c3", "a")]
     );
-    // A saved lease with a command still live resumes with it live.
     let resumed = CurrentLease::resume(Some(LeaseRevision::FIRST), current.records()).unwrap();
     assert_eq!(resumed, current);
-    // Who issued the lease is still the agent lease's issuer.
     assert_eq!(current.issued_by(), Some(&actor("send")));
 }
 
@@ -400,7 +382,6 @@ fn l14_the_parent_end_ends_its_commands_and_a_later_command_end_is_late_evidence
         ending("a", LeaseEndCause::Stopped),
     ])
     .unwrap();
-    // While the parent ends its command still runs, and may still end.
     assert_eq!(live_commands(&current), ["c1"]);
     let ended_first = fold(&[
         issued("a", 1),
@@ -414,7 +395,6 @@ fn l14_the_parent_end_ends_its_commands_and_a_later_command_end_is_late_evidence
 
     let current = CurrentLease::apply(Some(&current), &ended("a")).unwrap();
     assert!(current.held().unwrap().commands().is_empty());
-    // Its issuance is kept, so a saved lease still says its end is owed.
     assert_eq!(
         current.records(),
         [
@@ -426,7 +406,6 @@ fn l14_the_parent_end_ends_its_commands_and_a_later_command_end_is_late_evidence
     );
     let resumed = CurrentLease::resume(Some(LeaseRevision::FIRST), current.records()).unwrap();
     assert_eq!(resumed, current);
-    // Its late end is accepted once, and settles what was owed.
     let late = CurrentLease::apply(Some(&resumed), &command_ended("c1", "a")).unwrap();
     assert_eq!(
         late.records(),
@@ -437,7 +416,6 @@ fn l14_the_parent_end_ends_its_commands_and_a_later_command_end_is_late_evidence
         ]
     );
     assert!(CurrentLease::apply(Some(&late), &command_ended("c1", "a")).is_err());
-    // A command never issued under it has no end to arrive.
     assert!(CurrentLease::apply(Some(&current), &command_ended("c9", "a")).is_err());
 
     let interrupted = fold(&[
@@ -532,15 +510,12 @@ fn a_fetch_is_kept_while_under_way_and_changes_nothing_the_lease_holds() {
             fetch_asked("f2", "a")
         ]
     );
-    // Its end settles it, and stays in the stream alone.
     let current = CurrentLease::apply(Some(&current), &fetch_ended("f1", "a")).unwrap();
     assert_eq!(current.state(), issued_only.state());
     assert_eq!(current.records(), [issued("a", 1), fetch_asked("f2", "a")]);
     assert_eq!(current.asked_fetches(), 1);
-    // A saved lease with a fetch under way resumes with it, its end owed.
     let resumed = CurrentLease::resume(Some(LeaseRevision::FIRST), current.records()).unwrap();
     assert_eq!(resumed, current);
-    // Once its lease is final, its end is late evidence, accepted once.
     let ended_lease = fold(&[
         issued("a", 1),
         fetch_asked("f1", "a"),
@@ -562,7 +537,6 @@ fn a_fetch_is_kept_while_under_way_and_changes_nothing_the_lease_holds() {
         Some(&late),
         &fetch_ended("f1", "a")
     )));
-    // The same request may be asked again once its first fetch ended.
     let again = CurrentLease::apply(Some(&current), &fetch_asked("f1", "a")).unwrap();
     assert_eq!(again.asked_fetches(), 2);
 }
@@ -589,15 +563,11 @@ fn fetch_records_the_lease_rules_refuse_are_corrupt() {
         other => other,
     };
     for (prior, record) in [
-        // Another lease's.
         (&live, fetch_asked("f2", "other")),
         (&live, fetch_ended("f1", "other")),
-        // Asked again while under way, or for a request not its asker's.
         (&live, fetch_asked("f1", "a")),
         (&live, someone_elses),
-        // An end nobody asked for.
         (&live, fetch_ended("f2", "a")),
-        // Asked once the lease is no longer Live, or was never issued.
         (&ending_lease, fetch_asked("f2", "a")),
         (&ending_lease, fetch_ended("f2", "a")),
         (&refused_lease, fetch_asked("f2", "a")),
@@ -611,7 +581,6 @@ fn fetch_records_the_lease_rules_refuse_are_corrupt() {
         None,
         &fetch_asked("f1", "a")
     )));
-    // No more under way at once than a lease may have.
     let mut full = live;
     for n in 2..=CurrentLease::MAX_ASKED_FETCHES {
         full = CurrentLease::apply(Some(&full), &fetch_asked(&format!("f{n}"), "a")).unwrap();
@@ -620,9 +589,6 @@ fn fetch_records_the_lease_rules_refuse_are_corrupt() {
         Some(&full),
         &fetch_asked("f9", "a")
     )));
-    // A fetch under way takes one of the records a lease keeps, as a
-    // command's issuance does: with every one taken, nothing more is kept
-    // until its end makes room.
     let mut records = vec![issued("a", 1)];
     for n in 1..=CurrentLease::MAX_ASKED_FETCHES {
         records.push(fetch_asked(&format!("f{n}"), "a"));

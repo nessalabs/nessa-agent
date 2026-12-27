@@ -576,8 +576,6 @@ pub(super) fn decode_batch_with(
 ) -> Result<Vec<SessionChange>, StorageError> {
     let bytes = to_current(bytes, steps).map_err(|unread| unread.error)?;
     let batch: WireBatch = serde_json::from_slice(&bytes).map_err(corrupt)?;
-    // Preflight already classified `schemaVersion`. The field stays so a body
-    // without it cannot deserialize.
     let _ = batch.schema_version;
     let mut context = context.clone();
     let changes = batch
@@ -623,11 +621,6 @@ pub(super) fn read_batch_with(
         Ok(bytes) => bytes,
         Err(Unread { lease, .. }) => return BatchRead::Whole { lease },
     };
-    // Preflight permits a repeated field, and `serde_json::Value` then keeps
-    // the last one. A visitor that refuses the repeated key runs before any
-    // change is converted, so the unit is one gap and the last definition
-    // does not apply. A repeated key inside the lease object is still that
-    // lease failing to decode.
     let value = match json_without_duplicate_keys(&bytes, usize::MAX) {
         Ok(value) => value,
         Err(lease) => return BatchRead::Whole { lease },
@@ -909,7 +902,6 @@ mod tests {
                 .with_mcp_tool(McpTool::new("charts", "show").unwrap()),
         );
         let text = round_trip(&named);
-        // A tool no update named is written as before, without the field.
         assert!(!round_trip(&tool(bare())).contains("mcp_tool"));
         let with_arguments =
             tool(bare().with_mcp_arguments(McpCallArguments::new(r#"{"city":"Oslo"}"#).unwrap()));
@@ -951,11 +943,6 @@ mod tests {
             1,
         );
         assert!(decode_one(oversized_parent.as_bytes(), &context).is_err());
-        // A saved identity or result the domain would refuse is corrupt, and a
-        // name past its bound is refused before it is decoded.
-        // Which refuses is part of the rule: past its bound, or with a field
-        // the record does not have, before anything is decoded; a name the
-        // domain will not keep, when it is constructed.
         for (to, refusal) in [
             (r#""server":"two words""#.to_owned(), "InvalidMcpToolName"),
             (
@@ -976,8 +963,6 @@ mod tests {
                 other => panic!("{to}: {other:?}"),
             }
         }
-        // A saved structured result that is not JSON is refused on restore by
-        // the domain's constructor, not carried on as a structured value.
         let not_json = text.replacen(r#"{\"rows\":2}"#, "not json", 1);
         assert_ne!(not_json, text);
         match decode_one(not_json.as_bytes(), &context) {
@@ -994,7 +979,6 @@ mod tests {
             1,
         );
         assert_ne!(oversize, text);
-        // Refused at its bound before it is decoded, not after.
         match decode_one(oversize.as_bytes(), &context) {
             Err(StorageError::Corrupt(message)) => {
                 assert!(
@@ -1244,20 +1228,15 @@ mod tests {
             })
         };
         let invalid = [
-            // The domain refuses blank grant text.
             Some(grant(" ".into())),
-            // The preflight refuses grant text over its bound before it is built.
             Some(grant(
                 "x".repeat(GrantInitiator::MAX_GRANT_BYTES + 1).into(),
             )),
             Some(serde_json::json!({"initiator": "Guest", "tools": "NotChecked"})),
-            // Only a grant's turn is checked.
             Some(serde_json::json!({"initiator": "Owner", "tools": "Checked"})),
             Some(serde_json::json!({"initiator": "Owner", "tools": "Unchecked"})),
             Some(serde_json::json!({"initiator": "Owner"})),
             Some(serde_json::json!({"initiator": "Owner", "tools": "NotChecked", "by": 1})),
-            // A grant's role is the host's record of the grant, never a copy
-            // on the turn: a turn that carries one is not of this shape.
             Some(serde_json::json!({
                 "initiator": {"Grant": {"grant": "g", "role": "Drive", "policy_revision": 4}},
                 "tools": "NotChecked"
@@ -1272,7 +1251,6 @@ mod tests {
                 },
                 "tools": "NotChecked"
             })),
-            // A record without the field is not of this shape.
             None,
         ];
         for replacement in invalid {
@@ -1358,8 +1336,6 @@ mod tests {
             decode_one(&bytes, &ProviderContext::Absent).unwrap(),
             SessionChange::InputAccepted(next) if *next == record
         ));
-        // Each part is rebuilt through the domain: what it would refuse is a
-        // corrupt record, not a message the agent is handed.
         let valid: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
         for (path, replacement) in [
             (
@@ -1376,9 +1352,6 @@ mod tests {
                 &["user_app_model_context", "0", "text"][..],
                 serde_json::Value::Null,
             ),
-            // Saved only as none, never as empty: one empty was changed.
-            // On the one with structure too, where an empty text read as
-            // none would leave a context standing.
             (&["user_app_model_context", "1", "text"][..], "".into()),
             (&["user_app_model_context", "0", "update"][..], " ".into()),
             (
@@ -1406,8 +1379,6 @@ mod tests {
                 "{path:?}"
             );
         }
-        // Five contexts are refused by the decoder, before a fifth is built,
-        // not only by the message's own constructor after all five were.
         let mut five = valid.clone();
         let contexts = five["changes"][0]["InputAccepted"]["metadata"]["user_app_model_context"]
             .as_array_mut()
@@ -1422,8 +1393,6 @@ mod tests {
             Err(StorageError::Corrupt(message))
                 if message.contains("journal collection exceeds decoding limit")
         ));
-        // A context missing either part's key is not of this shape either,
-        // not read as that part being none.
         for part in ["text", "structured_content"] {
             let mut partial = valid.clone();
             partial["changes"][0]["InputAccepted"]["metadata"]["user_app_model_context"][1]
@@ -1441,8 +1410,6 @@ mod tests {
                 "{part}"
             );
         }
-        // A record without either field is not of this shape: corrupt, not
-        // read as the person's with nothing given (no older reader is kept).
         for field in ["user_app", "user_internal", "user_app_model_context"] {
             let mut older = valid.clone();
             older["changes"][0]["InputAccepted"]["metadata"]
@@ -1477,8 +1444,6 @@ mod tests {
         assert!(
             matches!(decode_one(&bytes, &ProviderContext::Absent).unwrap(), SessionChange::InputAccepted(next) if *next == internal)
         );
-        // Agent provenance shares the codec with internal continuations, but
-        // the two origins cannot describe the same input.
         let source = nessa_agent_domain::agent_execution::executions::AgentSource::new(
             "8b547a4b-6974-49a4-b878-d13a9c031f16",
             ExecutionId::new("source-turn").unwrap(),
@@ -1511,7 +1476,6 @@ mod tests {
                 "agent origin with {field}"
             );
         }
-        // A person's message says so: `user_app` is null.
         let person = UserMessage::text_only(PromptText::new("mine").unwrap());
         let mut record = record;
         record.request.user_message = person;
@@ -1749,8 +1713,6 @@ mod tests {
             SessionChange::ProviderObservation(next) if next == &event
         ));
         let bare = serde_json::to_vec(&WireChange::from(&changes[0])).unwrap();
-        // A body with no batch envelope also has no schemaVersion, so it is
-        // another version rather than a broken current record.
         assert_eq!(
             decode_batch(&bare, &ProviderContext::Absent),
             Err(StorageError::AnotherVersion { found: None })
@@ -2034,8 +1996,6 @@ mod tests {
             decode_batch(saved, &ProviderContext::Absent),
             Err(StorageError::Corrupt(_))
         ));
-        // The role is the batch's only defect: without it, the same bytes
-        // are a current record.
         let current =
             String::from_utf8(saved.to_vec())
                 .unwrap()
@@ -2052,7 +2012,6 @@ mod tests {
 
     #[test]
     fn an_unmarked_or_other_version_is_not_read() {
-        // Bytes main's encoder writes for one Opened and one InputAccepted.
         assert_eq!(
             decode_batch(crate::UNMARKED_SESSION_BATCH, &ProviderContext::Absent),
             Err(StorageError::AnotherVersion { found: None })
@@ -2082,8 +2041,6 @@ mod tests {
             decode_batch(doubled.as_bytes(), &ProviderContext::Absent),
             Err(StorageError::AnotherVersion { found: Some(later) })
         );
-        // The unsupported marker ends the walk, so a later current marker is
-        // not read.
         let stopped = String::from_utf8(bytes).unwrap().replacen(
             &format!("\"schemaVersion\":{current}"),
             &format!("\"schemaVersion\":{later},\"schemaVersion\":{current}"),

@@ -50,7 +50,6 @@ async fn a_switch_opens_a_fresh_session_and_carries_the_turns_before_it() {
     agent.close(close_action()).await.unwrap();
     drop(agent);
 
-    // Without the intent, another provider is still refused.
     let other = other_provider();
     assert!(matches!(
         attached_agent(other.clone(), storage.manager().await).await,
@@ -300,14 +299,12 @@ async fn a_fork_starts_a_conversation_from_the_turns_it_copied() {
     agent.close(close_action()).await.unwrap();
     drop(agent);
 
-    // The same fork again finds it recorded.
     let mut manager = storage.manager().await;
     manager.expect_handoff(intent);
     let agent = attached_agent(provider.clone(), manager).await.unwrap();
     assert_eq!(storage.snapshot().handoffs.len(), 1);
     agent.close(close_action()).await.unwrap();
     drop(agent);
-    // Another fork into it is refused.
     let mut manager = storage.manager().await;
     manager.expect_handoff(HandoffIntent::Fork {
         side: false,

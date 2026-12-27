@@ -93,9 +93,6 @@ async fn native_error_queue_policy_uses_provider_state_and_preserves_saved_recei
                         Err(AgentError::Closed),
                         "{diagnostic:?}, audit_failed={audit_failed}"
                     );
-                    // This fixture's target emitted its terminal event already;
-                    // release the separately held provider result after checking
-                    // the waiting receipt settles without that release.
                     let _ = release_execution.send(());
                     let _ = timeout(Duration::from_secs(2), running)
                         .await
@@ -217,7 +214,6 @@ async fn native_error_queue_policy_uses_provider_state_and_preserves_saved_recei
 
 #[tokio::test]
 async fn failed_cleanup_audit_settles_waiting_receipts_from_every_provider_operation() {
-    // None represents the execution's own terminal provider report.
     for source in [
         None,
         Some(ProviderControl::Answer),
@@ -282,8 +278,6 @@ async fn failed_cleanup_audit_settles_waiting_receipts_from_every_provider_opera
                 backend.executions.load(Ordering::SeqCst),
                 if audit_failed { 1 } else { 2 }
             );
-            // This must settle without an explicit close or another submission
-            // repairing the stalled queue as a side effect.
             let saved = storage.snapshot();
             let record = &saved.invocations[1];
             let transition = record.scheduling.last().unwrap();

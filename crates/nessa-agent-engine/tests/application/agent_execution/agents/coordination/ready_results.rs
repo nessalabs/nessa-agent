@@ -38,7 +38,6 @@ async fn started_control_retains_ready_result_when_stop_is_also_ready() {
             } else {
                 SessionCloseRequest::ExecutionFailed
             });
-            // Neither future can be repolled between publishing these two results.
             release.send(()).unwrap();
             assert_eq!(
                 poll_once(control.as_mut()).await,
@@ -113,8 +112,6 @@ async fn stopped_started_control_reads_ready_acknowledgement_with_no_task_budget
     assert!(poll_once(control.as_mut()).await.is_pending());
     let _stop = agent.start_shutdown(SessionCloseRequest::ExecutionFailed);
     release.try_send(()).unwrap();
-    // Spend the task budget without yielding; mpsc has a ready value but its
-    // ordinary poll would report Pending solely for runtime fairness.
     poll_fn(|cx| {
         for _ in 0..256 {
             let budget = tokio::task::consume_budget();

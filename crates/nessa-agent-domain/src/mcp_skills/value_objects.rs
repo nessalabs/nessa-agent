@@ -24,7 +24,6 @@ impl SkillName {
         Self::validated(raw.into())
     }
 
-    // Not generic, so every caller's coverage lands on one copy.
     fn validated(value: String) -> Result<Self, McpSkillError> {
         if value.is_empty()
             || value.len() > MAX_SKILL_NAME_BYTES
@@ -63,10 +62,7 @@ impl SkillUri {
         Self::validated(raw.into())
     }
 
-    // Not generic, so every caller's coverage lands on one copy.
     fn validated(uri: String) -> Result<Self, McpSkillError> {
-        // The scheme's `://` is the first one, so it sits before the
-        // `/SKILL.md` suffix and inside the root directory too.
         let scheme_sep = validate_uri_syntax(&uri, McpSkillError::InvalidSkillUri)?;
         let Some(root_dir) = uri.strip_suffix(&format!("/{SKILL_FILE_NAME}")) else {
             return Err(McpSkillError::InvalidSkillUri);
@@ -82,7 +78,6 @@ impl SkillUri {
         {
             return Err(McpSkillError::InvalidSkillUri);
         }
-        // `after_scheme` is not empty, so `split` gave at least one segment.
         let last = segments[segments.len() - 1];
         let skill_name = SkillName::new(last).map_err(|_| McpSkillError::InvalidSkillUri)?;
         Ok(Self {
@@ -143,7 +138,6 @@ impl SkillFileUri {
         Self::validated(raw.into())
     }
 
-    // Not generic, so every caller's coverage lands on one copy.
     fn validated(uri: String) -> Result<Self, McpSkillError> {
         validate_uri_syntax(&uri, McpSkillError::InvalidFileUri)?;
         if uri.ends_with('/') {
@@ -200,7 +194,6 @@ impl SkillDigest {
         Self::validated(raw.into())
     }
 
-    // Not generic, so every caller's coverage lands on one copy.
     fn validated(value: String) -> Result<Self, McpSkillError> {
         let Some(hex) = value.strip_prefix("sha256:") else {
             return Err(McpSkillError::InvalidDigest);
@@ -490,7 +483,6 @@ impl SkillEntry {
             let Some(rest) = entry.uri().as_str().strip_prefix(&prefix) else {
                 continue;
             };
-            // A file URI never ends in `/`, so `rest` is never empty.
             if let Some((subdir, _)) = rest.split_once('/') {
                 dirs.insert(subdir.to_owned());
             } else {

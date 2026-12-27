@@ -1,7 +1,5 @@
 use super::*;
 
-/// A catalogue scope as a peer gateway is answered it, with one part
-/// replaced at a time.
 fn scope(receiver: &str, stream: &Id, schema: &Id, epoch: &str) -> Scope {
     Scope::new(
         Id::new(receiver).unwrap(),

@@ -498,7 +498,6 @@ fn catalogue_error(error: GatewayError) -> CatalogueSourceError {
     }
 }
 
-// Separate facades constrain which source port a target can become.
 pub(crate) struct RecordGatewaySource(GatewaySource);
 pub(crate) struct CatalogueGatewaySource(GatewaySource);
 pub(crate) struct GatewayAuthorizer(GatewaySource);

@@ -1,11 +1,7 @@
-//! `HeldReads` over the real store: a conversation reads back exactly the
-//! files it keeps, by range, and nothing once it lets one go.
 use super::*;
 use crate::application::{ArtifactBytes, HeldReadError, HeldReads, ReleaseScope};
 use crate::test_support::{organization as organization_of, FixedOwnership};
 
-/// Reads over `store`, for conversations the organization `org`'s `owner`
-/// owns: both test conversations.
 fn reads(store: LocalAttachmentStore) -> (Arc<LocalAttachmentStore>, HeldReads) {
     let store = Arc::new(store);
     let ownership = Arc::new(FixedOwnership::default());
@@ -14,7 +10,6 @@ fn reads(store: LocalAttachmentStore) -> (Arc<LocalAttachmentStore>, HeldReads) 
     (store.clone(), HeldReads::new(store, ownership))
 }
 
-/// `reads.read` as the owner of `hold`'s conversation.
 async fn read(
     reads: &HeldReads,
     hold: &Hold,
@@ -108,7 +103,6 @@ async fn only_the_owners_conversation_that_keeps_exactly_that_file_reads_it() {
         read_as("org", "owner", CONVERSATION, hold.stored().clone()).await,
         Ok(b"kept".to_vec())
     );
-    // Not the caller's conversation: the same answer as one that is not there.
     for (organization, principal_id) in [("org", "other"), ("other", "owner")] {
         assert_eq!(
             read_as(
@@ -121,8 +115,6 @@ async fn only_the_owners_conversation_that_keeps_exactly_that_file_reads_it() {
             Err(HeldReadError::ConversationNotFound)
         );
     }
-    // The owner's other conversation, the same bytes declared as another
-    // type, and a digest it never held: none of them keeps this file.
     for (conversation_id, stored) in [
         (OTHER_CONVERSATION, hold.stored().clone()),
         (
@@ -183,7 +175,6 @@ async fn a_source_kept_busy_past_the_wait_answers_busy() {
     let root = tempfile::tempdir().unwrap();
     let (store, reads) = reads(open(root.path()));
     let hold = upload(&store, CONVERSATION, b"busy").await;
-    // Hold the source's one slot inside a read until the test lets go.
     let (entered, entered_rx) = std::sync::mpsc::channel();
     let (release, release_rx) = std::sync::mpsc::channel::<()>();
     *store.source.after_open.lock().unwrap() = Some(Box::new(move || {

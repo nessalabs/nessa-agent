@@ -77,7 +77,6 @@ struct CommittedReceiver {
     through: Option<u64>,
 }
 
-// One resource lifetime owner: retirement cannot be undone by a later pin.
 #[derive(Default)]
 struct CacheLifetime(AtomicU8);
 impl CacheLifetime {
@@ -151,7 +150,6 @@ fn retire_invalid_receivers(
     runtime: &RecordRuntime,
     handle: &Handle,
 ) -> Result<(), StorageError> {
-    // At most 64 Arc slots; no semantic/history clone or lock held during metadata I/O.
     let entries: Vec<_> = cache
         .lock()
         .map_err(|_| StorageError::Io("committed view lock poisoned".into()))?
@@ -217,7 +215,6 @@ fn publish_owned_read(
     entry: &CachedCommittedRead,
     result: Result<Option<CommittedSession>, StorageError>,
 ) -> Result<Option<CommittedSession>, StorageError> {
-    // Linearize publication against retirement; this lock never acquires receiver/I/O.
     let _cache = cache
         .lock()
         .map_err(|_| StorageError::Io("committed view lock poisoned".into()))?;
@@ -268,7 +265,6 @@ fn receiver_retained_bytes(fold: &TranscriptFold, scope: &Scope) -> usize {
             .map(|id| id.as_str().len())
             .sum::<usize>(),
         )
-        // The cached actual StreamKey owns one additional copy of this ID.
         .saturating_add(scope.stream().as_str().len())
 }
 
@@ -327,8 +323,6 @@ impl SourceWorker {
 impl Drop for SourceWorker {
     fn drop(&mut self) {
         if let Some(sender) = self.sender.take() {
-            // A full queue must not block the final drop. Closing its sender
-            // also lets the worker exit after the admitted commands drain.
             let _ = sender.try_send(Command::Shutdown);
             drop(sender);
         }
@@ -336,9 +330,6 @@ impl Drop for SourceWorker {
             if Handle::try_current().is_err() {
                 let _ = worker.join();
             }
-            // An async caller may own the only Tokio scheduler thread needed
-            // by an in-flight read. In that case dropping JoinHandle detaches
-            // the worker, which exits after its current read and Shutdown.
         }
     }
 }
@@ -662,9 +653,6 @@ impl ReaderState {
             {
                 RecordReadStatus::Ready(terminal) => break terminal,
                 RecordReadStatus::Preparing => tokio::task::yield_now().await,
-                // This stream's entry is checked out. Yield the polling thread;
-                // a blocking wait here freezes a runtime whose scheduler core
-                // this scan is driving, and the owner never gets to return.
                 RecordReadStatus::Occupied => {
                     self.wait_until_this_stream_can_be_checked_out().await?
                 }
@@ -1007,8 +995,6 @@ impl RecordStorage {
                     }
                     Ok(())
                 })();
-                // Hold only this receiver through source join, so a failed join
-                // cannot clear a newer read's fixed target or freshness.
                 let result = finish_owned_read(&mut receiver, &entry, result, source.finish());
                 #[cfg(test)]
                 if let Some(gate) = gate {
@@ -1137,14 +1123,6 @@ fn committed_source_error(error: SourceError) -> StorageError {
 }
 
 fn committed_fold_error(error: TranscriptError) -> StorageError {
-    // A decision keeps its cause. A record that cannot be read is skipped by
-    // the fold, including one whose scope is another stream, so it is not an
-    // error here. `Scope` is a decoded open whose session is not this one:
-    // those bytes will not match on a retry, so the chat stays corrupt and
-    // can be deleted. `Position` is a lifecycle race: this read stamps
-    // contiguous positions itself, and a head behind downloaded progress can
-    // catch up. `Checkpoint` and `CheckpointTooLarge` are not produced here.
-    // They stay retryable I/O. A malformed frame is skipped, not returned.
     match error {
         TranscriptError::Decision(cause) => cause,
         TranscriptError::Frame | TranscriptError::Scope => {
@@ -1240,8 +1218,6 @@ mod tests {
                 std::slice::from_ref(change),
             )
             .unwrap();
-            // Whitespace preserves JSON semantics while controlling physical
-            // piece size in these source/receiver boundary fixtures.
             payload.resize(payload.len().max(padding), b' ');
             let header = Header::unit(identity.clone(), ordinal as u64, chain, &payload);
             chain = header.chain(payload.len() as u64);
@@ -1603,8 +1579,6 @@ mod tests {
             bytes
         };
         let stream = "é".repeat(64);
-        // Map scope, entry scope, fold scope and exact source StreamKey each own
-        // the compact stream text; UTF-8 bytes, not characters, are charged.
         assert_eq!(retained(&stream) - retained("s"), 4 * (stream.len() - 1));
     }
     #[tokio::test]
@@ -2127,7 +2101,6 @@ mod tests {
                 nessa_session_records::snapshot::checkpoint::history_fixture(65),
                 66,
             );
-            // The snapshot allocation is real valid history beyond the eviction target.
             receiver.through = Some(100);
             entry.retained_bytes.store(
                 receiver_retained_bytes(&receiver.fold, &entry.scope),
@@ -2152,8 +2125,6 @@ mod tests {
             Err(StorageError::ReadCapacity)
         ));
         drop(same);
-        // Reaching the fixed raw target, even with a partial semantic tail, makes
-        // the now inactive entry evictable. No receipt observer owns a continuation.
         entry.receiver.lock().unwrap().through = None;
         let _ = entry.lifetime.pin(false);
         drop(entry);
@@ -2198,8 +2169,6 @@ mod tests {
                 nessa_session_records::snapshot::checkpoint::history_fixture(31),
                 64,
             );
-            // Private continuation plus published snapshot are both charged;
-            // 31 fixture inputs leave room for the actual pending body to cross the target.
             assert!(receiver_retained_bytes(&receiver.fold, &scope) < COMMITTED_VIEW_CACHE_BYTES);
             receiver.through = Some(193);
             entry.lifetime.pin(true).unwrap();
@@ -2490,8 +2459,6 @@ mod tests {
             .unwrap();
         assert_eq!(partial.position(), 260);
         assert_eq!(partial.state(), CommittedViewState::Stale);
-        // This suffix is newer than the retained pass target516. The next read
-        // must finish that target even though the writer has advanced to518.
         let later = SessionChange::ProviderContext {
             before: snapshot.provider_context.clone(),
             after: ProviderContext::Absent,
@@ -2525,10 +2492,6 @@ mod tests {
 
     #[test]
     fn transport_envelope_bound_fits_one_megabyte_frame() {
-        // Loopback's current encoding uses a one-byte length per ID, six IDs
-        // per scope, and one scope in each record plus the echoed request.
-        // Every sync Id is at most 128 UTF-8 bytes. The transport integration
-        // checks actual encoded bytes on the exercised path.
         let scope = 6 * (1 + 128);
         let echoed_request = 1 + scope + 5 * 8 + 1;
         let record_envelope = 8 + (1 + 128) + scope + 4;
@@ -2691,8 +2654,6 @@ mod tests {
         };
         let captured = reader.check_stream().await.unwrap();
 
-        // A later record is deliberately invalid. Neither the earlier captured
-        // head nor a fixed historical page should inspect it. A fresh head must.
         let mut later = test_save_frames(
             &stream,
             first,
@@ -3289,11 +3250,6 @@ mod tests {
                         physical_record_schema(),
                         id("epoch"),
                     );
-                    // Keep draining the authority's stdout for its whole life.
-                    // Dropping the reader closes the pipe, and the child's test
-                    // harness then dies on EPIPE the first time it prints, such as
-                    // its "running for over 60 seconds" notice. That turned a
-                    // slow run into a lost server instead of a slow pass.
                     std::thread::spawn(move || std::io::copy(&mut output, &mut std::io::sink()));
                     return Self {
                         _child: child,
@@ -3403,8 +3359,6 @@ mod tests {
             limits,
         )
         .unwrap();
-        // An unknown tag is a gap. Apply it on a copy so resume still reads
-        // the database that ends at the lost reply.
         let poison_path = directory.path().join("receiver-poison.sqlite3");
         std::fs::copy(&db_path, &poison_path).unwrap();
         let mut poison = DurableReceiver::open(&poison_path, authority.scope.clone(), false);
@@ -3420,8 +3374,6 @@ mod tests {
             &TranscriptCheckpoint::from_chunks(poisoned.checkpoint).unwrap(),
         )
         .unwrap();
-        // Position 3 is past the published save, so the checkpoint leaves the
-        // gap out. Replaying the saved suffix notes it again.
         assert!(restored.unreadable().is_empty());
         assert!(restored.snapshot().is_some());
         drain_saved_records(&poison.db, &authority.scope, &mut restored).unwrap();
@@ -3456,8 +3408,6 @@ mod tests {
             receiver.load(&authority.scope).unwrap().unwrap().position(),
             completed.downloaded
         );
-        // The durable ordered chunk set is part of the same A publication.
-        // A missing first index cannot be accepted as a shorter valid chain.
         receiver
             .db
             .execute_batch("BEGIN; UPDATE checkpoint_chunks SET position = position + 1000;")
@@ -3528,18 +3478,12 @@ mod tests {
                 ),
             )
             .unwrap();
-        // The lease is the writer reservation. The records are already in the
-        // store. Releasing it before `serve` lets the source read them;
-        // holding it made the receiver see `Unavailable` (#472).
         drop(lease);
         let mut source = runtime
             .block_on(storage.record_source(&session, id("origin")))
             .unwrap()
             .unwrap();
         let scope = source.scope(id("receiver"), id("epoch"));
-        // The first head walks every frame. Doing it before a client is
-        // waiting on the loopback read timeout keeps that read inside the
-        // client's budget on a slow debug build (#472).
         source
             .head(&scope)
             .expect("authority head is readable before a client connects");
@@ -3554,9 +3498,6 @@ mod tests {
         };
         let server = LoopbackRecordServer::bind(0, config, move || Ok(source.clone())).unwrap();
         let bound = server.local_addr().unwrap();
-        // `serve` accepts on its own thread. READY is printed only after a
-        // connection to that listener succeeds, so the parent does not hand
-        // the port to a client the kernel is still refusing (#472).
         let serving = thread::Builder::new()
             .name("durable-authority".into())
             .spawn(move || {
@@ -3570,17 +3511,12 @@ mod tests {
             }
             thread::sleep(Duration::from_millis(20));
         }
-        // The single-threaded test harness prints its test name on the same
-        // line as uncaptured child output. Put the protocol marker on its own
-        // line so the parent can parse it in coverage and ordinary test runs.
         println!(
             "\nNESSA_DURABLE_READY {} {}",
             bound.port(),
             scope.incarnation().as_str()
         );
         std::io::stdout().flush().unwrap();
-        // Returning would end this process and take the server with it. A
-        // spurious unpark must not do that either (#472).
         while !serving.is_finished() {
             thread::park_timeout(Duration::from_secs(60));
         }
@@ -3712,7 +3648,6 @@ mod tests {
                     result: None,
                 })));
             let mut changes = vec![input];
-            // A second open is skipped as its own unit. The input unit stays.
             if reject {
                 changes.push(opening(&session));
             }
@@ -3739,15 +3674,11 @@ mod tests {
             .unwrap()
             .unwrap()
             .unwrap();
-            // Observe charge before final result publication, while the receiver is
-            // still exclusively owned. A final-only refresh cannot satisfy this.
             let page_charge = entry.retained_bytes.load(Ordering::Acquire);
             release.send(()).unwrap();
             let result = reading.await.unwrap();
             assert!(page_charge > initial_charge);
             if reject {
-                // The second open is its own unit. It is one gap. The input
-                // unit before it stays, and the page is published.
                 let committed = result.unwrap().unwrap();
                 assert_eq!(committed.snapshot().unwrap().invocations.len(), 1);
                 assert_eq!(committed.unreadable().len(), 1);
@@ -3768,10 +3699,7 @@ mod tests {
                 let receiver = entry.receiver.lock().unwrap();
                 assert_eq!(receiver.fold.applied(), if reject { 5 } else { 4 });
                 assert_eq!(receiver.fold.downloaded(), if reject { 5 } else { 4 });
-                // Check cached semantic totals against current allocation owners first.
                 receiver.fold.assert_retained_accounting();
-                // Sum the entry's actual layouts and separate scope/StreamKey copies,
-                // independently of the production receiver_retained_bytes projection.
                 let expected = receiver.fold.retained_bytes()
                     + std::mem::size_of::<CachedCommittedRead>()
                     + 2 * std::mem::size_of::<usize>()
@@ -3788,14 +3716,13 @@ mod tests {
                     .sum::<usize>()
                     + entry.stream.id.as_str().len();
                 assert_eq!(entry.retained_bytes.load(Ordering::Acquire), expected);
-                assert!(expected > initial_charge); // surviving actual slot owners grew.
+                assert!(expected > initial_charge);
                 if reject {
                     assert_eq!(receiver.fold.snapshot().unwrap().invocations.len(), 1);
                     assert_eq!(receiver.fold.unreadable().len(), 1);
                     assert!(!entry.lifetime.is_pinned());
                 }
             }
-            // A repeated failed read reuses warm spare; the valid path remains publishable.
             let retry = storage.read_committed(session).await;
             if reject {
                 let committed = retry.unwrap().unwrap();

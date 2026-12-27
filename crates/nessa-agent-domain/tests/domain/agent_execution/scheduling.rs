@@ -78,7 +78,6 @@ fn scheduling_full_rejections_do_not_consume_identity_or_change_pending_work() {
 fn scheduling_identity_is_unique_after_dispatch_drain_and_priority_changes() {
     let mut queue = InvocationQueue::new(1).unwrap();
     queue.enqueue(id("first"), InvocationKind::Queued).unwrap();
-    // Duplicate takes precedence over capacity and cannot change priority.
     assert_eq!(
         queue.enqueue(id("first"), InvocationKind::Steering),
         Err(SchedulingError::Duplicate)
@@ -379,7 +378,6 @@ fn history_validation_rejects_discontinuous_stages_and_changed_correlation() {
         ]),
         Ok(())
     );
-    // All these transitions are individually valid; their order/correlation is not.
     for history in [
         vec![dispatched.clone()],
         vec![submitted.clone(), settled.clone()],
@@ -451,10 +449,6 @@ fn history_validation_rejects_discontinuous_stages_and_changed_correlation() {
 
 #[test]
 fn large_ordinary_and_mixed_queues_drain_in_priority_fifo_order() {
-    // No timing threshold: exercise large configured capacities while checking
-    // every returned identity. Each pop is structurally at most two deque-front
-    // operations, including the ordinary-only case that formerly rescanned all
-    // remaining ordinary work on every pop.
     const ORDINARY: usize = 50_000;
     for steering_every in [None, Some(1), Some(997)] {
         let mut queue = InvocationQueue::new(ORDINARY * 2).unwrap();

@@ -176,7 +176,6 @@ impl<T> JoinedRecordCompletion<T> {
         Self { initial, record }
     }
 
-    // Keep the existing fixture API independent of the Rust opt-in surface.
     #[cfg(feature = "test-support")]
     fn into_fixture_result(self) -> Result<Result<T, ReadFailure>, NativeClientError> {
         match self.record {
