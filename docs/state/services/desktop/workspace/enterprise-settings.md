@@ -3,7 +3,7 @@ id: desktop-workspace-enterprise-settings
 title: See the enterprise in Settings
 kind: statechart
 status: implemented
-sourceRevision: "cb3633c5f786084754d944b4d692a476e488f446"
+sourceRevision: "9603be0070d0fdd079ec78b1308c8a05880b3f3b"
 parent: desktop-workspace
 summary: Settings › Enterprise reads enterprise.get from the active
   gateway when it opens and again a minute after each read settles, and shows

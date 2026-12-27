@@ -3,7 +3,7 @@ id: desktop-workspace-enterprise-admin-screens
 title: Join an enterprise and run its people in Settings
 kind: statechart
 status: implemented
-sourceRevision: "cb3633c5f786084754d944b4d692a476e488f446"
+sourceRevision: "9603be0070d0fdd079ec78b1308c8a05880b3f3b"
 parent: desktop-workspace
 summary: Settings joins an enterprise from an invite token (review its
   fingerprint, then join), and lets an enterprise admin invite an organization,
