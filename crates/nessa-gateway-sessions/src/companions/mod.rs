@@ -50,12 +50,11 @@ type Changed<E> = Result<SessionMutationResult, Refused<E>>;
 const INVALID: SharedRefusal = SharedRefusal::InvalidRequest;
 
 fn place(at: Option<String>) -> Result<Option<String>, SharedRefusal> {
-    let is_odd =
-        |at: &String| at.is_empty() || at.len() > MAX_AT_BYTES || at.contains(char::is_control);
-    if at.as_ref().is_some_and(is_odd) {
-        return Err(INVALID);
+    let fits = |at: &str| (1..=MAX_AT_BYTES).contains(&at.len()) && !at.contains(char::is_control);
+    if at.as_deref().is_none_or(fits) {
+        return Ok(at);
     }
-    Ok(at)
+    Err(INVALID)
 }
 
 fn not_changed<E: ReadBack>(failed: CompanionFailed) -> Refused<E> {
