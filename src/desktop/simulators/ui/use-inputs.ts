@@ -66,7 +66,7 @@ export function useInputs({
       const pieces = pastedPieces(text)
       if (!isRoomFor(waiting.current, pieces.length))
         return told.current.onTrouble({
-          words: "The phone is still busy. Paste it again",
+          words: "Still busy. Paste it again",
         })
       pieces.forEach((piece) => press(piece))
     },
