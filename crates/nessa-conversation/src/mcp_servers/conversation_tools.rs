@@ -1261,6 +1261,8 @@ fn access_above_caller() -> String {
     )
 }
 
+pub(super) const LINK_USE: &str = " Each thread's link opens it for the person. In your reply a threadId in backticks shows as the thread's title; to use words of your own instead, make them a Markdown link to that link, copied exactly, such as [the Safari fix](link). Use one or the other, not both.";
+
 fn place_refused(why: &PlaceRefused) -> String {
     let why = why.0.trim_end_matches('.');
     format!("{PLACE_REFUSED}: {why}; nothing was made")
@@ -1268,7 +1270,6 @@ fn place_refused(why: &PlaceRefused) -> String {
 
 /// What `create_thread` answers when the agent already has as many threads
 /// at work as it may (`subagents.maxLiveThreads`).
-const LINK_USE: &str = " The answer's link opens that thread for the person. To name the thread in your reply with your own words, make them a Markdown link to it, copied exactly: [the Safari fix](link).";
 const NOT_YOUR_THREAD: &str = "not_your_thread: close_thread with a threadId closes only a thread this thread created; ask that thread to close itself";
 const NOTE_TAKES_NO_WORDS: &str = "invalid_request: a passive note takes no attach; send it queued or steering, or leave attach out";
 const MACHINE_TAKES_NO_WORDS: &str = "invalid_request: a thread on another machine takes no attach yet; quote what the person asked in your message; nothing was made or sent";

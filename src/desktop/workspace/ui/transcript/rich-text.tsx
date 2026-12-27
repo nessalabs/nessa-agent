@@ -13,8 +13,7 @@ import {
   WithKnownKeys,
 } from "../../../secrets"
 import { chatAt, isOwnAddress } from "../../../model/chat-address"
-import { parseQualifiedId } from "../../model/gateway-id"
-import { ChatLink, ChatPill, useNamedChat, WrittenOn } from "./chat-pill"
+import { ChatLink, ChatPill, useNamedChat, ProseChatId } from "./chat-pill"
 import { RunBlock } from "./run-block"
 import { useTerminalSource } from "../terminals/terminal-source"
 
@@ -34,12 +33,6 @@ function ProseCode({ children, ...rest }: React.ComponentProps<"code">) {
 function CodeKey({ text, rest }: { text: string; rest: React.ComponentProps<"code"> }) {
   const known = useKeyNames().has(text.replace(/[${}]/g, ""))
   return known ? <WithKnownKeys text={text} /> : <code {...rest}>{text}</code>
-}
-
-/** A chat id written as plain text: that chat's pill when the window has it, else the id. */
-function ProseChatId({ id }: { id: string }) {
-  const named = useNamedChat(id)
-  return named ? <ChatPill sessionId={named.id} /> : <>{id}</>
 }
 
 const proseComponents = { code: ProseCode }
@@ -186,17 +179,15 @@ export function AgentProse({
     [conversationId, messageId, part],
   )
   return (
-    <WrittenOn value={parseQualifiedId(conversationId ?? "").gatewayId}>
-      <AgentMarkdown
-        className="workspace-prose text-inherit text-[length:inherit] leading-[inherit] tracking-[inherit]"
-        streaming={revealing}
-        components={proseComponents}
-        renderText={prose}
-        renderLink={ownLink}
-        renderFence={source && runs ? renderFence : undefined}
-      >
-        {withNamesOutOfMaths(revealing ? paced.text : text, keys)}
-      </AgentMarkdown>
-    </WrittenOn>
+    <AgentMarkdown
+      className="workspace-prose text-inherit text-[length:inherit] leading-[inherit] tracking-[inherit]"
+      streaming={revealing}
+      components={proseComponents}
+      renderText={prose}
+      renderLink={ownLink}
+      renderFence={source && runs ? renderFence : undefined}
+    >
+      {withNamesOutOfMaths(revealing ? paced.text : text, keys)}
+    </AgentMarkdown>
   )
 }

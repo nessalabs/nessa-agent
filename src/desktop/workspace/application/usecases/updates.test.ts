@@ -1,4 +1,4 @@
-import { chatNamed } from "../workspace-state"
+import { chatNamed, chatSpokenOf } from "../workspace-state"
 import type { SessionSummary } from "../../model/workspace-index"
 import { describe, expect, it } from "vitest"
 import { qualifyEntityId } from "../../model/gateway-id"
@@ -1256,5 +1256,30 @@ describe("CHATMOVE-009: a chat that runs somewhere else now", () => {
     expect(chatNamed(placed, qualifyEntityId("gw-box", "c"))).toBe(
       qualifyEntityId("gw-box", "c"),
     )
+  })
+  it("[THREAD-016|test|own-words-open-the-chat] finds the chat a reply names from where its own chat runs or began", () => {
+    const there = qualifyEntityId("gw-box", "x")
+    const state = loaded()
+    const row = state.sessions["b"]!
+    const known = {
+      ...state,
+      gateways: {
+        "gw-box": { gatewayId: "gw-box", cloudBox: { boxId: "box-1", cloud: "boat" } },
+      },
+      sessions: {
+        ...state.sessions,
+        a: { ...state.sessions["a"]!, gatewayId: "gw-box" },
+        [there]: { ...row, id: there, gatewayId: "gw-box" },
+      },
+    } as unknown as WorkspaceState
+    const moved = chatPlacesHeard(known, {
+      places: [{ sessionId: "a", work: "here", boxId: null, trouble: null, told: null }],
+    })
+    expect(chatSpokenOf(moved, "a", "x")?.id).toBe(there)
+    expect(chatSpokenOf(moved, "a", "b")?.id).toBe("b")
+    expect(chatSpokenOf(moved, there, "a")?.id).toBe("a")
+    expect(chatSpokenOf(moved, "b", "x")).toBeUndefined()
+    expect(chatSpokenOf(moved, there, "b")).toBeUndefined()
+    expect(chatSpokenOf(moved, "a", "constructor")).toBeUndefined()
   })
 })

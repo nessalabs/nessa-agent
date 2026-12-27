@@ -67,7 +67,12 @@ export default story(
     await link.waitFor({ state: "visible", timeout: STEP_MS })
     assert.equal((await link.innerText()).trim(), "the child work")
     assert.equal(await link.locator("strong").innerText(), "child")
-    assert.notEqual(await link.getAttribute("title"), "")
+    const shown = await page.locator(chat.row(childId)).first().innerText()
+    const title = await link.getAttribute("title")
+    assert.ok(
+      title && shown.includes(title),
+      `${title} is not the chat's title: ${shown}`,
+    )
 
     await link.click({ timeout: STEP_MS })
     await waitFor(

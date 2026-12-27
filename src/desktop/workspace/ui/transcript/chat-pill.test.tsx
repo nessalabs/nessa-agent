@@ -9,6 +9,7 @@ import { paneIds } from "../../application/workspace-state"
 import { qualifyEntityId } from "../../model/gateway-id"
 import type { Message as MessageValue } from "../../model/transcript"
 import { fakeSource, settle, summary, testIndex, testStore } from "../../testing"
+import { WrittenIn } from "./chat-pill"
 import { AgentProse } from "./rich-text"
 import { Message } from "./message"
 import { ToolSteps } from "./tool-steps"
@@ -264,10 +265,9 @@ describe("[THREAD-016|test|own-words-open-the-chat] words an agent links to a ch
     await act(async () =>
       root.render(
         <Provider store={s}>
-          <AgentProse
-            text={text}
-            runs={{ conversationId: writtenIn, messageId: "m", part: 0 }}
-          />
+          <WrittenIn value={writtenIn}>
+            <AgentProse text={text} />
+          </WrittenIn>
         </Provider>,
       ),
     )
@@ -290,12 +290,15 @@ describe("[THREAD-016|test|own-words-open-the-chat] words an agent links to a ch
     expect(paneIds(s.getState().workspace.panes)).toEqual(["b"])
   })
 
-  it("opens beside with Command held", async () => {
-    const s = await draw("[the fix](nessa://session/b)")
-    const before = paneIds(s.getState().workspace.panes)
-    press(link("b"), { metaKey: true })
-    expect(paneIds(s.getState().workspace.panes)).toEqual([...before, "b"])
-  })
+  it.each([{ metaKey: true }, { ctrlKey: true }])(
+    "opens beside with %o",
+    async (held) => {
+      const s = await draw("[the fix](nessa://session/b)")
+      const before = paneIds(s.getState().workspace.panes)
+      press(link("b"), held)
+      expect(paneIds(s.getState().workspace.panes)).toEqual([...before, "b"])
+    },
+  )
 
   it.each([
     "nessa://session/nowhere",
@@ -321,5 +324,38 @@ describe("[THREAD-016|test|own-words-open-the-chat] words an agent links to a ch
     await draw("[the fix](nessa://session/b)", qualifyEntityId("studio", "a"), [there])
     expect(link(there)).not.toBeNull()
     expect(link("b")).toBeNull()
+  })
+  it("draws replies and tool steps of one message by where that chat runs", async () => {
+    const known = "fcd9bdb0-1111-4222-8333-444455556666"
+    const there = qualifyEntityId("studio", known)
+    const s = await draw("", "a", [there])
+    const message = {
+      role: "agent",
+      id: "m1",
+      parts: [
+        { kind: "step", step: "run", label: "Messaged", detail: `thread ${known}` },
+        { kind: "text", text: `[the fix](nessa://session/${known})` },
+      ],
+    } as unknown as MessageValue
+    await act(async () =>
+      root.render(
+        <Provider store={s}>
+          <Message
+            sessionId={qualifyEntityId("studio", "a")}
+            message={message}
+            isNew={false}
+          />
+        </Provider>,
+      ),
+    )
+    await act(async () =>
+      host
+        .querySelector<HTMLButtonElement>(
+          "[data-slot=tool-trace] > button, [data-slot=tool-trace-line]",
+        )
+        ?.click(),
+    )
+    expect(link(there)?.textContent).toBe("the fix")
+    expect(host.querySelector(`[data-chat-pill="${there}"]`)).not.toBeNull()
   })
 })

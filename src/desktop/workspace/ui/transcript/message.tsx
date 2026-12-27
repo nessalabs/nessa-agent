@@ -47,7 +47,7 @@ import { reportVerb, threadReportOf } from "../../model/thread-report"
 import { appName } from "../../../installed-apps/model/app-name"
 import { openingOf } from "../../model/long-message"
 import { retryCaptionText, saidUnderMessage, type RetryCaption } from "../../model/retry"
-import { ChatPill } from "./chat-pill"
+import { ChatPill, WrittenIn } from "./chat-pill"
 import {
   CaptionDisclosure,
   MessageCaption,
@@ -149,7 +149,7 @@ const ownWords = (words: ReactNode) => (
  * was only tool runs draws nothing. Memoised on the message itself, so a
  * reply streaming in renders only the message it grows.
  */
-export const Message = memo(function Message({
+function MessageRow({
   sessionId,
   message,
   isNew,
@@ -385,6 +385,16 @@ export const Message = memo(function Message({
         <TurnTerminalMark sessionId={sessionId} terminal={message.terminal} />
       ) : null}
     </div>
+  )
+}
+
+export const Message = memo(function Message(
+  props: React.ComponentProps<typeof MessageRow>,
+) {
+  return (
+    <WrittenIn value={props.sessionId}>
+      <MessageRow {...props} />
+    </WrittenIn>
   )
 })
 

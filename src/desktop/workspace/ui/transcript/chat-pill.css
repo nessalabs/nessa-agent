@@ -100,6 +100,8 @@
 }
 
 .workspace-chat-link {
+  position: relative;
+  padding-left: calc(12px + 0.35em);
   border-radius: 4px;
   cursor: default;
   text-decoration-color: color-mix(in oklab, currentColor 40%, transparent);
@@ -117,7 +119,8 @@
 }
 
 .workspace-chat-link-agent {
-  display: inline-block;
-  margin-right: 0.3em;
-  vertical-align: -2px;
+  position: absolute;
+  top: calc(0.65em - 6px);
+  left: 0;
+  display: flex;
 }

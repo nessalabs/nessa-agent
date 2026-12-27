@@ -110,10 +110,10 @@ sources are [agent thread tools](../../../docs/design/agent-thread-tools.md)
   Model rules: gateway-create-thread-first-message#FirstMessageOnce, gateway-create-thread-first-message#TruthfulAnswer, gateway-create-thread-first-message#NoMessageWithoutThread
   Required scenarios: create-sends-first-message
   Tier: pr
-- **THREAD-015**: `create_thread`, `send_message` and `list_threads` answer each thread's `link`, `nessa://session/<threadId>`, and say how a reply links its own words to it. A chat's address is written in one place on the server and read in one place in the window, and both are held to the same samples.
+- **THREAD-015**: `create_thread`, `send_message` and `list_threads` answer each thread's `link`, `nessa://session/<threadId>`, and say how a reply links its own words to it, in place of the id in backticks (THREAD-012). They say it, not the launch text, because the launch text is part of how a saved agent session is recognised. A chat's address is written in one place on the server and read in one place in the window, and both are held to the same samples.
   Required scenarios: tools-hand-out-the-link
   Tier: pr
-- **THREAD-016**: Words a reply links to a chat's address are drawn as those words, with the chat's agent mark before them and the chat's real title on hover, and pressing them opens that chat (beside, with Command or Control held). The address means a chat on the server the reply was written on. An address that names no chat the window has, or no place at all, leaves plain words, and no `nessa:` address reaches the browser. A press only opens: it sends and changes nothing.
+- **THREAD-016**: Words a reply links to a chat's address are drawn as those words, with the chat's agent mark before them and the chat's real title on hover, and pressing them opens that chat (beside, with Command or Control held). The address means a chat on the server the reply's chat runs on, or on the one that chat began on. This holds for the desktop window's own transcripts; elsewhere the words stay plain. An address that names no chat the window has, or no place at all, leaves plain words, and no `nessa:` address reaches the browser. A press only opens: it sends and changes nothing.
   Required scenarios: own-words-open-the-chat
   Tier: pr
 
