@@ -978,6 +978,7 @@ button.decisions-view-row:not([aria-current="true"]) .decisions-view-row-q {
 
 .decision-pill-input {
   width: 420px;
+  min-width: 0;
   max-width: 52vw;
   height: 38px;
   padding: 0 6px 0 14px;

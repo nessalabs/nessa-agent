@@ -946,7 +946,11 @@ function DecisionPage({
       <DecisionDoc
         decision={decision}
         picked={picked}
-        note={draft && "choice" in draft && !draft.noting ? draft.note : undefined}
+        note={
+          draft && "choice" in draft && !draft.noting && !held && !answering
+            ? draft.note
+            : undefined
+        }
         fromCall={fromCall}
         onNotTrue={page ? undefined : rethink}
         onOpenChat={onOpenChat}

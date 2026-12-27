@@ -131,10 +131,9 @@ stateDiagram-v2
   standing) settles with kind `returned`.
 - **Answered by the helper.** The helper may settle an ask as `decided` only
   while it is screening, only with a choice marked easy to undo that picks no
-  folder, and only when
-  the person's easy-choice level is `helper`. Cedar holds all three
-  (`decision.helper_answer_only_easy`), and the reason it gave is part of the
-  decision's text.
+  folder, and only when the person's easy-choice level is `helper`. Cedar holds
+  all three (`decision.helper_answer_only_easy`), and the reason it gave is part
+  of the decision's text.
 - **Change afterwards.** Change on a decided ask sends a chat message that names
   that ask (`followUpOf`). It is added to the changes on that decision and never
   settles anything, so a newer ask in the same chat keeps waiting. A
@@ -155,6 +154,9 @@ stateDiagram-v2
   same loop.
 
 ## Rules the model checks
+
+`EasyAsks` in the model are the asks whose choice is easy to undo and picks no
+folder.
 
 | Rule | Meaning |
 |---|---|

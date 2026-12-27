@@ -1162,6 +1162,7 @@ fn spec_appchats_003_an_agent_in_a_chat_made_for_an_app_leads_threads_there() {
         true,
         "full"
     )));
+    needs.set(PluginRight::ArtifactsChange);
     for action in [
         AccessAction::AskOwner,
         AccessAction::RequestAccess,

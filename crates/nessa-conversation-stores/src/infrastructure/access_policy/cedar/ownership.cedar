@@ -1118,7 +1118,8 @@ when {
     principal.organization == resource.organization &&
     !resource.deleted &&
     context has appHolds &&
-    context.appHolds.containsAny(["artifacts.change", "artifacts.change.everywhere"])
+    context has appNeedsOneOf &&
+    context.appHolds.containsAny(context.appNeedsOneOf)
 };
 
 @id("agent.app_records_read")
