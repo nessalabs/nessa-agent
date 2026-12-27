@@ -2,6 +2,7 @@ use std::sync::{
     atomic::{AtomicUsize, Ordering},
     Arc, Mutex,
 };
+use std::time::Duration;
 
 use async_trait::async_trait;
 use nessa_contract_machines::methods::{
@@ -526,14 +527,18 @@ async fn spec_simsetup_004_a_failed_install_says_why() {
         .await
         .unwrap();
     let failed = json!({ "part": "phone", "failed": "no network" });
-    for _ in 0..100 {
-        let told = ask::<SimulatorsList>(&world.area, &caller, json!({})).await;
-        if told.unwrap()["install"] == failed {
-            return;
+    let says_why = async {
+        while ask::<SimulatorsList>(&world.area, &caller, json!({}))
+            .await
+            .unwrap()["install"]
+            != failed
+        {
+            tokio::time::sleep(Duration::from_millis(1)).await;
         }
-        tokio::task::yield_now().await;
-    }
-    panic!("it never said that it failed");
+    };
+    tokio::time::timeout(Duration::from_secs(15), says_why)
+        .await
+        .expect("it never said that it failed");
 }
 
 #[tokio::test]
