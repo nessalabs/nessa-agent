@@ -1,0 +1,10 @@
+[package]
+name = "nessa-handover-core"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.85"
+publish = false
+description = "The pure decisions about a chat that is handed to another person: what each of the two computers does next"
+
+[lints]
+workspace = true
