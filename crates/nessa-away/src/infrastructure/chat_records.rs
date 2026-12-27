@@ -4,7 +4,9 @@ use super::{
 };
 use crate::{
     application::ChatRecords,
-    domain::{AwayError, AwayEvent, BoxProject, ChatRecord, ChatRuns},
+    domain::{
+        AwayError, AwayEvent, BoxProject, ChatRecord, ChatRuns, HandedChat, HandedWish, SeatStands,
+    },
 };
 use nessa_away_core::{ChatCopy, ChatPlace, CopyStands};
 use serde::{Deserialize, Serialize};
@@ -21,12 +23,97 @@ enum StoredCopy {
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 enum StoredRuns {
-    Ours {
-        place: StoredWork,
-        trips: u32,
-        machine: String,
-    },
+    Ours(StoredPlace),
     Visits(StoredCopy),
+    HandedTo {
+        invitation: String,
+        wish: StoredWish,
+        before: Option<StoredPlace>,
+    },
+    Received {
+        invitation: String,
+        stands: StoredSeat,
+    },
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum StoredWish {
+    Nothing,
+    Cancel,
+    TakeBack,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum StoredSeat {
+    Held,
+    Open,
+    Shut,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StoredPlace {
+    place: StoredWork,
+    trips: u32,
+    machine: String,
+}
+
+impl StoredPlace {
+    fn of(place: &ChatPlace, machine: &str) -> Self {
+        Self {
+            place: place.work().into(),
+            trips: place.trips(),
+            machine: machine.to_owned(),
+        }
+    }
+
+    fn restored(self) -> Result<(ChatPlace, String), AwayError> {
+        let place = ChatPlace::restored(self.place.into(), self.trips)
+            .ok_or_else(|| record("the chat is away with no trip"))?;
+        Ok((place, self.machine))
+    }
+}
+
+impl From<HandedWish> for StoredWish {
+    fn from(wish: HandedWish) -> Self {
+        match wish {
+            HandedWish::Nothing => Self::Nothing,
+            HandedWish::Cancel => Self::Cancel,
+            HandedWish::TakeBack => Self::TakeBack,
+        }
+    }
+}
+
+impl From<StoredWish> for HandedWish {
+    fn from(wish: StoredWish) -> Self {
+        match wish {
+            StoredWish::Nothing => Self::Nothing,
+            StoredWish::Cancel => Self::Cancel,
+            StoredWish::TakeBack => Self::TakeBack,
+        }
+    }
+}
+
+impl From<SeatStands> for StoredSeat {
+    fn from(stands: SeatStands) -> Self {
+        match stands {
+            SeatStands::Held => Self::Held,
+            SeatStands::Open => Self::Open,
+            SeatStands::Shut => Self::Shut,
+        }
+    }
+}
+
+impl From<StoredSeat> for SeatStands {
+    fn from(stands: StoredSeat) -> Self {
+        match stands {
+            StoredSeat::Held => Self::Held,
+            StoredSeat::Open => Self::Open,
+            StoredSeat::Shut => Self::Shut,
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -100,16 +187,25 @@ impl From<&ChatRecord> for Stored {
         Self {
             chat: kept.chat.clone(),
             runs: match &kept.runs {
-                ChatRuns::Ours { place, machine } => StoredRuns::Ours {
-                    place: place.work().into(),
-                    trips: place.trips(),
-                    machine: machine.clone(),
-                },
+                ChatRuns::Ours { place, machine } => {
+                    StoredRuns::Ours(StoredPlace::of(place, machine))
+                }
                 ChatRuns::Visits(None) => StoredRuns::Visits(StoredCopy::Arriving),
                 ChatRuns::Visits(Some(copy)) => StoredRuns::Visits(match copy.stands() {
                     CopyStands::Held => StoredCopy::Held { trip: copy.trip() },
                     CopyStands::Open => StoredCopy::Open { trip: copy.trip() },
                 }),
+                ChatRuns::HandedTo(handed) => StoredRuns::HandedTo {
+                    invitation: handed.invitation().to_owned(),
+                    wish: handed.wish().into(),
+                    before: handed
+                        .before()
+                        .map(|(place, machine)| StoredPlace::of(place, machine)),
+                },
+                ChatRuns::Received { invitation, stands } => StoredRuns::Received {
+                    invitation: invitation.clone(),
+                    stands: (*stands).into(),
+                },
             },
             boxes: kept
                 .boxes
@@ -146,15 +242,10 @@ impl TryFrom<Stored> for ChatRecord {
             untold,
             chat: stored.chat,
             runs: match stored.runs {
-                StoredRuns::Ours {
-                    place,
-                    trips,
-                    machine,
-                } => ChatRuns::Ours {
-                    place: ChatPlace::restored(place.into(), trips)
-                        .ok_or_else(|| record("the chat is away with no trip"))?,
-                    machine,
-                },
+                StoredRuns::Ours(place) => {
+                    let (place, machine) = place.restored()?;
+                    ChatRuns::Ours { place, machine }
+                }
                 StoredRuns::Visits(StoredCopy::Arriving) => ChatRuns::Visits(None),
                 StoredRuns::Visits(StoredCopy::Held { trip }) => {
                     ChatRuns::Visits(copy(CopyStands::Held, trip)?)
@@ -162,6 +253,20 @@ impl TryFrom<Stored> for ChatRecord {
                 StoredRuns::Visits(StoredCopy::Open { trip }) => {
                     ChatRuns::Visits(copy(CopyStands::Open, trip)?)
                 }
+                StoredRuns::HandedTo {
+                    invitation,
+                    wish,
+                    before,
+                } => {
+                    let before = before.map(StoredPlace::restored).transpose()?;
+                    let handed = HandedChat::restored(invitation, wish.into(), before)
+                        .ok_or_else(|| record("the chat was handed off while it was away"))?;
+                    ChatRuns::HandedTo(handed)
+                }
+                StoredRuns::Received { invitation, stands } => ChatRuns::Received {
+                    invitation,
+                    stands: stands.into(),
+                },
             },
             boxes: stored
                 .boxes

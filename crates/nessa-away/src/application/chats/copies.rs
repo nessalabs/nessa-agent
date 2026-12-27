@@ -60,6 +60,9 @@ impl ChatCopies {
                 ChatRuns::Ours { .. } => {
                     Err(AwayError::Refused("this chat began on this machine".into()))
                 }
+                ChatRuns::HandedTo(_) | ChatRuns::Received { .. } => Err(AwayError::Refused(
+                    "this chat is handed between people, not between machines".into(),
+                )),
             },
         }
     }
@@ -222,7 +225,7 @@ impl ChatCopies {
             self.handed.clear(chat, None);
             return Ok(());
         };
-        if matches!(record.runs, ChatRuns::Ours { .. }) {
+        if !matches!(record.runs, ChatRuns::Visits(_)) {
             return Ok(());
         }
         if self.here.is_known(chat).await? {

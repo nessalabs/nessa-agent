@@ -10,18 +10,18 @@ use std::path::Path;
 
 const SAVED: &str = include_str!("fixtures/saved_at_record_version_5.sql");
 
-fn chat() -> SessionId {
+pub(super) fn chat() -> SessionId {
     SessionId::new("saved-earlier").unwrap()
 }
 
-fn with_a_chat(root: &Path) -> RecordStorage {
+pub(super) fn with_a_chat(root: &Path) -> RecordStorage {
     drop(RecordStorage::new(root).unwrap());
     sql(root, &format!("PRAGMA foreign_keys=OFF;{SAVED}"));
     RecordStorage::new(root).unwrap()
 }
 
-async fn shown(storage: &RecordStorage) -> Option<SessionSnapshot> {
-    let read = storage.read_committed(chat()).await.unwrap()?;
+pub(super) async fn shown(storage: &RecordStorage, id: SessionId) -> Option<SessionSnapshot> {
+    let read = storage.read_committed(id).await.unwrap()?;
     read.snapshot().cloned()
 }
 
@@ -47,8 +47,8 @@ async fn carry(from: &RecordStorage, to: &RecordStorage, most: usize) -> History
     writer.mark()
 }
 
-async fn new_context(storage: &RecordStorage, name: &str) {
-    let lease = storage.open(chat()).await.unwrap();
+pub(super) async fn new_context(storage: &RecordStorage, id: SessionId, name: &str) {
+    let lease = storage.open(id).await.unwrap();
     let loaded = lease.load().await.unwrap();
     let before = loaded.snapshot().unwrap().provider_context.clone();
     let after = ProviderContext::recorded_after(ExecutionSessionId::new(name).unwrap(), 1);
@@ -68,20 +68,20 @@ async fn spec_chatmove_008_the_history_there_is_the_history_here() {
         let there = RecordStorage::new(folder.path().join(name)).unwrap();
         let mark = carry(&here, &there, most).await;
         assert!(mark.units > 1);
-        assert_eq!(shown(&there).await, shown(&here).await);
-        assert!(shown(&there).await.is_some());
+        assert_eq!(shown(&there, chat()).await, shown(&here, chat()).await);
+        assert!(shown(&there, chat()).await.is_some());
         assert_eq!(carry(&here, &there, most).await, mark);
         assert_eq!(pieces(&here, mark, most).await[0].units.len(), 0);
 
-        new_context(&there, "of the other machine").await;
+        new_context(&there, chat(), "of the other machine").await;
         let back = pieces(&there, mark, most).await;
         assert_eq!(back.len(), 1);
         assert_eq!(back[0].units.len(), 1);
     }
     let there = RecordStorage::new(folder.path().join("small")).unwrap();
-    assert_ne!(shown(&here).await, shown(&there).await);
+    assert_ne!(shown(&here, chat()).await, shown(&there, chat()).await);
     carry(&there, &here, 1).await;
-    assert_eq!(shown(&here).await, shown(&there).await);
+    assert_eq!(shown(&here, chat()).await, shown(&there, chat()).await);
 }
 
 #[tokio::test]
@@ -91,7 +91,7 @@ async fn spec_chatmove_008_a_history_that_does_not_follow_is_refused() {
     let there = RecordStorage::new(folder.path().join("there")).unwrap();
     let mark = carry(&here, &there, 1).await;
     let all = pieces(&here, HistoryMark::default(), 1).await;
-    let before = shown(&there).await;
+    let before = shown(&there, chat()).await;
     {
         let mut writer = HistoryWriter::open(&there, chat()).await.unwrap();
         for piece in &all {
@@ -113,10 +113,10 @@ async fn spec_chatmove_008_a_history_that_does_not_follow_is_refused() {
             Err(HistoryCopyError::Storage(StorageError::Busy))
         ));
     }
-    assert_eq!(shown(&there).await, before);
+    assert_eq!(shown(&there, chat()).await, before);
 
-    new_context(&here, "said here").await;
-    new_context(&there, "said there").await;
+    new_context(&here, chat(), "said here").await;
+    new_context(&there, chat(), "said there").await;
     let ahead = HistoryWriter::open(&there, chat()).await.unwrap().mark();
     let mut reader = HistoryReader::open(&here, chat()).await.unwrap();
     assert!(matches!(

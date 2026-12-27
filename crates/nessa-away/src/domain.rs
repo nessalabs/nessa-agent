@@ -2,7 +2,10 @@ mod chats;
 
 pub use crate::LentKey;
 pub(crate) use chats::ENDED;
-pub use chats::{ApprovalMode, BoxProject, ChatCard, ChatRecord, ChatRoot, ChatRuns};
+pub use chats::{
+    ApprovalMode, BoxProject, ChatCard, ChatRecord, ChatRoot, ChatRuns, HandedChat, HandedWish,
+    SeatStands,
+};
 use nessa_away_core::{Away, Machine, Site};
 use std::{borrow::Cow, fmt, path::PathBuf};
 

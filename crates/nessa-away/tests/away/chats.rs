@@ -211,7 +211,7 @@ fn card(model: &str) -> ChatCard {
 pub struct TheirBox {
     pub area: ChatCopiesArea,
     pub folders: FolderCallsArea,
-    records: Arc<FileChatRecords>,
+    pub records: Arc<FileChatRecords>,
     pub side: Arc<Side>,
     pub storage: Arc<RecordStorage>,
 }

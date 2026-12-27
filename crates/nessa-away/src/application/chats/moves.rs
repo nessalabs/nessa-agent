@@ -109,10 +109,16 @@ struct Journey {
 
 impl Journey {
     fn of(record: ChatRecord) -> Result<Self, AwayError> {
-        let ChatRuns::Ours { place, machine } = &record.runs else {
-            return Err(AwayError::Stays(
-                "this chat began on another computer, so it is moved from there".into(),
-            ));
+        let stays = |why: &str| Err(AwayError::Stays(why.into()));
+        let (place, machine) = match &record.runs {
+            ChatRuns::Ours { place, machine } => (place, machine),
+            ChatRuns::Visits(_) => {
+                return stays("this chat began on another computer, so it is moved from there");
+            }
+            ChatRuns::HandedTo(_) => return stays("this chat is handed off to someone"),
+            ChatRuns::Received { .. } => {
+                return stays("this chat came from someone else, so it stays on this computer");
+            }
         };
         Ok(Self {
             place: *place,
@@ -331,7 +337,7 @@ impl ChatMoves {
     async fn never_left(&self, chat: &str) {
         let undone = async {
             let kept = self.ledger.read(chat)?;
-            if kept.is_none_or(|kept| kept.has_left_before()) {
+            if !kept.is_some_and(|kept| kept.has_only_a_place()) {
                 return Ok(());
             }
             self.aways.withdraw(chat).await?;
@@ -877,7 +883,7 @@ impl ChatMoves {
     async fn look_at(&self, record: &ChatRecord) -> Result<(), AwayError> {
         let waits = now_ms() < record.waits_until_ms;
         let is_first = self.called_off.has(&record.chat);
-        if matches!(record.runs, ChatRuns::Visits(_)) || (waits && !is_first) {
+        if !matches!(record.runs, ChatRuns::Ours { .. }) || (waits && !is_first) {
             return Ok(());
         }
         if !record.untold.is_empty() {
