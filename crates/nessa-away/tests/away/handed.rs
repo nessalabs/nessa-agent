@@ -207,7 +207,10 @@ async fn spec_handover_015_a_step_from_before_is_still_noted() {
         record.untold.push(step.clone());
         ChatRecords::save(both.records.as_ref(), &record).unwrap();
         both.moves.look().await;
-        assert_eq!(*both.world.notes.0.lock().unwrap(), [step.clone()]);
+        assert_eq!(
+            *both.world.notes.0.lock().unwrap(),
+            std::slice::from_ref(&step)
+        );
         record.untold.clear();
         assert_eq!(both.moves.read(THREAD), Ok(Some(record)));
     }
