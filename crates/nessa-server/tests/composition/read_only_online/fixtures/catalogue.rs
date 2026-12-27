@@ -1,4 +1,3 @@
-//! Catalogue changes acknowledged by the same physical store that publishes notices.
 use super::{uuid, Setup};
 use crate::conversation::application::{
     ConversationCaller, ConversationRepository, ConversationSummaries, ShareGrantChange,
@@ -88,9 +87,6 @@ pub(super) async fn serve(setup: &Setup, metadata: Arc<LocalConversationStore>) 
                     },
                     at_ms: revision,
                 };
-                // Receiver subjects are independent. Replacing this fixture's
-                // target explicitly revokes the former receiver; adding another
-                // receiver must not silently evict its grant (#893).
                 for grant in metadata.grants(&main).await.unwrap().grants {
                     if grant.principal_id == principal
                         && (line == "revoke" || grant.receiver_id.as_deref() != Some(receiver))

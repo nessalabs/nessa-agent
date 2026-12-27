@@ -1,5 +1,3 @@
-//! Canonical gateway setup, with the real native listener and a device paired
-//! through it, and separate client process support.
 #[path = "fixtures/catalogue.rs"]
 mod catalogue;
 #[path = "fixtures/client.rs"]
@@ -35,26 +33,18 @@ pub(super) struct Setup {
     pub(super) gateway: String,
     pub(super) organization: String,
     pub(super) owner: String,
-    /// The paired device's issued credential id.
     pub(super) credential: String,
-    /// Public key captured from authenticated owner status after the native claim.
     pub(super) claimed_device_key: [u8; 32],
     pub(super) receiver: String,
     pub(super) epoch: u64,
     pub(super) conversation: String,
     pub(super) empty: String,
-    /// The second paired device's receiver; `live` mode only.
     pub(super) second_receiver: Option<String>,
-    /// The second paired device's issued credential; `live` mode only.
     pub(super) second_credential: Option<String>,
 }
-/// A profile for this gateway's paired device whose cache is `cache`: the
-/// fixture's own profile with that one field, in a new private file.
 pub(super) fn profile_for(root: &Path, cache: &Path) -> String {
     profile_for_device(root, "profile.json", cache)
 }
-/// The same for the device whose fixture profile is `device` under `root`
-/// (`profile-b.json` is live mode's second device).
 pub(super) fn profile_for_device(root: &Path, device: &str, cache: &Path) -> String {
     let mut profile: serde_json::Value =
         serde_json::from_slice(&std::fs::read(root.join(device)).unwrap()).unwrap();
@@ -74,8 +64,6 @@ pub(super) fn private_write(path: &Path, bytes: &[u8]) {
 }
 pub(super) struct Gateway {
     child: Child,
-    // Retained so a live gateway can answer later control lines; the other
-    // modes print nothing after readiness.
     output: GatewayOutput,
     control: Option<ChildStdin>,
     stderr: StderrTail,
@@ -137,12 +125,9 @@ impl Gateway {
     pub(super) fn start_mode(root: &Path, mode: &str) -> Self {
         Self::spawn(root, mode, Stdio::null(), None)
     }
-    /// A gateway in `mode` that also serves a relay in its own process and
-    /// is registered at it; the relay's address is in `relay-address`.
     pub(super) fn start_relayed(root: &Path, mode: &str) -> Self {
         Self::spawn(root, mode, Stdio::null(), Some("here"))
     }
-    /// A relayed record pilot fixture that can append one complete save.
     pub(super) fn start_relayed_record_pilot(root: &Path) -> Self {
         Self::spawn(
             root,
@@ -151,7 +136,6 @@ impl Gateway {
             Some("here"),
         )
     }
-    /// A direct record pilot fixture with no relay dispatcher.
     pub(super) fn start_direct_record_pilot(root: &Path) -> Self {
         Self::spawn(root, "record-head-native-pilot", Stdio::piped(), None)
     }
@@ -172,13 +156,9 @@ impl Gateway {
         Self::spawn(root, "record-head-owner-pilot", Stdio::piped(), None)
     }
 
-    /// A gateway in `mode` registered at the relay the test serves at
-    /// `relay`, which outlives it.
     pub(super) fn start_relayed_at(root: &Path, mode: &str, relay: &str) -> Self {
         Self::spawn(root, mode, Stdio::null(), Some(relay))
     }
-    /// A gateway that also commits and revokes on request, from inside its own
-    /// process, so its process-local watch producer sees the change.
     pub(super) fn start_live(root: &Path) -> Self {
         Self::spawn(root, "live", Stdio::piped(), None)
     }
@@ -186,12 +166,9 @@ impl Gateway {
         Self::spawn(root, "catalogue", Stdio::piped(), None)
     }
     #[cfg(unix)]
-    /// A catalogue gateway that also serves its web tunnel, with `program`
-    /// (an [`Edge::program`]) standing in for cloudflared.
     pub(super) fn start_tunneled(root: &Path, program: &Path) -> Self {
         Self::spawn_with(root, "catalogue", Stdio::piped(), None, Some(program))
     }
-    /// Actual Agent-produced semantic prefix and controlled terminal suffix.
     pub(super) fn start_semantic(root: &Path) -> Self {
         Self::spawn(root, "semantic", Stdio::piped(), None)
     }
@@ -269,7 +246,6 @@ impl Gateway {
         control.flush().unwrap();
     }
 
-    /// Append one fixture record and require its post-commit acknowledgement.
     pub(super) fn commit_record_pilot(&mut self) {
         self.send_control("commit");
         let GatewayOutput::RecordPilot(output) = &self.output else {
@@ -286,7 +262,6 @@ impl Gateway {
         output.expect(RecordPilotReply::Revoked);
     }
 
-    /// Ask a live gateway to act and wait until it reports the effect done.
     pub(super) fn act(&mut self, action: &str) {
         self.send_control(action);
         let GatewayOutput::Pipe(output) = &mut self.output else {
@@ -309,8 +284,6 @@ impl Gateway {
     }
 }
 
-/// The child's stderr, kept to a tail so a full pipe cannot stall it and a
-/// death still names the panic that closed stdout.
 struct StderrTail {
     text: Arc<Mutex<String>>,
     reader: Option<JoinHandle<()>>,
@@ -331,7 +304,6 @@ impl StderrTail {
                         tail.push_str(&line);
                         const LIMIT: usize = 8 * 1024;
                         if tail.len() > LIMIT {
-                            // `drain` panics when the cut falls inside a multibyte character.
                             let mut excess = tail.len() - LIMIT;
                             while !tail.is_char_boundary(excess) {
                                 excess += 1;
@@ -366,8 +338,6 @@ impl Drop for Gateway {
         }
         let diagnostics = self.stderr.finish();
         if std::thread::panicking() {
-            // Only these fixture-owned lines contain typed read state and timing.
-            // Other child stderr may contain data unrelated to this failure.
             for line in diagnostics
                 .lines()
                 .filter(|line| line.starts_with("record fixture "))

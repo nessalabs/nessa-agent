@@ -1,5 +1,3 @@
-//! The standalone binary verifies synthetic exports without bootstrapping a profile.
-
 use std::ffi::OsString;
 use std::fs;
 use std::path::Path;
@@ -229,7 +227,6 @@ mod unix {
 
     fn fifo(path: &Path) {
         let path = CString::new(path.as_os_str().as_bytes()).unwrap();
-        // A private synthetic FIFO, deliberately without a writer.
         assert_eq!(unsafe { libc::mkfifo(path.as_ptr(), 0o600) }, 0);
     }
 
@@ -262,7 +259,6 @@ mod unix {
                 fixture.bundle = bundle;
             }
             fs::remove_file(fixture.body()).unwrap();
-            // Socket addresses have a shorter limit than filesystem paths.
             let socket = fixture._parent.path().join("socket");
             let listener = UnixListener::bind(&socket).unwrap();
             fs::rename(socket, fixture.body()).unwrap();

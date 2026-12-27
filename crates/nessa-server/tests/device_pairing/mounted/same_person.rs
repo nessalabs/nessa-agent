@@ -1,4 +1,3 @@
-//! Production composition keeps attribution independent of listener/data presence.
 use super::*;
 use nessa_auth::domain::pairing::ConsentClass;
 use nessa_data::local::rusqlite::Connection;
@@ -27,8 +26,6 @@ async fn an_agentless_gateway_without_native_linking_opens_independent_grants_wi
     let mut gateway = Gateway::new(false);
     let server = tokio::task::block_in_place(|| gateway.start());
     assert!(grants(&gateway).is_file());
-    // Existing environment-audit composition creates conversations/audit.
-    // Attribution must create neither metadata nor a colocated grant file.
     assert!(!namespace(&gateway)
         .join("conversations/metadata.sqlite3")
         .exists());

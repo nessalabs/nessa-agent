@@ -1,6 +1,3 @@
-//! Provider, encrypted settings, cloud choice and Cloud Box adapters, for
-//! Boat (`boat`, `settings`) and Agent37 (`agent37`, `agent37_settings`).
-//! They implement the application ports; composition alone creates them.
 mod agent37;
 mod agent37_settings;
 mod boat;

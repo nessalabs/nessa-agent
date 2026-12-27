@@ -7,10 +7,6 @@ use nessa_vault::{
     domain::Status,
     infrastructure::{EncryptedFileVault, FileAudit, OsEntropy},
 };
-// These independent gateway fixtures run the real memory-hard KDF. Share one
-// machine's fixture capacity; replies that run the KDF wait VAULT_REPLY;
-// concurrency inside a fixture (owner races, cleanup and late replies) remains
-// exercised by its own tasks. This is not a production-wide admission policy.
 static VAULT_FIXTURE_CAPACITY: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 struct Time;
@@ -37,10 +33,6 @@ fn composed(root: &std::path::Path) -> KeptVault {
         )),
     }
 }
-/// How long one vault reply may take. A create, unlock or passphrase change
-/// runs the real memory-hard KDF before it answers: about half a second on a CI
-/// runner alone, and over TestPeer's one-second deadline when the runner's other
-/// test binaries share its cores. This still ends a hung fixture.
 const VAULT_REPLY: Duration = Duration::from_secs(10);
 
 async fn ask(peer: &mut TestPeer, id: &str, method: &str, params: Value) -> Value {

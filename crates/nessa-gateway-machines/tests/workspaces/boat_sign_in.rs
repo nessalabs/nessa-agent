@@ -1,6 +1,3 @@
-//! Sign in with Boat and the renewal of its access token, over fakes of
-//! Boat's OAuth endpoints, the loopback callback, the vault and the VM
-//! provider (`docs/design/boat-sign-in.md`).
 use crate::workspaces::{
     application::{
         BoatAuthorization, BoatSignIn, BoatTokens, BoxCloud, CallbackPage, CallbackQuery,
@@ -23,8 +20,6 @@ use zeroize::Zeroizing;
 
 const HOUR_MS: u64 = 3_600_000;
 
-/// The vault: one saved connection, a generation, and saves that can be
-/// made to fail.
 #[derive(Default)]
 struct Memory {
     saved_in: Mutex<Option<nessa_telemetry::RunId>>,
@@ -32,10 +27,7 @@ struct Memory {
     locked: std::sync::atomic::AtomicBool,
     failing_saves: AtomicU64,
     saves: AtomicU64,
-    /// Outcomes for the next saves in order, `false` refusing one; past
-    /// them, `failing_saves` decides.
     script: Mutex<std::collections::VecDeque<bool>>,
-    /// How long a save takes before it lands.
     save_delay_ms: AtomicU64,
 }
 #[async_trait]
@@ -81,8 +73,6 @@ impl Settings for Memory {
     }
 }
 
-/// Boat's token endpoint: each refresh token works once, and each answer
-/// carries the next one.
 struct FakeBoat {
     client: Option<&'static str>,
     issued: AtomicU64,
@@ -198,7 +188,6 @@ impl RecoveryAudit for NoAudit {
     }
 }
 
-/// The browser: visits are sent in by the test.
 type Visit = (CallbackQuery, oneshot::Sender<CallbackPage>);
 struct Browser(Mutex<Option<mpsc::Receiver<Visit>>>);
 struct Pending(mpsc::Receiver<Visit>);
@@ -296,7 +285,6 @@ async fn a_sign_in_exchanges_its_code_with_the_verifier_and_saves_the_grant() {
         SignInState::Waiting { url: url.clone() }
     );
     let state = query_of(&url, "state");
-    // Another attempt's tab is answered Failed, and the sign-in waits on.
     let stale = visit(
         &rig,
         CallbackQuery {
@@ -326,7 +314,6 @@ async fn a_sign_in_exchanges_its_code_with_the_verifier_and_saves_the_grant() {
     let (code, redirect, verifier) = &exchanged[0];
     assert_eq!(code, "code-1");
     assert_eq!(redirect, "http://localhost:5555/boat/callback");
-    // PKCE S256: the challenge in the URL is the verifier's hash.
     assert_eq!(
         query_of(&url, "code_challenge"),
         base64::engine::general_purpose::URL_SAFE_NO_PAD
@@ -417,7 +404,6 @@ async fn no_app_or_a_locked_vault_starts_nothing() {
     assert_eq!(rig.sign_in.state(), SignInState::Idle);
 }
 
-/// A signed-in connection whose access token ends at `expires_at_ms`.
 fn signed_in(refresh: &str, expires_at_ms: u64) -> CloudConnection {
     CloudConnection::Boat(
         BoatConnection::new("boat_0".into(), "nessa".into(), "bsh_img".into())
@@ -449,10 +435,8 @@ async fn the_access_token_is_renewed_once_when_due_however_many_read_it() {
     *vault.saved.lock().unwrap() = Some(signed_in("boatrt_0", HOUR_MS));
     let now = Arc::new(AtomicU64::new(0));
     let settings = Arc::new(renewing(&boat, &vault, now.clone()));
-    // Not due: read as saved, nothing spent.
     assert_eq!(token(&settings.read().await.unwrap()), "boat_0");
     assert_eq!(boat.refreshes.load(Ordering::SeqCst), 0);
-    // Within the margin: eight readers at once spend the refresh token once.
     now.store(HOUR_MS - RENEW_MARGIN_MS, Ordering::SeqCst);
     let reads = (0..8).map(|_| {
         let settings = settings.clone();
@@ -479,8 +463,6 @@ async fn a_renewal_the_vault_refused_is_kept_and_saved_later_not_spent_again() {
     let settings = renewing(&boat, &vault, now.clone());
     vault.failing_saves.store(1, Ordering::SeqCst);
     assert_eq!(token(&settings.read().await.unwrap()), "boat_1");
-    // The vault still holds the spent refresh token; the next read hands
-    // out the kept renewal and saves it, without asking Boat again.
     assert_eq!(token(&settings.read().await.unwrap()), "boat_1");
     assert_eq!(boat.refreshes.load(Ordering::SeqCst), 1);
     let Some(CloudConnection::Boat(saved)) = vault.saved.lock().unwrap().clone() else {
@@ -496,16 +478,11 @@ async fn a_held_renewal_saved_then_renewed_again_unsaved_names_the_grant_it_repl
     *vault.saved.lock().unwrap() = Some(signed_in("boatrt_0", HOUR_MS));
     let now = Arc::new(AtomicU64::new(HOUR_MS));
     let settings = renewing(&boat, &vault, now.clone());
-    // 1: renewed to boatrt_1, which the vault refuses; it is held.
     vault.script.lock().unwrap().extend([false]);
     assert_eq!(token(&settings.read().await.unwrap()), "boat_1");
-    // 2: the held grant is due too. Saving it succeeds, its renewal to
-    // boatrt_2 is refused: the held renewal replaces boatrt_1 now.
     now.store(3 * HOUR_MS, Ordering::SeqCst);
     vault.script.lock().unwrap().extend([true, false]);
     assert_eq!(token(&settings.read().await.unwrap()), "boat_2");
-    // 3: the vault holds boatrt_1, so the held boatrt_2 is used and saved,
-    // and the spent boatrt_1 is never sent to Boat again.
     assert_eq!(token(&settings.read().await.unwrap()), "boat_2");
     assert_eq!(boat.refreshes.load(Ordering::SeqCst), 2);
     let Some(CloudConnection::Boat(saved)) = vault.saved.lock().unwrap().clone() else {
@@ -527,7 +504,6 @@ async fn cancel_while_the_sign_in_is_saving_lets_the_save_finish_and_report() {
     };
     let (reply, page) = oneshot::channel();
     rig.visits.send((query, reply)).await.unwrap();
-    // The save is under way: Cancel can no longer stop it.
     tokio::time::sleep(Duration::from_millis(80)).await;
     rig.sign_in.cancel();
     assert_eq!(page.await.unwrap(), CallbackPage::Connected);
@@ -550,7 +526,6 @@ async fn the_deadline_passing_while_the_sign_in_is_saving_lets_the_save_finish_a
     };
     let (reply, page) = oneshot::channel();
     rig.visits.send((query, reply)).await.unwrap();
-    // The browser came back in time; the save outlives the deadline.
     assert_eq!(page.await.unwrap(), CallbackPage::Connected);
     assert_eq!(settled(&rig.sign_in).await, SignInState::Idle);
     assert!(rig.vault.saved.lock().unwrap().is_some());

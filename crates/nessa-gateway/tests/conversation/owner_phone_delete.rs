@@ -1,4 +1,3 @@
-//! Owner-phone command targets ask current policy before reads and receipt replay.
 use super::{fixture, ActualHolding};
 use crate::conversation::application::{
     AccessAction, AccessAsk, AccessDecision, AccessDenial, ConversationAccessPolicyEvaluator,
@@ -67,7 +66,6 @@ async fn call(
     )
 }
 
-/// Distinguish target Act admission from the neighboring Read question.
 struct RefuseAct;
 impl ConversationAccessPolicyEvaluator for RefuseAct {
     fn evaluate(&self, ask: &AccessAsk<'_>) -> AccessDecision {
@@ -223,8 +221,6 @@ async fn owner_phone_model_target_refusal_precedes_intent_and_native_control() {
         Arc::new(EveryConversationGranted),
         Arc::new(RefuseAct),
     );
-    // Isolate the typed handler's target admission. The socket's current
-    // method-purpose policy independently refuses model selection for phones.
     let choose = "model-target-choice";
     let denied = set_model(&restricted, &phone.session, id, choose).await;
     assert!(

@@ -210,7 +210,6 @@ fn native_child() {
         assert_eq!(NativeProcessMemory.state().unwrap(), PROTECTED);
     })
     .unwrap();
-    // Applying it twice remains successful. No real key or secret is loaded.
     before(&NativeProcessMemory, || ()).unwrap();
     println!("process-memory-protections-confirmed");
 }

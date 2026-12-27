@@ -1,15 +1,3 @@
-//! What this machine answers, and what it admits it cannot answer.
-//!
-//! Every input is given to the probe as data, so none of these tests reads the
-//! developer's own home directory, credentials, or keychain. The keychain is
-//! only ever reached when the environment and the file have both said no, and
-//! no test here drives it there, because its answer belongs to the host.
-//!
-//! What makes a credentials file a sign-in is shared and tested in
-//! `credentials.rs`; where each agent keeps one is tested beside that agent.
-//! These tests are about the order the sources are asked in and what an
-//! unanswered source does to the whole answer.
-
 use super::*;
 use crate::agents::application::{AgentCredential, AgentCredentialFailure, AgentCredentialKind};
 #[cfg(unix)]
@@ -43,10 +31,6 @@ fn no_credentials() -> Arc<dyn AgentCredentialSource> {
     Arc::new(Credentials(Ok(None)))
 }
 
-/// A probe told exactly what composition resolved and nothing more.
-///
-/// Built for one agent at a time: the probe answers per agent, and a test that
-/// filled in both would not say which agent's sources produced the answer.
 fn agent_probe(
     agent: AgentId,
     launch_files: Option<AgentLaunchFiles>,
@@ -73,7 +57,6 @@ fn agent_probe(
     }
 }
 
-/// The Claude probe, which is the one with three sources to fall through.
 fn probe(
     launch_files: Option<AgentLaunchFiles>,
     config: Option<&Path>,
@@ -90,16 +73,10 @@ fn probe(
     )
 }
 
-/// A vendor store that answers `Ok(true)`, standing in for a sign-in kept where
-/// only the agent itself can read it. The real stores are the host's to answer
-/// and are never driven here.
 fn signed_in(_: Option<&AgentLaunchFiles>) -> Result<bool, ProbeFailure> {
     Ok(true)
 }
 
-/// What composition would resolve for a harness rooted at `root`: an
-/// interpreter and the script handed to it, whether or not anything has been
-/// written there yet.
 fn launch_files(root: &Path) -> Option<AgentLaunchFiles> {
     Some(AgentLaunchFiles {
         command: root.join("node"),
@@ -108,7 +85,6 @@ fn launch_files(root: &Path) -> Option<AgentLaunchFiles> {
     })
 }
 
-/// Put both files in place, as installing the agent would.
 fn install(root: &Path) {
     std::fs::write(root.join("node"), b"#!/bin/sh\n").unwrap();
     std::fs::write(root.join("acp-entry.js"), b"// entry\n").unwrap();
@@ -116,10 +92,6 @@ fn install(root: &Path) {
 
 #[test]
 fn a_machine_with_no_agent_configured_at_all_is_asked_nothing_about_the_machine() {
-    // Whether this server is configured for an agent is its own question, and
-    // it is the one that gets asked. Answering "not installed" from here would
-    // be this adapter deciding what the domain decides — and deciding it wrong,
-    // since the agent may be sitting on the machine already.
     assert!(!probe(None, None, None).configured(AgentId::CLAUDE));
     assert_eq!(
         probe(None, None, None).installed(AgentId::CLAUDE),
@@ -129,11 +101,6 @@ fn a_machine_with_no_agent_configured_at_all_is_asked_nothing_about_the_machine(
 
 #[test]
 fn a_configured_agent_is_installed_wherever_this_executable_happens_to_live() {
-    // The old probe answered this by looking for a `claude-acp` directory beside
-    // the running binary. That binary is the test runner, which has no such
-    // sibling, and a plain server deployment has no such sibling either — yet
-    // both can have a perfectly good agent configured. What composition
-    // resolved is the answer; where this process happens to live is not.
     let sibling = std::env::current_exe()
         .ok()
         .and_then(|executable| executable.parent().map(|parent| parent.join("claude-acp")));
@@ -156,7 +123,6 @@ fn a_configured_agent_missing_its_files_is_not_installed() {
         probe(launch_files(root.path()), None, None).installed(AgentId::CLAUDE),
         Ok(false)
     );
-    // Half an install is not an install: the launcher needs both files.
     std::fs::write(root.path().join("node"), b"#!/bin/sh\n").unwrap();
     assert_eq!(
         probe(launch_files(root.path()), None, None).installed(AgentId::CLAUDE),
@@ -166,10 +132,6 @@ fn a_configured_agent_missing_its_files_is_not_installed() {
 
 #[test]
 fn an_agent_that_is_one_binary_is_installed_once_that_binary_is_there() {
-    // Not every agent is a script handed to an interpreter. One that speaks the
-    // protocol itself is launched as its own executable with a word of its own
-    // vocabulary after it — `acp`, here — and that word names nothing on this
-    // machine. Looking for it as a file would report every such agent missing.
     let root = TempDir::new().unwrap();
     let files = || {
         Some(AgentLaunchFiles {
@@ -191,11 +153,6 @@ fn an_agent_that_is_one_binary_is_installed_once_that_binary_is_there() {
 
 #[test]
 fn installing_the_agent_while_the_server_runs_changes_the_answer() {
-    // The regression this file exists for. Setup's "check again" is for the
-    // user who was not ready when it opened, and installing the agent is the
-    // most obvious way to become ready. One probe, built before the files
-    // existed, asked twice — the second answer must reflect the machine as it
-    // is now, not as it was when this process started.
     let root = TempDir::new().unwrap();
     let probe = probe(launch_files(root.path()), None, None);
     assert_eq!(probe.installed(AgentId::CLAUDE), Ok(false));
@@ -215,7 +172,6 @@ fn a_directory_where_a_file_belongs_is_not_an_installed_agent() {
     );
 }
 
-/// Making a path unreadable needs Unix permissions, and root ignores them.
 #[cfg(unix)]
 mod when_the_path_cannot_be_read {
     use super::*;
@@ -223,18 +179,13 @@ mod when_the_path_cannot_be_read {
 
     #[test]
     fn an_unreadable_path_leaves_the_answer_undetermined_rather_than_no() {
-        // "I am not allowed to look" is not "the agent is not installed".
-        // Reported as a failure so setup does not offer an install to a user
-        // who already has one.
         let root = TempDir::new().unwrap();
         let sealed = root.path().join("sealed");
         std::fs::create_dir(&sealed).unwrap();
         install(&sealed);
         std::fs::set_permissions(&sealed, std::fs::Permissions::from_mode(0o000)).unwrap();
-        // Root is refused nothing, so on such a host there is no failure to see.
         let enforced = std::fs::read_dir(&sealed).is_err();
         let answer = probe(launch_files(&sealed), None, None).installed(AgentId::CLAUDE);
-        // Restore before asserting so the temporary directory can be removed.
         std::fs::set_permissions(&sealed, std::fs::Permissions::from_mode(0o700)).unwrap();
         if enforced {
             assert_eq!(answer, Err(ProbeFailure::Unanswered));
@@ -244,9 +195,6 @@ mod when_the_path_cannot_be_read {
 
 #[test]
 fn nowhere_to_look_for_a_credentials_file_is_not_the_same_as_not_finding_one() {
-    // No CLAUDE_CONFIG_DIR and no home directory: the question was never asked,
-    // and with the keychain the only source left, a host without one has
-    // nothing to answer from.
     assert_eq!(
         agent_probe(AgentId::CLAUDE, None, None, None, None).authenticated(AgentId::CLAUDE),
         Err(ProbeFailure::NothingToAsk)
@@ -255,15 +203,11 @@ fn nowhere_to_look_for_a_credentials_file_is_not_the_same_as_not_finding_one() {
 
 #[test]
 fn an_agent_this_server_knows_nothing_about_is_a_question_it_cannot_answer() {
-    // Not a no: reporting "signed out" for an agent whose sources were never
-    // resolved would send someone to sign in to something already signed in.
     let claude_only = agent_probe(AgentId::CLAUDE, None, None, Some("key"), None);
     assert_eq!(
         claude_only.authenticated(AgentId::CODEX),
         Err(ProbeFailure::NothingToAsk)
     );
-    // Installation answers the same way, for the same reason: nothing was
-    // resolved for this agent, so there is nothing here to have looked at.
     assert_eq!(
         claude_only.installed(AgentId::CODEX),
         Err(ProbeFailure::NothingToAsk)
@@ -273,10 +217,6 @@ fn an_agent_this_server_knows_nothing_about_is_a_question_it_cannot_answer() {
 
 #[test]
 fn a_sign_in_kept_where_only_the_agent_can_read_it_is_still_a_sign_in() {
-    // Codex keeps its login wherever `cli_auth_credentials_store` says to, and
-    // `keyring` leaves no `auth.json` behind at all. Answering from the file
-    // alone reported a valid login as a signed-out machine, and told someone
-    // who was already signed in to go and sign in again.
     let config = TempDir::new().unwrap();
     let credentials = config.path().join("auth.json");
     let root = TempDir::new().unwrap();
@@ -292,7 +232,6 @@ fn a_sign_in_kept_where_only_the_agent_can_read_it_is_still_a_sign_in() {
         Ok(true),
         "no file, no environment credential, and a store that says yes"
     );
-    // The file still settles it on its own, without the agent being started.
     std::fs::write(&credentials, b"{\"tokens\":{\"id\":\"x\"}}").unwrap();
     assert_eq!(
         agent_probe(AgentId::CODEX, None, Some(&credentials), None, None)
@@ -303,9 +242,6 @@ fn a_sign_in_kept_where_only_the_agent_can_read_it_is_still_a_sign_in() {
 
 #[test]
 fn an_agent_with_no_launch_configured_has_no_copy_of_itself_to_ask() {
-    // The store is asked by starting the agent, so an agent this server has no
-    // launch for leaves that question unasked — never answered no, which would
-    // be a signed-out machine claimed on the strength of a missing file.
     let config = TempDir::new().unwrap();
     assert_eq!(
         agent_probe(
@@ -318,21 +254,11 @@ fn an_agent_with_no_launch_configured_has_no_copy_of_itself_to_ask() {
         .authenticated(AgentId::CODEX),
         Err(ProbeFailure::NothingToAsk)
     );
-    // Nothing was started to find that out: the answer comes from there being
-    // no launch to start, which is why this test can name the real source.
     assert_eq!(codex::sign_in(None), Err(ProbeFailure::NothingToAsk));
 }
 
 #[test]
 fn the_probe_this_server_really_builds_asks_codex_about_its_own_store() {
-    // Every test above hands the sources in, which says nothing about the ones
-    // composition resolves — and Codex reaching a release with no third source
-    // is precisely the bug: a login kept in the keyring reported as no login.
-    //
-    // Nothing is launched and no credential is read to check it. Building the
-    // probe resolves paths from this process's environment and stats nothing;
-    // the store is then asked about a launch that does not exist, which it
-    // answers without starting anything.
     let probe = LocalAgentProbe::from_environment(HashMap::new(), no_credentials());
     let store = probe
         .sign_in
@@ -346,11 +272,6 @@ fn the_probe_this_server_really_builds_asks_codex_about_its_own_store() {
 
 #[test]
 fn an_adapter_that_is_not_there_is_never_read_as_a_signed_out_account() {
-    // Codex answers "nothing is signed in" with exit status 1, and its launcher
-    // answers "I could not start" with the same one. Running it anyway would
-    // turn a missing adapter into an instruction to sign in to an account that
-    // was never the problem — so the launch is established first, and a launch
-    // that is not there leaves the question unasked.
     let root = TempDir::new().unwrap();
     let files = launch_files(root.path()).unwrap();
     assert_eq!(
@@ -466,16 +387,12 @@ fn readiness_and_agent_start_read_one_substituted_credential_port() {
 
 #[test]
 fn an_api_key_in_the_environment_answers_before_anything_is_looked_at() {
-    // A machine account signs in this way; no file and no keychain is consulted.
     assert_eq!(
         probe(None, None, Some("key")).authenticated(AgentId::CLAUDE),
         Ok(true)
     );
 }
 
-/// On a host with a keychain the last source is the machine's own, and its
-/// answer is not the test's to fix. These two cover the fall-through where it
-/// can be run honestly.
 #[cfg(not(target_os = "macos"))]
 mod without_a_keychain {
     use super::*;
@@ -500,9 +417,6 @@ mod without_a_keychain {
 
 #[test]
 fn an_agent_composition_resolved_nothing_for_is_one_with_nothing_to_launch() {
-    // Kept apart from "its files are missing": one is a fact about this build's
-    // configuration and the other about this machine, and only the second is
-    // fixed by installing anything.
     let root = TempDir::new().unwrap();
     install(root.path());
     let configured = probe(launch_files(root.path()), None, None);

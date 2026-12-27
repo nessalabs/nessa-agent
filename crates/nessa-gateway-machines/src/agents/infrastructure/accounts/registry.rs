@@ -1,6 +1,3 @@
-//! The registry's adapters: the SQLite rows, the folders under the gateway's
-//! data directory, and random account ids.
-
 use super::open;
 use crate::agents::application::{
     purpose_name, AccountChange, AccountEvidence, AccountFolders, AccountIds,
@@ -20,8 +17,6 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-/// The rows and process records, in the agent accounts store. A clone
-/// shares the one connection.
 #[derive(Clone)]
 pub struct SqliteAgentAccounts {
     connection: Arc<Mutex<Connection>>,
@@ -147,7 +142,6 @@ fn kind_named(kind: &str) -> Option<AccountKind> {
     }
 }
 
-/// Write one change record in the caller's transaction.
 fn record_change(
     connection: &Connection,
     evidence: &AccountEvidence,
@@ -253,7 +247,6 @@ fn record_change(
     Ok(())
 }
 
-/// What `owner`'s add `request_id` asked for, from its change record.
 fn added_request(
     connection: &Connection,
     owner: &PrincipalId,
@@ -847,7 +840,6 @@ impl AccountProcessRecords for SqliteAgentAccounts {
     }
 }
 
-/// The machine's process groups, read and ended through the system.
 pub struct SystemProcessGroups;
 
 impl ProcessGroups for SystemProcessGroups {
@@ -881,19 +873,14 @@ impl ProcessGroups for SystemProcessGroups {
     }
 }
 
-/// How often, and how many times, ending a group looks whether it is gone:
-/// two seconds in all, once per group an older run left, before serving.
 const END_CHECK_EVERY: std::time::Duration = std::time::Duration::from_millis(20);
 const END_CHECKS: u32 = 100;
 
-/// `accounts/<agent>/<id>/` under the gateway's data directory, each made
-/// private to this user.
 pub struct DiskAccountFolders {
     root: PathBuf,
 }
 
 impl DiskAccountFolders {
-    /// Folders beneath `data`, in `accounts/`.
     pub fn new(data: &Path) -> Self {
         Self {
             root: data.join("accounts"),
@@ -970,7 +957,6 @@ impl AccountFolders for DiskAccountFolders {
     }
 }
 
-/// Ids from the operating system's random source.
 pub struct RandomAccountIds;
 
 impl AccountIds for RandomAccountIds {

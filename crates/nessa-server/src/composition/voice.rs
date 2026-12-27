@@ -1,10 +1,3 @@
-//! Voice chat, composed once per run: the key's encrypted vault entry, the
-//! realtime provider calls are minted from, and the audit of both.
-//!
-//! `NESSA_VOICE_REALTIME` names a file describing another provider in place
-//! of OpenAI, so the stress check can point a gateway at a fake on this
-//! machine. What such a file may say is [`RealtimeEndpoint::parse`]'s; this
-//! only reads it.
 use std::{path::Path, sync::Arc};
 
 use super::local_auth::{conversation_root, SystemClock};

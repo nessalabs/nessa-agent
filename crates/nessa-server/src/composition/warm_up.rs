@@ -1,7 +1,3 @@
-//! Joins the conversation context's readiness port to the warm-up that
-//! satisfies it. The two contexts stay independent: the conversation owns the
-//! port, the warm-up knows nothing about conversations, and composition is the
-//! only place that knows both.
 use crate::{
     agent_warm_up::{
         application::{
@@ -33,12 +29,6 @@ impl RuntimeReadiness for PreparedRuntime {
     }
 }
 
-/// Composition's single lane for automatic OpenCode preparation.
-///
-/// The lane retains no queued provider or credential. A caller for a different
-/// fingerprint waits for the active run to confirm release, then resolves the
-/// current OpenCode observation again. An uncertain run stays in the lane for
-/// the process lifetime, conservatively retaining its process/use owner.
 #[derive(Clone)]
 pub(super) struct CurrentKeyedWarmUp {
     inner: Arc<CurrentKeyedWarmUpInner>,
@@ -69,17 +59,12 @@ pub(super) struct CurrentWarmUpWait {
 }
 
 impl CurrentWarmUpWait {
-    /// Wait until the active run confirms release. A retained run deliberately
-    /// never advances this receiver; the surrounding cold-slot deadline and
-    /// stop signal remain the caller's bounded cancellation owners.
     pub(super) async fn released(mut self) {
         let _ = self.changed.changed().await;
     }
 }
 
 impl CurrentKeyedWarmUp {
-    /// Whether the lane's active run may still hold a provider process or its
-    /// use. An uncertain run stays in the lane, so it keeps answering yes.
     pub(super) fn may_hold_resources(&self) -> bool {
         self.inner
             .state
@@ -106,11 +91,6 @@ impl CurrentKeyedWarmUp {
         }
     }
 
-    /// Admit or join automatic preparation for the resolved provider.
-    ///
-    /// This method performs no provider effect while holding the lane lock.
-    /// A different fingerprint is not retained: its caller receives only a
-    /// release waiter and must discard the candidate before waiting.
     pub(super) fn admit(
         &self,
         agent: &ConversationAgent,
@@ -181,8 +161,6 @@ impl CurrentKeyedWarmUp {
     }
 }
 
-/// The warm-up key for one provider: its restoration fingerprint, and, when
-/// the factory has a staged runtime, the launch fingerprint on the next line.
 pub(super) fn runtime_fingerprint_for(
     provider: &dyn AgentProvider,
 ) -> Result<RuntimeFingerprint, RuntimeFingerprintError> {

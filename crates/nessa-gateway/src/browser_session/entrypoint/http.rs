@@ -85,8 +85,6 @@ pub async fn login(
     sign_in(state, headers, |_| async move { Ok(body.token) }).await
 }
 
-/// `POST /browser/claim`: spend a one-time login code, mint the browser
-/// credential it names, and sign in with it as a pasted token would.
 pub async fn claim(
     State(state): State<ProductRouteState>,
     headers: HeaderMap,

@@ -1,10 +1,3 @@
-//! Configuration load failures from [`super::environment`].
-//!
-//! `ReadError` — problem reading a single env var from an [`super::source::EnvSource`].
-//! `EnvironmentError` — full config parse failure (invalid stage, port, missing token, etc.).
-//!
-//! Re-exported at `crate::env::EnvironmentError`.
-
 use super::stage::{InvalidStage, Stage};
 use std::fmt;
 

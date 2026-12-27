@@ -57,8 +57,6 @@ impl TeamGithubApp {
     }
 }
 
-/// The GitHub App this run uses: the released one, or the one
-/// `NESSA_GITHUB_APP` describes. `None`, logged, when that file is unusable.
 pub(super) fn configured_app() -> Option<GithubApp> {
     match std::env::var_os("NESSA_GITHUB_APP") {
         None => Some(GithubApp::released()),

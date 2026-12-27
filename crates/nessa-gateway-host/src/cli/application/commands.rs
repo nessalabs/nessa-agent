@@ -1,7 +1,6 @@
 use super::CliError;
 use nessa_client_core::local_product::MAX_SAFE_TIMESTAMP;
 use serde_json::Value;
-/// Verified identity returned by the gateway handshake, not command arguments.
 pub struct GatewayIdentity {
     pub gateway_id: String,
     pub organization_id: String,
@@ -9,7 +8,6 @@ pub struct GatewayIdentity {
     pub expires_at: Option<u64>,
 }
 
-/// A new browser principal with only chat and health access on this gateway.
 pub struct TokenRequest {
     pub request_id: String,
     pub principal_id: String,
@@ -19,16 +17,11 @@ pub struct TokenRequest {
     pub expires_at: Option<u64>,
 }
 
-/// Secret delivered once by the server. Never implement Debug or log its contents.
 pub struct BrowserToken {
     pub credential_id: String,
     pub secret: String,
 }
 
-/// One product call. `Refused` keeps the handler's code. `Unconfirmed` is a
-/// sent change whose answer never arrived; `code` is the settlement the
-/// transport already published. `Transport` is any other failure to complete
-/// the exchange, and it carries no server text.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GatewayCallError {
     Refused { code: String },
@@ -36,17 +29,13 @@ pub enum GatewayCallError {
     Transport(CliError),
 }
 
-/// The CLI consumes authenticated gateway operations, never local registry storage.
 pub trait Gateway {
     fn identity(&self) -> &GatewayIdentity;
     fn health(&mut self) -> Result<(), CliError>;
     fn issue(&mut self, request: TokenRequest) -> Result<BrowserToken, CliError>;
-    /// Send one manifest method. The gateway's Cedar check is the authorization.
     fn call(&mut self, method: &str, params: Value) -> Result<Value, GatewayCallError>;
 }
 
-/// Request a browser credential with an optional TTL, capped by the caller's expiry.
-/// IDs and time come from composition; only the server authorizes issuance.
 pub fn issue_token(
     gateway: &mut dyn Gateway,
     request_id: String,

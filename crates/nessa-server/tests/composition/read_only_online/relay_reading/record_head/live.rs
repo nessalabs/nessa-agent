@@ -1,5 +1,3 @@
-//! A real enrolled device, the normal gateway source and a reopened retained
-//! cache. The fixture only controls when the origin commits or revokes.
 use super::*;
 
 pub(super) fn wait_for_capture(observed: &Path) {

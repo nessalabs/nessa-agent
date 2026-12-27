@@ -160,11 +160,7 @@ fn native_framing_retains_partial_io_and_output() {
     drop(channel);
     drop(peer);
 
-    // Real TLS output accepts a partial physical write then WouldBlock. Resume
-    // the same original envelope; replacement cannot overwrite queued bytes.
     let (server, mut client, _, client_io) = peers();
-    // Non-blocking, like the first half: rustls may read while it writes, and a
-    // blocking socket would hold that read until its timeout.
     client.stream_mut().socket.set_nonblocking(true).unwrap();
     let mut sender = EnrollmentChannel::new(client);
     let mut receiver = EnrollmentChannel::new(server);
@@ -192,8 +188,6 @@ fn native_framing_retains_partial_io_and_output() {
 fn native_framing_refuses_oversize_before_body_and_accepts_exact() {
     let (server, mut peer, _, _) = peers();
     let mut channel = EnrollmentChannel::new(server);
-    // Send only the rejected prefix. A decoder/body read would wait for missing
-    // bytes; the actual complete-envelope publication must refuse first.
     peer.write_all(&4097u32.to_be_bytes()).unwrap();
     peer.flush().unwrap();
     assert_eq!(

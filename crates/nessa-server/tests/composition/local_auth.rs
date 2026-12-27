@@ -26,10 +26,6 @@ use std::{
     time::Duration,
 };
 
-/// A configuration naming both agents, with no file on disk for either.
-///
-/// Nothing here needs to exist: these are the paths the probe would stat, and
-/// this is the code that decides which agents it gets to stat at all.
 fn both_agents() -> AgentsConfig {
     let runtimes: serde_json::Map<String, serde_json::Value> = [AgentId::CLAUDE, AgentId::OPENCODE]
         .into_iter()
@@ -53,16 +49,6 @@ fn both_agents() -> AgentsConfig {
     .unwrap()
 }
 
-/// An agent the gateway could not start, with the agent already installed, is
-/// not one the probe is asked about.
-///
-/// `providers` leaves an agent out for either of two reasons and only one of
-/// them is a fact about this installation. A command nobody has installed yet
-/// is a command somebody can install, and the probe re-stats it on every ask so
-/// that setup keeps offering the button. A provider that could not be built
-/// with everything already on disk failed on something no install re-asks, and
-/// letting the probe stat that command would have it answer `ready` for an
-/// agent no conversation can be opened on.
 #[test]
 fn an_agent_this_run_cannot_start_is_not_one_readiness_answers_for() {
     let config = both_agents();
@@ -87,9 +73,6 @@ fn an_agent_this_run_cannot_start_is_not_one_readiness_answers_for() {
     );
 }
 
-/// No agents configured is no agents to answer for, which is not the same
-/// answer as an agent that is configured and unstartable — it is setup having
-/// nothing to list.
 #[test]
 fn a_gateway_configured_with_no_agents_answers_for_none() {
     assert!(launch_files(None, &HashSet::new(), &uncaptured()).is_empty());
@@ -396,9 +379,6 @@ async fn product_revoke_waits_for_effect_hold_and_survives_observer_loss() {
             })
             .await
     });
-    // Tokio's fair lock queues a later reader behind the physical revoke
-    // writer. Observe that ordering before cancelling the socket observer;
-    // merely yielding would allow a late worker to pass the old try-write path.
     tokio::time::timeout(Duration::from_secs(2), async {
         loop {
             let mut probe = std::pin::pin!(store.hold(&id));
@@ -441,9 +421,6 @@ fn startup_environment(namespace: &Path) -> Environment {
     config
 }
 
-/// Offline owner recovery and panel rotation commit revocations while the
-/// gateway is stopped. Startup reconciles both into the inventory before
-/// returning routes, while the replacement credentials remain active.
 #[tokio::test]
 async fn startup_records_offline_credential_rotations_once() {
     use nessa_backup::application::DeletionLogStore;
@@ -571,8 +548,6 @@ async fn startup_records_offline_credential_rotations_once() {
     assert_eq!(log.load().await.unwrap(), captured);
 }
 
-/// Startup cannot report reconciled deletion evidence while a committed
-/// source is unreadable. The authenticated prior inventory remains intact.
 #[tokio::test]
 async fn startup_refuses_an_unreadable_committed_fence_source() {
     use nessa_backup::application::DeletionLogStore;
@@ -605,8 +580,6 @@ async fn startup_refuses_an_unreadable_committed_fence_source() {
     assert_eq!(log.load().await.unwrap(), before);
 }
 
-/// Native pairing opens the receiver journal. That must not create
-/// `conversations/`, which retirement reads as conversation data still there.
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 #[test]
 fn a_native_only_journal_is_not_conversation_data() {
@@ -625,9 +598,6 @@ fn a_native_only_journal_is_not_conversation_data() {
     );
 }
 
-/// An absent journal is created when nothing owes a fence, and left absent
-/// when an enrollment still does. Creating one would make that fence a
-/// missing receiver.
 #[test]
 fn a_missing_journal_is_not_recreated_while_cleanup_is_owed() {
     let (_directory, namespace, file) = namespace_with_registry();
@@ -675,9 +645,6 @@ fn a_missing_journal_is_not_recreated_while_cleanup_is_owed() {
     assert!(journal.is_file());
 }
 
-/// The owed-cleanup decision is read before any journal is created. A store
-/// that cannot answer that read fails authentication and leaves the namespace
-/// without a journal file.
 #[test]
 fn a_failed_pending_pairings_read_is_authentication_and_creates_no_journal() {
     let directory = tempfile::tempdir().unwrap();
@@ -708,9 +675,6 @@ fn a_failed_pending_pairings_read_is_authentication_and_creates_no_journal() {
     assert!(!conversation_root(&namespace).exists());
 }
 
-/// A journal already stored under `conversations/` is moved once. The old
-/// path is not what later opens. An empty conversation directory goes with
-/// it; one that still holds another file stays.
 #[test]
 fn a_journal_left_under_conversations_is_moved() {
     let (_directory, namespace, _store) = namespace_with_registry();
@@ -721,8 +685,6 @@ fn a_journal_left_under_conversations_is_moved() {
         Ok(authority) => drop(authority),
         Err(error) => panic!("legacy journal did not open: {error}"),
     }
-    // A killed write leaves the rollback journal, and a file left in
-    // write-ahead mode leaves its log, beside the database.
     for suffix in ["-journal", "-wal", "-shm"] {
         std::fs::write(
             legacy_dir.join(format!("receiver-access.sqlite3{suffix}")),
@@ -730,8 +692,6 @@ fn a_journal_left_under_conversations_is_moved() {
         )
         .unwrap();
     }
-    // Cleanup owed would refuse a missing journal. The move has to happen
-    // first, or this start would refuse and leave the file where it was.
     opened(open_receiver_journal(
         &namespace,
         "policy",
@@ -751,8 +711,6 @@ fn a_journal_left_under_conversations_is_moved() {
     }
     assert!(!legacy_dir.exists());
 
-    // An earlier start moved the database and was killed before the rollback
-    // file. The next start still takes that file, and the directory goes.
     let (_partial, partial, _store) = namespace_with_registry();
     let partial_dir = conversation_root(&partial);
     nessa_local_storage::create_directory(&partial_dir).unwrap();
@@ -794,8 +752,6 @@ fn a_journal_left_under_conversations_is_moved() {
     assert!(kept_dir.join("metadata.sqlite3").is_file());
 }
 
-/// Both journals on disk: the current file stays, and the old rollback is not
-/// renamed onto it.
 #[test]
 fn both_journals_present_leaves_the_current_file() {
     let (_directory, namespace, _store) = namespace_with_registry();
@@ -820,7 +776,6 @@ fn both_journals_present_leaves_the_current_file() {
     );
 }
 
-/// A parent that is a file is not an absent journal.
 #[test]
 fn a_non_notfound_stat_is_agent_not_a_missing_journal() {
     let (_directory, namespace, _store) = namespace_with_registry();
@@ -846,7 +801,6 @@ fn a_non_notfound_stat_is_agent_not_a_missing_journal() {
     );
 }
 
-/// A symlink sidecar is not a regular file, so it stays and the directory stays.
 #[test]
 fn a_symlink_sidecar_is_left_and_keeps_conversations() {
     let (_directory, namespace, _store) = namespace_with_registry();
@@ -878,16 +832,12 @@ fn a_symlink_sidecar_is_left_and_keeps_conversations() {
     assert_eq!(std::fs::read(&current).unwrap(), b"current");
 }
 
-/// Names the substitute keeps. `Dir` is a directory; `File` is a regular file;
-/// `Other` is anything a move must leave alone, a symlink included.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum MemoryKind {
     Dir,
     File,
 }
 
-/// A journal filesystem with no disk. Moves, stats, and directory syncs are
-/// the records this holds, so a test can fail the sync after the rename.
 struct MemoryJournalFiles {
     entries: std::sync::Mutex<std::collections::BTreeMap<std::path::PathBuf, MemoryKind>>,
     synced: std::sync::Mutex<Vec<std::path::PathBuf>>,
@@ -986,10 +936,6 @@ fn legacy_names(namespace: &std::path::Path) -> (std::path::PathBuf, std::path::
     (legacy_dir, legacy)
 }
 
-/// The move is not finished when the rename returns. The new directory, the
-/// namespace, and the old directory are synced before the empty old directory
-/// is removed, and the namespace is synced again once it is gone. Nothing
-/// here is a real directory.
 #[test]
 fn a_legacy_move_syncs_its_directories_before_it_finishes() {
     let namespace = std::path::PathBuf::from("/namespace");
@@ -1023,8 +969,6 @@ fn a_legacy_move_syncs_its_directories_before_it_finishes() {
     );
 }
 
-/// A file that is not a journal stays, so the old directory stays. The
-/// namespace is still synced after the new directory and before the old one.
 #[test]
 fn a_legacy_move_syncs_the_namespace_when_the_old_directory_stays() {
     let namespace = std::path::PathBuf::from("/namespace");
@@ -1048,9 +992,6 @@ fn a_legacy_move_syncs_the_namespace_when_the_old_directory_stays() {
     );
 }
 
-/// A directory sync that fails is the move not finishing. The names may
-/// already have changed; startup does not report success or remove the old
-/// directory.
 #[test]
 fn a_directory_sync_failure_leaves_the_move_unfinished() {
     let namespace = std::path::PathBuf::from("/namespace");
@@ -1120,9 +1061,6 @@ impl crate::agents::application::AgentCredentialSource for StoredCredential {
     }
 }
 
-/// A running Claude is asked about by what it started with: a stored
-/// credential switched to a subscription mid-run changes nothing until the
-/// chat's next start, which records the subscription.
 #[test]
 fn a_running_claude_is_billed_by_what_it_started_with() {
     use crate::agents::application::{AgentCredentialKind, AgentCredentialSource};
@@ -1146,7 +1084,6 @@ fn a_running_claude_is_billed_by_what_it_started_with() {
         OwnerRef::Person(PrincipalId::new("alice").unwrap()),
     );
     let billing = |agent| billings.billing(Some(&chat), &owner, agent).unwrap();
-    // Before any start: what the next start would read.
     assert_eq!(billing(AgentId::CLAUDE), AgentBilling::ApiKey);
     let first = launched.launched(
         &chat.to_string(),
@@ -1154,10 +1091,7 @@ fn a_running_claude_is_billed_by_what_it_started_with() {
         Some(AgentCredentialKind::ApiKey),
     );
     *stored.0.lock().unwrap() = Some(AgentCredentialKind::OAuthToken);
-    // Running on the key it started with.
     assert_eq!(billing(AgentId::CLAUDE), AgentBilling::ApiKey);
-    // Parked, then started again: the start reads the subscription and
-    // records it.
     drop(first);
     assert_eq!(billing(AgentId::CLAUDE), AgentBilling::Subscription);
     let second = launched.launched(
@@ -1166,20 +1100,14 @@ fn a_running_claude_is_billed_by_what_it_started_with() {
         Some(AgentCredentialKind::OAuthToken),
     );
     assert_eq!(billing(AgentId::CLAUDE), AgentBilling::Subscription);
-    // Switched back to a key while that process runs: still the subscription.
     *stored.0.lock().unwrap() = Some(AgentCredentialKind::ApiKey);
     assert_eq!(billing(AgentId::CLAUDE), AgentBilling::Subscription);
-    // Once it is parked, what the next start would read: the key.
     drop(second);
     assert_eq!(billing(AgentId::CLAUDE), AgentBilling::ApiKey);
-    // Codex never has a credential of Nessa's.
     *stored.0.lock().unwrap() = None;
     assert_eq!(billing(AgentId::CODEX), AgentBilling::Subscription);
 }
 
-/// A Kiro chat started on its owner's own login is billed as the
-/// subscription while it runs, even once a key is saved; parked, it is asked
-/// about what its next start would read.
 #[test]
 fn spec_kirosi_007_billed() {
     use crate::agents::application::{AgentCredentialKind, AgentCredentialSource};

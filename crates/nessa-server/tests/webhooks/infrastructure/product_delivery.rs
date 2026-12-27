@@ -1,4 +1,3 @@
-//! Public product commands through canonical storage and actual TLS POST bytes.
 use super::*;
 use crate::conversation::application::{
     PrincipalRecordReadSource, PrincipalRecordScope, RecordReadError, RecordReadFuture,
@@ -86,8 +85,6 @@ impl Recipient {
                     }
                     Err(error) => panic!("{error}"),
                 };
-                // BSD may inherit the listener's nonblocking mode. This
-                // synchronous TLS reader uses the bounded socket timeouts.
                 stream.set_nonblocking(false).unwrap();
                 stream
                     .set_read_timeout(Some(Duration::from_secs(3)))
@@ -314,8 +311,6 @@ async fn public_revoke_expiry_and_regrant_refuse_the_old_due_epoch_without_post(
         let credential = issue_share(&f, &mut client).await;
         checked_request(&recipient.next().await, &f.a);
         checked_request(&recipient.next().await, &f.a);
-        // This case exercises mutation after consumed response ACK. The pinned
-        // publication-outage race is exercised separately below.
         two_fresh_cycles(&f).await;
         match action {
             "revoke" => {
@@ -358,8 +353,6 @@ async fn public_revoke_expiry_and_regrant_refuse_the_old_due_epoch_without_post(
         tokio::time::timeout(WAIT, f.runtime.after_delivery_cycle(before))
             .await
             .unwrap();
-        // The first completed cycle can have begun before the clock edge.
-        // Require one more real cycle, started after that edge, without sleeps.
         let fresh = f.runtime.completed_delivery_cycles();
         f.runtime.wake_delivery();
         tokio::time::timeout(WAIT, f.runtime.after_delivery_cycle(fresh))
@@ -393,8 +386,6 @@ async fn actual_response_survives_failed_publication_without_repeating_the_post(
     tokio::time::timeout(WAIT, f.runtime.after_delivery_cycle(before))
         .await
         .unwrap();
-    // A real complete response has ended; the private transition committed,
-    // while publication cannot reach its actual directory. No extra POST is safe.
     let connection =
         nessa_data::local::rusqlite::Connection::open(f._root.path().join("private/outbox.db"))
             .unwrap();
@@ -462,8 +453,6 @@ async fn actual_unacknowledged_response_and_cursor_survive_cold_restart_without_
         "unacknowledged physical response prevents confirmed live cleanup"
     );
     std::fs::rename(&held, &audit).unwrap();
-    // All prior runtime/product/Auth/outbox handles are now dropped. Reopen the
-    // actual private stores and physical SDK history; no current seed is supplied.
     let cold = cold_runtime(root.path(), 4000, recipient.transport.clone()).await;
     let registration = cold
         .store
@@ -585,8 +574,6 @@ async fn actual_post_holds_revocation_and_production_cleanup_joins_it_before_con
     tokio::time::timeout(WAIT, entered.notified())
         .await
         .unwrap();
-    // This canonical adapter future polls its actual write-fence acquisition
-    // directly, before any task spawn or registry publication.
     let mut revoke = f.credentials.revoke(RevokeCredentialRequest {
         request_id: "delivery-held-revoke".into(),
         issuer_principal_id: "owner".into(),
@@ -721,8 +708,6 @@ async fn canonical_scheduling_candidates_keep_principal_credential_budget_and_bo
         )
         .unwrap();
     drop(connection);
-    // Even at a smaller discovery bound, malformed returned metadata is not
-    // reclassified as ordinary capacity exhaustion.
     assert!(matches!(
         f.grants
             .principal_conversations(principal.clone(), credential.clone(), 1)
@@ -819,8 +804,6 @@ impl WebhookHttp for FailedSendingAck {
         &self,
         destination: &Destination,
     ) -> Result<Box<dyn WebhookPost>, PrepareFailure> {
-        // Queue publication has ended before transport preparation. Only the
-        // subsequent actual Sending publication loses its real directory.
         if !self.failed.swap(true, Ordering::SeqCst) {
             std::fs::rename(&self.audit, &self.held).unwrap();
             self.entered.notify_one();
@@ -1049,8 +1032,6 @@ async fn actual_response_is_owned_before_a_later_clock_callback_panics() {
     tokio::time::timeout(WAIT, entered.notified())
         .await
         .unwrap();
-    // Only the runtime uses this clock. Its next callback occurs after the
-    // already-started actual TLS POST returns a complete response.
     clock.0.store(true, Ordering::SeqCst);
     release.send(()).unwrap();
     checked_request(&recipient.next().await, &f.a);
@@ -1117,8 +1098,6 @@ async fn idle_expiry_retries_its_original_stop_after_publication_returns_without
     two_fresh_cycles(&f).await;
     assert!(f.store.registration(credential).await.unwrap().is_none());
     assert!(f.store.intents().await.unwrap().is_empty());
-    // Retirement reclaims retained SQL facts after their actual publication.
-    // Assert the immutable published stop, not indefinite SQL retention.
     let stops: Vec<Value> = std::fs::read_dir(&audit)
         .unwrap()
         .map(|entry| {
@@ -1168,7 +1147,6 @@ async fn lost_sending_ack_reconciles_unknown_and_sends_next_record_in_the_same_l
         .unwrap();
     two_fresh_cycles(&f).await;
     assert!(recipient.requests.try_recv().is_err());
-    // Control commands remain admitted while the serial sender waits for storage.
     let list = client.call("credentials.list", json!({})).await;
     assert_eq!(list["ok"], true, "{list}");
     let connection = Connection::open(f._root.path().join("private/outbox.db")).unwrap();
@@ -1216,14 +1194,9 @@ async fn dispatch_deadline_releases_grant_while_native_sending_sql_stays_owned()
         tokio::time::timeout(WAIT, pause.entered()).await.unwrap();
         tokio::time::pause();
         tokio::time::advance(nessa_webhooks::application::POST_DEADLINE).await;
-        // A paused blocking SQL worker prevents virtual auto-advance. Resume
-        // real time before observing the timer; keep the original one-second
-        // notification bound and release/join SQL before asserting failures.
         tokio::time::resume();
         let released =
             tokio::time::timeout(Duration::from_secs(1), f.runtime.after_dispatch_deadline()).await;
-        // Real product unshare performs actual metadata work after time resumes.
-        // Always release/join the SQL worker before asserting a negative result.
         let status = tokio::time::timeout(
             WAIT,
             AssertUnwindSafe(health.call("gateway.getHealth", json!({}))).catch_unwind(),
@@ -1305,8 +1278,6 @@ async fn public_reissue_keeps_stopped_sending_history_separate_from_the_new_regi
     tokio::time::timeout(WAIT, entered.notified())
         .await
         .unwrap();
-    // A synthetic native Sending row represents a late committed attempt whose
-    // physical owner has ended. This test does not claim an HTTP request occurred.
     let old = f.store.due(2000).await.unwrap().into_iter().next().unwrap();
     let sending = old.delivery.admit(old.delivery.epoch(), 2000).unwrap();
     f.store
@@ -1343,8 +1314,6 @@ async fn public_reissue_keeps_stopped_sending_history_separate_from_the_new_regi
         .await
         .unwrap()
         .unwrap();
-    // Release the existing worker on every assertion path; it then reconciles
-    // the old unowned Sending row live, without granting the new credential.
     let before = f.runtime.completed_delivery_cycles();
     release.notify_one();
     let progressed = tokio::time::timeout(WAIT, f.runtime.after_delivery_cycle(before)).await;
@@ -1381,8 +1350,6 @@ async fn public_reissue_keeps_stopped_sending_history_separate_from_the_new_regi
     assert!(recipient.requests.try_recv().is_err());
 }
 
-// Own the real native connection lock on a separate OS worker. Drop releases
-// and joins it even when an assertion fails; no async task holds a std guard.
 struct MetadataBlock {
     release: Option<BlockingSender<()>>,
     worker: Option<ThreadJoinHandle<()>>,
@@ -1457,8 +1424,6 @@ async fn dispatch_deadline_releases_partial_admission_before_joining_native_meta
         "real native metadata read is pending"
     );
     tokio::time::advance(nessa_webhooks::application::POST_DEADLINE).await;
-    // Resume real time before waiting for OS work. Drive this SAME future
-    // concurrently with its notice; waiting for the notice alone stops its timer.
     tokio::time::resume();
     let mut completed = None;
     let released = tokio::time::timeout(WAIT, async {
@@ -1469,8 +1434,6 @@ async fn dispatch_deadline_releases_partial_admission_before_joining_native_meta
     })
     .await;
     let still_owned = completed.is_none() && work.as_mut().now_or_never().is_none();
-    // Only this observation is cancelled on timeout. The real product owner
-    // retains its revoke job, which cleanup below joins after releasing the lock.
     let mut revoke = Box::pin(client.call(
         "credentials.revoke",
         json!({"requestId":"revoke-admission-metadata-wait","credentialId":credential}),
@@ -1486,9 +1449,9 @@ async fn dispatch_deadline_releases_partial_admission_before_joining_native_meta
             .unwrap()
             .unwrap(),
     };
-    drop(work); // Both branches joined/completed it; release its borrow of the fixture.
+    drop(work);
     let no_admission = admitted.is_none();
-    drop(admitted); // A broken implementation's returned hold cannot strand cleanup.
+    drop(admitted);
     drop(client);
     let drained = f.close().await;
     assert!(
@@ -1609,7 +1572,6 @@ async fn each_preparation_refusal_keeps_queue_and_controls_then_recovers_with_fr
         );
         drop(c);
         assert!(recipient.requests.try_recv().is_err());
-        // A refusal never pins native work or kills the shared product owner.
         assert!(!f.store.due(2000).await.unwrap().is_empty());
         let status = health.call("gateway.getHealth", json!({})).await;
         let refusal = match reason {
@@ -1760,7 +1722,6 @@ impl WebhookHttp for PermanentlyRefusedDestination {
             return Err(PrepareFailure::Destination);
         }
         assert_eq!(destination, &self.healthy);
-        // Logical destinations are synthetic; this seam changes only socket/CA.
         isolated_post(
             self.transport.address,
             &self.transport.root,
@@ -1786,8 +1747,6 @@ async fn permanently_refused_registration_does_not_starve_a_healthy_public_sibli
         ],
     )
     .await;
-    // Both public registrations/shares precede mounting: an owned healthy POST
-    // intentionally makes concurrent native issuance transiently unavailable.
     let (mut client, _) = Client::open(f.address, &f.owner).await;
     let first = issue_share(&f, &mut client).await;
     let mut params = issue_params();
@@ -1812,8 +1771,6 @@ async fn permanently_refused_registration_does_not_starve_a_healthy_public_sibli
         .await
         .unwrap()
         .unwrap();
-    // Force the permanently refused registration to be the lexically first
-    // one. Removing fair progression must fail regardless of generated UUIDs.
     let (refused, healthy, conversation) = if a.id < b.id {
         (a, b, f.b.clone())
     } else {

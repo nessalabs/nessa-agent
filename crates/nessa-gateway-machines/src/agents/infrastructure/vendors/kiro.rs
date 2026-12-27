@@ -1,18 +1,11 @@
-//! The exit status alone is not the answer: `whoami` exits 1 both when nobody
-//! is signed in and when it fails. [`answer`] is the one table of what each
-//! reply means (design/features/agents/kiro-sign-in.md, KIROSI-001).
 use crate::agents::application::ProbeFailure;
 use crate::agents::infrastructure::credentials;
 use crate::agents::infrastructure::local::AgentLaunchFiles;
 
-/// What Kiro is asked.
 const SIGN_IN_QUERY: [&str; 3] = ["whoami", "--format", "json"];
 
-/// Kiro's own exit status for "nobody is signed in" (and for its failures).
 const NOT_SIGNED_IN: i32 = 1;
 
-/// What one reply from `whoami` means: `code` is its exit status, `None`
-/// when it never finished, and `output` what it printed.
 pub(in crate::agents) fn answer(code: Option<i32>, output: &[u8]) -> Result<bool, ProbeFailure> {
     let Some(mut fields) = reply(output) else {
         return Err(ProbeFailure::Unanswered);
@@ -42,7 +35,6 @@ fn reply(output: &[u8]) -> Option<serde_json::Map<String, serde_json::Value>> {
     })
 }
 
-/// Whether the Kiro this server would launch says it is signed in.
 pub(crate) fn sign_in(files: &AgentLaunchFiles) -> Result<bool, ProbeFailure> {
     credentials::ask_status(
         credentials::StatusQuery {

@@ -1,16 +1,10 @@
 use std::fmt;
 
-/// Where this server process is running.
-/// Drives auth, logging, and other policy — not scattered one-off flags.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stage {
-    /// Local development on your machine.
     Dev,
-    /// Shared testing environment (staging, dogfood).
     Alpha,
-    /// Automated CI/CD runs.
     Ci,
-    /// Production.
     Prod,
 }
 

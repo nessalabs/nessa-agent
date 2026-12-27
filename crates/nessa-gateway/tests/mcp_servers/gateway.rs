@@ -1,4 +1,3 @@
-/// `GET /mcp-resources` through the real router, over a real connection.
 mod mcp_resource_gateway {
     use super::*;
     use nessa_conversation_local::mcp_servers::infrastructure::ticket_test_support::{
@@ -8,7 +7,6 @@ mod mcp_resource_gateway {
 
     const PAGE: &[u8] = b"<!doctype html><title>chart</title>";
 
-    /// One HTTP/1.1 exchange over a real connection to the real router.
     async fn exchange(address: std::net::SocketAddr, head: String) -> String {
         let mut stream = tokio::net::TcpStream::connect(address).await.unwrap();
         stream.write_all(head.as_bytes()).await.unwrap();
@@ -17,8 +15,6 @@ mod mcp_resource_gateway {
         String::from_utf8_lossy(&reply).into_owned()
     }
 
-    /// Everything traced while it is the default, whatever its level or
-    /// source: this crate's, axum's, hyper's.
     #[derive(Clone, Default)]
     struct Capture(Arc<Mutex<Vec<u8>>>);
     impl std::io::Write for Capture {
@@ -45,8 +41,6 @@ mod mcp_resource_gateway {
             .with_writer(captured.clone())
             .with_ansi(false)
             .finish();
-        // A current-thread runtime: the server's tasks run on this thread,
-        // under this default.
         let _traced = tracing::subscriber::set_default(subscriber);
         tracing::info!("capture is live");
 
@@ -91,7 +85,6 @@ mod mcp_resource_gateway {
         let spent = exchange(address, request).await;
         assert!(spent.starts_with("HTTP/1.1 404"), "{spent}");
         assert!(spent.contains("content-length: 0"), "{spent}");
-        // A ticket in the URL is not one: it is not read from there.
         let fresh = issued(
             &fixture.store,
             held(CONVERSATION, app("call-1", "mount-1"), PAGE),
@@ -114,15 +107,11 @@ mod mcp_resource_gateway {
         assert!(!logged.contains(&fresh), "{logged}");
     }
 
-    /// The product route's dependencies, with nothing composed but auth.
     fn fixture_state() -> (ProductRouteState, Arc<Authority>) {
         fixture(MembershipRole::Member)
     }
 }
 
-/// An MCP App's calls on the socket (#348): their own lane, which held calls
-/// fill without ever keeping out the read and the answer that would end them,
-/// and a bound that counts each call until its own task ends.
 mod mcp_app_lane {
     use super::gateway::{chat_session, chat_state, response, send_command};
     use super::*;
@@ -133,7 +122,6 @@ mod mcp_app_lane {
     use nessa_product_values::{limits::MAX_MCP_MESSAGE_BYTES, shapes::SessionErrorCode};
     use std::collections::HashMap;
 
-    /// The conversation of `owner-phone`'s principal, as the socket names it.
     async fn owners_fixture() -> Fixture {
         Fixture::for_owner(ConversationCaller {
             organization_id: OrganizationId::new("organization").unwrap(),
@@ -163,12 +151,10 @@ mod mcp_app_lane {
         })
     }
 
-    /// One mount's lowercase instance id, distinct for `n`.
     fn mount_id(n: usize) -> String {
         format!("{n:08x}-0000-4000-8000-{n:012x}")
     }
 
-    /// The next `count` responses, by request id.
     async fn responses(peer: &mut TestPeer, count: usize) -> HashMap<String, serde_json::Value> {
         let mut answered = HashMap::new();
         for _ in 0..count {
@@ -196,8 +182,6 @@ mod mcp_app_lane {
         let (socket, mut peer) = test_socket(None);
         let task = tokio::spawn(run_authenticated(socket, state, session));
 
-        // A URI past the schema's bound is refused before the service: its
-        // refusal is not even on record, as no record could hold it.
         let mut long = call(&fixture, "long", "read_rows");
         long.as_object_mut().unwrap().remove("tool");
         long.as_object_mut().unwrap().remove("argumentsJson");
@@ -209,8 +193,6 @@ mod mcp_app_lane {
         );
         assert!(fixture.audit.phases().is_empty());
 
-        // A JSON-RPC code past what a JSON number keeps: the code, without
-        // details the schema could not carry.
         fixture.apps.answers.lock().unwrap().push(Err(
             crate::conversation::application::McpAppFailure::Remote {
                 code: i64::MAX,
@@ -238,8 +220,6 @@ mod mcp_app_lane {
         let (socket, mut peer) = test_socket(None);
         let task = tokio::spawn(run_authenticated(socket, state, session));
 
-        // Four destructive calls, each from its own mount: the lane is full.
-        // One mount may hold only three (`one_mount_cannot_fill_the_app_lane`).
         let mut opened = Vec::<nessa_session_view::view::ConversationPermission>::new();
         for (n, request) in ["c1", "c2", "c3", "c4"].into_iter().enumerate() {
             send_command(
@@ -272,8 +252,6 @@ mod mcp_app_lane {
         assert_eq!(refused["id"], "c5");
         assert_eq!(refused["error"]["code"], "busy");
 
-        // The read still lists every review, as the app's, and what each
-        // shows is read from its live owner.
         let read = json!({"sessionId": fixture.id.to_string()});
         send_command(&peer, "read", "sessions.get", read);
         let view = response(&mut peer).await;
@@ -298,7 +276,6 @@ mod mcp_app_lane {
             "{detail}"
         );
 
-        // The answer still reaches the first mount's review, and lets its call go.
         let review = &opened[0];
         send_command(
             &peer,
@@ -320,7 +297,6 @@ mod mcp_app_lane {
         assert_eq!(answered[sent[0]]["ok"], true);
         assert_eq!(fixture.apps.calls(), 1);
 
-        // Its slot is free again, for a mount that is not already at its cap.
         send_command(
             &peer,
             "c6",
@@ -329,8 +305,6 @@ mod mcp_app_lane {
         );
         until(async || fixture.app_reviews().await.len() == 4).await;
 
-        // Releasing one mount still waiting, on the control lane, ends that
-        // call. The other three stay, and the lane has a slot again.
         send_command(
             &peer,
             "release",
@@ -345,8 +319,6 @@ mod mcp_app_lane {
         assert_eq!(released["release"]["payload"]["applied"], true);
         assert_eq!(released["c2"]["error"]["code"], "mcp_cancelled");
         assert_eq!(fixture.app_reviews().await.len(), 3);
-        // The released mount opens nothing again, while a slot is free for
-        // the service to say so. A full lane would refuse it first.
         send_command(
             &peer,
             "c7",
@@ -362,7 +334,6 @@ mod mcp_app_lane {
         );
         until(async || fixture.app_reviews().await.len() == 4).await;
 
-        // The socket goes: its held call is withdrawn, on record.
         drop(peer.input);
         task.await.unwrap();
         until(async || fixture.app_reviews().await.is_empty()).await;
@@ -386,8 +357,6 @@ mod mcp_app_lane {
         let fixture = owners_fixture().await;
         fixture.apps.hold.store(true, Ordering::SeqCst);
         let state = chat_state().with_conversations(Arc::new(fixture.service.clone()));
-        // Every call the gateway runs at once, four to a socket, each sent and
-        // held by its server.
         let mut sockets = Vec::new();
         for socket_number in 0..MAX_APP_CALLS / 4 {
             let session = chat_session(&state, "owner-phone").await;
@@ -406,7 +375,6 @@ mod mcp_app_lane {
             sockets.push((peer, task));
         }
         until(async || fixture.apps.calls() == MAX_APP_CALLS).await;
-        // Every socket goes; every call runs on.
         for (peer, task) in sockets {
             drop(peer.input);
             task.await.unwrap();
@@ -421,7 +389,6 @@ mod mcp_app_lane {
             call(&fixture, "again", "read_rows"),
         );
         assert_eq!(response(&mut peer).await["error"]["code"], "busy");
-        // Once they end, there is room again.
         fixture.apps.hold.store(false, Ordering::SeqCst);
         fixture.apps.gate.0.add_permits(1);
         until(async || {
@@ -496,8 +463,6 @@ mod mcp_app_lane {
             })
         };
 
-        // Four messages, each from its own mount, waiting on the person: the
-        // lane is full, for a context as much as a call (rows M1, C1).
         for (n, request) in ["m1", "m2", "m3", "m4"].into_iter().enumerate() {
             send_command(
                 &peer,
@@ -512,8 +477,6 @@ mod mcp_app_lane {
         assert_eq!(refused["id"], "ctx");
         assert_eq!(refused["error"]["code"], "busy");
 
-        // Each message is its own review: allowing one sends that one, with
-        // the turn it became, and the others still wait on theirs.
         let answer = |request: &str, review: &serde_json::Value, option: &str| {
             json!({
                 "sessionId": fixture.id.to_string(),
@@ -566,8 +529,6 @@ mod mcp_app_lane {
         }
         assert!(fixture.app_reviews().await.is_empty());
 
-        // Text past the schema's own bound is refused at the wire, with
-        // nothing recorded (row M4).
         let records = fixture.audit.phases().len();
         send_command(
             &peer,
@@ -585,9 +546,6 @@ mod mcp_app_lane {
         assert_eq!(fixture.audit.phases().len(), records);
         assert!(fixture.app_reviews().await.is_empty());
 
-        // Each context part past the schema's own bound is refused at the
-        // wire too, with nothing recorded: one rule for every schema bound of
-        // both methods (row C3).
         for part in ["text", "structuredContentJson"] {
             let mut long = context("long");
             long[part] = json!(format!(
@@ -600,8 +558,6 @@ mod mcp_app_lane {
             assert_eq!(refused["error"]["code"], "invalid_request", "{part}");
             assert_eq!(fixture.audit.phases().len(), records, "{part}");
         }
-        // Both within it, and together past what one context may hold: the
-        // gateway's own bound, on record.
         let mut long = context("long");
         long["text"] = json!("x".repeat(MAX_MCP_CONTEXT_BYTES / 2 + 1));
         long["structuredContentJson"] = json!(format!(
@@ -619,9 +575,6 @@ mod mcp_app_lane {
             )]
         );
 
-        // A part at the schema's bound exactly, counted in bytes — two to a
-        // character here — is applied; one byte past it is refused at the
-        // wire, with nothing recorded.
         let at_bound = |request: &str, text: String| {
             let mut part = context(request);
             part["text"] = json!(text);
@@ -666,7 +619,6 @@ mod mcp_app_lane {
             ]
         );
 
-        // The context now has room, and is applied.
         send_command(&peer, "ctx2", "mcpApps.setModelContext", context("ctx2"));
         let applied = response(&mut peer).await;
         assert_eq!(applied["id"], "ctx2", "{applied}");
@@ -675,7 +627,6 @@ mod mcp_app_lane {
             json!({"requestId": "ctx2", "applied": true})
         );
 
-        // The transcript says who wrote it, on the wire.
         until(async || {
             send_command(
                 &peer,
@@ -709,10 +660,6 @@ mod mcp_app_lane {
         task.await.unwrap();
     }
 
-    /// Row M3: an empty message is outside the schema's own bound
-    /// (`minLength`), refused at the wire with nothing recorded and nobody
-    /// asked; a blank one — whitespace only — is within it, and is the
-    /// conversation's to refuse, on record.
     #[tokio::test]
     async fn m3_an_empty_message_is_refused_at_the_wire_and_a_blank_one_on_record() {
         let fixture = owners_fixture().await;
@@ -757,9 +704,6 @@ mod mcp_app_lane {
         task.await.unwrap();
     }
 
-    /// Four destructive calls from one mount: three may wait, and the fourth
-    /// is refused, leaving a slot another mount can take. A message from that
-    /// mount is the same cap.
     #[tokio::test(flavor = "current_thread")]
     async fn one_mount_cannot_fill_the_app_lane() {
         let (captured, _log) = super::limit_log();
@@ -801,7 +745,6 @@ mod mcp_app_lane {
         );
         assert_eq!(refusals.len(), 1);
         assert_eq!(refusals[0]["id"], "a4");
-        // The cap is the mount's, across every app method, and it took no slot.
         send_command(
             &peer,
             "msg",
@@ -834,8 +777,6 @@ mod mcp_app_lane {
         assert_eq!(lane["error"]["code"], "busy");
         super::named(&captured, "socket.app_calls");
 
-        // Denying the four waiting calls ends them and gives their slots
-        // back. Releasing the mount would fence it, which is a different rule.
         let waiting = fixture.app_reviews().await;
         assert_eq!(waiting.len(), 4);
         for (n, review) in waiting.iter().enumerate() {
@@ -898,8 +839,6 @@ mod mcp_app_lane {
         task.await.unwrap();
     }
 
-    /// A mount turned away because the lane is full is not left at its own
-    /// cap: the reservation ends with the slot it did not get.
     #[tokio::test(flavor = "current_thread")]
     async fn a_lane_refusal_does_not_stick_to_the_mount() {
         let fixture = owners_fixture().await;
@@ -1066,7 +1005,6 @@ mod mcp_app_lane {
         })
     }
 
-    /// Answers whose ids are `ids`, or fewer when the socket ends first.
     async fn answers_for(peer: &mut TestPeer, ids: &[&str]) -> HashMap<String, serde_json::Value> {
         let mut answered = HashMap::new();
         let deadline = Instant::now() + Duration::from_secs(5);
@@ -1089,8 +1027,6 @@ mod mcp_app_lane {
         answered
     }
 
-    /// Four reads fill the lane and stay there. `stall` parks the writer inside
-    /// its first frame, which a release answer occupies.
     async fn fill_the_lane(
         stall: Option<tokio::sync::oneshot::Receiver<()>>,
     ) -> (Fixture, TestPeer, tokio::task::JoinHandle<()>) {
@@ -1127,9 +1063,6 @@ mod mcp_app_lane {
         .unwrap()
     }
 
-    /// The writer is inside a release frame, so the refusal lane holds the first
-    /// call past one mount's cap. A second call from that mount must still be
-    /// refused, and the socket must stay up.
     #[tokio::test]
     async fn a_mount_cap_refusal_waits_and_keeps_the_socket() {
         let (release_stall, gate) = tokio::sync::oneshot::channel();
@@ -1200,9 +1133,6 @@ mod mcp_app_lane {
 
     #[tokio::test]
     async fn a_burst_of_reads_and_releases_refuses_the_rest_and_keeps_the_socket() {
-        // The writer is inside a release frame, the way control answers are
-        // preferred over refusals. Reads past the lane must still be refused,
-        // and the socket must stay up (#422).
         let (release_stall, gate) = tokio::sync::oneshot::channel();
         let (fixture, mut peer, task) = fill_the_lane(Some(gate)).await;
         for n in 0..4 {
@@ -1269,9 +1199,6 @@ mod mcp_app_lane {
 
     #[tokio::test]
     async fn releases_behind_a_burst_of_refused_reads_are_still_answered() {
-        // The releases are still unread when the refusal lane is full. Waiting
-        // for a place to refuse must not lose them, and more refusals than the
-        // lane's width must not close the socket.
         let (release_stall, gate) = tokio::sync::oneshot::channel();
         let (fixture, mut peer, task) = fill_the_lane(Some(gate)).await;
         send_command(
@@ -1341,9 +1268,6 @@ mod mcp_app_lane {
 
     #[tokio::test]
     async fn a_release_is_admitted_while_an_app_refusal_waits() {
-        // The writer is inside a control frame, so the refusal lane's one
-        // place stays full. A release that arrives behind further reads must
-        // be admitted before that refusal is sent, and those reads must not run.
         let (release_stall, gate) = tokio::sync::oneshot::channel();
         let (fixture, mut peer, task) = fill_the_lane(Some(gate)).await;
         send_command(

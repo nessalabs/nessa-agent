@@ -1,4 +1,3 @@
-//! Private endpoint seeds for the existing product credential command.
 use super::runtime_config::RuntimeConfig;
 use crate::core::RunError;
 use crate::webhooks::infrastructure::{ConfiguredWebhook, WebhookRuntime};

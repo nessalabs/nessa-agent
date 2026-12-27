@@ -1,4 +1,3 @@
-//! What an app's session admits, before any handler is asked.
 use super::*;
 use crate::product::method_list::action_for_method;
 use crate::product::socket::failure;
@@ -314,9 +313,6 @@ fn spec_appright_012_a_refused_project_change_is_a_refusal_and_a_read_is_not() {
     }
 }
 
-/// A request's asks are named for policy (`app_call.shape`, which refuses
-/// each of them, is tested in `nessa-auth`); only decoding and the `auto`
-/// default are decided here.
 #[test]
 fn a_new_conversation_runs_in_auto_and_names_what_else_it_asks_for() {
     let mut request = frame(
@@ -364,7 +360,6 @@ fn a_new_conversation_runs_in_auto_and_names_what_else_it_asks_for() {
         json!({ "sessionId": "c", "requestId": "r", "projectId": "ch_bbbbbbbbbb" }),
     );
     assert_eq!(asked(&mut other, Some("ch_aaaaaaaaaa")), everywhere(&[]));
-    // Params that do not decode are not the policy's to judge.
     let mut broken = frame("sessions.create", json!({ "approvalMode": 7 }));
     assert_eq!(asked(&mut broken, None), Err("invalid_request"));
 }

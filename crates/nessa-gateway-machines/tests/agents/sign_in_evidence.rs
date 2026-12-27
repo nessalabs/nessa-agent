@@ -1,7 +1,3 @@
-//! Every sequence of settles, observations, expiries and sign-ins up to a
-//! bound, checked against the rules of the `gateway-agent-sign-in-evidence`
-//! state page. The model there is AgentSignInEvidence.tla.
-
 use super::*;
 use crate::agents::application::ReadAgentReadiness;
 use crate::agents::domain::Readiness;

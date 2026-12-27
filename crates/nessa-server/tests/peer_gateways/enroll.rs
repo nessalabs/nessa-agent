@@ -51,8 +51,6 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-/// A wall clock that moves one millisecond each time it is read, so the
-/// audit's observation times order its records.
 struct Ticks(std::sync::atomic::AtomicU64);
 impl nessa_auth::application::ports::Clock for Ticks {
     fn unix_milliseconds(&self) -> u64 {
@@ -60,22 +58,17 @@ impl nessa_auth::application::ports::Clock for Ticks {
     }
 }
 
-/// The durable peer audit, which can be told to refuse one kind of record.
 struct Audit {
     durable: DurablePeerAudit,
     directory: PathBuf,
     refuse: Mutex<Option<&'static str>>,
-    /// Records of this kind are never answered.
     hang: Mutex<Option<&'static str>>,
-    /// A record was left unanswered.
     hung: std::sync::atomic::AtomicBool,
 }
 impl Audit {
-    /// Refuse every record of `kind` (`peer_enroll_requested`, ...) from now.
     fn refuse(&self, kind: Option<&'static str>) {
         *self.refuse.lock().unwrap() = kind;
     }
-    /// Every kept record, in the order the audit took them.
     fn records(&self) -> Vec<Value> {
         let mut records: Vec<Value> = std::fs::read_dir(&self.directory)
             .unwrap()
@@ -87,7 +80,6 @@ impl Audit {
         records
     }
 }
-/// The operating system's generator, as composition supplies it.
 fn os_entropy() -> EnrollmentEntropySource {
     Arc::new(|| Box::new(OsEntropy) as Box<dyn EnrollmentEntropy>)
 }
@@ -118,8 +110,6 @@ impl PeerAudit for Audit {
     }
 }
 
-/// Gateway B: its own native key, its peer records, its peer audit, and a
-/// product socket the fixture's owner authenticates to.
 struct Dialing {
     identity: NativeIdentity,
     records: Arc<PeerRecords>,
@@ -136,7 +126,6 @@ impl Dialing {
         )
         .await
     }
-    /// Gateway B under `name`, enrolling with `identity`.
     async fn with_identity(fixture: &Fixture, name: &str, identity: NativeIdentity) -> Self {
         let root = private_root(fixture.directory.path(), name);
         for directory in ["native-pairing", "peer-gateways", "peer-gateways-audit"] {
@@ -186,7 +175,6 @@ impl Dialing {
             product,
         }
     }
-    /// Every record file's bytes, by name, temporaries left out.
     fn files(&self) -> Vec<(String, Vec<u8>)> {
         let mut files: Vec<_> = std::fs::read_dir(&self.directory)
             .unwrap()
@@ -203,7 +191,6 @@ impl Dialing {
     }
 }
 
-/// The fixture's product route, with `peers` when given.
 async fn serve(fixture: &Fixture, peers: Option<PeerCommands>) -> SocketAddr {
     let mut state = ProductRouteState::new(
         ResourceId::new("gateway").unwrap(),
@@ -239,7 +226,6 @@ fn blocking<T>(work: impl FnOnce() -> T) -> T {
     tokio::task::block_in_place(work)
 }
 
-/// A's invitation enrolling `class`, as its owner was shown the code.
 async fn invite(
     fixture: &Fixture,
     class: ConsentClass,
@@ -259,11 +245,6 @@ fn key_bytes(key: &[u8]) -> Value {
     json!(key)
 }
 
-/// Rows P1–P4: B enrolls with its own native key. A sees that key claim the
-/// invitation; B's record pins A's key and holds no copy of B's private key,
-/// in any spelling. Once A's owner approves, B's pinned status saves the
-/// credential into the same record, which lists as active and is forgotten
-/// locally.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_gateway_enrolls_into_a_peer_with_its_own_key_and_keeps_only_a_reference() {
     let fixture = Fixture::new().await;
@@ -283,7 +264,6 @@ async fn a_gateway_enrolls_into_a_peer_with_its_own_key_and_keeps_only_a_referen
     assert_eq!(enrolled["peerKey"], key_bytes(&peer_key[12..]));
     assert_eq!(enrolled["address"], native.to_string());
 
-    // A saw B's own gateway key claim, not a key made for this enrollment.
     let (_, claimed) = fixture
         .devices
         .read_pairing(id)
@@ -292,7 +272,6 @@ async fn a_gateway_enrolls_into_a_peer_with_its_own_key_and_keeps_only_a_referen
         .unwrap();
     assert_eq!(claimed.bytes(), &dialing.identity.public_spki()[12..]);
 
-    // B's record: A's pin, a reference to B's key, and no private key.
     let files = dialing.files();
     assert_eq!(files.len(), 1, "one record and no temporary");
     let (name, bytes) = &files[0];
@@ -324,8 +303,6 @@ async fn a_gateway_enrolls_into_a_peer_with_its_own_key_and_keeps_only_a_referen
         );
     }
 
-    // A's owner approves the exact claimed key; B's pinned status saves the
-    // credential A issued into the record (what the next part's poller does).
     let approval = fixture
         .gateway
         .approve(&fixture.session, id, claimed, OsEntropy)
@@ -356,8 +333,6 @@ async fn a_gateway_enrolls_into_a_peer_with_its_own_key_and_keeps_only_a_referen
         matches!(record.phase(), PeerPhase::Active { credential: saved, .. } if saved == credential)
     );
 
-    // The same record at version 1, before `revoked` was kept, does not
-    // read: one shape per version, and no default fills the gap.
     let (_, current) = dialing.files().pop().unwrap();
     let mut older: Value = serde_json::from_slice(&current).unwrap();
     older["schemaVersion"] = json!(1);
@@ -477,9 +452,6 @@ async fn a_peer_keeps_its_relay_and_peer_relay_changes_it() {
     listener.await.unwrap().unwrap();
 }
 
-/// Rows P5–P7: a device invitation, a wrong code and an invitation the
-/// owner cancelled each refuse the enrollment before anything is saved; a
-/// peer already kept is refused until forgotten.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_refused_or_wrong_class_invitation_saves_nothing() {
     let fixture = Fixture::new().await;
@@ -512,7 +484,6 @@ async fn a_refused_or_wrong_class_invitation_saves_nothing() {
     assert!(dialing.files().is_empty(), "nothing refused is saved");
     assert!(dialing.records.list().unwrap().is_empty());
 
-    // Nothing answering is unreachable, and saves nothing either.
     let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let nowhere = closed.local_addr().unwrap();
     drop(closed);
@@ -537,8 +508,6 @@ async fn a_refused_or_wrong_class_invitation_saves_nothing() {
         kept,
         "the kept record is unchanged, byte for byte"
     );
-    // The refusal is evidence about the peer that refused it: its key, and
-    // the record as it was found and left.
     let pending = json!({"phase": "pending", "address": native.to_string()});
     let finished = dialing.audit.records().pop().unwrap();
     assert_eq!(finished["kind"], "peer_enroll_finished");
@@ -599,7 +568,6 @@ async fn peer_routes_refuse_before_any_effect() {
         }
         let mut owner = ProductClient::connect(dialing.product, &token);
         for (method, params) in [
-            // A name is never resolved; an address needs its port.
             (
                 "peerGateways.add",
                 json!({"address": "localhost:7443", "code": "ABCD-2345"}),
@@ -623,7 +591,6 @@ async fn peer_routes_refuse_before_any_effect() {
                 "peerGateways.remove",
                 json!({"peerKey": key, "remote": true}),
             ),
-            // A relay is host:port.
             (
                 "peerGateways.add",
                 json!({"address": "127.0.0.1:1", "code": "ABCD-2345", "relay": "relay.example"}),
@@ -636,7 +603,6 @@ async fn peer_routes_refuse_before_any_effect() {
                 "peerGateways.setRelay",
                 json!({"peerKey": key, "relay": "relay example:443"}),
             ),
-            // Clearing is said, not implied.
             ("peerGateways.setRelay", json!({"peerKey": key})),
         ] {
             assert_eq!(
@@ -656,10 +622,6 @@ async fn peer_routes_refuse_before_any_effect() {
     assert!(dialing.files().is_empty());
 }
 
-/// Wait until A has ended every attempt on invitation `id`. A wrong code
-/// fails at B before B sends its proof, so B answers its owner while A has yet
-/// to write that attempt's end. Until then a new attempt is refused, and an
-/// owner decision admitted before the write is refused as stale.
 async fn attempts_ended(fixture: &Fixture, id: nessa_auth::domain::pairing::InvitationId) {
     tokio::time::timeout(WAIT, async {
         while fixture.devices.read_pairing(id).unwrap().attempt_pending() {
@@ -670,7 +632,6 @@ async fn attempts_ended(fixture: &Fixture, id: nessa_auth::domain::pairing::Invi
     .expect("A ends the attempt");
 }
 
-/// A's owner cancels invitation `id`, once no attempt on it is still ending.
 async fn cancel(fixture: &Fixture, id: nessa_auth::domain::pairing::InvitationId) {
     attempts_ended(fixture, id).await;
     fixture
@@ -680,8 +641,6 @@ async fn cancel(fixture: &Fixture, id: nessa_auth::domain::pairing::InvitationId
         .unwrap();
 }
 
-/// The pin the gateway at `native` presents: its own key's public half, read
-/// off a TLS handshake that goes no further.
 async fn pin_at(native: SocketAddr) -> [u8; 44] {
     let identity = NativeIdentity::generate(&mut OsEntropy).unwrap();
     tokio::task::spawn_blocking(move || {
@@ -735,11 +694,6 @@ fn member_token(fixture: &Fixture) -> String {
     String::from_utf8(evidence.expose_bytes().to_vec()).unwrap()
 }
 
-/// Rows P9 and P10, at the store: a pending save with any key but the
-/// gateway's own, or for a pin that is the gateway's own key, is refused and
-/// writes nothing. A record this build cannot read lists as `unreadable`,
-/// refuses a new enrollment into that peer and a relay change, and is
-/// forgotten like any other.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_record_takes_only_the_gateways_key_and_an_unreadable_one_can_be_forgotten() {
     let fixture = Fixture::new().await;
@@ -777,7 +731,6 @@ async fn a_record_takes_only_the_gateways_key_and_an_unreadable_one_can_be_forgo
     assert_eq!(slot.refusal(), Some(SlotRefusal::OwnGateway));
     assert!(dialing.files().is_empty());
 
-    // A record of another shape, under a peer's name.
     let hex: String = pin[12..].iter().map(|byte| format!("{byte:02x}")).collect();
     let mut file = nessa_local_storage::open(
         &dialing.directory.join(format!("{hex}.json")),
@@ -809,8 +762,6 @@ async fn a_record_takes_only_the_gateways_key_and_an_unreadable_one_can_be_forgo
     });
     assert!(dialing.files().is_empty());
 
-    // A valid record, then the same record naming another key as the one this
-    // gateway enrolled with: it is not this gateway's any more.
     let (native, stop, listener, _) = fixture.listener().await;
     let a_pin = pin_at(native).await;
     let a = DeviceKey::new(a_pin[12..].try_into().unwrap());
@@ -860,7 +811,6 @@ async fn a_record_takes_only_the_gateways_key_and_an_unreadable_one_can_be_forgo
         finished["outcome"],
         json!({"result": "refused", "code": "peer_exists"})
     );
-    // Nor does a relay change touch it.
     let frame = blocking(|| {
         ProductClient::connect(dialing.product, &token).call(
             "peerGateways.setRelay",
@@ -888,7 +838,6 @@ async fn forgetting_waits_for_a_running_enrollment() {
     let fixture = Fixture::new().await;
     let dialing = Dialing::new(&fixture).await;
     let token = fixture.owner_token.clone();
-    // Accepts and never speaks: the enrollment is held mid-handshake.
     let silent = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let address = silent.local_addr().unwrap();
     let product = dialing.product;
@@ -918,12 +867,6 @@ async fn forgetting_waits_for_a_running_enrollment() {
     assert_eq!(after, "peer_not_found");
 }
 
-/// Row P12: each enroll and forget keeps an intent before its effect and an
-/// outcome after it, naming the operation, the peer, the state before and
-/// after, the cause and the owner who asked; refusals are kept the same way.
-/// An intent that cannot be kept refuses the command before anything changes.
-/// An outcome that cannot be kept refuses the answer while the effect stands,
-/// so the owner never sees success without its evidence.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn enrolling_and_forgetting_are_audited_and_answer_only_when_kept() {
     let fixture = Fixture::new().await;
@@ -950,7 +893,6 @@ async fn enrolling_and_forgetting_are_audited_and_answer_only_when_kept() {
     let owner = json!({"kind": "principal", "principalId": "owner"});
     let address = native.to_string();
 
-    // Success: an enrollment's intent, then its outcome with the record it made.
     let (code, _) = invite(&fixture, ConsentClass::PeerRead).await;
     assert_eq!(enroll(&code)["ok"], true);
     let kept = dialing.audit.records();
@@ -974,8 +916,6 @@ async fn enrolling_and_forgetting_are_audited_and_answer_only_when_kept() {
     let text = serde_json::to_string(&kept).unwrap();
     assert!(!text.contains(&code), "the code is never kept");
 
-    // Success: a forget's intent names the peer; its outcome, the record as
-    // it was and as it is left.
     assert_eq!(forget()["ok"], true);
     let kept = dialing.audit.records();
     let (requested, finished) = (&kept[2], &kept[3]);
@@ -991,7 +931,6 @@ async fn enrolling_and_forgetting_are_audited_and_answer_only_when_kept() {
     assert_eq!(finished["transition"]["after"]["phase"], "absent");
     assert_eq!(finished["initiator"], owner);
 
-    // Failure: a refused enrollment is kept; it never reached the record.
     let (code, id) = invite(&fixture, ConsentClass::PeerRead).await;
     let wrong = if code == "ABCD-2345" {
         "ABCD-2346"
@@ -1011,14 +950,12 @@ async fn enrolling_and_forgetting_are_audited_and_answer_only_when_kept() {
     assert_eq!(finished["target"]["peerKey"], Value::Null);
     cancel(&fixture, id).await;
 
-    // The intent cannot be kept: nothing is dialed, so the code stays usable.
     let (code, _) = invite(&fixture, ConsentClass::PeerRead).await;
     dialing.audit.refuse(Some("peer_enroll_requested"));
     assert_eq!(code_of(&enroll(&code)), "audit_unavailable");
     assert!(dialing.files().is_empty(), "nothing saved");
     assert_eq!(dialing.audit.records().len(), 6, "nothing else kept");
 
-    // The outcome cannot be kept: the record stands, the answer is refused.
     dialing.audit.refuse(Some("peer_enroll_finished"));
     assert_eq!(code_of(&enroll(&code)), "audit_unavailable");
     assert_eq!(dialing.files().len(), 1, "the enrollment's record stands");
@@ -1026,12 +963,10 @@ async fn enrolling_and_forgetting_are_audited_and_answer_only_when_kept() {
     assert_eq!(listed["payload"]["items"][0]["phase"], "pending");
     assert_eq!(dialing.audit.records().len(), 7, "its intent is kept");
 
-    // A forget whose intent cannot be kept removes nothing.
     dialing.audit.refuse(Some("peer_forget_requested"));
     assert_eq!(code_of(&forget()), "audit_unavailable");
     assert_eq!(dialing.files().len(), 1, "the record stays");
 
-    // A forget whose outcome cannot be kept still removes the record.
     dialing.audit.refuse(Some("peer_forget_finished"));
     assert_eq!(code_of(&forget()), "audit_unavailable");
     assert!(dialing.files().is_empty(), "the removal stands");
@@ -1043,7 +978,6 @@ async fn enrolling_and_forgetting_are_audited_and_answer_only_when_kept() {
     listener.await.unwrap().unwrap();
 }
 
-/// The durable adapter refuses, rather than drops, a record it cannot keep.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_durable_peer_audit_reports_a_record_it_could_not_keep() {
     let directory = tempfile::tempdir().unwrap();
@@ -1061,7 +995,6 @@ async fn the_durable_peer_audit_reports_a_record_it_could_not_keep() {
     assert_eq!(audit.record(record).await, Err(PeerAuditUnavailable));
 }
 
-/// A monotonic clock that moves only when the test moves it.
 struct Manual(std::sync::atomic::AtomicU64);
 impl nessa_protocol::clock::Clock for Manual {
     fn elapsed_ms(&self) -> u64 {
@@ -1069,8 +1002,6 @@ impl nessa_protocol::clock::Clock for Manual {
     }
 }
 
-/// A connect that never answers, as a black-holed address does. It flags
-/// when it is dialed and when its attempt is dropped.
 struct Never {
     dialed: Arc<std::sync::atomic::AtomicBool>,
     dropped: Arc<std::sync::atomic::AtomicBool>,
@@ -1099,11 +1030,6 @@ impl PeerConnector for Never {
     }
 }
 
-/// Row P13: the connect runs under the injected deadline clock, not an
-/// operating-system timeout. A connect that never answers holds the
-/// enrollment while the clock stands still, and ends it `peer_unreachable`,
-/// audited, once the clock passes the connect deadline; the abandoned attempt
-/// is dropped, so nothing is left running.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_connect_that_never_answers_ends_when_the_injected_clock_passes_its_deadline() {
     use nessa_auth::{adapters::pairing::ManualCode, domain::PrincipalId};
@@ -1141,8 +1067,6 @@ async fn a_connect_that_never_answers_ends_when_the_injected_clock_passes_its_de
     .await
     .expect("the enrollment dials");
 
-    // One millisecond short of the deadline, real time passing ends nothing:
-    // several clock reads go by and the connect is still held.
     clock
         .0
         .store(1_000 + CONNECT.as_millis() as u64 - 1, SeqCst);
@@ -1170,7 +1094,6 @@ async fn a_connect_that_never_answers_ends_when_the_injected_clock_passes_its_de
     );
 }
 
-/// A connect that completes only when the test lets it, to a real listener.
 struct Late {
     to: SocketAddr,
     release: Mutex<Option<tokio::sync::oneshot::Receiver<()>>>,
@@ -1197,9 +1120,6 @@ impl PeerConnector for Late {
     }
 }
 
-/// Row P13, the other edge: a connect that completes once the clock has
-/// passed the deadline, before a tick read it, is too late all the same. The
-/// connection is closed unused and the enrollment ends `peer_unreachable`.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_connect_completed_after_the_deadline_is_refused_and_closed() {
     use nessa_auth::{adapters::pairing::ManualCode, domain::PrincipalId};
@@ -1242,8 +1162,6 @@ async fn a_connect_completed_after_the_deadline_is_refused_and_closed() {
     })
     .await
     .expect("the enrollment dials");
-    // Past the deadline and connected at once: the connect is ready when
-    // the command next looks, whether or not a tick has read the clock.
     clock.0.store(
         1_000 + CONNECT.as_millis() as u64,
         std::sync::atomic::Ordering::SeqCst,
@@ -1272,19 +1190,13 @@ async fn a_connect_completed_after_the_deadline_is_refused_and_closed() {
     );
 }
 
-/// One audited call's expected evidence.
 struct Expected {
-    /// `peer_enroll`, `peer_forget` or `peer_relay`.
     command: &'static str,
-    /// The wire code, or `None` for success.
     code: Option<&'static str>,
-    /// The address an enrollment dialed.
     address: Option<String>,
-    /// The peer's key, when the call learned it.
     peer: Option<String>,
 }
 
-/// The operation `after` added over `before`, which must be exactly one.
 fn new_operation(before: &[Value], after: &[Value]) -> String {
     let seen: std::collections::HashSet<_> = before.iter().map(|r| &r["recordId"]).collect();
     let mut added: Vec<_> = after
@@ -1297,8 +1209,6 @@ fn new_operation(before: &[Value], after: &[Value]) -> String {
     added.pop().unwrap()
 }
 
-/// `operation` kept exactly one intent and then exactly one outcome, each
-/// naming the initiator and the target, and the outcome the answer.
 fn assert_pair(records: &[Value], operation: &str, expected: &Expected) {
     let pair: Vec<_> = records
         .iter()
@@ -1364,7 +1274,6 @@ async fn every_peer_command_answer_keeps_one_intent_and_one_outcome() {
     let mut covered = std::collections::BTreeSet::new();
     let code_of = |answer: &Result<PeerEntry, PeerError>| answer.as_ref().err().map(|e| e.code());
 
-    // One call against `dialing`'s audit, then its pair checked.
     macro_rules! row {
         ($dialing:expr, $call:expr, $expected:expr) => {{
             let before = $dialing.audit.records();
@@ -1421,7 +1330,6 @@ async fn every_peer_command_answer_keeps_one_intent_and_one_outcome() {
     );
     cancel(&fixture, id).await;
 
-    // As many peers as the list holds: one real, the rest placeholders.
     let fillers: Vec<_> = (1..nessa_contract_machines::limits::MAX_PEERS)
         .map(|index| dialing.directory.join(format!("{:064x}.json", index)))
         .collect();
@@ -1444,7 +1352,6 @@ async fn every_peer_command_answer_keeps_one_intent_and_one_outcome() {
         std::fs::remove_file(filler).unwrap();
     }
 
-    // A gateway enrolling with A's own key reaches itself at A's address.
     let own = fixture
         .keys
         .restore_gateway_key(&AudienceId::new("gateway").unwrap(), &Time)
@@ -1492,8 +1399,6 @@ async fn every_peer_command_answer_keeps_one_intent_and_one_outcome() {
         relay(Some("peer_not_found"), &"07".repeat(32))
     );
 
-    // An enrollment held at a peer that accepts and never speaks: every
-    // other call meanwhile is busy, and it ends unreachable once dropped.
     let silent = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let held_at = silent.local_addr().unwrap();
     let before = dialing.audit.records();
@@ -1601,8 +1506,6 @@ async fn every_peer_command_answer_keeps_one_intent_and_one_outcome() {
         forget(None, &a_hex)
     );
 
-    // Every answer each command gives, but the two that need storage or
-    // the audit to fail (rows P12 and the store tests cover those).
     let answers: std::collections::BTreeSet<String> = [
         "peer_enroll/ok",
         "peer_enroll/busy",
@@ -1626,7 +1529,6 @@ async fn every_peer_command_answer_keeps_one_intent_and_one_outcome() {
     .map(str::to_owned)
     .collect();
     assert_eq!(covered, answers);
-    // And nothing else was kept: every operation is one pair.
     for dialing in [&dialing, &itself] {
         let records = dialing.audit.records();
         let operations: std::collections::BTreeSet<_> = records
@@ -1645,7 +1547,6 @@ fn parse_code() -> nessa_auth::adapters::pairing::ManualCode {
     nessa_auth::adapters::pairing::ManualCode::parse(b"ABCD-2345").unwrap()
 }
 
-/// Entropy that is never available, as a failed operating-system generator.
 struct NoEntropy;
 impl nessa_auth::adapters::pairing::RngCore for NoEntropy {
     fn next_u32(&mut self) -> u32 {
@@ -1712,7 +1613,6 @@ async fn an_enrollment_whose_entropy_fails_is_unavailable_and_audited() {
     listener.await.unwrap().unwrap();
 }
 
-/// Wait, bounded, until the audit has left a record unanswered.
 async fn until_hung(audit: &Audit) {
     tokio::time::timeout(WAIT, async {
         while !audit.hung.load(std::sync::atomic::Ordering::SeqCst) {
@@ -1744,7 +1644,6 @@ async fn an_audit_that_never_answers_ends_the_call_at_its_deadline() {
     let owner = PrincipalId::new("owner").unwrap();
     let deadline = AUDIT_DEADLINE.as_millis() as u64;
 
-    // The intent: held while the clock stands, refused once it passes.
     *dialing.audit.hang.lock().unwrap() = Some("peer_enroll_requested");
     let mut enrolling = tokio::spawn({
         let (commands, owner) = (commands.clone(), owner.clone());
@@ -1776,8 +1675,6 @@ async fn an_audit_that_never_answers_ends_the_call_at_its_deadline() {
     assert!(!dialed.load(SeqCst), "nothing is dialed without an intent");
     assert!(dialing.audit.records().is_empty());
 
-    // The outcome: a kept peer is forgotten, and the answer refused at the
-    // deadline while the removal stands.
     let intent = PublicIntent::new(
         InvitationId::new([1; 16]),
         AttemptId::new([2; 16]),
@@ -1819,10 +1716,6 @@ async fn an_audit_that_never_answers_ends_the_call_at_its_deadline() {
     assert_eq!(kept[0]["kind"], "peer_forget_requested");
 }
 
-/// The poller names a status's change by the transition the record's store
-/// began, not by what the record holds afterwards: an approval whose save
-/// went through, and an ending whose cache removal then failed, leaving the
-/// record active as it was, are each named by what was begun.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_slot_names_the_transition_a_status_began_whatever_storage_did() {
     let fixture = Fixture::new().await;
@@ -1853,7 +1746,6 @@ async fn a_slot_names_the_transition_a_status_began_whatever_storage_did() {
         other => panic!("{other:?}"),
     };
 
-    // A status that saves nothing begins nothing.
     let slot = dialing.records.slot(key);
     assert_eq!(slot.transition(), None);
     assert!(slot.load_credential().unwrap().is_none());
@@ -1866,7 +1758,6 @@ async fn a_slot_names_the_transition_a_status_began_whatever_storage_did() {
     assert_eq!(slot.transition(), Some(SlotTransition::Approved));
     assert_eq!(slot.outcome(), Some(SlotOutcome::Landed));
     assert!(active(&dialing.records));
-    // Saved again as it is: nothing begun.
     let again = dialing.records.slot(key);
     again
         .save_credential(&credential, &receiver, intent)
@@ -1874,9 +1765,6 @@ async fn a_slot_names_the_transition_a_status_began_whatever_storage_did() {
     assert_eq!(again.transition(), None);
     assert_eq!(again.outcome(), None);
 
-    // The ending's cache removal fails: a directory stands where SQLite's
-    // journal would be. The record is left active, and the change is still
-    // the ending that was begun.
     let journal = dialing
         .records
         .cache_path(&key)
@@ -1886,7 +1774,6 @@ async fn a_slot_names_the_transition_a_status_began_whatever_storage_did() {
     let ending = dialing.records.slot(key);
     assert!(ending.end_enrollment(intent).is_err());
     assert_eq!(ending.transition(), Some(SlotTransition::Ended));
-    // The status read may report that ending; its change did not land.
     assert_eq!(ending.outcome(), Some(SlotOutcome::NotLanded));
     assert!(active(&dialing.records), "the record is as it was");
 }

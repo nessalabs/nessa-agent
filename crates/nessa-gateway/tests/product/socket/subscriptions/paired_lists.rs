@@ -1,4 +1,3 @@
-//! Grant-scoped catalogue replacements, through the actual socket owner.
 use super::*;
 use crate::conversation::application::{
     ConversationSummaries, ShareGrantChange, ShareGrantTransition, ShareGrants,
@@ -442,8 +441,6 @@ async fn a_paired_list_admits_its_scope_before_service_availability() {
 #[path = "paired_lists/stress.rs"]
 mod stress;
 
-/// A committed change wakes an established paired list even when its SQL
-/// head cannot be read: the real socket ends it with the typed storage failure.
 #[tokio::test]
 async fn a_paired_list_ends_with_storage_failure_after_its_initial_read() {
     use nessa_data::local::rusqlite::Connection;

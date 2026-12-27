@@ -1,6 +1,3 @@
-//! Seeded paired catalogue histories, with the mock agent and actual socket,
-//! service and metadata store (L13). Canonical browser/stress wiring remains a
-//! separate gate owned by the shared verification harness.
 use super::*;
 use crate::conversation::application::ConversationCatalogue;
 use crate::product::socket::tests::subscriptions::following::held_list::HeldList;
@@ -25,8 +22,6 @@ enum Step {
     Reconnect,
 }
 
-/// Test-only progress remains visible if libtest never receives a completed
-/// result. Static labels and ordinals reveal no conversation or credential data.
 struct Progress {
     seed: u64,
     started: Instant,
@@ -41,8 +36,6 @@ impl Progress {
     }
 
     fn at(&self, phase: &'static str, ordinal: usize) {
-        // eprintln! is captured until the test returns; this write preserves
-        // the last phase when the enclosing CI step reaches its limit.
         let _ = writeln!(
             std::io::stderr().lock(),
             "paired_catalogue seed={} phase={phase} ordinal={ordinal} elapsed_ms={}",
@@ -52,7 +45,6 @@ impl Progress {
     }
 }
 
-/// A replayable permutation; every cycle exercises every transition.
 fn plan(seed: &mut u64) -> [Step; 6] {
     let mut steps = [
         Step::Hidden,
@@ -69,8 +61,6 @@ fn plan(seed: &mut u64) -> [Step; 6] {
     steps
 }
 
-/// This fixture's main row is newer than the zero-time synthetic grant rows.
-/// Their IDs define the remaining order independently of the listing query.
 struct ExpectedCatalogue {
     main: String,
     active: BTreeSet<String>,
@@ -93,8 +83,6 @@ impl ExpectedCatalogue {
             .iter()
             .map(|row| row["sessionId"].as_str().unwrap())
             .collect();
-        // The wire budget may shorten the service's bounded list again. Its
-        // rows must still be a nonempty prefix of the independent ordering.
         assert!(!actual.is_empty());
         assert!(actual.len() <= expected.len());
         assert_eq!(
@@ -202,8 +190,6 @@ async fn run(seed: u64, cycles: usize) {
             progress.at("granted_rows", index + 1);
         }
     }
-    // More newer hidden rows than the bound: filtering after LIMIT cannot
-    // construct the oracle's first page.
     let mut hidden = None;
     for index in 0..=MAX_LISTED_CONVERSATIONS {
         hidden = Some(stored_row(&fixture, 2_000_000_000_000, false).await);
@@ -433,8 +419,6 @@ async fn paired_catalogue_seeded_mock_agent_stress_seed_1() {
     Progress::new(1).at("test_body_complete", 1);
 }
 
-// Each seed owns a fresh fixture. Let the existing libtest scheduler run these
-// independently instead of holding later seeds behind an unrelated setup.
 #[tokio::test]
 async fn paired_catalogue_seeded_mock_agent_stress_seed_7() {
     run(7, 1).await;

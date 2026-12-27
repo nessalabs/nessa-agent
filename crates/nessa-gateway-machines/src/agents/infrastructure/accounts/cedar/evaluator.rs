@@ -1,6 +1,3 @@
-//! The account management bundle: who may see, rename and choose an agent
-//! account. Validated strictly when built; any error refuses.
-
 use crate::agents::application::{
     AccountCaller, AccountManagement, AccountUseDecision, AccountUseFacts,
     AgentAccountManagementPolicyEvaluator,
@@ -15,14 +12,12 @@ use std::str::FromStr;
 const SCHEMA: &str = include_str!("schema.json");
 const POLICIES: &str = include_str!("policies.cedar");
 
-/// Strictly validated account management policies.
 pub struct CedarAgentAccountPolicy {
     schema: Schema,
     policies: PolicySet,
     authorizer: Authorizer,
 }
 
-/// The bundle did not validate.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PolicyUnavailable;
 

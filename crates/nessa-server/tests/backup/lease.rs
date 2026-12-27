@@ -1,5 +1,3 @@
-//! The export hold is the conversation service's admission lock.
-
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 

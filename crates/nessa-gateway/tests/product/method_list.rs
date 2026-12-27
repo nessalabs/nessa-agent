@@ -1,6 +1,3 @@
-//! `ProductMethod` is generated from `protocol/product/manifest.json`: these
-//! hold it to that file, and its typed params to the shared fixtures.
-
 use crate::product::method_list::{action_for_method, ProductMethod};
 use nessa_product_values::shapes::EmptyResult;
 use nessa_product_values::{ErrorCode, Method, ProductLane};
@@ -46,8 +43,6 @@ fn spec_contract_002_every_method_decodes() {
     let mut decoded = 0;
     for (name, spec) in manifest() {
         let method = ProductMethod::parse(&name).unwrap();
-        // A string is never params. (A derived struct decodes from an array
-        // as serde allows; that is the handlers' decode too, unchanged here.)
         assert!(!method.takes(json!("params")), "{name} took a string");
         match spec["params"].as_str() {
             None => {

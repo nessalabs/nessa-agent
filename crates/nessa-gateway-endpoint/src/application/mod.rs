@@ -1,5 +1,3 @@
-//! Coordinates publication and discovery through caller-owned ports.
-
 mod ports;
 mod publish;
 

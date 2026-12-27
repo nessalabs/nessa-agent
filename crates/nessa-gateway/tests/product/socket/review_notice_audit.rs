@@ -74,8 +74,6 @@ impl ReviewFixture {
     }
 }
 
-/// Test port with one independent acknowledgement per explicitly gated record.
-/// Capture and acknowledgement are separate observations.
 struct GatedAudit {
     records: Mutex<Vec<Arc<ReviewNoticeAuditRecord>>>,
     releases: Mutex<VecDeque<oneshot::Receiver<Result<(), ReviewNoticeAuditFailure>>>>,
@@ -246,8 +244,6 @@ async fn review_notice_publication_waits_for_audit_acknowledgement() {
         receive.try_recv().is_err(),
         "capture alone must not disclose the review"
     );
-    // Make both branches ready in the owner's next poll. A ready durable
-    // acknowledgement wins its exact deadline, preserving the positive case.
     clock.advance(5_000);
     acknowledge.send(Ok(())).unwrap();
     let queued = timeout(Duration::from_secs(2), receive.recv())
@@ -382,8 +378,6 @@ async fn review_notice_reselects_after_shared_changes_during_audit() {
             );
             next_acknowledgement.send(Ok(())).unwrap();
         }
-        // A board that only moved is published at the generation the
-        // selection was taken at, and the next frame catches up to the board.
         loop {
             let queued = timeout(Duration::from_secs(2), frames.recv())
                 .await
@@ -560,8 +554,6 @@ async fn review_notice_exhaustion_names_the_check_behind_each_pass() {
     assert!(receive.recv().await.is_none());
 }
 
-/// Adds a review of another conversation to the board while each of the first
-/// `churns` audits is written, as other busy agents do.
 struct BoardChurnAudit {
     board: Arc<PermissionMemory>,
     churns: std::sync::atomic::AtomicUsize,
@@ -595,7 +587,6 @@ async fn review_notice_board_traffic_during_audit_is_published_without_closing()
         Arc::new(RecordingReviewNoticeAudit::default()),
         Arc::new(MonotonicReviewNoticeClock::new()),
     );
-    // More board changes than the bound on access changes.
     let audit = Arc::new(BoardChurnAudit {
         board: fixture.board.clone(),
         churns: std::sync::atomic::AtomicUsize::new(6),
@@ -616,13 +607,11 @@ async fn review_notice_board_traffic_during_audit_is_published_without_closing()
         panic!("review snapshot expected")
     };
     assert_eq!(payload.reviews.len(), 1, "only the visible review is shown");
-    // The next pass may already be auditing while this frame is held.
     assert!(
         audit.records.lock().unwrap().len() <= 2,
         "the review is shown after its first audit, though the board moved during it"
     );
     drop(first._slot);
-    // Each later change is published in turn until the board holds still.
     loop {
         let queued = timeout(Duration::from_secs(2), frames.recv())
             .await
@@ -703,7 +692,6 @@ async fn review_notice_audit_survives_publisher_loss() {
         let (socket, peer) = test_socket(None);
         let task = tokio::spawn(run_authenticated(socket, fixture.state.clone(), session));
         audit.captured().await;
-        // Closing the input makes the real connection owner abort its publisher.
         drop(peer);
         timeout(Duration::from_secs(2), task)
             .await
@@ -764,7 +752,6 @@ async fn review_notice_audit_survives_wire_failure() {
             ReviewFixture::new(audit.clone(), Arc::new(MonotonicReviewNoticeClock::new()));
         let session = authenticate(&fixture.state).await;
         let (socket, peer) = test_socket(None);
-        // Keep input alive so only physical response delivery fails.
         let TestPeer {
             input,
             output,
@@ -863,7 +850,6 @@ async fn review_notice_audit_admission_is_bounded_before_decision() {
     assert!(receive.recv().await.is_none());
     assert!(audit.records.lock().unwrap().is_empty());
     drop(admissions);
-    // Bounded refusal does not poison future admissions.
     let _next = auditor.admit().await.unwrap();
 }
 
@@ -1174,8 +1160,6 @@ impl Drop for DroppedObserver {
     }
 }
 
-/// Observes cancellation of the real adapter's async result, without changing
-/// its physical worker or adding a production-only test path.
 struct ObservedAdapter {
     audit: DurableReviewNoticeAudit,
     started: Semaphore,
@@ -1296,8 +1280,6 @@ async fn review_notice_durable_audit_retains_physical_write() {
     first.abort();
     assert!(first.await.unwrap_err().is_cancelled());
     assert!(first_frames.recv().await.is_none());
-    // The independent audit observer times out too. Its physical write remains
-    // blocked inside the real adapter and still owns the instance's one slot.
     observer_clock.advance(5_000);
     timeout(Duration::from_secs(2), audit.dropped.acquire())
         .await
@@ -1434,9 +1416,6 @@ async fn review_notice_durable_audit_failure_prevents_publication_and_preserves_
     );
 }
 
-/// #979: the close reason has its own slot, so a control lane already full
-/// of answers cannot crowd it out. The peer reads every queued answer and
-/// then the typed close, never a bare end of stream.
 #[tokio::test]
 async fn review_notice_audit_failure_with_full_control_lane_ends_connection() {
     let (audit, acknowledge) = GatedAudit::one();
@@ -1446,7 +1425,6 @@ async fn review_notice_audit_failure_with_full_control_lane_ends_connection() {
     let (socket, mut peer) = test_socket(Some(gate));
     let task = tokio::spawn(run_authenticated(socket, fixture.state.clone(), session));
     audit.captured().await;
-    // Hold an ordinary physical send, leaving every control slot available.
     admit(&peer, "gateway.getHealth", "held-ordinary").await;
     timeout(Duration::from_secs(2), peer.writing.recv())
         .await
@@ -1459,8 +1437,6 @@ async fn review_notice_audit_failure_with_full_control_lane_ends_connection() {
     acknowledge
         .send(Err(ReviewNoticeAuditFailure::Unavailable))
         .unwrap();
-    // The writer is still held, so nothing leaves the lane while the owner
-    // takes the failure and ends: give it those turns before the release.
     for _ in 0..64 {
         tokio::task::yield_now().await;
     }
@@ -1497,7 +1473,6 @@ async fn review_notice_audit_failure_with_full_control_lane_ends_connection() {
             other => panic!("unexpected frame {other:?}"),
         }
     }
-    // Every answer was queued: the lane was full when the owner ended.
     assert_eq!(answers, lane, "the queued control answers go first");
     assert_eq!(
         close.expect("a typed close, not a bare end of stream").code,
@@ -1605,8 +1580,6 @@ async fn review_notice_shutdown_retains_lost_transferred_task() {
         Arc::new(ManualAuditClock::default()),
     ));
     let admitted = auditor.admit().await.unwrap();
-    // A runtime that is never polled drops the transferred owner before its
-    // first instruction. There is no task left that could publish its result.
     let observer = tokio::task::spawn_blocking(move || {
         let runtime = Builder::new_current_thread().build().unwrap();
         let entered = runtime.enter();
@@ -1825,7 +1798,6 @@ async fn review_notice_metadata_read_failure_closes_before_false_empty_snapshot(
     assert!(peer.output.recv().await.is_none());
     assert_eq!(policy.asked(), 0);
     assert!(audit.records.lock().unwrap().is_empty());
-    // No board, share or authentication revision changes: only the read recovers.
     let recovered = notice_snapshot(
         fixture.board.clone(),
         fixture.state.clone(),
@@ -1938,7 +1910,6 @@ fn review_count(queued: QueuedResponse) -> usize {
     payload.reviews.len()
 }
 
-/// M1. The row is already a tombstone when selection reads it.
 #[tokio::test]
 async fn deletion_before_the_metadata_read_publishes_no_candidate() {
     let audit = Arc::new(RecordingReviewNoticeAudit::default());
@@ -1967,8 +1938,6 @@ async fn deletion_before_the_metadata_read_publishes_no_candidate() {
     ));
 }
 
-/// M2. Tombstone commits while the metadata read is held, then the recipient
-/// becomes Admin, and the board still has the review.
 #[tokio::test]
 async fn deletion_between_metadata_and_authority_does_not_publish_to_a_promoted_admin() {
     let audit = Arc::new(RecordingReviewNoticeAudit::default());
@@ -2019,8 +1988,6 @@ async fn deletion_between_metadata_and_authority_does_not_publish_to_a_promoted_
     assert_eq!(task.await.unwrap(), Ok(()));
 }
 
-/// M3. Cedar has answered from the live row. The tombstone commits before
-/// audit acknowledgement. The recorded decision stays that allow.
 #[tokio::test]
 async fn deletion_after_cedar_before_audit_ack_drops_admission_and_keeps_the_decision() {
     let (audit, acknowledge) = GatedAudit::one();
@@ -2063,8 +2030,6 @@ async fn deletion_after_cedar_before_audit_ack_drops_admission_and_keeps_the_dec
     assert_eq!(task.await.unwrap(), Ok(()));
 }
 
-/// M4. The same acknowledgement wait, after the tombstone: one fresh
-/// selection, then the empty frame. The publisher does not keep rereading.
 #[tokio::test]
 async fn deletion_during_audit_acknowledgement_retries_once_and_does_not_publish() {
     let (audit, acknowledge) = GatedAudit::one();
@@ -2091,8 +2056,6 @@ async fn deletion_during_audit_acknowledgement_retries_once_and_does_not_publish
     assert_eq!(audit.records.lock().unwrap().len(), 2);
 }
 
-/// M5. The frame was admitted, then the tombstone commits while publication
-/// waits for a UI slot. That admitted notice may still be delivered.
 #[tokio::test]
 async fn deletion_after_admission_still_delivers_the_admitted_notice() {
     let (audit, acknowledge) = GatedAudit::one();
@@ -2164,8 +2127,6 @@ async fn deletion_after_admission_still_delivers_the_admitted_notice() {
     assert!(futures_util::poll!(publisher.as_mut()).is_ready());
 }
 
-/// M8. Visibility moves while token validation is waiting. The board check
-/// after that wait drops the candidate captured before the move.
 #[tokio::test]
 async fn visibility_change_during_token_validation_drops_the_in_flight_candidate() {
     let audit = Arc::new(RecordingReviewNoticeAudit::default());
@@ -2204,9 +2165,6 @@ async fn visibility_change_during_token_validation_drops_the_in_flight_candidate
     assert_eq!(task.await.unwrap(), Ok(()));
 }
 
-/// M9. The catalogue incarnation is replaced and the revision counter is
-/// reused at the value the live read captured. The old token must not admit
-/// the deleted row.
 #[tokio::test]
 async fn replaced_incarnation_with_a_reused_revision_does_not_publish_deleted_metadata() {
     let audit = Arc::new(RecordingReviewNoticeAudit::default());
@@ -2305,9 +2263,6 @@ async fn a_summary_revision_during_audited_selection_does_not_force_another_answ
     assert_eq!(task.await.unwrap(), Ok(()));
 }
 
-/// Another connection commits the tombstone after this read has the live row
-/// and before it reads `change_revision`. Promoting the recipient does not
-/// publish that row.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_tombstone_on_another_connection_during_the_admission_read_does_not_publish_to_a_new_admin(
 ) {

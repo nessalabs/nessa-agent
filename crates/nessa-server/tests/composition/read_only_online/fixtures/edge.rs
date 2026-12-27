@@ -1,16 +1,3 @@
-//! A stand-in for cloudflared, as the stress check's `fake-cloudflared.mjs`
-//! is: the gateway starts it as it would the real program
-//! (`NESSA_TUNNEL_PROGRAM`, debug builds only) and asks its metrics address
-//! `/ready` and `/quicktunnel`. Its public side copies each TCP connection
-//! to the ingress `--url` names, so a WebSocket opened there reaches the
-//! gateway's real tunnel ingress, as it would through Cloudflare's edge.
-//!
-//! ```text
-//! dialer ── ws://127.0.0.1:<edge>/native ──▶ this program ──▶ the gateway's ingress
-//! ```
-//!
-//! Everything it prints goes to `<tunnel>/cloudflared.log`: its pid and
-//! public origin once it serves, then `connection N` for each one taken.
 use super::CLOUDFLARED;
 use std::{
     io::{self, BufRead, BufReader, Read, Write},
@@ -19,14 +6,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// The stand-in as the gateway runs it, and the log it writes.
 pub(in crate::composition::read_only_online_tests) struct Edge {
     program: PathBuf,
 }
 impl Edge {
-    /// A script in `directory` that runs this test binary's stand-in. The
-    /// gateway clears the program's environment, so the script carries its
-    /// arguments across in one of its own.
     pub(in crate::composition::read_only_online_tests) fn new(directory: &Path) -> Self {
         use std::os::unix::fs::PermissionsExt;
         let program = directory.join("cloudflared");
@@ -42,12 +25,9 @@ impl Edge {
         std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
         Self { program }
     }
-    /// The program to name as `NESSA_TUNNEL_PROGRAM`.
     pub(in crate::composition::read_only_online_tests) fn program(&self) -> &Path {
         &self.program
     }
-    /// The pid and public origin it printed once serving for the gateway
-    /// at `root`.
     pub(in crate::composition::read_only_online_tests) fn serving(root: &Path) -> (u32, String) {
         let log = root.join("tunnel").join("cloudflared.log");
         let deadline = Instant::now() + Duration::from_secs(30);
@@ -66,7 +46,6 @@ impl Edge {
             std::thread::sleep(Duration::from_millis(50));
         }
     }
-    /// How many connections it has taken for the gateway at `root`.
     pub(in crate::composition::read_only_online_tests) fn connections(root: &Path) -> usize {
         std::fs::read_to_string(root.join("tunnel").join("cloudflared.log"))
             .unwrap_or_default()
@@ -76,13 +55,10 @@ impl Edge {
     }
 }
 
-/// Ends a process when dropped: the gateway leaves its tunnel's program
-/// running when it stops, as it does across restarts.
 pub(in crate::composition::read_only_online_tests) struct EndsProcess(pub u32);
 impl Drop for EndsProcess {
     fn drop(&mut self) {
         // SAFETY: kill takes plain integers; the pid is the test's own
-        // stand-in, which nothing else waits on.
         unsafe {
             libc::kill(self.0 as libc::pid_t, libc::SIGKILL);
         }

@@ -1,4 +1,3 @@
-//! A peer's retained JSON must preserve the immutable public choice.
 use super::*;
 use nessa_auth::domain::CredentialId;
 

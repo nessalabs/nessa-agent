@@ -7,10 +7,6 @@ use nessa_product_values::limits::PRODUCT_SESSION_PATH;
 use std::time::Duration;
 use tokio_tungstenite::tungstenite::{client::IntoClientRequest, http::StatusCode, Message};
 
-/// How long one upgrade may take. Every create and wake waits for it, so a
-/// cloud route that never answers costs a wake this much before the box's
-/// tunnel is used instead; a route that refuses or drops the upgrade costs
-/// only its own answer.
 const PROBE_BUDGET: Duration = Duration::from_secs(10);
 
 pub struct WebSocketGatewayProbe;
@@ -102,7 +98,6 @@ mod tests {
                 .await
         );
 
-        // Something else that upgrades there is not the gateway.
         let other = serve(says(r#"{"hello":"world"}"#)).await;
         assert!(
             !WebSocketGatewayProbe
@@ -110,8 +105,6 @@ mod tests {
                 .await
         );
 
-        // A route that answers HTTP but not the upgrade, as a proxy that
-        // drops WebSockets would.
         let plain = serve(Router::new().route(
             PRODUCT_SESSION_PATH,
             get(|| async { "ready".into_response() }),
@@ -123,7 +116,6 @@ mod tests {
                 .await
         );
 
-        // Nothing listening.
         let closed = {
             let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
             format!("ws://{}", listener.local_addr().unwrap())

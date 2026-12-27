@@ -1,7 +1,3 @@
-//! A conversation list keeps, on the wire, whether its bound left any out.
-//! An observation page keeps the same for one catalogue page, and its cursor
-//! is decimal text with no leading zeros. A list longer than one frame is
-//! cut to the frame and says so.
 use super::{fitted_list, list_result, observe_result, success, ConversationList};
 use nessa_protocol::protocol::MAX_PAYLOAD_BYTES;
 use nessa_session_view::view::{
@@ -112,10 +108,8 @@ fn a_list_longer_than_a_frame_is_cut_and_says_so() {
         "{} bytes",
         wire.len()
     );
-    // Newest first, kept in order: the rows kept are the list's first ones.
     assert_eq!(cut.items[0].session_id, entry(0).conversation_id);
 
-    // One more row would not have fit.
     let more = list_result(
         ConversationList {
             conversations: (0..=cut.items.len()).map(entry).collect(),
@@ -126,7 +120,6 @@ fn a_list_longer_than_a_frame_is_cut_and_says_so() {
     let wire = success("request", &more).to_wire_text().unwrap();
     assert!(wire.len() > MAX_PAYLOAD_BYTES as usize);
 
-    // A list that fits is left whole.
     let short = list_result(
         ConversationList {
             conversations: (0..3).map(entry).collect(),

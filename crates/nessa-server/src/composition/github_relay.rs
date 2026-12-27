@@ -1,5 +1,3 @@
-//! Optional provider inbox. The host supplies its baked stage through the existing
-//! managed launch contract; absent stage configuration leaves this feature off.
 use crate::timer::clock;
 use crate::{
     core::RunError,
@@ -178,8 +176,6 @@ async fn credentials(
         .clone())
 }
 
-// Agent-backed GitHub sign-in is composed only on Unix in mainline. Other
-// targets retain local inbox reads and refuse connecting without that owner.
 #[cfg(not(unix))]
 async fn credentials(
     _environment: &Environment,
@@ -250,10 +246,6 @@ async fn cli_vault(
     .map_err(|message| RunError::Runtime(message.into()))
 }
 
-/// The relay's store, which also wakes the issue sync of every project that
-/// takes its issues from a repository once an `issues` event of it is kept
-/// (nessa-agent#1540). The sync reads GitHub itself: the event only says
-/// when.
 struct IssueWake {
     inner: Arc<dyn RelayStore>,
     sources: Option<Arc<nessa_issues::application::IssueSources>>,

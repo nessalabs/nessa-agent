@@ -2,10 +2,6 @@ use crate::conversation::domain::Creation;
 use nessa_conversation_stores::infrastructure::NessaRecordWatches;
 use tempfile::TempDir;
 
-/// A product route state for host cleanup tests: one conversation granted to
-/// a paired receiver, its record storage holding one opening save, and the passive-read and change
-/// sources composition binds. Nothing is admitted on it, so a host cleanup
-/// test decides what is in flight.
 pub struct HostProductFixture {
     state: ProductRouteState,
     storage: Arc<RecordStorage>,
@@ -40,7 +36,6 @@ impl HostProductFixture {
         .await;
         let storage = Arc::new(RecordStorage::new(directory.path().join("records")).unwrap());
         storage.initialize().await.unwrap();
-        // One durable opening save, so a record head read finds the history.
         let session = SessionId::new(id.to_string()).unwrap();
         let writer = storage.open(session.clone()).await.unwrap();
         let provider = ProviderIdentity::new("fixture", "model", "workspace").unwrap();

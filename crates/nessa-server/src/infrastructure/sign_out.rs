@@ -1,14 +1,3 @@
-//! Runs an account's sign-out: the agent's own program, in a process group
-//! of its own, pointed at the account's folder with every login variable
-//! removed (docs/design/agent-accounts.md, "Remove").
-//!
-//! ```text
-//! spawn (own group, no stdin/stdout/stderr) ──▶ lease names its group
-//!   ──▶ exited 0 within the wait? done : failed (ended if still running)
-//! ```
-//!
-//! A process adapter: it starts and holds subprocesses for a port its caller
-//! owns (scripts/workspace-lints.test.mjs lists it).
 #![allow(clippy::disallowed_types)]
 
 use nessa_gateway_machines::agents::application::{AccountSignOut, SignOutCommand, SignOutFailed};
@@ -16,9 +5,7 @@ use nessa_types::agents::launch::OpeningLease;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
-/// How often a running sign-out is looked at.
 const LOOK_EVERY: Duration = Duration::from_millis(100);
-/// How many looks a sign-out gets before it is ended: one minute.
 const LOOKS: u32 = 600;
 
 pub(crate) struct ProcessAccountSignOut;

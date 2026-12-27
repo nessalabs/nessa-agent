@@ -72,7 +72,6 @@ use self::writer::{
     QueuedResponse, ResponseClass, WireResponse,
 };
 
-/// Run one mandatory-authentication product session.
 pub async fn handle_socket<S>(socket: S, state: ProductRouteState)
 where
     S: Stream<Item = Result<Message, Error>> + Sink<Message> + Unpin + Send + 'static,
@@ -80,7 +79,6 @@ where
     serve_session(socket, state, &BearerProof).await
 }
 
-/// Run one product session whose credential evidence `proof` checks.
 pub async fn serve_session<S, P>(mut socket: S, state: ProductRouteState, proof: &P)
 where
     S: Stream<Item = Result<Message, Error>> + Sink<Message> + Unpin + Send + 'static,
@@ -134,26 +132,16 @@ where
     }
 }
 
-/// One record frame in flight on a socket. Fixed: the lane below is this wide.
 pub const RECORD_SLOT: usize = 1;
-/// One record response queued on a socket.
 pub const RECORD_LANE: usize = 1;
-/// One refusal queued while the writer is inside another frame.
 pub const REFUSAL_LANE: usize = 1;
 
-/// App calls read while one app refusal waits for the refusal lane. A control
-/// frame behind them is still admitted. Past this, reading pauses so the hold
-/// cannot grow without bound.
-/// `a_release_is_admitted_while_an_app_refusal_waits`.
 const HELD_INPUT_WHILE_APP_REFUSAL: usize = 16;
 
 #[derive(Clone, Copy, Default)]
 struct Places<'a> {
     connection: Option<ConnectionId>,
-    /// The client id its handshake named (`nessa-browser`, `nessa-cli`, …):
-    /// claimed, never proof, and kept with each send it makes.
     client: Option<&'a str>,
-    /// Where this socket's denied calls are journaled.
     journal: Option<&'a Arc<SocketJournal>>,
 }
 
@@ -167,7 +155,6 @@ type RefreshCheck<'a> = Pin<
     Box<dyn Future<Output = Result<(AuthenticatedSession, Standing), AccessError>> + Send + 'a>,
 >;
 
-/// An authenticated connection from a client its tests name `test-client`.
 #[cfg(test)]
 async fn run_authenticated<S>(socket: S, state: ProductRouteState, session: AuthenticatedSession)
 where
@@ -195,8 +182,6 @@ where
     .await;
 }
 
-/// Serve an authenticated connection from `client`, the id its handshake
-/// named, until it closes.
 async fn serve_authenticated<S>(
     socket: S,
     state: ProductRouteState,
@@ -229,8 +214,6 @@ async fn serve_authenticated<S>(
     let limits = state.limits;
     let (control_send, control_receive) = mpsc::channel(limits.control_lane());
     let (close_send, close_receive) = oneshot::channel();
-    // Why this owner ended the session, if it chose to. Sent once, after the
-    // loop, on its own slot (#979).
     let mut close: Option<ConnectionCloseReason> = None;
     let (refusal_send, refusal_receive) = mpsc::channel(REFUSAL_LANE);
     let (ordinary_send, ordinary_receive) = mpsc::channel(limits.ordinary_lane());
@@ -248,16 +231,8 @@ async fn serve_authenticated<S>(
     ));
     let control_slots = Arc::new(Semaphore::new(limits.control_slots()));
     let ordinary_slots = Arc::new(Semaphore::new(limits.ordinary_slots()));
-    // A registry revision is global, but each refresh wakes only this socket's
-    // publisher. Share changes keep their shared visibility notification.
     let (review_authority, authority_updates) = watch::channel(session.auth_revision());
-    // An opaque name for this socket in its notice failure logs, so two
-    // failures can be told apart as one socket or two. It is random and named
-    // nowhere else, so it says nothing about who is connected.
     let connection = Uuid::new_v4();
-    // A waiting review is a snapshot on the ordinary lane. Abort this before
-    // the lane's sender is dropped: the task holds one, and the writer
-    // finishes only when every sender is gone.
     let mut notice_task = state
         .conversation
         .permission_rules
@@ -322,22 +297,9 @@ async fn serve_authenticated<S>(
     let record_slots = Arc::new(Semaphore::new(RECORD_SLOT));
     let app_slots = Arc::new(Semaphore::new(limits.app_calls_per_socket()));
     let app_mounts = Arc::new(Mutex::new(HashMap::new()));
-    // An app call still running when the socket goes is cancelled: its
-    // review, if it is waiting on one, is withdrawn rather than left standing
-    // for nobody. One already sent finishes, and is recorded, on its own task.
     let mut app_calls: Vec<tokio::task::AbortHandle> = Vec::new();
-    // One app-lane refusal waiting for the single place on the refusal lane.
-    // A release answer is control, and the writer sends control before a
-    // refusal, so a second call past the lane used to find that place full
-    // and close the socket.
-    // `a_burst_of_reads_and_releases_refuses_the_rest_and_keeps_the_socket`.
     let mut app_refusal: Option<OutgoingMessage> = None;
-    // App calls read while that refusal waits. A control frame is admitted
-    // ahead of them, so a stalled refusal cannot hold a release unread.
-    // `a_release_is_admitted_while_an_app_refusal_waits`.
     let mut held_input: VecDeque<RequestFrame> = VecDeque::new();
-    // Any other refusal waiting for the refusal lane (`refuse_or_wait`). No
-    // frame is read while it waits, so it never needs a second place.
     let mut waiting_refusal: Option<OutgoingMessage> = None;
     let mut current_state = interval(state.settings.current_state_interval());
     current_state.set_missed_tick_behavior(MissedTickBehavior::Delay);
@@ -350,18 +312,12 @@ async fn serve_authenticated<S>(
         .enterprise
         .as_ref()
         .map(|enterprise| enterprise.link.cache().subscribe_views());
-    // Admission retains a response slot through the physical write (a record's
-    // until the writer takes it to send, row R64), so a stalled sink
-    // does not stop this owner from receiving or dispatching controls.
     let mut requests = FuturesUnordered::new();
     let mut writer_finished = false;
     let mut refresh: Option<RefreshCheck<'_>> = None;
     let mut input_check: Option<AuthorityCheck<'_>> = None;
     let mut pending_input: Option<AuthenticatedInput> = None;
     loop {
-        // A held app call is admitted only once the waiting refusal has a
-        // place. Until then the socket still reads, and a control frame is
-        // admitted ahead of what is held.
         let staged_record = if app_refusal.is_none()
             && waiting_refusal.is_none()
             && pending_input.is_none()
@@ -382,8 +338,6 @@ async fn serve_authenticated<S>(
         } else {
             None
         };
-        // Authority checks suspend only their own admission. Request completion,
-        // delivery teardown and expiry retain independently polled owners (R60).
         let admitted = if let Some(frame) = staged_record {
             Some((frame, clock::now()))
         } else {
@@ -393,8 +347,6 @@ async fn serve_authenticated<S>(
                 break;
             }
             outcome = async { notice_task.as_mut().expect("notice task selected while present").await }, if notice_task.is_some() => {
-                // Fatal publication belongs to this connection owner, and it
-                // ends the connection whatever the control lane holds.
                 notice_task = None;
                 let reason = match outcome {
                     Ok(Err(failure)) => {
@@ -505,7 +457,6 @@ async fn serve_authenticated<S>(
                         );
                         None
                     }
-                    // The writer has dropped the lane.
                     Err(_) => break,
                 }
             }
@@ -519,7 +470,6 @@ async fn serve_authenticated<S>(
                         );
                         None
                     }
-                    // The writer has dropped the lane.
                     Err(_) => break,
                 }
             }
@@ -561,8 +511,6 @@ async fn serve_authenticated<S>(
                         continue;
                     },
                 };
-                // A further app call would need another refusal place. Hold it
-                // and keep reading so a release behind it is still admitted.
                 if app_refusal.is_some()
                     && matches!(ResponseClass::for_method(&frame.method), ResponseClass::App)
                 {
@@ -573,9 +521,6 @@ async fn serve_authenticated<S>(
                 if record {
                     Some((frame, clock::now()))
                 } else {
-                    // Every deferred input asks current authority independently;
-                    // periodic refresh cannot authorize an input. Later inputs
-                    // wait behind this one without accumulating another queue.
                     pending_input = Some(AuthenticatedInput::Request(frame));
                     input_check = Some(Box::pin(current_session_error(&state, &session)));
                     None
@@ -598,17 +543,10 @@ async fn serve_authenticated<S>(
         let control = matches!(class, ResponseClass::Control);
         let record = matches!(class, ResponseClass::Record);
         let app = matches!(class, ResponseClass::App);
-        // Before the lane's own slot: a mount at its cap is refused without
-        // taking one, so the last slot stays available to another mount
-        // (`one_mount_cannot_fill_the_app_lane`).
         let mount_guard = if app {
             match reserve_app_mount(&app_mounts, request.frame(), limits.app_calls_per_mount()) {
                 Ok(guard) => guard,
                 Err(MountCap) => {
-                    // The refusal lane holds one frame. Parking this refusal,
-                    // as a full lane does, keeps a second capped call from
-                    // closing the socket while the writer is inside a control
-                    // frame (`a_mount_cap_refusal_waits_and_keeps_the_socket`).
                     note_limit("socket.app_mount");
                     refused(&state.runs, request.frame(), FULL);
                     app_refusal = Some(nothing_done(&request.frame().id, FULL));
@@ -628,8 +566,6 @@ async fn serve_authenticated<S>(
             &ordinary_slots
         };
         let Ok(slot) = slots.clone().try_acquire_owned() else {
-            // The reservation must not outlive the slot it did not get
-            // (`a_lane_refusal_does_not_stick_to_the_mount`).
             drop(mount_guard);
             note_limit(match class {
                 ResponseClass::Control => "socket.control_slots",
@@ -657,8 +593,6 @@ async fn serve_authenticated<S>(
             continue;
         };
         let slot = Arc::new(slot);
-        // The lane is the manifest's; its pool is `Admission`'s. The app-call
-        // lane takes no gateway permit (`Admission`).
         let admitted = match state.admission.admit(request) {
             Ok(admitted) => admitted,
             Err(full) => {
@@ -701,8 +635,6 @@ async fn serve_authenticated<S>(
                     &request_state,
                     &request_session,
                     request.into_frame(),
-                    // The same socket admission survives both response delivery
-                    // and physical work, even after a delivered read_timeout (R61).
                     RecordReadLease::new((
                         place.into_permit().expect("record reads have capacity"),
                         slot.clone(),
@@ -770,7 +702,6 @@ async fn serve_authenticated<S>(
     drop(provider_work);
     drop(browser);
     drop(area_work);
-    // Dropping the slot unsent lets the writer finish once the lanes drain.
     match close {
         Some(reason) => {
             let _ = close_send.send(reason);
@@ -825,7 +756,6 @@ pub(super) fn refused_with(response: &OutgoingMessage, code: &str) -> bool {
     )
 }
 
-/// A request on a connection with no window to publish: the tests' way in.
 #[cfg(test)]
 pub(super) async fn dispatch(
     state: &ProductRouteState,
@@ -875,9 +805,6 @@ async fn dispatch_on(
     response
 }
 
-/// The authorize stage: the session as it stands now, then the method's
-/// grant, before the handler. The lane's permit is held until the answer is
-/// made.
 async fn answer_request(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
@@ -916,7 +843,6 @@ async fn answer_request(
             let id = frame.id.clone();
             match Authorized::new(request) {
                 Some(authorized) => dispatch_authorized(authorized),
-                // Authorization refuses a method the manifest lacks first.
                 None => nothing_done(&id, "not_supported"),
             }
         }
@@ -960,14 +886,6 @@ pub(super) fn success<T: serde::Serialize>(request_id: &str, payload: &T) -> Out
         .unwrap_or_else(|_| failure(request_id, "internal_error"))
 }
 
-// Which request to blame for a frame that did not decode. Answer
-// `invalid_request` when the envelope parser reads one JSON object, no decoded
-// envelope name appears twice, `type` is `req`, and `id` is one Unicode string
-// of 1 to 256 bytes. An envelope name that is not Unicode is skipped, so two
-// of them are not a duplicate. A repeated name inside a nested value, or a
-// nested string that is not Unicode, still leaves that id. Deeper than 127
-// containers, the envelope is not read. Anything else gets no reply, and the
-// caller's own timeout settles it.
 fn correlatable_invalid_request(text: &str) -> Option<OutgoingMessage> {
     let value = unique_envelope(text).ok()?;
     let object = value.as_object()?;
@@ -1016,8 +934,6 @@ pub(super) fn failure_with_details(
     ))
 }
 
-/// The product route fixture the socket tests and composition's
-/// host-cleanup tests build on.
 #[cfg(any(test, feature = "test-support"))]
 pub mod route_fixture {
     include!("../../tests/product/socket/route_fixture.rs");
@@ -1069,7 +985,6 @@ mod tests {
     use std::time::Duration;
     use tokio::sync::OwnedSemaphorePermit;
 
-    /// A writer's close slot whose owner ended without a reason.
     fn no_close() -> oneshot::Receiver<ConnectionCloseReason> {
         oneshot::channel().1
     }
@@ -1142,7 +1057,6 @@ mod tests {
     use tokio_tungstenite::WebSocketStream;
     use uuid::Uuid;
 
-    /// No receiver binding: the session is an owner surface or a local member.
     struct UnpairedBinding;
     impl ReceiverAuthority for UnpairedBinding {
         fn resolve<'a>(
@@ -1154,7 +1068,6 @@ mod tests {
         }
     }
 
-    /// A paired device whose binding owner is `owner`, signed in on this credential.
     struct DeviceBinding;
     impl ReceiverAuthority for DeviceBinding {
         fn resolve<'a>(
@@ -1175,7 +1088,6 @@ mod tests {
         }
     }
 
-    /// A read grant on one conversation, for receiver `device` only.
     struct GrantedConversation(String);
     impl ShareGrants for GrantedConversation {
         fn held_grant<'a>(
@@ -1217,7 +1129,6 @@ mod tests {
         }
     }
 
-    /// A read grant that a test can take away while a review is still waiting.
     struct ToggleGrant {
         conversation: String,
         open: Arc<AtomicBool>,
@@ -1417,9 +1328,6 @@ mod tests {
             .unwrap();
     }
 
-    /// The manifest is the only declaration of each method's grant.
-    /// A method with no `grant` field fails here, and so does a generated
-    /// mapping that answers something else.
     #[test]
     fn action_for_method_is_the_manifest_grant() {
         let manifest: Value = serde_json::from_str(include_str!(concat!(
@@ -1590,8 +1498,6 @@ mod tests {
         response.error.unwrap().code
     }
 
-    /// An unpaired member who can write conversations is still a grant.
-    /// Admission's owner turn is not the rule principal.
     #[tokio::test]
     async fn an_unpaired_member_cannot_list_or_revoke_remembered_rules() {
         let (_directory, board) = open_rules();
@@ -1649,8 +1555,6 @@ mod tests {
         );
     }
 
-    /// The waiting-review board is global. Each socket is told only the
-    /// reviews in conversations that principal may read.
     #[tokio::test]
     async fn a_review_notice_names_only_a_conversation_the_recipient_may_read() {
         let (_directory, board) = open_rules();
@@ -1840,8 +1744,6 @@ mod tests {
                 );
                 assert_eq!(board.visibility(), visibility);
             }
-            // The board and share state stay unchanged throughout. Keep the same
-            // connection/publisher alive across first refresh, promotion and demotion.
             let replace_membership = |role, status| {
                 let mut current = authority.snapshot.lock().unwrap();
                 let mut next = snapshot(role, status);
@@ -1967,8 +1869,6 @@ mod tests {
         );
         assert_eq!((first_policy.asked(), second_policy.asked()), (2, 1));
         assert_eq!(board.visibility(), visibility);
-        // At 21 seconds the fast connection has observed the same revision;
-        // the slow connection has not performed its first refresh yet.
         tokio::time::advance(Duration::from_secs(10)).await;
         assert!(timeout(Duration::from_secs(1), first.output.recv())
             .await
@@ -2117,7 +2017,6 @@ mod tests {
         assert!(
             matches!(&first.message, WireResponse::ReviewWaiting { payload, .. } if payload.reviews.len() == 1)
         );
-        // Retaining the queued frame retains its sole publication permit.
         *authority.snapshot.lock().unwrap() =
             snapshot(MembershipRole::Member, MembershipStatus::Active);
         authority.snapshot.lock().unwrap().revision = 2;
@@ -2125,9 +2024,6 @@ mod tests {
         assert!(futures_util::poll!(publisher.as_mut()).is_pending());
         assert_eq!(policy.asked(), 2);
         assert!(receive.try_recv().is_err());
-        // The Ready test sink captures and acknowledges in the same task poll.
-        // Poll through final version validation into the held UI permit before
-        // promotion: this pins admitted in-flight publication, not selection.
         timeout(Duration::from_secs(2), async {
             while audit.records.lock().unwrap().len() < 2 {
                 tokio::task::yield_now().await;
@@ -2322,8 +2218,6 @@ mod tests {
         }
     }
 
-    /// A tombstone committed while metadata is held must not publish on the
-    /// live row captured before that deletion, even when the recipient is Admin.
     #[tokio::test]
     async fn deleted_metadata_cannot_publish_with_later_admin_authority() {
         let (_directory, board) = open_rules();
@@ -2397,8 +2291,6 @@ mod tests {
         );
     }
 
-    /// A repository reply is outside data. Its identity is correlated before
-    /// either Cedar or the notice publisher consumes its ownership metadata.
     #[tokio::test]
     async fn a_review_notice_refuses_mismatched_metadata_before_policy_or_publication() {
         let (_directory, board) = open_rules();
@@ -2457,8 +2349,6 @@ mod tests {
         }
     }
 
-    /// A paired grant that goes away while the review is still waiting drops
-    /// that review from the next snapshot. The board generation does not move.
     #[tokio::test]
     async fn a_revoked_grant_drops_the_waiting_review_from_the_next_snapshot() {
         let (_directory, board) = open_rules();
@@ -2537,9 +2427,6 @@ mod tests {
         let _ = task.await;
     }
 
-    /// The five passive reads skip ordinary dispatch, so their Cedar check is
-    /// the action `Admit passiveRead` asks for. That action is each method's
-    /// manifest grant: a hardcoded grant would fail here once the manifest moved.
     #[tokio::test]
     async fn passive_read_gateway_asks_for_the_manifest_grant() {
         let manifest: Value = serde_json::from_str(include_str!(concat!(
@@ -3386,9 +3273,6 @@ mod tests {
         assert_eq!(denied.error.unwrap().code, "not_allowed");
     }
 
-    /// What the MCP server methods answer through `dispatch` on `state` for
-    /// `method` with `params`: whether it succeeded, and its payload, or its
-    /// error code and details.
     async fn mcp_servers_call(
         state: &ProductRouteState,
         session: &AuthenticatedSession,
@@ -3899,7 +3783,6 @@ mod tests {
             let session = authenticate(&state).await;
             state.access = Arc::new(PendingRecordAuthority);
             state.reads.record_source = Some(Arc::new(UnreachableRecordSource));
-            // Isolate frame admission from the separate periodic socket check.
             state.settings = SessionSettings::new(
                 Duration::from_secs(20),
                 Duration::from_secs(5),
@@ -4266,8 +4149,6 @@ mod tests {
             r#"{{"type":"req","id":"{long_id}","method":"m","params":{{"a":"\ud800"}}}}"#
         ))
         .is_none());
-        // 128 é is 256 bytes and is answered. 200 é is 200 code points and 400
-        // bytes, so it is not: the table counts UTF-8 bytes.
         let exact = "é".repeat(128);
         let Some(OutgoingMessage::Response(response)) = correlatable_invalid_request(&format!(
             r#"{{"type":"req","id":"{exact}","method":"m","params":{{"a":"\ud800"}}}}"#
@@ -4491,9 +4372,6 @@ mod tests {
         task.await.unwrap();
     }
 
-    /// Deterministic socket backpressure: messages become visible only when
-    /// flush is released. Exercises the production session loop without relying
-    /// on OS socket-buffer sizes or flooding a real network connection.
     struct TestSocket {
         incoming: tokio::sync::mpsc::UnboundedReceiver<Result<Message, Error>>,
         outgoing: tokio::sync::mpsc::UnboundedSender<Message>,
@@ -4652,7 +4530,6 @@ mod tests {
             let value: Value = serde_json::from_str(&text).unwrap();
             assert_eq!(value["id"], expected);
         }
-        // Close the same delivery interest as the production connection owner.
         follows.close();
         drop(controls_send);
         drop(ordinary_send);
@@ -4741,12 +4618,8 @@ mod tests {
             })))
             .await
             .unwrap();
-        // The record's send is stalled: its capacity came back when the writer
-        // took it (row R64); the control still holds its own.
         assert_eq!(slots.available_permits(), 1);
         assert_eq!(record_capacity.available_permits(), 1);
-        // One extra answer can be retained while the first send is active.
-        // It owns the only record slot, so a third read cannot be admitted.
         record_send
             .send(QueuedRecordResponse::new(QueuedResponse {
                 message: WireResponse::record("{}".into()),
@@ -4775,7 +4648,6 @@ mod tests {
             panic!("second record response expected")
         };
         assert_eq!(third.as_str(), "{}");
-        // Close the same delivery interest as the production connection owner.
         follows.close();
         drop(control_send);
         drop(refusal_send);
@@ -4795,9 +4667,6 @@ mod tests {
         );
     }
 
-    /// Row R64: a real server WebSocket over an in-memory duplex, as the
-    /// product's sink, noting the socket's free record slot and global read
-    /// permits at the first call that can write a byte.
     struct ObservedWebSocket {
         inner: WebSocketStream<DuplexStream>,
         slots: Arc<Semaphore>,
@@ -4856,10 +4725,6 @@ mod tests {
         }
     }
 
-    /// The client pings before each read, so tungstenite has a pong due and
-    /// writes it with the answer inside `start_send`. The record slot and read
-    /// permit are free before any byte of either answer can reach the client,
-    /// for a record and for a refusal on the record lane.
     #[tokio::test]
     async fn record_capacity_is_free_before_any_byte_reaches_a_pinging_client() {
         let (server, client) = tokio::io::duplex(4 * MAX_RECORD_RESPONSE_BYTES);
@@ -4878,7 +4743,6 @@ mod tests {
             WireResponse::ordinary(failure("read", "source_preparing")),
         ] {
             client.send(Frame::Ping(vec![1].into())).await.unwrap();
-            // The server reads the ping, which queues its pong.
             let ping = socket.inner.next().await.unwrap().unwrap();
             assert!(matches!(ping, Frame::Ping(_)), "{ping:?}");
             let slot = Arc::new(slots.clone().try_acquire_owned().unwrap());
@@ -4896,7 +4760,6 @@ mod tests {
                     .is_ok()
             );
             assert_eq!(socket.free_at_first_write, Some((1, 4)));
-            // The pong and the answer both arrive, in tungstenite's order.
             let mut kinds = Vec::new();
             for _ in 0..2 {
                 kinds.push(
@@ -5039,8 +4902,6 @@ mod tests {
             })))
             .await
             .unwrap();
-        // Only the queued control's slot is held while the record's send is
-        // stalled (row R64).
         assert_eq!(slots.available_permits(), 1);
         tokio::time::advance(RECORD_SEND_TIMEOUT + Duration::from_millis(1)).await;
         timeout(Duration::from_secs(1), writer)
@@ -5091,7 +4952,6 @@ mod tests {
         let challenge: Value = serde_json::from_str(&challenge).unwrap();
         assert_eq!(challenge["payload"]["expiresAtSeconds"], 102);
         tokio::time::advance(Duration::from_millis(500)).await;
-        // The old independent seconds check rejected this while its timer still ran.
         clock.0.store(101_499, Ordering::SeqCst);
         peer.input
             .send(Ok(Message::Text(
@@ -5112,9 +4972,6 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn repeated_credential_key_never_reaches_authentication() {
-        // Two credentials on the wire are not one agreed credential. Frame
-        // decoding rejects the frame while both are still visible, so nothing
-        // downstream has to guess which one the sender meant.
         let (mut state, _) = fixture(MembershipRole::Member);
         state.settings = state
             .settings
@@ -5303,10 +5160,6 @@ mod tests {
 
     #[tokio::test]
     async fn repeated_nested_grant_key_is_rejected_before_administration() {
-        // Collapsed, this frame asks for a supported grant and reaches the
-        // credential store; the unsupported action it also carried would never
-        // be seen again. An administration that answers "unavailable" for every
-        // call it receives is how this test tells the two apart.
         let (state, _) = fixture(MembershipRole::Admin);
         let state = with_credentials(
             state.with_admin(Arc::new(RejectingAdmin(CredentialAdminError::Unavailable))),
@@ -5340,8 +5193,6 @@ mod tests {
 
     #[tokio::test]
     async fn a_frame_naming_its_request_twice_is_answered_to_neither() {
-        // A nested duplicate still has one `id`, so it gets a correlated error.
-        // A duplicated `id` does not, and the server will not choose one.
         let (state, _) = fixture(MembershipRole::Member);
         let session = authenticate(&state).await;
         let (socket, mut peer) = test_socket(None);
@@ -5352,7 +5203,6 @@ mod tests {
                     .into(),
             )))
             .unwrap();
-        // The next frame is well formed, so its reply is the one that arrives.
         peer.request("after");
         let Message::Text(text) = peer.message().await else {
             panic!("response expected")
@@ -5386,11 +5236,6 @@ mod tests {
         task.abort();
     }
 
-    /// The registry, not the socket, decides what a credential may carry and
-    /// who it may be issued to; its refusal reaches the wire as
-    /// `credential_conflict`. Against a real store, a grant this principal's
-    /// kind may not hold and an admin membership are both refused that way,
-    /// and the same frame asking for an ordinary grant is issued.
     #[tokio::test]
     async fn the_store_refuses_an_unsupported_issue_as_a_credential_conflict() {
         use nessa_auth::application::dto::{
@@ -5697,7 +5542,6 @@ mod tests {
         tokio::time::advance(Duration::from_millis(1001)).await;
         tokio::task::yield_now().await;
         release.send(()).unwrap();
-        // The cancelled write may have queued the challenge; it must not start a new window.
         let mut message = peer.message().await;
         if matches!(message, Message::Text(_)) {
             message = peer.message().await;
@@ -5741,7 +5585,6 @@ mod tests {
             .await
             .unwrap()
             .unwrap();
-        // This must complete while the first socket's flush is still blocked.
         fast.request("fast");
         assert_success(fast.message().await, "fast");
         revoke(&authority);
@@ -5753,7 +5596,6 @@ mod tests {
             close.code,
             ConnectionCloseReason::CredentialRevoked.web_socket_code()
         );
-        // Already admitted output is allowed to finish even after publication.
         release.send(()).unwrap();
         assert_success(slow.message().await, "slow");
         drop(slow.input);
@@ -5878,7 +5720,6 @@ mod tests {
     #[tokio::test]
     async fn passive_browser_presence_preserves_retryable_store_failures() {
         for error in [AccessError::Unavailable, AccessError::StaleRevision] {
-            // Current identity reads twice; the third read rechecks presence.
             for fail_at in [3, 1] {
                 for method in [
                     "sessions.getRecordsHead",
@@ -6273,9 +6114,6 @@ mod tests {
             let (_release, gate) = tokio::sync::oneshot::channel();
             let (socket, mut peer) = test_socket(Some(gate));
             let task = tokio::spawn(run_authenticated(socket, state, session));
-            // A record reply gives its slot back before the physical send, so the
-            // writer has to be parked on an earlier frame or that slot is free
-            // again by the time the next record is admitted.
             let stall = if method == "sessions.getRecordsHead" {
                 "gateway.getHealth"
             } else {
@@ -6296,9 +6134,6 @@ mod tests {
         }
     }
 
-    /// A client asking for more than its slots and the refusal lane hold
-    /// while the writer is stalled keeps its socket: reading waits for the
-    /// lane, and every frame is answered.
     #[tokio::test]
     async fn a_client_past_its_slots_is_refused_frame_by_frame_not_cut_off() {
         let (state, _) = fixture(MembershipRole::Member);
@@ -6329,8 +6164,6 @@ mod tests {
                 refused.push(value["id"].as_str().unwrap().to_owned());
             }
         }
-        // The first two past the slots are refused; later ones may find a
-        // slot the writer gave back by then.
         assert!(
             refused.starts_with(&["over-0".to_owned(), "over-1".to_owned()]),
             "{refused:?}"
@@ -6343,9 +6176,6 @@ mod tests {
         task.abort();
     }
 
-    /// A refusal waiting for the lane does not stop the socket's loop: the
-    /// gateway closing the socket is acted on while the writer is stalled, so
-    /// once the writer is free the close follows the frame it was sending.
     #[tokio::test]
     async fn a_waiting_refusal_does_not_stop_the_socket_closing() {
         let (state, _) = fixture(MembershipRole::Member);
@@ -6360,7 +6190,6 @@ mod tests {
         for id in 1..16 {
             admit(&peer, "gateway.getHealth", &format!("held-{id}")).await;
         }
-        // The first refusal takes the lane's place; the second waits.
         admit(&peer, "gateway.getHealth", "over-0").await;
         admit(&peer, "gateway.getHealth", "over-1").await;
         nessa_timer::clock::sleep(Duration::from_millis(50)).await;
@@ -6382,8 +6211,6 @@ mod tests {
             close.map(|close| close.code),
             Some(ConnectionCloseReason::TemporaryUnavailable.web_socket_code())
         );
-        // Stuck waiting for the lane, the loop would see the close only once
-        // the writer had sent the queued refusal and every held reply.
         assert_eq!(sent, ["held-0"], "the close follows the stalled frame");
         timeout(Duration::from_secs(5), task)
             .await
