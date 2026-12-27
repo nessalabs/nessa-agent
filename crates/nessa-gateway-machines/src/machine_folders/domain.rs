@@ -101,7 +101,9 @@ pub const PLACES: [(PlaceKind, Option<&str>); MAX_PLACES] = [
 
 #[cfg(test)]
 mod tests {
-    use super::{FolderName, WholePath};
+    use super::FolderName;
+    #[cfg(unix)]
+    use super::WholePath;
 
     #[test]
     fn a_name_that_leads_elsewhere_or_hides_is_refused() {
