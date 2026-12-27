@@ -278,6 +278,7 @@ impl Peer {
                 ),
             },
         )
+        .with_build_version(nessa_gateway_host::env::VERSION)
         .with_passive_read(
             receivers.clone(),
             metadata.clone(),

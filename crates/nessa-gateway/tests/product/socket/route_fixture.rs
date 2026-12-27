@@ -370,6 +370,7 @@ pub fn fixture(role: MembershipRole) -> (ProductRouteState, Arc<Authority>) {
             agents: Arc::new(crate::product::shown_agents::stand_in::ListedAgents::default()),
         },
     )
+    .with_build_version("0.0.0-test")
     .with_review_notice_auditor(Arc::new(ReviewNoticeAuditor::new(
         Arc::new(conversation_support::RecordingReviewNoticeAudit::default()),
         Arc::new(MonotonicReviewNoticeClock::new()),

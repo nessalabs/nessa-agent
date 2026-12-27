@@ -238,6 +238,7 @@ async fn a_lead_thread_the_phone_starts_or_names_keeps_its_creation_and_viewer_c
     let (service, provider, repository, _) =
         conversation_test_support::fixture(ConversationLimits::default());
     super::channel::bind_command_store(&service);
+    service.disable_artifacts();
     let root = directory.path().join("gateway");
     nessa_local_storage::create_directory(&root).unwrap();
     service.bind_channels(

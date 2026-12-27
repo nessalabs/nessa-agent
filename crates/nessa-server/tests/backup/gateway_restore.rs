@@ -707,6 +707,7 @@ impl OpenPreparation for CountedPreparation {
 async fn a_read_only_view_fetches_deferred_history_and_a_deleted_one_does_not() {
     let (service, _, _, _) =
         crate::conversation_test_support::fixture(ConversationLimits::default());
+    service.disable_artifacts();
     let id = ConversationId::new(&uuid::Uuid::new_v4().to_string()).unwrap();
     let caller = ConversationCaller {
         organization_id: OrganizationId::new("org").unwrap(),

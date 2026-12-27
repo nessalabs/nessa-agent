@@ -87,6 +87,7 @@ async fn owner_phone_delete_retry_returns_the_idempotent_receipt() {
     let (service, _, repository, _) =
         conversation_test_support::fixture(ConversationLimits::default());
     bind_command_store(&service);
+    service.disable_artifacts();
     let clock = Arc::new(FixedClock);
     let policy = Arc::new(CedarPolicyEvaluator::new().unwrap());
     let state = ProductRouteState::new(

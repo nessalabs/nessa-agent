@@ -225,7 +225,8 @@ async fn serve(fixture: &Fixture, peers: Option<PeerCommands>) -> SocketAddr {
                 nessa_gateway::product::shown_agents::stand_in::ListedAgents::default(),
             ),
         },
-    );
+    )
+    .with_build_version(nessa_gateway_host::env::VERSION);
     let peers = peers.map(|peers| Arc::new(peers) as Arc<dyn nessa_gateway_machines::OwnersPeers>);
     state = state.with_areas(nessa_gateway_machines::PeersArea { peers }.routes());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

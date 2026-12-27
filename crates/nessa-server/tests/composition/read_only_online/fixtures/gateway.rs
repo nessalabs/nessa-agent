@@ -451,15 +451,13 @@ async fn gateway_child() {
             ),
         },
     )
+    .with_build_version(nessa_gateway_host::env::VERSION)
     .with_passive_read(
         receivers.clone(),
         metadata.clone(),
         metadata.clone(),
         crate::conversation_test_support::access_policy(),
     )
-    .with_follow_openers(nessa_gateway_frame::FollowOpeners::new().and(Arc::new(
-        nessa_gateway_people::GrantsFollow::new(Some((receivers.clone(), metadata.clone()))),
-    )))
     // The same producers `composition::local_auth` composes, over the same
     // storage and metadata owners the reads use.
     .with_change_watches(
@@ -535,9 +533,14 @@ async fn gateway_child() {
         None => prepared,
     };
     let (sessions, follows) = crate::composition::sessions_area::sessions(&state, None, None);
-    let state = state
-        .with_areas(sessions)
-        .with_follow_openers(nessa_gateway_frame::FollowOpeners::new().and(Arc::new(follows)));
+    let state = state.with_areas(sessions).with_follow_openers(
+        nessa_gateway_frame::FollowOpeners::new()
+            .and(Arc::new(follows))
+            .and(Arc::new(nessa_gateway_people::GrantsFollow::new(Some((
+                receivers.clone(),
+                metadata.clone(),
+            ))))),
+    );
     let bound = bind(prepared, RuntimeDependencies::default().clock, state)
         .await
         .unwrap();

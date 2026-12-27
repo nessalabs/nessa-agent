@@ -720,6 +720,7 @@ mod gateway {
     #[tokio::test]
     async fn archive_and_delete_answer_as_mutations_and_a_deleted_id_is_refused_by_name() {
         let (service, provider, _, _) = chat_fixture();
+        service.disable_artifacts();
         let state = chat_state().with_conversations(Arc::new(service));
         let owner = chat_session(&state, "owner-phone").await;
         let id = "00000000-0000-4000-8000-000000000009";
