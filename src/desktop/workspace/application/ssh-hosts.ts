@@ -18,6 +18,7 @@ import type { SshGatewayInput } from "./gateway-registry"
 
 export interface SshHostsPorts {
   readonly registrations: () => Promise<readonly SshRegistration[]>
+  readonly onRegistrationsChanged?: (changed: () => void) => () => void
   readonly credential: (registrationId: string) => Promise<string>
   readonly appVersion: () => Promise<string | undefined>
   readonly forwards: {
@@ -114,6 +115,10 @@ export function createSshHosts(ports: SshHostsPorts): SshHosts {
       if (gateway.sshHost) next.set(gateway.gatewayId, gateway.status)
     statuses = next
     changed()
+  })
+
+  const unsubscribeRegistrations = ports.onRegistrationsChanged?.(() => {
+    if (!disposed) void sync()
   })
 
   let unlisten: (() => void) | null = null
@@ -280,6 +285,7 @@ export function createSshHosts(ports: SshHostsPorts): SshHosts {
       disposed = true
       listeners.clear()
       unsubscribeRegistry()
+      unsubscribeRegistrations?.()
       unlisten?.()
     },
   }

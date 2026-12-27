@@ -1,16 +1,21 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_contract_machines::methods::{
-    RemoteGatewaysAdd, RemoteGatewaysAddError, RemoteGatewaysGetCredential,
-    RemoteGatewaysGetCredentialError, RemoteGatewaysList, RemoteGatewaysListError,
-    RemoteGatewaysRemove, RemoteGatewaysRemoveError,
+use nessa_contract_machines::{
+    events::REMOTE_GATEWAYS_LIST_CHANGED,
+    methods::{
+        RemoteGatewaysAdd, RemoteGatewaysAddError, RemoteGatewaysGetCredential,
+        RemoteGatewaysGetCredentialError, RemoteGatewaysList, RemoteGatewaysListError,
+        RemoteGatewaysRemove, RemoteGatewaysRemoveError,
+    },
+    shapes::{
+        RemoteGateway, RemoteGatewaysAddParams, RemoteGatewaysGetCredentialResult,
+        RemoteGatewaysListResult, RemoteIdParams,
+    },
 };
-use nessa_contract_machines::shapes::{
-    RemoteGateway, RemoteGatewaysAddParams, RemoteGatewaysGetCredentialResult,
-    RemoteGatewaysListResult, RemoteIdParams,
+use nessa_gateway_frame::{
+    Caller, ChangeWatchers, Handle, OnConnection, Opened, Refused, Routes, UntilItEnds,
 };
-use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
 use nessa_host_core::client::GatewayId;
 use nessa_product_values::{NoParams, SharedRefusal};
 use nessa_ssh_forward::domain::SshAlias;
@@ -22,17 +27,30 @@ const MAX_BUILD_VERSION: usize = 128;
 const MAX_CREDENTIAL: usize = 16384;
 
 pub struct KeptRemotesArea {
-    pub remotes: Arc<RemoteGateways>,
+    remotes: Arc<RemoteGateways>,
+    watchers: ChangeWatchers,
 }
 
 impl KeptRemotesArea {
-    pub fn routes(self) -> Routes {
-        let area = Arc::new(self);
+    pub fn new(remotes: Arc<RemoteGateways>) -> Arc<Self> {
+        Arc::new(Self {
+            remotes,
+            watchers: ChangeWatchers::new(REMOTE_GATEWAYS_LIST_CHANGED),
+        })
+    }
+
+    pub fn routes(self: &Arc<Self>) -> Routes {
         Routes::new()
-            .on::<RemoteGatewaysList, _>(&area)
-            .on::<RemoteGatewaysAdd, _>(&area)
-            .on::<RemoteGatewaysRemove, _>(&area)
-            .on::<RemoteGatewaysGetCredential, _>(&area)
+            .on::<RemoteGatewaysList, _>(self)
+            .on::<RemoteGatewaysAdd, _>(self)
+            .on::<RemoteGatewaysRemove, _>(self)
+            .on::<RemoteGatewaysGetCredential, _>(self)
+    }
+}
+
+impl OnConnection for KeptRemotesArea {
+    fn opened(&self, connection: Opened) -> UntilItEnds {
+        self.watchers.opened(connection)
     }
 }
 
@@ -44,64 +62,45 @@ fn not_listed(failure: RemoteFailure) -> Refused<RemoteGatewaysListError> {
     match failure {
         RemoteFailure::VaultLocked => Refused::Because(RemoteGatewaysListError::VaultLocked),
         RemoteFailure::Unavailable => Refused::Shared(SharedRefusal::Unavailable),
-        RemoteFailure::Refused(_) | RemoteFailure::NoFreePort | RemoteFailure::AuditUnavailable => {
-            never()
-        }
+        _ => never(),
     }
 }
 
 fn not_read(failure: RemoteFailure) -> Refused<RemoteGatewaysGetCredentialError> {
+    use RemoteGatewaysGetCredentialError as E;
     match failure {
-        RemoteFailure::VaultLocked => {
-            Refused::Because(RemoteGatewaysGetCredentialError::VaultLocked)
-        }
-        RemoteFailure::Refused(RemoteRefusal::NotFound) => {
-            Refused::Because(RemoteGatewaysGetCredentialError::RemoteNotFound)
-        }
+        RemoteFailure::VaultLocked => Refused::Because(E::VaultLocked),
+        RemoteFailure::Refused(RemoteRefusal::NotFound) => Refused::Because(E::RemoteNotFound),
         RemoteFailure::Unavailable => Refused::Shared(SharedRefusal::Unavailable),
-        RemoteFailure::Refused(
-            RemoteRefusal::WrongGateway | RemoteRefusal::AlreadyAdded | RemoteRefusal::Full,
-        )
-        | RemoteFailure::NoFreePort
-        | RemoteFailure::AuditUnavailable => never(),
+        _ => never(),
     }
 }
 
 fn not_added(failure: RemoteFailure) -> Refused<RemoteGatewaysAddError> {
+    use RemoteFailure as F;
+    use RemoteGatewaysAddError as E;
+    use RemoteRefusal as R;
     match failure {
-        RemoteFailure::VaultLocked => Refused::Unknown(RemoteGatewaysAddError::VaultLocked),
-        RemoteFailure::Unavailable => Refused::UnknownShared(SharedRefusal::Unavailable),
-        RemoteFailure::Refused(RemoteRefusal::WrongGateway) => {
-            Refused::Because(RemoteGatewaysAddError::WrongGateway)
-        }
-        RemoteFailure::Refused(RemoteRefusal::AlreadyAdded) => {
-            Refused::Because(RemoteGatewaysAddError::RemoteExists)
-        }
-        RemoteFailure::Refused(RemoteRefusal::Full) => {
-            Refused::Because(RemoteGatewaysAddError::RemoteLimitReached)
-        }
-        RemoteFailure::NoFreePort => Refused::Because(RemoteGatewaysAddError::RemoteNoPort),
-        RemoteFailure::AuditUnavailable => {
-            Refused::Because(RemoteGatewaysAddError::AuditUnavailable)
-        }
-        RemoteFailure::Refused(RemoteRefusal::NotFound) => never(),
+        F::VaultLocked => Refused::Unknown(E::VaultLocked),
+        F::Unavailable => Refused::UnknownShared(SharedRefusal::Unavailable),
+        F::Refused(R::WrongGateway) => Refused::Because(E::WrongGateway),
+        F::Refused(R::AlreadyAdded) => Refused::Because(E::RemoteExists),
+        F::Refused(R::Full) => Refused::Because(E::RemoteLimitReached),
+        F::NoFreePort => Refused::Because(E::RemoteNoPort),
+        F::AuditUnavailable => Refused::Because(E::AuditUnavailable),
+        F::Refused(R::NotFound) => never(),
     }
 }
 
 fn not_removed(failure: RemoteFailure) -> Refused<RemoteGatewaysRemoveError> {
+    use RemoteFailure as F;
+    use RemoteGatewaysRemoveError as E;
     match failure {
-        RemoteFailure::VaultLocked => Refused::Unknown(RemoteGatewaysRemoveError::VaultLocked),
-        RemoteFailure::Unavailable => Refused::UnknownShared(SharedRefusal::Unavailable),
-        RemoteFailure::Refused(RemoteRefusal::NotFound) => {
-            Refused::Because(RemoteGatewaysRemoveError::RemoteNotFound)
-        }
-        RemoteFailure::AuditUnavailable => {
-            Refused::Because(RemoteGatewaysRemoveError::AuditUnavailable)
-        }
-        RemoteFailure::Refused(
-            RemoteRefusal::WrongGateway | RemoteRefusal::AlreadyAdded | RemoteRefusal::Full,
-        )
-        | RemoteFailure::NoFreePort => never(),
+        F::VaultLocked => Refused::Unknown(E::VaultLocked),
+        F::Unavailable => Refused::UnknownShared(SharedRefusal::Unavailable),
+        F::Refused(RemoteRefusal::NotFound) => Refused::Because(E::RemoteNotFound),
+        F::AuditUnavailable => Refused::Because(E::AuditUnavailable),
+        _ => never(),
     }
 }
 
@@ -109,9 +108,10 @@ fn not_removed(failure: RemoteFailure) -> Refused<RemoteGatewaysRemoveError> {
 impl Handle<RemoteGatewaysList> for KeptRemotesArea {
     async fn handle(
         &self,
-        _: &Caller,
+        caller: &Caller,
         _: NoParams,
     ) -> Result<RemoteGatewaysListResult, Refused<RemoteGatewaysListError>> {
+        self.watchers.watch(caller.connection());
         let entries = self.remotes.list().map_err(not_listed)?;
         Ok(RemoteGatewaysListResult {
             items: entries.into_iter().map(told).collect(),
@@ -127,8 +127,9 @@ impl Handle<RemoteGatewaysAdd> for KeptRemotesArea {
         params: RemoteGatewaysAddParams,
     ) -> Result<RemoteGateway, Refused<RemoteGatewaysAddError>> {
         let remote = new_remote(params).ok_or(Refused::Shared(SharedRefusal::InvalidRequest))?;
-        let added = self.remotes.add(remote, named(caller));
-        added.map(told).map_err(not_added)
+        let added = self.remotes.add(remote, named(caller)).map_err(not_added)?;
+        self.watchers.notify();
+        Ok(told(added))
     }
 }
 
@@ -139,10 +140,11 @@ impl Handle<RemoteGatewaysRemove> for KeptRemotesArea {
         caller: &Caller,
         params: RemoteIdParams,
     ) -> Result<RemoteGateway, Refused<RemoteGatewaysRemoveError>> {
-        let removed = self
-            .remotes
-            .remove(&params.remote_gateway_id, named(caller));
-        removed.map(told).map_err(not_removed)
+        let id = &params.remote_gateway_id;
+        let removed = self.remotes.remove(id, named(caller));
+        let removed = removed.map_err(not_removed)?;
+        self.watchers.notify();
+        Ok(told(removed))
     }
 }
 
@@ -153,12 +155,10 @@ impl Handle<RemoteGatewaysGetCredential> for KeptRemotesArea {
         _: &Caller,
         params: RemoteIdParams,
     ) -> Result<RemoteGatewaysGetCredentialResult, Refused<RemoteGatewaysGetCredentialError>> {
-        let credential = self
-            .remotes
-            .credential(&params.remote_gateway_id)
-            .map_err(not_read)?;
+        let id = params.remote_gateway_id;
+        let credential = self.remotes.credential(&id).map_err(not_read)?;
         Ok(RemoteGatewaysGetCredentialResult {
-            remote_gateway_id: params.remote_gateway_id,
+            remote_gateway_id: id,
             credential,
         })
     }

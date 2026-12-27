@@ -27482,6 +27482,12 @@
       },
       "required": ["items"]
     },
+    "RemoteGatewaysChanged": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Notice that this gateway's remote gateways list changed (remoteGateways.listChanged). Sent to a connection that has called remoteGateways.list.",
+      "properties": {}
+    },
     "RemoteErrorCode": {
       "type": "string",
       "enum": [

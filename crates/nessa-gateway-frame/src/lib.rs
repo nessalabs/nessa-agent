@@ -16,8 +16,8 @@ pub mod testing;
 
 pub use caller::{AdmittedAs, Caller, Connected};
 pub use connection::{
-    ConnectionGone, ConnectionId, ConnectionIds, Event, OnConnection, OnConnections, Opened,
-    PerConnection, Tell, UntilItEnds,
+    ChangeWatchers, ConnectionGone, ConnectionId, ConnectionIds, Event, OnConnection,
+    OnConnections, Opened, PerConnection, Tell, UntilItEnds,
 };
 pub use end::{End, How};
 pub use enter::{Admitted, Request, WayIn};

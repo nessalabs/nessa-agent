@@ -3895,6 +3895,9 @@
     },
     "docs.followEnded": {
       "area": "cloud"
+    },
+    "remoteGateways.listChanged": {
+      "area": "machines"
     }
   },
   "permissions": {

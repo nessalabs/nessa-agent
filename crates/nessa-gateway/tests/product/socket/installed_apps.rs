@@ -3727,9 +3727,7 @@ mod admission {
             let computer = ThisComputerArea {
                 devices: Arc::new(Devices::new(Arc::new(Unread))),
             };
-            let kept_remotes = KeptRemotesArea {
-                remotes: Arc::new(remotes),
-            };
+            let kept_remotes = KeptRemotesArea::new(Arc::new(remotes));
             let cloud_boxes = CloudBoxesArea {
                 boxes: boxes_stand_in::boxes_over(
                     Arc::new(FileCloudBoxStore::new(place.path().join("cloud-boxes"))),

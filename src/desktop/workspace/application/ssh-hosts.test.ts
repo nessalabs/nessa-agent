@@ -35,9 +35,17 @@ function setup(over: Partial<SshHostsPorts> = {}) {
   let registered: readonly SshRegistration[] = [lab]
   let report: ((view: SshForwardView) => void) | undefined
   let snapshots: ((gateways: readonly GatewaySnapshot[]) => void) | undefined
+  let onChanged: (() => void) | undefined
+  const unsubscribeRegistrations = vi.fn(() => {
+    onChanged = undefined
+  })
   const synced: (readonly SshGatewayInput[])[] = []
   const ports: SshHostsPorts = {
     registrations: vi.fn(async () => registered),
+    onRegistrationsChanged: (changed) => {
+      onChanged = changed
+      return unsubscribeRegistrations
+    },
     credential: vi.fn(async (id: string) => `tok-${id}`),
     appVersion: async () => "0.2.2",
     forwards: {
@@ -72,7 +80,9 @@ function setup(over: Partial<SshHostsPorts> = {}) {
     hosts,
     ports,
     synced,
+    unsubscribeRegistrations,
     setRegistered: (next: readonly SshRegistration[]) => (registered = next),
+    registrationsChanged: () => onChanged?.(),
     report: (next: SshForwardView) => report?.(next),
     snapshot: (status: GatewaySnapshot["status"]) =>
       snapshots?.([
@@ -260,5 +270,32 @@ describe("SSH hosts controller", () => {
     expect(ports.run).toHaveBeenCalledWith("remove", "lab")
     expect(ports.forwards.hold).toHaveBeenLastCalledWith([])
     expect(synced.at(-1)).toEqual([])
+  })
+
+  it("drops a removed host at once when the gateway reports the list changed", async () => {
+    const order: string[] = []
+    const { hosts, ports, synced, setRegistered, registrationsChanged } = setup()
+    await hosts.sync()
+    expect(hosts.registered()).toEqual(["gw-lab"])
+    vi.mocked(ports.forwards.hold).mockImplementation(async (wanted) => {
+      order.push(`hold ${wanted.length} after ${synced.at(-1)?.length}`)
+      return []
+    })
+    setRegistered([])
+    registrationsChanged()
+    await vi.waitFor(() => {
+      expect(hosts.registered()).toEqual([])
+    })
+    expect(order).toEqual(["hold 0 after 0"])
+    expect(synced.at(-1)).toEqual([])
+  })
+
+  it("stops watching registration changes when disposed", async () => {
+    const { hosts, ports, unsubscribeRegistrations, registrationsChanged } = setup()
+    await hosts.sync()
+    hosts.dispose()
+    expect(unsubscribeRegistrations).toHaveBeenCalledTimes(1)
+    registrationsChanged()
+    expect(ports.registrations).toHaveBeenCalledTimes(1)
   })
 })

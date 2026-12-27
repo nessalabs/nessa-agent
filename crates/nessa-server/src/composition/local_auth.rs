@@ -1223,7 +1223,8 @@ pub(super) async fn product_state(
         cloud.copies = nessa_cloud.copies;
         shared_account = Some(nessa_cloud.account_key);
     }
-    product = product.with_areas(super::machines_area::kept_remotes(remote_gateways));
+    let kept_remotes = nessa_gateway_machines::KeptRemotesArea::new(remote_gateways);
+    product = product.with_areas(kept_remotes.routes());
     if let Some(apps) = apps {
         product = product.with_apps(apps);
     }
@@ -1802,6 +1803,7 @@ pub(super) async fn product_state(
     product = product.with_connection_work(
         OnConnections::default()
             .and("vault", vault)
+            .and("kept-remotes", kept_remotes)
             .and("terminals", desk.terminals)
             .and("windows", desk.windows)
             .and("work", work.transfers)

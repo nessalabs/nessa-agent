@@ -3477,7 +3477,8 @@
     "projects.ruleChanged": "RuleChanged",
     "docs.changed": "DocChanged",
     "docs.presenceChanged": "DocPresence",
-    "docs.followEnded": "DocEnded"
+    "docs.followEnded": "DocEnded",
+    "remoteGateways.listChanged": "RemoteGatewaysChanged"
   },
   "handshakeMethod": "connection.authenticate"
 }

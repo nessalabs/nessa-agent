@@ -165,3 +165,87 @@ fn held<T>(
 ) -> MutexGuard<'_, HashMap<ConnectionId, Arc<T>>> {
     kept.lock().unwrap_or_else(PoisonError::into_inner)
 }
+
+pub struct ChangeWatchers {
+    event: &'static str,
+    watchers: PerConnection<ChangeWatcher>,
+    changed: tokio::sync::watch::Sender<u64>,
+}
+
+impl ChangeWatchers {
+    pub fn new(event: &'static str) -> Self {
+        let (changed, _) = tokio::sync::watch::channel(0);
+        Self {
+            event,
+            watchers: PerConnection::default(),
+            changed,
+        }
+    }
+
+    pub fn opened(&self, connection: Opened) -> UntilItEnds {
+        self.watchers
+            .keep(connection.id, ChangeWatcher::new(connection.tell))
+    }
+
+    pub fn watch(&self, connection: ConnectionId) {
+        let changes = self.changed.subscribe();
+        if let Some(watcher) = self.watchers.find(connection) {
+            watcher.watch(self.event, changes);
+        }
+    }
+
+    pub fn notify(&self) {
+        self.changed.send_modify(|revision| {
+            *revision = revision.wrapping_add(1);
+        });
+    }
+}
+
+struct ChangeWatcher {
+    tell: Arc<dyn Tell>,
+    task: Mutex<Option<tokio::task::AbortHandle>>,
+}
+
+impl ChangeWatcher {
+    fn new(tell: Arc<dyn Tell>) -> Self {
+        Self {
+            tell,
+            task: Mutex::new(None),
+        }
+    }
+
+    fn watch(&self, event: &'static str, mut changes: tokio::sync::watch::Receiver<u64>) {
+        let mut task = self.task.lock().unwrap_or_else(PoisonError::into_inner);
+        if task.is_some() {
+            return;
+        }
+        let tell = self.tell.clone();
+        *task = Some(
+            tokio::spawn(async move {
+                while changes.changed().await.is_ok() {
+                    let event = Event {
+                        name: event,
+                        payload: serde_json::json!({}),
+                    };
+                    if let Err(ConnectionGone) = tell.tell(event).await {
+                        break;
+                    }
+                }
+            })
+            .abort_handle(),
+        );
+    }
+}
+
+impl Drop for ChangeWatcher {
+    fn drop(&mut self) {
+        if let Some(task) = self
+            .task
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()
+        {
+            task.abort();
+        }
+    }
+}

@@ -3009,6 +3009,9 @@ pub struct RemoteGateway {
 pub struct RemoteGatewaysListResult {
     pub items: Vec<RemoteGateway>,
 }
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RemoteGatewaysChanged {}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum RemoteErrorCode {
     #[serde(rename = "vault_locked")]

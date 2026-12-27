@@ -578,6 +578,20 @@ export function createDesktopDependencies(
           ...options.sshHostOps,
           registrations: async () =>
             (await (await source.connected()).machines.listRemoteGateways()).items,
+          onRegistrationsChanged: (changed) => {
+            let off = () => {}
+            let seen = false
+            const stop = source.followClient((client) => {
+              off()
+              off = client.on("remoteGateways.listChanged", () => changed())
+              if (seen) changed()
+              seen = true
+            })
+            return () => {
+              stop()
+              off()
+            }
+          },
           credential: async (id) =>
             (
               await (
@@ -1199,6 +1213,10 @@ type WindowGatewayClient = ClientGroups &
   ArtifactFollowClient &
   Required<Pick<DecisionInsightsClient, "on">> & {
     readonly files: ClientFiles
+    on(
+      event: "remoteGateways.listChanged",
+      handler: (payload: import("@nessa/client/internal").RemoteGatewaysChanged) => void,
+    ): () => void
   }
 
 /**
