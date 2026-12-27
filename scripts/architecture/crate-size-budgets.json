@@ -1,0 +1,17 @@
+{
+  "nessa-acp": 22897,
+  "nessa-agent-engine": 25918,
+  "nessa-agent-ports": 33394,
+  "nessa-app": 88829,
+  "nessa-auth": 22350,
+  "nessa-auth-adapters": 28327,
+  "nessa-client-core": 30474,
+  "nessa-conversation": 78359,
+  "nessa-conversation-stores": 37937,
+  "nessa-enterprise": 23521,
+  "nessa-gateway": 43778,
+  "nessa-gateway-desk": 26181,
+  "nessa-gateway-machines": 40073,
+  "nessa-gateway-sessions": 21576,
+  "nessa-server": 47661
+}

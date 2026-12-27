@@ -109,6 +109,20 @@ that nessa-server uses, or there is nothing to compile.
 | REBUILD-004 | The report shows each crate asked for, with its limit and goal. | `[REBUILD-004]` |
 | REBUILD-005 | Only the compiles after the edit are timed. The edit is taken back, also when a compile fails, and work saved in the file meanwhile is kept. When it can't be taken back, the command fails and says so. | `[REBUILD-005]` in `rebuild-time.test.mjs` |
 
+## How big a crate may grow
+
+No workspace crate may exceed 20,000 lines of Rust under `src`. Existing crates
+already above that limit are grandfathered in
+[`crate-size-budgets.json`](../../../scripts/architecture/crate-size-budgets.json)
+at their current line counts, and those limits may only fall.
+
+| ID | Rule | Check |
+| --- | --- | --- |
+| SIZE-001 | Every workspace crate stays at or under 20,000 lines of Rust under `src`, except those listed in `crate-size-budgets.json`, each held to its own limit. | `[SIZE-001]` in `crate-size.test.mjs` |
+| SIZE-002 | `crate-size-budgets.json` is a non-empty JSON object mapping workspace crate names to positive whole-number limits; a crate no longer in the workspace must be taken off, and missing or malformed JSON fails closed. | `[SIZE-002]` |
+| SIZE-003 | Limits only fall against the base branch: no existing limit may rise, no new limit above 20,000 may be added, a missing or corrupt base fails closed, and a crate still in the workspace may leave the list only if it was grandfathered above 20,000 and is now at or under 20,000. | `[SIZE-003]`, compared with the base of the pull request |
+| SIZE-004 | Failure messages name the crate's manifest (such as `src-tauri/Cargo.toml`) or `crate-size-budgets.json`, actual and allowed line counts, and tell the author to split code out instead of raising the limit. | `[SIZE-004]` |
+
 ## When it fails
 
 - **Must not depend on.** Write what the crate needs as a trait it owns, let an
@@ -120,6 +134,8 @@ that nessa-server uses, or there is nothing to compile.
 - **Over its limit.** Look at what `just rebuild-cost <crate>` says. If a new
   crate depends on this one, give it a port in a smaller crate. If the code only
   grew, raise the limit in the same change and say so.
+- **Over its crate size limit.** Split code out into a smaller crate instead of
+  raising or adding a limit in `crate-size-budgets.json`.
 - **The border itself is wrong.** The lead of issue 2634 changes the table.
 
 ## Not covered
@@ -142,6 +158,19 @@ that nessa-server uses, or there is nothing to compile.
 - `--features` on a build command that turns on test code.
 - A use of a listed file through `super::` or an alias, which BORDER-010 doesn't count. It does count a program or test of its own whose `crate::` names a module of the same name.
 - Crates of other repositories, such as nessa-sync and event-stream.
+- Crate size counting covers `.rs` files under `src/` (including inline
+  `#[cfg(test)]` modules), not `tests/`, `benches/`, or `examples/`.
+- A crate given an explicit cap at or under 20,000 lines in
+  `crate-size-budgets.json` cannot have that entry removed in a later PR while
+  it stays in the workspace (SIZE-003 closes the delete-to-loosen loophole), so
+  lowering a cap to 20,000 or below is a one-way ratchet unless the crate is
+  removed.
+- Renaming a grandfathered crate over 20,000 lines has no `movedFrom` escape
+  hatch; split it below 20,000 or coordinate the rename with the lead of issue
+  2634.
+- JavaScript's `JSON.parse` keeps the last value when a JSON object repeats a
+  key; reviewers and formatters catch duplicate keys in
+  `crate-size-budgets.json`.
 - The comparison is with the base of the pull request in CI, and on a computer
   with the nearest of `main` and the build branches it has fetched. A merge
   queue compares with `main`, and a push with nothing.

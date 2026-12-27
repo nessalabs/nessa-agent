@@ -90,6 +90,11 @@ import {
   rebuildBudgetFailures,
   rebuildCosts,
 } from "./architecture/rebuild-cost.mjs"
+import {
+  CRATE_SIZE_BUDGETS,
+  crateSizeFailures,
+  parseCrateSizeBudgets,
+} from "./architecture/crate-size.mjs"
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..")
 const src = join(root, "src")
@@ -745,12 +750,25 @@ for (const failure of storeOwnerFailures(rustSources)) failures.push(failure)
     crateLayerBase(process.env, show, localBase, CRATE_INCLUDES)?.table,
   ))
     failures.push(failure)
+  const sizes = crateSizes(metadata.packages)
   for (const failure of rebuildBudgetFailures(
-    rebuildCosts(metadata.packages, crateSizes(metadata.packages)),
+    rebuildCosts(metadata.packages, sizes),
     JSON.parse(headText(REBUILD_BUDGETS)),
     new Set(Object.keys(crateLayers.crates)),
   ))
     failures.push(failure)
+  const manifests = new Map(placedPackages.map((pkg) => [pkg.name, pkg.manifest]))
+  const crateSizeBudgets = parseCrateSizeBudgets(headText(CRATE_SIZE_BUDGETS))
+  failures.push(...crateSizeBudgets.failures)
+  if (crateSizeBudgets.budgets !== null) {
+    for (const failure of crateSizeFailures(
+      sizes,
+      crateSizeBudgets.budgets,
+      manifests,
+      crateLayerBase(process.env, show, localBase, CRATE_SIZE_BUDGETS),
+    ))
+      failures.push(failure)
+  }
   for (const failure of catalogRevisionFailures({
     base: catalogRevisionBase(process.env, show),
     head: {
