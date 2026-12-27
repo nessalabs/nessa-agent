@@ -1,4 +1,7 @@
-use super::*;
+use nessa_auth::domain::{
+    GroupChange, GroupId, GroupName, GroupRefusal, GroupTree, MembershipId, OrganizationId,
+    MAX_GROUP_DEPTH,
+};
 
 fn id(value: &str) -> GroupId {
     GroupId::new(value).unwrap()

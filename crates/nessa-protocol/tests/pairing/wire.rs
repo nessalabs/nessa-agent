@@ -657,7 +657,7 @@ fn unclaimed_projection_preserves_outcome_and_cause_without_private_scope() {
                 Some(cause) => json!(match cause {
                     TerminalCause::CredentialRevoked => "credentialRevoked",
                     TerminalCause::Denied => "denied",
-                    TerminalCause::Cancelled => "cancelled",
+                    TerminalCause::Cancelled | TerminalCause::SignedOut => "cancelled",
                     TerminalCause::Expired => "expired",
                     TerminalCause::Restarted => "restarted",
                 }),

@@ -7,10 +7,3 @@ pub use nessa_auth_core::group::{
 pub const MAX_GROUP_NAME_CHARS: usize = 80;
 
 const _: () = assert!(MAX_GROUP_NAME_CHARS == nessa_auth_core::group::MAX_GROUP_NAME_CHARS);
-
-#[cfg(test)]
-use super::{GroupId, MembershipId, OrganizationId};
-
-#[cfg(test)]
-#[path = "group_tests.rs"]
-mod tests;

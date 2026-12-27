@@ -69,6 +69,8 @@ pub enum RuntimeEnd {
     Expired,
     /// Gateway startup lost volatile PAKE state for an Available invitation.
     Restarted,
+    /// The Nessa Cloud sign-in a waiting introduction was made under is over.
+    SignedOut,
 }
 /// Enrollment records share the credential authority's transaction and revision.
 pub trait PairingStore: Send + Sync {

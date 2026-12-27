@@ -266,6 +266,7 @@ import {
   type ImageBytes,
   type WindowPublishClient,
   type WorkspaceDependencies,
+  type TerminalSource,
   type WorkspaceSource,
   createSshHosts,
   type SshHostsController,
@@ -395,6 +396,7 @@ export function createDesktopDependencies(
     cookieHelpers?: CookieHelpersSource
     /** The sample workspace's parts, which a window with neither `workspace` nor `gateway` runs on; loaded only then (`main.tsx`). */
     sample?: SampleWorkspace
+    terminals?: TerminalSource
     /** Issues for a seeded window, which has no gateway to read them from. */
     issues?: IssuesSource
     gateway?: () => Promise<WindowGatewayClient>
@@ -1004,7 +1006,7 @@ export function createDesktopDependencies(
     paths: options.paths,
     terminals: gatewayRegistry
       ? multiTerminalGateway(gatewayRegistry, chats)
-      : samples?.terminals,
+      : (samples?.terminals ?? options.terminals),
     // What the window shows, for the person's agents, and the changes they
     // ask of it: only a gateway has any.
     windowPublisher: publisher,

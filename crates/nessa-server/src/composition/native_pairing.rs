@@ -162,11 +162,8 @@ impl PreparedNative {
         })
     }
 
-    pub(super) fn bind_introductions(
-        &self,
-        wiring: nessa_device_pairing::infrastructure::IntroductionWiring,
-    ) {
-        self.gateway.bind_introductions(wiring);
+    pub(super) fn introductions(&self) -> Arc<GatewayPairing> {
+        self.gateway.clone()
     }
 
     /// The tunnel secrets this gateway issues at pairing.

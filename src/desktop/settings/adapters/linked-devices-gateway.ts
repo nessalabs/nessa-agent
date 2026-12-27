@@ -139,6 +139,8 @@ function terminalOf(
       return "revoked"
     case "restarted":
       return "restarted"
+    case "signed_out":
+      return "signedOut"
     default: {
       const unexpected: never = cause
       return unexpected

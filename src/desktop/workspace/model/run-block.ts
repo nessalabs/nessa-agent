@@ -92,10 +92,10 @@ export function nextRunBox(
   now: {
     readonly running: boolean
     readonly shut: boolean
-    readonly pointerInside: boolean
+    readonly pointerInChat: boolean
   },
 ): RunBox {
   if (now.shut) return "printed"
   if (now.running) return "whole"
-  return box === "whole" && now.pointerInside ? "whole" : "printed"
+  return box === "whole" && now.pointerInChat ? "whole" : "printed"
 }

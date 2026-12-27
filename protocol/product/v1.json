@@ -17125,7 +17125,14 @@
     },
     "PairingTerminalCause": {
       "type": "string",
-      "enum": ["credential_revoked", "denied", "cancelled", "expired", "restarted"],
+      "enum": [
+        "credential_revoked",
+        "denied",
+        "cancelled",
+        "expired",
+        "restarted",
+        "signed_out"
+      ],
       "description": "The first cause that ended the enrollment, kept across later cleanup."
     },
     "PairingInitiatorKind": {

@@ -6,7 +6,7 @@ status: implemented
 parent: gateway
 summary: A phone of the signed-in Nessa Cloud account claims a pairing record
   for its TLS-proved key; the owner still approves that exact key.
-sourceRevision: "418fd857b69fcbd132ff07954b5652ad9e38d676"
+sourceRevision: "f053b64d96dcf045234c07151de98e6cc51ce211"
 sources:
   - crates/nessa-auth/src/domain/pairing/aggregates/invitation.rs
   - crates/nessa-auth/src/application/pairing/introductions.rs
@@ -36,9 +36,9 @@ model:
     AuditBack: The audit file takes writes again.
 diagramLinks: {}
 modelCheck:
-  sourceRevision: "1088ac9ce7e3ca326e71c7b57861a98ea5c6351b"
+  sourceRevision: "f053b64d96dcf045234c07151de98e6cc51ce211"
   checker: tlc-1.7.4
-  date: 2026-12-17T06:43:59.981Z
+  date: 2026-12-27T19:30:57.966Z
   config: tla/services/gateway/AccountIntroducedPhone.cfg
   modelDigest: 07688cf5ed96f267e602db8dc6bdf8a811aeb13f2b71cdf9e7f4830aa9f98e6a
   states: 344
@@ -83,9 +83,11 @@ stateDiagram-v2
     Claimed --> Approved: owner approves the introduced key
     Claimed --> Denied: owner denies
     Claimed --> Expired: 900 s pass unanswered
+    Claimed --> SignedOut: the computer's sign-in ends
     Approved --> Active: existing stage and activation
     Denied --> [*]: 10 minute cool-down for the phone
     Expired --> [*]
+    SignedOut --> [*]
     Refused --> [*]
 ```
 
@@ -121,6 +123,9 @@ signal, and every owner socket hears it through its `pairings.waitingChanged`
 forwarder ([who hears about waiting phones](pairing-waiting.md)). An
 owner-phone session is refused `pairings.list` by the default Cedar deny and
 so never receives it.
+
+When the computer's sign-in ends, whatever the owner has not answered ends with
+it ([how, also while a phone is asking](introduced-phone-sign-out.md)).
 
 Every refusal is worded so it says nothing about whether, or to whom, the Mac
 is signed in. `IntroducePhone` is synchronous against the registry, so the

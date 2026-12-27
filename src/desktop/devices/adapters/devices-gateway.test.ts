@@ -8,6 +8,7 @@ import { answeringClient, losing, type Answers } from "@nessa/client/testing"
 import { describe, expect, it, vi } from "vitest"
 import vectors from "../../../../protocol/fixtures/device-fingerprint-vectors.json"
 import { hexToBytes } from "../../settings/model/device-key"
+import type { IntroducedPhone } from "../model/introduced-phones"
 import { devicesGateway, type PairingNews } from "./devices-gateway"
 
 const unused = {
@@ -155,79 +156,85 @@ function waitingStatus(overrides: Partial<PairingOwnerStatus> = {}): PairingOwne
   }
 }
 
-describe("devicesGateway introduced phones", () => {
-  it("reads the waiting phones from pairings.list, with the short fingerprint the phone shows", async () => {
-    const { calls } = answeringClient({
-      "pairings.list": () => ({ complete: true, items: [waitingStatus()] }),
-    })
-    const read = await devicesGateway({
-      connected: async () => calls,
-      pairing: unused,
-    }).introduced()
-    expect(read).toEqual({
-      ok: true,
-      value: [
-        {
-          invitationId: "000102030405060708090a0b0c0d0e0f",
-          deviceKey: vectors.deviceKey,
-          deviceName: "Saurav’s iPhone",
-          platform: "iPhone",
-          fingerprint: vectors.fingerprint,
-          shortFingerprint: vectors.shortFingerprint,
-          requestedAtMs: 1_000,
-          expiresAtMs: 901_000,
+function followed(options: Pick<Parameters<typeof devicesGateway>[0], "pairing">) {
+  return {
+    ...options,
+    connected: async () => answeringClient({}).calls,
+    followClient: (listener: (client: PairingNews) => void) => {
+      listener({
+        on: (_event, handler) => {
+          handler({ items: [waitingStatus()] })
+          return () => {}
         },
-      ],
-    })
+      })
+      return () => {}
+    },
+  }
+}
+
+const heardBy = (gateway: ReturnType<typeof devicesGateway>) =>
+  new Promise<readonly IntroducedPhone[]>((resolve) => gateway.onWaiting(resolve))
+
+describe("devicesGateway introduced phones", () => {
+  it("reads the waiting phones the gateway pushed, with the short fingerprint the phone shows", async () => {
+    const phones = await heardBy(devicesGateway(followed({ pairing: unused })))
+    expect(phones).toEqual([
+      {
+        invitationId: "000102030405060708090a0b0c0d0e0f",
+        deviceKey: vectors.deviceKey,
+        deviceName: "Saurav’s iPhone",
+        platform: "iPhone",
+        fingerprint: vectors.fingerprint,
+        shortFingerprint: vectors.shortFingerprint,
+        requestedAtMs: 1_000,
+        expiresAtMs: 901_000,
+      },
+    ])
   })
 
   it("[NINTRO-002|test|allow-approves-claimed-key] Allow approves exactly the claimed key through Settings' pairing gateway", async () => {
     const asked: unknown[] = []
-    const { calls } = answeringClient({
-      "pairings.list": () => ({ complete: true, items: [waitingStatus()] }),
-    })
-    const gateway = devicesGateway({
-      connected: async () => calls,
-      pairing: {
-        ...unused,
-        approve: async (...args) => {
-          asked.push(args)
-          return {
-            ok: true,
-            value: {
-              enrollment: { invitationId: args[0], phase: "active", expiresAtMs: 0 },
-            },
-          }
+    const gateway = devicesGateway(
+      followed({
+        pairing: {
+          ...unused,
+          approve: async (...args) => {
+            asked.push(args)
+            return {
+              ok: true,
+              value: {
+                enrollment: { invitationId: args[0], phase: "active", expiresAtMs: 0 },
+              },
+            }
+          },
         },
-      },
-    })
-    const read = await gateway.introduced()
-    if (!read.ok || !read.value[0]) throw new Error("no phone")
-    expect((await gateway.allow(read.value[0])).ok).toBe(true)
+      }),
+    )
+    const [asking] = await heardBy(gateway)
+    if (!asking) throw new Error("no phone")
+    expect((await gateway.allow(asking)).ok).toBe(true)
     expect(asked).toEqual([["000102030405060708090a0b0c0d0e0f", vectors.deviceKey]])
   })
 
   it("[NINTRO-003|test|decline-denies] Decline denies the request", async () => {
     const asked: unknown[] = []
-    const { calls } = answeringClient({
-      "pairings.list": () => ({ complete: true, items: [waitingStatus()] }),
-    })
-    const gateway = devicesGateway({
-      connected: async () => calls,
-      pairing: {
-        ...unused,
-        deny: async (...args) => {
-          asked.push(args)
-          return {
-            ok: true,
-            value: { invitationId: args[0], phase: "terminal", expiresAtMs: 0 },
-          }
+    const gateway = devicesGateway(
+      followed({
+        pairing: {
+          ...unused,
+          deny: async (...args) => {
+            asked.push(args)
+            return {
+              ok: true,
+              value: { invitationId: args[0], phase: "terminal", expiresAtMs: 0 },
+            }
+          },
         },
-      },
-    })
-    const read = await gateway.introduced()
-    if (!read.ok || !read.value[0]) throw new Error("no phone")
-    expect((await gateway.decline(read.value[0])).ok).toBe(true)
+      }),
+    )
+    const [asking] = await heardBy(gateway)
+    if (!asking) throw new Error("no phone")
+    expect((await gateway.decline(asking)).ok).toBe(true)
     expect(asked).toEqual([["000102030405060708090a0b0c0d0e0f"]])
   })
 

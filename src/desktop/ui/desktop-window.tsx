@@ -257,12 +257,11 @@ export function DesktopWindow({
         title={issues ? "Needs you" : "Decisions"}
         issueLink={issues ? needsYouLink : undefined}
       />
-      {startup === null && !connecting && !firstLaunch ? (
-        <PhoneRequestNotices
-          host={props.hostKind}
-          surface={props.browserSurface ? "browser" : "window"}
-        />
-      ) : null}
+      <PhoneRequestNotices
+        covered={startup !== null || connecting || firstLaunch}
+        host={props.hostKind}
+        surface={props.browserSurface ? "browser" : "window"}
+      />
       <Toaster />
       {startup === null && firstLaunch ? (
         <div inert={connecting || undefined}>

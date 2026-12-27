@@ -52,7 +52,8 @@ export interface LinkedDevice extends LinkedCredential {
 export type EnrollmentPhase =
   "available" | "claimed" | "approved" | "staging" | "active" | "terminal"
 
-export type TerminalCause = "expired" | "cancelled" | "denied" | "revoked" | "restarted"
+export type TerminalCause =
+  "expired" | "cancelled" | "denied" | "revoked" | "restarted" | "signedOut"
 
 export interface Enrollment {
   readonly invitationId: string

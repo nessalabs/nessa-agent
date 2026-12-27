@@ -111,7 +111,7 @@ impl From<TerminalCause> for NativeTerminalCause {
         match value {
             TerminalCause::CredentialRevoked => Self::CredentialRevoked,
             TerminalCause::Denied => Self::Denied,
-            TerminalCause::Cancelled => Self::Cancelled,
+            TerminalCause::Cancelled | TerminalCause::SignedOut => Self::Cancelled,
             TerminalCause::Expired => Self::Expired,
             TerminalCause::Restarted => Self::Restarted,
         }

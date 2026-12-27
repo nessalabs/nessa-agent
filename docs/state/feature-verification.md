@@ -216,6 +216,7 @@ A coverage run of this tree reports 305 direct models and 389 documents. The 108
 | [Conversation identity and deletion](services/gateway/conversation.md) | Direct model | 3 rules held; 22 states |
 | [Approve and activate a linked device](services/gateway/device-pairing.md) | Direct model | 4 rules held; 82 states |
 | [Pair a phone introduced by its Nessa Cloud account](services/gateway/account-introduced-phone.md) | Direct model | 6 rules held; 344 states |
+| [End what a phone asked when the computer signs out of Nessa Cloud](services/gateway/introduced-phone-sign-out.md) | Direct model | 4 rules held; 37 states |
 | [Tell the owner which phones are waiting](services/gateway/pairing-waiting.md) | Direct model | 3 rules held; 114 states |
 | [Answer a store outage as a wait, not a sign-out](services/gateway/admission-answers.md) | Direct model | 4 rules held; 75 states |
 | [Carry one request through the gateway](services/gateway/gateway-call.md) | Direct model | 10 rules held; 1204 states |
