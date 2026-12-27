@@ -100,6 +100,7 @@ impl GroupClosureReader for Views {
         Ok(GroupClosure {
             revision: 1,
             groups: team.into_iter().collect(),
+            stands_for: None,
         })
     }
 }

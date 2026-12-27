@@ -575,6 +575,7 @@ impl GroupClosureReader for OneTeam {
         Ok(GroupClosure {
             revision: 1,
             groups: vec![self.0.clone()],
+            stands_for: None,
         })
     }
 }

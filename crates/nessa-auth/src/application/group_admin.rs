@@ -50,6 +50,7 @@ pub struct GroupsView {
 pub struct GroupClosure {
     pub revision: u64,
     pub groups: Vec<GroupId>,
+    pub stands_for: Option<PrincipalId>,
 }
 
 /// What a person may give work to, read at one registry revision: every

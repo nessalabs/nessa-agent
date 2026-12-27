@@ -721,3 +721,47 @@ fn saved_group_history_that_does_not_add_up_is_refused() {
     std::fs::write(&path, serde_json::to_vec(&saved).unwrap()).unwrap();
     assert!(open_store(&path).is_ok());
 }
+
+#[test]
+fn a_surface_closure_names_the_active_owner_it_stands_for() {
+    let directory = tempfile::tempdir().unwrap();
+    let (store, _, _) = store(&directory);
+    store
+        .provision_surface(
+            "nessa-panel",
+            "provision".into(),
+            "panel".into(),
+            vec!["sessions.history".into(), "artifacts.read".into()],
+            105,
+            Some(200),
+        )
+        .unwrap();
+    let panel = PrincipalId::new("surface:nessa-panel").unwrap();
+    let owner = PrincipalId::new("owner").unwrap();
+
+    let panel_closure = group_store(&store)
+        .closure(&organization(), &panel)
+        .unwrap();
+    assert_eq!(panel_closure.stands_for, Some(owner.clone()));
+
+    let owner_closure = group_store(&store)
+        .closure(&organization(), &owner)
+        .unwrap();
+    assert_eq!(owner_closure.stands_for, None);
+
+    {
+        let mut slot = store.slot().unwrap();
+        let mut next = slot.as_ref().unwrap().clone();
+        for membership in &mut next.memberships {
+            if membership.principal_id == owner.as_str() {
+                membership.state = MembershipStateDto::Disabled;
+            }
+        }
+        *slot = Some(next.clone());
+        store.publish_snapshot(next).unwrap();
+    }
+    let disabled_owner_closure = group_store(&store)
+        .closure(&organization(), &panel)
+        .unwrap();
+    assert_eq!(disabled_owner_closure.stands_for, None);
+}

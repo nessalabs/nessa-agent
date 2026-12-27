@@ -2049,6 +2049,7 @@ impl nessa_auth::application::group_admin::GroupClosureReader for NoTeams {
         Ok(nessa_auth::application::group_admin::GroupClosure {
             revision: 1,
             groups: Vec::new(),
+            stands_for: None,
         })
     }
 }

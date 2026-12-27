@@ -3565,12 +3565,14 @@ impl nessa_auth::application::group_admin::GroupClosureReader for Closures {
             "owner" => Ok(nessa_auth::application::group_admin::GroupClosure {
                 revision: 1,
                 groups: vec![GroupId::new("root").unwrap(), GroupId::new("team").unwrap()],
+                stands_for: None,
             }),
             "broken" => Err(AccessError::Unavailable),
             "kai" | "ana" | "gone-later" => {
                 Ok(nessa_auth::application::group_admin::GroupClosure {
                     revision: 1,
                     groups: Vec::new(),
+                    stands_for: None,
                 })
             }
             "gone" => Err(AccessError::InactiveMembership),
@@ -3989,6 +3991,7 @@ impl nessa_auth::application::group_admin::GroupClosureReader for KaiInTeam {
         Ok(nessa_auth::application::group_admin::GroupClosure {
             revision: 1,
             groups,
+            stands_for: None,
         })
     }
 }
@@ -4257,6 +4260,67 @@ fn a_share_reaches_no_one_whose_membership_ended() {
             allowed(&person(&policy, AccessAction::Read, &live, "org", who)),
             reaches,
             "{who}"
+        );
+    }
+}
+
+#[test]
+fn a_surface_standing_for_a_person_reaches_chats_shared_with_that_person() {
+    use nessa_auth::application::group_admin::{GroupClosure, GroupClosureReader};
+    use nessa_auth::application::ports::AccessError;
+    use nessa_auth::domain::OwnerRef;
+
+    struct PanelForOwner;
+    impl GroupClosureReader for PanelForOwner {
+        fn closure(
+            &self,
+            _: &OrganizationId,
+            principal: &PrincipalId,
+        ) -> Result<GroupClosure, AccessError> {
+            match principal.as_str() {
+                "surface:nessa-panel" => Ok(GroupClosure {
+                    revision: 1,
+                    groups: Vec::new(),
+                    stands_for: Some(PrincipalId::new("pe_owner").unwrap()),
+                }),
+                "pe_owner" | "pe_stranger" => Ok(GroupClosure {
+                    revision: 1,
+                    groups: Vec::new(),
+                    stands_for: None,
+                }),
+                _ => Err(AccessError::Denied),
+            }
+        }
+    }
+
+    let chat = conversation("org", "pe_colleague", false);
+    let policy = policy()
+        .with_groups(std::sync::Arc::new(PanelForOwner))
+        .with_shares(std::sync::Arc::new(Rows(Ok(vec![row(
+            OwnerRef::Person(principal("pe_owner")),
+            ShareRole::Use,
+            None,
+        )]))))
+        .with_billings(std::sync::Arc::new(Billed(true)));
+
+    for action in [
+        AccessAction::Read,
+        AccessAction::Comment,
+        AccessAction::Drive,
+    ] {
+        assert!(
+            allowed(&person(
+                &policy,
+                action,
+                &chat,
+                "org",
+                "surface:nessa-panel"
+            )),
+            "{action:?}"
+        );
+        assert!(
+            !allowed(&person(&policy, action, &chat, "org", "pe_stranger")),
+            "{action:?}"
         );
     }
 }
@@ -4740,6 +4804,7 @@ fn spec_prul_002_rule_change_cedar_matrix() {
             Ok(GroupClosure {
                 revision: 1,
                 groups,
+                stands_for: None,
             })
         }
     }

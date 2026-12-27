@@ -1461,6 +1461,7 @@ impl VisitorRoster {
         Some(Ok(nessa_auth::application::group_admin::GroupClosure {
             revision: snap.revision,
             groups: snap.groups.clone(),
+            stands_for: None,
         }))
     }
 }

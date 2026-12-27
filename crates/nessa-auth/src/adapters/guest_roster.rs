@@ -347,6 +347,7 @@ impl GroupClosureReader for GuestRoster {
                 .into_iter()
                 .filter_map(|id| GroupId::new(id).ok())
                 .collect(),
+            stands_for: None,
         })
     }
 }

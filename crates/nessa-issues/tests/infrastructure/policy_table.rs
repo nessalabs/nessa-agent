@@ -283,6 +283,7 @@ impl GroupClosureReader for Teams {
             Ok(GroupClosure {
                 revision: 1,
                 groups: vec![GroupId::new("g").unwrap()],
+                stands_for: None,
             })
         } else {
             Err(AccessError::Denied)

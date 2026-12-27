@@ -299,6 +299,12 @@ impl ConversationService {
         };
         match groups.closure(&caller.organization_id, &caller.principal_id) {
             Ok(closure) => {
+                if let Some(person) = closure.stands_for {
+                    let owner = Owner::person(caller.organization_id.clone(), person);
+                    if !owners.contains(&owner) {
+                        owners.push(owner);
+                    }
+                }
                 owners.extend(closure.groups.into_iter().map(|group| {
                     Owner::new(caller.organization_id.clone(), OwnerRef::Group(group))
                 }))
