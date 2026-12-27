@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use nessa_agent_launch::spec::EgressProvider;
 use nessa_aws::AwsCredentials;
 use nessa_deployment::Epoch;
-use nessa_gateway::env::Environment;
+use nessa_gateway_host::env::Environment;
 use nessa_gateway_cloud::live_docs::PersonKeys;
 use nessa_kms_aws::{Kms, KmsConfig, DEFAULT_CALL_TIMEOUT};
 use nessa_model_egress::application::{
@@ -801,7 +801,7 @@ mod tests {
     #[test]
     fn spec_srca_004_a_shared_deployment_outside_ci_starts_only_with_an_imported_root() {
         use crate::composition::sandboxes::{ensure_root, RootSource};
-        use nessa_gateway::env::Stage;
+        use nessa_gateway_host::env::Stage;
         for (shared, stage, source) in [
             (true, Stage::Prod, RootSource::Imported),
             (true, Stage::Dev, RootSource::Imported),

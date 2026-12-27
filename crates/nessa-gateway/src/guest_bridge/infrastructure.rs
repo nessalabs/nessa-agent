@@ -1,10 +1,9 @@
 use super::application::{DialFailure, GuestDialer, GuestLink, GuestRoute};
-use crate::core::NativeFailure;
 use futures_util::future::BoxFuture;
 use nessa_auth::adapters::pairing::{
     spki_of, FilePairingState, GatewayTrust, NativeIdentity, NativeTransport, OsEntropy,
 };
-use nessa_auth::application::pairing::GatewayKeyStore;
+use nessa_auth::application::pairing::{GatewayKeyStore, PrivateStateError};
 use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::AudienceId;
 use nessa_device_pairing::infrastructure::GatewayIdentityError;
@@ -24,25 +23,34 @@ pub const GUEST_KEY_DIRECTORY: &str = "native-guest";
 
 const RELAY_CONNECT: Duration = Duration::from_secs(5);
 
+/// Why the gateway's native guest key could not be restored or created.
+#[derive(Debug)]
+pub enum GuestKeyFailure {
+    /// Opening or writing the private pairing state failed.
+    PrivateState(PrivateStateError),
+    /// Restoring or generating the native guest identity failed.
+    Identity(GatewayIdentityError),
+}
+
 pub fn restore_guest_key(
     root: &Path,
     gateway: &AudienceId,
     clock: &dyn Clock,
-) -> Result<Arc<NativeIdentity>, NativeFailure> {
+) -> Result<Arc<NativeIdentity>, GuestKeyFailure> {
     let keys = FilePairingState::open(root, Path::new(GUEST_KEY_DIRECTORY))
-        .map_err(NativeFailure::PrivateState)?;
+        .map_err(GuestKeyFailure::PrivateState)?;
     if let Some(seed) = keys
         .restore_gateway_key(gateway, clock)
-        .map_err(NativeFailure::PrivateState)?
+        .map_err(GuestKeyFailure::PrivateState)?
     {
         return NativeIdentity::restore(seed)
             .map(Arc::new)
-            .map_err(|error| NativeFailure::Identity(GatewayIdentityError::Crypto(error)));
+            .map_err(|error| GuestKeyFailure::Identity(GatewayIdentityError::Crypto(error)));
     }
     let identity = NativeIdentity::generate(&mut OsEntropy)
-        .map_err(|error| NativeFailure::Identity(GatewayIdentityError::Crypto(error)))?;
+        .map_err(|error| GuestKeyFailure::Identity(GatewayIdentityError::Crypto(error)))?;
     keys.save_gateway_key(identity.key_material(), gateway, clock)
-        .map_err(NativeFailure::PrivateState)?;
+        .map_err(GuestKeyFailure::PrivateState)?;
     Ok(Arc::new(identity))
 }
 

@@ -1,0 +1,71 @@
+[package]
+name = "nessa-gateway-host"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+description = "Host startup, environment, CLI, cell supervision, and service installation for the Nessa gateway"
+
+[dependencies]
+nessa-gateway = { path = "../nessa-gateway" }
+nessa-agent-domain = { path = "../nessa-agent-domain" }
+nessa-attachments = { path = "../nessa-attachments" }
+nessa-auth = { path = "../nessa-auth" }
+nessa-browser-sessions = { path = "../nessa-browser-sessions" }
+nessa-client-core = { path = "../nessa-client-core", default-features = false }
+nessa-contract-machines = { path = "../nessa-contract-machines" }
+nessa-contract-people = { path = "../nessa-contract-people" }
+nessa-conversation = { path = "../nessa-conversation" }
+nessa-data = { path = "../nessa-data", features = ["encryption"] }
+nessa-deployment = { path = "../nessa-deployment" }
+nessa-device-pairing = { path = "../nessa-device-pairing" }
+nessa-gateway-endpoint = { path = "../nessa-gateway-endpoint" }
+nessa-host-core = { path = "../nessa-host-core" }
+nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
+nessa-mcp-protocol = { path = "../nessa-mcp-protocol" }
+nessa-product-codecs = { path = "../nessa-product-codecs" }
+nessa-product-values = { path = "../nessa-product-values" }
+nessa-protocol = { path = "../nessa-protocol" }
+nessa-sandbox = { path = "../nessa-sandbox" }
+nessa-ssh-forward = { path = "../nessa-ssh-forward" }
+nessa-telemetry = { path = "../nessa-telemetry" }
+nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
+nessa-types = { path = "../nessa-types" }
+async-trait = "0.1"
+fs2 = "0.4"
+getrandom = "0.3"
+hex = "0.4"
+jsonschema = { version = "0.60.2", default-features = false }
+ruzstd = "0.9"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tar = "0.4"
+time = "0.3"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "sync", "time", "signal", "io-util", "io-std", "process"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+url = "2"
+uuid = { version = "1", features = ["v4"] }
+zeroize = "=1.9.0"
+
+[target.'cfg(unix)'.dependencies]
+# Opening the gateway log without following a link where it should be.
+libc = "0.2"
+
+[dev-dependencies]
+nessa-conversation-stores = { path = "../nessa-conversation-stores", features = ["test-support"] }
+nessa-gateway = { path = "../nessa-gateway", features = ["test-support"] }
+nessa-timer = { path = "../nessa-timer", features = ["test-support"] }
+axum = { version = "0.8", features = ["ws"] }
+base64 = "0.22"
+tempfile = "3"
+tokio = { version = "1", features = ["test-util", "io-util"] }
+tower = { version = "0.5", features = ["util"] }
+tungstenite = "0.29"
+
+[build-dependencies]
+serde_json = "1"
+
+[lints]
+workspace = true

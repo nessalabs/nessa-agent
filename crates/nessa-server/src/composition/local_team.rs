@@ -16,7 +16,7 @@ use nessa_conversation::application::{ConversationService, Environments};
 use nessa_conversation_stores::infrastructure::LocalTeamEnvironments;
 use nessa_deployment::application::{Scheduler, DEFAULT_LEASE_TTL};
 use nessa_deployment::LeaseTerm;
-use nessa_gateway::env::{read_local_term, Environment};
+use nessa_gateway_host::env::{read_local_term, Environment};
 use nessa_sandbox_host::{
     local_team::{LocalTeamHosts, LocalTeamParts, LocalTerm, TOKEN_HELPER_SUBCOMMAND},
     sandbox_runner::{RunningTurnFacts, SandboxConversation, SandboxConversations},

@@ -199,7 +199,7 @@
   {
     "id": "S18k",
     "item": "`run/listen.json`",
-    "sites": ["crates/nessa-gateway/src/env/paths.rs"],
+    "sites": ["crates/nessa-gateway-host/src/env/paths.rs"],
     "parts": [
       {
         "outcome": "replica"
@@ -256,7 +256,7 @@
     "id": "N8",
     "item": "`gateway-startup-failure.json`, `gateway-endpoint.json`",
     "sites": [
-      "crates/nessa-gateway/src/core/startup_failure.rs",
+      "crates/nessa-gateway-host/src/core/startup_failure.rs",
       "crates/nessa-gateway-endpoint/src/infrastructure/file.rs"
     ],
     "parts": [
@@ -270,7 +270,7 @@
   {
     "id": "N9",
     "item": "Host install `state.json`, `host.lock`",
-    "sites": ["crates/nessa-gateway/src/host_install/infrastructure/files.rs"],
+    "sites": ["crates/nessa-gateway-host/src/host_install/infrastructure/files.rs"],
     "parts": [
       {
         "outcome": "disabled"
@@ -307,7 +307,7 @@
     "id": "A1",
     "item": "`gateway.lock` namespace flock",
     "sites": [
-      "crates/nessa-gateway/src/env/namespace_lock.rs",
+      "crates/nessa-gateway-host/src/env/namespace_lock.rs",
       "crates/nessa-server/src/composition/root.rs"
     ],
     "parts": [
@@ -969,7 +969,7 @@
   {
     "id": "A40",
     "item": "CLI schema validator cache",
-    "sites": ["crates/nessa-gateway/src/cli/application/surface.rs"],
+    "sites": ["crates/nessa-gateway-host/src/cli/application/surface.rs"],
     "parts": [
       {
         "outcome": "replica"
@@ -1111,7 +1111,7 @@
   {
     "id": "S20",
     "item": "`deployment.epoch` and `deployment.incarnation` beside `gateway.lock`",
-    "sites": ["crates/nessa-gateway/src/env/namespace_lock.rs"],
+    "sites": ["crates/nessa-gateway-host/src/env/namespace_lock.rs"],
     "parts": [
       {
         "outcome": "replica"

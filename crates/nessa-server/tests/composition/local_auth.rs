@@ -18,7 +18,7 @@ use nessa_auth_adapters::local::BootstrapRequest;
 use nessa_conversation_local::desktop_runtime::ConversationDirectory;
 use nessa_enterprise::application::EnterpriseIdSource;
 use nessa_enterprise::link::infrastructure::RandomIds;
-use nessa_gateway::env::MockEnv;
+use nessa_gateway_host::env::MockEnv;
 use std::{
     future::Future,
     sync::Mutex,
@@ -1806,7 +1806,7 @@ async fn spec_follow_027_places_carry_the_stores_name() {
         .unwrap();
     let stores = leader.store_incarnation().to_string().replace('-', "");
     let namespace = config.auth_directory.as_ref().unwrap().parent().unwrap();
-    let kept = std::fs::read_to_string(nessa_gateway::env::incarnation_file(namespace)).unwrap();
+    let kept = std::fs::read_to_string(nessa_gateway_host::env::incarnation_file(namespace)).unwrap();
     assert_eq!(kept.replace('-', ""), stores);
     let name = format!("{:?}", product.routes.follow_name);
     assert!(name.contains(&format!("\"{stores}\"")), "{name}");

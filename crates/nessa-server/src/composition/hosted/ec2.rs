@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use nessa_aws::AwsCredentials;
-use nessa_gateway::env::Ec2Compute;
+use nessa_gateway_host::env::Ec2Compute;
 use nessa_sandbox::infrastructure::{ec2::default_sizes, Ec2Config, Ec2SandboxProvider};
 
 use super::{offered, Compute, Parts, AWS_CALL, SNAPSHOT_MAX_BYTES};

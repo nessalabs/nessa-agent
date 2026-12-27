@@ -6,15 +6,11 @@
 pub mod app;
 pub mod attachments;
 pub mod browser_session;
-pub mod cell;
-pub mod cli;
 pub use nessa_conversation as conversation;
 pub mod core;
 pub use nessa_conversation::desktop_runtime;
-pub mod env;
 pub mod guest_bridge;
 pub mod health;
-pub mod host_install;
 pub mod limits;
 pub mod mcp_servers;
 pub mod product;
@@ -32,3 +28,7 @@ pub(crate) use nessa_conversation_stores::app_call_test_support;
 
 #[cfg(test)]
 pub(crate) use nessa_conversation_stores::catalogue_receiver_store;
+
+#[cfg(all(test, unix))]
+#[path = "../tests/local_programs.rs"]
+pub(crate) mod local_programs_tests;

@@ -9,7 +9,7 @@
 
 use super::ShutdownFailure;
 #[cfg(test)]
-use crate::conversation::application::ConversationError;
+use nessa_conversation::application::ConversationError;
 use crate::env::EnvironmentError;
 use nessa_auth::application::credential_registry::{CredentialRegistryAuditError, LocalStoreError};
 use nessa_auth::application::pairing::PrivateStateError;
@@ -157,6 +157,19 @@ pub enum NativeFailure {
     },
     /// The listener ended on an accept failure (design row P67).
     Listener(ErrorKind),
+}
+
+impl From<nessa_gateway::guest_bridge::infrastructure::GuestKeyFailure> for NativeFailure {
+    fn from(error: nessa_gateway::guest_bridge::infrastructure::GuestKeyFailure) -> Self {
+        match error {
+            nessa_gateway::guest_bridge::infrastructure::GuestKeyFailure::PrivateState(error) => {
+                Self::PrivateState(error)
+            }
+            nessa_gateway::guest_bridge::infrastructure::GuestKeyFailure::Identity(error) => {
+                Self::Identity(error)
+            }
+        }
+    }
 }
 
 impl fmt::Display for NativeFailure {

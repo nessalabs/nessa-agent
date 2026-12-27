@@ -22,7 +22,7 @@ use nessa_enterprise::link::infrastructure::{
     InProcessAdmin, InProcessApply, InProcessFeed, RandomIds,
 };
 use nessa_enterprise::link::publication::OwnFacts;
-use nessa_gateway::env::{Environment, HostedIdentity, HostedMembership};
+use nessa_gateway_host::env::{Environment, HostedIdentity, HostedMembership};
 use nessa_secrets::application::SecretStore;
 use nessa_secrets::infrastructure::SqlSealedRows;
 use std::fmt;
@@ -785,7 +785,7 @@ mod tests {
 
     #[tokio::test]
     async fn spec_entorg_028_served_enterprise_refuses_identity_env() {
-        let env = nessa_gateway::env::Environment::load(
+        let env = nessa_gateway_host::env::Environment::load(
             &crate::env::MockEnv::new()
                 .set("NESSA_IDENTITY_PROVIDER", "oidc")
                 .set("NESSA_IDENTITY_ISSUER", "https://id.example")
@@ -1115,7 +1115,7 @@ mod tests {
         drop(first);
         let _ = l1.release().await;
 
-        let env = nessa_gateway::env::Environment::load(
+        let env = nessa_gateway_host::env::Environment::load(
             &crate::env::MockEnv::new()
                 .set("NESSA_IDENTITY_PROVIDER", "oidc")
                 .set("NESSA_IDENTITY_ISSUER", "https://new-idp.example")

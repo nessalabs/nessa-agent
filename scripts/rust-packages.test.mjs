@@ -198,7 +198,7 @@ test("a workspace this script would read differently from Cargo is refused", () 
 })
 
 test("the gateway's log filter quiets only the crates it names, and their cores", () => {
-  const filter = read("crates/nessa-gateway/src/core/logging.rs").match(
+  const filter = read("crates/nessa-gateway-host/src/core/logging.rs").match(
     /DEFAULT_FILTER: &str = concat!\(([\s\S]*?)\n\);/,
   )[1]
   const levels = [...filter.matchAll(/\b(nessa_[\w:]*)=(\w+)/g)].map((each) =>

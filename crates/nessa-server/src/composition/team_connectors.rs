@@ -1,7 +1,7 @@
 use crate::core::RunError;
 use nessa_auth::domain::OrganizationId;
 use nessa_conversation::application::ConversationService;
-use nessa_gateway::env::Environment;
+use nessa_gateway_host::env::Environment;
 use nessa_gateway::product::ProductRouteState;
 use nessa_mcp_authorization::application::team_connectors::ConnectorId;
 use nessa_mcp_authorization::application::team_credentials::ConnectorPresence;

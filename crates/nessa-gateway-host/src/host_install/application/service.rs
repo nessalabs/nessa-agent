@@ -4,7 +4,7 @@ use super::ports::{
     StageFailure, UnitReadiness,
 };
 use super::wire::Wire;
-use crate::server::listen_record::ListenRecord;
+use nessa_gateway::server::listen_record::ListenRecord;
 use nessa_host_core::install::{
     activate_start, repair_plan, retained_versions, ActivateStart, Data, HostState, Refusal,
     VersionName,
@@ -632,7 +632,7 @@ fn data_json(data: &Data) -> Value {
     }
 }
 
-fn listening_json(record: &crate::server::listen_record::ListenRecord) -> Value {
+fn listening_json(record: &nessa_gateway::server::listen_record::ListenRecord) -> Value {
     json!({
         "gatewayId": record.gateway_id,
         "buildVersion": record.build_version,

@@ -1,6 +1,6 @@
 use super::child::ChildGateway;
 use super::host::{DeploymentHost, Refusal};
-use crate::server::entrypoint::origin::HEALTH;
+use nessa_gateway::server::entrypoint::origin::HEALTH;
 use nessa_deployment::DeploymentId;
 use nessa_timer::clock;
 use std::sync::Arc;

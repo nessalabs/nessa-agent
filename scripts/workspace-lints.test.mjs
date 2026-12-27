@@ -85,10 +85,10 @@ const PROCESS_ADAPTERS = [
   "crates/nessa-gateway-machines/src/agents/infrastructure/vendors/keychain.rs",
   "crates/nessa-gateway-machines/src/agents/infrastructure/credentials.rs",
   "crates/nessa-gateway-machines/src/agents/infrastructure/runtime_probe.rs",
-  "crates/nessa-gateway/src/cell/infrastructure/process.rs",
+  "crates/nessa-gateway-host/src/cell/infrastructure/process.rs",
   "crates/nessa-gateway-desk/src/host_client/infrastructure/browser.rs",
-  "crates/nessa-gateway/src/host_install/infrastructure/files.rs",
-  "crates/nessa-gateway/src/host_install/infrastructure/systemd.rs",
+  "crates/nessa-gateway-host/src/host_install/infrastructure/files.rs",
+  "crates/nessa-gateway-host/src/host_install/infrastructure/systemd.rs",
   "crates/nessa-gateway-desk/src/terminal/infrastructure/helper_process.rs",
   "crates/nessa-acp/src/binding.rs",
   "crates/nessa-acp/src/vendors/claude/sessions/launch.rs",
@@ -127,7 +127,7 @@ const PROCESS_ADAPTERS = [
  * code the port.
  */
 const BURN_DOWN = {
-  "crates/nessa-gateway/src/core/self_restart.rs": ["disallowed_types"],
+  "crates/nessa-gateway-host/src/core/self_restart.rs": ["disallowed_types"],
   "src-tauri/src/app_launchers.rs": ["disallowed_types"],
   "src-tauri/src/attachments/content_type/linux.rs": ["disallowed_types"],
 }
