@@ -237,6 +237,12 @@ export function keepWhatNessaWrote({ world }: CheckContext, kept: string, key: s
 
 export type MachinesOfThisRun = Awaited<ReturnType<typeof machinesOfThisRun>>
 
+async function atMost<T>(ms: number, work: Promise<T>): Promise<T | undefined> {
+  const ended = new AbortController()
+  const late = timer.sleep(ms, ended.signal).then(() => undefined)
+  return Promise.race([work, late]).finally(() => ended.abort())
+}
+
 async function askNessaToDelete(client: PersonClient, made: MachinesOfThisRun) {
   const { items: sessions } = await client.sessions.list()
   for (const { sessionId } of sessions) await client.sessions.delete({ sessionId })
@@ -250,18 +256,12 @@ export async function deleteEverythingMade(
   lateMs: number,
 ) {
   await made.boxes().catch(told)
-  await Promise.race([
-    askNessaToDelete(client, made).catch(told),
-    timer.sleep(2 * MINUTE),
-  ])
+  await atMost(2 * MINUTE, askNessaToDelete(client, made).catch(told))
   const last = { found: "nothing was read" }
   const gone = () =>
     waitFor(
       async () => {
-        const listed = await Promise.race([
-          made.boxes().catch(told),
-          timer.sleep(10_000).then(() => undefined),
-        ])
+        const listed = await atMost(10_000, made.boxes().catch(told))
         try {
           const { ours, others } = await made.inTheCloud()
           const unsure = listed === undefined ? others : []

@@ -76,21 +76,16 @@ async function reach(client: PersonClient, boxId: string) {
   )
 }
 
-async function runOnce(context: CheckContext, { environment, cloud, real }: Run) {
-  const { abort, world } = context
-  const { claude, client, project } = await chatWith(context, environment, {
-    machineIdleSeconds: 600,
-    maxMachines: 1,
-  })
-  if (real) await signInToBoat(client, abort)
-  const made = await machinesOfThisRun(client, cloud)
-  const kept = mkdtempSync(join(tmpdir(), "nessa-real-cloud-"))
-  const figures = realpathSync(mkdtempSync(join(homedir(), FOLDER_RUN)))
+type Chats = Awaited<ReturnType<typeof chatWith>>
+type Made = Awaited<ReturnType<typeof machinesOfThisRun>>
+
+async function movesAndComesHome(
+  abort: AbortSignal,
+  { claude, client, project }: Chats,
+  { made, figures, real }: { made: Made; figures: string; real: boolean },
+) {
   const file = join(figures, "march.txt")
   writeFileSync(file, "sold: 4\n")
-  const over = new AbortController()
-  const following = made.follow(over.signal)
-
   const { agents } = client
   const listed = (await agents.list()).items.find(({ agent }) => agent === "claude")
   const model = listed?.defaultModel ?? listed?.models[0]?.modelId
@@ -132,96 +127,112 @@ async function runOnce(context: CheckContext, { environment, cloud, real }: Run)
     return sessionId
   }
 
-  try {
-    const first = await chat()
-    const second = await chat()
-    const boxId = randomUUID()
-    say("asking for a new machine")
-    const there = await reach(client, boxId)
-    await made.areInThisAccount(abort)
-    say("the machine runs Nessa, and this computer reaches it")
+  const first = await chat()
+  const second = await chat()
+  const boxId = randomUUID()
+  say("asking for a new machine")
+  const there = await reach(client, boxId)
+  await made.areInThisAccount(abort)
+  say("the machine runs Nessa, and this computer reaches it")
 
-    const goes = async (sessionId: string) => {
-      const asked = await client.machines.moveSessionPlace({ sessionId, boxId })
-      assert.equal(asked.stays, null)
-      await settles(sessionId, "there")
-    }
-    const says = async (sessionId: string, prompt: string) => {
-      if (!real) await claude.queueTurn({ steps: stepsThere(prompt) })
-      await sendText(there, sessionId, prompt)
-      const { turn } = await waitForTurn(
-        there,
-        sessionId,
-        new Set(),
-        prompt,
-        within(abort, 5),
-        prompt,
-      )
-      assert.equal(turn.status, "completed", JSON.stringify(turn))
-      const reply = replyText(turn)
-      return reply.slice(reply.indexOf(TOLD) + TOLD.length)
-    }
-
-    await goes(first)
-    say("the chat moved there")
-    assert.equal(await says(first, promptThere(TURNS_THERE.files, file)), "written")
-    say("its agent there answered and wrote two files")
-
-    const changing = says(first, promptThere(TURNS_THERE.change, file))
-    changing.catch(() => undefined)
-    const waiting = await waitFor(
-      () => placeOf(first),
-      (place) => place?.folderAsk != null,
-      within(abort, 3),
-      "the question to reach this computer",
-    )
-    assert.equal(waiting?.folderAsk?.path, figures)
-    assert.equal(readFileSync(file, "utf8"), "sold: 4\n")
-    assert.deepEqual(await linked(), [])
-    say(`it asks for ${figures}, and nothing was read before the answer`)
-    await client.sharing.answerFolderAsk({
-      askId: waiting.folderAsk.askId,
-      allow: true,
-    })
-    assert.match(await changing, /^folder_not_linked.* \| true \| file_changed/)
-    assert.equal(readFileSync(file, "utf8"), "sold: 5\n")
-    assert.deepEqual(await linked(), [figures])
-    say("after the yes the agent there changed the file here, in place")
-
-    await goes(second)
-    assert.match(await says(second, promptThere(TURNS_THERE.read, file)), /^sold: 5/)
-    say("a second chat of the project read it without asking")
-    await client.sharing.removeLinkedFolder({ projectId, path: figures })
-    const refused = await says(second, promptThere(TURNS_THERE.refused, file))
-    assert.match(refused, /^folder_not_linked/)
-    say("after the folder was taken back it can't")
-
-    await client.machines.moveSessionPlace({ sessionId: first, boxId: null })
-    await settles(first, "here")
-    assert.equal(existsSync(join(project, "made.txt")), false)
-    await claude.queueTurn({
-      steps: [
-        { do: "run", script: "cat made.txt seen-there.txt", save: "seen" },
-        { do: "text", chunks: ["Home again: ${seen.stdout}"] },
-        { do: "end" },
-      ],
-    })
-    await sendText(client, first, HOME_AGAIN)
+  const goes = async (sessionId: string) => {
+    const asked = await client.machines.moveSessionPlace({ sessionId, boxId })
+    assert.equal(asked.stays, null)
+    await settles(sessionId, "there")
+  }
+  const says = async (sessionId: string, prompt: string) => {
+    if (!real) await claude.queueTurn({ steps: stepsThere(prompt) })
+    await sendText(there, sessionId, prompt)
     const { turn } = await waitForTurn(
-      client,
-      first,
+      there,
+      sessionId,
       new Set(),
-      HOME_AGAIN,
-      abort,
-      "the answer at home",
+      prompt,
+      within(abort, 5),
+      prompt,
     )
-    assert.match(replyText(turn), /Home again: made there\s+not committed/)
-    const history = JSON.stringify(await client.sessions.get({ sessionId: first }))
-    for (const text of [BEGIN, TURNS_THERE.change, HOME_AGAIN])
-      assert.ok(history.includes(text), `the chat lost: ${text}`)
-    say(
-      "the chat came home with its files and everything that was said, and what was not committed had gone along",
-    )
+    assert.equal(turn.status, "completed", JSON.stringify(turn))
+    const reply = replyText(turn)
+    return reply.slice(reply.indexOf(TOLD) + TOLD.length)
+  }
+
+  await goes(first)
+  say("the chat moved there")
+  assert.equal(await says(first, promptThere(TURNS_THERE.files, file)), "written")
+  say("its agent there answered and wrote two files")
+
+  const changing = says(first, promptThere(TURNS_THERE.change, file))
+  changing.catch(() => undefined)
+  const waiting = await waitFor(
+    () => placeOf(first),
+    (place) => place?.folderAsk != null,
+    within(abort, 3),
+    "the question to reach this computer",
+  )
+  assert.equal(waiting?.folderAsk?.path, figures)
+  assert.equal(readFileSync(file, "utf8"), "sold: 4\n")
+  assert.deepEqual(await linked(), [])
+  say(`it asks for ${figures}, and nothing was read before the answer`)
+  await client.sharing.answerFolderAsk({
+    askId: waiting.folderAsk.askId,
+    allow: true,
+  })
+  assert.match(await changing, /^folder_not_linked.* \| true \| file_changed/)
+  assert.equal(readFileSync(file, "utf8"), "sold: 5\n")
+  assert.deepEqual(await linked(), [figures])
+  say("after the yes the agent there changed the file here, in place")
+
+  await goes(second)
+  assert.match(await says(second, promptThere(TURNS_THERE.read, file)), /^sold: 5/)
+  say("a second chat of the project read it without asking")
+  await client.sharing.removeLinkedFolder({ projectId, path: figures })
+  const refused = await says(second, promptThere(TURNS_THERE.refused, file))
+  assert.match(refused, /^folder_not_linked/)
+  say("after the folder was taken back it can't")
+
+  await client.machines.moveSessionPlace({ sessionId: first, boxId: null })
+  await settles(first, "here")
+  assert.equal(existsSync(join(project, "made.txt")), false)
+  await claude.queueTurn({
+    steps: [
+      { do: "run", script: "cat made.txt seen-there.txt", save: "seen" },
+      { do: "text", chunks: ["Home again: ${seen.stdout}"] },
+      { do: "end" },
+    ],
+  })
+  await sendText(client, first, HOME_AGAIN)
+  const { turn } = await waitForTurn(
+    client,
+    first,
+    new Set(),
+    HOME_AGAIN,
+    abort,
+    "the answer at home",
+  )
+  assert.match(replyText(turn), /Home again: made there\s+not committed/)
+  const history = JSON.stringify(await client.sessions.get({ sessionId: first }))
+  for (const text of [BEGIN, TURNS_THERE.change, HOME_AGAIN])
+    assert.ok(history.includes(text), `the chat lost: ${text}`)
+  say(
+    "the chat came home with its files and everything that was said, and what was not committed had gone along",
+  )
+}
+
+async function runOnce(context: CheckContext, { environment, cloud, real }: Run) {
+  const { abort, world } = context
+  const chats = await chatWith(context, environment, {
+    machineIdleSeconds: 600,
+    maxMachines: 1,
+  })
+  const { client } = chats
+  if (real) await signInToBoat(client, abort)
+  const made = await machinesOfThisRun(client, cloud)
+  const kept = mkdtempSync(join(tmpdir(), "nessa-real-cloud-"))
+  const figures = realpathSync(mkdtempSync(join(homedir(), FOLDER_RUN)))
+  const over = new AbortController()
+  const following = made.follow(over.signal)
+  try {
+    await movesAndComesHome(abort, chats, { made, figures, real })
   } catch (error) {
     say(`failed, now deleting what was made: ${String(error)}`)
     throw error
