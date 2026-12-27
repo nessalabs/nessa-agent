@@ -5,7 +5,7 @@ use crate::{
 };
 use nessa_away::{
     application::{chats::AddCopy, AwayRecords, ChatRecords},
-    domain::{AwayError, ChatRecord, ChatRuns, HandedChat, HandedWish, SeatStands},
+    domain::{AwayError, ChatRecord, ChatRuns, HandedChat, HandedWish, ReceivedChat, SeatStands},
     infrastructure::{AwayThreads, MovedChats},
     presentation::ChatPlacesArea,
 };
@@ -32,10 +32,7 @@ fn handed(wish: HandedWish, before: Option<(ChatPlace, String)>) -> ChatRuns {
 }
 
 fn received(stands: SeatStands) -> ChatRuns {
-    ChatRuns::Received {
-        invitation: "an-invitation".into(),
-        stands,
-    }
+    ChatRuns::Received(ReceivedChat::new("an-invitation".into(), stands))
 }
 
 fn all() -> Vec<ChatRuns> {

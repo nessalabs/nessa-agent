@@ -116,7 +116,7 @@ impl Journey {
                 return stays("this chat began on another computer, so it is moved from there");
             }
             ChatRuns::HandedTo(_) => return stays("this chat is handed off to someone"),
-            ChatRuns::Received { .. } => {
+            ChatRuns::Received(_) => {
                 return stays("this chat came from someone else, so it stays on this computer");
             }
         };

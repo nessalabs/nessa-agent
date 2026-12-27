@@ -5,7 +5,8 @@ use super::{
 use crate::{
     application::ChatRecords,
     domain::{
-        AwayError, AwayEvent, BoxProject, ChatRecord, ChatRuns, HandedChat, HandedWish, SeatStands,
+        AwayError, AwayEvent, BoxProject, ChatRecord, ChatRuns, HandedChat, HandedWish,
+        ReceivedChat, SeatStands,
     },
 };
 use nessa_away_core::{ChatCopy, ChatPlace, CopyStands};
@@ -202,9 +203,9 @@ impl From<&ChatRecord> for Stored {
                         .before()
                         .map(|(place, machine)| StoredPlace::of(place, machine)),
                 },
-                ChatRuns::Received { invitation, stands } => StoredRuns::Received {
-                    invitation: invitation.clone(),
-                    stands: (*stands).into(),
+                ChatRuns::Received(received) => StoredRuns::Received {
+                    invitation: received.invitation().to_owned(),
+                    stands: received.stands().into(),
                 },
             },
             boxes: kept
@@ -263,10 +264,9 @@ impl TryFrom<Stored> for ChatRecord {
                         .ok_or_else(|| record("the chat was handed off while it was away"))?;
                     ChatRuns::HandedTo(handed)
                 }
-                StoredRuns::Received { invitation, stands } => ChatRuns::Received {
-                    invitation,
-                    stands: stands.into(),
-                },
+                StoredRuns::Received { invitation, stands } => {
+                    ChatRuns::Received(ReceivedChat::new(invitation, stands.into()))
+                }
             },
             boxes: stored
                 .boxes

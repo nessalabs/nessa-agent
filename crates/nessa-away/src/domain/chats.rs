@@ -5,16 +5,10 @@ use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ChatRuns {
-    Ours {
-        place: ChatPlace,
-        machine: String,
-    },
+    Ours { place: ChatPlace, machine: String },
     Visits(Option<ChatCopy>),
     HandedTo(HandedChat),
-    Received {
-        invitation: String,
-        stands: SeatStands,
-    },
+    Received(ReceivedChat),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -68,6 +62,26 @@ impl HandedChat {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReceivedChat {
+    invitation: String,
+    stands: SeatStands,
+}
+
+impl ReceivedChat {
+    pub const fn new(invitation: String, stands: SeatStands) -> Self {
+        Self { invitation, stands }
+    }
+
+    pub fn invitation(&self) -> &str {
+        &self.invitation
+    }
+
+    pub const fn stands(&self) -> SeatStands {
+        self.stands
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BoxProject {
     pub key: String,
     pub id: String,
@@ -113,7 +127,7 @@ impl ChatRecord {
         let place = match &self.runs {
             ChatRuns::Ours { place, .. } => Some(place),
             ChatRuns::HandedTo(handed) => handed.before().map(|(place, _)| place),
-            ChatRuns::Visits(_) | ChatRuns::Received { .. } => None,
+            ChatRuns::Visits(_) | ChatRuns::Received(_) => None,
         };
         place.is_some_and(|place| place.trips() > 0)
     }
@@ -131,7 +145,7 @@ impl ChatRecord {
             ChatRuns::Ours { place, .. } => place.may_run_here(),
             ChatRuns::Visits(copy) => copy.is_some_and(|copy| copy.may_run()),
             ChatRuns::HandedTo(_) => false,
-            ChatRuns::Received { stands, .. } => *stands == SeatStands::Open,
+            ChatRuns::Received(received) => received.stands() == SeatStands::Open,
         }
     }
 }

@@ -60,7 +60,7 @@ impl ChatCopies {
                 ChatRuns::Ours { .. } => {
                     Err(AwayError::Refused("this chat began on this machine".into()))
                 }
-                ChatRuns::HandedTo(_) | ChatRuns::Received { .. } => Err(AwayError::Refused(
+                ChatRuns::HandedTo(_) | ChatRuns::Received(_) => Err(AwayError::Refused(
                     "this chat is handed between people, not between machines".into(),
                 )),
             },
