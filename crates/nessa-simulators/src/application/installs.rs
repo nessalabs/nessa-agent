@@ -1,4 +1,5 @@
 use std::{
+    collections::VecDeque,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
     time::Duration,
 };
@@ -25,12 +26,13 @@ struct Running {
 struct State {
     told: Option<Install>,
     running: Option<Running>,
-    unrecorded: Vec<InstallChange>,
+    unrecorded: VecDeque<InstallChange>,
 }
 
 #[derive(Default)]
 pub(super) struct Installs {
     begins: Turn<()>,
+    records: Turn<()>,
     state: Mutex<State>,
 }
 
@@ -43,9 +45,13 @@ impl Installs {
         let mut state = self.state();
         let is_over = |told: &mut Install| matches!(told, Install::Failed { part, .. } if part.is_there(missing));
         state.told.take_if(is_over);
-        let unrecorded = state.unrecorded.last();
+        let unrecorded = state.unrecorded.back();
         let unrecorded = unrecorded.map(|change| Install::Unrecorded { part: change.part });
         state.told.clone().or(unrecorded)
+    }
+
+    fn first_unrecorded(&self) -> Option<InstallChange> {
+        self.state().unrecorded.front().cloned()
     }
 
     fn running(&self) -> Option<Part> {
@@ -90,7 +96,7 @@ impl Installs {
             _ => None,
         };
         if !is_recorded {
-            state.unrecorded.push(change);
+            state.unrecorded.push_back(change);
         }
     }
 
@@ -172,11 +178,12 @@ impl Simulators {
     }
 
     pub(super) async fn record_again(&self) {
-        let unrecorded = std::mem::take(&mut self.installs.state().unrecorded);
-        for change in unrecorded {
-            if !self.is_kept(Change::Install(change.clone())).await {
-                self.installs.state().unrecorded.push(change);
+        let _records = self.installs.records.lock().await;
+        while let Some(change) = self.installs.first_unrecorded() {
+            if !self.is_kept(Change::Install(change)).await {
+                return;
             }
+            self.installs.state().unrecorded.pop_front();
         }
     }
 
@@ -230,8 +237,6 @@ impl Simulators {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::VecDeque;
-
     use async_trait::async_trait;
     use tokio::sync::{Notify, Semaphore};
 
@@ -253,6 +258,7 @@ mod tests {
         may_look: Semaphore,
         kept: Mutex<Vec<InstallChange>>,
         is_full: Mutex<bool>,
+        may_record: Semaphore,
     }
 
     #[async_trait]
@@ -322,6 +328,7 @@ mod tests {
     #[async_trait]
     impl Audit for World {
         async fn record(&self, change: Change) -> Result<(), String> {
+            let _may = self.may_record.acquire().await.unwrap();
             if *self.is_full.lock().unwrap() {
                 return Err("the disk is full".to_owned());
             }
@@ -346,6 +353,7 @@ mod tests {
             may_look: Semaphore::new(1),
             kept: Mutex::default(),
             is_full: Mutex::default(),
+            may_record: Semaphore::new(1),
         });
         let all = Simulators::new(world.clone(), world.clone(), world.clone(), world.clone());
         (world, all)
@@ -599,5 +607,29 @@ mod tests {
             })
         ));
         assert_eq!(told(&all).await, unrecorded);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn spec_simsetup_008_an_end_stays_unrecorded_until_it_is_written() {
+        let (world, all) = world(Some(Missing::System));
+        all.install(by("one"), Part::System).await.unwrap();
+        *world.is_full.lock().unwrap() = true;
+        world.ends(Ok(None)).await;
+        let held = world.may_record.acquire().await.unwrap();
+        for _ in 0..2 {
+            let gone = tokio::time::timeout(Duration::from_secs(1), told(&all)).await;
+            assert!(gone.is_err());
+        }
+        let unrecorded = Some(Install::Unrecorded { part: Part::System });
+        let both = async { tokio::join!(told(&all), told(&all)) };
+        let (both, ()) = tokio::join!(both, async {
+            settle().await;
+            drop(held);
+        });
+        assert_eq!(both, (unrecorded.clone(), unrecorded));
+        *world.is_full.lock().unwrap() = false;
+        assert_eq!(told(&all).await, None);
+        let kept = [change("one", None), change("one", Some(InstallEnd::Done))];
+        assert_eq!(*world.kept.lock().unwrap(), kept);
     }
 }
