@@ -3,9 +3,12 @@ use crate::conversation::application::ConversationError;
 use crate::product::{artifacts::own_session, state::ProductRouteState};
 use async_trait::async_trait;
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_gateway_follows::{Access, NotRead, Refusal};
+use nessa_gateway_follows::{Access, Followed, NotRead, Place, Read, Refusal, Woken};
+use nessa_gateway_frame::{FollowCaller, FollowGuard, FollowSource};
 use nessa_product_values::SharedRefusal;
 use nessa_session_view::domain::ConversationId;
+use serde_json::Value;
+use std::time::Duration;
 use tokio::sync::SemaphorePermit;
 
 pub(super) enum Also {
@@ -49,20 +52,48 @@ pub(super) struct AreaFollowAccess {
     pub state: ProductRouteState,
     pub asker: Asker,
     pub method: &'static str,
-    pub check: Option<std::sync::Arc<dyn nessa_gateway_frame::FollowCheck>>,
+    pub check: Option<FollowGuard>,
 }
 
 #[async_trait]
 impl Access for AreaFollowAccess {
-    type Caller = AuthenticatedSession;
+    type Caller = FollowCaller;
 
-    async fn admit(&self) -> Result<AuthenticatedSession, NotRead> {
+    async fn admit(&self) -> Result<FollowCaller, NotRead> {
         let _turn = request_turn(&self.state).await?;
         let session = self.asker.admit(&self.state, self.method).await?;
-        if let Some(check) = &self.check {
-            check.check(&session).await?;
+        match &self.check {
+            Some(check) => check.admit(session).await,
+            None => Ok(FollowCaller::unguarded(session)),
         }
-        Ok(session)
+    }
+}
+
+pub(super) struct MeteredFollowSource {
+    pub state: ProductRouteState,
+    pub source: FollowSource,
+}
+
+#[async_trait]
+impl Followed for MeteredFollowSource {
+    type Caller = FollowCaller;
+    type Change = Value;
+
+    async fn changed(&mut self) -> Woken {
+        self.source.changed().await
+    }
+
+    async fn read(
+        &mut self,
+        caller: &FollowCaller,
+        after: Option<&Place>,
+    ) -> Result<Read<Value>, NotRead> {
+        let _turn = request_turn(&self.state).await?;
+        self.source.read(caller, after).await
+    }
+
+    fn gathers(&self) -> Duration {
+        self.source.gathers()
     }
 }
 
