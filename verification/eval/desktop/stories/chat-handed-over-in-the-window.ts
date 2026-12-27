@@ -73,7 +73,12 @@ async function pick(page: Page, item: string) {
 }
 
 const reads = (page: Page, text: string) =>
-  page.locator("[data-pane-key]").getByText(text).first().waitFor({ timeout: HANDED_MS })
+  page
+    .locator("[data-pane-key]")
+    .getByText(text)
+    .filter({ visible: true })
+    .first()
+    .waitFor({ timeout: HANDED_MS })
 
 const stands = (page: Page, text: string) =>
   bar(page).filter({ hasText: text }).waitFor({ timeout: HANDED_MS })
