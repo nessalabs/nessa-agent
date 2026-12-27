@@ -157,11 +157,14 @@ export function chosenFolder(spot: Spot): string {
   return spot.pick ?? shownFolder(spot)
 }
 
-export function selectedIn(spot: Spot): {
+export function selectedIn(
+  spot: Spot,
+  columns: boolean,
+): {
   readonly parent: string
   readonly path: string | null
 } {
-  if (spot.pick !== null || spot.columns.length < 2)
+  if (!columns || spot.pick !== null || spot.columns.length < 2)
     return { parent: shownFolder(spot), path: spot.pick }
   return { parent: spot.columns.at(-2) ?? spot.columns[0], path: shownFolder(spot) }
 }

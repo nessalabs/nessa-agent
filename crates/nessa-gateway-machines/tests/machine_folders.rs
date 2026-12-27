@@ -156,6 +156,34 @@ async fn spec_machfolder_002_lists_by_name_with_hidden_left_out() {
 }
 
 #[tokio::test]
+async fn spec_machfolder_002_a_name_comes_before_the_ones_it_begins() {
+    let named = [
+        "A B",
+        "New folder 2",
+        "a",
+        "New folder",
+        "A",
+        "New folder.md",
+    ];
+    let entries = named.map(|name| entry(name, true)).to_vec();
+    let area = Pretend::new([("/named", Ok(entries))]).area();
+    let listed = ask::<MachineFoldersList>(&area, &me(), json!({"path": "/named"}))
+        .await
+        .unwrap();
+    assert_eq!(
+        names(&listed),
+        [
+            "A",
+            "a",
+            "A B",
+            "New folder",
+            "New folder 2",
+            "New folder.md"
+        ]
+    );
+}
+
+#[tokio::test]
 async fn spec_machfolder_002_a_long_listing_goes_on_from_the_last_name() {
     let many = (0..1100).map(|each| entry(&format!("Folder {each:04}"), true));
     let area = Pretend::new([("/many", Ok(many.collect()))]).area();

@@ -308,4 +308,19 @@ describe("the folder window", () => {
       path: `${home}/code/desktop-app`,
     })
   })
+
+  it("[APPPICK-004|unit|by-keyboard] moves within the folder shown when a list replaces the columns", async () => {
+    const { onChoose } = await opened()
+    const area = the("[data-folder-area]")
+    row("code")
+    await key(area, "ArrowRight")
+    row("brand-site")
+    await click(the('[aria-label="As a list"]'))
+    await key(area, "ArrowDown")
+    await key(area, "Enter")
+    expect(onChoose).toHaveBeenCalledWith({
+      machine: mac,
+      path: `${home}/code/brand-site`,
+    })
+  })
 })

@@ -178,7 +178,7 @@ export function FolderRows({
     const { key } = event
     if (key === "ArrowDown" || key === "ArrowUp") {
       const move = key === "ArrowDown" ? "down" : "up"
-      const { parent, path } = selectedIn(spot)
+      const { parent, path } = selectedIn(spot, layout === "columns")
       const entries = searching
         ? found?.kind === "found"
           ? found.entries

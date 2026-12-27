@@ -91,11 +91,10 @@ describe("the folder window's trail", () => {
   })
 
   it("says which row is chosen in columns and in a single list", () => {
-    expect(selectedIn(spotOf(start))).toEqual({ parent: "/home", path: null })
-    expect(selectedIn(spotOf(openFrom(start, "/home", entry("/home/a"))))).toEqual({
-      parent: "/home",
-      path: "/home/a",
-    })
+    expect(selectedIn(spotOf(start), true)).toEqual({ parent: "/home", path: null })
+    const opened = spotOf(openFrom(start, "/home", entry("/home/a")))
+    expect(selectedIn(opened, true)).toEqual({ parent: "/home", path: "/home/a" })
+    expect(selectedIn(opened, false)).toEqual({ parent: "/home/a", path: null })
   })
 })
 

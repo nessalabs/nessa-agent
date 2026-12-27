@@ -136,7 +136,7 @@ impl Handle<MachineFoldersList> for MachineFoldersArea {
         let folder = whole(&params.path)?;
         let entries = self.folders.list(folder.clone()).await?;
         let rows = entries.into_iter().filter_map(|entry| {
-            let key = format!("{}/{}", entry.name.to_lowercase(), entry.name);
+            let key = format!("{}\0{}", entry.name.to_lowercase(), entry.name);
             Some((key, told(&folder.join(&entry.name), entry)?))
         });
         let listed = page(
