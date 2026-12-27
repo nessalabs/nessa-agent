@@ -136,6 +136,7 @@ export function useFolderView(
   }, [spot, read])
 
   const sought = words.trim()
+  const [tries, setTries] = useState(0)
   useEffect(() => {
     if (sought === "" || home === undefined) {
       setFound(null)
@@ -165,7 +166,7 @@ export function useFolderView(
       wanted = false
       clearTimeout(rest)
     }
-  }, [sought, home, machineId, source])
+  }, [sought, home, machineId, source, tries])
 
   const makeFolder = async (naming: NewFolder, enter: boolean): Promise<boolean> => {
     const { machineId: on, parent } = naming
@@ -279,6 +280,7 @@ export function useFolderView(
     move,
     again: () => {
       if (here?.kind === "refused") readPlaces(machineId)
+      if (found?.kind === "refused") setTries((so) => so + 1)
       if (spot?.machineId !== machineId) return
       for (const path of spot.columns) read(machineId, path)
       if (spot.pick !== null) read(machineId, spot.pick)

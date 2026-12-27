@@ -271,6 +271,20 @@ describe("the folder window", () => {
     expect(onChoose).toHaveBeenCalledWith({ machine: mac, path: `${home}/code/home-lab` })
   })
 
+  it("[APPPICK-006|unit|asks-again] searches again when a search wasn't answered", async () => {
+    const source = sampleMachineFolders()
+    const search = vi
+      .spyOn(source, "search")
+      .mockResolvedValueOnce({ ok: false, why: "unanswered" })
+    await opened(source)
+    await write(the<HTMLInputElement>('input[type="search"]'), "home-l")
+    await act(() => new Promise((rest) => setTimeout(rest, searchRestMs + 50)))
+    await click(button("Try again"))
+    await act(() => new Promise((rest) => setTimeout(rest, searchRestMs + 50)))
+    expect(search).toHaveBeenCalledTimes(2)
+    expect(row(`home-lab${home}/code`)).toBeTruthy()
+  })
+
   it("[APPPICK-004|unit|only-what-is-found] chooses nothing during a search that doesn't show the chosen folder", async () => {
     await opened()
     await press(row("code"))
