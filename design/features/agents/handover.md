@@ -43,12 +43,22 @@ and only the packing and the record are shared.
   Required scenarios: what-cant-be-handed-off-stays-and-nothing-is-made, an-agent-that-isnt-set-up-is-named-and-nothing-is-kept
 - **HANDOVER-010**: The receiver gets the whole history and goes on from it, and the giver gets it back with what was added. Its agent asks before it acts on the receiver's computer, whatever the giver allowed. Nessa Cloud can read none of it.
   Required scenarios: a-chat-goes-to-someone-and-comes-back-whole, a-chat-to-a-person-and-back
+- **HANDOVER-011**: Before a chat goes, the giver reads what goes and what stays.
+  Required scenarios: the-dialog-says-what-goes
 - **HANDOVER-012**: Every step is recorded with who and why. Deleting a chat ends its hand-off first.
   Required scenarios: every-step-is-recorded-with-who, a-deleted-chat-ends-its-hand-off-first, a-step-that-was-not-recorded-yet-is-recorded-first
 - **HANDOVER-014**: A received chat has an ID of its own, and its history is the sender's: only the ID it opens with changes. Taking it in again adds nothing, and what is new in a longer one is added. A chat that holds a history of its own is refused, and so is a damaged file. Nothing is added then.
   Required scenarios: the-same-history-under-an-id-of-its-own, taking-it-in-again-adds-only-what-is-new, a-history-comes-back-under-its-first-id, a-chat-with-its-own-history-is-refused, a-damaged-file-adds-nothing, another-record-version-is-refused
 - **HANDOVER-015**: A chat that is handed off does not run here, and a received one runs only once it is open. Neither moves to another machine, no order from another machine changes or deletes it, and it isn't listed as a place. A chat that was on a box before keeps its trips and its boxes, so it can move again afterwards.
   Required scenarios: only-an-open-one-runs, it-moves-to-no-machine, no-machine-orders-it, the-record-is-read-back-as-it-was, a-chat-that-was-on-a-box-moves-again-afterwards, a-step-from-before-is-still-noted
+- **HANDOVER-016**: In the window, only a chat that isn't handed over, or a received one that is open, takes messages, is forked or is moved. One rule says so to every place that asks. In any other state the chat stays readable, and a bar in the composer's place says where it is, with the one step its owner can take. Taking a chat back first says that the other person's messages are left out.
+  Required scenarios: only-an-open-chat-takes-messages, a-bar-with-its-one-step, taking-back-says-what-is-left-out, a-person-hands-a-chat-over-and-gets-it-back
+- **HANDOVER-017**: Hand off is offered only for a chat of one's own, on this computer, in a project, neither moving nor handed over, while signed in to Nessa Cloud. Every other state offers the one step that can be taken in it, or none.
+  Required scenarios: offered-only-where-it-can-apply, one-step-for-each-state
+- **HANDOVER-018**: What was received and what was sent are in one place, Handoffs, which is in the sidebar only while it holds something, with a count of what waits for an answer. Invitations are asked for once a minute while the window is seen and when the place opens. No chat list waits for them, and nobody is asked while signed out.
+  Required scenarios: quiet-until-something-is-there, asked-for-once-a-minute-while-seen, signed-out-asks-for-nothing, received-and-sent-in-one-place
+- **HANDOVER-019**: When a step did nothing, the person reads why where they asked for it: in the dialog, on the bar or on the invitation.
+  Required scenarios: a-refusal-is-handed-to-who-asked, a-refused-step-says-why-on-the-bar
 
 ## Rules of the later steps
 
@@ -57,7 +67,6 @@ They move into the list above with the step that builds them.
 | Rule | Promise | Check |
 |---|---|---|
 | 010 | The receiver also sees who wrote what, and what did not travel | test |
-| 011 | Before it goes, the giver sees what goes | test |
 | 012 | Every box a deleted chat was on before forgets it too | test |
 | 013 | A received chat moves to another computer of its owner, never runs on both, and goes on from the newest copy | model |
 
@@ -67,7 +76,7 @@ They move into the list above with the step that builds them.
 - [x] `cloud` Invitations and their parcels in Nessa Cloud.
 - [x] `domain` The next step of the giver and of the receiver, tried in every order, and sealing a parcel for the other person.
 - [x] `calls` The use cases, the adapters and the calls, tried with two computers and a stand-in cloud.
-- [ ] `window` Hand off, the list of invitations, the bar in place of the composer, Hand Back and Take Back. The chat alone travels.
+- [x] `window` Hand off, the list of invitations, the bar in place of the composer, Hand Back and Take Back. The chat alone travels.
 - [ ] `files` Files, pictures and artifacts go along and come back.
 - [ ] `own` A received chat moves to another computer of its owner.
 - [ ] `reading` The giver reads the receiver's chat live.
