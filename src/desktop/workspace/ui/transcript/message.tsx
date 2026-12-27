@@ -47,7 +47,9 @@ import { reportVerb, threadReportOf } from "../../model/thread-report"
 import { appName } from "../../../installed-apps/model/app-name"
 import { openingOf } from "../../model/long-message"
 import { retryCaptionText, saidUnderMessage, type RetryCaption } from "../../model/retry"
+import { turnOf } from "../../model/message-turn"
 import { ChatPill, WrittenIn } from "./chat-pill"
+import { MessageLink } from "./message-link"
 import {
   CaptionDisclosure,
   MessageCaption,
@@ -155,6 +157,7 @@ function MessageRow({
   isNew,
   view = "detailed",
   refusalCard = false,
+  linkable = false,
 }: {
   sessionId: string
   message: MessageValue
@@ -163,7 +166,10 @@ function MessageRow({
   /** How much of the agent's work to show; detailed where not said. */
   view?: TranscriptView
   refusalCard?: boolean
+  linkable?: boolean
 }) {
+  const place = linkable ? turnOf(message) : undefined
+  const link = place ? <MessageLink sessionId={sessionId} place={place} /> : null
   if (message.role === "note")
     return (
       <div className="workspace-message" data-role="note" data-new={isNew || undefined}>
@@ -265,7 +271,7 @@ function MessageRow({
             />
           </>
         ) : (
-          <SentWords sessionId={sessionId} message={message} />
+          <SentWords sessionId={sessionId} message={message} link={link} />
         )}
         {(message.delivery?.state === "failed" ||
           message.delivery?.state === "waiting") &&
@@ -384,6 +390,7 @@ function MessageRow({
       {message.terminal && !message.terminal.onMessage ? (
         <TurnTerminalMark sessionId={sessionId} terminal={message.terminal} />
       ) : null}
+      {message.working ? null : link}
     </div>
   )
 }
@@ -615,7 +622,15 @@ function LocalImages({
   )
 }
 
-function SentWords({ sessionId, message }: { sessionId: string; message: TurnMessage }) {
+function SentWords({
+  sessionId,
+  message,
+  link,
+}: {
+  sessionId: string
+  message: TurnMessage
+  link: ReactNode
+}) {
   const [open, setOpen] = useKeptState("long:open", false)
   const id = useId()
   const written = message.agent ?? message.plugin ?? message.app
@@ -648,7 +663,13 @@ function SentWords({ sessionId, message }: { sessionId: string; message: TurnMes
             : undefined
         }
       />
-      <SentBody sessionId={sessionId} message={message} id={id} folded={long && !open} />
+      <SentBody
+        sessionId={sessionId}
+        message={message}
+        id={id}
+        folded={long && !open}
+        link={link}
+      />
     </>
   )
 }
@@ -658,11 +679,13 @@ function SentBody({
   message,
   id,
   folded,
+  link,
 }: {
   sessionId: string
   message: TurnMessage
   id: string
   folded: boolean
+  link: ReactNode
 }) {
   const parts = message.parts.map((part) =>
     part.kind === "text"
@@ -701,6 +724,7 @@ function SentBody({
           {message.localImages?.length ? (
             <LocalImages sessionId={sessionId} images={message.localImages} />
           ) : null}
+          {link}
         </div>
       ) : null}
     </>

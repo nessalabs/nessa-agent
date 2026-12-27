@@ -774,6 +774,7 @@ export const Transcript = memo(function Transcript({
           isNew={isNew}
           view={view}
           refusalCard={refusalCard}
+          linkable
         />
       )
     },
