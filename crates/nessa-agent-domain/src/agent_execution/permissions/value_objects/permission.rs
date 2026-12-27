@@ -33,10 +33,10 @@ impl From<PermissionEffect> for &'static str {
     }
 }
 
-impl TryFrom<&str> for PermissionEffect {
-    type Error = ();
+impl core::str::FromStr for PermissionEffect {
+    type Err = ();
 
-    fn try_from(value: &str) -> Result<Self, Self::Error> {
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
         match value {
             "allow" => Ok(Self::Allow),
             "deny" => Ok(Self::Deny),
