@@ -1,7 +1,6 @@
 import { expect, it } from "vitest"
 import { pastedFiles } from "./pasted-files"
 
-/** A paste's clipboard as an engine hands it over: its text, files and items. */
 function clipboard({
   text = "",
   files = [],

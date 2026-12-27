@@ -13,13 +13,10 @@ import {
 } from "./link-mac"
 import { nothingToDo, offerPlan, type OfferSubject } from "../model/offer-plan"
 
-/** Runs in a row a keeper makes again because the one before changed something. */
 export const MOST_RUNS = 4
 
 export interface OfferKeeper {
-  /** Run now, or once more after the run that is going. */
   ask(): void
-  /** Resolves once no run goes and none is asked for. */
   settled(): Promise<void>
   stop(): void
 }
@@ -34,7 +31,6 @@ function subjects(status: OrganizationLinkStatusResult): readonly OfferSubject[]
 const gone = (error: unknown) =>
   refusalCode(error) === OrganizationErrorCode.OfferNotFound
 
-/** `name` cut to what an offer's title holds, whole characters only. */
 export function offerTitle(name: string): string {
   const encoder = new TextEncoder()
   let title = ""
@@ -45,7 +41,6 @@ export function offerTitle(name: string): string {
   return title
 }
 
-/** Whether the run changed anything on any organization. */
 async function run(ports: OrgLinkPorts): Promise<boolean> {
   const mac = await ports.mac()
   let status = await mac.org.linkStatus()

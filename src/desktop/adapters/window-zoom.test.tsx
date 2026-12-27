@@ -43,7 +43,6 @@ async function mounted(zoomHost: WindowZoomHost | null = null) {
   }
 }
 
-/** Presses a chord on the window, and says whether the window took the key. */
 async function press(chord: (typeof zoomShortcuts)[number]["chord"]): Promise<boolean> {
   const event = new KeyboardEvent("keydown", {
     ...chordEvent(chord, true),
@@ -93,8 +92,6 @@ it("steps with ⌘=, ⇧⌘= and ⌘-, stops at each end, and goes back to 100% 
     expect(window.localStorage.getItem(KEY)).toBe("1")
     for (let i = 0; i < 5; i += 1) expect(await press(minus)).toBe(true)
     expect(window.localStorage.getItem(KEY)).toBe("0.8")
-    // The host was asked for each zoom the window came to, in order, and
-    // the root says the last.
     expect(apply.mock.calls.map(([zoom]) => zoom)).toEqual([
       1, 1.1, 1.25, 1.5, 1, 0.9, 0.8,
     ])
@@ -130,7 +127,6 @@ it("says on the root only the newest ask, whichever the host finishes last", asy
     await press(plus)
     await press(plus)
     expect(asked.map((ask) => ask.zoom)).toEqual([1, 1.1, 1.25])
-    // The newest is answered first, then the ones before it.
     for (const ask of [...asked].reverse()) await React.act(async () => ask.done())
     expect(document.documentElement.dataset.zoom).toBe("1.25")
   } finally {

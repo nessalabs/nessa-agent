@@ -10,7 +10,6 @@ import {
 import { useSessionDispatch, useSessionSelector } from "../store/hooks"
 import { superviseSession } from "./supervisor"
 
-/** React owns the supervisor lifetime; the SDK owns retries within each client. */
 export function SessionLifecycle({
   dependencies,
   onTerminalFailure,

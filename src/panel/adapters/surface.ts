@@ -10,12 +10,10 @@ function read(): Surface {
   try {
     return window.localStorage.getItem(storageKey) === "clear" ? "clear" : "translucent"
   } catch {
-    // Private windows and blocked site data throw rather than return null.
     return "translucent"
   }
 }
 
-/** The panel's surface, remembered across launches. */
 export function useSurface(): [Surface, () => void] {
   const [surface, setSurface] = React.useState<Surface>(read)
 
@@ -24,8 +22,8 @@ export function useSurface(): [Surface, () => void] {
       const next = current === "translucent" ? "clear" : "translucent"
       try {
         window.localStorage.setItem(storageKey, next)
-      } catch {
-        // Remembering the choice is a convenience, not a requirement.
+      } catch (ignored) {
+        void ignored
       }
       return next
     })

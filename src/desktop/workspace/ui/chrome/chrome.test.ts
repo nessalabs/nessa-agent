@@ -36,11 +36,7 @@ it("keeps the below-titlebar action painted only while the folding row is held",
   expect(visibility(button)).toBe("visible")
   workspace.dataset.sidebar = "closed"
   workspace.toggleAttribute("data-folding", true)
-  // In the flat window the column head is below the fixed titlebar.
-  // Its painted row follows the same folding hold as the sidebar body.
   expect(visibility(sidebar)).toBe("visible")
-  // jsdom does not resolve this custom-property shorthand into geometry.
-  // Check the live stylesheet declaration; browser safe-area checks own boxes.
   const sidebarRule = [...(sheet.sheet?.cssRules ?? [])].find(
     (rule) => "selectorText" in rule && rule.selectorText === ".workspace-sidebar",
   ) as CSSStyleRule | undefined
@@ -56,8 +52,6 @@ it("keeps the existing peek and reopen paths available", () => {
   workspace.dataset.sidebar = "closed"
   workspace.toggleAttribute("data-spare-held", true)
   workspace.toggleAttribute("data-peek", true)
-  // jsdom has no transition clock: this is the peek's computed destination,
-  // not a claim that it paints before its existing 360 ms reveal delay.
   expect(visibility(button)).toBe("visible")
   workspace.removeAttribute("data-peek")
   expect(visibility(button)).toBe("hidden")

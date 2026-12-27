@@ -1,9 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The hosts draw ADR 326's table: a card in a message, and a widget's body in
- * a pane or the window — the plugin's view, its row, its placeholder, or one
- * line — following the registry as plugins come and go at run time.
- */
 import { act, StrictMode, useState } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -52,7 +47,6 @@ const view = (place: string) =>
     return <p data-view={place}>{`${place} view of ${id} in ${drawnIn}`}</p>
   }
 
-/** A native plugin answering from `states`; `views` says which places it draws. */
 function plugin(
   views: Partial<Record<"inline" | "window", boolean>> = { inline: true, window: true },
   id = "test",
@@ -236,7 +230,6 @@ describe("plugins registered while the window runs", () => {
       <Body widget={ref("run", "mcp:rows")} place="panel" fake={fakeHost()} />,
     )
     expect(text()).toBe("Can't show this hereClose")
-    // An MCP App, whose calls hold no widget "run": it says so, by the table.
     await act(
       async () =>
         void registry.register(
@@ -272,10 +265,6 @@ describe("plugins registered while the window runs", () => {
   })
 
   it("reads a widget under a fresh reader when the plugin under its id is another", async () => {
-    // Each reader calls the one hook it began with: a different plugin under
-    // the same id mounts a new reader rather than changing the hook it calls.
-    // Two plugins whose hooks call different hooks: one reader calling both
-    // would break React's order of hooks.
     const first = vi.fn((): WidgetState => {
       const [title] = useState("First")
       return { kind: "ready", title }

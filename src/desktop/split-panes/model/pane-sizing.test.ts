@@ -140,12 +140,10 @@ describe("the one rule a change of layout is held to", () => {
   it("takes the host's spare room when that is what makes a column fit, and says so", () => {
     const room = { width: 500, height: 800, spare: 248 }
     expect(arrange(one, beside(one, "right"), room)?.takesSpare).toBe(true)
-    // The spare room is width, never height.
     expect(arrange(one, beside(one, "bottom"), { ...room, height: 300 })).toBeNull()
   })
 
   it("rebalances a new column rather than leave one unreadable", () => {
-    // Two columns, the second stacked: a third column beside the first halves it to 25%.
     const two = beside(one, "right")
     const stacked = splitPane(two, two.focused, "bottom", "y")
     const third = splitPane(stacked, 1, "left", "z")

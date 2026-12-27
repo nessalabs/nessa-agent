@@ -1,8 +1,3 @@
-/**
- * The composer shield's command through a real store and a fake source: a
- * choice for a begun session is asked of the source and shown only while it
- * is the newer word; one for a session not begun goes with its first message.
- */
 import { describe, expect, it } from "vitest"
 import {
   fakeSource,
@@ -47,14 +42,12 @@ describe("choosing access", () => {
       ["setAccess", "a", "full", "person"],
     ])
     expect(selectAccess(store.getState(), "a")).toBe("full")
-    // The conversation says it now: the choice has settled into the source's word.
     expect(store.getState().workspace.accessChoices.a).toBeUndefined()
     expect(store.getState().workspace.transcripts.a?.access?.mode).toBe("full")
   })
 
   it("shows the source's mode again when the source refuses, and says why", async () => {
     const { store, source } = await ready()
-    // The gateway refuses a change while a turn runs (`turn_running`).
     source.refuse("setAccess", "unavailable")
     const outcome = await store.dispatch(
       chooseAccess({ sessionId: "a", mode: "full", initiator: "person" }),
@@ -74,7 +67,6 @@ describe("choosing access", () => {
     )
     await settle()
     expect(selectAccess(store.getState(), "a")).toBe("full")
-    // One change at a time: the later picks wait behind it, the latest standing.
     for (const mode of ["ask", "auto"] as const)
       expect(
         await store.dispatch(chooseAccess({ sessionId: "a", mode, initiator: "person" })),
@@ -104,7 +96,6 @@ describe("choosing access", () => {
       ),
     ).toBe("queued")
     await source.release("setAccess")
-    // Its own outcome is the refusal; the newer pick goes next all the same.
     await first
     await settle()
     expect(
@@ -162,7 +153,6 @@ describe("choosing access", () => {
   it("starts a new session at the window's starting access, and leaves a begun one as it is", async () => {
     const { store, source } = await ready()
     store.dispatch(workspaceActions.startingAccessSet({ mode: "auto" }))
-    // A begun session shows what its source says, not the window's start.
     expect(selectAccess(store.getState(), "a")).toBe("ask")
     const draftId = store.dispatch(newSession())
     if (!draftId) throw new Error("no draft")
@@ -288,7 +278,6 @@ describe("a refused change, in words", () => {
   })
 })
 
-/** The source says a's conversation anew, at its next revision: at work, or not. */
 function sayConversation(source: FakeSource, working: boolean): Transcript {
   const held = source.transcripts.get("a") ?? { ...emptyTranscript("a"), revision: 1 }
   const next: Transcript = {
@@ -315,9 +304,7 @@ describe("access chosen while the agent is at work", () => {
       ["setAccess", "a", "full", "person"],
     ])
     expect(selectAccess(store.getState(), "a")).toBe("full")
-    // Nothing to say: the change is made, not held.
     expect(selectAccessNotice(store.getState(), "a")).toBeUndefined()
-    // The turn ends: nothing is asked again.
     sayConversation(source, false)
     await settle(10)
     expect(source.calls.filter((call) => call[0] === "setAccess")).toHaveLength(1)
@@ -330,7 +317,6 @@ describe("access chosen while the agent is at work", () => {
       let asked = 0
       source.setAccess = (...args) => {
         asked++
-        // A message queued behind the running turn: the agent cannot change under it.
         return asked === 1
           ? Promise.reject(
               new WorkspaceSourceError("unavailable", undefined, {
@@ -349,13 +335,11 @@ describe("access chosen while the agent is at work", () => {
         ),
       ).toBe("pending")
       expect(asked).toBe(1)
-      // Still the person's pick, shown and not refused, held for the turn's end.
       expect(selectAccess(store.getState(), "a")).toBe("full")
       expect(selectAccessNotice(store.getState(), "a")).toMatchObject({
         state: "pending",
         after: expect.any(Number),
       })
-      // Not sent again while that turn is at work.
       store.dispatch(setComposerText({ sessionId: "a", text: "x" }))
       sayConversation(source, true)
       await settle(10)
@@ -438,7 +422,6 @@ describe("a new session's access", () => {
     expect(source.calls.find((call) => call[0] === "send")?.[1]).toMatchObject({
       start: { access: "full" },
     })
-    // Chosen after the first message captured Full: the person's newer word.
     await store.dispatch(
       chooseAccess({ sessionId: draftId, mode: "ask", initiator: "person" }),
     )
@@ -456,8 +439,6 @@ describe("a new session's access", () => {
     await source.release("send")
     await first
     await settle(10)
-    // The conversation began at the captured Full; the newer Ask is asked
-    // of it at once, while its first turn is still at work.
     expect(source.calls.filter((call) => call[0] === "setAccess")).toEqual([
       ["setAccess", draftId, "ask", "person"],
     ])

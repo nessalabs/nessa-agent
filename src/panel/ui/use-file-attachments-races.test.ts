@@ -1,10 +1,4 @@
 // @vitest-environment jsdom
-/**
- * Controlled reproduction against the actual App, shared Markdown editor and
- * Redux submission path. Only outside host/fetch effects are substituted.
- * Native reads and explicit image fetches stay pending until the test settles
- * them, so submission is checked before and after the same read.
- */
 import * as React from "react"
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
@@ -87,10 +81,6 @@ function supplyProperty(target: object, name: string, value: unknown) {
 async function mount(text = "", targetStore = store, targetResources = resources) {
   if (text) targetStore.dispatch(setDraft({ draft: [{ type: "text", text }] }))
   await renderApp(targetStore, targetResources)
-  // The editor is made asynchronously, and focuses itself when it attaches
-  // (`use-composer.ts`). Wait for that before anything is clicked: under load
-  // it could otherwise land after a test opened the tray, whose blur rule
-  // then closes it (#396).
   await act(async () => {
     await vi.waitFor(() => {
       const editor = container.querySelector('[contenteditable="true"]')
@@ -417,7 +407,6 @@ it("explicitly refuses a second image URL drop while the first download is pendi
       }),
   )
   vi.stubGlobal("fetch", fetching)
-  // Abort at unmount settles the held fetch through the real download helper.
   await mount()
   await dropImage("https://example.test/first.png")
   expect(fetching).toHaveBeenCalledOnce()
@@ -594,8 +583,6 @@ it("keeps all 64 active drop owners, refuses the 65th, and consumes each result 
       }),
     )
 
-  // The oldest accepted result remains bound to A while B is current, and its
-  // terminal result releases one of the 64 slots.
   await deliverFile("held-0", "original.pdf")
   const originalDraft = store
     .getState()
@@ -610,8 +597,6 @@ it("keeps all 64 active drop owners, refuses the 65th, and consumes each result 
   )
   expect(container.textContent).toContain("Too many selections")
 
-  // A duplicate terminal result, the rejected 65th result, and an unknown
-  // result have all lost their destination and cannot attach anywhere.
   await deliverFile("held-0", "duplicate.pdf")
   await deliverFile("overflow", "overflow.pdf")
   await deliverFile("unknown", "unknown.pdf")
@@ -623,7 +608,6 @@ it("keeps all 64 active drop owners, refuses the 65th, and consumes each result 
   ).toHaveLength(1)
   expect(active().draft).toEqual([])
 
-  // Capacity released by held-0 admits another batch on B.
   await act(async () => hostBoundary.batch!("after-release", "dropped"))
   await deliverFile("after-release", "replacement.pdf")
   expect(active().id).toBe(replacementId)

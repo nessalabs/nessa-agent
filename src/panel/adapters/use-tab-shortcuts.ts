@@ -12,10 +12,6 @@ import {
 
 const bundledDefaults = defaults as ShortcutsDocument
 
-/**
- * Hydrate shortcuts from the host cache (or bundled defaults in the browser),
- * and dispatch focused tab actions.
- */
 export function useTabShortcuts(actions: {
   openTab: () => void
   closeActiveTab: () => void

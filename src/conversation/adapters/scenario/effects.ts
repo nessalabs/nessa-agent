@@ -16,46 +16,30 @@ import {
 import type { ConversationView } from "../../application/view"
 import { STORED_IMAGE_TYPES } from "../../model"
 
-/** The most published files a view lists, newest last, as the gateway's view does. */
 const SCENARIO_ARTIFACTS_KEPT = 64
 
-/** Explicit development/test injection only; production composition always uses the gateway. */
 export function scenarioEffects(scenario: "echo" | "offline"): ConversationEffects {
   const views = new Map<string, ConversationView>()
   const archived = new Set<string>()
-  // Deleted identities are refused for good, as the gateway's tombstones are.
   const deleted = new Set<string>()
-  // Who follows each conversation, told again whenever it changes.
   const followers = new Map<string, Set<ConversationFollower>>()
-  // The bytes each conversation holds, by the name its view gives them, as
-  // the gateway keeps an upload. Nothing is converted, so what was staged is
-  // what is held.
   const held = new Map<string, Blob>()
   const heldKey = (
     id: string,
     file: { digest: string; mediaType: string; size: number },
   ) => JSON.stringify([id, file.digest, file.mediaType, file.size])
-  /** Lets go of everything `id` holds, as closing or deleting it does on the gateway. */
   const release = (id: string) => {
     for (const key of held.keys())
       if ((JSON.parse(key) as string[])[0] === id) held.delete(key)
   }
-  /** Tells `follower` what `id` says now, a task later, as a socket would. */
   const tell = (id: string, follower: ConversationFollower) => {
     void Promise.resolve().then(() => {
       if (!followers.get(id)?.has(follower)) return
-      // The port promises a typed word for every view it cannot give, and a
-      // substitute that answers with anything else is a substitute the panel
-      // could not have been written against. An offline scenario and a
-      // conversation this one never opened are both "no view, and nothing more
-      // to say about it".
       if (deleted.has(id)) return follower.failed("deleted")
       let view: ConversationView
       try {
         view = structuredClone(get(id))
       } catch (error) {
-        // The scenario's own sentence stays the cause, so a developer reading
-        // the console learns which backend refused and why.
         return follower.failed(
           "unavailable",
           new ConversationReadFailedError("unavailable", error),
@@ -68,7 +52,6 @@ export function scenarioEffects(scenario: "echo" | "offline"): ConversationEffec
     for (const follower of followers.get(id) ?? []) tell(id, follower)
   }
   const control = (id: string) => {
-    // Offline is a gateway that cannot be reached: the command never leaves.
     if (scenario === "offline") throw new ControlFailedError("not-connected", "refused")
     if (deleted.has(id)) throw new ControlFailedError("conversation-deleted", "refused")
     if (!views.has(id)) throw new ControlFailedError("conversation-not-found", "refused")
@@ -89,14 +72,10 @@ export function scenarioEffects(scenario: "echo" | "offline"): ConversationEffec
         "unavailable",
         new Error("Scenario: backend offline"),
       )
-    // Newest first, as the gateway lists them; a scenario keeps no clock, so
-    // the order conversations were created in stands in for recency. It keeps
-    // no titles either — the gateway derives those — so it has none to give.
     const rows = [...views.values()].reverse().map((view, index) => {
       const last = view.messages.at(-1)
       const said =
         last?.parts.filter((part) => part.kind === "text").at(-1)?.text || last?.userText
-      // As the gateway says of a message that carried files and no text.
       const folded = said ? said.replace(/\s+/g, " ").trim() : ""
       return {
         sessionId: view.sessionId,
@@ -107,8 +86,6 @@ export function scenarioEffects(scenario: "echo" | "offline"): ConversationEffec
         archived: archived.has(view.sessionId),
       }
     })
-    // As the gateway does: a conversation nothing was said in is not listed.
-    // A scenario holds far fewer than the gateway's bound: its list is whole.
     return {
       conversations: rows.filter(
         (row) => row.archived === listArchived && row.preview !== null,
@@ -139,15 +116,9 @@ export function scenarioEffects(scenario: "echo" | "offline"): ConversationEffec
     preparedSubmissionFields(input)
     if (deleted.has(input.sessionId))
       throw new SubmissionRefusedError("conversation-deleted")
-    // A conversation somebody is writing in is not archived, as on the gateway.
     archived.delete(input.sessionId)
     const view = get(input.sessionId)
     if (!view.messages.some((message) => message.turnId === input.turnId)) {
-      // Demo behaviour only, nothing a real agent is promised to do: the echo
-      // agent publishes back every image it was sent, under the turn that
-      // sent it, so a published file can be shown and saved with no gateway.
-      // Its view keeps the newest SCENARIO_ARTIFACTS_KEPT, as the gateway's
-      // does; the bytes stay held, as a record left out of the list does.
       input.attachments.forEach((image, index) =>
         view.artifacts.push({
           turnId: input.turnId,
@@ -192,7 +163,6 @@ export function scenarioEffects(scenario: "echo" | "offline"): ConversationEffec
     },
     async create(conversationId, selection) {
       if (scenario === "offline") throw new Error("Scenario: backend offline")
-      // A deleted identity is never reopened, as the gateway's tombstone refuses it.
       if (deleted.has(conversationId))
         throw new SubmissionRefusedError("conversation-deleted")
       if (!views.has(conversationId))
@@ -204,7 +174,6 @@ export function scenarioEffects(scenario: "echo" | "offline"): ConversationEffec
           approvalModes: [
             { id: "ask", name: "Provider asks", description: "Scenario mode." },
           ],
-          // The gateway derives titles; a scenario has no rule to derive one by.
           title: null,
           artifacts: [],
           notes: [],
@@ -218,8 +187,6 @@ export function scenarioEffects(scenario: "echo" | "offline"): ConversationEffec
           permissions: [],
           questions: [],
           tools: [],
-          // The echo scenario stands in for an agent that takes images, so the
-          // attach-and-send path can be driven with no gateway.
           capabilities: {
             queue: true,
             steer: false,
@@ -260,7 +227,6 @@ export function scenarioEffects(scenario: "echo" | "offline"): ConversationEffec
     },
     async archive(id, archive) {
       control(id)
-      // As on the gateway: a conversation nothing was said in is not archived.
       if (!views.get(id)?.messages.length) return false
       const changed = archived.has(id) !== archive
       if (archive) archived.add(id)
@@ -269,10 +235,7 @@ export function scenarioEffects(scenario: "echo" | "offline"): ConversationEffec
       return changed
     },
     async delete(id) {
-      // The owner deleting it again is answered as the gateway answers: done.
       if (deleted.has(id)) return
-      // As the gateway's delete contract says: any code but its two news codes
-      // means only that whether it was deleted is not known.
       if (scenario !== "offline" && !views.has(id))
         throw new ControlFailedError(undefined, "unknown")
       control(id)
@@ -296,9 +259,6 @@ export function scenarioEffects(scenario: "echo" | "offline"): ConversationEffec
     async stageAttachment(id, file, bytes, signal) {
       get(id)
       if (signal.aborted) throw new AttachmentStagingError("interrupted")
-      // Converts nothing: a scenario has no image library. It answers as a
-      // gateway would for the four encodings that need no conversion, and
-      // says so for anything that would; what it keeps is what was sent.
       const mimeType = STORED_IMAGE_TYPES.find((type) => type === file.mediaType)
       if (!mimeType) throw new AttachmentStagingError("unsupported-image")
       const stored = { digest: file.digest, mediaType: mimeType, size: file.size }
@@ -341,8 +301,6 @@ export function scenarioEffects(scenario: "echo" | "offline"): ConversationEffec
     },
     async answer() {},
     async answerQuestion(target) {
-      // The scripted gateway has no agent waiting, so answering only closes the
-      // question the way a real one would.
       const view = get(target.sessionId)
       view.questions = view.questions.filter(
         (question) => question.questionId !== target.questionId,

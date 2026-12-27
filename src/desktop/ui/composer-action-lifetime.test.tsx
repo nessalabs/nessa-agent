@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-/** An activation belonging to the old control cannot become its opposite act. */
 import { listedModels } from "../../test/listed-models"
 import { act, StrictMode } from "react"
 import { createRoot, type Root } from "react-dom/client"

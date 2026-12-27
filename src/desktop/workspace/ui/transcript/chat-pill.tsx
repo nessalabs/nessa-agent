@@ -15,28 +15,15 @@ import type { DesktopStore } from "../../../store"
 import { AgentTile } from "../chrome/agent-tile"
 import "./chat-pill.css"
 
-/**
- * Another chat, named where a transcript speaks of it: its agent and its
- * title, as they are now (a rename shows at once). Pressed, it opens that
- * chat as any opening does — its pane focused, or shown in the focused
- * pane (`openSession`). A chat the window no longer has is a quiet pill that says
- * so and goes nowhere. One pill for every place: a thread's report line, an
- * id an agent wrote, a tool that named a chat.
- */
 export const ChatPill = memo(function ChatPill({
   sessionId,
   still = false,
 }: {
   sessionId: string
-  /**
-   * Drawn, not pressed: inside a control of its own — a tool step's row —
-   * the pill names the chat with the same look, and the row keeps the press.
-   */
   still?: boolean
 }) {
   const store = useOptionalStore()
   const chats = useChats()
-  // An id comes from text anyone wrote: `constructor` is not a chat.
   const session = Object.hasOwn(chats, sessionId)
     ? (chats[sessionId] as SessionSummary)
     : undefined
@@ -70,12 +57,10 @@ export const ChatPill = memo(function ChatPill({
 const none: Readonly<Record<string, SessionSummary>> = {}
 const unsubscribe = () => () => {}
 
-/** The window's store, where there is one: a transcript drawn alone has none. */
 function useOptionalStore(): DesktopStore | null {
   return (useContext(ReactReduxContext)?.store as DesktopStore | undefined) ?? null
 }
 
-/** The chats the window has, by id; none where there is no window. */
 function useChats(): Readonly<Record<string, SessionSummary>> {
   const store = useOptionalStore()
   return useSyncExternalStore(store ? store.subscribe : unsubscribe, () =>
@@ -138,11 +123,6 @@ export function ChatLink({
   )
 }
 
-/**
- * A line of the window's own — a tool step's title or what it acted on —
- * with each chat id the window knows drawn as that chat's pill (`still`
- * inside a control of its own). An id it does not know stays as text.
- */
 export function WithChats({ text, still = false }: { text: string; still?: boolean }) {
   const parts: ReactNode[] = []
   let at = 0

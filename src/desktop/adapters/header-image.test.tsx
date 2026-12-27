@@ -1,10 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The header picture is the window's one: a picture chosen in the home header
- * reaches every pane's sliver at once, and a GIF moves only where it is asked
- * to — elsewhere its first frame is shown, drawn once — so unfocused panes do
- * no per-frame work.
- */
 import { act } from "react"
 import { createRoot } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
@@ -54,7 +48,6 @@ it("shows a picture chosen in one place everywhere, from one file", async () => 
   await act(async () => choose(new Blob(["png"], { type: "image/png" })))
   await act(async () => new Promise((resolve) => setTimeout(resolve, 0)))
   expect(urlOf("focused")).toBe("blob:picture-1")
-  // A still picture is its own first frame: the same file, not a copy.
   expect(urlOf("other")).toBe("blob:picture-1")
   expect(made).toBe(1)
   await act(async () => root.unmount())
@@ -94,9 +87,7 @@ it("shows a GIF's first frame, drawn once, wherever it is not to move", async ()
   await act(async () => root.unmount())
 })
 
-/** Picks `file` in the file dialog that `ask` opens. */
 async function pick(ask: () => void, file: File) {
-  // The input the dialog belongs to, made as it is asked for; its click opens nothing here.
   const made: HTMLInputElement[] = []
   const create = document.createElement.bind(document)
   const creating = vi

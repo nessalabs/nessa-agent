@@ -1,7 +1,3 @@
-/**
- * Opens a conversation's panel on one of its subagents. The choice is this
- * vertical's; other verticals call this and do not read that map.
- */
 import { useCallback } from "react"
 import type { OpenPlace } from "../../widgets/model/widget-state"
 import type { WidgetHost } from "../../widgets/ui/plugin"

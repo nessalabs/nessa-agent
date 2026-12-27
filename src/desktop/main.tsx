@@ -170,14 +170,6 @@ document.documentElement.dataset.nessaModule = "started"
 
 const recorded = recordedWindow(recordWindowFailure)
 
-// Composition: the window's outside things and its widget plugins, then the
-// store over them, then the tree. The store follows the workspace source for
-// the window's life. Where the workspace comes from is `workspaceBackend`'s
-// to say: the desktop app's own gateway, over the credential its host hands
-// the panel (`adapters/host-gateway.ts`); a browser preview opened
-// with `?gateway`, over the session this origin signed in to; a browser
-// page whose query names a seeded run, on that in-memory workspace
-// (`seeded-window.ts`); otherwise the sample (`model/workspace-backend.ts`).
 const environment = environmentFromVite()
 const permissionGrants: PermissionGrants | undefined =
   host.kind === "macos"
@@ -217,10 +209,6 @@ function startWindow(
       case "host":
         return hostGateway(environment)
       case "browser": {
-        // This origin's sign-in, as the panel's browser surface keeps it.
-        // Storage is reached at each use, so storage the browser blocks is
-        // `createBrowserAuth`'s to survive rather than a throw before the
-        // window renders.
         const auth = createBrowserAuth(window.fetch.bind(window), {
           getItem: (key) => window.sessionStorage.getItem(key),
           setItem: (key, value) => window.sessionStorage.setItem(key, value),
@@ -290,17 +278,9 @@ function startWindow(
   void installMenuShortcuts()
   if (hasNativeHost())
     followTitlebar(document, { move: moveWindow, zoom: toggleWindowZoom })
-  // The app zooms its own page with ⌘=, ⌘- and ⌘0. A
-  // browser's zoom is the browser's, so there the window binds none of it.
   const windowZoom: WindowZoomHost | null = hasNativeHost()
     ? { apply: setDesktopZoom }
     : null
-  // In the app on macOS and Linux, a waiting review is the system's notice,
-  // which the host shows and takes back: the webview has no notifications of
-  // its own there. Opening one brings this window forward on its conversation.
-  // Coming back to the window sends the waiting set again, so a notice the
-  // system refused before notifications were allowed (in System Settings, say)
-  // is shown.
   const nativeNotices = host.kind === "macos" || host.kind === "linux"
   if (nativeNotices) {
     bindNoticeAccess({
@@ -320,9 +300,6 @@ function startWindow(
       : { kind: "remote", name: "the server" }
   const pickers = backend === "host" && host.filePicker
   const agentProgramPicker = pickers ? chooseAgentProgram : undefined
-  // The system's pickers for a new channel's paths, in the app on macOS and
-  // Windows. Linux has no picker of its own yet, and a browser none at all, so
-  // there a channel's folder is made for it and it takes no resources.
   const channelPaths: PathPicker | undefined = pickers
     ? {
         home: homeFolder,
@@ -358,8 +335,6 @@ function startWindow(
     terminalSignIn: { open: signInToProvider, available: providerLoginAvailable },
     paths: channelPaths,
     openInBrowser: openInBrowser(hasNativeHost()),
-    // The window's navigation policy hands an http(s) address to the person's
-    // browser and keeps the window where it is (src-tauri/src/links.rs).
     gateway,
     ownGatewayUrl: backend === "browser" ? window.location.origin : undefined,
     bridged: bridgedConnect(gateway !== undefined && backend === "host"),
@@ -415,8 +390,6 @@ function startWindow(
       : undefined
   const store = makeDesktopStore(dependencies)
   void dependencies.sshHosts?.sync()
-  // A simplified composer shows no access shield, so a chat started from it
-  // begins at Auto approval rather than asking before every tool.
   followFeature("simplified-composer", (simplified) =>
     store.dispatch(
       workspaceActions.startingAccessSet({ mode: simplified ? "auto" : "ask" }),
@@ -428,8 +401,6 @@ function startWindow(
     const title = sessions[conversationId].title.trim()
     return title.length > 0 ? title : null
   })
-  // The window's voice call: the gateway mints it and names how to connect,
-  // from every transport it may name; the conversation is the store's.
   const voice = dependencies.voice
     ? new VoiceController({
         gateway: dependencies.voice,
@@ -441,12 +412,7 @@ function startWindow(
         },
       })
     : undefined
-  // While a call is open and its composer is not in view (this window is not
-  // the one in front, or shows other chats), its switches float on a pill, the
-  // host's second window. A browser has none, and there nothing is shown.
   if (voice) {
-    // A call goes on while no pane shows its chat: the window keeps following
-    // that chat, and a call whose chat is gone is ended.
     keepCallChat({
       call: voice,
       hold: (sessionId) => void store.dispatch(holdSession({ sessionId })),
@@ -461,8 +427,6 @@ function startWindow(
       pill: {
         set: setCallPill,
         onPress: (handler) => {
-          // Listening is asked for, and answers later: a follow stopped before
-          // then stops the listener as soon as it is there.
           let stop: (() => void) | null = null
           let stopped = false
           void onCallPillPress(handler).then(
@@ -480,8 +444,6 @@ function startWindow(
         return Object.hasOwn(sessions, sessionId) ? sessions[sessionId].title : null
       },
       onTitles: (listener) => store.subscribe(listener),
-      // Focuses the pane that shows the chat, or opens it when none does. Not
-      // the notice's path, which opens a chat only while a review waits in it.
       showChat: (sessionId) => void store.dispatch(openSession({ sessionId })),
     })
   }
@@ -499,16 +461,9 @@ function startWindow(
   const container = document.getElementById("root")
   if (!container) throw new Error("missing #root")
 
-  // Agent replies are drawn by Words, which compiles its WebAssembly as it
-  // loads; loading it now means the first reply never shows as plain text.
   void preloadReplyMarkdown()
-  // Code and diffs take their colours in workers, so a long chat scrolled
-  // quickly never waits on a highlighter.
   startHighlightWorkers()
 
-  /** Whether the workspace has read its index once: its gateway answers. Vault
-   * auto-unlock waits for it, so the dialog never asks a gateway that is not
-   * there yet and shows "Secure storage is unavailable" for it. */
   const readWorkspace = () => store.getState().workspace.status === "ready"
   function useWorkspaceRead(): boolean {
     return React.useSyncExternalStore(store.subscribe, readWorkspace)
@@ -527,17 +482,11 @@ function startWindow(
           <AgentSetupProvider source={agentSetup}>
             <Provider store={store}>
               <WidgetRegistryProvider registry={dependencies.widgets}>
-                {/* A seeded page freezes `now`. A duration, such as the light's
-                  repaint, reads `elapsed` so that freeze cannot hold it open. */}
                 <ClockProvider now={dependencies.now} elapsed={dependencies.elapsed}>
                   <SubagentsProvider source={dependencies.subagents}>
-                    {/* Every icon in the window resolves through the family chosen in Settings. */}
                     <DesktopIconFamilyProvider>
                       <McpServersProvider
                         gateway={dependencies.mcpServers}
-                        // The app's own gateway is on this computer: its config
-                        // file can be opened here, where the host has an opener
-                        // (macOS, Linux). A browser's may be anywhere.
                         openConfig={
                           backend === "host" &&
                           (host.kind === "macos" || host.kind === "linux")

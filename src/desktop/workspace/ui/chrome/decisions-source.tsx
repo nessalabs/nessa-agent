@@ -1,9 +1,3 @@
-/**
- * Where Chat context reads a chat's decisions. Asking the gateway is a
- * request leaving the process, so composition supplies the source
- * (`main.tsx`); tests supply their own, and a window with none shows no
- * Decisions section.
- */
 import {
   createContext,
   useContext,
@@ -93,7 +87,6 @@ class DecisionReads {
   readNow = (sessionId: string): Promise<readonly Decision[] | undefined> =>
     this.read(sessionId, this.asked.get(sessionId))
 
-  /** Read every chat something shows again: what the person's settings decide changed. */
   refresh = () => {
     for (const sessionId of this.watching.keys()) this.retry(sessionId)
   }
@@ -160,7 +153,6 @@ export function useReadDecisionsNow(): (
   return useContext(DecisionsContext)?.readNow ?? noRead
 }
 
-/** The window's decisions source, for what a decision's controls change. */
 export function useDecisionSource(): DecisionSource | null {
   return useContext(DecisionsContext)?.source ?? null
 }
@@ -175,11 +167,6 @@ export type DecisionsRead =
 
 const unsubscribed = () => () => {}
 
-/**
- * A chat's decisions, read again whenever its list row's ask changes (a new
- * ask replaces the last, and the person's answer settles it), and when
- * asked to retry. A read for another chat is never shown for this one.
- */
 export function useDecisions(sessionId: string): DecisionsRead {
   const reads = useContext(DecisionsContext)
   const asked = useWorkspaceSelector((state) =>

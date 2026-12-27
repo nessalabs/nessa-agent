@@ -10,7 +10,6 @@ it("drops selected working when its replacement snapshot removes the segment", (
 
 it("keeps the same working selected as the turn grows a step", () => {
   const key = "turn:work"
-  // The segment is keyed on the turn, so an open sheet survives the snapshot.
   expect(
     selectedWork([{ key, work: [{ key: "a" }, { key: "b" }] }], key)?.work,
   ).toHaveLength(2)

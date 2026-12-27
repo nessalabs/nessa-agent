@@ -113,7 +113,6 @@ describe("project place", () => {
       { kind: "done", v: 1, step: "box" },
       { kind: "done", v: 1, step: "reach" },
       { kind: "done", v: 1, step: "twin" },
-      // Still here as the window read it, but the commit can change that.
       { kind: "pick", target: "here", home: "here", working: none },
     ])
     expect(state).toMatchObject({ phase: "committing", target: "cloud", queued: "here" })
@@ -166,7 +165,6 @@ describe("project place", () => {
 })
 
 describe("[PROJPLACE-002|test|one-cloud-per-switch-in-any-order] project place, in random orders", () => {
-  /** mulberry32: a small seeded generator whose low bits are usable. */
   function random(seed: number) {
     let value = seed >>> 0
     return (n: number) => {
@@ -245,8 +243,6 @@ describe("[PROJPLACE-002|test|one-cloud-per-switch-in-any-order] project place, 
         if (state.phase === "settled" && event.kind === "committed" && lastCommitted)
           expect(home).toBe(lastCommitted)
       }
-      // LastPickWins: one last pick, then every answer comes back fine. The
-      // home ends where that pick said, wherever the switch was.
       const last: Place = pickAt(2) === 0 ? "here" : "cloud"
       const step = (event: PlaceEvent) => {
         const next = placeTransition(state, event)

@@ -10,7 +10,6 @@ function subscribeToReducedMotion(callback: () => void) {
   return () => query.removeEventListener("change", callback)
 }
 
-/** The live reduced-motion preference. A page with no media queries moves. */
 export function useReducedMotion(): boolean {
   return React.useSyncExternalStore(
     subscribeToReducedMotion,
@@ -19,13 +18,6 @@ export function useReducedMotion(): boolean {
   )
 }
 
-/**
- * Walks the opening's beats (`model/opening.ts`) on a timer, once per mount.
- *
- * Under reduced motion there is no opening: the window is simply open, which
- * is the same end state the beats arrive at. A preference turned on halfway
- * through ends the opening there and then.
- */
 export function useOpening(): OpeningBeat {
   const reduced = useReducedMotion()
   const [beat, setBeat] = React.useState<OpeningBeat>(reduced ? "open" : "glow")

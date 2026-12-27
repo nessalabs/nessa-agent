@@ -1,8 +1,3 @@
-/*
- * The session list: the middle column of the three-column layout. It folds
- * like the sidebar — out of the flow at once, held at its full width where
- * it stood, sliding a little and fading, so nothing rewraps.
- */
 .workspace-list {
   position: relative;
   display: flex;
@@ -18,9 +13,6 @@
 }
 
 .workspace-list-inner {
-  /* Its edge with the chat: the same fading hairline as the sidebar's, on
-     what slides, so it travels with the list when a column folds. It reaches
-     up behind the titlebar row the list's own top leaves above it. */
   margin-top: calc(-1 * var(--desktop-titlebar-height));
   padding-top: var(--desktop-titlebar-height);
   background: linear-gradient(
@@ -37,15 +29,6 @@
   transition: padding-left var(--desktop-drawer) var(--desktop-ease);
 }
 
-/*
- * With the sidebar away, the list is the window's first column and meets its
- * edge, where the sidebar's card would stand a gutter in. Its content takes
- * that gutter too, so the search field and a row's highlight sit as far from
- * the window's edge as from the panes beside them. A pane change holds the
- * sidebar in the row until the new boxes (`data-spare-held`) and holds this
- * measure one frame more (`data-list-held`), so the fold does not restyle
- * the list. The list takes the gutter on the frame after the boxes.
- */
 .workspace[data-sidebar="closed"]:not([data-spare-held][data-folding]):not(
     [data-list-held]
   )
@@ -71,11 +54,6 @@
   left: calc(2 * var(--desktop-gutter) + var(--workspace-sidebar-width));
 }
 
-/*
- * The list's head (`ui/column-header.tsx`) uses the flat window's vertical
- * titlebar clearance. Its inline padding remains independent of the body's
- * held measure while the sidebar moves.
- */
 .workspace-list .desktop-column-bar {
   padding-left: 12px;
 }
@@ -91,11 +69,6 @@
   opacity: 0;
 }
 
-/*
- * The kit's SearchField, in the window's inks. The field owns the box; these
- * are the values the list used before the swap (32px, 12px corner, 13px type,
- * 5% rest, 8.5% hover). The inset line is the list's own.
- */
 .workspace-search [data-slot="search-field-input"] {
   font-size: var(--desktop-text-body);
 }
@@ -109,7 +82,6 @@
   --nessa-search-ink: var(--foreground);
   --nessa-search-muted-ink: var(--desktop-faint);
   --nessa-search-font-size: var(--desktop-text-body);
-  /* `w-full` ignores the 4px side margins and overflows the column. */
   width: auto;
   padding-inline-end: 8px;
   flex: none;
@@ -123,7 +95,6 @@
   stroke-width: 1.75;
 }
 
-/* The kit's shortcut sits 6px in from the end; the list's cap did not. */
 .workspace-search [data-slot="search-field-shortcut"] {
   margin-inline-end: 0;
 }
@@ -133,23 +104,16 @@
   min-height: 0;
   overflow-y: auto;
   padding: 0 0 72px;
-  /* Reserve the scrollbar on both sides so row highlights stay centred. */
   scrollbar-gutter: stable both-edges;
   scrollbar-width: thin;
   scrollbar-color: color-mix(in oklab, var(--foreground) 14%, transparent) transparent;
   mask-image: linear-gradient(to bottom, transparent, black 8px);
 }
 
-/* A folded column does not paint its rows, so the fold's layout does not walk
- * them. The header above this scroller still fades with the column. */
 .workspace[data-list="closed"] .workspace-list-scroll {
   content-visibility: hidden;
 }
 
-/*
- * The kit's dense GroupHeader, held to the list's caption: 11px/600 at 40%
- * ink, 16.5px tall. The count stays at 500, as the hand-rolled label did.
- */
 .workspace-group-label {
   --nessa-group-header-ink: var(--desktop-faint);
   --nessa-group-header-count-ink: var(--desktop-faint);
@@ -171,10 +135,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/*
- * A row (`ui/list-row.tsx`, which owns its states), laid out as Mail's: the
- * agent beside the title and its time, the last thing said under both.
- */
 .workspace-session {
   position: relative;
   grid-template-areas:
@@ -188,13 +148,11 @@
   border-radius: var(--desktop-radius-md);
 }
 
-/* The row stays in place, quieter, while its pill is carried. */
 .workspace-session[data-drag-carrying] {
   opacity: 0.45;
   transition: opacity var(--desktop-base) ease;
 }
 
-/* Hairlines between rows, hidden around the selected pill as in Mail. */
 .workspace-session + .workspace-session::before {
   content: "";
   position: absolute;
@@ -248,19 +206,11 @@
   -webkit-line-clamp: 2;
 }
 
-/* Where the list's empty state sits (the kit's `EmptyState`, `styles.css`). */
 .workspace-list-empty {
   margin: 32px 12px;
   padding: 0;
 }
 
-/*
- * Under the pointer, or while its menu is open, a row trades its time for
- * its buttons (`SessionRowButtons`). They take the time's place in the
- * row's grid, so the title gives way rather than running under them, and
- * hang a few pixels into the padding above and below, so the line keeps its
- * height. Nothing moves while the row is being renamed.
- */
 .workspace-session-actions {
   display: none;
   margin-block: -4px;

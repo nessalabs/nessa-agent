@@ -46,29 +46,13 @@ import { SidebarRow } from "../source-list/sidebar-row"
 import "./sidebar-view.css"
 import { appName } from "../../../installed-apps/model/app-name"
 
-/**
- * Which view the sidebar shows (`model/sidebar-view.ts`), for the window
- * that draws it. Held here and nowhere else: the sidebar, the mark, the
- * titlebar and the place's page all read it. Whatever brings something else
- * in front of the workspace while a place shows — a chat opened by a key, a
- * notice or an agent, a project chosen, the Agents overview, a new channel —
- * turns the sidebar back to Tasks, so nothing opens out of sight under the
- * place. The window's columns changing does not.
- */
 export function useSidebarViewState(
-  /**
-   * Docks the window's maximized right panel. Work brought in front from a
-   * page (`workspaceMoved`) docks it here, the one place every way back to
-   * Tasks for work passes, so what it brings is never left under the panel.
-   */
   dockPanel: () => void,
   libraryPlace?: (at?: LibraryOpening) => void,
 ): SidebarView {
   const [state, dispatchView] = useReducer(nextSidebarView, initialSidebarView)
   const store = useWorkspaceStore()
   const places = onPageView(state)
-  // The reducer's state as of the last event sent, so a leave is seen the
-  // moment it is sent, not a commit later.
   const sent = useRef(state)
   const dispatch = useCallback(
     (asked: SidebarViewEvent) => {
@@ -145,7 +129,6 @@ export function SidebarViewProvider({
   )
 }
 
-/** The sidebar's view, or null outside a workspace window (Settings' own sidebar). */
 export function useSidebarView(): SidebarView | null {
   return useContext(SidebarViewContext)
 }
@@ -191,11 +174,6 @@ const attentionLabels: Record<SidebarPlaceId, (count: number) => string> = {
   github: (count) => (count === 1 ? "1 open GitHub item" : `${count} open GitHub items`),
 }
 
-/**
- * What each page over the content shows, and the rows a feature adds to the
- * top of the Tasks sidebar (Shared with you), from the window that composes
- * the features.
- */
 export function PlaceContentProvider({
   views,
   appView = null,
@@ -224,7 +202,6 @@ export function PlaceContentProvider({
   )
 }
 
-/** The rows features add to the top of the Tasks sidebar. */
 export function SidebarTopRows() {
   return <>{useContext(TopRows)}</>
 }
@@ -234,11 +211,6 @@ const placeIcons: Record<SidebarPlaceId, DesktopIconRole> = {
   github: "repositories",
 }
 
-/**
- * nessa's mark, which flips the sidebar: four tiles, the top-right one lit
- * on Tasks and the bottom-left one on Places. It stands in the mark's slot
- * before "nessa Studio", which never changes.
- */
 export function SidebarViewToggle({ view }: { view: SidebarView }) {
   const places = view.state.view === "places"
   const attention = useAttention()
@@ -279,7 +251,6 @@ export function SidebarViewToggle({ view }: { view: SidebarView }) {
   )
 }
 
-/** The sidebar's Places view: one row for each place, as many as there are. */
 export function PlacesList({ view }: { view: SidebarView }) {
   const attention = useContext(Attention)
   return (
@@ -309,23 +280,8 @@ export function PlacesList({ view }: { view: SidebarView }) {
   )
 }
 
-/**
- * Everything a place's page stands over: the panes and list, the Agents
- * overview left open under it, the New channel flow left open, and the right
- * panel, docked or maximized (`sidebar-view.css` does not draw it on a page). All
- * of it stays mounted and out of reach, so nothing hidden takes a key or a
- * click. The panes, list and panel are always mounted, so the covering taken
- * when the page opens holds whatever the window's columns do after; the
- * overview and the New channel flow only come with work brought in front,
- * which turns the window back to Tasks.
- */
 const besideTheSidebar = ".workspace-content, .workspace-overview-layer, .workspace-panel"
 
-/**
- * The place's page, over the content beside the sidebar while Places
- * shows: a cover (`ui/cover.ts`), so the chats under it stay laid out and
- * out of reach until Tasks comes back.
- */
 export function PlaceView() {
   const view = useSidebarView()
   const views = useContext(PlaceContent)

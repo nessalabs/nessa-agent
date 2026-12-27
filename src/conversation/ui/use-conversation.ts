@@ -43,8 +43,6 @@ export function useConversation() {
   )
   const conversations = tabs.conversations
   const active = activeConversation(tabs)
-  // The tab on screen follows its conversation: the gateway sends its view
-  // when it changes, and nothing is asked on a timer.
   useEffect(() => {
     if (!active.serverReady || !gatewayAvailable) return
     void dispatch(followConversation(active.id))
@@ -56,11 +54,6 @@ export function useConversation() {
   return {
     setApprovalMode: (id: string, mode: ApprovalMode) =>
       dispatch(controlConversation({ id, control: { kind: "setApprovalMode", mode } })),
-    /**
-     * Raises the active conversation to `mode` for an access request the
-     * person approved, and says what became of it. The same command the
-     * access picker sends.
-     */
     raiseAccess: (mode: ApprovalMode): Promise<"taken" | "changing" | "refused"> =>
       dispatch(raiseAccess({ id: active.id, mode })).unwrap(),
     setUsageLimitAutoContinue: (enabled: boolean) =>
@@ -73,13 +66,7 @@ export function useConversation() {
     attachFiles: (files: AttachmentResource[], conversationId: string) =>
       dispatch(attachFiles({ files, conversationId })),
     removeFile: (id: string) => dispatch(removeFile(id)),
-    /** Ask for one step in a draft file's upload. Steps that do not follow are ignored. */
-    /** One step of a file's upload state; false when the rules refused it. */
     changeUpload: (change: UploadChange): boolean => dispatch(takeUploadStep(change)),
-    /**
-     * Upload a draft image's original bytes. Settles when the file's upload
-     * state says how it went, or when `signal` stops it; it never rejects.
-     */
     stageAttachment: async (
       input: {
         conversationId: string
@@ -111,24 +98,11 @@ export function useConversation() {
     gatewayAvailable,
     moveActive: (direction: -1 | 1) => dispatch(moveActive(direction)),
     setActive: (id: string) => dispatch(setActive(id)),
-    /**
-     * Sends the draft, and says whether it was taken.
-     *
-     * Taken means the draft left the composer — the submission started and the
-     * transcript now owns the message. It is not a claim about delivery: a
-     * gateway that fails afterwards leaves a message that was sent and did not
-     * arrive, which is the transcript's to show, not the composer's.
-     *
-     * Every local refusal rejects with a reason, and only a failure after
-     * admission throws, so the two are told apart by whether a payload came
-     * back rather than by the store being read a second time.
-     */
     submit: async (content: MessageContent): Promise<boolean> => {
       const finished = await dispatch(
         sendDraft({
           content,
           id: active.id,
-          // Not an early return here: `sendDraft` declines it with a reason.
           connected: gatewayAvailable,
           steering: deliveryMode === "steer" && active.phase !== "idle",
         }),
@@ -136,12 +110,6 @@ export function useConversation() {
       if (!sendDraft.rejected.match(finished)) return true
       return finished.payload === undefined
     },
-    /**
-     * Sends `content` as the person's answer to what an agent asked, and
-     * says whether the gateway took it: a refusal, local or the gateway's,
-     * and a failed send all resolve false, so the choices are offered again.
-     * Sent beside the composer's draft, which keeps its text and files.
-     */
     answer: async (content: MessageContent): Promise<boolean> => {
       const finished = await dispatch(
         sendDraft({
@@ -154,9 +122,7 @@ export function useConversation() {
       )
       return !sendDraft.rejected.match(finished)
     },
-    /** The Messages tab was left: what its list said about earlier actions is past. */
     forgetListNotices: () => dispatch(commandErrorCleared()),
-    /** Show what a Messages row stands for: its open tab, or the conversation reopened as one. */
     openRow: (target: RosterTarget) => {
       if ("tabId" in target) dispatch(setActive(target.tabId))
       else dispatch(openListed(target))

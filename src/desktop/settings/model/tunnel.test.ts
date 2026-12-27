@@ -1,8 +1,3 @@
-/**
- * The web tunnel's reducer: one request at a time, nothing optimistic, a
- * restart held until the gateway that comes back answers, and a token that
- * is sent once and never read back.
- */
 import { describe, expect, it } from "vitest"
 import type { Outcome } from "./linked-devices"
 import {
@@ -40,7 +35,6 @@ function run(state: TunnelState, ...events: TunnelEvent[]): TunnelState {
   return events.reduce(tunnelReducer, state)
 }
 
-/** Answer the request in flight. */
 function answer(state: TunnelState, outcome: Outcome<TunnelRead> | Outcome<TunnelSaved>) {
   if (!state.pending) throw new Error("nothing in flight")
   return tunnelReducer(state, { type: "answered", seq: state.pending.seq, outcome })
@@ -70,13 +64,11 @@ describe("web tunnel", () => {
       kind: "set",
       change: { enabled: true, mode: "quick" },
     })
-    // A second flip while one is in flight sends nothing more.
     expect(run(state, { type: "toggle", enabled: false })).toBe(state)
     state = answer(state, saved({ enabled: true, mode: "quick", applies: "restarting" }))
     expect(tunnelShown(state)).toBe(true)
     expect(canToggle(state)).toBe(false)
     expect(state.notice).toBe("restarting")
-    // A read before the drop still answers for the old gateway; none is sent.
     expect(state.pending).toBeNull()
     state = run(state, { type: "unreachable" }, { type: "connected" })
     expect(state.pending?.kind).toBe("read")
@@ -107,7 +99,6 @@ describe("web tunnel", () => {
       },
     })
     state = answer(state, saved({ enabled: true, mode: "named", applies: "restarting" }))
-    // Sent once: the field is empty again, and no read ever fills it.
     expect(state.draft.token).toBe("")
     expect(tunnelFootnote(state)).toContain("Restarting")
   })

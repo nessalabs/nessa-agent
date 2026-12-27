@@ -1,4 +1,3 @@
-/** Voice chat: a realtime call from a conversation's composer. See `docs/design/voice-chat.md`. */
 export {
   VoiceController,
   type VoiceSnapshot,

@@ -1,6 +1,5 @@
 import { loadEnvironment } from "./environment"
 
-/** Sole adapter for frontend environment configuration. VITE values are public. */
 export function environmentFromVite() {
   return loadEnvironment(
     {

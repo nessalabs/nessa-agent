@@ -35,7 +35,6 @@ const lostCodes = new Set([
   "project_not_found",
 ])
 
-/** A call the gateway refused for one of the codes that say access is gone. */
 export function lostAccess(error: unknown): boolean {
   const code = refusalCode(error)
   return code !== undefined && lostCodes.has(code)
@@ -60,7 +59,6 @@ function refusedShare(error: unknown): unknown {
     : error
 }
 
-/** The window's one owner of conversations (`GatewaySource`), which holds the guest chats. */
 export interface GuestChats {
   guests(chats: readonly GuestChat[]): void
   onGuestRefused(listener: (conversationId: string, refusal: unknown) => void): () => void
@@ -69,26 +67,20 @@ export interface GuestChats {
 export interface ShareChange {
   readonly work: SharedWork
   readonly subject: ShareSubject
-  /** `null` stops the share. */
   readonly access: ShareAccess | null
   readonly endsAtMs?: number
-  /** The revision the window read the share at; absent for a new one. */
   readonly expectedRevision?: number
 }
 
 export interface SharesGateway {
   list(work: SharedWork): Promise<SharesRead>
-  /** What is shared with the person, reading at most `pages` pages. */
   received(pages?: number): Promise<SharesRead>
-  /** The organization's people and teams; with `query`, only those it matches. */
   candidates(query?: string): Promise<Candidates>
   change(change: ShareChange): Promise<void>
   chats(
     channelId: string,
   ): Promise<{ rows: readonly SharedChatSummary[]; complete: boolean }>
-  /** The chats shared with the person, as guest chats of the window's own conversations. */
   guests(chats: readonly GuestChat[]): void
-  /** Hears each refusal of a guest chat: a read of its subscription, a note or a message. */
   onGuestRefused(listener: (conversationId: string, refusal: unknown) => void): () => void
 }
 
@@ -119,7 +111,6 @@ function shareFrom(view: ShareView, nowMs: number): Share {
   }
 }
 
-/** What is shared with the person on the gateway `shares` speaks to, reading at most `pages` pages. */
 export async function readReceived(
   { sharing }: SharesCalls,
   pages = RECEIVED_PAGES,
@@ -145,7 +136,6 @@ export async function readChats(
   return { rows: read.items, complete: read.complete }
 }
 
-/** The organization the Mac is linked to, as the window reaches it: who is in it. */
 export interface LinkedOrganization {
   readonly organizationId: string
   readonly name: string
@@ -182,9 +172,7 @@ export function sharesGateway({
 }: {
   connected: () => Promise<SharesCalls>
   chats: GuestChats
-  /** The organization the Mac is linked to and the window is signed in to, if any. */
   linked?: () => Promise<LinkedOrganization | undefined>
-  /** Told after each change the gateway answered, applied or not. */
   changed?: () => void
 }): SharesGateway {
   return {

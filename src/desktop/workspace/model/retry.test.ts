@@ -20,7 +20,6 @@ const statuses: RetryAttempt["status"][] = [
 ]
 const settled = new Set<RetryAttempt["status"]>(["failed", "cancelled", "unresolved"])
 
-/** A chain of `length` tries: every earlier try failed with `error`, the last is `last`. */
 function chain(
   length: number,
   last: RetryAttempt["status"],
@@ -85,7 +84,6 @@ describe("retryCaption, over every chain of up to four tries", () => {
         it(`${length} tries, last ${last}${owed ? ", owed" : ""}`, () => {
           const tries = chain(length, last, owed)
           const caption = retryCaption(tries, owed ? 10_000 : undefined)
-          // A first try that did not fail and will not be sent again has no caption.
           if (length === 1 && !owed && last !== "failed") {
             expect(caption).toBeUndefined()
             expect(showsTerminal(tries)).toBe(true)
@@ -93,10 +91,8 @@ describe("retryCaption, over every chain of up to four tries", () => {
           }
           expect(caption).toBeDefined()
           if (!caption) return
-          // A retry that waits hides the reply's failure; it is said once, above.
           expect(showsTerminal(tries)).toBe(!owed)
           const failedErrors = tries.some((each) => each.status === "failed")
-          // Each different reason once, never one per try.
           expect(caption.errors).toEqual(
             failedErrors ? ["Provider overloaded (529)."] : [],
           )

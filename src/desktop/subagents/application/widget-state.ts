@@ -1,9 +1,3 @@
-/**
- * What the subagents plugin answers for one conversation, in one order:
- * the preview off, then a conversation the workspace does not list once
- * its index is read, then the index or the source not read yet, then ready.
- * `widget-state.test.ts` holds that order.
- */
 import type { Flag } from "../../model/window-preferences"
 import type { WidgetState } from "../../widgets/model/widget-state"
 import type { SessionListing } from "../../workspace/application/workspace-state"

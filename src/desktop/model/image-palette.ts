@@ -1,33 +1,17 @@
-/**
- * A picture's palette, and the window theme it implies.
- *
- * Self-contained on purpose: it takes raw RGBA pixels and returns colours, and
- * touches no DOM, canvas, or storage, so it can move into a package of its own.
- * Colours are worked in OKLab/OKLCH, where distance and lightness match what
- * the eye sees, so clustering finds the colours a person would name and the
- * theme's lightness can be set without shifting hue.
- */
-
-/** A colour in OKLCH: lightness 0–1, chroma (vividness) 0–~0.4, hue in degrees. */
 export interface Oklch {
   l: number
   c: number
   h: number
 }
 
-/** One of a picture's main colours, and the share of the picture it covers. */
 export interface PaletteColor {
   color: Oklch
   weight: number
 }
 
-/** The three colours a window theme is made of (see `styles.css`). */
 export interface ImageTheme {
-  /** The light from above, a CSS colour with its own transparency. */
   high: string
-  /** The light from below. */
   low: string
-  /** Glows, focus halos, and selection. */
   edge: string
 }
 
@@ -38,7 +22,6 @@ function linear(channel: number) {
   return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
 }
 
-/** sRGB bytes to OKLab (Björn Ottosson's matrices). */
 export function rgbToOklab(r: number, g: number, b: number): Lab {
   const lr = linear(r)
   const lg = linear(g)
@@ -62,19 +45,11 @@ function distance(x: Lab, y: Lab) {
   return (x[0] - y[0]) ** 2 + (x[1] - y[1]) ** 2 + (x[2] - y[2]) ** 2
 }
 
-/** The smaller angle between two hues, 0–180. */
 export function hueDistance(a: number, b: number) {
   const d = Math.abs(a - b) % 360
   return d > 180 ? 360 - d : d
 }
 
-/**
- * The picture's main colours, largest share first. `pixels` is RGBA bytes, as
- * a canvas returns them; transparent pixels are skipped. k-means in OKLab,
- * started from colours spread across the picture (each next start the sample
- * farthest from those chosen), so the same picture always gives the same
- * palette.
- */
 export function extractPalette(
   pixels: ArrayLike<number>,
   count = 5,
@@ -133,13 +108,10 @@ export function extractPalette(
     .sort((a, b) => b.weight - a.weight)
 }
 
-/** Below this chroma a colour reads as grey; a picture of only these is neutral. */
 const greyChroma = 0.03
 
-/** Hues closer than this read as one hue, so the low light looks elsewhere. */
 const sameHue = 30
 
-/** How far the low light turns from the edge when the picture offers no second hue. */
 const analogousTurn = 40
 
 const clamp = (value: number, low: number, high: number) =>
@@ -148,17 +120,6 @@ const clamp = (value: number, low: number, high: number) =>
 const css = ({ l, c, h }: Oklch, alpha?: number) =>
   `oklch(${l.toFixed(3)} ${c.toFixed(3)} ${h.toFixed(1)}${alpha === undefined ? "" : ` / ${alpha}%`})`
 
-/**
- * The window theme a palette implies, within the ranges the built-in themes
- * keep so no picture can make the window garish or unreadable:
- *
- * - the edge takes the colour that is both vivid and plentiful, the one a
- *   person would say the picture "is", made light;
- * - the light from above is the same hue, dimmer and translucent;
- * - the light from below is the most prominent colour of a different hue, or,
- *   when the picture has only one, a neighbouring (analogous) hue;
- * - a picture with no real colour gives a neutral, graphite-like theme.
- */
 export function themeFromPalette(palette: readonly PaletteColor[]): ImageTheme {
   const coloured = palette.filter((entry) => entry.color.c >= greyChroma)
   if (coloured.length === 0) {
@@ -189,7 +150,6 @@ export function themeFromPalette(palette: readonly PaletteColor[]): ImageTheme {
   }
 }
 
-/** A palette colour as a CSS colour, for showing it. */
 export function paletteCss(color: Oklch) {
   return css(color)
 }

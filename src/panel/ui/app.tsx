@@ -82,23 +82,9 @@ import { startupNotice } from "./startup-notice"
 import { usePanelStartup } from "./use-panel-startup"
 import { WaveformIcon } from "./waveform-icon"
 
-// Draft and stream updates must not reparse the unchanged pasted document.
 const AttachmentPreview = React.lazy(() => import("./attachment-preview"))
 const PastedMarkdown = React.memo(AgentMessageMarkdown)
 
-/**
- * The panel's shape.
- *
- * Clear removes the frame — no background, no visible border — but it keeps its
- * containing block and its border box, because that box is what the edge reveal
- * is masked to. Without them the lit edge has nothing to trace, and clear is the
- * surface that needs it most: there is no frame otherwise to say where the
- * window ends or where it can be grabbed.
- *
- * A layout compositor is the exception. WebKitGTK fills a positioned panel's
- * layer with opaque white around the rounded pill, so there the panel is
- * flattened and the reveal is given up with it (see styles.css).
- */
 function panelClass(surface: Surface, compositor: CompositorKind): string {
   const base = "nessa-panel flex min-h-0 flex-col"
   if (surface !== "clear") {
@@ -121,19 +107,7 @@ export function App({
   canSignInToProvider,
 }: {
   attachmentResources: AttachmentResources
-  /**
-   * Whether this surface has a picker that can say where a file is. False in a
-   * browser, where every route hands over bytes and none says their location.
-   *
-   * Taken rather than asked for. The chrome used to put the question to the
-   * host itself while composition put it again for the send refusal, and one
-   * fact with two readers is a seam that generates the disagreement it was
-   * supposed to prevent — which it did: a browser was told to press `+` by one
-   * of them and that `+` would not work by the other. `check-architecture`
-   * keeps the question in composition.
-   */
   canChoosePaths: boolean
-  /** How an upload's bytes are identified. Composition owns the Web Crypto one. */
   digest: (bytes: Blob) => Promise<string>
   onSignOut?: () => void
   onOpenNessa?: () => void
@@ -147,8 +121,6 @@ export function App({
   const [surface, toggleSurface] = useSurface()
   const edge = useEdgeReveal()
   const chat = useConversation()
-  // Decisions agents asked: each opens its tab without being shown, and the
-  // tab carries a dot until the person answers.
   const asks = useOwnerAsks()
   const choices = useConversationChoices(chat.gatewayAvailable, followConversationChoices)
   const selectedAgent =
@@ -211,20 +183,9 @@ export function App({
     attachments.refuse,
   )
   const session = useSession()
-  // What the host says about starting the gateway (ADR 221). Until it is ready
-  // this is the connection's notice: the session cannot connect to a gateway
-  // that is not up, and its own error would only restate this less plainly.
   const startup = usePanelStartup(session)
-  // Panel-level, not conversation-level: an available update is a fact about
-  // the application, it outlives every tab somebody opens or closes, and both
-  // of its surfaces — the notice over the composer and the tab beside the
-  // conversation tabs — are the panel's own chrome.
   const update = useUpdate()
-  // Panel chrome, like the update tab: the list is the conversation vertical's,
-  // that it sits in the strip as a tab is the panel's.
   const { messages, move: moveMessages } = useMessagesTab(() => chat.forgetListNotices())
-  // A link leaves the app rather than loading in here, so when one goes
-  // nowhere the click is otherwise indistinguishable from a dead panel.
   const link = usePanelLinkNotice()
   const {
     expanded,
@@ -248,7 +209,6 @@ export function App({
     },
     attachments.draftSent,
   )
-  // A drop lands in a draft; `dropShowsDraft` decides when that shows it.
   const revealDraft = React.useEffectEvent((target: string = chat.active.id) => {
     if (!dropShowsDraft(messages, target, chat.active.id)) return false
     moveMessages("leave")
@@ -260,7 +220,6 @@ export function App({
       revealDraft()
       return add(...args)
     }
-  // The composer is still hidden until the list has gone, so focus waits a frame.
   const focusRevealed = () => {
     if (revealDraft()) requestAnimationFrame(focusComposer)
     else focusComposer()
@@ -271,11 +230,6 @@ export function App({
     focusComposer: focusRevealed,
     pasteAttachment,
   })
-  // Two sources, one at a time. In the app the host owns the drag — it is the
-  // only thing that can learn a dropped file's path — and the page receives no
-  // drop events at all, so `contentDrop`'s handlers never fire. In a browser
-  // there is no host, the page keeps its own drops, and nothing below fires.
-  // Neither is gated on the other: each is silent where the other is live.
   const hostDrop = useHostDrop({
     captureDestination: attachments.captureDestination,
     addChosenFiles: (chosen, destination) => {
@@ -291,16 +245,6 @@ export function App({
     pasteAttachment,
     refuse: attachments.refuse,
   })
-  /**
-   * Show a conversation, whatever made it the one to show.
-   *
-   * Selecting a conversation is also leaving the update tab and closing the
-   * pasted-text viewer: the strip is one strip, and a selection that left the
-   * update on screen would be selecting nothing. That is three calls, and there
-   * are eight ways to select a conversation — a shortcut, a click, the tab
-   * menu, a new tab — so they go through one door rather than being remembered
-   * at each; `show` is only which conversation.
-   */
   const showConversation = React.useEffectEvent((show: () => void) => {
     closePaste()
     update.setViewing(false)
@@ -315,9 +259,6 @@ export function App({
   )
   const closeActiveTab = React.useEffectEvent(() => {
     closePaste()
-    // The update tab closes like any other. What that means depends on what it
-    // was doing — a running download is hidden rather than stopped, a finished
-    // one is turned down — and `afterUpdate` owns that, not this.
     switch (tabClosed(update.viewing, messages)) {
       case "update":
         return update.close()
@@ -327,15 +268,6 @@ export function App({
         return chat.closeConversation(chat.active.id)
     }
   })
-  /**
-   * The strip as a person sees it, which is what the keyboard moves through.
-   *
-   * The update tab is in it, so navigating `chat.conversations` alone stepped
-   * over the update and started from a conversation that was not what was
-   * selected — next from the last conversation went back to the first rather
-   * than to the update, and a numbered shortcut aimed at the update's position
-   * found nothing there.
-   */
   const stripIds = React.useMemo(
     () =>
       stripOrder(
@@ -351,7 +283,6 @@ export function App({
       ? MESSAGES_TAB_ID
       : chat.active.id
 
-  /** Show whichever tab the strip named, update or conversation. */
   const showTab = React.useEffectEvent((id: string | undefined) => {
     if (id === undefined) return
     if (id === UPDATE_TAB_ID) {
@@ -371,8 +302,6 @@ export function App({
 
   const activateTab = React.useEffectEvent(
     (target: { index?: number; conversationId?: string }) => {
-      // A command naming a conversation means that conversation, wherever it
-      // sits; only the positional forms count tabs.
       const named = target.conversationId
       if (named && chat.conversations.some((item) => item.id === named)) {
         showConversation(() => chat.setActive(named))
@@ -426,10 +355,6 @@ export function App({
       />
     ),
   }))
-  // Drawn in exactly the order the keyboard moves through, from the one list
-  // `stripOrder` makes: the Messages tab first, as the tab the conversations are
-  // opened from, and the update last, because it arrived after them and a strip
-  // that reorders itself under somebody's pointer is worse than a long one.
   const tabItems = new Map<string, ChatTabItem>(
     conversationTabs.map((item) => [item.id, item]),
   )
@@ -454,17 +379,9 @@ export function App({
 
   return (
     <div className="nessa-stage" data-host={host.kind}>
-      {/* On the stage, not the panel: a positioned descendant of the panel
-          makes WebKitGTK fill a layer from the panel origin with opaque
-          white. The stage's bottom-right is the window, so window-size
-          tokens pin this strip to the panel's left edge. */}
       <div
         role="presentation"
         onPointerDown={(event) => {
-          // Pointer capture on Linux holds the button on the webview, so
-          // GTK's `begin_resize_drag` does not see it and the west resize
-          // never starts. The system's 5px inset still works; this path is
-          // the rest of the handle.
           if (host.capturePointerOnWestHandle) {
             event.currentTarget.setPointerCapture(event.pointerId)
           }
@@ -503,26 +420,12 @@ export function App({
               attachments.completeBrowserPicker(files)
             }}
           />
-          {/* Lights the stretch of border nearest the pointer. Inert on
-            purpose: it covers the whole panel, and anything interactive here
-            would steal every click in the transcript. */}
           <div
             ref={edge.glowRef}
             aria-hidden="true"
-            // Only a layout compositor gives the reveal up — see `panelClass`.
-            // Everywhere else clear is the surface that needs it most.
             hidden={surface === "clear" && host.compositor === "layout"}
             className="nessa-edge-reveal pointer-events-none"
           />
-          {/* The tabs bar is the titlebar too: the gaps around the tabs drag the
-            window, while the tabs themselves stay clickable.
-        
-            `deep` rather than a bare attribute. Bare means Tauri only drags on
-            a *direct* hit of this element (`el === composedPath[0]`), and the
-            tab list is `flex-1`, so its scroller covers the bar and takes
-            every press — there is no gap left to land on. `deep` drags from
-            anywhere in the subtree, and Tauri still refuses over anything
-            clickable, which is what keeps the tabs themselves tabs. */}
           <div
             data-tauri-drag-region="deep"
             className="nessa-chrome shrink-0 px-2 pt-2 pb-1"
@@ -530,8 +433,6 @@ export function App({
             <ChatTabs
               variant="dots"
               wrapTab={(tab, node) =>
-                // The update and the list have no title to rename and no agent
-                // to describe, so the conversation menu does not belong on them.
                 tab.id === UPDATE_TAB_ID || tab.id === MESSAGES_TAB_ID ? (
                   node
                 ) : (
@@ -583,8 +484,6 @@ export function App({
             />
           </div>
 
-          {/* Keyed so a layout compositor drops the previous conversation's
-            tiles instead of leaving them over the wallpaper. */}
           <div className="nessa-transcript-region relative flex min-h-0 flex-1 flex-col">
             {update.viewing && update.tab ? (
               <UpdateTab tab={update.tab} onRetry={update.install} />
@@ -664,31 +563,12 @@ export function App({
               onRename={(title) => chat.rename(tabDetails.id, title)}
             />
           )}
-          {/* Hidden rather than unmounted while the update or Messages tab is
-              up: the draft, the attachments, and the caret are all in here,
-              and a detour through either must not cost somebody their message. */}
           <div
             className="nessa-composer"
             hidden={composerHidden(update.viewing, messages) || undefined}
           >
-            {/* Everything said above the pill goes through one box, which owns
-                the order it is said in and the room it may take. A notice added
-                straight to this element instead would be unbounded again, and
-                would put itself wherever it was pasted; the architecture check
-                refuses that. The queue badge and the delivery row stay outside:
-                they are controls rather than statements, they are one short row
-                each, and a control the composer is about to obey must not be
-                somewhere you have to scroll to find. */}
             <ComposerNotices
               link={
-                /* The same surface the connection notice uses, carrying a
-                   notice that is not about the connection. `state` is the
-                   component's connection vocabulary, and "disconnected" is the
-                   only one of the four that renders the primary action at all —
-                   so a notice with something to do declares itself disconnected
-                   whatever it is about, exactly as the conversation notices
-                   below already do. The heading, glyphs, and labels here are
-                   all ours; nothing of the connection wording survives. */
                 link.notice ? (
                   <AgentNotification
                     className="mb-2"
@@ -718,11 +598,6 @@ export function App({
                 ) : null
               }
               attachments={
-                /* What the draft's files need said about them, and why the last
-                   thing offered was turned away — both, when both are true. The
-                   tile already marks a failed upload and carries the full
-                   reason, so this does not repeat it; it offers the retry once
-                   for every upload worth retrying. */
                 <AttachmentNotices
                   canChoosePaths={canChoosePaths}
                   refusal={attachments.refusal}
@@ -734,16 +609,10 @@ export function App({
                 />
               }
               session={
-                /* Not the connection's own notice below, which the session's
-                   phase owns: this is what the surface around the session could
-                   not do — restoring a sign-in, ending one — and it is said on
-                   the same surface rather than as red text under the composer. */
                 sessionError ? (
                   <AgentNotification
                     className="mb-2"
                     state="disconnected"
-                    // Not the state's own aerial: nothing here is a connection.
-                    // These are sign-ins that could not be restored or ended.
                     icon={KeyRound}
                     title="Chat needs attention"
                     description={sessionError}
@@ -759,8 +628,6 @@ export function App({
                       gatewayAvailable={chat.gatewayAvailable}
                     />
                   )}
-                  {/* A decision an agent asked in this conversation: said
-                      after the conversation's own notice. */}
                   <PanelOwnerAsk
                     key={`ask:${chat.active.id}`}
                     chat={chat.active.id}
@@ -785,16 +652,6 @@ export function App({
                 </>
               }
             />
-            {/* Keyed per conversation so the queue is rebuilt rather than
-                carried across a tab change, and named apart from the composer
-                below, which is keyed by the same conversation. Two children of
-                one parent under one key are one child to React. That alone is
-                survivable; here it was not, because the notices above render
-                nothing most of the time, and a falsy sibling earlier in the
-                array makes React leak one subtree per render instead of
-                reusing it. The composer filled with queue chips, each frozen
-                at the count it was born with, none removed when the queue
-                drained. See src/panel/ui/composer-keys.test.ts. */}
             <ConversationQueue
               key={`queue:${chat.active.id}`}
               conversation={chat.active}
@@ -811,17 +668,11 @@ export function App({
             <PillComposer
               key={`composer:${chat.active.id}`}
               expandable={viewedPaste === null && attachments.viewed === null}
-              // Controlled, so the pane survives a submit this panel turned
-              // away — an attachment still reading, an empty draft — and closes
-              // only once a message has actually gone. See `useComposer`.
               expanded={expanded}
               onExpandedChange={changeExpanded}
               generating={false}
               onSubmit={submit}
             >
-              {/* Transient, and not a problem, so it is neither a notice nor a
-                  paragraph beside one: the visible half is the busy tile below,
-                  and this is the same thing for somebody who cannot see it. */}
               <AttachmentReadingStatus reading={attachments.pendingFiles.length > 0} />
               <ChatComposerAttachments>
                 {attachments.pendingFiles.map((file, index) => (
@@ -910,8 +761,6 @@ export function App({
                     }
                   />
                 ) : null}
-                {/* Enter sends; Shift+Enter starts a new Markdown block.
-                  Voice stays visible while typing and remains inert until wired. */}
                 {generating ? (
                   <ChatComposerAction
                     className="nessa-composer-control"

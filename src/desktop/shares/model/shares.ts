@@ -2,55 +2,39 @@ import type { SessionSummary } from "../../workspace/model/workspace-index"
 
 export const RECEIVED_PAGES = 8
 
-/** What a share lets its person do; each allows what the ones before it do. */
 export type ShareAccess = "read" | "comment" | "use"
 
 export const shareAccesses: readonly ShareAccess[] = ["read", "comment", "use"]
 
-/**
- * Who a share is with: a person, or a team (a group, in the gateway's
- * words), of the gateway's own organization, or of the organization it is
- * linked to (`organizationId`).
- */
 export interface ShareSubject {
   readonly kind: "person" | "group"
   readonly id: string
   readonly organizationId?: string
 }
 
-/** The work a share is on. */
 export interface SharedWork {
   readonly kind: "project" | "session" | "issue"
   readonly id: string
 }
 
-/** One share, as the gateway answered it. */
 export interface Share {
   readonly work: SharedWork
   readonly subject: ShareSubject
   readonly access: ShareAccess
   readonly endsAtMs?: number
-  /** Whether its end has passed, by the gateway's clock at the read. */
   readonly ended: boolean
-  /** Its revision, which a change names. */
   readonly revision: number
-  /** What the work is called now; absent when it is gone. */
   readonly title?: string
-  /** Who owns the work now; absent when it is gone. */
   readonly owner?: ShareSubject
-  /** A shared project's lead chat. */
   readonly lead?: string
 }
 
-/** One read of shares, with the gateway's clock at that read. */
 export interface SharesRead {
   readonly shares: readonly Share[]
   readonly nowMs: number
-  /** Whether the gateway has more shares than this read took. */
   readonly more?: boolean
 }
 
-/** The organization a candidate is in, when it is the one the Mac is linked to. */
 export interface CandidateOrganization {
   readonly organizationId: string
   readonly name: string
@@ -70,18 +54,12 @@ export interface CandidateTeam {
   readonly organization?: CandidateOrganization
 }
 
-/**
- * Who work can be shared with: the gateway's own people and teams, then
- * those of the organization the Mac is linked to, each read from that
- * organization's own gateway.
- */
 export interface Candidates {
   readonly people: readonly CandidatePerson[]
   readonly teams: readonly CandidateTeam[]
   readonly complete: boolean
 }
 
-/** The subject a candidate person or team is shared with as. */
 export function candidateSubject(
   kind: ShareSubject["kind"],
   candidate: CandidatePerson | CandidateTeam,
@@ -111,7 +89,6 @@ export function sameWork(a: SharedWork, b: SharedWork): boolean {
   return a.kind === b.kind && a.id === b.id
 }
 
-/** Whether a share whose end is `endsAtMs` has ended by the gateway's `nowMs`. */
 export function hasEnded(endsAtMs: number | undefined, nowMs: number): boolean {
   return endsAtMs !== undefined && endsAtMs <= nowMs
 }
@@ -159,7 +136,6 @@ export function knownSubjectName(
   )?.name
 }
 
-/** The name a person reads for who a share is with. */
 export function subjectName(subject: ShareSubject, candidates?: Candidates): string {
   return (
     knownSubjectName(subject, candidates) ??
@@ -167,7 +143,6 @@ export function subjectName(subject: ShareSubject, candidates?: Candidates): str
   )
 }
 
-/** The end of the day `ms` falls on, in the person's time zone. */
 export function endOfDay(ms: number): number {
   const day = new Date(ms)
   day.setHours(23, 59, 59, 999)
@@ -176,7 +151,6 @@ export function endOfDay(ms: number): number {
 
 const dayMs = 24 * 60 * 60 * 1000
 
-/** The end dates the Ends menu offers, from the person's `now`. */
 export function endChoices(now: number): readonly { label: string; endsAtMs: number }[] {
   return [
     { label: "Until tomorrow", endsAtMs: endOfDay(now + dayMs) },
@@ -188,12 +162,10 @@ export function endChoices(now: number): readonly { label: string; endsAtMs: num
   ]
 }
 
-/** What the Ends control says for an end, or none. */
 export function endLabel(endsAtMs: number | undefined): string {
   return endsAtMs === undefined ? "No end date" : `Until ${dayLabel(endsAtMs)}`
 }
 
-/** A date from a date field ("2026-12-10") as the end of that day, or undefined. */
 export function endFromDateField(value: string): number | undefined {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
   if (!match) return undefined
@@ -201,11 +173,6 @@ export function endFromDateField(value: string): number | undefined {
   return Number.isNaN(day.getTime()) ? undefined : endOfDay(day.getTime())
 }
 
-/**
- * Whether a received share still reaches anything: not ended, and its work
- * still exists (the gateway names an owner only for work it still holds).
- * The one test every reading of what is shared with the person uses.
- */
 export function inForce(share: Share): boolean {
   return !share.ended && share.owner !== undefined
 }
@@ -233,12 +200,6 @@ function rank(access: ShareAccess): number {
   return shareAccesses.indexOf(access)
 }
 
-/**
- * The pieces of work shared with the person, one row each, newest share
- * first, leaving out ended ones: Shared with you lists these. Several shares
- * on the same work (one to the person, one to their team) are one row with
- * the most access.
- */
 export function receivedWork(read: SharesRead): readonly Share[] {
   const rows = new Map<string, Share>()
   for (const share of read.shares) {
@@ -263,13 +224,11 @@ export function reachingShare(read: SharesRead, work: SharedWork): Share | undef
   return best
 }
 
-/** A chat shared with the person, as the window's guest chats hold it. */
 export interface GuestChatEntry<Row extends SharedChatRow = SharedChatRow> {
   readonly conversationId: string
   readonly title?: string
   readonly access: ShareAccess | "ended"
   readonly owner?: ShareSubject
-  /** The project it leads, when a project's share names it as the lead. */
   readonly channelId?: string
   readonly row?: Row
 }
@@ -280,19 +239,11 @@ export interface SharedChatRow {
 }
 
 export interface ProjectChatsRead<Row extends SharedChatRow = SharedChatRow> {
-  /** Which read this is, counted by the window: a later one is newer. */
   readonly seq: number
   readonly rows: readonly Row[]
-  /** Whether the answer left no chat out. */
   readonly complete: boolean
 }
 
-/**
- * A project's chats after an answer arrives, in any order. Only an answer
- * newer than the one held moves them: a complete one is the whole list, one
- * cut short adds to what was held and takes nothing away
- * (`SharedProject.tla`: `ListedIsNewest`, `ListedWasAnswered`).
- */
 export function projectChatsAnswered<Row extends SharedChatRow>(
   held: ProjectChatsRead<Row> | undefined,
   answer: ProjectChatsRead<Row>,
@@ -306,11 +257,9 @@ export function projectChatsAnswered<Row extends SharedChatRow>(
 
 export interface ProjectChatsEntry<Row extends SharedChatRow = SharedChatRow> {
   readonly read?: ProjectChatsRead<Row>
-  /** The number of the newest read, when it failed after the list held. */
   readonly failedSeq?: number
 }
 
-/** Every shared project's chats, by project. */
 export type ProjectChats<Row extends SharedChatRow = SharedChatRow> = ReadonlyMap<
   string,
   ProjectChatsEntry<Row>
@@ -358,14 +307,6 @@ export function sharedProjects(read: SharesRead): readonly Share[] {
   return receivedWork(read).filter((share) => share.work.kind === "project")
 }
 
-/**
- * The chats shared with the person after a newer read of what is shared with
- * them: each chat a share in force reaches (a shared chat, or a shared
- * project's lead chat) at the most any of them gives; and each chat held
- * before that this read no longer reaches, which ended only when the read was
- * complete. A read cut short (`more`) may leave a share unlisted, so a chat
- * it leaves out keeps what it had.
- */
 export function guestChats<Row extends SharedChatRow>(
   held: readonly GuestChatEntry<Row>[],
   read: SharesRead,

@@ -1,7 +1,3 @@
-/**
- * A dev-only look at the real `Transcript` at panel width, served at
- * /transcript-preview.html by `pnpm dev`. Scratch: not part of any bundle.
- */
 import * as React from "react"
 import { createRoot } from "react-dom/client"
 import { Provider } from "react-redux"
@@ -14,7 +10,6 @@ import { makeStore } from "./store"
 import { ClockProvider, monotonicElapsed } from "./clock"
 import { Transcript } from "./conversation"
 
-/** The barrel is the door; a preview has no more business past it than the app. */
 type Conversation = React.ComponentProps<typeof Transcript>["conversation"]
 
 const tools = [
@@ -202,14 +197,12 @@ const thinking = chat(
   { text: "", status: "running", parts: parts.slice(0, 1) },
 )
 
-/** Many calls, so the sheet has to pass its floor and actually move. */
 const manyTools = Array.from({ length: 12 }, (_, index) => ({
   ...tools[index % tools.length],
   toolId: `many-${index}`,
   status: "completed",
 }))
 
-/** A turn that gains a tool every second, so the sheet's growth is watchable. */
 function Growing({ label }: { label: string }) {
   const [count, setCount] = React.useState(1)
   React.useEffect(() => {
@@ -261,7 +254,6 @@ if (!container) throw new Error("preview root missing")
 createRoot(container).render(
   <React.StrictMode>
     <Provider store={makeStore()}>
-      {/* This page is its own composition root, so it chooses the clock. */}
       <ClockProvider now={() => Date.now()} elapsed={monotonicElapsed()}>
         <div className="flex flex-wrap gap-8 bg-muted p-8">
           <Panel label="Finished turn — one line for five tools" conversation={done} />

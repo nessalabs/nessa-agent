@@ -1,9 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The frame transport (#349, L27): only messages from this frame's window and
- * the sandbox's origin are read, read once into a copy; what is posted goes
- * to that window, addressed to that origin, and nothing goes after close.
- */
 import { afterEach, describe, expect, it, vi } from "vitest"
 import type { FromFrame } from "../../model/messages"
 import { frameTransport } from "./frame-transport"

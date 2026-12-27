@@ -1,8 +1,3 @@
-/**
- * A look into a terminal running Claude or Codex from the Agents overview:
- * shows its badge, title, OSC 7501 status line, an Open button, and a live
- * view of the terminal itself so the person can inspect or reply directly.
- */
 import { memo } from "react"
 import { DesktopIcon } from "../../../ui/icons"
 import { tooltip } from "../../../ui/tooltip"
@@ -70,7 +65,6 @@ export const TerminalPeek = memo(function TerminalPeek({
       <div
         className="agents-terminal-peek-body"
         onKeyDown={(event) => {
-          // Keys typed into the embedded terminal belong to the PTY, never to the overview list.
           event.stopPropagation()
         }}
       >

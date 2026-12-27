@@ -1,8 +1,4 @@
 // @vitest-environment jsdom
-/**
- * A run of steps in a message is over once its turn is, or once the agent has
- * written past it with none of its calls still at work.
- */
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
@@ -58,7 +54,6 @@ const reply = (first: StepStatus, working: boolean): MessageValue => ({
   ],
 })
 
-/** Whether each run of the message is drawn as running. */
 async function runs(message: MessageValue) {
   await act(async () =>
     root.render(

@@ -7,7 +7,6 @@ import {
 import { isOutsidePrincipal } from "../installed-apps/model/outside-keys"
 import type { LinkedDevice } from "../model/linked-device"
 
-/** `credential` as a linked device, or nothing. The session's own is never one. */
 export function linkedDeviceOf(
   credential: ProductCredentialMetadata,
   sessionId: string,

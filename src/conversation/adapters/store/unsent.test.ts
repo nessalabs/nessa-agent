@@ -47,14 +47,6 @@ it("a failed creation cannot make an unattempted message admission uncertain", a
   expect(tab.draftReset).toBe(2)
   expect(conversationNotice(tab)?.retry).toMatchObject({ kind: "draft" })
 })
-/**
- * A store over the real gateway adapter, whose client refuses to open the
- * conversation with the gateway's own typed rejection.
- *
- * The real adapter, because the whole question is where the wire's word for a
- * failure becomes the panel's: a substitute that answered in the panel's words
- * already would be asserting its own fixture.
- */
 function refusingCreation(code: string) {
   const client = answeringClient({
     "sessions.create": () => {
@@ -78,13 +70,11 @@ it("carries the gateway's startup deadline into the notice as the panel's own re
   const tab = store.getState().conversation.conversations[0]!
   expect(tab.failure).toBe("agent-startup-deadline")
   expect(tab.turns[0]).toMatchObject({ receipt: "failed" })
-  // The client's own sentence names the remedy at length; the panel keeps it.
   expect(tab.error).toMatch(/still starting and ran out of time/)
   expect(conversationNotice(tab)).toMatchObject({
     title: "Error sending",
     retry: { kind: "draft" },
   })
-  // A retried send clears the rejection it described, reason and message together.
   store.dispatch(setDraft({ id: tab.id, draft: textContent("retry") }))
   store.dispatch(
     submissionStarted({
@@ -104,14 +94,10 @@ it("carries the gateway's startup deadline into the notice as the panel's own re
   expect(retried.failure).toBeUndefined()
 })
 it("leaves a rejection this build has no word for untyped, and its sentence alone", async () => {
-  // A code no build here knows, whose message is a code this one does. The
-  // client hands back no typed code for it, and nothing downstream may read
-  // one out of the text: the tab carries no reason at all.
   const store = refusingCreation("quantum_flux")
   await store.dispatch(sendDraft({ content: textContent("first message") }))
   const tab = store.getState().conversation.conversations[0]!
   expect(tab.failure).toBeUndefined()
-  // Refused all the same: nothing was created, so nothing was sent.
   expect(tab.turns[0]).toMatchObject({ receipt: "failed" })
   expect(tab.draft).toEqual(textContent("first message"))
   expect(conversationNotice(tab)).toMatchObject({
@@ -376,13 +362,7 @@ it("discard removes only the refused bubble and preserves current draft work", a
   )
 })
 
-it.each([
-  // docs/state/services/desktop/chat/recover-a-refused-or-unconfirmed-send.md,
-  // "Several refused messages", rows 4 and 5, and row 7: a control failing in
-  // the refusal's own words is still the control's.
-  "Close failed",
-  "offline",
-])(
+it.each(["Close failed", "offline"])(
   "a control that fails after a refusal keeps its notice (%s), and discarding the refusal does not clear it",
   async (message) => {
     const effects = scenarioEffects("echo")
@@ -414,8 +394,6 @@ it.each([
 )
 
 it("discarding the current refusal offers the older one with its own error", async () => {
-  // docs/state/services/desktop/chat/recover-a-refused-or-unconfirmed-send.md,
-  // "Several refused messages", row 6.
   const effects = scenarioEffects("echo")
   const errors = ["offline", "busy"]
   const store = makeStore(

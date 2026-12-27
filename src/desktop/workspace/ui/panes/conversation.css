@@ -1,7 +1,3 @@
-/*
- * What a pane shows: a new session's home, and a conversation with its
- * composer docked at the foot.
- */
 .workspace-conversation[data-message-arrival-waiting]
   :is(.desktop-composer, .workspace-bubble, .workspace-heading) {
   opacity: 0;
@@ -12,7 +8,6 @@
   flex: 1;
   min-height: 0;
   flex-direction: column;
-  /* Its shape's name, for settling a change of shape (below); a small pane's names its own. */
   --workspace-home-settle: workspace-home-card;
 }
 
@@ -20,9 +15,6 @@
   flex: 1;
   min-height: 0;
   padding-top: 0;
-  /* The room the pane's title row takes above the home — in the top row,
-     the whole titlebar row, so the picture runs up to the window's edge,
-     behind the window's controls too — and the picture's own height. */
   --workspace-home-reach: calc(
     var(--desktop-control-size) + 2 * var(--desktop-control-inset) + 2 *
       var(--workspace-pane-top, 0px)
@@ -41,7 +33,6 @@
 }
 
 @container workspace-pane-body (width < 640px) or (height < 640px) {
-  /* Named, so a change of shape can be told and settled (below). */
   .workspace-pane-home {
     --workspace-home-settle: workspace-home-docked;
   }
@@ -69,10 +60,6 @@
     flex: 1;
   }
 
-  /*
-   * The composer at the foot whether or not the greeting is shown (Settings ›
-   * greeting): the greeting's own auto margins take the room above it first.
-   */
   .workspace-pane-home > .desktop-home:not([data-page]) .desktop-home-inner {
     display: flex;
     min-height: 0;
@@ -82,7 +69,6 @@
     justify-content: flex-end;
   }
 
-  /* The greeting starts under the header, at the pane's left, as a conversation's title does. */
   .workspace-pane-home > .desktop-home:not([data-page]) .desktop-greeting {
     align-self: flex-start;
     margin: 0 0 auto;
@@ -91,15 +77,6 @@
   }
 }
 
-/*
- * Changing shape, as the pane is resized or split, the greeting and the
- * composer settle into their new places rather than jump. Only a change of
- * shape plays it: the pane marks its home `data-reshaped` when the shape
- * named above changes under it (`adapters/dom/home-shape.ts`), so a home that
- * appears plays nothing of its own, and a large one is the window's home as
- * it always was. Each shape names its own settling, and a new name plays it
- * again. Opacity and transform only, so nothing is laid out twice.
- */
 .workspace-pane-home[data-reshaped] .desktop-home-inner > * {
   animation: var(--workspace-home-settle) var(--desktop-slow) var(--desktop-out) both;
 }
@@ -125,14 +102,6 @@
   flex-direction: column;
 }
 
-/*
- * A composer docked at the pane's foot: a conversation's, always, and a new
- * session's home's while its pane is small (below). Every rule of the dock
- * asks for a `workspace-docked` container around it, which a conversation
- * always is and a home only while it docks, so the two share this one dock
- * rather than keep two in step. `(width >= 0)` holds for any such container:
- * the question is only whether there is one.
- */
 .workspace-conversation {
   container: workspace-docked / inline-size;
 }
@@ -152,7 +121,6 @@
 }
 
 @container workspace-docked (width >= 0) {
-  /* The composer sits at the foot of the pane, a little tighter than on home. */
   .workspace-dock {
     width: 100%;
     max-width: calc(
@@ -160,7 +128,6 @@
     );
     flex: none;
     margin: 0 auto;
-    /* One gutter in every pane, narrow or wide (`--workspace-dock-gutter`). */
     padding: 0 var(--workspace-dock-gutter) var(--workspace-dock-gutter);
   }
 
@@ -205,7 +172,6 @@
     transition: opacity var(--desktop-base) ease;
   }
 
-  /* A short, stacked pane keeps its room for the conversation: the composer starts a line shorter. */
   @container workspace-pane (max-height: 520px) {
     .workspace-dock {
       padding-bottom: 8px;
@@ -220,13 +186,6 @@
     }
   }
 
-  /*
-   * Shorter than the readable minimum (`paneLimits.minHeight`), which happens
-   * only when the window itself is too small for its panes: the composer keeps
-   * one line, its choices step aside and Send sits beside the field, so it
-   * stays whole and usable rather than clipped. The conversation gives up the
-   * room, not the composer.
-   */
   @container workspace-pane (max-height: 219px) {
     .workspace-dock {
       padding: 0 6px 6px;
@@ -266,13 +225,6 @@
     }
   }
 
-  /*
-   * A short pane of several that you are not in keeps its room for the
-   * conversation (`paneLimits.quietComposerBelow`): its composer is one line,
-   * with no choices — the reply so far, and Send — and while its turn runs,
-   * Stop alone in the dock's corner, so the turn can still be stopped. Back
-   * in the pane, the whole composer grows out of that corner.
-   */
   @container workspace-pane (max-height: 419px) {
     .split-panes-grid[data-split-multi]
       .workspace-pane:not([data-focused])
@@ -330,7 +282,6 @@
       display: none;
     }
 
-    /* Running: Stop alone, in the corner, on no card. */
     .split-panes-grid[data-split-multi]
       .workspace-pane:not([data-focused])
       .workspace-dock
@@ -351,12 +302,6 @@
       display: none;
     }
 
-    /*
-     * Nothing typed or attached and no turn to stop: the
-     * composer folds to a circle in the dock's corner, its model's mark on
-     * it. A press (or Tab) focuses the pane, and the whole composer grows
-     * back out of the circle.
-     */
     .split-panes-grid[data-split-multi]
       .workspace-pane:not([data-focused])
       .workspace-dock
@@ -384,7 +329,6 @@
       display: flex;
     }
 
-    /* Back in the pane: the whole composer, grown out of the corner. */
     .split-panes-grid[data-split-multi]
       .workspace-pane[data-focused]
       .workspace-dock
@@ -394,19 +338,12 @@
   }
 }
 
-/* A pane you are not in keeps its composer's choices, dimmed until you return. */
 .split-panes-grid[data-split-multi]
   .workspace-pane:not([data-focused])
   .desktop-composer-row {
   opacity: 0.55;
 }
 
-/*
- * In a narrow composer the model steps down: its chevron goes, and its short
- * name ("Opus 5", `styles.css`) ends in an ellipsis where it does not fit —
- * and, narrowest, it is its mark alone. It keeps its accessible name, and its
- * menu still says everything.
- */
 @container (max-width: 420px) {
   .workspace-pane .desktop-chip-model > svg:last-child {
     display: none;
@@ -416,18 +353,12 @@
     padding: 0 8px;
   }
 
-  /* An icon-only chip stays square: its icon is centred, not padded. */
   .workspace-pane .desktop-composer-attach,
   .workspace-pane .desktop-composer-more {
     padding: 0;
   }
 }
 
-/*
- * Narrower still, the model is its mark alone — its name is in its tooltip and
- * menu; and where even the trailing controls fill the row, the model takes a
- * line of its own above them rather than lie under them.
- */
 @container (max-width: 200px) {
   .workspace-pane .desktop-chip-model > span:not([aria-hidden]) {
     display: none;
@@ -453,8 +384,6 @@
   }
 }
 
-/* Up to the window's top edge the picture is as bright as below: it fades
-   only out toward the sides and into the pane. */
 .workspace-pane-home > .desktop-home:not([data-page]) .desktop-header-image {
   mask-image:
     linear-gradient(to right, transparent, black 8%, black 92%, transparent),
@@ -476,7 +405,6 @@
   }
 }
 
-/* Less motion: the composer changes at once, quiet or whole. */
 :root[data-motion="reduced"]
   .split-panes-grid[data-split-multi]
   .workspace-pane

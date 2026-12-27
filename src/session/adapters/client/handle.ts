@@ -5,7 +5,6 @@ export type PanelSession = Pick<
   "agents" | "sessions" | "connection" | "chat" | "files" | "connectionState" | "close"
 >
 
-/** One live transport per application instance, never a process-global service. */
 export function createSessionHandle() {
   const listeners = new Set<() => void>()
   let client: PanelSession | null = null

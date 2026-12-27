@@ -1,13 +1,6 @@
 import type { PaneKey } from "../../../split-panes/model/pane-layout"
 
-export function headerBar({
-  pane,
-  multi,
-}: {
-  /** The pane the bar heads; none for the window. */
-  pane: PaneKey | null
-  multi: boolean
-}) {
+export function headerBar({ pane, multi }: { pane: PaneKey | null; multi: boolean }) {
   const movesWindow = !multi || pane === null
   return {
     bar: {

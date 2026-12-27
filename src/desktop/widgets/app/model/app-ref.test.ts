@@ -1,4 +1,3 @@
-/** How an app's widgets are named: one statement, for the plugin and its calls (#349). */
 import { describe, expect, it } from "vitest"
 import { sameWidget } from "../../model/widget-ref"
 import { appPlugin } from "../ui/app-plugin"

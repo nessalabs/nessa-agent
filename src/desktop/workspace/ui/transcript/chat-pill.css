@@ -1,8 +1,3 @@
-/*
- * A chat named in a transcript (`chat-pill.tsx`): a quiet, monochrome pill
- * at the size of the text around it — the agent's mark and the title — that
- * fills a little under the pointer. Gone, it is fainter and takes no press.
- */
 .workspace-chat-pill {
   display: inline-flex;
   max-width: min(100%, 32ch);
@@ -45,11 +40,6 @@
   color: var(--desktop-muted);
 }
 
-/*
- * A thread's report, as the window shows it: one quiet line — the thread's
- * pill and what it did — at the size and colour of the transcript's other
- * event rows, rising into place once.
- */
 .workspace-thread-report {
   color: var(--desktop-muted);
   font-size: var(--desktop-text-body);

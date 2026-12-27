@@ -47,7 +47,6 @@ const button = (name: string) =>
     (each) => (each.getAttribute("aria-label") ?? each.textContent) === name,
   )
 
-/** A gateway whose state is `view`, changed by its actions as the gateway would. */
 function fake(initial: GithubView) {
   let view = initial
   const calls: string[] = []
@@ -127,7 +126,6 @@ it("connects, shows the code and where to enter it, and names the account once e
   expect(host.querySelector("[data-github-repositories]")?.getAttribute("href")).toBe(
     installUrl,
   )
-  // Signed in, nothing waits on GitHub: the row stops reading on a timer.
   const reads = github.calls.filter((call) => call === "read").length
   await act(async () => vi.advanceTimersByTime(10_000))
   expect(github.calls.filter((call) => call === "read").length).toBe(reads)
@@ -241,7 +239,6 @@ it("keeps the code shown, and polling, when one read fails while it waits", asyn
   expect(state()).toBe("connecting")
   expect(row()?.querySelector("[data-github-code]")).not.toBeNull()
   expect(row()?.textContent).toContain("The gateway is busy.")
-  // The next read answers the same state: the failure is no longer said.
   fails = false
   await act(async () => vi.advanceTimersByTime(2_000))
   expect(state()).toBe("connecting")
@@ -272,7 +269,6 @@ it("lets a read slower than the poll finish, rather than overtaking it", async (
   const before = reads
   await act(async () => vi.advanceTimersByTime(2_000))
   expect(reads).toBe(before + 1)
-  // Two more polls pass while that read is out: neither starts another.
   await act(async () => vi.advanceTimersByTime(4_000))
   expect(reads).toBe(before + 1)
   await act(async () => answer?.({ ok: true, view: connected }))

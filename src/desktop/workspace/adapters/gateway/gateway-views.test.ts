@@ -40,7 +40,6 @@ import {
 
 const at = () => 42
 
-/** A runtime whose agent is the only fact these recovery tests vary. */
 function signInRuntime(agent: string) {
   return {
     model: "x",
@@ -92,12 +91,7 @@ const textPart = (text: string, offset: number, messageId?: string) => ({
   ...(messageId === undefined ? {} : { messageId }),
 })
 
-/** A review's key, as a view lists it. */
 const reviewKey = (index: number) => index.toString(16).padStart(32, "0")
-/**
- * The transcript of a view whose reviews have each been read whole: the view
- * lists them by key, and `permissions` are what each shows.
- */
 function reviewedTranscript(
   change: Omit<Partial<SessionView>, "permissions"> & {
     permissions: Unkeyed<SessionPermission>[]
@@ -502,7 +496,6 @@ describe("a conversation view as a transcript", () => {
     const users = transcript.messages.filter(
       (message) => "role" in message && message.role === "user",
     ) as TurnMessage[]
-    // The person's words once, the row keyed by the first try so it updates in place.
     expect(users.map((message) => message.id)).toEqual(["e1", "e2"])
     expect(users[0]?.retry).toEqual({
       phase: "recovered",
@@ -513,7 +506,6 @@ describe("a conversation view as a transcript", () => {
     const replies = transcript.messages.filter(
       (message) => "role" in message && message.role === "agent",
     ) as TurnMessage[]
-    // One reply carries every try's parts in order, and no failure mark.
     expect(replies[0]?.id).toBe(replyId("e1"))
     expect(replies[0]?.parts).toEqual([
       { kind: "text", text: "Reading the parser" },
@@ -611,7 +603,6 @@ describe("a conversation view as a transcript", () => {
   })
 
   it("draws a retry waiting in the queue as the same message, not a second input", () => {
-    // The gateway keeps a queued retry in its queue, so a reorder names it too.
     const transcript = transcriptFrom(
       view("c", {
         messages: [
@@ -994,7 +985,6 @@ describe("a conversation view as a transcript", () => {
       ["e1", "Chart the sales"],
       ["e2", "And costs"],
     ])
-    // Only the message the source still holds waiting says so.
     expect(
       transcript.messages.map((message) => "waiting" in message && message.waiting),
     ).toEqual([false, true])
@@ -1067,7 +1057,6 @@ describe("a conversation view as a transcript", () => {
       view("c", {
         messages: [
           turn({ turnId: "e1", parts: [textPart("Charted", 0)] }),
-          // A turn that said nothing but published a file still has a reply to hold it.
           turn({ turnId: "e2", userText: "Again" }),
         ],
         artifacts: [
@@ -1097,7 +1086,6 @@ describe("a conversation view as a transcript", () => {
       ),
     ])
     expect(shown).toEqual([
-      // A turn the bounded view left out is older than every turn shown.
       [publishedBeforeId, ["file:older.png"]],
       [inputId("e1"), ["text"]],
       [replyId("e1"), ["text", "file:chart.png"]],
@@ -1106,7 +1094,6 @@ describe("a conversation view as a transcript", () => {
       [publishedAfterId, ["file:loose.png"]],
       [inputId("e3"), ["text"]],
     ])
-    // Named exactly as the conversation holds it, and nothing of the lease.
     expect(transcript.messages[2]!.parts[1]).toEqual({
       kind: "file",
       artifactId: Buffer.from("chart.png").toString("hex").padEnd(32, "0"),
@@ -1116,7 +1103,6 @@ describe("a conversation view as a transcript", () => {
       mediaType: "image/png",
       size: 3,
     })
-    // No other message ever has the loose files' ids.
     expect(new Set(transcript.messages.map((message) => message.id)).size).toBe(7)
   })
 
@@ -1159,7 +1145,6 @@ describe("a conversation view as a transcript", () => {
         ],
         notes: [
           note("first"),
-          // Its turn is older than every turn the bounded view kept.
           note("dropped", { afterTurnId: "e0" }),
           note("after-e1", { afterTurnId: "e1" }),
           note("unlisted", { afterTurnId: "e3" }),
@@ -1189,17 +1174,14 @@ describe("a conversation view as a transcript", () => {
       [noteId("first"), "note"],
       [noteId("dropped"), "note"],
       [inputId("e1"), "user"],
-      // After the whole turn: its reply and the files it published.
       [replyId("e1"), "agent"],
       [noteId("after-e1"), "note"],
       [inputId("e2"), "user"],
       [noteId("after-e2"), "note"],
       [inputId("e3"), "user"],
-      // Right after the input still waiting it followed.
       [noteId("unlisted"), "note"],
     ])
     const shown = transcript.messages.find((message) => message.id === noteId("after-e2"))
-    // What its row draws, and nothing of the gateway's own record.
     expect(shown?.note).toEqual({
       id: "after-e2",
       text: "Note after-e2",
@@ -1209,7 +1191,6 @@ describe("a conversation view as a transcript", () => {
       afterTurnId: "e2",
     })
     expect(shown?.parts).toEqual([])
-    // A note is no turn's text: nothing reads it as what was said.
     expect(messageText(shown!)).toBe("")
     expect(new Set(transcript.messages.map((message) => message.id)).size).toBe(9)
   })
@@ -1275,7 +1256,6 @@ describe("a conversation view as a transcript", () => {
             afterTurnId: "e2",
             to: { model: "gpt-6-astra" },
           },
-          // After a turn the bounded view left out: older than every turn shown.
           {
             handoffId: "dropped",
             kind: "switch",
@@ -1362,7 +1342,6 @@ describe("a conversation view as a transcript", () => {
       files: [],
       mode: "queued" as const,
     })
-    // The gateway lists every input waiting both as a queued turn and as pending.
     const transcript = transcriptFrom(
       view("c", {
         messages: [
@@ -1398,9 +1377,6 @@ describe("a conversation view as a transcript", () => {
       files: [],
       mode: "queued" as const,
     })
-    // A bounded view can list a waiting input without its turn. Which order
-    // waiting inputs are drawn in is the panel's and the desktop's one shared
-    // answer: the listed turns first, then the rest (`waiting-notes.test.tsx`).
     const transcript = transcriptFrom(
       view("c", {
         truncated: true,
@@ -1422,7 +1398,6 @@ describe("a conversation view as a transcript", () => {
       inputId("p0"),
       noteId("after-p0"),
     ])
-    // The latest input is still the last one the view lists apart, as before.
     expect(transcript.latestInputId).toBe("p0")
   })
 
@@ -1467,7 +1442,6 @@ describe("a conversation view as a transcript", () => {
       [[{ kind: "text", text: "mine" }], undefined],
       [[{ kind: "text", text: "Plot May" }], { server: "charts", tool: "show" }],
     ])
-    // Waiting, it has its label, and no delivery state of its own.
     expect(users[2]).not.toHaveProperty("delivery")
   })
 
@@ -1626,11 +1600,9 @@ describe("a conversation view as a transcript", () => {
       ],
     })
     expect(transcript.approvals[0]).toMatchObject({
-      // The exact input approved, whatever the provider titles the review.
       command: 'bash {"command":"rm -rf build"}',
       reason: "Tool permission",
       origin: { kind: "agent" },
-      // The review's own answers, and no always: the view offered none.
       options: [{ id: "a", label: "Allow", choice: "once" }],
       ask: "tool",
     })
@@ -1667,12 +1639,10 @@ describe("a conversation view as a transcript", () => {
         "No human answered in time. Continue without this tool or try another approach.",
       stopsTurn: true,
     })
-    // The approval is the review's key, whatever its ids: they can be used again.
     expect(reviewOf(transcript.approvals[0]!.id)).toBe(reviewKey(0))
   })
 
   it("puts the deadline on the window's clock, so a clock ahead or behind the gateway's counts down the same", () => {
-    // Due 30 s after the gateway sent the view, on the gateway's clock.
     const asked = (skewMs: number) => {
       const receivedAtMs = GATEWAY_NOW_MS + skewMs
       const transcript = reviewedTranscript(
@@ -1736,8 +1706,6 @@ describe("who asks for an approval (#436)", () => {
 
   it("carries each offered answer in the view's order and words, and none it did not offer (#444)", () => {
     const approval = asked({ kind: "harness" })
-    // The fixture lists only allow. A deny the view does not carry is not invented,
-    // and neither is always.
     expect(approval?.options).toEqual([{ id: "allow", label: "Allow", choice: "once" }])
     const remembered = reviewedTranscript({
       messages: [turn({ status: "completed" })],
@@ -1959,7 +1927,6 @@ describe("a list row as a summary", () => {
     expect(helped({}, true)).toBe("running")
     expect(helped({}, false)).toBe("idle")
     expect(helped({ shownAtMs: 60 }, false)).toBe("needs-you")
-    // The same ask says nothing new; a new one does.
     const again = summaryFrom(row("a", { running: true, ask }), {
       model,
       waitingOnPerson: false,
@@ -2502,7 +2469,6 @@ describe("questions and a withheld interaction", () => {
     options: [{ value: "here", label: "Here", description: "This machine" }],
   }
 
-  /** A transcript of `listed`, each question it lists read whole. */
   const asked = (listed: SessionView) =>
     transcriptFrom(
       listed,

@@ -1,8 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The webview's own right-click menu: kept off the window's chrome, left on
- * editable and selected text, and one ⌥ away in a development build.
- */
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it } from "vitest"
@@ -40,7 +36,6 @@ afterEach(() => {
   document.getSelection()?.removeAllRanges()
 })
 
-/** Right-clicks the element; true when the webview's menu would open. */
 function rightClick(selector: string, init: MouseEventInit = {}): boolean {
   const target = host.querySelector(selector)
   if (!target) throw new Error(`no ${selector}`)
@@ -73,7 +68,6 @@ it("leaves the text menu on selected text, and only on it", () => {
   range.selectNodeContents(host.querySelector(".transcript") as Node)
   document.getSelection()?.addRange(range)
   const rect = { left: 10, top: 10, right: 90, bottom: 26 } as DOMRect
-  // jsdom lays nothing out; the selection is drawn where this says.
   const layout = Range.prototype.getClientRects
   Range.prototype.getClientRects = () => [rect] as unknown as DOMRectList
   try {

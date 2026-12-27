@@ -43,7 +43,6 @@ describe("where a tooltip sits", () => {
   })
 
   it("keeps the traffic lights' box over the buttons as the window zooms", () => {
-    // The buttons end 76pt across and 7pt under the row's middle, on screen.
     for (const zoom of [0.8, 1, 1.25, 1.5]) {
       const box = trafficLightsBox(zoom)
       expect(box.width, `${zoom} across`).toBeGreaterThan(76 / zoom)
@@ -81,7 +80,6 @@ describe("where a popover sits by its chip", () => {
     expect(placeTooltip(chip(700, 12 + 10 + 120), popover, window, beside).side).toBe(
       "above",
     )
-    // Room for neither: it stays on the side it prefers.
     expect(
       placeTooltip(chip(700, 60), popover, { width: 1000, height: 200 }, beside).side,
     ).toBe("above")

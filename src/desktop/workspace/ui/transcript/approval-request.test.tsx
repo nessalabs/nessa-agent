@@ -1,11 +1,4 @@
 // @vitest-environment jsdom
-/**
- * An approval's command and answers, as every card draws them: the command
- * breaks only between whole words, and every answer is there to arrange —
- * the stylesheet's container queries choose which show at the card's width
- * (checked frame by frame in a browser; here, that the parts and the rules
- * they need exist).
- */
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { act } from "react"
@@ -39,7 +32,6 @@ it("isolates an app's names in its reason, and its tool at the start of the comm
   expect(spoken(approvalReason({ origin: { kind: "app", server, tool }, reason }))).toBe(
     "The \u2068c\uFFFD\uFFFDd\u2069 app on \u2068evil\uFFFDgnp.exe\u2069 asks to send a message as you",
   )
-  // A name that contains another is taken whole.
   expect(
     spoken(
       approvalReason({
@@ -83,7 +75,6 @@ it("keeps each word of the command whole, breaking only at its spaces", async ()
     "--simulate-clients",
     "200",
   ])
-  // The command reads exactly as written, spaces and all; the prompt is not read.
   const block = host.querySelector(".workspace-approval-command")
   expect(block?.textContent).toBe(
     "$ cargo run -p nessa-gateway --  --simulate-clients 200",
@@ -190,7 +181,6 @@ it("draws the first of two answers that allow the same way, the other in the men
 })
 
 it("arranges the answers by the card's width, and wraps a long label inside its button", () => {
-  // Read from the repository root: under jsdom, this module's URL is not a file's.
   const sheet = readFileSync(
     resolve("src/desktop/workspace/ui/transcript/approval-card.css"),
     "utf8",
@@ -200,7 +190,6 @@ it("arranges the answers by the card's width, and wraps a long label inside its 
   expect(sheet).toContain("@container approval-top (width < 320px)")
   expect(sheet).not.toMatch(/@container approval-answers \(width < 280px\)/)
   expect(sheet).not.toMatch(/\.workspace-approval-always\s*\{\s*display:\s*none/)
-  // Extra options continue on the next line; a long label wraps inside its button.
   expect(sheet).toMatch(/\.workspace-approval-actions\s*\{[^}]*flex-wrap:\s*wrap/)
   expect(sheet).toMatch(/\.workspace-approval-allow\s*\{[^}]*flex-wrap:\s*wrap/)
   const answers = sheet.match(
@@ -210,7 +199,6 @@ it("arranges the answers by the card's width, and wraps a long label inside its 
   expect(answers).toMatch(/min-width:\s*0/)
   expect(answers).toMatch(/white-space:\s*normal/)
   expect(answers).toMatch(/overflow-wrap:\s*anywhere/)
-  // The command's words stay whole; only an answer label may break anywhere.
   const word = sheet.match(/\.workspace-approval-word\s*\{[^}]*\}/)?.[0]
   expect(word).toMatch(/white-space:\s*pre/)
   expect(word).not.toMatch(/overflow-wrap/)
@@ -278,7 +266,6 @@ it("presses an answer once for a held key: its repeats press nothing", async () 
     allow.dispatchEvent(event)
     return event.defaultPrevented
   }
-  // The first press presses it, as the browser does; each repeat is stopped.
   expect(key(false)).toBe(false)
   expect(key(true)).toBe(true)
   await act(async () => root.unmount())

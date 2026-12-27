@@ -62,7 +62,6 @@ describe("flying into the menu bar", () => {
       `scale(${FLIGHT_LIGHT_PX / 820}, ${FLIGHT_LIGHT_PX / 540})`,
     )
     expect(gathered.borderRadius).toBe("50%")
-    // From the window's centre (735, 478) to the icon.
     expect(frames.at(-1)!.transform).toContain("translate(665px, -467px)")
     expect(frames.at(-1)!.opacity).toBe(0)
   })

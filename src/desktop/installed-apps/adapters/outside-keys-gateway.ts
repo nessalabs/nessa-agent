@@ -23,7 +23,6 @@ export const scopeActions: ScopeActions = {
 
 export type OutsideKeysCalls = Pick<ClientGroups, "connection" | "organization">
 
-/** A made key: the secret only when this was the request's first answer. */
 export interface MadeKey {
   readonly credentialId: string
   readonly secret?: string

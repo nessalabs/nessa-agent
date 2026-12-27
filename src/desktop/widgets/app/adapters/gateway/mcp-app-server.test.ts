@@ -23,17 +23,12 @@ import { fixtureCall } from "../../fixture/fixture-plugin"
 import type { AppGateway } from "./app-gateway"
 import { gatewayAppServer as serverOver, releaseRetryMs } from "./mcp-app-server"
 
-/** The waits a server's releases asked for; each runs at once. */
 let waited: number[] = []
 const immediately = (ms: number, run: () => void) => {
   waited.push(ms)
   run()
   return () => {}
 }
-/**
- * The adapter, on a clock that runs every wait at once and records it, minting
- * request ids `release-1`, `release-2`, ... in order, one count per server.
- */
 const gatewayAppServer = (apps: AppGateway) => {
   let minted = 0
   return serverOver(apps, immediately, () => `release-${++minted}`)
@@ -47,14 +42,12 @@ const app: McpAppReference = {
 }
 const address: AppAddress = { sessionId: conversationId, server: "weather", app }
 
-/** A mount's signal while it is not released. */
 const live = () => new AbortController().signal
 const uri = "ui://weather/app.html"
 const ticket = "T".repeat(43)
 const page = "<!doctype html><p>Weather</p>"
 const pageBytes = new TextEncoder().encode(page)
 
-/** The SHA-256 the gateway describes bytes by, as lowercase hex. */
 const sha256Of = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex")
 
 const described: McpAppsGetResourceResult = {
@@ -153,7 +146,6 @@ describe("tools/call", () => {
   it("A2: arguments past the client's published bound, in UTF-8 bytes, are refused before anything is sent", async () => {
     const apps = fakeApps()
     const server = gatewayAppServer(apps)
-    // `{"a":"…"}` is 8 bytes around the text; "é" is two bytes in one character.
     const fits = { a: "é".repeat((MAX_MCP_ARGUMENTS_BYTES - 8) / 2) }
     expect(new TextEncoder().encode(JSON.stringify(fits)).byteLength).toBe(
       MAX_MCP_ARGUMENTS_BYTES,
@@ -170,14 +162,12 @@ describe("tools/call", () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {})
     const apps = fakeApps()
     const server = gatewayAppServer(apps)
-    // `é` is two UTF-8 bytes: the bounds are bytes, not characters.
     expect((await server.callTool(address, "é".repeat(64), {})).kind).toBe("ok")
     expect(await server.callTool(address, `${"é".repeat(64)}x`, {})).toEqual({
       kind: "refused",
       reason: mcpAppRequestProblem.tool(`${"é".repeat(64)}x`),
     })
     expect(await server.callTool(address, "", {})).toMatchObject({ kind: "refused" })
-    // A lone surrogate is no Unicode: the gateway could not decode the frame.
     for (const answer of [
       await server.callTool(address, "get\ud800", {}),
       await server.readResource(address, "ui://w/\ud800", live()),
@@ -200,7 +190,6 @@ describe("tools/call", () => {
         Promise.reject(refusal(SessionErrorCode.InvalidRequest)),
       ),
     })
-    // Escaped in the arguments' text, it reaches the gateway, which answers.
     expect(
       await gatewayAppServer(apps).callTool(address, "get", { a: "\udc00" }),
     ).toEqual({
@@ -218,9 +207,6 @@ describe("tools/call", () => {
   })
 
   it("A14: a request too large for the gateway to take is refused, nothing sent, nothing logged (on a read, an unreachable case pinned as a defence)", async () => {
-    // Unreachable for a read: its frame (bounded name, URI and ids) is far
-    // below the gateway's request frame limit, so the client never throws
-    // this for one. The read half pins what the adapter would answer anyway.
     const error = vi.spyOn(console, "error").mockImplementation(() => {})
     const tooLarge = () =>
       Promise.reject(new CallFailed("mcpApps.callTool", "too_large", "no"))
@@ -311,9 +297,7 @@ describe("tools/call", () => {
   it("A11: every other answer is a failure, server-gone and refused kept apart from it (inputs the real client or gateway does not produce included: a fractional remote code, a prototype-key code, a stray string)", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {})
     const thrown: unknown[] = [
-      // mcp_remote_error without details: an answer that was no MCP answer.
       refusal(SessionErrorCode.McpRemoteError),
-      // Unreachable: the gateway's remote code is a range-checked integer.
       refusal(SessionErrorCode.McpRemoteError, { code: 1.5, message: "x" }),
       refusal(SessionErrorCode.McpTimedOut),
       refusal(SessionErrorCode.McpResultTooLarge),
@@ -329,14 +313,9 @@ describe("tools/call", () => {
       )
       expect(await server.callTool(address, "t", {})).toEqual({ kind: "failed" })
     }
-    // What is not the gateway's typed answer is logged: the two unknown codes,
-    // no answer, and the stray value.
     expect(error).toHaveBeenCalledTimes(4)
   })
 
-  // `outcomes` is a total table, read the same way for both methods. This
-  // checks that totality over every code. Many are codes the gateway never
-  // sends to a given method; for those, the input is unreachable.
   it.each(["callTool", "readResource"] as const)(
     "A3–A9, A11, R5b: outcomes is total over every SessionErrorCode on %s, the same for both methods, including codes the gateway never sends to it (gate 11)",
     async (method) => {
@@ -356,7 +335,6 @@ describe("tools/call", () => {
         kinds.set(code, answer.kind)
         expect(apps.readAppResource).not.toHaveBeenCalled()
       }
-      // Every code is placed: none is an unplaced fault, so none is logged.
       expect(error).not.toHaveBeenCalled()
       const refused = [...kinds].filter(([, kind]) => kind === "refused").map(([c]) => c)
       const gone = [...kinds].filter(([, kind]) => kind === "server-gone").map(([c]) => c)
@@ -372,7 +350,6 @@ describe("tools/call", () => {
           "mcp_server_mismatch",
           "mcp_tool_not_for_app",
           "invalid_request",
-          // An app's message's (#390): one table for every request an app makes.
           "turn_running",
         ].sort(),
       )
@@ -384,7 +361,6 @@ describe("tools/call", () => {
           "mcp_server_unavailable",
         ].sort(),
       )
-      // Everything else — audit, capacity, the agent's own refusals — fails.
       const placed = new Set([...refused, ...gone, ...busy])
       for (const [code, kind] of kinds)
         if (!placed.has(code)) expect([code, kind]).toEqual([code, "failed"])
@@ -417,7 +393,6 @@ describe("resources/read and the ticket", () => {
     if (answer.kind !== "ok") return
     expect(JSON.stringify(answer.result)).not.toContain(ticket)
     expect(error).not.toHaveBeenCalled()
-    // The bridge's own reader takes it: the HTML, and the CSP the gateway passed on.
     expect(uiResource(answer.result, uri)).toMatchObject({
       html: page,
       csp: { connect: [{ scheme: "https", host: "api.weather.example" }] },
@@ -444,7 +419,6 @@ describe("resources/read and the ticket", () => {
   })
 
   it("R3: bytes that are not UTF-8 are no app", async () => {
-    // Described as exactly these bytes, so the client's check passes them.
     const bytes = new Uint8Array([0xff, 0xfe])
     const apps = fakeApps({
       getMcpAppResource: vi.fn(async () => ({
@@ -484,7 +458,6 @@ describe("resources/read and the ticket", () => {
       })
       expect(apps.readAppResource).toHaveBeenCalledTimes(1)
       expect(error).toHaveBeenCalledTimes(1)
-      // Everything logged, every argument and its causes, holds no ticket.
       expect(inspect(error.mock.calls, { depth: 10 })).not.toContain(ticket)
     },
   )
@@ -513,8 +486,6 @@ describe("resources/read and the ticket", () => {
     }
   })
 
-  // R5b-2, -3, -5, -6 and -7: each answers a read as it answers a call (one
-  // `answerFor`), and these codes' words are the same for both.
   const remote = { code: -32002, message: "Resource not found" }
   it.each<[string, string, unknown, ServerAnswer]>([
     [
@@ -791,8 +762,6 @@ describe("the release", () => {
   })
 
   it("M5c: a lost answer the gateway applied, then the next try also applied, withdraws each review once", async () => {
-    // An idempotent gateway, as `release_app` is: a release marks the mount
-    // released and withdraws only the reviews still open.
     const open = new Set(["review-1", "review-2"])
     const withdrawn: string[] = []
     const apply = () => {
@@ -827,8 +796,6 @@ describe("the release", () => {
       .mockRejectedValueOnce(releaseLost())
       .mockImplementation(acknowledged)
     const apps = fakeApps({ releaseMcpApp: releaseApp })
-    // A clock whose waits run only when the test says, so the new mount
-    // calls and reads while the old mount's release is between tries.
     const waits: (() => void)[] = []
     const server = serverOver(
       apps,
@@ -931,7 +898,6 @@ describe("#349's L14 and L24, through the real bridge over this adapter", () => 
 
   const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
   const ownApp = { ...app, instanceId: mount }
-  /** A refusal of a call this view sent: the client's error names its own mount. */
   const ownRefusal = (code: string, details?: unknown) => refusal(code, details)
 
   async function live(view: ReturnType<typeof bridged>) {
@@ -1044,8 +1010,6 @@ describe("#349's L14 and L24, through the real bridge over this adapter", () => 
     )
     expect(view.views.at(-1)?.lifecycle).toEqual({ kind: "gone" })
     const shown = view.views.length
-    // The gateway answers the withdrawn review's call, and the other's server
-    // is gone — which, answered live, would show the server-gone notice.
     answers[0]!(ownRefusal(SessionErrorCode.McpCancelled))
     answers[1]!(ownRefusal(SessionErrorCode.McpServerUnavailable))
     await flush()
@@ -1194,7 +1158,6 @@ describe("#349's L14 and L24, through the real bridge over this adapter", () => 
       ownRefusal(SessionErrorCode.McpServerUnavailable),
     )
     await read(6)
-    // The first read (the mount's) and the app's own five, all as its own mount.
     expect(apps.getMcpAppResource.mock.calls).toEqual(
       Array.from({ length: 6 }, () => [
         { sessionId: conversationId, mountId: ownApp, server: "weather", uri },
@@ -1248,7 +1211,6 @@ describe("#349's L14 and L24, through the real bridge over this adapter", () => 
       lifecycle: { kind: "live" },
       serverGone: true,
     })
-    // Only the unplaced fault is logged.
     expect(error.mock.calls).toEqual([["An MCP App call failed", lost]])
   })
 })

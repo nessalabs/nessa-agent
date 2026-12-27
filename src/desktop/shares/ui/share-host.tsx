@@ -3,10 +3,6 @@ import { SharePeopleProvider, type ShareableWork } from "../../workspace"
 import { LazyShareDialog } from "./lazy-shares"
 import { useSharesGateway } from "./shares-context"
 
-/**
- * Holds the Share… dialog a chat's or an issue's menu opens, so it outlives
- * the menu, and gives the workspace the way to open it while sharing is on.
- */
 export function ShareHost({ children }: { children: ReactNode }) {
   const gateway = useSharesGateway()
   const [open, setOpen] = useState<ShareableWork | null>(null)

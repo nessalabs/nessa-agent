@@ -20,11 +20,8 @@ const VaultContext = createContext({
   release: (_owner: symbol) => {},
   beginChange: (_owner: symbol): boolean => false,
   endChange: (_owner: symbol) => {},
-  /** Counts closed vault dialogs, so protected readers read again after unlock. */
   settled: 0,
 })
-/** UI gate only: a missing provider adds no UI behavior; the gateway still owns
- * cryptographic admission. Native composition supplies its app-owned source. */
 export function VaultProvider({
   source,
   dialog,
@@ -136,8 +133,6 @@ function MountedVault({
     controller.activate()
     return () => controller.dispose()
   }, [controller])
-  // On its own: a window that turns `autoUnlock` on later (once its gateway
-  // answers) asks then, without disposing the controller it already has.
   useEffect(() => {
     if (autoUnlock) waitingOn(requestUnlock()).byWindow = true
   }, [autoUnlock, requestUnlock, waitingOn])
@@ -161,17 +156,12 @@ export function useVaultUnlock() {
   useEffect(() => () => release(owner), [release, owner])
   return useCallback(() => ensure(owner, container), [ensure, owner, container])
 }
-/** The explicit settings control shares this provider's owning connection. */
 export function useVaultSource() {
   return useContext(VaultContext).source
 }
-/** Increments each time a vault dialog closes, so protected readers refresh after unlock. */
 export function useVaultSettled() {
   return useContext(VaultContext).settled
 }
-/** Touch ID in Settings: whether it is offered here and on, read again each
- * time a vault dialog closes, and turning it off. Undefined until read, and
- * where the source has no Touch ID at all. */
 export function useVaultTouchId() {
   const { source, settled } = useContext(VaultContext)
   const biometrics = source?.biometrics
@@ -198,7 +188,6 @@ export function useVaultTouchId() {
   }, [biometrics])
   return status ? { ...status, busy, forget } : undefined
 }
-/** One explicit change dialog owns foreground presentation through recovery. */
 export function useVaultChangeOwnership() {
   const { beginChange, endChange } = useContext(VaultContext)
   const owner = useRef(Symbol("vault-change-requester")).current

@@ -1,8 +1,4 @@
 // @vitest-environment jsdom
-/**
- * Settings is modal over the window: what lies under it is inert while it is
- * open, so Tab cannot walk out of it into the workspace, and is not after.
- */
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
@@ -70,8 +66,6 @@ it("makes the window under Settings inert while it is open, and only then", asyn
 })
 
 it("opens Settings, and keeps the window, when asked for a tab it does not have", async () => {
-  // A button wired as `onClick={openSettings}` hands its click event on as the
-  // tab: an earlier "nessa Studio" did, and the window went blank.
   const store = testStore()
   await store.dispatch(loadWorkspace())
   await settle()

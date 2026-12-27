@@ -12,7 +12,6 @@ const database = "nessa.desktop"
 const store = "header"
 const key = "image"
 
-/** Opens the webview's IndexedDB store for the header picture. */
 function open(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(database, 1)
@@ -22,7 +21,6 @@ function open(): Promise<IDBDatabase> {
   })
 }
 
-/** Runs one request against the store and settles with its result. */
 async function run<T>(
   mode: IDBTransactionMode,
   act: (objects: IDBObjectStore) => IDBRequest<T>,
@@ -39,25 +37,14 @@ async function run<T>(
   }
 }
 
-/**
- * The window's one header picture: read from storage once, and shared by the
- * home header and every conversation pane's sliver of it, so each shows the
- * same picture from one decoded file, and a new choice reaches all of them.
- */
 interface Held {
   readonly blob: Blob
-  /** The picture as it is, GIFs moving. */
   readonly url: string
-  /** A GIF's first frame, still, once drawn; the picture itself for anything else. */
   still: string | null
 }
 
 let held: Held | null = null
 let asked = false
-/**
- * A picture chosen or cleared since storage was first asked: what the person
- * did then is newer than whatever that read finds, cleared or not.
- */
 let touched = false
 const listeners = new Set<() => void>()
 const notify = () => listeners.forEach((listener) => listener())
@@ -77,8 +64,6 @@ function subscribe(listener: () => void) {
     asked = true
     run<unknown>("readonly", (objects) => objects.get(key))
       .then((stored) => {
-        // A picture chosen, or the picture cleared, while storage was being
-        // read is the newer word: the read's answer is let go.
         if (stored instanceof Blob && !touched) hold(stored)
       })
       .catch(() => {})
@@ -86,12 +71,6 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener)
 }
 
-/**
- * A GIF's first frame, drawn once to a still picture for the panes that are
- * not focused, so only the focused one moves. Any other picture is its own
- * still. A webview that cannot draw it shows no picture there, rather than a
- * moving one.
- */
 function drawStill(picture: Held) {
   if (picture.blob.type !== "image/gif") {
     picture.still = picture.url
@@ -139,7 +118,6 @@ export function useHeaderPictureUrl(still = false): string | null {
     if (!still) return held.url
     if (held.still === null) {
       const picture = held
-      // Drawn once, after this read; the store tells its readers when it is ready.
       queueMicrotask(() => {
         if (held === picture && picture.still === null && !drawing.has(picture)) {
           drawing.add(picture)
@@ -152,12 +130,6 @@ export function useHeaderPictureUrl(still = false): string | null {
 }
 const drawing = new WeakSet<Held>()
 
-/**
- * How the header picture is framed, remembered in this webview's storage and
- * followed by every reader in the window — the home header and the panes'
- * slivers. Storage can be missing or refuse access; the framing then starts
- * centred and still applies to this window.
- */
 const framingPreference = storedPreference({
   key: "nessa.desktop.header-framing",
   event: "nessa:header-framing",
@@ -173,11 +145,6 @@ const framingPreference = storedPreference({
 
 export const useHeaderFraming = framingPreference.usePreference
 
-/**
- * Whether the window takes its theme from the header picture, remembered in
- * this webview's storage; on unless the person turned it off. Settings and
- * the header menu both change it, and each follows the other.
- */
 const tintPreference = storedPreference({
   key: "nessa.desktop.tint-from-picture",
   event: "nessa:tint-from-picture",
@@ -187,13 +154,6 @@ const tintPreference = storedPreference({
 
 export const useTintFromPicture = tintPreference.usePreference
 
-/**
- * Asks for a header picture: the one way one is chosen, from the home
- * header's Customize menu or a pane's "…" menu. A file dialog opens, the file
- * is checked (`checkHeaderImage`), and one that passes becomes the picture,
- * starting centred. `onRefused` hears why a file was not taken; `onChosen`
- * that one was, for the header to go straight to framing it.
- */
 export function useChooseHeaderPicture({
   onChosen,
   onRefused,

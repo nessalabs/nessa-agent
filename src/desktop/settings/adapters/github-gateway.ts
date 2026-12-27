@@ -10,9 +10,7 @@ import type { GithubOutcome, GithubView } from "../model/github"
 
 export type GithubCalls = Pick<ClientGroups, "issues">
 
-/** The sign-in, as Settings manages it. */
 export interface GithubGateway {
-  /** How often the row reads again while a code waits. */
   readonly pollMs: number
   read(): Promise<GithubOutcome>
   connect(): Promise<GithubOutcome>
@@ -45,7 +43,6 @@ const refusals: Record<GithubRefusal, string> = {
   [GithubRefusalCode.TemporarilyUnavailable]: "The gateway is busy. Try again.",
 }
 
-/** Why the last sign-in ended, one sentence each. */
 const endedBecause: Record<GithubConnectEnd, string> = {
   [GithubConnectEnd.Expired]:
     "The code expired before it was entered. Connect again for a new one.",
@@ -60,12 +57,10 @@ const endedBecause: Record<GithubConnectEnd, string> = {
     "The sign-in couldn't be recorded, so it wasn't kept. Connect again.",
 }
 
-/** Said after why it ended, when that end is not on the gateway's record. */
 const unrecorded = "Nessa couldn't record this in its audit log."
 
 const unanswered = "The gateway didn't answer. Try again."
 
-/** The model's view of one answer. */
 export function viewOf(connection: GithubConnection): GithubView {
   switch (connection.state) {
     case "connected":

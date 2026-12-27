@@ -1,32 +1,17 @@
-/**
- * The call pill's rules: when the pill shows, what it draws, and what each
- * press on it means for the call. The pill is a second small window that
- * floats over other apps (`pill/`); it holds no call of its own.
- *
- * A pill is drawn only for an open call. The host shows it only while the
- * call's composer is not in view (`src-tauri/src/call_pill.rs`): the desktop
- * window is not the one in front, or no pane in it shows the call's chat.
- * In view, the composer already carries the same switches.
- */
 import type { VoicePhase } from "./phase"
 
-/** The phases of an open call: the ones a pill is drawn for. */
 export type OpenPhase = "connecting" | "listening" | "working" | "speaking" | "paused"
 
-/** The call as the pill draws it. */
 export interface CallPicture {
   readonly phase: OpenPhase
-  /** The chat the call talks to, by its title. */
   readonly title: string
   readonly microphoneOn: boolean
   readonly speakerOn: boolean
 }
 
-/** What the person pressed on the pill. `open`: the chat's name. */
 export type CallPress =
   "end" | "mute" | "unmute" | "speaker-off" | "speaker-on" | "pause" | "resume" | "open"
 
-/** What a press asks of the call. `show` is the chat brought forward. */
 export type CallPressed =
   | { readonly kind: "end" }
   | { readonly kind: "microphone"; readonly on: boolean }
@@ -50,7 +35,6 @@ function openPhase(phase: VoicePhase): OpenPhase | null {
   }
 }
 
-/** What the pill draws for a call, or null when no call is open. */
 export function callPicture(
   call: {
     readonly phase: VoicePhase
@@ -69,7 +53,6 @@ export function callPicture(
   }
 }
 
-/** Whether two pictures draw the same pill. */
 export function samePicture(a: CallPicture | null, b: CallPicture | null): boolean {
   if (a === null || b === null) return a === b
   return (

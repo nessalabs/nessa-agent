@@ -1,5 +1,3 @@
-/** The setup linger question, as the host answered it. */
-
 import { lingerAccept, lingerStatus } from "../../host/window"
 import { parseLingerView, type LingerView } from "../model/linger"
 
@@ -12,7 +10,6 @@ async function asked(read: () => Promise<unknown>): Promise<LingerView | undefin
   return parseLingerView(await read())
 }
 
-/** The process's linger port. A browser has no logind and gets the no-op view. */
 export const hostLinger: LingerSource = {
   status: () => asked(lingerStatus),
   accept: () => asked(lingerAccept),

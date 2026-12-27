@@ -1,8 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The composer's shield shows the access its owner gives it, says a refused
- * change as its own tooltip, and is disabled where no owner keeps a choice.
- */
 import { listedModels } from "../../test/listed-models"
 import { act } from "react"
 import { createRoot } from "react-dom/client"
@@ -15,7 +11,6 @@ const appModeKey = "nessa.desktop.app-mode"
 
 beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
-  // The shield is in the row only where the composer is not simplified.
   localStorage.setItem(appModeKey, JSON.stringify({ mode: "advanced", picks: {} }))
   host = document.createElement("div")
   document.body.append(host)
@@ -57,7 +52,6 @@ it("shows the owner's access, and says a refused change as its tooltip, marked",
   expect(shield?.getAttribute("data-tooltip")).toBe(words)
   expect(shield?.getAttribute("aria-description")).toBe(words)
   expect(shield?.getAttribute("data-attention")).toBe("warning")
-  // Said by the shield, not by a line in the composer, and read aloud beside it.
   expect(host.querySelector('.desktop-composer [role="status"]')).toBeNull()
   expect(host.querySelector(".desktop-composer-spoken")?.textContent).toBe(words)
   await act(async () => root.unmount())

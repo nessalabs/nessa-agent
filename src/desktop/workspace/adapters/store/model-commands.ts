@@ -1,5 +1,4 @@
 import { fromSource, knownToSource } from "../../model/revision"
-/** Deliberate model choices; a draft nobody picked for follows its channel's default. */
 import {
   WorkspaceSourceError,
   WorkspaceModelError,
@@ -27,23 +26,8 @@ import { sameModel, type ModelRef } from "../../model/workspace-index"
 import type { WorkspaceCommand } from "./commands"
 import { workspaceActions } from "./slice"
 
-/**
- * Whether a model or access change is on its way, so a send waits: one this
- * window is asking, an access change the source holds, or a model control the
- * source is making now (`changing`), which ends by itself. A model change the
- * source left unconfirmed (`recovery_required`) does not hold a send: nothing
- * settles it until something asks, and the source settles it before it takes
- * the message (`recover_model_change` ahead of every submission), or refuses
- * the message, which then says why and offers Retry. Holding the send for it
- * waited on a settle nobody asked for, so the chat could never send again.
- * A change this window asked for that settled unconfirmed does not hold a
- * send either: the send asks again first (`modelUnsettled`,
- * `applyStagedModel`).
- */
 export function modelChanging(state: WorkspaceState, sessionId: string): boolean {
   const source = entry(state.transcripts, sessionId)
-  // A model still to be asked for waits for this window's own access change
-  // too, which the source cannot say is on its way until it answers.
   const applying =
     !!entry(state.stagedModels, sessionId) || modelUnsettled(state, sessionId)
   return (
@@ -53,11 +37,6 @@ export function modelChanging(state: WorkspaceState, sessionId: string): boolean
   )
 }
 
-/**
- * Whether a model change this window asked for settled unconfirmed. The
- * next send then asks for the model the picker shows before it goes, so no
- * message goes out on a model nobody confirmed.
- */
 export function modelUnsettled(state: WorkspaceState, sessionId: string): boolean {
   const choice = entry(state.modelChoices, sessionId)
   return choice?.state === "unknown"
@@ -73,11 +52,6 @@ export function modelRequesting(state: WorkspaceState, sessionId: string): boole
   )
 }
 
-/**
- * A model picked in a session's composer: a draft starts on it; an
- * established session only stages it, and its next message applies it
- * (`applyStagedModel`). Picking its own model again takes the pick back.
- */
 export function changeModel({
   sessionId,
   model,

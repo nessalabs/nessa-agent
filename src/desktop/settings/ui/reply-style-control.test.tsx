@@ -23,7 +23,6 @@ afterEach(async () => {
   host.remove()
 })
 
-/** A gateway that keeps choices in memory and records each save. */
 function memory() {
   const saves: [ReplyStyleRole, ReplyStyleChoice | undefined, string | undefined][] = []
   let nessa: ReplyStyles["nessa"] = {}
@@ -71,14 +70,12 @@ async function pick(role: ReplyStyleRole, value: string) {
   await act(async () => option.click())
 }
 
-/** The choice a role's menu shows. */
 function chosen(role: ReplyStyleRole) {
   return host
     .querySelector(`[data-reply-style-role="${role}"] [data-choice-trigger]`)
     ?.getAttribute("data-choice")
 }
 
-/** Types into the writer that "Your own" opens (a dialog, outside the row). */
 async function write(role: ReplyStyleRole, text: string) {
   const field = document.querySelector<HTMLTextAreaElement>(
     `[data-reply-style-text="${role}"]`,
@@ -112,12 +109,10 @@ it("your own words save only on Save, trimmed, and a channel can follow Nessa ag
     root.render(<ReplyStyleControl channelId="ch_aaaaaaaaaa" gateway={gateway} />),
   )
   expect(chosen("coordinator")).toBe("default")
-  // Your own opens the writer, and the row keeps what is saved until Save.
   await pick("coordinator", "custom")
   expect(saves).toEqual([])
   expect(chosen("coordinator")).toBe("default")
   await write("coordinator", "  Never this.  ")
-  // Cancel saves nothing and closes the writer.
   await act(async () =>
     [...document.querySelectorAll<HTMLButtonElement>("button")]
       .find((each) => each.textContent === "Cancel")
@@ -125,7 +120,6 @@ it("your own words save only on Save, trimmed, and a channel can follow Nessa ag
   )
   expect(saves).toEqual([])
   expect(document.querySelector('[data-reply-style-writer="coordinator"]')).toBeNull()
-  // A role not on your own words has nothing to view.
   expect(host.querySelector('[data-reply-style-view="coordinator"]')).toBeNull()
   await pick("coordinator", "custom")
   await write("coordinator", "  One line only.  ")
@@ -139,7 +133,6 @@ it("your own words save only on Save, trimmed, and a channel can follow Nessa ag
   ])
   expect(chosen("coordinator")).toBe("custom")
   expect(document.querySelector('[data-reply-style-writer="coordinator"]')).toBeNull()
-  // View opens the writer on the words saved.
   await act(async () =>
     host
       .querySelector<HTMLButtonElement>('[data-reply-style-view="coordinator"]')

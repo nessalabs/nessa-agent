@@ -43,7 +43,6 @@ describe("local submission evidence", () => {
   it("preserves exact content and permits a second queued draft", () => {
     const content = textContent("  code\n ")
     const pending = beginSend(emptyLocalTabs(), { ...identity, content })
-    // Named by the gateway, not here: the view carries its title.
     expect(pending.conversations[0]!.title).toBe("New chat")
     expect(pending.conversations[0]!.turns[0]).toMatchObject({
       from: "user",
@@ -72,7 +71,6 @@ describe("local submission evidence", () => {
       error: "offline",
     })
   })
-  /** A send refused before admission: the message was not taken, so the draft is back. */
   const refused = { kind: "refused", reupload: false } as const
 
   it("returns to idle after confirmed rejection without offering unknown-delivery retry", () => {
@@ -221,7 +219,6 @@ describe("openListed", () => {
       serverConversationId: listed.serverConversationId,
       serverReady: true,
     })
-    // Already open somewhere: nothing changes, not even which tab is in front.
     expect(openListed(asked, listed, { activate: false })).toBe(asked)
   })
 })

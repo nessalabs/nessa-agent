@@ -1,11 +1,5 @@
 import { companionKey } from "./model/companion"
 import { agentForCatalogProvider, agentChoice } from "../../onboarding/model/onboarding"
-/**
- * What the workspace's tests share: a small index, a source whose
- * every answer the test decides — success, a typed refusal, or silence until
- * released — a real desktop store around it, and animation frames a test
- * runs itself. Only tests import this.
- */
 import { conversationTitle } from "@nessa/client/internal"
 import { makeDesktopStore } from "../store"
 import type {
@@ -42,10 +36,6 @@ import { workspaceActions } from "./adapters/store/slice"
 import { initialWorkspace, type WorkspaceState } from "./application/workspace-state"
 import { LOCAL_GATEWAY_ID } from "./model/gateway-id"
 
-/**
- * What a pane shows, as a test reads it: a session's id, or a widget as
- * `widget <plugin>/<id>` — read through the one codec, as every reader is.
- */
 export { sampleIssuesDashboard }
 
 export function artifactIn(sessionId: string, artifactId: string): ArtifactKey {
@@ -62,7 +52,6 @@ export function shownBy(pane: Pane): string {
   return `widget ${item.widget.plugin}/${item.widget.id}`
 }
 
-/** What the panes show, in reading order. */
 export function shownIn(panes: PaneLayout | null): string[] {
   return panes ? panesOf(panes).map(shownBy) : []
 }
@@ -93,10 +82,6 @@ export function summary(
   }
 }
 
-/**
- * Two sections; `desktop` holds three sessions (one waiting, one running),
- * `gateway` one, `empty` none.
- */
 export function testIndex(): WorkspaceIndex {
   return {
     sections: [
@@ -120,19 +105,15 @@ export function testIndex(): WorkspaceIndex {
 type Method = Exclude<keyof WorkspaceSource, "subscribe">
 
 export interface FakeSource extends WorkspaceSource {
-  /** Every call, in order, as `[method, ...arguments]`. */
   readonly calls: unknown[][]
-  /** Makes a method refuse with this reason until cleared with `undefined`. */
   refuse(
     method: Method,
     reason: WorkspaceFailureReason | undefined,
     diagnostic?: FailureDiagnostic,
   ): void
   eraseChat(sessionId: string): void
-  /** Holds a method's answers until `release` is called. */
   hold(method: Method): void
   release(method: Method): Promise<void>
-  /** Tells subscribers of an update, and keeps any summary it carries as current. */
   emit(update: WorkspaceUpdate): void
   transcripts: Map<string, Transcript>
 }
@@ -143,13 +124,11 @@ export function fakeSource(index: WorkspaceIndex = testIndex()): FakeSource {
   const diagnostics = new Map<Method, FailureDiagnostic>()
   const held = new Map<Method, (() => void)[] | null>()
   const calls: unknown[][] = []
-  // The summaries as the source last said them, so pin and archive report the next revision.
   const archived = new Set<string>()
   const deleted = new Set<string>()
   const summaries = new Map(index.sessions.map((session) => [session.id, session]))
   const emit = (update: WorkspaceUpdate) => {
     if (update.kind === "session") {
-      // Listed again by the source itself: it holds the session once more.
       summaries.set(update.session.id, update.session)
       archived.delete(update.session.id)
     }
@@ -168,12 +147,10 @@ export function fakeSource(index: WorkspaceIndex = testIndex()): FakeSource {
   const transcripts = new Map<string, Transcript>(
     index.sessions.map((session) => [
       session.id,
-      // The source counts from 1; revision 0 is the window's own.
       { ...emptyTranscript(session.id), revision: 1 },
     ]),
   )
 
-  // An approval answered: the conversation no longer asks it, one revision on.
   function answered(sessionId: string, approvalId: string) {
     if (archived.has(sessionId) || !summaries.has(sessionId))
       throw new WorkspaceSourceError("unknown-session")
@@ -262,8 +239,6 @@ export function fakeSource(index: WorkspaceIndex = testIndex()): FakeSource {
     startFresh: (sessionId) => answer("startFresh", [sessionId], () => true),
     send: (message: OutgoingMessage) =>
       answer("send", [message], () => {
-        // As the port says: a session it does not hold is begun only by a start,
-        // and never under an archived id.
         if (
           archived.has(message.sessionId) ||
           (!summaries.has(message.sessionId) && !message.start)
@@ -271,7 +246,6 @@ export function fakeSource(index: WorkspaceIndex = testIndex()): FakeSource {
           throw new WorkspaceSourceError("unknown-session")
         message.onProfileBindingResult?.(true)
       }),
-    // Like any source: the conversation that no longer asks reaches subscribers first.
     approve: (sessionId, approvalId, scope, initiator, optionId) =>
       answer("approve", [sessionId, approvalId, scope, initiator, optionId], () =>
         answered(sessionId, approvalId),
@@ -309,7 +283,6 @@ export function fakeSource(index: WorkspaceIndex = testIndex()): FakeSource {
           emit({ kind: "transcript", transcript: next })
         },
       ),
-    // Like any source: the conversation that no longer runs reaches subscribers first.
     stop: (sessionId, initiator) =>
       answer("stop", [sessionId, initiator], () => {
         if (archived.has(sessionId) || !summaries.has(sessionId))
@@ -332,7 +305,6 @@ export function fakeSource(index: WorkspaceIndex = testIndex()): FakeSource {
         transcripts.set(sessionId, next)
         emit({ kind: "transcript", transcript: next })
       }),
-    // Like any source: the conversation saying the new access reaches subscribers first.
     setModel: (sessionId, selection, attempt, initiator) =>
       answer("setModel", [sessionId, selection, attempt, initiator], () => {
         const { requestId } = attempt
@@ -385,7 +357,6 @@ export function fakeSource(index: WorkspaceIndex = testIndex()): FakeSource {
         transcripts.set(sessionId, next)
         emit({ kind: "transcript", transcript: next })
       }),
-    // Like any source: the change reaches subscribers before the call resolves.
     setPinned: (sessionId, pinned, initiator) =>
       answer("setPinned", [sessionId, pinned, initiator], () => {
         const session = summaries.get(sessionId)
@@ -445,7 +416,6 @@ export function fakeSource(index: WorkspaceIndex = testIndex()): FakeSource {
   }
 }
 
-/** The overview's filter kept in memory, as storage would keep it between launches. */
 export function keptFilter(
   initial: AgentsFilter = defaultFilter,
 ): RememberedFilter & { readonly writes: AgentsFilter[] } {
@@ -457,14 +427,8 @@ export function keptFilter(
   }
 }
 
-/** A grid with room for three columns of two panes, and a sidebar that could fold. */
 export const roomyGrid: PaneRoom = { width: 1100, height: 800, spare: 256 }
 
-/**
- * A desktop store over `source`, with a clock at 1000, ids counting up, and
- * the panes' room as `measure` says — a roomy grid unless a test says
- * otherwise.
- */
 export function testStore(
   source: WorkspaceSource = fakeSource(),
   measure: () => PaneRoom | undefined = () => roomyGrid,
@@ -501,12 +465,10 @@ export const listedWorkspace: WorkspaceState = {
   catalogs: { [LOCAL_GATEWAY_ID]: fixtureCatalog },
 }
 
-/** Lets every settled promise run its continuations. */
 export async function settle(times = 5): Promise<void> {
   for (let index = 0; index < times; index++) await Promise.resolve()
 }
 
-/** The index loaded, which is where a command test starts. */
 export async function ready(source = fakeSource()) {
   const store = testStore(source)
   await store.dispatch(loadWorkspace())
@@ -514,31 +476,16 @@ export async function ready(source = fakeSource()) {
   return { store, source }
 }
 
-/** What the panes show, as a list of session ids. */
 export const shown = (store: ReturnType<typeof testStore>) =>
   shownIn(store.getState().workspace.panes)
 
-/** A session's outbox, or none. */
 export const outboxOf = (store: ReturnType<typeof testStore>, sessionId: string) =>
   store.getState().workspace.outbox[sessionId] ?? []
 
-/**
- * Animation frames a test runs itself.
- *
- * jsdom fires `requestAnimationFrame` from a `setInterval` of one frame, and
- * a callback that asks for the next frame waits out another interval counted
- * from when the first returned. A wall-clock wait started beside that chain
- * can end between the two when the event loop is busy, so a caret that lands
- * on the second frame is not there yet — and a frame left queued by an
- * earlier test can still land in the next one. Installed, a frame runs only
- * when `runFrame` says so.
- */
 export function controlledAnimationFrames(): {
   pending: () => number
-  /** Runs the callbacks queued now, not the frame they themselves ask for. */
   runFrame: () => void
   restore: () => void
-  /** Where each callback still queued was asked for. Empty once it has run. */
   pendingStacks: () => readonly string[]
 } {
   const queued = new Map<number, FrameRequestCallback>()
@@ -560,7 +507,6 @@ export function controlledAnimationFrames(): {
     pending: () => queued.size,
     pendingStacks: () => [...stacks.values()],
     runFrame() {
-      // A callback can cancel one queued beside it; that one does not run.
       for (const id of [...queued.keys()]) {
         const callback = queued.get(id)
         if (callback === undefined) continue
@@ -580,12 +526,6 @@ export function controlledAnimationFrames(): {
 
 export type AnimationFrames = ReturnType<typeof controlledAnimationFrames>
 
-/**
- * Runs up to `count` frames already asked for, and the frames those ask for,
- * each inside `act`. Eight covers the caret's chain (`settle`, then
- * `focusInFront`) with the same room the old wall-clock wait had, and stops
- * short of a frame that reschedules itself for as long as something is open.
- */
 export async function flushAnimationFrames(
   frames: AnimationFrames,
   act: (callback: () => void) => unknown,

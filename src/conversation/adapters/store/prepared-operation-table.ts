@@ -7,7 +7,6 @@ export type PreparedOperation = {
   inflight: boolean
 }
 
-/** Retains exact retry inputs only while their local turn is still retryable. */
 export class PreparedOperationTable {
   private readonly conversations = new Map<string, Map<string, PreparedOperation>>()
 

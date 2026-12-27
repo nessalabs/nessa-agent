@@ -1,16 +1,3 @@
-/**
- * The "New channel" flow's commands, re-exported by `commands.ts`, the one
- * list. The flow's rules are `usecases/channel-creation.ts`; these add what
- * it needs from outside: a fresh id, the system's pickers, and the source.
- * Each acts in the flow open now, by its opening, so an answer that comes
- * after it closed changes nothing. An agent drives it as a person does:
- *
- * ```ts
- * store.dispatch(openChannelCreation())
- * store.dispatch(draftChannel({ change: { name: "Design review" } }))
- * await store.dispatch(createChannel())
- * ```
- */
 import {
   ChannelCreationError,
   channelFailure,
@@ -40,17 +27,10 @@ const {
   channelPlaced,
 } = workspaceActions
 
-/** The flow's opening, when one is open. */
 const openingOf = (state: {
   workspace: { channelCreation: { opening: string } | null }
 }) => state.workspace.channelCreation?.opening
 
-/**
- * Opens the flow, starting on the model a new channel on the gateway
- * starts on (`gatewayStartsOn`); nothing opens with no model to start on,
- * as while the window holds none of that gateway's channels. Where the window has pickers, the person's home
- * folder is asked for once, so the paths they pick read from `~`.
- */
 export function openChannelCreation(gatewayId?: string): WorkspaceCommand {
   return (dispatch, getState, { newId, paths }) => {
     const activeGatewayId = getState().workspace.activeGatewayId
@@ -76,12 +56,6 @@ export function openChannelCreation(gatewayId?: string): WorkspaceCommand {
   }
 }
 
-/**
- * Asks the flow's gateway who the new channel may be given to, once for the
- * opening now. With more than one owner the flow asks who should own it;
- * with no answer it asks nothing and the channel is the person's own. Only
- * a window that shows teams asks (`teams` feature).
- */
 export function readChannelOwners(): WorkspaceCommand<Promise<void>> {
   return async (dispatch, getState, { channels }) => {
     const flow = getState().workspace.channelCreation
@@ -98,7 +72,6 @@ export function readChannelOwners(): WorkspaceCommand<Promise<void>> {
   }
 }
 
-/** Who the person may give work on `gatewayId` to, as the gateway answers now. */
 export function readOwnerChoices({
   gatewayId,
 }: {
@@ -110,7 +83,6 @@ export function readOwnerChoices({
   }
 }
 
-/** Who reaches work `owner` owns on `gatewayId`, the person first. */
 export function readOwnerPeople({
   gatewayId,
   owner,
@@ -124,11 +96,6 @@ export function readOwnerPeople({
   }
 }
 
-/**
- * Gives a made channel to `to`. The gateway decides; a refusal throws its
- * `ChannelCreationError`. Moved, the index is read again, so every list
- * shows the owner the gateway now holds.
- */
 export function transferChannelOwner({
   channelId,
   to,
@@ -143,7 +110,6 @@ export function transferChannelOwner({
   }
 }
 
-/** Closes the flow (Esc, or its close button). */
 export function closeChannelCreation(): WorkspaceCommand {
   return (dispatch, getState) => {
     const opening = openingOf(getState())
@@ -151,7 +117,6 @@ export function closeChannelCreation(): WorkspaceCommand {
   }
 }
 
-/** Changes the draft: its name, folder, model, access or notes. */
 export function draftChannel({
   change,
 }: {
@@ -163,7 +128,6 @@ export function draftChannel({
   }
 }
 
-/** Takes one file or folder off the channel. */
 export function removeChannelResource({ path }: { path: string }): WorkspaceCommand {
   return (dispatch, getState) => {
     const opening = openingOf(getState())
@@ -171,7 +135,6 @@ export function removeChannelResource({ path }: { path: string }): WorkspaceComm
   }
 }
 
-/** Asks the system's picker for the channel's folder; cancelled, nothing changes. */
 export function chooseChannelFolder(): WorkspaceCommand<Promise<void>> {
   return async (dispatch, getState, { paths }) => {
     const opening = openingOf(getState())
@@ -184,7 +147,6 @@ export function chooseChannelFolder(): WorkspaceCommand<Promise<void>> {
   }
 }
 
-/** Asks the system's picker for files, or folders, to attach; cancelled, nothing changes. */
 export function addChannelResources({
   kind,
 }: {
@@ -207,17 +169,6 @@ export function addChannelResources({
   }
 }
 
-/**
- * Watches for files and folders dragged onto the window while the flow is
- * open: `dragging` says when a drag is over it, and what is dropped on the
- * files question is added as a pick's answer is. The host names a drop as it
- * lands and answers with its paths only after looking at them, which can be
- * seconds later, so the flow keeps each landed name (`landing`) and Create
- * waits for it. A drop that landed while the flow asked something else,
- * whose flow has since closed (even if another has opened), or whose paths
- * come once the question has moved on, adds nothing. Answers how to stop
- * watching; where the window is never told of a drop, it watches nothing.
- */
 export function watchChannelDrops({
   dragging,
 }: {
@@ -272,13 +223,6 @@ export function setStepAgents(
   }
 }
 
-/**
- * Makes the channel from the draft as the store holds it now. Made, it joins
- * the index and opens, and the index is read again so the source lists it
- * too. Refused, the flow says why at the step it is about. With a drop still
- * landing it makes nothing: the draft is not yet what the person gave it.
- * Returns the channel's id, or nothing.
- */
 export function createChannel(): WorkspaceCommand<Promise<string | undefined>> {
   return async (dispatch, getState, { channels, newId }) => {
     const flow = getState().workspace.channelCreation

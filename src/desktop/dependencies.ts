@@ -118,26 +118,6 @@ import type {
   ClientGroups,
   CloudBoxCreateResult,
 } from "@nessa/client/internal"
-/**
- * The desktop window's composition: every outside thing it talks to — the
- * workspace source, the clock, ids, the page's measure of the panes' room,
- * the storage that keeps the overview's filter — and the widget plugins it
- * draws with, built once and handed to the store (`store.ts`) and the views.
- * Overrides are explicit, never a service locator — a test passes its own
- * `workspace`.
- *
- * The workspace is the gateway's (`gatewaySource`) when the window is given
- * a way to connect to one (`gateway`), and the in-memory sample otherwise —
- * which is what the verification checks run on, but for an app's review
- * (`verification/desktop/fixtures/app-review/`), which the sample has none of.
- * The sample subagent source is joined only then; any other window's source
- * stays unread and the plugin is not registered.
- *
- * ```ts
- * const dependencies = createDesktopDependencies({ gateway: () => connect(), apps })
- * const store = makeDesktopStore(dependencies)
- * ```
- */
 import {
   learnAgentsFrom,
   type ReadinessRefreshClient,
@@ -280,99 +260,53 @@ import {
 export interface DesktopDependencies extends WorkspaceDependencies {
   readonly readinessClient: () => ReadinessRefreshClient | undefined
   readonly elapsed: () => number
-  /** The widget plugins, native ones registered here (ADR 326); provided to the tree by `main.tsx`. */
   readonly widgets: DesktopWidgetRegistry
-  /** The gateway's stored MCP servers, for Settings; absent without a gateway. Provided by `main.tsx`. */
   readonly mcpServers: McpServersGateway | undefined
-  /** Pairing and linked devices, for Settings; absent without a gateway. Provided by `main.tsx`. */
   readonly linkedDevices: LinkedDevicesGateway | undefined
-  /** The hub's machines, for the sidebar's Places › Devices; absent without a gateway. Provided by `main.tsx`. */
   readonly devices: DevicesGateway | undefined
-  /** Claude and Codex native-hook choices, for Settings; absent without a gateway. Provided by `main.tsx`. */
   readonly nativeHooks: NativeHooksGateway | undefined
   readonly cookieHelpers: CookieHelpersSource | undefined
   readonly settingsEnvironments: SettingsEnvironments | undefined
   readonly agentDescriptionsOf: AgentDescriptionsOf | undefined
-  /** Each agent's stored launch source beside the one this run started from, for Settings › Advanced › Mock agents; absent without a gateway. Provided by `main.tsx`. */
   readonly launchSources: LaunchSourcesGateway | undefined
   readonly agentRuntimes: AgentRuntimesGateway | undefined
-  /** Auto-pick, for Settings › Chat settings › Decisions; absent without a gateway. Provided by `main.tsx`. */
   readonly decisionSettings: DecisionSettingsGateway | undefined
-  /** Terminal resume settings and kept programs, for Settings › Terminal; absent without a gateway. Provided by `main.tsx`. */
   readonly terminalResume: TerminalResumeGateway | undefined
-  /** Remembered permission rules, for Settings; absent without a gateway. Provided by `main.tsx`. */
   readonly permissionRules: PermissionRulesGateway | undefined
-  /** The gateway's GitHub sign-in, for Settings; absent without a gateway. Provided by `main.tsx`. */
   readonly boat: BoatGateway | undefined
   readonly nessaCloud: NessaCloudGateway | undefined
   readonly nessaCloudWebhooks: NessaCloudWebhooksGateway | undefined
   readonly cloud: CloudSources | undefined
   readonly ownCloud: CloudSources | undefined
   readonly libraryFolders: FolderSource | undefined
-  /** How agents talk, at the Nessa level and per channel; absent without a gateway. Provided by `main.tsx`. */
   readonly replyStyle: ReplyStyleGateway | undefined
   readonly installedApps: InstalledAppsGateway | undefined
   readonly appSessions: AppSessions | undefined
-  /** The organization's teams, for Settings › Teams (Advanced); absent without a gateway. */
   readonly teams: TeamsGateway | undefined
   readonly usage: UsageGateway | undefined
   readonly enterprise: EnterpriseGateway | undefined
   readonly enterpriseAdmin: EnterpriseAdmin | undefined
-  /** Sharing work with people and teams, and what others shared; absent without a gateway. */
   readonly shares: SharesGateway | undefined
-  /** The Mac's link to an organization the window is signed in to, and its offers there; absent without a gateway. */
   readonly orgLink: OrgLink | undefined
-  /**
-   * Other people's own gateways that offer the person something, reached
-   * through the Mac; absent without a gateway and a credential the window
-   * connects with, which each bridged session presents again.
-   */
   readonly reached: ReachedGateways<unknown> | undefined
   readonly outsideKeys: OutsideKeysGateway | undefined
   readonly agent37: Agent37Gateway | undefined
   readonly rentedMachines: RentedMachinesGateway | undefined
   readonly awayKeys: AwayKeysGateway | undefined
   readonly github: GithubGateway | undefined
-  /** The gateway's side of a voice call; absent without a gateway. Provided by `main.tsx`. */
   readonly voice: VoiceGateway | undefined
   readonly secrets: SecretsGateway
   readonly machineFolders?: MachineFoldersSource
   readonly githubFeed: ConnectedFeed | undefined
-  /**
-   * The saved voice key: Settings manages it, and Talk asks for it before a
-   * call that would be refused without one. Absent without a gateway.
-   */
   readonly voiceKey: WatchedVoiceKey | undefined
   readonly vault: VaultSource | undefined
-  /**
-   * How the window reads back a file a conversation holds — one its agent
-   * published — verified, for the transcript to show and save. Through the
-   * gateway's own client where the workspace is the gateway's; a workspace
-   * that is not holds no files, and says so. Provided by `main.tsx`.
-   */
   readonly heldFiles: HeldFileReader
-  /**
-   * Where a conversation's subagents are read. The sample source while the
-   * sample workspace is in use; unread otherwise, so a window does not draw
-   * an empty list in place of a source it has not read. Provided by `main.tsx`.
-   */
   readonly subagents: SubagentSource
-  /**
-   * Where Chat context reads a chat's decisions: the gateway's own, the
-   * sample's beside the sample workspace, and none beside a given source.
-   * Provided by `main.tsx`.
-   */
   readonly decisions: DecisionSource | undefined
   readonly decisionInsights: DecisionInsightsSource | undefined
   readonly decisionsCall: DecisionsCallSource | undefined
   readonly changes: ChangesSource | undefined
-  /**
-   * Each gateway's issues, for the Issues layout: the gateway's own client,
-   * a remote gateway's through the registry, and an in-memory store beside
-   * the sample. Absent beside a given source. Provided by `main.tsx`.
-   */
   readonly issues: IssuesSource | undefined
-  /** The Issues layout's clock and timers: the window's own. */
   readonly issueTimers: IssuesTimers
   readonly sshHosts: SshHostsController | undefined
   readonly toasts: Toasts
@@ -388,81 +322,45 @@ export function createDesktopDependencies(
   options: {
     workspace?: WorkspaceSource
     terminalSignIn?: TerminalSignIn
-    /**
-     * Connects to the gateway whose conversations the window shows, and whose
-     * servers' apps it draws where `apps` are; ignored beside `workspace`.
-     */
     vault?: VaultSource
     cookieHelpers?: CookieHelpersSource
-    /** The sample workspace's parts, which a window with neither `workspace` nor `gateway` runs on; loaded only then (`main.tsx`). */
     sample?: SampleWorkspace
     terminals?: TerminalSource
-    /** Issues for a seeded window, which has no gateway to read them from. */
     issues?: IssuesSource
     gateway?: () => Promise<WindowGatewayClient>
-    /** How `gateway` connects, where it is with a credential of the window's own (`main.tsx`). */
     bridged?: BridgedConnect
     connectApp?: ConnectApp
-    /** Stage for explicit Human pairing sign-in; production unless composition says otherwise. */
     stage?: Stage
     now?: () => number
     elapsed?: () => number
     newId?: () => string
     measure?: WorkspaceDependencies["measure"]
-    /**
-     * The room last laid out, without reading the page. A test that passes
-     * its own `measure` gets none, unless it passes this too.
-     */
     paintedRoom?: WorkspaceDependencies["paintedRoom"]
     overviewFilter?: WorkspaceDependencies["overviewFilter"]
     outputPins?: WorkspaceDependencies["outputPins"]
     outputs?: WorkspaceDependencies["outputs"]
-    /**
-     * Where a session is shared with linked devices, beside a given
-     * `workspace`; the gateway's own and the sample's are composed here.
-     */
     sharing?: WorkspaceDependencies["sharing"]
-    /** The native widget plugins; two under one id stop composition (`WidgetRegistryError`). */
     widgets?: readonly NativeWidgetPlugin[]
-    /**
-     * Where MCP Apps are drawn: the sandbox proxy's origin, which the host
-     * decides (`main.tsx`), and whether this is the desktop app or a browser.
-     * With no sandbox, no app can be shown, and each says so; with no `apps`
-     * at all, no app plugin is registered.
-     */
     apps?: AppsOptions
-    /**
-     * The desktop host's notices for waiting reviews, where the window runs
-     * in the app (`main.tsx`). Without them, a waiting review is the
-     * browser's notification, which only a browser preview has.
-     */
     reviewNotices?: HostNotices
-    /** The system's pickers for a new channel's paths, where the host has them (`main.tsx`). */
     paths?: WorkspaceDependencies["paths"]
-    /** Opens a page, such as Sign in with Boat's, in the person's own browser (`main.tsx`). */
     openInBrowser?: (url: string) => void
     ownGatewayUrl?: string
-    /** Where channels are made, beside a given `workspace`; the gateway's own and the sample's are composed here. */
     channels?: WorkspaceDependencies["channels"]
-    /** Injectable storage for persisted remote gateways (tests). */
     gatewayStore?: RemoteGatewayStore
     activeWorkspaceStore?: ActiveWorkspaceStore
     initialWorkspaceChosen?: boolean
-    /** Injectable connector for remote gateways (tests). */
     connectRemote?: RemoteClientConnector
     sshHostOps?: Pick<SshHostsPorts, "forwards" | "run" | "open">
     mockAgents?: boolean
   } = {},
 ): DesktopDependencies {
-  // The real clock and timers; tests pass their own. The clock is a steady
-  // wall timeline, so a countdown does not jump with an OS clock correction.
   const now = options.now ?? monotonicWallClock()
   const elapsed = options.elapsed ?? monotonicElapsed()
   const after = (ms: number, run: () => void) => {
     const timer = window.setTimeout(run, ms)
     return () => window.clearTimeout(timer)
   }
-  // With no source given and no gateway, the window runs on the sample workspace.
   const newId = options.newId ?? (() => crypto.randomUUID())
   const { apps, gateway } = options
   const samples =
@@ -476,8 +374,6 @@ export function createDesktopDependencies(
     retryMs: defaultGatewayTiming.retryMs,
   })
   const widgets = widgetRegistry(options.widgets, samples, apps)
-  // The servers are managed on the gateway's own source's client, beside
-  // its conversations; a source composition names has no client to give.
   const source =
     options.workspace === undefined && gateway
       ? gatewayWorkspace(gateway, { now, after }, widgets, apps, options.reviewNotices)
@@ -614,24 +510,17 @@ export function createDesktopDependencies(
           newId,
         })
       : undefined
-  /** A reached gateway's client, by the id the window's chats route to it under. */
   const reachedClient = (gatewayId: string) =>
     reached
       ?.entries()
       .find((entry) => entry.gatewayId === gatewayId)
       ?.source.connected()
-  /** The client of a gateway other than the window's own: a reached one, else the registry's. */
   const remoteClient = gatewayRegistry
     ? async (gatewayId: string) =>
         ((await reachedClient(gatewayId)) as
           Awaited<ReturnType<DesktopGatewayRegistry["remoteClient"]>> | undefined) ??
         gatewayRegistry.remoteClient(gatewayId)
     : undefined
-  /**
-   * The one client of any gateway the window reaches, by id: the Mac's own,
-   * a reached gateway's bridged session, else the registry's. Shared work
-   * reads and writes through it whichever way its gateway is reached.
-   */
   const clientOf = async (gatewayId: string) => {
     if (gatewayId === LOCAL_GATEWAY_ID && source) return source.connected()
     if (gatewayId !== LOCAL_GATEWAY_ID && remoteClient) return remoteClient(gatewayId)
@@ -681,7 +570,6 @@ export function createDesktopDependencies(
     source ??
     samples?.source ??
     unreachable("a window with no workspace, gateway or sample")
-  // The clients the window publishes on: the changes asked of it arrive there.
   const windowClients = source ? clientsSeen(() => source.connected()) : undefined
   if (windowClients)
     followAgentTabs(
@@ -698,7 +586,6 @@ export function createDesktopDependencies(
     ? windowPublisher({
         connected: windowClients.connected,
         after,
-        // A window that could not say what it shows says it again on the source's own retry.
         retryMs: defaultGatewayTiming.retryMs,
       })
     : undefined
@@ -993,13 +880,9 @@ export function createDesktopDependencies(
     voiceKey: source
       ? watchedVoiceKey(voiceKeyGateway(() => source.connected()))
       : undefined,
-    // Shared on the gateway's own client; the sample shares in memory, and a
-    // window with neither offers no Share.
     sharing: source
       ? sharingGateway({ connected: () => source.connected() })
       : (samples?.sharing ?? options.sharing),
-    // Channels are made on the gateway's own client; the sample makes them in
-    // memory, and a window with neither offers no add button.
     channels: gatewayRegistry
       ? multiChannelGateway(gatewayRegistry)
       : (samples?.channels ?? options.channels),
@@ -1007,8 +890,6 @@ export function createDesktopDependencies(
     terminals: gatewayRegistry
       ? multiTerminalGateway(gatewayRegistry, chats)
       : (samples?.terminals ?? options.terminals),
-    // What the window shows, for the person's agents, and the changes they
-    // ask of it: only a gateway has any.
     windowPublisher: publisher,
     windowCommands:
       windowClients && publisher
@@ -1017,10 +898,8 @@ export function createDesktopDependencies(
     now,
     elapsed,
     newId,
-    // The page's own layout: every command that changes the panes is held to it.
     measure: options.measure ?? (() => measureWorkspace(document)),
     paintedRoom: options.paintedRoom ?? (options.measure ? undefined : paintedRoom),
-    // The webview's storage, where the overview's filter is kept between launches.
     overviewFilter: options.overviewFilter ?? rememberedFilter(),
     outputPins: options.outputPins ?? rememberedPins(),
     questionFlights: createQuestionFlights(),
@@ -1119,10 +998,6 @@ const noSettingsGateways: Record<keyof WorkspaceSettingsGateways, undefined> = {
 
 type SignedInPorts = OrgLinkPorts<OrganizationClient & { readonly source: WindowClient }>
 
-/**
- * The Mac's link to an organization: the Mac is the window's own gateway,
- * and each organization is a remote gateway the window signed in to.
- */
 function windowOrgLink(
   source: GatewaySource<WindowGatewayClient>,
   registry: DesktopGatewayRegistry,
@@ -1157,11 +1032,6 @@ function windowOrgLink(
   return { ports, keeper: offerKeeper(ports) }
 }
 
-/**
- * Other people's own gateways that offer the person something: reached
- * through the Mac over the organization the Mac is linked to, each one's
- * shared chats opened in a guest-only source of its own.
- */
 function windowReached(
   source: GatewaySource<WindowGatewayClient>,
   ports: SignedInPorts,
@@ -1198,7 +1068,6 @@ function windowReached(
   )
 }
 
-/** A gateway client the window can show conversations, draw apps, read held files and decisions, manage MCP servers, pair devices, set native hooks, sign in to GitHub, share sessions and start voice calls through. */
 type WindowGatewayClient = ClientGroups &
   Omit<ClientFollows, "sessions"> & {
     readonly sessions: Pick<ClientFollows["sessions"], "followView" | "followList">
@@ -1223,11 +1092,6 @@ type WindowGatewayClient = ClientGroups &
     readonly files: ClientFiles
   }
 
-/**
- * Notices for reviews that are waiting, replaced by each snapshot the gateway
- * sends, and for decisions agents asked, replaced by each list that changes
- * them: one set of notices.
- */
 function reviewWaiting(host: HostNotices | undefined): {
   reviews: (reviews: readonly WaitingReview[]) => void
   asks: (asks: readonly WaitingReview[]) => void
@@ -1243,13 +1107,6 @@ function reviewWaiting(host: HostNotices | undefined): {
   return mergedNotices(notices.apply)
 }
 
-/**
- * The gateway's workspace, and — where apps are drawn — its servers' apps:
- * told each view the source applies, their calls made on the client the
- * source holds, so an app is asked on the same connection its conversation is
- * followed on, and each tool call and message through the source's `appCall`,
- * so its conversation is followed while either waits on the person's review.
- */
 function gatewayWorkspace(
   connect: () => Promise<WindowGatewayClient>,
   clock: { now: () => number; after: Timers["after"] },
@@ -1260,7 +1117,6 @@ function gatewayWorkspace(
   const waiting = reviewWaiting(reviewNotices)
   const onReviewWaiting = waiting.reviews
   const onAsksWaiting = waiting.asks
-  // A pasted image's bytes are behind its object URL; Web Crypto names them.
   const imageBytes: ImageBytes = {
     bytes: async (url) => (await fetch(url)).blob(),
     digest: sha256Digest,
@@ -1291,17 +1147,11 @@ function gatewayWorkspace(
   return source
 }
 
-/** Where this window draws MCP Apps, as the host decides it. */
 interface AppsOptions {
   readonly sandbox: SandboxOrigin | undefined
   readonly platform: ReturnType<typeof platformFor>
 }
 
-/**
- * What every app's view is given by the window, whichever server it is. Its
- * mounts' ids are the protocol's lowercase UUIDs, whatever ids the workspace
- * is given.
- */
 function appPorts(apps: AppsOptions, after: Timers["after"]) {
   return {
     timers: { after },
@@ -1317,10 +1167,7 @@ function widgetRegistry(
   samples: SampleParts | undefined,
   apps: AppsOptions | undefined,
 ): DesktopWidgetRegistry {
-  // The sample plugin only beside the sample workspace, whose session its widgets belong to.
   const registry = createWidgetRegistry<WidgetPlugin>(natives ?? samples?.widgets ?? [])
-  // And the fixture MCP App beside it; real servers' apps come through the
-  // gateway (`gatewayApps`).
   if (samples && apps)
     registry.register(
       samples.fixtureApp({

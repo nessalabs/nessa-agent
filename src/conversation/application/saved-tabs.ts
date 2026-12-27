@@ -15,7 +15,6 @@ function validId(value: unknown): value is string {
   return typeof value === "string" && conversationIdPattern.test(value)
 }
 
-/** Validate untrusted storage while retaining only bounded server references and titles. */
 export function parseConversationTabSnapshot(
   value: unknown,
 ): SavedConversationTabs | null {
@@ -43,21 +42,11 @@ export function parseConversationTabSnapshot(
   }
 }
 
-/**
- * Attaching an image creates a gateway conversation before anything is said in
- * it. One that a view has shown to hold nothing, with nothing drafted here, is
- * not a conversation worth coming back to: saved, it would return after a reload
- * as an empty tab nobody opened. A tab whose view has not arrived is kept — it
- * may be a restored conversation that has simply not been read yet.
- */
 function knownEmpty(item: LocalTabs["conversations"][number]): boolean {
   return conversationHistoryEmpty(item) && item.draft.length === 0
 }
 
 export function conversationTabSnapshot(tabs: LocalTabs): SavedConversationTabs {
-  // A tab onto a conversation that was deleted is kept while this window is
-  // open, so a draft in it can be copied; drafts are not saved, so after a
-  // reload it would bring back nothing but the notice.
   const saved = tabs.conversations.slice(0, 64).flatMap((item) =>
     item.serverConversationId && !knownEmpty(item) && item.readError !== "deleted"
       ? [
@@ -79,11 +68,6 @@ export function conversationTabSnapshot(tabs: LocalTabs): SavedConversationTabs 
   }
 }
 
-/**
- * Restore remote references as fresh local tab lifetimes. The existing allocator
- * advances the current counters: callbacks retained by retired tabs must not
- * name a replacement (saved-tabs and restored-lifetimes regression suites).
- */
 export function restoreConversationTabs(
   current: LocalTabs,
   input: SavedConversationTabs,

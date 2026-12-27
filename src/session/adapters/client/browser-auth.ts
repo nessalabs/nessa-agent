@@ -9,7 +9,6 @@ import { connectDevSession, type EstablishedDevSession } from "./dev-session"
 const pendingKey = "nessa.browser.logout-pending"
 type StoragePort = Pick<Storage, "getItem" | "setItem" | "removeItem">
 
-/** Same-origin browser API. Storage contains only logout intent, never credentials. */
 export function createBrowserAuth(request: typeof fetch, storage: StoragePort) {
   let logoutPending = false
   function rememberLogout(pending: boolean) {
@@ -17,8 +16,8 @@ export function createBrowserAuth(request: typeof fetch, storage: StoragePort) {
     try {
       if (pending) storage.setItem(pendingKey, "1")
       else storage.removeItem(pendingKey)
-    } catch {
-      /* Local teardown and server sign-out still work when storage is disabled. */
+    } catch (ignored) {
+      void ignored
     }
   }
   function hasPendingLogout() {
@@ -66,11 +65,6 @@ export function createBrowserAuth(request: typeof fetch, storage: StoragePort) {
         )
       rememberLogout(false)
     },
-    /**
-     * Spends a one-time login code from `nessa web link`. The
-     * gateway mints this browser's credential and sets its cookie; a code
-     * that is spent, unknown or expired signs nothing in.
-     */
     async claim(code: string) {
       const response = await send("claim", { code })
       if (!response.ok)
@@ -85,11 +79,6 @@ export function createBrowserAuth(request: typeof fetch, storage: StoragePort) {
   }
 }
 
-/**
- * The socket a page signs in over: the page's own host at `/browser/session`,
- * over WSS, or over WS only where the SDK counts the host as this machine's
- * numeric loopback address, where the bytes never leave it.
- */
 export function browserSessionUrl(pageUrl: string): string {
   const url = new URL(pageUrl)
   const socket = `${url.protocol === "https:" ? "wss:" : "ws:"}//${url.host}/browser/session`
@@ -103,12 +92,6 @@ export function browserSessionUrl(pageUrl: string): string {
   return socket
 }
 
-/**
- * The one-time login code a sign-in link carries in its fragment
- * (`#login=<code>`), taken out of the address at once so it is not kept in
- * history or shown again. A page opened without one answers `undefined`.
- * Whether the code is well formed is the gateway's to say when it is claimed.
- */
 export function takeLoginCode(
   location: Pick<Location, "hash" | "pathname" | "search">,
   replace: (url: string) => void,
@@ -124,7 +107,6 @@ export async function connectBrowserSession(deps: {
   auth: { restore(): Promise<boolean> }
   stage: Stage
   clientId: string
-  /** The page's own URL: the session is this origin's. */
   pageUrl: string
   surfaceKind?: SurfaceKind
   connect?: typeof connectWindow

@@ -1,11 +1,3 @@
-/**
- * Composite `TerminalSource` across 1..N gateways (ADR 1417, #1419).
- *
- * Qualifies terminal, channel, and conversation IDs by `(gatewayId, rawId)`
- * (G10), isolates failures across gateways (G1), routes `open`/`view`/`input`/
- * `close`/`rename` strictly to the owning gateway without fallback (G2, G9),
- * and removes terminals cleanly when a gateway is removed (G11).
- */
 import {
   LOCAL_GATEWAY_ID,
   parseQualifiedId,
@@ -60,7 +52,6 @@ function qualifyTerminal(
   }
 }
 
-/** Hold the pane's view across changes to its owning gateway's connection. */
 function reconnectingTerminalView(
   backing: MultiGatewayTerminalBacking,
   gatewayId: string,
@@ -161,9 +152,6 @@ function reconnectingTerminalView(
   }
 }
 
-/**
- * Create a composite `TerminalSource` backed by all gateways in `backing`.
- */
 export function multiTerminalGateway(
   backing: MultiGatewayTerminalBacking,
   chats: ChatIds,
@@ -231,7 +219,6 @@ export function multiTerminalGateway(
           if (existing && existing.terminals !== entry.terminals) {
             existing.unsub()
             childUnsubs.delete(entry.gatewayId)
-            // The replacement confirms which terminals it still holds on its first list.
             changed = true
           }
           if (!childUnsubs.has(entry.gatewayId)) {

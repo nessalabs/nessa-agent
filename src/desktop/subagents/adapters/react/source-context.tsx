@@ -1,7 +1,3 @@
-/**
- * The window's subagent source, provided once from composition. A view reads
- * it here; it does not look one up.
- */
 import { createContext, useContext, type ReactNode } from "react"
 import type { SubagentSource } from "../../application/ports"
 
@@ -17,7 +13,6 @@ export function SubagentsProvider({
   return <SubagentsContext.Provider value={source}>{children}</SubagentsContext.Provider>
 }
 
-/** The window's source. Throws when composition did not provide one. */
 export function useSubagentSource(): SubagentSource {
   const source = useContext(SubagentsContext)
   if (!source)

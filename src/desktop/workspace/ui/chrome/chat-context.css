@@ -75,7 +75,6 @@
   font: var(--desktop-text-footnote) var(--nessa-font-sans);
 }
 
-/* A plugin's row shows only when the plugin drew something for this chat. */
 .chat-context-plugin:has(> .chat-context-plugin-accessory:empty) {
   display: none;
 }

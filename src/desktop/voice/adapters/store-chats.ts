@@ -1,9 +1,3 @@
-/**
- * The window's conversations as a call sees them: the workspace store's own
- * `sendMessage` and `stopTurn`, so what the voice sends is what the composer
- * would, with the person as its initiator; and each turn's end, read from
- * the transcript the store already follows.
- */
 import {
   atWork,
   type Transcript,
@@ -19,9 +13,7 @@ import type {
   VoiceConversations,
 } from "../application/ports"
 
-/** How many of the latest turns the voice is given when a call starts. */
 const CONTEXT_TURNS = 6
-/** The most of one turn's text the context carries. */
 const CONTEXT_CHARS = 600
 
 function textOf(message: TurnMessage): string {
@@ -38,13 +30,6 @@ function turnsOf(transcript: Transcript | undefined): TurnMessage[] {
   )
 }
 
-/**
- * Where the turn started by message `turn` stands, from the transcript:
- * ended once its reply is no longer being written or its end is marked; a
- * message answered by nothing at all, neither waiting for an agent nor with
- * the chat at work, ended saying nothing; absent when neither its message
- * nor its reply is in the transcript.
- */
 export function turnState(transcript: Transcript | undefined, turn: string): TurnState {
   const turns = turnsOf(transcript)
   const reply = turns.find((message) => message.id === replyId(turn))
@@ -70,7 +55,6 @@ export function turnState(transcript: Transcript | undefined, turn: string): Tur
   }
 }
 
-/** The latest turns, one line each, for the voice's context. */
 export function recentTurnsOf(transcript: Transcript | undefined): string {
   return turnsOf(transcript)
     .slice(-CONTEXT_TURNS)

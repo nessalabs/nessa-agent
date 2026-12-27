@@ -1,11 +1,4 @@
 // @vitest-environment jsdom
-/**
- * A slide inside a slide moves only by its own difference — measured where
- * everything landed before any slide starts. A browser that draws a newly
- * begun slide at once (WebKit) would otherwise read the carried element back
- * at its column's old place and send it twice as far: a column title then
- * swept under the window's controls.
- */
 import { act, useLayoutEffect, useRef, useState } from "react"
 import { createRoot } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -16,9 +9,7 @@ const firstFrame = () =>
   act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())))
 
 let host: HTMLDivElement
-/** Each slide begun: the element and the shift it starts from. */
 let begun: { id: string; shift: number }[]
-/** What a begun slide adds to where each element is drawn, as WebKit draws it at once. */
 const drawnShift = new Map<Element, number>()
 
 beforeEach(() => {
@@ -37,14 +28,12 @@ beforeEach(() => {
     } as unknown as Animation
   }
   Element.prototype.getBoundingClientRect = function (this: Element) {
-    // Where the page lays it out now: what the render said, as `data-left`.
     let left =
       Number((this as HTMLElement).dataset.left ?? 0) + (drawnShift.get(this) ?? 0)
     for (let at = this.parentElement; at; at = at.parentElement)
       left += drawnShift.get(at) ?? 0
     return { left, top: 0, width: 100, height: 20 } as DOMRect
   }
-  // jsdom resolves no custom properties: the motion tokens are read as the stylesheet sets them.
   globalThis.getComputedStyle = () =>
     ({
       getPropertyValue: (name: string) =>
@@ -61,7 +50,6 @@ function Columns({ open }: { open: boolean }) {
   return (
     <FlipScope shape={String(open)} root={root}>
       <div ref={root}>
-        {/* The sidebar folds: the list moves 216px left, its title inside it 23px. */}
         <div data-flip="slide" data-flip-id="list" data-left={open ? 216 : 0}>
           <div
             data-flip="slide"
@@ -87,19 +75,11 @@ it("slides a carried element by its own difference, wherever the browser draws a
   await act(async () => toggle())
   expect(begun).toEqual([
     { id: "list", shift: 216 },
-    // 23px of its own, not the 216 it is carried as well.
     { id: "column-title", shift: 23 - 216 },
   ])
   await act(async () => root.unmount())
 })
 
-/**
- * The sidebar folds with the Agents overview up: the overview's layer slides,
- * and what it covers — inert under it, but still painted — slides with it.
- * Left where it lands, the list stood uncovered beside the sliding layer for
- * the whole fold (`ui/cover.ts`). A column folded away is inert and not
- * covered: it is left where it lands.
- */
 it("slides what a cover hides with the cover, and leaves a folded column where it lands", async () => {
   function Covered({ open }: { open: boolean }) {
     const root = useRef<HTMLDivElement>(null)
@@ -149,7 +129,6 @@ it("holds a pane's pinned name where it stands while its pane moves under it", a
       })
     return animate.call(this, keyframes, options)
   }
-  // A flight shorter than a column's slide, so the name can only match its pane's.
   const style = globalThis.getComputedStyle
   globalThis.getComputedStyle = () =>
     ({
@@ -164,8 +143,6 @@ it("holds a pane's pinned name where it stands while its pane moves under it", a
     return (
       <FlipScope shape={String(railOpen)} root={root}>
         <div ref={root}>
-          {/* The rail opens: the pane moves 64px right, its name, past the
-              window's controls, stays where it is. */}
           <article data-flip="pane" data-flip-id="a" data-left={railOpen ? 64 : 0}>
             <header>
               <div data-flip="slide" data-flip-id="name:a" data-left={230} />
@@ -180,15 +157,12 @@ it("holds a pane's pinned name where it stands while its pane moves under it", a
     await act(async () => root.render(<Pane />))
     await firstFrame()
     await act(async () => open())
-    // Its pane flies in from 64px left; the name answers it with 64px right: still.
     expect(begun.find(({ id }) => id === "name:a")).toEqual({ id: "name:a", shift: 64 })
-    // On the pane's clock and its samples, so the two cancel frame for frame.
     const name = played.get("name:a")
     const pane = played.get("a")
     if (!name || !pane) throw new Error("the pane or its name did not fly")
     expect(name.options).toMatchObject({ duration: 200, easing: "linear" })
     expect(pane.options).toMatchObject({ duration: 200, easing: "linear" })
-    // Not a column's slide: `holdStill` must not undo it alone.
     expect(name.options.id).toBeUndefined()
     const x = (frame: Keyframe, pattern: RegExp) =>
       Number(pattern.exec(String(frame.transform))?.[1])
@@ -483,11 +457,9 @@ it("samples a cubic-bezier as the browser does, ends included", () => {
   const ease = curveOf("cubic-bezier(0.32, 0.72, 0, 1)")
   expect(ease(0)).toBe(0)
   expect(ease(1)).toBe(1)
-  // Monotone, and well past halfway by the middle: an ease-out.
   const samples = [0.1, 0.25, 0.5, 0.75, 0.9].map(ease)
   expect(samples).toEqual([...samples].sort((a, b) => a - b))
   expect(ease(0.5)).toBeGreaterThan(0.8)
-  // Linear is the identity.
   expect(curveOf("cubic-bezier(0, 0, 1, 1)")(0.3)).toBeCloseTo(0.3, 2)
 })
 

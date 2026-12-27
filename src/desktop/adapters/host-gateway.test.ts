@@ -34,11 +34,8 @@ it("connects as the desktop window under the panel's credential, over the host's
     credentialSource,
     endpointSource,
     surface: { kind: "desktop" },
-    // The credential's name, which the native source hands out to nothing else.
     client: { id: "nessa-panel" },
   })
-  // The host's endpoint decides where; nothing on the page does, and the
-  // secret is the source's to hand over at the handshake, never an option here.
   expect(options).not.toHaveProperty("url")
   expect(options).not.toHaveProperty("auth")
 })

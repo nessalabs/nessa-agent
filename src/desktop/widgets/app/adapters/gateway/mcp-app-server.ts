@@ -13,7 +13,6 @@ import type { AppAddress, McpAppServer, ServerAnswer } from "../../application/p
 import type { JsonObject } from "../../model/json-rpc"
 import type { AppGateway } from "./app-gateway"
 
-/** What the gateway refused, in words the app is shown. */
 type Refused =
   | "declined"
   | "expired"
@@ -23,14 +22,8 @@ type Refused =
   | "invalid"
   | "turn-running"
 
-/** What one of the gateway's codes comes to (gate 11: every code is placed). */
 type Outcome = { readonly refused: Refused } | "busy" | "server-gone" | "failed"
 
-/**
- * Each of the gateway's codes, as an app is answered for it: the one table,
- * for its calls to its server here and, through `answerFor`, for its
- * conversation's messages and context (`app-messages.ts`, #390).
- */
 const outcomes: Readonly<Record<SessionErrorCode, Outcome>> = {
   [SessionErrorCode.McpApprovalDenied]: { refused: "declined" },
   [SessionErrorCode.McpApprovalExpired]: { refused: "expired" },
@@ -39,31 +32,20 @@ const outcomes: Readonly<Record<SessionErrorCode, Outcome>> = {
   [SessionErrorCode.McpServerMismatch]: { refused: "not-for-app" },
   [SessionErrorCode.McpAppUnknown]: { refused: "not-for-app" },
   [SessionErrorCode.McpRequestTooLarge]: { refused: "too-large" },
-  // No room on the app lane; nothing reached the server (L1b, A8).
   [SessionErrorCode.Busy]: "busy",
-  // The gateway judged the request itself — arguments that are no JSON
-  // object, a URI that is no app's — before dispatch: the app's to fix.
   [SessionErrorCode.InvalidRequest]: { refused: "invalid" },
-  // An app's message while the agent is at work, or input waits: nothing
-  // was sent, and the app may send it again once the turn is done (M11).
   [SessionErrorCode.TurnRunning]: { refused: "turn-running" },
   [SessionErrorCode.SelectionChanged]: "failed",
-  // The server's session, or the conversation it belongs to, is gone.
   [SessionErrorCode.McpServerUnavailable]: "server-gone",
   [SessionErrorCode.SessionNotFound]: "server-gone",
   [SessionErrorCode.SessionDeleted]: "server-gone",
   [SessionErrorCode.SessionClosed]: "server-gone",
-  // The server was asked and did not answer with a result; `mcp_remote_error`
-  // passes on its own error when it sent one (`answerFor`).
   [SessionErrorCode.McpTimedOut]: "failed",
   [SessionErrorCode.McpRemoteError]: "failed",
   [SessionErrorCode.McpResultTooLarge]: "failed",
-  // The session was not reported as ended. These are a refusal, a miss, or a
-  // scope the token does not carry — never "the server stopped".
   [SessionErrorCode.McpUnauthorized]: "failed",
   [SessionErrorCode.McpUnreachable]: "failed",
   [SessionErrorCode.McpInsufficientScope]: "failed",
-  // Nothing an app's call is answered with; failed if a gateway ever does.
   [SessionErrorCode.AgentNotConfigured]: "failed",
   [SessionErrorCode.AgentUnsupported]: "failed",
   [SessionErrorCode.AgentUnavailable]: "failed",
@@ -93,8 +75,6 @@ const outcomes: Readonly<Record<SessionErrorCode, Outcome>> = {
   [SessionErrorCode.ModelAccountMissing]: "failed",
   [SessionErrorCode.OwnerRequired]: "failed",
   [SessionErrorCode.SessionLimitReached]: "failed",
-  // An installed app over what it may keep or run, refused before anything
-  // was written: not this lane's room, so not "busy".
   [SessionErrorCode.PluginLimitReached]: "failed",
   [SessionErrorCode.SandboxResetDenied]: "failed",
   [SessionErrorCode.SessionSetupChanged]: "failed",
@@ -141,17 +121,14 @@ const outcomes: Readonly<Record<SessionErrorCode, Outcome>> = {
   [SessionErrorCode.AskNotReturned]: "failed",
 }
 
-/** What an app asked for: its server's tool or resource, or its conversation. */
 export type Asked = "tool" | "resource" | "conversation"
 
-/** The same words, whatever the app asked for. */
 const said = (words: string): Record<Asked, string> => ({
   tool: words,
   resource: words,
   conversation: words,
 })
 
-/** What an app is told for each refusal, by what it asked for. */
 const refusalWords: Record<Refused, Record<Asked, string>> = {
   declined: said("The person declined this action"),
   expired: said("No one answered in time"),
@@ -168,7 +145,6 @@ const refusalWords: Record<Refused, Record<Asked, string>> = {
 
 const failed: ServerAnswer = { kind: "failed" }
 
-/** The conversation is gone: a release finds nothing left to let go (M5). */
 const conversationGone: ReadonlySet<string | undefined> = new Set([
   SessionErrorCode.SessionNotFound,
   SessionErrorCode.SessionDeleted,
@@ -179,19 +155,11 @@ const outcomeOf = (code: string | undefined): Outcome | undefined =>
     ? outcomes[code as SessionErrorCode]
     : undefined
 
-/**
- * The port's answer for what a call threw: a refusal, a server gone, or a
- * failure, which is logged. Shared with the conversation's port
- * (`app-messages.ts`), so a code means one thing to an app whatever it asked.
- */
 export function answerFor(error: unknown, asked: Asked): ServerAnswer {
-  // Too large to send at all: the client refused it, and nothing was sent.
   if (error instanceof CallFailed && error.reason === "too_large")
     return { kind: "refused", reason: refusalWords["too-large"][asked] }
   const outcome = outcomeOf(refusalCode(error))
   if (outcome === undefined) {
-    // No answer, one the client did not believe, or a fault around the call.
-    // Logged as the error alone: the arguments and any ticket are not in it.
     console.error("An MCP App call failed", error)
     return failed
   }
@@ -209,7 +177,6 @@ export function answerFor(error: unknown, asked: Asked): ServerAnswer {
   return { kind: "refused", reason: refusalWords[outcome.refused][asked] }
 }
 
-/** The bytes as text, or `undefined` when they are not UTF-8. */
 function decoded(bytes: Uint8Array): string | undefined {
   try {
     return new TextDecoder("utf-8", { fatal: true }).decode(bytes)
@@ -218,7 +185,6 @@ function decoded(bytes: Uint8Array): string | undefined {
   }
 }
 
-/** The `ReadResourceResult` the bridge reads an app from (`model/resource.ts`): no ticket in it. */
 function readResult(described: McpAppsGetResourceResult, text: string): JsonObject {
   const { csp, permissions, domain, prefersBorder } = described
   return {
@@ -251,13 +217,6 @@ function releaseMayLand(error: unknown): boolean {
   return error.applied !== "no" || error.code === SessionErrorCode.Busy
 }
 
-/**
- * How long to wait before each try of a release after the first: 10.5 s of
- * waiting in all, plus each try's own request timeout. A release is
- * idempotent, so a lost or busy answer is asked again. A review the person
- * has not answered expires on its own deadline whatever happens here, and the
- * gateway withdraws a mount's reviews when its socket closes.
- */
 export const releaseRetryMs: readonly number[] = Object.freeze([500, 2_000, 8_000])
 
 export function gatewayAppServer(
@@ -270,7 +229,6 @@ export function gatewayAppServer(
 
     async callTool(address: AppAddress, tool: string, args: JsonObject) {
       const argumentsJson = JSON.stringify(args)
-      // Asked of the client, the bounds' owner, before anything is sent (A2).
       const problem =
         mcpAppRequestProblem.tool(tool) ??
         mcpAppRequestProblem.argumentsJson(argumentsJson)
@@ -283,7 +241,6 @@ export function gatewayAppServer(
           tool,
           argumentsJson,
         })
-        // The client believes only one JSON object here (`mcpCallToolResult`).
         return { kind: "ok", result: JSON.parse(resultJson) as JsonObject }
       } catch (error) {
         return answerFor(error, "tool")
@@ -304,11 +261,9 @@ export function gatewayAppServer(
       } catch (error) {
         return answerFor(error, "resource")
       }
-      // The mount was released while the read was out: nothing to fetch for (R6).
       if (signal.aborted) return failed
       let bytes: Uint8Array
       try {
-        // Redeemed at once, and only here: the ticket is spent whatever happens.
         bytes = await gateway.readAppResource(
           { ticket: described.ticket, size: described.size, sha256: described.sha256 },
           { signal },
@@ -325,7 +280,6 @@ export function gatewayAppServer(
     },
 
     async release(address: AppAddress) {
-      // One teardown, one action: every try carries the same request id.
       const requestId = newId()
       let mayHaveLanded = false
       for (let tried = 0; ; tried++) {
@@ -336,12 +290,7 @@ export function gatewayAppServer(
           )
           return
         } catch (error) {
-          // A conversation that is gone has no mount left to release: the
-          // expected end of one, not a fault.
           if (conversationGone.has(refusalCode(error))) return
-          // Until the gateway has taken it, the mount's reviews stay open,
-          // so a release that may not have landed is asked again (#384's
-          // rows M5 to M5e).
           mayHaveLanded ||=
             (error instanceof CallFailed || error instanceof Refusal) &&
             error.applied !== "no"

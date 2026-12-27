@@ -1,8 +1,4 @@
 // @vitest-environment jsdom
-/**
- * A widget in a message is a card of its own: another widget at the same
- * place in the message is drawn afresh, never handed the last one's view.
- */
 import { act, useState } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
@@ -34,7 +30,6 @@ afterEach(async () => {
   host.remove()
 })
 
-/** A card that remembers whether it was pressed. */
 function Card({ id }: WidgetViewProps) {
   const [pressed, setPressed] = useState(false)
   return (
@@ -174,7 +169,6 @@ it("draws the files the agent published one after another as one list of cards, 
     host.querySelector("[data-published-file='chart.png'] img")?.getAttribute("src"),
   ).toBe("blob:test/1")
   expect(host.querySelector("button[aria-label='Save chart.png']")).not.toBeNull()
-  // Both in one list, not a list each.
   const lists = host.querySelectorAll("[data-published-files]")
   expect(lists).toHaveLength(1)
   expect(

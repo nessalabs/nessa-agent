@@ -37,11 +37,6 @@ import {
 } from "@nessa-ui/react/dropdown-menu"
 import "./menu.css"
 
-/**
- * Which kind of menu a part is drawn in. Radix keeps a dropdown's parts and
- * a context menu's apart, so every part below asks and renders the matching
- * one; a list of items is then written once and shown in either.
- */
 type MenuKind = "dropdown" | "context"
 
 const MenuKindContext = createContext<MenuKind | null>(null)
@@ -54,17 +49,11 @@ function useMenuKind(part: string): MenuKind {
   return kind
 }
 
-/** The class every menu surface wears; `menu.css` draws what it selects. */
 const surface = (className: string | undefined) =>
   className ? `desktop-popover ${className}` : "desktop-popover"
 
 type SelectEvent = Parameters<NonNullable<DropdownMenuItemProps["onSelect"]>>[0]
 
-/**
- * Marks the item chosen so it blinks once while its menu fades, as macOS's
- * do. The caller's own handler runs first and still decides: an item that
- * keeps its menu open (`preventDefault`) is not chosen and does not blink.
- */
 function chosen(onSelect: ((event: SelectEvent) => void) | undefined) {
   return (event: SelectEvent) => {
     onSelect?.(event)
@@ -86,7 +75,6 @@ function markChosen(item: HTMLElement) {
   reopened.observe(menu, { attributes: true, attributeFilter: ["data-state"] })
 }
 
-/** A dropdown's floating surface, on the window's menu card. */
 export function DropdownMenuContent({ className, ...props }: DropdownMenuContentProps) {
   return (
     <MenuKindContext.Provider value="dropdown">
@@ -99,7 +87,6 @@ export function DropdownMenuItems({ children }: { children: ReactNode }) {
   return <MenuKindContext.Provider value="dropdown">{children}</MenuKindContext.Provider>
 }
 
-/** A right-click menu's floating surface, on the window's menu card. */
 export function ContextMenuContent({
   className,
   ...props
@@ -111,16 +98,11 @@ export function ContextMenuContent({
   )
 }
 
-/** One action. Put a `MenuShortcut` after its words for a key that does the same. */
 export function MenuItem({ onSelect, ...props }: DropdownMenuItemProps) {
   const Item = useMenuKind("MenuItem") === "context" ? ContextMenuItem : DropdownMenuItem
   return <Item onSelect={chosen(onSelect)} {...props} />
 }
 
-/**
- * An item that is on or off, marked by a check at the row's end.
- * Choosing it closes the menu, in either kind, unless `onSelect` prevents it.
- */
 export function MenuCheckboxItem({
   onSelect,
   ...props
@@ -132,7 +114,6 @@ export function MenuCheckboxItem({
   )
 }
 
-/** One of a `MenuRadioGroup`'s options; the chosen one is checked. */
 export function MenuRadioItem({
   onSelect,
   ...props
@@ -144,7 +125,6 @@ export function MenuRadioItem({
   return <Item onSelect={chosen(onSelect)} {...props} />
 }
 
-/** Options of which exactly one is chosen. */
 export function MenuRadioGroup(props: ComponentProps<typeof DropdownMenuRadioGroup>) {
   const Group =
     useMenuKind("MenuRadioGroup") === "context"
@@ -153,21 +133,18 @@ export function MenuRadioGroup(props: ComponentProps<typeof DropdownMenuRadioGro
   return <Group {...props} />
 }
 
-/** Items that belong together, usually under a `MenuLabel`. */
 export function MenuGroup(props: ComponentProps<typeof DropdownMenuGroup>) {
   const Group =
     useMenuKind("MenuGroup") === "context" ? ContextMenuGroup : DropdownMenuGroup
   return <Group {...props} />
 }
 
-/** A section's small, quiet heading. Not an item: nothing chooses it. */
 export function MenuLabel(props: ComponentProps<typeof DropdownMenuLabel>) {
   const Label =
     useMenuKind("MenuLabel") === "context" ? ContextMenuLabel : DropdownMenuLabel
   return <Label {...props} />
 }
 
-/** A hairline between sections. */
 export function MenuSeparator(props: ComponentProps<typeof DropdownMenuSeparator>) {
   const Separator =
     useMenuKind("MenuSeparator") === "context"
@@ -176,24 +153,17 @@ export function MenuSeparator(props: ComponentProps<typeof DropdownMenuSeparator
   return <Separator {...props} />
 }
 
-/** The keys that do what the item does, quiet at its right edge. */
 export function MenuShortcut(props: ComponentProps<"span">) {
   const Shortcut =
     useMenuKind("MenuShortcut") === "context" ? ContextMenuShortcut : DropdownMenuShortcut
   return <Shortcut {...props} />
 }
 
-/** A submenu: a `MenuSubTrigger` and the `MenuSubContent` it opens. */
 export function MenuSub(props: ComponentProps<typeof DropdownMenuSub>) {
   const Sub = useMenuKind("MenuSub") === "context" ? ContextMenuSub : DropdownMenuSub
   return <Sub {...props} />
 }
 
-/**
- * The item that opens a submenu, with its chevron at the right edge. It opens
- * on hover — Radix keeps it open while the pointer crosses toward it — and on
- * the → key.
- */
 export function MenuSubTrigger(props: DropdownMenuSubTriggerProps) {
   const Trigger =
     useMenuKind("MenuSubTrigger") === "context"
@@ -202,12 +172,6 @@ export function MenuSubTrigger(props: DropdownMenuSubTriggerProps) {
   return <Trigger {...props} />
 }
 
-/**
- * A submenu's surface, on the same card as its menu. nessa_ui's draws it
- * where it is written, inside the menu's own surface — which scrolls, and so
- * clips it: open, and drawn nowhere. It is portalled beside the menu instead,
- * as the menu itself is, onto the page's body.
- */
 export function MenuSubContent({
   className,
   ...props

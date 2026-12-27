@@ -26,7 +26,6 @@ it("bounds all retained conversations and reclaims the budget exactly once", () 
   const create = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:full")
   const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {})
   const resources = createAttachmentResources()
-  // Native bytes own the budget, rather than a caller-supplied weight.
   const file = new File([new ArrayBuffer(MAX_SESSION_ATTACHMENT_BYTES)], "full.bin")
   const [attachment] = resources.add([file])
   expect(resources.canAdd(1)).toBe(false)
@@ -76,21 +75,18 @@ it("stops counting a file against attaching once its message has been taken, and
   vi.spyOn(URL, "createObjectURL").mockImplementation(() => `blob:${++index}`)
   const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {})
   const resources = createAttachmentResources()
-  // A window's worth of native originals, measured by their resource values.
   const quarter = MAX_SESSION_ATTACHMENT_BYTES / 4
   const originals = [1, 2, 3, 4].map(
     (name) => new File([new ArrayBuffer(quarter)], `${name}.cr3`),
   )
   const ids = resources.add(originals)
   expect(resources.canAdd(1)).toBe(false)
-  // All four were sent and the gateway has them: drafts are empty.
   resources.retain({
     needed: new Set(),
     previews: new Set(ids),
   })
   expect(revoke).not.toHaveBeenCalled()
   expect(resources.bytes(ids[0]!)?.size).toBe(originals[0]!.size)
-  // The whole budget is there for attaching again.
   expect(resources.canAdd(MAX_SESSION_ATTACHMENT_BYTES)).toBe(true)
   expect(resources.canAdd(MAX_SESSION_ATTACHMENT_BYTES + 1)).toBe(false)
   expect(() =>
@@ -107,10 +103,8 @@ it("keeps counting a file whose message may yet come back to the draft", () => {
       type: "image/png",
     }),
   ])
-  // Retained because a turn holds it, but that turn is not taken yet.
   resources.retain({ needed: new Set([sending!]), previews: new Set() })
   expect(resources.canAdd(1)).toBe(false)
-  // A preview may become needed by another admission; classification is a snapshot.
   resources.retain({
     needed: new Set(),
     previews: new Set([sending!]),
@@ -126,8 +120,6 @@ it("holds a window's worth of camera RAW files: 256 MiB", () => {
 it("takes a chosen file by its path, holding none of it and spending no budget", () => {
   const create = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:unused")
   const resources = createAttachmentResources()
-  // Far past every byte bound this store has, and it does not matter: the
-  // window is holding a path, not a video.
   const huge = 700 * 1024 * 1024
   const [attachment] = resources.addChosen([
     {
@@ -144,7 +136,6 @@ it("takes a chosen file by its path, holding none of it and spending no budget",
     path: "/Users/ada/holiday.mp4",
     previewUrl: "",
   })
-  // Nothing was read, so nothing was allocated and nothing can be read back.
   expect(create).not.toHaveBeenCalled()
   expect(resources.bytes(attachment!)).toBeUndefined()
   expect(resources.canAdd(MAX_SESSION_ATTACHMENT_BYTES)).toBe(true)
@@ -152,9 +143,6 @@ it("takes a chosen file by its path, holding none of it and spending no budget",
 
 it("gives a file with no bytes read no claim to an encoding", () => {
   const resources = createAttachmentResources()
-  // The platform's own answer is carried through, in the same slot a dropped
-  // file's `type` occupies, so one naming rule sees the same inputs whichever
-  // route a file arrived by.
   const [typed] = resources.addChosen([
     {
       path: "/Users/ada/report.pdf",
@@ -165,8 +153,6 @@ it("gives a file with no bytes read no claim to an encoding", () => {
     },
   ])
   expect(typed!.mimeType).toBe("application/pdf")
-  // And a platform with no answer looks exactly like a browser with none, so
-  // the extension fallback gets its turn at attach time rather than here.
   const [untyped] = resources.addChosen([
     { path: "/Users/ada/odd.bin", name: "odd.bin", size: 10, mimeType: "", ticket: "t3" },
   ])

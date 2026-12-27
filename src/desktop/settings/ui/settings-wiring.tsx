@@ -116,10 +116,8 @@ export function useGatewayRegistry() {
   return useContext(GatewayRegistryContext)
 }
 
-/** Draws a GitHub account's picture, or `login`'s initial when there is none or it fails to load. */
 export type GithubAvatar = (props: { id: number; login: string }) => ReactNode
 
-/** The account's initial, and no request: the row without a composed picture. */
 const initialOnly: GithubAvatar = ({ login }) => (
   <ContactAvatar name={login} className="settings-github-avatar" />
 )

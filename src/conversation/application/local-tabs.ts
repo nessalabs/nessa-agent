@@ -1,6 +1,5 @@
 import { emptyTabs, type ConversationTabs } from "../model"
 
-/** UI-session tabs and counters for local identities, distinct from durable gateway identities. */
 export type LocalTabs = ConversationTabs & {
   nextConversationId: number
   nextTurnId: number

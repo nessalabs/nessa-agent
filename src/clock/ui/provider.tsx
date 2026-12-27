@@ -130,21 +130,10 @@ function createClock(now: () => number, elapsed: () => number): Clock {
   }
 }
 
-/**
- * The process's monotonic elapsed time. Composition passes this for a
- * duration. A seeded workspace clock is a different clock and must not be
- * used in its place.
- */
 export function monotonicElapsed(): () => number {
   return () => performance.now()
 }
 
-/**
- * Supplies the clocks below it. `now` is the workspace time, which a seeded
- * page freezes. `elapsed` is monotonic time for a duration; it is not `now`,
- * so a frozen workspace clock cannot pin a deadline open. Both are required:
- * omitting `elapsed` must not reach for the process clock from here.
- */
 export function ClockProvider({
   now,
   elapsed,
@@ -158,7 +147,6 @@ export function ClockProvider({
   return <ClockContext.Provider value={clock}>{children}</ClockContext.Provider>
 }
 
-/** Monotonic time for a duration. It does not subscribe; a label uses `useNow`. */
 export function useElapsed(): () => number {
   const clock = useContext(ClockContext)
   if (!clock)
@@ -166,7 +154,6 @@ export function useElapsed(): () => number {
   return clock.elapsed
 }
 
-/** The injected clock, without subscribing. A deadline reads it; a label uses `useNow`. */
 export function useClock(): () => number {
   const clock = useContext(ClockContext)
   if (!clock)
@@ -174,7 +161,6 @@ export function useClock(): () => number {
   return clock.now
 }
 
-/** The injected time now, read again when the interval publishes a tick. */
 export function useNow(interval: number): number {
   const clock = useContext(ClockContext)
   if (!clock)

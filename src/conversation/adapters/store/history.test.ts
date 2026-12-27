@@ -1,9 +1,4 @@
 import { prepareSubmission } from "@nessa/client/internal"
-/**
- * The panel's archive and delete, row by row of the state table in
- * docs/adr/done/182-conversation-deletion.md ("In the panel"). Each `describe`
- * is one row of that table, named by its event.
- */
 import { describe, expect, it, vi } from "vitest"
 
 import { createDependencies } from "../../../composition/dependencies"
@@ -21,17 +16,12 @@ import { openListed, followConversation } from "./slice"
 const kept = "0b8f1c2e-1111-4a4a-8b8b-000000000001"
 const gone = "0b8f1c2e-1111-4a4a-8b8b-000000000002"
 
-/** What the gateway adapter passes on when a control's answer is lost. */
 const lostAnswer = () =>
   new Error("Conversation control did not return a trustworthy acknowledgement")
 
 type Effects = ReturnType<typeof scenarioEffects>
 type Store = ReturnType<typeof makeStore>
 
-/**
- * Two conversations somebody wrote in: the gateway lists no other kind, and a
- * substitute that did would be a list the gateway cannot produce.
- */
 async function spoken() {
   const effects = scenarioEffects("echo")
   for (const id of [kept, gone]) {
@@ -51,7 +41,6 @@ async function spoken() {
   return effects
 }
 
-/** A store over those two, its list read once. */
 async function gateway(overrides: (effects: Effects) => Partial<Effects> = () => ({})) {
   const effects = await spoken()
   const store = makeStore(
@@ -61,7 +50,6 @@ async function gateway(overrides: (effects: Effects) => Partial<Effects> = () =>
   return { store, effects }
 }
 
-/** Calls that wait until released, in the order they were made. */
 function gate() {
   const waiting: Array<() => void> = []
   return {
@@ -162,7 +150,6 @@ describe("archive answered, applied", () => {
     const { store } = await gateway()
     expect(listed(store)).toEqual([gone, kept])
     await store.dispatch(archive(kept, "Kept"))
-    // At once, before the list is read again.
     expect(listed(store)).toEqual([gone])
     expect(history(store).archivedIds).toEqual([kept])
     expect(history(store).undoable).toEqual({ serverConversationId: kept, title: "Kept" })
@@ -181,7 +168,6 @@ describe("archive answered, applied", () => {
     const { store } = await gateway((effects) => ({
       list: async (archived) => {
         reads += 1
-        // The first read (rows and archived ids) works; every one after fails.
         if (reads > 2) throw new ConversationReadFailedError("unavailable")
         return effects.list(archived)
       },
@@ -222,14 +208,11 @@ describe("unarchive answered, applied", () => {
 
 describe("archive or unarchive answered, not applied", () => {
   it("says the gateway changed nothing, offers no undo, and leaves the rows to the read", async () => {
-    // The gateway archives only a conversation it lists, and answers false
-    // for one it does not, as for one already archived.
     const { store } = await gateway(() => ({ archive: vi.fn(async () => false) }))
     const result = await store.dispatch(archive(kept, "Kept"))
     expect(result.payload).toBe(false)
     expect(history(store).commandError).toBe("The gateway changed nothing for “Kept”.")
     expect(history(store).undoable).toBeNull()
-    // Nothing applied to the list: it stays as the gateway last listed it.
     expect(history(store).archivedIds).toEqual([])
     expect(listed(store)).toEqual([gone, kept])
   })
@@ -237,7 +220,6 @@ describe("archive or unarchive answered, not applied", () => {
   it("withdraws the undo when the undo of X changed nothing", async () => {
     const { store, effects } = await gateway()
     await store.dispatch(archive(kept, "Kept"))
-    // Unarchived on another surface first.
     await effects.archive(kept, false)
     await store.dispatch(unarchive(kept, "Kept"))
     expect(history(store).undoable).toBeNull()
@@ -260,12 +242,10 @@ describe("delete answered (acknowledged, or session_erase_incomplete or audit_un
     await store.dispatch(remove(gone))
     expect(history(store).leavingIds).toEqual([])
     expect(tabsOn(store, gone)).toBe(false)
-    // The strip is never empty, whatever was let go of.
     expect(store.getState().conversation.conversations.length).toBeGreaterThan(0)
     expect(history(store).deletedIds).toEqual([gone])
     expect(listed(store)).toEqual([kept])
     expect(history(store).commandError).toBeNull()
-    // Deleting it again is what was asked for, and says nothing went wrong.
     await store.dispatch(remove(gone))
     expect(history(store).commandError).toBeNull()
   })
@@ -297,7 +277,6 @@ describe("delete answered (acknowledged, or session_erase_incomplete or audit_un
     expect(history(store).commandError).toBe(
       "“Gone” was deleted. What the gateway stored for it is not all removed yet; the gateway tries again when it next starts.",
     )
-    // Still said once the list is read again.
     await vi.waitFor(() => expect(history(store).requestId).toBeNull())
     expect(history(store).commandError).toMatch(/tries again/)
   })
@@ -327,7 +306,6 @@ describe("delete answered (acknowledged, or session_erase_incomplete or audit_un
     }))
     const deleting = store.dispatch(remove(kept, "Kept"))
     await vi.waitFor(() => expect(held.waiting).toHaveLength(1))
-    // Asked after the delete, answered before it.
     await store.dispatch(archive(kept, "Kept"))
     expect(undoOf(store)).toBe(kept)
     held.release(0)
@@ -384,8 +362,6 @@ describe("refused with a reason", () => {
   })
 
   it("keeps the undo when an older undo of X is refused for good after a newer one was asked", async () => {
-    // Only the latest action speaks for the undo; the UI never asks twice, but
-    // the store holds the rule on its own.
     const held = gate()
     const { store } = await gateway((effects) => ({
       archive: async (id, archived) => {
@@ -403,7 +379,6 @@ describe("refused with a reason", () => {
     expect(undoOf(store)).toBe(kept)
     held.release(1)
     await newer
-    // The latest, refused for good, withdraws it.
     expect(history(store).undoable).toBeNull()
   })
 })
@@ -412,7 +387,6 @@ describe("refused as session_deleted", () => {
   it("never lists X again, keeps its tabs, and says why", async () => {
     const { store, effects } = await gateway()
     store.dispatch(openListed({ serverConversationId: kept, title: "Kept" }))
-    // Deleted on another surface.
     await effects.delete(kept)
     await store.dispatch(archive(kept, "Kept"))
     expect(history(store).commandError).toBe(
@@ -492,7 +466,6 @@ describe("answer lost, or an archive's outcome unknown", () => {
   })
 
   it("keeps the tabs on X, and infers nothing from the list read that follows", async () => {
-    // The gateway did delete it; only the answer was lost.
     const { store } = await gateway((effects) => ({
       delete: async (id) => {
         await effects.delete(id)
@@ -595,7 +568,6 @@ describe("an older action answers after a newer one was asked", () => {
     await first
     expect(tabsOn(store, gone)).toBe(false)
     expect(history(store).deletedIds).toEqual([gone])
-    // The newer archive still speaks.
     expect(history(store).commandError).toBeNull()
     expect(undoOf(store)).toBe(kept)
   })
@@ -614,7 +586,6 @@ describe("an older action answers after a newer one was asked", () => {
     expect(undoOf(store)).toBe(gone)
     held.release(0)
     await first
-    // Its own row settles: archived, and out of the list.
     expect(history(store).leavingIds).toEqual([])
     expect(history(store).archivedIds).toContain(kept)
     expect(undoOf(store)).toBe(gone)
@@ -819,7 +790,6 @@ describe("any answer", () => {
   })
 })
 
-/** A store saying an undo of `kept` was lost, with that undo still on offer. */
 async function lostUndo() {
   let lost = false
   let listing = true
@@ -853,7 +823,6 @@ describe("a list read succeeds", () => {
     let calls = 0
     const list = async (archived: boolean) => {
       calls += 1
-      // Hold the first read's answers until the second has landed; they say nothing.
       if (calls <= 2) {
         await held.wait()
         return { conversations: [], complete: true }
@@ -960,6 +929,5 @@ it("refuses to reopen a deleted identity, as the gateway's tombstone does", asyn
   await expect(effects.create(gone)).rejects.toMatchObject({
     reason: "conversation-deleted",
   })
-  // The owner deleting it again is done, not an error.
   await expect(effects.delete(gone)).resolves.toBeUndefined()
 })

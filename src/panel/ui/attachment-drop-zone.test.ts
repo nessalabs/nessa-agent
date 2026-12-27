@@ -1,20 +1,4 @@
 // @vitest-environment jsdom
-/**
- * A file dropped on the panel, through the real drop zone.
- *
- * `droppedFilesRefusal` is a plain function and tested as one, but a pure
- * function nothing calls explains nothing: the bug in the report needed the
- * zone's own bounds, the zone's own rejection reasons, and this panel's
- * handler, and it is the join of those three that was wrong. So this drops
- * actual files on an actual `FileDropZone` and reads what comes out the other
- * side. Deleting the handler, or the bounds, fails here.
- *
- * jsdom has no `DataTransfer` and no `DragEvent`, so the drop carries a stand-in
- * with the three things the zone reads: `types`, `files`, and `items`. An empty
- * `items` is what a browser gives when the entry API is unavailable, which the
- * zone documents as "take the payload at face value" — exactly the path a
- * plain file drop takes.
- */
 import * as React from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
@@ -27,7 +11,6 @@ import { AttachmentDropZone } from "./attachment-drop-zone"
 const onFiles = vi.fn()
 const onRefused = vi.fn()
 
-/** A File of a given weight without allocating it: only `size` and `name` are read. */
 const weighing = (name: string, size: number) =>
   ({ name, size, type: "video/mp4" }) as File
 
@@ -42,7 +25,6 @@ async function drop(files: readonly File[]) {
   await React.act(async () => {
     container.querySelector("[data-panel]")!.dispatchEvent(event)
   })
-  // The zone resolves the payload before it delivers; let that settle.
   await React.act(async () => {})
 }
 
@@ -69,9 +51,6 @@ afterEach(async () => {
 })
 
 it("refuses an oversized file by its weight, and never sends it to the picker", async () => {
-  // The 720 MB .mp4 from the report. What used to happen here was one sentence
-  // for every rejection — "Try selecting them with +" — and the + picker holds
-  // a file to this same bound, so it would have been refused again.
   await drop([weighing("holiday.mp4", MAX_ATTACHMENT_BYTES + 1)])
   expect(onRefused).toHaveBeenCalledExactlyOnceWith({
     reason: "file-too-large",

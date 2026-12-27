@@ -22,12 +22,6 @@ import {
   UNTITLED,
 } from "../application/queries/roster"
 
-/**
- * What a row's menu offers: right-click, or Shift+F10 or the context-menu key
- * on a focused row. Rows never swipe. Delete is destructive, so the menu asks
- * again before it runs. Defined once: the list keeps a row as it was while its
- * actions are the same objects.
- */
 const rowActionList: readonly ConversationHistoryAction[] = [
   { id: "archive", label: "Archive", icon: <Archive aria-hidden="true" /> },
   {
@@ -39,24 +33,8 @@ const rowActionList: readonly ConversationHistoryAction[] = [
 ]
 const rowActions = () => rowActionList
 
-/** What the announcement says each action did. */
 const verb = { archive: "Archived", unarchive: "Unarchived", delete: "Deleted" }
 
-/**
- * The Messages list: a search field with a compose control, and a row per
- * conversation the gateway holds — closed ones included — with its last line as
- * the preview. The iMessage thread list.
- *
- * It lists and reports; it does not open anything. Choosing a row reports what
- * the row stands for — a tab this window holds, or a conversation to reopen —
- * and showing it is the host's, which in the panel means that conversation's
- * own tab, so a thread is only ever drawn in one place. Archiving and deleting
- * are the gateway's, asked for from each row's actions.
- *
- * While shown, the history slice follows explicit active and archived lists.
- * Reconnecting replaces that pair; leaving closes it. The gateway owns the
- * catalogue and no timer asks for it (record-subscriptions table PL1–PL10).
- */
 export function ConversationList({
   onSelect,
   onNew,
@@ -73,12 +51,7 @@ export function ConversationList({
     canUseGateway(state.session),
   )
   React.useEffect(() => dispatch(followConversations()), [dispatch, gatewayAvailable])
-  // Rows an archive or delete was asked for and has not answered: out of the
-  // list at once, so the row goes where the gesture sent it and focus moves to
-  // the row that took its place. A refusal puts the row back.
   const leaving = React.useMemo(() => new Set(history.leavingIds), [history.leavingIds])
-  // Left out of the list, listed or held open by a tab: archived by the
-  // gateway, leaving at somebody's request, or known here to have been deleted.
   const leftOut = React.useMemo(
     () => new Set([...history.archivedIds, ...leaving, ...history.deletedIds]),
     [history.archivedIds, leaving, history.deletedIds],
@@ -103,10 +76,6 @@ export function ConversationList({
           }),
         )
       : await dispatch(deleteConversation({ serverConversationId, title: named }))
-    // Announced only when done: a delete answered, or an archive the gateway
-    // applied. A second identical sentence would not change the region's text,
-    // and an unchanged region is not read again; the alternating mark makes it
-    // change.
     const done = result.meta.requestStatus === "fulfilled" && result.payload !== false
     if (done)
       setAnnouncement(
@@ -125,29 +94,19 @@ export function ConversationList({
           : history.failure !== null
             ? "Conversations could not be loaded"
             : "Loading conversations…"
-  // What the list has to say beside its rows: an archive or delete that did not
-  // do what was asked, or rows older than the gateway's because the last read
-  // of them failed.
   const status = [
     history.commandError,
     history.rows !== null && history.failure !== null
       ? "The list could not be refreshed, so it may be out of date."
       : null,
-    // The gateway's own word that it left some out: an empty list or search
-    // is then not all there is.
     history.rows !== null && !history.complete
       ? "Not every conversation is shown."
       : null,
   ]
     .filter(Boolean)
     .join(" ")
-  // Set after mount, so a sentence that arrived while the list was closed is a
-  // change the region reads out, rather than text it was born with.
   const [shownStatus, setShownStatus] = React.useState("")
   React.useEffect(() => setShownStatus(status), [status])
-  // The tab already says what this is, so the list carries no title of its
-  // own: compose sits in the search field's trailing end, as it does beside
-  // the search in Messages.
   return (
     <div className="relative flex min-h-0 flex-1 flex-col font-sans">
       <ConversationHistory
@@ -165,8 +124,6 @@ export function ConversationList({
         emptyMessage={empty}
         className="[&_input[type=search]]:pe-10"
       />
-      {/* Always mounted and never hidden, and filled only after it is mounted:
-          a region that arrives together with its text is not reliably read. */}
       <p
         role="status"
         className={`m-0 px-2 nessa-text-2 text-muted-foreground ${
@@ -175,11 +132,6 @@ export function ConversationList({
       >
         {shownStatus}
       </p>
-      {/* The panel lists no archived conversations, so undoing the last
-          archive is the way back to one, as Mail offers after one. A row
-          card with the conversation's own avatar, so it reads as the row that
-          just left. Not offered again while that undo is out: pressing twice
-          would ask twice. */}
       {history.undoable && !leaving.has(history.undoable.serverConversationId) && (
         <UndoCard
           key={history.undoable.serverConversationId}

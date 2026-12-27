@@ -38,11 +38,6 @@ import type {
   TunnelSaved,
 } from "../model/tunnel"
 
-/**
- * Who a code from this window enrolls: the owner's own phone, which then
- * reads and writes every chat as the owner, with no per-chat share. The
- * owner still compares the fingerprint and approves the exact key.
- */
 const ENROLLEE = { enrollee: PairingEnrollee.OwnerPhone }
 
 export interface LinkedDevicesClient extends Pick<
@@ -53,35 +48,26 @@ export interface LinkedDevicesClient extends Pick<
   onConnectionStateChange(handler: (state: ConnectionState) => void): () => void
 }
 
-/** How the connection stands, as the tab follows it. */
 export type LinkedDevicesConnection =
   { readonly type: "connected" } | { readonly type: "unreachable" }
 
-/** Pairing and linked devices, as Settings manages them. */
 export interface LinkedDevicesGateway {
-  /** How often a quiet tab reads again. `0` does not poll. */
   readonly pollMs: number
-  /** How long the switch waits for a restarting gateway to answer again. */
   readonly switchWaitMs: number
   follow(handler: (connection: LinkedDevicesConnection) => void): () => void
   read(): Promise<Outcome<ReadValue>>
   create(): Promise<Outcome<CreatedCode>>
   cancel(invitationId: string): Promise<Outcome<Enrollment>>
-  /** Cancel, and only then create. A failed cancel does not create. */
   refresh(invitationId: string): Promise<Outcome<CreatedCode>>
   approve(invitationId: string, deviceKey: string): Promise<Outcome<Approval>>
   deny(invitationId: string): Promise<Outcome<Enrollment>>
   status(invitationId: string): Promise<Outcome<Enrollment>>
   revoke(credentialId: string): Promise<Outcome<{ credentialId: string }>>
-  /** Turn native linking on or off; answered whether or not it is on now. */
   setLinking(enabled: boolean): Promise<Outcome<LinkingChange>>
-  /** The saved web tunnel, without its token, and the running one. */
   tunnel(): Promise<Outcome<TunnelRead>>
-  /** Change the web tunnel; answered whether or not it applies now. */
   setTunnel(change: TunnelChange): Promise<Outcome<TunnelSaved>>
 }
 
-/** The pairing refusals, each one sentence in the model. */
 const pairingFailure: Record<PairingRefusal, FailureKind> = {
   [PairingRefusalCode.NotSupported]: "notConfigured",
   [PairingRefusalCode.PairingNotFound]: "notFound",
@@ -107,7 +93,6 @@ const failures = {
   credential_capacity: "capacity",
 } as const satisfies Record<string, FailureKind>
 
-/** Total over the protocol's phases, so one it adds does not pass as a phase the window has no row for. */
 function phaseOf(phase: PairingOwnerStatus["phase"]): EnrollmentPhase {
   switch (phase) {
     case "available":
@@ -124,7 +109,6 @@ function phaseOf(phase: PairingOwnerStatus["phase"]): EnrollmentPhase {
   }
 }
 
-/** Total over the protocol's terminal causes. */
 function terminalOf(
   cause: NonNullable<PairingOwnerStatus["terminal"]>["cause"],
 ): TerminalCause {
@@ -155,7 +139,6 @@ export function failureOf(error: unknown): Failure {
   return { kind: "unanswered" }
 }
 
-/** The running tunnel's failure in the window's words; one this build does not know is "other". */
 function tunnelFailureOf(failure: string | undefined): TunnelFailure | undefined {
   switch (failure) {
     case undefined:
@@ -260,7 +243,6 @@ export function linkedDevicesGateway(options: {
   const client = () => connected()
   return {
     pollMs: options.pollMs ?? 4_000,
-    // A drain finishes its running turns first, so a restart can take a while.
     switchWaitMs: options.switchWaitMs ?? 60_000,
     follow(handler) {
       let stopped = false

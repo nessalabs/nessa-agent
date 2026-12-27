@@ -1,10 +1,3 @@
-/**
- * Gateway invitation scope. The ordinary panel keeps its session. An explicit
- * owner token opens a separate, non-reconnecting session to its pinned endpoint;
- * the registry decides Human eligibility when create is called. The view gets
- * only pairing methods, and closes the scope on navigation or its deadline.
- * gateway-pairing.test.ts covers identity, teardown and late-connect boundaries.
- */
 import {
   NessaClientConfig,
   PairingEnrollee,
@@ -41,8 +34,6 @@ export interface GatewayPairing {
 
 type Panel = PairingCalls & { readonly sessionUrl?: string }
 
-/** Abandon this scope's wait without cancelling work owned by the shared panel.
- * A connection this scope owns is retired if it arrives after cancellation. */
 function inScope<T>(
   pending: Promise<T>,
   signal: AbortSignal,
@@ -128,8 +119,6 @@ export function gatewayPairing(options: {
             signal,
             closeLateClient,
           )
-          // An abort while connect was pending cannot close a client not yet
-          // returned. Retire that late result before exposing any command.
           privileged = client
           check()
           const actual = await inScope(client.connection.get(), signal)
@@ -173,7 +162,6 @@ export function gatewayPairing(options: {
   }
 }
 
-/** True and false are both explicit creation choices, never status fallbacks. */
 export function gatewayInvitation(samePerson: boolean) {
   return { enrollee: PairingEnrollee.Gateway, samePerson }
 }

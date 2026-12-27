@@ -20,7 +20,6 @@ export type EstablishedDevSession = {
   health: ServerHealthResult
 }
 
-/** Thrown when connect succeeded but a post-connect probe failed. */
 export class SessionHealthError extends Error {
   readonly cause: unknown
 
@@ -31,12 +30,6 @@ export class SessionHealthError extends Error {
   }
 }
 
-/**
- * What a failed session attempt failed on: the health probe's own failure
- * when connecting succeeded and the probe did not (`SessionHealthError`), and
- * otherwise the failure itself. The one place the probe's wrapper is opened,
- * for every rule that asks why an attempt failed.
- */
 export function attemptFailure(error: unknown): unknown {
   const failure = error instanceof SessionHealthError ? error.cause : error
   if (!endedCall(failure)) return failure
@@ -52,7 +45,6 @@ export type ConnectDevSessionDeps = {
   endpointSource?: GatewayEndpointSource
   stage?: Stage
   clientId?: string
-  /** Which surface this is, for the gateway's record; the panel when not said. */
   surfaceKind?: SurfaceKind
   browserUrl?: string
   gatewayBaseUrl?: string
@@ -64,7 +56,6 @@ function gatewaySessionUrl(baseUrl: string): string {
   return url.origin
 }
 
-/** Authenticate the chat surface and verify authorized gateway health. */
 export async function connectDevSession(
   deps: ConnectDevSessionDeps = {},
 ): Promise<EstablishedDevSession> {

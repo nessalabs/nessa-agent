@@ -1,8 +1,3 @@
-/**
- * The share dialog's commands over a store, by the rows of the table in
- * `docs/design/read-grants.md` › "Dialog state and order": what each sends,
- * and which answers land.
- */
 import { describe, expect, it } from "vitest"
 import { makeDesktopStore } from "../../../store"
 import type { SharingSource } from "../../application/ports"
@@ -28,7 +23,6 @@ import {
   type WorkspaceCommand,
 } from "./commands"
 
-/** A fixed clock, so a grant's time is the same on every run. */
 const testNow = () => 1_700_000_000_000
 
 function storeWith(sharing: SharingSource | undefined) {
@@ -50,10 +44,6 @@ const choices: SharingChoices = {
   limits,
 }
 
-/**
- * A source whose grants, shares and revokes each wait until the test answers
- * them; what the form offers is answered at once.
- */
 function heldSharing() {
   const waiting: {
     method: string
@@ -83,7 +73,6 @@ const grantsOf = (...credentialIds: string[]): ShareGrant[] =>
     policyRevision: 1,
     grantedAtMs: 1,
   }))
-/** Set the draft, then share it, as the person does: the draft is what is sent. */
 const shareDraft =
   (
     draft: Partial<ShareDraft> & { credentialId: string },
@@ -92,7 +81,6 @@ const shareDraft =
     dispatch(draftShare({ draft: { ...emptyDraft(draft.credentialId), ...draft } }))
     await dispatch(shareSession())
   }
-/** Revoke, then confirm it, as the person does. */
 const revoke =
   (credentialId: string): WorkspaceCommand<Promise<void>> =>
   async (dispatch) => {
@@ -139,7 +127,6 @@ describe("sharing from the store", () => {
       "grants",
       "choices",
     ])
-    // Each change carries a request id of its own.
     expect(sharing.calls[2]?.requestId).toEqual(expect.any(String))
     await store.dispatch(revoke("sample-phone"))
     expect(store.getState().workspace.share?.grants).toEqual([])
@@ -161,11 +148,9 @@ describe("sharing from the store", () => {
     }
     const store = storeWith(sharing)
     await store.dispatch(openShare({ sessionId: "a" }))
-    // A draft that cannot be sent sends nothing.
     await store.dispatch(shareSession())
     expect(sent).toEqual([])
     store.dispatch(draftShare({ draft: { ...emptyDraft("sample-phone"), role: "read" } }))
-    // Changed again before Share: the later draft is the one sent.
     store.dispatch(
       draftShare({ draft: { ...emptyDraft("sample-phone"), role: "comment" } }),
     )
@@ -173,7 +158,6 @@ describe("sharing from the store", () => {
     expect(sent).toEqual([
       { credentialId: "sample-phone", role: "comment", expectedPolicyRevision: 0 },
     ])
-    // The draft builds on the answer to what it sent.
     expect(store.getState().workspace.share?.draft).toMatchObject({
       credentialId: "sample-phone",
       role: "comment",
@@ -197,7 +181,6 @@ describe("sharing from the store", () => {
         request: { credentialId: "not-linked", role: "read", expectedPolicyRevision: 0 },
       },
       outcome: "not-paired",
-      // The read after it answered, so the list no longer predates it.
       listed: true,
     })
     expect(sharing.calls.map((call) => call.method)).toEqual([
@@ -219,7 +202,6 @@ describe("sharing from the store", () => {
     )
     await store.dispatch(openShare({ sessionId: "a" }))
     const read = store.getState().workspace.share?.grants?.[0]
-    // Another window changes it after this one read it.
     await sharing.share(
       "a",
       {
@@ -257,7 +239,6 @@ describe("sharing from the store", () => {
       credentialId: "sample-phone",
       policyRevision: 1,
     })
-    // Another window changes it while this one asks.
     await sharing.share(
       "a",
       { credentialId: "sample-phone", role: "comment", expectedPolicyRevision: 1 },
@@ -279,7 +260,6 @@ describe("sharing from the store", () => {
     const store = storeWith(sharing)
     await store.dispatch(openShare({ sessionId: "a" }))
     expect(store.getState().workspace.share?.grants).toEqual([])
-    // Another window grants the device after this one read it held none.
     await sharing.share(
       "a",
       {
@@ -427,12 +407,10 @@ describe("sharing from the store", () => {
     expect(waiting.map((call) => call.method)).toEqual(["unshare"])
     waiting.shift()!.resolve(undefined)
     await settle()
-    // Settled: the dialog opened since says so, and reads its grants again.
     expect(store.getState().workspace.share?.settled).toMatchObject({ outcome: "done" })
     expect(waiting.map((call) => call.method)).toEqual(["grants"])
     waiting.shift()!.resolve(grantsOf("x"))
     await revoking
-    // Read again: the dialog opened since may change again.
     void store.dispatch(revoke("x"))
     await settle()
     expect(waiting.map((call) => call.method)).toEqual(["unshare"])

@@ -1,4 +1,3 @@
-/** The policy an app is loaded under, built only from its `_meta.ui.csp` (#349, Sandbox). */
 import { describe, expect, it } from "vitest"
 import { frameTokenSlot, sandboxMethods } from "./sandbox-methods"
 import {
@@ -62,7 +61,6 @@ describe("with domains declared", () => {
       expect(policy[directive], directive).toEqual(
         expect.arrayContaining(["https://cdn.jsdelivr.net", "https://*.cloudflare.com"]),
       )
-    // Never a declared frame: the app's frame loads nothing but its document.
     expect(policy["frame-src"]).toEqual(["'none'"])
     expect(policy["base-uri"]).toEqual(["https://cdn.example.com"])
     expect(policy["default-src"]).toEqual(["'none'"])
@@ -181,8 +179,6 @@ describe("frames", () => {
 })
 
 describe("the reporter", () => {
-  // The app spells the slot too, after the reporter: the proxy fills the
-  // first only (`sandbox/proxy.html`), which must be the reporter's.
   const app = `<script>app("${frameTokenSlot}")</script>`
   const document = appDocument(app, appliedCsp(undefined))
   const reporterAt = document.indexOf("<script>")
@@ -193,8 +189,6 @@ describe("the reporter", () => {
       'addEventListener("securitypolicyviolation"',
       sandboxMethods.cspViolation,
       'addEventListener("message"',
-      // answering only a check the browser delivered, read through what it
-      // took before the app ran
       "var apply = Reflect.apply;",
       "event.isTrusted !== true",
       "apply(sourceOf, event, [])",
@@ -206,7 +200,6 @@ describe("the reporter", () => {
       "composedPath()",
       'addEventListener("pagehide"',
       sandboxMethods.appLeft,
-      // and says which document it is, at once
       "document: documentId",
       "here();\n})();",
     ]) {
@@ -230,8 +223,6 @@ describe("the reporter", () => {
     const listener = document.slice(listenerAt, listenerEnd)
     expect(listenerAt).toBeGreaterThan(reporterAt)
     expect(listenerEnd).toBeLessThan(appAt)
-    // The helper, taken before the app ran, and the calls in the listener.
-    // A helper defined elsewhere, or a call outside the listener, does not count.
     expect(document.slice(reporterAt, listenerAt)).toContain(
       'apply(hasOwn, found, ["value"])',
     )
@@ -241,7 +232,6 @@ describe("the reporter", () => {
       'own(params, "check")',
     ])
       expect(listener, said).toContain(said)
-    // A direct read would take a field the app's prototype lent the message.
     expect(listener).not.toContain("data.method")
     expect(listener).not.toContain("data.params")
     expect(listener).not.toMatch(/\.check\b/)

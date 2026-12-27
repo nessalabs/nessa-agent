@@ -22,11 +22,6 @@ import {
 } from "../failure-copy"
 import { useOwnerName } from "../panes/use-viewer"
 
-/**
- * Why the person's message did not go, right under it, in two or three
- * words, then Send again and Dismiss, and a copy button that holds the whole
- * reason for a report. The composer below says nothing of it.
- */
 export function UnsentRow({
   sessionId,
   message,
@@ -45,8 +40,6 @@ export function UnsentRow({
   const setups = useWorkspaceSelector(
     (state) => entry(state.workspace.transcripts, sessionId)?.setups,
   )
-  // Whether the gateway took any message of this chat's: until it has, the
-  // chat's own creation is what its first message waited on.
   const answered = useWorkspaceSelector(
     (state) =>
       entry(state.workspace.transcripts, sessionId)?.messages.some(

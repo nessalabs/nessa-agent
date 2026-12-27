@@ -85,7 +85,6 @@ it("connects with a key pasted in its dialog, keeps nothing of it, and disconnec
   )
   expect(calls).toEqual(["save sk_live_fixture", "disconnect"])
   expect(row()?.dataset.agent37State).toBe("disconnected")
-  // Which cloud a thread uses is not chosen on Agent37's own row.
   expect(choice()).toBeNull()
 })
 

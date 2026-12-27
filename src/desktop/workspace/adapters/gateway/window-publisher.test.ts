@@ -41,7 +41,6 @@ const window = (sessionId: string): ShownWindow => ({
   ],
 })
 
-/** A gateway client whose publications wait until the test lets them go. */
 function fakeClient() {
   const sent: Parameters<ClientGroups["window"]["publish"]>[0][] = []
   const pending: { resolve: () => void; reject: (error: unknown) => void }[] = []
@@ -279,9 +278,7 @@ describe("publishing what the window shows", () => {
     await settle()
     expect(fake.sent.map((s) => s.revision)).toEqual([1, 2, 3])
     await fake.fail(new NessaRpcError("invalid_request", "No"))
-    // Refused for good: what the gateway held before is withdrawn, and that is all.
     expect(fake.sent[3]).toEqual({ windowId: WINDOW, revision: 4, window: undefined })
-    // The withdrawal fails for now, and is sent again, also on reconnecting.
     await fake.fail(new NessaRpcError("busy", "Busy"))
     expect(retries).toHaveLength(3)
     fake.connection("connected")
@@ -320,13 +317,11 @@ describe("saying which revision shows the window now", () => {
     await settle()
     let revision: number | undefined
     void publisher.settled().then((held) => (revision = held))
-    // A change while the first is out: the first's revision does not show it.
     publisher.publish(window(id))
     await fake.answer()
     expect(revision).toBeUndefined()
     await fake.answer()
     expect(revision).toBe(2)
-    // Nothing owed: settled at once.
     await expect(publisher.settled()).resolves.toBe(2)
   })
 })

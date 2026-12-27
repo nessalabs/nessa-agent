@@ -1,15 +1,3 @@
-/**
- * Tailwind's group and peer variants compile to a universal selector:
- * `.group-hover/copy:is(:where(.group/copy):hover *)`. The `*` is the
- * subject Blink invalidates, so a hovered pane restyles every descendant.
- * Naming the utility as the subject invalidates that element only. The
- * specificity stays the utility plus the pseudo-class, because the group
- * itself stays inside `:where`.
- *
- * A sibling combinator (`~*`) is left alone. Rewriting two of those on
- * one subject would nest the conditions and match a different element.
- */
-
 const MARK = ":is(:where("
 
 export function limitGroupSelectors(css: string): string {

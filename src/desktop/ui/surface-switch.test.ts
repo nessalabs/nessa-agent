@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { switchSurface, type SurfacePage } from "./surface-switch"
 
-/** A page whose view transitions are recorded: when the change ran, and whether inside one. */
 function page() {
   const seen: string[] = []
   const made: SurfacePage = {
