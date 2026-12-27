@@ -432,7 +432,7 @@ impl ConversationService {
 
     /// End every kind of work `id` has, each step tried whether or not an
     /// earlier one failed; the first failure is answered.
-    async fn stop_conversation_work(
+    pub(in crate::application::service) async fn stop_conversation_work(
         &self,
         caller: &ConversationCaller,
         actor: &nessa_agent_ports::agent_execution::permissions::ActionContext,

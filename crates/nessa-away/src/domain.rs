@@ -3,8 +3,8 @@ mod chats;
 pub use crate::LentKey;
 pub(crate) use chats::ENDED;
 pub use chats::{
-    ApprovalMode, BoxProject, ChatCard, ChatRecord, ChatRoot, ChatRuns, HandedChat, HandedWish,
-    ReceivedChat, SeatStands,
+    ApprovalMode, Between, BoxProject, CameBack, ChatCard, ChatRecord, ChatRoot, ChatRuns, Giver,
+    HandedChat, ReceivedChat, Seat, Theirs, Wish,
 };
 use nessa_away_core::{Away, Machine, Site};
 use std::{borrow::Cow, fmt, path::PathBuf};
@@ -164,6 +164,8 @@ pub enum AwayError {
     Record(String),
     Unrecorded(String),
     TurnFailed(String),
+    Cloud(String),
+    Parcel(String),
 }
 
 impl AwayError {
@@ -182,6 +184,8 @@ impl AwayError {
             Self::Record(why) => Self::Record(change(why)),
             Self::Unrecorded(why) => Self::Unrecorded(change(why)),
             Self::TurnFailed(why) => Self::TurnFailed(change(why)),
+            Self::Cloud(why) => Self::Cloud(change(why)),
+            Self::Parcel(why) => Self::Parcel(change(why)),
             error @ (Self::UnknownPlace(_)
             | Self::NoProject
             | Self::NotGit
@@ -220,6 +224,8 @@ impl AwayError {
             Self::Record(_) => "record",
             Self::Unrecorded(_) => "unrecorded",
             Self::TurnFailed(_) => "turn_failed",
+            Self::Cloud(_) => "cloud",
+            Self::Parcel(_) => "parcel",
         }
     }
 }
@@ -271,6 +277,8 @@ impl fmt::Display for AwayError {
             Self::Record(why) => write!(f, "the thread's record can't be used: {why}"),
             Self::Unrecorded(why) => write!(f, "the step couldn't be recorded: {why}"),
             Self::TurnFailed(why) => f.write_str(why),
+            Self::Cloud(why) => write!(f, "Nessa Cloud can't do this now: {why}"),
+            Self::Parcel(why) => write!(f, "what was sent can't be opened: {why}"),
         }
     }
 }

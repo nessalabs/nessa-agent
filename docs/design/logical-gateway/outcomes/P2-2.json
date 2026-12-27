@@ -1278,5 +1278,13 @@
     ],
     "text": "Disabled hosted",
     "note": "Linked folders are on a person's own computer, for chats on their own boxes. The memory only spares an older box a call it doesn't know for ten minutes; a restart asks again."
+  },
+  {
+    "id": "A53",
+    "item": "Chats handed to people: `Handovers`, the loop that takes each one's next step",
+    "sites": ["crates/nessa-server/src/composition/away/parcel_keys.rs"],
+    "parts": [{ "outcome": "leader" }],
+    "text": "Leader-scoped",
+    "note": "How far each one is stands in the chat's own record and in Nessa Cloud, and nothing is held only in memory. A new leader reads both and goes on. A step done twice changes nothing. The site itself only lets the work with a person's account key end once it began."
   }
 ]

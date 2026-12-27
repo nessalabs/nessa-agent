@@ -3710,7 +3710,13 @@ an ID of the receiver's own. [`nessa-handover-core`](../crates/nessa-handover-co
 decides, with no I/O, the next step of each side from how the invitation stands, and its
 tests try both computers in every order. `parcel.rs` in `nessa-cloud-sealing` is what a
 parcel is sealed and signed as, and `parcels.rs` in `nessa-account-key` locks, signs and
-opens one with the people's account keys. Its rules are
+opens one with the people's account keys. `application/chats/handovers.rs` in
+`nessa-away` does the steps, `parcels.rs` there seals and sends a packed history, and
+`presentation/handovers.rs` is what the window calls, `handovers.*`. How the invitation
+stands is asked of Nessa Cloud each time, through `InvitationDesk` in
+`handover_ports.rs`, which
+[`composition/away/invitation_desk.rs`](../crates/nessa-server/src/composition/away/invitation_desk.rs)
+connects. Its rules are
 [handing a chat to a person and back](../design/features/agents/handover.md).
 
 A chat on a box uses a folder on this computer through `application/folders/`:

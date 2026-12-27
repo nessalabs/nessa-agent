@@ -15425,6 +15425,282 @@
       "enum": ["session_not_found", "unavailable", "audit_unavailable"],
       "description": "Why a chat's place could not be read or changed. session_not_found: there is no such chat for the caller to move. unavailable: something here could not be read or written. audit_unavailable: it could not be recorded."
     },
+    "HandoverSide": {
+      "type": "string",
+      "enum": ["given", "received"],
+      "description": "Which side of a handover this gateway is on. given: a chat from here was handed to someone. received: someone's chat was accepted here."
+    },
+    "HandoverStage": {
+      "type": "string",
+      "enum": ["asked", "theirs", "returning", "arriving", "here", "over"],
+      "description": "How far a handover is. asked: the other person hasn't accepted yet. theirs: the other person has the chat. returning: it is on its way back to the one who handed it off. arriving: an accepted chat is being taken in. here: a received chat is open here. over: a received chat went back, and stays here to read. A chat takes messages only when it is here."
+    },
+    "Handover": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One chat that is handed off, or that someone handed to this gateway (handovers.list). A chat that is back with its owner isn't listed.",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The chat on this gateway."
+        },
+        "side": {
+          "$ref": "#/$defs/HandoverSide",
+          "description": "Which side this gateway is on."
+        },
+        "stage": {
+          "$ref": "#/$defs/HandoverStage",
+          "description": "How far it is."
+        },
+        "username": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "The username of the other person."
+        },
+        "trouble": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "Why the step it is on failed last, in words for the person. The step is tried again by itself. Null when nothing failed."
+        },
+        "told": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "What the person should know of it, for example that the other person took it back. Null when there is nothing to tell."
+        }
+      },
+      "required": ["sessionId", "side", "stage", "username", "trouble", "told"]
+    },
+    "HandoverList": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The chats of this gateway that are handed off or were received.",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Handover"
+          },
+          "maxItems": 500,
+          "description": "The handovers, in the order of their chats' ids."
+        },
+        "complete": {
+          "type": "boolean",
+          "description": "False when there are more than are listed, or one could not be read."
+        }
+      },
+      "required": ["items", "complete"]
+    },
+    "HandoverAsk": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A chat that someone asks the person signed in here to take (handovers.listAsks).",
+      "properties": {
+        "invitationId": {
+          "type": "string",
+          "minLength": 43,
+          "maxLength": 43,
+          "pattern": "^invitation_[0-9a-f]{32}$",
+          "description": "The invitation."
+        },
+        "username": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "The username of the person who asks."
+        },
+        "title": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 512,
+          "description": "The chat's title. Null when it has none, or can't be opened with this gateway's account key."
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "How much there is to fetch."
+        },
+        "askedAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When it was asked, in Unix milliseconds."
+        }
+      },
+      "required": ["invitationId", "username", "title", "bytes", "askedAtMs"]
+    },
+    "HandoverAskList": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The invitations that wait for an answer of the person signed in here. They are read from Nessa Cloud.",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/HandoverAsk"
+          },
+          "maxItems": 100,
+          "description": "The invitations, the oldest first."
+        },
+        "complete": {
+          "type": "boolean",
+          "description": "False when more wait than are listed."
+        },
+        "trouble": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "Why they can't be read now, in words for the person. Null when they were read. The list is empty when it is set."
+        }
+      },
+      "required": ["items", "complete", "trouble"]
+    },
+    "HandoversStartParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Hand a chat off to a person (handovers.start). The chat stops taking messages here at once. The rest goes on by itself, also after a restart, and handovers.list shows it.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The chat."
+        },
+        "username": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "The username of the person who gets it."
+        }
+      },
+      "required": ["requestId", "sessionId", "username"]
+    },
+    "HandoversAcceptParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Take the chat of an invitation (handovers.accept). It answers once the chat is open here, or with why it isn't yet.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "invitationId": {
+          "type": "string",
+          "minLength": 43,
+          "maxLength": 43,
+          "pattern": "^invitation_[0-9a-f]{32}$",
+          "description": "The invitation."
+        },
+        "projectId": {
+          "type": ["string", "null"],
+          "minLength": 7,
+          "maxLength": 13,
+          "pattern": "^(default|ch_[a-z2-7]{10})$",
+          "description": "The project here that the chat goes in, one projects.list returns. Null puts it in none."
+        }
+      },
+      "required": ["requestId", "invitationId", "projectId"]
+    },
+    "HandoversDeclineParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Say no to an invitation (handovers.decline).",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "invitationId": {
+          "type": "string",
+          "minLength": 43,
+          "maxLength": 43,
+          "pattern": "^invitation_[0-9a-f]{32}$",
+          "description": "The invitation."
+        }
+      },
+      "required": ["requestId", "invitationId"]
+    },
+    "HandoverWish": {
+      "type": "string",
+      "enum": ["cancel", "take_back", "hand_back"],
+      "description": "How a handover should end. cancel: only if the other person hasn't accepted yet. take_back: also when they have, without what they wrote. hand_back: the receiver returns the chat with what was written."
+    },
+    "HandoversEndParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "End a handover (handovers.end). It goes on by itself, and handovers.list shows it.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The chat."
+        },
+        "wish": {
+          "$ref": "#/$defs/HandoverWish",
+          "description": "How it should end."
+        }
+      },
+      "required": ["requestId", "sessionId", "wish"]
+    },
+    "HandoverResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What became of what was asked of a handover.",
+      "properties": {
+        "handover": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Handover"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The handover as it stands, or null when there is none."
+        },
+        "stays": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "Why it isn't done, in words for the person, for example that nobody has this username. When handover is set too, it is tried again by itself. Null when it was done or goes on."
+        }
+      },
+      "required": ["handover", "stays"]
+    },
+    "HandoverErrorCode": {
+      "type": "string",
+      "enum": ["session_not_found", "unavailable", "audit_unavailable"],
+      "description": "Why a handover could not be read or changed. session_not_found: there is no such chat for the caller to hand over. unavailable: something here could not be read or written. audit_unavailable: it could not be recorded."
+    },
     "AwayKeyErrorCode": {
       "type": "string",
       "enum": ["away_key_not_taken", "unavailable", "audit_unavailable", "vault_locked"],

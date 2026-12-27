@@ -1,6 +1,7 @@
 use super::AwayEvent;
 use nessa_away_core::{ChatCopy, ChatPlace};
 pub use nessa_conversation_core::approval_mode::ApprovalMode;
+pub use nessa_handover_core::{Giver, Seat, Theirs, Wish};
 use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -11,74 +12,66 @@ pub enum ChatRuns {
     Received(ReceivedChat),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum HandedWish {
-    Nothing,
-    Cancel,
-    TakeBack,
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Between {
+    pub invitation: String,
+    pub giver: String,
+    pub receiver: String,
+    pub name: String,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SeatStands {
-    Held,
-    Open,
-    Shut,
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CameBack {
+    pub key: String,
+    pub is_saved: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HandedChat {
-    invitation: String,
-    wish: HandedWish,
+    pub between: Between,
+    pub giver: Giver,
+    pub came_back: Option<CameBack>,
+    pub is_theirs: bool,
     before: Option<(ChatPlace, String)>,
 }
 
 impl HandedChat {
     pub fn restored(
-        invitation: String,
-        wish: HandedWish,
+        between: Between,
+        giver: Giver,
+        came_back: Option<CameBack>,
         before: Option<(ChatPlace, String)>,
     ) -> Option<Self> {
         let was_here = before
             .as_ref()
             .is_none_or(|(place, _)| place.may_run_here());
         was_here.then_some(Self {
-            invitation,
-            wish,
+            between,
+            giver,
+            came_back,
+            is_theirs: false,
             before,
         })
-    }
-
-    pub fn invitation(&self) -> &str {
-        &self.invitation
-    }
-
-    pub const fn wish(&self) -> HandedWish {
-        self.wish
     }
 
     pub const fn before(&self) -> Option<&(ChatPlace, String)> {
         self.before.as_ref()
     }
+
+    pub fn theirs(&self, key: Option<&str>) -> Theirs {
+        match &self.came_back {
+            Some(came) if Some(came.key.as_str()) == key && came.is_saved => Theirs::Saved,
+            Some(came) if Some(came.key.as_str()) == key => Theirs::Unreadable,
+            _ => Theirs::Unread,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReceivedChat {
-    invitation: String,
-    stands: SeatStands,
-}
-
-impl ReceivedChat {
-    pub const fn new(invitation: String, stands: SeatStands) -> Self {
-        Self { invitation, stands }
-    }
-
-    pub fn invitation(&self) -> &str {
-        &self.invitation
-    }
-
-    pub const fn stands(&self) -> SeatStands {
-        self.stands
-    }
+    pub between: Between,
+    pub seat: Seat,
+    pub project: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -132,6 +125,14 @@ impl ChatRecord {
         place.is_some_and(|place| place.trips() > 0)
     }
 
+    pub fn between(&self) -> Option<&Between> {
+        match &self.runs {
+            ChatRuns::HandedTo(handed) => Some(&handed.between),
+            ChatRuns::Received(received) => Some(&received.between),
+            ChatRuns::Ours { .. } | ChatRuns::Visits(_) => None,
+        }
+    }
+
     pub fn began_here(&self) -> bool {
         matches!(self.runs, ChatRuns::Ours { .. } | ChatRuns::HandedTo(_))
     }
@@ -145,7 +146,7 @@ impl ChatRecord {
             ChatRuns::Ours { place, .. } => place.may_run_here(),
             ChatRuns::Visits(copy) => copy.is_some_and(|copy| copy.may_run()),
             ChatRuns::HandedTo(_) => false,
-            ChatRuns::Received(received) => received.stands() == SeatStands::Open,
+            ChatRuns::Received(received) => received.seat.may_run(),
         }
     }
 }

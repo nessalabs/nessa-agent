@@ -94,6 +94,69 @@ async fn spec_chatmove_001_a_chat_that_left_runs_nothing_here_until_it_is_back()
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_handover_003_a_chat_that_is_someone_elses_is_stopped_at_work() {
+    let (fixture, moved) = fixture().await;
+    let (release, gate) = oneshot::channel();
+    *fixture.provider.execution_gate.lock().unwrap() = Some(gate);
+    let sent = fixture.send("long");
+    tokio::time::timeout(BOUND, fixture.provider.execution_started.notified())
+        .await
+        .expect("the turn reaches the provider");
+    moved.moves(&fixture.id);
+    sent.await.unwrap().unwrap();
+    let slot = fixture.slot().await.unwrap();
+    let live = fixture.service.wait_for_slot(&fixture.id, slot).await;
+    let live = live.unwrap();
+    let who = caller("halt");
+    let halted = fixture.service.halt(&fixture.id, &who);
+    let ends_the_turn = async {
+        while live.agent.state().phase() == Phase::Ready {
+            tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+        }
+        release.send(()).unwrap();
+    };
+    let both = async { tokio::join!(halted, ends_the_turn).0 };
+    let halted = tokio::time::timeout(BOUND, both).await;
+    halted.expect("it tells the agent to stop").unwrap();
+    drop(live);
+    assert!(fixture.slot().await.is_none(), "its agent stopped");
+    let halted = fixture.service.halt(&fixture.id, &who).await;
+    halted.expect("a second time does nothing");
+    let late = fixture.send("while away").await.unwrap();
+    assert!(is_refused(&late), "{late:?}");
+    fixture.service.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_handover_003_an_agent_still_starting_is_stopped_too() {
+    let (fixture, moved) = fixture().await;
+    let (open, gate) = oneshot::channel();
+    *fixture.provider.open_gate.lock().unwrap() = Some(gate);
+    let opening = fixture.send("first");
+    let starts = async {
+        while fixture.provider.open_calls.load(Ordering::SeqCst) == 0 {
+            tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+        }
+    };
+    tokio::time::timeout(BOUND, starts).await.unwrap();
+    moved.moves(&fixture.id);
+    let who = caller("halt");
+    let halted = fixture.service.halt(&fixture.id, &who);
+    let opens = async {
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        open.send(()).unwrap();
+    };
+    let both = async { tokio::join!(halted, opens).0 };
+    let halted = tokio::time::timeout(BOUND, both).await;
+    halted
+        .expect("it waits for the start and stops it")
+        .unwrap();
+    let _ = tokio::time::timeout(BOUND, opening).await.unwrap();
+    assert!(fixture.slot().await.is_none(), "its agent stopped");
+    fixture.service.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn spec_chatmove_005_a_chat_at_work_stays() {
     let (fixture, moved) = fixture().await;
     let (release, gate) = oneshot::channel();

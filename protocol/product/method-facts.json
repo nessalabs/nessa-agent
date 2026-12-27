@@ -1177,6 +1177,41 @@
       "errors": ["audit_unavailable", "session_not_found"],
       "answeredWithin": 120
     },
+    "handovers.list": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
+    "handovers.listAsks": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": [],
+      "answeredWithin": 120
+    },
+    "handovers.start": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["audit_unavailable", "session_not_found"],
+      "answeredWithin": 120
+    },
+    "handovers.accept": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["audit_unavailable"],
+      "answeredWithin": 120
+    },
+    "handovers.decline": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["audit_unavailable"],
+      "answeredWithin": 120
+    },
+    "handovers.end": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["audit_unavailable", "session_not_found"],
+      "answeredWithin": 120
+    },
     "agents.list": {
       "changes": false,
       "repeat": "safe",
@@ -2035,7 +2070,12 @@
     "linkedFolders.add": {
       "changes": true,
       "repeat": "once",
-      "errors": ["too_many_folders", "not_a_folder", "path_not_found", "folder_not_supported"]
+      "errors": [
+        "too_many_folders",
+        "not_a_folder",
+        "path_not_found",
+        "folder_not_supported"
+      ]
     },
     "linkedFolders.remove": {
       "changes": true,
@@ -2050,7 +2090,8 @@
     "folderAsks.answer": {
       "changes": true,
       "repeat": "once",
-      "errors": ["too_many_folders", 
+      "errors": [
+        "too_many_folders",
         "folder_ask_gone",
         "not_a_folder",
         "path_not_found",

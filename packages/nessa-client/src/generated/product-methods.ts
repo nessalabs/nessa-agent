@@ -305,6 +305,13 @@ import type {
   GuestsHangUpParams,
   GuestsRefreshParams,
   GuestsRefreshResult,
+  HandoverAskList,
+  HandoverList,
+  HandoverResult,
+  HandoversAcceptParams,
+  HandoversDeclineParams,
+  HandoversEndParams,
+  HandoversStartParams,
   InvitesCreateParams,
   InvitesCreateResult,
   InvitesListParams,
@@ -1918,6 +1925,36 @@ export interface ProductMethods {
   "sessionPlaces.move": {
     params: Omit<SessionPlacesMoveParams, "requestId">
     result: SessionPlacesMoveResult
+    requestId: true
+    errors: "audit_unavailable" | "session_not_found"
+  }
+  "handovers.list": { params: Record<string, never>; result: HandoverList; errors: never }
+  "handovers.listAsks": {
+    params: Record<string, never>
+    result: HandoverAskList
+    errors: never
+  }
+  "handovers.start": {
+    params: Omit<HandoversStartParams, "requestId">
+    result: HandoverResult
+    requestId: true
+    errors: "audit_unavailable" | "session_not_found"
+  }
+  "handovers.accept": {
+    params: Omit<HandoversAcceptParams, "requestId">
+    result: HandoverResult
+    requestId: true
+    errors: "audit_unavailable"
+  }
+  "handovers.decline": {
+    params: Omit<HandoversDeclineParams, "requestId">
+    result: HandoverResult
+    requestId: true
+    errors: "audit_unavailable"
+  }
+  "handovers.end": {
+    params: Omit<HandoversEndParams, "requestId">
+    result: HandoverResult
     requestId: true
     errors: "audit_unavailable" | "session_not_found"
   }

@@ -5,8 +5,8 @@ use super::{
 use crate::{
     application::ChatRecords,
     domain::{
-        AwayError, AwayEvent, BoxProject, ChatRecord, ChatRuns, HandedChat, HandedWish,
-        ReceivedChat, SeatStands,
+        AwayError, AwayEvent, Between, BoxProject, CameBack, ChatRecord, ChatRuns, Giver,
+        HandedChat, ReceivedChat, Seat, Wish,
     },
 };
 use nessa_away_core::{ChatCopy, ChatPlace, CopyStands};
@@ -27,14 +27,67 @@ enum StoredRuns {
     Ours(StoredPlace),
     Visits(StoredCopy),
     HandedTo {
-        invitation: String,
+        between: StoredBetween,
         wish: StoredWish,
+        came_back: Option<StoredReturn>,
+        is_theirs: bool,
         before: Option<StoredPlace>,
     },
     Received {
-        invitation: String,
-        stands: StoredSeat,
+        between: StoredBetween,
+        seat: StoredSeat,
+        project: Option<String>,
     },
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StoredBetween {
+    invitation: String,
+    giver: String,
+    receiver: String,
+    name: String,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StoredReturn {
+    key: String,
+    is_saved: bool,
+}
+
+impl From<&Between> for StoredBetween {
+    fn from(between: &Between) -> Self {
+        let Between {
+            invitation,
+            giver,
+            receiver,
+            name,
+        } = between.clone();
+        Self {
+            invitation,
+            giver,
+            receiver,
+            name,
+        }
+    }
+}
+
+impl From<StoredBetween> for Between {
+    fn from(between: StoredBetween) -> Self {
+        let StoredBetween {
+            invitation,
+            giver,
+            receiver,
+            name,
+        } = between;
+        Self {
+            invitation,
+            giver,
+            receiver,
+            name,
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -50,6 +103,7 @@ enum StoredWish {
 enum StoredSeat {
     Held,
     Open,
+    Returning,
     Shut,
 }
 
@@ -77,17 +131,17 @@ impl StoredPlace {
     }
 }
 
-impl From<HandedWish> for StoredWish {
-    fn from(wish: HandedWish) -> Self {
+impl From<Wish> for StoredWish {
+    fn from(wish: Wish) -> Self {
         match wish {
-            HandedWish::Nothing => Self::Nothing,
-            HandedWish::Cancel => Self::Cancel,
-            HandedWish::TakeBack => Self::TakeBack,
+            Wish::Nothing => Self::Nothing,
+            Wish::Cancel => Self::Cancel,
+            Wish::TakeBack => Self::TakeBack,
         }
     }
 }
 
-impl From<StoredWish> for HandedWish {
+impl From<StoredWish> for Wish {
     fn from(wish: StoredWish) -> Self {
         match wish {
             StoredWish::Nothing => Self::Nothing,
@@ -97,21 +151,23 @@ impl From<StoredWish> for HandedWish {
     }
 }
 
-impl From<SeatStands> for StoredSeat {
-    fn from(stands: SeatStands) -> Self {
+impl From<Seat> for StoredSeat {
+    fn from(stands: Seat) -> Self {
         match stands {
-            SeatStands::Held => Self::Held,
-            SeatStands::Open => Self::Open,
-            SeatStands::Shut => Self::Shut,
+            Seat::Held => Self::Held,
+            Seat::Open => Self::Open,
+            Seat::Returning => Self::Returning,
+            Seat::Shut => Self::Shut,
         }
     }
 }
 
-impl From<StoredSeat> for SeatStands {
+impl From<StoredSeat> for Seat {
     fn from(stands: StoredSeat) -> Self {
         match stands {
             StoredSeat::Held => Self::Held,
             StoredSeat::Open => Self::Open,
+            StoredSeat::Returning => Self::Returning,
             StoredSeat::Shut => Self::Shut,
         }
     }
@@ -197,15 +253,21 @@ impl From<&ChatRecord> for Stored {
                     CopyStands::Open => StoredCopy::Open { trip: copy.trip() },
                 }),
                 ChatRuns::HandedTo(handed) => StoredRuns::HandedTo {
-                    invitation: handed.invitation().to_owned(),
-                    wish: handed.wish().into(),
+                    between: (&handed.between).into(),
+                    wish: handed.giver.wish().into(),
+                    came_back: handed.came_back.as_ref().map(|came| StoredReturn {
+                        key: came.key.clone(),
+                        is_saved: came.is_saved,
+                    }),
+                    is_theirs: handed.is_theirs,
                     before: handed
                         .before()
                         .map(|(place, machine)| StoredPlace::of(place, machine)),
                 },
                 ChatRuns::Received(received) => StoredRuns::Received {
-                    invitation: received.invitation().to_owned(),
-                    stands: received.stands().into(),
+                    between: (&received.between).into(),
+                    seat: received.seat.into(),
+                    project: received.project.clone(),
                 },
             },
             boxes: kept
@@ -255,18 +317,34 @@ impl TryFrom<Stored> for ChatRecord {
                     ChatRuns::Visits(copy(CopyStands::Open, trip)?)
                 }
                 StoredRuns::HandedTo {
-                    invitation,
+                    between,
                     wish,
+                    came_back,
+                    is_theirs,
                     before,
                 } => {
+                    let came_back =
+                        came_back.map(|StoredReturn { key, is_saved }| CameBack { key, is_saved });
                     let before = before.map(StoredPlace::restored).transpose()?;
-                    let handed = HandedChat::restored(invitation, wish.into(), before)
-                        .ok_or_else(|| record("the chat was handed off while it was away"))?;
+                    let mut handed = HandedChat::restored(
+                        between.into(),
+                        Giver::restored(wish.into()),
+                        came_back,
+                        before,
+                    )
+                    .ok_or_else(|| record("the chat was handed off while it was away"))?;
+                    handed.is_theirs = is_theirs;
                     ChatRuns::HandedTo(handed)
                 }
-                StoredRuns::Received { invitation, stands } => {
-                    ChatRuns::Received(ReceivedChat::new(invitation, stands.into()))
-                }
+                StoredRuns::Received {
+                    between,
+                    seat,
+                    project,
+                } => ChatRuns::Received(ReceivedChat {
+                    between: between.into(),
+                    seat: seat.into(),
+                    project,
+                }),
             },
             boxes: stored
                 .boxes

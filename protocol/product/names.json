@@ -263,6 +263,13 @@
       "client": "machines",
       "permission": "machines"
     },
+    "handovers": {
+      "one": "handover",
+      "many": "handovers",
+      "area": "machines",
+      "client": "machines",
+      "permission": "machines"
+    },
     "budgets": {
       "one": "budget",
       "many": "budgets",
@@ -527,6 +534,7 @@
     "connect": "Join this Nessa to an outside service.",
     "copy": "Make another one like it.",
     "create": "Make a new thing.",
+    "decline": "Say no to an invitation.",
     "delete": "End the thing. It is gone.",
     "deny": "Say no to what somebody asked.",
     "detach": "Stop showing it in a view.",
@@ -1612,6 +1620,42 @@
     "sessionPlaces.move": {
       "area": "machines",
       "client": "machines.moveSessionPlace",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "handovers.list": {
+      "area": "machines",
+      "client": "machines.listHandovers",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "handovers.listAsks": {
+      "area": "machines",
+      "client": "machines.listHandoverAsks",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "handovers.start": {
+      "area": "machines",
+      "client": "machines.startHandover",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "handovers.accept": {
+      "area": "machines",
+      "client": "machines.acceptHandover",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "handovers.decline": {
+      "area": "machines",
+      "client": "machines.declineHandover",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "handovers.end": {
+      "area": "machines",
+      "client": "machines.endHandover",
       "permission": "machines.manage",
       "right": null
     },
