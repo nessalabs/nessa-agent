@@ -12,7 +12,7 @@
  * answer. What it holds is replaced, never changed: every update it emits is
  * a new value, and a value it has handed out stays as it was.
  */
-import { companionKey } from "../../model/companion"
+import { companionKey, withCompanion } from "../../model/companion"
 import { conversationTitle } from "@nessa/client/internal"
 import { LOCAL_GATEWAY_ID } from "../../model/gateway-id"
 import { fixtureCatalog } from "./fixture-catalog"
@@ -102,6 +102,7 @@ export interface AuditEntry {
     | "deny"
     | "pin"
     | "unpin"
+    | "set-companion"
     | "remove-companion"
     | "archive"
     | "rename"
@@ -867,6 +868,14 @@ export function inMemorySource(
         archived.add(sessionId)
         emit({ kind: "session-removed", sessionId, revision })
         return revision
+      }),
+    setCompanion: (sessionId, companion, initiator) =>
+      audited({ sessionId, action: "set-companion", initiator }, () => {
+        const transcript = transcripts.get(sessionId) ?? emptyTranscript(sessionId)
+        return putTranscript({
+          ...transcript,
+          companions: withCompanion(transcript.companions, companion),
+        }).revision
       }),
     removeCompanion: (sessionId, companion, initiator) =>
       audited({ sessionId, action: "remove-companion", initiator }, () => {

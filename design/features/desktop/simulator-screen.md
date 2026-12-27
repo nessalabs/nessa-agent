@@ -1,0 +1,112 @@
+# The simulator screen: a phone beside a chat
+
+## User intent
+
+Saurav, 2026-12-25: "can we create this screen", "whenever we have like a one
+view we want to focus on", "make a really nice looking UI for a simulator", "just
+one should be fine". 2026-12-26: "handle all like the starting the device, what is
+present in the user's system, ... help users install them if not, with like button
+presses". 2026-12-27: "lets support this as a native thing but still we can do the
+work so any plugin can get the same level of access".
+
+Issue: [#2978](https://github.com/nessalabs/nessa-agent/issues/2978).
+
+The calls are in [simulators](../gateway/simulators.md) and
+[getting a Mac ready](../gateway/simulator-setup.md), the picture in
+[live feeds](../gateway/live-feeds.md), and what stands beside a chat in
+[something beside a chat](../agents/session-companions.md). This is the screen.
+
+## Decisions
+
+- **It is the big view, with the chat at its side.** Nothing new is opened. A
+  chat's menu opens it before there is a phone. Once a phone stands beside the
+  chat, the chat's button opens it too.
+- **One phone.** The one beside the chat, else one that is on, else the newest
+  iPhone. The others are behind its name.
+- **Everything the screen knows comes from one list.** `simulators.list` is asked
+  again and again while the screen is open. It keeps only what the person asked
+  for here: which phone, and that it should start.
+- **Start gets what is small by itself.** A phone and the helper are installed on
+  the way. iOS is several gigabytes, so that is a button of its own.
+- **What Nessa can't install has a link and is noticed when it is there.**
+- **The picture is drawn by the window, not by a player.** Each packet is waited
+  for before the next is asked, so a slow window is never behind.
+- **Only calls a plugin can have too.** Nessa's screen has no way in of its own.
+
+Rejected: opening the phone by itself when an agent starts one, which would cover
+what the person is doing.
+
+## State and order
+
+| Order | Result |
+|---|---|
+| Start is pressed, and the phone or helper is missing | It is installed first, then the phone starts |
+| Start is pressed, and something Nessa can't get by itself is missing | The screen shows that, and Start is forgotten |
+| The view closes while it starts | The phone starts anyway. It stands beside the chat once the view is open again |
+| The phone is turned off in Apple's window | The next list shows it, and the screen offers Start |
+| The picture breaks | It is opened again after 1, 2 and 4 seconds, then by a press |
+| Another phone is picked while a picture comes | The first picture is closed before the other is asked for |
+| The person removes the phone from the chat | The view closes and the phone stays on. It isn't put back until it is opened again |
+| Keys come faster than the phone takes them | Letters that wait are sent together, in order with taps and buttons |
+
+## Requirements
+
+- **SIMVIEW-001** [test]: A chat's menu has "Open Simulator". It opens the big view with the chat at its side, also when no phone stands beside the chat yet. A chat of another person's, or one that has not begun, doesn't have it.
+  Required scenarios: opens-from-the-menu, not-for-a-shared-chat
+- **SIMVIEW-002** [test]: While something is missing that Start can't get, the screen names it, says what comes after, and has one button for what can be done now. It goes on by itself when the thing is there.
+  Required scenarios: each-missing-part, goes-on-by-itself
+- **SIMVIEW-003** [test]: iOS downloads after a press, shows how far it is, can be cancelled, and says why it failed with a way to try again.
+  Required scenarios: download, cancel, download-failed
+- **SIMVIEW-004** [test]: Start installs a missing phone and helper, turns the phone on, and puts it beside the chat under its name. A failure is said in plain words and Start is there again.
+  Required scenarios: installs-first, beside-the-chat, start-failed
+- **SIMVIEW-005** [test]: The one shown is the phone beside the chat, else one that is on, else the newest iPhone. Another can be picked by name, and the picked one is put beside the chat when it is on.
+  Required scenarios: which-one, picked
+- **SIMVIEW-006** [test]: The live picture fills the phone in its own shape. One that breaks is opened again after 1, 2 and 4 seconds, and then only when asked. It is closed with the view, with the phone, and before another is opened.
+  Required scenarios: drawn, opened-again, gives-up, closed
+- **SIMVIEW-007** [test]: A press on the picture is a tap at that place, a press that moves is a drag of the same length and time, and a long press is held. Letters, pasted text, delete and return go to the phone. They reach it in the order they were made, one at a time.
+  Required scenarios: tap, drag, long-press, letters-together, in-order
+- **SIMVIEW-008** [test]: Home and Lock are under the phone. Turning it off is in the phone's menu, and takes it from the chat.
+  Required scenarios: buttons, turned-off
+- **SIMVIEW-009** [eval]: A person opens the simulator from a chat, starts the phone, sees its picture, taps it, and finds it behind the chat's button.
+  Required scenarios: person-uses-the-phone
+
+## Who owns what
+
+| Fact | Owner |
+|---|---|
+| Which phones there are, what is on, what is missing, how far an install is | `simulators.list` |
+| Which phone stands beside a chat | the chat's companions, in the gateway |
+| Which phone this screen shows, and what was asked of it here | `src/desktop/simulators/model/phone-session.ts` |
+| What a press means | `src/desktop/simulators/model/touch.ts` |
+| When a broken picture is opened again | `src/desktop/simulators/model/picture-retry.ts` |
+
+## Verification
+
+- SIMVIEW-001: `src/desktop/workspace/ui/chat-views/open-simulator-item.test.tsx` and `chat-views.test.tsx` beside it.
+- SIMVIEW-002: `src/desktop/simulators/model/setup-steps.test.ts`, `phone-session.test.ts`, and `ui/simulator-view.test.tsx`.
+- SIMVIEW-003: `model/setup-steps.test.ts` and `ui/simulator-view.test.tsx`.
+- SIMVIEW-004: `model/phone-session.test.ts`, `adapters/gateway/simulators.test.ts` and `ui/simulator-view.test.tsx`.
+- SIMVIEW-005: `model/phones.test.ts`, `model/phone-session.test.ts` and `ui/simulator-view.test.tsx`.
+- SIMVIEW-006: `model/picture-retry.test.ts`, `model/picture-packet.test.ts`, `adapters/gateway/simulators.test.ts` and `ui/simulator-view.test.tsx`.
+- SIMVIEW-007: `model/touch.test.ts`, `model/phone-inputs.test.ts` and `ui/simulator-view.test.tsx`.
+- SIMVIEW-008: `ui/simulator-view.test.tsx` and `chat-views.test.tsx`.
+- SIMVIEW-009: `verification/eval/desktop/stories/simulator-beside-a-chat.ts`, with a stand-in for Apple's programs.
+- Every situation is drawn by `ui/simulator-view.states.tsx`.
+
+## Not here
+
+- Turning the phone, recordings, screenshots, pointing at something, light and dark.
+- Moving the finger live: a drag is sent when the finger lifts.
+- The agent's use of the phone, with its cursor.
+- A phone for a chat that runs in the cloud.
+
+## Not tried on a Mac
+
+The picture was drawn from JPEG packets in Chromium. H.264 is decoded with
+WebCodecs, which this machine's Chromium can't do.
+
+## Cost
+
+One list each second while something is under way, else one every 4 seconds, only
+while the view is open and the window can be seen. A list is O(n) for n phones. The
+picture keeps one decoder and one canvas.

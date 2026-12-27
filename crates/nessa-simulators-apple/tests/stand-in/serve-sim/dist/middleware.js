@@ -38,6 +38,8 @@ const packet = (kind, bytes) => {
 const large = Buffer.alloc(3_000_000, 7)
 
 function stream(answer, note) {
+  const picture = join(folder, "picture.jpg")
+  if (existsSync(picture)) return void answer.write(packet(4, readFileSync(picture)))
   const start = Buffer.concat([
     packet(4, Buffer.from("seed")),
     packet(1, Buffer.from("how")),

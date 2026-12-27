@@ -49,6 +49,8 @@ import type { InMemoryFolders } from "./library/adapters/in-memory/in-memory-fol
 import { sampleFolders } from "./library/adapters/in-memory/sample-folders"
 import { sampleCloud, sampleCloudScene } from "./cloud/adapters/in-memory/sample-cloud"
 import type { InstalledAppsGateway } from "./installed-apps/adapters/installed-apps-gateway"
+import type { SimulatorsSource } from "./simulators/application/ports"
+import { sampleSimulators } from "./simulators/adapters/in-memory/sample-simulators"
 import type { MachineFoldersSource } from "./folder-picker/application/ports"
 import { sampleMachineFolders } from "./folder-picker/adapters/in-memory/sample-machine-folders"
 import { sampleInstalledApps } from "./installed-apps/adapters/sample-installed-apps"
@@ -87,6 +89,7 @@ export interface SampleParts {
   readonly terminals: TerminalSource
   readonly installedApps: InstalledAppsGateway
   readonly machineFolders: MachineFoldersSource
+  readonly simulators: SimulatorsSource
   readonly cloud?: CloudSources
   readonly liveDocs?: LiveDocs
   readonly libraryFolders?: FolderSource
@@ -177,6 +180,7 @@ function sampleParts(
       : {}),
     terminals: inMemoryTerminals({ now }),
     machineFolders: sampleMachineFolders({ now: now() }),
+    simulators: sampleSimulators({ after }),
     installedApps: sampleInstalledApps({
       installed: ["student-workspace", "lab-notes", "side-chat"],
       pinned: appProject?.pinned === false ? [] : ["student-workspace"],

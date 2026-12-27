@@ -1,4 +1,4 @@
-import type { CompanionRef } from "../../model/companion"
+import type { Companion, CompanionRef } from "../../model/companion"
 import { addListener, type UnknownAction } from "@reduxjs/toolkit"
 import type { DesktopStore } from "../../../store"
 import type { SignInAgent } from "../../../../provider-authentication/model/recovery"
@@ -1153,6 +1153,25 @@ export function pinSession({
     } catch (error) {
       const reason = failureReason(error)
       console.warn("Could not pin a session", sessionId, reason)
+      return outcomeOf(reason)
+    }
+  }
+}
+
+export function putCompanion({
+  sessionId,
+  companion,
+}: {
+  sessionId: string
+  companion: Companion
+}): WorkspaceCommand<Promise<ChangeOutcome>> {
+  return async (_dispatch, _getState, { workspace }) => {
+    try {
+      await workspace.setCompanion(sessionId, companion, "person")
+      return "sent"
+    } catch (error) {
+      const reason = failureReason(error)
+      console.warn("Could not put something beside a session", sessionId, reason)
       return outcomeOf(reason)
     }
   }

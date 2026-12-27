@@ -87,6 +87,7 @@ type Method =
   | "whoami"
   | "archive"
   | "rename"
+  | "setCompanion"
   | "removeCompanion"
   | "delete"
   | "message"
@@ -126,6 +127,7 @@ export const fakeCallMethods = {
   whoami: "sessions.getIdentity",
   archive: "sessions.archive",
   rename: "sessions.rename",
+  setCompanion: "sessions.setCompanion",
   removeCompanion: "sessions.removeCompanion",
   delete: "sessions.delete",
   message: "sessions.addNote",
@@ -1105,6 +1107,16 @@ export function fakeGateway(
           rows.delete(conversationId)
           return { requestId: "archive", applied: true }
         }),
+      setCompanion: ({ sessionId: conversationId, ...companion }) =>
+        asked("setCompanion", [conversationId, companion], () => {
+          const view = views.get(conversationId)
+          if (view)
+            views.set(conversationId, {
+              ...view,
+              companions: [...(view.companions ?? []), companion],
+            })
+          return { requestId: "set", applied: true }
+        }) as never,
       removeCompanion: ({ sessionId: conversationId, pluginId, view: name }) =>
         asked("removeCompanion", [conversationId, pluginId, name], () => {
           const view = views.get(conversationId)

@@ -143,6 +143,7 @@ export interface GatewayClient {
       | "getIdentity"
       | "archive"
       | "rename"
+      | "setCompanion"
       | "removeCompanion"
       | "delete"
     >
@@ -2225,6 +2226,19 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         listing = settled
         void settled.then(() => archiving.delete(sessionId))
         await turn
+      }),
+    setCompanion: (sessionId, { view, at, title, status }) =>
+      within(async (live) => {
+        held(sessionId)
+        await dispatch(live, (connected) =>
+          connected.sessions.setCompanion({
+            sessionId,
+            view,
+            title,
+            ...(at === undefined ? {} : { at }),
+            ...(status === undefined ? {} : { status }),
+          }),
+        )
       }),
     removeCompanion: (sessionId, { appId, view }) =>
       within(async (live) => {

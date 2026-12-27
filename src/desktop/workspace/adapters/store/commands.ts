@@ -135,6 +135,7 @@ export {
   providerLoginAvailable,
   removeComposerImage,
   renameSession,
+  putCompanion,
   removeCompanion,
   forkSession,
   loadEarlier,

@@ -1,0 +1,146 @@
+import { useState } from "react"
+import type { Feature, State } from "@nessalabs/lightbox"
+import { ClockProvider } from "../../../clock"
+import { drawOnCanvas } from "../adapters/browser/phone-picture"
+import type { PictureEnd, SimulatorsSource } from "../application/ports"
+import type { Phone, PhonesListed } from "../model/phones"
+import { samplePhones, sampleSimulators } from "../testing"
+import { SimulatorView } from "./simulator-view"
+
+export default {
+  title: "Shared/Simulator",
+  about:
+    "A phone beside a chat: off, starting, on, what is still missing on this Mac, and what is said when something goes wrong.",
+  widths: [1280, 700, 420],
+} satisfies Feature
+
+function Shown({ source, beside }: { source: SimulatorsSource; beside?: string }) {
+  const [at, setAt] = useState(beside)
+  return (
+    <SimulatorView
+      here={{ source, draw: drawOnCanvas }}
+      beside={at}
+      onBeside={({ phoneId }) => setAt(phoneId)}
+      onTurnedOff={() => setAt(undefined)}
+    >
+      {({ toolbar, page }) => (
+        <div style={{ height: 720, display: "flex", flexDirection: "column" }}>
+          <div className="artifact-toolbar" style={{ height: 56, flex: "none" }}>
+            {toolbar}
+          </div>
+          {page}
+        </div>
+      )}
+    </SimulatorView>
+  )
+}
+
+const never = () => new Promise<never>(() => {})
+
+function showing(
+  mac: Partial<PhonesListed> = {},
+  changed: Partial<SimulatorsSource> = {},
+  beside?: string,
+): State {
+  const source = { ...sampleSimulators({ after: () => {}, mac }), ...changed }
+  return {
+    render: () => (
+      <ClockProvider now={() => 0} elapsed={() => 0}>
+        <Shown source={source} beside={beside} />
+      </ClockProvider>
+    ),
+  }
+}
+
+const withPower = (power: Phone["power"], ...also: readonly Phone[]) => ({
+  phones: [
+    ...samplePhones.map((phone) =>
+      phone.phoneId === "17" ? { ...phone, power } : phone,
+    ),
+    ...also,
+  ],
+})
+
+export const Off = showing()
+export const Starting = showing(withPower("starting"))
+export const On = showing(withPower("on"), {}, "17")
+export const TurningOff = showing(withPower("stopping"), {}, "17")
+export const Tablet = showing(
+  { phones: samplePhones.map((phone) => ({ ...phone, power: "on" })) },
+  {},
+  "pad",
+)
+export const HomeButton = showing(
+  withPower("off", {
+    phoneId: "se",
+    name: "iPhone SE (3rd generation)",
+    system: "iOS 18.6",
+    power: "on",
+  }),
+  {},
+  "se",
+)
+export const NoPhoneYet = showing({ phones: [], missing: "phone" })
+export const NotAMac = showing({ phones: [], missing: "mac" })
+export const IntelMac = showing({ phones: [], missing: "silicon" })
+export const OldMacOS = showing({ phones: [], missing: "macos" })
+export const NoXcode = showing({ phones: [], missing: "xcode" })
+export const XcodeNeverOpened = showing({ phones: [], missing: "xcode_opened" })
+export const NoSystem = showing({ phones: [], missing: "system" })
+export const LittleSpace = showing({
+  phones: [],
+  missing: "system",
+  freeMegabytes: 6_200,
+})
+export const Downloading = showing({
+  phones: [],
+  missing: "system",
+  install: { part: "system", percent: 37 },
+})
+export const DownloadStopped = showing({
+  phones: [],
+  missing: "system",
+  install: { part: "system", failed: "The internet connection was lost." },
+})
+export const NoNode = showing({ missing: "node" })
+export const Looking = showing({}, { list: never })
+export const NotAllowed = showing(
+  {},
+  { list: async () => ({ ok: false, why: "denied" }) },
+)
+export const NoAnswer = showing(
+  {},
+  { list: async () => ({ ok: false, why: "unanswered" }) },
+)
+const pictureEnds = (why: PictureEnd) =>
+  showing(
+    withPower("on"),
+    {
+      watch: (_, reader) => {
+        reader.ended(why)
+        return { close: () => {} }
+      },
+    },
+    "17",
+  )
+export const PictureStopped = pictureEnds("lost")
+export const PictureNotAllowed = pictureEnds("denied")
+const refusing = showing(
+  {},
+  {
+    start: async () => ({
+      ok: false,
+      why: "failed",
+      words:
+        "Unable to boot device because it cannot be located on disk. The device’s data is no longer present at /Users/saurav/Library/Developer/CoreSimulator/Devices",
+    }),
+  },
+)
+
+export const DidNotStart: State = {
+  ...refusing,
+  play: async ({ canvas }) => {
+    const start = canvas.querySelector<HTMLElement>(".phone-start")
+    start?.click()
+  },
+}

@@ -1,0 +1,44 @@
+import type { InstallPart, PhonesListed } from "../model/phones"
+import type { PhoneInput } from "../model/phone-inputs"
+import type { PicturePacket } from "../model/picture-packet"
+import type { SimulatorRefusal } from "../model/words"
+
+export type Answered<Value> =
+  | { readonly ok: true; readonly value: Value }
+  | { readonly ok: false; readonly why: SimulatorRefusal; readonly words?: string }
+
+export type PictureEnd = "lost" | "denied"
+
+export interface PictureReader {
+  draw(packet: PicturePacket): Promise<void>
+  ended(why: PictureEnd): void
+}
+
+export interface OpenPicture {
+  close(): void
+}
+
+export interface SimulatorsSource {
+  list(): Promise<Answered<PhonesListed>>
+  start(phoneId: string): Promise<Answered<void>>
+  stop(phoneId: string): Promise<Answered<void>>
+  install(part: InstallPart): Promise<Answered<void>>
+  cancelInstall(): Promise<Answered<void>>
+  input(phoneId: string, input: PhoneInput): Promise<Answered<void>>
+  watch(phoneId: string, reader: PictureReader): OpenPicture
+}
+
+export interface PictureSize {
+  readonly width: number
+  readonly height: number
+}
+
+export interface PhonePicture {
+  draw(packet: PicturePacket): Promise<void>
+  close(): void
+}
+
+export type DrawPictures = (
+  canvas: HTMLCanvasElement,
+  onSize: (size: PictureSize) => void,
+) => PhonePicture

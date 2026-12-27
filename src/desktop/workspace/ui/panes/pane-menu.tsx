@@ -28,6 +28,7 @@ import {
 } from "../../../ui/menu"
 import { useTranscriptViewPreference } from "../../adapters/storage/transcript-view-preference"
 import { transcriptViews, type TranscriptView } from "../../model/transcript-view"
+import { OpenSimulatorItem } from "../chat-views/open-simulator-item"
 import { HandoverItems } from "../handover/handover-items"
 import { ChatCommandItems } from "../chat-commands"
 import { useTerminalSource } from "../terminals/terminal-source"
@@ -150,6 +151,7 @@ export function PaneMenuItems({
           Open Browser Tab
         </MenuItem>
       )}
+      <OpenSimulatorItem sessionId={sessionId} begun={listed} />
       {multi && offerMoves ? (
         <>
           <MenuSeparator />

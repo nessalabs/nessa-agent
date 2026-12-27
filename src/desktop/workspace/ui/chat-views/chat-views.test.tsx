@@ -27,6 +27,11 @@ import {
   testStore,
   type AnimationFrames,
 } from "../../testing"
+import {
+  SimulatorsContext,
+  type SimulatorsHere,
+} from "../../../simulators/ui/simulators-context"
+import { sampleSimulators } from "../../../simulators/testing"
 import { AppContent, type ShownApp } from "../app-content"
 import type { Companion } from "../../model/companion"
 import { emptyTranscript } from "../../model/transcript"
@@ -73,7 +78,7 @@ const drawApp = (shown: ShownApp) => {
   return <p data-drawn-app={shown.view} />
 }
 
-async function render() {
+async function render(simulators?: SimulatorsHere) {
   const fake = fakeSource()
   const store = testStore(fake)
   await store.dispatch(loadWorkspace())
@@ -88,7 +93,9 @@ async function render() {
           <ClockProvider now={() => 0} elapsed={() => 0}>
             <DecisionAnswersProvider>
               <AppContent.Provider value={drawApp}>
-                <ThreeColumns hostKind="browser" browserSurface />
+                <SimulatorsContext.Provider value={simulators}>
+                  <ThreeColumns hostKind="browser" browserSurface />
+                </SimulatorsContext.Provider>
               </AppContent.Provider>
             </DecisionAnswersProvider>
           </ClockProvider>
@@ -381,4 +388,48 @@ it("[COMPANION-006|test|not-known-here] says so when this version can't show wha
   await frames()
   expect(view()?.textContent).toContain("Can’t show iPhone 17e")
   expect(view()?.textContent).not.toContain("was closed")
+})
+
+const drawNothing = () => ({ draw: async () => {}, close: () => {} })
+
+it("[SIMVIEW-001,SIMVIEW-004,SIMVIEW-008|test|opens-from-the-menu,beside-the-chat,turned-off] opens before there is a phone, puts the phone that starts beside the chat, and takes it away when it is turned off", async () => {
+  const source = sampleSimulators({ after: (_, run) => run() })
+  const { store, fake } = await render({ source, draw: drawNothing })
+  const companion = { appId: null, view: "simulator" }
+  await act(
+    async () =>
+      void store.dispatch(openView({ kind: "companion", sessionId: "a", companion })),
+  )
+  await settle()
+  await frames()
+  const button = () => host.querySelector("[data-companion]")
+  const press = async (name: string) => {
+    const buttons = document.querySelectorAll<HTMLElement>("button, [role=menuitem]")
+    const found = [...buttons].find(
+      (each) => (each.getAttribute("aria-label") ?? each.textContent?.trim()) === name,
+    )
+    if (!found) throw new Error(`no ${name}`)
+    await act(async () => found.click())
+    await settle()
+    await frames()
+  }
+  expect(sideChat()).not.toBeNull()
+  expect(view()?.querySelector('[aria-label="Remove from chat"]')).toBeNull()
+  expect(button()).toBeNull()
+  await press("Start iPhone 17")
+  expect(fake.calls).toContainEqual([
+    "setCompanion",
+    "a",
+    { ...companion, at: "17", title: "iPhone 17" },
+    "person",
+  ])
+  expect(button()?.getAttribute("aria-label")).toBe("Open iPhone 17")
+  await act(async () =>
+    view()
+      ?.querySelector(".phone-menu-button")
+      ?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })),
+  )
+  await press("Turn off")
+  expect(button()).toBeNull()
+  expect(view()?.textContent).toContain("Start")
 })
