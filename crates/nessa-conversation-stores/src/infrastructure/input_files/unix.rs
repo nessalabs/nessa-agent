@@ -1,4 +1,3 @@
-//! Unix workspace placement retains the selected root and publishes no-replace.
 use crate::application::{EnvironmentFuture, HeldSourceFailure, LocalInputFile};
 use nessa_agent_domain::common::value_objects::Sha256Digest;
 use nessa_agent_ports::agent_execution::providers::UserFileError;

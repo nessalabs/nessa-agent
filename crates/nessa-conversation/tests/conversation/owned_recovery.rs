@@ -1,5 +1,3 @@
-//! Recovery joins the original Closing operation after cleanup ownership binds.
-
 use super::*;
 use crate::application::environment::{LeaseHold, LeaseRelease};
 use crate::application::StopCause;
@@ -170,7 +168,6 @@ impl CreationStorage for CreationLookupOnly {
     fn mutations(&self, principal: String) -> CreationFuture<'_, Vec<MutationReceipt>> {
         self.0.mutations(principal)
     }
-    // No discovery capability: a completed graph proof needs no new observation.
 }
 impl CreationStorage for PreloadedCreationObservation {
     fn open_creation(
@@ -300,9 +297,6 @@ async fn child_crash_recovery(attempted: bool, observation: RecoveryObservation)
         let commands = if matches!(observation, RecoveryObservation::StaleAccepted) {
             storage.clone()
         } else {
-            // These are valid stored command records from a mismatched owner
-            // or binding, not merely a stale observation rejected by reload.
-            // Recovery must correlate the graph before trusting that lease.
             let commands = Arc::new(RecordStorage::new(root.join("mismatched-commands")).unwrap());
             let actor = observed.binding().actor();
             let lease = commands
@@ -321,8 +315,6 @@ async fn child_crash_recovery(attempted: bool, observation: RecoveryObservation)
             receipt: observed,
         }));
     }
-    // The injected child quota is one; ordinary live-map admission keeps its
-    // normal fixture limit. This isolates the retained child reservation.
     let coordinator = bind_with_capacity(&service, &storage, &root, true, 1).await;
     let recovered = coordinator.lifetime_state(&lifetime);
     assert_eq!(provider.open_calls.load(Ordering::SeqCst), 0);
@@ -365,8 +357,6 @@ async fn child_crash_recovery(attempted: bool, observation: RecoveryObservation)
             Some(LifetimeState::Closed)
         );
         assert_eq!(provider.open_calls.load(Ordering::SeqCst), 0);
-        // The failed reservation never acquired this target. Ordinary opening
-        // gets a new root rather than reopening its historical child lifetime.
         opened(&service, &provider, &target).await;
         let root_lifetime = restored
             .active_root_for_session(&conversation_session(&target))
@@ -402,9 +392,6 @@ async fn startup_keeps_uncertain_cleanup_owned_and_retries_the_same_close_after_
     closing_recovery_after_rebind(true).await;
 }
 
-/// Physical provider cleanup happens normally, but this environment withholds
-/// its acknowledgement. Later account answers refer only to leases actually
-/// ended by this hold; no graph rows or lease records are fabricated.
 struct WithheldCleanup {
     inner: Arc<dyn Environment>,
     ended: Arc<Mutex<HashSet<LeaseId>>>,
@@ -526,8 +513,6 @@ async fn closing_recovery_after_rebind(withheld: bool) {
         external_attachment: false,
         timeout: Some(TURN_HOLD_HANG),
     };
-    // The real cleanup owner has gone; the supported SDK close persists its
-    // original operation but cannot claim physical cleanup through a dead Weak.
     assert!(matches!(
         coordinator.end_lifetime(command()).await,
         Err(OwnershipFailure::Incomplete)
@@ -576,8 +561,6 @@ async fn closing_recovery_after_rebind(withheld: bool) {
         room: room.clone(),
     });
     coordinator.resume().await.unwrap();
-    // A public close retry joins/completes the empty-adapter generation. This
-    // barrier makes the recovery ordering deterministic without a timing sleep.
     assert!(matches!(
         coordinator.end_lifetime(command()).await,
         Err(OwnershipFailure::Incomplete)

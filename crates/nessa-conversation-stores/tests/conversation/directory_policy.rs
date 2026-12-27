@@ -140,11 +140,8 @@ fn cedar_requires_live_grant_inside_the_boundary_and_exact_path_capability() {
         observe(&writer, &write(true, true)),
         DirectoryPolicyAnswer::Permit { .. }
     ));
-    // A write the owner did not allow, or outside the folder, is refused.
     assert_eq!(observe(&writer, &write(true, false)), default_denial());
     assert_eq!(observe(&writer, &write(false, true)), default_denial());
-    // Only an allow from this computer's owner counts: a peer's allow, or
-    // the owner's denial, is refused.
     for approval in [
         allowed_by(false),
         DirectoryApproval {
@@ -158,7 +155,6 @@ fn cedar_requires_live_grant_inside_the_boundary_and_exact_path_capability() {
         };
         assert_eq!(observe(&writer, &operation), default_denial());
     }
-    // No tool other than Nessa's own is admitted under any grant.
     let every = live(
         &[
             DirectoryCapability::Read,

@@ -1,7 +1,3 @@
-//! Earlier builds' place records: a conversation with none, or one saying
-//! here, runs here; one naming another machine is refused, never run here;
-//! one this build cannot read refuses that conversation alone; all of them
-//! go with the conversation.
 use super::FilePlaces;
 use crate::application::{ConversationPlaces, PlacementError};
 use nessa_conversation_core::ConversationId;
@@ -19,15 +15,12 @@ fn store() -> (tempfile::TempDir, FilePlaces) {
     (root, places)
 }
 
-/// The conversation's file in `directory` under the conversations root.
 fn file(root: &tempfile::TempDir, directory: &str) -> PathBuf {
     root.path()
         .join(directory)
         .join(format!("{CONVERSATION}.json"))
 }
 
-/// Write `body` as the conversation's file in `directory`, private, as an
-/// earlier build wrote it.
 fn put(root: &tempfile::TempDir, directory: &str, body: &str) {
     use std::io::Write;
     let folder = root.path().join(directory);

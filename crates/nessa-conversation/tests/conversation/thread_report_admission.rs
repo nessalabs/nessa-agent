@@ -1,4 +1,3 @@
-//! Real uploaded-command provenance at the existing service owner.
 use super::*;
 use crate::application::input_files::tests::{caller, Fixture};
 use crate::application::{PendingReport, SubmittedUpload, ThreadReport};

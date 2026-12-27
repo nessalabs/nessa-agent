@@ -1,15 +1,3 @@
-//! The live remembered permission rules, and the reviews waiting on a person.
-//!
-//! `settle` asks Cedar as the caller the host passes. A miss, or a policy
-//! that cannot be asked, asks the person. `remember` and `revoke` write the
-//! rule and its audit row in one database transaction, under the same lock
-//! as the cache, so a revoke cannot land between the commit and the rows a
-//! settle reads. Cedar admits or refuses the caller; the owner is not
-//! assumed. A failure leaves the file as it was.
-//!
-//! A share that changes who may read a conversation asks the waiting-review
-//! publishers to filter again, without moving the board's generation.
-
 use async_trait::async_trait;
 use nessa_agent_domain::agent_execution::executions::ExecutionId;
 use nessa_agent_domain::agent_execution::permissions::{PermissionEffect, PermissionId};
@@ -36,12 +24,9 @@ use super::store::{LoadError, RememberWrite, RuleStore, WriteError};
 const MAX_ARMS: usize = 1024;
 const MAX_RULES: usize = 256;
 
-/// Why the rules file was not opened.
 #[derive(Debug)]
 pub enum RulesOpenError {
-    /// The SQLite file was not opened.
     Store(OpenError),
-    /// The Cedar schema or policies did not validate.
     Policy,
 }
 
@@ -55,38 +40,29 @@ struct NotedCallers {
     callers: HashMap<String, PermissionCaller>,
 }
 
-/// The file and the rows a settle reads. One lock covers both, so a commit
-/// and the cache update cannot be split by a revoke.
 struct LiveRules {
     store: RuleStore,
     rows: Vec<StoredPermissionRule>,
 }
 
-/// Contents and their authoritative versions commit together. Watch channels
-/// project wakeups only; a delayed notification is not an admission token.
 struct WaitingReviews {
     notices: Vec<PublishedReview>,
     generation: u64,
     visibility: u64,
 }
 
-/// Rules, who may be offered a remember choice, and the reviews still waiting.
 pub struct PermissionMemory {
     rules: Mutex<LiveRules>,
     arms: Mutex<Arms>,
     noted: Mutex<NotedCallers>,
     waiting: Mutex<WaitingReviews>,
     generation: watch::Sender<u64>,
-    /// Moves when who may see a waiting review may have changed.
     visibility: watch::Sender<u64>,
     evaluator: CedarPermissionRuleEvaluator,
     clock: Arc<dyn Clock>,
 }
 
 impl PermissionMemory {
-    /// `clock` dates an audit row. It is the time this process observed the
-    /// commit, not a time the caller claimed. The Cedar bundle is validated
-    /// here, so a broken policy refuses to open.
     pub fn open(path: &Path, clock: Arc<dyn Clock>) -> Result<Self, RulesOpenError> {
         let evaluator =
             CedarPermissionRuleEvaluator::validated().map_err(|_| RulesOpenError::Policy)?;
@@ -127,15 +103,11 @@ impl PermissionMemory {
 
 #[async_trait]
 impl ReviewBoard for PermissionMemory {
-    /// The generation and the waiting reviews a notice should carry.
     fn current(&self) -> (u64, Vec<PublishedReview>) {
         let waiting = lock(&self.waiting);
         (waiting.generation, waiting.notices.clone())
     }
 
-    /// Whether both shared versions still match a filtered candidate, without
-    /// cloning its notices. Audited publishers check before snapshot admission
-    /// (`review_notice_reselects_after_shared_changes_during_audit`).
     fn is_current(&self, generation: u64, visibility: u64) -> bool {
         let waiting = lock(&self.waiting);
         generation != u64::MAX
@@ -144,7 +116,6 @@ impl ReviewBoard for PermissionMemory {
             && waiting.visibility == visibility
     }
 
-    /// Wait until the generation is no longer `seen`.
     async fn wait_after(&self, seen: u64) {
         let mut updates = self.generation.subscribe();
         loop {
@@ -158,16 +129,10 @@ impl ReviewBoard for PermissionMemory {
         }
     }
 
-    /// The visibility generation a notice publisher last filtered at.
     fn visibility(&self) -> u64 {
         lock(&self.waiting).visibility
     }
 
-    /// Ask every waiting-review publisher to filter its snapshot again.
-    ///
-    /// A share or an unshare does not change the board's generation. A session
-    /// that could see a review can lose that conversation while the review is
-    /// still waiting, and the next snapshot is the filtered set.
     fn recheck_visibility(&self) {
         let next = {
             let mut waiting = lock(&self.waiting);
@@ -177,7 +142,6 @@ impl ReviewBoard for PermissionMemory {
         publish_version(&self.visibility, next);
     }
 
-    /// Wait until visibility should be filtered again.
     async fn wait_for_visibility(&self, seen: u64) {
         let mut updates = self.visibility.subscribe();
         loop {
@@ -571,8 +535,6 @@ mod tests {
             let visibility = memory.visibility();
             thread::scope(|scope| {
                 let memory = &memory;
-                // This is the existing Tokio watch read guard, not a production
-                // test hook. It blocks only projection writes, not board state.
                 let projection = memory.generation.borrow();
                 let writer = scope.spawn(|| {
                     if clearing {
@@ -603,7 +565,6 @@ mod tests {
                     }
                 });
                 let observed = receive.recv_timeout(Duration::from_secs(3));
-                // Release even on an assertion failure before scoped joining.
                 drop(projection);
                 writer.join().unwrap();
                 reader.join().unwrap();
@@ -625,8 +586,6 @@ mod tests {
         let (_directory, memory) = open();
         thread::scope(|scope| {
             let memory = &memory;
-            // A held visibility projection cannot delay the authoritative
-            // mutation, its public read, or validation of the earlier token.
             let projection = memory.visibility.borrow();
             let writer = scope.spawn(|| memory.recheck_visibility());
             let (send, receive) = thread_channel::sync_channel(1);
@@ -710,17 +669,12 @@ mod tests {
             });
         }
         assert_eq!(memory.current().0, 2);
-        // A first writer can resume its projection after a second writer's
-        // projection. Drive that delivery ordering through the actual projector,
-        // then observe the public waiter rather than a helper return value.
         publish_version(&memory.generation, 1);
         assert_eq!(
             *memory.generation.borrow(),
             2,
             "a late projection must not move the wake version backwards"
         );
-        // A projection may also lag the committed source before its writer is
-        // scheduled. It is wake data, not the source comparison for a waiter.
         memory.generation.send_replace(1);
         let mut next = Box::pin(memory.wait_after(2));
         assert!(

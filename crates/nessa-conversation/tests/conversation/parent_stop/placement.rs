@@ -1,4 +1,3 @@
-//! A lifetime can seal while the current-main placement owner is awaited.
 use super::*;
 use crate::application::{
     AskForPlace, ConversationPlaces, Environments, OtherMachines, PlaceRefused, PlacedThread,
@@ -155,8 +154,6 @@ async fn an_owned_opening_sealed_during_placement_does_not_acquire_a_lease() {
         ),
         "{closed:?}"
     );
-    // A close that observed an in-flight factory joins the existing cleanup
-    // owner after its actual opening result has been transferred.
     coordinator
         .end_lifetime(CloseCommand {
             lifetime: lifetime.clone(),
@@ -310,8 +307,6 @@ async fn a_root_sealed_during_first_placement_closes_from_its_actual_opening() {
     })
     .await
     .unwrap();
-    // The root adapter retains a lightweight completion receipt, not the Slot.
-    // owner after its actual opening result has been transferred.
     coordinator
         .end_lifetime(CloseCommand {
             lifetime: lifetime.clone(),
@@ -438,8 +433,6 @@ async fn an_earlier_root_absence_cannot_release_a_later_held_lease() {
     let target = id();
     let acquisition = Arc::new(crate::application::service::OpeningResources::default());
     acquisition.completion.set(false).unwrap();
-    // Model a completed initial no-hold opening, then a genuine later opening
-    // on the same still-Open root. The original bound adapter keeps its receipt.
     service
         .ownership_gate(
             &target,
@@ -487,7 +480,6 @@ async fn an_earlier_root_absence_cannot_release_a_later_held_lease() {
         0,
         "cold NotHeld is not physical cleanup"
     );
-    // Restore the actual retained owner; only its real provider cleanup releases.
     service
         .inner
         .conversations

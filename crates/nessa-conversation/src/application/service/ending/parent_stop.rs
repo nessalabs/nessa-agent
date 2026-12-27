@@ -1,16 +1,3 @@
-//! Exact recursive turn Stop policy, using only the existing command ledger.
-//!
-//! | Order | Durable fact / effect |
-//! |---|---|
-//! | admission held | check root and capture graph descendants / exact queued + active turns |
-//! | admission held | Accepted child Stops, then root Accepted binding their ordered digest |
-//! | release admission | supervised exact Stops, preserving each target's existing authorization |
-//! | retry/restart | verify the root digest and reuse the original captured bindings |
-//!
-//! A partial selection with no root marker never authorizes effects. Attempted
-//! mutations keep the SDK's uncertainty contract; a lost ACK is not cancelled
-//! again. No lifetime is sealed and no second graph or progress ledger is added.
-
 use super::super::sending::mutation::{ensure_live, stop_binding, StopTarget};
 use super::super::sending::project_notices::notice_turns;
 use super::super::{
@@ -99,7 +86,6 @@ fn restore(
     {
         return Err(MutationFailure::Conflict);
     }
-    // A single-turn Stop retains its canonical digest and has no child marker.
     if held == root {
         return Ok(Selection {
             root: held.clone(),
@@ -157,8 +143,6 @@ impl ConversationService {
             drop(admission);
             let mut root_result = None;
             let mut failure = None;
-            // Withdraw report-created parent inputs before cancelling its active
-            // turn, so normal queue advancement cannot immediately undo Stop.
             let root_binding = selection.root;
             let mut ordered = selection.children;
             let mut rest = Vec::new();
@@ -174,8 +158,6 @@ impl ConversationService {
             ordered.extend(rest);
             for binding in ordered {
                 let is_root = binding == root_binding;
-                // Earlier entries withdraw queued reports from this parent.
-                // Keep its invocation slot until every withdrawal is confirmed.
                 if is_root && failure.is_some() {
                     continue;
                 }
@@ -215,8 +197,6 @@ impl ConversationService {
         command: &ConversationCaller,
         root: MutationBinding,
     ) -> Result<Selection, Failure> {
-        // The root request lease is released before ordinary target effects.
-        // The receipt is the peer's. Opening the conversation is the grantor's.
         let caller = command;
         let lease = storage
             .open_creation(
@@ -238,8 +218,6 @@ impl ConversationService {
         {
             return restore(&root, &saved, &receipts);
         }
-        // A failed partial publication cannot authorize a new selection under
-        // the same logical request. No complete root marker means no effects.
         if receipts.iter().any(|receipt| {
             receipt
                 .binding()
@@ -309,9 +287,6 @@ impl ConversationService {
                             self.access()
                                 .admit(&record, access)
                                 .map_err(|refusal| MutationFailure::Target(refusal.into()))?;
-                            // Read committed identities without opening a provider or
-                            // admitting automatic resumption during selection. Each
-                            // physical target still receives its ordinary Cedar check.
                             let committed = self
                                 .committed_if_present_with_order(&child_id)
                                 .await
@@ -370,8 +345,6 @@ impl ConversationService {
                     .snapshot()
                     .await
                     .ok_or_else(unavailable)?;
-                // A previously admitted report can fail during capture and
-                // await resumption. It still belongs to this exact Stop.
                 unfinished.extend(owed_turn_ids(&history));
                 let people = self
                     .person_turns(id, caller, &history.invocations)
@@ -438,7 +411,6 @@ impl ConversationService {
             .mutations(caller.principal_id.as_str().into())
             .await
             .map_err(MutationFailure::Storage)?;
-        // A prior partial write cannot be replaced by a newly selected target.
         for saved in previous
             .iter()
             .filter(|receipt| receipt.binding().actor().request_id().starts_with(&prefix))
@@ -474,8 +446,6 @@ impl ConversationService {
 }
 
 impl ConversationService {
-    /// Submit and stop receipts in admission order, across every principal.
-    /// A store that only answers one principal falls back to `fallback`.
     pub(in crate::application::service) async fn ordered_mutations(
         &self,
         fallback: &ConversationCaller,
@@ -493,10 +463,6 @@ impl ConversationService {
         }
     }
 
-    /// Read complete acknowledged selections. Prefixes only locate candidate
-    /// child receipts; the root's digest, never a prefix, binds their authority.
-    /// A peer's stop is in that peer's ledger. The binding's principal is the
-    /// one the selection was stored under.
     pub(in crate::application::service) async fn captured_stops(
         &self,
         caller: &ConversationCaller,
@@ -535,9 +501,6 @@ impl ConversationService {
                 captured.push((base.clone(), selected));
             }
         }
-        // Child Acceptances precede their aggregate root. Only a validated
-        // selection identifies those canonical bindings as child aliases;
-        // suppress their standalone mapping without reordering other Stops.
         captured.retain(|(root, target)| root != target || !aggregate_children.contains(target));
         Ok(captured)
     }
@@ -629,8 +592,6 @@ impl ConversationService {
 }
 
 impl ConversationService {
-    /// One startup pass over durable exact selections, after ownership and
-    /// command storage are bound. This does not select current work again.
     pub async fn recover_parent_stops(
         &self,
         snapshot: &OwnershipSnapshot,
@@ -742,9 +703,6 @@ impl ConversationService {
                         Err(MutationFailure::Storage(CreationStorageError::Storage(
                             StorageError::Busy,
                         ))) if service.inner.retirement.get().is_none() => {
-                            // Exclusive command leases can be occupied by a
-                            // read-only lookup. Busy admits no new effect;
-                            // retry the same durable selection only.
                             clock::sleep(Duration::from_millis(10)).await;
                         }
                         Err(error) => {

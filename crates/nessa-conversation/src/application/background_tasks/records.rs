@@ -2,7 +2,6 @@ use super::super::ConversationCaller;
 use crate::domain::{BackgroundCommand, BackgroundTaskId};
 use nessa_conversation_core::ConversationId;
 
-/// Source facts resolved once at admission, not overwritten by a retry.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BackgroundSource {
     pub conversation: ConversationId,
@@ -12,7 +11,6 @@ pub struct BackgroundSource {
     pub workspace: String,
 }
 
-/// Source and command transport around the domain-owned lifecycle.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BackgroundRecord {
     pub id: BackgroundTaskId,
@@ -22,7 +20,6 @@ pub struct BackgroundRecord {
 }
 
 impl BackgroundRecord {
-    /// Fixed across retries and gateway restarts; one internal turn per task.
     pub fn continuation_id(&self) -> String {
         format!("background-{}", self.id.as_str())
     }

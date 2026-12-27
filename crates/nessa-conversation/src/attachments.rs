@@ -1,7 +1,3 @@
-//! The two places this context meets the conversation context, each through
-//! the other side's own port: conversations ask what they hold and let go
-//! on close; and an upload asks who owns a conversation without opening an
-//! agent.
 use crate::{
     application::{
         AccessAction, AttachmentRelease, AttachmentReleaseCause, ConversationAccessPolicyEvaluator,
@@ -23,8 +19,6 @@ use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
 use std::{future::Future, pin::Pin, sync::Arc};
 
-/// What a conversation holds, answered by the attachment service, and its
-/// held files read back by range as a surface reads them.
 pub struct ConversationHolds {
     service: AttachmentService,
     reads: HeldReads,
@@ -64,8 +58,6 @@ impl ConversationAttachments for ConversationHolds {
         image: &'a ImageReference,
     ) -> ConversationFuture<'a, bool> {
         Box::pin(async move {
-            // A message names what the conversation keeps, which for an image
-            // is the normalized file and not the one that was uploaded.
             self.service
                 .holds(
                     organization_id,
@@ -81,9 +73,6 @@ impl ConversationAttachments for ConversationHolds {
             self.service
                 .release(release_request(release))
                 .await
-                // Both facts cross the boundary: what is still in place and
-                // what happened without evidence are different failures, and a
-                // close that met both reports both.
                 .map_err(release_error)
         })
     }
@@ -105,15 +94,12 @@ impl ConversationAttachments for ConversationHolds {
         range: HeldRange,
     ) -> Pin<Box<dyn Future<Output = Result<Vec<u8>, HeldRangeError>> + Send + '_>> {
         Box::pin(async move {
-            // The file a fetch names is the one its record names: one
-            // attachment, the three facts together.
             let file = MediaType::parse(range.file.media_type().as_str())
                 .ok()
                 .and_then(|media_type| {
                     Attachment::new(*range.file.digest(), media_type, range.file.size()).ok()
                 })
                 .ok_or(HeldRangeError::NotHeld)?;
-            // Someone no record could name owns nothing here.
             let principal =
                 PrincipalId::new(range.principal_id).map_err(|_| HeldRangeError::NotHeld)?;
             let max_bytes = range.max_bytes.min(HeldReads::MAX_RANGE_BYTES);
@@ -129,8 +115,6 @@ impl ConversationAttachments for ConversationHolds {
                 .await
                 .map(|bytes| bytes.as_bytes().to_vec())
                 .map_err(|error| match error {
-                    // Not the person's conversation, or not there: it holds
-                    // nothing for them.
                     HeldReadError::NotHeld
                     | HeldReadError::ConversationNotFound
                     | HeldReadError::ConversationDeleted => HeldRangeError::NotHeld,
@@ -203,9 +187,6 @@ impl ConversationOwnership for RepositoryOwnership {
         conversation_id: &'a ConversationId,
     ) -> PortFuture<'a, Ownership, OwnershipUnavailable> {
         Box::pin(async move {
-            // The conversation's access policy decides: knowing an
-            // identifier grants nothing, and a deleted conversation is
-            // refused — as deleted only to whom the policy lets locate it.
             let found = self
                 .conversations
                 .load(conversation_id)

@@ -1,5 +1,3 @@
-//! The checked-in schema and policies, loaded and strictly validated once.
-
 use cedar_policy::{Policy, PolicyId, PolicySet, Schema, ValidationMode, Validator};
 use std::str::FromStr;
 
@@ -9,25 +7,16 @@ use super::grant_rules::GRANT_RULES;
 
 pub(super) const SCHEMA: &str = include_str!("schema.json");
 
-/// Every policy file in the bundle. A new policy set adds its file here.
 pub(super) const POLICY_FILES: &[&str] = &[include_str!("tools.cedar"), include_str!("apps.cedar")];
 
-/// The id prefixes of policies built at evaluation from stored data, one per
-/// policy set that builds them. No checked-in policy uses one, so a built
-/// policy's id never collides with a checked-in one.
 const BUILT: &[&str] = &[GRANT_RULES];
 
-/// The bundle: its schema, and its checked-in policies under their `@id`s.
 pub(super) struct Bundle {
     schema: Schema,
     policies: PolicySet,
 }
 
 impl Bundle {
-    /// The checked-in bundle, refused when the schema or a policy file does
-    /// not parse, a policy has no `@id`, an `@id` repeats or is reserved for
-    /// policies built from stored data, or the policies do not validate
-    /// strictly against the schema without a warning.
     pub(super) fn load() -> Result<Self, ToolPolicyUnavailable> {
         Self::from_sources(SCHEMA, POLICY_FILES)
     }
@@ -60,7 +49,6 @@ impl Bundle {
         &self.schema
     }
 
-    /// The bundle's policies with `extra` added, validated together.
     pub(super) fn with(&self, extra: Vec<Policy>) -> Result<PolicySet, ToolPolicyUnavailable> {
         let mut policies = self.policies.clone();
         for policy in extra {
@@ -74,7 +62,6 @@ impl Bundle {
         Ok(policies)
     }
 
-    /// The checked-in policies alone.
     pub(super) fn policies(&self) -> &PolicySet {
         &self.policies
     }

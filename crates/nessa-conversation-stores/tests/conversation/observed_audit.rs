@@ -1,5 +1,3 @@
-//! `ObservedExecutionAudit`: a written record is told as turn telemetry; a
-//! record that failed to write is told as nothing.
 use super::*;
 use nessa_agent_domain::agent_execution::{
     executions::{
@@ -159,9 +157,7 @@ fn a_finished_turn_ends_the_span_of_the_one_conversation_that_admitted_it() {
     let mut admitted = Admitted::default();
     admitted.remember("a", "turn-1", Run::here());
     assert_eq!(admitted.finished("turn-1").unwrap().0, "a");
-    // Told once: a second Finished for it ends nothing.
     assert!(admitted.finished("turn-1").is_none());
-    // Never admitted here (say, before a restart): nothing to end.
     assert!(admitted.finished("turn-2").is_none());
 }
 
@@ -171,7 +167,6 @@ fn two_conversations_running_one_execution_id_end_neither_span_rather_than_the_w
     admitted.remember("a", "same", Run::here());
     admitted.remember("b", "same", Run::here());
     assert!(admitted.finished("same").is_none());
-    // Once one has ended by its own queue record, the other is told apart.
     admitted.forget("a", "same");
     assert_eq!(admitted.finished("same").unwrap().0, "b");
 }

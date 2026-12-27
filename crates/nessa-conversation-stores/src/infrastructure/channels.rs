@@ -1,5 +1,3 @@
-//! Where channels are kept (`channels.sqlite3`, `channels.sql`) and how a
-//! folder is checked before agents may work in it.
 use crate::application::{
     ChannelFolders, ChannelStore, ConversationError, ConversationFuture, FolderRefusal,
     OwnerTransfer, PinnedStart, PlaceWrite, ReplyStyleStore, StepAgentStore,
@@ -40,14 +38,11 @@ const COLUMNS: &str = "channel, organization_id, owner_kind, owner_id, request_i
                        folder_made, agent, model, mode, notes, resources, created_at, coordinator_placement, thread_placement, coordinator_on, \
                        (SELECT coordinator FROM channel_coordinator_replacements WHERE channel = channels.channel ORDER BY generation DESC LIMIT 1), twin_of, made_for";
 
-/// Channels and their conversations, in one private SQLite file.
 pub struct LocalChannelStore {
     connection: Arc<Mutex<Connection>>,
 }
 
 impl LocalChannelStore {
-    /// Open the database at `path`, in a private directory owned by this OS
-    /// user, creating it when absent.
     pub fn open(path: &Path) -> Result<Self, OpenError> {
         let connection = nessa_data::local::open(path, &schema()?)?;
         Ok(Self {
@@ -71,7 +66,6 @@ impl LocalChannelStore {
     }
 }
 
-/// A group that owns a channel is not deleted: the channel must move first.
 impl nessa_auth::application::group_admin::GroupResources for LocalChannelStore {
     fn keeps(
         &self,
@@ -110,7 +104,6 @@ fn unreadable(channel: &str) -> ConversationError {
     ConversationError::Metadata
 }
 
-/// A row as it is stored, before it is read back into a channel.
 type Stored = (
     String,
     String,
@@ -314,7 +307,6 @@ fn place_read(
     .map_err(|_| invalid())
 }
 
-/// The rows one owner holds, as `?1`, `?2` and `?3`.
 const OWNED_BY: &str = "organization_id = ?1 AND owner_kind = ?2 AND owner_id = ?3";
 
 fn channel_place(
@@ -407,8 +399,6 @@ impl ChannelStore for LocalChannelStore {
                         resources,
                         i64::try_from(made.created_at_ms())
                             .map_err(|_| ConversationError::InvalidInput)?,
-                        // Every channel runs here (ADR 1417); the columns
-                        // stay for the rows earlier builds wrote.
                         "local",
                         "local",
                         made.coordinator_on(),
@@ -421,8 +411,6 @@ impl ChannelStore for LocalChannelStore {
                 return Ok(made);
             }
             by_request(connection, made.owner(), made.request_id())?
-            // The id is made from the owner and request id, so a kept row
-            // under the same id is under the same request.
             .ok_or(ConversationError::RequestConflict)
         })
     }
@@ -874,7 +862,6 @@ impl ChannelStore for LocalChannelStore {
     }
 }
 
-/// A style as one row's `style` and `text` columns.
 fn style_columns(style: &ReplyStyle) -> (&'static str, Option<&str>) {
     match style {
         ReplyStyle::Plain => ("plain", None),
@@ -883,7 +870,6 @@ fn style_columns(style: &ReplyStyle) -> (&'static str, Option<&str>) {
     }
 }
 
-/// A row's `style` and `text`, read back; anything else is not one we wrote.
 fn style_of(style: &str, text: Option<String>) -> Result<ReplyStyle, ConversationError> {
     match (style, text) {
         ("plain", None) => Ok(ReplyStyle::Plain),
@@ -1106,23 +1092,14 @@ impl StepAgentStore for LocalChannelStore {
     }
 }
 
-/// The file system a channel's folder and resources live on. A chosen
-/// folder is refused when agents must not work there: the root of a drive,
-/// a system folder, Nessa's own data other than a folder under its channels
-/// folder, or a folder that holds the home folder or Nessa's data (`/Users`
-/// would give an agent `~/.nessa` and every other person's home).
 pub struct LocalChannelFolders {
-    /// Nessa's data folder (`~/.nessa`), resolved.
     data: PathBuf,
     copies: super::folder_copies::Copies,
-    /// Where folders are made for channels no folder was chosen for.
     channels: PathBuf,
     home: Option<PathBuf>,
-    /// Folders, and everything under them, no agent works in.
     system: Vec<PathBuf>,
 }
 
-/// This system's folders no agent works in, nor in anything under them.
 fn system_folders() -> Vec<PathBuf> {
     if cfg!(windows) {
         [
@@ -1161,13 +1138,10 @@ fn system_folders() -> Vec<PathBuf> {
 }
 
 impl LocalChannelFolders {
-    /// Check folders against `data`, and make channel folders in
-    /// `data/channels`. `home` is the person's home folder.
     pub fn new(data: &Path, home: Option<PathBuf>) -> std::io::Result<Self> {
         Self::with_system(data, home, system_folders())
     }
 
-    /// As [`Self::new`], with the system folders named.
     pub fn with_system(
         data: &Path,
         home: Option<PathBuf>,
@@ -1196,9 +1170,6 @@ impl LocalChannelFolders {
     }
 
     fn refused(&self, folder: &Path) -> bool {
-        // The temporary folders are inside /var and are places a person may
-        // well work in: being in one does not count as being in the system
-        // folder that holds it. It still counts for any other system folder.
         let in_temporary_within = |system: &Path| {
             ["/private/var/folders", "/var/tmp"]
                 .iter()
@@ -1206,9 +1177,7 @@ impl LocalChannelFolders {
                     folder.starts_with(temporary) && Path::new(temporary).starts_with(system)
                 })
         };
-        // A folder holding `inner`, or `inner` itself.
         let holds = |inner: &Path| inner.starts_with(folder);
-        // In a system folder, or holding one (`/private` holds `/etc`).
         let system = self.system.iter().any(|system| {
             (folder.starts_with(system) && !in_temporary_within(system)) || holds(system)
         });
@@ -1221,10 +1190,6 @@ impl LocalChannelFolders {
     }
 }
 
-/// A resolved path as it is kept, shown and handed to an agent. Every path
-/// here is resolved with `dunce`, which on Windows leaves off the `\\?\`
-/// prefix where the plain form names the same place, so the checks, the
-/// storage calls and what is kept all see one form.
 fn kept(path: PathBuf) -> Result<ChannelPath, FolderRefusal> {
     ChannelPath::new(path).map_err(|_| FolderRefusal::Refused)
 }

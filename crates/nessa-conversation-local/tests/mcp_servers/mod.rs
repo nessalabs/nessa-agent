@@ -1,15 +1,3 @@
-//! The gateway's side of one MCP connection per server for each harness
-//! session: what stands in for a server, the relay socket's hello ("A
-//! stand-in" table, Hello and Opening rows), the `mcp-relay` command, and a
-//! harness's traffic reaching a real server through both on a session of its
-//! own. A real `nessa mcp-relay` process is driven in `tests/mcp_relay.rs`.
-//!
-//! ```text
-//! domain    -> configuration_digest / relay_arguments / admit
-//! relay     -> Relay::serve over an in-memory socket -> McpServers -> server.py
-//! command   -> relay() against a scripted gateway
-//! end_to_end-> relay() -> Relay::serve -> McpServers -> server.py
-//! ```
 use super::infrastructure::{
     read_line, relay, write_line, Answer, ConversationGrants, Hello, ListedToolUis, OsTokens,
     Refusal, Relay, RelayFailure, StandInOrigin, TokenSource, HELLO_TIMEOUT, MAX_HELLO_BYTES,
@@ -40,19 +28,14 @@ fn fixture() -> StdioMcpServer {
     }
 }
 
-/// The key these tests' relays digest with.
 fn key() -> ConfigurationKey {
     ConfigurationKey::new([7; 32])
 }
 
-/// The digest of `server` started with no environment, under [`key`]: what
-/// [`relay_for`]'s stand-ins carry.
 fn digest(server: &StdioMcpServer) -> String {
     configuration_digest(&key(), &server.command, &server.args, &BTreeMap::new())
 }
 
-/// The relay for `servers`, the sessions behind it, and the grants it lets
-/// stand-ins through by.
 fn relay_for(servers: Vec<StdioMcpServer>) -> (Arc<Relay>, McpServers, ConversationGrants) {
     let launches = servers
         .iter()
@@ -71,7 +54,6 @@ fn relay_for(servers: Vec<StdioMcpServer>) -> (Arc<Relay>, McpServers, Conversat
     )
 }
 
-/// A grant for `conversation`'s open, and the token its stand-ins carry.
 fn granted(grants: &ConversationGrants, conversation: &str) -> (StandInGrant, String) {
     let grant = grants.grant(&SessionId::new(conversation).unwrap());
     let token = grant
@@ -102,16 +84,12 @@ fn the_digest_changes_with_the_command_each_argument_each_variable_and_their_bou
     let other_command =
         configuration_digest(&key(), &PathBuf::from("/usr/bin/python"), &base.args, &none);
     let other_args = at(&["x".into()], &none);
-    // Where one argument ends is part of it: ["ab"] is not ["a", "b"].
     let joined = at(&["ab".into()], &none);
     let split = at(&["a".into(), "b".into()], &none);
-    // And with as many arguments either way: ["ab", "c"] is not ["a", "bc"].
     let left = at(&["ab".into(), "c".into()], &none);
     let right = at(&["a".into(), "bc".into()], &none);
     let no_args = at(&[], &none);
     let empty = at(&[String::new()], &none);
-    // A variable's value and its name are each part of it, and so is where
-    // the one ends and the other begins (#391 PR 2 pass 2b, decision 2).
     let token = at(&base.args, &with(&[("TOKEN", "one")]));
     let rotated = at(&base.args, &with(&[("TOKEN", "two")]));
     let renamed = at(&base.args, &with(&[("TOKEN2", "one")]));
@@ -138,7 +116,6 @@ fn the_digest_changes_with_the_command_each_argument_each_variable_and_their_bou
             assert_ne!(one, other);
         }
     }
-    // Keyed: another process's key gives another digest of the same server.
     let other_key = configuration_digest(
         &ConfigurationKey::new([8; 32]),
         &base.command,
@@ -149,10 +126,6 @@ fn the_digest_changes_with_the_command_each_argument_each_variable_and_their_bou
     assert_eq!(format!("{:?}", key()), "ConfigurationKey(..)");
 }
 
-/// #391 PR 2 pass 2b, decision 2: a stand-in's arguments, which a process
-/// list shows, hold neither a variable's value nor an unkeyed hash of it, nor
-/// the unkeyed digest of the configuration — nothing a guessed value could be
-/// checked against without the process's key.
 #[test]
 fn a_stand_ins_arguments_reveal_nothing_about_a_variables_value() {
     use sha2::{Digest, Sha256};
@@ -162,7 +135,6 @@ fn a_stand_ins_arguments_reveal_nothing_about_a_variables_value() {
     let digest = configuration_digest(&key(), &base.command, &base.args, &environment);
     let arguments = relay_arguments("/tmp/nessa-mcp-501/s.sock", &base.name, &digest).join(" ");
     let hex = |bytes: &[u8]| format!("{:x}", Sha256::digest(bytes));
-    // The same fields, length-prefixed as the keyed digest takes them, unkeyed.
     let mut unkeyed = Sha256::new();
     for field in [
         base.command.as_os_str().as_encoded_bytes(),
@@ -207,15 +179,12 @@ fn a_stand_in_is_let_through_only_for_a_configured_server_as_configured() {
         admit("other", "sha256:a", &configured),
         Err(StandInRefusal::UnknownServer)
     );
-    // A name is a key, never something an inherited property answers to.
     assert_eq!(
         admit("constructor", "sha256:a", &configured),
         Err(StandInRefusal::UnknownServer)
     );
 }
 
-/// The relay's side of one connection, served in the background, and the
-/// stand-in's end of it.
 fn connect(
     relay: &Arc<Relay>,
 ) -> (
@@ -268,7 +237,6 @@ async fn a_stand_in_for_an_unknown_or_changed_server_is_refused_by_reason() {
     ));
 }
 
-/// What a hello naming `token` is answered, for the configured `server`.
 async fn answered(relay: &Arc<Relay>, server: &StdioMcpServer, token: &str) -> Option<Answer> {
     let (mut read, mut write) = connect(relay);
     hello(&mut write, &server.name, &digest(server), token).await;
@@ -287,7 +255,6 @@ fn unknown_session(answer: Option<Answer>) -> bool {
 
 #[tokio::test]
 async fn a_stand_in_without_a_token_the_gateway_issued_is_refused_and_starts_nothing() {
-    // A server that leaves a mark when it is started, and does nothing else.
     let marks = tempfile::tempdir().unwrap();
     let mark = marks.path().join("started");
     let marking = StdioMcpServer {
@@ -297,20 +264,17 @@ async fn a_stand_in_without_a_token_the_gateway_issued_is_refused_and_starts_not
     };
     let (relay, _, grants) = relay_for(vec![marking.clone()]);
     let (_grant, token) = granted(&grants, "conversation");
-    // None, forged, and one a character off: refused, and nothing started.
     let mut off = token.clone();
     off.replace_range(0..1, if token.starts_with('0') { "1" } else { "0" });
     for forged in [String::new(), "0".repeat(64), off] {
         assert!(unknown_session(answered(&relay, &marking, &forged).await));
     }
     assert!(!mark.exists(), "a server was started for a forged token");
-    // Refused before anything is said of the server: an unknown one too.
     let other = StdioMcpServer {
         name: "other".into(),
         ..marking.clone()
     };
     assert!(unknown_session(answered(&relay, &other, "forged").await));
-    // The issued token does start it — which is what the mark shows.
     assert!(!unknown_session(answered(&relay, &marking, &token).await));
     assert!(mark.exists());
 }
@@ -383,13 +347,11 @@ async fn a_token_maps_to_the_conversation_it_was_issued_for_while_its_grant_live
         &SessionId::new("b").unwrap()
     );
     assert_eq!(grants.live(), 2);
-    // The grant dropped, its token is stale.
     drop(first);
     assert_eq!(grants.owner(&token), None);
     assert_eq!(grants.live(), 1);
 }
 
-/// A random source that has none to give.
 struct NoRandom;
 impl TokenSource for NoRandom {
     fn fill(&self, _: &mut [u8; 32]) -> Result<(), String> {
@@ -403,8 +365,6 @@ async fn without_a_token_an_opens_stand_ins_are_refused() {
     let (_, mcp, _) = relay_for(vec![server.clone()]);
     let grants = ConversationGrants::new(Arc::new(NoRandom));
     let grant = grants.grant(&SessionId::new("conversation").unwrap());
-    // No token to carry, and none registered: its stand-ins say none, and
-    // none is let through.
     assert!(grant.environment().is_empty());
     assert_eq!(grants.live(), 0);
     let relay = Arc::new(Relay::new(Arc::new(mcp), grants, key()));
@@ -461,10 +421,7 @@ async fn a_revoked_grant_refuses_its_token_and_ends_the_sessions_it_opened() {
     });
     let mut answers = BufReader::new(harness_out).lines();
     let pid = place(&mut harness_in, &mut answers).await;
-    // The conversation's provider session ends: its grant goes.
     drop(grant);
-    // Its stand-in ends, its server is closed as the stand-in ending would
-    // close it, and its token is refused from now on.
     let relayed = tokio::time::timeout(std::time::Duration::from_secs(10), relayed)
         .await
         .expect("the stand-in ends");
@@ -483,8 +440,6 @@ async fn a_resumed_conversation_gets_a_new_session_and_two_conversations_their_o
     let first_pid = through(&side, &server, &a).await;
     let other_pid = through(&side, &server, &b).await;
     assert_ne!(first_pid, other_pid, "each conversation its own server");
-    // Resumed: a new grant, a new token, a new session; the old grant's
-    // session ends with it, the other conversation's does not.
     let (_resumed, again) = granted(&grants, "a");
     assert_ne!(again, a);
     let resumed_pid = through(&side, &server, &again).await;
@@ -496,11 +451,6 @@ async fn a_resumed_conversation_gets_a_new_session_and_two_conversations_their_o
     assert_eq!(unsafe { libc::kill(resumed_pid, 0) }, 0);
 }
 
-/// #391 S11, S12: the relay admits each hello against the live set as it is
-/// then. A stand-in already serving keeps its server process; an edited
-/// server's old stand-in is refused `configuration-changed` on its next
-/// hello while the new configuration is let through, and a removed server's
-/// is refused `unknown-server`.
 #[tokio::test]
 async fn a_replaced_set_refuses_old_stand_ins_and_leaves_running_ones_alone() {
     let server = fixture();
@@ -543,11 +493,6 @@ async fn a_replaced_set_refuses_old_stand_ins_and_leaves_running_ones_alone() {
     assert_eq!(unsafe { libc::kill(replaced, 0) }, 0);
 }
 
-/// #391 decision 1: a stand-in admitted against one configuration is never
-/// served by another under the same name. A replacement landing between its
-/// hello's admission and its opening refuses the opening as the admission
-/// would refuse it now: `configuration-changed` for an edit, `unknown-server`
-/// for a removal.
 #[tokio::test]
 async fn a_replacement_between_admission_and_opening_refuses_the_opening() {
     let server = fixture();
@@ -587,8 +532,6 @@ async fn a_replacement_between_admission_and_opening_refuses_the_opening() {
     ));
 }
 
-/// Through the relay with `token`, list and call `where`: the server's pid.
-/// The stand-in is left running, its harness's ends held open.
 async fn through(side: &Arc<Relay>, server: &StdioMcpServer, token: &str) -> libc::pid_t {
     let (stand_in, gateway) = tokio::io::duplex(1024 * 1024);
     let relay_side = side.clone();
@@ -602,12 +545,10 @@ async fn through(side: &Arc<Relay>, server: &StdioMcpServer, token: &str) -> lib
     );
     let mut answers = BufReader::new(harness_out).lines();
     let pid = place(&mut harness_in, &mut answers).await;
-    // Held open for the test's life.
     std::mem::forget((harness_in, answers));
     pid
 }
 
-/// List, then call `where`, as a harness would: the server's pid.
 async fn place(
     harness_in: &mut DuplexStream,
     answers: &mut tokio::io::Lines<BufReader<DuplexStream>>,
@@ -621,8 +562,6 @@ async fn place(
         let mut bytes = serde_json::to_vec(&message).unwrap();
         bytes.push(b'\n');
         harness_in.write_all(&bytes).await.unwrap();
-        // Each answered before the next is asked: a call before its list is
-        // answered is refused.
         answer = serde_json::from_str(&next_line(answers).await).unwrap();
     }
     answer["result"]["structuredContent"]["pid"]
@@ -630,7 +569,6 @@ async fn place(
         .unwrap() as libc::pid_t
 }
 
-/// The next line the stand-in answers, within ten seconds.
 async fn next_line(answers: &mut tokio::io::Lines<BufReader<DuplexStream>>) -> String {
     tokio::time::timeout(std::time::Duration::from_secs(10), answers.next_line())
         .await
@@ -639,7 +577,6 @@ async fn next_line(answers: &mut tokio::io::Lines<BufReader<DuplexStream>>) -> S
         .expect("a line, not the end")
 }
 
-/// Until `pid` has exited, within five seconds.
 async fn gone(pid: libc::pid_t) {
     tokio::time::timeout(std::time::Duration::from_secs(5), async {
         // SAFETY: signal 0 only asks whether the process exists.
@@ -676,7 +613,6 @@ async fn a_hello_that_is_not_one_bounded_json_line_is_closed_without_an_answer()
         b"not json\n".to_vec(),
         b"{\"server\":\"fixture\",\"configuration\":\"x\",\"extra\":1}\n".to_vec(),
         vec![b' '; MAX_HELLO_BYTES + 1],
-        // A hello that would be read, but only past the bound.
         [
             vec![b' '; MAX_HELLO_BYTES],
             b"{\"server\":\"fixture\",\"configuration\":\"x\",\"session\":\"x\"}\n".to_vec(),
@@ -706,7 +642,6 @@ async fn a_stand_in_that_never_says_hello_is_closed() {
     assert!(rest.is_empty());
 }
 
-/// A gateway that answers the hello with `answer` and then echoes.
 fn scripted(answer: Option<Answer>) -> DuplexStream {
     let (stand_in, gateway) = tokio::io::duplex(64 * 1024);
     tokio::spawn(async move {
@@ -778,8 +713,6 @@ async fn the_relay_command_copies_both_ways_until_the_gateway_closes() {
     let mut line = String::new();
     echoed.read_line(&mut line).await.unwrap();
     assert_eq!(line, "{\"a\":1}\n");
-    // The harness closes its input; the gateway, seeing that, closes; the
-    // stand-in ends.
     drop(harness_in);
     let running = tokio::time::timeout(std::time::Duration::from_secs(10), running)
         .await
@@ -787,9 +720,6 @@ async fn the_relay_command_copies_both_ways_until_the_gateway_closes() {
     assert_eq!(running.unwrap(), Ok(()));
 }
 
-/// #435: an open's grant holds the very results the stand-ins its token lets
-/// through keep — those of the owner the relay resolves that token to — and
-/// another open's grant, of the same conversation, holds others.
 #[test]
 fn an_opens_grant_holds_what_the_stand_ins_under_its_token_forward() {
     let (_, _, grants) = relay_for(vec![fixture()]);
@@ -804,9 +734,6 @@ fn an_opens_grant_holds_what_the_stand_ins_under_its_token_forward() {
     );
 }
 
-/// A harness reaches the real server through `mcp-relay` and the relay
-/// socket, on a session of its own, and the view's lookup reads that
-/// session's list; the session ends with the stand-in.
 #[tokio::test]
 async fn a_harness_through_the_relay_gets_a_session_of_its_own() {
     let server = fixture();
@@ -839,7 +766,6 @@ async fn a_harness_through_the_relay_gets_a_session_of_its_own() {
         initialized["result"]["serverInfo"]["name"],
         "fixture-process"
     );
-    // Listed first, as a harness lists before it calls.
     harness_in
         .write_all(&ask(
             json!({ "jsonrpc": "2.0", "id": 9, "method": "tools/list" }),
@@ -855,8 +781,6 @@ async fn a_harness_through_the_relay_gets_a_session_of_its_own() {
     let pid = place["result"]["structuredContent"]["pid"]
         .as_i64()
         .unwrap() as libc::pid_t;
-    // The view's lookup reads the conversation's session's list, once it has
-    // been read; another conversation sees none of it.
     let uis = ListedToolUis(Arc::new(mcp.clone()));
     let chart = McpTool::new("fixture", "show_chart").unwrap();
     tokio::time::timeout(std::time::Duration::from_secs(5), async {
@@ -881,7 +805,6 @@ async fn a_harness_through_the_relay_gets_a_session_of_its_own() {
         uis.resource_uri(&conversation, &McpTool::new("fixture", "remember").unwrap()),
         None
     );
-    // The harness goes; its stand-in and session end, and the server with them.
     drop(harness_in);
     let relayed = tokio::time::timeout(std::time::Duration::from_secs(10), relayed)
         .await
@@ -904,7 +827,6 @@ fn a_refusals_message_is_one_bounded_line() {
     assert_eq!(said("could not\nstart\u{7}"), "could not start ");
     let long = "é".repeat(600);
     assert_eq!(said(&long).chars().count(), 512);
-    // However JSON escapes what is left, the answer stays within the bound.
     let answer = Answer::Refused {
         reason: Refusal::Unavailable,
         message: said(&"\\".repeat(600)),

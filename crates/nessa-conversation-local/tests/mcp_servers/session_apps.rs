@@ -1,6 +1,3 @@
-//! [`SessionApps`] gives the SDK the protocol's budgets (`x-mcpAppCallTiming`):
-//! an app's call waits `MCP_APP_CALL_TIMEOUT_MS` and its read `MCP_APP_READ_TIMEOUT_MS`, over
-//! a real server's session, measured on a clock that records every wait.
 use super::SessionApps;
 use nessa_acp::sessions::StdioMcpServer;
 use nessa_agent_domain::agent_execution::sessions::SessionId;
@@ -23,7 +20,6 @@ use std::{
     time::Duration,
 };
 
-/// The runtime's clock, noting how long each wait it is asked for is.
 #[derive(Default)]
 struct WaitRecorder {
     clock: RuntimeClock,
@@ -48,8 +44,6 @@ impl Clock for WaitRecorder {
     }
 }
 
-/// Whether one of `waits` is `budget`, less the moment between reading the
-/// clock for the deadline and for the wait.
 fn waited(waits: &[Duration], budget: u64) -> bool {
     let budget = Duration::from_millis(budget);
     waits

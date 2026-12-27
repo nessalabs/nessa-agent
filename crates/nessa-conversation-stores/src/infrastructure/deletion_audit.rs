@@ -1,17 +1,3 @@
-//! Durable conversation-deletion evidence, committed before any history is erased.
-//!
-//! One record per conversation, named for it: a conversation is deleted once,
-//! so a repeated delete acknowledges the same record again, and a record that
-//! contradicts the stored one in anything but when it was observed is refused
-//! rather than written over
-//! (`a_repeated_deletion_is_acknowledged_and_a_contradicting_one_fails_closed`).
-//! Private, synced, and published whole. Nothing here removes a record, and a
-//! delete leaves the other audit stores as they were
-//! (`deleting_on_the_local_stores_erases_what_it_owns_and_leaves_every_audit_record`).
-//!
-//! When the record was observed is this adapter's reading of its injected
-//! clock as it builds the record. It is not a claim about when anything was
-//! erased, which happens after the record is acknowledged.
 use super::evidence_record::told_id;
 use crate::{
     application::{
@@ -36,7 +22,6 @@ pub struct DurableConversationDeletionAudit {
 }
 
 impl DurableConversationDeletionAudit {
-    /// Keep records in the private `directory`, observed by `clock`.
     pub fn new(directory: PathBuf, clock: Arc<dyn Clock>) -> Result<Self, ConversationError> {
         create_directory(&directory).map_err(|_| ConversationError::Audit)?;
         Ok(Self { directory, clock })
@@ -89,9 +74,6 @@ impl ConversationDeletionAudit for DurableConversationDeletionAudit {
                     .write_all(b"\n")
                     .and_then(|_| file.as_file().sync_all())
                     .map_err(|_| ConversationError::Audit)?;
-                // Published without replacing. Two deletes racing to write the
-                // first record meet here, and the later one is held to what the
-                // earlier one wrote instead of writing over it.
                 let new = match file.publish(&destination) {
                     Ok(()) => true,
                     Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
@@ -115,10 +97,6 @@ impl ConversationDeletionAudit for DurableConversationDeletionAudit {
     }
 }
 
-/// Whether a record is already stored under this name: `false` when there is
-/// none, `true` when there is and it says what `value` says, and a failure
-/// when it cannot be read or says anything else. When it was observed is the
-/// one thing a repeat may say differently.
 fn matches_stored(
     destination: &Path,
     id: &str,

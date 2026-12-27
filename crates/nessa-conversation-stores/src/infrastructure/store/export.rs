@@ -1,6 +1,3 @@
-//! Rows the export cut keeps from this database. The journal is read here
-//! because this store owns it.
-
 use super::cached::CachedSql;
 use std::path::Path;
 
@@ -9,58 +6,43 @@ use crate::application::{ConversationError, ResourceKind};
 use nessa_data::local::rusqlite::{Connection, Error, OpenFlags, Row};
 use serde_json::{json, Value};
 
-/// One party that no longer holds its grant: a revoke, or a receiver the
-/// grant moved off. `capabilities` is what that party held.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RevocationFact {
     pub conversation_id: String,
     pub receiver_id: String,
     pub credential_id: String,
-    /// The capabilities the revoke took away, as [`Capabilities::as_str`].
     pub capabilities: String,
     pub sequence: u64,
 }
 
-/// A row the cut can name but not read.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ExportSkip {
     Metadata { identity: String },
     Grant { identity: String },
 }
 
-/// One row the cut can name.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NamedRecord {
     pub identity: String,
     pub bytes: Vec<u8>,
 }
 
-/// Tombstones and revocations from one metadata snapshot, the fences an
-/// export appends while admission is still held.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ExportFences {
     pub tombstones: Vec<NamedRecord>,
     pub revocations: Vec<RevocationFact>,
 }
 
-/// A read transaction on the metadata database.
-///
-/// [`Self::open`] records `head:journal` and keeps that snapshot. [`Self::facts`]
-/// reads rows from it after admission has been released.
 pub struct MetadataSnapshot {
     connection: Connection,
     watermark: String,
 }
 
 impl MetadataSnapshot {
-    /// Begin a read transaction. A missing or unreadable file is
-    /// [`ConversationError::Metadata`]. The file is not created.
     pub fn open(path: &Path) -> Result<Self, ConversationError> {
         Self::open_with_grants(path, &super::grant_database::path(path))
     }
 
-    /// Read the explicitly composed grant file without creating either file.
-    /// The standalone `open` convention is the sibling grant file.
     pub fn open_with_grants(path: &Path, grants: &Path) -> Result<Self, ConversationError> {
         let connection = Connection::open_with_flags(
             path,
@@ -77,11 +59,6 @@ impl MetadataSnapshot {
         })
     }
 
-    /// Tombstones and revocations from this snapshot.
-    ///
-    /// A row that cannot be decoded or named fails the source. Leaving it
-    /// out would look like a re-grant, and reconciliation would delete a
-    /// fence already stored. [`Self::facts`] still names that row.
     pub fn fences(&self) -> Result<ExportFences, ConversationError> {
         let mut skipped = Vec::new();
         let tombstones = tombstones(&self.connection, &mut skipped)?;
@@ -102,10 +79,8 @@ impl MetadataSnapshot {
     }
 }
 
-/// The metadata database at one read.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ExportFacts {
-    /// Catalogue head and the latest journal sequence, `head:journal`.
     pub watermark: String,
     pub conversations: Vec<NamedRecord>,
     pub summaries: Vec<NamedRecord>,
@@ -344,9 +319,6 @@ fn revocation_rows(
             let credential_id: String = row.get(3)?;
             let capabilities: String = row.get(4)?;
             let sequence: i64 = row.get(5)?;
-            // A paired grant is fenced by its receiver. A grant that stores
-            // none is fenced by its principal, in the same field: the
-            // deletion line still names one party.
             let receiver_id = receiver_id.unwrap_or(principal_id);
             Ok::<_, Error>((
                 conversation_id,

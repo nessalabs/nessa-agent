@@ -1,4 +1,3 @@
-//! A model journal cannot commit a different request, actor, or half selection.
 use super::{new_id, opened, owned, raw, LocalConversationStore};
 use crate::application::{
     ConversationAgentSwitch, ConversationAgentSwitchState, ConversationError,

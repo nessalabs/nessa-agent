@@ -1,15 +1,3 @@
-//! Every cause behind a refused conversation command, as static names for
-//! the gateway log.
-//!
-//! A wire code keeps one cause and drops the rest: a close whose agent and
-//! upload release both failed answers with the agent's code, and admission
-//! evidence that lost audit and storage answers `audit_unavailable`. The
-//! log is where the others stay, so this names each variant and walks into
-//! every nested failure and typed reason. Each match names every variant,
-//! so a new one is named here too. Free text is never written — transport
-//! and protocol text, provider diagnostics, hook messages, paths, policy and
-//! agent ids — only names, typed reasons and numbers.
-
 use super::{
     ConversationError, DeletionFailures, LibraryRefusal, McpAppError, StopCause, StopFailure,
     StopFault,
@@ -36,8 +24,6 @@ pub fn trace_refusal_causes(method: &str, error: &ConversationError) {
     );
 }
 
-/// A name, then the nested causes that failed as `(label: cause, ...)`;
-/// just the name when none did.
 struct Group<'a> {
     out: &'a mut String,
     open: bool,
@@ -49,7 +35,6 @@ impl<'a> Group<'a> {
         Self { out, open: false }
     }
 
-    /// Where the next cause is written, after its separator and label.
     fn cause(&mut self, label: &str) -> &mut String {
         self.out.push_str(if self.open { ", " } else { "(" });
         self.open = true;
@@ -266,7 +251,6 @@ fn conversation(out: &mut String, error: &ConversationError) {
         E::McpApp(error) => {
             let mut group = Group::new(out, "mcp-app");
             group.cause("").push_str(error.code().as_str());
-            // The server's JSON-RPC code, never its message.
             if let McpAppError::Remote(Some((code, _))) = error {
                 let _ = write!(group.cause("remote"), "{code}");
             }
@@ -414,18 +398,12 @@ fn provider(out: &mut String, why: &ProviderFault) {
     out.push_str(name);
 }
 
-/// A cause whose payload is a typed reason with no free text — fieldless
-/// enums and sizes — written as its `Debug` form.
 fn typed(out: &mut String, name: &str, reason: &impl std::fmt::Debug) {
     let mut group = Group::new(out, name);
     let _ = write!(group.cause(""), "{reason:?}");
     group.end();
 }
 
-/// Which storage failure `conversation_storage_unavailable` stood for: `busy`
-/// is a lease or owner someone else holds, `io` the store refusing or failing
-/// the work. A shutdown keeps both of its failures, bounded by the storage
-/// diagnostic tree limits.
 fn storage_cause(out: &mut String, error: &StorageError) {
     let name = match error {
         StorageError::Closed => "storage-closed",

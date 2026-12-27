@@ -1,16 +1,3 @@
-//! The execution audit, also told as turn telemetry.
-//!
-//! Wraps the durable execution audit. Each record is written first; only once
-//! the write succeeded is the turn event it tells emitted, so telemetry never
-//! says something happened that the audit does not hold. Telemetry is lossy
-//! and the audit is not: a failed write fails exactly as it would unwrapped,
-//! and emits nothing (`a_failed_write_emits_nothing`).
-//!
-//! ```text
-//! SDK ──record──▶ ObservedExecutionAudit ──record──▶ durable audit
-//!                          │ written
-//!                          └──emit──▶ Telemetry (turn_telemetry's events)
-//! ```
 use super::audit_mapping::{
     cancellation_reason, execution_outcome, invocation_stage, scheduling_cause, submission_mode,
 };
@@ -37,12 +24,10 @@ use nessa_telemetry::{Event, Fact, Run, Telemetry};
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 
-/// Most turns whose conversation is remembered at once, for their ends.
 const MOST_REMEMBERED: usize = 4096;
 
 const MOST_ENDED: usize = 256;
 
-/// An execution audit whose written records are also emitted as telemetry.
 pub struct ObservedExecutionAudit {
     audit: Arc<dyn ExecutionAudit>,
     telemetry: Telemetry,
@@ -50,15 +35,8 @@ pub struct ObservedExecutionAudit {
     admitted: Mutex<Admitted>,
 }
 
-/// Which conversation admitted each running execution. `Finished` names the
-/// provider's session, not the conversation, and execution ids are unique
-/// only within a conversation, so a turn's end is matched to the admission
-/// that named it. Bounded: past [`MOST_REMEMBERED`] the oldest is forgotten,
-/// and its end is not told (telemetry may be lost; the audit is not).
 #[derive(Default)]
 struct Admitted {
-    /// Execution id to the conversations that admitted it, each with the
-    /// order it was remembered in.
     by_execution: HashMap<String, Vec<(String, u64, Run)>>,
     order: VecDeque<(String, String, u64)>,
     next: u64,
@@ -100,9 +78,6 @@ impl Admitted {
         self.forget_exactly(execution, conversation, None);
     }
 
-    /// The one conversation running `execution`, taken out. Two
-    /// conversations running the same id cannot be told apart, so neither is
-    /// ended rather than the wrong one.
     fn finished(&mut self, execution: &str) -> Option<(String, Run)> {
         let turn = self.running(execution)?;
         self.by_execution.remove(execution);
@@ -138,8 +113,6 @@ impl Admitted {
 }
 
 impl ObservedExecutionAudit {
-    /// Write to `audit`; tell what was written to `telemetry`, at times read
-    /// from `clock`.
     pub fn new(
         audit: Arc<dyn ExecutionAudit>,
         telemetry: Telemetry,
@@ -237,7 +210,6 @@ impl ExecutionAudit for ObservedExecutionAudit {
     }
 }
 
-/// What a record tells, before the conversation of a finished turn is known.
 enum Told {
     Admitted {
         conversation: String,

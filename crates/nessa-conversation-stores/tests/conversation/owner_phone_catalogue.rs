@@ -1,4 +1,3 @@
-//! Real metadata catalogue tests: no remote activation or native cache authority.
 use super::*;
 use crate::application::{
     AccessAction, AccessAsk, AccessDecision, AccessDenial, CatalogueHead, CataloguePage,
@@ -60,8 +59,6 @@ async fn phone(
     .unwrap()
 }
 fn metadata(f: &Fixture) -> Arc<LocalConversationStore> {
-    // A canonicalized temp path is a reparse point on Windows, which the
-    // private-directory check refuses. Unix resolves the temp alias first.
     #[cfg(windows)]
     let root = f._directory.path().join("metadata");
     #[cfg(not(windows))]
@@ -326,7 +323,6 @@ async fn owner_phone_catalogue_later_denial_returns_no_partial_page_or_new_curso
             "two distinct real live/tombstone candidate facts; no retry scan"
         );
         assert_eq!(request.pass, checkpoint);
-        // Refusal has no manifest payload or denied-ID cursor to disclose.
         let error = match result {
             Err(error) => format!("{error:?}"),
             Ok(_) => unreachable!(),

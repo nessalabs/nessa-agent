@@ -1,23 +1,3 @@
-//! Bounded synchronous sync-engine reads over the authenticated metadata port.
-//! Product catalogue dispatch supplies the authenticated network boundary.
-//! This adapter accepts only a scope and owner already chosen by the host,
-//! and never opens a writer or provider.
-//!
-//! ```text
-//! manifest ──▶ ConversationCatalogue::page (granted rows, an index)
-//!          ──▶ CatalogueEntryAdmission::admits each
-//!              Shown ──▶ the page | Dropped ──▶ left out, and the index
-//!              is read on past it until the page is full or ends
-//!              | Undecided ──▶ Unavailable
-//! resolve  ──▶ ConversationCatalogue::resolve ──▶ admits
-//!              Shown ──▶ the entry | Dropped, as missing ──▶ Unavailable
-//! ```
-//!
-//! Arrows are calls. A page's continuation is its last entry's key, and a
-//! page that says more follow must hold one, so a page the policy shortened
-//! is filled from further on rather than returned short: a run of refused
-//! rows longer than a page would otherwise stop the pass for good.
-
 use crate::application::{
     CatalogueDescriptor, CatalogueEntryAccess, CatalogueEntryAnswer, CatalogueKey,
     CataloguePageRequest, CatalogueValue, ConversationCatalogue, ConversationError, Reader,
@@ -59,7 +39,6 @@ enum Command {
     ),
 }
 
-/// Source refusal and an unexpected physical worker exit have distinct meanings.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CatalogueWorkerError {
     Source(CatalogueSourceError),
@@ -80,7 +59,6 @@ impl Worker {
         if let Some(completion) = &state.completion {
             return completion.clone();
         }
-        // Closing admission drains the bounded command queue before join returns.
         drop(state.sender.take());
         let completion = match state.thread.take() {
             Some(worker) => worker
@@ -94,15 +72,12 @@ impl Worker {
 }
 impl Drop for Worker {
     fn drop(&mut self) {
-        // The synchronous source owns its physical worker through the last drop.
-        // Product callers explicitly drain on their tracked non-entered thread.
         let _ = self.finish();
     }
 }
 
 type CatalogueReadiness = Result<(Scope, Option<u64>), CatalogueSourceError>;
 
-// The source caller and entry policy travel with its explicit reader selection.
 struct SourceAdmission {
     owner: Owner,
     entries: CatalogueEntryAccess,
@@ -118,17 +93,12 @@ enum SourceScope {
     Discover { receiver: Id, origin: Id, epoch: Id },
 }
 
-/// Cloneable synchronous source over one exact metadata owner and scope.
-/// Construction, reads and drain can block: use a non-entered blocking thread.
-/// The source-owned runtime has its own blocking pool. Last drop closes its
-/// queue and joins its worker; explicit drain additionally preserves join faults.
 #[derive(Clone)]
 pub struct NessaCatalogueSource {
     scope: Scope,
     worker: Arc<Worker>,
 }
 impl NessaCatalogueSource {
-    /// `entries` admits each entry a page or a resolve returns.
     pub fn new(
         catalogue: Arc<dyn ConversationCatalogue>,
         owner: Owner,
@@ -138,9 +108,6 @@ impl NessaCatalogueSource {
         Self::start_with_spawn(catalogue, owner, entries, scope, spawn_worker, make_runtime)
     }
 
-    /// Capture one actual metadata head and construct its matching sync scope.
-    /// The supplied receiver, origin and opaque epoch are trusted host facts;
-    /// metadata owns the incarnation and revision. No second head is observed.
     pub fn discover(
         catalogue: Arc<dyn ConversationCatalogue>,
         owner: Owner,
@@ -412,8 +379,6 @@ impl NessaCatalogueSource {
     pub fn scope(&self) -> &Scope {
         &self.scope
     }
-    /// Close admission and join the physical worker. Repeated calls share the
-    /// completed result; all clones subsequently refuse new commands.
     pub fn finish(&self) -> Result<(), CatalogueWorkerError> {
         self.worker.finish()
     }
@@ -497,8 +462,6 @@ fn map_error(error: ConversationError) -> CatalogueSourceError {
     }
 }
 
-/// A sync scope is a paired device's: its receiver reads only the rows
-/// granted to it (`share_grants`).
 fn device(scope: &Scope) -> Reader {
     Reader::PairedDevice {
         receiver_id: scope.receiver().as_str().to_owned(),
@@ -522,11 +485,6 @@ async fn read_head_as_reader(
     Ok(head.revision)
 }
 
-/// One page of the reader's catalogue: the index's rows after the request's
-/// cursor, each admitted by the access policy. A row it refuses is left out
-/// and the index read on past it, under the same pass, until the page is
-/// full or the index has nothing more, so the page keeps its continuation:
-/// its last entry, and more to come only when it holds one.
 async fn read_manifest(
     catalogue: &dyn ConversationCatalogue,
     owner: &Owner,
@@ -570,8 +528,6 @@ async fn read_manifest(
         if entries.len() == request.max_entries || !page.has_more {
             break page.has_more;
         }
-        // More follow and some were left out: read on from the last row the
-        // index returned. One that says more follow returned a row.
         pass.cursor = Some(last.ok_or(CatalogueSourceError::Unavailable)?);
     };
     Ok(ManifestPage {
@@ -581,9 +537,6 @@ async fn read_manifest(
     })
 }
 
-/// One entry's current value, when the index finds it for the reader and the
-/// access policy admits it; one it refuses is missing, as an ungranted one
-/// is.
 async fn read_resolved(
     catalogue: &dyn ConversationCatalogue,
     owner: &Owner,
@@ -648,8 +601,6 @@ fn to_entry(descriptor: CatalogueDescriptor) -> ManifestEntry {
     }
 }
 
-/// The entry's payload: its conversation and summary as catalogue metadata,
-/// in the one stored representation the device reads back.
 fn payload(value: &CatalogueValue) -> Result<Vec<u8>, CatalogueSourceError> {
     let conversation = &value.conversation;
     let metadata = CatalogueMetadata::new(

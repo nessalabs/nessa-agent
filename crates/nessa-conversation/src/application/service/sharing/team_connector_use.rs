@@ -35,9 +35,6 @@ fn stand_in(organization: &OrganizationId, connector: &TeamConnector) -> Option<
     }
 }
 
-/// Each stand-in under a name no other has: one whose name another shares,
-/// or which is some connector's id, is offered under its own id, and ids
-/// are unique and never a name another keeps.
 fn unique_names(mut offered: Vec<TeamStandIn>) -> Vec<TeamStandIn> {
     let ids: Vec<String> = offered
         .iter()
@@ -63,9 +60,6 @@ fn unique_names(mut offered: Vec<TeamStandIn>) -> Vec<TeamStandIn> {
 }
 
 impl ConversationService {
-    /// [`Self::team_session`] for a provider open, kept on the opening
-    /// agent's slot as what that open was offered. Every agent opens under the slot `resolve_opening` put in place
-    /// before starting it, so the slot found here is the opening agent's.
     pub async fn team_session_opened(&self, id: &ConversationId) -> TeamSession {
         let offered = self.team_session(id).await;
         if let Some(slot) = self.inner.conversations.lock().await.get(id) {
@@ -74,10 +68,6 @@ impl ConversationService {
         offered
     }
 
-    /// Whether `live`, idle and not already holding `execution`, was opened
-    /// offered other servers than `id`'s chat may reach now: its owner, its profile or the profile's
-    /// connectors moved since. Such an agent is opened again before a new
-    /// message, so the turn is offered what the chat reaches now.
     pub(in crate::application::service) async fn reach_moved(
         &self,
         id: &ConversationId,
@@ -161,10 +151,6 @@ impl ConversationService {
         Ok(Some(unique_names(offered)))
     }
 
-    /// Whether the turn running in `id` now may send `method` to
-    /// `connector`, as Cedar's `connector.use` answers for the chat, its
-    /// profile and the turn read now. Every answer, allowed or refused, is
-    /// recorded before it is given; one that cannot be recorded is refused.
     pub async fn connector_use(
         &self,
         id: &ConversationId,

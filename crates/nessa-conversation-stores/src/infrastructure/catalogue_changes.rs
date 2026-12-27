@@ -23,7 +23,6 @@ struct Registry {
 #[derive(Default)]
 struct State {
     next: u64,
-    // Each registration's signal under its own id, so one leaves in constant time.
     by_owner: HashMap<Owner, HashMap<u64, Arc<CatalogueChangeSignal>>>,
 }
 struct Registration {
@@ -56,8 +55,6 @@ impl CatalogueChanges {
         CatalogueChangeWatch::new(signal, Box::new(registration))
     }
     pub fn publish(&self, target: &Owner) {
-        // Only this owner's interest is captured. Waking outside the registry
-        // lock permits a waker to retire/register source interest.
         let signals = self
             .inner
             .state
@@ -87,7 +84,6 @@ impl Drop for Registration {
             return;
         };
         bucket.remove(&self.id);
-        // An emptied owner's entry goes with its last registration.
         if bucket.is_empty() {
             state.by_owner.remove(&self.target);
         }
@@ -157,7 +153,6 @@ mod tests {
             wait.as_mut().poll(&mut Context::from_waker(Waker::noop())),
             Poll::Pending
         ));
-        // Dropping this future cancels only this wait, not the registration.
     }
 
     #[tokio::test]

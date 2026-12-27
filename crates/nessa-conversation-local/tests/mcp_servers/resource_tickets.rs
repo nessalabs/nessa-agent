@@ -1,5 +1,3 @@
-//! The resource ticket store: what a ticket buys, for how long, against what
-//! bound, what the store keeps of it, and how each ticket's end is recorded.
 use super::*;
 use crate::mcp_servers::infrastructure::ticket_test_support::{
     app, app_initiator, conversation, held, issued, Fixture, RecordingAudit, ScriptedRandom,
@@ -31,9 +29,7 @@ fn issue_then_redeem_hands_over_exactly_the_held_bytes_once() {
             ticket_digest: ResourceTicketDigest::of(&ticket),
         })
     );
-    // A redemption is the route's to record, never an event too.
     assert!(fixture.ends.take().is_empty());
-    // Spent: the second redemption finds nothing, and reports nothing.
     assert_eq!(fixture.store.redeem(ticket.as_bytes()), None);
     assert!(fixture.ends.take().is_empty());
 }
@@ -52,13 +48,10 @@ fn a_ticket_is_refused_from_its_deadline_and_its_expiry_is_reported() {
     )
     .unwrap();
 
-    // One millisecond before its deadline, a ticket still works.
     fixture.clock.advance(RESOURCE_TICKET_LIFETIME_MS - 1);
     assert!(fixture.store.redeem(early.as_bytes()).is_some());
     assert!(ends(&fixture).is_empty());
 
-    // At its deadline it is refused, its bytes are let go of, and it ended
-    // unredeemed.
     fixture.clock.advance(1);
     assert_eq!(fixture.store.redeem(late.as_bytes()), None);
     assert_eq!(
@@ -137,18 +130,15 @@ fn a_conversation_holds_at_most_its_bound_and_each_end_frees_what_it_held() {
     let redeemed = issued(&fixture.store, held(CONVERSATION, mount.clone(), &half)).unwrap();
     let also_released = issued(&fixture.store, held(CONVERSATION, mount.clone(), &half)).unwrap();
     assert_eq!(fixture.store.held_bytes(&us), MAX_HELD_RESOURCE_BYTES);
-    // Full: one byte more is refused, and nothing is reported for it.
     assert_eq!(
         issued(&fixture.store, held(CONVERSATION, mount.clone(), b"x")),
         Err(TicketRefusal::Capacity)
     );
-    // Another conversation's bound is its own.
     assert!(issued(
         &fixture.store,
         held(OTHER_CONVERSATION, mount.clone(), b"x")
     )
     .is_ok());
-    // One resource larger than the bound never fits.
     let other = Fixture::new();
     assert_eq!(
         issued(
@@ -162,12 +152,10 @@ fn a_conversation_holds_at_most_its_bound_and_each_end_frees_what_it_held() {
         Err(TicketRefusal::Capacity)
     );
 
-    // Redemption frees its bytes.
     assert!(fixture.store.redeem(redeemed.as_bytes()).is_some());
     assert_eq!(fixture.store.held_bytes(&us), half.len());
     let released = issued(&fixture.store, held(CONVERSATION, mount.clone(), &half)).unwrap();
 
-    // Release frees its bytes.
     fixture
         .store
         .release_conversation(&us, &McpAppInitiator::System);
@@ -175,7 +163,6 @@ fn a_conversation_holds_at_most_its_bound_and_each_end_frees_what_it_held() {
     assert_eq!(fixture.store.redeem(released.as_bytes()), None);
     assert_eq!(fixture.store.redeem(also_released.as_bytes()), None);
 
-    // Expiry frees its bytes.
     issued(&fixture.store, held(CONVERSATION, mount.clone(), &half)).unwrap();
     issued(&fixture.store, held(CONVERSATION, mount.clone(), &half)).unwrap();
     assert_eq!(
@@ -218,11 +205,9 @@ fn releasing_a_conversation_ends_its_tickets_and_no_others() {
 fn releasing_an_app_ends_only_that_mounts_tickets_and_twice_is_once() {
     let fixture = Fixture::new();
     let mount = app("call-1", "mount-1");
-    // The same tool call mounted again, inline and in a pane.
     let remount = app("call-1", "mount-2");
     let released = issued(&fixture.store, held(CONVERSATION, mount.clone(), PAGE)).unwrap();
     let kept = issued(&fixture.store, held(CONVERSATION, remount.clone(), PAGE)).unwrap();
-    // The same mount ids in another conversation are another app.
     let elsewhere = issued(
         &fixture.store,
         held(OTHER_CONVERSATION, mount.clone(), PAGE),
@@ -242,7 +227,6 @@ fn releasing_an_app_ends_only_that_mounts_tickets_and_twice_is_once() {
         fixture.store.held_bytes(&conversation(CONVERSATION)),
         PAGE.len()
     );
-    // Again: nothing more to end, and nothing reported.
     fixture.store.release_app(
         &conversation(CONVERSATION),
         &mount,
@@ -276,7 +260,6 @@ fn every_ticket_ends_once_whatever_ends_it() {
     fixture
         .store
         .release_conversation(&us, &McpAppInitiator::System);
-    // Each again, in every order, and then their deadline: nothing more ends.
     for ticket in [&redeemed, &app_released, &conversation_released] {
         assert_eq!(fixture.store.redeem(ticket.as_bytes()), None);
     }
@@ -302,8 +285,6 @@ fn every_ticket_ends_once_whatever_ends_it() {
         ]
     );
 
-    // Expiry after a release ends nothing again; a ticket left to expire
-    // ends once, by expiry, however often it is swept and redeemed.
     let expired = issue();
     fixture.clock.advance(RESOURCE_TICKET_LIFETIME_MS);
     fixture.store.sweep();
@@ -339,7 +320,6 @@ fn dropping_the_store_ends_every_ticket_it_still_holds() {
                 ticket_digest: ResourceTicketDigest::of(&ticket).to_hex(),
                 cause: TicketEnd::ConversationEnded,
             },
-            // The gateway stopping: the system's.
             initiator: McpAppInitiator::System,
             ..ended[0].record.clone()
         }
@@ -361,8 +341,6 @@ fn the_store_keeps_only_each_tickets_digest() {
     let digests: HashSet<_> = fixture.store.held_digests().into_iter().collect();
     let expected: HashSet<_> = tickets.iter().map(ResourceTicketDigest::of).collect();
     assert_eq!(digests, expected);
-    // Nothing the store can show of itself has a ticket in it: its digests'
-    // own rendering is of the digest, and no ticket is a digest's hex.
     for (ticket, digest) in tickets
         .iter()
         .zip(tickets.iter().map(ResourceTicketDigest::of))
@@ -385,7 +363,6 @@ fn without_random_bytes_no_ticket_is_issued_and_nothing_is_held() {
     );
     assert_eq!(fixture.store.held_bytes(&conversation(CONVERSATION)), 0);
     assert!(fixture.store.held_digests().is_empty());
-    // The source recovers, and so does issuing.
     fixture.random.fail(false);
     assert!(issued(
         &fixture.store,
@@ -409,7 +386,6 @@ fn a_random_source_that_repeats_itself_issues_no_second_ticket() {
         ),
         Err(TicketRefusal::Unavailable)
     );
-    // The first ticket still holds the first app's bytes, and nothing else.
     let redeemed = fixture.store.redeem(first.as_bytes()).unwrap();
     assert_eq!(redeemed.resource.app(), &app("call-1", "mount-1"));
     assert_eq!(fixture.store.held_bytes(&conversation(CONVERSATION)), 0);
@@ -491,8 +467,6 @@ async fn each_unredeemed_end_is_audited_in_order_and_a_failed_record_does_not_st
     fixture.clock.advance(RESOURCE_TICKET_LIFETIME_MS);
     store.sweep();
     store.release_conversation(&conversation(OTHER_CONVERSATION), &McpAppInitiator::System);
-    // The store dropped is every sender gone: the audit finishes what it was
-    // sent and ends.
     drop(store);
     auditing.await.unwrap();
 
@@ -504,8 +478,6 @@ async fn each_unredeemed_end_is_audited_in_order_and_a_failed_record_does_not_st
             other => panic!("{other:?}"),
         })
         .collect();
-    // `released` was past its deadline by its release: it ended once, by
-    // the sweep, after `expired`.
     assert_eq!(
         digests,
         [&expired, &released].map(|ticket| ResourceTicketDigest::of(ticket).to_hex())
@@ -533,8 +505,6 @@ async fn ends_sent_to_a_channel_arrive_and_a_closed_channel_does_not_stop_cleanu
         TicketEnd::ConversationEnded
     );
 
-    // Nothing receives any more: the end is lost, and said to be, but the
-    // bytes are let go of all the same.
     drop(receiver);
     issued(&store, held(CONVERSATION, app("call-1", "mount-1"), PAGE)).unwrap();
     store.release_conversation(&conversation(CONVERSATION), &McpAppInitiator::System);
@@ -553,7 +523,6 @@ fn a_conversation_holds_at_most_its_count_of_tickets_whatever_their_size() {
         Err(TicketRefusal::Capacity)
     );
     assert!(issued(&fixture.store, held(OTHER_CONVERSATION, mount.clone(), b"")).is_ok());
-    // One redeemed: room for one more.
     assert!(fixture
         .store
         .redeem(tickets.pop().unwrap().as_bytes())
@@ -569,7 +538,6 @@ fn a_discarded_ticket_is_refused_and_its_end_is_not_reported() {
     fixture.store.discard(&ticket);
     assert!(fixture.store.redeem(ticket.as_bytes()).is_none());
     assert_eq!(fixture.store.held_bytes(&conversation(CONVERSATION)), 0);
-    // Nor when its deadline passes.
     fixture.clock.advance(RESOURCE_TICKET_LIFETIME_MS);
     fixture.store.sweep();
     assert!(fixture.ends.take().is_empty());
@@ -583,9 +551,7 @@ fn a_pending_ticket_is_not_redeemable_and_its_end_is_its_issuers_to_learn() {
         .store
         .issue(held(CONVERSATION, mount.clone(), PAGE))
         .unwrap();
-    // Its issue is not on record yet: nobody can have it to spend.
     assert!(fixture.store.redeem(ticket.as_bytes()).is_none());
-    // Released while pending: nothing reported, the issuer told on activation.
     let releaser = app_initiator();
     fixture
         .store
@@ -596,7 +562,6 @@ fn a_pending_ticket_is_not_redeemable_and_its_end_is_its_issuers_to_learn() {
         Err((TicketEnd::AppReleased, releaser))
     );
     assert_eq!(fixture.store.held_bytes(&conversation(CONVERSATION)), 0);
-    // Activated, it is redeemable once.
     let ticket = fixture
         .store
         .issue(held(CONVERSATION, app("call-1", "mount-2"), PAGE))
@@ -685,8 +650,6 @@ async fn a_stopping_recorder_records_every_end_already_sent() {
     for mount in ["mount-1", "mount-2", "mount-3"] {
         issued(&store, held(CONVERSATION, app("call-1", mount), PAGE)).unwrap();
     }
-    // The conversation ends, then the gateway stops — before the recorder has
-    // had a turn. The store, and so the channel's sender, lives on.
     store.release_conversation(&conversation(CONVERSATION), &McpAppInitiator::System);
     let _ = stop.send(());
     audit_ticket_ends(receiver, audit.clone(), stopping).await;
@@ -696,8 +659,6 @@ async fn a_stopping_recorder_records_every_end_already_sent() {
 
 #[test]
 fn a_pending_ticket_released_keeps_how_and_by_whom_past_its_deadline() {
-    // Its issue took longer than its lifetime to record: its end is still
-    // the releaser's, not an expiry by the system.
     let fixture = Fixture::new();
     let mount = app("call-1", "mount-1");
     let ticket = fixture

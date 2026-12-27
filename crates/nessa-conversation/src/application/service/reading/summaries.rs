@@ -8,7 +8,6 @@ use nessa_session_view::view::{DecisionActor, Settlement};
 use tokio::sync::OwnedMutexGuard;
 
 impl ConversationService {
-    /// Record in the conversation's summary that `message` was accepted.
     pub(in crate::application) async fn summarize_message(
         &self,
         id: &ConversationId,
@@ -40,7 +39,6 @@ impl ConversationService {
         .await
     }
 
-    /// Record in the conversation's summary that the agent replied `reply`.
     pub(in crate::application::service) async fn summarize_reply(
         &self,
         id: &ConversationId,
@@ -83,19 +81,6 @@ impl ConversationService {
         .await;
     }
 
-    /// Replace a conversation's summary with what `change` makes of it.
-    ///
-    /// A summary is what a list shows, not what the conversation is, so
-    /// failing to read or write one is logged and the command goes on: the
-    /// list may be stale, the conversation is not
-    /// (`a_summary_that_cannot_be_written_does_not_fail_the_message`). One that
-    /// cannot be read is left alone rather than overwritten with a summary that
-    /// would lose its title.
-    ///
-    /// A deleted conversation's summary is never written. The question is
-    /// asked under the summary lock a delete erases it under, so a reply
-    /// settling after the delete cannot put the summary back
-    /// (`a_late_reply_cannot_write_back_a_deleted_summary`).
     pub(in crate::application::service) async fn change_summary(
         &self,
         id: &ConversationId,
@@ -190,21 +175,10 @@ impl ConversationService {
                 .await;
             self.after_ask_settled(id, &settled);
         }
-        // A view shows the summary's title.
         self.inner.live_changes.publish(id);
         Ok(())
     }
 
-    /// Archive the conversation, or unarchive it: whether `list` shows it by
-    /// default. Nothing is stopped or removed. Returns whether this changed
-    /// it; `false` when it already was in that state, including a repeat of
-    /// the same request, and for a conversation nothing was said in, which is
-    /// in neither list and is left so.
-    ///
-    /// Unlike the rest of the summary this is a person's decision and not a
-    /// projection, so failing to read or write it fails the command with the
-    /// store's typed error instead of being logged and passed over
-    /// (`an_archive_that_cannot_be_written_fails_visibly`).
     pub async fn archive(
         &self,
         id: ConversationId,
@@ -215,16 +189,11 @@ impl ConversationService {
         supervised(async move {
             let _admission = service.admit().await?;
             caller.actor()?;
-            // Access is decided under the summary lock, which a delete erases
-            // the summary under: an archive either lands before that erasure
-            // or finds the tombstone.
             let _writes = service.inner.records.summary_writes().lock(&id).await;
             let record = load_conversation(service.inner.metadata.as_ref(), &id)
                 .await?
                 .ok_or(ConversationError::NotFound)?;
             service.access().admit(&record, &caller)?;
-            // Nothing said, nothing listed, nothing to archive: no summary is
-            // made for it, so it stays out of both lists.
             let Some(previous) = service.inner.summaries.load(&id).await? else {
                 return Ok(false);
             };
@@ -252,7 +221,6 @@ impl ConversationService {
         supervised(async move {
             let _admission = service.admit().await?;
             caller.actor()?;
-            // Under the summary lock, for the reason `archive` gives.
             let _writes = service.inner.records.summary_writes().lock(&id).await;
             let record = load_conversation(service.inner.metadata.as_ref(), &id)
                 .await?
@@ -270,7 +238,6 @@ impl ConversationService {
                 .summaries
                 .record(&id, previous.after_renaming(title), &project_id, None)
                 .await?;
-            // The store's write wakes the list; a view shows the title too.
             service.inner.live_changes.publish(&id);
             Ok(true)
         })

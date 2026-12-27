@@ -6,7 +6,6 @@ use nessa_product_values::limits::{MCP_APP_CALL_TIMEOUT_MS, MCP_APP_READ_TIMEOUT
 use serde_json::Value;
 use std::{sync::Arc, time::Duration};
 
-/// [`McpApps`] over the gateway's MCP sessions.
 pub struct SessionApps(pub Arc<dyn McpSessionCalls>);
 impl McpApps for SessionApps {
     fn listed_tool(
@@ -57,7 +56,6 @@ impl McpApps for SessionApps {
     }
 }
 
-/// What an app's call is told of the SDK's failure.
 pub fn failure(error: McpError) -> McpAppFailure {
     match error {
         McpError::NoSession | McpError::NotConfigured => McpAppFailure::NoSession,
@@ -66,10 +64,7 @@ pub fn failure(error: McpError) -> McpAppFailure {
         McpError::TooLarge(_) => McpAppFailure::TooLarge,
         McpError::NotAnApp => McpAppFailure::NotAnApp,
         McpError::Malformed(_) | McpError::Handshake(_) => McpAppFailure::Malformed,
-        // As many requests waiting as it takes: nothing was sent, and it
-        // passes with time.
         McpError::Busy => McpAppFailure::Busy,
-        // Ended, gone or stopped: the session cannot answer this call.
         McpError::Unreachable => McpAppFailure::Unreachable,
         McpError::Unauthorized => McpAppFailure::Unauthorized,
         McpError::InsufficientScope => McpAppFailure::InsufficientScope,

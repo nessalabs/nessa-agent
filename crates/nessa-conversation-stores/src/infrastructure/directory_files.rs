@@ -1,9 +1,3 @@
-//! The granted folder, walked from a handle one component at a time and
-//! never by a resolved path (#1461). Each component is opened no-follow
-//! against its parent's handle, so a symlink, `..`, or a name swapped after
-//! the walk cannot lead outside: the open through the held parent refuses
-//! it. Special files are refused without blocking. This adapter returns
-//! facts and I/O errors; every allow and deny is the application's.
 use crate::application::{DirectoryFiles, WalkRefusal, WalkedPath};
 use std::path::{Component, PathBuf};
 
@@ -60,9 +54,6 @@ mod imp {
     const DIRECTORY: libc::c_int =
         libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC;
 
-    /// The parent's handle and the final name; no name is the folder itself.
-    /// `root` and `parents` are how the parent was reached, to check it is
-    /// still there when the effect runs.
     struct Walked {
         root: String,
         parents: Vec<CString>,
@@ -100,8 +91,6 @@ mod imp {
         Ok(unsafe { OwnedFd::from_raw_fd(fd) })
     }
 
-    /// Whether `name` in `parent` is a symlink. Some systems refuse a
-    /// no-follow folder open of one as "not a folder"; it still leads out.
     fn is_link(parent: &OwnedFd, name: &CString) -> bool {
         stat_at(parent, name).is_ok_and(|stat| stat.st_mode & libc::S_IFMT == libc::S_IFLNK)
     }
@@ -109,7 +98,6 @@ mod imp {
     fn stat_at(parent: &OwnedFd, name: &CString) -> Result<libc::stat, WalkRefusal> {
         let mut stat = std::mem::MaybeUninit::<libc::stat>::uninit();
         // SAFETY: a valid directory descriptor, a NUL-terminated name and
-        // space for one `stat`.
         let found = unsafe {
             libc::fstatat(
                 parent.as_raw_fd(),
@@ -142,8 +130,6 @@ mod imp {
         CString::new(part).map_err(|_| WalkRefusal::Leaves)
     }
 
-    /// The components of a relative path. An absolute path, `..`, or an
-    /// empty name between separators is refused.
     fn parts(path: &str) -> Result<Vec<CString>, WalkRefusal> {
         if path.starts_with('/') {
             return Err(WalkRefusal::Leaves);
@@ -154,8 +140,6 @@ mod imp {
             .collect()
     }
 
-    /// Open the folder by walking its canonical path from `/`, no-follow,
-    /// so a symlink swapped in for any ancestor is refused too.
     fn open_root(root: &str) -> Result<OwnedFd, WalkRefusal> {
         let slash = CString::new("/").expect("no NUL");
         // SAFETY: a NUL-terminated absolute path.
@@ -193,8 +177,6 @@ mod imp {
     }
 
     impl Walked {
-        /// Whether the held parent is still the one the folder's path
-        /// reaches: a folder moved out of it after the walk is refused.
         fn still_inside(&self) -> Result<(), WalkRefusal> {
             let now =
                 stat(&open_parent(&self.root, &self.parents).map_err(|_| WalkRefusal::Leaves)?)?;
@@ -331,8 +313,6 @@ mod imp {
         fn put(&self, bytes: &[u8], only: libc::c_int) -> Result<(), WalkRefusal> {
             let name = self.name.as_ref().ok_or(WalkRefusal::Special)?;
             self.still_inside()?;
-            // Not truncated at open: a special file is refused before
-            // anything is written to it.
             let fd = open_at(
                 &self.parent,
                 name,

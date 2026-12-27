@@ -1,5 +1,3 @@
-//! `GenAiTelemetry`: the SDK's GenAI spans told inside the turn's span, at
-//! the wall time their binding's clock says, and without any content.
 use super::*;
 use nessa_agent_ports::agent_execution::traces::{
     ContentCapture, FinishReason, ModelChannel, ToolFact, ToolProgress, TraceRecorder, TurnIdentity,
@@ -18,7 +16,6 @@ impl Sink for Recording {
     }
 }
 
-/// A binding clock whose origin was one million milliseconds after the epoch.
 struct Origin;
 impl Clock for Origin {
     fn now(&self) -> ClockInstant {
@@ -34,8 +31,6 @@ impl Clock for Origin {
 
 const CONVERSATION: &str = "00000000-0000-4000-8000-000000000001";
 
-/// One turn that calls a tool, recorded with content capture on, so a
-/// forwarded span would carry the text if anything let it through.
 fn told() -> Vec<Event> {
     let kept = Arc::new(Kept::default());
     let telemetry = Telemetry::new(vec![Box::new(Recording(kept.clone()))], 64).unwrap();

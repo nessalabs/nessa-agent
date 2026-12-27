@@ -1,6 +1,3 @@
-//! Owner-authorized committed event readers and their bounded metadata projection.
-//! Readers own no Agent, writer lease, or callbacks into execution.
-
 use super::super::{
     conversation_session, ConversationCaller, ConversationError, ConversationService,
 };
@@ -19,18 +16,13 @@ use nessa_agent_ports::agent_execution::{
 use nessa_conversation_core::ConversationId;
 use serde::Serialize;
 
-/// A refused read, preserving access failure separately from cursor/storage failure.
 #[derive(Debug)]
 pub enum ConversationEventError {
-    /// Existing owner admission or metadata failure.
     Conversation(ConversationError),
-    /// Committed reader failure, never a reason to restart provider work.
     Events(EventReadError),
-    /// Saved history contains a gap; automation must choose how to recover.
     Gap,
 }
 
-/// Stable public refusal codes for gateway and agent-tool consumers.
 pub fn event_error_code(error: &ConversationEventError) -> &'static str {
     match error {
         ConversationEventError::Conversation(error) => error_code(error).as_str(),
@@ -50,18 +42,10 @@ pub fn event_error_code(error: &ConversationEventError) -> &'static str {
     }
 }
 
-/// Correlate one reader's outputs with its requested start and prior checkpoint.
-///
-/// SDK page construction validates evidence inside one page; this application
-/// boundary validates continuity across otherwise valid custom-adapter replies.
-/// Consumers call [`Self::accept`] before projection or retaining a checkpoint.
-/// Target session admission remains with [`validate_event_cursor`].
 pub struct EventProgress {
     previous: Option<CommittedEventCursor>,
 }
 impl EventProgress {
-    /// Retain an explicit After checkpoint. Beginning/Now establish continuity
-    /// when their first Page or Idle arrives; Preparing leaves progress intact.
     pub fn new(start: &EventStart) -> Self {
         Self {
             previous: match start {
@@ -71,12 +55,6 @@ impl EventProgress {
         }
     }
 
-    /// Admit exclusive Page progress or nondecreasing Idle in one history.
-    ///
-    /// Returns InvalidCursor for a different session/incarnation, a backwards
-    /// reply, or a Page repeating the prior checkpoint. Rejection retains the
-    /// earlier checkpoint; the E15 tests in `tests/conversation/event_read.rs`
-    /// exercise both invalid replies and valid continuation after them.
     pub fn accept(&mut self, read: &EventRead) -> Result<(), EventReadError> {
         let (first, next, page) = match read {
             EventRead::Preparing => return Ok(()),
@@ -104,35 +82,25 @@ impl EventProgress {
     }
 }
 
-/// Metadata from one committed semantic change. Content and thinking stay out.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ThreadEvent {
-    /// Stable identity, identical on replay.
     pub id: String,
-    /// Resume strictly after this item.
     pub cursor: String,
-    /// Semantic kind, independent from private storage representation.
     pub kind: &'static str,
-    /// Execution whose change was committed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub execution_id: Option<String>,
-    /// Tool identity within the execution, when applicable.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tool_id: Option<String>,
-    /// MCP tool name, never a display title containing command arguments.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-    /// Observed state, when present in this sparse change.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<&'static str>,
-    /// Local terminal outcome, when applicable.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub outcome: Option<&'static str>,
 }
 
 impl ConversationService {
-    /// Check current owner access without opening an Agent or writer.
     pub async fn authorize_read(
         &self,
         id: &ConversationId,
@@ -141,8 +109,6 @@ impl ConversationService {
         self.check_view_access(id, caller).await
     }
 
-    /// Open an independent bounded semantic reader after owner admission.
-    /// Dropping it releases reader state; it stops no execution.
     pub async fn open_events(
         &self,
         id: ConversationId,
@@ -167,7 +133,6 @@ impl ConversationService {
     }
 }
 
-/// Project observed metadata only. A gap is explicit rather than silently skipped.
 pub fn project_events(
     id: &ConversationId,
     events: &[CommittedEvent],
@@ -299,7 +264,6 @@ pub fn project_events(
         .collect()
 }
 
-/// Correlate custom source replies before publishing data or checkpoints.
 pub fn validate_event_cursor(
     id: &ConversationId,
     cursor: &CommittedEventCursor,

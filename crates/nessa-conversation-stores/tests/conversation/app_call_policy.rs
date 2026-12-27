@@ -1,5 +1,3 @@
-//! What an MCP App may ask, answered by Cedar: one test per policy id, the
-//! refusal each maps to, and an error refusing.
 use super::*;
 use crate::application::admit_app_question;
 use nessa_mcp_servers::domain::AppRefusal;
@@ -64,7 +62,6 @@ fn app_visible_tool_an_app_calls_its_own_servers_tools_visible_to_it() {
             .unwrap(),
         allowed(&["app.visible_tool"])
     );
-    // Hidden from apps: no policy lets it be called.
     assert_eq!(
         evaluator()
             .evaluate("charts", call("charts", "think", false))
@@ -109,7 +106,6 @@ fn names_like_syntax_are_still_only_names() {
             "{name}"
         );
     }
-    // A tool named like a server is still that server's tool.
     assert_eq!(
         evaluator()
             .evaluate("charts", call("charts", "charts", true))
@@ -120,8 +116,6 @@ fn names_like_syntax_are_still_only_names() {
 
 #[test]
 fn a_policy_that_errors_makes_the_app_decision_unavailable_and_refused() {
-    // Cedar skips a forbid whose condition errors; were that ignored, this
-    // bundle would allow the call.
     let bundle = Bundle::from_sources(
         include_str!("../../src/infrastructure/tool_policy/cedar/schema.json"),
         &[
@@ -139,7 +133,6 @@ fn a_policy_that_errors_makes_the_app_decision_unavailable_and_refused() {
         cedar.evaluate("charts", call("charts", "rows", true)),
         Err(ToolPolicyUnavailable)
     );
-    // Refused as the question it could not answer.
     assert_eq!(
         admit_app_question(&cedar, "charts", reach("charts")),
         Err(AppRefusal::ServerMismatch)
@@ -188,7 +181,6 @@ fn app_message_trusted_app_a_message_goes_unasked_for_an_always_allowed_app() {
             .unwrap(),
         allowed(&["app.message_trusted_app"])
     );
-    // Never for another server's app, whatever was chosen.
     assert!(!crate::application::message_skips_review(
         &evaluator(),
         "charts",

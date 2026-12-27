@@ -14,17 +14,10 @@ use nessa_conversation_core::ConversationId;
 use std::sync::Arc;
 
 impl ConversationService {
-    /// Bind the share grants a waiting note's author is checked against
-    /// before a turn takes it (row J23). A second bind is ignored.
     pub fn bind_note_authors(&self, grants: Arc<dyn ShareGrants>) {
         let _ = self.inner.sending.note_authors.set(grants);
     }
 
-    /// The verdict on each note waiting in `live`'s committed records for a
-    /// turn ([`note_candidates`]), asked of the conversation as it is stored
-    /// now. Without bound grants, only the owner's notes are allowed and a
-    /// grant's wait; the records unreadable, none is judged and every note
-    /// waits.
     pub(in crate::application::service) async fn note_candidates(
         &self,
         id: &ConversationId,
@@ -50,8 +43,6 @@ impl ConversationService {
         candidates
     }
 
-    /// The verdict on the unmarked notes waiting for a turn: an author's
-    /// grant, or the owner.
     async fn request_note_candidates(
         &self,
         id: &ConversationId,
@@ -78,18 +69,6 @@ impl ConversationService {
         .await
     }
 
-    /// Leave a note in conversation `id`, from `caller` under `author`, the
-    /// authority it was admitted under, and where it stands once saved. A
-    /// note starts no turn and steers none (row J21): a `next_turn` note
-    /// waits for the next turn a person starts (row J23). The same request
-    /// again answers its first note, where it stands now (row J18).
-    ///
-    /// # Errors
-    /// `InvalidInput` for text outside [`NoteText`]'s bounds;
-    /// `NotFound` or `Deleted` for a conversation that is not the caller's
-    /// or was deleted; `IdempotencyConflict` for another note under the same
-    /// request; `MessageQuotaExceeded` past the conversation's bound or the
-    /// author's rate (row J19); whatever opening the conversation answers.
     pub async fn leave_note(
         &self,
         id: ConversationId,
@@ -103,17 +82,6 @@ impl ConversationService {
             .await
     }
 
-    /// Leave a note the way [`Self::leave_note`] does, recording `actor`
-    /// while `access` is who may open the conversation.
-    ///
-    /// A granted peer is not the conversation's owner. Admission already
-    /// decided the peer may comment. Opening the conversation still asks
-    /// `owner.act` of the grantor (`access`). The note itself is the peer's
-    /// (`actor`): the session store keys a note by that principal and the
-    /// request, so two peers that reuse one request id each keep their own.
-    ///
-    /// # Errors
-    /// As [`Self::leave_note`].
     pub async fn leave_attributed_note(
         &self,
         id: ConversationId,
@@ -150,7 +118,6 @@ impl ConversationService {
                 NoteRecordError::NotLoaded => ConversationError::Unavailable,
                 NoteRecordError::Storage(error) => ConversationError::Storage(error),
             })?;
-        // Saved before the answer, so the committed records hold it.
         let state = manager
             .snapshot()
             .await
@@ -159,14 +126,6 @@ impl ConversationService {
         Ok((record, state))
     }
 
-    /// The note `caller`'s principal left in conversation `id` under its
-    /// request, and where it stands, as the conversation's committed records
-    /// hold them: `None` when it left none, or none was saved (row J20).
-    /// Nothing is opened.
-    ///
-    /// # Errors
-    /// `NotFound` or `Deleted` as for [`Self::leave_note`]; a storage
-    /// failure reading the records.
     pub async fn note_status(
         &self,
         id: ConversationId,
@@ -176,13 +135,6 @@ impl ConversationService {
         self.note_status_of(id, caller, &sender).await
     }
 
-    /// [`Self::note_status`] for a sender who is not the principal `access`
-    /// uses to open the conversation. The saved note is `sender`'s request
-    /// (`access.action_id`). A granted peer looks up its own note and opens
-    /// the grantor's conversation.
-    ///
-    /// # Errors
-    /// As [`Self::note_status`].
     pub async fn note_status_of(
         &self,
         id: ConversationId,
@@ -208,10 +160,6 @@ impl ConversationService {
                         .map(|note| (note.clone(), snapshot.note_state(note)))
                 })
         };
-        // One committed read takes a bounded number of records, and a long
-        // history needs several: a note past where this one stopped is read
-        // on to, so it is never answered as not saved. Reading on stops at
-        // the head the read has seen, or when a read makes no progress.
         let mut downloaded = None;
         loop {
             let committed = self

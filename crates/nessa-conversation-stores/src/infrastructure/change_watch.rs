@@ -1,5 +1,3 @@
-//! The SDK's committed-record interest, adapted; no notification authority.
-
 use crate::application::WatchRecords;
 use nessa_agent_domain::agent_execution::sessions::SessionId;
 use nessa_agent_ports::agent_execution::sessions::{ChangeWatchError, CommittedChangeWatch};
@@ -12,7 +10,6 @@ pub struct NessaRecordWatches {
 }
 
 impl NessaRecordWatches {
-    /// Adapt an already composed storage owner; never reopen storage.
     pub fn new(storage: Arc<dyn CommittedChanges>) -> Self {
         Self { storage }
     }

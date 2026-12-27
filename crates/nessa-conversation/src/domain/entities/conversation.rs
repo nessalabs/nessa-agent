@@ -4,15 +4,10 @@ use nessa_conversation_core::ConversationId;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId, LATEST_TIME_MS};
 use nessa_types::agents::AgentId;
 
-/// Why a caller may not act on a conversation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ConversationRefusal {
-    /// Not this caller's, or not there at all: the same answer on purpose.
     NotFound,
-    /// This caller's, and somebody deleted it. Its identity is not reused.
     Deleted,
-    /// The access policy could not decide; it has logged why. Refused, as
-    /// storage that cannot be read is.
     Unavailable,
 }
 
@@ -88,7 +83,6 @@ impl ConversationRole {
     }
 }
 
-/// Durable ownership of one conversation, shared by the owner's authenticated surfaces.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Conversation {
     id: ConversationId,
@@ -103,17 +97,13 @@ pub struct Conversation {
     deletion: Option<ConversationDeletion>,
 }
 impl Conversation {
-    /// Maximum UTF-8 bytes in each persisted creator surface/action field.
     pub const MAX_CREATOR_CONTEXT_BYTES: usize = 256;
 
-    /// This conversation under `to`, its creation kept: what an owner
-    /// transfer writes.
     #[must_use]
     pub fn transferred_to(self, to: Owner) -> Self {
         Self { owner: to, ..self }
     }
 
-    /// Bind this conversation to an explicit owning app namespace.
     pub fn with_app_namespace(mut self, app_namespace: AppNamespace) -> Self {
         self.app_namespace = app_namespace;
         self
@@ -156,15 +146,11 @@ impl Conversation {
         self.approval_mode = approval_mode;
         self
     }
-    /// The agent and model a settled switch leaves the conversation on.
     pub fn with_agent_selection(mut self, agent: AgentId, model: ConversationModelId) -> Self {
         self.agent = Some(agent);
         self.model = model;
         self
     }
-    /// A new conversation, owned by the owner it is made under. Ownership
-    /// and creator come from the authenticated caller, never from prompt
-    /// data.
     pub fn new(
         id: ConversationId,
         creation: Creation,
@@ -209,22 +195,6 @@ impl Conversation {
             deletion: None,
         })
     }
-    /// This conversation, deleted by `deletion`. Deletion is for good: no
-    /// method of this type takes a deletion away.
-    ///
-    /// Already deleted, the first decision stands: `deletion` is recorded
-    /// over it by [`ConversationDeletion::followed_by`], so a later delete by
-    /// another request or surface never becomes the one that decided, and the
-    /// same decision only carries it further. The one place that rule is
-    /// applied; a repository only persists what this returns
-    /// (`the_first_decision_stands_whatever_the_repository_does`).
-    ///
-    /// # Errors
-    /// A tombstone that cannot be this conversation's is refused rather than
-    /// attached: one naming anybody but a person owner, or outside its
-    /// organization, as deleting it (any member may delete a group's work,
-    /// as the policy decides), or dated before the conversation was created
-    /// (`a_restored_tombstone_that_contradicts_itself_or_its_conversation_is_refused`).
     pub fn deleted(self, deletion: ConversationDeletion) -> Result<Self, DeletionContradiction> {
         let deletion = match &self.deletion {
             Some(stored) => stored.followed_by(&deletion),
@@ -245,21 +215,6 @@ impl Conversation {
             ..self
         })
     }
-    /// Whether a surface and action are fit to be recorded against a
-    /// conversation, before there is one to record them against.
-    ///
-    /// Held apart from [`Self::new`] because the two questions are asked at
-    /// different moments. A creation for a conversation that already exists
-    /// builds nothing — it reopens what is on record — and the caller context
-    /// still travels with it, into the reopen's own audit record. Leaving the
-    /// check inside the constructor meant the same surface and action were
-    /// refused for a new conversation and accepted for a reopen, where a
-    /// control character then landed unvalidated in a durable
-    /// `correlation_id`.
-    ///
-    /// The authenticated session has already said who this is. What this adds
-    /// is that what gets written down is readable: not blank, not unbounded,
-    /// and carrying nothing that rewrites a terminal or splits a log line.
     pub fn check_creator_context(
         creator_surface: &str,
         creation_action: &str,
@@ -283,41 +238,24 @@ impl Conversation {
     pub fn owner(&self) -> &Owner {
         &self.owner
     }
-    /// What it was made as: never changed by a move.
     pub fn creation(&self) -> &Creation {
         &self.creation
     }
-    /// The agent this conversation runs on, fixed when it was created.
-    ///
-    /// Fixed rather than chosen per prompt: the transcript, the restored
-    /// provider session and the permissions already answered all belong to one
-    /// agent, and handing them to another is not a switch, it is a different
-    /// conversation wearing this one's identity.
     pub fn agent(&self) -> Option<AgentId> {
         self.agent
     }
-    /// The last durably committed model selected for this conversation.
     pub fn model(&self) -> &ConversationModelId {
         &self.model
     }
-    /// The last durably committed approval choice.
     pub fn approval_mode(&self) -> ConversationApprovalMode {
         self.approval_mode
     }
-    /// The owning app namespace for this conversation (`nessa` by default).
     pub fn app_namespace(&self) -> &AppNamespace {
         &self.app_namespace
     }
-    /// The decision that deleted it, if somebody did.
     pub fn deletion(&self) -> Option<&ConversationDeletion> {
         self.deletion.as_ref()
     }
-    /// The whole owner must agree; knowing an ID grants no access.
-    ///
-    /// Ownership alone, deleted or not, as a record-integrity check: a stored
-    /// record against the row columns it was selected by. Whether a caller may
-    /// locate, act on or share the conversation is the access policy's
-    /// (`ConversationAccessPolicyEvaluator`).
     pub fn allows(&self, owner: &Owner) -> bool {
         self.owner == *owner
     }

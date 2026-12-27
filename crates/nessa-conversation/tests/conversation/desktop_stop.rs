@@ -1,8 +1,3 @@
-//! A desktop stop and a message being admitted, ordered by the conversation's
-//! submission lock and the stopping mark it sets under it (#528). Each test is
-//! a row of the table in docs/design/conversation-admission.md, "A desktop
-//! stop and a submission". Multi-threaded, so a stop and a submission really
-//! do run at once, except where a paused clock measures the budget.
 use super::*;
 use crate::application::session_key::conversation_session;
 use crate::application::ConversationFileLinkAuditRecord;
@@ -34,13 +29,8 @@ use std::time::Duration;
 use tokio::sync::oneshot;
 use uuid::Uuid;
 
-/// Long enough for anything here that is not waiting on purpose. Every wait
-/// polls with a sleep rather than a yield, so the bound also ends a wait under
-/// a paused clock, where time only moves while nothing is runnable.
 const BOUND: Duration = Duration::from_secs(5);
 
-/// Holds the one submission that names a file inside its file-link record:
-/// past every check the gateway makes, before the agent is asked.
 #[derive(Default)]
 struct HeldFileLinkAudit {
     entered: Notify,
@@ -61,8 +51,6 @@ impl ConversationFileLinkAudit for HeldFileLinkAudit {
     }
 }
 
-/// The first attachment proceeds. A test arms the next wait only after that
-/// attachment has joined, so the same readiness port controls the replacement.
 #[derive(Default)]
 struct ReopeningReadiness {
     entered: Notify,
@@ -143,8 +131,6 @@ impl Fixture {
             ConversationDependencies {
                 input_files: None,
                 access_policy: crate::conversation_test_support::access_policy(),
-                // Each approval mode resolves, so a conversation can be in
-                // one other than Ask.
                 agents,
                 storage: storage.clone(),
                 metadata: repository.clone(),
@@ -194,8 +180,6 @@ impl Fixture {
         }
     }
 
-    /// Send `text` in the background; `file` makes it one the held audit
-    /// stops past the gateway's checks.
     fn send(
         &self,
         action: &str,
@@ -243,7 +227,6 @@ impl Fixture {
         tokio::spawn(async move { service.stop_active_agents().await })
     }
 
-    /// The conversation's live agent, once its attachment has settled.
     async fn live(&self) -> Arc<LiveConversation> {
         let slot = self
             .service
@@ -269,7 +252,6 @@ impl Fixture {
         .expect("the agent is idle before the mode change");
     }
 
-    /// The id is gone from the conversation map: the close released the slot.
     async fn wait_until_slot_released(&self) {
         tokio::time::timeout(BOUND, async {
             while self
@@ -287,10 +269,6 @@ impl Fixture {
         .expect("the stop lets the slot go once the close is confirmed");
     }
 
-    /// Wait until the stop is waiting for the submission's lock. Without that
-    /// ordering the stop never waits there: it has already stopped the agent
-    /// under the submission, or is stopping it, and the test goes on after a
-    /// short wait to show what that leaves.
     async fn stop_meets_submission(&self, stopping: &JoinHandle<Result<(), ConversationError>>) {
         let _ = tokio::time::timeout(Duration::from_millis(500), async {
             while self
@@ -308,23 +286,11 @@ impl Fixture {
         .await;
     }
 
-    /// Each message's status, by its execution id, once none of them is
-    /// queued or running. A message left admitted and never run fails this.
-    /// So does `Busy`: opening waits out the stopped agent's history lease
-    /// (`a_read_right_after_a_desktop_stop_is_not_busy`).
     async fn settled(&self) -> Vec<(String, ConversationMessageStatus)> {
         self.wait_for_settled(|| self.service.read(self.id.clone(), caller("read")))
             .await
     }
 
-    /// Cleanup may still be held while the SDK commits a message's outcome.
-    /// This evidence does not publish the stopping owner's current controls.
-    ///
-    /// `retained_view` has an empty live set, so an invocation that is saved
-    /// and has no result yet is `Unresolved`, not `Running`. That is the
-    /// in-flight record. [`Self::settled`] reads the live service, where the
-    /// same gap is `Running` and `Unresolved` means a turn this process will
-    /// not run. `BOUND` is the hang detector when that commit does not arrive.
     async fn settled_committed(&self) -> Vec<(String, ConversationMessageStatus)> {
         tokio::time::timeout(BOUND, async {
             loop {
@@ -355,7 +321,6 @@ impl Fixture {
     }
 
     async fn committed_view(&self) -> Result<ConversationView, ConversationError> {
-        // The session key owner supplies the same identity composition uses.
         let committed = self
             .storage
             .read_committed(conversation_session(&self.id))
@@ -402,9 +367,6 @@ impl Fixture {
         .expect("no message is left admitted and never run, and the conversation opens again")
     }
 
-    /// Send `text` and require it to be admitted. `Busy` is a failure:
-    /// opening waits out the stopped agent's history lease, as
-    /// [`Self::settled`] does.
     async fn admitted(&self, action: &str, text: &str) {
         let submitted = tokio::time::timeout(BOUND, self.send(action, text, false))
             .await
@@ -413,7 +375,6 @@ impl Fixture {
         assert!(submitted.is_ok(), "{action} is admitted: {submitted:?}");
     }
 
-    /// The conversation still takes a message and runs it.
     async fn still_usable(&self) {
         self.admitted("afterwards", "Afterwards").await;
         let settled = self.settled().await;
@@ -435,10 +396,6 @@ fn caller(action: &str) -> ConversationCaller {
     }
 }
 
-/// Row 1: a send arrives while a stop is closing the agent. The stop marked
-/// the owner before it, so the send is refused as closed before anything is
-/// recorded, and a current read refuses Closed without waiting for cleanup. Once
-/// the slot is let go, the next send opens the conversation again.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_send_during_a_desktop_stop_is_refused_and_the_next_opens_again() {
     let fixture = Fixture::new(DELETION_BUDGETS.stop).await;
@@ -485,11 +442,6 @@ async fn a_send_during_a_desktop_stop_is_refused_and_the_next_opens_again() {
     fixture.service.shutdown().await.unwrap();
 }
 
-/// The mark is the rule a send is refused by, whatever the agent's own
-/// lifecycle would say: an owner marked as stopping is handed nothing, even
-/// while its agent would still take work. That covers the moment after its
-/// close is confirmed and its lifecycle opens again, before the slot is let
-/// go, and a stop over its budget that leaves the slot in place.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_owner_marked_as_stopping_is_handed_no_message() {
     let fixture = Fixture::new(DELETION_BUDGETS.stop).await;
@@ -525,9 +477,6 @@ async fn an_owner_marked_as_stopping_is_handed_no_message() {
     fixture.service.shutdown().await.unwrap();
 }
 
-/// Row 3: the submission is past every check when the stop comes. The stop
-/// waits for the enqueue, then stops the agent with the message in it: the
-/// message settles, and the conversation is not left busy.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_desktop_stop_waits_for_a_message_past_the_gateway_s_checks() {
     let fixture = Fixture::new(DELETION_BUDGETS.stop).await;
@@ -542,8 +491,6 @@ async fn a_desktop_stop_waits_for_a_message_past_the_gateway_s_checks() {
     sending.await.unwrap().unwrap();
     stopping.await.unwrap().unwrap();
     let settled = fixture.settled().await;
-    // It ran before the close reached it, or the close cancelled it or cut
-    // its turn short: settled on the agent that had it, never left admitted.
     assert!(
         matches!(
             settled.as_slice(),
@@ -558,9 +505,6 @@ async fn a_desktop_stop_waits_for_a_message_past_the_gateway_s_checks() {
     fixture.service.shutdown().await.unwrap();
 }
 
-/// Row 3 again, with the lever #488's round 5 found: a mode change made on
-/// the agent directly holds its scheduler lock, so the submission waits in
-/// the enqueue itself — past the gateway's last check — when the stop lands.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_desktop_stop_waits_for_a_message_waiting_in_the_enqueue() {
     let fixture = Fixture::new(DELETION_BUDGETS.stop).await;
@@ -615,8 +559,6 @@ async fn a_desktop_stop_waits_for_a_message_waiting_in_the_enqueue() {
     sending.await.unwrap().unwrap();
     stopping.await.unwrap().unwrap();
     let settled = fixture.settled().await;
-    // It ran before the close reached it, or the close cancelled it or cut
-    // its turn short: settled on the agent that had it, never left admitted.
     assert!(
         matches!(
             settled.as_slice(),
@@ -631,10 +573,6 @@ async fn a_desktop_stop_waits_for_a_message_waiting_in_the_enqueue() {
     fixture.service.shutdown().await.unwrap();
 }
 
-/// Row 4: the agent has the message when the stop comes — behaviour the
-/// ordering keeps, not one it adds. The agent finishes what it was given, the
-/// message settles on the stopped agent, and the conversation opens again
-/// afterwards.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_desktop_stop_after_the_enqueue_settles_the_message() {
     let fixture = Fixture::new(DELETION_BUDGETS.stop).await;
@@ -648,7 +586,6 @@ async fn a_desktop_stop_after_the_enqueue_settles_the_message() {
         .unwrap();
     fixture.provider.execution_started.notified().await;
     let stopping = fixture.stop();
-    // The close detaches the agent first, and only then waits for the turn.
     tokio::time::timeout(BOUND, async {
         while live.agent.state().phase() == Phase::Ready {
             tokio::time::sleep(Duration::from_millis(1)).await;
@@ -669,11 +606,6 @@ async fn a_desktop_stop_after_the_enqueue_settles_the_message() {
     fixture.service.shutdown().await.unwrap();
 }
 
-/// Row 5: a submission holds the lock past the stop budget. The stop
-/// answers over budget with nothing stopped yet, and carries on: once the
-/// submission has enqueued, it marks and stops the owner. The message settles
-/// while that close is still held, and a send then is closed. After the slot
-/// is released, the next send opens the conversation again.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_desktop_stop_that_cannot_take_the_lock_within_its_budget_carries_on() {
     let budget = Duration::from_millis(200);
@@ -745,17 +677,11 @@ async fn a_desktop_stop_that_cannot_take_the_lock_within_its_budget_carries_on()
     fixture.service.shutdown().await.unwrap();
 }
 
-/// Row 2: the owner changed while the stop waited: a person's close
-/// held the lock and let the agent go, and a message waiting ahead of the
-/// stop opened the conversation again. The stop stops the agent live when its
-/// turn comes — the new one — not the one it first saw.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_desktop_stop_stops_the_owner_live_when_it_takes_the_lock() {
     desktop_stop_after_reopening(false).await;
 }
 
-/// A new logical owner can accept a queued message before its runtime is ready.
-/// Stopping that owner cancels readiness without opening a provider to close it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_desktop_stop_can_cancel_the_replacement_before_provider_attachment() {
     desktop_stop_after_reopening(true).await;
@@ -813,11 +739,6 @@ async fn desktop_stop_after_reopening(attachment_waits: bool) {
         false,
         Carried::default(),
     );
-    // The close holds mode_changes. Admission is open and uncontended, so
-    // without Tokio's cooperative yield the first Pending is the held mutex,
-    // not a scheduling yield before its FIFO queue. Keep this same future.
-    // Tokio's multi-thread block_on polls inside coop::budget. Bound exhaustion
-    // and assert it so reverting unconstrained fails at the lock-reference check.
     let mut submission = Box::pin(submission);
     for _ in 0..128 {
         if !tokio::task::coop::has_budget_remaining() {
@@ -909,8 +830,6 @@ async fn desktop_stop_after_reopening(attachment_waits: bool) {
     fixture.service.shutdown().await.unwrap();
 }
 
-/// Row 5, the budget is one: time spent waiting for the lock is time the
-/// stop no longer has for the agent. Paused time, so the bound is exact.
 #[tokio::test(start_paused = true)]
 async fn the_wait_for_the_lock_and_the_stop_share_one_budget() {
     let budget = Duration::from_millis(300);
@@ -945,11 +864,6 @@ async fn the_wait_for_the_lock_and_the_stop_share_one_budget() {
     sending.await.unwrap().unwrap();
 }
 
-/// Row 6: the agent's close runs past the budget. The stop answers over
-/// budget and carries on until the close is confirmed and the slot let go.
-/// Meanwhile current reads and sends are refused as closed — never admitted
-/// to the closed agent — and afterwards the conversation opens again. Paused
-/// time, so the budget is exact.
 #[tokio::test(start_paused = true)]
 async fn a_stop_that_runs_past_its_budget_carries_on_and_lets_the_agent_go() {
     let budget = Duration::from_millis(300);
@@ -994,10 +908,6 @@ async fn a_stop_that_runs_past_its_budget_carries_on_and_lets_the_agent_go() {
     fixture.service.shutdown().await.unwrap();
 }
 
-/// Row 7: the close fails. The stop answers with the agent's error, the slot
-/// keeps the agent it could not confirm stopped, and that agent stays marked:
-/// a send is refused as closed, with nothing recorded, as after a person's
-/// failed close.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_desktop_stop_whose_close_fails_leaves_its_owner_refusing_work() {
     let fixture = Fixture::new(DELETION_BUDGETS.stop).await;
@@ -1031,9 +941,6 @@ async fn a_desktop_stop_whose_close_fails_leaves_its_owner_refusing_work() {
     fixture.service.shutdown().await.unwrap();
 }
 
-/// Row 1, for a message the stopping owner already has: a retry of it is
-/// answered with its own delivery, as any retry is, not refused as closed —
-/// a refusal would say it was never admitted, and invite a second send.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_retry_of_a_message_the_stopping_owner_has_recovers_its_delivery() {
     let fixture = Fixture::new(DELETION_BUDGETS.stop).await;
@@ -1075,14 +982,6 @@ async fn a_retry_of_a_message_the_stopping_owner_has_recovers_its_delivery() {
     fixture.service.shutdown().await.unwrap();
 }
 
-/// Row 1, in an approval mode other than Ask: the mark is asked before the
-/// mode is verified, so a send while the stop closes the agent is refused as
-/// closed — the refusal a client may send again after — and not as a mode
-/// not applied, which the agent detaching would otherwise answer.
-///
-/// The preset is applied only once the agent is idle. Attachment starts the
-/// queue runner before `Fixture::live` returns; until that runner observes an
-/// empty queue, the change is `TurnRunning` (#563).
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_send_during_a_desktop_stop_in_another_mode_is_refused_as_closed() {
     let fixture = Fixture::new(DELETION_BUDGETS.stop).await;
@@ -1197,9 +1096,6 @@ async fn spec_follow_033_an_opening_agent_is_not_waited_for() {
     assert_eq!(view.lifecycle.phase, ConversationLifecyclePhase::Absent);
 }
 
-/// A chat already at the access asked for, or more, is not asked: the
-/// request is `Held`, decided before any card is written. This fixture's agent offers
-/// Auto, which the agent-tools fixture's does not.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_access_request_for_access_the_chat_has_is_not_asked() {
     use crate::application::AccessRequestOutcome;
@@ -1231,7 +1127,6 @@ async fn an_access_request_for_access_the_chat_has_is_not_asked() {
             .unwrap(),
         AccessRequestOutcome::Held
     );
-    // More than it has is still asked.
     assert_eq!(
         fixture
             .service

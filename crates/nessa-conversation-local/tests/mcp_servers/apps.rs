@@ -1,4 +1,3 @@
-//! What an app's call is told of each way the SDK's session can fail (#348).
 use super::failure;
 use nessa_acp::sessions::McpServerProblem;
 use nessa_conversation::application::{McpAppError, McpAppFailure};
@@ -49,7 +48,6 @@ fn each_session_failure_is_the_one_the_app_is_told() {
             McpAppFailure::Malformed,
             "mcp_remote_error",
         ),
-        // Too busy to take it: nothing was sent, and it passes with time.
         (McpError::Busy, McpAppFailure::Busy, "busy"),
         (
             McpError::ServerGone,

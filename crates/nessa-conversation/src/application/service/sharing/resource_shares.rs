@@ -181,14 +181,6 @@ impl ConversationService {
         }
     }
 
-    /// Changes one share for `caller`, in this order: the caller may grant
-    /// or manage the resource; a request already made answers its stored
-    /// receipt; only then is a new change checked (`subject_eligible` says
-    /// a grant's subject is an active person or a live team) and written.
-    /// Cedar decides who may grant to whom: the grant's subject is in its
-    /// request (`context.request.grantee`). Every check that holds
-    /// only for a new change comes after the replay, so a retry answers what
-    /// the first request did whatever changed since.
     pub async fn share_change(
         &self,
         caller: &ConversationCaller,
@@ -222,8 +214,6 @@ impl ConversationService {
         if granting && !subject_eligible.await? {
             return Ok(ShareAnswer::SubjectNotFound);
         }
-        // The write side waits out every shared call being checked, and
-        // every turn the write ends is stopped before the next check reads.
         let _writing = Arc::clone(&self.inner.sharing.share_guard)
             .write_owned()
             .await;
@@ -308,12 +298,6 @@ impl ConversationService {
         self.resource_shares()?.shares_of(&target).await
     }
 
-    /// Who owns the shared work now, what it is called, and a shared
-    /// project's lead chat: what a share's view says beside the share.
-    /// `None` when the work is gone or is not the share's organization's.
-    ///
-    /// # Errors
-    /// `Unavailable` or `Storage` when it could not be read.
     pub async fn shared_work(
         &self,
         target: &SharedTarget,
@@ -360,11 +344,6 @@ impl ConversationService {
         Ok(work.filter(|work| work.owner.organization() == &target.organization))
     }
 
-    /// Whether `principal` is an active person of `organization` now. With
-    /// no membership registry bound there is no one to share with.
-    ///
-    /// # Errors
-    /// `Unavailable` when the registry could not be read.
     pub fn share_subject_active(
         &self,
         organization: &nessa_auth::domain::OrganizationId,
@@ -404,12 +383,9 @@ impl ConversationService {
     }
 }
 
-/// The shared work as a share's view names it, read at that answer.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SharedWork {
     pub owner: nessa_auth::domain::Owner,
-    /// A chat's title, a project's name or an issue's title.
     pub title: Option<String>,
-    /// A shared project's lead chat, while its lead is on.
     pub lead: Option<String>,
 }

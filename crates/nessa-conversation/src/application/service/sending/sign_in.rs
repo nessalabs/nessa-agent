@@ -6,7 +6,6 @@ use nessa_agent_ports::agent_execution::sessions::{InvocationRecord, SessionSnap
 use nessa_types::agents::AgentId;
 
 impl ConversationService {
-    /// Report what the settled `execution`, run by `agent`, said about sign-in.
     pub(in crate::application::service) fn report_sign_in(
         &self,
         agent: AgentId,
@@ -36,7 +35,6 @@ impl ConversationService {
         reports.turn_settled(agent, settled_at_ms, outcome);
     }
 
-    /// Bind where settled turns' sign-in outcomes go. A second bind is ignored.
     pub fn bind_sign_in_reports(
         &self,
         reports: std::sync::Arc<dyn crate::application::sign_in_reports::AgentSignInReports>,

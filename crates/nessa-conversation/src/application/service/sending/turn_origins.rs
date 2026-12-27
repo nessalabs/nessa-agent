@@ -1,34 +1,3 @@
-//! Where a turn's input came from, followed back to the person who typed it
-//! (`read_turn`).
-//!
-//! Every saved turn already says who sent its input: the SDK record's sender
-//! and initiation, written once when the turn was admitted, and never changed
-//! after. A message one agent sends another names the turn it was sent from,
-//! so a chain of relays leads back, one saved turn at a time, to the input
-//! that started it. This reads that chain. It keeps no copy and decides
-//! nothing: the records are the one authority, and the agent reading the
-//! chain decides whether the words it ends at cover what it was asked.
-//!
-//! ```text
-//! child turn ──sender: agent {thread A, turn 7}──▶ A's turn 7
-//!   A's turn 7 ──scheduled store: continues turn 5──▶ A's turn 5
-//!   A's turn 5 ──sender: person, credential c──▶ ends: { origin: "person", device: phone }
-//! ```
-//!
-//! A turn the gateway submits for the person also says "person" as its
-//! sender, so three more saved facts tell those apart, each kept by its one
-//! owner and never changed after the turn is admitted:
-//!
-//! - The scheduled-message store minted the turn's execution id for a
-//!   usage-limit continuation: it continues the turn the store names.
-//! - The turn's surface is [`EVENT_SURFACE_PREFIX`] and an event source: the
-//!   gateway admitted an external event. A credential is asked first, so a
-//!   credential is never read as an event.
-//! - The turn's surface is [`AUTO_PICK_SURFACE`]: auto-pick sent the
-//!   recommended choice for the owner, who had not answered.
-//! - Otherwise the surface is the credential the person signed in with, and
-//!   the credential registry says what it was issued to: their phone, a token
-//!   on a computer, or another device.
 use super::super::{ConversationCaller, ConversationError, ConversationService};
 use nessa_agent_domain::agent_execution::{
     executions::{Initiator, InvocationStage},
@@ -50,34 +19,20 @@ use std::{
     sync::Arc,
 };
 
-/// The most turns one read follows. A relay chain longer than this is
-/// answered as cut, with the turns read so far.
 pub const MAX_TURN_HOPS: usize = 8;
 
-/// The most earlier messages of the person one read adds for context.
 pub const MAX_EARLIER_TURNS: usize = 3;
 
-/// The surface every turn the gateway admits for an external event is saved
-/// with, followed by the event source's id. The gateway writes it; nothing a
-/// person or an agent sends can choose a surface.
 pub const EVENT_SURFACE_PREFIX: &str = "event:";
 
 pub const WORKFLOW_SURFACE_PREFIX: &str = "workflow:";
 
-/// Which device a person's turn was sent from, as the credential registry
-/// says the credential it was sent with was issued.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Device {
-    /// The owner's phone, paired for read and write.
     Phone,
-    /// A token this gateway wrote on the computer it runs on: the desktop
-    /// app or the command line.
     Computer,
-    /// Another of the owner's paired devices.
     PairedDevice,
-    /// A peer gateway.
     Peer,
-    /// The registry has no such credential, or none is bound.
     Unknown,
 }
 
@@ -92,89 +47,42 @@ impl From<CredentialDevice> for Device {
     }
 }
 
-/// How one turn's input arrived, as its saved record says.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TurnOrigin {
-    /// The conversation's owner sent it themselves, from this device.
-    Person {
-        device: Device,
-    },
-    /// Someone the conversation is shared with sent it, under this grant.
-    Grant {
-        grant: String,
-        device: Device,
-    },
-    /// An agent sent it from the turn this links to. A thread's report back to
-    /// its sender links to the reporting thread's turn.
-    Agent {
-        thread: String,
-        execution: String,
-    },
-    /// The turn picks up the one this links to, in the same thread, after a
-    /// restart or a provider failure.
-    Resumed {
-        execution: String,
-    },
-    /// The gateway sent it after a usage limit, to continue the turn this
-    /// links to in the same thread.
-    Continued {
-        execution: String,
-    },
-    /// The gateway admitted it for an external event from this source.
-    Event {
-        source: String,
-    },
-    Workflow {
-        workflow: String,
-    },
-    /// Auto-pick sent the recommended choice of a decision for the owner,
-    /// who had not answered in the time they set.
+    Person { device: Device },
+    Grant { grant: String, device: Device },
+    Agent { thread: String, execution: String },
+    Resumed { execution: String },
+    Continued { execution: String },
+    Event { source: String },
+    Workflow { workflow: String },
     AutoPick,
     DecisionHelper,
-    /// An app sent it on the person's behalf, from this tool call.
-    App {
-        server: String,
-        tool: String,
-    },
-    Plugin {
-        app: String,
-    },
-    /// The gateway wrote it itself, such as a background command's outcome.
+    App { server: String, tool: String },
+    Plugin { app: String },
     Internal,
-    Nudge {
-        execution: String,
-    },
+    Nudge { execution: String },
 }
 
-/// One saved turn of a chain.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TurnReading {
     pub thread: ConversationId,
     pub execution: String,
     pub origin: TurnOrigin,
-    /// The input exactly as saved.
     pub said: String,
 }
 
-/// What one `read_turn` answers.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TurnChain {
-    /// The turn asked about first, then each turn its input came from.
     pub turns: Vec<TurnReading>,
     pub end: ChainEnd,
-    /// The person's messages before the one the chain starts at, oldest
-    /// first, when asked for and the chain reached a person.
     pub earlier: Vec<TurnReading>,
 }
 
-/// Why a chain stopped before an input nobody relayed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ChainEnd {
-    /// The last turn's input was not relayed: it is where the chain starts.
     Start,
-    /// It went on past [`MAX_TURN_HOPS`].
     Cut,
-    /// The next turn is in a thread this caller cannot read, or is not saved.
     Unreadable,
 }
 
@@ -186,13 +94,6 @@ pub(in crate::application::service) fn owner_wrote(
 }
 
 impl ConversationService {
-    /// How a submission about to be saved arrived, read as `read_turn` will
-    /// read its saved turn: the one reading of a turn's origin, asked before
-    /// the turn exists so its origin can be recorded first.
-    ///
-    /// # Errors
-    /// [`ConversationError::Unavailable`] when the credential registry cannot
-    /// be read; the scheduled-message store's own error when it cannot.
     pub(in crate::application::service) async fn submission_origin(
         &self,
         thread: &ConversationId,
@@ -321,8 +222,6 @@ impl ConversationService {
         Ok(ended(chain, ChainEnd::Start))
     }
 
-    /// `thread`'s saved turns, read as `caller`, and where `execution` is
-    /// among them.
     async fn saved_turns(
         &self,
         caller: &ConversationCaller,
@@ -360,8 +259,6 @@ impl ConversationService {
 }
 
 impl Device {
-    /// The device's one name, as `read_turn`, the turn-origin audit record
-    /// and telemetry all say it.
     pub fn name(self) -> &'static str {
         match self {
             Self::Phone => "phone",
@@ -374,8 +271,6 @@ impl Device {
 }
 
 impl TurnOrigin {
-    /// The origin's one name, as `read_turn`, the turn-origin audit record
-    /// and telemetry all say it.
     pub fn kind(&self) -> &'static str {
         match self {
             Self::Person { .. } => "person",
@@ -409,14 +304,11 @@ impl TurnOrigin {
         }
     }
 
-    /// A person sent it: the owner, or someone it is shared with.
     pub fn is_a_person(&self) -> bool {
         matches!(self, Self::Person { .. } | Self::Grant { .. })
     }
 }
 
-/// Reads turn origins for one `read_turn`, asking the credential registry
-/// once per credential.
 struct Origins<'a> {
     service: &'a ConversationService,
     devices: Option<Arc<dyn CredentialDeviceSource>>,
@@ -432,9 +324,6 @@ impl<'a> Origins<'a> {
         }
     }
 
-    /// How `record`'s input arrived. A resumption's source turn is the SDK's
-    /// own saved link; the sender says who sent the rest; a turn sent as the
-    /// person is told apart as the module documentation says.
     async fn of(
         &mut self,
         thread: &ConversationId,
@@ -455,9 +344,6 @@ impl<'a> Origins<'a> {
         .await
     }
 
-    /// How an input sent by `sender` arrived, from the facts it is saved
-    /// with: the same reading for a saved turn and for a submission about to
-    /// be saved.
     async fn sent(
         &mut self,
         thread: &ConversationId,
@@ -498,10 +384,6 @@ impl<'a> Origins<'a> {
             .await
     }
 
-    /// How a turn sent with the person as its sender arrived: a usage-limit
-    /// continuation, auto-pick, an external event, or the person (or a
-    /// grant) on a device. Read from the facts saved at admission, which a submission
-    /// also has before it is saved.
     async fn sent_as_person(
         &mut self,
         thread: &ConversationId,
@@ -545,7 +427,6 @@ impl<'a> Origins<'a> {
         })
     }
 
-    /// What the credential `surface` names was issued to.
     async fn device(&mut self, surface: &str) -> Result<Device, ConversationError> {
         if let Some(device) = self.known.get(surface) {
             return Ok(*device);
@@ -562,11 +443,6 @@ impl<'a> Origins<'a> {
         Ok(device)
     }
 
-    /// The person's messages in `before` (a thread's turns before the one a
-    /// chain starts at, oldest first): the last `most`, and the thread's
-    /// first, oldest first. Only what a person sent counts; relays,
-    /// continuations, events, apps and the gateway's own inputs are not what
-    /// the person said.
     async fn earlier_said(
         &mut self,
         thread: &ConversationId,

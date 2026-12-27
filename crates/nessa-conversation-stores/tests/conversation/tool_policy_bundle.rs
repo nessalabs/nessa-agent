@@ -1,5 +1,3 @@
-//! The whole checked-in bundle: every policy of every set has its own `@id`,
-//! and the ids are the ones the ports' callers and logs name.
 use super::bundle::{Bundle, POLICY_FILES, SCHEMA};
 
 #[test]
@@ -28,7 +26,6 @@ fn every_checked_in_policy_has_a_unique_id() {
             "tool.reads",
         ]
     );
-    // A file listed twice repeats every id it holds, and is refused.
     for file in POLICY_FILES {
         assert!(
             Bundle::from_sources(SCHEMA, &[file, file]).is_err(),

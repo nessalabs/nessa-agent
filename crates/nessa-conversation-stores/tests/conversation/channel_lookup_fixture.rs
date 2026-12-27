@@ -1,4 +1,3 @@
-//! Faulty channel lookup ports for cross-boundary identity and refusal tests.
 use crate::{
     application::{ChannelStore, ConversationFuture, PlaceWrite},
     domain::{Channel, ChannelId, ChannelPlace, ChannelTwin, PlaceBox},

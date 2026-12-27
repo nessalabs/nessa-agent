@@ -17,8 +17,6 @@ use tokio::sync::{
     oneshot,
 };
 
-/// One active ticket's unredeemed end: the reading call's record, which
-/// ticket, how it ended, and who ended it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TicketEvent {
     pub record: McpAppAuditRecord,
@@ -27,9 +25,6 @@ pub struct TicketEvent {
     pub by: McpAppInitiator,
 }
 impl TicketEvent {
-    /// The reading call's record of this end: `TicketEnded` by its cause,
-    /// taken by whoever ended it — the system for a deadline or a shutdown,
-    /// the releaser or the person who ended the conversation otherwise.
     pub fn audit_record(&self) -> McpAppAuditRecord {
         McpAppAuditRecord {
             phase: McpAppAuditPhase::TicketEnded {
@@ -42,23 +37,10 @@ impl TicketEvent {
     }
 }
 
-/// Told of each ticket's unredeemed end, so it can be audited. A redemption
-/// is not told here: the route records it itself, before serving.
-///
-/// Called once per such end, synchronously, after the store has let go of
-/// the ticket and outside its lock. It must not block: an implementation
-/// that has to await an audit store hands the event on (the channel's
-/// implementation below). The store keeps no record of what it reported;
-/// the receiver is the evidence's only holder from then on.
 pub trait TicketEvents: Send + Sync {
     fn ticket_ended(&self, event: TicketEvent);
 }
 
-/// Each end, onto a channel whose receiver turns it into an audit record
-/// ([`audit_ticket_ends`]). Unbounded so that no end is ever dropped for
-/// want of room: each ticket sends at most one event, so the channel holds
-/// at most one per ticket issued and not yet audited. A receiver that is
-/// gone loses the evidence, and says so.
 impl TicketEvents for UnboundedSender<TicketEvent> {
     fn ticket_ended(&self, event: TicketEvent) {
         if let Err(lost) = self.send(event) {
@@ -72,22 +54,11 @@ impl TicketEvents for UnboundedSender<TicketEvent> {
     }
 }
 
-/// Record each unredeemed end `events` receives, as
-/// [`TicketEvent::audit_record`], in the order they ended — until every
-/// sender is gone, or `stop` says the gateway is stopping, when every end
-/// already sent is recorded before it returns.
-///
-/// A record that cannot be committed is logged, by the ticket's digest and
-/// its call, never the ticket, and the next is tried: the held bytes are
-/// already let go of, and the log is all that is left to say it.
 pub async fn audit_ticket_ends(
     events: UnboundedReceiver<TicketEvent>,
     audit: Arc<dyn McpAppAudit>,
     stop: oneshot::Receiver<()>,
 ) {
-    // Ends first, inside `audit_records`: stopping is taken only once none
-    // is waiting, so every end the conversations' ends already sent is
-    // recorded before it.
     nessa_conversation::application::audit_records(events, stop, move |event| {
         let audit = Arc::clone(&audit);
         async move {
@@ -109,8 +80,6 @@ async fn record_end(audit: &dyn McpAppAudit, event: TicketEvent) {
     }
 }
 
-/// [`ResourceTickets`] in memory. Shared: the conversation service issues
-/// and releases, the route redeems, and both hold the same `Arc`.
 pub struct ResourceTicketStore {
     clock: Arc<dyn Clock>,
     randomness: Arc<dyn TokenSource>,
@@ -118,35 +87,21 @@ pub struct ResourceTicketStore {
     held: Mutex<Held>,
 }
 
-/// One held resource, until its deadline.
 struct Ticket {
     resource: HeldResource,
-    /// Unix milliseconds from which it is refused.
     expires_at: u64,
-    /// Issued, and its issue not yet on record: not redeemable, and its end
-    /// not reported.
     pending: bool,
 }
 
 #[derive(Default)]
 struct Held {
     tickets: HashMap<ResourceTicketDigest, Ticket>,
-    /// Pending tickets that ended before they were made redeemable, how and
-    /// by whom, for [`ResourceTickets::activate`] to answer — however long
-    /// their issue took to record. Taken by `activate` or `discard`, which
-    /// the issuer always reaches; at most one per app call running.
     ended_pending: HashMap<ResourceTicketDigest, (TicketEnd, McpAppInitiator)>,
-    /// Every ticket issued and not yet past its deadline, in issue order —
-    /// which is deadline order, the lifetime being one constant — including
-    /// some already ended otherwise, which the sweep passes over.
     deadlines: VecDeque<(u64, ResourceTicketDigest)>,
-    /// What each conversation holds now: its bytes, and its tickets. A
-    /// conversation that holds nothing has no entry.
     bytes: HashMap<ConversationId, (usize, usize)>,
 }
 
 impl Held {
-    /// Let go of the ticket `digest`, if it is held.
     fn take(&mut self, digest: &ResourceTicketDigest) -> Option<Ticket> {
         let ticket = self.tickets.remove(digest)?;
         let conversation = ticket.resource.conversation_id();
@@ -160,12 +115,6 @@ impl Held {
         Some(ticket)
     }
 
-    /// Let go of every ticket whose deadline is `now` or earlier.
-    ///
-    /// The deadlines are looked at in issue order. Should the wall clock step
-    /// back, a later ticket's earlier deadline waits behind an earlier one's,
-    /// at most a lifetime plus the step; it is refused on time all the same,
-    /// because a redemption checks its own deadline.
     fn sweep(&mut self, now: u64, ended: &mut Vec<TicketEvent>) {
         while let Some(&(deadline, digest)) = self.deadlines.front() {
             if deadline > now {
@@ -176,9 +125,6 @@ impl Held {
         }
     }
 
-    /// End the ticket `digest`, if it is held, as having ended by `end`,
-    /// which `by` caused: reported if it was active, kept for its issuer to
-    /// learn if it was pending.
     fn end(
         &mut self,
         digest: ResourceTicketDigest,
@@ -201,7 +147,6 @@ impl Held {
         }
     }
 
-    /// End every ticket `which` selects, as having ended by `end`.
     fn release(
         &mut self,
         which: impl Fn(&HeldResource) -> bool,
@@ -222,8 +167,6 @@ impl Held {
 }
 
 impl ResourceTicketStore {
-    /// A store whose deadlines are read from `clock`, whose tickets are drawn
-    /// from `randomness`, and whose tickets' ends are told to `events`.
     pub fn new(
         clock: Arc<dyn Clock>,
         randomness: Arc<dyn TokenSource>,
@@ -237,14 +180,6 @@ impl ResourceTicketStore {
         }
     }
 
-    /// The resource `ticket` holds, handed over once: it is let go of here,
-    /// and its redemption is the caller's to record before it serves the
-    /// bytes ([`Redemption::audit_record`]). `None` for anything else —
-    /// a ticket never issued, already redeemed, past its deadline, released,
-    /// or not a ticket at all — which the route answers alike.
-    ///
-    /// Found by the digest of what was presented, so no comparison with a
-    /// held ticket's own bytes ever runs.
     pub fn redeem(&self, ticket: &[u8]) -> Option<Redemption> {
         let digest = ResourceTicketDigest::of(ticket);
         let now = self.clock.unix_milliseconds();
@@ -253,7 +188,6 @@ impl ResourceTicketStore {
             let mut held = self.lock();
             held.sweep(now, &mut ended);
             match held.tickets.get(&digest) {
-                // Pending: not handed out yet, so not this caller's to spend.
                 None | Some(Ticket { pending: true, .. }) => None,
                 Some(ticket) if ticket.expires_at > now => {
                     held.take(&digest).map(|ticket| Redemption {
@@ -276,7 +210,6 @@ impl ResourceTicketStore {
         redeemed
     }
 
-    /// Let go of every ticket past its deadline now.
     pub fn sweep(&self) {
         let now = self.clock.unix_milliseconds();
         let mut ended = Vec::new();
@@ -284,9 +217,6 @@ impl ResourceTicketStore {
         self.report(ended);
     }
 
-    /// Sweep `store` every `period` for as long as anything else holds it.
-    /// Holds it only while sweeping, so the store's drop is never waited on;
-    /// returns at the first period after it.
     pub async fn sweep_periodically(store: Weak<Self>, period: Duration) {
         let mut ticks = nessa_timer::clock::interval(period);
         ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -300,8 +230,6 @@ impl ResourceTicketStore {
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Held> {
-        // A panic elsewhere must not keep held bytes, or their ends, from
-        // ever being let go of.
         self.held.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -311,13 +239,11 @@ impl ResourceTicketStore {
         }
     }
 
-    /// The digests held now, for a test that the tickets themselves are not.
     #[cfg(any(test, feature = "test-support"))]
     pub fn held_digests(&self) -> Vec<ResourceTicketDigest> {
         self.lock().tickets.keys().copied().collect()
     }
 
-    /// What `conversation` holds now, in bytes.
     #[cfg(any(test, feature = "test-support"))]
     pub fn held_bytes(&self, conversation: &ConversationId) -> usize {
         self.lock()
@@ -357,7 +283,6 @@ impl ResourceTickets for ResourceTicketStore {
             {
                 Err(TicketRefusal::Capacity)
             } else if held.tickets.contains_key(&digest) {
-                // The same 256 bits twice is a random source that is not one.
                 tracing::error!("an MCP App resource ticket was drawn twice; none is issued");
                 Err(TicketRefusal::Unavailable)
             } else {
@@ -395,8 +320,6 @@ impl ResourceTickets for ResourceTicketStore {
                 ticket.pending = false;
                 Ok(())
             }
-            // Neither held nor ended while pending: past its deadline and
-            // forgotten, which is an expiry the system caused.
             None => Err((TicketEnd::Expired, McpAppInitiator::System)),
         }
     }
@@ -404,7 +327,6 @@ impl ResourceTickets for ResourceTicketStore {
     fn discard(&self, ticket: &str) {
         let digest = ResourceTicketDigest::of(ticket.as_bytes());
         let mut held = self.lock();
-        // Never issued on record, so nothing of it is reported.
         held.ended_pending.remove(&digest);
         held.take(&digest);
     }
@@ -442,8 +364,6 @@ impl ResourceTickets for ResourceTicketStore {
     }
 }
 
-/// At shutdown every ticket still held ends unredeemed, by the system, and
-/// is reported so — once its conversation's end has not already let it go.
 impl Drop for ResourceTicketStore {
     fn drop(&mut self) {
         let held = self.held.get_mut().unwrap_or_else(PoisonError::into_inner);

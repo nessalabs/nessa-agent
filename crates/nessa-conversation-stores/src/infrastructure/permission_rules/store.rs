@@ -44,15 +44,11 @@ CREATE TABLE permission_rule_audit (
 const IDENTITY: usize = ActionContext::MAX_IDENTITY_BYTES;
 const WORKSPACE: usize = 4096;
 
-/// Why a rule was not written. The transaction was not committed.
 pub(super) enum WriteError {
-    /// SQLite refused the write, or the audit row was refused with it.
     Database,
-    /// The row already there has a revision that cannot be bumped.
     Revision,
 }
 
-/// One audit row, as the rules file stored it.
 #[cfg(feature = "own-tests")]
 #[cfg(test)]
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -72,20 +68,15 @@ fn failed(cause: rusqlite::Error) -> WriteError {
     WriteError::Database
 }
 
-/// Why the rules could not be read back.
 #[derive(Debug)]
 pub(super) enum LoadError {
-    /// SQLite refused the read.
     Database(rusqlite::Error),
-    /// A row in this file is not a rule. It is not skipped and not rewritten.
     NotARule,
     TooManyRules,
 }
 
 pub(super) struct RuleStore {
     connection: rusqlite::Connection,
-    /// The next committed change fails inside its transaction, so neither
-    /// the rule nor the audit row remains. Tests use it.
     #[cfg(any(test, feature = "test-support"))]
     audit_fails: bool,
 }
@@ -103,7 +94,6 @@ struct RawRule {
     granted_request: String,
 }
 
-/// One rule save: the key, the effect, who granted it, and when it was observed.
 pub(super) struct RememberWrite<'a> {
     pub workspace: &'a str,
     pub source: &'a str,
@@ -146,10 +136,6 @@ impl RuleStore {
         self.audit_fails = true;
     }
 
-    /// The rows that are rules, in the order they were stored.
-    ///
-    /// A row that is not a rule refuses the read. Opening then refuses the
-    /// file, and nothing here deletes or rewrites that row.
     pub(super) fn load(&self, limit: usize) -> Result<Vec<StoredPermissionRule>, LoadError> {
         let mut statement = self
             .connection
@@ -173,7 +159,6 @@ impl RuleStore {
         Ok(rules)
     }
 
-    /// Insert a row this build will not treat as a rule. Tests use it.
     #[cfg(feature = "own-tests")]
     #[cfg(test)]
     pub(super) fn insert_not_a_rule(&mut self) -> Result<(), rusqlite::Error> {
@@ -188,7 +173,6 @@ impl RuleStore {
         Ok(())
     }
 
-    /// Audit rows in the order they were committed.
     #[cfg(feature = "own-tests")]
     #[cfg(test)]
     pub(super) fn audits(&self) -> Result<Vec<StoredRuleAudit>, rusqlite::Error> {
@@ -212,11 +196,6 @@ impl RuleStore {
         rows.collect()
     }
 
-    /// Insert a rule, or replace the one for this tool in this workspace.
-    ///
-    /// A replacement keeps the id and bumps the revision. The audit row is
-    /// inserted in the same transaction. Nothing is committed when either
-    /// write fails.
     pub(super) fn remember(
         &mut self,
         write: RememberWrite<'_>,
@@ -249,8 +228,6 @@ impl RuleStore {
         let stored = match existing {
             Some(raw) => {
                 let Some(current) = validate(raw) else {
-                    // A row that is not a rule stays where it is. Replacing it
-                    // would erase a history this process cannot read.
                     return Err(WriteError::Database);
                 };
                 let revision = next_revision(&current.revision).ok_or(WriteError::Revision)?;
@@ -360,11 +337,6 @@ impl RuleStore {
         Ok(stored)
     }
 
-    /// Delete the rule with `id` and record that it is absent.
-    ///
-    /// `Ok(false)` when no rule has that id. A row that is not a rule is left
-    /// in place: deleting it would erase a history this process cannot record.
-    /// A failure commits neither the delete nor the audit row.
     pub(super) fn revoke(
         &mut self,
         id: &str,

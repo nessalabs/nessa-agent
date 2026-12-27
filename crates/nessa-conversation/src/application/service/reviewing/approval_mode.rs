@@ -162,14 +162,8 @@ impl ConversationService {
             .record(request.clone(), ConversationModeAuditPhase::Application)
             .await
             .map_err(|_| ConversationError::Audit)?;
-        // The ownership row still carries the prior committed mode. Opening a
-        // fresh Agent from that row re-applies it at session startup; no
-        // requested-mode mutation is replayed.
         let live = self.resolve_unchecked(id, caller).await?;
         let _ = live.join_attachment_owner().await;
-        // The newly attached provider was constructed from the committed row.
-        // Verify that choice rather than sending a second mutation: fixed-mode
-        // providers such as OpenCode have no live set-mode operation.
         if live.agent.state().phase() != Phase::Ready
             || live.agent.settings().approval_mode() != Some(provider_approval_mode(request.prior))
         {
@@ -194,9 +188,6 @@ impl ConversationService {
         Ok(())
     }
 
-    /// Change a native preset on the current owner, including during a turn.
-    /// The SDK enforces checked-turn safety; the per-owner admission lock
-    /// spans intent, native acknowledgement, audit and terminal storage.
     pub async fn set_approval_mode(
         &self,
         id: ConversationId,
@@ -240,10 +231,6 @@ impl ConversationService {
                     return Err(ConversationError::RequestConflict);
                 }
                 let saved = saved_result(&existing);
-                // A replayed raise to Full reports its answers as the first
-                // call did: what it could not answer is tried again, and a
-                // failure still fails it (`raised_access.rs`). Only while
-                // the chat still runs at Full, and its agent is live.
                 if matches!(saved, Ok(ConversationApprovalMode::Full))
                     && existing.prior != ConversationApprovalMode::Full
                     && record.approval_mode() == ConversationApprovalMode::Full
@@ -265,11 +252,6 @@ impl ConversationService {
                 }
                 return saved;
             }
-            // A model change a restart or failed cleanup left pending is
-            // settled first, as a send settles it, rather than refusing every
-            // mode change until something else opens the conversation. A
-            // pending mode change still refuses this one until an opening
-            // or a send has settled it.
             if service.inner.metadata.pending_agent_switch(&id).await?.is_some() {
                 return Err(ConversationError::RequestConflict);
             }
@@ -278,7 +260,6 @@ impl ConversationService {
             if service.inner.metadata.pending_mode_change(&id).await?.is_some() {
                 return Err(ConversationError::ApprovalModeUncertain);
             }
-            // Recovery may have applied a model change: read what it saved.
             let record = load_conversation(service.inner.metadata.as_ref(), &id)
                 .await?
                 .ok_or(ConversationError::NotFound)?;
@@ -297,9 +278,6 @@ impl ConversationService {
                     committed.snapshot().is_some_and(|snapshot| snapshot.current_configuration.is_some())
                 })
             {
-                // Retained SDK settings own the next attachment. Advance that
-                // owner through its normal native control before acknowledging
-                // metadata; Deferred cannot supersede its saved configuration.
                 Some(service.resolve(&id, &caller).await?)
             } else {
                 None
@@ -330,8 +308,6 @@ impl ConversationService {
             let request = match service.inner.metadata.begin_mode_change(intent.clone()).await {
                 Ok(request) => request,
                 Err(error) => {
-                    // A lost write acknowledgement must not cause a second
-                    // provider mutation. Correlate the durable intent first.
                     return match service.inner.metadata.mode_change(&id, &caller.action_id).await {
                         Ok(Some(_)) | Err(_) => Err(ConversationError::ApprovalModeUncertain),
                         Ok(None) => Err(error),
@@ -344,13 +320,9 @@ impl ConversationService {
                 }
                 return saved_result(&request);
             }
-            // The admitted prior and actor are the original intent's, not an
-            // adapter reply's. A changed pending record cannot authorize an effect.
             if request != intent {
                 return Err(ConversationError::ApprovalModeUncertain);
             }
-            // The durable intent is visible before the native call can wait.
-            // Its overlay retains the committed preset and history cursor.
             if intent.prior != intent.requested {
                 service.inner.live_changes.publish(&id);
             }
@@ -385,8 +357,6 @@ impl ConversationService {
                         return Err(error);
                     }
                 };
-            // The application audit describes the effect this owner observed.
-            // Metadata's response cannot replace its target, actor or meaning.
             let request = ConversationModeRequest {
                 application: Some(application),
                 ..intent
@@ -413,8 +383,6 @@ impl ConversationService {
                 ConversationModeRequestState::NotApplied
             } else { ConversationModeRequestState::Applied };
             let expected = ConversationModeRequest {state, ..request};
-            // Keep the admitted owner through invocation and polling faults:
-            // a lost terminal acknowledgement still needs durable settlement.
             let write = contain_mode_terminal(async {
                 service.inner.metadata.finish_mode_change(
                     &id, &expected.request_id, state,
@@ -428,9 +396,6 @@ impl ConversationService {
             }.filter(|terminal| terminal == &expected);
             let Some(terminal) = terminal else {
                 drop(live);
-                // A changed selection may leave a stale held projection when
-                // the terminal acknowledgement is lost. An unchanged request
-                // owns no native effect and must not retire that owner.
                 if expected.prior == expected.requested
                     || service.retire_mode_session(&id).await.is_ok()
                 {
@@ -443,10 +408,6 @@ impl ConversationService {
             }
             if let Some(live) = live {
                 live.projection.lock().await.approval_mode(terminal.requested);
-                // A raise to Full is the person's answer to what the running
-                // turn waits on: each agent review is allowed once
-                // (`raised_access.rs`). An answer that could not be audited
-                // fails the raise, though the mode stays taken.
                 if terminal.requested == ConversationApprovalMode::Full
                     && terminal.prior != ConversationApprovalMode::Full
                 {
@@ -457,8 +418,6 @@ impl ConversationService {
                         &terminal.request_id,
                     )
                     .await;
-                    // Answers change live authority without an execution
-                    // event: wake readers, failed or not.
                     service.inner.live_changes.publish(&id);
                     allowed?;
                 }
@@ -466,8 +425,6 @@ impl ConversationService {
             Ok(terminal.requested)
             }
             .await;
-            // However it ended — applied, refused, left pending — a view
-            // shows the mode and any change still in progress.
             changed.0.publish(&changed.1);
             match result {
                 Err(error) => {

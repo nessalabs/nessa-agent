@@ -1,17 +1,3 @@
-//! The private SQLite dataset of usage-limit continuations
-//! (`scheduled-chat-messages.sqlite3`, `scheduled_messages.sql`).
-//!
-//! Schedule and cancellation audits commit with the status change. The
-//! delivery audit commits in the transaction that records the outcome, which
-//! runs only after `begin_submit` has moved the row to `submitting` and taken
-//! a lease. Cancel and defer match `scheduled` and `delivering`. Selection
-//! invalidation also retains the original causal turn while a row is submitting;
-//! application admission reads that evidence before admitting unattempted work.
-//! If the outcome transaction fails, the row
-//! stays `submitting` and keeps its execution id. Another process adopts that
-//! row only after the lease expires. A preference allow and a preference deny
-//! each commit their own audit, with the policy ids, before the command result.
-
 use crate::application::{
     Continuation, ConversationError, ConversationFuture, PlanToken, PreferenceCommandOutcome,
     PreferenceCommandReceipt, PreferenceReading, PreferenceUpdate, ReconcileRetry,
@@ -38,27 +24,16 @@ use std::{
 
 const DEFINITION: &str = include_str!("scheduled_messages.sql");
 
-/// Scheduled continuations, one open row per conversation.
 pub struct LocalScheduledMessages {
     connection: Arc<Mutex<Connection>>,
-    /// This process's lease owner. Another open of the same file has another.
     owner: String,
-    /// Execution ids whose `submitting` row this process is inside.
-    ///
-    /// The connection mutex is taken before this one. The set is only this
-    /// process's re-entry guard. The durable owner is `fence_owner` until
-    /// `fence_until_ms`. A restart drops the set and leaves the lease.
     armed: Arc<Mutex<HashSet<String>>>,
-    /// The next delivery-outcome transaction fails before it commits.
     #[cfg(any(test, feature = "test-support"))]
     fail_outcome_audit: AtomicBool,
-    /// The next `begin_submit` fails at commit, before the id is armed.
     #[cfg(any(test, feature = "test-support"))]
     fail_begin_commit: AtomicBool,
-    /// The next preference decision fails before its audit commits.
     #[cfg(any(test, feature = "test-support"))]
     fail_decision_audit: AtomicBool,
-    /// The next submit-retry transaction fails before its audit commits.
     #[cfg(any(test, feature = "test-support"))]
     fail_defer_audit: AtomicBool,
     #[cfg(any(test, feature = "test-support"))]
@@ -66,7 +41,6 @@ pub struct LocalScheduledMessages {
 }
 
 impl LocalScheduledMessages {
-    /// Open the database at `path`, creating it when absent.
     pub fn open(path: &Path) -> Result<Self, OpenError> {
         let connection = nessa_data::local::open(path, &Schema::new(DEFINITION)?)?;
         Ok(Self {
@@ -86,38 +60,31 @@ impl LocalScheduledMessages {
         })
     }
 
-    /// The next [`ScheduledMessageStore::record_outcome`] fails and rolls back.
     #[cfg(any(test, feature = "test-support"))]
     pub fn fail_next_outcome_audit(&self) {
         self.fail_outcome_audit.store(true, Ordering::SeqCst);
     }
 
-    /// The next [`ScheduledMessageStore::begin_submit`] fails at commit and
-    /// does not arm the execution id.
     #[cfg(any(test, feature = "test-support"))]
     pub fn fail_next_begin_commit(&self) {
         self.fail_begin_commit.store(true, Ordering::SeqCst);
     }
 
-    /// The next preference decision rolls back, preference included.
     #[cfg(any(test, feature = "test-support"))]
     pub fn fail_next_decision_audit(&self) {
         self.fail_decision_audit.store(true, Ordering::SeqCst);
     }
 
-    /// The next [`ScheduledMessageStore::defer_submit`] fails and rolls back.
     #[cfg(any(test, feature = "test-support"))]
     pub fn fail_next_defer_audit(&self) {
         self.fail_defer_audit.store(true, Ordering::SeqCst);
     }
 
-    /// Fail the next exact provenance read without changing its retained row.
     #[cfg(any(test, feature = "test-support"))]
     pub fn fail_next_command_evidence_read(&self) {
         self.fail_command_evidence.store(true, Ordering::SeqCst);
     }
 
-    /// Initiator of each preference audit, oldest first.
     #[cfg(any(test, feature = "test-support"))]
     pub fn preference_audit_initiators(&self) -> Vec<String> {
         let connection = self
@@ -134,7 +101,6 @@ impl LocalScheduledMessages {
             .collect()
     }
 
-    /// The outcome audit's clock for `execution_id` at `after_status`.
     #[cfg(any(test, feature = "test-support"))]
     pub fn audit_instant(&self, execution_id: &str, after_status: &str) -> Option<i64> {
         let connection = self
@@ -286,8 +252,6 @@ const MESSAGE_COLUMNS: &str = "conversation, causal_execution, execution_id, due
      agent, model, prompt, organization_id, principal_id, surface_id, action_id, \
      initiation, grant_id, policy_revision, tools_checked, retry_failures, command_principal, command_surface, command_fingerprint";
 
-/// A `delivering` row is due unless that conversation owes a reconcile retry
-/// still ahead of `?1`, the clock passed to the statement.
 const DELIVERING_DUE: &str = "status = 'delivering' \
     AND NOT EXISTS ( \
         SELECT 1 FROM reconcile_retry \
@@ -396,17 +360,6 @@ fn lease_until(now_ms: u64) -> Result<i64, ConversationError> {
     millis(now_ms.saturating_add(FENCE_LEASE_MS))
 }
 
-/// Record `token` when it is still current.
-///
-/// The generation is compared before the session history. The same
-/// incarnation and position are current only when that generation and the
-/// agent and model still match. A later position, a different incarnation,
-/// or a different agent or model replaces the row only when
-/// `token.history.generation` is the generation stored now, and the stored
-/// generation then advances by one. An older generation writes nothing,
-/// including when the incarnation and position still match and when the
-/// model has changed back. An empty incarnation is not a generation and
-/// leaves the fence where it is.
 fn claim_history(
     transaction: &Transaction<'_>,
     conversation: &str,
@@ -491,8 +444,6 @@ fn claim_history(
     Ok(changed == 1)
 }
 
-/// The token this plan read, checked before the row changes. A different
-/// preference revision does not advance the history fence.
 fn claim_plan(
     transaction: &Transaction<'_>,
     conversation: &str,
@@ -755,8 +706,6 @@ impl ScheduledMessageStore for LocalScheduledMessages {
         #[cfg(any(test, feature = "test-support"))]
         let fail = self.fail_decision_audit.swap(false, Ordering::SeqCst);
         self.run(move |connection| {
-            // A person command carries its request id. A direct system write
-            // has none, so it has no receipt to replay.
             let request_id = actor.action_id.clone().filter(|value| !value.is_empty());
             if request_id.is_some()
                 && (actor.organization_id.as_deref().unwrap_or("").is_empty()
@@ -851,8 +800,6 @@ impl ScheduledMessageStore for LocalScheduledMessages {
                 &policies_text,
             )?;
             if let Some(id) = request_id.as_deref() {
-                // An enable is pending until its scan settles or its rollback
-                // commits. A disable and a deny finish in this transaction.
                 let outcome = if !allowed {
                     "refused"
                 } else if stored {
@@ -1138,8 +1085,6 @@ impl ScheduledMessageStore for LocalScheduledMessages {
     ) -> ConversationFuture<'_, Option<SelectionChange>> {
         let execution_id = execution_id.to_owned();
         self.run(move |connection| {
-            // A renewed acceptance may reuse the execution identity. Its latest
-            // committed scheduled audit bounds which invalidations still apply.
             let mut statement = connection.prepare(
                 "SELECT i.selection_kind, MAX(a.id), (SELECT MAX(s.id) FROM audit s WHERE s.execution_id=m.execution_id AND s.after_status='scheduled') FROM message m LEFT JOIN usage_limit_invalidation i ON m.conversation=i.conversation AND m.causal_execution=i.causal_execution LEFT JOIN audit a ON a.conversation=i.conversation AND a.causal_execution=i.causal_execution AND a.after_status='invalidated' AND a.cause=CASE i.selection_kind WHEN ?2 THEN ?3 WHEN ?4 THEN ?5 END WHERE m.execution_id=?1 GROUP BY i.selection_kind ORDER BY i.selection_kind",
             ).map_err(failed)?;
@@ -1282,9 +1227,6 @@ impl ScheduledMessageStore for LocalScheduledMessages {
                     transaction.commit().map_err(failed)?;
                     return Ok(None);
                 }
-                // A disable leaves the causal row eligible again. A model or
-                // agent change ends this causal continuation, including when a
-                // later scan reads a fresh token or the selection changes back.
                 if status == "cancelled" {
                     let configuration_cancelled: bool = transaction
                         .query_row(
@@ -1733,13 +1675,6 @@ impl ScheduledMessageStore for LocalScheduledMessages {
         let owner = self.owner.clone();
         self.run(move |connection| {
             let now = millis(now_ms)?;
-            // A claim stops at its limit, and a row still `delivering` is
-            // already due, unless its conversation owes a reconcile retry
-            // that has not arrived. A failed outcome audit leaves the row
-            // `submitting` until its retry time. A submitting row this
-            // process owns, or whose lease has expired, is due once its
-            // retry time has arrived. A live lease owned by someone else
-            // waits until that deadline, or until a later retry time.
             let pending: bool = connection
                 .query_row(
                     &format!(
@@ -1789,16 +1724,12 @@ impl ScheduledMessageStore for LocalScheduledMessages {
         #[cfg(any(test, feature = "test-support"))]
         let fail_commit = self.fail_begin_commit.swap(false, Ordering::SeqCst);
         self.run(move |connection| {
-            // Same process, still inside the submit. The connection mutex is
-            // held for this whole closure, and it is taken before `armed`.
             if holds(&armed).contains(&execution_id) {
                 return Ok(false);
             }
             let now = millis(now_ms)?;
             let until = lease_until(now_ms)?;
             let transaction = connection.transaction().map_err(failed)?;
-            // Capture the canonical non-content binding with the fence, before
-            // command admission. Adoption retains the original evidence.
             let unsubmitted: Option<(String, String, String)> = transaction.query_row(
                 "SELECT principal_id, surface_id, prompt FROM message WHERE execution_id = ?1 AND status = 'delivering'",
                 params![execution_id], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
@@ -1907,7 +1838,6 @@ impl ScheduledMessageStore for LocalScheduledMessages {
         self.run(move |connection| {
             let now = millis(now_ms)?;
             let until = lease_until(now_ms)?;
-            // An expired lease is not extended. Another process may adopt it.
             let changed = connection
                 .execute(
                     "UPDATE message SET fence_until_ms = ?1 \
@@ -2029,8 +1959,6 @@ impl ScheduledMessageStore for LocalScheduledMessages {
                 transaction.commit().map_err(failed)?;
                 return Ok(());
             }
-            // A submitting row belongs to fence_owner. A delivering row has
-            // not been leased, so its owner is still empty.
             let fence_owner = if status == "submitting" {
                 owner
             } else {
@@ -2266,8 +2194,6 @@ mod tests {
         }
     }
 
-    /// Preference on at revision 1, with no preference audit, so schedule
-    /// tests can accept a row the way a planner that just read revision 1 would.
     async fn enabled_store() -> LocalScheduledMessages {
         let store = store().await;
         store
@@ -2296,8 +2222,6 @@ mod tests {
         person_as("toggle")
     }
 
-    /// The history a first accept seals: incarnation `history`, position 1,
-    /// generation 0. A later plan passes the generation the fence stored.
     fn observed_history() -> HistoryGeneration {
         HistoryGeneration {
             incarnation: "history".into(),
@@ -2335,9 +2259,6 @@ mod tests {
         nessa_local_storage::create_directory(&private).unwrap();
         let opened =
             LocalScheduledMessages::open(&private.join("scheduled-chat-messages.sqlite3")).unwrap();
-        // Keep the directory alive for the connection. The file stays while the
-        // connection is open; the temp dir would otherwise drop at the end of
-        // this function. Leak it for the test process.
         std::mem::forget(directory);
         opened
     }
@@ -2543,9 +2464,6 @@ mod tests {
             .await
             .unwrap();
         assert!(store.claim_due(10, 4).await.unwrap().is_empty());
-        // The debt's retry is the loop's reconcile wait, not a schedule row.
-        // The later conversation stays the next due row. The held one is not
-        // due now.
         assert_eq!(store.next_due(10).await.unwrap(), Some(5_000));
         assert_eq!(store.claim_due(2_000, 4).await.unwrap().len(), 1);
         assert_eq!(store.next_due(2_000).await.unwrap(), Some(2_000));
@@ -2684,8 +2602,6 @@ mod tests {
         assert_eq!(again.len(), 1);
         assert_eq!(again[0].execution_id, "exec-1");
         assert!(store.begin_submit("exec-1", 10).await.unwrap());
-        // Preference changes cannot infer whether the command was admitted,
-        // including after expiry. Application recovery owns that decision.
         assert!(!store.set_preference(false, person(), 3).await.unwrap());
         store.release_submit("exec-1").await.unwrap();
         let expired = 10 + super::FENCE_LEASE_MS;
@@ -3831,7 +3747,6 @@ mod tests {
             row.execution_id = "exec-later".into();
             assert!(store.accept(row.clone(), 4).await.unwrap().is_some());
             let written = audits(&store).len();
-            // Replaying the old applied command must not target this later limit.
             assert!(store
                 .invalidate_usage_limit(
                     SelectionRequest {
@@ -3848,7 +3763,6 @@ mod tests {
                 .unwrap());
             assert_eq!(audits(&store).len(), written);
             assert!(store.open("conversation").await.unwrap().is_some());
-            // Another request cannot use a token from before the first invalidation.
             assert!(!store
                 .invalidate_usage_limit(
                     SelectionRequest {

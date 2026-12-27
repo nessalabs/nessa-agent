@@ -1,46 +1,3 @@
-//! Per-conversation share grants (issue 704, slice G of ADR 252; roles and
-//! tool policies, issue 707): which paired party may do what in which of its
-//! owner's conversations. `docs/design/read-grants.md` holds the rules and
-//! the state table its tests are written from.
-//!
-//! A grant has a capability set, read and, when granted, comment and drive,
-//! and a drive grant its constraints ([`ShareAccess`]): the tool policy and
-//! command hosts. What each capability lets its holder do is the
-//! conversation access policy's (`ConversationAccessPolicyEvaluator`): a
-//! grant that includes read reads, and reads exactly as read alone does
-//! (row J1); only a grant that includes drive drives the conversation it
-//! names, and one that includes comment leaves notes in it (rows J11 and
-//! J17). The capability is the decision for a device and for a gateway
-//! principal. This module reads the facts the policy is asked with, the
-//! conversation and the capabilities its receiver holds there
-//! ([`paired_facts`]), and never compares capabilities itself.
-//!
-//! Every read path a paired party reaches asks the policy, and none keeps
-//! its own copy:
-//!
-//! - a paired device's record head, page and records watch
-//!   (`AdmitPassiveRead::execute`);
-//!
-//! A paired device's catalogue pages are narrowed by the store in SQL, because
-//! a filtered page must still be a whole page; that is an index, and each
-//! entry it returns is admitted by the policy again (`catalogue.entry`).
-//!
-//! Who is a grantee is decided by construction, not by a list of credential
-//! kinds: a session whose credential has a receiver binding was paired,
-//! because only pairing creates receiver bindings, and it reads only what was
-//! granted to that receiver. Every other session is the owner's own surface
-//! and reads by ownership, exactly as before this slice.
-//!
-//! A paired party is a device, which signs in as its owner, or a peer
-//! gateway, which signs in as its own `gateway` principal
-//! (`docs/design/auth/peer-gateways.md`). Neither is compared with the
-//! binding's owner: that is the grantor whose conversations it reads, and the
-//! binding is matched to the session by credential and organization. Every
-//! read path a paired party reaches asks the grant above, so a peer reads
-//! exactly what a device would. The grantor's liveness rests on the pairing
-//! initiator's membership staying active, which no runtime operation changes
-//! today; see `AdmitPassiveRead::binding` for the change that must check it.
-
 use super::metadata_target::load_conversation;
 use super::{
     AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AccessSubject,
@@ -61,7 +18,6 @@ use nessa_session_view::fence_capture::FenceCapture;
 use nessa_session_view::read_scope::ReadRefusal;
 use tokio::sync::watch;
 
-/// Grant-log records kept per receiver. Older than this, a resume takes a snapshot.
 pub const GRANT_LOG_RETAINED: u64 = 1024;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -90,21 +46,14 @@ pub struct GrantHeld {
     pub policy_revision: u64,
 }
 
-/// Who is reading, as far as read grants are concerned.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Reader {
-    /// One of the owner's own surfaces: reads what the owner owns.
     Owner,
-    /// First-party purpose with current original holding; target policy is
-    /// independent of per-conversation share grants and is never owner fallback.
     OwnerPhone(Box<super::OwnerPhoneReader>),
-    /// A paired device: reads only the conversations granted to it.
     PairedDevice { receiver_id: String },
 }
 
 impl Reader {
-    /// The reader a session's receiver binding makes it. A binding exists
-    /// only for a paired device, so no binding is the owner's own surface.
     pub fn of(binding: Option<&ReceiverBinding>) -> Self {
         match binding {
             Some(binding) => Self::PairedDevice {
@@ -115,14 +64,6 @@ impl Reader {
     }
 }
 
-/// The active receiver binding `context`'s credential holds, read from the
-/// receiver authority now, or `None` for the owner's own surface: a binding
-/// exists only for a paired party, because only pairing makes one. A binding
-/// no longer active is refused `Unauthorized`, as a passive read refuses it;
-/// one that names another credential or organization is `Unverifiable`. The
-/// binding's owner is the grantor, not the reader, so it is not compared
-/// with the session's principal here: a peer gateway is its own principal,
-/// and the access policy reads both.
 pub async fn binding_of(
     receivers: &dyn ReceiverAuthority,
     context: &AuthContext,
@@ -141,12 +82,6 @@ pub async fn binding_of(
     Ok(binding)
 }
 
-/// The facts a paired party's question about conversation `id` is asked
-/// with, read now: the conversation, and the grant `receiver` holds there.
-///
-/// # Errors
-/// `NotFound` when there is no such conversation, as for an ungranted one
-/// (row G1); `Unavailable` when either could not be read.
 pub async fn paired_facts(
     conversations: &dyn ConversationRepository,
     grants: &dyn ShareGrants,
@@ -189,20 +124,6 @@ pub async fn paired_owner_may(
         .unwrap_or(false)
 }
 
-/// The host's verdict on the notes waiting in conversation `id` for its
-/// next turn (ADR 0011 phase B, row J23): each `notes` entry pending
-/// delivery is authorized, revoked, or left out. An owner's note is
-/// authorized. A grant's note is asked of the access policy (`note.deliver`)
-/// about the conversation as it is stored now, with the capabilities its
-/// grant holds now: allowed, authorized; refused (revoked, lowered below comment,
-/// or the conversation deleted), revoked, and the turn retires it; a
-/// conversation or grant that could not be read, or a policy that could not
-/// decide, left out, so the note waits for a turn that can check it. A
-/// change of constraints that keeps comment changes nothing: the note keeps the
-/// revision it was left under, as its attribution.
-///
-/// The conversation is read only when a grant left a note, and each grant
-/// is read and asked once, whatever number of notes it left.
 pub async fn note_candidates(
     policy: &dyn ConversationAccessPolicyEvaluator,
     conversations: &dyn ConversationRepository,
@@ -263,10 +184,6 @@ pub async fn note_candidates(
     candidates
 }
 
-/// Whether a note `person` left through a share may be delivered now: while
-/// a share still lets them use the chat (`conversation.drive`). A comment
-/// alone is saved and never passed to the agent. `None` when that could not
-/// be decided.
 fn shared_note(
     policy: &dyn ConversationAccessPolicyEvaluator,
     conversation: &Conversation,
@@ -285,8 +202,6 @@ fn shared_note(
     }
 }
 
-/// Whether a note `receiver`'s grant left in `conversation` may be
-/// delivered now, or `None` when that could not be decided.
 async fn deliverable(
     policy: &dyn ConversationAccessPolicyEvaluator,
     grants: &dyn ShareGrants,
@@ -311,46 +226,27 @@ async fn deliverable(
     }
 }
 
-/// One comment or drive admission, written before the command runs.
-///
-/// The first record for one receiver, one command, and one request on a
-/// conversation stands. A retry of that same call keeps its principal,
-/// epoch, and person. Another receiver, or another command, is its own
-/// record even when the request text matches. The capability is not copied
-/// here: Cedar read it from the grant.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GrantUse {
     pub conversation_id: ConversationId,
-    /// The Cedar action, `conversation.comment` or `conversation.drive`.
     pub action: &'static str,
     pub command: String,
     pub principal_id: PrincipalId,
     pub receiver_id: String,
     pub policy_revision: u64,
-    /// The person a same-person link named for this gateway principal and
-    /// credential when the command was admitted. Absent when no link was
-    /// committed. The link adds no capability.
     pub person: Option<PrincipalId>,
     pub request_id: String,
     pub observed_at_ms: u64,
 }
 
-/// The capabilities a party holds on one conversation, and the grant epoch
-/// that set them, read together. The epoch is [`ShareGrant::policy_revision`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HeldGrant {
-    /// Actual gateway/device/integration principal named by this grant.
     pub principal_id: PrincipalId,
-    /// Committed same-person attribution; ignored by capability policy.
     pub person: Option<PrincipalId>,
     pub capabilities: Capabilities,
-    /// As [`ShareGrant::policy_revision`]: the grant epoch.
     pub policy_revision: u64,
 }
 
-/// The resource a grant names. This slice writes [`Self::Conversation`] and
-/// the conversation id. A directory grant uses [`Self::Directory`] under the
-/// same primary key; this slice does not write one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ResourceKind {
     Conversation,
@@ -369,17 +265,10 @@ impl ResourceKind {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ShareGrant {
     pub conversation_id: ConversationId,
-    /// The credential principal. A paired row is keyed by its receiver; an
-    /// unpaired row is keyed by this principal, with resource kind and id.
     pub principal_id: PrincipalId,
-    /// The receiver a paired device or gateway is bound to. Absent for an
-    /// integration, and for a later agent, which store no receiver.
     pub receiver_id: Option<String>,
     pub credential_id: CredentialId,
     pub access: ShareAccess,
-    /// The grant epoch: the journal sequence of the change that last set
-    /// the capabilities or the constraints, which every turn a drive grant
-    /// starts is saved with.
     pub policy_revision: u64,
     pub granted_at_ms: u64,
 }
@@ -390,8 +279,6 @@ pub struct ShareGrantList {
     pub change_revision: u64,
 }
 
-/// Grant with capabilities and constraints, or revoke, as the owner decided
-/// it. A grant on a party that already holds one replaces them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ShareGrantTransition {
     Grant(ShareAccess),
@@ -407,48 +294,24 @@ impl ShareGrantTransition {
     }
 }
 
-/// The largest policy revision the protocol carries, a JSON safe integer,
-/// so every client reads it back exactly. The schema states it as the
-/// `maximum` of `expectedPolicyRevision` and of `policyRevision`
-/// (`tests/conversation/agreement.rs`); an expected revision past it is
-/// refused `InvalidInput` (row J30).
 pub const MAX_POLICY_REVISION: u64 = 9_007_199_254_740_991;
 
 pub const MAX_SHARE_GRANTS_PER_CONVERSATION: i64 = 64;
 
 pub const MAX_DRIVE_GRANTS_PER_CONVERSATION: i64 = 8;
 
-/// One owner decision about one paired party and one conversation, with who
-/// made it. The store writes the grant, its journal row and the catalogue
-/// revision in one transaction.
 #[derive(Clone)]
 pub struct ShareGrantChange {
     pub transition: ShareGrantTransition,
     pub conversation_id: ConversationId,
-    /// The grantee. Required for a grant. A revoke may omit it and is then
-    /// found by its credential.
     pub principal_id: Option<PrincipalId>,
-    /// The receiver a paired device or gateway is bound to. Absent for a
-    /// grant that stores none, and for a revoke of a device whose binding
-    /// is gone: that revoke is found by its credential.
     pub receiver_id: Option<String>,
     pub credential_id: CredentialId,
-    /// The policy revision the caller read the party's grant at, when it
-    /// built this change on it. The store makes the change only while the
-    /// grant is still at that revision, in the transaction that writes it,
-    /// and refuses it `ShareGrantChanged` otherwise (rows J29, J30). `None`
-    /// makes the change whatever the party holds.
     pub expected_policy_revision: Option<u64>,
     pub initiator: ConversationCaller,
     pub at_ms: u64,
 }
 
-/// What one change answered: whether it changed anything, and the policy
-/// revision the party's grant holds once it was made. A grant always has
-/// one: the new revision when applied, the one it kept when not. A revoke
-/// leaves no grant, so it names none; a later grant takes a revision of its
-/// own, past every one before it. A retried request answers what its first
-/// answer said (row J29).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[must_use]
 pub struct ShareGrantReceipt {
@@ -456,12 +319,7 @@ pub struct ShareGrantReceipt {
     pub policy_revision: Option<u64>,
 }
 
-/// The gateway's table of share grants. Grants and follow rules are separate
-/// tables: this is the owner's side only, and a follower's choice of what to
-/// keep never reaches it.
 pub trait ShareGrants: Send + Sync {
-    /// Read a principal-subject grant without manufacturing a receiver binding.
-    /// The credential remains part of the row and must be correlated by callers.
     fn principal_grant<'a>(
         &'a self,
         id: &'a ConversationId,
@@ -486,11 +344,6 @@ pub trait ShareGrants: Send + Sync {
         Box::pin(async { Err(ConversationError::Metadata) })
     }
 
-    /// Acquire only this principal/resource synchronization gate. This grants no
-    /// authority and validates no epoch: callers must reload facts and ask Cedar.
-    /// Acquisition must not start physical I/O; the caller owns any subsequent
-    /// read separately so a dispatch deadline can release partial fences while
-    /// joining that read. Adapters without this boundary fail closed.
     fn hold_principal_gate<'a>(
         &'a self,
         _id: &'a ConversationId,
@@ -499,8 +352,6 @@ pub trait ShareGrants: Send + Sync {
         Box::pin(async { Err(ConversationError::Metadata) })
     }
 
-    /// Fence this principal/resource epoch using the same gate as grant changes.
-    /// An adapter without that synchronization fails closed.
     fn hold_principal_revision<'a>(
         &'a self,
         _id: &'a ConversationId,
@@ -510,23 +361,14 @@ pub trait ShareGrants: Send + Sync {
         Box::pin(async { Err(ConversationError::Metadata) })
     }
 
-    /// Record `use_` before a comment or drive command runs. The local store
-    /// writes it beside the grant file. A store that does not keep this
-    /// record refuses, so a comment or a drive is not admitted without the
-    /// audit. A failure is [`ConversationError::Audit`] and the command does
-    /// not run.
     fn record_use(&self, _use: GrantUse) -> ConversationFuture<'_, ()> {
         Box::pin(async { Err(ConversationError::Audit) })
     }
-    /// The grant `receiver_id` holds on `id`, or `None` when it holds none
-    /// there.
     fn held_grant<'a>(
         &'a self,
         id: &'a ConversationId,
         receiver_id: &'a str,
     ) -> ConversationFuture<'a, Option<HeldGrant>>;
-    /// The capabilities `receiver_id` holds on `id`, or `None` when it holds
-    /// no grant there.
     fn held_capabilities<'a>(
         &'a self,
         id: &'a ConversationId,
@@ -539,7 +381,6 @@ pub trait ShareGrants: Send + Sync {
                 .map(|held| held.capabilities))
         })
     }
-    /// Whether `receiver_id` holds a grant on `id`.
     fn is_granted<'a>(
         &'a self,
         id: &'a ConversationId,
@@ -547,22 +388,7 @@ pub trait ShareGrants: Send + Sync {
     ) -> ConversationFuture<'a, bool> {
         Box::pin(async move { Ok(self.held_capabilities(id, receiver_id).await?.is_some()) })
     }
-    /// Apply one change. Not `applied` when it changed nothing (granting the
-    /// capabilities and constraints already held, revoking a grant not held). A grant
-    /// naming other capabilities or constraints than the one held replaces them and is
-    /// `applied` (row J4). Every admitted request is journaled under its
-    /// request id, a no-op too (before equal to after), and a retry of the
-    /// same request answers from that row and changes nothing (rows G9, G16,
-    /// J5, J6), before any expected revision is compared. A retry is
-    /// admitted like a new request first: ownership for both, and not
-    /// deleted for a grant. A change naming an expected policy revision the
-    /// grant no longer holds is refused `ShareGrantChanged` and writes
-    /// nothing (row J30).
     fn change(&self, change: ShareGrantChange) -> ConversationFuture<'_, ShareGrantReceipt>;
-    /// Grant to the actual held principal/credential with no receiver. Native
-    /// adapters correlate current and replayed receiver absence before success
-    /// and retain the original Auth hold in physical writes after caller loss.
-    /// Application Cedar admission remains required; unsupported adapters refuse.
     fn grant_principal_with_credential(
         &self,
         _conversation: ConversationId,
@@ -574,30 +400,13 @@ pub trait ShareGrants: Send + Sync {
     ) -> ConversationFuture<'_, ShareGrantReceipt> {
         Box::pin(async { Err(ConversationError::Metadata) })
     }
-    /// The grants on one conversation, oldest first, with the catalogue
-    /// revision they were read at.
     fn grants<'a>(&'a self, id: &'a ConversationId) -> ConversationFuture<'a, ShareGrantList>;
-    /// The tool policy `receiver_id`'s grant on `id` held at
-    /// `policy_revision`, as the journal entry of that revision says; `None`
-    /// when that entry is no Drive grant of that party on that conversation.
-    /// The receiver the grant moved to reads the epoch the live row still
-    /// names. An entry is never changed, so the answer for one revision is
-    /// always the same, whatever the grant holds now.
     fn policy_at<'a>(
         &'a self,
         id: &'a ConversationId,
         receiver_id: &'a str,
         policy_revision: u64,
     ) -> ConversationFuture<'a, Option<ToolPolicy>>;
-    /// Keep `receiver_id`'s grant on `id` at `policy_revision` until the
-    /// returned hold is dropped. [`ConversationError::Revoked`] when that
-    /// grant is gone, stands at another revision, or its revision cannot be
-    /// read as one. A store that cannot be asked is [`ConversationError::Metadata`].
-    ///
-    /// A table that records no live grant returns [`RevisionHold::vacant`]:
-    /// there is nothing to revoke. The metadata store's hold is that one
-    /// grant, not every conversation, and a Drive turn proceeds only while
-    /// it still finds the admitted revision (row J31).
     fn hold_revision<'a>(
         &'a self,
         id: &'a ConversationId,
@@ -617,19 +426,12 @@ pub trait ShareGrants: Send + Sync {
     }
 }
 
-/// A grant revision kept still until this is dropped.
-///
-/// [`RevisionHold::vacant`] keeps nothing. The metadata store's hold keeps
-/// that one grant's admission permit, so a change of the same grant waits
-/// until the permit is dropped. Another conversation's grant is not waiting
-/// on it.
 #[must_use = "dropping the hold lets a grant change land before the turn is saved"]
 pub struct RevisionHold {
     _keep: Option<Box<dyn Send>>,
 }
 
 impl RevisionHold {
-    /// A hold that keeps nothing.
     pub fn vacant() -> Self {
         Self { _keep: None }
     }
@@ -651,16 +453,9 @@ pub struct ShareConversation<'a> {
     pub conversations: &'a dyn ConversationRepository,
     pub receivers: &'a dyn ReceiverAuthority,
     pub grants: &'a dyn ShareGrants,
-    /// The credential registry, read for the principal a share target names.
     pub access: &'a dyn AccessReader,
-    /// This gateway, the resource a share target's read must be on.
     pub gateway: &'a Resource,
-    /// The access policy, asked whether the caller may share, and with whom.
     pub policy: &'a dyn ConversationAccessPolicyEvaluator,
-    /// The deletion inventory, reconciled after a successful share and after
-    /// any unshare. Absent, the grant is still written and the inventory is
-    /// unchanged. A capture that fails after a revoke is logged and the
-    /// revoke stays (`a_failed_inventory_capture_leaves_the_revoke`).
     pub inventory: Option<&'a dyn FenceCapture>,
 }
 
@@ -679,9 +474,6 @@ impl ShareConversation<'_> {
         caller.actor()?;
         let access =
             ShareAccess::new(capabilities, policy).map_err(|_| ConversationError::InvalidInput)?;
-        // The caller's own conversation is asked about first, so what it is
-        // told about an id it may not act on (`NotFound`, `Deleted`) never
-        // depends on the credential it names.
         let conversation = load_conversation(self.conversations, &id)
             .await?
             .ok_or(ConversationError::NotFound)?;
@@ -698,9 +490,6 @@ impl ShareConversation<'_> {
             Err(error) if error.is_momentary() => return Err(ConversationError::Metadata),
             Err(_) => return Err(ConversationError::ShareTargetNotPaired),
         };
-        // The answer must be about the credential asked for, in the
-        // binding's organization, with a membership of the same principal:
-        // a grant is made on a registry answer about that exact credential.
         let named = &target.credential;
         if named.id() != &credential
             || named.organization_id() != &binding.organization_id
@@ -731,17 +520,11 @@ impl ShareConversation<'_> {
             AccessDecision::Deny(AccessDenial::Unavailable) => {
                 return Err(ConversationError::Metadata)
             }
-            // The caller may act on the conversation, so the refusal is
-            // for the party it names.
             AccessDecision::Deny(denial) => {
                 tracing::debug!(?denial, "a share was refused");
                 return Err(ConversationError::ShareTargetNotPaired);
             }
         }
-        // Comment and drive are written only when those permits allow them
-        // for this principal. The facts are the principal the credential
-        // names and the owner the binding reads; the principal's kind is
-        // not a condition here.
         if access.capabilities().contains(Capability::Comment) {
             let mut policies = Vec::new();
             let mut denied = false;
@@ -796,11 +579,6 @@ impl ShareConversation<'_> {
                 at_ms,
             })
             .await?;
-        // The grant is already committed. Capture reconciles the deletion
-        // inventory, including a receiver the grant moved off. A failure is
-        // logged and does not undo the grant. An equivalent no-op request
-        // retries capture too, so a failed capture can be reconciled
-        // (`a_retried_share_reconciles_after_a_failed_capture`).
         if let Some(inventory) = self.inventory {
             if let Err(error) = inventory.capture().await {
                 tracing::warn!(
@@ -809,8 +587,6 @@ impl ShareConversation<'_> {
                 );
             }
         }
-        // A grant always holds a revision once it is made; a store that
-        // answers none for one has broken its own contract.
         let Some(policy_revision) = receipt.policy_revision else {
             tracing::error!("the share grant store answered a grant with no policy revision");
             return Err(ConversationError::Metadata);
@@ -821,10 +597,6 @@ impl ShareConversation<'_> {
         })
     }
 
-    /// Revoke `credential`'s grant on `id`, whatever its role. Allowed on a deleted conversation
-    /// and for a device since unpaired: taking access away needs no more
-    /// than ownership, which the store checks as it writes. `true` when a
-    /// grant was taken away; either way the party holds none afterwards.
     pub async fn unshare(
         &self,
         caller: ConversationCaller,
@@ -848,8 +620,6 @@ impl ShareConversation<'_> {
             })
             .await?
             .applied;
-        // A retry reconciles too: the revoke fence is already committed, and
-        // a later re-grant drops it when this read no longer names it.
         if let Some(inventory) = self.inventory {
             if let Err(error) = inventory.capture().await {
                 tracing::warn!(
@@ -861,7 +631,6 @@ impl ShareConversation<'_> {
         Ok(applied)
     }
 
-    /// The grants on `id`, for its owner.
     pub async fn shares(
         &self,
         caller: &ConversationCaller,

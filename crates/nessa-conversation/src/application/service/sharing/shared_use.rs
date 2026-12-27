@@ -1,25 +1,3 @@
-//! A person a share lets use a chat (enterprise phase 8B,
-//! `docs/state/services/auth/auth-resource-shares.md`).
-//!
-//! One question decides every effect such a person has: Cedar's
-//! `conversation.drive` (or `conversation.comment`), asked with the share
-//! rows, the person's teams and the clock read at that moment, and the
-//! credential the chat's agent runs on. It is asked under the registry's
-//! steady side and then the share guard's read side, and the effect it
-//! admits starts before both are let go. Every share write takes the guard's
-//! write side, and a member change the registry's write side, so neither
-//! lands between a check and what it admitted.
-//!
-//! ```text
-//! send ──▶ command_standing ─ owner? ─▶ owner turn
-//!                 └─ drive through a share ─▶ Initiation::shared(person)
-//!                                               │
-//! submit ─▶ admit_shared_turn (Ask mode, Claude/Codex, no native hooks, drive now)
-//!   └─▶ saved as checked ─▶ settle_shared_turns asks again after the save
-//! tool call ─▶ hook ─▶ shared_call (steady + guard + drive) ─ refused ─▶ end the turn
-//! share write ─▶ guard write ─▶ change ─▶ stop every shared turn nothing lets run
-//! end time / registry change ─▶ settle_shared_turns ─▶ stop and withdraw its asks
-//! ```
 use super::super::tools::agent_tools::AnswerState;
 use super::super::{
     load_conversation, AccessAsk, AccessDecision, AccessDenial, ConversationCaller,
@@ -43,12 +21,9 @@ use nessa_conversation_core::ConversationId;
 use std::sync::Arc;
 use std::time::Duration;
 
-/// What a person asks to do with a chat a share reaches.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SharedUse {
-    /// Start, steer or stop turns, and answer what they ask.
     Drive,
-    /// Leave a note.
     Comment,
 }
 
@@ -61,16 +36,9 @@ impl SharedUse {
     }
 }
 
-/// Who a command acts as on a chat.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CommandStanding {
-    /// Someone the policy lets act on it: the owner, or someone in the team
-    /// that owns it.
     Owner,
-    /// A person a share lets use it. The chat stays its owner's, so it is
-    /// opened as `acting`, the person who acts for it with no request in
-    /// hand (`ConversationCaller::owner_of`); what the person does is saved
-    /// as theirs.
     Shared {
         person: SharedInitiator,
         acting: PrincipalId,
@@ -78,10 +46,6 @@ pub enum CommandStanding {
 }
 
 impl CommandStanding {
-    /// What `caller`, acting for themselves, opens the chat as, and how what
-    /// they send is saved: the one place a person's standing becomes the
-    /// identity a command runs under. A shared person opens it as the owner
-    /// and stays on the caller as the one its questions are for.
     pub fn opened(&self, caller: ConversationCaller) -> (ConversationCaller, Initiation) {
         match self {
             Self::Owner => (caller, Initiation::owner()),
@@ -97,22 +61,15 @@ impl CommandStanding {
     }
 }
 
-/// Why a command through a share was refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SharedRefusal {
-    /// Nothing lets the person see the chat.
     NotFound,
-    /// The chat was deleted.
     Deleted,
     CommentOnly,
-    /// The person may read it, and nothing lets them do this.
     Forbidden,
-    /// The policy or a store could not answer.
     Unavailable,
 }
 
-/// One tool call of a turn a share started, as its decision is recorded:
-/// the turn when the caller knows it, the call's id and the tool.
 #[derive(Clone, Copy)]
 pub(in crate::application::service) struct SharedToolCall<'a> {
     pub(in crate::application::service) turn: Option<&'a str>,
@@ -120,39 +77,27 @@ pub(in crate::application::service) struct SharedToolCall<'a> {
     pub(in crate::application::service) tool: &'a str,
 }
 
-/// What Cedar said about one shared use, and the policies that decided it.
 struct SharedDecision {
     allowed: bool,
     policies: Vec<String>,
 }
 
-/// The share rows held still under a registry hold the caller already took.
 pub struct SharesSteady {
     _shares: tokio::sync::OwnedRwLockReadGuard<()>,
 }
 
-/// The registry alone held still, for a caller that takes more locks
-/// before the share rows: the registry, then owner moves, then the rows.
 pub struct RegistrySteady {
     _registry: Option<Box<dyn Send>>,
 }
 
-/// The registry and the share rows held still for one check and the effect
-/// it admits. Dropped, both may change again.
 pub struct SharedSteady {
     _shares: tokio::sync::OwnedRwLockReadGuard<()>,
     _registry: Option<Box<dyn Send>>,
 }
 
-/// How long the settling task waits at most between two looks. It is woken
-/// sooner by a shared turn starting, a share write, the registry changing
-/// and the earliest end time the turns rest on; this bounds a wake that was
-/// missed, such as the registry's notice failing to subscribe.
 const SETTLE_AT_MOST: Duration = Duration::from_secs(30);
 
 impl ConversationService {
-    /// Bind the registry's fence and its change notice. A second bind is
-    /// ignored. Unbound, a check holds only the share guard.
     pub fn bind_shared_use(
         &self,
         fence: Arc<dyn RegistryFence>,
@@ -165,10 +110,6 @@ impl ConversationService {
         let _ = self.inner.sharing.share_rows.set(rows);
         let wake = Arc::downgrade(&self.inner.sharing.shared_turns);
         match revisions.subscribe() {
-            // A thread of its own, not the runtime's blocking pool: the
-            // runtime waits for its blocking tasks when it shuts down, and
-            // this one waits on the registry for as long as the registry
-            // lives. It ends with the registry or with the service.
             Ok(notices) => {
                 let spawned = std::thread::Builder::new()
                     .name("share-notices".into())
@@ -195,9 +136,6 @@ impl ConversationService {
         tokio::spawn(settle_shared_turns(service));
     }
 
-    /// Hold the registry still, then the share rows, in that order: a team
-    /// share's write holds the registry before it takes the guard's write
-    /// side, so the same order here never waits on it the other way round.
     pub async fn shared_steady(&self) -> Result<SharedSteady, ConversationError> {
         let RegistrySteady {
             _registry: registry,
@@ -211,8 +149,6 @@ impl ConversationService {
         })
     }
 
-    /// The registry fence alone held still: the first of the registry,
-    /// owner moves and the share rows, in the order every path takes them.
     pub async fn registry_steady(&self) -> Result<RegistrySteady, ConversationError> {
         let registry = match self.inner.sharing.registry_fence.get() {
             Some(fence) => Some(
@@ -228,9 +164,6 @@ impl ConversationService {
         })
     }
 
-    /// The share rows alone held still, for a caller that already holds the
-    /// registry (its admission hold): the registry is taken before the
-    /// guard, as [`Self::shared_steady`] takes them.
     pub async fn shares_steady(&self) -> SharesSteady {
         SharesSteady {
             _shares: Arc::clone(&self.inner.sharing.share_guard)
@@ -239,9 +172,6 @@ impl ConversationService {
         }
     }
 
-    /// Whether a share lets `person` take `use` on `record` as `request`
-    /// carries. The caller holds [`Self::shared_steady`] or the guard's
-    /// write side.
     fn shares_allow(
         &self,
         record: &Conversation,
@@ -253,9 +183,6 @@ impl ConversationService {
             .map(|decided| decided.allowed)
     }
 
-    /// What Cedar decides now on `person` taking `use` on `record` as
-    /// `request` carries, with the policies that decided it, for a decision
-    /// that is recorded.
     fn shares_decide(
         &self,
         record: &Conversation,
@@ -282,12 +209,6 @@ impl ConversationService {
         }
     }
 
-    /// Who `caller` acts as for a command on `id` that is `use`, carrying
-    /// `request`: the owner when the policy lets them act on it, a shared
-    /// person when a share lets them use it, and otherwise refused.
-    ///
-    /// # Errors
-    /// [`SharedRefusal`], as the gateway tells it.
     pub async fn command_standing(
         &self,
         id: &ConversationId,
@@ -359,11 +280,6 @@ impl ConversationService {
         }
     }
 
-    /// The principal a chat opens as for a command a share admitted: its
-    /// owner's.
-    ///
-    /// # Errors
-    /// `NotFound` for a chat with no owner a command can act as.
     pub async fn owner_principal(
         &self,
         id: &ConversationId,
@@ -374,13 +290,6 @@ impl ConversationService {
         Ok(ConversationCaller::owner_of(&record, "share", "share")?.principal_id)
     }
 
-    /// Whether the tool call `call` in `person`'s turn on `id` may
-    /// start now, asked under the registry and the share guard. The decision,
-    /// with the policies that decided it, is committed to the Drive tool
-    /// audit before it is answered; one that cannot be recorded is an error,
-    /// so the call is refused. The guard is let go when the answer returns:
-    /// what it admits is the call the agent asked about, which starts as the
-    /// answer reaches it.
     pub(in crate::application::service) async fn shared_call(
         &self,
         id: &ConversationId,
@@ -423,14 +332,6 @@ impl ConversationService {
         Ok(decided.allowed)
     }
 
-    /// The hold a command's effect runs under when a share admitted its
-    /// caller (`caller.person`): the registry and the share guard, taken and
-    /// asked again here, and kept until the effect is applied, so a revoke
-    /// lands before the check or after the effect. `None` for anyone else,
-    /// whose access the chat's own admission already decided.
-    ///
-    /// # Errors
-    /// `Revoked` when no share lets the person use the chat any more.
     pub(in crate::application::service) async fn shared_effect(
         &self,
         id: &ConversationId,
@@ -450,19 +351,6 @@ impl ConversationService {
         }
     }
 
-    /// Where a note from `author` goes, decided under the registry and the
-    /// share guard; the returned hold keeps both still until the note is
-    /// written, so a revoke lands before the check or after the note. A
-    /// person a share admitted leaves one only while a share still lets them
-    /// comment, and it reaches the agent only while one lets them use the
-    /// chat; anyone else's note goes as asked. A retry of a request already
-    /// saved (`first`, the delivery it was saved with) keeps that delivery
-    /// whatever the share allows now, so it answers its first note rather
-    /// than conflicting with it; the share is still asked whether the person
-    /// may comment.
-    ///
-    /// # Errors
-    /// `Revoked` when no share lets the person comment any more.
     pub(in crate::application::service) async fn shared_note(
         &self,
         id: &ConversationId,
@@ -509,10 +397,6 @@ impl ConversationService {
         Ok((Some(steady), delivery))
     }
 
-    /// Whether a shared person's turn may be admitted on `live`: only where
-    /// every call it makes is asked about, so the share is asked again at
-    /// each one, and only while a share lets the person use the chat with
-    /// what the message carries.
     pub(in crate::application::service) async fn admit_shared_turn(
         &self,
         live: &LiveConversation,
@@ -543,7 +427,6 @@ impl ConversationService {
         }
     }
 
-    /// Wake the settling task: a shared turn was saved, or a share changed.
     pub(in crate::application::service) fn shared_turns_changed(&self) {
         self.inner.sharing.shared_turns.notify_one();
     }
@@ -575,10 +458,6 @@ impl ConversationService {
             .is_some())
     }
 
-    /// Stop every turn a share started, on every chat open here, that no
-    /// share lets its person use any more, and withdraw what it asked them.
-    /// The caller holds the guard's write side (a share write) or
-    /// [`Self::shared_steady`] is taken here.
     pub(in crate::application::service) async fn stop_unshared_turns(&self, guarded: bool) {
         let ids: Vec<ConversationId> = self
             .inner
@@ -645,8 +524,6 @@ impl ConversationService {
                         };
                         match decided {
                             Ok(allowed) => allowed,
-                            // Not known now: asked again at the next call
-                            // and the next wake.
                             Err(_) => continue,
                         }
                     }
@@ -660,12 +537,6 @@ impl ConversationService {
         self.withdraw_unanswerable_asks(guarded).await;
     }
 
-    /// Withdraw every waiting question its person can no longer answer, read
-    /// from the stored decisions rather than the running turns: an
-    /// `ask_owner` question stays open after the turn that asked it ends, and
-    /// on a chat no longer open here. A question of someone the policy lets
-    /// act on the chat is theirs to answer and is left. One that cannot be
-    /// decided now is asked again at the next wake.
     async fn withdraw_unanswerable_asks(&self, guarded: bool) {
         let waiting = match self.inner.summaries.asks_waiting().await {
             Ok(waiting) => waiting,
@@ -713,9 +584,6 @@ impl ConversationService {
         }
     }
 
-    /// End `turn` on `live`: withdrawn while queued, cancelled while
-    /// running. What it asked is withdrawn by the settle pass that follows
-    /// ([`Self::withdraw_unanswerable_asks`]).
     async fn end_shared_turn(
         &self,
         id: &ConversationId,
@@ -739,9 +607,6 @@ impl ConversationService {
         self.turns_ended(id);
     }
 
-    /// Take down what the chat's agents asked `person` and is still
-    /// waiting: they can no longer answer it. Written as every summary is,
-    /// under the summary lock.
     pub(in crate::application::service) async fn withdraw_asks_of(
         &self,
         id: &ConversationId,
@@ -781,8 +646,6 @@ impl ConversationService {
         Ok(())
     }
 
-    /// The earliest end time, after now, of the share rows that reach a chat
-    /// open here with a turn a share started. `None` when no such row ends.
     async fn next_share_end(&self) -> Option<u64> {
         let rows = self.inner.sharing.share_rows.get()?;
         let now = self.inner.clock.unix_milliseconds();
@@ -833,7 +696,6 @@ impl ConversationService {
     }
 }
 
-/// The hook's way back to the service, on the hook's own blocking thread.
 pub(in crate::application::service) struct ServiceSharedCalls {
     service: super::super::WeakService,
     runtime: tokio::runtime::Handle,
@@ -872,9 +734,6 @@ impl crate::application::drive_tools::SharedCalls for ServiceSharedCalls {
     }
 }
 
-/// Ask every turn a share started again whenever something it rests on may
-/// have moved: a shared turn saved, a share written, the registry changed,
-/// or the earliest end time a turn rests on passed. Ends with the service.
 async fn settle_shared_turns(service: super::super::WeakService) {
     loop {
         let Some(current) = service.upgrade() else {

@@ -1,5 +1,3 @@
-//! Physical catalogue reads after trusted owner admission.
-
 use crate::{
     application::{
         AdmittedCatalogueRead, CatalogueEntryAccess, CatalogueReadError, CatalogueReadOperation,
@@ -21,8 +19,6 @@ use nessa_sync::replication::{
 };
 use std::sync::Arc;
 
-/// Compare all non-physical scope facts before the metadata port is called.
-/// Incarnation is verified by the metadata adapter in its read transaction.
 pub(super) fn trusted_scope(
     admitted: &CatalogueReadScope,
     origin: &Id,
@@ -38,9 +34,6 @@ pub(super) fn trusted_scope(
     Ok(())
 }
 
-/// Run outside a Tokio enter so dropping the synchronous source joins its
-/// internal worker before the outer executor releases the admitted work lease.
-/// `entries` admits each entry the source returns.
 pub(super) fn execute(
     catalogue: Arc<dyn ConversationCatalogue>,
     entries: CatalogueEntryAccess,
@@ -245,7 +238,6 @@ mod tests {
     fn id(value: &str) -> Id {
         Id::new(value).unwrap()
     }
-    /// The owner's device, admitted by the checked-in policy.
     fn entries() -> CatalogueEntryAccess {
         CatalogueEntryAccess::new(
             crate::conversation_test_support::access_policy(),

@@ -1,38 +1,3 @@
-//! The Environment port: where a conversation's agent runs, and the lease it
-//! runs under (ADR 252, `docs/design/runtime-architecture.md`, "Leases").
-//!
-//! ```text
-//! start_slot ─admit─▶ Environment::open(grant) ─▶ provider ─▶ LeaseFence ─▶ Agent::prepare
-//!     │                                                          ▲
-//!     └─record Issued / Refused (SessionManager::record_lease)    │ events accepted while
-//!                                                                  │ Live or Ending
-//! close / stop ─record Ending─▶ Agent::close ─▶ Ended / Interrupted ─▶ fence closed
-//! ```
-//!
-//! Arrows are calls, in order. The port is new vocabulary only where the
-//! lease adds meaning. What runs inside a lease — prompt, steer, cancel, the
-//! events each turn reports, the permission and question requests the gateway
-//! answers, and close with its cleanup report — is the SDK's provider
-//! contract (`AgentProvider` and the session it opens), referenced rather than
-//! restated, because a second statement of that contract would be a second
-//! contract. An environment hands back the provider that reaches the agent
-//! where it runs; the gateway never uses it except through a [`LeaseFence`],
-//! which ties every session it opens and every event it reports to one lease.
-//!
-//! Admission is decided here, once, from the binding's declared sandbox
-//! profiles and the environment's: what is recorded is what was granted
-//! (row L1), and a profile either side cannot hold is a typed refusal
-//! (row L2), never a weaker sandbox. An environment that admits the lease
-//! under its own policy answers the terms it granted ([`GrantedTerms`]);
-//! those are what is recorded, once checked here against what was asked.
-//! An answer granting anything else — another sandbox, or a timeout a lease
-//! of an agent does not have — is recorded refused, not granted as asked,
-//! and the environment is told to end it. A duration it grants a lease of
-//! an agent (`lease_ms`) is narrower than none, so it is accepted, and
-//! recorded as the lease's deadline from just before it was asked for: the
-//! earliest the environment's deadline can be. The environment, not this
-//! gateway, ends the lease once its own deadline passes
-//! ([`LeaseHold::ends`]).
 use super::{StopCause, StopFault};
 use crate::timer::clock;
 use futures_util::FutureExt;
@@ -72,8 +37,6 @@ use std::{
     time::Duration,
 };
 
-/// What an environment says about itself before any lease: where it is and
-/// which sandbox profiles it can enforce.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EnvironmentDeclaration {
     pub environment: EnvironmentRef,
@@ -87,104 +50,48 @@ pub enum LeaseScope {
     Turn,
 }
 
-/// What an environment answers, when the answer can wait on it.
 pub type EnvironmentFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
-/// Where conversations' agents run. Implemented in infrastructure and
-/// injected by composition.
 pub trait Environment: Send + Sync {
-    /// Where it is and what it can enforce. No I/O.
     fn declaration(&self) -> EnvironmentDeclaration;
-    /// Begin running `binding` under `lease`, admitted with `grant`, and hand
-    /// back the provider that reaches it there with the environment's hold on
-    /// the lease. Opening a session on the provider is what starts the
-    /// agent; this does not. A refusal here is the environment's own (row
-    /// L2): nothing ran. An environment that must be reached first answers
-    /// within a bound of its own, a refusal past it.
     fn open<'a>(
         &'a self,
         lease: &'a LeaseId,
         grant: &'a LeaseTerms,
         binding: Arc<dyn AgentProvider>,
     ) -> EnvironmentFuture<'a, Result<EnvironmentLease, LeaseRefusal>>;
-    /// What became of `lease`, issued on an earlier connection or before this
-    /// environment last started, and never ended: whether it still runs
-    /// anything for it (rows L11, L12). `None` is no answer — the environment
-    /// could not be reached — and the lease is then recorded Interrupted, as
-    /// row L11 says. An adapter answers within a bound of its own.
     fn account<'a>(&'a self, lease: &'a LeaseId) -> EnvironmentFuture<'a, Option<LeaseCleanup>>;
 }
 
-/// What an environment says it granted a lease, as it answered: checked
-/// against what was asked before anything is recorded.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GrantedTerms {
-    /// The sandbox it encloses the work in.
     pub sandbox: SandboxProfile,
-    /// How long a command may run; `None` for a lease of an agent, which
-    /// has no timeout.
     pub timeout_ms: Option<u64>,
-    /// How long a lease of an agent may last from its grant before the
-    /// environment ends it; `None` until it is ended, and for a command.
     pub lease_ms: Option<u64>,
 }
 
-/// A lease an environment admitted: the provider that reaches the agent
-/// there, the environment's hold on the lease, what it granted, and where
-/// the agent works there.
 pub struct EnvironmentLease {
     pub provider: Arc<dyn AgentProvider>,
     pub hold: Arc<dyn LeaseHold>,
-    /// What it granted: an environment that keeps no policy of its own
-    /// answers what it was asked.
     pub granted: GrantedTerms,
-    /// The directory the agent works in, as the environment reported it:
-    /// `None` for this gateway's own machine, whose workspace the gateway
-    /// already knows; a host's own (its hello's) otherwise.
     pub workspace: Option<String>,
 }
 
-/// An environment's side of one Live lease. Dropping the last handle without
-/// [`Self::end`] asks the environment to end it, unanswered.
 pub trait LeaseHold: Send + Sync {
-    /// Adapt a replacement model factory to this already granted execution
-    /// place. This creates no new connection, grant, or native session.
     fn model_provider(
         &self,
         binding: Arc<dyn AgentProvider>,
     ) -> Result<Arc<dyn AgentProvider>, AgentError>;
 
-    /// Resolves once the environment can no longer run anything for the
-    /// lease, with why: [`LeaseEndCause::Lost`] for its connection lost (row
-    /// L10), [`LeaseEndCause::Expired`] for the environment ending it past
-    /// the duration it granted (row I7), [`LeaseEndCause::Revoked`] for the
-    /// environment's credential revoked (row I8), [`LeaseEndCause::Stopped`]
-    /// for the environment draining before it stops (row K1). It also resolves, as lost, once the
-    /// lease ends. `None` when that cannot happen apart from the gateway
-    /// itself, as in process.
     fn ends(&self) -> Option<EnvironmentFuture<'static, LeaseEndCause>>;
-    /// End the lease for `cause`: the environment stops anything still
-    /// running under it and answers what releasing it took. The caller bounds
-    /// the wait.
     fn end(&self, cause: LeaseEndCause) -> EnvironmentFuture<'_, LeaseRelease>;
-    /// Resolves once an [`Self::end`] this hold left unanswered would answer:
-    /// the environment has since learned what the lease's cleanup took.
-    /// `None` when an unanswered end never becomes answerable by waiting.
     fn accounted(&self) -> Option<EnvironmentFuture<'static, ()>> {
         None
     }
-    /// The turn `execution` is about to run under this lease. Environments
-    /// that mint per-turn credentials name the turn to the run here.
     fn turn_starting(&self, _execution: &str) {}
 }
 
-/// An uploaded file's bytes, read from the conversation's hold of exactly
-/// that file, one range at a time.
 pub trait HeldSource: Send + Sync {
-    /// The file's bytes from `offset`, before its end: at least one, at most
-    /// `max` and at most one of the hold's ranges, and only while the
-    /// conversation still holds exactly that file, asked again for every
-    /// range.
     fn read(
         &self,
         offset: u64,
@@ -192,63 +99,39 @@ pub trait HeldSource: Send + Sync {
     ) -> EnvironmentFuture<'_, Result<Vec<u8>, HeldSourceFailure>>;
 }
 
-/// Why an uploaded file's bytes could not be read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HeldSourceFailure {
-    /// The conversation no longer holds exactly that file.
     NotHeld,
-    /// The store could not read it now.
     Unavailable,
 }
 
-/// What an environment answered when its lease was ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(
     not(unix),
     allow(dead_code, reason = "answered by the Unix gateway's SSH adapter")
 )]
 pub enum LeaseRelease {
-    /// The environment keeps nothing beside the agent: the Agent's own close
-    /// is the cleanup evidence, as in process.
     ByAgentClose,
-    /// The environment's own evidence of what releasing the lease took.
     Released(LeaseCleanup),
-    /// No evidence: the environment did not answer, or could not confirm.
     Unanswered,
 }
 
-/// What a conversation asks a lease for. `binding` is the sandbox profiles
-/// its agent's binding can set up.
 pub struct LeaseRequest {
     pub work: AgentWork,
     pub sandbox: SandboxProfile,
     pub binding: SandboxProfiles,
 }
 
-/// The answer to a [`LeaseRequest`]: a fence over the provider to run, and
-/// the terms to record, or the refusal to record. Either way the fence is
-/// the only provider the gateway is given; a refused one opens nothing and
-/// has no hold.
 pub struct LeaseOpening {
     pub lease: LeaseId,
     pub terms: LeaseTerms,
     pub refusal: Option<LeaseRefusal>,
     pub fence: Arc<LeaseFence>,
     pub hold: Option<Arc<dyn LeaseHold>>,
-    /// See [`EnvironmentLease::workspace`]; `None` when refused.
     pub workspace: Option<String>,
     pub scope: LeaseScope,
 }
 
-/// Decide `request` against `environment` and, when admitted, open it there.
-/// What is recorded is what was granted, never what was asked (row L1): the
-/// terms the environment answered, which must be exactly the sandbox asked
-/// and no timeout; any other answer is refused
-/// [`LeaseRefusal::EnvironmentNotGranted`], and the hold it came with is let
-/// go, which ends the lease there. A duration granted (`lease_ms`) is
-/// recorded as the deadline it gives from `clock` read before the lease is
-/// asked for: the earliest the environment's own deadline can be, so the
-/// environment's expiry, which is the authority, never comes before it.
 pub async fn open_lease(
     environment: &dyn Environment,
     request: LeaseRequest,
@@ -271,8 +154,6 @@ pub async fn open_lease(
         .admit(request.sandbox)
     {
         Ok(granted) => {
-            // Read before the ask: the environment's grant, and so its
-            // deadline, comes at or after this.
             let asked_at = clock.unix_milliseconds();
             let asked = GrantedTerms {
                 sandbox: granted,
@@ -287,7 +168,6 @@ pub async fn open_lease(
                 )
                 .await
             {
-                // Any duration is narrower than the none asked.
                 Ok(opened)
                     if GrantedTerms {
                         lease_ms: None,
@@ -336,27 +216,13 @@ pub async fn open_lease(
     }
 }
 
-/// Where a fence's lease stands, as far as its provider is concerned.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum FencePhase {
-    /// Sessions may open; events are accepted.
     Live,
-    /// An end was decided: nothing new opens, and the work being stopped
-    /// still reports how it settled — past the cleanup deadline too, while
-    /// the lease is recorded Interrupted, until the Agent's close returns.
     Ending,
-    /// The Agent's close returned, or the lease was refused: nothing opens
-    /// and every event is dropped with evidence (row L9).
     Closed,
 }
 
-/// Most dropped events one lease keeps as records: the room
-/// [`CurrentLease::MAX_RECORDS`] leaves after the most records a lease
-/// otherwise takes (issued, ending, interrupted, cleanup reported, and every
-/// command and fetch still under way, whose end is owed past the lease's
-/// own). More are counted in the log, not kept, so recording them is never
-/// refused for want of room
-/// (`l9_drops_past_the_kept_bound_are_counted_and_not_kept_over_the_whole_lease`).
 const MAX_KEPT_DROPS: u64 =
     (CurrentLease::MAX_RECORDS - 4 - Lease::MAX_LIVE_COMMANDS - CurrentLease::MAX_ASKED_FETCHES)
         as u64;
@@ -364,23 +230,12 @@ const MAX_KEPT_DROPS: u64 =
 #[derive(Debug)]
 struct FenceState {
     phase: FencePhase,
-    /// Drops not yet taken to be recorded.
     drops: Vec<(ExecutionId, u64)>,
-    /// Drops kept over the lease's life, taken or not.
     kept: u64,
-    /// Drops past [`MAX_KEPT_DROPS`] not yet logged.
     uncounted: u64,
-    /// How many events the environment has reported under the lease, over
-    /// every session opened under it.
     cursor: u64,
 }
 
-/// The one provider the gateway gives an Agent: the environment's, tied to
-/// one lease. It opens a session only while the lease is Live and accepts an
-/// event only while the lease is Live or Ending; any other event is dropped,
-/// and its lease, turn and place among the events the environment reported are
-/// kept to be recorded (row L9). Which turn an accepted event belongs to is
-/// still the Agent's to check; the fence decides only which lease it is under.
 pub struct LeaseFence {
     input_files: Arc<
         std::sync::OnceLock<
@@ -390,7 +245,6 @@ pub struct LeaseFence {
     lease: LeaseId,
     inner: Arc<dyn AgentProvider>,
     state: Arc<Mutex<FenceState>>,
-    /// True once the lease is no longer Live, for what waits on that.
     not_live: tokio::sync::watch::Sender<bool>,
 }
 impl LeaseFence {
@@ -409,8 +263,6 @@ impl LeaseFence {
             })),
         })
     }
-    /// Reconfigure a factory under this same lease authority. State and event
-    /// retirement remain owned by the original fence, not a second lease.
     fn with_inner(&self, inner: Arc<dyn AgentProvider>) -> Arc<Self> {
         Arc::new(Self {
             lease: self.lease.clone(),
@@ -437,7 +289,6 @@ impl LeaseFence {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
-    /// The lease began ending: nothing new opens.
     pub fn ending(&self) {
         let mut state = self.state();
         if state.phase == FencePhase::Live {
@@ -445,21 +296,13 @@ impl LeaseFence {
         }
         self.not_live.send_replace(true);
     }
-    /// Whether the lease is still Live: not ending, not closed.
     pub fn is_live(&self) -> bool {
         self.state().phase == FencePhase::Live
     }
-    /// The lease ended or was interrupted: no event is accepted any more.
     pub fn close(&self) {
         self.state().phase = FencePhase::Closed;
         self.not_live.send_replace(true);
     }
-    /// The events dropped since the last call, as records to commit. The
-    /// close calls it once, after closing the fence. In process nothing can
-    /// be dropped after that — the stream's one reader is the Agent's
-    /// invocation loop, which its close has ended — so dropping is a contract
-    /// for an environment whose events can still arrive (row L9), held here
-    /// by the fence's own tests.
     pub fn take_drops(&self) -> Vec<LeaseRecord> {
         let mut state = self.state();
         if state.uncounted > 0 {
@@ -534,10 +377,6 @@ impl AgentProvider for LeaseFence {
     fn open(&self, request: ProviderOpenRequest) -> ProviderOpenFuture<'_> {
         match self.state().phase {
             FencePhase::Live => {}
-            // The lease ends before its Agent is told to close. An opening
-            // asked in between (a recovery for queued work) waits for that
-            // close to stop it, so the work waiting on it ends as closed by
-            // it, not as failed by a refusal the Agent cannot place.
             FencePhase::Ending => {
                 let (_, _, mut control) = request.into_parts();
                 return Box::pin(async move {
@@ -570,7 +409,6 @@ impl AgentProvider for LeaseFence {
     }
 }
 
-/// The events of one session opened under a lease.
 struct FencedEvents {
     inner: Box<dyn ExecutionEventStream>,
     state: Arc<Mutex<FenceState>>,
@@ -579,8 +417,6 @@ impl ExecutionEventStream for FencedEvents {
     fn next(&mut self) -> ProviderObservationFuture<'_> {
         Box::pin(async move {
             loop {
-                // Cancellation-safe: nothing is held across this wait, and an
-                // event once read is accepted or dropped before the next one.
                 let Some(event) = self.inner.next().await? else {
                     return Ok(None);
                 };
@@ -611,23 +447,6 @@ impl ExecutionEventStream for FencedEvents {
     }
 }
 
-/// Record the opening's lease as the conversation's next one: Live with its
-/// terms (row L1) or refused with its reason (row L2). A previous lease this
-/// gateway's environment no longer runs — the gateway started again — is
-/// accounted for first: ended as lost with what the environment says it holds
-/// for it (rows L11, L12), so a lease is never left silently Live and the new
-/// one takes the next revision (row L16). A slot opens once and is not reused.
-/// `stopping` retains it until physical cleanup is confirmed; `release_slot`
-/// then permits a new owner. `close_leased` attempts the final lease and
-/// dropped-event records before that release. A record-save failure is reported
-/// and may leave the previous lease nonfinal for the next opening to account for.
-/// Cleanup confirmation, rather than record acknowledgement, excludes an opening
-/// beside the previous run (`l13_concurrent_commands_open_one_lease_and_one_agent`).
-///
-/// A latest lease this build cannot read is never issued over (row L21): it
-/// may be a later build's lease still Live, and a lease issued over it would
-/// make that build refuse the whole history. The opening is refused and
-/// nothing is written.
 pub async fn issue(
     manager: &SessionManager,
     environment: &dyn Environment,
@@ -680,13 +499,9 @@ pub async fn issue(
     })
 }
 
-/// Why an opening's lease was not recorded.
 #[derive(Debug)]
 pub enum LeaseIssueError {
-    /// The record could not be retained or saved.
     Record(LeaseRecordError),
-    /// The conversation's latest lease is one this build cannot read, so no
-    /// lease is issued over it and nothing was written (row L21).
     OverUnreadable,
 }
 
@@ -727,10 +542,6 @@ fn needs_accounting(lease: &Lease) -> bool {
     )
 }
 
-/// The records that account for `lease`, left by an earlier run of this
-/// environment or an earlier connection to it, given what the environment
-/// says it still holds for it. No answer leaves it Interrupted (row L11): a
-/// later opening asks again while it has no late cleanup.
 fn account_earlier(lease: &Lease, answer: Option<LeaseCleanup>) -> Vec<LeaseRecord> {
     let id = lease.id().clone();
     let Some(cleanup) = answer else {
@@ -764,12 +575,6 @@ fn account_earlier(lease: &Lease, answer: Option<LeaseCleanup>) -> Vec<LeaseReco
     }
 }
 
-/// The revision the new lease takes once `accounting` has been folded onto
-/// `current`. `account_earlier` always leaves an earlier lease final, so the
-/// rules give none only when no revision is left; then this is the last one,
-/// which the fold refuses as corrupt, so the opening fails for good rather
-/// than a revision being reused. A previous lease still Live here cannot
-/// reach this (see [`issue`]), which is how row L13 holds in process.
 fn next_revision(current: Option<&CurrentLease>, accounting: &[LeaseRecord]) -> LeaseRevision {
     let mut folded = current.cloned();
     for record in accounting {
@@ -799,18 +604,12 @@ fn report_of(closed: &Result<CloseReport, CloseError>) -> &CloseReport {
     closed.as_ref().unwrap_or_else(|error| error.report())
 }
 
-/// What a close does with the agent's unfinished work. [`Self::Close`] ends
-/// it, as a person's stop or a deletion does. [`Self::Suspend`] is the
-/// gateway's own stop, at shutdown or to recover an approval mode: what was
-/// queued or running is recorded as owed, and resumed when the conversation
-/// opens again (`Agent::suspend`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AgentEnd {
     Close,
     Suspend,
 }
 
-/// The lease a live conversation's agent runs under.
 pub struct LiveLease {
     lease: LeaseId,
     fence: Arc<LeaseFence>,
@@ -835,8 +634,6 @@ impl LiveLease {
         self.scope
     }
 
-    /// Join this hold's release owner. Unanswered attempts retain that owner;
-    /// confirmed answers are reused without another physical End.
     async fn release(&self, cause: LeaseEndCause, deadline: Duration) -> LeaseRelease {
         let release = std::panic::AssertUnwindSafe(nessa_timer::clock::timeout(deadline, async {
             let mut retained = self.release.lock().await;
@@ -866,8 +663,6 @@ impl LiveLease {
             }
         }
     }
-    /// The wait for this lease's hold to account for an end it left
-    /// unanswered, when its release is unanswered and the hold has one.
     pub fn accounted(&self) -> Option<EnvironmentFuture<'static, ()>> {
         if self.release_answered() {
             return None;
@@ -880,8 +675,6 @@ impl LiveLease {
             .try_lock()
             .is_ok_and(|release| release.is_some())
     }
-    /// Called only after SDK preparation established no provider hold. The
-    /// surrounding environment may still own resources before LeaseIssued.
     pub async fn release_preparation(&self, deadline: Duration) -> bool {
         self.fence.ending();
         let released =
@@ -891,16 +684,10 @@ impl LiveLease {
         }
         released
     }
-    /// The environment/agent resource owners acknowledged release. Pending SDK
-    /// executable-use release remains a hold despite process cleanup; independent
-    /// audit/storage failures do not erase an actual resource acknowledgement.
     pub fn cleanup(&self) -> Option<LeaseCleanup> {
         *self.cleanup.lock().unwrap()
     }
 
-    /// A target factory fenced by this exact lease. The SDK still compares
-    /// provider-issued context proofs, so an environment-bound context cannot
-    /// be replaced with an unrelated raw local factory.
     pub fn model_provider(
         &self,
         provider: Arc<dyn AgentProvider>,
@@ -914,9 +701,6 @@ impl LiveLease {
         Ok(self.fence.with_inner(hold.model_provider(provider)?))
     }
 
-    /// Resolves once the environment can no longer run anything for this
-    /// lease, with why ([`LeaseHold::ends`]); `None` when that cannot happen
-    /// apart from the gateway itself.
     pub fn ends(&self) -> Option<EnvironmentFuture<'static, LeaseEndCause>> {
         self.hold.as_ref().and_then(|hold| hold.ends())
     }
@@ -925,34 +709,12 @@ impl LiveLease {
         &self.lease
     }
 
-    /// Whether the lease is still Live: once its end is asked, nothing more
-    /// is kept under it.
     pub fn is_live(&self) -> bool {
         self.fence.is_live()
     }
 }
 
 impl LiveLease {
-    /// Close `agent` under this lease for `cause`, asked by `actor`. The
-    /// cause is recorded before anything is stopped, unless the lease is
-    /// already ending, when the first cause stands (rows L5, L6). Then the
-    /// Agent closes, and the environment is told the lease ends, each within
-    /// `cleanup_deadline`.
-    ///
-    /// The cleanup evidence is the environment's: what it answered when the
-    /// lease ended, or, for an environment that keeps nothing beside the
-    /// agent ([`LeaseRelease::ByAgentClose`]), the close's own confirmation.
-    /// With evidence by the deadline the lease is Ended (row L7); past it,
-    /// or without any, it is Interrupted, and evidence that arrives later
-    /// accounts for it (row L8).
-    ///
-    /// The environment's receipt describes its physical process tree. Whole
-    /// SDK release is acknowledged only by its actual cleanup owner, including
-    /// any executable-use guard. Reconciliation after End shares its remaining
-    /// budget. Independent scheduling, audit and storage failures stay visible.
-    ///
-    /// The caller runs this on a task of its own, so a caller that stops
-    /// waiting does not stop the lease from being accounted for.
     pub async fn close(
         &self,
         agent: &Agent,
@@ -964,8 +726,6 @@ impl LiveLease {
         let manager = agent.session();
         let lease = self.lease.clone();
         let ending_actor = actor.clone();
-        // Logged where it fails; whether it was saved in the end is answered
-        // below, once the close has made every record it makes.
         let _ = self
             .record(manager, move |held| match held.map(Lease::phase) {
                 Some(LeasePhase::Live) => vec![LeaseRecord::Ending {
@@ -1031,11 +791,6 @@ impl LiveLease {
             Some(cleanup) => self.cleaned(manager, cleanup).await,
             None => self.interrupt(manager).await,
         }
-        // Only now: until its close returns, the Agent is still stopping the
-        // turn and is its one authority, and it settles that turn from these
-        // events. Dropping them at the deadline would leave the turn
-        // unsettled and the close waiting for it
-        // (`l8_a_turn_running_past_the_cleanup_deadline_settles_and_the_lease_is_accounted`).
         self.fence.close();
         self.record_drops(manager).await;
         let saved = manager.save_retained_lease_records().await;
@@ -1105,7 +860,6 @@ impl LiveLease {
         Ok(())
     }
 
-    /// Record `cleanup` as this lease's cleanup evidence.
     async fn cleaned(&self, manager: &SessionManager, cleanup: LeaseCleanup) {
         let lease = self.lease.clone();
         let _ = self
@@ -1136,10 +890,6 @@ impl LiveLease {
         }
     }
 
-    /// Commit what `decide` makes of this lease, as it now stands, and log a
-    /// failure, which it also answers. `decide` sees the lease only while it
-    /// is this one. A record retained but not saved is written by the close's
-    /// last save, which decides what the close answers.
     async fn record(
         &self,
         manager: &SessionManager,

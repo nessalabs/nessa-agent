@@ -1,5 +1,3 @@
-//! Real signed Auth purpose and pinned TLS feed the Cedar-only scope decision.
-//! This child module is hooked by its owner under the Cedar evaluator.
 use super::*;
 use crate::domain::Creation;
 use crate::domain::ReceiverBinding;
@@ -47,7 +45,6 @@ async fn owner_phone_cedar_admits_published_chat_methods_and_default_denies_admi
         "sessions.follow",
         "sessions.getActiveTurn",
         "sessions.getEarlier",
-        // A card shows what a review or question asks before it is answered.
         "reviews.answer",
         "reviews.read",
         "questions.answer",
@@ -193,7 +190,6 @@ async fn owner_phone_cedar_current_linkage_fails_closed_before_person_admission(
             &receiver,
         ));
     }
-    // Cedar transports full u64 epochs as raw strings; holding/history is separately joined.
     let mut maximum = f.receiver.clone();
     maximum.access_epoch = u64::MAX;
     allow(decide(
@@ -545,7 +541,6 @@ async fn owner_phone_reader_factory_requires_actual_original_holding_without_own
         assert!(matches!(factory.execute(&f.session).await,Err(failure) if failure==expected));
         assert!(factory.execute(&f.bootstrap).await.unwrap().is_none());
     }
-    // Actual original revocation history is authoritative even after a current binding returns.
     f.receivers
         .change(
             f.receiver.receiver_id.clone(),
@@ -601,9 +596,6 @@ impl OwnerPhonePurposeSource for FixedPurpose<'_> {
         _: &'a AuthenticatedSession,
         clock: &'a dyn Clock,
     ) -> nessa_auth::application::ports::PortFuture<'a, Option<OwnerPhonePurpose>> {
-        // Each immutable purpose comes from the actual signed native session's
-        // current registry query. The DI intentionally supplies it to another
-        // session so the canonical linkage gate must refuse that contradiction.
         self.devices.owner_phone_purpose(self.session, clock)
     }
 }
@@ -643,7 +635,6 @@ async fn owner_phone_person_subject_requires_current_linkage_before_shared_acces
         policy: Arc::new(CedarOwnerPhonePolicyEvaluator::new().unwrap()),
         access_policy: Some(shared.clone()),
     };
-    // Authenticated owner itself is a different credential from this native delegate.
     assert!(matches!(
         factory.execute(&f.bootstrap).await,
         Err(ReadRefusal::WrongOwner)
