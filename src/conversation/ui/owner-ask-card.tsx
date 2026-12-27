@@ -122,9 +122,10 @@ export function OwnerAskCard({
                 ) : null}
               </span>
               <QuestionnaireDescription>
+                {choice.consequence}
                 {choice.picks
-                  ? "Pick it in Nessa's window, or write the folder's path below."
-                  : choice.consequence}
+                  ? " Pick it in Nessa's window, or write the folder's path below."
+                  : null}
               </QuestionnaireDescription>
             </QuestionnaireChoice>
           ))}

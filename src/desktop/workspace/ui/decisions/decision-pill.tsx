@@ -80,9 +80,13 @@ export function DecisionPill({
       ? mode
       : undefined
   const typing = field?.kind
+  const needs = field?.kind === "note" ? field.needs : undefined
   useEffect(() => {
-    if (typing) ownField.current?.focus()
-  }, [typing])
+    const box = ownField.current
+    if (!typing || !box) return
+    box.focus()
+    if (needs) box.scrollLeft = box.scrollWidth
+  }, [typing, needs])
   const { ask } = decision
   const fieldWords =
     field?.kind === "note"
@@ -179,6 +183,7 @@ export function DecisionPill({
               className="decision-pill-input"
               aria-label={fieldWords.label}
               placeholder={fieldWords.placeholder}
+              title={needs && field.text ? field.text : undefined}
               value={field.text}
               data-decisions-own={field.kind}
               onChange={(event) => onOwnText(event.target.value)}

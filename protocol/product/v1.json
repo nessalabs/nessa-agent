@@ -7340,7 +7340,7 @@
         "picks": {
           "type": "string",
           "enum": ["folder"],
-          "description": "What the person picks to complete the choice. folder: a client opens its folder window and sends the label, then \". \" and the folder's path with the computer it is on. Nothing may send such a choice for the person. A client without a folder window sends the label with the words the person wrote."
+          "description": "What the person picks to complete the choice. folder: a client opens its folder window and sends the label, then \". \" and the folder's path with the computer it is on. Nothing may send such a choice for the person. A client without a folder window lets the person write the path, with or without the label."
         }
       },
       "required": ["label", "consequence"]

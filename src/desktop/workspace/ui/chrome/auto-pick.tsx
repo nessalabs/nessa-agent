@@ -120,7 +120,7 @@ export function ChangeAnswer({
   const followUp = useFollowUp(sessionId, decision.ask.askId)
   const [open, setOpen] = useState(false)
   const [sent, setSent] = useState<string | null>(null)
-  const folder = useFolderAnswer()
+  const folder = useFolderAnswer(() => true)
   const outcome = decision.outcome
   if (outcome.state !== "decided" || outcome.settledBy !== "auto_pick") return null
   if (sent !== null && (followUp.busy || followUp.delivered))
@@ -145,6 +145,7 @@ export function ChangeAnswer({
     const { label } = choice
     if (choice.picks && words === undefined && folder.ask)
       return folder.ask({
+        askId: decision.ask.askId,
         sessionId,
         question: decision.ask.question,
         onChosen: (chosen) => choose(choice, chosen),
@@ -162,7 +163,7 @@ export function ChangeAnswer({
             key={choice.label}
             variant="secondary"
             size="sm"
-            disabled={followUp.busy}
+            disabled={followUp.busy || (choice.picks !== undefined && !folder.ask)}
             data-change-answer-choice={choice.label}
             onClick={() => choose(choice)}
           >

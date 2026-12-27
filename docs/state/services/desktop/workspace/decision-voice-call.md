@@ -68,7 +68,7 @@ person to send themselves.
 - **Whether an ask still waits, and who may settle it**, belong to the
   conversation service's `decision.settle` path and Cedar (`decisions.cedar`
   policy `decision.voice_only_easy`). Actor `voice` may settle only kind
-  `decided`, a named choice whose `undo` is `easy`, never own words, never an
+  `decided`, a named choice whose `undo` is `easy` and that picks no folder, never own words, never an
   access ask, and only with a live grant for that person.
 - **The draft, the 4-second Undo hold, and every send** belong to the window's
   Decisions viewer reducer (`decisions-viewer.ts`). Voice tools call into it;
@@ -102,7 +102,7 @@ stateDiagram-v2
 3. **Voice never sends irreversible choices** (`VoiceNeverSendsIrreversible`).
    The window checks easy-to-undo as a courtesy; Cedar `decision.voice_only_easy`
    enforces that actor `voice` settles only kind `decided`, an easy-to-undo
-   choice, never own words, never an access ask, and only with a live grant.
+   choice that picks no folder, never own words, never an access ask, and only with a live grant.
 4. **Undo acts on the named ask** (`UndoActsOnTheNamedAsk`). `undo(askId)` only
    cancels a held answer when the hold belongs to `askId`.
 5. **No auto-pick while lease is live** (`NoAutoPickWhileLeaseLive`). While the

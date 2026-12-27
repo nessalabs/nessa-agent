@@ -162,9 +162,9 @@ stateDiagram-v2
 | `OutcomeMatchesLog` | A decided or returned ask was confirmed once; a screening, waiting, replaced or withdrawn one never. |
 | `OneWriterAtATime` | Never two answers bound at once. |
 | `OneLiveAsk` | At most one ask is screening, waiting, or pending, and it is the newest. |
-| `AutoPickOnlyWhenAllowed` | Auto-pick only settles a shown, easy recommended choice whose wait is over and that the person has not paused. |
+| `AutoPickOnlyWhenAllowed` | Auto-pick only settles a shown, easy recommended choice that picks no folder, whose wait is over and that the person has not paused. |
 | `ReturnedOnlyByPillOrHelper` | An ask ends as returned only when the pill or the decision helper bound it. |
-| `HelperOnlyEasyChoices` | The helper decides only an ask that was not shown yet, with a choice that is easy to undo, and never an access ask or rule question. |
+| `HelperOnlyEasyChoices` | The helper decides only an ask that was not shown yet, with a choice that is easy to undo and picks no folder, and never an access ask or rule question. |
 | `FollowUpsSettleOnlyTheirAsk` | A change to an earlier decision never settles the ask that is waiting now. |
 | `LockNamesThePendingAsk` | A held summary lock belongs to the one pending ask. |
 | `AccessNeverScreened` | Direct asks (access asks and rule questions) never enter screening and are shown immediately. |

@@ -2359,11 +2359,11 @@ it("[REVIEW-010|test|folder-goes-with-the-answer] picking the choice opens the f
   await inWindow("button", "Choose")
   expect(folderWindow()).toBeNull()
   expect(find<HTMLInputElement>('[data-decisions-own="note"]').value).toMatch(
-    /^\/Users\/saurav\/code on /,
+    /^\/Users\/saurav\/code on my computer$/,
   )
   expect(sends(source)).toEqual([])
   await click("[data-decisions-send]")
-  expect(sentText(source)[0]).toMatch(/^Choose a folder\. \/Users\/saurav\/code on /)
+  expect(sentText(source)[0]).toBe("Choose a folder. /Users/saurav/code on my computer")
 })
 
 it("[REVIEW-010|test|folder-goes-with-the-answer] leaving the folder window picks nothing and keeps Decisions open", async () => {
@@ -2398,4 +2398,34 @@ it("[REVIEW-010|test|only-the-person-sends-it] Accept all leaves out a question 
     row.getAttribute("data-decisions-accept-row"),
   )
   expect(rows).toEqual(["b", "c"])
+})
+
+it("[REVIEW-010|test|folder-goes-with-the-answer] leaves the person in the path's field when the folder window was opened with a key", async () => {
+  await openAsking({ folders: sampleMachineFolders() })
+  await act(async () => find("[data-decisions-view]").focus())
+  await press("a")
+  await vi.waitFor(() => expect(folderWindow()).not.toBeNull())
+  await act(async () => settle(10))
+  await inWindow('[role="option"]', "code")
+  await inWindow("button", "Choose")
+  await act(() => new Promise((rest) => setTimeout(rest, 20)))
+  expect(document.activeElement).toBe(find('[data-decisions-own="note"]'))
+})
+
+it("[REVIEW-010|test|folder-goes-with-the-answer] closes the folder window when its question is no longer asked", async () => {
+  const source = await openAsking({ folders: sampleMachineFolders() })
+  await click('[data-decisions-choice="Choose a folder"]')
+  await vi.waitFor(() => expect(folderWindow()).not.toBeNull())
+  await act(async () => {
+    source.emit({
+      kind: "session",
+      session: {
+        ...summary("a", "desktop", 400, "needs-you", { ask: ask("later", "easy") }),
+        revision: 9,
+      },
+    })
+    await settle(10)
+  })
+  expect(folderWindow()).toBeNull()
+  expect(sends(source)).toEqual([])
 })

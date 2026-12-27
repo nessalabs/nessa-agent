@@ -322,7 +322,8 @@ export function askFrom(ask: WireOwnerAsk): OwnerAsk {
     askId: ask.askId,
     question: ask.question,
     choices: ask.choices.map(
-      ({ label, consequence, undo, effort, pros, cons, detail }) => ({
+      ({ label, consequence, undo, effort, pros, cons, detail, picks, ...unread }) => ({
+        ...(unread satisfies Record<string, never>),
         label,
         consequence,
         ...(undo === undefined ? {} : { undo }),
@@ -330,6 +331,7 @@ export function askFrom(ask: WireOwnerAsk): OwnerAsk {
         ...(pros?.length ? { pros } : {}),
         ...(cons?.length ? { cons } : {}),
         ...(detail === undefined ? {} : { detail }),
+        ...(picks === undefined ? {} : { picks }),
       }),
     ),
     recommended: ask.recommended,

@@ -13,6 +13,7 @@
  * An access request is not here: it is answered on its red card in the chat,
  * where Approve raises the chat's access first.
  */
+import { LOCAL_GATEWAY_ID } from "./gateway-id"
 import { isScreeningAsk, screeningLabel } from "../../../conversation"
 import type { TranscriptAsked, TranscriptQuestion } from "./transcript"
 import {
@@ -209,9 +210,12 @@ export function toPick(
 
 export function folderWords(folder: {
   readonly path: string
+  readonly machineId: string
   readonly machineName: string
 }): string {
-  return `${folder.path} on ${folder.machineName}`
+  const computer =
+    folder.machineId === LOCAL_GATEWAY_ID ? "my computer" : folder.machineName
+  return `${folder.path} on ${computer}`
 }
 
 export function maySendForPerson(choice: OwnerAskChoice | undefined): boolean {

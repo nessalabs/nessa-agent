@@ -84,5 +84,6 @@ it("[REVIEW-010|unit|path-typed-without-a-window] offers no press for a choice t
     offered(label)?.matches(":disabled, [data-disabled], :has(:disabled)")
   expect(pressable("Ship")).toBe(true)
   expect(pressable("Wait")).toBe(false)
+  expect(offered("Ship")?.textContent).toContain(ship.consequence)
   expect(offered("Ship")?.textContent).toContain("write the folder's path below")
 })

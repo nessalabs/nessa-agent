@@ -55,12 +55,19 @@ it("sends a choice's label, with a note after it, or the person's own words", ()
 it("[REVIEW-010|unit|folder-goes-with-the-answer] sends a folder with the choice that asks for one, and never the choice alone", () => {
   const [ship, later] = ask("a").choices
   const held = ask("a", { choices: [{ ...ship!, picks: "folder" }, later!] })
-  const words = folderWords({ path: "/Users/sam/code", machineName: "This Mac" })
+  const words = folderWords({
+    path: "/Users/sam/code",
+    machineId: "local",
+    machineName: "This Mac",
+  })
   expect(answerText(held, { choice: 0 })).toBeUndefined()
   expect(answerText(held, { choice: 0, note: "  " })).toBeUndefined()
   expect(answerText(held, { choice: 0, note: words })).toBe(
-    "Ship. /Users/sam/code on This Mac",
+    "Ship. /Users/sam/code on my computer",
   )
+  expect(
+    folderWords({ path: "/root/code", machineId: "box-1", machineName: "Boat" }),
+  ).toBe("/root/code on Boat")
   expect(toPick(held, { choice: 0 })).toBe(0)
   expect(toPick(held, { choice: 0, note: words })).toBeUndefined()
   expect(toPick(held, { choice: 1 })).toBeUndefined()

@@ -5326,3 +5326,30 @@ fn spec_artstore_011_only_the_owner_in_its_app_reads_and_edits_an_artifact() {
         )));
     }
 }
+
+#[test]
+fn spec_review_010_a_folder_choice_is_never_easy_for_the_voice_or_the_helper() {
+    let ask = |picks: Option<&str>| {
+        let mut choice = serde_json::json!({
+            "label": "Choose a folder", "consequence": "I start there.", "undo": "easy",
+        });
+        if let Some(picks) = picks {
+            choice["picks"] = picks.into();
+        }
+        serde_json::from_value::<nessa_session_view::view::OwnerAsk>(serde_json::json!({
+            "askId": "0123456789abcdef0123456789abcdef",
+            "question": "Where is the code?",
+            "choices": [choice, {"label": "Nothing", "consequence": "I write it here."}],
+            "recommended": 0,
+            "reason": "It is there already.",
+            "askedAtMs": 5,
+        }))
+        .unwrap()
+    };
+    let easy = |picks| {
+        let answer = "Choose a folder. /home/ada/code on my computer";
+        crate::application::VoiceSettleFact::of(&ask(picks), answer, true).choice_easy
+    };
+    assert!(easy(None));
+    assert!(!easy(Some("folder")));
+}

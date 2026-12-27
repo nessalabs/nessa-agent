@@ -269,7 +269,9 @@ export default function DecisionsSurface({
     link.open()
   }
   const suggestible = shown.filter(acceptable).length
-  const folder = useFolderAnswer()
+  const folder = useFolderAnswer((askId) =>
+    listed.some((each) => each.ask.askId === askId),
+  )
 
   return (
     <>
@@ -747,6 +749,8 @@ function DecisionPage({
     else if (page) setDraft({ choice: index })
     else if (ask.choices[index]?.picks && onAskFolder)
       onAskFolder({
+        askId,
+        focuses: true,
         sessionId: decision.sessionId,
         question: ask.question,
         onChosen: (note) => setDraft({ choice: index, note, noting: true }),
@@ -942,15 +946,11 @@ function DecisionPage({
       <DecisionDoc
         decision={decision}
         picked={picked}
+        note={draft && "choice" in draft && !draft.noting ? draft.note : undefined}
         fromCall={fromCall}
         onNotTrue={page ? undefined : rethink}
         onOpenChat={onOpenChat}
       />
-      {draft && "choice" in draft && draft.note && !draft.noting ? (
-        <p className="decision-doc-then" data-decisions-note="">
-          {draft.note}
-        </p>
-      ) : null}
       {page && page.of > 1 && whole(viewer, listed, decision.item) && !answering ? (
         <div className="decision-doc-lede" data-decisions-whole="">
           Every part is decided.{" "}

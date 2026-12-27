@@ -109,7 +109,7 @@ const invoices: Ask = {
 }
 
 const place: Ask = {
-  askId: "c".repeat(32),
+  askId: "d".repeat(32),
   question: "Where is the code that trains the model?",
   choices: [
     {

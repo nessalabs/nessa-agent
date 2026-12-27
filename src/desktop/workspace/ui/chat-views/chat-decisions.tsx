@@ -135,7 +135,11 @@ function DecisionsFocus({
   const blocked = !live || !canSend(viewer, waitingDecisions, sessionId, live.item)
   const waiting = useWaitingAnswer(live)
   const failure = live && entryOf(viewer.failures, live.item)
-  const { ask: askFolder, choosing, surface: folderWindow } = useFolderAnswer()
+  const {
+    ask: askFolder,
+    choosing,
+    surface: folderWindow,
+  } = useFolderAnswer((askId) => live?.ask.askId === askId)
   const write = useCallback(
     (index: number, words: string) => {
       if (live && !blocked && index < live.ask.choices.length)
@@ -149,6 +153,7 @@ function DecisionsFocus({
       const folder = live.ask.choices[index]?.picks
       if (folder && askFolder)
         return askFolder({
+          askId: live.ask.askId,
           sessionId: live.sessionId,
           question: live.ask.question,
           onChosen: (words) => write(index, words),

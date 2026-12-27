@@ -2764,6 +2764,14 @@ describe("an agent's ask", () => {
     expect(askFrom(plain)).toStrictEqual(kept)
   })
 
+  it("[REVIEW-010|unit|folder-goes-with-the-answer] keeps which choice picks a folder", () => {
+    const choices = [
+      { ...plain.choices[0]!, picks: "folder" as const },
+      plain.choices[1]!,
+    ]
+    expect(askFrom({ ...plain, choices }).choices).toStrictEqual(choices)
+  })
+
   it("keeps the summary, the auto-pick and each choice's details the agent gave", () => {
     const detailed = {
       ...plain,
