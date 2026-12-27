@@ -782,6 +782,16 @@
       "changes": true,
       "repeat": "once"
     },
+    "sessions.setCompanion": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [{ "group": "reachingAChat" }, "plugin_limit_reached"]
+    },
+    "sessions.removeCompanion": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [{ "group": "reachingAChat" }]
+    },
     "sessions.rename": {
       "changes": true,
       "repeat": "once"

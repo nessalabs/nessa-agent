@@ -1233,6 +1233,25 @@ when {
     (if context has appHolds then context.appHolds.contains("workflows.change.everywhere") else true)
 };
 
+@id("app.companion_show")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"companion.show",
+    resource is NessaConversation::Conversation
+)
+when {
+    context has appHolds &&
+    ((context.appHolds.contains("sessions.change.everywhere") &&
+      resource.ownerKind == "person") ||
+     (context.appHolds.contains("sessions.change") &&
+      resource has madeFor &&
+      resource.madeFor == principal.id &&
+      !(resource has fullAccess && resource.fullAccess))) &&
+    principal.organization == resource.organization &&
+    principal.appNamespace == resource.appNamespace &&
+    !resource.deleted
+};
+
 @id("app.projects_create")
 permit (
     principal is NessaConversation::Person,

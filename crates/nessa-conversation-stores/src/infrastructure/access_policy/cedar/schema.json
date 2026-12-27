@@ -1391,6 +1391,15 @@
           }
         }
       },
+      "companion.show": {
+        "appliesTo": {
+          "principalTypes": ["Person"],
+          "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
       "workflows.start_due": {
         "appliesTo": {
           "principalTypes": ["Person"],

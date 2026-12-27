@@ -143,6 +143,7 @@ export interface GatewayClient {
       | "getIdentity"
       | "archive"
       | "rename"
+      | "removeCompanion"
       | "delete"
     >
   readonly connectionState: ConnectionState
@@ -2224,6 +2225,17 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         listing = settled
         void settled.then(() => archiving.delete(sessionId))
         await turn
+      }),
+    removeCompanion: (sessionId, { appId, view }) =>
+      within(async (live) => {
+        held(sessionId)
+        await dispatch(live, (connected) =>
+          connected.sessions.removeCompanion({
+            sessionId,
+            view,
+            ...(appId === null ? {} : { pluginId: appId }),
+          }),
+        )
       }),
     // The gateway keeps the title (`conversationTitle` is its rule) and
     // answers once it is stored. In the list's turn, as an archive (W6); a

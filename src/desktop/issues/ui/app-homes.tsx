@@ -85,7 +85,7 @@ export function AppHomes() {
       >
         {content?.({
           appId,
-          view: own?.id ?? (app && (sidebarView(app) ?? app.views[0])?.id),
+          view: own?.id ?? (app && sidebarView(app)?.id),
           place: own ? "newTab" : view ? "tab" : "sidebar",
           ...(at === null ? {} : { at }),
           ...(own ? { tab: id } : {}),

@@ -636,6 +636,7 @@ import type {
   SessionsListRecordsParams,
   SessionsListRecordsResult,
   SessionsListResult,
+  SessionsRemoveCompanionParams,
   SessionsRenameParams,
   SessionsReorderTurnsParams,
   SessionsReorderTurnsResult,
@@ -648,6 +649,7 @@ import type {
   SessionsSetAgentResult,
   SessionsSetApprovalModeParams,
   SessionsSetApprovalModeResult,
+  SessionsSetCompanionParams,
   SessionsSetModelParams,
   SessionsSetModelResult,
   SessionsSetProfileParams,
@@ -1530,6 +1532,31 @@ export interface ProductMethods {
     params: Omit<SessionsArchiveParams, "requestId">
     result: SessionMutationResult
     requestId: true
+  }
+  "sessions.setCompanion": {
+    params: Omit<SessionsSetCompanionParams, "requestId">
+    result: SessionMutationResult
+    requestId: true
+    errors:
+      | "session_not_found"
+      | "session_deleted"
+      | "capabilities_refused"
+      | "session_unreadable"
+      | "deferred_source_unavailable"
+      | "deferred_source_changed"
+      | "plugin_limit_reached"
+  }
+  "sessions.removeCompanion": {
+    params: Omit<SessionsRemoveCompanionParams, "requestId">
+    result: SessionMutationResult
+    requestId: true
+    errors:
+      | "session_not_found"
+      | "session_deleted"
+      | "capabilities_refused"
+      | "session_unreadable"
+      | "deferred_source_unavailable"
+      | "deferred_source_changed"
   }
   "sessions.rename": {
     params: Omit<SessionsRenameParams, "requestId">

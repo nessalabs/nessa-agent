@@ -1,4 +1,3 @@
-import { useState } from "react"
 import { RotateCw } from "lucide-react"
 import { Button } from "@nessa-ui/react/button"
 import { FocusView } from "@nessa-ui/react/focus-view"
@@ -14,6 +13,7 @@ import {
 import { useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectSession } from "../../adapters/store/selectors"
 import "../artifacts/artifacts.css"
+import { useReturnFocus } from "./return-focus"
 import { SaveHeldFile } from "./save-held-file"
 import type { ViewFrame } from "./view-frame"
 
@@ -27,20 +27,12 @@ export function ChatImage({
   frame: ViewFrame
 }) {
   const title = useWorkspaceSelector((state) => selectSession(state, sessionId)?.title)
-  const [opener] = useState(() =>
-    document.activeElement instanceof HTMLElement ? document.activeElement : null,
-  )
+  const onCloseAutoFocus = useReturnFocus()
   return (
     <FocusView
       container={frame.container}
       open
-      onCloseAutoFocus={(event) => {
-        if (opener && opener !== document.body && opener.isConnected) return
-        event.preventDefault()
-        document
-          .querySelector<HTMLElement>('[data-pane-focused] [aria-label="Message"]')
-          ?.focus()
-      }}
+      onCloseAutoFocus={onCloseAutoFocus}
       onOpenChange={(next) => {
         if (!next) frame.onClose()
       }}

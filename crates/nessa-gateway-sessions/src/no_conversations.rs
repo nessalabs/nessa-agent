@@ -10,13 +10,13 @@ use nessa_changes::application::{FileAnswer, FileRequest, StoredGuide};
 use nessa_changes::domain::ChangeVersion;
 use nessa_contract_sessions::shapes::ProjectIcon;
 use nessa_conversation::application::{
-    ChangesFailure, ChannelListing, ConversationCaller, ConversationChanges, ConversationError,
-    ConversationModelSelection, ConversationService, DecisionExplainOutcome, DecisionForCall,
-    DecisionLogPageResult, DecisionOverview, DecisionsRead, FolderPack, HelperSettingsChange,
-    ListedPermissionRule, PlacedChannel, ProjectRulesRead, QuestionChoiceInput,
-    RequestedConversation, RuleChangeOutcome, RuleChangeRequest, RulePrincipal, SeedChunk,
-    SeedState, StoredHelperQueue, StoredHelperSettings, SubmissionMode, SubmittedMessage,
-    VoiceRead, VoiceReadAnswer,
+    ChangesFailure, ChannelListing, Companion, CompanionKey, ConversationCaller,
+    ConversationChanges, ConversationError, ConversationModelSelection, ConversationService,
+    DecisionExplainOutcome, DecisionForCall, DecisionLogPageResult, DecisionOverview,
+    DecisionsRead, FolderPack, HelperSettingsChange, ListedPermissionRule, PlacedChannel,
+    ProjectRulesRead, QuestionChoiceInput, RequestedConversation, RuleChangeOutcome,
+    RuleChangeRequest, RulePrincipal, SeedChunk, SeedState, StoredHelperQueue,
+    StoredHelperSettings, SubmissionMode, SubmittedMessage, VoiceRead, VoiceReadAnswer,
 };
 use nessa_conversation::domain::{
     Channel, ChannelId, ChannelPlace, ChannelRequest, ChannelTwin, ProfileId, ReplyStyle,
@@ -36,6 +36,7 @@ use serde_json::Value;
 
 use crate::answering::{Asked, Questions, Range, Reviews, Shown};
 use crate::changes::{ChangesRefused, ChatChanges};
+use crate::companions::ChatCompanions;
 use crate::decisions::{ChatDecisions, DecisionHelper, DecisionHistory, Explanation, LogPage};
 use crate::door::{Commanded, Opened};
 use crate::failed::Failed;
@@ -72,6 +73,17 @@ impl ChatUpkeep for NoConversations {
     }
 
     async fn delete(&self, _: Opened, _: ChatArtifacts) -> Result<bool, Failed> {
+        Err(NOT_CONFIGURED)
+    }
+}
+
+#[async_trait]
+impl ChatCompanions for NoConversations {
+    async fn set(&self, _: Opened, _: Companion) -> Result<bool, Failed> {
+        Err(NOT_CONFIGURED)
+    }
+
+    async fn remove(&self, _: Opened, _: CompanionKey) -> Result<bool, Failed> {
         Err(NOT_CONFIGURED)
     }
 }

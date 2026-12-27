@@ -1485,6 +1485,65 @@ fn spec_workflow_031_a_due_workflow_starts_as_its_maker_may_now() {
 }
 
 #[test]
+fn spec_companion_003_a_view_is_shown_while_its_app_may_change_the_chat() {
+    let policy = policy();
+    let may = |chat: &Conversation, organization_id: &str, who: &str, app_holds| {
+        let (org, who) = (organization(organization_id), principal(who));
+        let decision = policy.evaluate(&AccessAsk {
+            subject: AccessSubject::Person {
+                organization: &org,
+                principal: &who,
+                app_namespace: &nessa_auth::domain::AppNamespace::DEFAULT,
+            },
+            action: AccessAction::CompanionShow,
+            resource: AccessResource::of(chat),
+            held: None,
+            request: RequestShape {
+                app_holds,
+                ..RequestShape::default()
+            },
+            target: None,
+        });
+        assert_ne!(decision, AccessDecision::Deny(AccessDenial::Unavailable));
+        allowed(&decision)
+    };
+    let everywhere = [PluginRight::SessionsChangeEverywhere];
+    let own = [PluginRight::SessionsChange];
+    let reads = [PluginRight::SessionsReadEverywhere];
+    let persons = conversation("org", "owner", false);
+    assert!(may(&persons, "org", "app", Some(&everywhere[..])));
+    for refused in [Some(&own[..]), Some(&reads[..]), Some(&[][..]), None] {
+        assert!(!may(&persons, "org", "app", refused), "{refused:?}");
+    }
+    assert!(!may(&persons, "other", "app", Some(&everywhere[..])));
+    let deleted = conversation("org", "owner", true);
+    assert!(!may(&deleted, "org", "app", Some(&everywhere[..])));
+    let team = nessa_auth::domain::GroupId::new("team").unwrap();
+    let given_to_a_team = Conversation::new(
+        persons.id().clone(),
+        Creation::new(
+            nessa_auth::domain::Owner::new(
+                organization("org"),
+                nessa_auth::domain::OwnerRef::Group(team),
+            ),
+            principal("owner"),
+            "panel".into(),
+            "create".into(),
+            1,
+        )
+        .unwrap(),
+        AgentId::CLAUDE,
+        ConversationModelId::new("test-model").unwrap(),
+        ConversationApprovalMode::Ask,
+    );
+    assert!(!may(&given_to_a_team, "org", "app", Some(&everywhere[..])));
+    let made = persons.in_project_made_for(Some(principal("app")));
+    assert!(may(&made, "org", "app", Some(&own[..])));
+    assert!(!may(&made, "org", "another", Some(&own[..])));
+    assert!(!may(&made, "org", "app", Some(&reads[..])));
+}
+
+#[test]
 fn owner_unshare_and_shares_need_ownership_alone() {
     let policy = policy();
     for (action, id) in [

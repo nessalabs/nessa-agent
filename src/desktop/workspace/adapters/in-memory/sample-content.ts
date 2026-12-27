@@ -4,6 +4,7 @@
  * sample session. The samples themselves are in `sample-starred.ts` and
  * `sample-labs.ts`; `sample-workspace.ts` turns them into an index.
  */
+import type { Companion } from "../../model/companion"
 import type { ModelRef, SessionStatus } from "../../model/workspace-index"
 import type {
   Approval,
@@ -83,6 +84,7 @@ export interface SampleSession {
   /** What it runs on and the files its agent published, for Chat context. */
   readonly runtime?: TranscriptRuntime
   readonly lease?: TranscriptLease
+  readonly companions?: readonly Companion[]
   readonly published?: readonly FilePart[]
   /** The conversation, each message with its minutes-ago. */
   readonly messages: readonly (readonly [

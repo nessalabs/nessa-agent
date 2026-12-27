@@ -32,6 +32,7 @@ export type TabAsk =
 export type AskedFrom =
   | { readonly kind: "home" }
   | { readonly kind: "pane" }
+  | { readonly kind: "focus"; readonly view: string }
   | { readonly kind: "tab"; readonly at: string | null }
   | { readonly kind: "newTab"; readonly tab: string }
 

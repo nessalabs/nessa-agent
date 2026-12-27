@@ -186,6 +186,7 @@ impl ConversationService {
             // admission lock before cleanup so repeat deletes preserve their
             // own ordering under the deletion lock.
             drop(mode);
+            service.inner.companions.forget(&id).await;
             // The fence is committed, including when another attempt wrote it.
             // Capture does not take admission, and its failure leaves this
             // delete's result alone.

@@ -1,3 +1,4 @@
+import type { Companion } from "./companion"
 import type { ArtifactAsk } from "./artifacts"
 import type { PublishAsk } from "./publish-ask"
 import type { BrowserAnswered, BrowserAsk, BrowserTool } from "./browser-ask"
@@ -641,6 +642,7 @@ export interface Transcript {
    * the last that finished, as the source reported them. Absent where none.
    */
   readonly setups?: readonly MachineSetup[]
+  readonly companions?: readonly Companion[]
   /**
    * What it runs on, as the source configured it: the catalog's model name
    * and context window, and the working directory on the gateway's machine.

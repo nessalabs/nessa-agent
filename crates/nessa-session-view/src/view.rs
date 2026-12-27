@@ -72,6 +72,8 @@ pub struct ConversationView {
     /// sent, for a conversation that runs on no cloud machine.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub setup: Vec<ConversationSetup>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub companions: Vec<ConversationCompanion>,
     /// Artifacts the conversation recorded, each held when it was recorded,
     /// the newest `nessa_projection::MAX_VIEW_ARTIFACTS`
     /// in the order they were recorded. Empty before any was recorded. A
@@ -2000,6 +2002,19 @@ pub enum ConversationReorderOutcome {
     Unchanged,
     QueueChanged,
     PriorityConflict,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConversationCompanion {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub plugin_id: Option<String>,
+    pub view: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub at: Option<String>,
+    pub title: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status: Option<String>,
 }
 
 /// One opening of a conversation's cloud machine: each step it took.

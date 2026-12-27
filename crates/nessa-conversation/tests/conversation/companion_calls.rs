@@ -1,0 +1,274 @@
+use super::*;
+use crate::application::{
+    AppHoldings, Companion, CompanionKey, CompanionOwner, CompanionViews, CompanionWords,
+    ConversationFuture, MAX_COMPANIONS,
+};
+use nessa_types::app_identity::ExtensionAppId;
+use nessa_types::app_rights::PluginRight;
+
+#[derive(Default)]
+struct Views {
+    undeclared: Mutex<Vec<String>>,
+    unread: Mutex<bool>,
+    holds_nothing: Mutex<bool>,
+    deletes: Mutex<Option<(ConversationService, ConversationId)>>,
+    deleting: Mutex<Option<tokio::task::JoinHandle<()>>>,
+}
+
+impl CompanionViews for Views {
+    fn declared<'a>(
+        &'a self,
+        views: &'a [(ExtensionAppId, String)],
+    ) -> ConversationFuture<'a, Vec<bool>> {
+        Box::pin(async move {
+            let deletes = self.deletes.lock().unwrap().take();
+            if let Some((service, id)) = deletes {
+                let mut deleting = tokio::spawn(async move { delete(&service, &id).await });
+                let left_waiting = std::time::Duration::from_millis(200);
+                if tokio::time::timeout(left_waiting, &mut deleting)
+                    .await
+                    .is_err()
+                {
+                    *self.deleting.lock().unwrap() = Some(deleting);
+                }
+            }
+            if *self.unread.lock().unwrap() {
+                return Err(ConversationError::Unavailable);
+            }
+            let undeclared = self.undeclared.lock().unwrap();
+            Ok(views
+                .iter()
+                .map(|(_, view)| !undeclared.contains(view))
+                .collect())
+        })
+    }
+}
+
+impl AppHoldings for Views {
+    fn holds<'a>(&'a self, _: &'a PrincipalId) -> ConversationFuture<'a, Vec<PluginRight>> {
+        Box::pin(async move {
+            Ok(if *self.holds_nothing.lock().unwrap() {
+                Vec::new()
+            } else {
+                vec![PluginRight::SessionsChangeEverywhere]
+            })
+        })
+    }
+}
+
+async fn delete(service: &ConversationService, id: &ConversationId) {
+    let answer = service.delete(id.clone(), caller("person", "delete")).await;
+    assert!(
+        matches!(
+            answer,
+            Ok(true) | Err(ConversationError::DeletionIncomplete(_))
+        ),
+        "{answer:?}"
+    );
+}
+
+struct Beside {
+    fixture: Fixture,
+    views: Arc<Views>,
+    chat: ConversationId,
+}
+
+fn key(view: &str) -> CompanionKey {
+    CompanionKey {
+        owner: CompanionOwner::App(ExtensionAppId::new("phones").unwrap()),
+        view: view.to_owned(),
+    }
+}
+
+fn companion(view: &str, title: &str) -> Companion {
+    Companion {
+        key: key(view),
+        words: CompanionWords {
+            at: Some("udid-1".to_owned()),
+            title: title.to_owned(),
+            status: Some("Running".to_owned()),
+        },
+    }
+}
+
+impl Beside {
+    async fn a_chat() -> Self {
+        let fixture = Fixture::new();
+        let views = Arc::new(Views::default());
+        fixture.service.bind_companion_views(views.clone());
+        fixture.service.bind_app_holdings(views.clone());
+        let chat = new_id();
+        fixture
+            .service
+            .create(
+                chat.clone(),
+                caller("person", "create"),
+                RequestedConversation::default(),
+            )
+            .await
+            .unwrap();
+        Self {
+            fixture,
+            views,
+            chat,
+        }
+    }
+
+    async fn sets(&self, who: &str, view: &str, title: &str) -> Result<bool, ConversationError> {
+        self.fixture
+            .service
+            .set_companion(
+                self.chat.clone(),
+                caller(who, "set"),
+                companion(view, title),
+            )
+            .await
+    }
+
+    async fn removes(&self, who: &str, view: &str) -> Result<bool, ConversationError> {
+        self.fixture
+            .service
+            .remove_companion(self.chat.clone(), caller(who, "remove"), key(view))
+            .await
+    }
+
+    async fn shown(&self) -> Vec<String> {
+        self.fixture
+            .service
+            .read(self.chat.clone(), caller("person", "read"))
+            .await
+            .unwrap()
+            .companions
+            .into_iter()
+            .map(|one| one.title)
+            .collect()
+    }
+}
+
+#[tokio::test]
+async fn spec_companion_003_listed_in_order_and_followers_told() {
+    let beside = Beside::a_chat().await;
+    let mut heard = beside.fixture.service.live_changes(&beside.chat);
+    assert!(beside.sets("person", "phone", "iPhone 17e").await.unwrap());
+    assert!(heard.has_changed().unwrap());
+    assert!(!beside.sets("person", "phone", "iPhone 17e").await.unwrap());
+    assert!(beside.sets("person", "logs", "Logs").await.unwrap());
+    assert_eq!(beside.shown().await, ["iPhone 17e", "Logs"]);
+    heard.borrow_and_update();
+    assert!(beside.removes("person", "phone").await.unwrap());
+    assert!(heard.has_changed().unwrap());
+    assert!(!beside.removes("person", "phone").await.unwrap());
+    assert_eq!(beside.shown().await, ["Logs"]);
+}
+
+#[tokio::test]
+async fn spec_companion_003_right_turned_off_and_followers_told() {
+    let beside = Beside::a_chat().await;
+    beside.sets("person", "phone", "iPhone").await.unwrap();
+    let heard = beside.fixture.service.live_changes(&beside.chat);
+    *beside.views.holds_nothing.lock().unwrap() = true;
+    beside.fixture.service.companion_views_changed();
+    assert!(heard.has_changed().unwrap());
+    assert!(beside.shown().await.is_empty());
+    *beside.views.holds_nothing.lock().unwrap() = false;
+    assert_eq!(beside.shown().await, ["iPhone"]);
+}
+
+#[tokio::test]
+async fn spec_companion_004_place_given_up_only_when_known_to_be_gone() {
+    let beside = Beside::a_chat().await;
+    for n in 0..MAX_COMPANIONS {
+        let view = format!("v{n}");
+        beside.sets("person", &view, &view).await.unwrap();
+    }
+    *beside.views.unread.lock().unwrap() = true;
+    assert_eq!(beside.shown().await.len(), MAX_COMPANIONS);
+    assert!(matches!(
+        beside.sets("person", "ninth", "Ninth").await,
+        Err(ConversationError::Unavailable)
+    ));
+    *beside.views.unread.lock().unwrap() = false;
+    assert_eq!(beside.shown().await.len(), MAX_COMPANIONS);
+    beside
+        .views
+        .undeclared
+        .lock()
+        .unwrap()
+        .push("v0".to_owned());
+    beside.sets("person", "ninth", "Ninth").await.unwrap();
+    let shown = beside.shown().await;
+    assert_eq!(shown.len(), MAX_COMPANIONS);
+    assert_eq!(shown.first().map(String::as_str), Some("v1"));
+    assert_eq!(shown.last().map(String::as_str), Some("Ninth"));
+}
+
+#[tokio::test]
+async fn spec_companion_004_gone_with_the_chat() {
+    let beside = Beside::a_chat().await;
+    beside.sets("person", "phone", "iPhone").await.unwrap();
+    delete(&beside.fixture.service, &beside.chat).await;
+    assert!(beside.fixture.service.no_companions());
+    assert!(beside.sets("person", "phone", "iPhone").await.is_err());
+    assert!(beside.fixture.service.no_companions());
+}
+
+#[tokio::test]
+async fn spec_companion_004_ninth_refused_as_a_stranger_and_an_undeclared_view_are() {
+    let beside = Beside::a_chat().await;
+    beside
+        .views
+        .undeclared
+        .lock()
+        .unwrap()
+        .push("undeclared".to_owned());
+    assert!(matches!(
+        beside.sets("person", "undeclared", "No").await,
+        Err(ConversationError::MethodUnavailable)
+    ));
+    assert!(matches!(
+        beside.sets("stranger", "phone", "No").await,
+        Err(ConversationError::NotFound)
+    ));
+    for n in 0..MAX_COMPANIONS {
+        let view = format!("v{n}");
+        beside.sets("person", &view, &view).await.unwrap();
+    }
+    assert!(matches!(
+        beside.sets("person", "ninth", "No").await,
+        Err(ConversationError::PrincipalLimitReached)
+    ));
+    assert!(matches!(
+        beside.removes("stranger", "v0").await,
+        Err(ConversationError::NotFound)
+    ));
+    assert_eq!(beside.shown().await.len(), MAX_COMPANIONS);
+}
+
+#[tokio::test]
+async fn spec_companion_004_set_during_delete() {
+    let beside = Beside::a_chat().await;
+    let deletes = (beside.fixture.service.clone(), beside.chat.clone());
+    *beside.views.deletes.lock().unwrap() = Some(deletes);
+    beside.sets("person", "phone", "iPhone").await.unwrap();
+    let deleting = beside.views.deleting.lock().unwrap().take();
+    deleting
+        .expect("the deletion waits for the one being set")
+        .await
+        .unwrap();
+    assert!(beside.fixture.service.no_companions());
+}
+
+#[tokio::test]
+async fn spec_companion_003_kept_while_its_chat_is_archived() {
+    let beside = Beside::a_chat().await;
+    beside.sets("person", "phone", "iPhone").await.unwrap();
+    for archived in [true, false] {
+        beside
+            .fixture
+            .service
+            .archive(beside.chat.clone(), caller("person", "archive"), archived)
+            .await
+            .unwrap();
+        assert_eq!(beside.shown().await, ["iPhone"]);
+    }
+}

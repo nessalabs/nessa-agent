@@ -1,3 +1,4 @@
+import type { CompanionRef } from "../../model/companion"
 import { addListener, type UnknownAction } from "@reduxjs/toolkit"
 import type { DesktopStore } from "../../../store"
 import type { SignInAgent } from "../../../../provider-authentication/model/recovery"
@@ -1151,6 +1152,25 @@ export function pinSession({
     } catch (error) {
       const reason = failureReason(error)
       console.warn("Could not pin a session", sessionId, reason)
+      return outcomeOf(reason)
+    }
+  }
+}
+
+export function removeCompanion({
+  sessionId,
+  companion,
+}: {
+  sessionId: string
+  companion: CompanionRef
+}): WorkspaceCommand<Promise<ChangeOutcome>> {
+  return async (_dispatch, _getState, { workspace }) => {
+    try {
+      await workspace.removeCompanion(sessionId, companion, "person")
+      return "sent"
+    } catch (error) {
+      const reason = failureReason(error)
+      console.warn("Could not remove what stands beside a session", sessionId, reason)
       return outcomeOf(reason)
     }
   }

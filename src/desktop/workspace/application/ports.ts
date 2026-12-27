@@ -1,3 +1,4 @@
+import type { CompanionRef } from "../model/companion"
 import type { ChatPlace } from "../model/chat-place"
 import type { CloudKind } from "../model/cloud-box"
 import type { ChatFate } from "../model/session-lifecycle"
@@ -349,6 +350,11 @@ export interface WorkspaceSource {
    * title to change and is refused `unknown-session`.
    */
   rename(sessionId: string, title: string, initiator: Initiator): Promise<void>
+  removeCompanion(
+    sessionId: string,
+    companion: CompanionRef,
+    initiator: Initiator,
+  ): Promise<void>
   /**
    * Starts a new session from a copy of this one's turns, on its model and
    * access, and answers its id once its summary has reached subscribers.

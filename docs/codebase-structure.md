@@ -432,6 +432,12 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   is what others open, `model/folder-view.ts` owns where it is and
   `adapters/gateway/machine-folders.ts` reads the folders of a computer from its
   gateway (`machineFolders.`).
+  What stands beside a chat (COMPANION) is kept in memory by
+  `nessa-conversation/src/application/companions.rs`, answered by
+  `nessa-gateway-sessions/src/companions/`, and checked against the installed
+  views by `nessa-server/src/composition/companion_views.rs`. The window draws its
+  button in `workspace/ui/panes/composer-companions.tsx` and the big view in
+  `workspace/ui/chat-views/chat-companion.tsx`.
   An installed app's page turns what it asked for in Nessa on or off
   (PLUGIN-019) through `installed-apps/ui/app-permissions.tsx`, over the states
   in `installed-apps/model/app-permissions.ts`; the cards it shares with the

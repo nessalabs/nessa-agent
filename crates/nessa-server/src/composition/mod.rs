@@ -66,6 +66,7 @@ mod away_keys;
 mod aws;
 #[cfg(unix)]
 mod cloud_aws;
+mod companion_views;
 mod credential_registry;
 #[cfg(unix)]
 mod current_agent;

@@ -1,0 +1,25 @@
+.chat-companion-page {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+}
+
+.chat-companion-page > .mounted-app-page {
+  min-width: 0;
+}
+
+.chat-companion-closed {
+  align-items: center;
+  justify-content: center;
+}
+
+.chat-companion-status {
+  flex-shrink: 1000;
+  margin-inline-start: 8px;
+}
+
+.chat-companion-refused {
+  flex: none;
+  margin-inline-end: 8px;
+}

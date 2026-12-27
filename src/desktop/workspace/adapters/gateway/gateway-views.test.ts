@@ -305,6 +305,20 @@ describe("a conversation view as a transcript", () => {
     ])
   })
 
+  it("[COMPANION-003|test|listed-in-order] keeps what stands beside a chat in the order the gateway lists it", () => {
+    const companions = [
+      { pluginId: "phones", view: "phone", at: "udid-1", title: "iPhone 17e" },
+      { view: "simulator", title: "iPhone Air", status: "Running" },
+    ]
+    const shown = (listed: typeof companions | undefined) =>
+      transcriptFrom(view("c", { companions: listed }), 1, at, GATEWAY_NOW_MS).companions
+    expect(shown(companions)).toEqual([
+      { appId: "phones", view: "phone", at: "udid-1", title: "iPhone 17e" },
+      { appId: null, view: "simulator", title: "iPhone Air", status: "Running" },
+    ])
+    expect(shown(undefined)).toBeUndefined()
+  })
+
   it("names the step its cloud machine is on instead of Thinking, and puts a finished one on the reply it waited for", () => {
     const S = GATEWAY_NOW_MS
     const running = transcriptFrom(

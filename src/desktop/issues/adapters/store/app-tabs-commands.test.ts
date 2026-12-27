@@ -6,6 +6,7 @@ import {
   openAppView,
   openSession as openChat,
   showContent,
+  openView,
 } from "../../../workspace/adapters/store/commands"
 import type { ArtifactSource, TerminalSource } from "../../../workspace/application/ports"
 import { TerminalOpenError } from "../../../workspace/model/terminal"
@@ -494,6 +495,63 @@ describe("[APPTAB-004|unit|beside-the-pane] an app's page in a pane", () => {
     store.dispatch(openAppTab(ask({ inView: { kind: "pane" } })))
     expect(store.getState().workspace.panes).toEqual(opened)
   })
+
+  it.each([
+    ["a page", "gateway", { kind: "page", url }],
+    ["another chat", "gateway", { kind: "session", sessionId: "b" }],
+    ["a new chat", "gateway", { kind: "newSession" }],
+    ["a page over panes of no tab", null, { kind: "page", url }],
+    [
+      "the app's own view over panes of no tab",
+      null,
+      { kind: "view", at: "1", title: "One" },
+    ],
+  ] as const)(
+    "[COMPANION-007|unit|opens-in-front] brings %s asked for in the big view to the front",
+    async (_, project, tab) => {
+      const { store, places, session } = await window()
+      store.dispatch(
+        answerAppOpenings("notes", ["page", "session", "view", "newSession"]),
+      )
+      store.dispatch(
+        placesActions.appsListed({
+          apps: [{ appId: "notes", project: "empty", keepsChats: true }],
+        }),
+      )
+      if (project !== null) store.dispatch(showProject(project))
+      else {
+        store.dispatch(
+          openAppView({ app: { appId: "notes", view: "home" }, beside: true }),
+        )
+        expect(places().shown).toEqual({ kind: "panes" })
+      }
+      const beside = { appId: "notes", view: "camera" }
+      const asked = ask({ tab, inView: { kind: "focus", view: "camera" } })
+      const opened = () => {
+        const { panes } = store.getState().workspace
+        return JSON.stringify([panes, places().shown, tabsOf(places(), app).front])
+      }
+      const before = opened()
+      if (tab.kind === "newSession") {
+        store.dispatch(openAppTab(asked))
+        expect(opened()).toBe(before)
+      }
+      store.dispatch(
+        openView({ kind: "companion", sessionId: session, companion: beside }),
+      )
+      store.dispatch(openAppTab(asked))
+      expect(opened()).not.toBe(before)
+      const inApp = project === null || tab.kind === "newSession"
+      expect(places().shown).toEqual({
+        kind: "project",
+        project: inApp ? app : project,
+      })
+      const { tabs, front } = tabsOf(places(), app)
+      expect(tabs.find(({ id }) => id === front)?.kind === "chat").toBe(
+        tab.kind === "newSession",
+      )
+    },
+  )
 
   it.each([
     ["the Agents overview is over it", showContent({ content: "agents" })],

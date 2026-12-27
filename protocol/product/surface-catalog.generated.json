@@ -764,6 +764,20 @@
       "destructive": false
     },
     {
+      "name": "sessions.setCompanion",
+      "params": "SessionsSetCompanionParams",
+      "grant": "sessions.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "sessions.removeCompanion",
+      "params": "SessionsRemoveCompanionParams",
+      "grant": "sessions.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
       "name": "sessions.rename",
       "params": "SessionsRenameParams",
       "grant": "sessions.change",

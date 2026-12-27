@@ -1238,6 +1238,31 @@ html:not(.dark) [data-surface] {
   gap: 6px;
 }
 
+.desktop-composer-attach {
+  flex: none;
+}
+
+.desktop-composer-companion-list {
+  max-width: 340px;
+}
+
+.desktop-composer-companion-list [data-companion] > * {
+  flex: none;
+}
+
+.desktop-composer-companion-list .desktop-composer-companion-title,
+.desktop-composer-companion-list [data-slot="dropdown-menu-shortcut"] {
+  overflow: hidden;
+  flex: 0 1 auto;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.desktop-composer-companion-list .desktop-composer-companion-title {
+  max-width: 190px;
+  flex-shrink: 0;
+}
+
 /*
  * The composer's choices read as quiet text until touched: no fill, no rim,
  * just a label that brightens on hover and holds a soft wash while its menu is
@@ -1300,6 +1325,7 @@ html:not(.dark) [data-surface] {
 
 /* Attach files, and Simple's + (`MoreMenu`): an icon-only chip, as square as the chip is tall. */
 .desktop-composer-attach,
+.desktop-composer-companion,
 .desktop-composer-more {
   width: 30px;
   justify-content: center;

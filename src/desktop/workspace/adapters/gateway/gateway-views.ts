@@ -1103,6 +1103,14 @@ export function transcriptFrom(
           publishedTotal: view.artifactsTotal,
         }),
     ...(setups.length ? { setups } : {}),
+    ...(view.companions?.length
+      ? {
+          companions: view.companions.map(({ pluginId, ...companion }) => ({
+            appId: pluginId ?? null,
+            ...companion,
+          })),
+        }
+      : {}),
     lease: view.lease && {
       state: view.lease.state,
       environment: view.lease.environment,

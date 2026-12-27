@@ -14,6 +14,7 @@ pub enum ViewPlace {
     Sidebar,
     Pane,
     NewTab,
+    Focus,
 }
 
 impl ViewPlace {
@@ -22,6 +23,7 @@ impl ViewPlace {
             Self::Sidebar => "sidebar",
             Self::Pane => "pane",
             Self::NewTab => "newTab",
+            Self::Focus => "focus",
         }
     }
 
@@ -30,6 +32,7 @@ impl ViewPlace {
             "sidebar" => Some(Self::Sidebar),
             "pane" => Some(Self::Pane),
             "newTab" => Some(Self::NewTab),
+            "focus" => Some(Self::Focus),
             _ => None,
         }
     }

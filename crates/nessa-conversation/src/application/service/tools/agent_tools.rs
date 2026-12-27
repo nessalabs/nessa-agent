@@ -186,9 +186,7 @@ impl ConversationService {
         let holds = if *maker == *person {
             None
         } else {
-            let holdings = self.inner.tools.app_holdings.get();
-            let holdings = holdings.ok_or(ConversationError::Unavailable)?;
-            Some(holdings.holds(maker).await?)
+            Some(self.rights_of_app(maker).await?)
         };
         let ask = AccessAsk {
             subject: AccessSubject::Person {
@@ -225,10 +223,15 @@ impl ConversationService {
         let Some(app) = record.made_for() else {
             return Ok(Vec::new());
         };
-        self.inner
-            .tools
-            .app_holdings
-            .get()
+        self.rights_of_app(app).await
+    }
+
+    pub(in crate::application::service) async fn rights_of_app(
+        &self,
+        app: &PrincipalId,
+    ) -> Result<Vec<PluginRight>, ConversationError> {
+        let holdings = self.inner.tools.app_holdings.get();
+        holdings
             .ok_or(ConversationError::Unavailable)?
             .holds(app)
             .await

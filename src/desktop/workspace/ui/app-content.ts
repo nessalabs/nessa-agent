@@ -7,7 +7,9 @@ export interface ShownApp {
   readonly place: ShownPlace
   readonly at?: string
   readonly tab?: string
+  readonly sessionId?: string
   readonly onPressed?: () => void
+  readonly onOpened?: () => void
 }
 
 export type AppContentRenderer = (shown: ShownApp) => ReactNode

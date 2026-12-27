@@ -21,10 +21,14 @@ export function useFrameBridge(
   {
     at,
     tab,
+    sessionId,
+    onOpened,
     picks,
   }: {
     readonly at?: string
     readonly tab?: string
+    readonly sessionId?: string
+    readonly onOpened?: () => void
     readonly picks?: FramePicks
   } = {},
 ): FrameBridge | undefined {
@@ -52,9 +56,11 @@ export function useFrameBridge(
       ? { kind: "tab", at: at ?? null }
       : place === "pane"
         ? { kind: "pane" }
-        : tab !== undefined
-          ? { kind: "newTab", tab }
-          : { kind: "home" }
+        : place === "focus"
+          ? { kind: "focus", view }
+          : tab !== undefined
+            ? { kind: "newTab", tab }
+            : { kind: "home" }
   const waits = useRef(new Set<{ stop: () => void }>())
   const stopWaiting = () => {
     for (const wait of waits.current) wait.stop()
@@ -75,8 +81,10 @@ export function useFrameBridge(
         () => ({ appId, tab, inView: inView.current }),
         (outcome) => {
           waits.current.delete(wait)
-          if (outcome.kind === "opened") resolve(failure)
-          else if (outcome.kind === "terminalFailed") {
+          if (outcome.kind === "opened") {
+            resolve(failure)
+            onOpened?.()
+          } else if (outcome.kind === "terminalFailed") {
             const { key, title, body } = terminalOpenFailureNote(outcome.error, {
               key: failure,
             })
@@ -101,7 +109,11 @@ export function useFrameBridge(
     const inPane = place === "pane"
     const made = frameBridge(
       appId,
-      { view, place, ...(at === undefined ? {} : { at }) },
+      {
+        view,
+        place,
+        ...(sessionId === undefined ? {} : { sessionId }),
+      },
       appSessions,
       crypto.randomUUID(),
       {
@@ -132,7 +144,10 @@ export function useFrameBridge(
       unwatch?.()
       made.end()
     }
-  }, [appId, view, place, at, appSessions, pickedCommands, picks])
+  }, [appId, view, place, sessionId, appSessions, pickedCommands, picks])
+  useEffect(() => {
+    bridge?.at(at)
+  }, [bridge, at])
   useEffect(() => {
     bridge?.project(projectId)
   }, [bridge, projectId])

@@ -181,7 +181,13 @@ mod connector_use_audit;
 pub use connector_use_audit::{ConnectorUseAudit, ConnectorUseAuditRecord};
 mod catalogue_read;
 mod changes_audit;
+mod companions;
 pub use changes_audit::{ChangesAudit, ChangesAuditRecord};
+pub use companions::{
+    Companion, CompanionKey, CompanionOwner, CompanionViews, CompanionWords, CompanionsFull,
+    MAX_COMPANIONS,
+};
+pub(crate) use companions::{Companions, KeptCompanion};
 mod drive_tools;
 mod environment;
 mod error;

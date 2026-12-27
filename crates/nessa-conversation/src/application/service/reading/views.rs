@@ -1,3 +1,4 @@
+use super::super::companions::with_companions;
 use super::super::records::SelectionHeld;
 use super::super::{
     agent_question_entries, agent_review_entries, lifecycle_view, ConversationCaller,
@@ -92,7 +93,8 @@ impl ConversationService {
         if let Some(steps) = setup {
             view.setup = steps.view(&id);
         }
-        Ok((view, cursor))
+        let companions = self.companions_shown(&id).await;
+        Ok((with_companions(view, companions), cursor))
     }
 
     async fn read_at_without_setup(

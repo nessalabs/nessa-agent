@@ -1050,6 +1050,25 @@ it("[PLUGIN-022|test|app-page-settles-it] shows the app in the sidebar and takes
   expect(pinned()?.getAttribute("aria-checked")).toBe("false")
 })
 
+it.each([
+  ["offers no place in the sidebar to an app", false, false],
+  ["still takes out of the sidebar an app", true, true],
+])(
+  "[COMPANION-005|unit|focus-is-not-a-pane] %s that only stands beside chats",
+  async (_, mountedSidebar, offered) => {
+    const gateway = keeping()
+    const beside = { ...wholeAppView, places: ["focus" as const] }
+    gateway.installed_.set("notes", { ...notes(), views: [beside], mountedSidebar })
+    draw(gateway)
+    await settle()
+    expect(container.querySelector('[data-app-page="notes"]')).not.toBeNull()
+    expect(
+      container.querySelector('[data-installed-app-mount="notes"] [role="switch"]') !==
+        null,
+    ).toBe(offered)
+  },
+)
+
 it("[PLUGIN-022|test|one-change-at-a-time] starts no second change, of this app or another, while one runs", async () => {
   const gateway = keeping()
   gateway.installed_.set("notes", notes({ running: 1, sessions: 1 }))

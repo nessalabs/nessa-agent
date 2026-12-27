@@ -1,5 +1,5 @@
 use nessa_app_package::{
-    AppRecord, RecordKey, RecordPage, RecordPrefix, RecordValue, RecordWriter,
+    AppRecord, RecordKey, RecordPage, RecordPrefix, RecordValue, RecordWriter, ViewPlace,
 };
 use nessa_apps_core::record::{Cursor, Expected, RecordRefusal};
 use nessa_types::app_identity::ExtensionAppId;
@@ -99,6 +99,23 @@ impl InstalledApps {
         };
         let turned_off = setup.map(|setup| setup.turned_off).unwrap_or_default();
         Ok(AppPermissions::stored(requested_of(&manifest), &turned_off).on())
+    }
+
+    pub async fn stand_beside_chats(
+        &self,
+        views: &[(ExtensionAppId, String)],
+    ) -> Result<Vec<bool>, AppsError> {
+        let installed = self.installed().await?;
+        Ok(views
+            .iter()
+            .map(|(app, view)| {
+                installed
+                    .iter()
+                    .filter(|one| one.app_id == app.as_str())
+                    .flat_map(|one| &one.views)
+                    .any(|one| one.id() == view && one.places().contains(&ViewPlace::Focus))
+            })
+            .collect())
     }
 
     async fn with_records<T: Send + 'static>(
