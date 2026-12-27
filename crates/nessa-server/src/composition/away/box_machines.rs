@@ -5,7 +5,7 @@ use nessa_away::{
 };
 use nessa_away_core::Stands;
 use nessa_gateway_machines::workspaces::{
-    application::CloudBoxes,
+    application::{CloudBoxes, Reached},
     domain::{CloudBoxError, CloudBoxId, CloudBoxName, CloudBoxState, MadeFor, RefusedFor},
     infrastructure::{renew_helper, HELPER_IN_HOME as HELPER},
 };
@@ -40,6 +40,57 @@ impl BoxMachines {
     pub(super) fn new(boxes: Arc<CloudBoxes>) -> Self {
         Self { boxes }
     }
+}
+
+#[async_trait]
+trait Boxes: Send + Sync {
+    async fn reach(&self, id: &CloudBoxId, who: &str) -> Result<Reached, CloudBoxError>;
+    fn lost(&self, id: &CloudBoxId, connection: &Arc<dyn IConnection>);
+}
+
+#[async_trait]
+impl Boxes for CloudBoxes {
+    async fn reach(&self, id: &CloudBoxId, who: &str) -> Result<Reached, CloudBoxError> {
+        CloudBoxes::reach(self, id, who).await
+    }
+    fn lost(&self, id: &CloudBoxId, connection: &Arc<dyn IConnection>) {
+        CloudBoxes::lost(self, id, connection);
+    }
+}
+
+async fn reached(
+    boxes: Arc<dyn Boxes>,
+    id: CloudBoxId,
+    who: &str,
+) -> Result<BoxMachine, AwayError> {
+    let first = boxes.reach(&id, who).await.map_err(machine)?;
+    let (connection, home) = match greeted(boxes.as_ref(), &id, &first.connection).await {
+        Ok(home) => (first.connection, home),
+        Err(_) if first.was_in_use => {
+            let again = boxes.reach(&id, who).await.map_err(machine)?;
+            let home = greeted(boxes.as_ref(), &id, &again.connection).await?;
+            (again.connection, home)
+        }
+        Err(error) => return Err(error),
+    };
+    Ok(BoxMachine {
+        boxes,
+        id,
+        connection,
+        home,
+    })
+}
+
+async fn greeted(
+    boxes: &dyn Boxes,
+    id: &CloudBoxId,
+    connection: &Arc<dyn IConnection>,
+) -> Result<String, AwayError> {
+    let home = printed(connection.as_ref(), "printf %s \"$HOME\"", None).await;
+    if home.is_err() {
+        boxes.lost(id, connection);
+    }
+    home
 }
 
 fn machine(error: CloudBoxError) -> AwayError {
@@ -117,10 +168,8 @@ impl Machines for BoxMachines {
     }
 
     async fn reach(&self, id: &str, who: &str) -> Result<Arc<dyn FarMachine>, AwayError> {
-        let id = named(id)?;
-        let connection = self.boxes.reach(&id, who).await.map_err(machine)?;
-        let home = printed(connection.as_ref(), "printf %s \"$HOME\"", None).await?;
-        Ok(Arc::new(BoxMachine { connection, home }))
+        let far = reached(self.boxes.clone(), named(id)?, who).await?;
+        Ok(Arc::new(far))
     }
 
     async fn stop(&self, id: &str, who: &str) -> Result<bool, AwayError> {
@@ -163,8 +212,39 @@ fn through_a_file(params: &Value) -> std::io::Result<std::fs::File> {
 }
 
 struct BoxMachine {
+    boxes: Arc<dyn Boxes>,
+    id: CloudBoxId,
     connection: Arc<dyn IConnection>,
     home: String,
+}
+
+impl BoxMachine {
+    fn heard<T>(&self, answer: Result<T, AwayError>) -> Result<T, AwayError> {
+        if matches!(answer, Err(AwayError::Lost(_))) {
+            self.boxes.lost(&self.id, &self.connection);
+        }
+        answer
+    }
+
+    async fn answer(
+        &self,
+        who: CallsAs,
+        method: &str,
+        params: &Value,
+    ) -> Result<String, AwayError> {
+        let call = match who {
+            CallsAs::Gateway => "call",
+            CallsAs::Window => "call-as-window",
+        };
+        let command = format!("\"$HOME/{HELPER}\" {call} {method}");
+        let connection = self.connection.as_ref();
+        let mut ran = asked(connection, &command, method, params).await?;
+        if ran.end == UNKNOWN_CALL {
+            renew_helper(connection).await.map_err(machine)?;
+            ran = asked(connection, &command, method, params).await?;
+        }
+        said(ran)
+    }
 }
 
 #[derive(Deserialize)]
@@ -233,26 +313,16 @@ impl FarMachine for BoxMachine {
     async fn folder(&self, root: &str) -> Result<Arc<dyn IFolder>, AwayError> {
         let helper = format!("{}/{HELPER}", self.home);
         let root = format!("{}/{root}", self.home);
-        match RemoteFolder::connect(self.connection.clone(), &helper, &root).await {
+        let folder = RemoteFolder::connect(self.connection.clone(), &helper, &root).await;
+        self.heard(match folder {
             Ok(folder) => Ok(Arc::new(folder)),
             Err(error @ MoveError::Lost) => Err(AwayError::Lost(error.to_string())),
             Err(error) => Err(AwayError::Files(error.to_string())),
-        }
+        })
     }
 
     async fn call(&self, who: CallsAs, method: &str, params: Value) -> Result<Value, AwayError> {
-        let call = match who {
-            CallsAs::Gateway => "call",
-            CallsAs::Window => "call-as-window",
-        };
-        let command = format!("\"$HOME/{HELPER}\" {call} {method}");
-        let connection = self.connection.as_ref();
-        let mut ran = asked(connection, &command, method, &params).await?;
-        if ran.end == UNKNOWN_CALL {
-            renew_helper(connection).await.map_err(machine)?;
-            ran = asked(connection, &command, method, &params).await?;
-        }
-        let answer = said(ran)?;
+        let answer = self.heard(self.answer(who, method, &params).await)?;
         serde_json::from_str(answer.trim())
             .map_err(|error| AwayError::Unreadable(error.to_string()))
     }
@@ -261,8 +331,9 @@ impl FarMachine for BoxMachine {
 #[cfg(test)]
 mod tests {
     use super::{
-        async_trait, not_done, AwayError, BoxMachine, CallsAs, Duration, FarMachine, IConnection,
-        ProcessEnd, RunOutput, UNKNOWN_CALL,
+        async_trait, not_done, reached, AwayError, BoxMachine, Boxes, CallsAs, CloudBoxError,
+        CloudBoxId, Duration, FarMachine, IConnection, MachineError, ProcessEnd, Reached,
+        RunOutput, UNKNOWN_CALL,
     };
     use serde_json::json;
     use std::sync::{Arc, Mutex};
@@ -311,11 +382,148 @@ mod tests {
         }
     }
 
+    struct Line {
+        dead: bool,
+        silent: bool,
+    }
+
+    #[async_trait]
+    impl IConnection for Line {
+        async fn stream(
+            self: Arc<Self>,
+            _: &str,
+            _: Option<&[u8]>,
+        ) -> workspace_sdk::Result<ConnectionStream> {
+            Err(workspace_sdk::Error::Unsupported("stream".into()))
+        }
+        async fn run(
+            &self,
+            command: &str,
+            _: Option<std::fs::File>,
+            _: Duration,
+        ) -> workspace_sdk::Result<RunOutput> {
+            if self.dead {
+                return Err(workspace_sdk::Error::Unsupported("the line is dead".into()));
+            }
+            let answers = !self.silent || command.starts_with("printf");
+            Ok(RunOutput {
+                end: ProcessEnd::Exited(if answers { 0 } else { 75 }),
+                output: if answers { "{}".into() } else { String::new() },
+                stderr: "no gateway answers".into(),
+            })
+        }
+        async fn files(self: Arc<Self>) -> workspace_sdk::Result<FileChannel> {
+            Err(workspace_sdk::Error::Unsupported("files".into()))
+        }
+        fn forwarded_socket(&self) -> Option<&str> {
+            None
+        }
+    }
+
+    #[derive(Default)]
+    struct Lines {
+        in_use: Mutex<Option<Arc<dyn IConnection>>>,
+        next_is_dead: bool,
+        nothing_wakes: bool,
+        wakes: Mutex<usize>,
+    }
+
+    #[async_trait]
+    impl Boxes for Lines {
+        async fn reach(&self, _: &CloudBoxId, _: &str) -> Result<Reached, CloudBoxError> {
+            if let Some(connection) = self.in_use.lock().unwrap().clone() {
+                return Ok(Reached {
+                    connection,
+                    was_in_use: true,
+                });
+            }
+            *self.wakes.lock().unwrap() += 1;
+            if self.nothing_wakes {
+                return Err(CloudBoxError::Machine(MachineError::Timeout));
+            }
+            let connection: Arc<dyn IConnection> = Arc::new(Line {
+                dead: self.next_is_dead,
+                silent: false,
+            });
+            *self.in_use.lock().unwrap() = Some(connection.clone());
+            Ok(Reached {
+                connection,
+                was_in_use: false,
+            })
+        }
+        fn lost(&self, _: &CloudBoxId, connection: &Arc<dyn IConnection>) {
+            let mut in_use = self.in_use.lock().unwrap();
+            if in_use
+                .as_ref()
+                .is_some_and(|one| Arc::ptr_eq(one, connection))
+            {
+                *in_use = None;
+            }
+        }
+    }
+
+    fn a_box() -> CloudBoxId {
+        CloudBoxId::parse("11111111-2222-3333-4444-555555555501").unwrap()
+    }
+
+    fn using(dead: bool, silent: bool) -> Lines {
+        let line: Arc<dyn IConnection> = Arc::new(Line { dead, silent });
+        Lines {
+            in_use: Mutex::new(Some(line)),
+            ..Lines::default()
+        }
+    }
+
+    #[tokio::test]
+    async fn spec_boxmachine_016_a_dead_connection_in_use_is_replaced_at_once() {
+        let lines = Arc::new(using(true, false));
+        let far = reached(lines.clone(), a_box(), "owner").await.unwrap();
+        far.call(CallsAs::Window, "sessionCopies.get", json!({}))
+            .await
+            .unwrap();
+        assert_eq!(*lines.wakes.lock().unwrap(), 1);
+    }
+
+    #[tokio::test]
+    async fn spec_boxmachine_016_a_box_whose_nessa_is_silent_is_woken_for_the_next() {
+        let lines = Arc::new(using(false, true));
+        let far = reached(lines.clone(), a_box(), "owner").await.unwrap();
+        let call = || far.call(CallsAs::Window, "sessionCopies.get", json!({}));
+        assert!(matches!(call().await, Err(AwayError::Lost(_))));
+        assert_eq!(*lines.wakes.lock().unwrap(), 0);
+        let far = reached(lines.clone(), a_box(), "owner").await.unwrap();
+        far.call(CallsAs::Window, "sessionCopies.get", json!({}))
+            .await
+            .unwrap();
+        assert_eq!(*lines.wakes.lock().unwrap(), 1);
+    }
+
+    #[tokio::test]
+    async fn spec_boxmachine_016_a_fresh_wake_that_fails_is_not_tried_again() {
+        for lines in [
+            Lines {
+                nothing_wakes: true,
+                ..Lines::default()
+            },
+            Lines {
+                next_is_dead: true,
+                ..Lines::default()
+            },
+        ] {
+            let lines = Arc::new(lines);
+            let far = reached(lines.clone(), a_box(), "owner").await.map(drop);
+            assert!(matches!(far, Err(AwayError::Lost(_))));
+            assert_eq!(*lines.wakes.lock().unwrap(), 1);
+        }
+    }
+
     async fn asks(helper: OldHelper) -> (Result<(), AwayError>, usize) {
         let connection = Arc::new(helper);
         let far = BoxMachine {
             connection: connection.clone(),
             home: "/home/box".into(),
+            boxes: Arc::new(Lines::default()),
+            id: a_box(),
         };
         let asked = far.call(CallsAs::Window, "sessionCopies.get", json!({}));
         let answer = asked.await.map(drop);

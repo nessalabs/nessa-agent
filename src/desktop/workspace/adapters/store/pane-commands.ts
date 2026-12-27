@@ -3,6 +3,7 @@
  * fits. A new draft and a channel opened into a pane measure the room, so
  * they live here. Re-exported by `commands.ts`, the one list.
  */
+import type { TurnPlace } from "../../../model/chat-address"
 import { browserTabPlugin } from "../../model/chat-panel"
 import type { WidgetRef } from "../../../widgets/model/widget-ref"
 import type { OpenPlace } from "../../../widgets"
@@ -47,6 +48,7 @@ export function openBeside(options: {
   target?: PaneKey
   side?: Side
   replace?: boolean
+  turn?: TurnPlace
 }): WorkspaceCommand {
   return (dispatch, _getState, { measure }) => {
     dispatch(openedBeside({ ...options, room: measure() }))

@@ -1,3 +1,4 @@
+import type { TurnPlace } from "../../../model/chat-address"
 import type { ArtifactAsk } from "../../model/artifacts"
 import type { AppViewRef } from "../../model/pane-item"
 import type { AgentRuntimeStatus } from "@nessa/client/internal"
@@ -82,7 +83,7 @@ import * as rowEditing from "../../application/usecases/row-editing"
 import * as window from "../../application/usecases/window"
 import type { WindowArrangement } from "../../model/shown-window"
 import type { ShareDraft, ShareGrant, SharingChoices } from "../../model/sharing"
-import type { ShareChange } from "../../application/workspace-state"
+import type { ShareChange, TurnAsked } from "../../application/workspace-state"
 
 type Payload<T> = PayloadAction<T>
 
@@ -159,8 +160,12 @@ const workspaceSlice = createSlice({
     // Panes
     focusPane: (state, { payload }: Payload<{ pane: PaneKey }>) =>
       panes.focusPane(state, payload.pane),
-    openSession: (state, { payload }: Payload<{ sessionId: string; pane?: PaneKey }>) =>
-      panes.openSession(state, payload),
+    openSession: (
+      state,
+      { payload }: Payload<{ sessionId: string; pane?: PaneKey; turn?: TurnPlace }>,
+    ) => panes.openSession(state, payload),
+    turnShown: (state, { payload }: Payload<{ asked: TurnAsked }>) =>
+      panes.turnShown(state, payload.asked),
     openTerminal: (state, { payload }: Payload<{ terminalId: string; pane?: PaneKey }>) =>
       panes.openTerminal(state, payload),
     openApp: (state, { payload }: Payload<OpenedApp>) => panes.openApp(state, payload),
@@ -246,6 +251,7 @@ const workspaceSlice = createSlice({
         side?: Side
         room: PaneRoom | undefined
         replace?: boolean
+        turn?: TurnPlace
       }>,
     ) => panes.openBeside(state, payload),
     openedTerminalBeside: (

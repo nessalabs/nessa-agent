@@ -7,6 +7,7 @@
  * holds each pane's item as its key (`model/pane-item.ts`). What a pane can
  * show, and what opening it does, is decided here per kind of item.
  */
+import type { TurnPlace } from "../../../model/chat-address"
 import type { ArtifactAsk } from "../../model/artifacts"
 import { homeGateway } from "../../model/project-join"
 import { fitted as fittedColumn } from "../../../model/side-column"
@@ -70,6 +71,7 @@ import {
   withPanes,
   type WorkspaceState,
   chatNamed,
+  type TurnAsked,
 } from "../workspace-state"
 
 /**
@@ -160,9 +162,30 @@ function listedChat(state: WorkspaceState, sessionId: string): PaneItem {
  */
 export function openSession(
   state: WorkspaceState,
-  { sessionId, pane }: { sessionId: string; pane?: PaneKey },
+  { sessionId, pane, turn }: { sessionId: string; pane?: PaneKey; turn?: TurnPlace },
 ): WorkspaceState {
-  return openItem(state, { item: listedChat(state, sessionId), pane })
+  const item = listedChat(state, sessionId)
+  return askTurn(openItem(state, { item, pane }), item, turn)
+}
+
+function askTurn(
+  state: WorkspaceState,
+  item: PaneItem,
+  place: TurnPlace | undefined,
+): WorkspaceState {
+  if (place && item.kind === "session")
+    return { ...state, turnAsked: { sessionId: item.sessionId, place } }
+  return state.turnAsked === null ? state : { ...state, turnAsked: null }
+}
+
+export function turnShown(state: WorkspaceState, shown: TurnAsked): WorkspaceState {
+  const asked = state.turnAsked
+  return asked !== null &&
+    asked.sessionId === shown.sessionId &&
+    asked.place.turnId === shown.place.turnId &&
+    asked.place.reply === shown.place.reply
+    ? { ...state, turnAsked: null }
+    : state
 }
 
 /**
@@ -313,21 +336,18 @@ export function openBeside(
     side,
     room,
     replace,
+    turn,
   }: {
     sessionId: string
     target?: PaneKey
     side?: Side
     room: PaneRoom | undefined
     replace?: boolean
+    turn?: TurnPlace
   },
 ): WorkspaceState {
-  return openItemBeside(state, {
-    item: listedChat(state, sessionId),
-    target,
-    side,
-    room,
-    replace,
-  })
+  const item = listedChat(state, sessionId)
+  return askTurn(openItemBeside(state, { item, target, side, room, replace }), item, turn)
 }
 
 /**

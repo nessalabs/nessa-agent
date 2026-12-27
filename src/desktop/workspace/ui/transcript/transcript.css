@@ -66,6 +66,42 @@
   }
 }
 
+.workspace-transcript-inner [data-linked]:not(:has(> [data-role="user"]))::before {
+  position: absolute;
+  inset: -8px -12px;
+  border-radius: var(--desktop-radius-md);
+  background: color-mix(in oklab, var(--foreground) 7%, transparent);
+  content: "";
+  pointer-events: none;
+  animation: workspace-linked-out 1600ms var(--desktop-out) both;
+}
+
+.workspace-transcript-inner [data-linked] {
+  position: relative;
+}
+
+.workspace-transcript-inner [data-linked] > [data-role="user"] .workspace-bubble {
+  animation: workspace-linked-bubble 1600ms var(--desktop-out);
+}
+
+@keyframes workspace-linked-bubble {
+  0%,
+  50% {
+    background: color-mix(in oklab, var(--foreground) 15%, transparent);
+  }
+}
+
+@keyframes workspace-linked-out {
+  0%,
+  50% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+  }
+}
+
 /* ——— Heading ——— */
 
 .workspace-heading {

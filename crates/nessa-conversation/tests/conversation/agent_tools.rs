@@ -5402,6 +5402,10 @@ fn spec_thread_015_tools_hand_out_the_link() {
     assert!(!samples.is_empty());
     for sample in samples {
         let id = ConversationId::new(sample["sessionId"].as_str().unwrap()).unwrap();
-        assert_eq!(id.address(), sample["address"]);
+        let address = match sample["turnId"].as_str() {
+            Some(turn) => id.turn_address(turn, sample["reply"] == true),
+            None => id.address(),
+        };
+        assert_eq!(address, sample["address"]);
     }
 }

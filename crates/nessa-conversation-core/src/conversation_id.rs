@@ -41,6 +41,26 @@ impl ConversationId {
     pub fn address(&self) -> String {
         format!("nessa://session/{self}")
     }
+
+    /// The address of one message in this conversation: what `turn` was asked,
+    /// or with `reply` what it answered. Any turn id is written so that the
+    /// address holds inside a Markdown link.
+    pub fn turn_address(&self, turn: &str, reply: bool) -> String {
+        let mut address = self.address();
+        address.push_str("/turn/");
+        for byte in turn.bytes() {
+            match byte {
+                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                    address.push(char::from(byte));
+                }
+                _ => address.push_str(&format!("%{byte:02X}")),
+            }
+        }
+        if reply {
+            address.push_str("/reply");
+        }
+        address
+    }
 }
 
 impl fmt::Debug for ConversationId {

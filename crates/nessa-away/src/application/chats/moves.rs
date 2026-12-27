@@ -109,10 +109,16 @@ struct Journey {
 
 impl Journey {
     fn of(record: ChatRecord) -> Result<Self, AwayError> {
-        let ChatRuns::Ours { place, machine } = &record.runs else {
-            return Err(AwayError::Stays(
-                "this chat began on another computer, so it is moved from there".into(),
-            ));
+        let stays = |why: &str| Err(AwayError::Stays(why.into()));
+        let (place, machine) = match &record.runs {
+            ChatRuns::Ours { place, machine } => (place, machine),
+            ChatRuns::Visits(_) => {
+                return stays("this chat began on another computer, so it is moved from there");
+            }
+            ChatRuns::HandedTo(_) => return stays("this chat is handed off to someone"),
+            ChatRuns::Received(_) => {
+                return stays("this chat came from someone else, so it stays on this computer");
+            }
         };
         Ok(Self {
             place: *place,
@@ -240,10 +246,10 @@ impl ChatMoves {
 
     async fn is_ready(&self, chat: &str, machine: &str, who: &str) -> Result<(), AwayError> {
         let agent = self.here.card(chat).await?.agent;
-        let far = self.aways.machines.reach(machine, who).await?;
-        let there = self
-            .copy_there(far.as_ref(), chat)
-            .await
+        let gone = || AwayError::MachineGone;
+        let there = self.seen(chat, machine, who).await;
+        let (there, _far) = there
+            .and_then(|seen| seen.ok_or_else(gone))
             .map_err(|error| match error {
                 AwayError::Refused(_) => {
                     AwayError::Machine("its Nessa can't take a chat yet. Update Nessa there".into())
@@ -331,7 +337,7 @@ impl ChatMoves {
     async fn never_left(&self, chat: &str) {
         let undone = async {
             let kept = self.ledger.read(chat)?;
-            if kept.is_none_or(|kept| kept.has_left_before()) {
+            if !kept.is_some_and(|kept| kept.has_only_a_place()) {
                 return Ok(());
             }
             self.aways.withdraw(chat).await?;
@@ -477,14 +483,35 @@ impl ChatMoves {
         }
     }
 
+    async fn seen(
+        &self,
+        chat: &str,
+        machine: &str,
+        who: &str,
+    ) -> Result<Option<(shapes::SessionCopy, Arc<dyn FarMachine>)>, AwayError> {
+        let Some(far) = self.far(machine, who).await? else {
+            return Ok(None);
+        };
+        match self.copy_there(far.as_ref(), chat).await {
+            Err(AwayError::Lost(_)) => {}
+            copy => return Ok(Some((copy?, far))),
+        }
+        let Some(far) = self.far(machine, who).await? else {
+            return Ok(None);
+        };
+        let copy = self.copy_there(far.as_ref(), chat).await?;
+        Ok(Some((copy, far)))
+    }
+
     async fn there(
         &self,
         journey: &Journey,
     ) -> Result<(OnTheBox, Option<Arc<dyn FarMachine>>), AwayError> {
-        let Some(far) = self.far(&journey.machine, &journey.record.who).await? else {
+        let record = &journey.record;
+        let seen = self.seen(&record.chat, &journey.machine, &record.who);
+        let Some((copy, far)) = seen.await? else {
             return Ok((OnTheBox::BoxIsGone, None));
         };
-        let copy = self.copy_there(far.as_ref(), &journey.record.chat).await?;
         let copy = match wire::heard(&copy)? {
             None => OnTheBox::NoCopy,
             Some(copy) => OnTheBox::Copy(copy),
@@ -550,6 +577,7 @@ impl ChatMoves {
     pub async fn go_on(&self, chat: &str) -> Result<ChatRecord, AwayError> {
         let _held = self.locks.of(chat).lock_owned().await;
         let mut journey = self.journey(chat)?;
+        let mut _in_use = None;
         for _ in 0..STEPS {
             if journey.place.may_run_here() {
                 break;
@@ -572,6 +600,7 @@ impl ChatMoves {
                 () = self.called_off.asked(chat), if is_going => break,
             };
             let Err(error) = performed else {
+                _in_use = far;
                 continue;
             };
             if journey.place.work() == Work::Going && !may_pass(&error) {

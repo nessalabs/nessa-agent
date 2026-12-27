@@ -71,6 +71,7 @@ import type {
   TurnMessage,
   TurnTerminal,
 } from "../../model/transcript"
+import { inputId, replyId } from "../../model/message-turn"
 import { isScreeningAsk } from "../../model/waiting-decisions"
 import type { BrowserAsk } from "../../model/browser-ask"
 import type { PublishAsk } from "../../model/publish-ask"
@@ -554,15 +555,6 @@ export function reviewOf(id: string): string | null {
 }
 
 /**
- * A message's id. A turn's input is under its execution id, encoded — the
- * window's own message ids are UUIDs, which encode as themselves, so the
- * message it sent is found under the id it sent it with — and the agent's
- * reply under its execution id and `/reply`: an encoded id has no `/`, so
- * no reply's id is any input's.
- */
-export const inputId = (executionId: string) => encodeId(executionId)
-export const replyId = (executionId: string) => `${executionId}/reply`
-/**
  * The messages holding files the agent published outside any turn the view
  * shows (`placePublished`): those of turns it left out, before the first turn,
  * and those published while no turn ran, after the last. Each begins with `/`,
@@ -858,8 +850,11 @@ export function transcriptFrom(
     const answering = first.artifact?.commentId
       ? answeringTurns(chains, chain)
       : undefined
+    const retriedAs =
+      chain.length > 1 ? { retriedAs: chain.slice(1).map(({ turnId }) => turnId) } : {}
     const user: TurnMessage = {
       id: input,
+      ...retriedAs,
       role: "user",
       at: seen(input),
       turn: first.turn,
@@ -953,6 +948,7 @@ export function transcriptFrom(
         .at(-1)
       const agent: TurnMessage = {
         id: reply,
+        ...retriedAs,
         role: "agent",
         at: seen(reply),
         turn: first.turn,
@@ -969,6 +965,7 @@ export function transcriptFrom(
     else if (marked)
       messages.push({
         id: replyId(first.turnId),
+        ...retriedAs,
         role: "agent",
         at: seen(input),
         turn: first.turn,

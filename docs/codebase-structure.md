@@ -328,12 +328,14 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   `adapters/gateway/effects.ts` owns `conversationView`, the published SDK view
   conversion used by gateway reads and browser fixtures, including note rows
   and conversion from server deadlines to the panel clock.
-- `src/desktop/model/chat-address.ts` reads a chat's address,
-  `nessa://session/<id>`, which the server writes with
-  `ConversationId::address`; both are held to
+- `src/desktop/model/chat-address.ts` reads and writes the address of a chat,
+  `nessa://session/<id>`, and of one message in it, which the server writes
+  with `ConversationId::address` and `turn_address`; both are held to
   `protocol/product/samples/chat-address.json`. A reply's own words linked to
   one are drawn by `ChatLink` in
-  `src/desktop/workspace/ui/transcript/chat-pill.tsx`.
+  `src/desktop/workspace/ui/transcript/chat-pill.tsx`. Opening one message
+  leaves `turnAsked` in the workspace's state; `ui/transcript/turn-visit.ts`
+  finds it, by `model/message-turn.ts`, and shows it once.
 - The desktop window's workspace is its own vertical, nested in the window:
   `src/desktop/workspace/` with `model/` (index, conversations,
   revisions, the history extent a bounded view left out — classified once in
@@ -3697,6 +3699,12 @@ what it tells that one was deleted, which `ChatMoves::forget` then finishes. The
 `service/moving/leaving.rs` and `arriving.rs`, and `nessa-session-store` packs and
 unpacks a history (`history_copy.rs`, `history_file.rs`). Its rules are
 [moving one chat to the cloud and back](../design/features/agents/chat-move.md).
+
+A chat that is handed to another person uses the same record and the same file.
+`domain/chats.rs` names the two kinds, handed off and received, which no order between
+machines changes, and `unpack_history_as` in `history_file.rs` takes a history in under
+an ID of the receiver's own. Its rules are
+[handing a chat to a person and back](../design/features/agents/handover.md).
 
 A chat on a box uses a folder on this computer through `application/folders/`:
 `calls.rs` on the box holds what its chats want, `runs.rs` here fetches it and answers,
