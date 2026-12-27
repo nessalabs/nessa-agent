@@ -723,6 +723,7 @@ export function showPage({ main, desk, nessa }: PageParts): void {
       if (!refused) tell("It's your turn", "Everything waits until you answer")
       press(second, "Stop", () => void desk.stop())
       press(first, "Answer", () => {
+        if (reading) read(false)
         if (openStep !== asking) openCard(asking)
       })
       return
