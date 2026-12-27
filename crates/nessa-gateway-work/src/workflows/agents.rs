@@ -6,6 +6,7 @@ use std::{
 
 use async_trait::async_trait;
 use nessa_agent_ports::agent_execution::commands::MutationFailure;
+use nessa_auth::application::app_credential::is_app_principal;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation::application::{
     error_code, ConversationCaller, ConversationError, ConversationService, RequestedConversation,
@@ -152,10 +153,29 @@ async fn begin(
     session: &Session,
     text: String,
 ) -> Result<(), StepProblem> {
+    let begun_by = PrincipalId::new(&session.begun_by)
+        .map_err(|_| StepProblem::Broken("who began the run".into()))?;
+    if !is_app_principal(&begun_by) {
+        return start(service, session, begun_by, text).await;
+    }
+    let app = ConversationCaller {
+        principal_id: begun_by.clone(),
+        ..session.caller("begin")?
+    };
+    service
+        .while_unfenced(&app, start(service, session, begun_by, text))
+        .await
+        .map_err(|error| refused(&error))?
+}
+
+async fn start(
+    service: &ConversationService,
+    session: &Session,
+    app: PrincipalId,
+    text: String,
+) -> Result<(), StepProblem> {
     if session.is_own {
         let caller = session.caller("open")?;
-        let app = PrincipalId::new(&session.begun_by)
-            .map_err(|_| StepProblem::Broken("who began the run".into()))?;
         let asked = RequestedConversation {
             begun_by: Some(app),
             approval_mode: Some(ConversationApprovalMode::Auto),

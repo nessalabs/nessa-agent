@@ -134,7 +134,7 @@ check for gaps, and the saved workflow.
   and its agent acts with the plugin's rights: it reaches the plugin's records, machines
   and workflows as far as the plugin does, and a workflow it saves is the plugin's.
   Whatever stops the plugin's work, an update or a removal, stops the step, which then
-  fails; a step that starts while the plugin is being removed fails too. It is archived when the step is done or stopped, so a list isn't filled
+  fails; so does a step that starts while that work is being ended. It is archived when the step is done or stopped, so a list isn't filled
   with them, and stays listed when the step failed, so a person can see why. What the
   agent may do is decided where it always is. Its id is made from run, step and try,
   which is how it is found again after a crash.
@@ -390,7 +390,7 @@ sequenceDiagram
 - **WORKFLOW-035**: The page names the workflow it shows and says when that starts next. Pressing the name lists every workflow with when it starts next, or why it no longer does, and offers a new one. With none yet the page asks what should run by itself, and offers to build one by hand and three examples, which fill the box and send nothing.
   Required scenarios: names-and-switches, nothing-yet, an-example-fills-the-box
 - **WORKFLOW-036**: A chat that a run opens is in the project made for the plugin that began the run, also when the run began by itself, and in no project when a person began it or that project is gone. It counts as the plugin's work like that project's other chats (PLUGIN-016). It starts on Nessa's usual agent and model, whatever that project was made with. The page opens that chat beside itself.
-  Required scenarios: in-the-plugins-project, a-persons-in-none, in-none-when-that-project-is-gone, counts-as-its-work, opened-from-the-page
+  Required scenarios: in-the-plugins-project, a-persons-in-none, in-none-when-that-project-is-gone, counts-as-its-work, fails-while-the-plugins-work-is-being-ended, opened-from-the-page
 
 ## Limits
 

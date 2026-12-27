@@ -612,6 +612,29 @@ async fn spec_workflow_036_also_when_it_began_by_itself() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn spec_workflow_036_fails_while_the_plugins_work_is_being_ended() {
+    let lab = lab();
+    lab.projects(7).await;
+    let save =
+        json!({ "requestId": "r1", "workflowId": "refunds", "form": form(), "ifRevision": 0 });
+    lab.as_plugin("workflows.save", save).await;
+    let plugin = ConversationCaller {
+        principal_id: PrincipalId::new(PLUGIN).unwrap(),
+        ..caller("end")
+    };
+    lab.service.fence_principal(&plugin).await;
+    lab.as_plugin("workflowRuns.start", start("run")).await;
+    let failed = lab.until(|run| at(run, "write")["standing"] == "failed");
+    assert_eq!(
+        at(&failed.await, "write")["failure"],
+        json!("agent_unavailable")
+    );
+    assert!(lab.provider.executions.lock().unwrap().is_empty());
+    let made = lab.service.principal_activity(&plugin).await.unwrap();
+    assert_eq!(made.kept, 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn spec_workflow_036_in_none_when_that_project_is_gone() {
     let lab = lab();
     let channels = lab.projects(9).await;

@@ -543,6 +543,7 @@ export function showPage({ main, desk, nessa }: PageParts): void {
           missingWords(what),
           () => {
             showMissing(false)
+            if (reading) read(false)
             stage.lookAt([stepId])
             if (what === "no_script") {
               showScript(true)
