@@ -52,7 +52,7 @@ Sources:
   Required scenarios: talk-through
 - **DSCR-002**: The call moves only connecting → listening ⇄ speaking → dropped or ended; lines are kept only while it is live, newest 200.
   Required scenarios: call-transitions
-- **DSCR-003**: The voice fills a pick (with a note) through the viewer reducer, and sends only an easy-to-undo choice of an agent's ask, through the same hold and Undo as the pill; anything else it only fills, and the person sends it. Undo by voice takes back the held answer.
+- **DSCR-003**: The voice fills a pick (with a note) through the viewer reducer, and sends only an easy-to-undo choice of an agent's ask that picks no folder, through the same hold and Undo as the pill; anything else it only fills, and the person sends it. Undo by voice takes back the held answer.
   Required scenarios: voice-sends-easy-only
 - **DSCR-004**: The transcript is not shown over the page: the pill's transcript toggle opens it as a column beside the page (a bottom sheet under 700 px), with every line said.
   Required scenarios: transcript-toggle

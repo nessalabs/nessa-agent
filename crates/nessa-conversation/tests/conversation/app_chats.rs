@@ -1336,6 +1336,64 @@ async fn spec_appchats_003_an_agent_in_an_apps_own_chat_keeps_its_tools() {
     }
 }
 
+const DOCUMENT_TOOLS: [&str; 3] = ["publish_file", "edit_artifact", "reply_to_artifact_comment"];
+
+#[tokio::test]
+async fn spec_appchats_006_an_apps_agent_writes_documents_only_while_the_app_may_change_them() {
+    let chats = Chats::with_steering();
+    let project = chats.project_of(APP).await;
+    let id = chats
+        .started(APP, Some(&project), ConversationApprovalMode::Auto)
+        .await
+        .unwrap();
+    let finish = chats.holds_the_next_turn();
+    chats.sends(&id, "own").await.unwrap();
+    chats.ran(1).await;
+    for (held, admitted) in [
+        (PluginRight::ArtifactsChange, true),
+        (PluginRight::ArtifactsChangeEverywhere, true),
+        (PluginRight::ArtifactsRead, false),
+        (PluginRight::SessionsChange, false),
+    ] {
+        chats.now(Credential::Live(AppRights::new(held, &[])));
+        for tool in DOCUMENT_TOOLS {
+            let attempt = format!("{}-{tool}", held.as_str());
+            let used = chats.uses(&id, &attempt, tool).await;
+            assert_eq!(used.is_ok(), admitted, "{held:?} {tool}: {used:?}");
+        }
+    }
+    chats.now(Credential::Unreadable);
+    for tool in DOCUMENT_TOOLS {
+        let used = chats.uses(&id, &format!("unread-{tool}"), tool).await;
+        assert!(
+            matches!(used, Err(ConversationError::Unavailable)),
+            "{tool}"
+        );
+    }
+    finish.send(()).unwrap();
+}
+
+#[tokio::test]
+async fn spec_appchats_006_a_persons_turn_in_an_apps_chat_writes_documents_whatever_the_app_may() {
+    let chats = Chats::with_steering();
+    let project = chats.project_of(APP).await;
+    let id = chats
+        .started(APP, Some(&project), ConversationApprovalMode::Auto)
+        .await
+        .unwrap();
+    let finish = chats.holds_the_next_turn();
+    chats
+        .says_as("person", &id, "theirs", SubmissionMode::Queue)
+        .await
+        .unwrap();
+    chats.ran(1).await;
+    chats.now(Credential::Unreadable);
+    for tool in DOCUMENT_TOOLS {
+        chats.uses(&id, tool, tool).await.unwrap();
+    }
+    finish.send(()).unwrap();
+}
+
 #[derive(Default)]
 struct Shares(Mutex<Vec<crate::application::ResourceShareChange>>);
 

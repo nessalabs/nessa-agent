@@ -1,10 +1,10 @@
 //! A conversation's summary rules, tested without storage, a runtime, or an agent.
 use super::{ConversationPreview, ConversationSummary, ConversationTitle};
 use crate::view::{
-    AskEffort, AskUndo, AutoPick, DecisionActor, OwnerAsk, OwnerAskChoice, OwnerDecisionOutcome,
-    Settlement, MAX_ASK_CHOICES, MAX_ASK_CHOICE_DETAIL_BYTES, MAX_ASK_DETAILS,
-    MAX_ASK_DETAIL_BYTES, MAX_ASK_LABEL_BYTES, MAX_ASK_LINE_BYTES, MAX_ASK_QUESTION_BYTES,
-    MAX_DECISION_ANSWER_BYTES, MAX_DECISION_OUTCOME_JSON_BYTES,
+    AskEffort, AskPick, AskUndo, AutoPick, DecisionActor, OwnerAsk, OwnerAskChoice,
+    OwnerDecisionOutcome, Settlement, MAX_ASK_CHOICES, MAX_ASK_CHOICE_DETAIL_BYTES,
+    MAX_ASK_DETAILS, MAX_ASK_DETAIL_BYTES, MAX_ASK_LABEL_BYTES, MAX_ASK_LINE_BYTES,
+    MAX_ASK_QUESTION_BYTES, MAX_DECISION_ANSWER_BYTES, MAX_DECISION_OUTCOME_JSON_BYTES,
 };
 
 fn preview(text: &str) -> Option<String> {
@@ -268,6 +268,7 @@ fn asked(ask_id: &str, at_ms: u64) -> crate::view::OwnerAsk {
                 pros: Vec::new(),
                 cons: Vec::new(),
                 detail: None,
+                picks: None,
             },
             crate::view::OwnerAskChoice {
                 label: "No".into(),
@@ -277,6 +278,7 @@ fn asked(ask_id: &str, at_ms: u64) -> crate::view::OwnerAsk {
                 pros: Vec::new(),
                 cons: Vec::new(),
                 detail: None,
+                picks: None,
             },
         ],
         recommended: 0,
@@ -526,6 +528,7 @@ fn the_largest_ask_fits_where_asks_are_kept() {
                 pros: vec![quoted(MAX_ASK_DETAIL_BYTES); MAX_ASK_DETAILS],
                 cons: vec![quoted(MAX_ASK_DETAIL_BYTES); MAX_ASK_DETAILS],
                 detail: None,
+                picks: Some(AskPick::Folder),
             })
             .collect(),
         recommended: 0,
@@ -570,6 +573,32 @@ fn an_ask_kept_before_details_reads_back() {
     )
     .unwrap();
     assert_eq!(ask, asked("0123456789abcdef0123456789abcdef", 5));
+}
+
+#[test]
+fn a_choice_that_picks_a_folder_is_answered_by_the_person_alone() {
+    let mut ask = asked("0123456789abcdef0123456789abcdef", 5);
+    ask.auto_pick = Some(AutoPick::Allowed);
+    ask.choices[0].undo = Some(AskUndo::Easy);
+    assert_eq!(ask.check(), Ok(()));
+    assert!(ask.recommended_may_be_sent());
+
+    ask.choices[0].picks = Some(AskPick::Folder);
+    assert!(!ask.recommended_may_be_sent());
+    assert_eq!(
+        ask.check().map_err(|refusal| refusal.code().to_owned()),
+        Err("ask_auto_pick".to_owned())
+    );
+    ask.auto_pick = None;
+    assert_eq!(ask.check(), Ok(()));
+    assert_eq!(
+        ask.named_choice("Yes. /Users/sam/code on This Mac"),
+        Some(0)
+    );
+
+    let kept = serde_json::to_string(&ask).unwrap();
+    assert!(kept.contains(r#""picks":"folder""#));
+    assert_eq!(serde_json::from_str::<OwnerAsk>(&kept).unwrap(), ask);
 }
 
 #[test]

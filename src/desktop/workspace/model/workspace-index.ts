@@ -147,6 +147,7 @@ export interface OwnerAskChoice {
   readonly pros?: readonly string[]
   readonly cons?: readonly string[]
   readonly detail?: string
+  readonly picks?: "folder"
 }
 
 export type OwnerAskAssumption =

@@ -1,10 +1,11 @@
 {
   "schemaVersion": 1,
   "appId": "experiments",
-  "packageVersion": "0.7.1",
+  "packageVersion": "0.8.0",
   "entrypoint": "index.html",
   "icon": null,
   "requestedCapabilities": [
+    "artifacts.change",
     "records.change",
     "sessions.change",
     "window.change",
@@ -23,8 +24,8 @@
   "assets": [
     {
       "path": "index.html",
-      "sizeBytes": 584757,
-      "sha256": "049123f1eccea4afbea9ebac1feb13143e7218f92761220d1bd2f7beed52b8af"
+      "sizeBytes": 611922,
+      "sha256": "37b3468f8115998ecf2cd0deac62638cce9c1a3c1d75536014ed29ced9f44c02"
     }
   ]
 }

@@ -2505,6 +2505,7 @@ async fn spec_dset_001_every_writer_settles_through_one_path_and_names_itself() 
         pros: Vec::new(),
         cons: Vec::new(),
         detail: None,
+        picks: None,
     };
     let ask = |key: &str| OwnerAsk {
         assumptions: Vec::new(),
@@ -2680,6 +2681,7 @@ async fn spec_dset_007_only_the_pill_sends_an_ask_back() {
         pros: Vec::new(),
         cons: Vec::new(),
         detail: None,
+        picks: None,
     };
     let ask = |key: &str| OwnerAsk {
         ask_id: key.repeat(32),
@@ -2787,6 +2789,7 @@ async fn dvoice_006_a_call_pauses_auto_pick_before_it_is_handed_out() {
         pros: Vec::new(),
         cons: Vec::new(),
         detail: None,
+        picks: None,
     };
     let ask = OwnerAsk {
         assumptions: Vec::new(),
@@ -2958,6 +2961,7 @@ async fn spec_dset_002_a_due_ask_is_answered_with_its_recommended_choice_unless_
         pros: Vec::new(),
         cons: Vec::new(),
         detail: None,
+        picks: None,
     };
     // Asked long ago, so the default five minutes have passed.
     let ask = OwnerAsk {
@@ -3200,6 +3204,7 @@ async fn spec_dset_006_withdraw_takes_only_the_waiting_ask_of_that_person() {
         pros: Vec::new(),
         cons: Vec::new(),
         detail: None,
+        picks: None,
     };
     let ask = |key: &str| OwnerAsk {
         assumptions: Vec::new(),
@@ -4214,6 +4219,7 @@ async fn an_ask_auto_pick_will_answer_keeps_a_governed_chat_at_work_until_its_st
         pros: Vec::new(),
         cons: Vec::new(),
         detail: None,
+        picks: None,
     };
     let ask = OwnerAsk {
         assumptions: Vec::new(),
@@ -4346,6 +4352,7 @@ async fn spec_dset_010_explain_cedar_and_service_rules() {
         pros: Vec::new(),
         cons: Vec::new(),
         detail: None,
+        picks: None,
     };
     let ask_id = "11111111111111111111111111111111".to_owned();
     let ask = OwnerAsk {
@@ -4567,6 +4574,7 @@ async fn spec_dovr_002_overview_recent_orders_late_settled_ask_first_in_sqlite()
                 pros: Vec::new(),
                 cons: Vec::new(),
                 detail: None,
+                picks: None,
             },
             OwnerAskChoice {
                 label: "Monday instead".into(),
@@ -4576,6 +4584,7 @@ async fn spec_dovr_002_overview_recent_orders_late_settled_ask_first_in_sqlite()
                 pros: Vec::new(),
                 cons: Vec::new(),
                 detail: None,
+                picks: None,
             },
         ],
         recommended: 0,
@@ -4911,6 +4920,7 @@ fn sample_channel_lookup_ask(ask_id: &str) -> nessa_session_view::view::OwnerAsk
                 pros: Vec::new(),
                 cons: Vec::new(),
                 detail: None,
+                picks: None,
             },
             OwnerAskChoice {
                 label: "Hold".into(),
@@ -4920,6 +4930,7 @@ fn sample_channel_lookup_ask(ask_id: &str) -> nessa_session_view::view::OwnerAsk
                 pros: Vec::new(),
                 cons: Vec::new(),
                 detail: None,
+                picks: None,
             },
         ],
         recommended: 0,

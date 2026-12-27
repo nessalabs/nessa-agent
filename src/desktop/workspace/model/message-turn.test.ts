@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { inputId, messageAt, replyId } from "./message-turn"
+import { inputId, messageAt, replyId, turnOf } from "./message-turn"
 import type { Message } from "./transcript"
 
 const said = (turnId: string, more: object = {}): Message => ({
@@ -38,5 +38,24 @@ describe("[THREAD-018|test|finds-the-message] the message a turn's address names
     const messages = [said("first", again), replied("first", again)]
     expect(messageAt(messages, { turnId: "third", reply: true })).toBe(messages[1])
     expect(messageAt(messages, { turnId: "fourth", reply: true })).toBeUndefined()
+  })
+})
+
+describe("[THREAD-020|test|names-the-message] the turn a message's link names", () => {
+  it.each(["one", "wake:1/a (é)", "a/reply"])("comes back to the message in %s", (id) => {
+    const messages = [said(id, { turn: 1 }), replied(id, { turn: 1 })]
+    for (const message of messages) {
+      const place = turnOf(message)
+      expect(place).toEqual({ turnId: id, reply: message.role === "agent" })
+      expect(place && messageAt(messages, place)).toBe(message)
+    }
+  })
+
+  it("is none until the message is a turn", () => {
+    expect(turnOf(said("waiting", { waiting: true }))).toBeUndefined()
+    expect(
+      turnOf(said("sent", { turn: 1, delivery: { state: "sending" } })),
+    ).toBeUndefined()
+    expect(turnOf(said("note", { turn: 1, role: "note" }))).toBeUndefined()
   })
 })
