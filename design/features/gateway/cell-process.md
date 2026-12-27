@@ -68,7 +68,7 @@ writes rows with `nessa cell tenancy put` and the cell polls. The contract is
 
 ## Verification
 
-- `spec_cellchild_*` in `crates/nessa-gateway/src/cell/child.rs` (the walk of every order of signals, and the factory on a fake process with a paused clock) and `cell/infrastructure/probe.rs`.
+- `spec_cellchild_*` in `crates/nessa-gateway-host/src/cell/child.rs` (the walk of every order of signals, and the factory on a fake process with a paused clock) and `cell/infrastructure/probe.rs`.
 - `spec_cellfront_*` in `cell/front.rs`, over real sockets.
 - `spec_celllaunch_*` in `cell/launch.rs`; `spec_cellsettings_*` in `env/cell.rs`, `tests/cli/arguments.rs` and `nessa-server/src/composition/cell.rs`.
 - Eval stories in `verification/eval/enterprise/stories/`: `cell-two-org-isolation.ts` starts a cell with two organizations, checks that each gateway starts at its first request, that each owner credential signs in at its own host and is refused 401 at the other, that an unknown host is answered 421, that a killed gateway is replaced while the other keeps its process, and that stopping the cell leaves no gateway process. `cell-org-retire.ts` suspends, resumes and retires one organization and checks the process, the 421 epoch and the other organization each time.

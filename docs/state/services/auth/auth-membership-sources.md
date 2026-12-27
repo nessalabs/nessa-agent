@@ -22,11 +22,11 @@ sources:
   - crates/nessa-auth/src/domain/email.rs
   - crates/nessa-auth/src/adapters/oidc/mod.rs
   - crates/nessa-auth/src/adapters/listing/mod.rs
-  - crates/nessa-auth/src/adapters/local/registry/external.rs
-  - crates/nessa-auth/src/adapters/local/registry/roster.rs
-  - crates/nessa-gateway/src/core/served_origin.rs
-  - crates/nessa-gateway/src/env/environment.rs
-  - crates/nessa-gateway/src/env/hosted_identity.rs
+  - crates/nessa-auth-adapters/src/local/registry/external.rs
+  - crates/nessa-auth-adapters/src/local/registry/roster.rs
+  - crates/nessa-browser-sessions/src/served_origin.rs
+  - crates/nessa-gateway-host/src/env/environment.rs
+  - crates/nessa-gateway-host/src/env/hosted_identity.rs
   - crates/nessa-server/src/composition/identity.rs
   - crates/nessa-server/src/composition/aws.rs
   - crates/nessa-aws/src/transport.rs

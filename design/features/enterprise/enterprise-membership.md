@@ -232,7 +232,7 @@ Models: `docs/state/services/enterprise/org-set.md` and `view.md`, controls in
 - ENTORG-018: `verification/eval/enterprise/stories/enterprise-of-one-rule.ts`
   (rule-set-by-admin); `spec_entorg_018_rule_reaches_the_enterprise_by_publication`
   in `link_tests.rs`; the registry's own checks in
-  `crates/nessa-auth/src/adapters/local/registry/org_rules_tests.rs` and the
+  `crates/nessa-auth-adapters/src/local/registry/org_rules_tests.rs` and the
   Cedar table in `policy_table_tests.rs`.
 - ENTORG-020: model `AuthorityLeaveFinish` (probe
   `scripts/state-docs/probes/authority-leave-finish.mjs`: every control breaks

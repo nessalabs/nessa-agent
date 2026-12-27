@@ -61,7 +61,7 @@ we want explicit, reviewable permission rules instead of growing separate role
 checks inside each handler. It does not eliminate the need for careful Rust code.
 It gives that code one place to ask for a policy decision.
 
-For the actual integration, see the [Cedar adapter](../../../crates/nessa-auth/src/adapters/cedar/mod.rs).
+For the actual integration, see the [Cedar adapter](../../../crates/nessa-auth-adapters/src/cedar/mod.rs).
 
 ## 3. The four pieces of a permission question
 
@@ -145,7 +145,7 @@ shows the whole enforcement decision, not a claim that Cedar verifies tokens.
 
 ## 5. Reading a real policy without learning a whole language
 
-This policy is taken from our [checked-in policy file](../../../crates/nessa-auth/src/adapters/cedar/policies.cedar):
+This policy is taken from our [checked-in policy file](../../../crates/nessa-auth-adapters/src/cedar/policies.cedar):
 
 ```cedar
 @id("manage.permission")
@@ -320,7 +320,7 @@ for the local admission and connection-lifetime guarantees.
 
 ## 9. What the schema does
 
-The [Cedar schema](../../../crates/nessa-auth/src/adapters/cedar/schema.json) is the
+The [Cedar schema](../../../crates/nessa-auth-adapters/src/cedar/schema.json) is the
 description of the data our policies expect. In our current implementation:
 
 ```text
@@ -464,12 +464,12 @@ method mapping, resource lookup, grants, and enforcement must agree.
 
 | Read | What to look for |
 | --- | --- |
-| [Policies](../../../crates/nessa-auth/src/adapters/cedar/policies.cedar) | Explicit allowing rules and three overriding restrictions |
-| [Schema](../../../crates/nessa-auth/src/adapters/cedar/schema.json) | Actor/resource attributes and the supported actions |
-| [Cedar adapter](../../../crates/nessa-auth/src/adapters/cedar/mod.rs) | Trusted fact projection, exact grant matching, and error handling |
+| [Policies](../../../crates/nessa-auth-adapters/src/cedar/policies.cedar) | Explicit allowing rules and three overriding restrictions |
+| [Schema](../../../crates/nessa-auth-adapters/src/cedar/schema.json) | Actor/resource attributes and the supported actions |
+| [Cedar adapter](../../../crates/nessa-auth-adapters/src/cedar/mod.rs) | Trusted fact projection, exact grant matching, and error handling |
 | [AuthorizeAction](../../../crates/nessa-auth/src/application/authorization.rs) | Current state and credential checks before policy evaluation |
 | [Gateway](../../../crates/nessa-gateway/src/product/socket.rs) | Method mapping, enforcement, and output rechecks |
-| [Library flow tests](../../../crates/nessa-auth/tests/cedar_flow.rs) | Allowed requests and changes that must turn them into denials |
+| [Library flow tests](../../../crates/nessa-auth-adapters/tests/cedar_flow.rs) | Allowed requests and changes that must turn them into denials |
 
 You understand the essential model when you can explain why a valid admin
 credential may still be denied, where organization ownership comes from, and

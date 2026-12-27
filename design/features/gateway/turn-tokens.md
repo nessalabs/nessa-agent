@@ -72,15 +72,15 @@ TTOKEN-012 round 3 (Codex, head 6e67c07). One finding: a restart between the sav
 
 ## Verification
 
-- `spec_ttoken_001_a_running_team_turn_gets_a_token_naming_its_sandbox` in `crates/nessa-gateway/tests/sandbox_runner/hub.rs`.
+- `spec_ttoken_001_a_running_team_turn_gets_a_token_naming_its_sandbox` in `crates/nessa-sandbox-host/tests/sandbox_runner/hub.rs`.
 - `spec_ttoken_002_the_run_learns_its_turn_on_launch_adopt_and_after_a_refused_send` and the exhaustive table walk (`BoundReachesRunner`) in `crates/nessa-sandbox/tests/run_table.rs`.
 - `spec_ttoken_003_*`, `spec_ttoken_004_*` in `crates/nessa-model-egress/tests/workload_tls.rs`.
 - `spec_ttoken_005_turn_tokens_are_checked_with_the_deployment_signers_public_row` in `crates/nessa-server/src/composition/stores/secrets.rs`.
 - `spec_ttoken_007_the_next_turn_reaches_the_sandbox_only_after_the_last_turn_is_revoked` and the exhaustive table walk (`NoInputPastAnUnrevokedTurn`, `RevokeRetried`) in `crates/nessa-sandbox/tests/run_table.rs`; with the hold removed the walk fails at `[Launch, Started, Bind, Rebind, Write]`.
 - Model `gateway-model-egress` (`TokenTurnBound`, `PayerFromToken`, `EndTurn` revokes).
 - `spec_ttoken_006_a_session_on_a_host_names_the_hosts_credential_helper` (a host run with the same events, approvals and close, and the session's `apiKeyHelper`) in `crates/nessa-acp/tests/acp/contracts/harness_host.rs`; `spec_ttoken_006_a_helper_and_the_runner_name_the_same_socket_under_any_root` in `crates/nessa-sandbox-runner/src/domain/paths.rs`.
-- `spec_ttoken_008_a_local_team_turn_reaches_the_agent_only_after_the_last_turn_is_revoked` (every sequence of the gate's events to depth 6), its negative control `spec_ttoken_008_without_the_hold_the_walk_finds_input_past_an_unrevoked_turn`, and `spec_ttoken_008_a_failed_revoke_is_asked_again_and_the_end_revokes_the_bound_turn` in `crates/nessa-gateway/src/local_team/gate.rs`.
-- `spec_ttoken_009_a_local_team_turn_gets_a_token_for_its_own_turn_only` in `crates/nessa-gateway/src/local_team/infrastructure/run.rs` (through the real socket).
+- `spec_ttoken_008_a_local_team_turn_reaches_the_agent_only_after_the_last_turn_is_revoked` (every sequence of the gate's events to depth 6), its negative control `spec_ttoken_008_without_the_hold_the_walk_finds_input_past_an_unrevoked_turn`, and `spec_ttoken_008_a_failed_revoke_is_asked_again_and_the_end_revokes_the_bound_turn` in `crates/nessa-sandbox-host/src/local_team/gate.rs`.
+- `spec_ttoken_009_a_local_team_turn_gets_a_token_for_its_own_turn_only` in `crates/nessa-sandbox-host/src/local_team/infrastructure/run.rs` (through the real socket).
 - `spec_ttoken_010_a_host_here_keeps_each_sessions_own_servers_and_folder_and_leaves_the_credentials_behind` in `crates/nessa-acp/tests/acp/contracts/stand_ins.rs`; `spec_ttoken_010_the_token_helper_runs_this_executable_with_its_provider` in `crates/nessa-server/src/composition/local_team.rs`.
 - `spec_ttoken_011_*` in `crates/nessa-agent-engine/tests/application/agent_execution/providers/deletion.rs` and `crates/nessa-acp/tests/acp/contracts/deletion.rs`.
 - Eval story `verification/eval/enterprise/stories/enterprise-egress-smoke.ts` (replacing stress step `enterpriseSmoke`): a team project made in the window, two smoke turns typed there; each model call answered 200 through the stack gateway's in-process egress, paid with the team's key, with a `nt1.` token naming its own turn, the second turn's token not the first's, and the agent's own credential never at the provider; then a personal chat with one turn, whose project moves to the team, reaches the model through the egress on its next turn.

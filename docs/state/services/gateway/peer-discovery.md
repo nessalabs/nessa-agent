@@ -13,7 +13,7 @@ sources:
   - crates/nessa-peer-gateways/tests/discovery.rs
   - crates/nessa-peer-gateways/tests/discovery_records.rs
   - crates/nessa-peer-gateways/src/infrastructure/records.rs
-  - crates/nessa-auth/src/adapters/local/registry/pairing/discovery.rs
+  - crates/nessa-auth-adapters/src/local/registry/pairing/discovery.rs
   - crates/nessa-server/src/composition/peer_discovery.rs
   - crates/nessa-server/tests/composition/peer_reading.rs
   - crates/nessa-client-core/src/pairing/client.rs

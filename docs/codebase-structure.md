@@ -41,7 +41,7 @@ The [work area](../crates/nessa-gateway-work/src/issues/trackers.rs) answers the
 the provider's program runs and before its answer goes out.
 The [provider host](../crates/nessa-gateway/src/providers/mod.rs) validates the
 handshake. Its local adapter and the local team host start their programs
-through one port, [local programs](../crates/nessa-gateway/src/core/local_programs.rs),
+through one port, [local programs](../crates/nessa-agent-ports/src/local_programs.rs),
 which nessa-server answers with the
 [process scope agent programs run in](../crates/nessa-server/src/infrastructure/local_programs.rs).
 The [socket tests](../crates/nessa-gateway/tests/product/socket/subscriptions/provider_probe.rs)
@@ -3751,7 +3751,7 @@ key; this crate only asks for them. In the gateway:
 | `crates/nessa-gateway-cloud/src/nessa_cloud/copies/application/keeper.rs` | When the copies look again, and that signing out ends them |
 | `crates/nessa-gateway-cloud/src/nessa_cloud/copies/infrastructure` | The copies' ports, answered by the sign-in, the account key and the artifact store; `locks.rs` lets the account key lock copies again |
 | `crates/nessa-gateway-cloud/src/methods/copies` | The `copies.*` methods, and who may use them |
-| `crates/nessa-conversation/src/artifact_wire` | A copy's comments, in the shape `artifacts.listComments` has |
+| `crates/nessa-chat-artifacts/src/artifact_wire.rs` | A copy's comments, in the shape `artifacts.listComments` has |
 | `crates/nessa-server/src/composition/cloud_copies.rs` | Puts these together, over the leader's `cloud-copies.sqlite3` |
 
 ## Issues

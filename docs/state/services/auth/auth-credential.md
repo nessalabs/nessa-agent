@@ -14,9 +14,9 @@ sources:
   - crates/nessa-auth/src/application/origin.rs
   - crates/nessa-auth/src/application/revocation.rs
   - crates/nessa-auth/src/application/credential_journal.rs
-  - crates/nessa-auth/tests/revocation.rs
+  - crates/nessa-auth-adapters/tests/revocation.rs
   - crates/nessa-auth/src/application/credential_registry.rs
-  - crates/nessa-auth/src/adapters/local/registry.rs
+  - crates/nessa-auth-adapters/src/local/registry.rs
 diagramLinks: {}
 diagramDetails:
   - diagram: 0
@@ -177,7 +177,7 @@ A malformed stored history refuses cold open without replacing registry bytes.
 Repair requires restoring valid original evidence; the reader does not synthesize
 it. Ordinary credential issuance still returns its bearer once and reports it
 unavailable on replay. The new fact contains no bearer. These relationships are
-exercised by [actual-registry and substitution tests](../../../../crates/nessa-auth/tests/revocation.rs).
+exercised by [actual-registry and substitution tests](../../../../crates/nessa-auth-adapters/tests/revocation.rs).
 
 This source review traced credential domain transitions, lifetime checks,
 current-session refusal, local registry reads and the immutable fact decoder.

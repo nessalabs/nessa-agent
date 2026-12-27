@@ -59,10 +59,10 @@ Construction: **from_sources/from_policies** = a separate constructor takes the 
 | .cedar file | area | evaluator (file:line) | construction | policies | with @id | covered today by (by step topic; not checked per policy id) |
 |---|---|---|---|---|---|---|
 | crates/nessa-app-package/src/infrastructure/cedar/policies.cedar | apps | evaluator.rs:16 const, :27 new() → :31 `from_sources` (private) | from_sources | 3 | 3 | `appDesktop`, `apps`, `dynamicApps` |
-| crates/nessa-auth/src/adapters/cedar/policies.cedar | sharing | evaluator.rs:20 const, :41 new() → :47 `from_sources` (private) | from_sources | 31 | 31 | `groups`, `teams`, `peer`, `gatewayPairing`, `orgOffers` |
-| crates/nessa-auth/src/adapters/cedar/guest_bridge/policies.cedar | sharing | guest_bridge/mod.rs:10 const, :19 new() parses at :21 | const-in-new | 1 | 1 | `guestShare` |
-| crates/nessa-auth/src/adapters/cedar/guest_call/policies.cedar | sharing | guest_call/mod.rs:10 const, :19 new() parses at :21 | const-in-new | 1 | 1 | `guestShare` |
-| crates/nessa-auth/src/adapters/offer_policy/cedar/policy.cedar | enterprise | offer_policy/cedar/mod.rs:13 `static POLICY: LazyLock` parses at :17; new() :35 | static | 4 | 4 | `orgOffers`, `orgLink` |
+| crates/nessa-auth-adapters/src/cedar/policies.cedar | sharing | evaluator.rs:20 const, :41 new() → :47 `from_sources` (private) | from_sources | 31 | 31 | `groups`, `teams`, `peer`, `gatewayPairing`, `orgOffers` |
+| crates/nessa-auth-adapters/src/cedar/guest_bridge/policies.cedar | sharing | guest_bridge/mod.rs:10 const, :19 new() parses at :21 | const-in-new | 1 | 1 | `guestShare` |
+| crates/nessa-auth-adapters/src/cedar/guest_call/policies.cedar | sharing | guest_call/mod.rs:10 const, :19 new() parses at :21 | const-in-new | 1 | 1 | `guestShare` |
+| crates/nessa-auth-adapters/src/offer_policy/cedar/policy.cedar | enterprise | offer_policy/cedar/mod.rs:13 `static POLICY: LazyLock` parses at :17; new() :35 | static | 4 | 4 | `orgOffers`, `orgLink` |
 | crates/nessa-backup/src/infrastructure/cedar/policies.cedar | devices | evaluator.rs:16 const, :41 new() → :45 **pub** `from_sources` | from_sources (pub) | 17 | 17 | partial: `restore` step (conversation-stress.mjs:533 runs `nessa-backup-restore prepare` before listen, knob `restores`) |
 | crates/nessa-conversation-stores/.../access_policy/cedar/ownership.cedar | sharing | access_policy/cedar/evaluator.rs:28 (POLICIES array :28-32), :78 new() → :82 `from_sources` (private) | from_sources | 34 | 34 | `resourceShare`, `sharedChat`, `groupRemoval`, `teamProfile` |
 | .../access_policy/cedar/shares.cedar | sharing | evaluator.rs:29 (same bundle) | from_sources | 13 | 13 | `resourceShare`, `projectShare`, `issueShare` |

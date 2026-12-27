@@ -13,7 +13,7 @@ sources:
   - docs/state/tla/services/auth/GroupRegistry.tla
   - crates/nessa-auth/src/domain/group.rs
   - crates/nessa-auth/src/application/group_admin.rs
-  - crates/nessa-auth/src/adapters/local/registry/groups.rs
+  - crates/nessa-auth-adapters/src/local/registry/groups.rs
   - crates/nessa-gateway-people/src/groups/changes.rs
   - crates/nessa-gateway-people/src/groups/reads.rs
   - crates/nessa-gateway-people/src/groups/refusals.rs

@@ -80,6 +80,6 @@ Sources:
 - APPPANE-005: `src/desktop/installed-apps/model/frame-bridge.test.ts`,
   `src/desktop/installed-apps/adapters/frame-bridge-driver.test.ts`.
 - APPPANE-006: `spec_apppane_006_*` in
-  `crates/nessa-conversation/src/mcp_servers/conversation_tools.rs` and
+  `crates/nessa-agent-tools/src/conversation_tools.rs` and
   `crates/nessa-gateway-desk/tests/window_methods.rs`,
   `src/desktop/workspace/application/usecases/window.test.ts`.
