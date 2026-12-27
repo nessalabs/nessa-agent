@@ -190,6 +190,20 @@ impl ConversationService {
         saved.await.map_err(NotLeft::Failed)
     }
 
+    pub async fn halt(
+        &self,
+        id: &ConversationId,
+        caller: &ConversationCaller,
+    ) -> Result<(), ConversationError> {
+        let is_open = self.live(id).await.is_some() || self.marked(id).is_some();
+        if !is_open && !self.background_task_runs_for(id) {
+            return Ok(());
+        }
+        let _admission = self.admit().await?;
+        let actor = caller.actor()?;
+        self.stop_conversation_work(caller, &actor, id).await
+    }
+
     async fn has_a_choice_pending(&self, id: &ConversationId) -> Result<bool, ConversationError> {
         let metadata = &self.inner.metadata;
         Ok(metadata.pending_agent_switch(id).await?.is_some()

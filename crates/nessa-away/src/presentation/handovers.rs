@@ -1,4 +1,4 @@
-use super::{asker, chat_of, logged};
+use super::{asker, chat_of};
 use crate::{
     application::{Asks, Handovers},
     domain::{AwayError, ChatRecord, ChatRuns, HandedChat, Seat, Wish},
@@ -26,6 +26,11 @@ const LISTED_ASKS: usize = 100;
 const LONGEST_REQUEST: usize = 256;
 
 pub struct HandoversArea(pub Arc<Handovers>);
+
+fn logged(what: &str, chat: &str, error: &AwayError) {
+    let error = error.word();
+    tracing::warn!(chat, what, error, "a handover was refused");
+}
 
 fn given(handed: &HandedChat) -> HandoverStage {
     if handed.giver.wish() != Wish::Nothing || handed.came_back.is_some() {
@@ -151,7 +156,8 @@ impl Handle<HandoversList> for HandoversArea {
         _: NoParams,
     ) -> Result<HandoverList, Refused<HandoversListError>> {
         let (records, unreadable) = self.0.list().map_err(|error| {
-            tracing::warn!(%error, "what was handed over can't be read");
+            let error = error.word();
+            tracing::warn!(error, "what was handed over can't be read");
             Refused::Shared(SharedRefusal::Unavailable)
         })?;
         let mut items = Vec::new();
@@ -183,14 +189,18 @@ impl Handle<HandoversListAsks> for HandoversArea {
         let (mut asks, trouble) = match self.0.received().await {
             Ok(asks) => (asks, None),
             Err(error) => {
-                tracing::warn!(%error, "the invitations can't be read");
+                tracing::warn!(error = error.word(), "the invitations can't be read");
                 (Vec::new(), Some(error.to_string()))
             }
         };
         asks.sort_by_key(|ask| ask.since_ms);
         let items = asks.into_iter().map(asked).collect();
-        let (items, _) = fit(items, LISTED_ASKS, LISTED_ROOM_BYTES);
-        Ok(HandoverAskList { items, trouble })
+        let (items, complete) = fit(items, LISTED_ASKS, LISTED_ROOM_BYTES);
+        Ok(HandoverAskList {
+            items,
+            complete,
+            trouble,
+        })
     }
 }
 
@@ -228,17 +238,18 @@ impl Handle<HandoversAccept> for HandoversArea {
         params: HandoversAcceptParams,
     ) -> Result<HandoverResult, Refused<HandoversAcceptError>> {
         is_request(&params.request_id)?;
-        let (id, who) = (params.invitation_id.as_str(), caller.principal().as_str());
-        let accepted = self.0.accept(id, params.project_id.as_deref(), who).await;
+        let id = params.invitation_id.as_str();
+        let project = params.project_id.as_deref();
+        let accepted = self.0.accept(id, project, &asker(caller)).await;
         match went("accept", id, accepted) {
             Went::On(record) => Ok(HandoverResult {
                 handover: shown(record),
                 stays: None,
             }),
-            Went::Stays(why) => Ok(HandoverResult {
-                handover: None,
-                stays: Some(why),
-            }),
+            Went::Stays(why) => match Handovers::chat_of(id) {
+                Ok(chat) => self.result(&chat, Some(why)),
+                Err(_) => Err(Refused::Shared(SharedRefusal::InvalidRequest)),
+            },
             Went::Unrecorded => {
                 let unrecorded = reason!(HandoversAcceptError, AuditUnavailable);
                 Err(Refused::maybe_done(unrecorded))

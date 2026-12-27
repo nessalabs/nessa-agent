@@ -46,6 +46,7 @@ pub trait ChatsHere: Send + Sync {
     async fn is_at_work(&self, chat: &str) -> Result<bool, AwayError>;
     async fn may_leave(&self, chat: &str) -> Result<(), AwayError>;
     async fn leave(&self, chat: &str, saved: SaveLeaving<'_>) -> Result<(), AwayError>;
+    async fn halt(&self, chat: &str, who: &str) -> Result<(), AwayError>;
     async fn settle(
         &self,
         chat: &str,

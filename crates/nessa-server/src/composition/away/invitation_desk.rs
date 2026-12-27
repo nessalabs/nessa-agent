@@ -24,11 +24,18 @@ use std::sync::Arc;
 const MOST_ANSWER_BYTES: usize = 8 * 1024 * 1024;
 const MOST_PART_BYTES: usize = 9 * 1024 * 1024;
 const MOST_PAGES: usize = 20;
-const NOT_FOUND: &str = "it isn't there any more";
 
 pub(super) struct CloudDesk {
     pub(super) signed_in: Arc<SignedIn>,
     pub(super) calls: CloudCalls,
+}
+
+fn is_a_username(name: &str) -> bool {
+    let is_plain = |one: u8| one.is_ascii_lowercase() || one.is_ascii_digit();
+    (3..=32).contains(&name.len())
+        && name.bytes().all(|one| is_plain(one) || one == b'-')
+        && !name.starts_with('-')
+        && !name.ends_with('-')
 }
 
 fn cannot_be_sent(_: RequestProblem) -> AwayError {
@@ -37,11 +44,14 @@ fn cannot_be_sent(_: RequestProblem) -> AwayError {
 
 fn refusal(refusal: &Refusal) -> AwayError {
     let why = match refusal {
-        Refusal::NotFound { .. } => NOT_FOUND,
+        Refusal::NotFound { .. } => "it isn't there any more",
         Refusal::OverLimit { .. } | Refusal::TooLarge { .. } => {
             "there is no room left for it in your account"
         }
-        Refusal::FeaturePaused { .. } => "handing chats over is paused for everyone",
+        Refusal::FeaturePaused { for_everyone, .. } if *for_everyone => {
+            "handing chats over is paused for everyone"
+        }
+        Refusal::FeaturePaused { .. } => "handing chats over is paused for your account",
         Refusal::Forbidden { .. } => "another of your computers has this chat",
         _ => "it was refused",
     };
@@ -49,12 +59,18 @@ fn refusal(refusal: &Refusal) -> AwayError {
 }
 
 fn problem(error: CallError) -> AwayError {
-    match error.into_problem() {
+    problem_of(error.into_problem())
+}
+
+fn problem_of(problem: CallProblem) -> AwayError {
+    match problem {
         CallProblem::Refused(refused) => refusal(&refused),
         CallProblem::SignInRequired | CallProblem::SignInEnded => {
             AwayError::NoSignIn("Sign in to Nessa on this computer again".into())
         }
-        CallProblem::SlowDown { .. } => AwayError::Cloud("it was asked too often".into()),
+        CallProblem::SlowDown { .. } => AwayError::Cloud(
+            "it was asked too often, or too many invitations wait for an answer".into(),
+        ),
         CallProblem::AnswerNotUnderstood | CallProblem::AnswerTooLarge => {
             AwayError::Cloud("its answer can't be read. Update Nessa".into())
         }
@@ -63,11 +79,15 @@ fn problem(error: CallError) -> AwayError {
     }
 }
 
-fn found<T>(answer: Result<T, AwayError>) -> Result<Option<T>, AwayError> {
+fn found(answer: Result<Vec<u8>, CallError>) -> Result<Option<Vec<u8>>, AwayError> {
     match answer {
         Ok(found) => Ok(Some(found)),
-        Err(AwayError::Cloud(why)) if why == NOT_FOUND => Ok(None),
-        Err(error) => Err(error),
+        Err(error) => match error.into_problem() {
+            CallProblem::Refused(refused) if matches!(*refused, Refusal::NotFound { .. }) => {
+                Ok(None)
+            }
+            problem => Err(problem_of(problem)),
+        },
     }
 }
 
@@ -116,15 +136,24 @@ impl CloudDesk {
             .ok_or_else(|| AwayError::NoSignIn("Sign in to Nessa on this computer".into()))
     }
 
-    async fn get<Answer: DeserializeOwned>(
+    async fn gets(
         &self,
         route: Route,
         values: &[(&str, &str)],
         query: &[(&str, &str)],
-    ) -> Result<Answer, AwayError> {
+    ) -> Result<Result<Vec<u8>, CallError>, AwayError> {
         let target = Target::of_route(route, values, query).map_err(cannot_be_sent)?;
         let request = CloudRequest::get(target).answered_by_at_most(MOST_ANSWER_BYTES);
-        read(&self.asks().await?.send(&request).await.map_err(problem)?)
+        Ok(self.asks().await?.send(&request).await)
+    }
+
+    async fn finds<Answer: DeserializeOwned>(
+        &self,
+        route: Route,
+        value: (&str, &str),
+    ) -> Result<Option<Answer>, AwayError> {
+        let answer = found(self.gets(route, &[value], &[]).await?)?;
+        answer.map(|answer| read(&answer)).transpose()
     }
 
     async fn post<Body: Serialize + Sync, Answer: DeserializeOwned>(
@@ -140,12 +169,11 @@ impl CloudDesk {
         read(&self.asks().await?.send(&request).await.map_err(problem)?)
     }
 
-    async fn tells(&self, route: Route, invitation: &str) -> Result<(), AwayError> {
+    async fn tells(&self, route: Route, invitation: &str) -> Result<Invitation, AwayError> {
         let target = Target::of_route(route, &[("invitation", invitation)], &[]);
         let request = CloudRequest::without_body(Method::Post, target.map_err(cannot_be_sent)?)
             .answered_by_at_most(MOST_ANSWER_BYTES);
-        let sent = self.asks().await?.send(&request).await;
-        sent.map(drop).map_err(problem)
+        read(&self.asks().await?.send(&request).await.map_err(problem)?)
     }
 }
 
@@ -156,16 +184,19 @@ impl InvitationDesk for CloudDesk {
     }
 
     async fn person(&self, account: &str) -> Result<Option<InvitedPerson>, AwayError> {
-        found(self.get(READ_PERSON, &[("account", account)], &[]).await)
+        self.finds(READ_PERSON, ("account", account)).await
     }
 
     async fn named(&self, username: &str) -> Result<Option<InvitedPerson>, AwayError> {
-        found(self.get(FIND_PERSON, &[("username", username)], &[]).await)
+        if !is_a_username(username) {
+            return Ok(None);
+        }
+        self.finds(FIND_PERSON, ("username", username)).await
     }
 
     async fn read(&self, invitation: &str) -> Result<Option<Invitation>, AwayError> {
-        let values = [("invitation", invitation)];
-        found(self.get(READ_INVITATION, &values, &[]).await)
+        self.finds(READ_INVITATION, ("invitation", invitation))
+            .await
     }
 
     async fn received(&self) -> Result<Vec<Invitation>, AwayError> {
@@ -177,7 +208,8 @@ impl InvitationDesk for CloudDesk {
                 .iter()
                 .map(|after| ("after", after.as_str()))
                 .collect();
-            let page: InvitationPage = self.get(LIST_INVITATIONS, &[], &query).await?;
+            let page = self.gets(LIST_INVITATIONS, &[], &query).await?;
+            let page: InvitationPage = read(&page.map_err(problem)?)?;
             for one in page.items {
                 let is_mine = Some(&one.to) == me.as_ref();
                 if is_mine && one.state == InvitationState::Waiting {
@@ -203,8 +235,7 @@ impl InvitationDesk for CloudDesk {
             to: to.to_owned(),
             parcel: parcel.clone(),
         };
-        let offered = found(self.post(OFFER_INVITATION, invitation, &body).await)?;
-        offered.ok_or_else(|| AwayError::Cloud("they can't be asked. Cancel it".into()))
+        self.post(OFFER_INVITATION, invitation, &body).await
     }
 
     async fn cancel(&self, invitation: &str, to: &str) -> Result<(), AwayError> {
@@ -215,15 +246,15 @@ impl InvitationDesk for CloudDesk {
     }
 
     async fn accept(&self, invitation: &str) -> Result<(), AwayError> {
-        self.tells(ACCEPT_INVITATION, invitation).await
+        self.tells(ACCEPT_INVITATION, invitation).await.map(drop)
     }
 
-    async fn decline(&self, invitation: &str) -> Result<(), AwayError> {
+    async fn decline(&self, invitation: &str) -> Result<Invitation, AwayError> {
         self.tells(DECLINE_INVITATION, invitation).await
     }
 
     async fn take_back(&self, invitation: &str) -> Result<(), AwayError> {
-        self.tells(TAKE_BACK_INVITATION, invitation).await
+        self.tells(TAKE_BACK_INVITATION, invitation).await.map(drop)
     }
 
     async fn give_back(
@@ -278,6 +309,6 @@ impl InvitationDesk for CloudDesk {
         let target = Target::of_route(READ_PARCEL_PART, &values, &[]).map_err(cannot_be_sent)?;
         let request = CloudRequest::get(target).answered_by_at_most(MOST_PART_BYTES);
         let sent = self.asks().await?.send(&request).await;
-        found(sent.map_err(problem))?.ok_or_else(|| AwayError::Parcel(NOT_FOUND.into()))
+        found(sent)?.ok_or_else(|| AwayError::Parcel("a part of it is gone".into()))
     }
 }

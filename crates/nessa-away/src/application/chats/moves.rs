@@ -16,6 +16,7 @@ use serde::{de::DeserializeOwned, Serialize};
 use serde_json::{json, Value};
 use std::{
     collections::HashSet,
+    future::Future,
     sync::{Arc, Mutex, PoisonError},
     time::Duration,
 };
@@ -39,17 +40,17 @@ pub struct ChatMoves {
     pub(super) ledger: Ledger,
     pub(super) settings: MoveSettings,
     pub(super) locks: Locks,
-    called_off: CalledOff,
+    pub(super) called_off: CalledOff,
     pub(super) wakes: Notify,
 }
 
 #[derive(Default)]
-struct CalledOff {
+pub(super) struct CalledOff {
     chats: Mutex<Vec<String>>,
     changed: Notify,
 }
 
-struct Asked<'a> {
+pub(super) struct Asked<'a> {
     of: &'a CalledOff,
     chat: &'a str,
 }
@@ -59,7 +60,7 @@ impl CalledOff {
         self.chats.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn ask<'a>(&'a self, chat: &'a str) -> Asked<'a> {
+    pub(super) fn ask<'a>(&'a self, chat: &'a str) -> Asked<'a> {
         self.list().push(chat.to_owned());
         self.changed.notify_waiters();
         Asked { of: self, chat }
@@ -74,11 +75,11 @@ impl CalledOff {
         self.list().retain(|asked| asked != chat);
     }
 
-    fn has(&self, chat: &str) -> bool {
+    pub(super) fn has(&self, chat: &str) -> bool {
         self.list().iter().any(|asked| asked == chat)
     }
 
-    async fn asked(&self, chat: &str) {
+    pub(super) async fn asked(&self, chat: &str) {
         loop {
             let changed = self.changed.notified();
             if self.has(chat) {
@@ -94,6 +95,37 @@ impl Drop for Asked<'_> {
         let mut chats = self.of.list();
         if let Some(at) = chats.iter().position(|chat| chat == self.chat) {
             chats.swap_remove(at);
+        }
+    }
+}
+
+pub(super) async fn keep_looking<Look: Future<Output = String>>(
+    records: impl Fn() -> Vec<ChatRecord>,
+    look_at: impl Fn(ChatRecord) -> Look,
+    wakes: &Notify,
+    every: Duration,
+) {
+    let slots = Semaphore::new(AT_ONCE);
+    let mut busy = HashSet::new();
+    let mut running = FuturesUnordered::new();
+    let mut looks = true;
+    loop {
+        for record in looks.then(&records).into_iter().flatten() {
+            if busy.insert(record.chat.clone()) {
+                let look = look_at(record);
+                running.push(async {
+                    let _slot = slots.acquire().await;
+                    look.await
+                });
+            }
+        }
+        tokio::select! {
+            Some(chat) = running.next() => {
+                busy.remove(&chat);
+                looks = false;
+            }
+            () = wakes.notified() => looks = true,
+            () = clock::sleep(every) => looks = true,
         }
     }
 }
@@ -844,29 +876,12 @@ impl ChatMoves {
     }
 
     async fn keep_moving(&self) {
-        let slots = Semaphore::new(AT_ONCE);
-        let mut busy = HashSet::new();
-        let mut running = FuturesUnordered::new();
-        let mut looks = true;
-        loop {
-            for record in looks.then(|| self.records()).into_iter().flatten() {
-                if busy.insert(record.chat.clone()) {
-                    running.push(async {
-                        let _slot = slots.acquire().await;
-                        self.looks_at(&record).await;
-                        record.chat
-                    });
-                }
-            }
-            tokio::select! {
-                Some(chat) = running.next() => {
-                    busy.remove(&chat);
-                    looks = false;
-                }
-                () = self.wakes.notified() => looks = true,
-                () = clock::sleep(self.settings.look_every) => looks = true,
-            }
-        }
+        let look_at = |record: ChatRecord| async move {
+            self.looks_at(&record).await;
+            record.chat
+        };
+        let every = self.settings.look_every;
+        keep_looking(|| self.records(), look_at, &self.wakes, every).await;
     }
 
     fn records(&self) -> Vec<ChatRecord> {

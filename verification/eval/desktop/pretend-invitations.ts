@@ -9,6 +9,7 @@ import type {
   ParcelWay,
 } from "../../../crates/nessa-cloud-contract/generated/types.ts"
 import { PretendKeyService } from "./pretend-key-service.ts"
+import { realTimer } from "../src/time.ts"
 import { startStandInCloud } from "./stand-in-cloud.ts"
 
 const API = "/_api/v1"
@@ -28,6 +29,8 @@ interface Told {
 }
 
 type Kept = { -readonly [Name in keyof Invitation]: Invitation[Name] }
+
+const wallNow = () => realTimer().wallNow!()
 
 const notFound: Told = {
   status: 404,
@@ -162,7 +165,7 @@ export class PretendInvitations {
     { kind, to, parcel }: OfferInvitationRequest,
   ): Told {
     const missing = this.missing(id, "out", parcel)
-    const now = Date.now()
+    const now = wallNow()
     const invitation: Kept = kept ?? {
       invitation: id as Kept["invitation"],
       kind,
@@ -183,7 +186,7 @@ export class PretendInvitations {
   private becomes(kept: Kept, state: Kept["state"]): void {
     kept.state = state
     kept.revision += 1
-    kept.sinceMs = Date.now()
+    kept.sinceMs = wallNow()
   }
 
   private missing(id: string, way: ParcelWay, { parts }: NewParcel): readonly string[] {
@@ -198,12 +201,15 @@ function parcelOf(parcel: NewParcel, state: Parcel["state"]): Parcel {
     state,
     contents: digestOf(parcel.parts.map(({ digest }) => digest).join()),
     bytes: parcel.parts.reduce((all, { bytes }) => all + bytes, 0),
-    goesAtMs: Date.now() + KEPT_MS,
+    goesAtMs: wallNow() + KEPT_MS,
   }
 }
 
 function listed({ out, back, ...one }: Kept): object {
-  const entry = (parcel: Parcel | undefined) =>
-    parcel && { state: parcel.state, bytes: parcel.bytes, goesAtMs: parcel.goesAtMs }
+  const entry = (parcel: Parcel | undefined) => {
+    if (!parcel) return undefined
+    const { parts: _, ...rest } = parcel
+    return rest
+  }
   return { ...one, out: entry(out), back: entry(back) }
 }

@@ -39,7 +39,7 @@ use serde_json::{json, Value};
 use std::{
     path::{Path, PathBuf},
     sync::{
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
         Arc, Mutex,
     },
     time::Duration,
@@ -92,6 +92,7 @@ pub struct Side {
     pub began_here: AtomicBool,
     pub deleted: AtomicBool,
     pub erases: AtomicBool,
+    pub halts: AtomicUsize,
     pub unseen: AtomicBool,
     pub title: Mutex<Option<String>>,
     pub settles: Mutex<Vec<Option<String>>>,
@@ -108,6 +109,7 @@ impl Side {
             began_here: AtomicBool::new(false),
             deleted: AtomicBool::new(false),
             erases: AtomicBool::new(false),
+            halts: AtomicUsize::new(0),
             unseen: AtomicBool::new(false),
             title: Mutex::default(),
             settles: Mutex::default(),
@@ -191,6 +193,11 @@ impl ChatsHere for Side {
         if self.starts_work.load(Ordering::SeqCst) {
             *self.at_work.lock().unwrap() = true;
         }
+        Ok(())
+    }
+    async fn halt(&self, _: &str, _: &str) -> Result<(), AwayError> {
+        self.quiet()?;
+        self.halts.fetch_add(1, Ordering::SeqCst);
         Ok(())
     }
     async fn leave(&self, _: &str, saved: SaveLeaving<'_>) -> Result<(), AwayError> {

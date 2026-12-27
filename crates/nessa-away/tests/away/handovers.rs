@@ -6,7 +6,7 @@ use async_trait::async_trait;
 use nessa_agent_domain::agent_execution::sessions::SessionId;
 use nessa_away::{
     application::{
-        Asks, ChatRecords, Handovers, InvitationDesk, ParcelKeys, ParcelLock, SignedInAs,
+        Asker, Asks, ChatRecords, Handovers, InvitationDesk, ParcelKeys, ParcelLock, SignedInAs,
     },
     domain::{ApprovalMode, AwayError, ChatRecord, ChatRuns, Seat, Wish},
     infrastructure::FileChatRecords,
@@ -30,7 +30,7 @@ use serde_json::json;
 use std::{
     collections::BTreeMap,
     sync::{
-        atomic::{AtomicU64, AtomicUsize, Ordering},
+        atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
         Arc, Mutex,
     },
     time::Duration,
@@ -39,6 +39,10 @@ use std::{
 const GIVER: &str = "user_saurav";
 const RECEIVER: &str = "user_alex";
 const PEOPLE: [(&str, &str); 3] = [(GIVER, "saurav"), (RECEIVER, "alex"), ("user_sam", "sam")];
+const OWNER: Asker<'_> = Asker {
+    organization: "org",
+    principal: "owner",
+};
 const TITLE: &str = "Fix the sign-in";
 
 struct Counted(AtomicU64);
@@ -63,6 +67,8 @@ struct Post {
     invitations: Mutex<BTreeMap<String, Invitation>>,
     parts: Mutex<BTreeMap<String, Vec<u8>>>,
     calls: AtomicUsize,
+    uploads: AtomicUsize,
+    holds_uploads: AtomicBool,
     lost: Mutex<Lost>,
 }
 
@@ -87,6 +93,8 @@ impl Post {
             invitations: Mutex::default(),
             parts: Mutex::default(),
             calls: AtomicUsize::new(0),
+            uploads: AtomicUsize::new(0),
+            holds_uploads: AtomicBool::new(false),
             lost: Mutex::new(Lost::Nothing),
         })
     }
@@ -311,9 +319,15 @@ impl InvitationDesk for Desk {
         })
     }
 
-    async fn decline(&self, invitation: &str) -> Result<(), AwayError> {
-        let from = [InvitationState::Waiting];
-        self.change(invitation, &from, InvitationState::Declined)
+    async fn decline(&self, invitation: &str) -> Result<Invitation, AwayError> {
+        self.post.call(|| {
+            let mut all = self.post.invitations.lock().unwrap();
+            let one = all.get_mut(invitation).ok_or_else(refused)?;
+            if one.state == InvitationState::Waiting {
+                one.state = InvitationState::Declined;
+            }
+            Ok(one.clone())
+        })
     }
 
     async fn take_back(&self, invitation: &str) -> Result<(), AwayError> {
@@ -373,6 +387,10 @@ impl InvitationDesk for Desk {
         sealed: Vec<u8>,
     ) -> Result<(), AwayError> {
         assert_eq!(parcel_part_digest(&sealed), digest);
+        self.post.uploads.fetch_add(1, Ordering::SeqCst);
+        if self.post.holds_uploads.load(Ordering::SeqCst) {
+            std::future::pending::<()>().await;
+        }
         self.post.call(|| {
             let mut parts = self.post.parts.lock().unwrap();
             parts.insert(digest.to_owned(), sealed);
@@ -576,7 +594,7 @@ impl Two {
         let invitation = &asks.between.invitation;
         let handovers = &self.receiver.handovers;
         let taken = handovers
-            .accept(invitation, Some("a-project"), "owner")
+            .accept(invitation, Some("a-project"), &OWNER)
             .await;
         let record = taken.unwrap();
         assert!(record.may_run_here());
@@ -610,7 +628,7 @@ async fn spec_handover_010_a_chat_goes_to_someone_and_comes_back_whole() {
 
     let handovers = &two.receiver.handovers;
     let invitation = &asks.between.invitation;
-    let taken = handovers.accept(invitation, Some("a-project"), "owner");
+    let taken = handovers.accept(invitation, Some("a-project"), &OWNER);
     let theirs = taken.await.unwrap().chat;
     assert_ne!(theirs, THREAD);
     assert!(handovers.received().await.unwrap().is_empty());
@@ -668,7 +686,7 @@ async fn spec_handover_006_a_lost_call_at_every_step_carries_on() {
             let mut theirs = String::new();
             for _ in 0..3 {
                 let handovers = &two.receiver.handovers;
-                let taken = handovers.accept(&invitation, None, "owner").await;
+                let taken = handovers.accept(&invitation, None, &OWNER).await;
                 if let Ok(record) = taken {
                     theirs = record.chat;
                     break;
@@ -707,7 +725,7 @@ async fn spec_handover_004_an_invitation_that_ends_gives_the_chat_back() {
         (InvitationState::Declined, Some("alex declined")),
         (
             InvitationState::Expired,
-            Some("alex didn't answer in three days"),
+            Some("alex didn't take it in three days"),
         ),
         (InvitationState::Gone, Some("alex's account was deleted")),
         (InvitationState::Cancelled, None),
@@ -727,7 +745,7 @@ async fn spec_handover_004_an_invitation_that_ends_gives_the_chat_back() {
         two.giver.handovers.go_on(THREAD).await.unwrap();
         assert!(two.giver.may_run(THREAD));
         assert_eq!(two.giver.told(THREAD).as_deref(), told);
-        let late = handovers.accept(invitation, None, "owner").await;
+        let late = handovers.accept(invitation, None, &OWNER).await;
         assert!(matches!(late, Err(AwayError::Stays(_))));
         assert!(handovers.list().unwrap().0.is_empty());
     }
@@ -751,6 +769,106 @@ async fn spec_handover_003_the_giver_takes_it_back_at_any_time() {
     assert!(!two.receiver.may_run(&theirs));
     let told = two.receiver.told(&theirs);
     assert_eq!(told.as_deref(), Some("saurav took it back"));
+}
+
+#[tokio::test]
+async fn spec_handover_003_a_chat_taken_back_while_it_works_is_shut_and_then_stopped() {
+    let two = Two::new().await;
+    let theirs = two.accepted().await;
+    let (giver, receiver) = (&two.giver.handovers, &two.receiver.handovers);
+    *two.receiver.side.at_work.lock().unwrap() = true;
+    giver.wishes(THREAD, Wish::TakeBack, "owner").await.unwrap();
+    giver.go_on(THREAD).await.unwrap();
+    assert_eq!(receiver.go_on(&theirs).await, Err(AwayError::AtWork));
+    assert!(!two.receiver.may_run(&theirs));
+    two.is_one_owner(&theirs);
+    let halts = &two.receiver.side.halts;
+    assert_eq!(halts.load(Ordering::SeqCst), 0);
+
+    *two.receiver.side.at_work.lock().unwrap() = false;
+    receiver.go_on(&theirs).await.unwrap();
+    assert_eq!(halts.load(Ordering::SeqCst), 1);
+    assert_eq!(two.receiver.record(&theirs).unwrap().trouble, None);
+}
+
+#[tokio::test]
+async fn spec_handover_003_a_cancel_stops_what_is_being_sent() {
+    let two = Two::new().await;
+    let giver = &two.giver.handovers;
+    let handed = giver.hand_off(THREAD, "alex", "owner").await;
+    handed.unwrap();
+    two.post.holds_uploads.store(true, Ordering::SeqCst);
+    let sending = giver.go_on(THREAD);
+    let cancels = async {
+        while two.post.uploads.load(Ordering::SeqCst) == 0 {
+            tokio::task::yield_now().await;
+        }
+        giver.wishes(THREAD, Wish::Cancel, "owner").await
+    };
+    let both = async { tokio::join!(sending, cancels) };
+    let both = tokio::time::timeout(Duration::from_secs(20), both).await;
+    let (sent, cancelled) = both.unwrap();
+    sent.unwrap();
+    cancelled.unwrap();
+    giver.go_on(THREAD).await.unwrap();
+    assert_eq!(two.post.only().state, InvitationState::Cancelled);
+    assert!(two.giver.may_run(THREAD));
+}
+
+#[tokio::test]
+async fn spec_handover_005_accepting_again_never_erases_what_was_made() {
+    let two = Two::new().await;
+    let theirs = two.accepted().await;
+    let invitation = two.post.only().invitation;
+    two.receiver.says(&theirs, "second").await;
+    let handovers = &two.receiver.handovers;
+    handovers.hand_back(&theirs, "owner").await.unwrap();
+    let broken = |one: &mut Invitation| one.out.as_mut().unwrap().signature = to_text(b"no");
+    two.post.set(&invitation, broken);
+    *two.receiver.side.cards.lock().unwrap() = None;
+    let again = handovers.accept(&invitation, None, &OWNER).await;
+    assert_eq!(again.unwrap().chat, theirs);
+    assert!(handovers.go_on(&theirs).await.is_err());
+    let again = handovers.accept(&invitation, None, &OWNER).await;
+    assert_eq!(again.unwrap().chat, theirs);
+    assert_eq!(two.receiver.said(&theirs).await, ["first", "second"]);
+
+    let other = Asker {
+        principal: "somebody-else",
+        ..OWNER
+    };
+    let refused = handovers.accept(&invitation, None, &other).await;
+    assert!(matches!(refused, Err(AwayError::Stays(_))));
+}
+
+#[tokio::test]
+async fn spec_handover_004_declining_what_is_over_says_so_and_records_nothing() {
+    let two = Two::new().await;
+    let invitation = two.offered().await.between.invitation;
+    let cancelled = |one: &mut Invitation| one.state = InvitationState::Cancelled;
+    two.post.set(&invitation, cancelled);
+    let declined = two.receiver.handovers.decline(&invitation, "owner").await;
+    assert!(matches!(declined, Err(AwayError::Stays(_))));
+    assert!(two.receiver.actions().is_empty());
+}
+
+#[tokio::test]
+async fn spec_handover_005_another_account_is_told_which_one_to_sign_in_with() {
+    let two = Two::new().await;
+    let theirs = two.accepted().await;
+    for (computer, chat) in [(&two.giver, THREAD), (&two.receiver, theirs.as_str())] {
+        let other = SignedInAs {
+            account: "user_sam".into(),
+            device: "device_of_sam".into(),
+        };
+        let me = computer.desk.me.lock().unwrap().replace(other);
+        assert!(computer.handovers.go_on(chat).await.is_err());
+        let trouble = computer.record(chat).unwrap().trouble.unwrap();
+        assert!(trouble.contains("with the account"), "{trouble}");
+        *computer.desk.me.lock().unwrap() = me;
+        computer.handovers.go_on(chat).await.unwrap();
+        assert_eq!(computer.record(chat).unwrap().trouble, None);
+    }
 }
 
 #[tokio::test]
@@ -854,7 +972,7 @@ async fn spec_handover_009_an_agent_that_isnt_set_up_is_named_and_nothing_is_kep
     let invitation = &asks.between.invitation;
     *two.receiver.side.agents.lock().unwrap() = Some(vec!["codex".into()]);
     let handovers = &two.receiver.handovers;
-    let taken = handovers.accept(invitation, None, "owner").await;
+    let taken = handovers.accept(invitation, None, &OWNER).await;
     let Err(AwayError::Stays(why)) = taken else {
         panic!("{taken:?}");
     };
@@ -862,7 +980,7 @@ async fn spec_handover_009_an_agent_that_isnt_set_up_is_named_and_nothing_is_kep
     assert!(handovers.list().unwrap().0.is_empty());
     assert_eq!(two.post.only().state, InvitationState::Waiting);
     *two.receiver.side.agents.lock().unwrap() = Some(vec!["claude".into()]);
-    let taken = handovers.accept(invitation, None, "owner").await;
+    let taken = handovers.accept(invitation, None, &OWNER).await;
     assert!(taken.unwrap().may_run_here());
 }
 
@@ -972,7 +1090,10 @@ async fn an_invitation_is_listed_accepted_and_given_back_by_calls() {
     let taken = ask::<HandoversAccept>(&area, &me, accept).await.unwrap();
     assert_eq!(taken["handover"]["stage"], "here");
     let asks = ask::<HandoversListAsks>(&area, &me, json!({})).await;
-    assert_eq!(asks, Ok(json!({ "items": [], "trouble": null })));
+    assert_eq!(
+        asks,
+        Ok(json!({ "items": [], "complete": true, "trouble": null }))
+    );
     let late = json!({ "requestId": "ask", "invitationId": one["invitationId"] });
     let late = ask::<HandoversDecline>(&area, &me, late).await.unwrap();
     assert_eq!(late["stays"], "this chat was accepted already");

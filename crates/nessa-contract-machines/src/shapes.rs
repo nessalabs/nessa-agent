@@ -903,6 +903,7 @@ pub struct HandoverAsk {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct HandoverAskList {
     pub items: Vec<HandoverAsk>,
+    pub complete: bool,
     #[serde(deserialize_with = "Option::deserialize")]
     pub trouble: Option<String>,
 }

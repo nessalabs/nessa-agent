@@ -1,4 +1,5 @@
 use super::{
+    moves::keep_looking,
     parcels::{Parcels, Sent},
     Asker, ChatMoves, ChatStands, Handed, InvitationDesk, ParcelKeys, SignedInAs,
 };
@@ -13,7 +14,6 @@ use nessa_away_core::ChatPlace;
 use nessa_cloud_contract::{Invitation, InvitationState, ParcelState, ParcelWay};
 use nessa_cloud_sealing::{random_id, Entropy};
 use nessa_handover_core::{Back, GiverStep, SeatEvent, SeatStep, Stands, TakenBy};
-use nessa_timer::clock;
 use std::{sync::Arc, time::Duration};
 use tokio::sync::Notify;
 
@@ -78,7 +78,7 @@ fn chat_of(invitation: &str) -> Result<String, AwayError> {
 fn ended_as(invitation: Option<&Invitation>, name: &str) -> Option<String> {
     Some(match invitation?.state {
         InvitationState::Declined => format!("{name} declined"),
-        InvitationState::Expired => format!("{name} didn't answer in three days"),
+        InvitationState::Expired => format!("{name} didn't take it in three days"),
         InvitationState::Gone => format!("{name}'s account was deleted"),
         InvitationState::Returned => match invitation?.back.as_ref()?.state {
             ParcelState::Lost => {
@@ -108,6 +108,14 @@ fn may_pass(error: &AwayError) -> bool {
     )
 }
 
+fn is_held(record: &ChatRecord) -> bool {
+    matches!(&record.runs, ChatRuns::Received(received) if received.seat == Seat::Held)
+}
+
+fn another_account() -> AwayError {
+    AwayError::NoSignIn("Sign in to Nessa with the account this chat was handed over with".into())
+}
+
 impl Handovers {
     pub fn new(
         moves: Arc<ChatMoves>,
@@ -129,7 +137,19 @@ impl Handovers {
     }
 
     pub async fn may_hand(&self, chat: &str, who: &Asker<'_>) -> Result<bool, AwayError> {
-        self.moves.may_move(chat, who).await
+        let here = &self.moves.here;
+        match self.read(chat)? {
+            Some(record)
+                if matches!(record.runs, ChatRuns::Received(_)) && !here.is_known(chat).await? =>
+            {
+                here.may_move_from(chat, &record.who, who).await
+            }
+            _ => self.moves.may_move(chat, who).await,
+        }
+    }
+
+    pub fn chat_of(invitation: &str) -> Result<String, AwayError> {
+        chat_of(invitation)
     }
 
     pub fn wake(&self) {
@@ -150,6 +170,15 @@ impl Handovers {
         self.parcels.desk.signed_in().await?.ok_or_else(|| {
             AwayError::NoSignIn("Sign in to Nessa on this computer to hand chats over".into())
         })
+    }
+
+    async fn asked(&self, id: &str, me: &SignedInAs) -> Result<Option<Invitation>, AwayError> {
+        let asked = self.parcels.desk.read(id).await?;
+        if self.me().await? == *me {
+            Ok(asked)
+        } else {
+            Err(another_account())
+        }
     }
 
     async fn name_of(&self, account: &str) -> Result<String, AwayError> {
@@ -199,6 +228,9 @@ impl Handovers {
         let Ok(Some(mut record)) = self.moves.ledger.read(chat) else {
             return;
         };
+        if record.has_ended() {
+            return;
+        }
         let is_new = record.trouble.as_deref() != Some(error.to_string().as_str());
         record.trouble = Some(error.to_string());
         record.failures = record.failures.saturating_add(1);
@@ -212,7 +244,13 @@ impl Handovers {
             self.moves.ledger.save(&record)
         };
         if let Err(kept) = kept {
-            tracing::warn!(%kept, %error, chat, "a failed step of a handover was not recorded");
+            let (kept, error) = (kept.word(), error.word());
+            tracing::warn!(
+                kept,
+                error,
+                chat,
+                "a failed step of a handover was not recorded"
+            );
         }
     }
 
@@ -276,6 +314,7 @@ impl Handovers {
     }
 
     pub async fn wishes(&self, chat: &str, wish: Wish, who: &str) -> Result<(), AwayError> {
+        let _asked = self.moves.called_off.ask(chat);
         let _held = self.moves.locks.of(chat).lock_owned().await;
         let mut record = self.moves.ledger.read(chat)?.ok_or(AwayError::NoSession)?;
         let ChatRuns::HandedTo(handed) = &record.runs else {
@@ -330,7 +369,7 @@ impl Handovers {
             record.told.clone_from(&told);
             self.keep(&mut record, runs.clone(), action, cause)
         };
-        if received.seat.may_run() {
+        if matches!(event, SeatEvent::HandsBack) {
             self.moves.here.leave(&record.chat, &save).await
         } else {
             save()
@@ -355,17 +394,15 @@ impl Handovers {
                 name: self.name_of(&invitation.from).await?,
             };
             let label = self.parcels.label(&between, ParcelWay::Out, out).await;
-            let (title, bytes) = match label {
-                Ok(label) => (label.title, label.bytes),
-                Err(error) => {
-                    tracing::warn!(%error, "what an invitation is about can't be read");
-                    (String::new(), out.bytes)
-                }
-            };
+            let title = label.unwrap_or_else(|error| {
+                let error = error.word();
+                tracing::warn!(error, "what an invitation is about can't be read");
+                String::new()
+            });
             asks.push(Asks {
                 between,
                 title,
-                bytes,
+                bytes: out.bytes,
                 since_ms: invitation.since_ms,
             });
         }
@@ -376,9 +413,17 @@ impl Handovers {
         &self,
         invitation: &str,
         project: Option<&str>,
-        who: &str,
+        who: &Asker<'_>,
     ) -> Result<ChatRecord, AwayError> {
         let chat = chat_of(invitation)?;
+        if let Some(record) = self.read(&chat)? {
+            if !self.may_hand(&chat, who).await? {
+                return Err(AwayError::Stays("this invitation is over".into()));
+            }
+            if !is_held(&record) {
+                return Ok(record);
+            }
+        }
         {
             let _held = self.moves.locks.of(&chat).lock_owned().await;
             if self.moves.ledger.read(&chat)?.is_none() {
@@ -404,14 +449,14 @@ impl Handovers {
                     seat: Seat::Held,
                     project: project.map(str::to_owned),
                 });
-                let mut record = ChatRecord::new(&chat, runs.clone(), who);
+                let mut record = ChatRecord::new(&chat, runs.clone(), who.principal);
                 self.keep(&mut record, runs, "chat_accepted", "asked")?;
             }
         }
         match self.go_on(&chat).await {
             Err(error) if !may_pass(&error) => {
                 let _held = self.moves.locks.of(&chat).lock_owned().await;
-                if let Some(record) = self.moves.ledger.read(&chat)? {
+                if let Some(record) = self.moves.ledger.read(&chat)?.filter(is_held) {
                     self.erase(record, &error.to_string()).await?;
                 }
                 return Err(error);
@@ -430,7 +475,10 @@ impl Handovers {
         if self.moves.ledger.read(&chat)?.is_some() {
             return Err(AwayError::Stays("this chat was accepted already".into()));
         }
-        self.parcels.desk.decline(invitation).await?;
+        let stands = self.parcels.desk.decline(invitation).await?.state;
+        if stands != InvitationState::Declined {
+            return Err(AwayError::Stays("this invitation is over".into()));
+        }
         self.moves.ledger.note(&AwayEvent {
             at_ms: now_ms(),
             thread: chat,
@@ -486,12 +534,12 @@ impl Handovers {
     ) -> Result<bool, AwayError> {
         let me = self.me().await?;
         if me.account != handed.between.giver {
-            return Ok(false);
+            return Err(another_account());
         }
         let desk = &self.parcels.desk;
         let between = handed.between.clone();
         let id = between.invitation.as_str();
-        let asked = desk.read(id).await?;
+        let asked = self.asked(id, &me).await?;
         let back = asked.as_ref().and_then(|asked| asked.back.as_ref());
         let key = back.map(|back| back.key.as_str());
         let mut theirs = handed.theirs(key);
@@ -513,7 +561,13 @@ impl Handovers {
                 self.rests(record)?;
                 return Ok(false);
             }
-            GiverStep::Send => self.sends(&record.chat, &between, ParcelWay::Out).await?,
+            GiverStep::Send => {
+                let sends = self.sends(&record.chat, &between, ParcelWay::Out);
+                tokio::select! {
+                    sent = sends => sent?,
+                    () = self.moves.called_off.asked(&record.chat) => return Ok(false),
+                }
+            }
             GiverStep::AskCancel => desk.cancel(id, &between.receiver).await?,
             GiverStep::AskTakeBack => desk.take_back(id).await?,
             GiverStep::SayTaken | GiverStep::GiveUpTheirs => {
@@ -616,16 +670,21 @@ impl Handovers {
         received: ReceivedChat,
     ) -> Result<bool, AwayError> {
         if received.seat.is_settled() {
+            self.moves.here.halt(&record.chat, &record.who).await?;
+            if record.trouble.take().is_some() {
+                record.failures = 0;
+                self.moves.ledger.save(&record)?;
+            }
             return Ok(false);
         }
         let me = self.me().await?;
         let between = received.between.clone();
         if me.account != between.receiver {
-            return Ok(false);
+            return Err(another_account());
         }
         let desk = &self.parcels.desk;
         let id = between.invitation.as_str();
-        let asked = desk.read(id).await?;
+        let asked = self.asked(id, &me).await?;
         let taken = taken(asked.as_ref(), &me);
         match received.seat.next(stands(asked.as_ref()), taken) {
             SeatStep::Rest => {
@@ -665,7 +724,6 @@ impl Handovers {
                 let who = record.who.clone();
                 self.leaves(&record, &received, SeatEvent::IsShut, told, &who)
                     .await?;
-                return Ok(false);
             }
         }
         Ok(true)
@@ -727,37 +785,40 @@ impl Handovers {
         self.moves.ledger.end(record, event)
     }
 
-    async fn is_settled(&self, record: &ChatRecord) -> bool {
-        let ChatRuns::Received(received) = &record.runs else {
-            return false;
+    fn records(&self) -> Vec<ChatRecord> {
+        let is_due = |record: &ChatRecord| {
+            now_ms() >= record.waits_until_ms || self.moves.called_off.has(&record.chat)
         };
-        let is_kept = self.moves.here.stands(&record.chat).await;
-        received.seat.is_settled() && is_kept.is_ok_and(|stands| stands == ChatStands::Kept)
+        match self.list() {
+            Ok((records, _)) => records.into_iter().filter(is_due).collect(),
+            Err(error) => {
+                let error = error.word();
+                tracing::warn!(error, "what was handed over can't be read");
+                Vec::new()
+            }
+        }
+    }
+
+    async fn looks_at(&self, record: &ChatRecord) {
+        if let Err(error) = self.go_on(&record.chat).await {
+            let (error, chat) = (error.word(), record.chat.as_str());
+            tracing::warn!(error, chat, "a handover goes on later");
+        }
     }
 
     pub async fn look(&self) {
-        let Ok((records, _)) = self.list() else {
-            return;
-        };
-        for record in records {
-            let is_told = record.untold.is_empty();
-            let waits = now_ms() < record.waits_until_ms;
-            if waits || (is_told && self.is_settled(&record).await) {
-                continue;
-            }
-            if let Err(error) = self.go_on(&record.chat).await {
-                tracing::warn!(%error, chat = record.chat, "a handover goes on later");
-            }
+        for record in self.records() {
+            self.looks_at(&record).await;
         }
     }
 
     pub async fn keep_looking(self: Arc<Self>) {
-        loop {
-            self.look().await;
-            tokio::select! {
-                () = self.wakes.notified() => {}
-                () = clock::sleep(self.moves.settings.look_every) => {}
-            }
-        }
+        let every = self.look_every;
+        let this = &*self;
+        let look_at = |record: ChatRecord| async move {
+            this.looks_at(&record).await;
+            record.chat
+        };
+        keep_looking(|| this.records(), look_at, &this.wakes, every).await;
     }
 }

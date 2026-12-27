@@ -28,12 +28,12 @@ and only the packing and the record are shared.
   Required scenarios: never-both-in-any-order
 - **HANDOVER-002**: The receiver's chat opens only after they accepted, on one computer at a time.
   Required scenarios: opens-only-once-accepted
-- **HANDOVER-003**: The giver can always get the chat back without the receiver doing anything, also when what came back can't be opened or never arrives whole.
-  Required scenarios: the-giver-gets-it-back-alone, also-when-what-came-back-never-opens, the-giver-takes-it-back-at-any-time
+- **HANDOVER-003**: The giver can always get the chat back without the receiver doing anything, also when what came back can't be opened or never arrives whole. What the receiver's agent is doing stops as soon as its computer hears of it.
+  Required scenarios: the-giver-gets-it-back-alone, also-when-what-came-back-never-opens, the-giver-takes-it-back-at-any-time, a-chat-taken-back-while-it-works-is-shut-and-then-stopped, a-chat-that-is-someone-elses-is-stopped-at-work, a-cancel-stops-what-is-being-sent
 - **HANDOVER-004**: An invitation that ended never changes. A late or repeated order does nothing.
-  Required scenarios: an-end-never-changes, an-invitation-that-ends-gives-the-chat-back
+  Required scenarios: an-end-never-changes, an-invitation-that-ends-gives-the-chat-back, declining-what-is-over-says-so-and-records-nothing
 - **HANDOVER-005**: What was handed back arrives, or the giver chose to go on without it, or it is lost and the app says so.
-  Required scenarios: no-work-is-lost-without-a-word, work-that-cant-be-opened-is-told-and-can-be-left, a-giver-who-is-gone-leaves-the-chat-with-the-receiver
+  Required scenarios: no-work-is-lost-without-a-word, work-that-cant-be-opened-is-told-and-can-be-left, a-giver-who-is-gone-leaves-the-chat-with-the-receiver, accepting-again-never-erases-what-was-made, another-account-is-told-which-one-to-sign-in-with
 - **HANDOVER-006**: A step that was cut off goes on. A copy is opened or erased, never left, and what is handed back is not sent forever.
   Required scenarios: no-copy-is-left, a-lost-call-at-every-step-carries-on, work-that-expired-is-sent-again
 - **HANDOVER-007** [provable]: From every saved state and every answer of the service, the giver's next step opens the chat only once it can't be the receiver's any more, and the receiver's opens it only once it is theirs.
@@ -102,3 +102,6 @@ Taking a history in is O(n) in its length, and a step on the record is O(1).
   another format is refused.
 - A chat that was forked names the chat it came from by an ID that the receiver
   doesn't have.
+- A giver who deletes their account while the chat is with someone else leaves it with
+  that person. Their own copy stays readable and closed, since only the account that
+  gave the chat can ask for it.

@@ -5900,6 +5900,8 @@ export interface HandoverAsk {
 export interface HandoverAskList {
   /** The invitations, the oldest first. */
   items: HandoverAsk[]
+  /** False when more wait than are listed. */
+  complete: boolean
   /** Why they can't be read now, in words for the person. Null when they were read. The list is empty when it is set. */
   trouble: string | null
 }
@@ -5948,7 +5950,7 @@ export interface HandoversEndParams {
 export interface HandoverResult {
   /** The handover as it stands, or null when there is none. */
   handover: Handover | null
-  /** Why nothing was changed, in words for the person, for example that nobody has this username. Null when it was done or goes on by itself. */
+  /** Why it isn't done, in words for the person, for example that nobody has this username. When handover is set too, it is tried again by itself. Null when it was done or goes on. */
   stays: string | null
 }
 /** Why a handover could not be read or changed. session_not_found: there is no such chat for the caller to hand over. unavailable: something here could not be read or written. audit_unavailable: it could not be recorded. */

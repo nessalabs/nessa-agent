@@ -26,7 +26,7 @@ pub trait InvitationDesk: Send + Sync {
     ) -> Result<InvitationWithMissing, AwayError>;
     async fn cancel(&self, invitation: &str, to: &str) -> Result<(), AwayError>;
     async fn accept(&self, invitation: &str) -> Result<(), AwayError>;
-    async fn decline(&self, invitation: &str) -> Result<(), AwayError>;
+    async fn decline(&self, invitation: &str) -> Result<Invitation, AwayError>;
     async fn take_back(&self, invitation: &str) -> Result<(), AwayError>;
     async fn give_back(
         &self,

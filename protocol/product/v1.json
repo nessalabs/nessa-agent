@@ -15548,6 +15548,10 @@
           "maxItems": 100,
           "description": "The invitations, the oldest first."
         },
+        "complete": {
+          "type": "boolean",
+          "description": "False when more wait than are listed."
+        },
         "trouble": {
           "type": ["string", "null"],
           "minLength": 1,
@@ -15555,7 +15559,7 @@
           "description": "Why they can't be read now, in words for the person. Null when they were read. The list is empty when it is set."
         }
       },
-      "required": ["items", "trouble"]
+      "required": ["items", "complete", "trouble"]
     },
     "HandoversStartParams": {
       "type": "object",
@@ -15687,7 +15691,7 @@
           "type": ["string", "null"],
           "minLength": 1,
           "maxLength": 2000,
-          "description": "Why nothing was changed, in words for the person, for example that nobody has this username. Null when it was done or goes on by itself."
+          "description": "Why it isn't done, in words for the person, for example that nobody has this username. When handover is set too, it is tried again by itself. Null when it was done or goes on."
         }
       },
       "required": ["handover", "stays"]

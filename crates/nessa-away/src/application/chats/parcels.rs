@@ -17,6 +17,8 @@ use std::{
 
 const PART: u64 = 8 * 1024 * 1024;
 const MOST_PARTS: u64 = 256;
+const LONGEST_NAME: usize = 256;
+const LONGEST_TITLE: usize = 120;
 const HISTORY: &str = "history";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -25,6 +27,18 @@ pub(super) struct Sent {
     pub title: Option<String>,
     pub agent: String,
     pub model: String,
+}
+
+impl Sent {
+    fn read(plain: &[u8]) -> Result<Self, AwayError> {
+        let sent: Self = serde_json::from_slice(plain).map_err(broken)?;
+        let is_fit = |name: &str| (1..=LONGEST_NAME).contains(&name.len());
+        if is_fit(&sent.agent) && is_fit(&sent.model) {
+            Ok(sent)
+        } else {
+            Err(broken("its agent isn't named"))
+        }
+    }
 }
 
 pub(super) struct Parcels {
@@ -118,7 +132,7 @@ impl Parcels {
                 seal(&plain)?;
             }
             let label = ParcelLabel {
-                title: sent.title.unwrap_or_default(),
+                title: sent.title.unwrap_or_else(|| "Untitled chat".into()),
                 bytes,
             };
             let label = serde_json::to_vec(&label).map_err(said)?;
@@ -180,11 +194,14 @@ impl Parcels {
         between: &Between,
         way: ParcelWay,
         parcel: &Parcel,
-    ) -> Result<ParcelLabel, AwayError> {
+    ) -> Result<String, AwayError> {
         let place = between.place(way);
         let secret = self.keys.open(place, &unsigned(parcel)).await?;
         let label = open_parcel_label(&secret, place, &parcel.key, &parcel.label);
-        serde_json::from_slice(&label.map_err(unsealed)?).map_err(broken)
+        let label: ParcelLabel =
+            serde_json::from_slice(&label.map_err(unsealed)?).map_err(broken)?;
+        let line = label.title.lines().next().unwrap_or_default();
+        Ok(line.chars().take(LONGEST_TITLE).collect())
     }
 
     pub(super) async fn fetch(
@@ -210,13 +227,15 @@ impl Parcels {
             let plain = open_parcel_part(&secret, place, &parcel.key, &part.digest, &sealed)
                 .map_err(unsealed)?;
             if sent.is_none() {
-                sent = Some(serde_json::from_slice(&plain).map_err(broken)?);
+                sent = Some(Sent::read(&plain)?);
                 continue;
             }
             let at = at.clone();
             aside(move || {
                 let mut history = File::options().create(true).append(true).open(at);
-                let history = history.as_mut().map_err(|error| broken(&*error))?;
+                let history = history
+                    .as_mut()
+                    .map_err(|error| AwayError::Record(error.to_string()))?;
                 history.write_all(&plain).map_err(disk)
             })
             .await?;
