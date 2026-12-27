@@ -85,12 +85,11 @@ function clamped(text: string) {
     },
     "more",
   )
-  return {
-    parts: [words, more],
-    fit: () => {
-      more.hidden = words.scrollHeight <= words.clientHeight
-    },
-  }
+  new ResizeObserver(() => {
+    if (!words.classList.contains("clamped")) return
+    more.hidden = words.scrollHeight <= words.clientHeight
+  }).observe(words)
+  return [words, more]
 }
 
 function twice(text: string, sure: string, act: () => void): HTMLButtonElement {
@@ -283,7 +282,7 @@ export function fillCard(card: HTMLElement, stepId: string, parts: CardParts): v
     step.kind === "agent" && step.text && seen?.standing !== "failed"
       ? clamped(step.text)
       : undefined
-  if (told) put.push(...told.parts)
+  if (told) put.push(...told)
   if (step.kind === "agent" && seen?.sessionId !== undefined && hasChat(seen)) {
     const { sessionId } = seen
     const chat = button("Open its chat", () => {
@@ -300,5 +299,4 @@ export function fillCard(card: HTMLElement, stepId: string, parts: CardParts): v
     actions(chat)
   }
   card.replaceChildren(...put)
-  told?.fit()
 }

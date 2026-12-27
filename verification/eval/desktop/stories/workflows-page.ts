@@ -118,7 +118,10 @@ export default story(
     await world.agent(AGENT).queueTurn(says("Hello, Maya."))
     await app.getByRole("button", { name: "Run", exact: true }).click()
     await app.getByText("It's your turn").waitFor()
+    const size = page.viewportSize()!
+    await page.setViewportSize({ ...size, height: 500 })
     await app.getByRole("button", { name: "Read all" }).click()
+    await page.setViewportSize(size)
     await app.getByRole("button", { name: "Answer" }).click()
     await card.getByText("Hello, Maya.").waitFor()
     await card.getByRole("button", { name: "Yes" }).click()

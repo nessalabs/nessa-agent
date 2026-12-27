@@ -629,7 +629,8 @@ export function showPage({ main, desk, nessa }: PageParts): void {
         .at(-1)?.stepId ??
       opened?.form.steps[0]?.stepId
     const lines = Array.from(promptLines.children) as HTMLElement[]
-    main.classList.toggle("is-brief", promptLines.offsetHeight <= BRIEF_PX)
+    const tall = promptLines.offsetHeight
+    main.classList.toggle("is-brief", tall > 0 && tall <= BRIEF_PX)
     const line =
       lines.find((each) => each.querySelector(`[data-of="${now ?? ""}"]`)) ?? lines[0]
     for (const each of lines) each.classList.toggle("on", each === line)
