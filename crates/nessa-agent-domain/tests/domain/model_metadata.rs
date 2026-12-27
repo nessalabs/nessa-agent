@@ -478,7 +478,9 @@ fn level(name: &str) -> EffortLevel {
 #[test]
 fn effort_level_names_are_held_to_the_alphabet_providers_write_them_in() {
     for valid in ["low", "xhigh", "max", "none", "level-2", "extra_high", "a"] {
-        assert_eq!(level(valid).as_str(), valid);
+        let parsed = level(valid);
+        assert_eq!(parsed.as_str(), valid);
+        assert_eq!(parsed.starts(), valid != "none");
     }
     let longest = "a".repeat(EffortLevel::MAX_LEN);
     assert_eq!(level(&longest).as_str(), longest);

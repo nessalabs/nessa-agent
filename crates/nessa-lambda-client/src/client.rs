@@ -211,7 +211,7 @@ impl LambdaClient {
             }
         })?;
         let status = answer.status();
-        let body = whole(answer).await.map_err(&lost)?;
+        let body = whole(answer).await.map_err(lost)?;
         if !status.is_success() {
             return Err(refused(status.as_u16(), &body, kind));
         }

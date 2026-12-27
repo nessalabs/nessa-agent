@@ -792,3 +792,51 @@ fn a_message_carries_project_rules_in_order_up_to_its_bound() {
         })
     );
 }
+
+#[test]
+fn person_words_are_bounded_and_passed_on_in_order() {
+    use nessa_agent_domain::agent_execution::{executions::ExecutionId, prompts::PersonWords};
+
+    let turn = ExecutionId::new("turn-1").unwrap();
+    let max_text = PromptText::new("a".repeat(PersonWords::MAX_TEXT_BYTES)).unwrap();
+    let words = PersonWords::new(turn.clone(), max_text).unwrap();
+    assert_eq!(words.turn(), &turn);
+    assert_eq!(words.text().len(), PersonWords::MAX_TEXT_BYTES);
+    assert_eq!(
+        words.payload_bytes(),
+        turn.as_str().len() + PersonWords::MAX_TEXT_BYTES
+    );
+
+    let too_long = PromptText::new("a".repeat(PersonWords::MAX_TEXT_BYTES + 1)).unwrap();
+    assert_eq!(
+        PersonWords::new(turn.clone(), too_long),
+        Err(ExecutionError::ValueTooLong {
+            field: "person's words",
+            max_bytes: PersonWords::MAX_TEXT_BYTES,
+        })
+    );
+
+    let message = UserMessage::text_only(PromptText::new("hello").unwrap());
+    assert!(message.person_words().is_empty());
+    let most: Vec<_> = (0..UserMessage::MAX_PERSON_WORDS)
+        .map(|n| {
+            PersonWords::new(
+                ExecutionId::new(format!("turn-{n}")).unwrap(),
+                PromptText::new(format!("message {n}")).unwrap(),
+            )
+            .unwrap()
+        })
+        .collect();
+    let carrying = message.clone().passing_on(most.clone()).unwrap();
+    assert_eq!(carrying.person_words(), most.as_slice());
+
+    let mut over = most;
+    over.push(words);
+    assert_eq!(
+        message.passing_on(over),
+        Err(ExecutionError::TooManyValues {
+            field: "person's words",
+            max: UserMessage::MAX_PERSON_WORDS,
+        })
+    );
+}

@@ -947,14 +947,14 @@ mod tests {
         assert_eq!(PermissionEffect::Allow.as_str(), "allow");
         assert_eq!(<&'static str>::from(PermissionEffect::Allow), "allow");
         assert_eq!(
-            PermissionEffect::try_from("allow"),
+            "allow".parse::<PermissionEffect>(),
             Ok(PermissionEffect::Allow)
         );
         assert_eq!(
-            PermissionEffect::try_from("deny"),
+            "deny".parse::<PermissionEffect>(),
             Ok(PermissionEffect::Deny)
         );
-        assert_eq!(PermissionEffect::try_from("nope"), Err(()));
+        assert_eq!("nope".parse::<PermissionEffect>(), Err(()));
         assert_eq!(<&'static str>::from(PermissionEffect::Deny), "deny");
     }
 
