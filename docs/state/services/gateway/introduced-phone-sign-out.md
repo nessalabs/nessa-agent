@@ -106,8 +106,14 @@ after the records ended, and every owner window hears a snapshot without them
 
 The failure is logged and the sign-in ends anyway: signing out must not depend on
 it. Such a record waits until it lapses, at most 15 minutes after it was asked. When
-signing out itself then fails, the computer stays signed in and the phone has to
-ask again.
+saving the change of sign-in itself then fails, on signing out or on signing in as
+someone else, the computer stays signed in and the phone has to ask again.
+
+Signing in again ends the waiting requests while the new sign-in is being saved, so
+a phone that asked under the new one in those few seconds may be ended with the old
+ones. It errs on the side of asking again. A new sign-in that arrives while the
+vault is locked is for the same account and is saved without this step, so the
+request stays for the owner to answer.
 
 ## Rollback
 
@@ -128,8 +134,10 @@ that can't be written, a second sign-in, and a gateway that stops in between.
 
 ## Evidence and exclusions
 
-`spec_ndev_073` ends a waiting introduction through the real connection to Nessa
-Cloud's stand-in and, in the domain, checks every other phase and kind;
+`spec_ndev_073` is three tests: signing out, an end by Nessa Cloud and another
+sign-in each reach the waiting requests through the real `NessaCloudConnections`,
+after checks have stopped; a waiting introduction made over native TLS ends and its
+phone is told; and, in the domain, every other phase and kind is left alone.
 `spec_ndev_074` ends the sign-in between the check and the commit on purpose;
 `spec_ndev_075` covers an allowed phone and a pairing by code. Their rules are in
 [the feature file](../../../../design/features/gateway/nessa-cloud-devices.md).

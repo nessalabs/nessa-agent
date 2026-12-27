@@ -1,7 +1,13 @@
-use std::sync::{atomic::Ordering, Arc, Mutex, Weak};
+use std::sync::{
+    atomic::{AtomicUsize, Ordering},
+    Arc, Mutex, Weak,
+};
 
 use async_trait::async_trait;
-use nessa_account_key::{application::Holding, infrastructure::cloud::CloudCalls};
+use nessa_account_key::{
+    application::{Holding, SignedIn},
+    infrastructure::cloud::CloudCalls,
+};
 use nessa_auth::{
     application::{
         pairing::{PairingStoreError, VerifiedIntroduction},
@@ -27,14 +33,14 @@ use nessa_timer::{clock::sleep, Moment, Sleep, Timer, TokioTimer};
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
-use super::seat::{Seat, NOW_MS};
+use super::seat::{caller, Seat, NOW_MS};
 use crate::nessa_cloud::{
     application::CloudAuditEvent,
     directory::{
         application::{AccountDevices, NewDescription},
         infrastructure::CloudDevices,
     },
-    infrastructure::{CloudIntroductionAudit, CloudIntroductionVerifier},
+    infrastructure::{phone_introductions, CloudIntroductionAudit, CloudIntroductionVerifier},
 };
 
 const GATEWAY: [u8; 32] = [0x4b; 32];
@@ -103,6 +109,24 @@ struct NobodyWaits;
 impl WaitingIntroductions for NobodyWaits {
     fn end_with_sign_in(&self) -> PortFuture<'_, (), PairingStoreError> {
         Box::pin(async { Ok(()) })
+    }
+}
+
+struct EndsCounted {
+    signed_in: Arc<SignedIn>,
+    ends: AtomicUsize,
+    checked_meanwhile: AtomicUsize,
+}
+
+impl WaitingIntroductions for EndsCounted {
+    fn end_with_sign_in(&self) -> PortFuture<'_, (), PairingStoreError> {
+        Box::pin(async {
+            self.ends.fetch_add(1, Ordering::SeqCst);
+            if self.signed_in.present().is_some() {
+                self.checked_meanwhile.fetch_add(1, Ordering::SeqCst);
+            }
+            Ok(())
+        })
     }
 }
 
@@ -478,4 +502,43 @@ async fn spec_ndev_042_introductions_are_audited_with_the_device_as_initiator() 
         })
         .await
         .is_err());
+}
+
+#[tokio::test]
+async fn spec_ndev_073_every_end_of_a_sign_in_ends_what_waits_after_checks_have_stopped() {
+    let seat = Seat::of("maya").await;
+    let waiting = Arc::new(EndsCounted {
+        signed_in: seat.signed_in.clone(),
+        ends: AtomicUsize::new(0),
+        checked_meanwhile: AtomicUsize::new(0),
+    });
+    let _wiring = phone_introductions(
+        waiting.clone(),
+        &seat.connections,
+        seat.signed_in.clone(),
+        Arc::new(Devices::listing(vec![])),
+        seat.audit.clone(),
+    );
+    let ended = || waiting.ends.swap(0, Ordering::SeqCst) > 0;
+    assert!(!ended());
+
+    seat.signs_in("ravi").await;
+    assert!(ended(), "another sign-in in its place");
+
+    seat.connections.disconnect(caller("owner")).await.unwrap();
+    assert!(ended(), "signing out");
+
+    seat.signs_in("maya").await;
+    waiting.ends.store(0, Ordering::SeqCst);
+    let held = seat.held().holds().await.unwrap().unwrap();
+    seat.service.remove(seat.token().unwrap().sign_in());
+    let me = nessa_cloud_client::Target::of(&["accounts", "me"]).unwrap();
+    let asked = seat.calls.of(&held).read::<serde_json::Value>(me).await;
+    assert!(asked.is_err());
+    drop(held);
+    while seat.kept.person().is_some() {
+        tokio::task::yield_now().await;
+    }
+    assert!(ended(), "an end by Nessa Cloud");
+    assert_eq!(waiting.checked_meanwhile.load(Ordering::SeqCst), 0);
 }

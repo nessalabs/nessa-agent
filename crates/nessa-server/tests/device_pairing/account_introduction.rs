@@ -406,7 +406,7 @@ async fn spec_ndev_073_signing_out_ends_what_the_owner_has_not_answered() {
             json!({"invitationId": id, "deviceKey": phone(0x51).device_key().bytes()}),
         )
     });
-    assert_eq!(approved, "pairing_ineligible");
+    assert_eq!(approved, "pairing_conflict");
     assert!(matches!(
         introduce(&fixture, 0x51, introduction(&fixture, 0x51, ACCOUNT)).await,
         NativePairingReply::IntroductionRefused(
