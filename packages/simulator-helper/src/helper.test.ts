@@ -17,7 +17,7 @@ import { createInterface } from "node:readline"
 import { afterEach, expect, it } from "vitest"
 
 import { Simulator, spotsAfter } from "./simulator"
-import { turnIsKnown, uprightSpot } from "./turned"
+import { edgeOf, turnIsKnown, uprightSpot } from "./turned"
 
 const device = "4F2E1B6A-0000-4000-8000-000000000001"
 const library = "crates/nessa-simulators-apple/tests/stand-in/serve-sim"
@@ -264,6 +264,30 @@ it("[SIM-007|test|drag] moves in even steps from the first place to the last", a
     new Set(["move"]),
   ])
   expect(done().at(-1)).toMatchObject({ y: expect.closeTo(0.2, 5) as number })
+})
+
+it("[SIM-007|test|from-the-edge] a drag from the bottom edge is told as one, whichever way the phone is turned", async () => {
+  const { ask, done } = await helper()
+  const to = { x: 0.5, y: 0.2 }
+  const drag = (y: number) =>
+    ask({ ask: "drag", from: { x: 0.5, y }, to, milliseconds: 32 })
+  await drag(0.98)
+  expect(new Set(done().map(({ edge }) => edge))).toEqual(new Set([3]))
+  const before = done().length
+  await drag(0.9)
+  await ask({ ask: "tapSpot", at: { x: 0.5, y: 0.98 } })
+  expect(
+    new Set(
+      done()
+        .slice(before)
+        .map(({ edge }) => edge),
+    ),
+  ).toEqual(new Set([undefined]))
+  const upright = { width: 1206, height: 2622 }
+  const low = { x: 0.5, y: 0.98 }
+  expect(edgeOf({ ...upright, orientation: "landscape_left" }, low)).toBe(4)
+  expect(edgeOf({ ...upright, orientation: "landscape_right" }, low)).toBe(1)
+  expect(edgeOf({ ...upright, orientation: "portrait_upside_down" }, low)).toBe(2)
 })
 
 it("[SIM-007|test|any-letter] pastes the text as it is", async () => {

@@ -19,6 +19,17 @@ export function turnIsKnown(screen: Screen, shown: Shown): boolean {
   return sideways === shown.width > shown.height
 }
 
+const homeBarFrom = 0.93
+const edges = { left: 1, top: 2, bottom: 3, right: 4 } as const
+
+export function edgeOf(screen: Screen, { y }: Spot): number | undefined {
+  if (y < homeBarFrom) return undefined
+  const low = uprightSpot(screen, { x: 0.5, y: 1 })
+  if (low.x === 0) return edges.left
+  if (low.x === 1) return edges.right
+  return low.y === 0 ? edges.top : edges.bottom
+}
+
 export function uprightSpot(screen: Screen, { x, y }: Spot): Spot {
   const { width, height, orientation, hingeDegrees } = screen
   if (hingeDegrees !== undefined) return { x, y }

@@ -1,6 +1,6 @@
 import { NotDone, type Asked, type Element, type PhoneButton, type Spot } from "./asked"
 import { typedByKeys, type Key } from "./us-keyboard"
-import { turnIsKnown, uprightSpot, type Screen, type Shown } from "./turned"
+import { edgeOf, turnIsKnown, uprightSpot, type Screen, type Shown } from "./turned"
 import type { Input, Reply } from "./wire"
 
 const touchKind = 0x03
@@ -153,8 +153,11 @@ export class Simulator {
   ): Promise<undefined> {
     const screen = await this.#screen()
     const { input, wait, now } = this.parts
+    const edge = others[0] === first ? undefined : edgeOf(screen, first)
+    const touch = (type: string, spot: Spot) =>
+      input.send(touchKind, { type, ...spot, ...(edge ? { edge } : {}) })
     let at = uprightSpot(screen, first)
-    await input.send(touchKind, { type: "begin", ...at })
+    await touch("begin", at)
     const began = now()
     try {
       for (const [step, spot] of others.entries()) {
@@ -163,14 +166,14 @@ export class Simulator {
         const next = uprightSpot(screen, spot)
         if (early > 0) await wait(early)
         if (next.x === at.x && next.y === at.y) continue
-        await input.send(touchKind, { type: "move", ...next })
+        await touch("move", next)
         at = next
       }
     } catch (error) {
-      await input.send(touchKind, { type: "end", ...at }).catch(() => {})
+      await touch("end", at).catch(() => {})
       throw new NotDone("perhapsDone", wordsOf(error))
     }
-    await begun(() => input.send(touchKind, { type: "end", ...at }))
+    await begun(() => touch("end", at))
   }
 
   async #press(button: PhoneButton): Promise<undefined> {
