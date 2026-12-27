@@ -142,8 +142,6 @@ impl StorageShutdownFailure {
 }
 impl Drop for StorageShutdownFailure {
     fn drop(&mut self) {
-        // Public construction bounds the tree; this also safely drains rejected
-        // private/decoded trees without recursive Box destruction.
         let mut pending = vec![
             mem::replace(&mut self.read, StorageError::Closed),
             mem::replace(&mut self.runtime, StorageError::Closed),
@@ -220,10 +218,6 @@ impl UnreadablePart {
             {
                 return false;
             }
-            // `01` parses as 1, so the leading-zero check above stays. A value
-            // past `u64::MAX` is not a physical position. Oldest first: a
-            // restored suffix appends later positions, and a list that is
-            // already out of order would put a newer gap ahead of an older one.
             let Ok(position) = part.id.parse::<u64>() else {
                 return false;
             };
@@ -1375,7 +1369,6 @@ impl StorageError {
             Self::Io(value) => Self::Io(text(value, limit)),
             Self::Corrupt(value) => Self::Corrupt(text(value, limit)),
             Self::Store(value) => Self::Store(text(value, limit)),
-            // Private construction already validated aggregate text and tree shape.
             Self::ShutdownFailures(failure) => Self::ShutdownFailures(failure),
             other => other,
         }
@@ -1530,8 +1523,6 @@ mod committed_tests {
             super::super::retained::snapshot(&snapshot) - before,
             allocated
         );
-        // A share grant's identity text is retained with the turn; an owner
-        // holds none.
         let before = super::super::retained::snapshot(&snapshot);
         snapshot.invocations[0].initiation =
             Initiation::grant(GrantInitiator::new("share-grant", 3).unwrap());

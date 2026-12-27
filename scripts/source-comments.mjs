@@ -11,6 +11,19 @@ import { noProseComments } from "./eslint/no-prose-comments.mjs"
 import { SDK_CRATES } from "./sdk-crates.mjs"
 
 export const cleanRust = [
+  "crates/nessa-agent-core/",
+  "crates/nessa-agent-domain/",
+  "crates/nessa-agent-engine/",
+  "crates/nessa-agent-ports/",
+  "crates/nessa-agent-tools/",
+  "crates/nessa-attachments/",
+  "crates/nessa-client-core/",
+  "crates/nessa-conversation-core/",
+  "crates/nessa-projection/",
+  "crates/nessa-projection-core/",
+  "crates/nessa-session-records/",
+  "crates/nessa-session-store/",
+  "crates/nessa-session-view/",
   "crates/nessa-issues/",
   "crates/nessa-cloud-client/",
   "crates/nessa-cloud-client-core/",
@@ -71,7 +84,6 @@ export const cleanRust = [
   "crates/nessa-login-shell/",
   "crates/nessa-gateway-machines/src/remote_gateways/",
   "crates/nessa-conversation/src/application/service/sending/host_notes.rs",
-  "crates/nessa-agent-tools/src/owner_ask.rs",
   "crates/nessa-gateway/src/product/issue_access.rs",
   "crates/nessa-gateway/tests/product/issue_access.rs",
   "crates/nessa-gateway/tests/product/socket/subscriptions/issues.rs",
@@ -872,7 +884,7 @@ function main(argv) {
     }
     for (const path of cleanFiles()) {
       const text = readFileSync(path, "utf8")
-      for (const [start] of commentRanges(text, path))
+      for (const [start] of proseRanges(text, path))
         failures.push(`${path}:${lineOf(text, start)}`)
     }
     if (failures.length) {
@@ -895,7 +907,7 @@ function main(argv) {
       const keep = base ? addedLines(base, path) : null
       const next = keep
         ? stripAddedProse(text, path, keep)
-        : strip(text, commentRanges(text, path))
+        : strip(text, proseRanges(text, path))
       if (next !== text) writeFileSync(path, next)
     }
     return

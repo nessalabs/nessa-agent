@@ -393,8 +393,6 @@ impl Session {
         clock: Arc<dyn Clock>,
         policy: GatewayPolicy,
     ) -> Result<Self, GatewayError> {
-        // Keep the physical channel outside the result/panic scope. Publish a
-        // known typed opening refusal before its socket cleanup can block.
         let opened = catch_unwind(AssertUnwindSafe(|| {
             let mut events = Events::new(policy);
             let mut message = read_opening_frame(&mut socket)?;
@@ -808,7 +806,6 @@ fn read_frame(socket: &mut Channel) -> Result<OutgoingMessage, GatewayError> {
     OutgoingMessage::decode(&text).map_err(|_| GatewayError::Protocol)
 }
 fn receive_text(socket: &mut Channel) -> Result<String, GatewayError> {
-    // Buffered plaintext still consumes this same absolute operation deadline.
     socket.transport.stream_mut().remaining()?;
     let text = socket.receive()?;
     socket.transport.stream_mut().remaining()?;

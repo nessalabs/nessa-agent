@@ -323,7 +323,6 @@ async fn row_8_released_capacity_and_fact_precede_rejected_cleanup_audit() {
     );
     let root = open(&c, "a").await.unwrap();
     let child = c.spawn(command(&root)).await.unwrap().child;
-    // Select the actual Released observation independently of intent and Completion.
     let (gate, release) = audit.observation_gate();
     let closing = tokio::spawn({
         let c = c.clone();
@@ -334,7 +333,6 @@ async fn row_8_released_capacity_and_fact_precede_rejected_cleanup_audit() {
     assert!(room.try_reserve());
     room.release();
     let evidence = gate.evidence.lock().unwrap().clone().unwrap();
-    // An unrelated commit carries the physical fact while audit is still held.
     bounded(open(&c, "b")).await.unwrap();
     assert!(store
         .read()
@@ -366,7 +364,6 @@ async fn rows_18_19_never_bound_settlement_rejection_stays_closing_and_explicit_
         Arc::new(LiveCapacity::new(8)),
     );
     let root = open(&c, "a").await.unwrap();
-    // Close intent is first, then the absence audit is also Closing.
     let (gate, release) = audit.gate(OwnershipMeaning::Closing);
     let closing = tokio::spawn({
         let c = c.clone();
@@ -568,8 +565,6 @@ impl OwnershipStore for ControlledStore {
 async fn failed_root_store(failure: PortFailure, landed: bool) {
     let store = ControlledStore::new(Some((failure, landed)));
     let audit = IndependentAudit::new();
-    // Preserve a Closing root for explicit reconciliation, rather than erasing
-    // an ID whose acceptance or write may already have been observed.
     audit.failures.lock().unwrap().extend([
         (OwnershipMeaning::Closing, PortFailure::Rejected),
         (OwnershipMeaning::Closing, PortFailure::Rejected),
@@ -706,8 +701,6 @@ async fn row_14_queued_success_is_unclaimed_until_open_root_returns_ready() {
             .poll(&mut Context::from_waker(Waker::noop())),
         Poll::Pending
     ));
-    // The Memory store write and success send complete in the owner's same poll;
-    // the caller has never been polled again to claim the queued ticket.
     let root = bounded(async {
         loop {
             let snapshot = store.read().await.unwrap();
@@ -751,9 +744,6 @@ async fn row_14_queued_root_drop_without_tokio_context_uses_original_live_runtim
             .poll(&mut Context::from_waker(Waker::noop())),
         Poll::Pending
     ));
-    // This current-thread runtime runs the owner's memory-store write and
-    // success send in the same poll. Observing its snapshot after yielding means
-    // the success ticket is queued; opening is never repolled or claimed.
     let root = bounded(async {
         loop {
             let snapshot = store.read().await.unwrap();
@@ -805,8 +795,6 @@ async fn row_14_queued_root_drop_without_tokio_context_uses_original_live_runtim
     let replacement = open(&c, "off-runtime").await.unwrap();
     assert_ne!(replacement, root);
     bounded(close(&c, &replacement)).await.unwrap();
-    // The original runtime stays alive through all reconciliation/settlement;
-    // shutting down that executor is outside the delivery guarantee tested here.
 }
 
 #[tokio::test]
@@ -1175,7 +1163,6 @@ async fn sealed_pending_receipt(audit_result: Result<(), PortFailure>) {
     });
     bounded(gate.entered.notified()).await;
     let child = factory.last_child.lock().unwrap().clone().unwrap();
-    // The initial submit already returned its actual provider receipt.
     assert_eq!(factory.submits(), 1);
     let closing = tokio::spawn({
         let c = c.clone();
@@ -1871,8 +1858,6 @@ async fn row_35_restored_ended_factual_owner_is_not_resource_absence() {
             result.unwrap();
         }
         let mut retained = store.read().await.unwrap();
-        // Exercise legacy Open nonrunnable history independently of today's
-        // typed-error close. Prepared is factual ownership, not absence.
         for row in &mut retained.lifetimes {
             if row.lifetime_id == retained.spawns[0].child_lifetime {
                 row.state = LifetimeState::Open;
@@ -2054,7 +2039,6 @@ async fn row_38_legacy_open_ended_reserved_refuses_transfer_without_claiming_clo
             row.cascaded_from = None;
         }
     }
-    // This fixture represents the old progress-only history, before typed proof existed.
     history.settlements.retain(|row| row.target != child);
     history
         .close_completions
@@ -2425,8 +2409,6 @@ async fn row_38_known_failure_revokes_before_failed_fallback_audit_and_store_awa
         .iter()
         .filter(|r| r.parent_lifetime == child && r.after == OwnershipMeaning::Closing)
         .collect();
-    // The inner failure owns the first close; its outer fallback only retries
-    // the shared writer rather than inventing another first-close audit.
     assert_eq!(closes.len(), 1);
     assert_eq!(closes[0].cause, Some(LifetimeCause::TerminalFailure));
 }
@@ -2597,8 +2579,6 @@ async fn private_child_completion_is_excluded_while_eligible_neighbor_completion
     assert_eq!(exact.child_lifetime.as_ref(), Some(&child));
     assert_eq!(exact.close_detail, Some(CloseEvidenceDetail::Completion));
     assert!(exact.close_operation.is_some());
-    // The live graph has an explicit private Completion decision now. An
-    // unrelated eligible commit must filter this row alongside its identity.
     let unrelated = bounded(open(&c, "unrelated-during-private-completion"))
         .await
         .unwrap();

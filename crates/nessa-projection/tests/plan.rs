@@ -1,7 +1,3 @@
-//! The plan a view shows: the plan the conversation's history holds, as
-//! `update_plan` recorded it. The projection reads it and decides only
-//! whether it shows and whether its turn is still running.
-
 use super::tests::{committed, completed_snapshot, projection, scheduled};
 use crate::projection::{bound_view, earlier_turns, Projection, MAX_VIEW_BYTES};
 use crate::tool_uis::NoMcpToolUis;
@@ -36,7 +32,6 @@ fn record(turn: &str, sequence: u64, json: &str) -> PlanRecord {
     }
 }
 
-/// A finished conversation of these turns, in order, each with one reply.
 fn chat(turns: &[&str]) -> SessionSnapshot {
     let mut snapshot = completed_snapshot("turn", Vec::new());
     let template = snapshot.invocations[0].clone();
@@ -80,8 +75,6 @@ fn texts(view: &ConversationView) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// The saved record is the plan; the call that made it keeps its row, and
-/// what the call's own arguments say is not read.
 #[test]
 fn the_saved_plan_is_the_plan_and_its_call_keeps_its_row() {
     let mut snapshot = chat(&["turn-0"]);
@@ -345,9 +338,6 @@ const LATER: [Later; 4] = [
     Later::Steering,
 ];
 
-/// Every conversation of one to four turns, with no plan or a plan of every
-/// kind on any turn, every kind of turn after the first, and the last turn
-/// running or not: the plan shows exactly when the history holds one with
 #[test]
 fn the_plan_shows_exactly_by_its_rule_in_every_small_conversation() {
     let mut checked = 0;

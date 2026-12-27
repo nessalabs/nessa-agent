@@ -1,16 +1,3 @@
-//! One tool call is one part of its turn, however many updates it has (#418).
-//!
-//! A harness reports one call as an announcement and then updates under the
-//! same `toolCallId`: Codex, in the recordings, as an announcement, a bare
-//! status and a completion, or as an announcement and a completion (the
-//! recorded `review_rows` turn, which has no permission request); Claude as
-//! three to five frames. The desktop draws a card, and
-//! for an app a mount, per part, so a part per update was a card per update.
-//!
-//! The recorded frames are the SDK's parser fixtures. Turning a frame into an
-//! update is the SDK's (its wire tests show every frame of one call keeps that
-//! call's id); what reaches the projection from a frame, and all this tests
-//! needs, is that id and the status the frame states.
 use super::tests::{committed_tool_view, completed_snapshot, event, projection};
 use crate::projection::{bound_view, bound_view_within, Projection, MAX_VIEW_TOOLS};
 #[allow(unused_imports)]
@@ -58,7 +45,6 @@ fn text(chunk: &str) -> ExecutionEvent {
     event(ExecutionUpdate::Message(MessageChunk::text(chunk)))
 }
 
-/// The turn's tool parts, as `(tool id, offset)` in order.
 fn tool_parts(view: &ConversationView, turn: usize) -> Vec<(String, usize)> {
     view.messages[turn]
         .parts
@@ -68,9 +54,6 @@ fn tool_parts(view: &ConversationView, turn: usize) -> Vec<(String, usize)> {
         .collect()
 }
 
-/// Every recorded call of one harness, a sentence of text after each, through
-/// the projection: one part per call, at its announcement, and the call's
-/// entry at the status its last frame stated.
 fn one_part_per_recorded_call(recorded: &str) {
     let recorded: Value = serde_json::from_str(recorded).unwrap();
     let mut events = Vec::new();
@@ -100,7 +83,6 @@ fn one_part_per_recorded_call(recorded: &str) {
         };
         assert_eq!(tool.status, shown, "{id}");
     }
-    // The text between the calls is all still there, in its own parts.
     let texts = view.messages[0]
         .parts
         .iter()
@@ -120,9 +102,6 @@ fn each_recorded_claude_call_is_one_tool_part() {
     one_part_per_recorded_call(CLAUDE);
 }
 
-/// A call Codex ran without asking (#500), recorded in two frames with no bare
-/// `in_progress` update between them: one part, at its announcement, its
-/// entry completed.
 #[test]
 fn a_recorded_codex_call_run_without_asking_is_one_tool_part() {
     let recorded: Value = serde_json::from_str(CODEX).unwrap();
@@ -141,9 +120,6 @@ fn a_recorded_codex_call_run_without_asking_is_one_tool_part() {
     assert_eq!(view.tools[0].status, "completed");
 }
 
-/// Row: a later update with only a status changes the call's entry, not the
-/// turn's parts. The other way: a status-only update for a call not seen yet
-/// is that call's first update, and gives it its part.
 #[test]
 fn a_bare_status_update_moves_the_status_and_adds_no_part() {
     let announced = vec![
@@ -163,10 +139,6 @@ fn a_bare_status_update_moves_the_status_and_adds_no_part() {
     );
 }
 
-/// Row: the completion merges into the call's one entry — its result and
-/// status replace what was there, a field it leaves out stays — and adds no
-/// part. The part stays at the announcement's offset; the text streamed
-/// around the completion is one part, as it reads.
 #[test]
 fn a_completion_merges_into_the_one_entry_at_the_announcements_place() {
     let id = ToolCallId::new("call").unwrap();
@@ -200,9 +172,6 @@ fn a_completion_merges_into_the_one_entry_at_the_announcements_place() {
     assert_eq!(shown.tools[0].details, "Two rows.");
 }
 
-/// Row: a call is named by its turn and its id together, so the same id in
-/// two turns is two calls, a part in each. The other way: within one turn it
-/// is one call (the rows above).
 #[test]
 fn one_tool_id_in_two_turns_is_a_part_in_each() {
     let in_turn = |turn: &str| {
@@ -239,8 +208,6 @@ fn one_tool_id_in_two_turns_is_a_part_in_each() {
     assert_eq!(shown.tools.len(), 2);
 }
 
-/// Row: a call among many keeps its row, and a later update finds it without
-/// a second part.
 #[test]
 fn a_later_update_finds_its_call_among_many() {
     let mut events: Vec<_> = (0..17)
@@ -259,9 +226,6 @@ fn a_later_update_finds_its_call_among_many() {
         .any(|tool| tool.tool_id == "call-0" && tool.status == "completed"));
 }
 
-/// Row: a turn holds a part for every call it makes, however many. A
-/// call's later update adds no second part. A view lists at most
-/// `MAX_VIEW_TOOLS` of them: the older ones are read as earlier.
 #[test]
 fn every_call_keeps_its_part() {
     let mut events: Vec<_> = (0..512)
@@ -298,7 +262,6 @@ fn every_call_keeps_its_part() {
         .any(|tool| tool.tool_id == "late" && tool.status == "completed"));
 }
 
-/// A turn's calls in `execution`, each a running update then a completion.
 fn calls_in(execution: &str, calls: &[&str]) -> Vec<ExecutionEvent> {
     let execution = ExecutionId::new(execution).unwrap();
     calls
@@ -327,9 +290,6 @@ fn restored(snapshot: &SessionSnapshot) -> ConversationView {
     bound_view(Projection::new("conversation".into(), capabilities, Some(snapshot)).read())
 }
 
-/// Row: a record replayed onto its turn starts the turn's parts again, so
-/// its calls are first seen again and each gets its part back. The other
-/// way: replayed once more, still one part per call.
 #[test]
 fn a_replayed_record_gives_its_calls_their_parts_again() {
     let mut snapshot = completed_snapshot("execution", calls_in("execution", &["call"]));
@@ -341,11 +301,6 @@ fn a_replayed_record_gives_its_calls_their_parts_again() {
     assert_eq!(tool_parts(&shown, 0), vec![("call".into(), 0)]);
 }
 
-/// Row: a turn whose message is let go takes its calls with it, so a later
-/// update in that execution starts a new message where the call is first
-/// seen and gets its part. Reached here by events naming another execution
-/// than their record's, the one way a message is let go while events for it
-/// can still follow.
 #[test]
 fn a_call_in_a_turn_let_go_gets_a_part_in_its_new_message() {
     let mut snapshot = completed_snapshot("turn-0", calls_in("turn-0", &["call"]));

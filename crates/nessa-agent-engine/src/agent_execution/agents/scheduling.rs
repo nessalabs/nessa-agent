@@ -200,21 +200,11 @@ impl Pending {
         let Self {
             reply, _work: work, ..
         } = self;
-        // The original admitted work retires before its consumer can run.
-        // Other invocation and attachment owners retain their own resources.
         drop(work);
         reply.send_replace(Some(settled));
     }
 }
 impl Scheduler {
-    // Nothing for a runner to select or settle. Cancellation drains the queue
-    // before it settles each owner, so an owner whose settlement was cut short
-    // stays in `pending` with no queue entry. A runner then takes the slot:
-    // it releases that slot before settling a stopped owner. Otherwise, with
-    // nothing else queued, it passes over it and exits, leaving it to the next
-    // `cancel_pending`, which collects owners whether or not they are queued.
-    // Both orderings are rows of the table in
-    // docs/agent_execution/scheduling.md, each with its test.
     pub(super) fn has_no_work(&self) -> bool {
         self.queue.is_empty() && self.pending.is_empty()
     }
@@ -353,8 +343,6 @@ impl Agent {
                 audit: retained.audit.clone(),
                 storage: retained.storage.clone(),
             };
-            // This mutation has no adapter call and cannot erase the exact live
-            // receipt fact. The subsequent stop/settlement write persists it.
             if let Err(error) = self
                 .inner
                 .manager
@@ -468,8 +456,6 @@ impl Agent {
         contain_caller_wake(
             waiter,
             self.inner.manager.start(async move {
-                // Reorders serialize with each other while the scheduler remains
-                // available to dispatch, cancellation, and close during audit I/O.
                 let _reorder = agent.inner.reorder.lock().await;
                 let change = match QueueOrderChange::new(
                     agent.inner.scheduler.lock().await.queue.pending(),
@@ -524,9 +510,6 @@ impl Agent {
                         }
                     }
                     let mut scheduler = agent.inner.scheduler.lock().await;
-                    // One budget for the whole phase that holds the scheduler, so
-                    // retention and its persistence cannot compose into a longer
-                    // block against dispatch, withdrawal, or teardown.
                     let deadline = nessa_timer::clock::now() + AUDIT_OBSERVATION_TIMEOUT;
                     let current = match QueueOrderChange::new(scheduler.queue.pending(), order) {
                         Ok(current) => current,
@@ -545,16 +528,10 @@ impl Agent {
                     if current != change {
                         return Ok(QueueReorder::QueueChanged);
                     }
-                    // Changing the live order and retaining that change are one
-                    // transition. Waiting for evidence ownership happens before
-                    // either effect, so an interruption here leaves the queue and
-                    // its history agreeing on the order dispatch will replay.
                     let retained = agent
                     .catch_scheduling_panic(async {
                         let mut close = notice.clone();
                         tokio::select! { biased;
-                            // Nothing has changed yet, so close is teardown here
-                            // rather than an interrupted evidence write.
                             _ = close.changed() => Err(AgentError::Closed),
                             result = agent.inner.manager.retain_queue_reorder(
                                 change.clone(),
@@ -588,9 +565,6 @@ impl Agent {
                         .catch_scheduling_panic(async {
                             let mut close = notice.clone();
                             tokio::select! { biased;
-                                // A close while the order is saved declines the queue it
-                                // changed, so the caller is told the close, as in the audit
-                                // and retention phases, not a storage failure.
                                 _ = close.changed() => Err(AgentError::Closed),
                                 result = agent.inner.manager.flush_observed() => {
                                     result.map_err(AgentError::Storage)
@@ -618,9 +592,6 @@ impl Agent {
                     .catch_scheduling_panic(async {
                         let mut close = notice.clone();
                         tokio::select! { biased;
-                            // A close while the order is saved declines the queue it
-                            // changed, so the caller is told the close, as in the audit
-                            // and retention phases, not a storage failure.
                             _ = close.changed() => Err(AgentError::Closed),
                             result = agent.inner.manager.flush_observed() => {
                                 result.map_err(AgentError::Storage)
@@ -690,8 +661,6 @@ impl Agent {
         };
         let pending = scheduler.pending.remove(&id).expect("admitted queue input");
         let close_notice = agent.inner.lifecycle.close_notice();
-        // The removed input still owns its receipt and work permit while
-        // persistence runs. A save panic must not drop that ownership.
         let saved = agent
             .catch_scheduling_panic(async {
                 let saved = agent
@@ -729,8 +698,6 @@ impl Agent {
         let failure = match saved {
             Ok(failure) => failure,
             Err(()) => {
-                // Recovery also owns other queued inputs. Release this lock
-                // before joining cleanup and retaining the withdrawal error.
                 drop(scheduler);
                 Some(
                     agent
@@ -813,16 +780,12 @@ impl Agent {
         }
         validate_configured_input(&self.capabilities(), &input)?;
         let work = self.inner.lifecycle.accept_waiting_work()?;
-        // Settings are captured before the admission save while controls share this lock.
         let approval_mode = self.approval_mode();
         submitter.admits(approval_mode)?;
         scheduler
             .queue
             .validate_enqueue(&input.execution_id)
             .map_err(AgentError::Scheduling)?;
-        // Asked under the scheduler lock that admits it: a queued turn that
-        // starts from an idle agent takes notes, and one behind other work
-        // does not, so nothing it takes waits behind a turn that never saw it.
         let takes_notes = kind == InvocationKind::Queued
             && scheduler.is_idle()
             && self.inner.lifecycle.active().is_none();
@@ -848,8 +811,6 @@ impl Agent {
                 resumed_from,
             )
             .await?;
-        // The scheduler lock spans validation and persistence, so no admission
-        // can invalidate this check while the evidence is saved.
         scheduler
             .queue
             .enqueue(input.execution_id.clone(), kind)
@@ -919,11 +880,6 @@ impl Agent {
             *retained = admission.evidence.clone();
         }
         if acknowledged {
-            // Before the runner is spawned, and before this lock is released.
-            // A reader blocked on the conversation can proceed only after that
-            // release, so the notice has already returned by the time a reply
-            // can be observed. A recovered retry returned above and does not
-            // notify again.
             if let Some(notice) = notice {
                 notice.admitted();
             }
@@ -1005,12 +961,6 @@ impl Agent {
 
     async fn run_queue(&self) {
         loop {
-            // A runner with nothing to select or settle exits without the
-            // invocation slot: holding it would turn a direct `invoke` into
-            // Busy with nothing to overlap. This check, `running` and admission
-            // share the scheduler lock, so an admission after it starts a new
-            // runner. The orderings and their tests are in
-            // docs/agent_execution/scheduling.md (#366).
             {
                 let mut scheduler = self.inner.scheduler.lock().await;
                 if scheduler.has_no_work() {
@@ -1018,14 +968,10 @@ impl Agent {
                     return;
                 }
             }
-            // Wait for a direct invocation without removing pending work: close
-            // can still cancel every waiting item and prevent automatic restart.
             let active = self.inner.invocation.lock().await;
             let (pending, close_notice, selection) = {
                 let mut scheduler = self.inner.scheduler.lock().await;
                 let close_notice = self.inner.lifecycle.close_notice();
-                // No invocation was selected. A stopped waiter's receipt must
-                // expose its lifecycle refusal, not this runner's empty slot.
                 if self.inner.lifecycle.is_closed()
                     || scheduler
                         .pending
@@ -1037,7 +983,6 @@ impl Agent {
                         tracing::warn!(?error, "failed to save stopped queue receipts");
                     }
                     if self.inner.lifecycle.is_closed() {
-                        // A stop can race the first drain while it awaits storage.
                         if let Err(error) = self.settle_stopped_pending(&mut scheduler).await {
                             tracing::warn!(?error, "failed to save stopped queue receipts");
                         }
@@ -1064,8 +1009,6 @@ impl Agent {
                             }
                         };
                     drop(scheduler);
-                    // Startup owns its attachment independently and can publish
-                    // failed waiting receipts before this await completes.
                     drop(active);
                     let recovered = match self.start_attachment(recovery) {
                         Ok(wait) => wait.wait().await,
@@ -1104,8 +1047,6 @@ impl Agent {
                     return;
                 };
                 let pending = scheduler.pending.remove(&id).expect("admitted queue input");
-                // Selected means local dequeue, not provider execution. Save the
-                // queue fact before any reorder can observe the remaining queue.
                 let selection = self
                     .catch_scheduling_panic(self.inner.manager.record_queue_selection(id))
                     .await;
@@ -1192,7 +1133,6 @@ impl Agent {
             Err(error) => Err(AgentError::Storage(error)),
         };
         let stop = self.stop_of(pending.index, &pending._work, &result).await;
-        // Preserve failure settlement even if dispatch never reached a provider.
         let finish_failure = self
             .inner
             .manager
@@ -1222,8 +1162,6 @@ impl Agent {
         };
         let mut result = result;
         if result.is_err() {
-            // Never blindly dispatch further work after a potentially
-            // uncertain provider or storage failure. Preserve every cause.
             let mut scheduler = self.inner.scheduler.lock().await;
             let (cause, actor) = match cancellation {
                 Some(stop) if stop.cause != SchedulingCause::TurnStopped => {
@@ -1314,8 +1252,6 @@ impl Agent {
         (saved, stop)
     }
 
-    // Keep ownership outside the polled future. Latch admission before dropping
-    // any state captured by the failed operation, then recover outside its locks.
     async fn catch_scheduling_panic<T>(&self, operation: impl Future<Output = T>) -> Result<T, ()> {
         let mut operation = Box::pin(operation);
         let result = poll_fn(|context| {
@@ -1345,9 +1281,6 @@ impl Agent {
             .map_err(AuditObservationFailure::into_agent_error)
     }
 
-    // Only observe the sink here. The adapter owns physical I/O it has started,
-    // including after this bounded observer is dropped; do not grow a detached
-    // task queue to keep arbitrary pending sink futures alive.
     async fn record_scheduling_audit(
         &self,
         record: ExecutionAuditRecord,
@@ -1527,8 +1460,6 @@ impl Agent {
         submitter: Submitter,
         work_owner: &mut Option<WorkPermit>,
     ) -> Result<SteeringDelivery, AgentError> {
-        // Resolve saved submission identity before validating genuinely new
-        // input against its operation's binding. A retry only retrieves its receipt.
         let mut scheduler = self.inner.scheduler.lock().await;
         if let Some(recovered) = submissions::recover(
             &self.inner.manager,
@@ -1543,9 +1474,6 @@ impl Agent {
         }
         let active = self.inner.lifecycle.active_configuration();
         let target = active.as_ref().map(|active| active.id.clone());
-        // A turn's calls are judged under the initiation its record saved, so
-        // input from anyone else is never injected into it: it waits for a
-        // turn of its own. A target whose record cannot be read is not joined.
         let joins_target = match &target {
             Some(target) => self
                 .inner
@@ -1555,8 +1483,6 @@ impl Agent {
                 .is_some_and(|saved| saved.initiator() == submitter.initiation.initiator()),
             None => true,
         };
-        // Choose once for this operation: native input belongs to the active
-        // response/turn; an independent queued invocation belongs to selection.
         let mut configured = active
             .filter(|_| joins_target)
             .map(|active| active.configured)
@@ -1569,9 +1495,6 @@ impl Agent {
             .queue
             .validate_enqueue(&input.execution_id)
             .map_err(AgentError::Scheduling)?;
-        // Cloned before the save consumes its own copy. The host's check
-        // stays alive across that save and is asked once it has committed,
-        // before this task waits on the provider.
         let after_save = submitter.after_save.clone();
         let index = self
             .inner
@@ -1605,8 +1528,6 @@ impl Agent {
                 check.provider_operation_started();
             }
         };
-        // WorkStatus persistence can be overtaken by close or provider settlement.
-        // Revalidate the captured target before handing anything to the adapter.
         let mut activated = false;
         let mut failure = SteeringFailure::NotDelivered;
         let outcome = if let Some(error) = refused {
@@ -1644,8 +1565,6 @@ impl Agent {
                 }
             }
         };
-        // Nonconsumption changes the owner: B must admit its own new turn
-        // before any queue receipt, queue effect, or queue-admission audit.
         let outcome = match outcome {
             Ok(SteeringOutcome::PromptRequired) => {
                 configured = self.current_provider();
@@ -1830,8 +1749,6 @@ impl Agent {
                 Ok(SteeringDelivery::Queued(admission))
             }
             Err(mut error) => {
-                // The owning generation records both automatic stops and explicit closes.
-                // Capture its first cause before failure cleanup can introduce another stop.
                 let cancellation = work_owner.as_ref().expect("steering owner").cancellation();
                 let finish = self.inner.manager.finish(index, Err(error.clone())).await;
                 let mut ending = event(
@@ -2017,18 +1934,10 @@ impl Agent {
             }
             Ok(outcome) => Ok(outcome),
         };
-        // Release before either return. A close before the first poll never
-        // enters the provider future, and a panic before `started` never
-        // reaches that callback. `complete_stop` can wait, and so can the
-        // settlement after a close that did not ask for cleanup. A provider
-        // that already called `started` makes this a second, empty call.
         started();
         if !cleanup_needed {
             return outcome;
         }
-        // Only this operation's typed failure owns cleanup here. An unrelated
-        // stop already has an owner and must not delay an interrupted response.
-        // The scheduler is held, so join cleanup without acquiring it again.
         let Some(attempt) = self.inner.lifecycle.start_control_cleanup(&admission) else {
             return outcome;
         };
@@ -2080,8 +1989,6 @@ impl Agent {
         cause: SchedulingCause,
         actor: Option<ActionContext>,
     ) -> Result<(), AgentError> {
-        // Keep pending owners until their evidence and receipts settle. A first
-        // storage panic can then be recovered without losing the rest of a drain.
         let mut ids: Vec<_> = scheduler
             .queue
             .drain()
@@ -2267,8 +2174,6 @@ impl Agent {
             .filter(|(_, pending)| pending._work.cancellation().is_some())
             .map(|(id, _)| id.clone())
             .collect::<Vec<_>>();
-        // Match dispatch order without disturbing waiting work that survived
-        // confirmed provider cleanup: steering first, then admission order.
         stopped_ids.sort_by_key(|id| {
             let pending = &scheduler.pending[id];
             (pending.kind != InvocationKind::Steering, pending.index)
@@ -2291,7 +2196,6 @@ impl Agent {
         for id in ids {
             let mut failure = None;
             let pending = scheduler.pending.get(&id).expect("admitted queue input");
-            // Each waiting owner may have stopped earlier than this drain.
             let first_stop = pending._work.cancellation();
             let cause = first_stop.as_ref().map_or(cause, |event| event.cause);
             let actor = first_stop
@@ -2305,8 +2209,6 @@ impl Agent {
                 cause,
                 actor.clone(),
             );
-            // Save the original input before audit can escape this process.
-            // Necessary cancellation below still proceeds on a rejected save.
             let prepared = self
                 .inner
                 .manager
@@ -2331,8 +2233,6 @@ impl Agent {
                 .scheduling_event(pending.index)
                 .await
                 .is_some_and(|last| last.stage == InvocationStage::Cancelled);
-            // The map retains every Pending owner while user storage code runs.
-            // Catch each item separately so a failed save cannot discard the tail.
             let saved = self
                 .catch_scheduling_panic(async {
                     if recovering {
@@ -2400,8 +2300,6 @@ impl Agent {
                     execution_result: Box::new(result),
                 });
             }
-            // Retain the cancellation failure without letting a second storage
-            // panic interrupt receipt delivery or the remaining cancellations.
             let retained = result.clone();
             let (result, receipt_storage) = if recovering || result != Err(AgentError::Closed) {
                 self.catch_scheduling_panic(async {
@@ -2411,9 +2309,6 @@ impl Agent {
                         .await
                 })
                 .await
-                // The manager retains this result before calling storage; use the
-                // same result for the receipt if that save panics, then retain the
-                // newly known failure without recursively attempting storage.
                 .unwrap_or_else(|()| {
                     let error = StorageError::Io(
                         "pending cancellation receipt persistence panicked".into(),
@@ -2548,7 +2443,6 @@ impl Agent {
         self.retry_cancelled_receipts_owned(None).await
     }
 
-    // The caller holds the existing scheduler owner, including on first close.
     async fn retry_cancelled_receipts_owned(
         &self,
         selected: Option<&HashSet<ExecutionId>>,
@@ -2595,8 +2489,6 @@ impl Agent {
                         .map_err(AgentError::Storage)?;
                     self.deliver_cancellation_receipt(index).await?;
                 }
-                // Process loss can leave an acknowledged preparation before its
-                // local edge. Apply that same decision, without selecting again.
                 if !applied {
                     let queued = self
                         .inner

@@ -115,7 +115,7 @@ async fn answer_response_checks_session_execution_review_option_and_entire_attri
         let mut actual = command.clone();
         let mut session = "fixture";
         match field {
-            0 => {} // Fully matching evidence remains accepted.
+            0 => {}
             1 => session = "other-session",
             2 => actual.execution_id = ExecutionId::new("other-execution").unwrap(),
             3 => actual.id = PermissionId::new("other-permission").unwrap(),

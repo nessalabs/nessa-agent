@@ -22,8 +22,6 @@ impl ReceiptWake {
         if first.is_some() {
             return;
         }
-        // Probe only a separately owned public invoke. The receipt's watch
-        // publication may still hold its lock while invoking this consumer.
         let mut next = self.next.lock().unwrap();
         let mut context = Context::from_waker(Waker::noop());
         *first = Some(next.as_mut().unwrap().as_mut().poll(&mut context));
@@ -73,9 +71,6 @@ fn register_receipt(receipt: QueueAdmission, agent: Agent) -> (InvocationWait, A
         .is_pending());
     let consumer = probe.clone();
     let receipt: InvocationWait = Box::pin(poll_fn(move |context| {
-        // Awaiting the raw receipt would replace the custom watch registration.
-        // Retain it on every poll, forwarding to the actual waiter only after
-        // notification probes the separately owned invocation.
         *consumer.outer.lock().unwrap() = Some(context.waker().clone());
         receipt.as_mut().poll(&mut Context::from_waker(&waker))
     }));
@@ -291,7 +286,6 @@ async fn panicked_queue_receipt_exposes_actual_refusal_after_original_retirement
         let failure = AgentError::Protocol("scheduling task panicked".into());
         let expected = match fault {
             ReceiptFault::Selection | ReceiptFault::Dispatch => Err(failure),
-            // Terminal persistence already owns Completed before this save panic.
             ReceiptFault::Settlement => Err(AgentError::ExecutionObservation {
                 error: Box::new(failure),
                 execution_result: Some(Box::new(Ok(ExecutionOutcome::Completed))),

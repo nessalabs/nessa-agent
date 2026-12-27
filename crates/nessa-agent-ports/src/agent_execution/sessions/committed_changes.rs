@@ -25,7 +25,6 @@ pub enum ChangeWatchError {
     Closed,
 }
 
-// Implemented by the producer guard whose Drop retires the actual slot.
 #[doc(hidden)]
 pub trait CommittedChangeRegistration: Send + Sync {}
 
@@ -38,7 +37,6 @@ pub trait CommittedChangeRegistration: Send + Sync {}
 /// The owning source tests cover cancellation, retirement and last-owner closure.
 pub struct CommittedChangeWatch {
     signal: Arc<CommittedChangeSignal>,
-    // The concrete producer guard owns unregister-on-drop, not the waiter.
     _registration: Box<dyn CommittedChangeRegistration>,
 }
 
@@ -64,10 +62,6 @@ impl CommittedChangeWatch {
     pub async fn changed(&mut self) -> ChangeWatchState {
         contain_caller_wake("committed change watch", async {
             loop {
-                // Notify::notified captures notify_waiters calls at creation, before
-                // its first poll. Create it before the predicate check so closure
-                // between check and await is retained; notify_one stores a permit
-                // for this non-cloneable handle's single waiter.
                 let notified = self.signal.ready.notified();
                 {
                     let mut state = self
@@ -117,8 +111,6 @@ impl CommittedChangeSignal {
         }
         state.dirty = true;
         drop(state);
-        // Notify may invoke a waker synchronously; hold no predicate lock.
-        // A caller-waker panic is contained by `changed`, not here.
         self.ready.notify_one();
     }
     #[doc(hidden)]
@@ -127,9 +119,6 @@ impl CommittedChangeSignal {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .closed = true;
-        // Closure is installed before the callback. A caller-waker panic is
-        // contained by `changed`, so it cannot replace Closed or unwind this
-        // publisher.
         self.ready.notify_waiters();
     }
 }
@@ -218,8 +207,6 @@ mod tests {
         signal.close_before_wait.store(true, Ordering::SeqCst);
         let mut watch = CommittedChangeWatch::new(signal, Box::new(Registration));
         let mut wait = Box::pin(watch.changed());
-        // The private test control closes at the exact non-sticky notify_waiters
-        // boundary, after the predicate check and before Notified's first poll.
         assert!(matches!(
             wait.as_mut().poll(&mut Context::from_waker(Waker::noop())),
             Poll::Ready(ChangeWatchState::Closed)

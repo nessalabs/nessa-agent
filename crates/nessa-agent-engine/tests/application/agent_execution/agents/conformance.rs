@@ -243,8 +243,6 @@ impl ProviderSessionBackend for WorkflowBackend {
                     ))
                 }
                 None => {
-                    // This fixture's provider really reports Completed even when
-                    // its completion races local close; cleanup cannot rewrite it.
                     output
                         .send(Some(ExecutionEvent::new(
                             input.execution_id,
@@ -276,7 +274,6 @@ impl ProviderSessionBackend for WorkflowBackend {
                 started();
                 return Ok(SteeringOutcome::PromptRequired);
             }
-            // WorkStatus is recorded independently of the response future's life.
             self.steering
                 .lock()
                 .unwrap()
@@ -284,7 +281,6 @@ impl ProviderSessionBackend for WorkflowBackend {
             let gate = self.steering_gate.lock().unwrap().take();
             let mut closed = self.closed.subscribe();
             self.steering_admitted.notify_one();
-            // The fixture has the steer. Release before the response wait.
             started();
             if let Some(gate) = gate {
                 tokio::select! { _ = gate => {}, _ = closed.changed() => {} }
@@ -507,8 +503,6 @@ async fn invocation_modes_follow_explicit_resource_status_independently_of_error
             assert_eq!(settlement.provider_result(), Some(&Err(error)));
             assert_eq!(settlement.session_state(), &attachment);
             *backend.execution_fault.lock().unwrap() = None;
-            // CleanupRequired initially fences dispatch, but this conforming
-            // backend confirms owned cleanup and audit before recovery is authorized.
             recover_after_automatic_stop(&agent).await;
             assert_eq!(
                 bounded(agent.invoke(request("recovered"), Submitter::owner(actor()))).await,

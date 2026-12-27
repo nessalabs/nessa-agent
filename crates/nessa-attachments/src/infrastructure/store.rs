@@ -1,35 +1,3 @@
-//! Private local files: bytes stored once per digest, and one small record per hold.
-//!
-//! ```text
-//! <root>/incoming/.nessa-*.tmp                        transfers in progress
-//! <root>/blobs/<stored digest hex>                    bytes, once per digest
-//! <root>/holds/<sha256(organization)>/<conversation>/<stored digest hex>-<media type tag>.json
-//! <root>/holds/<sha256(organization)>/<conversation>/retired-<artifact id>.json
-//! ```
-//!
-//! Every name under the root is derived, never copied, from outside input: a
-//! digest's 64 hexadecimal digits, a canonical lowercase UUID, the hash of an
-//! organization identifier (which may itself hold any character and differ
-//! only by case), and sixteen digits of the hash of a media type. Files are
-//! 0600 in 0700 directories; an existing file or directory that is not private
-//! is refused, never repaired.
-//!
-//! A hold is one conversation keeping one stored file, digest and media type
-//! together, so the same bytes kept as two types are two records and neither
-//! replaces the other. A usable record is never overwritten.
-//!
-//! A record is written `pending` and carries the generation of the write that
-//! made it. Nothing that asks what a conversation holds sees a pending record.
-//! A claim confirms a pending record or retires its own matching hold. Retirement
-//! preserves its identity, prior state and evidence. An archived Retired record
-//! is metadata only; the same stored bytes uploaded later have a fresh generation.
-//! `store/artifacts.rs` implements incremental exact-identity lookup and local
-//! manifest facts; `store/source.rs` performs bounded tracked local ranges.
-//! Protected transport and composed shutdown remain separate integration.
-//!
-//! One lock orders every change, so "publish these bytes and hold them" and
-//! "release these holds and remove bytes nothing holds" cannot interleave.
-//! Transfers are written outside it. File work runs on the blocking pool.
 mod artifacts;
 mod source;
 use source::SourceReads;
@@ -65,8 +33,6 @@ const INCOMING: &str = "incoming";
 const HOLDS: &str = "holds";
 const HOLD_SUFFIX: &str = ".json";
 const DIGEST_HEX: usize = 64;
-/// A hold record is well under a kilobyte of plain text; identifiers full of
-/// characters JSON must escape can reach a few. Larger was not written here.
 const MAX_HOLD_BYTES: u64 = 16 * 1024;
 
 struct Files {
@@ -80,7 +46,6 @@ struct Files {
     before_retention_scan: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
 
-/// Facts from one scan; unreadability is not affirmative active ownership.
 struct Retention {
     active: HashSet<String>,
     unresolved: HashSet<String>,
@@ -96,21 +61,12 @@ enum PublicationFault {
     BeforePendingDirectorySync,
 }
 
-/// Content-addressed attachment bytes with per-conversation holds, on local disk.
 pub struct LocalAttachmentStore {
     files: Arc<Files>,
     source: SourceReads,
 }
 
 impl LocalAttachmentStore {
-    /// Take a private directory, creating what is missing. Temporary files an
-    /// interrupted transfer or publish left behind are removed here, once,
-    /// before anything new is written; a running transfer's file is never
-    /// swept, because nothing sweeps after this.
-    ///
-    /// # Errors
-    /// The directory, or anything already in its place, is not private to this
-    /// OS user, or cannot be created or read.
     pub fn open(root: PathBuf) -> io::Result<Self> {
         create_directory(&root)?;
         for name in [BLOBS, INCOMING, HOLDS] {
@@ -153,7 +109,6 @@ impl LocalAttachmentStore {
     }
 }
 
-/// Real subdirectories only. A symbolic link is not followed and not listed.
 fn directories(parent: &Path) -> io::Result<Vec<PathBuf>> {
     let mut found = Vec::new();
     for entry in fs::read_dir(parent)? {
@@ -179,9 +134,6 @@ fn hold_directory(organization_id: &OrganizationId, conversation_id: &Conversati
         .join(conversation_id.to_string())
 }
 
-/// The record's name says which bytes it protects, so bytes stay protected
-/// even by a record that cannot be read; the tag tells apart the media types
-/// those bytes are kept as. A media type can hold `/`, so it is never a name.
 fn hold_name(stored: &Attachment) -> String {
     format!(
         "{}-{}{HOLD_SUFFIX}",
@@ -213,7 +165,6 @@ fn archive_path(hold: &Hold, generation: &str) -> PathBuf {
     ))
 }
 
-/// The digest a record's name protects.
 fn protected_digest(name: &str) -> Option<&str> {
     let digest = name.strip_suffix(HOLD_SUFFIX)?.get(..DIGEST_HEX)?;
     digest
@@ -263,8 +214,6 @@ impl Files {
             .map_err(|_| io::Error::other("attachment store lock poisoned"))
     }
 
-    /// The record saved at `relative`, which must describe the owner,
-    /// conversation, and stored file its own path says it does.
     fn read_record(&self, relative: &Path) -> io::Result<Option<HoldRecord>> {
         let Some(file) = not_found(open_beneath(&self.root, relative, OpenMode::Read))? else {
             return Ok(None);
@@ -302,7 +251,6 @@ impl Files {
         file.persist_beneath(&path_of(hold))?;
         #[cfg(test)]
         self.fail_publication_at(PublicationFault::AfterPrimaryReplace)?;
-        // The record's own directory, then each new name above it.
         sync_directory_beneath(&self.root, &directory)?;
         if let Some(organization) = directory.parent() {
             sync_directory_beneath(&self.root, organization)?;
@@ -310,8 +258,6 @@ impl Files {
         sync_directory_beneath(&self.root, Path::new(HOLDS))
     }
 
-    /// Remove a file beneath the root after proving its directory is a real,
-    /// private directory reached without following a link.
     fn remove(&self, relative: &Path) -> io::Result<()> {
         let directory = relative
             .parent()
@@ -327,8 +273,6 @@ impl Files {
             .transpose()
     }
 
-    /// Pending/Kept records retain their named digest. An unreadable primary
-    /// retains it conservatively; validated durable retirement relinquishes it.
     fn referenced(
         &self,
         release_target: Option<(&OrganizationId, &ConversationId)>,
@@ -344,8 +288,6 @@ impl Files {
         };
         for organization in directories(&self.root.join(HOLDS))? {
             for conversation in directories(&organization)? {
-                // One sync covers every entry in the directory, so the first
-                // Retired record confirms the publication of all of them.
                 let mut synced = false;
                 for entry in fs::read_dir(&conversation)? {
                     let name = entry?.file_name();
@@ -354,16 +296,12 @@ impl Files {
                             .strip_prefix(&self.root)
                             .map_err(|_| corrupt("hold directory escaped root"))?
                             .join(&name);
-                        // Corruption still protects its filename's digest. Only
-                        // a validated Retired record relinquishes retention.
                         match self.read_record(&relative) {
                             Ok(Some(HoldRecord {
                                 hold,
                                 state: RecordState::Retired { was, evidence },
                                 ..
                             })) => {
-                                // Exclusion also confirms any prior uncertain
-                                // release publication before bytes can be purged.
                                 if !synced {
                                     sync_directory_beneath(
                                         &self.root,
@@ -397,9 +335,6 @@ impl Files {
         Ok(retention)
     }
 
-    /// Remove bytes proved unheld by the scan. Unresolved candidate retention
-    /// refuses cleanup independently of any active reference. `Ok(true)` means
-    /// removed; `Ok(false)` means validated retention or bytes already absent.
     fn remove_unheld(&self, digest: Sha256Digest, retention: &Retention) -> io::Result<bool> {
         let named = digest.to_hex();
         if retention.unresolved.contains(&named) {
@@ -411,8 +346,6 @@ impl Files {
         Ok(not_found(self.remove(&blob_path(digest)))?.is_some())
     }
 
-    /// Visit primary records one at a time. Artifact reads retain only one
-    /// decoded record; release keeps its existing report collection.
     fn visit_primary_records(
         &self,
         organization_id: &OrganizationId,
@@ -462,8 +395,6 @@ impl Files {
         let blobs = self.root.join(BLOBS);
         match file.publish(&blobs.join(stored.digest().to_hex())) {
             Ok(()) => sync_directory(&blobs),
-            // The same bytes are already stored. They are trusted by name, and
-            // refused if they cannot be the same bytes.
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
                 if self.has_bytes(stored)? {
                     Ok(())
@@ -475,7 +406,6 @@ impl Files {
         }
     }
 
-    /// Publish and write a pending record, or find the file already kept.
     fn keep(&self, file: PrivateTempFile, hold: &Hold) -> io::Result<Kept> {
         let _changes = self.lock()?;
         let existing = self.read_record(&path_of(hold))?;
@@ -488,8 +418,6 @@ impl Files {
         create_directory_beneath(&self.root, &directory)?;
         #[cfg(test)]
         self.fail_publication_at(PublicationFault::BeforePendingDirectorySync)?;
-        // A preceding archive rename can be visible after an uncertain sync,
-        // with no primary name left. Confirm that metadata before a new Pending.
         sync_directory_beneath(&self.root, &directory)?;
         self.publish(file, hold.stored())?;
         if let Some(HoldRecord {
@@ -498,19 +426,11 @@ impl Files {
             ..
         }) = existing
         {
-            // A record's name says its digest and sixteen digits of the hash of
-            // its media type, so the name alone does not prove the record is
-            // about this file. What is kept decides, and a record that says
-            // otherwise is corrupt rather than an answer.
             if kept.stored() != hold.stored() {
                 return Err(corrupt("kept hold record describes another stored file"));
             }
-            // A usable hold is never replaced. If its bytes had gone missing
-            // they are back now, which is all that changed.
             return Ok(Kept::Existing(Box::new(kept)));
         }
-        // Nothing, or a pending record: another upload's, whose claim stops
-        // matching here, or one a crash left behind.
         let generation = Uuid::new_v4().to_string();
         let id = ArtifactId::from_generation(&generation);
         let mut collides = self
@@ -520,8 +440,6 @@ impl Files {
             hold.organization_id(),
             hold.conversation_id(),
             |_, record| {
-                // Existing corrupt unrelated holds remain protected; they cannot
-                // grant a parsed identity or prevent an unrelated new upload.
                 if let Ok(record) = record {
                     collides |= ArtifactId::from_generation(&record.generation) == id;
                 }
@@ -534,17 +452,12 @@ impl Files {
             ));
         }
         if let Err(error) = self.write_record(hold, RecordState::Pending, &generation) {
-            // A record that did get written stays pending, which nothing can
-            // use. Take back what can be: this write's record, and bytes
-            // nothing came to hold.
             self.discard_generation(hold, &generation);
             return Err(error);
         }
         Ok(Kept::Pending(HoldClaim::new(&generation)))
     }
 
-    /// Best effort, for a write that failed partway. Errors are logged by the
-    /// caller's own failure.
     fn discard_generation(&self, hold: &Hold, generation: &str) {
         let mine = matches!(
             self.read_record(&path_of(hold)),
@@ -560,8 +473,6 @@ impl Files {
 
     fn confirm(&self, hold: &Hold, claim: &HoldClaim) -> io::Result<Confirmation> {
         let _changes = self.lock()?;
-        // Retired claims have their own exact archive name. Unrelated corrupt
-        // primary records must not prevent this hold's confirmation.
         if self
             .read_record(&archive_path(hold, claim.as_str()))?
             .is_some()
@@ -581,9 +492,6 @@ impl Files {
                     Confirmation::AlreadyKept
                 })
             }
-            // Pending under this claim, or under another upload's of the same
-            // file. The caller has committed evidence, so its hold is the one
-            // kept; the other claim finds the file already kept.
             Some(_) => {
                 self.write_record(hold, RecordState::Kept, claim.as_str())?;
                 Ok(Confirmation::Confirmed)
@@ -680,14 +588,8 @@ impl Files {
                 }
             }
         }
-        // The scan confirms saved retirements after all attempts, including a
-        // replacement whose earlier acknowledgement failed. It owns retention
-        // and the selected target's original report contributors together.
         match self.referenced(Some((organization_id, conversation_id))) {
             Ok(mut retention) => {
-                // A later conservative read failure cannot erase a retirement
-                // already confirmed by this operation. The scan adds facts it
-                // confirmed, while its reference set independently gates cleanup.
                 for retired in retention.retirements.drain(..) {
                     if !report.retired.contains(&retired) {
                         report.retired.push(retired);
@@ -715,13 +617,11 @@ impl Files {
                     }
                 }
             }
-            // Without the list of holds nothing proves any bytes are unheld.
             Err(error) => {
                 tracing::error!(%error, "attachment holds could not be listed");
                 report.failures += 1;
             }
         }
-        // Left in place when something remains in it.
         let _ = fs::remove_dir(
             self.root
                 .join(hold_directory(organization_id, conversation_id)),
@@ -783,8 +683,6 @@ impl AttachmentStore for LocalAttachmentStore {
                         }
                     }
                     Ok(_) => {}
-                    // One unreadable record does not stop a new upload. It is
-                    // left exactly as it is for whoever investigates.
                     Err(error) => {
                         tracing::warn!(path = %path.display(), %error, "hold record unreadable")
                     }
@@ -855,8 +753,6 @@ impl AttachmentStore for LocalAttachmentStore {
         limit: u64,
     ) -> PortFuture<'_, Option<Vec<u8>>, StoreUnavailable> {
         Box::pin(self.blocking(move |files| {
-            // Opened under the lock so a publish in progress is never seen
-            // half-linked; read outside it, since an open file outlives its name.
             let file = {
                 let _changes = files.lock()?;
                 not_found(open_beneath(
@@ -873,11 +769,8 @@ impl AttachmentStore for LocalAttachmentStore {
     }
 }
 
-/// One transfer in private temporary storage, hashed as it is written.
 struct LocalStagedUpload {
     files: Arc<Files>,
-    /// Taken by each blocking write and returned after it. A write abandoned
-    /// midway never returns it, and the file is removed when it drops.
     writing: Option<(PrivateTempFile, Sha256)>,
     size: u64,
     finished: Option<ReceivedBytes>,
@@ -954,8 +847,6 @@ impl StagedUpload for LocalStagedUpload {
 
     fn keep(mut self: Box<Self>, hold: Hold) -> PortFuture<'static, Kept, StoreUnavailable> {
         Box::pin(async move {
-            // These bytes are published under the hold's stored digest, so they
-            // must be the bytes that digest and size describe.
             let received = self.finished.ok_or(StoreUnavailable)?;
             if received.digest != hold.stored().digest() || received.size != hold.stored().size() {
                 return Err(StoreUnavailable);

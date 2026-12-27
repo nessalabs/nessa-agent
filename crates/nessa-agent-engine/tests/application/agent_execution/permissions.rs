@@ -168,7 +168,6 @@ async fn substituted_binding_preserves_each_actors_explicit_mode_or_rule_basis()
 #[test]
 fn cancellation_preserves_original_review_and_explicit_close_attribution() {
     let mut controller = pending_controller();
-    // A newer tool observation cannot change what was originally reviewed.
     controller
         .tool_event(
             &ExecutionId::new("execution").unwrap(),
@@ -336,7 +335,6 @@ fn attribution_identifiers_and_rule_revisions_enforce_utf8_byte_bounds() {
             Err(AgentError::InvalidInput(_))
         ));
     }
-    // Oversized caller capacity is discarded by compact immutable ownership.
     let mut reserved = String::with_capacity(1_000_000);
     reserved.push_str("principal");
     let compact = ActionContext::new(reserved, "surface", "request").unwrap();
@@ -414,7 +412,6 @@ fn answer_delivery_retains_controller_session_despite_identical_local_identities
             })
             .unwrap();
         assert_eq!(resolution.session_id(), controller.id());
-        // A later lifecycle boundary must not relabel already-produced evidence.
         controller
             .finish_execution(
                 &ExecutionId::new("execution").unwrap(),
@@ -435,8 +432,6 @@ fn answer_delivery_retains_controller_session_despite_identical_local_identities
         }
         resolutions.push(resolution);
     }
-    // Everything within each session may have the same identity; session ownership
-    // still distinguishes the resolutions and all their cloned audit records.
     assert_eq!(resolutions[0].request(), resolutions[1].request());
     assert_eq!(resolutions[0].input(), resolutions[1].input());
     assert_eq!(resolutions[0].attribution(), resolutions[1].attribution());
@@ -465,8 +460,6 @@ async fn substituted_backend_cannot_return_a_foreign_sessions_permission_as_succ
         cancellations: Mutex::new(Vec::new()),
         closures: Mutex::new(Vec::new()),
     });
-    // provider_agent exposes the "fixture" session; all nested request identities
-    // and the supplied actor are nevertheless otherwise correct for the foreign review.
     let agent = reviewed_agent(backend.clone()).await;
     let failure = agent
         .answer_permission(PermissionAnswer {
@@ -480,7 +473,6 @@ async fn substituted_backend_cannot_return_a_foreign_sessions_permission_as_succ
         .unwrap_err();
     assert!(matches!(failure.error(), AgentError::Protocol(_)));
     assert_eq!(failure.selection(), PermissionSelectionState::Consumed);
-    // Validation is of returned evidence, not a claim that the adapter effect was undone.
     assert!(matches!(
         backend
             .execution

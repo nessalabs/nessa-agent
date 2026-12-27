@@ -22,7 +22,6 @@ pub(crate) use sources::{
 };
 pub(crate) use view_follow::ViewDelivery;
 
-// The native peer harness is also what composition's `fetch` tests dial.
 #[cfg(test)]
 #[path = "../../../../tests/read_only_sync/gateway.rs"]
 pub(crate) mod tests;

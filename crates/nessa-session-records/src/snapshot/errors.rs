@@ -258,11 +258,7 @@ impl From<StorageError> for StorageFailure {
             StorageError::IdentityMismatch => Self::IdentityMismatch,
             StorageError::Io(value) => Self::Io(value),
             StorageError::Corrupt(value) => Self::Corrupt(value),
-            // A failed save never records another version. Keeping that variant
-            // out of the saved failure leaves the acknowledgement shape unchanged.
             StorageError::AnotherVersion { .. } => Self::Corrupt("record version".into()),
-            // A store failure is retryable. Saving it as I/O keeps that, and
-            // leaves the acknowledgement shape unchanged.
             StorageError::Store(value) => Self::Io(value),
             StorageError::ChangesRequired => Self::ChangesRequired,
             StorageError::Unresolved => Self::Unresolved,

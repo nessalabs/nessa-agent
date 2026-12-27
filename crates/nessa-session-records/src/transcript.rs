@@ -327,8 +327,6 @@ impl TranscriptFold {
         }
         let downloaded = self.downloaded();
         if record.position <= downloaded {
-            // The receiver's durable downloaded store owns byte deduplication.
-            // A fold receives only the next contiguous suffix.
             return Err(TranscriptError::Position);
         }
         if record.position != downloaded.checked_add(1).ok_or(TranscriptError::Position)? {
@@ -364,8 +362,6 @@ impl TranscriptFold {
         };
         match step {
             FrameStep::Pending(piece) => {
-                // A valid frame, including one whose body is still arriving,
-                // ends the bad-frame run. The next malformed piece is its own line.
                 self.resyncing = false;
                 if let Some(piece) = piece {
                     self.pending.push(piece);
@@ -527,8 +523,6 @@ impl TranscriptFold {
         }
         let read = match snapshot::read_batch(payload, &context) {
             snapshot::BatchRead::Changes(read) => read,
-            // A lease object that does not survive the batch walk. A note
-            // that fails the same walk leaves a held lease alone.
             snapshot::BatchRead::Whole { lease } => {
                 if lease {
                     self.committed.lose_held_lease(semantic);
@@ -563,8 +557,6 @@ impl TranscriptFold {
         let mut applicable = Vec::with_capacity(decoded.len());
         let mut original_indices = Vec::new();
         for (index, change) in decoded.into_iter().enumerate() {
-            // A turn this unit already accepted is in the snapshot only after
-            // the unit stages. Judge the rest of the unit against that prefix.
             if self.hides_with_gap(&change, &applicable) {
                 continue;
             }
@@ -579,10 +571,6 @@ impl TranscriptFold {
             }
             return Ok(());
         }
-        // A decoded open the session would accept, naming another chat, is
-        // the one saved record that refuses the page. It would make this
-        // stream that other session. An open that does not decode never
-        // reaches here. A later open the session fold refuses is a skip.
         if self.committed.snapshot().is_none()
             && applicable.iter().any(|change| {
                 matches!(
@@ -597,9 +585,6 @@ impl TranscriptFold {
         let mark = semantic.undo_len();
         if let Err(refusal) = self.committed.stage_apply(position, &applicable, semantic) {
             self.committed.abandon_staged(semantic, mark);
-            // The change the session fold refused. A note beside a refused
-            // lease does not keep the held lease. A refused note does not
-            // retire a lease that was not that change.
             if refusal
                 .index
                 .is_some_and(|index| matches!(applicable.get(index), Some(SessionChange::Lease(_))))
@@ -614,8 +599,6 @@ impl TranscriptFold {
             .snapshot()
             .is_some_and(|state| state.id.as_str() != self.scope.stream().as_str())
         {
-            // The unit staged a snapshot for another session without being
-            // the open checked above. Drop it and keep reading.
             self.committed.abandon_staged(semantic, mark);
             self.note_unreadable(position);
             return Ok(());
@@ -654,10 +637,6 @@ impl TranscriptFold {
                 )
             })
         };
-        // A new turn is the acceptance. It is hidden only when the chat was
-        // never opened and that open is already a gap. A later record of a
-        // turn that was never accepted, in this unit or before it, belongs
-        // to the skipped record.
         match change {
             SessionChange::Opened { .. } => false,
             SessionChange::InputAccepted(_) => !session_open && gap,
@@ -843,8 +822,6 @@ impl TranscriptFold {
             facts: self.fact_count(),
             snapshot: self.snapshot().map(snapshot::checkpoint::SnapshotRef),
             group: self.groups.checkpoint(),
-            // The published cursor is `applied`. Gaps noted after that save
-            // are not part of it; the suffix notes them again on replay.
             unread: self.unread[..self.published_unread].to_vec(),
             unreadable_truncated: self.published_unreadable_truncated,
         };
@@ -880,8 +857,6 @@ impl TranscriptFold {
             .map_err(checkpoint::storage_refusal)?;
         let saved: SavedFold = serde_json::from_reader(checkpoint.reader())
             .map_err(|_| TranscriptError::Checkpoint)?;
-        // Preflight already classified `schemaVersion`. The field stays so a
-        // body without it cannot deserialize.
         let _ = saved.schema_version;
         if saved.applied != expected_applied {
             return Err(TranscriptError::Checkpoint);
@@ -936,8 +911,6 @@ impl TranscriptFold {
         .map_err(|_| TranscriptError::Checkpoint)?;
         fold.committed = CommittedTranscript::restore(snapshot, saved.applied, saved.facts)
             .map_err(|_| TranscriptError::Checkpoint)?;
-        // Pending downloaded frames belong to the receiver journal. Resume at
-        // A, then drain that journal through D before requesting a new page.
         fold.frames = FrameValidator::after(saved.applied);
         fold.published_unread = saved.unread.len();
         fold.published_unreadable_truncated = saved.unreadable_truncated;
@@ -1217,8 +1190,6 @@ mod tests {
         }
     }
 
-    // Actual current grouped wire evidence for checkpoint representation fixtures.
-    // Unlike the cache-allocation helper, this produces real publication lineage.
     fn save_frames(change: SessionChange, base: u64, generation: u64) -> Vec<NewEvent> {
         let payload = snapshot::encode_semantic_batch(&[change]).unwrap();
         save_payload_frames(&payload, base, generation)
@@ -1338,7 +1309,6 @@ mod tests {
             assert_eq!(staged.applied(), 4);
             assert_eq!(staged.snapshot().unwrap().invocations.len(), 1);
             let _checkpoint_for_external_transaction = staged.checkpoint().unwrap();
-            // Simulated external data/audit commit failure drops the same guard.
         }
         assert_eq!(fold.checkpoint().unwrap(), before);
         assert_eq!(fold.status(), status);
@@ -1529,7 +1499,6 @@ mod tests {
             fold.committed.assert_retained_accounting();
             fold.apply(&suffix[terminal..]).unwrap();
             let total = 512 + (page as usize + 1) * 64;
-            // One whole-snapshot materialization belongs to this outer completion.
             assert_eq!(
                 MESSAGE_CLONES.with(|counter| counter.get()),
                 (
@@ -1687,8 +1656,6 @@ mod tests {
             4,
             true,
         );
-        // The later close can be read. The earlier close cannot, so it is one
-        // line and the later close stays.
         fold.apply(&both).unwrap();
         assert!(fold.applied() > applied);
         assert!(fold.downloaded() > downloaded);
@@ -1833,7 +1800,6 @@ mod tests {
                     save_payload_frames(&body, 0, 0)
                 };
                 let head = if phase == "abort" {
-                    // A later exact retry still needs its own unit seal and completion.
                     3 + frames.len() as u64
                 } else {
                     frames.len() as u64
@@ -1871,8 +1837,6 @@ mod tests {
                     Err(TranscriptError::Position)
                 );
                 assert_eq!(fold.status(), saved.status());
-                // Only an actual outer completion can be the current source head.
-                // Partial/aborted physical prefixes remain short of a valid known completion.
                 if phase == "partial" || phase == "abort" {
                     fold.observe_source_head(&scope, head).unwrap();
                     assert_eq!(fold.status().freshness(), CommittedFreshness::Stale);
@@ -1936,8 +1900,6 @@ mod tests {
         zero.position = 0;
         assert_eq!(fold.apply(&[zero]), Err(TranscriptError::Position));
 
-        // Opening the same chat again is a record that cannot be applied. The
-        // first open stays, and the chat gains one line.
         let second = records(&scope, 3, &save_frames(opened(), 2, 1));
         fold.apply(&second).unwrap();
         assert!(fold.downloaded() > 2);
@@ -2180,7 +2142,6 @@ mod tests {
         );
         assert_eq!(restored.checkpoint().unwrap(), before);
         assert_eq!(restored.view_state(), CommittedViewState::Complete);
-        // An exact original retry after the abort can complete at this actual bound.
         restored.observe_source_head(&scope, later_head).unwrap();
         assert_eq!(restored.status().freshness(), CommittedFreshness::Stale);
         assert_eq!(restored.applied(), 2);
@@ -2297,8 +2258,6 @@ mod tests {
         let before = fold.clone();
         let mut invalid = seal.clone();
         invalid[0].payload[1] ^= 1;
-        // A seal that is not a seal is that record. The fact it belonged to
-        // is skipped, and a later save still applies.
         fold.apply(&invalid).unwrap();
         assert_eq!(fold.downloaded(), position);
         assert_eq!(fold.unreadable().len(), 1);
@@ -2421,7 +2380,6 @@ mod tests {
 
     #[test]
     fn version_one_and_two_batches_and_checkpoints_are_another_version() {
-        // Version 2 records predate the saved turn initiation; neither is read.
         for found in [1, 2] {
             let mut batch: Value = serde_json::from_slice(
                 &snapshot::encode_semantic_batch(std::slice::from_ref(&opened())).unwrap(),
@@ -2493,7 +2451,6 @@ mod tests {
                 .unwrap()
             })
             .collect();
-        // The first turn draws the app; the second is the message.
         let mut person = snapshot::checkpoint::history_fixture(2);
         person.provider_context =
             ProviderContext::recorded_after(ExecutionSessionId::new("provider").unwrap(), 0);
@@ -2524,8 +2481,6 @@ mod tests {
             fold.assert_retained_accounting();
             fold.retained_bytes()
         };
-        // Counted apart from the accounting under test: the writer's
-        // identities, the context slots, and each context's own bytes.
         let expected = app.payload_bytes()
             + std::mem::size_of_val(contexts.as_slice())
             + contexts
@@ -2537,8 +2492,6 @@ mod tests {
                         + context.structured_content().map_or(0, str::len)
                 })
                 .sum::<usize>();
-        // The fold holds the published snapshot beside the committed one, and
-        // counts each.
         assert_eq!(bytes(written) - bytes(person.clone()), 2 * expected);
     }
 
@@ -2562,9 +2515,6 @@ mod tests {
             );
             state.invocations[0].request.user_message =
                 UserMessage::text_only(PromptText::new(text).unwrap());
-            // Actual grouped physical positions grow with this input. Locate
-            // its encoded text after that real lineage exists, then align the
-            // split using the same-size physical shape (not the tiny seed's cursor).
             let candidate = checkpoint_fixture(state.clone());
             let candidate_position = candidate.applied();
             let candidate_checkpoint = candidate.checkpoint().unwrap();
@@ -2804,8 +2754,6 @@ mod tests {
         {
             let _guard = fold.transaction();
         }
-        // Cloning the bounded group backup can release unused Vec capacity on
-        // rollback; semantic and actual retained-owner accounting stay exact.
         assert!(fold.retained_bytes() <= empty);
         fold.committed.assert_retained_accounting();
         fold.apply(&records(&scope, 1, &save_frames(opened(), 0, 0)))
@@ -2818,7 +2766,6 @@ mod tests {
             8,
             &save_frames(accepted_input("input-0"), 7, 2),
         ));
-        // The four inputs can be read. The repeated input is one line.
         fold.apply(&invalid).unwrap();
         assert_eq!(fold.snapshot().unwrap().invocations.len(), 4);
         assert_eq!(fold.unreadable().len(), 1);
@@ -3239,7 +3186,6 @@ mod tests {
                 ),
             },
         ];
-        // Fixture construction uses explicit owned Clone, outside measured suffix work.
         let mut candidate = fold.clone();
         let suffix = group_suffix(&fold, changes, 3, true);
         candidate.apply(&suffix).unwrap();
@@ -3362,10 +3308,6 @@ mod tests {
     fn a_checkpoint_leaves_out_a_gap_the_published_save_has_not_reached() {
         let scope = scope();
         let mut live = TranscriptFold::new(scope.clone()).unwrap();
-        // The observation names no accepted turn, so the unit is one gap and
-        // the open is abandoned with it. A checkpoint taken before the
-        // completion must not carry that gap: replaying it with the gap
-        // already present would hide the observation and keep the open.
         let (unit, complete) = save_without_completion(
             &live,
             &[opened(), accepted_input("kept"), text_observation("never")],
@@ -3448,8 +3390,6 @@ mod tests {
             scope.schema().clone(),
             scope.access_epoch().clone(),
         );
-        // Each foreign record is its own gap, and none of them is a save
-        // completion, so the cut flag is still unpublished.
         let batch: Vec<_> = (1..=33)
             .map(|position| Record {
                 position,
@@ -3596,8 +3536,6 @@ mod tests {
         let mut fold = TranscriptFold::new(scope.clone()).unwrap();
         fold.apply(&records(&scope, 1, &save_frames(opened(), 0, 0)))
             .unwrap();
-        // Base 1 and generation 5 do not follow the open. The header still
-        // names this chat, so the context is kept.
         let start = fold.downloaded() + 1;
         let later = save_frames_at(recorded_context(), 1, 5, start);
         fold.apply(&records(&scope, start, &later)).unwrap();
@@ -3737,7 +3675,6 @@ mod tests {
             fold.snapshot().unwrap().lease.as_ref().unwrap().state(),
             CurrentLeaseState::Held(_)
         ));
-        // A later open the session refuses is not the lease. The held lease stays.
         fold.apply(&one_unit(&fold, &[contradictory_open()], 2))
             .unwrap();
         assert!(matches!(
@@ -4109,8 +4046,6 @@ mod tests {
         };
         let admitted = fold.snapshot().unwrap().clone();
         fold.apply(&one_unit(&fold, &[clear], 3)).unwrap();
-        // Abandoned observations do not erase the earlier accepted input.
-        // Its context cannot be cleared merely because no provider event remains.
         assert!(matches!(
             fold.snapshot().unwrap().provider_context,
             ProviderContext::Recorded(_)

@@ -173,7 +173,6 @@ fn a_switch_leaves_the_identity_the_history_holds_after_its_last_turn() {
         ),
         Ok(())
     );
-    // Context alone is not a switch.
     assert!(matches!(
         admit_saved(
             &saved,
@@ -292,27 +291,21 @@ fn a_saved_handoff_out_of_place_or_taken_twice_is_corrupt() {
     assert_eq!(validate_saved(&valid), Ok(()));
 
     let mut cases = Vec::new();
-    // Taken by the turn it follows.
     let mut same = base.clone();
     same.handoffs = vec![switch("s", Some("two"), to.clone())];
     cases.push(same);
-    // Taken twice.
     let mut twice = valid.clone();
     twice.invocations.push(taken);
     cases.push(twice);
-    // A turn takes a handoff that is not held.
     cases.push(base.clone());
-    // After a turn the conversation does not hold.
     let mut missing = base.clone();
     missing.handoffs = vec![switch("s", Some("missing"), to.clone())];
     cases.push(missing);
-    // Two with one request.
     let mut repeated = valid.clone();
     let mut again = switch("s", Some("one"), to.clone());
     again.id = HandoffId::new("other").unwrap();
     repeated.handoffs.push(again);
     cases.push(repeated);
-    // A fork after a switch.
     let mut fork_later = valid.clone();
     fork_later.handoffs.push(fork("f", &[]));
     cases.push(fork_later);
@@ -343,7 +336,6 @@ fn the_fold_records_a_switch_and_a_failed_unit_takes_it_back() {
     let folded = continuation.snapshot.as_ref().unwrap();
     assert!(folded.handoffs.is_empty());
     assert_eq!(folded.provider, saved.provider);
-    // The list keeps the room it grew, and that room is accounted.
     assert_eq!(continuation.snapshot_bytes, retained::snapshot(folded));
 
     continuation
@@ -355,7 +347,6 @@ fn the_fold_records_a_switch_and_a_failed_unit_takes_it_back() {
     assert_eq!(continuation.snapshot_bytes, retained::snapshot(folded));
     assert!(continuation.snapshot_bytes > accounted);
 
-    // The next turn takes it.
     let mut next = answered("two", "c", &["d"]);
     next.events.clear();
     next.result = None;

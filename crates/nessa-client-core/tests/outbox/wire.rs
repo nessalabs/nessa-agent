@@ -1,4 +1,3 @@
-//! Product frames for one saved phone send.
 use super::{command_failure, lookup_answer, receipt_params, send_answer, send_params};
 use crate::outbox::{
     Delivery, LookupAnswer, PhoneCommandId, PhoneFailure, PhoneImage, PhoneIntent, ReceiptEffect,

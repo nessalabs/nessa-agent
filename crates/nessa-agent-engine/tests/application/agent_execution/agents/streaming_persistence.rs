@@ -122,8 +122,6 @@ impl StreamingTest {
         let storage = MemoryStorage::default();
         let (chunks, receiver) = mpsc::unbounded_channel();
         let (ended_sender, stream_ended) = watch::channel(false);
-        // The existing backend remains active until close. Its ordinary output
-        // goes to an unrelated channel so these tests control stream boundaries.
         let (sender, _ignored) = mpsc::unbounded_channel();
         let (closing, _) = watch::channel(false);
         let (settled_sender, settled) = watch::channel(false);
@@ -138,8 +136,6 @@ impl StreamingTest {
             yield_after_close: Mutex::new(false),
         });
         let (started_sender, started) = watch::channel(false);
-        // The first backend message proves execute has started. Keep its output
-        // receiver alive while the test controls the separate observed stream.
         tokio::spawn(async move {
             let mut ignored = _ignored;
             while ignored.recv().await.is_some() {
@@ -877,8 +873,6 @@ async fn every_report_carries_the_sessions_arrival_time_not_the_providers() {
     let mut events = test.agent.subscribe();
     let running = test.start().await;
     clock.advance(Duration::from_millis(5_000));
-    // A provider that sets its own time is not trusted: the session's clock
-    // is the only author of when a report arrived.
     let (consumed, received) = oneshot::channel();
     test.chunks
         .send((
@@ -895,7 +889,6 @@ async fn every_report_carries_the_sessions_arrival_time_not_the_providers() {
     assert_eq!(live.observed_at_ms(), Some(5_000));
     test.finish().await;
     running.await.unwrap().unwrap();
-    // The saved copy carries the same time as the live one.
     assert_eq!(
         test.storage.snapshot().invocations[0].events[0].observed_at_ms(),
         Some(5_000)

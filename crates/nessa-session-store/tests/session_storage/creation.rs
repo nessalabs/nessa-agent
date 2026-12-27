@@ -58,7 +58,6 @@ async fn creation_replay_refuses_impossible_history() {
 async fn requests_never_wait_on_each_other_and_a_lease_holds_one_request() {
     let directory = tempfile::tempdir().unwrap();
     let storage = RecordStorage::new(directory.path().join("records")).unwrap();
-    // Far more than any old per-principal or per-gateway limit, all held at once.
     let mut leases = Vec::new();
     for index in 0..64 {
         leases.push(
@@ -75,14 +74,12 @@ async fn requests_never_wait_on_each_other_and_a_lease_holds_one_request() {
             .await
             .unwrap();
     }
-    // Only the same request waits for its own lease to end.
     assert!(matches!(
         storage
             .open_creation("person".into(), "0".into(), true)
             .await,
         Err(CreationStorageError::Storage(StorageError::Busy))
     ));
-    // A lease answers for its own request only.
     assert!(matches!(
         leases[0].load("1").await,
         Err(CreationStorageError::Storage(StorageError::Corrupt(_)))
@@ -314,8 +311,6 @@ async fn creation_save_refuses_another_principal_or_original_binding() {
 
 #[tokio::test]
 async fn creation_replay_refuses_foreign_or_forged_control_evidence() {
-    // Each substitute violates one relationship in C10. The event runtime still
-    // stores structurally valid event records; the command adapter owns refusal.
     for violation in ["principal", "event-id", "schema", "version", "binding"] {
         let directory = tempfile::tempdir().unwrap();
         let root = directory.path().join("records");
@@ -347,7 +342,6 @@ async fn creation_replay_refuses_foreign_or_forged_control_evidence() {
         drop(lease);
         let runtime = storage.runtime().await.unwrap();
         let id = StreamId::new(control_stream_id("person", "request")).unwrap();
-        // A lease makes its stream at its first save, so a forgery may come first.
         let stream = match runtime.find_stream(&id).await.unwrap() {
             Some(stream) => stream,
             None => runtime.create_stream(&id).await.unwrap(),
@@ -454,7 +448,6 @@ async fn direct_sdk_caller_loss_retains_the_original_initializer_and_lease() {
         calls: std::sync::atomic::AtomicUsize::new(0),
         finished: std::sync::atomic::AtomicBool::new(false),
     });
-    // This public SDK caller has no host supervisor to retain its ownership.
     let caller = tokio::spawn({
         let storage = storage.clone();
         let target = target.clone();
@@ -482,7 +475,6 @@ async fn direct_sdk_caller_loss_retains_the_original_initializer_and_lease() {
             .await,
         Err(CreationStorageError::Storage(StorageError::Busy))
     ));
-    // Another request of the same person does not wait on the held one.
     let other = binding("other-request");
     assert_eq!(
         CreationCoordinator::new(storage.clone())
@@ -544,8 +536,6 @@ async fn mutation_enumeration_is_principal_scoped_read_only_and_keeps_latest_pro
         .save(CreationReceipt::accepted(binding("creation")))
         .await
         .unwrap();
-    // Opening a stream alone does not admit an action. Keep a later request
-    // open across publication of the first request to distinguish those orders.
     let later_lease = storage
         .open_creation("person".into(), "later".into(), true)
         .await
@@ -636,8 +626,6 @@ async fn creation_enumeration_keeps_principal_original_admission_and_current_sta
         )))
         .await
         .unwrap();
-    // An observation neither acquires the already-held request nor appends a
-    // command. Its old Accepted prefix cannot override a later authorized stage.
     let observed = storage.creations("person".into()).await.unwrap();
     assert_eq!(observed, [accepted.clone(), last.clone()]);
     let attempted = accepted.advance(CreationStage::Attempted).unwrap();
@@ -673,9 +661,6 @@ async fn creation_enumeration_keeps_principal_original_admission_and_current_sta
 
 #[tokio::test]
 async fn command_observation_reads_only_command_streams_and_writes_nothing() {
-    // Observation lists command streams through the store's catalog by name
-    // prefix, so other conversations' history is never read, and it is a
-    // read: the database files are byte for byte the same afterwards.
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("records");
     let storage = RecordStorage::new(&root).unwrap();
@@ -924,7 +909,6 @@ fn a_pre_attempt_refusal_cannot_replace_attempted_evidence() {
 async fn a_request_whose_first_save_failed_is_admitted_at_its_retry() {
     let directory = tempfile::tempdir().unwrap();
     let storage = RecordStorage::new(directory.path().join("records")).unwrap();
-    // What a first save that made its stream and then failed to append leaves.
     let runtime = storage.runtime().await.unwrap();
     runtime
         .create_stream(&StreamId::new(control_stream_id("person", "stop")).unwrap())

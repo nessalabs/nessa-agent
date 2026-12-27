@@ -14,7 +14,6 @@ use nessa_agent_domain::agent_execution::{
 
 struct DeliveryTicket {
     shared: Arc<Shared>,
-    // The Send caller may drop its queued result outside any runtime context.
     executor: Handle,
     lifetime: Option<AgentLifetimeId>,
 }
@@ -45,7 +44,6 @@ pub(super) async fn open(
     let delivery_executor = executor.clone();
     executor.spawn(async move {
         let result = admit(&shared, session, initiator).await;
-        // A successful queued result still owns the ID until synchronously claimed.
         let result = result.map(|lifetime| DeliveryTicket {
             shared,
             executor: delivery_executor,
@@ -126,8 +124,6 @@ pub(super) async fn settle_never_bound(
         Ok::<_, OwnershipFailure>(Some(token))
     })?;
     let Some(token) = token else {
-        // Transfer won the admission scope. The existing drain reinspects the
-        // actual owner; a gate-only handoff still supplies no settlement proof.
         return Ok(());
     };
     let _ = token;

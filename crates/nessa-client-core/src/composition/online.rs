@@ -84,8 +84,6 @@ pub(super) fn execute_device(
     let pairing = class.is_some();
     let operation = if pairing { "pair" } else { "status" };
     if !pairing {
-        // A device with an issued credential reads status through the purge;
-        // one still pending has no receiver, and so no cached data.
         match open_paired(profile_path, policy) {
             Ok(paired) => {
                 return match paired.device.status() {
@@ -158,8 +156,6 @@ pub(super) fn execute(
         | Command::Drive { profile, .. } => profile,
         _ => return Err(CommandError::Arguments),
     };
-    // The output, when it is there already, answers before anything is opened
-    // or dialled.
     if let Command::Fetch { file, out, .. } = command {
         if let Some(answer) = fetch::kept(file, out, output) {
             return answer;
@@ -178,7 +174,6 @@ pub(super) fn execute(
         Err(error) => return configuration_failure(operation, error.code(), output),
     };
     let cache_path = paired.cache.as_path();
-    // Row PC2–PC4: a fresh pinned status decides before any read.
     let status = match paired.device.status() {
         Ok(status) => status,
         Err(error) => {
@@ -202,7 +197,6 @@ pub(super) fn execute(
             receiver,
             access_epoch,
         } => (receiver, access_epoch),
-        // Row PC3: the client ended the record, and the store purged first.
         PinnedStatus::Terminal => {
             let purge = purge_json(paired.store.purge());
             return refused(
@@ -212,8 +206,6 @@ pub(super) fn execute(
             );
         }
         PinnedStatus::NotActive => {
-            // A purge here would mean a credential record was ended without a
-            // Terminal status; it is reported, never hidden.
             let purge = purge_json(paired.store.purge());
             return refused(
                 operation,
@@ -311,7 +303,6 @@ impl OpenError {
 fn open_paired(path: &Path, policy: CachePolicy) -> Result<Paired, OpenError> {
     let profile = Profile::load(path).map_err(OpenError::Profile)?;
     let state = Arc::new(profile.private_state().map_err(OpenError::Profile)?);
-    // Row PC1: nothing is read, dialled or opened without an issued credential.
     let saved = state
         .load_credential()
         .map_err(|_| OpenError::PrivateState)?
@@ -399,8 +390,6 @@ fn profile_code(error: ProfileError) -> &'static str {
         ProfileError::PrivateStateUnavailable => "privateStateUnavailable",
     }
 }
-// B1: one whole-callback budget, not a renewed allowance for each RPC.
-// Finite passes may still exhaust this budget while retaining confirmed pages.
 fn default_gateway_policy() -> Result<GatewayPolicy, GatewayError> {
     GatewayPolicy::new(5000, PASSIVE_MIN_REQUEST_TIMEOUT_MS, 16)
 }
@@ -545,8 +534,6 @@ impl Run<'_> {
         };
         let mut lines = FollowLines::new(output, self.enrollment.clone());
         let end = follow(&mut session, &mut lines, max_passes).map_err(|_| CommandError::Output)?;
-        // Row PC5: `recheck` asks only after an authority refusal, and once:
-        // a pass that already asked for this cause carries the answer.
         let recheck = match (end.cause, session.rechecked.take()) {
             (Some(cause), Some((asked, answer))) if asked == cause => answer,
             (cause, _) => cause.map_or(Value::Null, |cause| recheck(self.paired, cause)),

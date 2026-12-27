@@ -41,8 +41,6 @@ impl ExecutionEvent {
     /// is independent of token estimates and does not bound accumulated history.
     pub const MAX_MESSAGE_CHUNK_BYTES: usize = MAX_MESSAGE_CHUNK_BYTES;
 
-    // Stateless borrowed admission must precede every event copy. Aggregate
-    // history validation still enforces retained totals and review lifetimes.
     #[doc(hidden)]
     pub fn validate_payload_size(&self) -> Result<(), AgentError> {
         match &self.update {
@@ -103,11 +101,7 @@ impl ExecutionEvent {
                 Ok(())
             }
             ExecutionUpdate::ReviewDeclined(_) => Ok(()),
-            // A permission identity is bounded only where it is checked, and
-            // saved history checks this one, so it is checked here too.
             ExecutionUpdate::DeadlineAnswered { id, .. } => validate_observation_id(id.as_str()),
-            // An ask is bounded by its own construction — every text and both
-            // collections — so what is left to check is the identity beside it.
             ExecutionUpdate::QuestionClosed { id } => validate_observation_id(id.as_str()),
             ExecutionUpdate::QuestionAsked { id, question } => {
                 validate_observation_id(id.as_str())?;
@@ -174,7 +168,7 @@ impl ExecutionEvent {
                     .as_str()
                     .len()
                     .saturating_add(size_of::<PermissionRequest>())
-                    .saturating_add(2 * size_of::<usize>()) // Arc's strong/weak counters.
+                    .saturating_add(2 * size_of::<usize>())
                     .saturating_add(record.request().payload_bytes())
                     .saturating_add(record.input().name.capacity())
                     .saturating_add(record.input().arguments_json.capacity())

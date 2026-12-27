@@ -50,7 +50,6 @@ async fn oversized_admission_errors_settle_without_terminal_for_direct_and_queue
             assert!(saved.invocations[0].events.is_empty());
             assert!(saved.invocations[0].provider_report.is_none());
             assert_eq!(backend.closes.load(Ordering::SeqCst), 0);
-            // Rejection leaves the same attachment available for subsequent work.
             *backend.execution_error.lock().unwrap() = None;
             backend.execution_rejected.store(false, Ordering::SeqCst);
             backend.suppress_terminal.store(false, Ordering::SeqCst);

@@ -57,13 +57,11 @@ fn an_option_keeps_what_is_recorded_apart_from_what_is_read() {
     assert_eq!(chosen.value(), "prod-eu");
     assert_eq!(chosen.label(), "Production (EU)");
     assert_eq!(chosen.description(), Some("Frankfurt"));
-    // A description is the only part an agent may leave out.
     assert_eq!(option("staging").description(), None);
 }
 
 #[test]
 fn an_unanswerable_ask_is_refused_rather_than_left_waiting() {
-    // Nothing to put to anybody, in each of the ways an agent can send nothing.
     assert!(AgentQuestion::new("ask", vec![]).is_err());
     assert!(AgentQuestion::new("   ", vec![question("question_0")]).is_err());
     assert!(Question::new(
@@ -102,7 +100,6 @@ fn an_unanswerable_ask_is_refused_rather_than_left_waiting() {
 
 #[test]
 fn two_questions_cannot_share_a_key() {
-    // An answer to either could not be correlated back to the one that wanted it.
     let error = AgentQuestion::new("ask", vec![question("question_0"), question("question_0")])
         .unwrap_err();
     assert_eq!(error, ExecutionError::DuplicateQuestionKey);
@@ -152,8 +149,6 @@ fn every_retained_text_and_collection_is_bounded() {
 
 #[test]
 fn a_key_is_bounded_where_every_layer_bounds_it() {
-    // The review found keys the domain accepted and the panel then refused,
-    // which invalidated the whole conversation view. One bound, everywhere.
     let at_limit = "k".repeat(MAX_KEY_BYTES);
     let over_limit = "k".repeat(MAX_KEY_BYTES + 1);
     let ask = |key: &str| {
@@ -184,7 +179,6 @@ fn a_key_is_bounded_where_every_layer_bounds_it() {
 
 #[test]
 fn two_options_cannot_record_the_same_value() {
-    // A host choosing between them could not say which it meant.
     assert_eq!(
         Question::new(
             "key",
@@ -221,9 +215,6 @@ fn a_selection_is_one_the_question_could_have_offered() {
         )
         .unwrap()
     };
-    // Choosing the same option twice, or more options than exist at all, is
-    // not a selection this question could have produced. The review
-    // reproduced 100,000 copies of one value being accepted.
     assert_eq!(
         QuestionChoice::new("checks", vec!["tests".into(), "tests".into()], None).unwrap_err(),
         ExecutionError::DuplicateAnswerOption
@@ -232,13 +223,11 @@ fn a_selection_is_one_the_question_could_have_offered() {
         .map(|index| format!("value-{index}"))
         .collect();
     assert!(QuestionChoice::new("checks", too_many, None).is_err());
-    // A valid multi-select passes, and one choice from a list is still a list.
     assert!(AcceptedAnswer::new(
         &many(),
         vec![QuestionChoice::new("checks", vec!["tests".into(), "lint".into()], None).unwrap()],
     )
     .is_ok());
-    // A value the question never offered is refused.
     assert_eq!(
         AcceptedAnswer::new(
             &many(),
@@ -269,8 +258,6 @@ fn a_required_question_is_answered_by_a_choice_and_not_by_words_alone() {
             vec![QuestionChoice::new("question_0", values, words.map(str::to_owned)).unwrap()],
         )
     };
-    // The asker required the choice field; words go to the companion field, so
-    // on their own they leave the required one empty.
     assert_eq!(
         answer(vec![], Some("dev box")).unwrap_err(),
         ExecutionError::UnansweredQuestion
@@ -312,7 +299,6 @@ fn a_choice_names_its_question_and_keeps_words_only_worth_keeping() {
         QuestionChoice::new(" ", vec![], None).unwrap_err(),
         ExecutionError::EmptyValue("answer key")
     );
-    // Whitespace is not words; it is recorded as none rather than as a blank.
     let blank = QuestionChoice::new("question_0", vec![], Some("  ".into())).unwrap();
     assert_eq!(blank.own_words(), None);
     assert_eq!(
@@ -347,7 +333,6 @@ fn an_answer_is_refused_for_anything_the_ask_did_not_offer() {
         .unwrap()
     };
     let refused = |choices| AcceptedAnswer::new(&ask, choices).unwrap_err();
-    // One question answered twice.
     assert_eq!(
         refused(vec![
             choice("question_0", &["staging"], None),
@@ -355,12 +340,10 @@ fn an_answer_is_refused_for_anything_the_ask_did_not_offer() {
         ]),
         ExecutionError::DuplicateQuestionKey
     );
-    // A question nobody asked.
     assert_eq!(
         refused(vec![choice("question_9", &["staging"], None)]),
         ExecutionError::UnaskedQuestion
     );
-    // Two choices where one was asked for.
     assert_eq!(
         refused(vec![choice("question_0", &["staging", "production"], None)]),
         ExecutionError::TooManyValues {
@@ -368,17 +351,14 @@ fn an_answer_is_refused_for_anything_the_ask_did_not_offer() {
             max: 1,
         }
     );
-    // A value the question never offered.
     assert_eq!(
         refused(vec![choice("question_0", &["local"], None)]),
         ExecutionError::UnofferedAnswer
     );
-    // Words where the question invited none.
     assert_eq!(
         refused(vec![choice("question_0", &["staging"], Some("eu"))]),
         ExecutionError::UnofferedAnswer
     );
-    // And words where it did are kept, beside what was chosen.
     let answer = AcceptedAnswer::new(
         &ask,
         vec![
@@ -405,7 +385,6 @@ fn an_ask_accounts_for_every_byte_it_holds_while_a_turn_waits() {
     .unwrap();
     assert_eq!(asked.free_text_key(), Some("ff"));
     assert!(asked.required());
-    // key + prompt + header + companion field + (value + label + description)
     assert_eq!(asked.payload_bytes(), 1 + 2 + 3 + 2 + (1 + 2 + 3));
     let ask = AgentQuestion::new("mmmm", vec![asked]).unwrap();
     assert_eq!(ask.payload_bytes(), 4 + 14);
@@ -430,8 +409,6 @@ fn a_header_is_bounded_like_every_other_text_an_ask_holds() {
 
 #[test]
 fn every_constructor_refuses_the_same_way_whatever_text_type_it_is_given() {
-    // The constructors take any text; owned and borrowed text reach each rule
-    // through their own instantiation, so each is held to every refusal.
     let long = "x".repeat(MAX_TEXT_BYTES + 1);
     assert!(QuestionId::new(String::from(" ")).is_err());
     assert!(QuestionId::new("i".repeat(257).as_str()).is_err());
@@ -495,8 +472,6 @@ fn every_constructor_refuses_the_same_way_whatever_text_type_it_is_given() {
 
 #[test]
 fn an_ask_holds_only_text_a_person_can_read() {
-    // Line breaks and tabs are part of what a person reads; any other control
-    // character is not, and an identity is echoed back rather than read.
     let prompt = |text: &str| {
         Question::new(
             "k",
@@ -551,8 +526,6 @@ fn what_an_ask_costs_to_carry_counts_every_text_twice_and_its_framing() {
     )
     .unwrap();
     let ask = AgentQuestion::new("m", vec![bare, full]).unwrap();
-    // ask 512 + message 2; bare: 128 + key 2 + prompt 2 + option (64 + 2 + 2);
-    // full: 128 + 4 × 4 for key, prompt, header, field, + option (64 + 3 × 4).
     let expected = (512 + 2) + (128 + 2 + 2 + 64 + 2 + 2) + (128 + 16 + 64 + 12);
     assert_eq!(ask.carrying_cost(), expected);
     assert!(MAX_OPEN_ASK_COST >= ask.carrying_cost());
@@ -572,7 +545,6 @@ fn ask_collections_compact_spare_capacity_and_account_owned_allocations() {
         false,
     )
     .unwrap();
-    // The immutable field type enforces no retained spare slot capacity.
     assert_eq!(
         mem::size_of_val(&asked.options),
         mem::size_of::<Box<[AnswerOption]>>()

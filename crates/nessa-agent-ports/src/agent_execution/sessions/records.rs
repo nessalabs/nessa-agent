@@ -281,9 +281,6 @@ pub(super) enum ChangeUndo {
     Decline(usize, Option<super::DeclineDecision>),
     Cancellation(usize, Option<super::CancellationDecision>),
     HandoffTaken(usize),
-    // Boxed: a tool observation carried inline made this variant larger than
-    // the rest of the undo by enough to trip the size lint, once an MCP
-    // call's arguments joined the observation.
     Observation(usize, Box<InvocationObservationUndo>),
     Receipt(usize, SubmissionAcknowledgement),
     StopAsked(usize),
@@ -333,7 +330,6 @@ pub(super) struct SwitchUndo {
 #[doc(hidden)]
 pub struct AppliedUnits {
     undo: Vec<ChangeUndo>,
-    // Where each unit's undo begins in `undo`.
     starts: Vec<usize>,
     units: Vec<Vec<SessionChange>>,
 }
@@ -410,7 +406,6 @@ impl continuation::Continuation {
         self.rollback(applied.undo.split_off(start));
         let value = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| read(self)));
         for changes in units {
-            // They applied to this same state before, so they apply again.
             self.apply_kept(changes, applied)
                 .map_err(|error| corrupt(format!("applied units no longer apply: {error}")))?;
         }
@@ -439,8 +434,6 @@ impl continuation::Continuation {
         changes: &[SessionChange],
         undo: &mut Vec<ChangeUndo>,
     ) -> Result<(), RefusedChange> {
-        // Only preceding identity evidence in this unit can authorize a reset
-        // when a different provider namespace returns the same native ID.
         let mut namespace_changed = false;
         let mut context_provider = None;
         for (index, change) in changes.iter().enumerate() {
@@ -456,7 +449,6 @@ impl continuation::Continuation {
                 }
                 _ => false,
             };
-            // Ordinary streaming units retain no extra provider identity copy.
             if changes_namespace && !namespace_changed {
                 context_provider = self
                     .snapshot
@@ -609,8 +601,6 @@ impl continuation::Continuation {
                             .map(|&index| &snapshot.invocations[index])
                     }),
                 )?;
-                // The target's observations end at the offset here
-                // (`validate_target_prefix`), as they stood at admission.
                 super::app_sources::validate_saved(
                     &record.request.user_message,
                     steering,
@@ -621,10 +611,7 @@ impl continuation::Continuation {
                     },
                 )
                 .map_err(corrupt)?;
-                // Saving this record assigns its notes: each must be pending
-                // as the records stood when it was saved.
                 super::notes::admit_taken(snapshot, &record.notes)?;
-                // And its handoff: the latest, waiting for a turn.
                 super::handoffs::admit_taken(snapshot, record.handoff.as_ref())?;
                 if !record.events.is_empty()
                     || record.provider_report.is_some()
@@ -637,7 +624,6 @@ impl continuation::Continuation {
                     return Err(corrupt("new input carries later evidence"));
                 }
                 let mut next_evidence = *provider_evidence;
-                // New input carries one scheduling edge at most (above).
                 next_evidence.correlation |= steering.is_some();
                 next_evidence.dispatched |= record.scheduling.iter().any(|event| {
                     matches!(
@@ -702,10 +688,6 @@ impl continuation::Continuation {
                         .get(execution_id)
                         .and_then(|index| snapshot.invocations.get(*index))
                         .ok_or_else(|| corrupt("semantic fact has no accepted input"))?;
-                    // The admitted position still holds
-                    // (`docs/design/mcp-app-calls.md`, "The app a message
-                    // names"): an injection naming another target is refused
-                    // below by `InvocationHistory::schedule`.
                     validate_target_prefix(
                         snapshot,
                         positions,
@@ -1080,9 +1062,6 @@ impl continuation::Continuation {
                         namespace_changed,
                     )
                     .map_err(corrupt)?;
-                // Earlier observations are not checked against `after`: each
-                // cancellation names the context in force at its own fact,
-                // which was checked when that fact was staged.
                 provider_evidence.validate(after)?;
                 undo.push(ChangeUndo::Context(std::mem::replace(
                     &mut snapshot.provider_context,
@@ -1117,9 +1096,6 @@ impl continuation::Continuation {
                     .as_mut()
                     .ok_or_else(|| corrupt("handoff record precedes session open"))?;
                 super::handoffs::admit_saved(snapshot, record)?;
-                // A switch leaves the earlier provider's choices behind: its
-                // model change and its settings name that provider, which
-                // the new native session never had.
                 let replaced = match &record.kind {
                     super::HandoffKind::Switch { after, .. } => Some(Box::new(SwitchUndo {
                         provider: std::mem::replace(&mut snapshot.provider, after.clone()),
@@ -1191,8 +1167,6 @@ impl continuation::Continuation {
         self.snapshot_bytes = self.snapshot_bytes.saturating_sub(snapshot_global);
         let global = self.derived_global();
         self.derived_bytes = self.derived_bytes.saturating_sub(global);
-        // stage places an allocation marker before its mutation tokens. Reverse
-        // search visits only this last group; popping it consumes that suffix.
         while let Some(index) = undo
             .iter()
             .rposition(|change| matches!(change, ChangeUndo::Allocation(_)))
@@ -1215,7 +1189,6 @@ impl continuation::Continuation {
                 .saturating_add(after_owner);
         }
         assert!(undo.is_empty(), "stage records allocation before mutation");
-        // Surviving global spare capacity is reconciled once for the whole batch.
         self.derived_bytes = self.derived_bytes.saturating_add(self.derived_global());
         self.snapshot_bytes = self
             .snapshot_bytes

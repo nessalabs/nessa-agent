@@ -59,7 +59,6 @@ fn resource_free_opening_preserves_confirmed_cleanup_and_pre_attachment_errors()
         assert_eq!(error.cause(), &cause);
         assert!(error.cleanup().is_none());
     }
-    // A non-cleanup cause may still own partially initialized resources.
     let error = ProviderOpenError::with_cleanup(AgentError::Deadline, Arc::new(Cleanup));
     assert_eq!(error.cause(), &AgentError::Deadline);
     assert!(error.cleanup().is_some());
@@ -144,7 +143,6 @@ fn every_recursive_opening_error_branch_preserves_embedded_uncertainty() {
         assert_eq!(owned.cause(), &cause);
         assert!(owned.cleanup().is_some());
     }
-    // Summarization preserves diagnostic facts without creating or releasing resources.
     let oversized = AgentError::PermissionAnswerDeliveryAndAuditFailure {
         delivery_error: Box::new(AgentError::OperationAndCleanupFailure {
             operation_error: Box::new(AgentError::Transport("x".repeat(1024 * 1024))),
@@ -156,7 +154,6 @@ fn every_recursive_opening_error_branch_preserves_embedded_uncertainty() {
         ProviderOpenError::no_resources(oversized).cause(),
         AgentError::DiagnosticLimit
     ));
-    // Ordinary delivery failure with confirmed cleanup remains an admissible resource-free error.
     let confirmed = AgentError::PermissionAnswerDeliveryAndAuditFailure {
         delivery_error: Box::new(AgentError::Deadline),
         cleanup_error: Some(Box::new(AgentError::AuditFailure)),

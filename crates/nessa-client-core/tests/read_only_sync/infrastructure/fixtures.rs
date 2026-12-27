@@ -1,4 +1,3 @@
-//! Shared real SDK writer/private cache fixtures for record and catalogue evidence.
 use super::ReadOnlyCache;
 use crate::read_only_sync::application::CachePolicy;
 use nessa_agent_domain::agent_execution::sessions::{
@@ -82,7 +81,6 @@ pub(crate) fn plan(scope: &Scope, after: u64, records: Vec<Record>) -> CommitPla
     .unwrap()
 }
 
-/// The real record writer owns encoding and the real source owns frame reads.
 pub(crate) async fn source_records(root: &Path) -> (Scope, Vec<Record>) {
     record_fixture(root, false, 400).await
 }
@@ -116,7 +114,6 @@ async fn record_fixture(root: &Path, separate_open: bool, count: usize) -> (Scop
             .await
             .unwrap();
     }
-    // One valid atomic decision group spans several physical pieces.
     for index in 0..count {
         let next = ProviderContext::recorded_after(
             ExecutionSessionId::new(format!("{index:04}{}", "x".repeat(240))).unwrap(),
@@ -139,8 +136,6 @@ async fn record_fixture(root: &Path, separate_open: bool, count: usize) -> (Scop
     read_back(storage, session).await
 }
 
-/// Every record `session` has, read from the real source as the gateway
-/// serves them.
 async fn read_back(storage: RecordStorage, session: SessionId) -> (Scope, Vec<Record>) {
     let mut source = storage
         .record_source(&session, id("origin"))

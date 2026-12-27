@@ -211,7 +211,6 @@ pub(super) fn entry_with_metadata(
     if manifest.deleted && !fenced {
         return Err(CacheError::Corrupt);
     }
-    // The second query acquires only the descriptor and length admitted above.
     let payload = connection
         .query_row(
             "SELECT payload FROM catalogue_entries

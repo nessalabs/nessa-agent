@@ -66,7 +66,6 @@ fn a_choice_the_harness_keeps_is_marked_and_still_equals_the_same_choice() {
     let kept = option("allow", "Allow").kept_by_the_harness();
     assert!(!once.kept_by_harness());
     assert!(kept.kept_by_harness());
-    // Recorded history carries no mark, so the mark never splits equality.
     assert_eq!(once, kept);
     assert_ne!(once, option("other", "Allow"));
     assert_ne!(once, option("allow", "Allow always"));

@@ -322,7 +322,6 @@ impl SessionSaveReceipt {
             SessionSaveBackend::Record { .. } => {
                 binding.generation().checked_add(1) == Some(next.generation())
             }
-            // Snapshot counters derive from its single stored revision.
             SessionSaveBackend::Snapshot { .. } => true,
         };
         if units == 0

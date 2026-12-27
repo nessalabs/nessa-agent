@@ -82,7 +82,6 @@ fn empty_and_minimal_open_collections_keep_their_actual_totals() {
         accounting.reason_for(&ask),
         Some(QuestionRefusalReason::TooManyOpen)
     );
-    // Both would exceed their ceilings; count is the reported reason.
     assert_eq!(
         accounting.reason_for(&ask_at_cost(MAX_OPEN_ASK_COST)),
         Some(QuestionRefusalReason::TooManyOpen)
@@ -102,7 +101,6 @@ fn accounting_refuses_actual_collections_that_exceed_either_admitted_limit() {
         OpenQuestionAccounting::new([&too_costly]),
         Err(ExecutionError::InvalidQuestionRefusal)
     );
-    // It is the collection's cost, not only the size of an individual ask.
     let full = ask_at_cost(MAX_OPEN_ASK_COST);
     assert_eq!(
         OpenQuestionAccounting::new([&full, &ask]),

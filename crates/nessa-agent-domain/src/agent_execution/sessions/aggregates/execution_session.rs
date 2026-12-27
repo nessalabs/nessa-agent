@@ -23,14 +23,8 @@ use std::{
 #[derive(Debug)]
 pub struct ExecutionSession {
     id: ExecutionSessionId,
-    // The first local closure survives settlement and repeated close calls. It
-    // remains separate from final execution evidence; it is not cleanup confirmation.
     closure: Option<SessionClosure>,
-    // One execution lifetime, retained through close until finish_execution.
     active_execution: Option<ActiveExecution>,
-    // Every admitted execution identity for this live attachment. Never cleared by
-    // finish/close: reuse would let delayed callbacks acquire authority over a new run.
-    // Linear lifetime history; adapters bound individual IDs, not conversation length.
     seen_execution_ids: HashSet<ExecutionId>,
 }
 
@@ -40,11 +34,8 @@ pub struct ExecutionSession {
 struct ActiveExecution {
     id: ExecutionId,
     tools: HashMap<ToolCallId, ToolCall>,
-    // Resolved reviews leave this map and become application evidence.
     pending_permissions: PendingPermissions,
-    // Questions the adapter lists while the agent waits on them.
     open_questions: OpenQuestions,
-    // Reserves every admitted review ID until finish, preventing replay after resolution.
     seen_permission_ids: HashSet<PermissionId>,
     seen_permission_bytes: usize,
 }
@@ -243,8 +234,6 @@ impl ExecutionSession {
         if let Some(closure) = &closure {
             self.closure = Some(closure.clone());
         }
-        // Closing owns the entire attachment, including its current execution.
-        // Execution-scoped callbacks must use the identity-checked public method.
         let permissions = self
             .active_execution
             .as_mut()
@@ -278,8 +267,6 @@ impl ExecutionSession {
             .expect("checked active execution");
         let id = update.id().clone();
         let previous = if let Some(tool) = active.tools.get_mut(&id) {
-            // The session selected the tool by its identity within this
-            // execution, so only a conflicting MCP identity can refuse here.
             Some(tool.apply_reversible(execution, update)?)
         } else {
             active.tools.insert(

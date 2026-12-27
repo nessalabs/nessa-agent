@@ -106,8 +106,6 @@ impl Witness {
                     );
                 }
             }
-            // This hypothetical execution stays open through terminal/cancellation
-            // evidence. The same InvocationHistory owner checks actual ordering.
             _ => {}
         }
         Ok(undo)
@@ -244,8 +242,6 @@ mod tests {
         witness.observe(&later).unwrap();
         let undo = witness.observe(&close_later).unwrap();
         assert!(witness.observe(&close_earlier).is_err());
-        // Refusal leaves the earlier hypothetical answer feasible; a dropped
-        // transaction can also restore the accepted later cancellation.
         witness.restore(undo);
         witness.observe(&close_later).unwrap();
         let mut nonoverlapping = Witness::new(context(), execution()).unwrap();

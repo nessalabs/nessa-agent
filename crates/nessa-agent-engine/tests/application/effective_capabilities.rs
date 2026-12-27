@@ -57,7 +57,6 @@ fn projection_describes_the_validating_snapshot_and_cannot_change_it() {
     assert_eq!(dto.context_window_tokens, 600);
     assert_eq!(dto.max_output_tokens, 100);
     assert_eq!(dto.input.image, snapshot.supports(R::Input(M::Image)));
-    // The binding runs no reasoning, so the model's reasoning is not offered.
     assert_eq!(dto.reasoning, None);
     assert!(!snapshot.supports(R::Reasoning));
     assert_eq!(dto.fast_mode, snapshot.supports(R::FastMode));
@@ -116,7 +115,6 @@ fn projection_carries_the_offered_levels_and_fast_mode() {
     let offered = project(&model(levels.clone()));
     assert_eq!(offered.reasoning, levels);
     assert!(offered.fast_mode);
-    // Reasoning with no recorded level projects as reasoning with none.
     let unrecorded = Some(ReasoningDto {
         effort_levels: vec![],
     });

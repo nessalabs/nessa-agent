@@ -140,9 +140,6 @@ async fn an_image_for_a_text_only_binding_is_refused_before_every_admission_save
                 .unwrap(),
                 ..request("image")
             };
-            // Refused, never sent as its text alone with the image dropped.
-            // The attachment itself carries no image, which is its own typed
-            // fact rather than a sentence about unmet capabilities.
             let result = submit(&agent, input, operation).await;
             assert_eq!(
                 result,
@@ -513,7 +510,6 @@ async fn an_agent_image_refusal_is_retained_without_provider_execution() {
         true,
     )
     .await;
-    // The same agent still takes text: only the images were the problem.
     every_entry(
         AGENT_TAKES_NO_IMAGES,
         None,
@@ -526,8 +522,6 @@ async fn an_agent_image_refusal_is_retained_without_provider_execution() {
 
 #[tokio::test]
 async fn an_agent_whose_answer_is_not_known_is_not_refused_at_admission() {
-    // Not yet negotiated is not "no": the message is admitted and the adapter
-    // answers for itself at dispatch. An agent that said yes is admitted too.
     let input = with_images("image", vec![image(ImageMediaType::Png, 6)]);
     for answer in [AGENT_NOT_YET_KNOWN, AGENT_TAKES_IMAGES] {
         every_entry(answer, None, &input, Ok(ExecutionOutcome::Completed), false).await;
@@ -542,7 +536,6 @@ async fn an_image_outside_the_models_limits_is_a_typed_refusal_before_every_admi
             ImageInputRefusal::MediaType(ImageMediaType::Webp),
         ),
         (
-            // A good image first does not excuse the one after it.
             vec![image(ImageMediaType::Png, 6), image(ImageMediaType::Png, 7)],
             ImageInputRefusal::ImageTooLarge {
                 size: 7,
@@ -604,7 +597,6 @@ async fn an_app_no_earlier_mcp_tool_call_drew_is_refused_at_every_entry() {
         ),
         ..request("forged")
     };
-    // Every entry, steering an idle agent included: nothing is saved.
     for operation in 0..4 {
         let storage = MemoryStorage::default();
         let provider = ImageProvider::new(AGENT_TAKES_IMAGES, None);
@@ -782,8 +774,6 @@ async fn an_image_message_carrying_a_context_is_refused_by_a_model_without_text_
     let carrying = images.with_app_model_context(vec![context]).unwrap();
     let text = UserMessage::text_only(PromptText::new("plot").unwrap());
     for operation in 0..4 {
-        // The result, whether the provider was asked, how many writes, and
-        // the messages saved, for each message.
         let mut outcomes = Vec::new();
         for message in [&text, &carrying] {
             let storage = MemoryStorage::default();

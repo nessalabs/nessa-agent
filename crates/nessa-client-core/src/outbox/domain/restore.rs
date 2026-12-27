@@ -203,8 +203,6 @@ pub(crate) fn counted_step(
                 Cause::ExplicitRetry
             },
         )?,
-        // The recorded lease may contain a foreground not-found lookup or
-        // the explicit retry's lookup, including one that changes no outcome.
         Cause::Lookup => lookup_event(before, &event, Cause::SendLost)?,
         Cause::Held | Cause::Departed | Cause::Bound | Cause::ReturnedToDraft => return None,
     };
@@ -282,9 +280,6 @@ fn advance(
         Cause::SendAnswered => observed_turn_running(before, event, Cause::SendAnswered)
             .or_else(|| terminal(before, event, Cause::SendAnswered)),
         Cause::ForegroundSend => {
-            // The same call's next send. Not found that leaves the outcome
-            // writes no lookup, so the predecessor is SendLost. Not found
-            // that moves lookup failed to not admitted writes Lookup first.
             let after_lost = previous.cause == Cause::SendLost
                 || (previous.cause == Cause::Lookup
                     && older == Cause::SendLost
@@ -438,7 +433,6 @@ fn returned(
     if !turn_running_outcome(event.outcome) {
         return None;
     }
-    // One caller writes the lookup and the return, and the direct send is the person.
     if previous.cause == Cause::Lookup && before.outcome() == event.outcome {
         return (previous.initiator == event.initiator).then_some(before.clone());
     }

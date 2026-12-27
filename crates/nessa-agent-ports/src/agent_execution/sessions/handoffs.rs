@@ -370,7 +370,6 @@ fn carried_turn(record: &InvocationRecord) -> Option<CarriedTurn> {
     for event in &record.events {
         match event.update() {
             ExecutionUpdate::Message(chunk) if chunk.kind() == MessageKind::Text => {
-                // A reply longer than a turn carries keeps its start.
                 if reply.len() <= CarriedTurn::MAX_PART_BYTES {
                     reply.push_str(chunk.as_str());
                 }

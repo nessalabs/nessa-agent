@@ -187,7 +187,6 @@ impl PartialEq for ForwardedResults {
 impl Eq for ForwardedResults {}
 impl std::fmt::Debug for ForwardedResults {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        // Results are a server's data: counted, not printed.
         let (results, arguments) = self
             .kept
             .lock()

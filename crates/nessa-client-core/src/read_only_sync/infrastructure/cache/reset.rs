@@ -76,7 +76,6 @@ fn receipt(
 ) -> Result<Option<ResetReceipt>, CacheError> {
     let old = request.expected();
     let new = request.replacement();
-    // Exact retry correlation occurs in SQL. No external stored identity text is acquired.
     let saved = connection.query_row(
         "SELECT before_downloaded, before_applied, before_facts, after_generation, observed_at_ms
          FROM cache_resets WHERE operation=?1 AND caller=?2 AND receiver=?3 AND origin=?4 AND stream=?5

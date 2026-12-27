@@ -267,7 +267,6 @@ fn absence_proof_rejects_foreign_request_and_restored_contradictions_without_rep
         }
         let restored = OwnershipGraph::restore(history.clone());
         assert!(restored.refusal().is_some(), "contradiction {mutation}");
-        // Restore retains the contradictory authority instead of repairing it.
         assert_eq!(restored.snapshot().lifetimes, history.lifetimes);
     }
     let mut child = OwnershipGraph::new();

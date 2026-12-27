@@ -250,8 +250,6 @@ impl SaveCommits {
             .collect::<Vec<_>>();
         let lead = receipts[0].clone();
         attempt.cursor = from + committed;
-        // A full chunk may be followed by another chunk. A short prefix means a
-        // later item in this chunk was refused; do not group past that refusal.
         attempt.mode = if committed == total {
             Mode::Ready { from, receipts }
         } else {

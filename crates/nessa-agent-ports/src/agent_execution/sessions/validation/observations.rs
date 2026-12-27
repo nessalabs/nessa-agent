@@ -25,8 +25,6 @@ pub(super) struct Observations {
     declines: HashMap<ReviewDeclineId, usize>,
     asked_ids: HashSet<QuestionId>,
     open_questions: HashSet<QuestionId>,
-    // Each MCP tool call's first observation naming its MCP identity, so an
-    // app a later message names is found without scanning the invocation.
     mcp_tool_calls: HashMap<ToolCallId, usize>,
     identity_bytes: usize,
 }
@@ -70,9 +68,6 @@ impl Observations {
             ExecutionUpdate::PermissionRequested { id, tool_id, .. } => {
                 validate_observation_id(id.as_str()).map_err(corrupt)?;
                 validate_observation_id(tool_id.as_str()).map_err(corrupt)?;
-                // A permission id and a decline id are different identities.
-                // The same decimal may name both. A second request for one
-                // permission id is still the same review repeated.
                 if self.review_ids.contains(id) {
                     return Err(corrupt(
                         "permission identity is repeated within an invocation",
@@ -100,10 +95,6 @@ impl Observations {
                 else {
                     unreachable!("review correlation index")
                 };
-                // A cancellation made by a deadline names the deadline the
-                // review published, not another. A deadline cancels only when
-                // it denies and the review offered no denial to select, so
-                // that denial cannot stop the turn either.
                 if let CancellationOrigin::Deadline(cancelled_by) = cancellation.origin() {
                     let offers_denial = options
                         .choices()
@@ -174,12 +165,6 @@ impl Observations {
                 }
                 ObservationUndo::Declined(observation.id().clone(), previous)
             }
-            // A deadline's answer ends its review as a cancellation does, so
-            // a later cancellation of it contradicts the notice. A deadline
-            // that cancelled its review comes after that cancellation and
-            // finds nothing pending. A notice that is not the review's own
-            // published deadline answered nothing, so it ends nothing, and
-            // neither does one whose effect no offered option could select.
             ExecutionUpdate::DeadlineAnswered { id, effect, reason } => {
                 let answered = self.reviews.get(id).is_some_and(|&previous| {
                     let ExecutionUpdate::PermissionRequested {

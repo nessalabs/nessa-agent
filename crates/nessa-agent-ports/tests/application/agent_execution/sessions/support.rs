@@ -205,7 +205,6 @@ pub(super) fn steered_log(
             ))
         })
     };
-    // Opened, then each earlier turn whole.
     let mut changes = record_log(&snapshot(earlier.to_vec()));
     changes.extend([
         SessionChange::InputAccepted(Box::new(running)),

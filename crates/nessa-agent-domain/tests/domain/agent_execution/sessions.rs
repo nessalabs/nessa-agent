@@ -298,7 +298,6 @@ fn answered_and_cancelled_permission_identities_cannot_be_reopened_with_replayed
             .unwrap()
             .is_empty());
 
-        // Permission identities belong to an execution, so a later one can reuse them.
         session
             .finish_execution(&execution("first"), Ok(ExecutionOutcome::Completed))
             .unwrap();

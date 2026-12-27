@@ -1,6 +1,3 @@
-//! Purging one receiver after an authenticated Terminal status: atomic with its
-//! receipt, idempotent, scoped to that receiver, and a fence for later applies
-//! (design row PC3). SDK-produced physical records and the real cache.
 use super::{fixtures::*, ReadOnlyCache};
 use crate::read_only_sync::application::device::{CachePurges, PurgeReceipt};
 use nessa_auth::domain::{ResourceId, MAX_IDENTIFIER_BYTES};
@@ -103,7 +100,6 @@ async fn purge_is_atomic_audited_and_fences_the_receiver() {
         (cause.as_str(), initiator.as_str()),
         ("TerminalEnrollment", "GatewayStatus")
     );
-    // Repeating returns the original receipt and changes nothing.
     assert_eq!(
         cache
             .purge_receiver(&ResourceId::new("receiver").unwrap())
@@ -111,8 +107,6 @@ async fn purge_is_atomic_audited_and_fences_the_receiver() {
         receipt
     );
 
-    // The receipt fences the receiver: no transcript or catalogue apply may
-    // put rows back, here or through another handle.
     let mut late = super::fixtures::cache(&cache_path(root.path(), "cache.sqlite3"));
     let replay: Vec<_> = records.iter().take(2).cloned().collect();
     assert_eq!(
@@ -125,13 +119,9 @@ async fn purge_is_atomic_audited_and_fences_the_receiver() {
         Err(CatalogueStoreError::Fenced)
     );
     assert_eq!(rows(&late, "receiver"), 0);
-    // Another receiver still reads and writes.
     assert!(late.observe_head(&other_scope(), 0).is_ok());
 }
 
-/// A cache file at an older schema version, as every cache made before
-/// retained walks were noted is, is refused at open with its own typed cause,
-/// and nothing in it is changed: the version is the one check of the shape.
 #[test]
 fn an_older_cache_file_is_refused_as_outdated_schema() {
     let root = tempfile::tempdir().unwrap();
@@ -150,8 +140,6 @@ fn an_older_cache_file_is_refused_as_outdated_schema() {
     assert_eq!(std::fs::read(&path).unwrap(), before);
 }
 
-/// A finished walk is noted per catalogue, replaced by the next, and goes
-/// with the receiver's other rows when it is purged.
 #[test]
 fn a_walk_marker_is_kept_per_catalogue_and_goes_with_a_purge() {
     let root = tempfile::tempdir().unwrap();

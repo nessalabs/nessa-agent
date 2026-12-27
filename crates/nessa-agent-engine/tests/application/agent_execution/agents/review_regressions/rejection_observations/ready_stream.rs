@@ -16,8 +16,6 @@ impl ExecutionEventStream for ReadyEvents {
             if self.1 .1.load(Ordering::SeqCst) < 2 {
                 return std::future::pending().await;
             }
-            // This stream never yields Pending. Stop the test on an unexpected
-            // second poll, rather than relying on a timeout on a busy executor.
             assert_eq!(
                 self.0.fetch_add(1, Ordering::SeqCst),
                 0,

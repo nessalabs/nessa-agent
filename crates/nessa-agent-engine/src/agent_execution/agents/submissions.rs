@@ -118,8 +118,6 @@ async fn successor_receipt(
             .invocations
             .iter()
             .find(|record| record.request.execution_id == next)?;
-        // Followed only while a later successor is saved: the newest one
-        // answers, however it ended, and an older link's receipt does not.
         if resumed_turn_id(&snapshot.invocations, &next).is_some() {
             id = next;
             continue;
@@ -144,8 +142,6 @@ pub(super) async fn recover(
     mode: SubmissionMode,
 ) -> Option<Result<SteeringDelivery, AgentError>> {
     let record = manager.submission(&input.execution_id).await?;
-    // A retry under a different initiation is a different submission, the
-    // same as one from a different actor.
     if record.request != *input
         || record.actor != submitter.context
         || record.initiation != submitter.initiation
@@ -161,9 +157,6 @@ pub(super) async fn recover(
             evidence,
         )))
     };
-    // Owed work continues in a successor: a retry answers as that turn
-    // does, even while the original's own receipt is still held
-    // (`a_retry_of_a_resumed_turn_answers_as_its_successor`).
     if record.scheduling.last().is_some_and(continued) {
         if let Some(answer) = successor_receipt(manager, receipts, input).await {
             return Some(answer);
@@ -179,13 +172,9 @@ pub(super) async fn recover(
                 .map(|(target, evidence)| SteeringDelivery::Injected { target, evidence }),
         });
     }
-    // Restored evidence is a receipt, never an instruction to replay provider work.
     let has_result = record.result.is_some();
     let result = match record.scheduling.last() {
         Some(event) if event.stage == InvocationStage::Injected => {
-            // Provider acceptance is authoritative for delivery. A later local
-            // stop or evidence failure cannot turn confirmed injection into a
-            // retryable provider operation.
             return Some(event.target.clone().map_or_else(
                 || Err(AgentError::SubmissionUnresolved),
                 |target| {

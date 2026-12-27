@@ -275,8 +275,6 @@ async fn unstarted_absence_with_lost_committed_ack_keeps_first_close_across_rest
     let room = CountedRoom::new(1);
     let (original, _, request, child) = unstarted_preparation(room.clone(), false).await;
     let store = original.store.clone();
-    // Start a new host over the real reserved prefix, with an adapter that
-    // commits the first absence snapshot but loses its acknowledgement.
     drop(original);
     let room = CountedRoom::new(1);
     let factory = ScriptFactory::new();
@@ -414,8 +412,6 @@ async fn refused_restored_absence_cannot_release_a_previously_retained_reservati
         .await
         .unwrap();
     let mut contradictory = proof_world.store.read().await.unwrap();
-    // A real completed absence is not authority after its retained ancestry
-    // becomes contradictory. The already-held quota must remain untouched.
     contradictory.spawns[0].binding.parent_lifetime = child.clone();
     contradictory.spawns[0].binding.parent_session = contradictory.spawns[0].child_session.clone();
     world.store.write(&contradictory).await.unwrap();
@@ -587,8 +583,6 @@ async fn unstarted_recovery_does_not_join_or_replace_an_ancestors_held_close() {
     let held = room.held.load(Ordering::SeqCst);
     release.notify_one();
     let closed = closing.await.unwrap();
-    // Release and join the real cleanup owner even if the recovery assertion
-    // intentionally fails under a rule-removal probe.
     recovered.unwrap().unwrap();
     closed.unwrap();
     assert!(

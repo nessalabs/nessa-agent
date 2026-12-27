@@ -449,8 +449,6 @@ impl ProviderSessionBackend for CloseSettledBackend {
         Box::pin(async move {
             let result: Result<CloseOutcome, AgentError> = {
                 async {
-                    // Confirmed cleanup must release admitted execution, even when the
-                    // event stream is exhausted and the caller has dropped its waiter.
                     self.closed.send_replace(true);
                     Ok(CloseOutcome { forced: false })
                 }
@@ -590,7 +588,6 @@ struct FailedEvents(Arc<RecordingSession>);
 impl ExecutionEventStream for FailedEvents {
     fn next(&mut self) -> ProviderObservationFuture<'_> {
         Box::pin(async {
-            // This fixture produces invocation observations only after execute starts.
             if self.0.prompts.load(Ordering::SeqCst) == 0 {
                 return std::future::pending().await;
             }

@@ -82,8 +82,6 @@ enum CutState {
     Interrupted(u64),
 }
 
-// The one existing driver still owns the request and checkpoint. Arm only for
-// its Page, not the selector, Bind, Head, or any prior scope authorization.
 #[cfg(feature = "test-support")]
 struct PageCutSource<'a, S> {
     source: S,
@@ -137,7 +135,6 @@ impl<S: Read + Write> Read for CutIo<'_, S> {
             if let Some(cut) = self.cut {
                 match cut.get() {
                     CutState::Page(after) => {
-                        // Feed one real decoder byte from the accepted reply.
                         let count = self.inner.read(&mut bytes[..1])?;
                         if count == 1 {
                             cut.set(CutState::Prefix(after));
@@ -145,9 +142,6 @@ impl<S: Read + Write> Read for CutIo<'_, S> {
                         return Ok(count);
                     }
                     CutState::Prefix(after) => {
-                        // The preceding read has returned to the frame owner.
-                        // Stop only this socket and do not expose TLS bytes
-                        // that it may already hold beyond that first byte.
                         self.inner.interrupt.interrupt()?;
                         cut.set(CutState::Interrupted(after));
                         return Err(Error::from(ErrorKind::ConnectionAborted));
@@ -290,8 +284,6 @@ impl RetainedCache {
             }),
         )
         .map_err(|error| match failure(error) {
-            // After the explicit preflight, the stock opener cannot tell
-            // whether cancellation was a local stop or a budget cut.
             ReadFailure::Stopped => ReadFailure::Unreachable,
             other => other,
         })?;
@@ -334,8 +326,6 @@ impl RetainedCache {
             ),
             None => self.one_record_page_for_test(scope, &mut authorizer, &mut source),
         };
-        // The driver is the sole cache owner. A teardown error must not
-        // change the meaning of a previously successful durable commit.
         let _ = session.close();
         result
     }
@@ -354,7 +344,6 @@ impl RetainedCache {
             },
             scope,
         )?;
-        // Do not open the private cache until the exact record Bind succeeds.
         let result = (|| {
             let mut cache = open_cache()?;
             let (mut authorizer, mut source) = session.parts();
@@ -384,8 +373,6 @@ impl RetainedCache {
                 refusal.get(),
             )
         })();
-        // Close an accepted binding even if opening the cache failed; close
-        // cannot turn an already admitted durable result into a failed write.
         let _ = session.close();
         result
     }
@@ -490,8 +477,6 @@ pub(super) fn accept_selection(
     }
 }
 
-// This mapper is only for the selected joined read. The direct and
-// partial-frame fixtures retain their existing result adapters.
 fn joined_record_failure(error: RecordDriverError, local: Option<&CacheError>) -> ReadFailure {
     if matches!(error.freshness_failure, Some(CacheError::Uncertain)) {
         return ReadFailure::CacheUncertain;

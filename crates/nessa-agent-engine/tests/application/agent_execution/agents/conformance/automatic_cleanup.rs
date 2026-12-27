@@ -63,7 +63,6 @@ async fn automatic_cleanup_failures_survive_every_invocation_result_and_restorat
                             backend.shutdowns.lock().unwrap().as_slice(),
                             &[SessionCloseRequest::ExecutionFailed]
                         );
-                        // Load an independent copy through the same public initialization boundary.
                         let restored_storage = MemoryStorage::default();
                         restored_storage.0.lock().unwrap().snapshot = Some(saved);
                         let (restored, _, _) =
@@ -75,7 +74,6 @@ async fn automatic_cleanup_failures_survive_every_invocation_result_and_restorat
                             Some(report)
                         );
                         bounded(restored.close(actor())).await.unwrap();
-                        // Finish fixture resource ownership even in the deliberately failed case.
                         *backend.cleanup.lock().unwrap() =
                             CleanupReport::confirmed(CloseOutcome { forced: false });
                         let _ = bounded(agent.close(actor())).await;
@@ -185,8 +183,6 @@ async fn automatic_stop_keeps_native_steering_cause_across_retry_and_restoration
             }
         });
         bounded(backend.steering_admitted.notified()).await;
-        // Native delivery is pending before the independent execution reports
-        // that this provider generation must stop. No explicit closer exists.
         release_execution.send(()).unwrap();
         let error = bounded(steering).await.unwrap().err().unwrap();
         assert!(bounded(running).await.unwrap().is_err());

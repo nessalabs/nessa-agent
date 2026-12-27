@@ -46,8 +46,6 @@ impl ExecutionAudit for PanickingAudit {
 
 #[test]
 fn audit_error_diagnostics_stay_with_the_caller_and_out_of_tracing() {
-    // As in caller_wakers' tracing capture: isolate process-wide callsite
-    // interest from parallel tests, with a current-thread subscriber/runtime.
     if env::var_os(CHILD).is_none() {
         let name = format!(
             "{}::audit_error_diagnostics_stay_with_the_caller_and_out_of_tracing",

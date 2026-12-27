@@ -1,4 +1,3 @@
-//! Saved output joins captured work with the current cache owner, under competing writes.
 use super::fixtures::*;
 use crate::read_only_sync::{
     application::{driver::RecordRun, reset::CacheResets, GatewayAttempt, GatewayOutcome},

@@ -11,9 +11,6 @@ use serde::de::{self, DeserializeSeed, MapAccess, SeqAccess, Visitor};
 use shape::{Shape, ERROR_BYTES, KEY_BYTES};
 use std::{cell::Cell, fmt, io::Read, rc::Rc};
 
-// The retained output envelope is 128 MiB, with a 4 MiB prompt and independent
-// bounded provider/cleanup diagnostics. Count decoded text and structural slots
-// here; final typed validation enforces actual retained capacities and payloads.
 pub(super) const CHANGE_BYTES: usize = 160 * 1024 * 1024;
 const FINALIZED_RECIPE_BYTES: usize = 2 * 128 * ERROR_BYTES;
 const FINALIZED_RECIPE_NODES: usize = 2 * 128 * 128;
@@ -87,9 +84,6 @@ impl Seed {
             recipe,
             error_depth: self.error_depth
                 + usize::from(matches!(shape, Shape::Error) || storage_node),
-            // Plain storage leaves use their enclosing AgentError budget. Only
-            // failed acknowledgements and shutdown aggregates establish the
-            // storage diagnostic budget; nested aggregates share it.
             storage: if matches!(shape, Shape::StorageChildren)
                 || (matches!(shape, Shape::StorageError)
                     && matches!(self.shape, Shape::FailedAcknowledgement))
@@ -201,8 +195,6 @@ impl<'de> Visitor<'de> for Seed {
     fn visit_map<M: MapAccess<'de>>(self, mut map: M) -> Result<(), M::Error> {
         self.error_node()?;
         self.charge(0)?;
-        // Only the root object of a batch or checkpoint carries the marker.
-        // A non-object that walks successfully is corrupt, not unmarked.
         if let Some(version) = &self.version {
             if matches!(version.get(), RecordVersion::Unseen) {
                 version.set(RecordVersion::Absent);
@@ -250,8 +242,6 @@ impl<'de> Visitor<'de> for Seed {
         self.charge(0)?;
         let mut count = 0usize;
         loop {
-            // The rejecting seed checks before deserializing the next value,
-            // rather than allowing Serde to build one oversized excess element.
             let child = self.child(self.shape.element());
             if sequence
                 .next_element_seed(Element {
@@ -361,9 +351,6 @@ fn walk_shape(reader: impl Read, shape: Shape) -> PreflightWalk {
             .end()
             .map_err(|error| StorageError::Corrupt(error.to_string()))
     });
-    // Key order is not significant. A lease object can fail before the walk
-    // reaches `schemaVersion`. A marker this build does not read still wins:
-    // that record is another version, not a lease this build retired.
     let other_version = matches!(
         version.as_deref().map(Cell::get),
         Some(RecordVersion::Other(_))
@@ -403,16 +390,10 @@ fn classify_record_version(
         return walked;
     };
     match version.get() {
-        // A marker this build does not read wins over a later bound failure.
-        // The encoder writes `schemaVersion` first, so a record that exceeds
-        // its budget before that field is still [`StorageError::Corrupt`].
         RecordVersion::Other(found) => Err(StorageError::AnotherVersion { found: Some(found) }),
         RecordVersion::Invalid => Err(super::tools::corrupt(
             "schemaVersion is not an unsigned integer",
         )),
-        // Alpha reads one shape. A finished object with no marker is another
-        // version, and its body is not mapped. A walk that fails first stays
-        // that error.
         RecordVersion::Absent => match walked {
             Ok(()) => Err(StorageError::AnotherVersion { found: None }),
             Err(error) => Err(error),
@@ -487,8 +468,6 @@ impl<'de> Visitor<'de> for VersionSeed {
     }
 
     fn visit_seq<S: SeqAccess<'de>>(self, _sequence: S) -> Result<(), S::Error> {
-        // The `[` is already consumed. Do not read elements: `end_seq` only
-        // peeks the next byte when this returns an error.
         self.refuse_compound()
     }
 
