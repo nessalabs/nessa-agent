@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from "react"
 import type { SimulatorsSource } from "../application/ports"
 import {
+  isRoomFor,
   mostPasted,
   pastedPieces,
   withInput,
@@ -62,7 +63,12 @@ export function useInputs({
     (text: string) => {
       if (text.length > mostPasted)
         return told.current.onTrouble({ words: "That’s too long to paste" })
-      pastedPieces(text).forEach((piece) => press(piece))
+      const pieces = pastedPieces(text)
+      if (!isRoomFor(waiting.current, pieces.length))
+        return told.current.onTrouble({
+          words: "The phone is still busy. Paste it again",
+        })
+      pieces.forEach((piece) => press(piece))
     },
     [press],
   )

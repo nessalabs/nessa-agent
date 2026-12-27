@@ -619,7 +619,7 @@ async function simulatorOff(page) {
 async function simulatorOn(page) {
   await simulatorOff(page)
   await page.getByRole("button", { name: /^Start iPhone/ }).click()
-  await page.getByRole("application", { name: /^Screen of iPhone/ }).waitFor()
+  await page.locator("[data-picture=shown]").waitFor()
   await page.waitForTimeout(600)
 }
 

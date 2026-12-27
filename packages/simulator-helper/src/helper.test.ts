@@ -16,6 +16,7 @@ import { createInterface } from "node:readline"
 
 import { afterEach, expect, it } from "vitest"
 
+import { NotDone } from "./asked"
 import { Simulator, spotsAfter } from "./simulator"
 import { edgeOf, turnIsKnown, uprightSpot } from "./turned"
 
@@ -332,6 +333,31 @@ it("[SIM-007|test|buttons] presses the home and the side button", async () => {
     { input: 4, button: "home" },
     { input: 4, button: "lock" },
   ])
+})
+
+it("[SIM-007|test|by-keys-broken] says a text may be half typed when a later letter fails, and that nothing was done when the first does", async () => {
+  const typing = async (text: string, failsAt: number) => {
+    let sent = 0
+    const next = () =>
+      ++sent === failsAt
+        ? Promise.reject(new NotDone("refused", "no"))
+        : Promise.resolve({ status: 200, body: {} })
+    const simulator = new Simulator({
+      get: next,
+      post: next,
+      pasteboard: next,
+      input: { send: async () => void (await next()) },
+      wait: () => Promise.resolve(),
+      now: () => 0,
+      run: "r",
+    })
+    return simulator
+      .answer({ id: 1, ask: "type", text, byKeys: true })
+      .catch((error: unknown) => error)
+  }
+  expect(await typing("ab", 1)).toMatchObject({ why: "refused" })
+  expect(await typing("ab", 3)).toMatchObject({ why: "perhapsDone" })
+  expect(await typing("aé", 3)).toMatchObject({ why: "perhapsDone" })
 })
 
 it("[SIM-007|test|keys] presses the delete and the return key", async () => {

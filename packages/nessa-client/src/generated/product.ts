@@ -13808,7 +13808,7 @@ export interface SimulatorTypeParams {
   simulatorId: string
   /** The text. It is kept in no log and no record. */
   text: string
-  /** Press the keys instead, as a person at a keyboard does. What a US keyboard has no key for is pasted. A pasted text can get a space before it from iOS. */
+  /** Press the keys instead, as a person at a keyboard does, for at most 200 letters. What a US keyboard has no key for is pasted. A pasted text can get a space before it from iOS. */
   byKeys?: boolean
 }
 /** A button of the phone, or a key of its keyboard. side locks and wakes it. delete takes away what is before the cursor. */

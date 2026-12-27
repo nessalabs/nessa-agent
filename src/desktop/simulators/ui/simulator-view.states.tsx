@@ -129,6 +129,21 @@ const pictureEnds = (why: PictureEnd) =>
   )
 export const PictureStopped = pictureEnds("lost")
 export const PictureNotAllowed = pictureEnds("denied")
+const sample = sampleSimulators({ after: () => {}, mac: withPower("on") })
+export const PictureStoppedInApp = showing(
+  withPower("on"),
+  {
+    watch: (phoneId, reader) =>
+      sample.watch(phoneId, {
+        ...reader,
+        draw: async (packet) => {
+          await reader.draw(packet)
+          if (packet.kind !== "how") reader.ended("lost")
+        },
+      }),
+  },
+  "17",
+)
 const refusing = showing(
   {},
   {

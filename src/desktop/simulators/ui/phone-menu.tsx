@@ -48,9 +48,7 @@ export function PhoneMenu({
         {isOn ? (
           <>
             <MenuSeparator />
-            <MenuItem inset onSelect={onTurnOff}>
-              Turn off
-            </MenuItem>
+            <MenuItem onSelect={onTurnOff}>Turn off</MenuItem>
           </>
         ) : null}
       </DropdownMenuContent>

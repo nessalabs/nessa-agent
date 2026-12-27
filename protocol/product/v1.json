@@ -34701,7 +34701,7 @@
         },
         "byKeys": {
           "type": "boolean",
-          "description": "Press the keys instead, as a person at a keyboard does. What a US keyboard has no key for is pasted. A pasted text can get a space before it from iOS."
+          "description": "Press the keys instead, as a person at a keyboard does, for at most 200 letters. What a US keyboard has no key for is pasted. A pasted text can get a space before it from iOS."
         }
       },
       "required": ["requestId", "simulatorId", "text"]

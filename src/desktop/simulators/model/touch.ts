@@ -16,7 +16,7 @@ export interface Box {
 const whole = 10_000
 const stillPixels = 6
 const heldMs = 450
-const longestMs = 5_000
+export const longestMs = 5_000
 
 const part = (length: number, of: number) =>
   Math.round(Math.min(1, Math.max(0, length / of)) * whole)

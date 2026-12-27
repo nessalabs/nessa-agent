@@ -69,9 +69,9 @@ what the person is doing.
 - **SIMVIEW-005** [test]: The one shown is the phone beside the chat, else one that is on, else the newest iPhone. Another can be picked by name, and the picked one is put beside the chat when it is on.
   Required scenarios: which-one, picked, chat-first, not-put, closed-first
 - **SIMVIEW-006** [test]: The live picture fills the phone in its own shape. One that breaks is opened again after 1, 2 and 4 seconds, and then only when asked. It is closed with the view, with the phone, and before another is opened.
-  Required scenarios: drawn, opened-again, gives-up, closed
+  Required scenarios: drawn, opened-again, gives-up, words, closed
 - **SIMVIEW-007** [test]: A press on the picture is a tap at that place, a press that moves is a drag of the same length and time, and a long press is held. Letters go to the phone as presses of their keys, pasted text as a paste, delete and return as their keys. They reach it in the order they were made, one at a time.
-  Required scenarios: tap, drag, long-press, letters-together, in-order, held-key, pasted, by-keys
+  Required scenarios: tap, drag, long-press, letters-together, in-order, held-key, pasted, by-keys, within-limits
 - **SIMVIEW-008** [test]: Home and Lock are under the phone. Turning it off is in the phone's menu, and takes it from the chat.
   Required scenarios: buttons, turned-off, late-answer, another-picked
 - **SIMVIEW-009** [eval]: A person opens the simulator from a chat, starts the phone, sees its picture, taps it, and finds it behind the chat's button.
@@ -103,7 +103,9 @@ what the person is doing.
 ## Not here
 
 - Turning the phone, recordings, screenshots, pointing at something, light and dark.
-- Letters that need more than one key, such as accents and Chinese. They can be pasted.
+- Typing with an input method, such as Chinese. An accented letter that has one key
+  on the person's keyboard is pasted, and iOS can put a space before it. Such text is
+  best pasted whole.
 - Moving the finger live: a drag is sent when the finger lifts.
 - The agent's use of the phone, with its cursor.
 - A phone for a chat that runs in the cloud.

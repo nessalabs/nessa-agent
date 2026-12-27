@@ -6,7 +6,8 @@ import { IconButton } from "../../ui/icon-button"
 import type { Trouble } from "../model/phone-session"
 import type { Phone } from "../model/phones"
 import { setupOf } from "../model/setup-steps"
-import { LivePhone } from "./live-phone"
+import { pictureNote } from "../model/words"
+import { LivePhone, type ShownPicture } from "./live-phone"
 import { PhoneMenu } from "./phone-menu"
 import { SetupSteps } from "./setup-steps"
 import type { SimulatorsHere } from "./simulators-context"
@@ -33,12 +34,14 @@ function PhoneOn({
   onEnded,
   onTrouble,
   onWorked,
+  onPicture,
 }: {
   here: SimulatorsHere
   phone: Phone
   onEnded: () => void
   onTrouble: (trouble: Trouble) => void
   onWorked: () => void
+  onPicture: (picture: ShownPicture | undefined) => void
 }) {
   const { press, paste } = useInputs({
     source: here.source,
@@ -54,6 +57,7 @@ function PhoneOn({
         onInput={press}
         onPasted={paste}
         onEnded={onEnded}
+        onPicture={onPicture}
       />
       <div className="phone-controls" role="toolbar" aria-label="Phone buttons">
         <IconButton
@@ -117,6 +121,8 @@ export function SimulatorView({
     onTurnedOff,
   })
   const { shown, trouble } = phone
+  const [picture, setPicture] = useState<ShownPicture>()
+  const note = picture ? pictureNote(picture.state) : undefined
   const isSlow = useIsSlow(shown.kind === "phone" && shown.power === "starting")
   const { page: pageRef, follow } = useFocusFollows(
     shown.kind === "phone" ? shown.power : shown.kind,
@@ -137,8 +143,13 @@ export function SimulatorView({
         <span className="artifact-toolbar-title">Simulator</span>
       )}
       <span className="phone-trouble" role="status" title={trouble?.reason}>
-        {trouble?.words}
+        {trouble?.words ?? note}
       </span>
+      {picture?.state.is === "lost" ? (
+        <Button type="button" variant="outline" size="sm" onClick={picture.again}>
+          Try again
+        </Button>
+      ) : null}
     </>
   )
   const page = () => {
@@ -193,6 +204,7 @@ export function SimulatorView({
             onEnded={() => void phone.look()}
             onTrouble={phone.onTrouble}
             onWorked={phone.onWorked}
+            onPicture={setPicture}
           />
         ) : (
           <>

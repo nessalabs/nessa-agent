@@ -18,6 +18,7 @@ export type PhoneInput =
   | { readonly kind: "press"; readonly button: PhoneButton }
 
 export const textAtOnce = 4_000
+export const typedAtOnce = 200
 export const mostPasted = 32_000
 export const mostWaiting = 64
 
@@ -29,11 +30,14 @@ export function withInput(
   if (
     input.kind === "type" &&
     last?.kind === "type" &&
-    last.text.length + input.text.length <= textAtOnce
+    last.text.length + input.text.length <= typedAtOnce
   )
     return [...waiting.slice(0, -1), { kind: "type", text: last.text + input.text }]
   return waiting.length < mostWaiting ? [...waiting, input] : waiting
 }
+
+export const isRoomFor = (waiting: readonly PhoneInput[], more: number) =>
+  waiting.length + more <= mostWaiting
 
 export function pastedPieces(text: string): readonly PhoneInput[] {
   const pieces: string[] = []

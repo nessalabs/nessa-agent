@@ -20,7 +20,7 @@ use nessa_gateway_frame::{Caller, Feeds, Handle, LiveSource, Refused, Routes, To
 use nessa_product_values::{shapes::EmptyResult, NoParams, SharedRefusal, MAX_REQUEST_ID_BYTES};
 use nessa_simulators::{
     application::{Request, Simulators, Watched},
-    domain::{Ask, Button, Part, SimulatorId, Spot, LONGEST_DRAG, LONGEST_TEXT},
+    domain::{Ask, Button, Part, SimulatorId, Spot, LONGEST_DRAG, LONGEST_TEXT, MOST_KEYS},
 };
 
 mod audit;
@@ -230,10 +230,14 @@ impl Handle<SimulatorsType> for SimulatorsArea {
         if params.text.is_empty() || params.text.len() > LONGEST_TEXT {
             return Err(Odd.into());
         }
+        let by_keys = params.by_keys.unwrap_or_default();
+        if by_keys && params.text.chars().count() > MOST_KEYS {
+            return Err(Odd.into());
+        }
         let request = request(caller, params.request_id)?;
         let ask = Ask::Type {
             text: params.text,
-            by_keys: params.by_keys.unwrap_or_default(),
+            by_keys,
         };
         self.input(request, &params.simulator_id, ask).await
     }

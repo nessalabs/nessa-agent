@@ -1,11 +1,11 @@
 import {
+  useEffect,
   useRef,
   useState,
   type ClipboardEvent,
   type KeyboardEvent,
   type PointerEvent,
 } from "react"
-import { Button } from "@nessa-ui/react/button"
 import { useElapsed } from "../../../clock"
 import { inputOfKey, type PhoneInput } from "../model/phone-inputs"
 import type { Phone } from "../model/phones"
@@ -15,34 +15,9 @@ import type { PictureState } from "../model/picture-retry"
 import type { SimulatorsHere } from "./simulators-context"
 import { usePicture } from "./use-picture"
 
-function PictureNote({ state, onAgain }: { state: PictureState; onAgain: () => void }) {
-  if (state.is === "shown") return null
-  if (state.is === "opening" && state.failures === 0)
-    return (
-      <p className="phone-picture-first" role="status">
-        Getting the picture
-      </p>
-    )
-  if (state.is === "opening" || state.is === "waiting")
-    return (
-      <p className="phone-picture-note" role="status">
-        The picture stopped. Reconnecting
-      </p>
-    )
-  if (state.is === "denied")
-    return (
-      <p className="phone-picture-note" role="status">
-        You can’t see this phone
-      </p>
-    )
-  return (
-    <p className="phone-picture-note" role="status">
-      Couldn’t reconnect. The phone is still on
-      <Button type="button" size="sm" className="phone-text-button" onClick={onAgain}>
-        Try again
-      </Button>
-    </p>
-  )
+export interface ShownPicture {
+  readonly state: PictureState
+  readonly again: () => void
 }
 
 export function LivePhone({
@@ -51,12 +26,14 @@ export function LivePhone({
   onInput,
   onPasted,
   onEnded,
+  onPicture,
 }: {
   here: SimulatorsHere
   phone: Phone
   onInput: (input: PhoneInput, isRepeat?: boolean) => void
   onPasted: (text: string) => void
   onEnded: () => void
+  onPicture: (picture: ShownPicture | undefined) => void
 }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const elapsed = useElapsed()
@@ -68,6 +45,8 @@ export function LivePhone({
     canvas,
     onEnded,
   })
+  useEffect(() => onPicture({ state, again }), [state, again, onPicture])
+  useEffect(() => () => onPicture(undefined), [onPicture])
   const finger = ({ clientX, clientY }: PointerEvent): Finger => ({
     x: clientX,
     y: clientY,
@@ -136,7 +115,11 @@ export function LivePhone({
           />
         ) : null}
       </div>
-      <PictureNote state={state} onAgain={again} />
+      {state.is === "opening" && state.failures === 0 ? (
+        <p className="phone-picture-first" role="status">
+          Getting the picture
+        </p>
+      ) : null}
     </PhoneBody>
   )
 }

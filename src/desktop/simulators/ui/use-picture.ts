@@ -1,4 +1,11 @@
-import { useEffect, useReducer, useRef, useState, type RefObject } from "react"
+import {
+  useCallback,
+  useEffect,
+  useReducer,
+  useRef,
+  useState,
+  type RefObject,
+} from "react"
 import { useElapsed, useVisibilityPoll } from "../../../clock"
 import type { PictureSize } from "../application/ports"
 import { newPicture, pictureState, waitOf } from "../model/picture-retry"
@@ -50,5 +57,6 @@ export function usePicture({
     intervalMs: waitOf(state),
     onPoll: () => tell({ type: "open" }),
   })
-  return { state, size, again: () => tell({ type: "again" }) }
+  const again = useCallback(() => tell({ type: "again" }), [])
+  return { state, size, again }
 }

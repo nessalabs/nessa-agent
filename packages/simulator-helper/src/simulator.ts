@@ -188,9 +188,14 @@ export class Simulator {
   }
 
   async #typeByKeys(text: string): Promise<undefined> {
+    let isBegun = false
+    const step = async (next: () => Promise<undefined>) => {
+      await (isBegun ? begun(next) : next())
+      isBegun = true
+    }
     for (const typed of typedByKeys(text))
-      if ("pasted" in typed) await this.#paste(typed.pasted)
-      else for (const key of typed.keys) await this.#key(key)
+      if ("pasted" in typed) await step(() => this.#paste(typed.pasted))
+      else for (const key of typed.keys) await step(() => this.#key(key))
   }
 
   async #paste(text: string): Promise<undefined> {

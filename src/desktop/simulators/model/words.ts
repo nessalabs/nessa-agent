@@ -1,4 +1,5 @@
 import type { Trouble } from "./phone-session"
+import type { PictureState } from "./picture-retry"
 
 export type SimulatorRefusal = "denied" | "stopped" | "failed" | "unanswered"
 
@@ -25,5 +26,20 @@ export function troubleOf(
       return { words: didNot[asked], reason: "Nessa didn’t get an answer" }
     case "failed":
       return { words: didNot[asked], ...(words ? { reason: words } : {}) }
+  }
+}
+
+export function pictureNote({ is, failures }: PictureState): string | undefined {
+  switch (is) {
+    case "shown":
+      return undefined
+    case "opening":
+      return failures > 0 ? "The picture stopped. Reconnecting" : undefined
+    case "waiting":
+      return "The picture stopped. Reconnecting"
+    case "lost":
+      return "Couldn’t reconnect"
+    case "denied":
+      return "You can’t see this phone"
   }
 }

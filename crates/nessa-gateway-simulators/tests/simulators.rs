@@ -367,6 +367,9 @@ async fn spec_sim_007_a_drag_text_and_a_button_reach_the_simulator() {
     let long = with(json!({ "text": "é".repeat(8_193) }));
     let refused = ask::<SimulatorsType>(&world.area, &me(), long).await;
     assert_eq!(refused, Err((Happened::Nothing, "invalid_request", None)));
+    let many = with(json!({ "text": "é".repeat(201), "byKeys": true }));
+    let refused = ask::<SimulatorsType>(&world.area, &me(), many).await;
+    assert_eq!(refused, Err((Happened::Nothing, "invalid_request", None)));
 }
 
 #[tokio::test]

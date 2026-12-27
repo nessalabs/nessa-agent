@@ -55,7 +55,7 @@ has to know a phone's size.
 - **Text is pasted, or typed by its keys when asked.** A paste takes any letter,
   but it replaces what the simulator's own clipboard held, and iOS can put a space
   before it when there is text already. Keys do neither, so a person's typing goes by
-  keys (`byKeys`). They reach only what a US keyboard has, and the rest is pasted.
+  keys (`byKeys`). Each key is waited for, so it is at most 200 letters. They reach only what a US keyboard has, and the rest is pasted.
   The text is in no log and no program's arguments.
 - **What the Mac lacks is an answer, not an error.** The list says the first
   thing missing, so a screen can say what to do about it.
@@ -103,7 +103,7 @@ sequenceDiagram
 - **SIM-006** [test]: `simulators.tap` touches an element by name or a place. An element is looked up again right before the touch, and one that is gone or off the screen is refused with `simulator_element_gone` and nothing is touched. A name is good only for the helper that gave it: after another took over, it is gone.
   Required scenarios: by-name, by-place, gone-refused, helper-replaced
 - **SIM-007** [test]: `simulators.drag`, `simulators.type` and `simulators.press` move a finger from one place to another, put text in the field that is in use by pasting it or by pressing its keys, and press the home or side button, or the delete or return key. A drag that begins at the bottom edge is told to iOS as one, so it goes home. A place means the same spot whichever way the phone is turned. When the phone shows a sideways picture and nobody told the helper which way it was turned, nothing is touched and the answer says to turn it upright. A finger that was put down is lifted, also when a step fails.
-  Required scenarios: turned-phone, turned-elsewhere, no-accessibility, any-letter, by-keys, keys, finger-lifted, slow-phone, from-the-edge
+  Required scenarios: turned-phone, turned-elsewhere, no-accessibility, any-letter, by-keys, by-keys-broken, keys, finger-lifted, slow-phone, from-the-edge
 - **SIM-008** [test]: Calls on one simulator run one at a time in the order they came. A call on one never waits for another simulator. One that waited 4 minutes, a stop too, is refused as busy and does nothing.
   Required scenarios: in-order, apart, too-long
 - **SIM-009** [test]: A helper ends when Nessa does, also when Nessa is killed. One that ends by itself, or doesn't answer in time, or whose simulator fails it, is let go and the next call starts another. An input it may have done is answered as perhaps done.
