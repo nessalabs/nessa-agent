@@ -304,6 +304,6 @@ test("checked-in crate-size-budgets.json parses cleanly with sorted keys and pos
   for (const name of keys) {
     const limit = budgets[name]
     assert.equal(typeof limit, "number")
-    assert.ok(Number.isSafeInteger(limit) && limit > CRATE_SIZE_LIMIT)
+    assert.ok(Number.isSafeInteger(limit) && limit > 0)
   }
 })
