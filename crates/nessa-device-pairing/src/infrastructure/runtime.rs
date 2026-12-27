@@ -6,7 +6,7 @@ use super::{RegistrationError, RegistrationWorker};
 use crate::application::{
     Approval, CleanupError, DeviceStatusError, FreshStage, IntroducePhone, IntroductionAudit,
     IntroductionVerifier, OwnerError, PairingOwner, PairingReceivers, ReadDevicePairing,
-    ReadOwnerPhoneRecovery, ReceiverError, SettleCleanup,
+    ReadOwnerPhoneRecovery, ReceiverError, SettleCleanup, WaitingIntroductions,
 };
 use nessa_auth::{
     adapters::pairing::{
@@ -19,7 +19,7 @@ use nessa_auth::{
             OwnerDecision, OwnerPhoneStore, PairingStore, PairingStoreError, PairingWorkerFault,
             RuntimeEnd,
         },
-        ports::{AccessReader, Clock, PolicyEvaluator},
+        ports::{AccessReader, Clock, PolicyEvaluator, PortFuture},
         session::AuthenticatedSession,
     },
     domain::{
@@ -39,7 +39,10 @@ pub use owner_phone::PhoneAuthorization;
 use std::{
     io::{Read, Write},
     net::SocketAddr,
-    sync::{Arc, OnceLock},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc, OnceLock,
+    },
 };
 use tokio::{
     runtime::Handle,
@@ -172,6 +175,7 @@ pub struct GatewayPairing {
     inventory: Arc<OnceLock<Arc<dyn FenceCapture>>>,
     introduction: OnceLock<IntroductionWiring>,
     introductions_changed: watch::Sender<u64>,
+    sign_ins_ended: AtomicU64,
 }
 impl GatewayPairing {
     /// Settle this gateway's unfinished records before serving. Every one is
@@ -208,6 +212,7 @@ impl GatewayPairing {
             inventory: Arc::new(OnceLock::new()),
             introduction: OnceLock::new(),
             introductions_changed: watch::Sender::new(0),
+            sign_ins_ended: AtomicU64::new(0),
         })
     }
     /// Public metadata for the listener composition published, never a guessed
@@ -258,6 +263,7 @@ impl GatewayPairing {
             .introduction
             .get()
             .ok_or(IntroductionRefusal::Unavailable)?;
+        let sign_ins_ended = self.sign_ins_ended.load(Ordering::SeqCst);
         let mut bytes = [0; 32];
         entropy
             .try_fill_bytes(&mut bytes)
@@ -283,6 +289,26 @@ impl GatewayPairing {
             (InvitationId::new(invitation), ConsentIntentId::new(consent)),
         )
         .await?;
+        let introduced = match introduced {
+            Introduced::Created(record)
+                if self.sign_ins_ended.load(Ordering::SeqCst) != sign_ins_ended =>
+            {
+                let ended = dependencies.enrollments.end_pairing(
+                    record.id(),
+                    RuntimeEnd::SignedOut,
+                    dependencies.clock.as_ref(),
+                );
+                self.announce_if_introduced(&record);
+                Introduced::Existing(ended.map_err(|error| {
+                    tracing::error!(
+                        ?error,
+                        "a phone introduced as the sign-in ended still waits"
+                    );
+                    IntroductionRefusal::Unavailable
+                })?)
+            }
+            introduced => introduced,
+        };
         let record = introduced.record().clone();
         let attempt = record
             .claim_binding()
@@ -308,6 +334,34 @@ impl GatewayPairing {
             }
         };
         Ok((public, status))
+    }
+    async fn end_waiting(&self) -> Result<(), PairingStoreError> {
+        self.sign_ins_ended.fetch_add(1, Ordering::SeqCst);
+        let dependencies = self.dependencies.clone();
+        let ended = nessa_telemetry::blocking(move || {
+            let mut first = None;
+            for record in dependencies.enrollments.pending_pairings()? {
+                if !record.account_introduced()
+                    || record.intent().resource() != &dependencies.gateway
+                {
+                    continue;
+                }
+                let ended = dependencies.enrollments.end_pairing(
+                    record.id(),
+                    RuntimeEnd::SignedOut,
+                    dependencies.clock.as_ref(),
+                );
+                if let Err(error) = ended {
+                    first.get_or_insert(error);
+                }
+            }
+            first.map_or(Ok(()), Err)
+        })
+        .await
+        .unwrap_or(Err(PairingStoreError::Unavailable));
+        self.introductions_changed
+            .send_modify(|generation| *generation += 1);
+        ended
     }
     fn owner_from(dependencies: &PairingRuntimeDependencies) -> PairingOwner<'_> {
         PairingOwner {
@@ -971,6 +1025,12 @@ impl GatewayPairing {
         self.owners.close();
         self.registration.shutdown().await;
         self.owners.drained().await;
+    }
+}
+
+impl WaitingIntroductions for GatewayPairing {
+    fn end_with_sign_in(&self) -> PortFuture<'_, (), PairingStoreError> {
+        Box::pin(self.end_waiting())
     }
 }
 

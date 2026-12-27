@@ -1,5 +1,9 @@
+use async_trait::async_trait;
 use sha2::{Digest, Sha256};
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::{Arc, Weak},
+    time::Duration,
+};
 
 use nessa_account_key::application::{Holding, SignedIn};
 use nessa_auth::application::{pairing::VerifiedIntroduction, ports::PortFuture};
@@ -8,8 +12,9 @@ use nessa_cloud_contract::{DeviceKind, DeviceList};
 use nessa_cloud_sealing::{from_text_32, introduction_statement, signed_by, IntroductionStatement};
 use nessa_device_pairing::application::{
     IntroductionAudit, IntroductionAuditOutcome, IntroductionAuditRecord,
-    IntroductionAuditUnavailable, IntroductionVerifier,
+    IntroductionAuditUnavailable, IntroductionVerifier, WaitingIntroductions,
 };
+use nessa_device_pairing::infrastructure::IntroductionWiring;
 use nessa_protocol::nessa_cloud::{
     device_name::{validate_name, PHONE_PLATFORM},
     encode_hex,
@@ -19,7 +24,10 @@ use nessa_protocol::pairing::wire::PhoneOnListIntroduction;
 use nessa_timer::clock::{sleep, timeout};
 use tokio::sync::Mutex;
 
-use crate::nessa_cloud::application::{CloudAudit, CloudAuditEvent, CloudAuditRecord, CloudCaller};
+use crate::nessa_cloud::application::{
+    CloudAudit, CloudAuditEvent, CloudAuditRecord, CloudCaller, CloudConnectionWatcher,
+    NessaCloudConnections,
+};
 use crate::nessa_cloud::directory::application::AccountDevices;
 
 pub const INTRODUCTION_CLOCK_SKEW_MS: u64 = 300_000;
@@ -29,14 +37,20 @@ const LIST_RESTS_FOR: Duration = Duration::from_secs(2);
 pub struct CloudIntroductionVerifier {
     signed_in: Arc<SignedIn>,
     devices: Arc<dyn AccountDevices>,
+    waiting: Weak<dyn WaitingIntroductions>,
     one_read: Arc<Mutex<()>>,
 }
 
 impl CloudIntroductionVerifier {
-    pub fn new(signed_in: Arc<SignedIn>, devices: Arc<dyn AccountDevices>) -> Self {
+    pub fn new(
+        signed_in: Arc<SignedIn>,
+        devices: Arc<dyn AccountDevices>,
+        waiting: Weak<dyn WaitingIntroductions>,
+    ) -> Self {
         Self {
             signed_in,
             devices,
+            waiting,
             one_read: Arc::default(),
         }
     }
@@ -130,6 +144,44 @@ impl IntroductionVerifier for CloudIntroductionVerifier {
         device_key: DeviceKey,
     ) -> PortFuture<'a, VerifiedIntroduction, IntroductionRefusal> {
         Box::pin(self.check_listed(introduction, gateway_key, device_key))
+    }
+}
+
+#[async_trait]
+impl CloudConnectionWatcher for CloudIntroductionVerifier {
+    async fn connection_ends(&self) {
+        self.signed_in.ends().await;
+        let Some(waiting) = self.waiting.upgrade() else {
+            return;
+        };
+        if let Err(error) = waiting.end_with_sign_in().await {
+            tracing::error!(
+                ?error,
+                "a phone that asked under the ended sign-in still waits"
+            );
+        }
+    }
+
+    fn connection_changed(&self) {}
+}
+
+pub fn phone_introductions(
+    waiting: Arc<dyn WaitingIntroductions>,
+    connections: &NessaCloudConnections,
+    signed_in: Arc<SignedIn>,
+    devices: Arc<dyn AccountDevices>,
+    audit: Arc<dyn CloudAudit>,
+) -> IntroductionWiring {
+    let verifier = Arc::new(CloudIntroductionVerifier::new(
+        signed_in,
+        devices,
+        Arc::downgrade(&waiting),
+    ));
+    let watcher: Arc<dyn CloudConnectionWatcher> = verifier.clone();
+    connections.add_watcher(Arc::downgrade(&watcher));
+    IntroductionWiring {
+        verifier,
+        audit: Arc::new(CloudIntroductionAudit::new(audit)),
     }
 }
 

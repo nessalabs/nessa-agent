@@ -85,6 +85,7 @@ models link back to the source that owns those decisions.
 - [Reach a gateway through a tunnel](tunnel-connectivity.md)
 - [Pair a device through current receiver holding](device-pairing.md)
 - [Pair a phone introduced by its Nessa Cloud account](account-introduced-phone.md)
+- [End what a phone asked when the computer signs out of Nessa Cloud](introduced-phone-sign-out.md)
 - [Tell the owner which phones are waiting](pairing-waiting.md)
 - [Answer a store outage as a wait, not a sign-out](admission-answers.md)
 - [Carry one request through the gateway](gateway-call.md)

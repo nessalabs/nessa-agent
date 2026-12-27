@@ -151,7 +151,7 @@ pub(super) fn terminal_cause(cause: TerminalCause) -> &'static str {
     match cause {
         TerminalCause::CredentialRevoked => "credentialRevoked",
         TerminalCause::Denied => "denied",
-        TerminalCause::Cancelled => "cancelled",
+        TerminalCause::Cancelled | TerminalCause::SignedOut => "cancelled",
         TerminalCause::Expired => "expired",
         TerminalCause::Restarted => "restarted",
     }

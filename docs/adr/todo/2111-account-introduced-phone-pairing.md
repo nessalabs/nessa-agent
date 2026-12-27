@@ -82,6 +82,9 @@ record. Each row is at least one test.
 | Claimed | `pairing.approve(invitation, other key)` | owner | refused `Conflict`, record unchanged | existing |
 | Claimed | `pairing.deny` | owner | Terminal `Denied`; starts the 10 minute cool-down | existing `End(Denied)` |
 | Claimed | expiry passes | system | Terminal `Expired` | existing `End(Expired)` |
+| Claimed | the Mac's Nessa Cloud sign-in ends | system | Terminal `SignedOut`, no cool-down; the phone is told `cancelled` | `End(SignedOut)` |
+| Claimed after the sign-in ended (the check ran before) | the commit | system | Terminal `SignedOut` at once | `End(SignedOut)` |
+| Approved or later, or a pairing by code | the Mac's Nessa Cloud sign-in ends | system | unchanged | none |
 | Terminal `Expired` | `pairing.approve` | owner | refused `Expired`; the dialog shows "This request expired" | existing |
 | Approved or later | introduction for the same `(A_p, D)` | device | the record's current status | none |
 | Active for `(A_p, D')`, `D' != D` | introduction with `D` | device `D` | a new Claimed record; only an open record (Available, Claimed, Approved, Staging) for `A_p` is `busy` | as the first row |
@@ -90,8 +93,10 @@ record. Each row is at least one test.
 | any | introduction over a tunnel connection | device | refused at the connection, like every request except `OpenProduct` | none |
 
 Introductions change: `pairing.waiting` is pushed after each committed
-introduce, approve, deny, cancel or expiry of an introduced record. A desktop
-that misses an event still sees the record on its next `pairing.pending` poll.
+introduce, approve, deny, cancel, expiry or end by sign-out of an introduced
+record, and once on every new connection. A desktop that was not connected
+therefore hears the records that wait as soon as it is again; it does not poll
+for them.
 
 ## Alternatives considered
 

@@ -86,31 +86,27 @@ function useDevices(gateway: DevicesGateway | undefined): Read & { reload: () =>
     }
     let live = true
     const reads = newestRead()
-    let heard = 0
     const load = async () => {
       const turn = reads.ask()
-      const [list, cloud, linked, introduced, aws] = await Promise.all([
+      const [list, cloud, linked, aws] = await Promise.all([
         gateway.list(),
         gateway.cloud(),
         gateway.linked(),
-        gateway.introduced(),
         gateway.awsSetup?.read(),
       ])
       if (!live || !reads.take(turn)) return
       setRead((last) => ({
+        introduced: last.introduced,
         // A list that could not read the hub this time keeps the last one.
         hub: list.ok && list.value.hub ? hubCard(list.value.hub) : (last.hub ?? null),
         cloud: cloud.ok ? cloud.value : null,
         linked: linked.ok ? linked.value : null,
-        introduced: introduced.ok && turn > heard ? introduced.value : last.introduced,
         listening: list.ok ? list.value.listening : last.listening,
         aws: aws === undefined ? undefined : aws.ok ? aws.value : last.aws,
         unreachable: !list.ok,
       }))
     }
     const stopWaiting = gateway.onWaiting((introduced) => {
-      if (!live) return
-      heard = reads.ask()
       setRead((last) => ({ ...last, introduced }))
     })
     loadRef.current = () => void load()
