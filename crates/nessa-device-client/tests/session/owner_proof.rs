@@ -1,4 +1,3 @@
-//! Public generated-object boundary over actual private preparation and restoration.
 use super::*;
 use crate::{
     test_support::PrivateFixture, NativeCallError, NativeDeviceSession, NativePrivateStateKind,
@@ -100,7 +99,6 @@ fn public_original_proof_cold_restore_and_raw_parent_drop_preserve_exact_facts_w
         matches!(no_credential, NativeCallError::Session { failure } if failure.kind() == NativeSessionFailureKind::NoCredential)
     );
     drop(parent);
-    // The escaped proof owns no parent: raw last drop released the actual FS lease.
     let private = FilePairingState::open(root.path(), Path::new("private")).unwrap();
     assert!(private.load_credential().unwrap().is_none());
     assert!(private.load_pending().unwrap().is_none());

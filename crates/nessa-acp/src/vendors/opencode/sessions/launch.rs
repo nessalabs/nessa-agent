@@ -1,5 +1,3 @@
-// A process adapter: it starts and holds subprocesses for a port its caller
-// owns (scripts/workspace-lints.test.mjs lists it).
 #![allow(clippy::disallowed_types)]
 #![deny(missing_docs)]
 
@@ -167,29 +165,9 @@ impl super::super::Opencode {
             .env("XDG_STATE_HOME", private_home.join("state"))
             .env("XDG_DATA_HOME", private_home.join("data"))
             .env("OPENCODE_PERMISSION", SESSION_POLICY)
-            // The workspace Opencode is pointed at is a checkout, and a
-            // checkout is somebody else's text. Without this, an
-            // `opencode.json` committed to it is read as configuration and
-            // merges into the agent it is about to run.
             .env("OPENCODE_DISABLE_PROJECT_CONFIG", "1")
-            // A plugin's tools run without any permission being asked for, and
-            // its hooks can rewrite the arguments of a tool that was. Neither
-            // is reachable by a policy, so the loading is what has to go: this
-            // empties the external plugin list. Not the default plugins, which
-            // are part of the binary Nessa pinned.
             .env("OPENCODE_PURE", "1")
-            // Opencode refreshes the models.dev catalogue over the network at
-            // startup and every hour after, carrying its version and channel.
-            // Nessa picks the model from its own pinned catalogue and the
-            // binary answers offline from the snapshot built into it, so the
-            // request buys a read-and-plan session nothing and is one more
-            // thing a launch does that nobody asked for.
             .env("OPENCODE_DISABLE_MODELS_FETCH", "1")
-            // The pinned release is the tested one, so a copy that moves on
-            // its own is a version this profile's `initialize` check would
-            // start refusing with nothing saying why. Only Opencode's TUI
-            // reaches the upgrade path and `acp` never does, so this makes a
-            // sentence that is true of the entry point true of the binary.
             .env("OPENCODE_DISABLE_AUTOUPDATE", "1");
     }
 }
@@ -342,38 +320,9 @@ fn capabilities(
         ));
     }
     let text = Modalities::new(true, false, false).expect("text modality is nonempty");
-    // Image input is offered only when composition supplied the bytes' source,
-    // the same rule the Claude binding states. The model's own metadata and
-    // Opencode's advertised prompt capabilities narrow it further; neither can
-    // widen it.
-    //
-    // This binding declared text-only for a while, and the reason has since
-    // expired: the shared worker built every `session/prompt` as a single text
-    // block, so an image declared here had no way to reach the process. It now
-    // builds text and image blocks and gates them on `promptCapabilities.image`
-    // together with a byte source, so the capability is deliverable and
-    // withholding it is what would be the false statement. Opencode's
-    // `initialize` does advertise image prompts, measured against 1.18.31.
-    //
-    // No model a person can select today gets one, and the reason is the
-    // catalogue rather than this line. `opencode/mimo-v2.5-free` declares
-    // `input.image` and records no `imageInput` limits, and
-    // `EffectiveCapabilities` offers image input only where the limits are —
-    // without them nothing can prepare an image the model would accept — so the
-    // effective input modality comes out text for all shipped OpenCode entries.
-    // This declaration is still the right one: the layer that cannot deliver an
-    // image is the one that should withhold it, and a binding that lied about
-    // the transport would hide the catalogue's gap instead of leaving it
-    // visible.
     let input = Modalities::new(true, image_input, false).expect("text modality is nonempty");
     let restrictions = BindingRestrictions::new(
-        // No effort level or fast mode is sent to the agent, so neither is offered.
         ModelFeatures::new(input, text, true, false, false),
-        // Binding ceilings, not model or Opencode facts. OpenCode Zen reports
-        // nothing about the windows of the models it serves — and rotates which
-        // ones it serves — so these bound what this binding admits rather than
-        // what the provider does. Lower than the Codex binding's on purpose: a
-        // ceiling this binding cannot check is one to be conservative with.
         TokenLimits::new(128_000, 32_000).expect("valid native profile ceilings"),
     );
     let capabilities = EffectiveCapabilities::new(model, restrictions, limits)

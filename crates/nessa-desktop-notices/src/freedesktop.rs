@@ -1,20 +1,3 @@
-//! Linux: the desktop notification service, `org.freedesktop.Notifications`,
-//! on the session bus.
-//!
-//! The service names each notice with a number it chooses, so this keeps
-//! which number is which notice, and which target, for as long as the notice
-//! is up. `CloseNotification` takes one back; `ActionInvoked` with the
-//! `default` action is a click. A notice the service reports closed (the
-//! person dismissed it) is forgotten, so a later clear never closes a number
-//! the service has since handed to someone else.
-//!
-//! The service keeps no names across a restart of this app, so a notice a
-//! previous run left up cannot be found again: `withdraw_all` closes only this
-//! run's. Nor can a notice whose `Notify` got no answer in time: it may show,
-//! but its number is unknown, so taking it back, or posting it again, is
-//! refused for the rest of the run rather than reported done. Each notice is posted to stay until it is closed, which its owner
-//! does when what it says no longer holds.
-
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -29,9 +12,7 @@ const DESTINATION: &str = "org.freedesktop.Notifications";
 const PATH: &str = "/org/freedesktop/Notifications";
 const INTERFACE: &str = "org.freedesktop.Notifications";
 const DEFAULT_ACTION: &str = "default";
-/// The service answers from the same session in milliseconds.
 const CALL_TIMEOUT: Duration = Duration::from_secs(5);
-/// Stays up until this app closes it.
 const NEVER_EXPIRES: i32 = 0;
 
 type Connect = dyn Fn() -> zbus::Result<Connection> + Send + Sync;
@@ -40,7 +21,6 @@ type Connect = dyn Fn() -> zbus::Result<Connection> + Send + Sync;
 struct Shown {
     by_notice: HashMap<NoticeId, u32>,
     target_by_number: HashMap<u32, String>,
-    /// Posted with no answer: may show under a number never learned.
     unconfirmed: HashSet<NoticeId>,
 }
 
@@ -52,22 +32,17 @@ impl Shown {
     }
 }
 
-/// The session's notification service, reached on first use.
 pub struct FreedesktopNotices {
     connect: Box<Connect>,
-    /// The name notices appear under, and the icon they show.
     app_name: String,
     icon: String,
     opened: Arc<dyn NoticeOpened>,
     connection: Mutex<Option<Connection>>,
-    /// Whether the service reads the body as markup, asked once per connection.
     markup: Mutex<Option<bool>>,
     shown: Arc<Mutex<Shown>>,
 }
 
 impl FreedesktopNotices {
-    /// The notices on this login's session bus, shown as `app_name`'s with
-    /// the icon at `icon` (a path; empty for none).
     pub fn session(app_name: &str, icon: &str, opened: Arc<dyn NoticeOpened>) -> Self {
         Self::new(
             Box::new(|| {
@@ -98,15 +73,12 @@ impl FreedesktopNotices {
         }
     }
 
-    /// The live connection, connecting and starting the click listener when
-    /// there is none.
     fn connection(&self) -> zbus::Result<Connection> {
         let mut held = lock(&self.connection);
         if let Some(connection) = held.as_ref() {
             return Ok(connection.clone());
         }
         let connection = (self.connect)()?;
-        // Subscribed before the first post, so no click is missed.
         let signals = proxy(&connection)?.receive_all_signals()?;
         let shown = Arc::clone(&self.shown);
         let opened = Arc::clone(&self.opened);
@@ -147,14 +119,11 @@ impl FreedesktopNotices {
         Ok(connection)
     }
 
-    /// Forget a connection that failed, so the next call connects again.
     fn drop_connection(&self) {
         lock(&self.connection).take();
         lock(&self.markup).take();
     }
 
-    /// Whether the service reads the body as markup. Escaping for one that
-    /// does not would show the person `&amp;`.
     fn body_markup(&self) -> zbus::Result<bool> {
         if let Some(markup) = *lock(&self.markup) {
             return Ok(markup);
@@ -183,11 +152,9 @@ fn proxy(connection: &Connection) -> zbus::Result<Proxy<'static>> {
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    // Neither value holds an invariant a panic could break halfway.
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// A service that reads the body as markup gets the person's own text escaped.
 fn escaped(text: &str) -> String {
     text.replace('&', "&amp;")
         .replace('<', "&lt;")
@@ -195,7 +162,6 @@ fn escaped(text: &str) -> String {
 }
 
 impl NoticeCenter for FreedesktopNotices {
-    /// Linux has no per-app permission: a running service shows notices.
     fn access(&self) -> NoticeAccess {
         match self.call(|proxy| {
             proxy.call::<_, _, (String, String, String, String)>("GetServerInformation", &())
@@ -210,9 +176,6 @@ impl NoticeCenter for FreedesktopNotices {
     }
 
     fn post(&self, notice: &Notice) -> Result<(), String> {
-        // Replacing the number this notice already has keeps one notice per
-        // id, the way the macOS identifier does. One posted with no answer
-        // has no number to replace, so posting it again could show a second.
         let replaces = {
             let shown = lock(&self.shown);
             if shown.unconfirmed.contains(notice.id()) {
@@ -265,7 +228,6 @@ impl NoticeCenter for FreedesktopNotices {
         if let Some(number) = number {
             self.call(|proxy| proxy.call::<_, _, ()>("CloseNotification", &(number,)))
                 .map_err(|error| error.to_string())?;
-            // Forgotten only once it is closed, so a failed close is tried again.
             lock(&self.shown).forget_number(number);
         }
         if lock(&self.shown).unconfirmed.contains(id) {
@@ -279,8 +241,6 @@ impl NoticeCenter for FreedesktopNotices {
         let mut missed = None;
         for number in numbers {
             match self.call(|proxy| proxy.call::<_, _, ()>("CloseNotification", &(number,))) {
-                // Forgotten only once it is closed, so a failed close is
-                // tried again on the next call.
                 Ok(()) => lock(&self.shown).forget_number(number),
                 Err(error) => missed = Some(error.to_string()),
             }
@@ -297,8 +257,6 @@ const UNCONFIRMED: &str =
 
 #[cfg(test)]
 mod tests {
-    //! Against a fake notification service on a private bus that each test
-    //! starts and stops itself.
 
     use std::process::{Child, Command, Stdio};
     use std::sync::mpsc;
@@ -534,7 +492,6 @@ mod tests {
         );
         fixture.notices.withdraw(notice("c", "p").id()).unwrap();
         assert_eq!(fixture.calls.recv_timeout(WAIT).unwrap(), Call::Close(1));
-        // Already closed: nothing left to close.
         fixture.notices.withdraw(notice("c", "p").id()).unwrap();
         fixture.notices.post(&notice("c", "q")).unwrap();
         assert!(matches!(

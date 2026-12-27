@@ -1,5 +1,3 @@
-//! Secret Service with encrypted D-Bus sessions and no interactive unlock path.
-//! Zero prompt timeout also covers a collection locking after admission.
 use super::KeychainSecret;
 use dbus_secret_service::{EncryptionType, SecretService};
 use nessa_vault::application::{SecretStore, SecretUnavailable};
@@ -124,6 +122,5 @@ mod tests {
         assert_eq!(entry.write(b"refused"), Err(SecretUnavailable::Unavailable));
         assert_eq!(entry.delete(), Err(SecretUnavailable::Unavailable));
         assert!(before.elapsed() < std::time::Duration::from_secs(10));
-        // The CI job owns this collection and destroys its VM after the check.
     }
 }

@@ -276,7 +276,6 @@ fn another_connection_cannot_cancel_an_unlock_still_deriving_its_key() {
         .recv_timeout(std::time::Duration::from_secs(10))
         .unwrap();
     let refused = vault.lock(&stranger.lease());
-    // Release the worker even when testing the pre-fix behavior.
     resume.send(()).unwrap();
     let opened = opening.join().unwrap();
     assert_eq!(refused, Err(Failure::SessionOwned));

@@ -581,8 +581,6 @@ async fn read_all(
     let mut blocks = Vec::with_capacity(images.len());
     for image in images {
         let bytes = read_one(source, *image).await?;
-        // Length first: it is free, and it keeps an oversized answer from
-        // being hashed at all.
         if bytes.len() as u64 != image.size() {
             return Err(UserImageError::Mismatch);
         }
@@ -590,8 +588,6 @@ async fn read_all(
         if &digest != image.digest().as_bytes() {
             return Err(UserImageError::Mismatch);
         }
-        // Encode, then drop the raw bytes before the block is built, so one
-        // image is held both ways only while it is being encoded.
         let encoded = STANDARD.encode(&bytes);
         drop(bytes);
         blocks.push(json!({
@@ -743,7 +739,6 @@ pub(crate) fn content_blocks(
         ));
     }
     let mut blocks = Vec::with_capacity(8 + images.blocks.len() + message.files().len());
-    // What came before goes first: it is older than anything else here.
     if let Some(history) = history_text(message) {
         blocks.push(json!({"type":"text","text":history}));
     }

@@ -1,25 +1,3 @@
-//! The inventory policy decisions, stored before the log is read.
-//!
-//! One JSON line per decision, in `backup/inventory-decisions.jsonl`. The
-//! line names who asked, why, which action, the allow or deny, and the Cedar
-//! policy ids. It does not name a person: a gateway capture has no human
-//! principal. `observedAtMs` is this adapter's clock as it builds the line,
-//! not the time the fence committed.
-//!
-//! The whole file is replaced from a private temporary file, and the file and
-//! its directory are synced, before the record is acknowledged. A directory
-//! sync that fails after the rename restores the previous bytes. A line that
-//! is not the next `inventory-decision-N`, or a file that does not end on a
-//! complete line, is refused and left as it is.
-//!
-//! Publication shares the inventory's directory lock so temporary cleanup
-//! cannot remove the other publisher's replacement or rollback copy
-//! (`a_decision_write_waits_for_inventory_rollback`).
-//!
-//! The decision and the deletion log are two files. A crash after this sync
-//! and before the log sync leaves an allow whose fences are not in the log
-//! yet. The next capture stores another decision and reconciles.
-
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -33,7 +11,6 @@ use crate::application::{
     DecisionAuditError, InventoryDecision, InventoryDecisionAudit, InventoryDenial, InventoryFacts,
 };
 
-/// `directory/inventory-decisions.jsonl`, observed by `clock`.
 pub struct FileInventoryDecisions {
     directory: PathBuf,
     path: PathBuf,
@@ -42,7 +19,6 @@ pub struct FileInventoryDecisions {
 }
 
 impl FileInventoryDecisions {
-    /// Keep decisions in `directory`. The directory already exists.
     pub fn open(directory: impl Into<PathBuf>, clock: Arc<dyn Clock>) -> io::Result<Self> {
         let directory = directory.into();
         let path = directory.join("inventory-decisions.jsonl");
@@ -125,8 +101,6 @@ fn denial_name(denial: &InventoryDenial) -> &'static str {
     }
 }
 
-/// The next `inventory-decision-N`. A missing file is 1. A line that is not
-/// that id, or a file that stops mid-line, is refused.
 fn next_sequence(path: &Path) -> io::Result<u64> {
     if !path.is_file() {
         return Ok(1);

@@ -26,8 +26,6 @@ pub(super) struct WirePublic<'a> {
     )]
     same_person: Option<bool>,
 }
-// Absence is represented by the field default. A present choice is a bool;
-// JSON null must not acquire the meaning of an omitted non-peer field.
 fn present_choice<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Option<bool>, D::Error> {

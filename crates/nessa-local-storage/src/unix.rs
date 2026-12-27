@@ -60,14 +60,11 @@ pub fn open_temporary_beneath(root: &Path, relative: &Path) -> io::Result<File> 
 pub fn verify_file(file: &File) -> io::Result<()> {
     match private_regular_file_metadata(file)?.nlink() {
         1 => Ok(()),
-        // Replaced or removed since it was opened.
         0 => Err(replaced_file()),
         _ => Err(unsafe_file()),
     }
 }
 fn verify_identity_candidate(file: &File) -> io::Result<()> {
-    // An already-open identity witness may have no name after unlink;
-    // multiple names remain unsafe because they defeat name ownership.
     if private_regular_file_metadata(file)?.nlink() > 1 {
         return Err(unsafe_file());
     }
@@ -160,14 +157,10 @@ fn open_child_locator_directory(parent: &File, component: &CString) -> io::Resul
     Ok(child)
 }
 
-/// Create an absolute private leaf without requiring system locator ancestry
-/// such as `/Users` and `Application Support` to use private modes.
 pub fn create_private_directory_path(path: &Path) -> io::Result<()> {
     create_private_directory_path_with(path, open_child_locator_directory, File::sync_all)
 }
 
-/// Create a service directory or accept its existing owned, non-writable-by-others leaf.
-/// Newly created directories are mode 0700. Existing read/search permissions remain unchanged.
 pub fn create_shared_directory_path(path: &Path) -> io::Result<()> {
     create_private_directory_path_transaction_with(
         path,
@@ -178,8 +171,6 @@ pub fn create_shared_directory_path(path: &Path) -> io::Result<()> {
     )
 }
 
-/// Verify a retained service-directory handle: current owner, directory type,
-/// and no group/other write permissions. Read/search bits remain permitted.
 pub fn verify_shared_directory_file(directory: &File) -> io::Result<()> {
     verify_locator_directory_file(directory)?;
     if directory.metadata()?.uid() != unsafe { libc::geteuid() } {
@@ -409,8 +400,6 @@ pub fn create_directory(path: &Path) -> io::Result<()> {
     verify_directory(path)
 }
 
-/// Create one private directory. An existing path is `AlreadyExists` and is
-/// not adopted. The mode is what `open_beneath` accepts as its root.
 pub fn create_directory_exclusive(path: &Path) -> io::Result<()> {
     let name = CString::new(path.as_os_str().as_bytes()).map_err(|_| unsafe_file())?;
     if unsafe { libc::mkdir(name.as_ptr(), 0o700) } != 0 {
@@ -422,10 +411,6 @@ pub fn create_directory_exclusive(path: &Path) -> io::Result<()> {
     }
     Ok(())
 }
-/// Create a private relative directory tree beneath an already-private root.
-///
-/// Each component is opened relative to the verified parent handle, so a
-/// symbolic link cannot redirect creation outside `root`.
 pub fn create_directory_beneath(root: &Path, relative: &Path) -> io::Result<()> {
     let components = relative_components(relative)?;
     let mut parent = open_root(root)?;
@@ -441,13 +426,6 @@ pub fn create_directory_beneath(root: &Path, relative: &Path) -> io::Result<()> 
     }
     Ok(())
 }
-/// Remove a file named relative to an already-private root.
-///
-/// The leaf is unlinked through a handle on its parent, opened one verified
-/// component at a time, so no symbolic link along the way can send the removal
-/// somewhere else. `fs::remove_file` resolves the whole path in the kernel and
-/// has no such anchor; a link planted at any directory above the leaf makes it
-/// delete a file outside `root`.
 pub fn remove_file_beneath(root: &Path, relative: &Path) -> io::Result<()> {
     unlink_beneath(root, relative, 0)
 }
@@ -456,10 +434,6 @@ pub fn remove_reserved_beneath(_: &File, root: &Path, relative: &Path) -> io::Re
     remove_file_beneath(root, relative)
 }
 
-/// Remove an empty directory named relative to an already-private root.
-///
-/// The counterpart of [`remove_file_beneath`], and empty for the same reason
-/// `rmdir` is: a directory with anything in it is one somebody still wants.
 pub fn remove_directory_beneath(root: &Path, relative: &Path) -> io::Result<()> {
     unlink_beneath(root, relative, libc::AT_REMOVEDIR)
 }
@@ -488,9 +462,6 @@ pub fn sync_directory_beneath(root: &Path, relative: &Path) -> io::Result<()> {
 pub fn sync_directory(path: &Path) -> io::Result<()> {
     File::open(path)?.sync_all()
 }
-/// Flush every regular file and directory under `root`, children before their
-/// parent and `root` last. A tree written by another program (an unpacker, a
-/// copy) is on disk only after this, whatever its rename made visible.
 pub fn sync_tree(root: &Path) -> io::Result<()> {
     for entry in fs::read_dir(root)? {
         let entry = entry?;
@@ -506,37 +477,6 @@ pub fn sync_tree(root: &Path) -> io::Result<()> {
 pub fn replace(from: &Path, to: &Path) -> io::Result<()> {
     fs::rename(from, to)
 }
-/// Publish `from` under the unused name `to`, never replacing an existing one.
-///
-/// A rename that refuses to replace: one call, and afterwards `to` is the file
-/// and `from` is gone. `AlreadyExists` when `to` is taken, so an interrupted or
-/// repeated publish cannot overwrite a record another owner already published.
-///
-/// It is a rename rather than a link because a record has to be readable the
-/// instant it exists. Linking the destination and unlinking the temporary
-/// afterwards left a moment — two calls wide, and as long as the scheduler
-/// cared to make it — when the name existed with two links, and
-/// [`verify_file`] refuses a file with two links as unsafe. Every reader of
-/// that name in that moment was told the record could not be read, including
-/// the one reader who most needs it: a writer that lost the race for the name
-/// and reads the winner's record back to check they agree. There is nothing for
-/// such a reader to wait for and no way for it to tell a busy machine from a
-/// tampered file, so the moment is removed instead of tolerated.
-///
-/// `RENAME_EXCL` and `RENAME_NOREPLACE` are the same guarantee under the two
-/// kernels' names for it. Not every filesystem implements either: SMB and AFP
-/// mounts answer `ENOTSUP`, and NFS, eCryptfs and many FUSE mounts answer
-/// `EINVAL` or `EOPNOTSUPP`. That is the one failure here a person could
-/// actually act on — move the data to a local volume — and the errno alone
-/// does not say so, so it is named. There is deliberately no fallback to the
-/// link-and-unlink this replaced: it would silently reopen the gap above on
-/// exactly the volumes where a network round trip makes it widest.
-///
-/// # Errors
-///
-/// `AlreadyExists` when `to` is taken, [`io::ErrorKind::Unsupported`] with a
-/// sentence naming the volume when the filesystem has no exclusive rename, and
-/// any other platform failure unchanged.
 pub fn publish_new(from: &Path, to: &Path) -> io::Result<()> {
     let source = CString::new(from.as_os_str().as_bytes()).map_err(|_| unsafe_file())?;
     let destination = CString::new(to.as_os_str().as_bytes()).map_err(|_| unsafe_file())?;
@@ -555,10 +495,6 @@ pub fn publish_new(from: &Path, to: &Path) -> io::Result<()> {
     };
     if renamed != 0 {
         let error = io::Error::last_os_error();
-        // Compared rather than matched: Linux defines `ENOTSUP` and
-        // `EOPNOTSUPP` as the same number and macOS does not, so as patterns
-        // they are an unreachable arm on one platform and two necessary arms on
-        // the other. This says what it means on both.
         let unsupported = error.raw_os_error().is_some_and(|code| {
             code == libc::ENOTSUP || code == libc::EOPNOTSUPP || code == libc::EINVAL
         });
@@ -637,8 +573,6 @@ pub fn replace_beneath(root: &Path, from: &Path, to: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// See [`crate::find_shared_read`]. The checks and the later `fchmod` use one
-/// descriptor opened without following a final symlink.
 pub(crate) fn open_shared_read(
     path: &Path,
     kind: SharedReadKind,

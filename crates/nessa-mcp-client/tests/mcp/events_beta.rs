@@ -456,7 +456,6 @@ async fn exact_argument_budget_preserves_room_for_maximally_escaped_cursor() {
     assert!(baseline.poll().await.unwrap().replay_available);
     assert!(baseline.poll().await.unwrap().replay_available);
     let overhead = peer.seen.lock().unwrap()[3].body.len();
-    // Request 4 in the fixture is one digit. Admission covers all 20 digits.
     let remaining_id_digits = u64::MAX.to_string().len() - 1;
     let largest_padding = LIMIT - overhead - remaining_id_digits;
     let count = peer.seen.lock().unwrap().len();

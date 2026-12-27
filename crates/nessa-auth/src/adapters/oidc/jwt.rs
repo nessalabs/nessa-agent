@@ -1,20 +1,12 @@
-//! Compact JWS verification for identity tokens: RS256 and ES256 only. The
-//! algorithm comes from the key the issuer published, never from the token
-//! alone, so `none`, HMAC and a swapped algorithm are refused.
 use crate::adapters::provider_json;
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use ring::signature::{self, RsaPublicKeyComponents, UnparsedPublicKey};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
-/// One public key from the issuer's JWKS.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PublicKey {
-    Rsa {
-        n: Vec<u8>,
-        e: Vec<u8>,
-    },
-    /// Uncompressed P-256 point, 0x04 || x || y.
+    Rsa { n: Vec<u8>, e: Vec<u8> },
     P256(Vec<u8>),
 }
 
@@ -50,8 +42,6 @@ struct RawJwks {
     keys: Vec<RawJwk>,
 }
 
-/// Parse a JWKS document. Keys for encryption, or of a type or curve this
-/// verifier does not support, are skipped rather than failing the set.
 pub fn parse_jwks(bytes: &[u8]) -> Option<Vec<Jwk>> {
     let raw: RawJwks = provider_json::decode_as(bytes)?;
     let decode = |value: &Option<String>| {
@@ -90,8 +80,6 @@ pub fn parse_jwks(bytes: &[u8]) -> Option<Vec<Jwk>> {
     )
 }
 
-/// The parts of a token before its signature is checked. Nothing in here is
-/// trusted yet.
 pub struct Unverified<'a> {
     pub alg: String,
     pub kid: Option<String>,
@@ -134,7 +122,6 @@ pub fn split(token: &[u8]) -> Option<Unverified<'_>> {
 }
 
 impl Unverified<'_> {
-    /// Check the signature with `key`; on success return the claims.
     pub fn verify(self, key: &PublicKey) -> Option<Map<String, Value>> {
         let ok = match (self.alg.as_str(), key) {
             ("RS256", PublicKey::Rsa { n, e }) => RsaPublicKeyComponents { n, e }

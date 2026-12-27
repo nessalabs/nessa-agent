@@ -1,43 +1,16 @@
-//! The launcher record: one installed app's verified bytes, written beside the
-//! app's own host so that host can open it with Nessa closed.
-//!
-//! ```text
-//! Nessa (install, Open) ── launcher_record(verified package) ──▶ <launcher>/app.json
-//! nessa-app-host <launcher> ── read_launcher_record ──▶ verify again ──▶ serve the
-//!     package's own files under APP_CONTENT_SECURITY_POLICY, nothing else
-//! ```
-//!
-//! The record is the inline package plus the identity and digest it was
-//! written for. Reading it verifies every byte against the manifest and the
-//! manifest against that digest, so a torn or changed file opens nothing.
-//! It proves only that the files are whole: anyone who can write the
-//! launcher's folder can replace both, as with any app on the computer.
-
 use serde::{Deserialize, Serialize};
 
 use crate::{encode_inline_package, verify_inline_package, InlineAsset, InlinePackage};
 use crate::{InlineRefusal, VerifiedPackage};
 
-/// The record's file name inside a launcher's folder.
 pub const LAUNCHER_RECORD: &str = "app.json";
 
-/// In a launcher's folder, the file its host holds an exclusive lock on for
-/// as long as the app runs. Held is running; the lock goes with the process.
 pub const RUNNING_LOCK: &str = "running.lock";
 
-/// Beside the lock, the running host's process id, for Stop. Read only while
-/// the lock is held, so a stale id is never acted on.
 pub const RUNNING_PID: &str = "running.pid";
 
-/// The most a launcher record may hold: a package of the whole profile in
-/// base64, with the record's own fields and its pretty printing.
 pub const MAX_LAUNCHER_RECORD_BYTES: usize = crate::MAX_ENCODED_BYTES + 64 * 1024;
 
-/// What an installed app's page may load: its own files only. No network,
-/// no frames, no forms, no plugins.
-///
-/// The scheme is named beside `'self'` because WebKit does not always match
-/// a custom scheme's own origin with `'self'`.
 pub const APP_CONTENT_SECURITY_POLICY: &str = "default-src 'none'; \
     script-src 'self' nessa-app: 'unsafe-inline'; \
     style-src 'self' nessa-app: 'unsafe-inline'; \
@@ -67,24 +40,14 @@ struct RecordAsset {
     bytes: String,
 }
 
-/// Why a launcher record opens nothing.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum LauncherRefusal {
-    /// Larger than any record Nessa writes.
     TooLarge,
-    /// Not a record of this version.
     Malformed,
-    /// The bytes do not verify against their manifest.
     Package(InlineRefusal),
-    /// They verify, but not as the app and digest the record names.
     NotThePackageNamed,
 }
 
-/// The record for `package`, to be written as the launcher's `app.json`.
-///
-/// # Errors
-/// Refuses a package outside the inline profile; such a package cannot have
-/// been installed.
 pub fn launcher_record(package: &VerifiedPackage) -> Result<Vec<u8>, InlineRefusal> {
     let inline = encode_inline_package(package)?;
     let record = Record {
@@ -104,11 +67,6 @@ pub fn launcher_record(package: &VerifiedPackage) -> Result<Vec<u8>, InlineRefus
     serde_json::to_vec_pretty(&record).map_err(|_| InlineRefusal::ManifestInvalid)
 }
 
-/// The verified package a launcher record holds.
-///
-/// # Errors
-/// Refuses a record that is oversized, malformed, does not verify, or holds
-/// another app or digest than it names.
 pub fn read_launcher_record(bytes: &[u8]) -> Result<VerifiedPackage, LauncherRefusal> {
     if bytes.len() > MAX_LAUNCHER_RECORD_BYTES {
         return Err(LauncherRefusal::TooLarge);
@@ -135,8 +93,6 @@ pub fn read_launcher_record(bytes: &[u8]) -> Result<VerifiedPackage, LauncherRef
     Ok(package)
 }
 
-/// The content type an app's file is served with, by its extension. A file
-/// of no known kind is served as bytes, which a page cannot run.
 pub fn content_type(path: &str) -> &'static str {
     let extension = path
         .rsplit_once('.')
@@ -194,7 +150,6 @@ mod tests {
         let record = launcher_record(&starter("notes")).unwrap();
         let mut value: serde_json::Value = serde_json::from_slice(&record).unwrap();
 
-        // Another identity named over the same bytes.
         let mut renamed = value.clone();
         renamed["appId"] = "calendar".into();
         assert_eq!(
@@ -202,7 +157,6 @@ mod tests {
             Some(LauncherRefusal::NotThePackageNamed)
         );
 
-        // Another digest named.
         let mut redigested = value.clone();
         redigested["digest"] = "0".repeat(64).into();
         assert_eq!(
@@ -210,14 +164,12 @@ mod tests {
             Some(LauncherRefusal::NotThePackageNamed)
         );
 
-        // A file's bytes changed.
         value["assets"][0]["bytes"] = "PGgxPmhpPC9oMT4=".into();
         assert!(matches!(
             read_launcher_record(&serde_json::to_vec(&value).unwrap()),
             Err(LauncherRefusal::Package(_))
         ));
 
-        // Torn, unknown or oversized.
         assert_eq!(
             read_launcher_record(&record[..record.len() / 2]).err(),
             Some(LauncherRefusal::Malformed)

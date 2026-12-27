@@ -6,8 +6,6 @@ use uuid::Uuid;
 
 use crate::application::{InvalidMessage, Message, MAX_BODY_BYTES};
 
-/// Encode one authorized recordsPage record without changing its keys or
-/// escaping. This adapter grants no authority to select a record or checkpoint.
 pub fn record_message(
     id: Uuid,
     timestamp_ms: u64,
@@ -21,8 +19,6 @@ pub fn record_message(
     }
     ConversationId::new(conversation).map_err(|_| InvalidMessage)?;
     Id::new(incarnation).map_err(|_| InvalidMessage)?;
-    // Validate syntax first; the whitespace check then only has to distinguish
-    // strings from insignificant whitespace, not reimplement the JSON parser.
     let record: &RawValue = serde_json::from_str(raw_record).map_err(|_| InvalidMessage)?;
     if !compact(raw_record) {
         return Err(InvalidMessage);

@@ -1,5 +1,3 @@
-//! What a cut is allowed to hold. No clock, no files, no serde.
-
 mod deletion;
 mod encoding;
 mod inventory;

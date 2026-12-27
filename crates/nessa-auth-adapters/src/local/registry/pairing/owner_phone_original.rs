@@ -1,4 +1,3 @@
-//! Exact original input retained in the same registry entry as owner approval.
 use nessa_auth::{
     application::pairing::VerifiedOwnerPhoneDeviceProof,
     domain::{

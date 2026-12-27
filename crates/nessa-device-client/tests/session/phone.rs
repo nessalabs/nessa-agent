@@ -1,5 +1,3 @@
-//! A publication stamp reads only the receiver it was bound under, and a
-//! replaced stamp neither reads nor dials.
 use super::*;
 use crate::test_support::PrivateFixture;
 use nessa_auth::{

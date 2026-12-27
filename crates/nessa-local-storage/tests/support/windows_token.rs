@@ -1,4 +1,3 @@
-//! Thread-local ordinary-writer fixture. Never changes the process token.
 use std::{
     io,
     marker::PhantomData,
@@ -122,7 +121,6 @@ fn token_id(token: HANDLE) -> io::Result<(u32, i32)> {
 pub struct OrdinaryToken {
     prior: Option<OwnedHandle>,
     _installed: OwnedHandle,
-    // Thread impersonation must never be restored on a different thread.
     _thread: PhantomData<Rc<()>>,
 }
 
@@ -175,8 +173,6 @@ impl OrdinaryToken {
         );
         assert!(!privilege_enabled("SeBackupPrivilege")?);
         assert!(!privilege_enabled("SeRestorePrivilege")?);
-        // Actual full-ACL controls distinguish a denied ordinary token from a
-        // fixture that accidentally removed all useful filesystem authority.
         let control = tempfile::tempdir()?;
         let before = control.path().join("before");
         std::fs::create_dir(&before)?;

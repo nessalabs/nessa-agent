@@ -104,9 +104,6 @@ pub(super) fn tool_fact(
     capture: bool,
 ) -> ToolFact {
     let id = update.id().as_str().to_owned();
-    // A title is display text. OpenCode builds some of them from model
-    // arguments, so it is captured content. A retained provider name and the
-    // ACP kind are identities and stay when capture is off.
     let title = capture
         .then(|| update.title().clone())
         .flatten()
@@ -176,8 +173,6 @@ fn result_text(update: &ToolCallUpdate) -> Option<String> {
             }
         }
     }
-    // Present content that renders nothing is an explicit empty result.
-    // Omitted content stays `None`, so an earlier result is left in place.
     Some(text)
 }
 

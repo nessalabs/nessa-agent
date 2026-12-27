@@ -13,14 +13,12 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
-/// Why a changes call was refused.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ChangesError {
     InvalidRequest(String),
     GitUnavailable,
     GitFailed(String),
     Guide(GuideRefusal),
-    /// The folder is not in a repository, so there is no listing to name.
     Unavailable,
     StoreUnavailable,
 }
@@ -34,7 +32,6 @@ impl From<SourceError> for ChangesError {
     }
 }
 
-/// A listing with the repository it is of.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReadyChange {
     pub root: PathBuf,
@@ -45,8 +42,6 @@ pub struct ReadyChange {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ChangesRead {
     Ready(Arc<ReadyChange>),
-    /// A page was asked of a version the gateway no longer keeps: read
-    /// again without a page.
     Moved,
     NotRepository,
     FolderMissing,
@@ -73,8 +68,6 @@ pub const MAX_FILE_RANGE_BYTES: u64 = 32 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FileAnswer {
-    /// `data` is the side's bytes from `offset`; `size` is the whole
-    /// side's.
     Ready {
         size: u64,
         offset: u64,
@@ -84,25 +77,15 @@ pub enum FileAnswer {
     TooLarge {
         limit: u64,
     },
-    /// The file on disk no longer hashes to its `newBlob`.
     Changed,
-    /// The `oldBlob` is not in the repository.
     Missing,
-    /// The listing is no longer kept: read it again.
     Moved,
 }
 
-/// How many listings the gateway keeps per root.
 pub const KEPT_LISTINGS: usize = 4;
-/// How many listings the gateway keeps across every root.
 pub const KEPT_LISTINGS_TOTAL: usize = 16;
-/// A kept listing no page or file read used for this long is dropped.
 pub const KEPT_LISTING_IDLE: std::time::Duration = std::time::Duration::from_secs(10 * 60);
 
-/// The listings kept, by root and version, most recently used first: at
-/// most [`KEPT_LISTINGS`] a root and [`KEPT_LISTINGS_TOTAL`] in all, none
-/// unused for [`KEPT_LISTING_IDLE`]. A listing is used when it is made and
-/// each time it serves a page or a file.
 #[derive(Default)]
 struct Kept(Mutex<Vec<(Arc<ReadyChange>, nessa_timer::clock::Instant)>>);
 
@@ -148,7 +131,6 @@ impl Kept {
 
 type Listed = Result<Arc<ReadyChange>, SourceError>;
 
-/// Read-only change review of the repository that holds a folder.
 pub struct ChangesService {
     reader: Arc<dyn RepositoryReader>,
     guides: Arc<dyn GuideStore>,
@@ -159,7 +141,6 @@ pub struct ChangesService {
 }
 
 impl ChangesService {
-    /// How many changes requests a gateway runs git for at once.
     pub const CONCURRENT_READS: usize = 4;
 
     pub fn new(
@@ -177,8 +158,6 @@ impl ChangesService {
         }
     }
 
-    /// The change of the repository that holds `folder`, from a listing that
-    /// started after this call.
     pub async fn read(&self, folder: &Path) -> Result<ChangesRead, ChangesError> {
         match self.reader.open(folder).await? {
             Opened::FolderMissing => Ok(ChangesRead::FolderMissing),
@@ -189,8 +168,6 @@ impl ChangesService {
         }
     }
 
-    /// The kept listing `version` of the repository that holds `folder`,
-    /// else `Moved`. Runs no listing.
     pub async fn read_page(
         &self,
         folder: &Path,
@@ -229,12 +206,6 @@ impl ChangesService {
         Ok(answer?)
     }
 
-    /// One range of one side of a row of a kept listing. The row is the
-    /// kept one, never what the request says: `(path, oldBlob, newBlob)`
-    /// must name it. The new side's identity is checked first (hashing what
-    /// is on disk, or comparing `size:mtime` for a large file); only a side
-    /// that is still the row's is answered ready, binary or too large. One
-    /// read and one hash, never a listing.
     pub async fn file(
         &self,
         folder: &Path,
@@ -318,9 +289,6 @@ impl ChangesService {
         })
     }
 
-    /// The guide kept for the repository that holds `folder`, if any.
-    /// `None` when the folder is in no repository; else its root and the
-    /// guide kept for it, if any.
     pub async fn guide(
         &self,
         folder: &Path,
@@ -336,9 +304,6 @@ impl ChangesService {
         Ok(Some((repository.root, kept)))
     }
 
-    /// Check `guide` against a listing that started after this call, and
-    /// keep it for the repository's root when it passes. `conversation` is
-    /// who wrote it.
     pub async fn set_guide(
         &self,
         folder: &Path,
@@ -409,8 +374,6 @@ impl ChangesService {
         Ok((repository.root, written_for))
     }
 
-    /// Drop every guide `conversation` wrote: its erasure, for a writer that
-    /// stored one after the erasure had already let go of its guides.
     pub async fn forget_guides_of(&self, conversation: &str) -> Result<(), ChangesError> {
         self.guides
             .forget_written_by(conversation)
@@ -427,8 +390,6 @@ impl ChangesService {
             .clone()
     }
 
-    /// The line count of one side of a listed file, `Some(None)` when it has
-    /// none to count, and `None` when the file changed since the listing.
     async fn lines(
         &self,
         repository: &RepositoryRoot,
@@ -496,8 +457,6 @@ fn range(side: Held, offset: u64, max_bytes: u64) -> Result<FileAnswer, ChangesE
     })
 }
 
-/// The listing computation: the only place a listing, and so a version, is
-/// made.
 async fn list(
     reader: &dyn RepositoryReader,
     repository: &RepositoryRoot,
@@ -604,7 +563,6 @@ async fn list(
 enum Candidate {
     Tracked(super::ports::TrackedRow),
     Untracked(super::ports::UntrackedPath),
-    /// Deleted from the index and on disk untracked.
     Again(super::ports::TrackedRow, super::ports::UntrackedPath),
 }
 
@@ -626,9 +584,6 @@ impl Candidate {
     }
 }
 
-/// A path the tracked diff deletes and that is on disk untracked (after
-/// `git rm --cached`): one `modified` row, the old side from the base and the
-/// new side hashed from disk.
 async fn untracked_again(
     reader: &dyn RepositoryReader,
     repository: &RepositoryRoot,

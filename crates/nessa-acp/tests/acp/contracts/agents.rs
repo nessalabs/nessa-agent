@@ -221,7 +221,6 @@ async fn agent_queue_and_native_steering_share_one_acp_execution_at_a_time() {
 async fn native_steering_from_another_initiator_waits_for_its_own_turn() {
     use nessa_agent_domain::agent_execution::executions::{GrantInitiator, Initiation};
     let _slot = process_test_slot().await;
-    // This agent ends a running turn only when it is steered.
     let (root, provider) = test_acp_binding("steering-injected", 32);
     let manager = SessionManager::open(
         Some(SessionId::new("steered-by-another").unwrap()),
@@ -640,8 +639,6 @@ async fn cancelled_generation_is_sealed_while_terminal_audit_is_pending() {
     let mut second = opened
         .session
         .execute(prompt("next-after-cancellation"), Arc::new(|| Ok(())));
-    // Poll all the way through admission before releasing the worker's final audit.
-    // Previously this queued into a receiver no longer running its drive loop.
     assert!(second
         .as_mut()
         .poll(&mut Context::from_waker(Waker::noop()))
@@ -1073,8 +1070,6 @@ async fn dropping_agent_retains_reader_and_lease_until_handles_dropped_cleanup()
             );
         }
         drop(agent);
-        // Acquiring the lease is the synchronization point: detached cleanup must
-        // retain it until the real process has terminated and its audit is delivered.
         let _released = timeout(Duration::from_secs(5), async {
             loop {
                 match SessionManager::open(
@@ -1121,10 +1116,6 @@ async fn repeated_oversized_prompts_leave_the_same_context_ready_for_valid_input
     .await
     .unwrap();
     let agent = attached_agent(Arc::new(provider), manager).await.unwrap();
-    // More local rejections than the former 16-generation reader queue capacity.
-    // Escapes make the encoded frame oversized even though raw input is smaller.
-    // The SDK owns each invocation before adapter validation, then retains the
-    // local refusal without sending it to the provider.
     for index in 0..24 {
         let request = ExecutionRequest {
             user_message: UserMessage::text_only(PromptText::new("\u{0}".repeat(2048)).unwrap()),
@@ -1214,8 +1205,6 @@ async fn repeated_failed_restoration_recovers_on_the_same_agent() {
     );
     agent.close(close_action()).await.unwrap();
     std::fs::write(root.path().join("new-session-refused"), "").unwrap();
-    // Preparation returns before Agent polls its reader. Failed startups must
-    // therefore release their reserved slots without relying on a reader poll.
     for index in 0..24 {
         assert_eq!(
             attach_agent(&agent, AttachmentRequest::CallerRequested(close_action()),).await,

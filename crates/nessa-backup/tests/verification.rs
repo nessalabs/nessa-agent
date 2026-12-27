@@ -1,5 +1,3 @@
-//! Application verification through bounded read substitutes, without disk I/O.
-
 use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::io::{self, Cursor, Read};
@@ -347,7 +345,6 @@ fn inventory_reads_and_entries_are_bounded() {
         Err(VerificationFailure::ResourceLimit)
     );
     assert_eq!(source.body_read.get(), 21);
-    // Three manifest entries fit. Four inventory entries do not.
     let source = bundle("nessa-deletion-inventory/1\n1 conversation a 7\n2 conversation b 7\n3 conversation c 7\n4 conversation d 7\n", "4");
     assert_eq!(
         result(

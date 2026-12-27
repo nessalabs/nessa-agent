@@ -253,9 +253,6 @@ async fn panicking_tool_call_waiter_leaves_the_reader_serving() {
 async fn panicking_tool_list_waiter_leaves_the_reader_serving() {
     let (servers, launcher, _) = servers_for(silent(&["tools/list"]));
     let session = servers.open("fixture", owner()).await.unwrap();
-    // `open` lists tools in the background. That request is the first
-    // `tools/list`; the explicit list is the second, and only its answer
-    // may wake this waiter.
     launcher.server(0).arrived("tools/list", 1).await;
     let (waker, notified) = panic_waker();
     let mut listed = Box::pin(session.list_tools());

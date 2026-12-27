@@ -223,7 +223,6 @@ impl SessionCloseObservation {
     }
 }
 
-// Acquisition is lazy: invalid or restored preparation consumes no entropy source.
 struct PreparationEntropy {
     factory: Arc<dyn EnrollmentEntropyFactory>,
     value: Option<Entropy>,
@@ -568,8 +567,6 @@ struct Dependencies {
 }
 impl Driver {
     fn local_enrollment(&self) -> Result<Option<LocalEnrollment>, SessionFailure> {
-        // Single-record store contract and driver admission serialize native writes;
-        // these reads do not claim an atomic snapshot against out-of-band writers.
         let pending = self
             .state
             .load_pending()
@@ -736,7 +733,6 @@ impl Driver {
         Ok(pin.map(|pin| (relay, pin)))
     }
     fn status(&mut self) -> SessionStatus {
-        // Actual same-owner state decides the path; errors never become read-only fallback.
         let expected = match current_owner_phone(self.state.as_ref()) {
             Ok(Some(value)) => Some(Arc::new(value)),
             Ok(None) => None,
@@ -799,8 +795,6 @@ impl Driver {
         if !matches!(status, NativePairingStatus::Active { .. }) {
             return outcome;
         }
-        // Load the current immutable issued record after status may have saved
-        // or removed it. A pending/terminal status starts no product read.
         let selected = match self.select_reader(&outcome.initial) {
             Ok(Some(selected)) => selected,
             Ok(None) => return outcome,
@@ -1386,8 +1380,6 @@ impl NativeSession {
             .product
             .clone();
         if let Some(previous) = previous {
-            // Keep the old child registered until its physical join. Its original
-            // failure remains on escaped historical handles, independent of this opening.
             let _ = previous.close();
         }
         let driver = operation.driver();
@@ -1396,8 +1388,6 @@ impl NativeSession {
         let product_address = match owner {
             Ok(None) => driver.address,
             Ok(Some(expected)) => {
-                // Product opening needs an actual issued selector before its fresh
-                // recovery; initial adoption belongs to the explicit status flow.
                 if driver
                     .state
                     .load_credential()
@@ -1418,8 +1408,6 @@ impl NativeSession {
                 address
             }
             Err(OwnerPhonePreparationError::Private(error)) => {
-                // No remote observation exists at this preflight boundary; keep
-                // the existing original physical private-state failure family.
                 return Err(SessionFailure::PrivateState(error));
             }
             Err(error) => {
@@ -1433,7 +1421,6 @@ impl NativeSession {
                 .recovery()
                 .expect("successful owner status has recovery");
             issued_owner_phone(driver.state.as_ref(), recovered).map_err(|error| {
-                // Preserve the completed owner facts together with this later selection refusal.
                 SessionFailure::OwnerSelection {
                     status: Arc::new(owner_status.as_ref().unwrap().clone()),
                     error,
@@ -1778,9 +1765,6 @@ impl NativeSession {
             Ok(driver) => (driver, false),
             Err(error) => (error.into_inner(), true),
         };
-        // A damaged already-empty slot cannot distinguish prior successful
-        // destruction from a prior unwind after take(). Current nonempty
-        // destruction can establish the fact in this invocation, without a flag.
         let original_driver_present = driver.is_some();
         let (product, damaged_gate) = match self.gate.lock() {
             Ok(gate) => (gate.product.clone(), false),
@@ -1793,8 +1777,6 @@ impl NativeSession {
             value.lease.close();
             drop(value);
         }
-        // This line is unreachable if physical join or destruction unwinds.
-        // Hold the same driver guard through the immutable receipt capture.
         let released = driver.is_none() && (!damaged_driver || original_driver_present);
         let outcome = if damaged_driver || damaged_gate {
             Err(SessionFailure::Damaged)

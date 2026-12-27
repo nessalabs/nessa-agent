@@ -1,5 +1,3 @@
-//! This test binary has one test and one fixed-size Argon2 scratch allocation.
-//! Observe that initialized allocation before freeing it; never inspect freed memory.
 use nessa_vault::{
     application::Repository,
     contract,
@@ -22,7 +20,6 @@ static ERASED: AtomicBool = AtomicBool::new(false);
 struct ObserveScratch;
 
 // SAFETY: all requests retain System's layout and allocation contracts. Observation
-// is read-only and occurs before System deallocates the live allocation.
 unsafe impl GlobalAlloc for ObserveScratch {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         // SAFETY: forward the caller's allocation contract unchanged.
@@ -35,10 +32,6 @@ unsafe impl GlobalAlloc for ObserveScratch {
     unsafe fn dealloc(&self, pointer: *mut u8, layout: Layout) {
         if layout.size() == SCRATCH_BYTES && SCRATCH.load(Ordering::SeqCst) == pointer as usize {
             // SAFETY: in this single-test binary the observed allocation belongs
-            // to Argon2's Vec<Block>. Its Copy block initialization cannot panic;
-            // all SCRATCH_BYTES are initialized before its first possible drop.
-            // We inspect bytes while they are still allocated, before forwarding
-            // deallocation. Neither the plaintext nor unrelated memory is read.
             let bytes = unsafe { std::slice::from_raw_parts(pointer, layout.size()) };
             ERASED.store(bytes.iter().all(|byte| *byte == 0), Ordering::SeqCst);
             OBSERVED.store(true, Ordering::SeqCst);

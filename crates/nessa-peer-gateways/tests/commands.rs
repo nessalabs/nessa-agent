@@ -1,6 +1,3 @@
-//! The peer commands' turn as a poller cycle gives it back: an owner command
-//! that asks for it never finds it taken with no cycle to stop; and closing
-//! the commands for shutdown leaves no effect without its outcome.
 use super::*;
 use crate::application::{PeerAudit, PeerAuditFuture, PeerAuditRecord, PeerConnectFuture};
 use crate::infrastructure::audit::DurablePeerAudit;
@@ -96,10 +93,6 @@ fn commands_with(
     ))
 }
 
-/// Cycles of one peer take and give back that peer's turn as fast as they
-/// can while an owner command asks for it over and over: each time it finds
-/// the turn free or a cycle to stop, never `Busy`, which would mean the turn
-/// was still taken after its cycle had been cleared.
 #[test]
 fn a_cycle_gives_back_the_turn_as_it_clears_itself() {
     let directory = tempfile::tempdir().unwrap();
@@ -128,8 +121,6 @@ fn a_cycle_gives_back_the_turn_as_it_clears_itself() {
     assert_eq!(busy, 0, "the turn was found taken with no cycle to stop");
 }
 
-/// Test history must not make a later cycle look like the first after a
-/// normal turn removal, whether or not that first cycle was explicitly stopped.
 #[test]
 fn first_cycle_evidence_outlives_removed_turns_and_replacements() {
     let directory = tempfile::tempdir().unwrap();
@@ -191,8 +182,6 @@ async fn closed_commands_do_not_record_a_cycle_that_never_entered() {
     assert_eq!(peer_turns(&commands), 0);
 }
 
-/// Two peers' turns are independent, and the record set is a third: a cycle
-/// of one peer does not take the other's turn or the record set.
 #[test]
 fn each_peer_has_its_own_turn_and_the_record_set_is_separate() {
     let directory = tempfile::tempdir().unwrap();
@@ -222,8 +211,6 @@ fn each_peer_has_its_own_turn_and_the_record_set_is_separate() {
     drop(turn_right);
 }
 
-/// A turn nobody holds is removed. A forgotten peer, and a key that was
-/// never a peer, do not keep a semaphore for the life of the process.
 #[test]
 fn a_peer_turn_is_dropped_when_nothing_holds_it() {
     let directory = tempfile::tempdir().unwrap();
@@ -243,9 +230,6 @@ fn a_peer_turn_is_dropped_when_nothing_holds_it() {
     assert_eq!(peer_turns(&commands), 0, "a cycle left its turn behind");
 }
 
-/// The cycle gives the turn back while the command still holds the semaphore
-/// it cloned. The wait then ends, because the clock is already past it, and
-/// that late acquire is discarded. The entry is removed with the clone.
 #[tokio::test(flavor = "current_thread")]
 async fn a_peer_turn_is_dropped_when_its_wait_ends_after_the_cycle() {
     let directory = tempfile::tempdir().unwrap();
@@ -278,11 +262,6 @@ async fn a_peer_turn_is_dropped_when_its_wait_ends_after_the_cycle() {
     );
 }
 
-/// The queue holds [`AUDIT_HEADROOM`] owner records behind every poller
-/// cycle, so an enroll and a forget can both hand an intent over before
-/// either is written. One more command waits for a place while the writer
-/// is stalled, and is kept once the writer goes on, rather than being
-/// refused at once.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_second_owner_record_waits_for_the_headroom() {
     let root = tempfile::tempdir().unwrap();
@@ -304,8 +283,6 @@ async fn a_second_owner_record_waits_for_the_headroom() {
         audit.clone(),
         Arc::new(Nothing),
     );
-    // One record for the writer to block on, then enough to leave exactly
-    // the headroom free once that record has been taken out of the queue.
     drop(audit.record(owner_intent()));
     tokio::time::timeout(Duration::from_secs(5), async {
         while !stall.reached.load(Ordering::SeqCst) {
@@ -347,10 +324,6 @@ async fn a_second_owner_record_waits_for_the_headroom() {
     );
 }
 
-/// Past [`AUDIT_DEADLINE`] the command is not kept, and its place stays until
-/// the queued record is answered. Releasing the place at the deadline would
-/// let another [`AUDIT_HEADROOM`] records be handed over while those are
-/// still queued.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_owner_place_stays_until_the_queued_record_leaves() {
     let root = tempfile::tempdir().unwrap();
@@ -409,7 +382,6 @@ async fn an_owner_place_stays_until_the_queued_record_leaves() {
     );
 }
 
-/// Answers nothing. Counts each record handed over.
 #[derive(Default)]
 struct CountingPending {
     calls: AtomicUsize,
@@ -429,7 +401,6 @@ fn owner_intent() -> PeerAuditRecord {
     }
 }
 
-/// Blocks the audit writer on its first record until dropped.
 struct HeadroomStall {
     reached: AtomicBool,
     open: Mutex<bool>,
@@ -474,8 +445,6 @@ fn peer_turns(commands: &Arc<PeerCommands>) -> usize {
         .len()
 }
 
-/// An audit that keeps every record as it is handed over, and answers an
-/// intent only once the test opens it.
 struct Gated {
     records: Mutex<Vec<PeerAuditRecord>>,
     open: watch::Sender<bool>,
@@ -496,7 +465,6 @@ impl PeerAudit for Gated {
         })
     }
 }
-/// A connector that counts what it is asked to dial.
 struct Dials(std::sync::atomic::AtomicUsize);
 impl PeerConnector for Dials {
     fn connect(&self, _: SocketAddr) -> PeerConnectFuture<'_> {
@@ -548,7 +516,6 @@ async fn a_command_admitted_before_shutdown_ends_with_its_outcome_and_no_effect(
     .await
     .unwrap();
 
-    // The clock never moves: close returns only once both have ended.
     let close = tokio::spawn({
         let commands = commands.clone();
         async move { commands.close(Duration::from_secs(5)).await }
@@ -588,9 +555,6 @@ async fn a_command_admitted_before_shutdown_ends_with_its_outcome_and_no_effect(
     assert_eq!(dials.0.load(Ordering::SeqCst), 0, "nothing dialed");
 }
 
-/// A command asked once the commands are closed is refused before its
-/// intent: it leaves no record at all, so no intent can be left without its
-/// outcome when the audit closes after.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_command_asked_after_close_is_refused_before_its_intent() {
     let directory = tempfile::tempdir().unwrap();
@@ -623,7 +587,6 @@ async fn a_command_asked_after_close_is_refused_before_its_intent() {
     assert_eq!(dials.0.load(Ordering::SeqCst), 0);
 }
 
-/// A connect that answers, refused, only once the test opens it.
 struct HeldDial {
     dialed: AtomicBool,
     open: watch::Sender<bool>,
@@ -646,9 +609,6 @@ impl PeerConnector for HeldDial {
     }
 }
 
-/// A command already holding the turn when the commands close is waited
-/// for: its outcome is kept before `close` returns, here when it ends well
-/// within `PREEMPT` (the test's clock never moves).
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn close_waits_for_a_command_holding_the_turn_and_keeps_its_outcome() {
     let directory = tempfile::tempdir().unwrap();
@@ -687,7 +647,6 @@ async fn close_waits_for_a_command_holding_the_turn_and_keeps_its_outcome() {
     })
     .await
     .unwrap();
-    // The enrollment holds the turn and is dialing.
     let close = tokio::spawn({
         let commands = commands.clone();
         async move { commands.close(PREEMPT).await }
@@ -720,7 +679,6 @@ async fn close_waits_for_a_command_holding_the_turn_and_keeps_its_outcome() {
     assert_eq!(enroll.await.unwrap().err(), Some(PeerError::Unreachable));
 }
 
-/// A gateway key store holding one fixed seed.
 struct Seed([u8; 32]);
 impl GatewayKeyStore for Seed {
     fn restore_gateway_key(
@@ -742,7 +700,6 @@ impl GatewayKeyStore for Seed {
     }
 }
 
-/// What a [`ThroughRelay`] direct connect does.
 #[derive(Clone, Copy, PartialEq)]
 enum Direct {
     Connects,
@@ -750,9 +707,6 @@ enum Direct {
     NeverAnswers,
 }
 
-/// A connector whose address does what `direct` says, and whose relay
-/// answers a stream of its own; either is a stream to `listener`. It notes
-/// each relay and key it was asked for.
 struct ThroughRelay {
     direct: Direct,
     asked: Mutex<Vec<(String, GatewayKey)>>,
@@ -789,8 +743,6 @@ impl PeerConnector for ThroughRelay {
     }
 }
 
-/// A readable record for a peer reached at `relay.example:443` as well as
-/// its address, the records holding it, and the key a relay is asked for.
 fn relayed_record() -> (tempfile::TempDir, Arc<PeerRecords>, PeerRecord, GatewayKey) {
     use nessa_auth::adapters::pairing::{NativeIdentity, OsEntropy};
     use nessa_auth::domain::pairing::{
@@ -856,9 +808,6 @@ fn relay_commands(
     )
 }
 
-/// A peer's status dial takes its relay leg from the injected connector, as
-/// it does its direct one, and asks it for the peer's pinned key; a direct
-/// connection that comes first never asks it at all.
 #[tokio::test]
 async fn a_status_dial_asks_the_injected_connector_for_the_peers_relay() {
     let (_directory, records, record, key) = relayed_record();
@@ -884,7 +833,6 @@ async fn a_status_dial_asks_the_injected_connector_for_the_peers_relay() {
     }
 }
 
-/// A monotonic clock the test moves.
 struct Moved(AtomicU64);
 impl MonotonicClock for Moved {
     fn elapsed_ms(&self) -> u64 {
@@ -892,10 +840,6 @@ impl MonotonicClock for Moved {
     }
 }
 
-/// The direct connect's head start is timed by the injected clock, as the
-/// connect deadline is: moving it past the head start starts the relay leg
-/// at once, and while it stands still the relay is never asked, however
-/// long the direct connect takes on the runtime's own clock.
 #[tokio::test]
 async fn the_relay_leg_starts_when_the_injected_clock_passes_the_head_start() {
     let (_directory, records, record, key) = relayed_record();

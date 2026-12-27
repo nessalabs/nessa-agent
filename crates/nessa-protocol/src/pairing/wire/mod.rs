@@ -422,8 +422,6 @@ pub fn encode_owner_phone_recovery(
         })
     })
 }
-// WireConsent borrows a local canonical DisclosedConsent. Encoding inside this
-// scope preserves that owner without allocating a second consent representation.
 fn with_status(
     public: PublicIntent,
     status: &DevicePairingStatus,

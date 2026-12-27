@@ -11,6 +11,50 @@ import { noProseComments } from "./eslint/no-prose-comments.mjs"
 import { SDK_CRATES } from "./sdk-crates.mjs"
 
 export const cleanRust = [
+  "crates/nessa-acp/",
+  "crates/nessa-device-pairing/",
+  "crates/nessa-peer-gateways/",
+  "crates/nessa-protocol/",
+  "crates/nessa-backup/",
+  "crates/nessa-auth/",
+  "crates/nessa-gateway-desk/",
+  "crates/nessa-mcp-servers/",
+  "crates/nessa-local-storage/",
+  "crates/nessa-auth-adapters/",
+  "crates/nessa-app-package/",
+  "crates/nessa-webhooks/",
+  "crates/nessa-relay/",
+  "crates/nessa-mcp-client/",
+  "crates/nessa-images/",
+  "crates/nessa-mcp-authorization/",
+  "crates/nessa-github-access/",
+  "crates/nessa-installed-apps/",
+  "crates/nessa-data/",
+  "crates/nessa-mcp/",
+  "crates/nessa-changes/",
+  "crates/nessa-desktop-notices/",
+  "crates/nessa-webhook-delivery/",
+  "crates/nessa-vault/",
+  "crates/nessa-github/",
+  "crates/nessa-workspace-windows/",
+  "crates/nessa-browser-sessions/",
+  "crates/nessa-device-client/",
+  "crates/nessa-browser-session-store/",
+  "crates/nessa-agent-credentials/",
+  "crates/nessa-mcp-auth-core/",
+  "crates/nessa-github-https/",
+  "crates/nessa-changes-git/",
+  "crates/nessa-product-codecs/",
+  "crates/nessa-telemetry/",
+  "crates/nessa-processes/",
+  "crates/nessa-gateway-cloud/",
+  "crates/nessa-keychain/",
+  "crates/nessa-sdk/",
+  "crates/nessa-deployment-core/",
+  "crates/nessa-timer/",
+  "crates/nessa-mcp-protocol/",
+  "crates/nessa-types/",
+  "crates/nessa-cloud-contract/",
   "crates/nessa-conversation/",
   "crates/nessa-conversation-stores/",
   "crates/nessa-conversation-local/",
@@ -55,8 +99,6 @@ export const cleanRust = [
   "crates/nessa-sandbox/",
   "crates/nessa-aws-setup/",
   "crates/nessa-sandbox-runner/",
-  "crates/nessa-protocol/src/sandbox_runner.rs",
-  "crates/nessa-protocol/tests/sandbox_runner.rs",
   "crates/nessa-postgres/",
   "crates/nessa-secrets/",
   "crates/nessa-aws/",
@@ -67,11 +109,7 @@ export const cleanRust = [
   "crates/nessa-server/src/composition/leader.rs",
   "crates/nessa-ssh-forward/",
   "crates/nessa-https-archives/",
-  "crates/nessa-gateway-desk/src/lib.rs",
-  "crates/nessa-gateway-desk/src/host_client/",
-  "crates/nessa-gateway-desk/src/previews/",
   "crates/nessa-gateway-host/src/cli/entrypoint/host.rs",
-  "crates/nessa-gateway-desk/tests/host_client/",
   "crates/nessa-gateway-follows/",
   "crates/nessa-gateway-frame-core/",
   "crates/nessa-gateway-frame/",
@@ -81,9 +119,6 @@ export const cleanRust = [
   "crates/nessa-gateway-simulators/",
   "crates/nessa-gateway-sessions/",
   "crates/nessa-gateway-work/",
-  "crates/nessa-gateway-cloud/src/live_docs/",
-  "crates/nessa-gateway-cloud/src/methods/",
-  "crates/nessa-gateway-cloud/tests/methods/",
   "crates/nessa-host-core/",
   "crates/nessa-host-release/",
   "crates/nessa-login-shell/",
@@ -448,12 +483,15 @@ function tracked(prefixes, kind) {
     .filter((path) => path.endsWith(kind) && existsSync(path))
 }
 
+export const isGenerated = (path) =>
+  /\/generated\/|(?:^|\/)[^/]*generated[^/]*$/u.test(path)
+
 export function cleanFiles() {
   return [
     ...tracked(cleanRust, ".rs"),
     ...tracked(cleanCss, ".css"),
     ...[".ts", ".tsx", ".mjs", ".js"].flatMap((kind) => tracked(cleanScripts, kind)),
-  ]
+  ].filter((path) => !isGenerated(path))
 }
 
 function addedLines(base, path) {

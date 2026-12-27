@@ -1,12 +1,3 @@
-//! The phone's hosted sign-in path, run from a terminal against a test
-//! gateway and its fake provider (stress step `hostedSignIn`): sign in
-//! through [`NativeHostedGateway`] with a stand-in sign-in sheet and an
-//! in-memory Keychain, open a product session with the ID token, refresh
-//! it, sign out, and find no sign-in left.
-//!
-//! `hosted_phone <gateway origin> <provider user>` prints one JSON object.
-//! The stand-in sheet only works with a provider that approves at once
-//! (`login_hint`) and an http (loopback) provider.
 use nessa_device_client::{
     NativeHostedBrowser, NativeHostedError, NativeHostedGateway, NativeHostedKeychain,
     NativeProductCompletionKind,
@@ -29,8 +20,6 @@ impl NativeHostedKeychain for Keychain {
     }
 }
 
-/// Follows the provider's approval once, as the sheet would, and returns
-/// where the provider sent it.
 struct Sheet {
     user: String,
 }

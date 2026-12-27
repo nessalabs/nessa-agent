@@ -1,4 +1,3 @@
-//! Borrowed decoding budgets include nested stop records and joined offsets.
 use super::*;
 use crate::infrastructure::outbox::{
     codec::RowTooLarge, publication::SavedAudit, registry::StoredRegistration, stop::SavedStop,
@@ -17,7 +16,6 @@ fn stop_rows_are_bounded_before_owned_allocation() {
     largest_stop.push_str(&" ".repeat(super::super::audit::AUDIT_BYTES - largest_stop.len()));
     let oversized = "x".repeat(super::super::audit::AUDIT_BYTES + 4096);
     for offset in [0, 11] {
-        // Joined delivery rows start the registration after eleven columns.
         let prefix = "0,".repeat(offset);
         let query = format!("SELECT {prefix}'id','credential','principal','organization','owner','https://recipient.test/',zeroblob(32),0,?1,10000");
         let row =
@@ -26,7 +24,7 @@ fn stop_rows_are_bounded_before_owned_allocation() {
             matches!(row, Err(Error::FromSqlConversionFailure(_,_,source)) if source.downcast_ref::<RowTooLarge>().is_some())
         );
         let row = connection.query_row(&query, ["{}"], |r| StoredRegistration::row(r, offset));
-        assert!(row.is_ok()); // Semantic validation remains a separate owner.
+        assert!(row.is_ok());
         let query = format!("SELECT {prefix}'{}','credential','principal','organization','owner','https://recipient.test/',zeroblob(32),0,?1,10000",Uuid::new_v4());
         connection
             .query_row(&query, [&largest_stop], |r| {
@@ -85,9 +83,6 @@ fn retained_credential_lookup_is_indexed_and_refuses_ambiguous_ownership() {
     for count in [1, MAX_REGISTRATIONS] {
         let connection = Connection::open_in_memory().unwrap();
         connection.execute_batch(super::super::SCHEMA).unwrap();
-        // Query metadata only: these rows claim neither actual Auth provenance
-        // nor a complete restorable audit history. The production schema/index
-        // and production lookup are exercised at the retained count ceiling.
         connection.execute_batch("PRAGMA foreign_keys=OFF").unwrap();
         let stop = SavedStop::of(&RegistrationStop::expired(ExpiryObserver::Restart, 10001))
             .encode()

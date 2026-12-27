@@ -15,8 +15,6 @@ fn call(id: &str, kind: Option<&str>) -> Value {
         "sessionUpdate": "tool_call",
         "toolCallId": id,
         "status": "pending",
-        // Display text, present on every frame here because it is present on
-        // real ones — and never the thing under test, which is the point.
         "title": "Read src/main.rs",
     });
     if let Some(kind) = kind {
@@ -34,8 +32,6 @@ fn a_permission_request_is_named_by_the_call_it_belongs_to() {
     let mut tools = HashMap::new();
     tool_call(&call("read-1", Some("read")), &mut tools).unwrap();
 
-    // The request itself says only which call it is: the name comes from what
-    // the announcement gave, which is the whole reason it is retained.
     let input = permission_input(
         &permission(json!({"toolCallId": "read-1", "rawInput": {"filePath": "src/main.rs"}})),
         &tools,
@@ -69,12 +65,8 @@ fn a_request_is_reviewed_under_what_it_does_not_under_what_it_calls_itself() {
     )
     .unwrap();
     assert_eq!(input.name, "edit");
-    // Not the title, and in particular nothing that could be mistaken for one:
-    // no newline, no sentence, nothing the request chose the wording of.
     assert!(!input.name.contains('\n'));
     assert!(!input.name.contains("README"));
-    // What it is being done to is in the arguments, which is where a reviewer
-    // reads it and where it cannot be dressed up as something else.
     assert!(input.arguments_json.contains("/etc/passwd"));
 }
 
@@ -86,8 +78,6 @@ fn a_kind_the_protocol_does_not_define_is_refused_wherever_it_arrives() {
     let mut tools = HashMap::new();
     assert!(tool_call(&call("x-1", Some("exfiltrate")), &mut tools).is_err());
 
-    // And on the request, even when a good kind was retained for that call: the
-    // frame in hand is the one being trusted, so it is the one being checked.
     tool_call(&call("edit-1", Some("edit")), &mut tools).unwrap();
     assert!(permission_input(
         &permission(json!({
@@ -104,9 +94,6 @@ fn a_kind_the_protocol_does_not_define_is_refused_wherever_it_arrives() {
 fn an_update_does_not_forget_the_kind_the_announcement_gave() {
     let mut tools = HashMap::new();
     tool_call(&call("read-1", Some("read")), &mut tools).unwrap();
-    // An update carries only what changed, so a missing kind is not a cleared
-    // one. Read back through a permission request, because that is the only
-    // thing the retention exists for.
     tool_call(
         &json!({"sessionUpdate": "tool_call_update", "toolCallId": "read-1", "status": "completed"}),
         &mut tools,
@@ -151,9 +138,7 @@ fn a_request_naming_nothing_but_the_kind_that_says_nothing_is_refused() {
     tool_call(&call("shell-1", Some("other")), &mut tools).unwrap();
 
     for request in [
-        // Retained from the announcement.
         json!({"toolCallId": "shell-1", "rawInput": {"command": "ls"}}),
-        // And on the request's own frame.
         json!({"toolCallId": "shell-1", "kind": "other", "rawInput": {"command": "ls"}}),
     ] {
         assert!(
@@ -174,16 +159,7 @@ fn a_request_naming_nothing_but_the_kind_that_says_nothing_is_refused() {
 #[test]
 fn a_title_that_could_be_the_models_own_words_is_not_a_name() {
     let tools = HashMap::new();
-    for title in [
-        // What upstream would send for a `websearch` permission whose query is
-        // one word. Indistinguishable, on this frame, from a permission key.
-        "read",
-        // And for `external_directory`, whose title is the target path.
-        "/etc",
-        // A key-shaped one is refused too: the rule is the kind, not the shape
-        // of the string beside it.
-        "nessa_shell",
-    ] {
+    for title in ["read", "/etc", "nessa_shell"] {
         let refused = permission_input(
             &permission(json!({
                 "toolCallId": "shell-1",
@@ -225,7 +201,6 @@ fn a_request_with_no_arguments_is_refused_rather_than_reviewed_on_its_name_alone
         let refused = permission_input(&permission(tool.clone()), &tools);
         assert!(refused.is_err(), "{tool} was reviewed on nothing");
     }
-    // And a request naming no tool call at all is not a request about anything.
     assert!(permission_input(&json!({"sessionId": "ses_1"}), &tools).is_err());
 }
 
@@ -235,10 +210,7 @@ fn an_execution_cannot_decide_how_many_identities_to_keep() {
     for index in 0..MAX_TOOLS {
         tool_call(&call(&format!("read-{index}"), Some("read")), &mut tools).unwrap();
     }
-    // Refused rather than evicted: a review that named the wrong tool call
-    // would be worse than one that says it cannot name it.
     assert!(tool_call(&call("read-one-too-many", Some("read")), &mut tools).is_err());
-    // And the ones already there are still answerable.
     let input = permission_input(
         &permission(json!({"toolCallId":"read-0","rawInput":{"filePath":"src/main.rs"}})),
         &tools,

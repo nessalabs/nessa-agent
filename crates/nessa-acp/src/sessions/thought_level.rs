@@ -64,7 +64,6 @@ pub(crate) fn thought_level<'a>(
         .ok_or_else(|| protocol("thought_level config option without choices"))?;
     let mut choices = Vec::new();
     for entry in listed {
-        // A group holds choices of its own; a choice holds a value.
         let values = match entry.get("options").and_then(Value::as_array) {
             Some(grouped) => grouped.iter().map(|choice| choice.get("value")).collect(),
             None => vec![entry.get("value")],
@@ -102,7 +101,6 @@ pub(crate) fn offered(
     capabilities: &EffectiveCapabilities,
     id: Option<&str>,
 ) -> Result<OfferedEffortLevels, AgentError> {
-    // Nothing to narrow, or nothing that could be sent: the response is not read.
     let (Some(levels), Some(id)) = (capabilities.effort_levels(), id) else {
         return Ok(OfferedEffortLevels::default());
     };

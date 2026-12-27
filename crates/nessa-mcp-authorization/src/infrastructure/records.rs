@@ -1,7 +1,3 @@
-//! Non-secret authorization records on disk, and secret material in a sealed
-//! file beside them. The same store runs on macOS, Linux, and Windows: a
-//! local key file and one sealed blob per server, both created with
-//! user-only permissions. A token is not written into the non-secret record.
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -54,8 +50,6 @@ impl FileRecords {
         }
     }
 
-    /// The sealed file store is the writer on every OS. A later write that
-    /// cannot create the directory still fails as unavailable.
     pub fn writer_available(&self) -> bool {
         true
     }
@@ -576,7 +570,6 @@ fn material_of(bytes: &[u8]) -> Result<Option<TokenMaterial>, RecordFailure> {
     }))
 }
 
-/// `nonce || ciphertext || mac`. The mac covers the nonce and ciphertext.
 pub(crate) fn seal(key: &[u8], plain: &[u8]) -> Result<Vec<u8>, RecordFailure> {
     let mut nonce = [0_u8; 16];
     getrandom::fill(&mut nonce).map_err(|_| RecordFailure::Unavailable)?;
@@ -634,7 +627,6 @@ fn apply_keystream(enc_key: &[u8], nonce: &[u8], data: &mut [u8]) {
     }
 }
 
-/// The secret half of [`FileRecords`], named for composition.
 pub type SecretStore = FileRecords;
 
 #[cfg(test)]

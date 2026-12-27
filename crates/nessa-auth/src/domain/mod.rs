@@ -1,26 +1,3 @@
-//! Identity, membership, and credential rules, independent of storage and transport.
-//!
-//! Start with the identifiers, then build models from validated values. Constructors
-//! enforce structural invariants; they do not verify a secret or grant authority.
-//! Only application session assembly constructs an [`AuthContext`].
-//!
-//! ```text
-//! Principal ── Membership ── Organization
-//!     │                         │
-//! Credential ── Grant ── Resource
-//!     │
-//! Audience (the intended deployment)
-//! ```
-//!
-//! - `identifiers`: opaque, bounded IDs and action names. No provider ID format.
-//! - `models`: ownership, membership, lifetime, and revocation invariants.
-//! - `auth_context`: stable identity selectors after application verification.
-//! - `group`: an organization's group tree, its whole-tree rules and closure.
-//! - `transition`: evidence of one lifecycle change (before, after, cause, initiator).
-//! - `error`: validation failures without raw credential secrets.
-//!
-//! This module imports neither serde nor application DTOs. Time values are Unix
-//! seconds supplied by callers; domain objects never read a clock themselves.
 mod auth_context;
 mod email;
 mod error;
@@ -32,7 +9,6 @@ mod namespace;
 mod org_rule;
 pub mod org_statement;
 mod owner;
-/// One-use native device enrollment rules and replayed causal evidence.
 pub mod pairing;
 mod person_name;
 mod transition;

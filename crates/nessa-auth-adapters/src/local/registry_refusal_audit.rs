@@ -1,5 +1,3 @@
-//! Durable evidence for a credential registry refused at open.
-
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use nessa_auth::application::{
     credential_registry::{
@@ -18,7 +16,6 @@ use std::{
     sync::Arc,
 };
 
-/// One immutable, synced file per refused registry-authority read.
 pub struct DurableCredentialRegistryRefusalAudit {
     root: PathBuf,
     directory: PathBuf,
@@ -26,9 +23,6 @@ pub struct DurableCredentialRegistryRefusalAudit {
 }
 
 impl DurableCredentialRegistryRefusalAudit {
-    /// Configure the trusted root and relative audit directory. The directory
-    /// is created only if a refusal is actually recorded, so a healthy open
-    /// performs no audit filesystem work.
     pub fn new(root: PathBuf, directory: PathBuf, clock: Arc<dyn Clock>) -> Self {
         Self {
             root,

@@ -1,4 +1,3 @@
-//! Loopback fixture transport: the HTTP client owns framing, not socket EOF.
 use reqwest::{
     header::{HeaderMap, HeaderName, HeaderValue, CONNECTION, HOST},
     redirect::Policy,
@@ -11,8 +10,6 @@ use std::{net::SocketAddr, sync::Arc, time::Duration};
 pub(super) const REPLY_TIMEOUT: Duration = Duration::from_secs(20);
 
 pub(super) fn client() -> Client {
-    // Local provider selection, as in github_relay/transport.rs. No global TLS
-    // provider or production HTTPS policy changes for this HTTP-only fixture.
     let tls =
         ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
             .with_safe_default_protocol_versions()
@@ -152,10 +149,7 @@ mod tests {
             result = &mut request => panic!("the peer has sent no reply: {result:?}"),
             accepted = peer.accepted.take().unwrap() => accepted.unwrap(),
         }
-        // Pause only after real TCP I/O has established the pending request.
         tokio::time::pause();
-        // Sleeping processes the registered timers; advance() alone does not
-        // guarantee that the timer driver has notified the pending request.
         tokio::time::sleep(REPLY_TIMEOUT).await;
         let result = std::future::poll_fn(|cx| Poll::Ready(request.as_mut().poll(cx))).await;
         let Poll::Ready(Err(error)) = result else {

@@ -1,28 +1,11 @@
-//! This computer's grants for one installed app: what it may do beyond its
-//! window, kept in its launcher as `grants.json`.
-//!
-//! ```text
-//! Nessa: Install pressed, or a switch in Settings ── DesktopGrants::encode ──▶ grants.json
-//! nessa-app-host (watching) ── decode ──▶ AppDesktopPolicyEvaluator (Cedar) ──▶ what it may do
-//! ```
-//!
-//! Nessa writes the file and nothing else does; the app's host only reads
-//! it. A grant names the digest of the package it was made for. These are
-//! facts: what they let the bytes that run do is Cedar's to say. No file, or
-//! one that does not read, holds no grant.
-
 use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
 use crate::domain::desktop::{DesktopGrants, DesktopRequest};
 
-/// The grants' file name inside a launcher's folder.
 pub const GRANTS: &str = "grants.json";
-/// Every decision the app's host made for it, one JSON line each, appended
-/// by the host and kept by Nessa when the launcher goes.
 pub const DECISIONS: &str = "decisions.jsonl";
-/// The most a grants file may hold.
 pub const MAX_GRANTS_BYTES: usize = 1024;
 
 const RECORD_VERSION: u32 = 1;
@@ -36,7 +19,6 @@ struct Record {
 }
 
 impl DesktopGrants {
-    /// The file's bytes.
     pub fn encode(&self) -> Vec<u8> {
         let record = Record {
             record_version: RECORD_VERSION,
@@ -50,8 +32,6 @@ impl DesktopGrants {
         serde_json::to_vec(&record).unwrap_or_default()
     }
 
-    /// The grants a file holds, or None for one that does not read: then
-    /// nothing is granted.
     pub fn decode(bytes: &[u8]) -> Option<Self> {
         if bytes.len() > MAX_GRANTS_BYTES {
             return None;

@@ -85,8 +85,6 @@ pub(super) struct Inner {
     pub(super) live: Mutex<Live>,
 }
 
-// Captures this configuration epoch and dependencies; replacing any of them
-// requires a fresh explicit open. This carries no credentials or session ID.
 pub(super) struct EventsAdmission {
     pub(super) remote: RemoteMcpServer,
     configured: Arc<BTreeMap<String, RemoteMcpServer>>,
@@ -272,8 +270,6 @@ impl McpServers {
     /// the configured set's, which leaves them poisoned.
     pub fn replace(&self, servers: Vec<McpServerLaunch>) -> Result<(), McpError> {
         let launches = Arc::new(by_name(servers)?);
-        // Under the lock `stop` sets `stopping` under: a replacement either
-        // lands before the stop looks, or sees it.
         let _live = self.inner.live.lock().expect("live sessions");
         if *self.inner.stopping.borrow() {
             return Err(McpError::Stopped);
@@ -632,8 +628,6 @@ impl McpServers {
         admission: &EventsAdmission,
         owner: &McpOwner,
     ) -> Result<(), McpError> {
-        // Order with replacement and stop on live, and with grant revocation on
-        // the grant lock. No network operation runs under these locks.
         let _live = self.inner.live.lock().expect("live sessions");
         if *self.inner.stopping.borrow() {
             return Err(McpError::Stopped);
@@ -753,8 +747,6 @@ impl McpServers {
         if *inner.stopping.borrow() {
             return Err(McpError::Stopped);
         }
-        // Revoked already: nothing to launch. Revoked from here on is seen
-        // when the session is registered, below.
         if owner.as_ref().is_some_and(McpOwner::revoked) {
             return Err(McpError::Closed);
         }
@@ -804,7 +796,6 @@ impl McpServers {
             .await
             .ok_or(McpError::Timeout)?
             .map_err(|error| match error {
-                // Something on stdout that is not an answer: no handshake.
                 McpError::Malformed(reason) => McpError::Handshake(reason),
                 other => other,
             })?
@@ -826,7 +817,6 @@ impl McpServers {
         let initialized = match initialized {
             Ok(answer) => answer,
             Err(error) => {
-                // The process group is killed as `process` is dropped.
                 connection.close(error.clone());
                 return Err(error);
             }
@@ -873,7 +863,6 @@ impl McpServers {
             }
         };
         if session.owned_by.is_some() {
-            // Subscribed before the first list, so a change during it is not missed.
             let notices = session.connection.notices();
             tokio::spawn(keep_listed(Arc::downgrade(&session), notices));
         }
@@ -1490,8 +1479,6 @@ async fn close(session: Arc<Session>, cause: McpError) {
     let http_done = session.connection.http_finished();
     let mut stopped = session.stopped.subscribe();
     if let Some(process) = session.close_now(cause) {
-        // Said stopped however this ends: finished, or cancelled with the
-        // process dropped, which kills its group.
         let _said = Stopped(&session.stopped);
         process.stop().await;
         return;
@@ -1501,7 +1488,6 @@ async fn close(session: Arc<Session>, cause: McpError) {
             nessa_timer::clock::timeout(super::process::STOP_GRACE, done.wait_for(|done| *done))
                 .await;
     }
-    // The session holds the sender, so this ends.
     let _ = stopped.wait_for(|stopped| *stopped).await;
 }
 

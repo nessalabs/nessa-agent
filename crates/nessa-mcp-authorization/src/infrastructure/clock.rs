@@ -1,5 +1,3 @@
-//! The clock and the entropy the owner asks for. Both read the process
-//! boundary here, not in the chart.
 use crate::application::{AuthClock, Entropy};
 use nessa_timer::clock;
 

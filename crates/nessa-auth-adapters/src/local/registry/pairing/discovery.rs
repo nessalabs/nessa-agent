@@ -1,41 +1,29 @@
-//! The discovery field on a peer pairing record. It is not a pairing phase
-//! and it does not enroll anyone.
 use super::super::{LocalStoreError, Registry};
 use super::DeviceStore;
 use nessa_auth::domain::pairing::{
     ConsentClass, DeviceKey, InvitationId, PairingPhase, PublicIntent,
 };
 use nessa_auth::domain::CredentialId;
-/// Largest discovery JSON stored on one pairing record.
 const DISCOVERY_JSON_BYTES: usize = 2048;
 
-/// One paired gateway as the granting side knows it, for the announcement.
 #[derive(Clone, Debug)]
 pub struct GrantorPeer {
     pub key: DeviceKey,
     pub invitation: InvitationId,
     pub intent: PublicIntent,
     pub credential: Option<CredentialId>,
-    /// `Active` only. Terminal and earlier phases are false. This read does
-    /// not change the phase.
     pub phase_active: bool,
-    /// The issued credential is unrevoked and unexpired at `now`.
     pub credential_current: bool,
-    /// The discovery JSON, or `None` when the record has no discovery key.
     pub discovery_json: Option<String>,
 }
 
 impl DeviceStore {
-    /// Peer enrollments and their discovery field. A credential that is not
-    /// current leaves `phase_active` as the record has it.
     pub fn peer_discoveries(&self, now_seconds: u64) -> Result<Vec<GrantorPeer>, LocalStoreError> {
         let slot = self.file.registry()?;
         let registry = slot.as_ref().ok_or(LocalStoreError::NotInitialized)?;
         peers(registry, now_seconds)
     }
 
-    /// Read credential facts only after exact key, enrollment and issued ID match.
-    /// Historical records may prove noncurrent; mismatched records prove nothing.
     pub fn peer_discovery(
         &self,
         key: &DeviceKey,
@@ -54,8 +42,6 @@ impl DeviceStore {
             }))
     }
 
-    /// Write the discovery JSON onto the Active peer pairing for `key`.
-    /// The phase is not written. `None` clears the field back to absent.
     pub fn write_peer_discovery(
         &self,
         invitation: &InvitationId,

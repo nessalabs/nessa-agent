@@ -181,7 +181,6 @@ fn review_snapshots_charge_accumulated_observations_and_cancellation_evidence() 
             None,
         )
         .unwrap();
-    // A tiny sparse request can capture a much larger accumulated observation.
     assert!(event_bytes(&request) >= 16 * 1024 + option_bytes + size_of::<QueuedEvent>());
     let reason = PermissionCancellationReason::custom(
         CustomPermissionCancellationReason::new("guard", "Withdraw this review").unwrap(),
@@ -246,7 +245,6 @@ async fn room_waits_for_a_moving_consumer_and_gives_up_on_a_stopped_one() {
     assert_eq!(sender.sender.capacity(), HEADROOM);
     assert!(started.elapsed() >= patience / 2 * HEADROOM as u32);
     let _receiver = consumer.await.unwrap();
-    // The consumer has stopped: one patience, then the wait ends unfilled.
     assert_eq!(sender.try_send(text_event()), Ok(()));
     let started = tokio::time::Instant::now();
     sender.room(0, || tokio::time::sleep(patience)).await;

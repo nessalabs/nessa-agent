@@ -1,4 +1,3 @@
-//! Foreign passive correlation preserves the existing owners' exact values.
 use super::*;
 use crate::test_support::PrivateFixture;
 use nessa_auth::domain::{
@@ -77,8 +76,6 @@ fn receipt_public_correlation_preserves_all_fields_for_every_phase_and_class() {
                 ConsentClass::OwnerPhoneReadWrite => NativeConsentClass::OwnerPhoneReadWrite,
             };
             assert_eq!(mapped.consent_class(), expected);
-            // Compare the original owner publication byte-for-byte. Enum debug
-            // names and normalization are not wire class names.
             let original_name = public.class().as_str();
             assert_eq!(
                 mapped.consent_class_name().as_bytes(),
@@ -131,7 +128,6 @@ fn saved_cursor_restoration_uses_id_owner_without_narrowing_or_normalizing() {
         NativeEntryKey::new(1, "a".repeat(MAX_ID_BYTES + 1)),
         Err(NativeCallError::InvalidArgument)
     ));
-    // The Id owner bounds UTF-8 bytes, independently of character counts.
     assert!(matches!(
         NativeEntryKey::new(1, "é".repeat(MAX_ID_BYTES)),
         Err(NativeCallError::InvalidArgument)

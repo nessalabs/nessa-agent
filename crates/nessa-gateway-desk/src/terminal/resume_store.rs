@@ -1,6 +1,3 @@
-//! Where resume settings and saved records are kept across restarts: a
-//! folder only the person can read, one file for the settings and one per
-//! terminal holding a record, each written whole when it changes.
 use super::ResumeSettings;
 use serde::{Deserialize, Serialize};
 use std::fs::{File, OpenOptions};
@@ -8,13 +5,9 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-/// A terminal whose program asked to come back, with what it needs to start
-/// again where it was.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SavedTerminal {
-    /// The terminal's id; a resumed terminal keeps it, so a pane showing it
-    /// before the restart shows it after.
     pub id: String,
     pub request_id: String,
     pub title: String,
@@ -24,65 +17,46 @@ pub struct SavedTerminal {
     pub channel_id: Option<String>,
     #[serde(default)]
     pub conversation_id: Option<String>,
-    /// The terminal's own folder (the channel's or the agent's).
     pub folder: String,
-    /// What the terminal was opened as. It comes back as the same kind, so
-    /// a Run block still shows its Run.
     pub kind: SavedKind,
     pub cols: u16,
     pub rows: u16,
     pub record: SavedRecord,
-    /// Which save of this terminal wrote the file, counted by the gateway. A
-    /// pending entry names the generation it is owed for, so a newer save is
-    /// not mistaken for it. A file without one reads as `0`.
     #[serde(default)]
     pub generation: u64,
 }
 
-/// A kept terminal's kind, as written to its file. Always written, never
-/// guessed: a file without it is not read.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum SavedKind {
-    /// A shell, from ⌘J.
     Shell,
-    /// Run in a reply, with the command it was given.
     Run { command: String },
 }
 
-/// The record a program reported last.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SavedRecord {
     pub pid: u32,
-    /// When that process started, to tell it from a later one with its pid.
     #[serde(default)]
     pub started: Option<u64>,
-    /// The account that accepted it; another account never resumes it.
     pub uid: u32,
     pub argv: Vec<String>,
-    /// The folder the program named, if it named one.
     #[serde(default)]
     pub cwd: Option<String>,
-    /// The program's folder as the system said when the report was taken.
     #[serde(default)]
     pub owner_cwd: Option<String>,
     pub time: u64,
     pub saved_at_ms: u64,
-    /// Started once by a restart, and not reported since: never started
-    /// again, so a command that fails or crashes is not run on every start.
     #[serde(default)]
     pub resumed: bool,
 }
 
 impl SavedRecord {
-    /// Where it runs: the folder it named, else where the system saw it.
     pub fn folder(&self) -> Option<&str> {
         self.cwd.as_deref().or(self.owner_cwd.as_deref())
     }
 }
 
-/// Why a kept record changed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ResumeCause {
@@ -91,7 +65,6 @@ pub enum ResumeCause {
     Helper,
 }
 
-/// Which kept fact a commit changed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ResumeFact {
@@ -103,8 +76,6 @@ pub enum ResumeFact {
     Saved,
 }
 
-/// Evidence of one committed change. Written in the same commit as the
-/// files it describes. A commit that cannot write this does not keep the files.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ResumeAudit {
@@ -117,9 +88,6 @@ pub struct ResumeAudit {
     pub initiator: String,
 }
 
-/// Where a retention tell sits. `enabled` changes only in the commit that
-/// arrives at `On` or `Off`. `Reconciling` is the tell that has not been
-/// accepted yet; `left` is the phase that tell moved out of.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ResumePhase {
@@ -134,7 +102,6 @@ pub enum ResumePhase {
     On,
 }
 
-/// The phase a retention tell moved out of.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum LeftPhase {
@@ -143,9 +110,6 @@ pub enum LeftPhase {
     Off,
 }
 
-/// One debt for one terminal. A commit writes it or clears it. The commit
-/// that removes a file writes the audit and clears a close's pending entry.
-/// A failed commit writes none of it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", tag = "kind")]
 pub enum ResumePending {
@@ -169,7 +133,6 @@ pub struct PendingEntry {
     pub pending: ResumePending,
 }
 
-/// The phase and the one pending entry per terminal, stored on the settings file.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ResumeRecord {
@@ -188,8 +151,6 @@ impl Default for ResumeRecord {
     }
 }
 
-/// Files and the audit rows that land together, or not at all.
-/// `phase` and `pending` change in this same commit. `None` leaves that part.
 pub struct ResumeWrite {
     pub settings: Option<ResumeSettings>,
     pub phase: Option<ResumePhase>,
@@ -199,31 +160,22 @@ pub struct ResumeWrite {
     pub audits: Vec<ResumeAudit>,
 }
 
-/// What keeps settings and records.
 pub trait ResumeStore: Send + Sync {
-    /// The kept settings; off when none were kept or they cannot be read.
     fn settings(&self) -> ResumeSettings;
-    /// The phase and pending entries on the settings file.
     fn record(&self) -> ResumeRecord;
     fn save_settings(&self, settings: &ResumeSettings) -> Result<(), String>;
-    /// Every readable saved terminal, oldest first, with equal times ordered by id.
     fn saved(&self) -> Vec<SavedTerminal>;
     fn saved_file_absent(&self, id: &str) -> Result<bool, String> {
         Ok(!self.saved().iter().any(|terminal| terminal.id == id))
     }
     fn save(&self, terminal: &SavedTerminal) -> Result<(), String>;
-    /// Forget `id`'s record; forgetting one not kept is not an error.
     fn remove(&self, id: &str) -> Result<(), String>;
-    /// Write `write`'s files and its audit rows as one commit.
-    /// A failed audit restores the files this commit replaced.
     fn commit(&self, write: &ResumeWrite) -> Result<(), String>;
 }
 
-/// Settings and records in `dir`.
 pub struct FileResumeStore {
     dir: PathBuf,
     startup_error: Option<String>,
-    /// One write at a time, so two changes never interleave a file.
     writing: Mutex<()>,
 }
 
@@ -377,7 +329,6 @@ impl FileResumeStore {
     }
 }
 
-/// Make `dir` if needed, readable by its owner only.
 fn private_dir(dir: &Path) -> Result<(), String> {
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     #[cfg(unix)]
@@ -632,16 +583,13 @@ fn sort_saved(programs: &mut [SavedTerminal]) {
     });
 }
 
-/// Settings and records in memory, for tests and a gateway with no folder.
 pub struct MemoryResumeStore {
     settings: Mutex<ResumeSettings>,
     phase: Mutex<ResumePhase>,
     pending: Mutex<Vec<PendingEntry>>,
     saved: Mutex<Vec<SavedTerminal>>,
     audits: Mutex<Vec<ResumeAudit>>,
-    /// When set, `commit` restores the files and returns an error.
     pub fail_audit: std::sync::atomic::AtomicBool,
-    /// Fail this many commits, then succeed. Each failed commit counts as one.
     pub fail_commits: std::sync::atomic::AtomicUsize,
 }
 

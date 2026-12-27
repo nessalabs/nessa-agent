@@ -35,9 +35,6 @@ async fn undrained_restored_generations_cannot_each_allocate_a_fresh_byte_budget
             .into_result()
             .unwrap();
     }
-    // Each retired generation still owns four 3 MiB messages. A replacement
-    // worker shares that charge even though each individual channel has room.
-    // Its first two chunks fit; the third crosses the shared 32 MiB ceiling.
     assert_eq!(
         opened
             .session
@@ -71,7 +68,6 @@ async fn undrained_restored_generations_cannot_each_allocate_a_fresh_byte_budget
     }
     assert_eq!(bytes, 30 * 1024 * 1024);
     assert_eq!(completed, 2);
-    // Draining releases the budget while the same context remains recoverable.
     assert_eq!(
         opened
             .session
@@ -220,8 +216,6 @@ async fn a_relaunch_inside_one_provider_session_keeps_its_grant() {
         control,
     );
     let opened = binding.open(request).await.unwrap();
-    // Its process ends; the next execution relaunches it in the same
-    // provider session, with the same grant.
     opened
         .session
         .shutdown(SessionCloseRequest::Explicit(close_action()))
@@ -440,8 +434,6 @@ async fn permission_ids_do_not_repeat_when_the_same_execution_id_is_resumed() {
 async fn close_interrupts_a_stalled_restore_before_the_startup_deadline() {
     let _process_slot = process_test_slot().await;
     let (root, mut config, model) = test_acp_configuration("resume-stall", 16);
-    // Nothing moves this clock: the close, never the startup deadline, is
-    // what interrupts the restore.
     let _clock = manual_clock(&mut config);
     let binding = AcpBinding::<Claude>::new(
         config,
@@ -548,8 +540,6 @@ async fn restoration_drains_old_evidence_without_replaying_its_reported_failure(
             )),
         })
     );
-    // Leave the old reader untouched. Restoration retains its output with its
-    // original identity, while the prior failure already belongs to old-input.
     assert_eq!(
         opened
             .session
@@ -637,10 +627,7 @@ async fn cancelled_preparation_keeps_its_worker_and_publishes_events_when_ready(
             }) => {}
         }
         assert!(root.path().join("resume-observed").exists());
-        // Receipt of session/resume is not completed restoration. The old
-        // generation is exhausted until startup publishes its replacement reader.
         assert_eq!(opened.events.next().await.unwrap(), None);
-        // Drop just the caller's preparation future, retaining the session.
     }
     std::fs::write(root.path().join("resume-healthy"), "ready").unwrap();
     assert_eq!(

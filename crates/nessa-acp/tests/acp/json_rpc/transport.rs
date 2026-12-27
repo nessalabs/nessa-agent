@@ -280,9 +280,6 @@ fn the_write_allowance_is_one_second_until_a_frame_reaches_a_mebibyte() {
 
 #[test]
 fn a_length_no_frame_could_have_still_answers_a_duration() {
-    // No configured limit allows a frame of this length, and the allowance is
-    // total for every one: the answer saturates instead of overflowing the
-    // multiplication behind it, whatever the per-mebibyte constant becomes.
     let saturated = Duration::from_secs(u64::from(u32::MAX));
     assert_eq!(large_frame_allowance(usize::MAX), saturated);
     assert_eq!(
@@ -303,7 +300,6 @@ async fn read_slowly(mut input: tokio::io::DuplexStream) {
 #[tokio::test(start_paused = true)]
 async fn a_frame_carrying_images_is_not_failed_by_the_bound_meant_for_small_frames() {
     let frame = vec![b'x'; 4 * 1024 * 1024];
-    // The former fixed second fails a valid frame partway through its write.
     let (mut output, input) = duplex(64 * 1024);
     let reader = tokio::spawn(read_slowly(input));
     assert_eq!(
@@ -320,7 +316,6 @@ async fn a_frame_carrying_images_is_not_failed_by_the_bound_meant_for_small_fram
     drop(output);
     reader.await.unwrap();
 
-    // The same peer, given the time this frame's size allows.
     let (mut output, input) = duplex(64 * 1024);
     let reader = tokio::spawn(read_slowly(input));
     let began = tokio::time::Instant::now();
@@ -336,7 +331,6 @@ async fn a_frame_carrying_images_is_not_failed_by_the_bound_meant_for_small_fram
         Ok(())
     );
     assert!(began.elapsed() < write_allowance(frame.len()));
-    // An operation deadline still ends the write earlier.
     let clock = RuntimeClock::new();
     let deadline = clock.now() + Duration::from_millis(500);
     assert_eq!(

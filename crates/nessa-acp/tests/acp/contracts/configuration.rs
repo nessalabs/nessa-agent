@@ -429,7 +429,6 @@ async fn oversized_provider_context_is_rejected_before_lifecycle_admission() {
     );
     assert!(error.cleanup().is_none());
     assert_gone(&root, "pid");
-    // The rejected external identity never became a live domain context.
     assert!(audit.closures.lock().unwrap().is_empty());
     assert!(audit.finishes.lock().unwrap().is_empty());
     assert!(audit.records.lock().unwrap().is_empty());
@@ -560,8 +559,6 @@ async fn startup_deadline_cleans_up_an_initialized_process_that_never_replies() 
             .await
     });
     wait_for_file(&root, "pid").await;
-    // Move the clock only once Python has published its PID: the deadline is
-    // the worker's configured one, and nothing but this test moves its clock.
     clock.advance(Duration::from_secs(31));
     let result = timeout(Duration::from_secs(5), opening)
         .await
@@ -585,8 +582,6 @@ async fn startup_deadline_cleans_up_an_initialized_process_that_never_replies() 
 #[tokio::test]
 async fn the_launch_budget_and_the_protocol_budget_are_spent_separately() {
     let _process_slot = process_test_slot().await;
-    // A launch allowance far larger than the protocol allowance, as a cold
-    // runtime needs. The session step must still be held to the small one.
     let (root, mut config, model) = test_acp_configuration("slow-launch-session-stall", 16);
     config.launch_timeout = Duration::from_secs(600);
     config.startup_timeout = Duration::from_secs(3);
@@ -603,12 +598,10 @@ async fn the_launch_budget_and_the_protocol_budget_are_spent_separately() {
             .open(ProviderOpenRequest::without_startup_control(None))
             .await
     });
-    // The launch takes longer than the whole protocol budget.
     wait_for_file(&root, "pid").await;
     clock.advance(Duration::from_secs(5));
     std::fs::write(root.path().join("launched"), "").unwrap();
     wait_for_file(&root, "new-session-wait").await;
-    // Past the protocol budget but nowhere near the launch budget.
     clock.advance(Duration::from_secs(4));
     let error = timeout(Duration::from_secs(5), opening)
         .await
@@ -635,8 +628,6 @@ async fn a_launch_slower_than_the_protocol_budget_still_starts() {
     let _process_slot = process_test_slot().await;
     let (root, mut config, model) = test_acp_configuration("slow-launch", 16);
     config.launch_timeout = Duration::from_secs(30);
-    // Smaller than the child's launch, which is all the clock moves: charging
-    // the launch against this budget is exactly the reported failure.
     config.startup_timeout = Duration::from_secs(3);
     let clock = manual_clock(&mut config);
     let binding = AcpBinding::<Claude>::new(
@@ -675,9 +666,6 @@ async fn a_launch_slower_than_the_protocol_budget_still_starts() {
 #[tokio::test]
 async fn startup_deadline_names_the_step_that_ran_out_of_budget() {
     let _process_slot = process_test_slot().await;
-    // Restoring saved context is decided before any step runs, so it is crossed
-    // with the steps rather than read off them: a restoration that expires
-    // during `initialize` or while configuring is still a restoration.
     for (mode, marker, context, phase, step) in [
         (
             "startup-stall",
@@ -747,7 +735,6 @@ async fn startup_deadline_names_the_step_that_ran_out_of_budget() {
                 .open(ProviderOpenRequest::without_startup_control(restore))
                 .await
         });
-        // Move the clock only once the child has reached the stalling step.
         wait_for_file(&root, marker).await;
         clock.advance(Duration::from_secs(31));
         let error = timeout(Duration::from_secs(5), opening)
@@ -762,8 +749,6 @@ async fn startup_deadline_names_the_step_that_ran_out_of_budget() {
             &AgentError::StartupDeadline(expected),
             "{mode} {context}"
         );
-        // The resolved name is what the gateway log prints, and the context
-        // stays readable beside it.
         assert_eq!(expected.as_str(), step, "{mode} {context}");
         assert_eq!(
             expected.context().restores_saved_session(),
@@ -820,8 +805,6 @@ fn non_utf8_workspace_is_rejected_before_process_launch() {
     let workspace = root
         .path()
         .join(OsString::from_vec(b"workspace-\xff".to_vec()));
-    // Linux permits arbitrary filename bytes. macOS filesystems may reject the
-    // name themselves; SDK validation must still reject it before JSON/spawn.
     #[cfg(target_os = "linux")]
     {
         std::fs::create_dir(&workspace).unwrap();
@@ -861,7 +844,6 @@ async fn agent_startup_preserves_configuration_and_audit_failures_after_cleanup(
             ..Default::default()
         });
         let (root, mut config, model) = test_acp_configuration("wrong-mode", 16);
-        // A stalled audit is bounded by the grace, which passes here.
         let clock = manual_clock(&mut config);
         let grace = grace_of(&config);
         let binding =
@@ -1114,7 +1096,6 @@ async fn close_during_configuration_retains_provider_closure_audit_failure() {
                 "configuration-stall"
             };
             let (root, mut config, model) = test_acp_configuration(mode, 16);
-            // A record that never answers is bounded by the grace, which passes.
             let clock = manual_clock(&mut config);
             let binding = AcpBinding::<Claude>::new(
                 config,
@@ -1487,7 +1468,6 @@ fn mcp_launch_configuration_rejects_ambiguous_names_and_disabled_tools() {
         assert!(build(changed).is_err());
     }
     assert!(build(with(vec![server.clone(), server.clone()])).is_err());
-    // At most MAX_MCP_SERVERS, asked of the one owner of the set's rules.
     let many = |count: usize| -> Vec<StdioMcpServer> {
         (0..count)
             .map(|index| StdioMcpServer {
@@ -1509,15 +1489,6 @@ fn mcp_launch_configuration_rejects_ambiguous_names_and_disabled_tools() {
 
 #[tokio::test]
 async fn a_permission_mode_reported_while_it_is_still_being_set_is_not_the_settled_one() {
-    // This profile's one configuration request is the permission mode, so
-    // between `session/new` and its response the mode is whatever the harness
-    // launched with — and a provider reporting that is describing the session it
-    // still has, not refusing the one this binding asked for.
-    //
-    // What must not move is the settled state. `wrong-mode` covers that: a final
-    // response that does not read back `default` fails the session, and nothing
-    // is published as ready before it. This pair is the whole of the guarantee —
-    // tolerated while in flight, required once applied.
     let _slot = process_test_slot().await;
     let (root, binding) = test_acp_binding("startup-update-mode-option", 16);
     let opened = binding

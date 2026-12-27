@@ -1,4 +1,3 @@
-//! Restore audited native identity before opening enrollment or listener admission.
 use nessa_auth::{
     adapters::pairing::{CryptoRng, NativeIdentity, PairingCryptoError, RngCore},
     application::{
@@ -16,21 +15,13 @@ pub trait GatewayIdSource: Send + Sync {
     fn gateway_id(&self) -> Result<AudienceId, PairingStoreError>;
 }
 
-/// Startup preserves private publication/audit facts and unexpected worker faults.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum GatewayIdentityError {
-    /// Canonical registry or all-history first-publication admission refused.
     Registry(PairingStoreError),
-    /// Private key/audit state refused, with physical publication meaning retained.
     PrivateState(PrivateStateError),
-    /// Native seed generation or restoration refused.
     Crypto(PairingCryptoError),
-    /// The actual owned startup closure terminated unexpectedly.
     WorkerFault(PairingWorkerFault),
 }
-/// Trusted composition startup; returns only an acknowledged, audited native key.
-/// The closure owns registry/private-store locks through physical drain even if
-/// its waiter is dropped.
 pub async fn restore_gateway_identity<R: RngCore + CryptoRng + Send + 'static>(
     registry: Arc<dyn PairingStore>,
     gateway_id: Arc<dyn GatewayIdSource>,

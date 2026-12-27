@@ -1,15 +1,3 @@
-//! Durable local credential registry and credential proof verification.
-//!
-//! The registry stores only SHA-256 verifiers for 256-bit random secrets. SHA-256
-//! is appropriate here because secrets are uniformly random, not user passwords;
-//! verification uses a constant-time comparison. The registry lock is held for
-//! this store's lifetime and every mutation is persisted before publication.
-//!
-//! Every lifecycle change is committed together with its evidence: the registry
-//! file carries an append-only `transitions` list produced by the domain and
-//! checked by the same validator on write and on reopen. A failed write is a
-//! failed commit, so there is no "committed but unaudited" state to reconcile.
-
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use fs2::FileExt;
 use nessa_auth::{
@@ -91,13 +79,9 @@ pub use people::PeopleStore;
 
 const ISSUES_CREDENTIALS: &str = "organization.manage";
 
-/// Schema 3 added groups. A schema 2 file is given its root groups when it is
-/// opened, since identity and revocations must survive; earlier files are not
-/// read.
 const SCHEMA_VERSION: u32 = 3;
 const GROUPLESS_SCHEMA_VERSION: u32 = 2;
 const TOKEN_PREFIX: &str = "nessa_v1";
-/// Per-store resource bounds, injected by composition.
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 pub struct LocalStoreConfig {
@@ -148,7 +132,6 @@ pub struct BootstrapRequest {
 }
 
 pub struct BootstrapOutcome {
-    /// The issuance and any supersessions committed with it.
     pub transitions: Vec<CredentialTransitionDto>,
     pub metadata: CredentialMetadataDto,
     pub evidence: CredentialEvidence,
@@ -226,17 +209,13 @@ struct Registry {
     pairings: Vec<StoredPairing>,
     issue_receipts: Vec<IssueReceipt>,
     revoke_receipts: Vec<RevokeReceipt>,
-    /// Append-only lifecycle evidence, committed with the state it describes.
     transitions: Vec<CredentialTransitionDto>,
-    /// Every organization's groups, deleted ones included, so no id is reused.
     #[serde(default)]
     groups: Vec<groups::StoredGroup>,
     #[serde(default)]
     group_members: Vec<groups::StoredGroupMember>,
-    /// The newest group changes, oldest first.
     #[serde(default)]
     group_transitions: Vec<groups::StoredGroupTransition>,
-    /// Hosted people and the directory feed's position (hosted gateways).
     #[serde(default, skip_serializing_if = "external::ExternalState::is_empty")]
     external: external::ExternalState,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -259,22 +238,9 @@ struct Registry {
     enterprise_leave_requests: Vec<org_rules::StoredLeaveRequest>,
 }
 
-/// One-process owner of a local registry. Opening never bootstraps credentials.
-/// The registry's lifetime lock, given up explicitly.
-///
-/// An `flock` belongs to the open file description, not to the descriptor. A
-/// subprocess forked while this one is open keeps a duplicate of that
-/// description until it execs — `O_CLOEXEC` closes the descriptor there, not
-/// at the fork — so closing ours alone would leave the registry locked by a
-/// child that has no interest in it. Since this lock is what refuses a second
-/// gateway for a stage, leaving it held by an exec'ing child refuses one that
-/// should have been allowed to start.
 struct RegistryLock(Option<File>);
 impl Drop for RegistryLock {
     fn drop(&mut self) {
-        // Nothing here can be reported: the store is going away. A failed
-        // unlock still closes, which releases it once no forked child holds
-        // the description either.
         if let Some(file) = &self.0 {
             let _ = file.unlock();
         }
@@ -289,11 +255,7 @@ struct SharedRegistry {
 }
 
 pub const CREDENTIAL_REGISTRY_SCOPE: &str = "credentials";
-/// The id prefix only offline surface provisioning mints, for the principal
-/// and the membership alike. A surface is the owner's own window, so this
-/// prefix is the registry's binding from a membership to the owner.
 pub(crate) const SURFACE_PREFIX: &str = "surface:";
-/// The principal the desktop window signs in as: the owner's own surface.
 pub(crate) const PANEL_PRINCIPAL: &str = "surface:nessa-panel";
 
 enum IssueAdmission<'a> {
@@ -304,8 +266,6 @@ enum IssueAdmission<'a> {
 
 pub struct RegistryFile {
     pub(super) config: LocalStoreConfig,
-    /// Which grants a credential may carry (`GrantPolicyEvaluator`), asked on
-    /// every issue and every read or write of the registry.
     pub(super) grants: Arc<dyn GrantPolicyEvaluator>,
     root: PathBuf,
     path: PathBuf,
@@ -337,8 +297,6 @@ const WRITE_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
 const WRITE_POLL: std::time::Duration = std::time::Duration::from_millis(1);
 
 struct RegistrySlot<'a> {
-    // Release the effect fence before handing the canonical mutex to the next
-    // writer. Otherwise it can spuriously observe this completed writer.
     _fence: OwnedRwLockWriteGuard<()>,
     guard: MutexGuard<'a, Option<Registry>>,
 }
@@ -384,10 +342,6 @@ impl nessa_auth::application::ports::RegistryFence for SignInStore {
 }
 
 impl RegistryFile {
-    /// Open `path` beneath the already-private trusted `root` and acquire its
-    /// sibling lifetime lock. A missing registry is represented as uninitialized.
-    /// `grants` decides which grants a credential may carry; composition
-    /// supplies the Cedar adapter.
     pub fn open(
         root: impl AsRef<Path>,
         path: impl AsRef<Path>,
@@ -414,8 +368,6 @@ impl RegistryFile {
         let lock =
             authoritative_open(&root, &lock_path, true, CredentialRegistryStorageRole::Lock)?;
         lock.try_lock_exclusive().map_err(|error| {
-            // Windows reports ERROR_LOCK_VIOLATION rather than WouldBlock.
-            // Match the adapter's native contention code without hiding other I/O errors.
             if error.raw_os_error() == fs2::lock_contended_error().raw_os_error() {
                 LocalStoreError::Locked
             } else {
@@ -637,8 +589,6 @@ impl SignInStore {
         self.file.is_initialized()
     }
 
-    /// Whether `issuer` already revoked a credential under `request_id`: a
-    /// retried revoke command answers from this once nothing is left live.
     pub fn revoked_under(
         &self,
         issuer: &PrincipalId,
@@ -660,9 +610,6 @@ impl SignInStore {
             .clone())
     }
 
-    /// The kind stored for `id`. An uninitialized registry and an unknown
-    /// principal are `Ok(None)`. A stored principal whose kind does not parse
-    /// is `Conflict`.
     pub fn principal_kind(&self, id: &str) -> Result<Option<PrincipalKind>, LocalStoreError> {
         let slot = self.unfenced_slot()?;
         let Some(registry) = slot.as_ref() else {
@@ -678,8 +625,6 @@ impl SignInStore {
         principal_kind(principal).map(Some)
     }
 
-    /// The personal organization and its admin principal. A local gateway has
-    /// one of each.
     pub fn personal_owner(&self) -> Result<(String, String), LocalStoreError> {
         let registry = self.registry()?;
         let registry = registry.as_ref().ok_or(LocalStoreError::NotInitialized)?;
@@ -698,9 +643,6 @@ impl SignInStore {
         ))
     }
 
-    /// Who the desktop window lists conversations as. That window signs in as
-    /// the panel surface, so a restore bound only to the human admin would
-    /// never appear there. The human remains the owner when no panel exists.
     pub fn catalogue_owner(&self) -> Result<(String, String), LocalStoreError> {
         let registry = self.registry()?;
         let registry = registry.as_ref().ok_or(LocalStoreError::NotInitialized)?;
@@ -783,8 +725,6 @@ impl SignInStore {
         })
     }
 
-    /// Create the personal organization, active admin membership, and owner
-    /// credential atomically. The secret is returned once and never persisted.
     pub fn bootstrap(
         &self,
         request: BootstrapRequest,
@@ -914,8 +854,6 @@ impl SignInStore {
 }
 
 impl RegistryFile {
-    /// Provisioning rotates; the other issuing paths only add. Cedar is the
-    /// grant-policy owner for each path.
     fn commit_issue(
         &self,
         mut request: IssueCredentialRequest,
@@ -1045,12 +983,6 @@ impl RegistryFile {
             .ok_or(LocalStoreError::Capacity)?;
         let first_transition = next.transitions.len();
         if provisioning {
-            // A provisioning is a rotation: it replaces whatever
-            // credential this principal already holds in the organization being
-            // provisioned, whatever that credential's grants were. Credentials
-            // the same principal holds in other organizations are not this
-            // rotation's to end. Owner recovery replaces narrower than this —
-            // only the owner credential itself — see `recover_owner`.
             let replaces = Replaces {
                 principal_id: &request.principal.id,
                 organization_id: &request.membership.organization_id,
@@ -1072,9 +1004,6 @@ impl RegistryFile {
             )?;
         }
         if path == IssuePath::AppIssue {
-            // An app holds one credential: the new one ends whatever the
-            // same app still holds, in this same commit, so a refused or
-            // replayed issue never leaves the app without its working one.
             supersede_matching(
                 &mut next,
                 |existing| {
@@ -1149,8 +1078,6 @@ impl RegistryFile {
 }
 
 impl SignInStore {
-    /// Trusted offline provisioning only. The OS owner selects a distinct surface
-    /// credential's exact grants; this operation is not exposed through gateway RPCs.
     pub fn provision_surface(
         &self,
         surface_id: &str,
@@ -1229,13 +1156,6 @@ impl SignInStore {
         )
     }
 
-    /// Replace local owner credentials while holding the offline registry lock.
-    /// Existing owner credentials are revoked in the same durable commit.
-    ///
-    /// The new credential carries exactly `actions` on this gateway, for the
-    /// same owner principal, membership and organization. The owner's grant set
-    /// is the caller's (composition's) to choose, so recovery also brings an
-    /// owner credential issued under an earlier set to the current one.
     pub fn recover_owner(
         &self,
         credential_id: String,
@@ -1416,9 +1336,6 @@ impl SignInStore {
             .collect())
     }
 
-    /// Revoke once and return the revocation's evidence. A replayed command or a
-    /// repeated revocation of an already-revoked credential returns the record
-    /// that was committed the first time; nothing is relabelled.
     pub fn revoke_sync(
         &self,
         request: RevokeCredentialRequest,
@@ -1559,7 +1476,6 @@ impl RegistryFile {
         self.fenced_slot(fence)
     }
 
-    /// The registry for a writer that already holds the admission write fence.
     fn fenced_slot(
         &self,
         fence: OwnedRwLockWriteGuard<()>,
@@ -1660,8 +1576,6 @@ impl RegistryFile {
             .persist_beneath(&self.path)
             .map_err(LocalStoreError::Io)?;
         if self.sync_registry_directory(parent).is_err() {
-            // A readable rename is not proof of durability. Reopen once, verify the
-            // entire expected state (including receipts), then sync file + directory.
             if let Err(error) = self.reconcile_commit(&bytes, parent) {
                 self.healthy.store(false, Ordering::Release);
                 return Err(error);
@@ -1960,8 +1874,6 @@ impl AuthRevisionSource for SignInStore {
     }
 }
 
-/// Restore the authority's original fact from the same locked/published registry
-/// as current metadata. Receipt replay and access snapshots share this decoder.
 fn credential_origin(
     registry: &Registry,
     credential: &Credential,
@@ -2028,16 +1940,10 @@ fn parse_token(bytes: &[u8]) -> Result<(String, Vec<u8>), AccessError> {
     Ok((id, secret))
 }
 
-/// Rebuild the domain credential a stored record describes. A record the
-/// domain rejects is a conflict on the way in and corruption on the way out.
 fn domain_credential(metadata: &CredentialMetadataDto) -> Result<Credential, LocalStoreError> {
     Credential::try_from(metadata.clone()).map_err(|_| LocalStoreError::Conflict)
 }
 
-/// Which existing credentials a new issuance replaces.
-///
-/// A credential belongs to one (principal, organization) membership, so a
-/// replacement is always scoped to both; a principal's credentials in other
 struct Replaces<'a> {
     principal_id: &'a str,
     organization_id: &'a str,
@@ -2062,8 +1968,6 @@ fn validate_metadata(metadata: &CredentialMetadataDto) -> Result<(), LocalStoreE
     domain_credential(metadata).map(|_| ())
 }
 
-/// Append domain evidence under the revision `registry` is about to commit.
-/// Callers bump `registry.revision` before recording.
 fn record_transition(
     registry: &mut Registry,
     transition: &CredentialTransition,
@@ -2086,10 +1990,6 @@ fn record_transition(
     Ok(())
 }
 
-/// Retire every credential `retire` selects (see [`Replaces`]) in favour of
-/// `by`, through the domain's supersession rule, recording one transition per
-/// credential that actually changed. Already-revoked credentials keep their
-/// original record.
 fn supersede_matching(
     registry: &mut Registry,
     retire: impl Fn(&CredentialMetadataDto) -> bool,
@@ -2118,7 +2018,6 @@ fn supersede_matching(
     Ok(())
 }
 
-/// The record under which `credential_id` stopped being valid.
 fn revocation_of(registry: &Registry, credential_id: &str) -> Option<CredentialTransitionDto> {
     registry
         .transitions
@@ -2130,8 +2029,6 @@ fn revocation_of(registry: &Registry, credential_id: &str) -> Option<CredentialT
         .cloned()
 }
 
-/// Every transition one issue command committed, identified by its initiator
-/// and idempotency key.
 fn transitions_of_command(
     registry: &Registry,
     issuer_principal_id: &str,
@@ -2214,9 +2111,6 @@ fn invalid_registry(root: &Path, path: &Path, fault: CredentialRegistryFault) ->
     }
 }
 
-/// The one rule for recorded evidence, applied before every write and on every
-/// reopen: each transition satisfies the domain, chains from the previous state
-/// of its credential, and ends at the state the registry actually stores.
 fn validate_transitions(
     registry: &Registry,
     config: &LocalStoreConfig,
@@ -2296,7 +2190,6 @@ fn validate_transitions(
             return Err(invalid());
         }
     }
-    // A transition naming a credential the registry does not hold.
     if seen != registry.transitions.len() {
         return Err(invalid());
     }
@@ -2557,8 +2450,6 @@ fn validate_registry(
                 RegistryInvariant::CredentialBinding,
             ));
         }
-        // The principal is known to exist here, so a kind that does not
-        // parse or a grant it may not hold is the metadata's fault.
         let kind = registry
             .principals
             .iter()
@@ -2669,8 +2560,6 @@ fn validate_registry(
             .and_modify(|entry| entry.0 += 1)
             .or_insert((1, receipt));
     }
-    // Only the newly distinguished webhook path promises this command shape.
-    // Ordinary historical actor/correlation facts retain their existing meaning.
     if original_issuance.values().any(|original| {
         matches!(original.cause, TransitionCauseDto::Issued { cause: IssuanceCauseDto::WebhookIssue })
             && !issue_by_credential.get(original.credential_id.as_str()).is_some_and(|(count, receipt)| *count == 1
@@ -2697,9 +2586,6 @@ fn validate_registry(
     Ok(())
 }
 
-/// Whether a principal's id and kind agree: an id with the gateway prefix is
-/// a gateway's, and a gateway's id has it. A principal of another kind can
-/// then never be mistaken for a peer by its id, or a peer for anything else.
 fn principal_id_matches_kind(principal: &PrincipalInputDto) -> bool {
     !principal.id.starts_with(ORG_SUBJECT_PREFIX)
         && principal.id.starts_with(PEER_PRINCIPAL_PREFIX)
@@ -2757,8 +2643,6 @@ fn validate_principal_kind(
     Ok(())
 }
 
-/// The retained registry histories own the one credential identity namespace.
-/// A terminal Stage keeps its identity until an explicit history-removal contract exists.
 fn reserved_credential_id(credential: &str) -> bool {
     credential.starts_with(nessa_auth::application::session::GUEST_CREDENTIAL_PREFIX)
         || credential.starts_with(nessa_auth::application::session::VISITOR_CREDENTIAL_PREFIX)
@@ -2790,18 +2674,12 @@ fn credential_identity_available(
     Ok(true)
 }
 
-/// The record checks of an issue over `path`. Who may be issued a credential
-/// on that path is the policy's (`validate_recipient`); a membership being
-/// active is the record's own invariant, so a credential is never born
-/// unusable.
 fn validate_issue(
     grants: &dyn GrantPolicyEvaluator,
     registry: &Registry,
     request: &IssueCredentialRequest,
     path: IssuePath,
 ) -> Result<(), LocalStoreError> {
-    // A peer gateway's id prefix is reserved, whatever kind a request claims:
-    // the kind itself is refused by the policy.
     if request.audience_id != registry.gateway_id
         || request.principal.id.starts_with(PEER_PRINCIPAL_PREFIX)
         || request.principal.id.starts_with(ORG_SUBJECT_PREFIX)
@@ -2869,10 +2747,6 @@ fn validate_issue(
     )
 }
 
-/// Whether `grants` lets a credential be issued by `path` to a principal of
-/// `kind` with `membership` ([`GrantPolicyEvaluator::may_issue`]). A refusal
-/// and an unavailable policy are both `Conflict`: nothing is issued on an
-/// answer that is not Allow.
 fn validate_recipient(
     grants: &dyn GrantPolicyEvaluator,
     kind: PrincipalKind,
@@ -2895,19 +2769,12 @@ fn validate_recipient(
     Ok(())
 }
 
-/// The kind of a principal as the registry stores it; `Conflict` when it
-/// does not parse.
 fn principal_kind(principal: &PrincipalInputDto) -> Result<PrincipalKind, LocalStoreError> {
     Principal::try_from(principal.clone())
         .map(|principal| principal.kind())
         .map_err(|_| LocalStoreError::Conflict)
 }
 
-/// The grants a credential may carry: at least one, each on this gateway, and
-/// each one `grants` lets its principal's kind hold when it comes in by
-/// `path` ([`GrantPolicyEvaluator::may_hold`]). Every issuing path and the
-/// stored registry ask this one check; which actions exist and who may hold
-/// them on which path is the policy's, not this function's.
 fn validate_grants(
     grants: &dyn GrantPolicyEvaluator,
     metadata: &CredentialMetadataDto,
@@ -2919,8 +2786,6 @@ fn validate_grants(
     if credential.grants().is_empty() {
         return Err(LocalStoreError::Conflict);
     }
-    // A refusal and an unavailable policy are both a grant this credential
-    // may not carry: nothing is issued or kept on an answer that is not Allow.
     if credential.grants().iter().any(|grant| {
         grant.resource().id().as_str() != gateway_id
             || grants.may_hold(kind, grant, path) != Ok(Decision::Allow)
@@ -3032,9 +2897,6 @@ fn issue_fingerprint(
         "expiresAt": request.expires_at,
         "grants": request.grants,
     });
-    // The issuing use case is part of command identity. Ordinary product
-    // issuance has no additional purpose restriction; the webhook use case
-    // cannot replay its receipt (or bypass its Cedar path) as product issuance.
     if request.purpose == CredentialIssuePurpose::Webhook {
         value["purpose"] = serde_json::json!("webhook");
     }
@@ -4110,7 +3972,6 @@ mod tests {
         assert!(roles()
             .iter()
             .all(|(_, role)| *role == MembershipRoleDto::Member));
-        // Role and revocations are published coherently to active readers.
         let snapshot = ready(store.read(&CredentialId::new("chat-two").unwrap())).unwrap();
         assert_eq!(snapshot.membership.role(), MembershipRole::Member);
 
@@ -4214,9 +4075,6 @@ mod tests {
         }
     }
 
-    /// Design row S18: recovery issues exactly the owner grants it is given, for
-    /// the same owner, and revokes the earlier owner credential, so an owner
-    /// credential from an earlier grant set is brought to the current one.
     #[test]
     fn recovery_issues_the_given_owner_grants_and_revokes_the_old_owner() {
         let root = tempfile::tempdir().unwrap();
@@ -4262,7 +4120,6 @@ mod tests {
             Err(AccessError::InvalidCredential)
         );
         assert!(ready(store.verify(&recovered.evidence, &audience)).is_ok());
-        // The earlier owner's revocation is recorded, not erased.
         assert!(recovered
             .transitions
             .iter()
@@ -4270,8 +4127,6 @@ mod tests {
                 && transition.after.revoked_at == Some(150)));
     }
 
-    /// Design row S18: an owner set that cannot manage credentials is refused
-    /// before anything changes; the original owner still authenticates.
     #[test]
     fn recovery_refuses_an_owner_set_that_cannot_manage_credentials() {
         let root = tempfile::tempdir().unwrap();
@@ -4411,11 +4266,6 @@ mod tests {
 
     #[test]
     fn reprovisioning_behind_an_existing_issuance_still_revokes_it() {
-        // `issued_at` is supplied by the caller, so a replacement can carry a
-        // timestamp behind the credential it supersedes. Recording a revocation
-        // before its own issuance is what the domain refuses, and this registry
-        // validates every stored credential on the way to disk — so the whole
-        // reprovisioning used to fail as corrupt instead of revoking anything.
         let root = tempfile::tempdir().unwrap();
         let path = root.path().join("auth/credentials.v1.json");
         let store = open_store(&path).unwrap();
@@ -4460,8 +4310,6 @@ mod tests {
         assert!(ready(store.verify(&replacement_evidence, &audience)).is_ok());
         drop(store);
 
-        // The revocation is never recorded before the credential it ends, so the
-        // registry it wrote is one that can be read back.
         let registry: Registry = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
         let superseded = registry
             .credentials
@@ -4471,8 +4319,6 @@ mod tests {
         assert_eq!(superseded.metadata.revoked_at, Some(300));
         assert!(open_store(&path).is_ok());
 
-        // A third provisioning does not move the revocation already recorded:
-        // the first one is when the credential stopped being usable.
         let store = open_store(&path).unwrap();
         store
             .provision_surface(
@@ -4535,7 +4381,6 @@ mod tests {
             ),
             Err(LocalStoreError::Capacity)
         ));
-        // An exact retry still resolves its receipt at capacity.
         assert!(matches!(
             store.provision_surface(
                 "one",
@@ -4799,8 +4644,6 @@ mod tests {
             })
         ));
     }
-
-    // ---- lifecycle transition evidence ----
 
     fn transitions(store: &SignInStore) -> Vec<CredentialTransitionDto> {
         store
@@ -5079,8 +4922,6 @@ mod tests {
         let superseded =
             revocation_of(store.registry().unwrap().as_ref().unwrap(), "panel-a").unwrap();
 
-        // An explicit revoke after supersession changes nothing and reports the
-        // supersession, not a relabelled explicit revocation.
         let again = store.revoke_sync(revoke("late", "panel-a", 170)).unwrap();
         assert_eq!(again.revocation, superseded);
         let replayed = store.revoke_sync(revoke("late", "panel-a", 999)).unwrap();
@@ -5095,7 +4936,6 @@ mod tests {
             1
         );
 
-        // A deliberate time before issuance is the caller's mistake and leaves no trace.
         let before = transitions(&store);
         assert!(matches!(
             store.revoke_sync(revoke("early", "panel-b", 139)),
@@ -5163,7 +5003,6 @@ mod tests {
         assert!(store.revoke_sync(request.clone()).is_err());
         drop(store);
         let store = open_store(&path).unwrap();
-        // The replaced file is either the old or the new state; both are consistent.
         let recorded = transitions(&store);
         assert!(recorded.len() <= 2);
         let outcome = store.revoke_sync(request).unwrap();
@@ -5282,9 +5121,6 @@ mod tests {
         ));
         let message = error.to_string();
         assert!(message.contains("schema 1 is unsupported"), "{message}");
-        // Windows may render the same path through its equivalent short-name
-        // spelling. The typed target above is the exact lossless assertion;
-        // this checks only that the human diagnostic names the affected file.
         assert!(message.contains("credentials.v1.json"), "{message}");
         assert!(!message.contains("never-report-this"), "{message}");
         assert_eq!(fs::read(path).unwrap(), bytes);
@@ -5317,12 +5153,6 @@ mod tests {
         assert_eq!(fs::read(path).unwrap(), bytes);
     }
 
-    /// Rows of `hold.administration`, `hold.person` and `issue.admin` as the
-    /// registry meets them: an issue over the product protocol is refused,
-    /// with nothing written, for administration, for serving as an
-    /// environment, for an action no policy names, for a grant on another
-    /// gateway, and for an admin membership. The same admin membership is
-    /// issued by bootstrap and by surface provisioning.
     #[test]
     fn a_product_issue_refuses_what_only_the_local_operator_may_hand_out() {
         let root = tempfile::tempdir().unwrap();
@@ -5354,12 +5184,10 @@ mod tests {
             );
             assert_eq!(fs::read(&path).unwrap(), before, "{case}");
         }
-        // The ordinary request those were made from is issued.
         assert!(matches!(
             store.issue_sync(member_issue("member", "credential-member")),
             Ok(IssueCredentialOutcome::Issued { .. })
         ));
-        // Provisioning hands out administration, with an admin membership.
         assert!(matches!(
             store.provision_surface(
                 "panel",
@@ -5381,8 +5209,6 @@ mod tests {
                 && membership.role == MembershipRoleDto::Admin));
     }
 
-    /// A `GrantPolicyEvaluator` that answers like the Cedar bundle until it
-    /// is told to give one fixed answer instead.
     struct Overridden {
         cedar: CedarPolicyEvaluator,
         answer: Mutex<Option<Result<Decision, AccessError>>>,
@@ -5460,7 +5286,6 @@ mod tests {
                 answer.is_ok(),
                 "{answer:?}"
             );
-            // A fresh registry cannot be bootstrapped under it either.
             let fresh = root.path().join("fresh/credentials.v1.json");
             let (trusted, relative) = trusted_root(&fresh);
             let store = SignInStore::new(Arc::new(

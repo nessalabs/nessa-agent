@@ -5,14 +5,10 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// The directory's name beneath the namespace.
 pub const TUNNEL_DIRECTORY: &str = "tunnel";
-/// The token's file in it.
 const TOKEN_FILE: &str = "token";
-/// shepherd's records of the program left running across the gateway's runs.
 const KEPT_DIRECTORY: &str = "kept";
 
-/// `<namespace>/tunnel`.
 #[derive(Clone, Debug)]
 pub struct TunnelFiles {
     directory: PathBuf,
@@ -29,18 +25,14 @@ impl TunnelFiles {
         &self.directory
     }
 
-    /// Where the token is, for the program that reads it.
     pub fn token_path(&self) -> PathBuf {
         self.directory.join(TOKEN_FILE)
     }
 
-    /// Where shepherd records the program it leaves running across runs.
     pub fn kept_directory(&self) -> PathBuf {
         self.directory.join(KEPT_DIRECTORY)
     }
 
-    /// The saved token, if any. A file that is not a token is an error, not
-    /// an absent token.
     pub fn read_token(&self) -> io::Result<Option<TunnelToken>> {
         let file = match open(&self.token_path(), OpenMode::Read) {
             Ok(file) => file,
@@ -57,7 +49,6 @@ impl TunnelFiles {
             .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidData))
     }
 
-    /// Replace the token, privately and synced.
     pub fn write_token(&self, token: &TunnelToken) -> io::Result<()> {
         create_directory(&self.directory)?;
         let mut file = PrivateTempFile::new_in(&self.directory)?;
@@ -67,7 +58,6 @@ impl TunnelFiles {
         sync_directory(&self.directory)
     }
 
-    /// Remove the token, if there is one.
     pub fn remove_token(&self) -> io::Result<()> {
         match std::fs::remove_file(self.token_path()) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
@@ -108,7 +98,6 @@ mod tests {
             files.read_token().unwrap_err().kind(),
             io::ErrorKind::InvalidData
         );
-        // One that others can read is not taken as the gateway's.
         std::fs::set_permissions(files.token_path(), std::fs::Permissions::from_mode(0o644))
             .unwrap();
         std::fs::write(files.token_path(), b"token").unwrap();

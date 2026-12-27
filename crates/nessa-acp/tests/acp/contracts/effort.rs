@@ -85,7 +85,6 @@ async fn claude_sends_the_selected_level_before_the_mode_and_offers_the_narrowed
     let (root, binding) = claude("echo", CLAUDE_LEVELS);
     let binding = binding.with_effort_level(level("xhigh")).unwrap();
     let agent = agent(Arc::new(binding)).await;
-    // Selected before the mode, and read back once configured.
     assert_eq!(
         lines(&root, "effort-steps"),
         [
@@ -94,7 +93,6 @@ async fn claude_sends_the_selected_level_before_the_mode_and_offers_the_narrowed
         ]
     );
     assert_eq!(agent.effort_level(), Some(level("xhigh")));
-    // Claude's own `default` is not a catalogue level.
     assert_eq!(
         names(agent.effort_levels()).unwrap(),
         CLAUDE_LEVELS.to_vec()
@@ -156,7 +154,6 @@ async fn without_a_selected_level_nothing_is_sent_and_the_agent_keeps_its_defaul
         [serde_json::json!(["mode", "default", false])]
     );
     assert_eq!(agent.effort_level(), None);
-    // What the agent offers is still known, so a level can be chosen later.
     assert_eq!(
         names(agent.effort_levels()).unwrap(),
         CLAUDE_LEVELS.to_vec()
@@ -185,14 +182,12 @@ async fn a_live_change_is_verified_and_a_level_not_offered_is_refused_unsent() {
         );
         assert_eq!(failure.session_state(), &ProviderSessionState::Usable);
     }
-    // One level sent after configuration: `high`, and nothing refused reached the agent.
     let sent: Vec<_> = lines(&root, "effort-steps")
         .into_iter()
         .filter(|step| step[0] == "effort")
         .collect();
     assert_eq!(sent, [serde_json::json!(["effort", "high", true])]);
     assert_eq!(agent.effort_level(), Some(level("high")));
-    // The next turn runs, at the verified level.
     assert_eq!(
         agent
             .invoke(prompt("hello"), Submitter::owner(close_action()))
@@ -207,7 +202,6 @@ async fn a_change_while_a_turn_is_queued_or_running_is_busy() {
     let _slot = process_test_slot().await;
     let (_root, binding) = claude("permission", CLAUDE_LEVELS);
     let agent = agent(Arc::new(binding)).await;
-    // The turn waits on a permission nobody answers.
     let _receipt = agent
         .enqueue(prompt("held"), Submitter::owner(close_action()))
         .await
@@ -239,7 +233,6 @@ async fn an_agent_reporting_another_level_fails_to_open() {
 #[tokio::test]
 async fn an_agent_with_no_effort_option_offers_none_and_refuses_a_selected_level() {
     let _slot = process_test_slot().await;
-    // claude-agent-acp on Haiku 4.5 lists no effort option.
     let (_root, binding) = claude("effort-none", CLAUDE_LEVELS);
     let agent = agent(Arc::new(binding)).await;
     assert_eq!(agent.effort_levels(), None);
@@ -270,7 +263,6 @@ async fn codex_sends_the_level_after_the_model_and_narrows_to_what_it_lists() {
         [serde_json::json!(["model", "reasoning_effort", "mode"])]
     );
     assert_eq!(agent.effort_level(), Some(level("xhigh")));
-    // No `none` from codex-acp, and its `ultra` is not a catalogue level.
     assert_eq!(
         names(agent.effort_levels()).unwrap(),
         ["low", "medium", "high", "xhigh", "max"]
@@ -336,7 +328,6 @@ fn a_binding_selects_only_a_catalogue_level() {
         binding.with_effort_level(level("ultra")),
         Err(AgentError::Unsupported(_))
     ));
-    // A model whose levels are not recorded offers none to select.
     let (_root, binding) = test_codex_binding("echo", 16);
     assert!(matches!(
         binding.with_effort_level(level("low")),
@@ -354,7 +345,6 @@ async fn a_live_level_is_kept_by_a_restored_connection_and_later_attachment() {
         .set_effort_level(level("max"), close_action())
         .await
         .unwrap();
-    // Reattachment retains the durably confirmed factory setting.
     agent.close(close_action()).await.unwrap();
     attach_agent(&agent, AttachmentRequest::CallerRequested(close_action()))
         .await
@@ -390,7 +380,6 @@ async fn the_same_session_reopened_selects_the_live_level_again() {
         .await
         .into_result()
         .unwrap();
-    // The next execution restores this same context in a new process.
     assert_eq!(
         opened
             .session
@@ -459,8 +448,6 @@ async fn each_admission_records_the_level_in_force() {
     let audit = Arc::new(AdmissionAudit::default());
     let (_root, binding) = claude("echo", CLAUDE_LEVELS);
     let agent = audited_agent(Arc::new(binding), audit.clone()).await;
-    // Queued admissions are the audited ones. None selected: the agent's own
-    // default, and the record says so.
     assert_eq!(
         agent
             .enqueue(prompt("first"), Submitter::owner(close_action()))
@@ -486,7 +473,6 @@ async fn each_admission_records_the_level_in_force() {
     assert_eq!(*audit.0.lock().unwrap(), [None, Some("xhigh".to_owned())]);
     agent.close(close_action()).await.unwrap();
 
-    // Selected on open: the first admission already names it.
     let audit = Arc::new(AdmissionAudit::default());
     let (_root, binding) = codex("echo", GPT_LEVELS);
     let binding = binding.with_effort_level(level("low")).unwrap();
@@ -507,7 +493,6 @@ async fn each_admission_records_the_level_in_force() {
 #[tokio::test]
 async fn a_failed_change_keeps_the_previous_level_on_record() {
     let _slot = process_test_slot().await;
-    // The agent answers the change without applying it.
     let (_root, binding) = claude("effort-misreported", CLAUDE_LEVELS);
     let agent = agent(Arc::new(binding)).await;
     let failure = agent
@@ -536,9 +521,7 @@ async fn detached_work_keeps_the_durably_confirmed_effort() {
         .unwrap();
     assert_eq!(agent.effort_level(), Some(level("max")));
     agent.close(close_action()).await.unwrap();
-    // No attachment: the confirmed setting owns the next opening and admission.
     assert_eq!(agent.effort_level(), Some(level("max")));
-    // A change needs an attachment, whatever the level: not a refusal of the level.
     let failure = agent
         .set_effort_level(level("high"), close_action())
         .await
@@ -548,7 +531,6 @@ async fn detached_work_keeps_the_durably_confirmed_effort() {
         AgentError::AttachmentUnavailable(_)
     ));
     assert_eq!(failure.session_state(), &ProviderSessionState::Usable);
-    // Queued while detached: recorded at the level it will run at.
     let receipt = agent
         .enqueue(prompt("later"), Submitter::owner(close_action()))
         .await
@@ -565,8 +547,6 @@ async fn detached_work_keeps_the_durably_confirmed_effort() {
 #[tokio::test]
 async fn the_connection_refuses_a_change_during_a_turn_and_stays_usable() {
     let _slot = process_test_slot().await;
-    // Below the Agent's own check: the connection itself, with a turn open on
-    // a permission nobody answers.
     let (root, binding) = claude("permission", CLAUDE_LEVELS);
     let opened = binding
         .open(ProviderOpenRequest::without_startup_control(None))
@@ -586,12 +566,10 @@ async fn the_connection_refuses_a_change_during_a_turn_and_stays_usable() {
         let before = sent();
         match opened.session.set_effort_level(level("high")).await {
             Err(failure) if failure.error() == &AgentError::Busy => {
-                // Refused without a request reaching the agent.
                 assert_eq!(sent(), before);
                 refused = Some(failure);
                 break;
             }
-            // The turn has not reached the connection yet: that change was applied.
             _ => tokio::time::sleep(Duration::from_millis(5)).await,
         }
     }
@@ -693,7 +671,6 @@ async fn a_live_change_is_audited_as_requested_then_applied_with_its_caller_and_
         records[0].attachment_generation(),
         records[3].attachment_generation()
     );
-    // A change refused before anything is sent records nothing.
     let refused = agent.set_effort_level(level("none"), close_action()).await;
     assert!(refused.is_err());
     assert_eq!(audit.records.lock().unwrap().len(), 4);
@@ -743,7 +720,6 @@ async fn a_verified_change_that_cannot_be_recorded_is_in_force_and_retires_the_a
     );
     assert_eq!(stages(&audit), [Requested, Applied]);
     assert_eq!(agent.effort_level(), Some(level("high")));
-    // Retired, not just told so: no turn runs under the unrecorded level.
     assert!(agent
         .invoke(prompt("after"), Submitter::owner(close_action()))
         .await
@@ -755,7 +731,6 @@ async fn a_verified_change_that_cannot_be_recorded_is_in_force_and_retires_the_a
 async fn a_failed_change_is_audited_as_failed_and_keeps_both_failures_when_that_fails_too() {
     use nessa_agent_engine::agent_execution::executions::EffortChangeStage::*;
     let _slot = process_test_slot().await;
-    // The agent answers without applying the level.
     let audit = Arc::new(ChangeAudit::default());
     let (_root, agent) = change_audited_agent("effort-misreported", audit.clone()).await;
     let failure = agent

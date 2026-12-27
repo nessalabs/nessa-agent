@@ -87,11 +87,9 @@ async fn client_discovers_verifies_and_navigates_skills_over_mcp() {
     assert_eq!(entry.uri().as_str(), "skill://code-review/SKILL.md");
     assert_eq!(entry.frontmatter().name().as_str(), "code-review");
 
-    // Direct lookup via skills/get matches listing.
     let fetched = session.get_skill(entry.uri()).await.unwrap();
     assert_eq!(&fetched, entry);
 
-    // Verified read of SKILL.md and supporting file succeeds.
     let skill_md = session
         .read_verified_skill_file(entry, &SkillFileUri::from(entry.uri()))
         .await
@@ -109,7 +107,6 @@ async fn client_discovers_verifies_and_navigates_skills_over_mcp() {
         .unwrap();
     assert_eq!(ref_file.as_utf8(), Some(REVIEW_CHECKLIST));
 
-    // Unlisted URI is refused before sending resources/read.
     let before = launcher.server(0).with_method("resources/read").len();
     let unlisted = entry
         .uri()
@@ -124,7 +121,6 @@ async fn client_discovers_verifies_and_navigates_skills_over_mcp() {
         before
     );
 
-    // Directory reading lists direct children and rejects trailing slash.
     let root = session
         .read_skill_directory("skill://code-review")
         .await
@@ -141,7 +137,6 @@ async fn client_discovers_verifies_and_navigates_skills_over_mcp() {
         Err(McpError::Malformed(_))
     ));
 
-    // Unknown skill URI returns JSON-RPC -32602.
     let missing = SkillUri::new("skill://missing/SKILL.md").unwrap();
     assert!(matches!(
         session.get_skill(&missing).await,
@@ -153,7 +148,6 @@ async fn client_discovers_verifies_and_navigates_skills_over_mcp() {
 
 #[tokio::test]
 async fn client_gates_calls_on_capabilities_and_rejects_tampered_reads() {
-    // Server without skills extension: refuses before sending skills/list or skills/get.
     let (plain_session, plain_servers, plain_launcher, _) = session(Behaviour::default()).await;
     assert_eq!(plain_session.skills_capability(), None);
     assert!(matches!(
@@ -166,7 +160,6 @@ async fn client_gates_calls_on_capabilities_and_rejects_tampered_reads() {
         .is_empty());
     plain_servers.stop().await;
 
-    // Server with directoryRead: false refuses resources/directory/read before sending.
     let (no_dir_session, no_dir_servers, no_dir_launcher, _) =
         session(skills_behaviour(test_catalog(), false)).await;
     assert_eq!(
@@ -187,7 +180,6 @@ async fn client_gates_calls_on_capabilities_and_rejects_tampered_reads() {
         .is_empty());
     no_dir_servers.stop().await;
 
-    // Server serving tampered content on resources/read is rejected by digest verification.
     let catalog = test_catalog();
     let tampered = Behaviour {
         version: Some("2026-07-28"),

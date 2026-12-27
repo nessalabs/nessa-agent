@@ -1,4 +1,3 @@
-//! Public Rust parent calls with one actual FS owner and held admitted publication.
 use super::*;
 
 #[path = "../../../../scripts/rust-test-support/isolated.rs"]

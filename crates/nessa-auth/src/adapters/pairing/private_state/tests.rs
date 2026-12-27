@@ -117,7 +117,6 @@ fn private_state_lock_excludes_second_handle() {
     ));
     #[cfg(unix)]
     {
-        // Replacing the lock name does not grant authority to this old handle.
         std::fs::rename(
             fixture.path().join(LOCK_FILE),
             fixture.path().join("old-lock"),
@@ -130,7 +129,6 @@ fn private_state_lock_excludes_second_handle() {
     }
     #[cfg(windows)]
     {
-        // The actual mutation-capable lock pins its name while it is retained.
         assert!(std::fs::rename(
             fixture.path().join(LOCK_FILE),
             fixture.path().join("old-lock")
@@ -260,7 +258,6 @@ fn pending_retry_preserves_identity_and_requires_exact_prior() {
             .store
             .save_pending(&key(7), &pin, intent(4), Some(intent(2)))
             .unwrap();
-        // Exact retry after a lost answer succeeds even with the former expectation.
         fixture
             .store
             .save_pending(&key(7), &pin, intent(4), Some(intent(2)))
@@ -435,7 +432,6 @@ fn real_pending_save_precedes_ke3_and_survives_restart() {
         let request = transport.read_message().unwrap();
         let (_, response) = invitation.start(&mut Entropy, &request, context).unwrap();
         transport.write_message(&response).unwrap();
-        // A crash after save but before KE3 creates no mutual confirmation.
         assert!(transport.read_message().is_err());
     });
     let mut transport = CryptoFixtureTransport::new(
@@ -612,7 +608,6 @@ fn gateway_audit_rejects_relationship_and_bounds_contradictions() {
         fixture.store.restore_gateway_key(&gateway(), &Time),
         Err(PrivateStateError::Corrupt)
     ));
-    // Existing key facts do not permit constructing a new first-publication intent.
     assert_eq!(
         fixture.store.save_gateway_key(&key(42), &gateway(), &Time),
         Err(PrivateStateError::Corrupt)
@@ -765,7 +760,6 @@ fn issued_credential_replaces_pending_once_and_reopens() {
     let fixture = Fixture::new();
     let credential = CredentialId::new("device-1").unwrap();
     let receiver = ResourceId::new("receiver-1").unwrap();
-    // No pending record: nothing to replace.
     assert_eq!(
         fixture
             .store
@@ -776,7 +770,6 @@ fn issued_credential_replaces_pending_once_and_reopens() {
         .store
         .save_pending(&key(7), &[5; 44], intent(2), None)
         .unwrap();
-    // Another enrollment's credential does not replace this one.
     assert_eq!(
         fixture
             .store
@@ -797,7 +790,6 @@ fn issued_credential_replaces_pending_once_and_reopens() {
     assert_eq!(saved.receiver(), &receiver);
     assert!(format!("{saved:?}").contains("[REDACTED]"));
     let encoded = fs::read(fixture.path().join(ENROLLMENT_FILE)).unwrap();
-    // Exact retry acknowledges; another credential or receiver conflicts.
     fixture
         .store
         .save_credential(&credential, &receiver, intent(2))
@@ -813,7 +805,6 @@ fn issued_credential_replaces_pending_once_and_reopens() {
             Err(PrivateStateError::Conflict)
         );
     }
-    // A new enrollment cannot overwrite the issued credential.
     for expected in [None, Some(intent(2))] {
         assert_eq!(
             fixture
@@ -832,7 +823,6 @@ fn issued_credential_replaces_pending_once_and_reopens() {
     let restored = reopened.load_credential().unwrap().unwrap();
     assert_eq!(restored.credential(), &credential);
     assert_eq!(restored.receiver(), &receiver);
-    // A truncated or padded credential record is corrupt, never a pending one.
     let path = root.join("private").join(ENROLLMENT_FILE);
     for bytes in [encoded[..encoded.len() - 1].to_vec(), {
         let mut padded = encoded.clone();
@@ -943,7 +933,6 @@ fn an_enrollment_record_keeps_its_class() {
         );
         let pending = fs::read(fixture.path().join(ENROLLMENT_FILE)).unwrap();
         assert_eq!(&pending[..4], pending_magic);
-        // The device intent of the same enrollment is another enrollment.
         assert_eq!(
             fixture
                 .store
@@ -963,7 +952,6 @@ fn an_enrollment_record_keeps_its_class() {
         assert_eq!(restored.intent(), peer(2));
         assert_eq!(restored.intent().class(), class);
     }
-    // A device's record keeps its original magic and layout.
     let device = Fixture::new();
     device
         .store
@@ -1024,7 +1012,6 @@ fn an_owner_phone_redeemed_by_code_is_told_apart_from_a_signed_one() {
         owner(2)
     );
 
-    // Signed bytes with no original beside them: the original was lost.
     let lost = Fixture::new();
     let bytes = signed(encode_pending(&key(7), &[5; 44], owner(2)));
     assert_eq!(&bytes[..4], OWNER_PHONE_PENDING_MAGIC);

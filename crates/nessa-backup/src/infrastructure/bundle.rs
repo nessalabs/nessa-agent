@@ -1,7 +1,3 @@
-//! The published bundle: a manifest and one file per public record.
-//! Redacted records have no file. On Unix, directories are mode `0700` and
-//! files are mode `0600` (`a_published_bundle_is_owner_only`).
-
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -14,8 +10,6 @@ use async_trait::async_trait;
 use crate::application::{ManifestPublisher, PublishedRecord};
 use crate::domain::{encode_identity as encode, StoreKind};
 
-/// Writes a bundle under `root`. Identities are percent-encoded, so a
-/// record cannot choose a path outside its store directory.
 pub struct DirectoryPublisher {
     root: PathBuf,
 }
@@ -43,8 +37,6 @@ impl ManifestPublisher for DirectoryPublisher {
 }
 
 fn write_bundle(root: &Path, manifest: &str, records: &[PublishedRecord]) -> Result<(), ()> {
-    // One directory per attempt. Two publishes of an absent root must not
-    // write the same staging path: admission does not cover publish.
     let staging = StagedDir::create(root)?;
     for record in records {
         let path = record_path(staging.path(), record.store, &record.identity)?;
@@ -54,8 +46,6 @@ fn write_bundle(root: &Path, manifest: &str, records: &[PublishedRecord]) -> Res
         write_synced(&path, &record.bytes)?;
     }
     write_synced(&staging.path().join("manifest.txt"), manifest.as_bytes())?;
-    // Directory entries, then the rename, then the parent. Success means the
-    // published root is durable.
     sync_tree(staging.path())?;
     if root.exists() {
         return Err(());
@@ -85,8 +75,6 @@ fn sync_tree(dir: &Path) -> Result<(), ()> {
     sync_directory(dir).map_err(|_| ())
 }
 
-/// Removed on drop, including when publish fails. A successful rename moves
-/// the directory away, so the drop then finds nothing to remove.
 struct StagedDir {
     path: PathBuf,
 }
@@ -94,8 +82,6 @@ struct StagedDir {
 impl StagedDir {
     fn create(root: &Path) -> Result<Self, ()> {
         let path = staging(root)?;
-        // The name is this attempt's. A directory already there is a crashed
-        // attempt, not another publish in progress.
         let _ = fs::remove_dir_all(&path);
         create_directory(&path).map_err(|_| ())?;
         Ok(Self { path })

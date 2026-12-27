@@ -30,23 +30,18 @@ use std::{
 use zeroize::Zeroizing;
 const RECOVERY_USE: &[u8] = b"nessa vault recovery lock v1";
 type Entries = BTreeMap<EntryName, Secret>;
-/// Native entropy, supplied at composition rather than selected by application code.
 pub struct OsEntropy;
 impl Entropy for OsEntropy {
     fn fill(&self, bytes: &mut [u8]) -> Result<(), Failure> {
         getrandom::fill(bytes).map_err(|_| Failure::Unavailable)
     }
 }
-/// Atomic ciphertext-file effects, separated so publication failures can be
-/// tested before and after replacement without touching any real user vault.
-/// The adapter reports IO facts; the repository owns publication classification.
 pub trait FilePublication: Send + Sync {
     fn prepare(&self, directory: &Path, bytes: &[u8]) -> Result<PrivateTempFile, Failure>;
     fn replace(&self, temporary: PrivateTempFile, destination: &Path) -> Result<(), Failure>;
     fn publish_new(&self, temporary: PrivateTempFile, destination: &Path) -> Result<(), Failure>;
     fn sync(&self, directory: &Path) -> Result<(), Failure>;
 }
-/// The existing private-file publication and platform durability implementation.
 pub struct NativeFilePublication;
 impl FilePublication for NativeFilePublication {
     fn prepare(&self, directory: &Path, bytes: &[u8]) -> Result<PrivateTempFile, Failure> {
@@ -65,8 +60,6 @@ impl FilePublication for NativeFilePublication {
         nessa_local_storage::sync_directory(directory).map_err(io)
     }
 }
-/// One bounded encrypted file. All mutations reload durable truth under a shared
-/// private lock before atomic replacement, so competing processes cannot lose updates.
 pub struct EncryptedFileVault {
     directory: PathBuf,
     entropy: Arc<dyn Entropy>,
@@ -88,7 +81,6 @@ impl EncryptedFileVault {
         self.clock = Some(clock);
         self
     }
-    /// Inject ciphertext publication effects, preserving the same repository rules.
     pub fn with_publication(
         directory: PathBuf,
         entropy: Arc<dyn Entropy>,
@@ -155,8 +147,6 @@ impl EncryptedFileVault {
             Some(32),
         )
         .map_err(|_| Failure::Unavailable)?;
-        // Argon2's allocating convenience method does not erase its block Vec.
-        // Own the scratch allocation so it is erased on success, error and unwind.
         let mut memory = Zeroizing::new(vec![Block::default(); params.block_count()]);
         let mut key = Zeroizing::new([0; 32]);
         match device_key {
@@ -330,7 +320,6 @@ impl EncryptedFileVault {
                 )
             })
             .collect();
-        // Serialize references; every owned base64 value and plaintext buffer is zeroizing.
         let exposed: BTreeMap<&str, &str> = encoded
             .iter()
             .map(|(name, value)| (*name, value.as_str()))

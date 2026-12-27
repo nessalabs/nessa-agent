@@ -1,4 +1,3 @@
-//! Public wire decoding retains complete consent; it never proves key possession.
 use nessa_protocol::pairing::wire::{decode_reply, NativePairingReply};
 use nessa_types::permissions::{OWNER_PHONE, PAIRED_READER};
 use serde_json::{json, Value};

@@ -1,5 +1,3 @@
-//! Each transition of docs/state/services/gateway/app-package-transfer.md,
-//! against the store itself and a clock the test moves.
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -9,7 +7,6 @@ use sha2::{Digest, Sha256};
 
 use super::*;
 
-/// One connection's transfers, in a room of its own.
 fn store() -> Transfers {
     Transfers::new(Arc::default())
 }
@@ -202,21 +199,18 @@ fn the_room_is_the_gateways_and_freed_by_a_use_idleness_or_a_closed_connection()
         "the gateway is full though this connection holds nothing",
     );
 
-    // A use gives its share back at once.
     connections[0]
         .write(&ids[0][0], 0, b"abc", true, start)
         .unwrap();
     connections[0].take(&ids[0][0], start).unwrap();
     let freed = begun(&mut late, b"abc", start);
 
-    // A closed connection gives back all of its shares.
     connections.remove(0);
     assert_eq!(
         room.holding().0,
         MAX_TRANSFERS - MAX_CONNECTION_TRANSFERS + 1
     );
 
-    // Touched just before the others go idle, one stays.
     let later = start + TRANSFER_IDLE - Duration::from_secs(1);
     late.write(&freed, 0, b"abc", true, later).unwrap();
     let idle = start + TRANSFER_IDLE;
@@ -290,7 +284,6 @@ fn transfers_left_idle_on_open_connections_give_their_room_to_another() {
         ),
         Err(TransferError::Capacity),
     );
-    // Nothing touches the open connections; their transfers still go idle.
     let id = begun(&mut another, b"abc", start + TRANSFER_IDLE);
     assert_eq!(
         room.holding(),

@@ -86,11 +86,9 @@ fn claim_fixture(
 ) -> Fixture {
     claim_fixture_as(ConsentClass::DeviceRead, public_for, refusal)
 }
-/// A peer gateway's invitation, claimed by the fixture's key.
 fn peer_claim() -> Fixture {
     claim_fixture_as(ConsentClass::PeerRead, |public| public, None)
 }
-/// An environment peer's invitation, claimed by the fixture's key.
 fn environment_claim() -> Fixture {
     claim_fixture_as(ConsentClass::PeerEnvironment, |public| public, None)
 }
@@ -404,8 +402,6 @@ fn complete_stage(fixture: &Fixture) -> PairingRecord {
     };
     let credential = CredentialId::new("native-device").unwrap();
     let request = AttemptId::new([9; 16]);
-    // A trusted receiver adapter is represented here by its physical outcome; server acceptance
-    // tests exercise the actual canonical SQLite owner separately.
     let outcome = ReceiverOutcome::new(
         credential,
         request,
@@ -524,8 +520,6 @@ fn device_admission_reads_committed_snapshot_during_pairing_mutation() {
             let _ = verified_tx.send((result, held.load(Ordering::Acquire)));
         });
         let early = verified_rx.recv_timeout(Duration::from_secs(2));
-        // No assertion occurs while the Clock holds the original mutation.
-        // Even either observation timing out releases and joins both threads.
         drop(release);
         let mutation = mutation.join();
         let verification = verification.join();
@@ -870,7 +864,6 @@ fn runtime_restart_and_expiry_preserve_first_cause_and_active_credentials() {
         expired
     );
     let path = fixture.directory.path().join("native/credentials.v1.json");
-    // Retain the private directory while dropping the serving registry owner.
     let Fixture {
         directory: _directory,
         store,
@@ -1093,7 +1086,6 @@ fn first_key_publication_holds_current_history_admission() {
         )
     });
     entered_rx.recv_timeout(Duration::from_secs(5)).unwrap();
-    // The canonical owner, not a separate publication flag, excludes create.
     let (second_started_tx, second_started_rx) = mpsc::channel();
     let second_store = devices.clone();
     let second_keys = keys.clone();
@@ -1135,7 +1127,6 @@ fn first_key_publication_holds_current_history_admission() {
         devices.publish_first_gateway_key(keys.as_ref(), &saved, &Time),
         Err(PairingStoreError::GatewayKeyHistoryExists)
     );
-    // Restore of an existing key is allowed with history; it issues no new key.
     assert_eq!(
         keys.restore_gateway_key(&audience, &Time)
             .unwrap()
@@ -2018,7 +2009,6 @@ fn pairing_admission_current_access_policy_revision_and_deadline_neighbors() {
                     AccessError::Denied
                 })
             );
-            // Denial is about this operation, not current session validity.
             ready(
                 ReadCurrentSession {
                     access: fixture.store.as_ref(),
@@ -2207,15 +2197,12 @@ fn reopen_refuses_duplicate_staged_identity_and_unactivated_ordinary_issuance() 
     for duplicate in [false, true] {
         let mut changed = original.clone();
         if duplicate {
-            // Both histories replay individually, and neither owns Available.
             let mut other = serde_json::to_value(&changed.pairings[0]).unwrap();
             other["invitation"] = serde_json::json!(vec![2; 16]);
             other["consent"] = serde_json::json!(vec![4; 16]);
             let other: super::StoredPairing = serde_json::from_value(other).unwrap();
             changed.pairings.push(other);
         } else {
-            // The ordinary bearer and its canonical transition/receipt remain
-            // internally correlated; the retained Stage reserves this same ID.
             changed
                 .credentials
                 .iter_mut()
@@ -2997,8 +2984,6 @@ fn restore_admission_authority(
     drop(store);
     let mut bytes: serde_json::Value = serde_json::from_slice(&original).unwrap();
     change(&mut bytes);
-    // Exercise the original serialized boundary and full open-time validators,
-    // without manufacturing or publishing a private in-memory Registry.
     std::fs::write(&path, serde_json::to_vec(&bytes).unwrap()).unwrap();
     let store = Arc::new(open_store(&path).unwrap());
     let devices = Arc::new(DeviceStore::new(Arc::clone(store.file())));
@@ -3300,8 +3285,6 @@ fn equal_revision_alternate_admission_requires_active_membership() {
             .unwrap();
         member["state"] = serde_json::to_value(MembershipStateDto::Active).unwrap();
     });
-    // The exact original trusted authorizer/policy decision is retained; only
-    // the current commit membership state changes at the restore boundary.
     create_and_reopen_admission(target, &record, &admission);
     assert_eq!(std::fs::read(authorizer.path()).unwrap(), authorizer_bytes);
 }
@@ -3610,7 +3593,6 @@ fn active_cancellation_preserves_original_revocation_and_retry() {
         revocation["initiator"],
         serde_json::json!({"kind":"principal", "id":"owner"})
     );
-    // A fresh admission covers the now-current revision; retry is not another write.
     cancel_stage(&fixture);
     assert_eq!(
         fixture.devices.read_pairing(fixture.record.id()).unwrap(),
@@ -3633,7 +3615,6 @@ fn cancelled_registry_refuses_contradictions(changes: &[fn(&mut serde_json::Valu
     let fixture = enrolled_claim();
     publish(&fixture);
     cancel_stage(&fixture);
-    // A real later issuance supplies an existing other principal and supersession target.
     fixture
         .store
         .issue_sync(ordinary_issue("distinct-reader"))
@@ -3643,7 +3624,6 @@ fn cancelled_registry_refuses_contradictions(changes: &[fn(&mut serde_json::Valu
     let original = std::fs::read(&path).unwrap();
     drop(fixture.devices);
     drop(fixture.store);
-    // Establish the complete untampered boundary input is accepted before each mutation.
     for change in changes {
         let reopened = open_store(&path).unwrap();
         assert_eq!(
@@ -3751,11 +3731,6 @@ fn public_reopen_requires_original_cancellation_cause() {
     }]);
 }
 
-/// Row H1 (`docs/design/auth/peer-gateways.md`): a peer gateway's enrollment is the
-/// same one-use pairing, and what it issues is bound to a principal of kind
-/// `gateway` named by the key the owner approved: a member, holding only the
-/// read grant, its credential bound to that key. A device's still names the
-/// owner (`public_reopen_refuses_conflicting_credential_metadata`).
 #[test]
 fn a_peer_enrollment_issues_a_gateway_principal_bound_to_its_key() {
     let fixture = peer_claim();
@@ -3795,7 +3770,6 @@ fn a_peer_enrollment_issues_a_gateway_principal_bound_to_its_key() {
         nessa_types::permissions::PAIRED_READER
     );
     assert!(matches!(credential.verifier, StoredProof::Device(_)));
-    // The registry reopens with it: every invariant below holds.
     drop(fixture.devices);
     drop(fixture.store);
     let reopened = open_store(&path).unwrap();
@@ -3856,8 +3830,6 @@ fn a_gateway_principal_holds_only_what_pairing_issued_it() {
                 bearer.metadata.grants = vec![grant("org-1", action)];
                 bearer.metadata.grants[0].resource.id = "gateway-1".into();
                 if change > 1 {
-                    // The authority's grants are refused on a pairing-bound
-                    // credential too, not only on a bearer one.
                     let peer = changed
                         .credentials
                         .iter_mut()
@@ -3880,9 +3852,6 @@ fn a_gateway_principal_holds_only_what_pairing_issued_it() {
         }
         assert_public_registry_refusal(&path, &changed);
     }
-    // The stored class is what names the credential's principal: without it,
-    // the enrollment reads as a device's, whose credential would name the
-    // owner, and the peer's no longer agrees.
     let mut value: serde_json::Value = serde_json::from_slice(&original_bytes).unwrap();
     let pairing = &mut value["pairings"][0];
     assert_eq!(pairing["class"], "peer");
@@ -3925,7 +3894,6 @@ fn an_environment_enrollment_issues_the_peer_principal_holding_only_serve() {
     );
     let pairing: serde_json::Value = serde_json::from_slice(&original_bytes).unwrap();
     assert_eq!(pairing["pairings"][0]["class"], "environment");
-    // No person may hold it, through issuance or in a stored registry.
     let mut request = ordinary_issue("person-serving");
     request.grants = vec![grant("org-1", "environment.serve")];
     request.grants[0].resource.id = "gateway-1".into();
@@ -3967,7 +3935,6 @@ fn an_environment_enrollment_issues_the_peer_principal_holding_only_serve() {
             .holds_credential(&AudienceId::new("gateway-1").unwrap())
             .unwrap());
     }
-    // A person's credential that serves.
     let mut changed = original.clone();
     let owner = changed
         .credentials
@@ -3999,9 +3966,6 @@ fn the_kind_alone_refuses_a_gateway_any_conversation_authority() {
     assert!(super::super::validate_principal_kind(&original, peer_credential(&original)).is_ok());
     drop(fixture.devices);
     drop(fixture.store);
-    // Only the grants change, so the credential's verifier, membership and
-    // binding to its pairing stay valid: the kind's allowance, asked by
-    // `validate_grants`, is the one check left to refuse it.
     for action in nessa_types::permissions::work_and(&nessa_types::permissions::MANAGE) {
         let mut changed = original.clone();
         changed
@@ -4053,14 +4017,6 @@ fn a_pairing_bound_credential_names_a_gateway_exactly_when_its_class_is_a_peers(
     }
 }
 
-/// The registry keeps its owner's membership an active admin: a registry
-/// where it is disabled or no longer an admin is refused on open. The owner
-/// is the usual pairing initiator, and a peer reads under the initiator's
-/// grants without signing in as them, so the initiator's membership staying
-/// active is what keeps a grantor live. A change that lets a membership be
-/// disabled or demoted at runtime, or gives another admin a way to pair, must
-/// check the pairing initiator's membership at read admission in the same
-/// change (`docs/design/auth/peer-gateways.md`).
 #[test]
 fn a_registry_whose_owner_is_not_an_active_admin_does_not_open() {
     let fixture = peer_claim();
@@ -4118,8 +4074,6 @@ fn the_gateway_id_prefix_belongs_to_gateway_principals_alone() {
     drop(fixture.devices);
     drop(fixture.store);
     let original_bytes = std::fs::read(&path).unwrap();
-    // The same agent, renamed into the prefix everywhere it is named, is
-    // otherwise a consistent registry.
     let renamed = String::from_utf8(original_bytes.clone())
         .unwrap()
         .replace("\"reader\"", "\"gateway:reader\"");
@@ -4192,8 +4146,6 @@ fn ordinary_pairing_expiry_and_cancellation_serialize_with_a_held_noop_writer() 
             done_tx.send(("decision", result.clone())).unwrap();
             result
         });
-        // Both real workers are admitted. A watchdog observes an incorrect
-        // early result; there is no retry, sleep, or registry-read inference.
         let started = [
             started_rx.recv_timeout(Duration::from_secs(2)),
             started_rx.recv_timeout(Duration::from_secs(2)),

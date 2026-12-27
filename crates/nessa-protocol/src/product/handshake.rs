@@ -18,12 +18,10 @@ pub fn accepted_termination(payload: &Value) -> Option<ConnectionEnded> {
     Some(termination)
 }
 
-/// The current product version owner decides overlap for both handshake directions.
 pub fn supports_product_version(minimum: u64, maximum: u64) -> bool {
     minimum <= PRODUCT_VERSION && PRODUCT_VERSION <= maximum
 }
 
-/// Existing handshake refusal-to-close policy, shared by both wire directions.
 pub fn authentication_close_reason(code: &str) -> ConnectionCloseReason {
     match code {
         "protocol_incompatible" => ConnectionCloseReason::ProtocolIncompatible,

@@ -1,13 +1,3 @@
-//! Per-server authorization transitions. A call returns the next value and
-//! the effects the owner must perform; nothing here waits on the network.
-//!
-//! ```text
-//! Command ──▶ ServerAuth::step ──▶ Decision { auth, effects, refusal }
-//! ```
-//!
-//! The chart is ADR 392. Ready's token availability and refresh activity
-//! change together in one step. A stale generation cannot publish.
-
 use uuid::Uuid;
 
 pub use nessa_mcp_auth_core::{

@@ -43,8 +43,6 @@ impl Recipient {
         let (tx, rx) = mpsc::channel(1);
         let (release, wait) = std::sync::mpsc::channel();
         let task = thread::spawn(move || {
-            // Test-only TLS key and loopback listener. No trust bypass is
-            // exposed on the production adapter or Destination constructor.
             let stream = accept(&listener);
             stream.set_read_timeout(Some(RECIPIENT_WATCHDOG)).unwrap();
             stream.set_write_timeout(Some(RECIPIENT_WATCHDOG)).unwrap();
@@ -185,9 +183,6 @@ async fn isolated_tls_recipient_rejects_untrusted_ca_and_wrong_hostname() {
             ) {
                 rejected_certificate = true;
             }
-            // io::Error::source skips its contained error and asks that
-            // error for its source. Inspect get_ref to retain rustls's
-            // concrete certificate error rather than accepting a TCP error.
             cause = error
                 .downcast_ref::<IoError>()
                 .and_then(IoError::get_ref)
@@ -331,9 +326,6 @@ async fn a_hung_response_is_bounded() {
         .timeout(deadline)
         .build()
         .unwrap();
-    // A running blocking task inhibits Tokio's paused-clock auto-advance during
-    // real TLS I/O. Host scheduling must not turn this response-timeout case
-    // into a timeout before receipt. The existing real fixture watchdog stays.
     let (release_clock, held) = std::sync::mpsc::channel();
     let (started, ready) = tokio::sync::oneshot::channel();
     let keeper = tokio::task::spawn_blocking(move || {
@@ -355,8 +347,6 @@ async fn a_hung_response_is_bounded() {
         result = &mut pending => panic!("POST ended before TLS request receipt: {result:?}"),
     }
     assert_eq!(start.elapsed(), Duration::ZERO);
-    // Tokio's timer driver rounds to millisecond ticks. Cross the first tick
-    // after the unchanged 150 ms client deadline while the response stays held.
     let elapsed = deadline + Duration::from_millis(1);
     tokio::time::advance(elapsed).await;
     assert_eq!(pending.await, Err(PostFailure::TimedOut));
@@ -470,8 +460,6 @@ async fn local_backpressure_precedes_sending_and_does_not_consume_an_attempt() {
     assert_eq!(queued.phase(), Phase::Queued);
     assert_eq!(queued.attempts(), 0);
     drop(prepared.pop());
-    // No network effect has occurred. The caller can now prepare, admit and
-    // persist Sending, then consume this post handle once under its grant hold.
     let next = http.prepare(&destination).await.unwrap();
     let sending = queued.admit(7, 1).unwrap();
     assert_eq!(sending.phase(), Phase::Sending);

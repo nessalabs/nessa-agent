@@ -17,9 +17,6 @@ pub use announcer::{MulticastAnnouncer, GATEWAY_KEY, LINKING_SERVICE};
 #[cfg(target_os = "macos")]
 pub use announcer_macos::SystemAnnouncer;
 
-/// This platform's announcer. On macOS the system responder sends the
-/// announcement, since Local Network privacy drops a background gateway's
-/// own multicast; elsewhere the gateway answers itself.
 pub fn platform_announcer() -> std::sync::Arc<dyn crate::application::LinkingAnnouncer> {
     #[cfg(target_os = "macos")]
     {

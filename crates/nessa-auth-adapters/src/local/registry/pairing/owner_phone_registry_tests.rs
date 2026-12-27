@@ -1,4 +1,3 @@
-//! Real registry tests for atomic signed originals; no receiver/server effects.
 use super::*;
 use nessa_auth::{
     adapters::pairing::verify_owner_phone_request,

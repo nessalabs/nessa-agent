@@ -104,8 +104,6 @@ fn another_version_is_refused_and_left_as_it_was() {
             expected: 4
         })
     ));
-    // Untouched: the version it had, and none of the refused schema — nor a
-    // write-ahead journal mode it was left in.
     let other = rusqlite_connection(&path);
     let _: String = other
         .pragma_update_and_check(None, "journal_mode", "WAL", |row| row.get(0))
@@ -173,7 +171,6 @@ fn a_schema_states_its_version_once_in_its_definition() {
         "CREATE TABLE t (id TEXT) STRICT;\nPRAGMA user_version = three;",
         "PRAGMA user_version = 1;\nPRAGMA user_version = 2;",
         "CREATE TABLE t (id TEXT) STRICT;\nPRAGMA user_version = +1;",
-        // Only ASCII spacing around the line.
         "CREATE TABLE t (id TEXT) STRICT;\n\u{85}PRAGMA user_version = 1;",
         "CREATE TABLE t (id TEXT) STRICT;\n\u{feff}PRAGMA user_version = 1;",
     ] {
@@ -188,7 +185,6 @@ fn a_schema_states_its_version_once_in_its_definition() {
 fn a_definition_that_does_not_set_the_version_it_states_is_refused_and_not_kept() {
     let (_directory, root) = private_directory();
     let path = root.join("store.sqlite3");
-    // Stated on a line of its own, but inside a comment SQLite never runs.
     let commented =
         Schema::new("CREATE TABLE t (id TEXT) STRICT;\n/*\nPRAGMA user_version = 5;\n*/").unwrap();
     assert!(matches!(
@@ -198,7 +194,6 @@ fn a_definition_that_does_not_set_the_version_it_states_is_refused_and_not_kept(
             expected: 5
         })
     ));
-    // Nothing of it was kept: the file is still empty and takes a schema.
     assert_eq!(
         open(&path, &schema())
             .unwrap()
@@ -236,7 +231,6 @@ fn every_connection_enforces_keys_and_overwrites_what_it_deletes() {
         .pragma_query_value(None, "fullfsync", |row| row.get(0))
         .unwrap();
     assert_eq!(fullfsync, 1);
-    // What was deleted is not left readable in the file.
     let marker = "a-summary-somebody-deleted";
     connection
         .execute("INSERT INTO parents (id) VALUES (?1)", [marker])
@@ -292,7 +286,6 @@ fn the_file_is_created_private_before_sqlite_opens_it() {
     drop(open(&path, &schema()).unwrap());
     let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
     assert_eq!(mode, 0o600);
-    // Never through a link, and never in a directory others can reach.
     let linked = root.join("linked.sqlite3");
     std::os::unix::fs::symlink(&path, &linked).unwrap();
     assert!(matches!(open(&linked, &schema()), Err(OpenError::File(_))));
@@ -314,7 +307,6 @@ fn a_current_file_with_a_damaged_page_is_refused_and_left_as_it_was() {
     let (_directory, root) = private_directory();
     let path = root.join("store.sqlite3");
     let mut connection = open(&path, &schema()).unwrap();
-    // Enough rows to give the table pages of its own beyond its root.
     let rows = connection.transaction().unwrap();
     for n in 0..200 {
         rows.execute(
@@ -333,7 +325,6 @@ fn a_current_file_with_a_damaged_page_is_refused_and_left_as_it_was() {
         )
         .unwrap();
     drop(connection);
-    // The header and the schema page stay whole; the table's root does not.
     let mut bytes = std::fs::read(&path).unwrap();
     let start = ((root_page - 1) * page_size) as usize;
     bytes[start..start + page_size as usize].fill(0xA5);
@@ -407,7 +398,6 @@ fn an_older_file_is_upgraded_in_one_transaction_and_keeps_its_rows() {
     assert_eq!(kept, "kept");
     drop(connection);
     assert_eq!(tables(&path), ["added", "children", "later", "parents"]);
-    // Opened again, it is current, and the older schema now refuses it.
     drop(open(&path, &upgraded()).unwrap());
     assert!(matches!(
         open(&path, &schema()),
@@ -427,7 +417,6 @@ fn an_upgrade_starts_at_the_version_the_file_is_at() {
             .unwrap();
     drop(open(&path, &middle).unwrap());
     drop(open(&path, &upgraded()).unwrap());
-    // Only the 4 to 5 step ran: the 3 to 4 step's table is not there.
     assert_eq!(tables(&path), ["later", "parents"]);
 }
 

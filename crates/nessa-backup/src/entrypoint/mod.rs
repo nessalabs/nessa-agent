@@ -1,7 +1,3 @@
-//! Standalone backup commands' process arguments; no profile lookup or I/O.
-//!
-//! `arguments` owns each command grammar. Composition consumes the typed result.
-
 mod arguments;
 mod restore_arguments;
 

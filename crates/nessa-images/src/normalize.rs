@@ -112,8 +112,6 @@ pub fn normalize_with(
         Some(ImageFormat::Jpeg) => Some(Encoding::Jpeg),
         Some(ImageFormat::Gif) => Some(Encoding::Gif),
         Some(ImageFormat::WebP) => Some(Encoding::Webp),
-        // Most camera RAW files are TIFF containers whose first image is a small
-        // preview. Reading one as a TIFF would quietly return that preview.
         Some(ImageFormat::Tiff) if tiff_holds_only_a_preview(input) => {
             return fit_with_platform(input, limits, platform);
         }
@@ -125,14 +123,12 @@ pub fn normalize_with(
             | ImageFormat::Pnm
             | ImageFormat::Hdr,
         ) => None,
-        // HEIC, AVIF, JPEG XL, PSD, and camera RAW: what only the system reads.
         _ if names_a_system_encoding(input) => return fit_with_platform(input, limits, platform),
         _ => return Err(Error::UnsupportedEncoding),
     };
     let mut decode_limits = DecoderLimits::default();
     decode_limits.max_alloc = Some(MAX_DECODER_ALLOC_BYTES);
     reader.limits(decode_limits);
-    // This reads the header and no pixels.
     let mut decoder = reader.into_decoder().map_err(decode_error)?;
     let (width, height) = decoder.dimensions();
     if width == 0 || height == 0 {
@@ -141,22 +137,14 @@ pub fn normalize_with(
     check_pixels(width, height)?;
     let decoded_bytes = decoder.total_bytes();
     check_working_bytes(decoded_bytes)?;
-    // A decoder that cannot read orientation has none recorded to apply.
     let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
     let inside_every_limit = orientation == Orientation::NoTransforms
         && input.len() as u64 <= limits.max_bytes()
         && width.max(height) <= limits.max_long_edge_px();
     let untouched = source
         .filter(|encoding| limits.accepts(*encoding) && inside_every_limit)
-        // Only the first frame of an animation is kept, so an animation is
-        // never handed back as it came.
         .filter(|encoding| !is_animated(*encoding, input));
     match untouched {
-        // A header is not an image, so the bytes are proved to be one before
-        // they are handed back. A JPEG is proved strictly, because its decoder
-        // below shows a file cut short as its top half. One that fails that
-        // proof may still be a picture every viewer shows (CMYK, a stray
-        // marker); it is decoded and written again rather than refused.
         Some(Encoding::Jpeg) if check_whole(input, width, height).is_ok() => {
             return Ok(unchanged(input, Encoding::Jpeg, width, height));
         }
@@ -232,8 +220,6 @@ fn fit_with_platform(
         Orientation::NoTransforms,
         limits.max_long_edge_px(),
     ))?;
-    // What a system decoder is asked about (HEIC, AVIF, camera RAW) is a
-    // photograph, and it comes back already upright.
     let pixels = DynamicImage::ImageRgba8(decoded.pixels);
     fit(
         pixels,
@@ -260,30 +246,24 @@ fn working_bytes(
     let (width, height) = size;
     let pixels = u64::from(width) * u64::from(height);
     let channels = channels_of(color);
-    // The eight-bit copy everything after decoding works from.
     let working = pixels.saturating_mul(channels);
-    // Made beside the decoded pixels, unless they already are that copy.
     let converting = if matches!(color, ColorType::Rgb8 | ColorType::Rgba8) {
         decoded_bytes
     } else {
         decoded_bytes.saturating_add(working)
     };
-    // An alpha channel that hides nothing is dropped: both copies, briefly.
     let dropping_alpha = if color.has_alpha() {
         pixels.saturating_mul(4 + 3)
     } else {
         0
     };
     let first_pass = if width.max(height) > max_long_edge_px {
-        // Scaled first, and turned upright afterwards, when it is small.
         scaling_bytes(size, channels, max_long_edge_px)
     } else if orientation != Orientation::NoTransforms {
-        // Used whole, so the whole image is turned: two of it.
         working.saturating_mul(2)
     } else {
         0
     };
-    // Unscaled, a see-through image is flattened onto white beside itself.
     let flattening = working.saturating_add(pixels.saturating_mul(3));
     [converting, dropping_alpha, first_pass, flattening]
         .into_iter()
@@ -342,14 +322,9 @@ fn fit(
     }
     let transparent = has_transparency(&pixels);
     if !transparent {
-        // Most screenshots carry an alpha channel that hides nothing. It is
-        // dropped once, here, so no encoder copies the image to drop it again.
         pixels = DynamicImage::ImageRgb8(pixels.into_rgb8());
     }
     let try_jpeg = limits.accepts(Encoding::Jpeg);
-    // PNG first for what was lossless or see-through: screenshots and diagrams,
-    // where JPEG smears exactly the detail that matters. And PNG always for a
-    // consumer that takes nothing else.
     let try_png =
         limits.accepts(Encoding::Png) && (source == Source::Exact || transparent || !try_jpeg);
 
@@ -360,8 +335,6 @@ fn fit(
     loop {
         let mut sized = scaled_to(&pixels, long_edge);
         if orientation != Orientation::NoTransforms {
-            // Only a scaled copy still owes its turn: an image used whole was
-            // turned above, so this never copies the whole image.
             sized.to_mut().apply_orientation(orientation);
         }
         let (width, height) = (sized.width(), sized.height());
@@ -384,7 +357,6 @@ fn fit(
         if next < MIN_LONG_EDGE_PX {
             return Err(Error::CannotFit);
         }
-        // The smaller size is about to be made, so this is where it is counted.
         let size = (pixels.width(), pixels.height());
         check_working_bytes(scaling_bytes(size, channels_of(pixels.color()), next))?;
         long_edge = next;

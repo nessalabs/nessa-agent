@@ -1,5 +1,3 @@
-//! Owner admission tells a full gateway from a closed one (row S19).
-
 use super::*;
 
 #[tokio::test]

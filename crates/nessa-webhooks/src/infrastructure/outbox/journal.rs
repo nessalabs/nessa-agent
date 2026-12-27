@@ -1,4 +1,3 @@
-//! State/audit commits, immutable journal publication and bounded retirement.
 use super::audit::{Record, RegistrationChange};
 use super::stored::{self, StoredDelivery};
 use super::{capacity, codec, invalid, unavailable, uuid};
@@ -84,9 +83,6 @@ pub(super) fn delivery_audit(
     append(transaction, record)
 }
 
-/// A cutoff counts all terminal rows, including newly owed ones. Deletion is
-/// still conditional on each old row's audit being published. The materialized
-/// relation computes one indexed cutoff per bounded registration, not per row.
 pub(super) const TRIM_TERMINALS: &str = "WITH cutoffs AS MATERIALIZED (
     SELECT r.id, (
         SELECT oldest.rowid FROM deliveries AS oldest INDEXED BY terminal_deliveries
@@ -99,15 +95,9 @@ DELETE FROM deliveries WHERE rowid IN (
     WHERE d.phase NOT IN ('queued','sending','retry') AND d.rowid<c.oldest_retained
 ) AND NOT EXISTS (SELECT 1 FROM audit a WHERE a.delivery=deliveries.id AND a.published=0)";
 
-/// Published delivery history belongs to its delivery-delete trigger. This
-/// indexed cleanup visits only the separate registration projections.
 pub(super) const TRIM_REGISTRATION_AUDIT: &str =
     "DELETE FROM audit INDEXED BY published_registration_audit WHERE published=1 AND delivery IS NULL AND json_extract(record,'$.cause')!='owner_reset'";
 
-/// A formerly queued row can be older than all retained terminals. Protect its
-/// owed response while reclaiming the oldest actually published alternative.
-/// The window visits only registrations still over budget after the normal
-/// indexed cutoff; it never makes an unpublished row eligible for deletion.
 pub(super) const TRIM_PROTECTED_TERMINALS: &str = "WITH protected AS MATERIALIZED (
     SELECT DISTINCT d.registration FROM audit a INDEXED BY unpublished_audit
     JOIN deliveries d ON d.id=a.delivery
@@ -141,9 +131,6 @@ fn trim(connection: &Connection) -> Result<(), OutboxError> {
     Ok(())
 }
 
-/// Publish first; only then retire stopped projections and their private
-/// registration material. Retire evidence commits with the deletes, and any
-/// failed projection is replayed before the next operation by `run`.
 pub(super) fn finish(
     connection: &mut Connection,
     audit: &Path,
@@ -223,8 +210,6 @@ pub(super) fn commit(
     commit_before(transaction, registration, at_ms, None)
 }
 
-/// The final interruptible guard. Once COMMIT enters filesystem sync, its late
-/// conditional result must be joined/reconciled (W-audit-race), never dispatched.
 pub(super) fn commit_before(
     transaction: Transaction<'_>,
     registration: Option<Uuid>,
@@ -241,9 +226,6 @@ pub(super) fn commit_before(
     transaction.commit().map_err(unavailable)
 }
 
-/// A pinned attempt cannot run generic retirement or trim its published receipt.
-/// On its first terminal write the new, unpublished observation already protects
-/// that delivery; reuse the existing published-alternative bound enforcement.
 pub(super) fn commit_observation(
     transaction: Transaction<'_>,
     registration: Uuid,
@@ -260,8 +242,6 @@ pub(super) fn commit_observation(
     transaction.commit().map_err(unavailable)
 }
 
-/// The cursor keeps the new refusal, and admitted rows retain its causal fact
-/// across a later cursor reset. Sending itself still resolves its observation.
 pub(super) fn invalidate_source(
     transaction: &Transaction<'_>,
     fact: &super::source_reset::Fact,

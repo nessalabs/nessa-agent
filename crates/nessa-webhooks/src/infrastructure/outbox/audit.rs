@@ -1,5 +1,3 @@
-//! Closed historical evidence. Writers and restoration use the same validator;
-//! a retired registration's original actor is never read from current authority.
 use super::codec::{self, SavedDelivery, SavedScope, SourceStop};
 use super::cursor;
 use super::registry;
@@ -41,7 +39,6 @@ pub(super) enum Cause {
     OwnerReset,
 }
 
-/// No open JSON fields or secret-bearing registration DTO can enter evidence.
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "kind", deny_unknown_fields, rename_all_fields = "camelCase")]
 pub(super) enum Record {

@@ -1,6 +1,3 @@
-//! Cancel an uninstalled issued intent without manufacturing a live registration.
-//! Original Auth proof is checked by application; this owner correlates retained
-//! input, credential and terminal kind before publication and private deletion.
 use super::{
     audit::{Record, RegistrationChange},
     intents,

@@ -1,8 +1,3 @@
-//! Quarantine, acceptance, and deferred-open decisions.
-//!
-//! No clock, no files, and no JSON. Infrastructure parses records and asks
-//! these functions what to keep.
-
 use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::path::{Component, Path, PathBuf};
@@ -15,13 +10,9 @@ use super::{CredentialKind, DeletionFence, DeletionLog, FenceKind, StoreKind};
 
 pub const JOURNAL_HEADER: &str = "nessa-quarantine/1";
 pub const DEFERRED_HEADER: &str = "nessa-deferred/1";
-/// Sealed marker. Acceptance does not remove it, so historical outbox bytes
-/// are not a command to run.
 pub const REPLAY_BODY: &str = "blocked\n";
-/// The restored gateway does not keep the old private key.
 pub const IDENTITY_BODY: &str = "re-pair\n";
 
-/// Why a restore transition stopped.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RestoreFault {
     Verification,
@@ -30,7 +21,6 @@ pub enum RestoreFault {
     QuarantineOccupied,
     Audit,
     Denied,
-    /// The tree is not an accepted live restore. A gateway must not serve it.
     NotAccepted,
     SourceMissing,
     SourceChanged,
@@ -42,18 +32,13 @@ pub enum RestoreFault {
     Tamper,
     SessionDiffers,
     Paths,
-    /// A session database still contained a fenced conversation and could not be filtered.
     FencedBody,
-    /// The session file is still readable and could not be removed, moved, or emptied.
     Retained,
-    /// This platform cannot protect every directory entry through publication.
     PublicationUnsupported,
-    /// The gateway namespace already has conversation stores that are not this restore.
     NamespaceOccupied,
 }
 
 impl RestoreFault {
-    /// The cause stored on the audit line for this stop.
     pub const fn cause(self) -> &'static str {
         match self {
             Self::Verification => "verification",
@@ -81,12 +66,9 @@ impl RestoreFault {
     }
 }
 
-/// Whether the later inventory may replace the cut's fence set.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Freshness {
-    /// No later file, or a later file with the same fence keys.
     Cut,
-    /// A later file that still has every cut fence and adds more.
     Superset,
 }
 
@@ -107,7 +89,6 @@ impl Freshness {
     }
 }
 
-/// The fence set a stage may apply. A later log that drops a cut fence is a rollback.
 pub fn fresher_fences<'a>(
     cut: &'a DeletionLog,
     later: Option<&'a DeletionLog>,
@@ -179,8 +160,6 @@ pub fn credential_is_fenced(
     })
 }
 
-/// A hosted worker and an environment peer share one registry class. Export
-/// stores that credential as an environment peer and labels the fence worker.
 fn same_stored_credential(fenced: CredentialKind, stored: CredentialKind) -> bool {
     fenced == stored
         || matches!(
@@ -196,7 +175,6 @@ pub fn conversation_is_fenced(conversation_id: &str, fences: &[DeletionFence]) -
     )
 }
 
-/// Which metadata row a record is, from its identity prefix.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MetadataRow {
     Conversation,
@@ -210,7 +188,6 @@ pub struct MetadataFacts<'a> {
     pub conversation_id: Option<&'a str>,
 }
 
-/// A tombstone stays. A live conversation or summary named by a fence does not.
 pub fn metadata_omitted(
     facts: MetadataFacts<'_>,
     fences: &[DeletionFence],
@@ -226,8 +203,6 @@ pub fn metadata_omitted(
     }
 }
 
-/// The lock file for `root`. It is a sibling of `root`, so it has to stay
-/// distinct from the other restore root under the same path identity.
 pub fn restore_lock_path(root: &Path) -> Result<PathBuf, RestoreFault> {
     let parent = root.parent().ok_or(RestoreFault::Paths)?;
     let mut name = root.file_name().ok_or(RestoreFault::Paths)?.to_os_string();
@@ -235,28 +210,16 @@ pub fn restore_lock_path(root: &Path) -> Result<PathBuf, RestoreFault> {
     Ok(parent.join(name))
 }
 
-/// The two roots of a restore. Neither may be the other, or sit inside it.
-/// `.` and `..` are collapsed before the comparison. Windows and macOS fold
-/// Unicode case. macOS also treats a composed name and its decomposition as
-/// one path. The comparison happens before either lock is taken.
 pub fn paths_are_distinct(quarantine: &Path, live: &Path) -> Result<(), RestoreFault> {
     paths_conflict(quarantine, live, host_volume())
 }
 
-/// The volume that will hold a path's final component.
-///
-/// `device` is the volume identity. Two paths on different devices are different
-/// objects. `case` is how that volume compares names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct VolumeProbe {
     pub device: u64,
     pub case: VolumeCase,
 }
 
-/// Whether `left` and `right` are one object on the volumes that will hold them.
-///
-/// The same device uses the rule that folds more names. Different devices still
-/// conflict when one path sits inside the other.
 pub fn paths_conflict_on(
     left: &Path,
     right: &Path,
@@ -294,14 +257,10 @@ fn stricter_case(left: VolumeCase, right: VolumeCase) -> VolumeCase {
     }
 }
 
-/// How a volume compares two path components that do not exist yet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum VolumeCase {
-    /// Linux. Bytes are the identity.
     Bytes,
-    /// Windows. Unicode case folds. Composition does not.
     Unicode,
-    /// macOS. Unicode case folds, and names are compared decomposed.
     UnicodeDecomposed,
 }
 
@@ -328,8 +287,6 @@ fn starts_with_longer(parent: &[String], child: &[String]) -> bool {
     child.starts_with(parent) && child.len() > parent.len()
 }
 
-/// Folded components of `path` on `volume`. Lock order uses this, so two
-/// spellings of one directory are one key.
 pub fn path_identity(path: &Path, volume: VolumeCase) -> Result<Vec<String>, RestoreFault> {
     identity_parts(path, volume)
 }
@@ -362,11 +319,6 @@ fn fold_name(name: &OsStr, volume: VolumeCase) -> String {
     }
 }
 
-/// Case fold for a volume that ignores case.
-///
-/// Uppercase, then lowercase. Final sigma and sigma are one character, which
-/// is how a case-insensitive volume compares them. `char::to_lowercase` leaves
-/// final sigma unchanged.
 fn unicode_fold(text: &str) -> String {
     text.chars()
         .flat_map(char::to_uppercase)
@@ -374,7 +326,6 @@ fn unicode_fold(text: &str) -> String {
         .collect()
 }
 
-/// A non-Unicode component stays byte-distinct. A lossy display is not an identity.
 fn raw_name(name: &OsStr) -> String {
     let mut out = String::from("raw:");
     #[cfg(unix)]
@@ -398,7 +349,6 @@ fn raw_name(name: &OsStr) -> String {
     out
 }
 
-/// An absolute path with `.` and `..` removed. A `..` above the root is refused.
 pub fn normalized_root(path: &Path) -> Result<PathBuf, RestoreFault> {
     if !path.is_absolute() {
         return Err(RestoreFault::Paths);
@@ -421,14 +371,12 @@ pub fn normalized_root(path: &Path) -> Result<PathBuf, RestoreFault> {
     Ok(normal)
 }
 
-/// One file the quarantine seal covers. `path` is relative and uses `/`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SealedFile {
     pub path: String,
     pub fingerprint: Fingerprint,
 }
 
-/// SHA-256 of the sorted `path SP fingerprint` lines.
 pub fn seal_files(files: &[SealedFile]) -> Result<Fingerprint, RestoreFault> {
     let mut ordered = files.to_vec();
     ordered.sort_by(|left, right| left.path.cmp(&right.path));
@@ -506,8 +454,6 @@ pub fn decode_deferred(text: &str) -> Result<Vec<DeferredLine>, RestoreFault> {
     Ok(decoded)
 }
 
-/// The deferred line an open must match. Canonical records win; a notes-only
-/// line is the same stream. Two lines that disagree are not a version.
 pub fn deferred_for_open(
     lines: &[DeferredLine],
     conversation_id: &str,
@@ -534,7 +480,6 @@ pub fn deferred_for_open(
         .ok_or(RestoreFault::NotDeferred)
 }
 
-/// A verified quarantine journal. Parsing checks the seal against its own file lines.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Journal {
     pub freshness: Freshness,
@@ -594,9 +539,6 @@ pub fn read_journal(text: &str) -> Result<Journal, RestoreFault> {
         if line.is_empty() {
             continue;
         }
-        // A lease an older build staged, open in a remote worker's ledger
-        // (ADR 1417). No worker runs for it any more, so nothing is fenced
-        // for it; the seal covers files alone.
         if let Some(encoded) = line.strip_prefix("lease ") {
             decode_identity(encoded, MAX_NAME_BYTES).map_err(|_| RestoreFault::Tamper)?;
             continue;
@@ -623,7 +565,6 @@ pub fn read_journal(text: &str) -> Result<Journal, RestoreFault> {
     })
 }
 
-/// Where a verified tree sits. The rename is what makes it live.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Posture {
     Quarantined,
@@ -638,17 +579,12 @@ pub fn posture(at_live_path: bool) -> Posture {
     }
 }
 
-/// The audit spelling of a path.
-///
-/// `Path::display` replaces bytes that are not Unicode, so two roots can share
-/// one line. A path that is not Unicode is not a root.
 pub fn audit_path(path: &Path) -> Result<String, RestoreFault> {
     path.to_str()
         .map(ToOwned::to_owned)
         .ok_or(RestoreFault::Paths)
 }
 
-/// The sealed effect names this journal digest and this one staging.
 pub fn seal_attestation(digest: &str, staging_id: &str) -> String {
     format!(
         "{} {}",
@@ -657,7 +593,6 @@ pub fn seal_attestation(digest: &str, staging_id: &str) -> String {
     )
 }
 
-/// The staging id stored beside `digest`, when the attestation is that pair.
 pub fn seal_staging_id(attestations: &str, digest: &str) -> Option<String> {
     let mut tokens = attestations.split_whitespace();
     let left = tokens.next()?;
@@ -674,7 +609,6 @@ pub fn seal_staging_id(attestations: &str, digest: &str) -> Option<String> {
     }
 }
 
-/// Whether an effect's attestations name `id` as one of their tokens.
 pub fn attestation_mentions(attestations: &str, id: &str) -> bool {
     attestations.split_whitespace().any(|token| {
         decode_identity(token, MAX_NAME_BYTES)
@@ -683,7 +617,6 @@ pub fn attestation_mentions(attestations: &str, id: &str) -> bool {
     })
 }
 
-/// A staging id that can be stored in the readiness marker.
 pub fn staging_id_is_usable(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= MAX_NAME_BYTES
@@ -703,11 +636,6 @@ pub fn deferred_session_name(conversation_id: &str) -> Result<String, RestoreFau
     ))
 }
 
-/// A helper beside one session file: `sessions/<id>.sqlite3` plus
-/// `.rejected` or `.publication`.
-///
-/// A `.partial` file is not a helper. Bytes that were not published are an
-/// extra, and accept refuses them.
 pub fn session_sidecar(relative: &str) -> Option<String> {
     let session = relative
         .strip_suffix(".rejected")
@@ -721,17 +649,14 @@ pub fn session_sidecar(relative: &str) -> Option<String> {
     Some(session.to_owned())
 }
 
-/// A file accept did not seal. Only a deferred conversation's session file qualifies.
 pub fn extra_session_allowed(relative: &str, deferred: &[DeferredLine]) -> bool {
     deferred
         .iter()
         .any(|line| deferred_session_name(&line.conversation_id).is_ok_and(|name| name == relative))
 }
 
-/// Header of the pointer a gateway reads to find an accepted restore.
 pub const ACCEPTED_RESTORE_HEADER: &str = "nessa-accepted-restore/1";
 
-/// Where an accepted restore sits, as the pointer spells it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AcceptedRestorePointer {
     pub live: String,
@@ -739,7 +664,6 @@ pub struct AcceptedRestorePointer {
     pub source: Option<String>,
 }
 
-/// The pointer text. `source` is absent when the operator named no session file.
 pub fn encode_accepted_restore(
     live: &Path,
     audit: &Path,
@@ -757,7 +681,6 @@ pub fn encode_accepted_restore(
     ))
 }
 
-/// Read a pointer. A line that is not the current spelling is not a pointer.
 pub fn decode_accepted_restore(text: &str) -> Result<AcceptedRestorePointer, RestoreFault> {
     let mut lines = text.lines();
     if lines.next() != Some(ACCEPTED_RESTORE_HEADER) {
@@ -804,7 +727,6 @@ fn absolute_pointer(path: &Path) -> Result<String, RestoreFault> {
     Ok(text.to_owned())
 }
 
-/// Conversation ids named by deferred lines, in file order, once each.
 pub fn deferred_conversation_ids(lines: &[DeferredLine]) -> Vec<String> {
     let mut ids = Vec::new();
     for line in lines {
@@ -818,16 +740,10 @@ pub fn deferred_conversation_ids(lines: &[DeferredLine]) -> Vec<String> {
     ids
 }
 
-/// `replay.blocked` is the sealed `blocked` marker, so historical outbox
-/// bytes are not commands.
 pub fn historical_commands_are_blocked(replay: &[u8]) -> bool {
     replay == REPLAY_BODY.as_bytes()
 }
 
-/// Commands a restored gateway may run from the outbox it was given.
-///
-/// A blocked marker runs nothing. Any other bytes are not a restore marker;
-/// the caller refuses them instead of running the list.
 pub fn commands_after_restore<'a>(replay: &[u8], commands: &'a [String]) -> &'a [String] {
     if historical_commands_are_blocked(replay) {
         &[]
@@ -836,9 +752,6 @@ pub fn commands_after_restore<'a>(replay: &[u8], commands: &'a [String]) -> &'a 
     }
 }
 
-/// Credentials a restored gateway may load from the backup.
-///
-/// `identity.txt` of `re-pair` loads none. The bodies stay where they were.
 pub fn credentials_imported_on_restore(
     identity: &[u8],
     bodies: &[Vec<u8>],
@@ -1047,9 +960,6 @@ mod tests {
         assert_eq!(read_journal(&tampered).unwrap_err(), RestoreFault::Tamper);
     }
 
-    /// A quarantine an older build staged named each lease still open in a
-    /// remote worker's ledger. No worker runs for one any more (ADR 1417), so
-    /// the line is read past and the journal is the same files.
     #[test]
     fn a_lease_an_older_build_journaled_is_read_past() {
         let files = vec![SealedFile {
@@ -1240,8 +1150,6 @@ mod tests {
         );
     }
 
-    /// Absolute spellings of one pair. `/restore/a` is not absolute on Windows,
-    /// and a relative path is not an identity.
     fn folding_spellings() -> (PathBuf, PathBuf, PathBuf, PathBuf) {
         #[cfg(windows)]
         {

@@ -1,4 +1,3 @@
-//! A committed webhook shares as a principal, never as a paired receiver.
 use super::{AdmissionFailure, AdmitDelivery};
 use nessa_auth::domain::CredentialId;
 use nessa_conversation::application::{
@@ -15,8 +14,6 @@ pub struct ShareWebhookConversation<'a> {
     pub admission: AdmitDelivery<'a>,
 }
 impl ShareWebhookConversation<'_> {
-    /// Ownership is admitted before private target lookup. Current Auth is held
-    /// through the canonical grant commit; receiver authority is never queried.
     #[allow(clippy::too_many_arguments)]
     pub async fn execute(
         &self,
@@ -50,8 +47,6 @@ impl ShareWebhookConversation<'_> {
                 AdmissionFailure::Unavailable => ConversationError::Metadata,
                 AdmissionFailure::Refused => ConversationError::ShareTargetNotPaired,
             })?;
-        // Resolve again under Auth ownership. A registration stopped or replaced
-        // while the hold was pending cannot become the target of this grant.
         let current = self
             .registrations
             .registration(&credential)

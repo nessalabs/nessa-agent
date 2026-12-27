@@ -1,11 +1,7 @@
-//! Stable identity selectors established by application session verification.
 use super::{AppNamespace, AudienceId, CredentialId, MembershipId, OrganizationId, PrincipalId};
 use nessa_types::app_identity::ExtensionAppId;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-/// Verified identity selectors, not a snapshot of roles or permission decisions.
-/// The application constructs this only after checking current credential and
-/// membership linkage. Consumers must reauthorize using current state.
 pub struct AuthContext {
     principal_id: PrincipalId,
     organization_id: OrganizationId,
@@ -16,8 +12,6 @@ pub struct AuthContext {
 }
 
 impl AuthContext {
-    /// Assemble already-verified selectors. Each ID must refer to the same
-    /// credential/membership relationship checked by the application use case.
     pub(crate) fn new(
         principal_id: PrincipalId,
         organization_id: OrganizationId,
@@ -35,32 +29,26 @@ impl AuthContext {
         }
     }
 
-    /// Stamp a namespace established by the app proof use case, not by a client.
     pub(crate) fn with_verified_app(mut self, app: ExtensionAppId) -> Self {
         self.app_namespace = AppNamespace::Extension(app);
         self
     }
 
-    /// Principal to which this record is bound.
     pub fn principal_id(&self) -> &PrincipalId {
         &self.principal_id
     }
-    /// Organization that owns this record or resource.
     pub fn organization_id(&self) -> &OrganizationId {
         &self.organization_id
     }
-    /// Membership used at authentication; resolve its current state for authorization.
     pub fn membership_id(&self) -> &MembershipId {
         &self.membership_id
     }
     pub fn credential_id(&self) -> &CredentialId {
         &self.credential_id
     }
-    /// Deployment allowed to accept this credential.
     pub fn audience_id(&self) -> &AudienceId {
         &self.audience_id
     }
-    /// Owning app namespace for this authenticated session.
     pub fn app_namespace(&self) -> &AppNamespace {
         &self.app_namespace
     }

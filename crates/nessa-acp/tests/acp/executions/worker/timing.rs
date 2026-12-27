@@ -286,7 +286,6 @@ async fn startup_timing_logs_success_error_and_deadline_without_request_payloads
                 "{log}"
             );
         }
-        // Provider refusal warnings are a separate existing target.
         let timing = log
             .lines()
             .filter(|line| line.contains("nessa_sdk::timing:"))

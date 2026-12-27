@@ -1,6 +1,3 @@
-//! Authorization evidence on disk. A record names the server, the action,
-//! whether it was the intent or the outcome, the generation, the resource
-//! and the phase. It never contains a token.
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};

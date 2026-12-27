@@ -1,5 +1,3 @@
-//! Real loopback HTTP -> real Cedar -> durable command store -> real SDK runner.
-//! Only the provider, clock and credential proof are local deterministic fixtures.
 #[path = "cloud_hooks.rs"]
 mod cloud_hooks;
 #[path = "http_client.rs"]
@@ -132,7 +130,6 @@ async fn authority() -> (Arc<Authority>, AuthenticatedSession) {
                 MembershipStatus::Active,
             );
             let revision = 1;
-            // This fixture explicitly creates its own original product issuance.
             let original = nessa_auth::domain::CredentialTransition::new(
                 credential.id().clone(),
                 None,
@@ -312,7 +309,6 @@ struct Fixture {
 }
 impl Fixture {
     async fn new(container: &Path, target: ConversationId) -> Self {
-        // TempDir uses ambient permissions; only this child is private storage.
         let root = container.join("private");
         nessa_local_storage::create_directory(&root).unwrap();
         let provider = Arc::new(ProviderFactory::default());
@@ -901,9 +897,6 @@ async fn cancelled_http_responses_keep_command_capacity_until_detached_admission
     let root = tempfile::tempdir().unwrap();
     let fixture = Fixture::new(root.path(), id()).await;
     let routes = fixture.routes();
-    // Each slot has transferred to its detached owner before this read. The
-    // command store may serialize submissions; capacity does not require eight
-    // simultaneous storage opens.
     let admission_gate = Arc::new(AdmissionGate {
         entered: AtomicU64::new(0),
         released: tokio::sync::watch::channel(false).0,

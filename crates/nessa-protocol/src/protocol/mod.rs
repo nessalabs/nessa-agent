@@ -1,4 +1,3 @@
-//! Shared typed payloads, shortcuts, and wire frames generated from protocol schemas.
 mod defaults;
 mod encode;
 mod frames;

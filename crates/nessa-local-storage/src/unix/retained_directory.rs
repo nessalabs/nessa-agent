@@ -1,10 +1,3 @@
-//! Unix retained-directory authority built from directory descriptors.
-//!
-//! Each enumeration opens `.` with `openat` to obtain an independent open-file
-//! description. Publication and cleanup remain relative to the retained final
-//! descriptor; cooperating callers hold their stable lock across the residual
-//! leaf identity check and effect.
-
 use super::{
     open_child_directory, open_child_locator_directory, relative_components, verify_directory_file,
     verify_identity_candidate, verify_locator_directory_file, verify_shared_directory_file,
@@ -221,8 +214,6 @@ impl RetainedDirectory {
         if descriptor < 0 {
             return Err(io::Error::last_os_error());
         }
-        // fdopendir owns this independently opened file description. `dup`
-        // would share the directory offset and break parallel cursors.
         let directory = unsafe { libc::fdopendir(descriptor) };
         if directory.is_null() {
             let error = io::Error::last_os_error();
@@ -492,8 +483,6 @@ fn identity_from_status(status: &libc::stat) -> PrivateFileIdentity {
 
 #[cfg(target_vendor = "apple")]
 fn identity_from_status(status: &libc::stat) -> PrivateFileIdentity {
-    // Match the standard library's Darwin `MetadataExt::dev` projection so
-    // identities from `fstatat` and `File::metadata` have one representation.
     PrivateFileIdentity::from_u64s(status.st_dev as u64, status.st_ino)
 }
 

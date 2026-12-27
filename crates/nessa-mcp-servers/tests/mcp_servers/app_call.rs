@@ -1,6 +1,3 @@
-//! The rows of an MCP App's calls (#348, "An app's request" table) that are
-//! not policy: one test each, over the pure rules. Which server and tools an
-//! app may reach are Cedar's (`tests/conversation/app_call_policy.rs`).
 use super::{
     admit_listed_call, known_app, listed_tool, AppCallAdmission, AppFacts, AppRefusal,
     MAX_APP_ARGUMENTS_BYTES,
@@ -15,7 +12,6 @@ fn app(server: &str) -> AppFacts {
     }
 }
 
-/// A UI of its own, seen by whom `visibility` says.
 fn drawn(visibility: UiVisibility) -> ToolUi {
     ToolUi::new(
         Some(UiResourceUri::new("ui://charts/a.html").unwrap()),
@@ -23,13 +19,10 @@ fn drawn(visibility: UiVisibility) -> ToolUi {
     )
 }
 
-/// No UI, seen by whom `visibility` says.
 fn undrawn(visibility: UiVisibility) -> ToolUi {
     ToolUi::new(None, visibility)
 }
 
-/// `name` on `charts`, with what it declared in `_meta.ui`, and hints that
-/// say it only reads unless `destructive`.
 fn listed(name: &str, ui: ToolUi, destructive: bool) -> ListedTool {
     let hints = if destructive {
         ToolHints::default()
@@ -43,12 +36,10 @@ fn listed(name: &str, ui: ToolUi, destructive: bool) -> ListedTool {
 fn a_listed_tool_is_sent_and_a_destructive_one_waits_for_approval() {
     let reads = listed("rows", drawn(UiVisibility::new(false, true)), false);
     assert_eq!(admit_listed_call(&reads, 10), Ok(AppCallAdmission::Send));
-    // A tool with no `_meta.ui` at all, or no UI of its own (#412): the same.
     let plain = listed("plain", ToolUi::default(), false);
     assert_eq!(admit_listed_call(&plain, 10), Ok(AppCallAdmission::Send));
     let helper = listed("helper", undrawn(UiVisibility::new(false, true)), false);
     assert_eq!(admit_listed_call(&helper, 10), Ok(AppCallAdmission::Send));
-    // Destructive, including a tool that says nothing of its effects: asks.
     let deletes = listed("delete", drawn(UiVisibility::BOTH), true);
     assert_eq!(
         admit_listed_call(&deletes, 10),
@@ -63,11 +54,8 @@ fn a_tool_not_listed_is_refused() {
     assert_eq!(listed_tool(Some(&reads)), Ok(&reads));
 }
 
-/// The flow tests in `tests/conversation/app_calls.rs` show a hidden tool
-/// refused end to end; this one pins how its declared visibility is read.
 #[test]
 fn a_tools_visibility_is_read_as_the_policy_reads_it() {
-    // What `app_calls` hands the policy as `visibleToApp`.
     for (ui, visible) in [
         (ToolUi::default(), true),
         (drawn(UiVisibility::BOTH), true),

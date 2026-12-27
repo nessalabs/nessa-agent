@@ -1,12 +1,3 @@
-//! Native identity and permission mechanics after descendant handles close.
-//!
-//! Common publication owns saved component chains and ordering. C01 captures an
-//! owned inode ID; C02 verifies each reopened component before ACL authority is
-//! returned; C03 opens protected leaves READ|WRITE_DAC; C04 permits FRFW briefly,
-//! reacquires the SAME object without write sharing, then restores FR on success
-//! and failure; C05 compares ID again before returning writable authority; C06
-//! releases verified live objects leaf-first. See retained-directory design.
-
 use super::super::{information, LocalAllocation, User};
 use super::{relative, require_directory, set_descriptor, FILE_OPEN, FILE_OPEN_REPARSE_POINT};
 use crate::{unsafe_file, verify_file};
@@ -18,7 +9,6 @@ use std::{
 };
 use windows_sys::Win32::{Foundation::*, Storage::FileSystem::*};
 
-/// Native volume and inode identity captured from a retained no-reparse handle.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NativeObjectId {
     volume: u32,
@@ -26,7 +16,6 @@ pub struct NativeObjectId {
 }
 
 impl NativeObjectId {
-    /// Capture identity through this object, without resolving its pathname.
     pub fn capture(file: &File) -> io::Result<Self> {
         let info = information(file)?;
         Ok(Self {
@@ -43,11 +32,6 @@ impl NativeObjectId {
     }
 }
 
-/// Reopen one private directory for reading and ACL control, checking saved ID.
-/// Callers walk one saved native component at a time from the retained root.
-/// Grant and identity checks precede returning terminal-release authority.
-/// The MAX|SYNCHRONIZE reopen is not qualified for provider append or seal;
-/// directory release uses the separate raw terminal transition.
 pub fn open_verified_directory_at(
     parent: &File,
     name: &OsStr,
@@ -68,8 +52,6 @@ pub fn open_verified_directory_at(
     Ok(file)
 }
 
-/// Reopen one protected regular file for reading and ACL control, checking ID.
-/// No ACL change occurs until the expected retained identity has matched.
 pub fn open_verified_file_at(
     parent: &File,
     name: &OsStr,
@@ -89,17 +71,9 @@ pub fn open_verified_file_at(
     Ok(file)
 }
 
-/// Reacquire exact writable cleanup authority, then immediately restore FR.
-///
-/// The same-object reopen excludes existing writable descriptors. A competing
-/// writer winning the temporary FRFW window causes failure; callers must report
-/// retained data. No DELETE permission is granted in that window. An error from
-/// resealing is returned before any writable handle can escape this function.
 pub fn reacquire_exclusive_file(metadata: &File, expected: NativeObjectId) -> io::Result<File> {
     verify_file(metadata)?;
     expected.require(metadata)?;
-    // A retained read-only marker can still identify its inode after its name
-    // changes. Upgrade metadata authority on that SAME object, never its path.
     let handle = unsafe {
         ReOpenFile(
             metadata.as_raw_handle(),
@@ -114,8 +88,6 @@ pub fn reacquire_exclusive_file(metadata: &File, expected: NativeObjectId) -> io
     let metadata = unsafe { File::from_raw_handle(handle) };
     verify_file(&metadata)?;
     expected.require(&metadata)?;
-    // Prepare both descriptors before the permission window. Resealing must
-    // not depend on a later token lookup, allocation or SDDL conversion.
     let user = User::current()?;
     let sealed = user.descriptor_with_access(false, "FR")?;
     let writable = user.descriptor_with_access(false, "FRFW")?;
@@ -141,7 +113,6 @@ fn exclusive_after_allow(
     } else {
         Ok(unsafe { File::from_raw_handle(handle) })
     };
-    // Reapply protection on either branch before propagating the reopen result.
     set_descriptor(metadata, sealed)?;
     let file = reopened?;
     expected.require(&file)?;
@@ -230,8 +201,6 @@ mod tests {
         drop(leaf);
         let mut metadata =
             open_verified_file_at(&directory, OsStr::new("payload"), expected).unwrap();
-        // The same production post-allow helper forces the mechanical race
-        // without sleeps or an alternate permission policy.
         let sealed = User::current()
             .unwrap()
             .descriptor_with_access(false, "FR")
@@ -288,9 +257,6 @@ mod tests {
         let sealed = user.descriptor_with_access(false, "FR").unwrap();
         let writable = user.descriptor_with_access(false, "FRFW").unwrap();
         set_descriptor(&metadata, writable).unwrap();
-        // A deterministic write AND close fits entirely inside the same native
-        // permission window exercised by production reacquisition. No writable
-        // contender survives to be detected by the later sharing exclusion.
         fs::write(
             root.path().join("sealed/payload"),
             b"changed and closed inside window",
@@ -377,8 +343,6 @@ mod tests {
         let before = super::super::DirectoryAcl::capture(&right).unwrap();
         assert!(open_verified_directory_at(&ancestor, OsStr::new("right"), left_id).is_err());
         assert_eq!(super::super::DirectoryAcl::capture(&right).unwrap(), before);
-        // Supplying a mismatched expected ID to cleanup also refuses before the
-        // temporary permission window, even with a genuine metadata handle.
         let metadata =
             open_verified_file_at(&ancestor, OsStr::new("unrelated"), unrelated_id).unwrap();
         assert!(reacquire_exclusive_file(&metadata, original_id).is_err());

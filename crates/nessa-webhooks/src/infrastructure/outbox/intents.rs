@@ -1,5 +1,3 @@
-//! Immutable bounded configuration intents. They carry no bearer secret and
-//! grant no authority; the application correlates the actual auth result.
 use super::codec::check_row_bytes;
 use super::journal::commit;
 use super::publication::publish;
@@ -35,8 +33,6 @@ struct Saved {
 }
 impl Saved {
     fn row(row: &Row<'_>) -> SqlResult<Self> {
-        // Borrow SQLite values first: the byte cap precedes owned strings or
-        // key allocation. Format/domain validation follows in checked().
         check_row_bytes(row, 0..6, ROW_BYTES)?;
         Ok(Self {
             id: row.get(0)?,
@@ -234,7 +230,6 @@ pub(super) fn validate(connection: &Connection) -> Result<(), OutboxError> {
 mod row_tests;
 
 impl SqlOutbox {
-    /// Bounded original command inputs for concrete startup/W1 coordination.
     pub async fn intents(&self) -> Result<Vec<RegistrationIntent>, OutboxError> {
         self.run(read_intents).await
     }
