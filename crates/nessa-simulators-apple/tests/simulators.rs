@@ -176,6 +176,13 @@ fn id(text: &str) -> SimulatorId {
     SimulatorId::parse(text).unwrap()
 }
 
+fn typed(text: &str) -> Ask {
+    Ask::Type {
+        text: text.to_owned(),
+        by_keys: false,
+    }
+}
+
 fn spot() -> Ask {
     Ask::TapSpot(Spot::new(0.5, 0.5).unwrap())
 }
@@ -482,7 +489,7 @@ async fn spec_sim_008_one_simulator_takes_one_thing_at_a_time_in_order() {
         to: Spot::new(0.9, 0.5).unwrap(),
         time: Duration::from_millis(100),
     };
-    let (words, button) = (Ask::Type("hi".to_owned()), Ask::Press(Button::Home));
+    let (words, button) = (typed("hi"), Ask::Press(Button::Home));
     let (drag, text, home) = tokio::join!(
         world.all.act(new(), phone.clone(), across),
         world.all.act(new(), phone.clone(), words),

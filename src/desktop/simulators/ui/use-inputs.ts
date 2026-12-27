@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef } from "react"
 import type { SimulatorsSource } from "../application/ports"
 import {
   mostPasted,
-  typedPieces,
+  pastedPieces,
   withInput,
   type PhoneInput,
 } from "../model/phone-inputs"
@@ -62,7 +62,7 @@ export function useInputs({
     (text: string) => {
       if (text.length > mostPasted)
         return told.current.onTrouble({ words: "That’s too long to paste" })
-      typedPieces(text).forEach((piece) => press(piece))
+      pastedPieces(text).forEach((piece) => press(piece))
     },
     [press],
   )

@@ -3597,6 +3597,8 @@ pub struct SimulatorTypeParams {
     pub request_id: String,
     pub simulator_id: String,
     pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by_keys: Option<bool>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum SimulatorButton {

@@ -25,6 +25,7 @@ function screenAfter(screen: SampleScreen, input: PhoneInput): SampleScreen {
     case "drag":
       return { ...screen, touched: undefined }
     case "type":
+    case "paste":
       return { ...screen, typed: screen.typed + input.text }
     case "press":
       switch (input.button) {

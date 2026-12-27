@@ -231,8 +231,11 @@ impl Handle<SimulatorsType> for SimulatorsArea {
             return Err(Odd.into());
         }
         let request = request(caller, params.request_id)?;
-        self.input(request, &params.simulator_id, Ask::Type(params.text))
-            .await
+        let ask = Ask::Type {
+            text: params.text,
+            by_keys: params.by_keys.unwrap_or_default(),
+        };
+        self.input(request, &params.simulator_id, ask).await
     }
 }
 

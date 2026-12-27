@@ -87,6 +87,8 @@ export function gatewaySimulators(
           return simulators.drag({ simulatorId, from, to, milliseconds }, once)
         }
         case "type":
+          return simulators.type({ simulatorId, text: input.text, byKeys: true }, once)
+        case "paste":
           return simulators.type({ simulatorId, text: input.text }, once)
         case "press":
           return simulators.press({ simulatorId, button: input.button }, once)

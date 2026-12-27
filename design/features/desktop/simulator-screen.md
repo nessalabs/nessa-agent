@@ -42,11 +42,18 @@ what the person is doing.
 |---|---|
 | Start is pressed, and the phone or helper is missing | It is installed first, then the phone starts |
 | Start is pressed, and something Nessa can't get by itself is missing | The screen shows that, and Start is forgotten |
-| The view closes while it starts | The phone starts anyway. It stands beside the chat once the view is open again |
+| The view closes while the phone starts | The phone starts anyway. It stands beside the chat once the view is open again |
+| The view closes while the helper is still installed | The install goes on, and Start is pressed again after it |
+| Another phone comes on while one is started | The one that was pressed is started and shown |
+| An install that Start began is gone, and the part is still missing | Start says so and is there again |
+| A list comes back after a later one, or was asked before a start or a turn off was answered | It is left out |
+| A phone is turned off, and another is picked meanwhile | Only the one turned off leaves the chat |
+| The view opens before the chat is known | No phone is chosen until it is |
 | The phone is turned off in Apple's window | The next list shows it, and the screen offers Start |
-| The picture breaks | It is opened again after 1, 2 and 4 seconds, then by a press |
+| The picture breaks | It is opened again after 1, 2 and 4 seconds, then by a press. The waits start over once a picture has held for 10 seconds |
 | Another phone is picked while a picture comes | The first picture is closed before the other is asked for |
 | The person removes the phone from the chat | The view closes and the phone stays on. It isn't put back until it is opened again |
+| A key is held | It repeats only as fast as the phone takes it, and stops when it is let go |
 | Keys come faster than the phone takes them | Letters that wait are sent together, in order with taps and buttons |
 
 ## Requirements
@@ -58,15 +65,15 @@ what the person is doing.
 - **SIMVIEW-003** [test]: iOS downloads after a press, shows how far it is, can be cancelled, and says why it failed with a way to try again.
   Required scenarios: download, cancel, download-failed
 - **SIMVIEW-004** [test]: Start installs a missing phone and helper, turns the phone on, and puts it beside the chat under its name. A failure is said in plain words and Start is there again.
-  Required scenarios: installs-first, beside-the-chat, start-failed
+  Required scenarios: installs-first, beside-the-chat, start-failed, another-came-on, focus
 - **SIMVIEW-005** [test]: The one shown is the phone beside the chat, else one that is on, else the newest iPhone. Another can be picked by name, and the picked one is put beside the chat when it is on.
-  Required scenarios: which-one, picked
+  Required scenarios: which-one, picked, chat-first, not-put, closed-first
 - **SIMVIEW-006** [test]: The live picture fills the phone in its own shape. One that breaks is opened again after 1, 2 and 4 seconds, and then only when asked. It is closed with the view, with the phone, and before another is opened.
   Required scenarios: drawn, opened-again, gives-up, closed
-- **SIMVIEW-007** [test]: A press on the picture is a tap at that place, a press that moves is a drag of the same length and time, and a long press is held. Letters, pasted text, delete and return go to the phone. They reach it in the order they were made, one at a time.
-  Required scenarios: tap, drag, long-press, letters-together, in-order
+- **SIMVIEW-007** [test]: A press on the picture is a tap at that place, a press that moves is a drag of the same length and time, and a long press is held. Letters go to the phone as presses of their keys, pasted text as a paste, delete and return as their keys. They reach it in the order they were made, one at a time.
+  Required scenarios: tap, drag, long-press, letters-together, in-order, held-key, pasted, by-keys
 - **SIMVIEW-008** [test]: Home and Lock are under the phone. Turning it off is in the phone's menu, and takes it from the chat.
-  Required scenarios: buttons, turned-off
+  Required scenarios: buttons, turned-off, late-answer, another-picked
 - **SIMVIEW-009** [eval]: A person opens the simulator from a chat, starts the phone, sees its picture, taps it, and finds it behind the chat's button.
   Required scenarios: person-uses-the-phone
 
@@ -96,14 +103,17 @@ what the person is doing.
 ## Not here
 
 - Turning the phone, recordings, screenshots, pointing at something, light and dark.
+- Letters that need more than one key, such as accents and Chinese. They can be pasted.
 - Moving the finger live: a drag is sent when the finger lifts.
 - The agent's use of the phone, with its cursor.
 - A phone for a chat that runs in the cloud.
 
-## Not tried on a Mac
+## Tried on a Mac
 
-The picture was drawn from JPEG packets in Chromium. H.264 is decoded with
-WebCodecs, which this machine's Chromium can't do.
+On 2026-12-27, with macOS 26.6, Xcode 27.3 and an iPhone 17 on iOS 27.0, in Chrome
+and WebKit: the first start took 28 seconds, later ones 5. The picture came at
+about 60 frames a second while something moved. Not tried: the desktop app's own
+window, an iPad, and an older iOS.
 
 ## Cost
 

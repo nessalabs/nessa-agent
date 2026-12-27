@@ -64,3 +64,14 @@ it("[SIMVIEW-006|test|gives-up] a watch that is refused ends the picture", async
   source.watch("17", { draw: async () => {}, ended })
   await vi.waitFor(() => expect(ended).toHaveBeenCalledWith("denied"))
 })
+
+it("[SIMVIEW-007|test|by-keys] typed letters are pressed as keys, and pasted text is pasted", async () => {
+  const type = vi.fn(async () => ({}))
+  const { source } = gateway({ type })
+  await source.input("17", { kind: "type", text: "hi" })
+  await source.input("17", { kind: "paste", text: "héllo" })
+  expect(type.mock.calls).toEqual([
+    [{ simulatorId: "17", text: "hi", byKeys: true }, { requestId: "id-1" }],
+    [{ simulatorId: "17", text: "héllo" }, { requestId: "id-2" }],
+  ])
+})

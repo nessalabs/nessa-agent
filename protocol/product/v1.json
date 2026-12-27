@@ -34676,7 +34676,7 @@
     "SimulatorTypeParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Paste text into the field in use on a simulator (simulators.type). It replaces what the simulator's clipboard held.",
+      "description": "Put text into the field in use on a simulator (simulators.type). It is pasted, which replaces what the simulator's clipboard held, unless byKeys is true.",
       "properties": {
         "requestId": {
           "type": "string",
@@ -34698,6 +34698,10 @@
           "maxLength": 16384,
           "x-utf8MaxBytes": 16384,
           "description": "The text. It is kept in no log and no record."
+        },
+        "byKeys": {
+          "type": "boolean",
+          "description": "Press the keys instead, as a person at a keyboard does. What a US keyboard has no key for is pasted. A pasted text can get a space before it from iOS."
         }
       },
       "required": ["requestId", "simulatorId", "text"]

@@ -15,7 +15,7 @@ export type Asked = { readonly id: number } & (
       readonly to: Spot
       readonly milliseconds: number
     }
-  | { readonly ask: "type"; readonly text: string }
+  | { readonly ask: "type"; readonly text: string; readonly byKeys?: boolean }
   | { readonly ask: "press"; readonly button: PhoneButton }
 )
 

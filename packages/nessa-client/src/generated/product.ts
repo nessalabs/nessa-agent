@@ -13800,7 +13800,7 @@ export interface SimulatorDragParams {
   /** How long it takes. Left out, 300. */
   milliseconds?: number
 }
-/** Paste text into the field in use on a simulator (simulators.type). It replaces what the simulator's clipboard held. */
+/** Put text into the field in use on a simulator (simulators.type). It is pasted, which replaces what the simulator's clipboard held, unless byKeys is true. */
 export interface SimulatorTypeParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
@@ -13808,6 +13808,8 @@ export interface SimulatorTypeParams {
   simulatorId: string
   /** The text. It is kept in no log and no record. */
   text: string
+  /** Press the keys instead, as a person at a keyboard does. What a US keyboard has no key for is pasted. A pasted text can get a space before it from iOS. */
+  byKeys?: boolean
 }
 /** A button of the phone, or a key of its keyboard. side locks and wakes it. delete takes away what is before the cursor. */
 export const SimulatorButton = {

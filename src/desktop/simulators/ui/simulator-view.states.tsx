@@ -136,7 +136,7 @@ const refusing = showing(
       ok: false,
       why: "failed",
       words:
-        "Unable to boot device because it cannot be located on disk. The device’s data is no longer present at /Users/saurav/Library/Developer/CoreSimulator/Devices",
+        "Unable to boot device because it cannot be located on disk. The device’s data is no longer present at /Users/you/Library/Developer/CoreSimulator/Devices",
     }),
   },
 )

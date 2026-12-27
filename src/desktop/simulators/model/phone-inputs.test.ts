@@ -2,8 +2,8 @@ import { expect, it } from "vitest"
 import {
   inputOfKey,
   mostWaiting,
-  typedAtOnce,
-  typedPieces,
+  textAtOnce,
+  pastedPieces,
   withInput,
   type PhoneInput,
 } from "./phone-inputs"
@@ -18,7 +18,7 @@ it("[SIMVIEW-007|test|letters-together] letters that wait go together, never acr
     [] as readonly PhoneInput[],
   )
   expect(waiting).toEqual([typed("ab"), tap, typed("cd")])
-  const full = [typed("x".repeat(typedAtOnce))]
+  const full = [typed("x".repeat(textAtOnce))]
   expect(withInput(full, typed("y"))).toHaveLength(2)
   const many = Array.from({ length: mostWaiting }, () => tap)
   expect(withInput(many, tap)).toBe(many)
@@ -36,8 +36,11 @@ it("[SIMVIEW-007|test|letters-together] knows letters, delete and return, and le
 })
 
 it("[SIMVIEW-007|test|pasted] a long pasted text goes in pieces that never split a letter", () => {
-  const text = `${"a".repeat(typedAtOnce - 1)}😀${"b".repeat(5)}`
-  const pieces = typedPieces(text)
-  expect(pieces).toEqual([typed("a".repeat(typedAtOnce - 1)), typed("😀bbbbb")])
-  expect(typedPieces("")).toEqual([])
+  const text = `${"a".repeat(textAtOnce - 1)}😀${"b".repeat(5)}`
+  const pieces = pastedPieces(text)
+  expect(pieces).toEqual([
+    { kind: "paste", text: "a".repeat(textAtOnce - 1) },
+    { kind: "paste", text: "😀bbbbb" },
+  ])
+  expect(pastedPieces("")).toEqual([])
 })

@@ -42,7 +42,10 @@ pub enum Ask {
         to: Spot,
         time: Duration,
     },
-    Type(String),
+    Type {
+        text: String,
+        by_keys: bool,
+    },
     Press(Button),
 }
 

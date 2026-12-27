@@ -279,6 +279,27 @@ it("[SIM-007|test|any-letter] pastes the text as it is", async () => {
   ])
 })
 
+it("[SIM-007|test|by-keys] presses the keys of a US keyboard, and pastes only what it has no key for", async () => {
+  const { ask, done } = await helper()
+  expect(await ask({ ask: "type", text: "aZ? é", byKeys: true })).toEqual({ ok: {} })
+  const pressed = done().map(({ pasteboard, type, usage }) => pasteboard ?? [type, usage])
+  const key = (usage: number) => [
+    ["down", usage],
+    ["up", usage],
+  ]
+  const shifted = (usage: number) => [["down", 0xe1], ...key(usage), ["up", 0xe1]]
+  expect(pressed).toEqual([
+    ...key(0x04),
+    ...shifted(0x1d),
+    ...shifted(0x38),
+    ...key(0x2c),
+    "é",
+    ["down", 0xe3],
+    ...key(0x19),
+    ["up", 0xe3],
+  ])
+})
+
 it("[SIM-007|test|buttons] presses the home and the side button", async () => {
   const { ask, done } = await helper()
   await ask({ ask: "press", button: "home" })

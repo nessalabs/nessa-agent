@@ -210,7 +210,9 @@ fn asked(ask: &Ask) -> Value {
             "to": spot(*to),
             "milliseconds": time.as_millis() as u64,
         }),
-        Ask::Type(text) => json!({ "ask": "type", "text": text }),
+        Ask::Type { text, by_keys } => {
+            json!({ "ask": "type", "text": text, "byKeys": by_keys })
+        }
         Ask::Press(button) => json!({
             "ask": "press",
             "button": match button {
