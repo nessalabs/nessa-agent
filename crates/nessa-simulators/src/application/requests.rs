@@ -76,11 +76,12 @@ impl Requests {
         }
         let (running, work) = whole(work);
         let answer = work.shared();
-        if all.len() >= REMEMBERED {
-            if let Some(oldest) = all.iter().position(Asked::has_ended) {
-                all.remove(oldest);
-            }
-        }
+        let mut excess = (all.len() + 1).saturating_sub(REMEMBERED);
+        all.retain(|each| {
+            let goes = excess > 0 && each.has_ended();
+            excess -= usize::from(goes);
+            !goes
+        });
         all.push_back(Asked {
             request: request.clone(),
             fingerprint,
@@ -160,5 +161,27 @@ mod tests {
         }
         assert_eq!(all.once(request(0), "tap", async { Ok(()) }).await, Ok(()));
         assert_eq!(all.once(request(0), "tap", never()).await, Ok(()));
+    }
+
+    #[tokio::test]
+    async fn spec_sim_014_after_a_burst_only_the_last_are_remembered() {
+        let all = Requests::default();
+        let (end, ended) = tokio::sync::watch::channel(false);
+        for id in 0..REMEMBERED + 50 {
+            let mut ended = ended.clone();
+            let work = async move {
+                ended.wait_for(|ended| *ended).await.unwrap();
+                Ok(())
+            };
+            assert_eq!(all.once(request(id), "tap", work).now_or_never(), None);
+        }
+        assert_eq!(all.asked.lock().unwrap().len(), REMEMBERED + 50);
+        end.send(true).unwrap();
+        while !all.asked.lock().unwrap().iter().all(Asked::has_ended) {
+            tokio::task::yield_now().await;
+        }
+        let next = request(REMEMBERED + 50);
+        all.once(next, "tap", async { Ok(()) }).await.unwrap();
+        assert_eq!(all.asked.lock().unwrap().len(), REMEMBERED);
     }
 }
