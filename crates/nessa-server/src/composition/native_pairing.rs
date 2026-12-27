@@ -43,7 +43,7 @@ use nessa_auth::{
         pairing::{FilePairingState, OsEntropy},
     },
     application::{
-        pairing::{DeviceConnectionProof, PairingWorkerFault},
+        pairing::{DeviceConnectionProof, PairingStoreError, PairingWorkerFault},
         ports::{
             AccessError, Clock, CredentialEvidence, CredentialVerifier, PolicyEvaluator,
             PortFuture, VerifiedCredential,
@@ -55,13 +55,15 @@ use nessa_client_core::retained::TranscriptAdvanced;
 use nessa_conversation_stores::infrastructure::LocalReceiverAuthority;
 use nessa_device_pairing::application::{Announced, LinkingAnnouncement, LinkingAnnouncer};
 use nessa_device_pairing::infrastructure::{
-    restore_gateway_identity, GatewayPairing, InvitationEntropy, NativeEnrollmentConnections,
-    NativeEnrollmentListener, PairingOwnerCommands, PairingRuntimeDependencies, RelayPermit,
-    TcpEnrollmentAccept, RELAY_CAPACITY, TUNNEL_CAPACITY,
+    restore_gateway_identity, GatewayIdSource, GatewayPairing, InvitationEntropy,
+    NativeEnrollmentConnections, NativeEnrollmentListener, PairingOwnerCommands,
+    PairingRuntimeDependencies, RelayPermit, TcpEnrollmentAccept, RELAY_CAPACITY, TUNNEL_CAPACITY,
 };
+use nessa_device_pairing::tunnel::application::SecretError;
 #[cfg(unix)]
 use nessa_device_pairing::tunnel::infrastructure::ingress::TunnelIngress;
 use nessa_device_pairing::tunnel::infrastructure::ingress::{Tunneled, TunneledAccept};
+use nessa_device_pairing::tunnel::infrastructure::secrets::ActiveDeviceCredentials;
 use nessa_gateway_cloud::nessa_cloud::directory::domain::Reached;
 use nessa_peer_gateways::infrastructure::{
     DurablePeerAudit, EnrollmentEntropy, PeerCommands, PeerPoller, PeerRecords, PollInputs,
@@ -241,10 +243,42 @@ pub(super) async fn restore_statement_signer(
         FilePairingState::open(&root, Path::new(dir))
             .map_err(|error| RunError::Native(NativeFailure::PrivateState(error)))?,
     );
-    let identity = restore_gateway_identity(registry, keys, clock, OsEntropy)
-        .await
-        .map_err(|error| RunError::Native(NativeFailure::Identity(error)))?;
+    let identity = restore_gateway_identity(
+        registry.clone(),
+        Arc::new(RegistryGatewayId(registry)),
+        keys,
+        clock,
+        OsEntropy,
+    )
+    .await
+    .map_err(|error| RunError::Native(NativeFailure::Identity(error)))?;
     Ok(Arc::new(identity))
+}
+
+struct RegistryGatewayId(Arc<LocalCredentialStore>);
+
+impl GatewayIdSource for RegistryGatewayId {
+    fn gateway_id(&self) -> Result<AudienceId, PairingStoreError> {
+        let raw = self
+            .0
+            .gateway_id()
+            .map_err(|_| PairingStoreError::Unavailable)?;
+        AudienceId::new(raw).map_err(|_| PairingStoreError::Unavailable)
+    }
+}
+
+struct RegistryIds {
+    registry: Arc<LocalCredentialStore>,
+    audience: AudienceId,
+}
+
+impl ActiveDeviceCredentials for RegistryIds {
+    fn ids(&self) -> Result<Vec<String>, SecretError> {
+        self.registry
+            .active_device_credential_ids(&self.audience)
+            .map(|ids| ids.into_iter().map(|id| id.as_str().to_owned()).collect())
+            .map_err(|_| SecretError::Storage)
+    }
 }
 
 /// Prepare native pairing before either socket is bound (design rows S3–S8):
@@ -308,6 +342,7 @@ pub(super) async fn prepare(
     );
     let identity = restore_gateway_identity(
         inputs.registry.clone(),
+        Arc::new(RegistryGatewayId(inputs.registry.clone())),
         keys.clone(),
         inputs.clock.clone(),
         OsEntropy,
@@ -363,8 +398,10 @@ pub(super) async fn prepare(
             tunnel_secrets:
                 nessa_device_pairing::tunnel::infrastructure::secrets::FileDeviceSecrets::open(
                     &root,
-                    registry.clone(),
-                    audience_id,
+                    Arc::new(RegistryIds {
+                        registry: registry.clone(),
+                        audience: audience_id,
+                    }),
                     wall.clone(),
                 ),
         })

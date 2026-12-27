@@ -1,7 +1,7 @@
 //! Supervisor ordering observed at the actual response wake, before task exit.
 use super::*;
 use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
-use nessa_auth::adapters::local::BootstrapRequest;
+use nessa_auth::adapters::local::{BootstrapRequest, LocalCredentialStore};
 use nessa_auth::application::credential_admin::CredentialIssuePurpose;
 use nessa_auth::application::dto::{
     CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
@@ -75,10 +75,15 @@ impl Clock for Time {
     }
 }
 fn runtime() -> (tempfile::TempDir, WebhookRuntime) {
-    let (root, runtime, _) = runtime_with_outbox();
+    let (root, runtime, _, _) = runtime_with_outbox();
     (root, runtime)
 }
-fn runtime_with_outbox() -> (tempfile::TempDir, WebhookRuntime, Arc<SqlOutbox>) {
+fn runtime_with_outbox() -> (
+    tempfile::TempDir,
+    WebhookRuntime,
+    Arc<SqlOutbox>,
+    Arc<LocalCredentialStore>,
+) {
     let root = tempfile::tempdir().unwrap();
     let private = root.path().join("private");
     nessa_local_storage::create_directory(&private).unwrap();
@@ -102,12 +107,12 @@ fn runtime_with_outbox() -> (tempfile::TempDir, WebhookRuntime, Arc<SqlOutbox>) 
     let runtime = WebhookRuntime::new(
         Vec::new(),
         credentials.clone(),
-        credentials,
+        credentials.clone(),
         store.clone(),
         clock,
     )
     .unwrap();
-    (root, runtime, store)
+    (root, runtime, store, credentials)
 }
 struct PanicObserver {
     runtime: WebhookRuntime,
@@ -213,8 +218,8 @@ async fn ordinary_capacity_precedes_spawn_and_control_capacity_remains_available
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_ordinary_issue_waits_for_a_delivery_in_flight_instead_of_failing() {
-    let (_root, runtime, store) = runtime_with_outbox();
-    runtime.credentials().bootstrap(bootstrap()).unwrap();
+    let (_root, runtime, store, credentials) = runtime_with_outbox();
+    credentials.bootstrap(bootstrap()).unwrap();
     let held = store.hold_attempt();
     let mut issue = Box::pin(CredentialAdmin::issue(&runtime, member_issue()));
     assert!(matches!(
@@ -239,8 +244,8 @@ async fn an_ordinary_issue_waits_for_a_delivery_in_flight_instead_of_failing() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn spec_authz_009_an_unfinished_webhook_with_an_unknown_word_does_not_stop_the_start() {
-    let (_root, runtime, store) = runtime_with_outbox();
-    runtime.credentials().bootstrap(bootstrap()).unwrap();
+    let (_root, runtime, store, credentials) = runtime_with_outbox();
+    credentials.bootstrap(bootstrap()).unwrap();
     let mut issue = member_issue();
     issue.purpose = CredentialIssuePurpose::Webhook;
     issue.principal.kind = PrincipalKindDto::Integration;

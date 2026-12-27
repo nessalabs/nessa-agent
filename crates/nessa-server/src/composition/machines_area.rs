@@ -129,6 +129,26 @@ pub(super) fn agent_programs(
     .routes()
 }
 
+pub(super) fn caller_kinds(
+    store: Arc<nessa_auth::adapters::local::LocalCredentialStore>,
+) -> Arc<dyn CallerKindSource> {
+    Arc::new(RegistryCallerKinds(store))
+}
+
+struct RegistryCallerKinds(Arc<nessa_auth::adapters::local::LocalCredentialStore>);
+
+impl CallerKindSource for RegistryCallerKinds {
+    fn caller_kind(&self, principal_id: &str) -> &'static str {
+        match self.0.principal_kind(principal_id) {
+            Ok(Some(nessa_auth::domain::PrincipalKind::Human)) => "person",
+            Ok(Some(nessa_auth::domain::PrincipalKind::Agent)) => "agent",
+            Ok(Some(nessa_auth::domain::PrincipalKind::Integration)) => "integration",
+            Ok(Some(nessa_auth::domain::PrincipalKind::Gateway)) => "gateway",
+            _ => "unknown",
+        }
+    }
+}
+
 #[cfg(unix)]
 pub(super) fn run_restart(run: Arc<SelfRestart>) -> Arc<dyn GatewayRestart> {
     Arc::new(RunRestart(run))

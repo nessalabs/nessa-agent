@@ -486,7 +486,7 @@ async fn failed_unlink_blocks_same_key_activation_and_a_false_choice_inherits_no
     });
     assert!(matches!(
         revoked,
-        Err(nessa_auth::adapters::local::LocalStoreError::PersonLinksUnavailable)
+        Err(nessa_auth::application::credential_registry::LocalStoreError::PersonLinksUnavailable)
     ));
     assert_eq!(
         fixture.registry.read_pairing(id).unwrap().phase(),

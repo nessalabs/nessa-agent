@@ -4168,8 +4168,24 @@ mod admission {
             Arc::new(Now),
         )
         .unwrap();
+        struct RegistryCallerKinds(Arc<LocalCredentialStore>);
+        impl nessa_gateway_machines::agents::application::CallerKindSource for RegistryCallerKinds {
+            fn caller_kind(&self, principal_id: &str) -> &'static str {
+                match self.0.principal_kind(principal_id) {
+                    Ok(Some(nessa_auth::domain::PrincipalKind::Human)) => "person",
+                    Ok(Some(nessa_auth::domain::PrincipalKind::Agent)) => "agent",
+                    Ok(Some(nessa_auth::domain::PrincipalKind::Integration)) => "integration",
+                    Ok(Some(nessa_auth::domain::PrincipalKind::Gateway)) => "gateway",
+                    _ => "unknown",
+                }
+            }
+        }
         let state = gateway.started_unchecked();
-        let state = answering_agents(state, choosing(hooks), gateway.registry.clone());
+        let state = answering_agents(
+            state,
+            choosing(hooks),
+            Arc::new(RegistryCallerKinds(gateway.registry.clone())),
+        );
         (state, folder.join("audit").join("native-hooks"))
     }
 

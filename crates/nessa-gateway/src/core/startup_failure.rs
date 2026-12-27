@@ -147,7 +147,7 @@ fn read(path: &Path) -> io::Result<Option<StartupFailure>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nessa_auth::adapters::local::LocalStoreError;
+    use nessa_auth::application::credential_registry::LocalStoreError;
     use serde_json::Value;
 
     const GENERATION: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";

@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
-use nessa_auth::adapters::local::{LocalCredentialStore, LocalStoreError};
+use nessa_auth::adapters::local::LocalCredentialStore;
 use nessa_auth::application::app_credential::{
     is_app_principal, AppCredentials, AppRights, IssueAppCredential,
 };
@@ -14,6 +14,7 @@ use nessa_auth::application::credential_admin::{
     CredentialAdmin, CredentialAdminError, IssueCredentialOutcome, ListCredentialsRequest,
     RevokeCredentialRequest,
 };
+use nessa_auth::application::credential_registry::LocalStoreError;
 use nessa_auth::application::ports::{Clock, PortFuture};
 use nessa_auth::application::session::{AdmitAppUsage, AppUsage, AuthenticatedSession};
 use nessa_auth::domain::{AudienceId, CredentialId, OrganizationId, PrincipalId};
