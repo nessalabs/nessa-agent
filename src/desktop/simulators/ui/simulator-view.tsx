@@ -142,14 +142,16 @@ export function SimulatorView({
       ) : (
         <span className="artifact-toolbar-title">Simulator</span>
       )}
-      <span className="phone-trouble" role="status" title={trouble?.reason}>
-        {trouble?.words ?? note}
+      <span className="phone-told">
+        <span className="phone-trouble" role="status" title={trouble?.reason}>
+          {trouble?.words ?? note}
+        </span>
+        {picture?.state.is === "lost" ? (
+          <Button type="button" variant="outline" size="sm" onClick={picture.again}>
+            Try again
+          </Button>
+        ) : null}
       </span>
-      {picture?.state.is === "lost" ? (
-        <Button type="button" variant="outline" size="sm" onClick={picture.again}>
-          Try again
-        </Button>
-      ) : null}
     </>
   )
   const page = () => {

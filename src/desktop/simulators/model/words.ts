@@ -34,12 +34,12 @@ export function pictureNote({ is, failures }: PictureState): string | undefined 
     case "shown":
       return undefined
     case "opening":
-      return failures > 0 ? "The picture stopped. Reconnecting" : undefined
+      return failures > 0 ? "Reconnecting" : undefined
     case "waiting":
-      return "The picture stopped. Reconnecting"
+      return "Reconnecting"
     case "lost":
-      return "Couldn’t reconnect"
+      return "No picture"
     case "denied":
-      return "You can’t see this phone"
+      return "You can’t see it"
   }
 }

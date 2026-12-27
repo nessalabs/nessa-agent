@@ -350,24 +350,27 @@
   max-height: 420px;
 }
 
+.phone-told {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.phone-told:has(.phone-trouble:not(:empty)) {
+  flex-shrink: 0.2;
+  padding-inline: 8px;
+}
+
 .phone-trouble {
   overflow: hidden;
   min-width: 0;
-  flex: 1;
-  padding-inline: 12px;
   color: var(--muted-foreground);
   font-size: var(--desktop-text-body);
-  text-align: center;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.phone-trouble:empty {
-  padding: 0;
-}
-
-.phone-trouble:not(:empty) {
-  flex-shrink: 0.2;
 }
 
 .phone-setup {
