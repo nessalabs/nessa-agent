@@ -19,6 +19,7 @@ import type { ClientGroups } from "./client-groups.js"
 import { untilAborted, waitUnlessAborted } from "./guest-reach.js"
 
 export type VisitorHome = {
+  readonly id: string
   readonly organization: Pick<
     ClientGroups["organization"],
     "listVisitorOffers" | "attestVisitor"
@@ -27,12 +28,12 @@ export type VisitorHome = {
 
 export type VisitorHomes<Home extends VisitorHome> = {
   readonly homes: readonly Home[]
-  readonly complete: boolean
+  readonly away: readonly string[]
 }
 
 export type VisitorOffers<Home extends VisitorHome> = {
   readonly items: readonly { readonly home: Home; readonly offer: VisitorOffer }[]
-  readonly complete: boolean
+  readonly unread: readonly string[]
 }
 
 type Closing = { close(): void; onClose(handler: (error: Error) => void): () => void }
@@ -60,7 +61,7 @@ class NoLongerOffered extends Error {
 
 class OffersUnread extends Error {
   constructor(organizationId: string) {
-    super(`Whether ${organizationId} still shares something was not read everywhere`)
+    super(`Whether ${organizationId} still shares something was not read`)
     this.name = "OffersUnread"
   }
 }
@@ -83,7 +84,7 @@ async function offersAt(home: VisitorHome): Promise<OffersRead> {
 
 export async function visitorOffers<Home extends VisitorHome>({
   homes,
-  complete,
+  away,
 }: VisitorHomes<Home>): Promise<VisitorOffers<Home>> {
   const read = await Promise.all(
     homes.map(async (home) => ({ home, ...(await offersAt(home)) })),
@@ -96,7 +97,10 @@ export async function visitorOffers<Home extends VisitorHome>({
     }
   return {
     items: [...found.values()],
-    complete: complete && read.every((each) => each.complete),
+    unread: [
+      ...away,
+      ...read.filter((each) => !each.complete).map((each) => each.home.id),
+    ],
   }
 }
 
@@ -143,20 +147,26 @@ function visitorReachPorts<Client extends Visiting>(
   }
   return {
     guestKey: async () => (await windowKey()).publicKey,
-    attest: async (organizationId, publicKey) => {
-      const { items, complete } = await visitorOffers(await options.homes())
-      const found = items.find(
-        ({ offer }) => offer.organization.organization === organizationId,
+    attest: async (organizationId, publicKey, through) => {
+      const { homes, away } = await options.homes()
+      const home = homes.find((each) => each.id === through)
+      if (home === undefined)
+        throw through !== undefined && away.includes(through)
+          ? new OffersUnread(organizationId)
+          : new NoLongerOffered(organizationId)
+      const { items, complete } = await offersAt(home)
+      const offer = items.find(
+        (each) => each.organization.organization === organizationId,
       )
-      if (found === undefined)
+      if (offer === undefined)
         throw complete
           ? new NoLongerOffered(organizationId)
           : new OffersUnread(organizationId)
-      const signed = await found.home.organization.attestVisitor({
+      const signed = await home.organization.attestVisitor({
         toward: organizationId,
         windowKey: publicKey,
       })
-      const dial = visitorDial(await windowKey(), signed.origin, found.offer)
+      const dial = visitorDial(await windowKey(), signed.origin, offer)
       vouched.set(organizationId, { origin: signed.origin, dial })
       return signed
     },

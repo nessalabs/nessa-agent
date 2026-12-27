@@ -34,6 +34,7 @@ export interface OfferedGateway {
   readonly title: string
   /** Who offered it: the organization's principal id of its owner. */
   readonly from?: ShareSubject
+  readonly through?: string
 }
 
 /** One reached gateway, as the window holds it. */
@@ -41,6 +42,7 @@ export interface ReachedGateway {
   readonly gatewayKey: string
   readonly title: string
   readonly from?: ShareSubject
+  readonly through?: string
   /** Which reach of this gateway this is, counted by the window: a later one is newer. */
   readonly generation: number
   /** The route its chats were given when it was first held, kept while it is held. */
@@ -92,9 +94,17 @@ export function offeredGateways(
 export function offeredStill(
   held: Reached,
   read: readonly OfferedGateway[],
+  unread: readonly string[],
 ): readonly OfferedGateway[] {
   const named = new Set(read.map((offer) => offer.gatewayKey))
-  return [...read, ...[...held.values()].filter((each) => !named.has(each.gatewayKey))]
+  const kept = [...held.values()].filter(
+    ({ gatewayKey, through, shown }) =>
+      !named.has(gatewayKey) &&
+      shown !== "ended" &&
+      through !== undefined &&
+      unread.includes(through),
+  )
+  return [...read, ...kept]
 }
 
 /**
@@ -109,9 +119,17 @@ export function reachedOffers(
   generation: () => number,
 ): Reached {
   const next = new Map<string, ReachedGateway>()
-  for (const { gatewayKey, title, from } of offered) {
-    const was = held.get(gatewayKey)
-    const names = { title, ...(from === undefined ? {} : { from }) }
+  for (const { gatewayKey, title, from, through } of offered) {
+    const before = held.get(gatewayKey)
+    const was =
+      before && before.through !== through
+        ? { ...restarted(before, generation()), through }
+        : before
+    const names = {
+      title,
+      ...(from === undefined ? {} : { from }),
+      ...(through === undefined ? {} : { through }),
+    }
     next.set(
       gatewayKey,
       was
@@ -130,7 +148,7 @@ export function reachedOffers(
 
 function newGateway(
   gatewayKey: string,
-  names: { readonly title: string; readonly from?: ShareSubject },
+  names: Omit<OfferedGateway, "gatewayKey">,
   generation: number,
 ): ReachedGateway {
   return {
@@ -152,11 +170,12 @@ function newGateway(
 export function reachedRestarted(held: Reached, generation: () => number): Reached {
   if (held.size === 0) return held
   return new Map(
-    [...held].map(([gatewayKey, { unread: _unread, ...was }]) => [
-      gatewayKey,
-      { ...was, generation: generation(), shown: "opening" as const },
-    ]),
+    [...held].map(([gatewayKey, was]) => [gatewayKey, restarted(was, generation())]),
   )
+}
+
+function restarted(was: ReachedGateway, generation: number): ReachedGateway {
+  return { ...withoutUnread(was), generation, shown: "opening" }
 }
 
 function withoutUnread(gateway: ReachedGateway): ReachedGateway {
@@ -184,6 +203,7 @@ export function reachedShown(
           gatewayKey,
           title: was.title,
           ...(was.from === undefined ? {} : { from: was.from }),
+          ...(was.through === undefined ? {} : { through: was.through }),
           generation: was.generation,
           route: was.route,
           ...settled,

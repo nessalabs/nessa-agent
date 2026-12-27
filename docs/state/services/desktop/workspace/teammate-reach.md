@@ -163,11 +163,13 @@ failure is tried again after a pause, because the window can't tell a refusal
 that will pass (the organization has just started, or its view is behind)
 from one that won't.
 
-While a gateway the window is signed in to is away, or its offers were not read
-whole, the window goes on through the other gateways and keeps every visit it
-has: a visit ends only once every gateway was read and none names its
-organization. A gateway that joins, leaves or gets a new client changes who is
-asked next, not the visits already open. A statement that could not be renewed
+A visit belongs to the sign-in it was made through: the gateway that named the
+organization, over the client the window had there. It is renewed only through
+that one. While that gateway is away, or its offers were not read whole, the
+visit stays; the other gateways and their visits go on. Once the window is
+signed out there, or has a new client there (perhaps signed in as someone
+else), the visit ends, and the read that follows at once starts it over with
+the sign-in the window has now. A statement that could not be renewed
 is asked for again after one second, then with growing pauses, inside the time
 the old one still has.
 

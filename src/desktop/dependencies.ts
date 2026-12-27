@@ -1120,7 +1120,9 @@ const noSettingsGateways: Record<keyof WorkspaceSettingsGateways, undefined> = {
   github: undefined,
 }
 
-type SignedInPorts = OrgLinkPorts<OrganizationClient & { readonly source: WindowClient }>
+type SignedInPorts = OrgLinkPorts<
+  OrganizationClient & { readonly source: WindowClient }
+> & { readonly signIns: () => readonly string[] }
 
 /**
  * The Mac's link to an organization: the Mac is the window's own gateway,
@@ -1139,6 +1141,11 @@ function windowOrgLink(
         .organizations()
         .filter((each) => each.status === "connected")
         .map(({ gatewayId, label }) => ({ gatewayId, label })),
+    signIns: () =>
+      registry
+        .organizations()
+        .filter((each) => each.status === "connected")
+        .map(({ gatewayId, updatedAtMs }) => `${gatewayId}#${updatedAtMs}`),
     organizationWaiting: (gatewayId) =>
       registry
         .organizations()
@@ -1181,7 +1188,7 @@ function windowReached(
   const connectedIds = () => ports.organizations().map(({ gatewayId }) => gatewayId)
   const window = {
     onGateways: ports.onOrganizations,
-    organizationIds: connectedIds,
+    organizationIds: ports.signIns,
     source: (_: string, connect: () => Promise<WindowClient>) =>
       gatewaySource<WindowClient>({
         connect,
@@ -1195,18 +1202,28 @@ function windowReached(
     visitedPorts({
       ...window,
       homes: async (last) => {
-        const waiting = last.some((gatewayId) => ports.organizationWaiting(gatewayId))
-        const found = await Promise.allSettled([
-          mac().then((client) => ({ gatewayId: LOCAL_GATEWAY_ID, client })),
-          ...connectedIds().map(async (gatewayId) => ({
-            gatewayId,
-            client: (await ports.organization(gatewayId)).source,
-          })),
-        ])
-        const homes = found.flatMap((each) =>
-          each.status === "fulfilled" ? [each.value] : [],
+        const connected = connectedIds()
+        const found = await Promise.all(
+          [LOCAL_GATEWAY_ID, ...connected].map(async (gatewayId) => {
+            const client =
+              gatewayId === LOCAL_GATEWAY_ID
+                ? mac()
+                : ports.organization(gatewayId).then(({ source }) => source)
+            return { gatewayId, client: await client.catch(() => undefined) }
+          }),
         )
-        return { homes, complete: !waiting && homes.length === found.length }
+        const homes = found.flatMap(({ gatewayId, client }) =>
+          client === undefined ? [] : [{ gatewayId, client }],
+        )
+        const reached = new Set(homes.map(({ gatewayId }) => gatewayId))
+        const away = last.filter(
+          (gatewayId) =>
+            !reached.has(gatewayId) &&
+            (gatewayId === LOCAL_GATEWAY_ID ||
+              connected.includes(gatewayId) ||
+              ports.organizationWaiting(gatewayId)),
+        )
+        return { homes, away }
       },
     }),
     count,

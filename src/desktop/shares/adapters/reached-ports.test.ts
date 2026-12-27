@@ -72,7 +72,7 @@ describe("the reaches over the window's clients", () => {
     const organization = await ports.organization()
     if (typeof organization === "string") throw new Error(organization)
     expect(await organization.offers()).toMatchObject({
-      complete: true,
+      unread: [],
       items: [
         { gatewayKey: kais, from: { kind: "person", id: "kai", organizationId: "acme" } },
       ],

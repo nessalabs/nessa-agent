@@ -418,6 +418,22 @@ async fn spec_visit_015_the_socket_closes_when_the_visit_ends() {
 }
 
 #[tokio::test]
+async fn spec_visit_007_the_call_that_found_the_visit_over_is_named() {
+    for method in ["sessions.get", "shares.listReceived", "guests.refresh"] {
+        let mut visit = visit().await;
+        let host = &visit.linked.visitors;
+        host.offers.withdraw(&ShareSubject::Person(ada()));
+        let asked = about(&visit.linked.fixture.id);
+        let answer = visit.visitor.call(method, asked).await;
+        assert!(answer.is_none_or(|answer| answer["ok"] == false));
+        let records = journaled(&visit.linked.journal);
+        let denied = records.iter().find(|record| record["method"] == method);
+        let denied = denied.unwrap_or_else(|| panic!("{method}: {records:#?}"));
+        assert!(denied["initiator"].is_string(), "{denied:#?}");
+    }
+}
+
+#[tokio::test]
 async fn spec_visit_015_hanging_up_lets_the_visit_go() {
     let visit = visit().await;
     let roster = visit.linked.visitors.roster.clone();

@@ -335,8 +335,9 @@ async fn serve_authenticated<S>(
                 ) {
                     Some(frame)
                 } else {
+                    let asked = Some(frame.method.clone());
                     pending_input = Some(AuthenticatedInput::Request(frame));
-                    input_check = Some(Box::pin(current_session_error(&state, &session)));
+                    input_check = Some(Box::pin(current_session_error(&state, &session, asked)));
                     None
                 }
             })
@@ -512,7 +513,7 @@ async fn serve_authenticated<S>(
                     Err(_) => {
                         let Some(response) = correlatable_invalid_request(&text) else { continue };
                         pending_input = Some(AuthenticatedInput::Refusal(response));
-                        input_check = Some(Box::pin(current_session_error(&state, &session)));
+                        input_check = Some(Box::pin(current_session_error(&state, &session, None)));
                         continue;
                     },
                 };
@@ -526,8 +527,9 @@ async fn serve_authenticated<S>(
                 if record {
                     Some((frame, clock::now()))
                 } else {
+                    let asked = Some(frame.method.clone());
                     pending_input = Some(AuthenticatedInput::Request(frame));
-                    input_check = Some(Box::pin(current_session_error(&state, &session)));
+                    input_check = Some(Box::pin(current_session_error(&state, &session, asked)));
                     None
                 }
             }
@@ -3237,7 +3239,7 @@ mod tests {
             .unwrap_or_else(|error| error.into_inner()) =
             snapshot(MembershipRole::Member, MembershipStatus::Disabled);
         assert_eq!(
-            current_session_error(&state, &session).await,
+            current_session_error(&state, &session, None).await,
             Some(AccessError::InactiveMembership)
         );
     }

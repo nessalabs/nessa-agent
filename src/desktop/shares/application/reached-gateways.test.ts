@@ -61,7 +61,7 @@ function setup() {
     reject: (error: unknown) => void
   }[] = []
   let organizationId = "org"
-  let complete = true
+  let unread: readonly string[] = []
   let link: "linked" | "unlinked" | "unreachable" = "linked"
   const sources: FakeSource[] = []
   const sourceIds: string[] = []
@@ -82,8 +82,8 @@ function setup() {
               items: offeredGateways(
                 organizationId,
                 offered.map((offer) => ({ from: "saurav", ...offer })),
-              ),
-              complete,
+              ).map((offer) => ({ ...offer, through: `home-${offer.gatewayKey}` })),
+              unread,
             }),
             reaches: (told) => {
               log.push("start")
@@ -125,8 +125,8 @@ function setup() {
     offer: (...keys: string[]) => {
       offered = keys.map((gatewayKey) => ({ gatewayKey, title: `${gatewayKey}'s Mac` }))
     },
-    readWhole: (whole: boolean) => {
-      complete = whole
+    leaveUnread: (...homes: string[]) => {
+      unread = homes
     },
     show: (key: string, view: ReachView<Session> | undefined) => changed?.(key, view),
     log,
@@ -244,18 +244,18 @@ describe("the window's reaches", () => {
     expect(run.reached.entries()).toEqual([])
   })
 
-  it("[VISIT-017|test|unread-home-ends-nothing] lets go only of what a whole read no longer offers", async () => {
+  it("[VISIT-017|test|unread-home-ends-nothing] keeps what an organization it could not read had offered", async () => {
     const run = setup()
     run.offer("k", "m")
     run.reached.read()
     await run.settle()
     run.offer("m")
-    run.readWhole(false)
+    run.leaveUnread("home-k")
     run.reached.read()
     await run.settle()
     expect(run.read.at(-1)).toBe("m,k")
     expect([...run.reached.reached().keys()].sort()).toEqual(["k", "m"])
-    run.readWhole(true)
+    run.leaveUnread("home-m")
     run.reached.read()
     await run.settle()
     expect([...run.reached.reached().keys()]).toEqual(["m"])

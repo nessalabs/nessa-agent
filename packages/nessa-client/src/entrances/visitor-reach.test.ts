@@ -158,11 +158,12 @@ function world() {
   let vouched = 0
   const offered = { items: [offer("b")], complete: true }
   const home = {
+    id: "home#1",
     organization: {
       listVisitorOffers: vi.fn(async () => ({
         items: offered.items,
         serverNowMs: 0,
-        complete: true,
+        complete: offered.complete,
       })),
       attestVisitor: vi.fn(async () => ({
         statement: `s${++vouched}`,
@@ -172,13 +173,14 @@ function world() {
       })),
     },
   }
+  const signedIn = { homes: [home] as never[], away: [] as string[] }
   const views: (GuestReachView<Session> | undefined)[] = []
   const sessions: Session[] = []
   const connected: VisitorConnectOptions[] = []
   let refuses = false
   const reaches = visitorReaches<Session>(
     {
-      homes: async () => ({ homes: [home as never], complete: offered.complete }),
+      homes: async () => signedIn,
       key: async () => ({ publicKey: "k", sign: async () => "s" }),
       connect: {
         role: "surface",
@@ -196,8 +198,11 @@ function world() {
     },
   )
   const read = (...items: string[]) =>
-    reaches.read({ items: items.map((gatewayKey) => ({ gatewayKey })) })
+    reaches.read({
+      items: items.map((gatewayKey) => ({ gatewayKey, through: home.id })),
+    })
   return {
+    signedIn,
     offered,
     home,
     views,
@@ -325,10 +330,50 @@ describe("visiting another organization", () => {
     }),
   )
 
+  it(
+    "[VISIT-017|test|ends-with-its-sign-in] ends once the sign-in it was made through is gone, whoever is signed in there now",
+    timed(async () => {
+      const at = world()
+      at.read("b")
+      await settle()
+      at.signedIn.homes = []
+      at.signedIn.away = [at.home.id]
+      await settle(150_000)
+      expect(at.views.at(-1)?.shown).toBe("live")
+      const another = { ...at.home, id: "home#2" }
+      at.signedIn.homes = [another] as never[]
+      at.signedIn.away = []
+      await settle(1000)
+      expect(at.views.at(-1)?.shown).toBe("ended")
+      at.reaches.read({ items: [{ gatewayKey: "b", through: another.id }] })
+      await settle()
+      expect(at.views.at(-1)?.shown).toBe("live")
+      expect(at.sessions).toHaveLength(2)
+      await at.reaches.stop()
+    }),
+  )
+
+  it(
+    "starts over at once when the read names another sign-in",
+    timed(async () => {
+      const at = world()
+      at.read("b")
+      await settle()
+      const another = { ...at.home, id: "home#2" }
+      at.signedIn.homes = [another] as never[]
+      at.reaches.read({ items: [{ gatewayKey: "b", through: another.id }] })
+      expect(at.views.at(-1)).toBeUndefined()
+      await settle()
+      expect(at.sessions).toHaveLength(2)
+      await at.reaches.stop()
+    }),
+  )
+
   it("lists each organization once, and none from a home that takes nothing in", async () => {
     const at = world()
     at.offered.items = [offer("b"), offer("c")]
     const refusing = (code: string) => ({
+      id: code,
       organization: {
         listVisitorOffers: async () => {
           throw new Refusal("visitors.listOffers", code, "no", {
@@ -340,14 +385,14 @@ describe("visiting another organization", () => {
       },
     })
     const homes = [refusing("sharing_in_off"), at.home, at.home] as never[]
-    const listed = async (homes: never[], complete = true) => {
-      const read = await visitorOffers({ homes, complete })
+    const listed = async (homes: never[], away: string[] = []) => {
+      const read = await visitorOffers({ homes, away })
       const names = read.items.map(({ offer: each }) => each.organization.organization)
-      return [names, read.complete]
+      return [names, read.unread]
     }
-    expect(await listed(homes)).toEqual([["b", "c"], true])
+    expect(await listed(homes)).toEqual([["b", "c"], []])
     const unread = [refusing("view_too_old"), at.home] as never[]
-    expect(await listed(unread)).toEqual([["b", "c"], false])
-    expect(await listed(homes, false)).toEqual([["b", "c"], false])
+    expect(await listed(unread)).toEqual([["b", "c"], ["view_too_old"]])
+    expect(await listed(homes, ["x"])).toEqual([["b", "c"], ["x"]])
   })
 })

@@ -27,12 +27,15 @@ function home(
   }
 }
 
-function visited(homes: () => readonly VisitingHome[], away = () => false) {
+function visited(
+  homes: () => readonly VisitingHome[],
+  away: () => readonly string[] = () => [],
+) {
   const asked: (readonly string[])[] = []
   const ports = visitedPorts({
     homes: async (last) => {
       asked.push(last)
-      return { homes: homes(), complete: !away() }
+      return { homes: homes(), away: away() }
     },
     onGateways: () => () => {},
     organizationIds: () => [],
@@ -54,39 +57,56 @@ describe("the organizations the window visits", () => {
     if (typeof organization === "string") throw new Error(organization)
     expect(await organization.offers()).toEqual({
       items: [
-        { gatewayKey: "globex", title: "GLOBEX" },
-        { gatewayKey: "initech", title: "INITECH" },
+        {
+          gatewayKey: "globex",
+          title: "GLOBEX",
+          through: expect.stringMatching(/^acme#/),
+        },
+        {
+          gatewayKey: "initech",
+          title: "INITECH",
+          through: expect.stringMatching(/^acme#/),
+        },
       ],
-      complete: true,
+      unread: [],
     })
   })
 
   it("[VISIT-017|test|unread-home-ends-nothing] keep going through the homes that answer while another is away", async () => {
+    let homes = [home("acme", ["globex"]), home("b", ["initech"])]
+    let away: string[] = []
     const { ports } = visited(
-      () => [home("acme", ["globex"])],
-      () => true,
+      () => homes,
+      () => away,
     )
-    const organization = await ports.organization()
-    if (typeof organization === "string") throw new Error(organization)
-    expect(await organization.offers()).toEqual({
-      items: [{ gatewayKey: "globex", title: "GLOBEX" }],
-      complete: false,
-    })
+    const read = async () => {
+      const organization = await ports.organization()
+      if (typeof organization === "string") throw new Error(organization)
+      return organization.offers()
+    }
+    const [globex, initech] = (await read()).items
+    homes = homes.slice(0, 1)
+    away = ["b"]
+    expect(await read()).toEqual({ items: [globex], unread: [initech?.through] })
+    away = []
+    expect(await read()).toEqual({ items: [globex], unread: [] })
+    homes = [home("acme", ["globex"])]
+    expect((await read()).items[0]?.through).not.toBe(globex?.through)
   })
 
   it("are none where no home sends visitors, and stay while a home is away", async () => {
     let homes: readonly VisitingHome[] = [home("mac", []), home("old", [], [])]
-    let away = false
+    let away: string[] = []
     const { ports, asked } = visited(
       () => homes,
       () => away,
     )
     await ports.organization()
     homes = []
-    away = true
+    away = ["mac"]
     expect(await ports.organization()).toBe("unreachable")
     homes = [home("old", [], [])]
-    away = false
+    away = []
     expect(await ports.organization()).toBe("unlinked")
     expect(asked).toEqual([[], ["mac"], ["mac"]])
   })

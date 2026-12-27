@@ -132,7 +132,7 @@ export function reachedPorts<W extends GuestSource>(
             found.organizationId,
             offers.filter((offer) => offer.gatewayKey !== own),
           )
-          return { items, complete: true }
+          return { items, unread: [] }
         },
         reaches: (changed) =>
           guestReaches({

@@ -253,8 +253,7 @@ pub async fn admit_now(
     session: &AuthenticatedSession,
     method: &str,
 ) -> Result<AuthenticatedSession, &'static str> {
-    let current = calling_identity(state, session, method).await;
-    let (current, _) = current.map_err(admission_code)?;
+    let current = current_session_now(state, session).await?;
     if is_outside(&current) {
         return match outside_admits(state, &current, method) {
             Ok(true) => Ok(current),
@@ -454,8 +453,13 @@ pub(super) async fn ensure_browser_session_present(
 pub(super) async fn current_session_error(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
+    method: Option<String>,
 ) -> Option<AccessError> {
-    current_identity(state, session).await.err()
+    let current = match method {
+        Some(method) => calling_identity(state, session, &method).await,
+        None => current_identity(state, session).await,
+    };
+    current.err()
 }
 
 pub(in crate::product) fn close_reason(error: AccessError) -> ConnectionCloseReason {

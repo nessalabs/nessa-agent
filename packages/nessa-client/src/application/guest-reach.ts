@@ -24,7 +24,11 @@ export type GuestReachOutcome = "ended" | "away" | "statement" | "retry"
 /** The window's own gateway, the organization's gateway, and how a bridged session opens and ends. */
 export type GuestReachPorts<S> = {
   guestKey(): Promise<string>
-  attest(gatewayKey: string, guestKey: string): Promise<GuestStatement>
+  attest(
+    gatewayKey: string,
+    guestKey: string,
+    through: string | undefined,
+  ): Promise<GuestStatement>
   dial(gatewayKey: string, statement: string): Promise<string>
   hangUp(gatewayKey: string): Promise<void>
   open(path: string, signal: AbortSignal): Promise<S>
@@ -86,7 +90,7 @@ export function guestReachOutcome(error: unknown): GuestReachOutcome {
 }
 
 export type OfferedReaches = {
-  readonly items: readonly { readonly gatewayKey: string }[]
+  readonly items: readonly { readonly gatewayKey: string; readonly through?: string }[]
 }
 
 function retryPause(failures: number): number {
@@ -115,10 +119,13 @@ export class GuestReaches<S> {
 
   read(offers: OfferedReaches): void {
     if (this.stopped) return
-    const reached = new Set(offers.items.map((offer) => offer.gatewayKey))
+    const reached = new Map(
+      offers.items.map((offer) => [offer.gatewayKey, offer.through] as const),
+    )
     for (const [gatewayKey, reach] of this.reaches) {
       const again = this.ports.startsAgain && reach.current.shown === "ended"
-      if (reached.has(gatewayKey) && !again) continue
+      const same = reached.has(gatewayKey) && reached.get(gatewayKey) === reach.through
+      if (same && !again) continue
       this.reaches.delete(gatewayKey)
       const ending = reach.end()
       this.endings.set(gatewayKey, ending)
@@ -127,9 +134,9 @@ export class GuestReaches<S> {
       })
       this.changed(gatewayKey, undefined)
     }
-    for (const gatewayKey of reached) {
+    for (const [gatewayKey, through] of reached) {
       if (this.reaches.has(gatewayKey)) continue
-      const reach = new GuestReach(gatewayKey, this.ports, (view) => {
+      const reach = new GuestReach(gatewayKey, through, this.ports, (view) => {
         if (this.reaches.get(gatewayKey) === reach) this.changed(gatewayKey, view)
       })
       this.reaches.set(gatewayKey, reach)
@@ -155,6 +162,7 @@ class GuestReach<S> {
 
   constructor(
     private readonly gatewayKey: string,
+    readonly through: string | undefined,
     private readonly ports: GuestReachPorts<S>,
     private readonly changed: (view: GuestReachView<S>) => void,
   ) {}
@@ -231,7 +239,7 @@ class GuestReach<S> {
     guestKey: string,
     signal: AbortSignal,
   ): Promise<{ path: string; refreshMs: number }> {
-    const signed = await this.ports.attest(this.gatewayKey, guestKey)
+    const signed = await this.ports.attest(this.gatewayKey, guestKey, this.through)
     signal.throwIfAborted()
     const path = await this.ports.dial(this.gatewayKey, signed.statement)
     signal.throwIfAborted()

@@ -1848,7 +1848,7 @@ pub async fn keep_fresh(
         if inputs.0.is_none() || passed.as_ref() != Some(&inputs) {
             match link.publish(registry.registry.as_ref()).await {
                 Passed::Published | Passed::Unchanged | Passed::Bound => {
-                    passed = Some((inputs.0, held_revision(&link)));
+                    passed = Some(inputs);
                 }
                 Passed::TooLarge => {
                     tracing::warn!("the organization is too large for one publication");

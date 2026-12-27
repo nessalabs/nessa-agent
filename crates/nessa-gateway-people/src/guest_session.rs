@@ -88,10 +88,9 @@ impl VisitorSessions {
             .await;
         next.map(|next| next.claim.until_ms)
             .map_err(|refused| match refused {
-                refused if refused.is_momentary() => Refused::Shared(SharedRefusal::Unavailable),
-                VisitorAdmitError::Unavailable => Refused::Shared(SharedRefusal::Unavailable),
                 VisitorAdmitError::Statement(refusal) => because(refusal),
-                VisitorAdmitError::Refused(rule) => refused_by(&rule),
+                VisitorAdmitError::Refused(ref rule) if !refused.is_momentary() => refused_by(rule),
+                _ => Refused::Shared(SharedRefusal::Unavailable),
             })
     }
 }

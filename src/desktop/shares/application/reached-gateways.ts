@@ -51,7 +51,7 @@ export interface ReachOrganization<S> {
   readonly id: string
   offers(): Promise<{
     readonly items: readonly OfferedGateway[]
-    readonly complete: boolean
+    readonly unread: readonly string[]
   }>
   /** Starts the reaches, each told as it changes. */
   reaches(changed: (gatewayKey: string, view: ReachView<S> | undefined) => void): Reaches
@@ -376,9 +376,9 @@ export function reachedGateways<S, W extends GuestSource>(
       return
     }
     if (running && running.id !== organization.id) await restart()
-    const { items, complete } = await organization.offers()
+    const { items, unread } = await organization.offers()
     if (ending || mine !== offersAsked) return
-    const offers = complete ? items : offeredStill(held, items)
+    const offers = offeredStill(held, items, unread)
     if (!running)
       running = {
         id: organization.id,
