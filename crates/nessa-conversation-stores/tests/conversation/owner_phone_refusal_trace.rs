@@ -59,7 +59,7 @@ fn safe(text: &str, f: &Fixture, credential: &CredentialId) {
 async fn reader(f: &Fixture, policy: Arc<dyn OwnerPhonePolicyEvaluator>) -> OwnerPhoneReader {
     let holding = ActualHolding(f.receivers.clone());
     AdmitOwnerPhoneReader {
-        purposes: f.registry.as_ref(),
+        purposes: f.devices.as_ref(),
         holding: Some(&holding),
         clock: &Time,
         gateway: &f.gateway,
@@ -76,7 +76,7 @@ async fn owner_phone_refusal_trace_retains_actual_cedar_linkage_forbid() {
     let f = fixture().await;
     let holding = ActualHolding(f.receivers.clone());
     let purposes = FixedPurpose {
-        registry: f.registry.as_ref(),
+        devices: f.devices.as_ref(),
         session: &f.session,
     };
     let output = Capture::default();

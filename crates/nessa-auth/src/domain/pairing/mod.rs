@@ -6,7 +6,7 @@
 //! Arrows denote pure construction/decisions; proof verification, authorization,
 //! clocks and persistence belong to the consuming application and adapters.
 #![deny(missing_docs)]
-mod aggregates;
+pub(crate) mod aggregates;
 mod value_objects;
 
 pub use aggregates::{
@@ -21,5 +21,4 @@ pub use value_objects::{
     PEER_PRINCIPAL_PREFIX,
 };
 
-pub(crate) use aggregates::Event;
 pub(crate) use value_objects::MANUAL_CODE_BYTES;

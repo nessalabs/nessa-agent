@@ -17,13 +17,13 @@ use nessa_agent_ports::agent_execution::{
     sessions::{RuntimeMessageCommitClock, SessionStorage, StorageError},
 };
 use nessa_auth::{
-    adapters::cedar::CedarPolicyEvaluator,
     application::{
         ports::*,
         session::{AuthenticateSession, AuthenticatedSession},
     },
     domain::*,
 };
+use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
 use nessa_conversation::application::*;
 use nessa_conversation_stores::conversation_test_support::{
     only, AcceptingCreationAudit, AcceptingDeletionAudit, AcceptingModeAudit, Provider,
@@ -173,7 +173,7 @@ async fn authority() -> (Arc<Authority>, AuthenticatedSession) {
         admission_gate: Mutex::new(None),
     });
     let session = AuthenticateSession {
-        policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
+        policy: &nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         verifier: authority.as_ref(),
         access: authority.as_ref(),
         clock: authority.as_ref(),

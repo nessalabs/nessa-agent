@@ -6,8 +6,8 @@ use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde::Serialize;
 
-use crate::core::served_origin::{BearerOrigin, ServedOrigin};
 use crate::product::shown_agents::{AgentReading, NoReadings, ShownAgents};
+use nessa_browser_sessions::served_origin::{BearerOrigin, ServedOrigin};
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]

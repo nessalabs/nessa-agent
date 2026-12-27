@@ -9,8 +9,8 @@ use nessa_app_package::{
     MAX_RECORD_KEY_BYTES,
 };
 use nessa_apps_core::record::{Cursor, Expected};
-use nessa_auth::adapters::local::LocalCredentialStore;
 use nessa_auth::domain::{AudienceId, OrganizationId, PrincipalId};
+use nessa_auth_adapters::local::AppStore;
 use nessa_conversation::domain::ChannelId;
 use nessa_installed_apps::application::{reason, AppsError, InstalledApps};
 use nessa_installed_apps::records::RecordsError;
@@ -31,7 +31,7 @@ const WRITE: &str = "write_record";
 
 pub(super) struct AppsByPrincipal {
     pub(super) apps: Arc<InstalledApps>,
-    pub(super) store: Arc<LocalCredentialStore>,
+    pub(super) store: Arc<AppStore>,
     pub(super) organization: OrganizationId,
     pub(super) audience: AudienceId,
 }

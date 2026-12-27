@@ -6,8 +6,8 @@ use nessa_deployment::application::{
 };
 use nessa_deployment::infrastructure::{MemoryLease, TermTasks};
 use nessa_deployment::{Epoch, RelayAddress, SlotId};
-use nessa_gateway::leader_relay::{relay_endpoint, stand_by, FileIdentity, RelayTiming, Serving};
 use nessa_github::domain::rfc3339;
+use nessa_relay::leader_relay::{relay_endpoint, stand_by, FileIdentity, RelayTiming, Serving};
 use nessa_sdk::session_storage::RecordStorage;
 use std::{
     path::Path,
@@ -187,7 +187,7 @@ const SQL_STORES: &[SqlStoreSpec] = &[
 ];
 
 pub(crate) fn administration(
-    shared: &nessa_gateway::env::DeploymentDatabase,
+    shared: &nessa_gateway_host::env::DeploymentDatabase,
 ) -> Result<nessa_postgres::PostgresAdministration, RunError> {
     let refused = |error: &dyn std::fmt::Display| RunError::Runtime(error.to_string());
     let pool =
@@ -206,7 +206,7 @@ pub(crate) fn administration(
 }
 
 pub(crate) async fn audit(
-    shared: &nessa_gateway::env::DeploymentDatabase,
+    shared: &nessa_gateway_host::env::DeploymentDatabase,
 ) -> Result<nessa_postgres::PostgresAudit, RunError> {
     let refused = |error: &dyn std::fmt::Display| RunError::Runtime(error.to_string());
     let pool =
@@ -359,7 +359,7 @@ async fn stand_by_for(
     config: &Environment,
     shared: &crate::env::SharedDeployment,
     lease: Arc<nessa_postgres::PostgresLease>,
-) -> Result<(nessa_gateway::leader_relay::StandbyRelay, Relay), RunError> {
+) -> Result<(nessa_relay::leader_relay::StandbyRelay, Relay), RunError> {
     let bind = |address: String| async move {
         tokio::net::TcpListener::bind(&address)
             .await

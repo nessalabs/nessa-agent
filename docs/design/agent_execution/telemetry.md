@@ -96,7 +96,7 @@ Facts that matter for the design:
   `info` for the gateway and each crate split out of it, `warn` for `nessa_sdk`
   and the crates it is the front of,
   `nessa_gateway_endpoint=error`, and every other Nessa library off
-  (`crates/nessa-gateway/src/core/logging.rs:15-30`). Plain text. Under launchd
+  (`crates/nessa-gateway-host/src/core/logging.rs:15-30`). Plain text. Under launchd
   stderr is `<data>/logs/gateway.log`, truncated once at start
   (`core/log_file.rs`). The plist never sets `RUST_LOG`, so production is always
   at the default filter.

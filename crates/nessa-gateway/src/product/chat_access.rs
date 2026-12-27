@@ -26,7 +26,7 @@ impl ChatAccess {
         Self(state)
     }
 
-    pub(super) fn state(&self) -> &ProductRouteState {
+    pub fn state(&self) -> &ProductRouteState {
         &self.0
     }
 

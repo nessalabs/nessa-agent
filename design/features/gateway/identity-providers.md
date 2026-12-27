@@ -78,16 +78,16 @@ reviewer should start from:
 
 ## Verification
 
-- `spec_idp_001_*` and `spec_idp_006_a_member_list_that_manages_people_conforms` in `crates/nessa-auth/src/adapters/conformance_tests.rs`.
-- `spec_idp_002_*`, `spec_idp_006_a_principal_resolves_to_the_subject_its_row_holds` and `spec_idp_007_a_provider_request_is_kept_with_who_asked_and_only_under_a_listing`, `spec_idp_007_the_newest_provider_requests_are_kept` in `crates/nessa-auth/src/adapters/local/registry/roster_tests.rs`.
+- `spec_idp_001_*` and `spec_idp_006_a_member_list_that_manages_people_conforms` in `crates/nessa-auth-adapters/tests/conformance_tests.rs`.
+- `spec_idp_002_*`, `spec_idp_006_a_principal_resolves_to_the_subject_its_row_holds` and `spec_idp_007_a_provider_request_is_kept_with_who_asked_and_only_under_a_listing`, `spec_idp_007_the_newest_provider_requests_are_kept` in `crates/nessa-auth-adapters/src/local/registry/roster_tests.rs`.
 - `spec_idp_003_*` in `crates/nessa-auth/src/adapters/listing/tests.rs`.
 - `spec_idp_006_*` and `spec_idp_007_*` for `ManagedPeople` in `crates/nessa-auth/tests/application/managed_people.rs`.
 - `spec_idp_004_*`, `spec_idp_005_*` and `spec_idp_008_*` in `crates/nessa-cognito-aws/tests/cognito.rs`; `spec_idp_004_a_user_is_read_whole_or_the_page_is_refused`, `spec_idp_004_only_an_enabled_confirmed_user_is_a_member` and `spec_idp_005_every_cognito_refusal_reads_as_one_kind` in `crates/nessa-cognito-aws/src/answers.rs`; `spec_idp_005_only_https_or_this_machine_is_called` in `src/calls.rs`; `spec_idp_005_the_list_rate_stays_under_the_user_list_quota` and `spec_idp_005_a_filter_value_never_closes_its_quotes` in `src/users.rs`.
-- `spec_idp_004_cognito_takes_its_region_from_the_pool_id_and_refuses_another_issuer` in `crates/nessa-gateway/tests/env/hosted_identity.rs`.
+- `spec_idp_004_cognito_takes_its_region_from_the_pool_id_and_refuses_another_issuer` in `crates/nessa-gateway-host/tests/env/hosted_identity.rs`.
 - `spec_idp_006_a_managed_listing_sends_every_method_to_the_provider`, `spec_idp_006_each_provider_refusal_has_its_wire_code`, `spec_idp_006_provider_invites_page_by_their_subject` and `spec_idp_006_the_schema_carries_the_invite_id_the_registry_parses` in `crates/nessa-gateway/tests/product/people.rs`.
 - `spec_idp_004_the_pool_settings_reach_the_adapter_as_they_were_parsed` and `spec_idp_006_a_composed_cognito_gateway_sends_an_admins_invite_to_the_pool` in `crates/nessa-server/tests/composition/identity_membership.rs`.
 - `[IDP-006|test|membership-says-whether-people-are-managed-here]` in `packages/nessa-client/src/protocol/answers-fit.test.ts`.
-- `spec_idp_010_*` in `crates/nessa-auth/src/adapters/local/registry/roster_tests.rs`, `crates/nessa-auth/tests/application/managed_people.rs` and `crates/nessa-cognito-aws/tests/cognito.rs`; the roster case of the provider contract (`the_roster_keeps_its_only_admin`); the wire code in `spec_idp_006_each_provider_refusal_has_its_wire_code`; `verification/eval/enterprise/stories/hosted-roster-invites.ts`.
+- `spec_idp_010_*` in `crates/nessa-auth-adapters/src/local/registry/roster_tests.rs`, `crates/nessa-auth/tests/application/managed_people.rs` and `crates/nessa-cognito-aws/tests/cognito.rs`; the roster case of the provider contract (`the_roster_keeps_its_only_admin`); the wire code in `spec_idp_006_each_provider_refusal_has_its_wire_code`; `verification/eval/enterprise/stories/hosted-roster-invites.ts`.
 - `spec_idp_011_*` in `crates/nessa-auth/src/adapters/workos/tests.rs`; `spec_idp_001_workos_conforms_as_a_feed_source`, whose fake mints tokens without a name; `verification/eval/enterprise/stories/hosted-sign-in-and-refresh.ts`.
 - `[IDP-012|test|*]` in `src/desktop/teams/model/team-invites.test.ts` (every state against every event), `src/desktop/teams/ui/invites-section.test.tsx` and `src/desktop/settings/adapters/teams-gateway.test.ts`; `verification/eval/enterprise/stories/hosted-roster-invites.ts`.
 - IDP-009 and IDP-010: model `auth-membership-sources` with probes in `scripts/state-docs/probes/membership-sources.mjs`.

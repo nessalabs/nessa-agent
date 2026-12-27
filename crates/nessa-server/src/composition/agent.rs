@@ -49,12 +49,13 @@ use crate::agents::infrastructure::{LaunchSourcePreferences, NativeHooksPreferen
 use crate::conversation::application::{ConversationAgent, ProviderSessionErasers};
 #[cfg(any(unix, test))]
 use crate::core::RunError;
-use crate::mcp_servers::{domain::StoredMcpServer, infrastructure::stored_servers};
+use crate::mcp_servers::domain::StoredMcpServer;
 #[cfg(unix)]
 use nessa_auth::application::ports::Clock;
 #[cfg(unix)]
 use nessa_catalog::application::CatalogReader;
 use nessa_catalog::application::CatalogSnapshot;
+use nessa_conversation_local::mcp_servers::infrastructure::stored_servers;
 #[cfg(unix)]
 use nessa_sdk::acp::sessions::AcpConfig;
 use nessa_sdk::permissions::{PermissionDeadlinePolicy, MAX_PERMISSION_DEADLINE};
@@ -1285,7 +1286,7 @@ fn team_context(team_homes: &Path, agent: AgentId) -> Option<Vec<(OsString, OsSt
             .variable
             .into(),
         team_homes
-            .join(nessa_gateway::local_team::native_home_name(launch))
+            .join(nessa_sandbox_host::local_team::native_home_name(launch))
             .into_os_string(),
     )])
 }

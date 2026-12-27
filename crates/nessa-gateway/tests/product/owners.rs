@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 
 /// An admin's session that may also write conversations, as a window's does.
 async fn session(
-    store: std::sync::Arc<nessa_auth::adapters::local::LocalCredentialStore>,
+    file: std::sync::Arc<nessa_auth_adapters::local::RegistryFile>,
 ) -> (ProductRouteState, AuthenticatedSession) {
     let (state, authority) = fixture(MembershipRole::Admin);
     *authority.snapshot.lock().unwrap() = snapshot_with(
@@ -16,14 +16,21 @@ async fn session(
         MembershipStatus::Active,
         &nessa_types::permissions::owner(),
     );
+    let sign_in = std::sync::Arc::new(nessa_auth_adapters::local::SignInStore::new(
+        std::sync::Arc::clone(&file),
+    ));
+    let groups = std::sync::Arc::new(nessa_auth_adapters::local::GroupStore::new(
+        std::sync::Arc::clone(&file),
+    ));
+    let people = std::sync::Arc::new(nessa_auth_adapters::local::PeopleStore::new(file));
     let state = state
-        .with_groups(store.clone(), store.clone())
-        .with_people(store.clone());
+        .with_groups(groups.clone(), sign_in)
+        .with_people(people);
     let mut state = with_people_area(state, None);
     state.reads.conversation_access = Some(std::sync::Arc::new(
         nessa_conversation_stores::infrastructure::CedarConversationAccessPolicy::new()
             .unwrap()
-            .with_groups(store),
+            .with_groups(groups),
     ));
     let session = AuthenticateSession {
         policy: state.policy.as_ref(),

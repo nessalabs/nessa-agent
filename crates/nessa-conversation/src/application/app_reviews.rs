@@ -639,7 +639,7 @@ impl AppReviews {
     }
 
     /// The reviews open now, oldest first.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     pub fn reviews(&self) -> Vec<ConversationPermission> {
         self.state
             .lock()

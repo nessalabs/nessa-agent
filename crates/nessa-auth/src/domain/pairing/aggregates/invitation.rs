@@ -85,8 +85,9 @@ struct ReceiverStage {
 /// Pure construction here is not a cryptographic authentication verdict.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PairingEvent(Event);
+#[allow(missing_docs)]
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Event {
+pub enum Event {
     CredentialRevoked(Box<CredentialTransition>),
     Reserve(AttemptId, DeviceKey, [u8; 32]),
     Fail(AttemptId, DeviceKey, AttemptFailure),

@@ -646,23 +646,25 @@ mod tests {
         signer_key: DeviceKey,
         statement_signer: Arc<dyn StatementSigner>,
     ) -> (tempfile::TempDir, ProductRouteState, AuthenticatedSession) {
-        use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
-        use nessa_auth::adapters::local::{BootstrapRequest, LocalCredentialStore};
         use nessa_auth::application::dto::{
             CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
             OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
         };
         use nessa_auth::application::session::AuthenticateSession;
         use nessa_auth::domain::{AudienceId, ResourceId};
+        use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
+        use nessa_auth_adapters::local::{
+            BootstrapRequest, DeviceStore, RegistryFile, SignInStore,
+        };
         use nessa_types::http_origin::HttpOrigin;
 
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().join("auth");
         nessa_local_storage::create_directory(&root).unwrap();
         let policy = Arc::new(CedarPolicyEvaluator::new().unwrap());
-        let auth = Arc::new(
-            LocalCredentialStore::open(&root, "credentials.json", policy.clone()).unwrap(),
-        );
+        let file = Arc::new(RegistryFile::open(&root, "credentials.json", policy.clone()).unwrap());
+        let auth = Arc::new(SignInStore::new(Arc::clone(&file)));
+        let devices = Arc::new(DeviceStore::new(file));
         let issued = auth
             .bootstrap(BootstrapRequest {
                 gateway_id: "gateway".into(),
@@ -712,7 +714,7 @@ mod tests {
                 access: auth.clone(),
                 clock: clock.clone(),
                 policy,
-                owner_phone_purpose: auth,
+                owner_phone_purpose: devices,
                 owner_phone_policy: Arc::new(
                     nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new(
                     )

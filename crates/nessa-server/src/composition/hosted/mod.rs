@@ -13,10 +13,7 @@ use nessa_aws::{
     s3::{S3Bucket, S3Error},
     AwsCredentials, AwsKeys, InstanceRoleKeys, StaticKeys, METADATA_SERVICE,
 };
-use nessa_gateway::{
-    env::{Environment, HostedSandboxes, SandboxCompute},
-    sandbox_runner::{RunnerHub, SANDBOX_RUNNER_PATH},
-};
+use nessa_gateway_host::env::{Environment, HostedSandboxes, SandboxCompute};
 use nessa_sandbox::{
     application::{
         ControllerError, PresignedDownload, PresignedUpload, RunnerArchives, RunnerSnapshot,
@@ -26,6 +23,7 @@ use nessa_sandbox::{
     infrastructure::{snapshot_id, StoredSecrets},
     EgressRule, HostName, InstanceKey, SandboxSize, SnapshotRef,
 };
+use nessa_sandbox_host::sandbox_runner::{RunnerHub, SANDBOX_RUNNER_PATH};
 
 use crate::core::RunError;
 
@@ -409,7 +407,7 @@ mod tests {
     use super::super::{identity::cognito_config, stores::secrets::kms_config};
     use super::*;
     use nessa_aws::SecretValue;
-    use nessa_gateway::env::{HostedMembership, MockEnv, SandboxProviderConfig};
+    use nessa_gateway_host::env::{HostedMembership, MockEnv, SandboxProviderConfig};
     use nessa_sandbox::{application::SecretError, domain::SecretRef, Generation, SandboxId};
     use zeroize::Zeroizing;
 

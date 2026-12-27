@@ -1,0 +1,57 @@
+[package]
+name = "nessa-agent-tools"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+description = "Built-in MCP agent tools over nessa-conversation"
+
+[dependencies]
+nessa-agent-domain = { path = "../nessa-agent-domain" }
+nessa-agent-ports = { path = "../nessa-agent-ports" }
+nessa-artifacts = { path = "../nessa-artifacts" }
+nessa-browser-contracts = { path = "../nessa-browser-contracts" }
+nessa-changes = { path = "../nessa-changes" }
+nessa-chat-artifacts = { path = "../nessa-chat-artifacts" }
+nessa-chat-ports = { path = "../nessa-chat-ports" }
+nessa-contract-sessions = { path = "../nessa-contract-sessions" }
+nessa-conversation = { path = "../nessa-conversation" }
+nessa-conversation-core = { path = "../nessa-conversation-core" }
+nessa-docs-core = { path = "../nessa-docs-core" }
+nessa-mcp-servers = { path = "../nessa-mcp-servers" }
+nessa-projection = { path = "../nessa-projection" }
+nessa-projection-core = { path = "../nessa-projection-core" }
+nessa-publish-core = { path = "../nessa-publish-core" }
+nessa-session-view = { path = "../nessa-session-view" }
+nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
+nessa-types = { path = "../nessa-types" }
+nessa-workspace-windows = { path = "../nessa-workspace-windows" }
+base64 = "0.22"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["sync", "time"] }
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+async-trait = "0.1"
+nessa-acp = { path = "../nessa-acp" }
+nessa-agent-domain = { path = "../nessa-agent-domain", features = ["test-support"] }
+nessa-agent-engine = { path = "../nessa-agent-engine", features = ["test-support"] }
+nessa-agent-ports = { path = "../nessa-agent-ports", features = ["test-support"] }
+nessa-artifacts = { path = "../nessa-artifacts", features = ["test-support"] }
+nessa-attachments = { path = "../nessa-attachments", features = ["test-support"] }
+nessa-auth = { path = "../nessa-auth" }
+nessa-conversation = { path = "../nessa-conversation", features = ["test-support"] }
+nessa-conversation-local = { path = "../nessa-conversation-local" }
+nessa-conversation-stores = { path = "../nessa-conversation-stores", features = ["test-support"] }
+nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
+nessa-mcp-client = { path = "../nessa-mcp-client" }
+nessa-session-records = { path = "../nessa-session-records", features = ["test-support"] }
+nessa-session-store = { path = "../nessa-session-store", features = ["test-support"] }
+nessa-timer = { path = "../nessa-timer", features = ["test-support"] }
+sha2 = "0.10"
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "test-util", "io-util"] }
+
+[lints]
+workspace = true

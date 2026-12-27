@@ -187,7 +187,7 @@ mod gateway {
         credential: &str,
     ) -> AuthenticatedSession {
         AuthenticateSession {
-            policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
+            policy: &nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
             verifier: state.verifier.as_ref(),
             access: state.access.as_ref(),
             clock: state.clock.as_ref(),

@@ -14,7 +14,7 @@ summary: "A turn's lease in a team chat's sandbox when the runner dies or its
   the lost run's processes."
 sources:
   - docs/state/tla/services/gateway/SandboxLostLease.tla
-  - crates/nessa-gateway/src/sandbox_runner/runs.rs
+  - crates/nessa-sandbox-host/src/sandbox_runner/runs.rs
   - crates/nessa-conversation/src/application/service.rs
   - crates/nessa-conversation/src/application/service/creating/open.rs
   - crates/nessa-conversation/src/application/service/ending/close.rs

@@ -11,13 +11,13 @@ use crate::application::mcp_apps::TicketEnd;
 use crate::application::service::companions::with_companions;
 use crate::application::DeletionFailures;
 use crate::application::MAX_COMPANIONS;
-use crate::mcp_servers::domain::MAX_APP_ARGUMENTS_BYTES;
 use nessa_agent_domain::agent_execution::permissions::MAX_OPEN_REVIEWS;
 use nessa_agent_domain::agent_execution::questions::MAX_OPEN_QUESTIONS;
 use nessa_agent_domain::mcp_apps::{ToolHints, ToolUi, UiCsp, UiResource, UiVisibility};
 use nessa_agent_engine::handles::ReviewError;
 use nessa_agent_ports::agent_execution::permissions::PermissionCaller;
 use nessa_auth::domain::PrincipalId;
+use nessa_mcp_servers::domain::MAX_APP_ARGUMENTS_BYTES;
 use nessa_product_values::shapes::SessionErrorCode;
 use nessa_projection::{
     question_entry, review_entry, MAX_LISTED_REVIEWS, MAX_REVIEW_ENTRY_BYTES,

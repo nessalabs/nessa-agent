@@ -1,14 +1,14 @@
 use std::collections::HashSet;
 
 use base64::Engine as _;
+use nessa_chat_artifacts::artifact_kind;
+use nessa_chat_artifacts::library_wire::kind_told;
 use nessa_contract_cloud::methods;
 use nessa_contract_cloud::shapes::{
     ArtifactCopy, CopiesErrorCode, CopiesFindParams, CopiesFindResult, CopiesListComputersParams,
     CopiesListComputersResult, CopiesListParams, CopiesListResult, CopiesReadParams,
     CopiesReadResult, CopiesStatus, CopyComputer, CopyRow,
 };
-use nessa_conversation::application::artifact_kind;
-use nessa_conversation::library_wire::kind_told;
 use nessa_copies::domain::MOST_FILE_BYTES;
 use nessa_gateway_frame::Caller;
 use nessa_product_values::{Method, NoParams, SharedRefusal};

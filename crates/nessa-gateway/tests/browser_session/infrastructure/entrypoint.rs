@@ -1,6 +1,6 @@
 use super::*;
 use crate::browser_session::entrypoint;
-use crate::core::served_origin::{PublicOrigin, ServedOrigin};
+use nessa_browser_sessions::served_origin::{PublicOrigin, ServedOrigin};
 use axum::{
     extract::State,
     http::{header, HeaderMap, StatusCode},
@@ -515,7 +515,7 @@ async fn minimal_session_survives_restart_and_rejects_malformed_credential_ids()
         now: 100,
     };
     assert!((ResumeSession {
-        policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
+        policy: &nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         verifier: &verifier,
         access: state.access.as_ref(),
         clock: state.clock.as_ref(),

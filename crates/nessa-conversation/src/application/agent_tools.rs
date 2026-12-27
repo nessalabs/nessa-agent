@@ -26,11 +26,21 @@ pub struct AgentToolSource {
     pub(super) owner_initiated: bool,
 }
 impl AgentToolSource {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn test_set_lease(&mut self, lease: LeaseId) {
+        self.lease = lease;
+    }
     pub fn conversation(&self) -> &ConversationId {
         &self.source
     }
     pub fn execution(&self) -> &str {
         self.execution.as_str()
+    }
+    pub fn execution_id(&self) -> &ExecutionId {
+        &self.execution
+    }
+    pub fn lease_id(&self) -> &LeaseId {
+        &self.lease
     }
     /// Source origin verified by this admission, for a target message or note.
     pub fn author(&self) -> Result<AgentSource, super::ConversationError> {

@@ -75,8 +75,7 @@ impl FileDeviceSecrets {
     /// `conversations/audit/tunnel-device-secrets`.
     pub fn open(
         namespace: &Path,
-        registry: Arc<nessa_auth::adapters::local::LocalCredentialStore>,
-        audience: nessa_auth::domain::AudienceId,
+        active: Arc<dyn ActiveDeviceCredentials>,
         clock: Arc<dyn Clock>,
     ) -> Arc<Self> {
         Arc::new(Self::new(
@@ -86,7 +85,7 @@ impl FileDeviceSecrets {
                 .join("audit")
                 .join("tunnel-device-secrets"),
             clock,
-            Arc::new(RegistryIds { registry, audience }),
+            active,
         ))
     }
 
@@ -610,20 +609,6 @@ impl DeviceTunnelSecrets for FileDeviceSecrets {
     ) -> bool {
         let _held = self.lock();
         any_mac(&self.live(), gateway, nonce, mac)
-    }
-}
-
-struct RegistryIds {
-    registry: Arc<nessa_auth::adapters::local::LocalCredentialStore>,
-    audience: nessa_auth::domain::AudienceId,
-}
-
-impl ActiveDeviceCredentials for RegistryIds {
-    fn ids(&self) -> Result<Vec<String>, SecretError> {
-        self.registry
-            .active_device_credential_ids(&self.audience)
-            .map(|ids| ids.into_iter().map(|id| id.as_str().to_owned()).collect())
-            .map_err(|_| SecretError::Storage)
     }
 }
 

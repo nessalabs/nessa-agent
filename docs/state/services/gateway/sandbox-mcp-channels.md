@@ -14,8 +14,8 @@ summary: "A turn that runs in a team chat's sandbox reaches the gateway's MCP
 sources:
   - docs/state/tla/services/gateway/SandboxMcpChannels.tla
   - crates/nessa-sandbox/src/domain/runs.rs
-  - crates/nessa-gateway/src/sandbox_runner/runs.rs
-  - crates/nessa-conversation/src/mcp_servers/infrastructure/relay.rs
+  - crates/nessa-sandbox-host/src/sandbox_runner/runs.rs
+  - crates/nessa-conversation-local/src/mcp_servers/infrastructure/relay.rs
   - crates/nessa-sandbox-runner/src/bin/nessa-mcp-stand-in.rs
 diagramLinks: {}
 model:
@@ -61,7 +61,7 @@ modelCheck:
 A harness on this machine reaches the gateway's MCP servers through
 stand-ins: small programs that connect to the gateway's relay socket, say
 which server they stand for and which grant they hold, and then copy bytes
-(`crates/nessa-conversation/src/mcp_servers/infrastructure/relay.rs`). A harness in a sandbox cannot reach that
+(`crates/nessa-conversation-local/src/mcp_servers/infrastructure/relay.rs`). A harness in a sandbox cannot reach that
 socket. Its stand-ins connect to the runner's socket instead, and the bytes
 travel over the runner's one connection to the leader.
 
@@ -122,9 +122,9 @@ Rules the model checks:
 - `crates/nessa-sandbox/tests/run_table_channels.rs`: a channel opens only for a live turn
   at its epoch, the cap, bytes on an unknown channel answered with a close,
   channels closed at the run's end, per-channel resend after a re-adopt.
-- `crates/nessa-conversation/tests/mcp_servers/`: a stand-in bound to a chat
+- `crates/nessa-conversation-local/tests/mcp_servers/`: a stand-in bound to a chat
   is refused under another chat's grant and under another server's name.
-- `crates/nessa-gateway/tests/sandbox_runner/runs.rs`: a channel is served
+- `crates/nessa-sandbox-host/tests/sandbox_runner/runs.rs`: a channel is served
   for its run's chat and ends when either side ends; a gateway that serves no
   MCP maps no stand-in and closes what opens.
 - Eval story `verification/eval/enterprise/stories/sandbox-mcp-and-background.ts`: two turns in a sandbox each call tools of the

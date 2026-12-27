@@ -41,7 +41,7 @@ async fn staging() -> (Fixture, nessa_auth::domain::pairing::InvitationId) {
     .unwrap();
     let id = created.record().id();
     let (_, key) = fixture
-        .registry
+        .devices
         .read_pairing(id)
         .unwrap()
         .claim_binding()
@@ -67,7 +67,7 @@ async fn staging() -> (Fixture, nessa_auth::domain::pairing::InvitationId) {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn receiver_dispatch_requires_kind_and_remembered_terminal_receipt() {
     let (fixture, id) = staging().await;
-    let stage = fixture.registry.clone().acquire_stage(id).unwrap();
+    let stage = fixture.devices.clone().acquire_stage(id).unwrap();
     let real = ConversationReceivers::new(fixture.receivers.clone());
     let dispatch = ReceiverDispatch::for_pair(&stage).unwrap();
     let selector: ReceiverRequest = (*dispatch).clone();
@@ -83,14 +83,14 @@ async fn receiver_dispatch_requires_kind_and_remembered_terminal_receipt() {
         Some(original.epoch())
     );
     fixture
-        .registry
+        .devices
         .remember_receiver(id, &original, fixture.time.as_ref())
         .unwrap();
     assert!(ReceiverDispatch::for_pair(&stage).is_err());
     assert!(ReceiverDispatch::for_fence(&stage).is_err());
     fixture.time.set(stage.current().unwrap().expires_at_ms());
     fixture
-        .registry
+        .devices
         .end_pairing(id, RuntimeEnd::Expired, fixture.time.as_ref())
         .unwrap();
     let fence = ReceiverDispatch::for_fence(&stage).unwrap();
@@ -119,30 +119,30 @@ async fn receiver_dispatch_requires_kind_and_remembered_terminal_receipt() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn receiver_dispatch_original_pair_survives_terminal_and_blocks_new_pair() {
     let (fixture, id) = staging().await;
-    let stage = fixture.registry.clone().acquire_stage(id).unwrap();
+    let stage = fixture.devices.clone().acquire_stage(id).unwrap();
     let real = ConversationReceivers::new(fixture.receivers.clone());
     let admitted = ReceiverDispatch::for_pair(&stage).unwrap();
     let selector: ReceiverRequest = (*admitted).clone();
     let original = real.paired(&selector).unwrap().unwrap();
     fixture.time.set(stage.current().unwrap().expires_at_ms());
     fixture
-        .registry
+        .devices
         .end_pairing(id, RuntimeEnd::Expired, fixture.time.as_ref())
         .unwrap();
     assert!(ReceiverDispatch::for_pair(&stage).is_err());
     assert!(ReceiverDispatch::for_fence(&stage).is_err());
-    assert!(fixture.registry.clone().acquire_stage(id).is_err());
+    assert!(fixture.devices.clone().acquire_stage(id).is_err());
     // An already admitted physical dispatch retains its original correlation.
     assert_eq!(real.pair(&admitted).unwrap(), original);
     let terminal = fixture
-        .registry
+        .devices
         .remember_receiver(id, &original, fixture.time.as_ref())
         .unwrap();
     assert_eq!(terminal.phase(), PairingPhase::Terminal);
     assert!(terminal.cleanup_pending());
     drop(admitted);
     drop(stage);
-    let cleanup = fixture.registry.clone().acquire_stage(id).unwrap();
+    let cleanup = fixture.devices.clone().acquire_stage(id).unwrap();
     let fence = ReceiverDispatch::for_fence(&cleanup).unwrap();
     real.fence(&fence, original.receiver(), original.epoch())
         .unwrap();
@@ -159,18 +159,18 @@ async fn receiver_dispatch_original_pair_survives_terminal_and_blocks_new_pair()
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn receiver_dispatch_fence_cannot_replace_original_receipt_with_regranted_epoch() {
     let (fixture, id) = staging().await;
-    let stage = fixture.registry.clone().acquire_stage(id).unwrap();
+    let stage = fixture.devices.clone().acquire_stage(id).unwrap();
     let real = ConversationReceivers::new(fixture.receivers.clone());
     let pair = ReceiverDispatch::for_pair(&stage).unwrap();
     let selector: ReceiverRequest = (*pair).clone();
     let original = real.paired(&selector).unwrap().unwrap();
     fixture
-        .registry
+        .devices
         .remember_receiver(id, &original, fixture.time.as_ref())
         .unwrap();
     fixture.time.set(stage.current().unwrap().expires_at_ms());
     fixture
-        .registry
+        .devices
         .end_pairing(id, RuntimeEnd::Expired, fixture.time.as_ref())
         .unwrap();
     let fence = ReceiverDispatch::for_fence(&stage).unwrap();

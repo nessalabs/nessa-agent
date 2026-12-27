@@ -40,6 +40,7 @@ use crate::agents::application::{
 
 mod changes;
 mod describe;
+mod follow;
 mod readings;
 mod refusals;
 mod restart;
@@ -48,6 +49,7 @@ mod told;
 
 pub use changes::ListingChanges;
 pub use describe::describe;
+pub use follow::{Agents, AgentsFollow};
 pub use restart::{GatewayRestart, RestartEnded, RestartHold};
 pub use shown::{catalog_status, AgentsListing, NotListed, ShownAgents};
 

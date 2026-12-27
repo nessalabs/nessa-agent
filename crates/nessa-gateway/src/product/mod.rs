@@ -18,13 +18,10 @@ mod session_journal;
 mod session_refresh;
 pub mod shared_chat;
 pub mod shown_agents;
-pub mod shown_workflows;
 mod socket;
 mod state;
 pub mod turn_timing;
 pub mod visitor;
-mod webhook_places;
-pub use webhook_places::WebhookRefused;
 pub mod wire;
 
 pub(crate) use app_session::MOST_CALLS_WAITING;
@@ -35,12 +32,12 @@ pub use conversation::wire_summary;
 pub(crate) use following::{MOST_ANSWERS_WAITING, MOST_EVENT_READERS};
 pub use guest::follow_guests;
 pub use guest_bridge_route::{bridge_path, serve_bridge};
-pub use issue_access::{IssueAccess, IssueBoard, LeadRefused};
+pub use issue_access::{BoardAccess, IssueAccess, IssueBoard, LeadRefused};
 pub use operational_limits::ConfiguredLimits;
 pub use operational_limits::{InvalidOperationalLimits, OperationalLimits};
 pub use org_link::ServiceLinks;
 pub use socket::handle_socket;
-pub use socket::{RECORD_LANE, RECORD_SLOT, REFUSAL_LANE};
+pub use socket::{admission_code, admit_grant, admit_now, RECORD_LANE, RECORD_SLOT, REFUSAL_LANE};
 pub use state::{
     GuestRoutes, InvalidSessionSettings, ProductDependencies, ProductRouteState, SessionSettings,
 };
@@ -75,7 +72,7 @@ mod people;
 mod usage;
 pub use hook_chats::{ChatClosed, ChatsForHooks};
 mod mcp_apps;
-pub(crate) mod method_list;
+pub mod method_list;
 #[cfg(test)]
 #[path = "../../tests/product/method_list.rs"]
 mod method_list_tests;
@@ -93,11 +90,12 @@ mod tracker_access;
 pub use native::{DeviceCredentials, NativeSessions};
 
 #[cfg(any(test, feature = "test-support"))]
-pub use socket::HostProductFixture;
+pub use socket::{surface_dispatch_fixture, HostProductFixture};
 
 mod artifacts;
 mod file_access;
 pub use file_access::FileAccess;
+mod follow_access;
 pub mod lent_tools;
 mod library_door;
 pub use library_door::WhoseLibrary;

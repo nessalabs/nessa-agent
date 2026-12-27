@@ -5,6 +5,7 @@
 //! a relay reads its session token from its environment, never its arguments.
 #![cfg(unix)]
 
+use nessa_conversation_local::mcp_servers::infrastructure::{ConversationGrants, OsTokens, Relay};
 use nessa_conversation_local::mcp_servers::relay_socket::{bind, listen};
 use nessa_sdk::sessions::SessionId;
 use nessa_sdk::{
@@ -12,10 +13,7 @@ use nessa_sdk::{
     clock::RuntimeClock,
     mcp::{McpServerLaunch, McpServers, MCP_SESSION_VARIABLE},
 };
-use nessa_server::mcp_servers::{
-    domain::{configuration_digest, ConfigurationKey},
-    infrastructure::{ConversationGrants, OsTokens, Relay},
-};
+use nessa_server::mcp_servers::domain::{configuration_digest, ConfigurationKey};
 use serde_json::{json, Value};
 use std::{
     collections::BTreeMap,

@@ -35,7 +35,7 @@ pub mod workspaces;
 
 pub use account_sign_in::AwsSignInArea;
 pub use agent_accounts::AgentAccountsArea;
-pub use agent_programs::{AgentProgramsArea, AgentProgramsParts};
+pub use agent_programs::{AgentProgramsArea, AgentProgramsParts, AgentsFollow};
 pub use away_keys::AwayKeysArea;
 #[cfg(unix)]
 pub use browser_returns::AwsBrowserReturns;

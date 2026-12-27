@@ -8,8 +8,7 @@ summary: Which chats run, or what another gateway shares, moves no stored
   change. A follow tells such facts whole on every open.
 sources:
   - design/features/gateway/following.md
-  - crates/nessa-gateway/src/product/following/list.rs
-  - crates/nessa-gateway/src/product/following/list.rs
+  - crates/nessa-gateway-sessions/src/following/list.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/FollowLive.tla

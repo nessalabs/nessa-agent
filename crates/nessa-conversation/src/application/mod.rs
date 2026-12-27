@@ -133,6 +133,8 @@
 //! the adapter.
 pub mod agent_profiles;
 mod app_reviews;
+#[cfg(any(test, feature = "test-support"))]
+pub use app_reviews::{AppReviews, ReviewAnswer, ALLOW, DENY};
 pub mod model_accounts;
 mod team_models;
 mod team_turn;
@@ -169,13 +171,13 @@ pub use app_tools::{
 mod browser_policy;
 mod browser_reads;
 pub(crate) use browser_reads::{
-    answer_word, audit_record, audited_answerer, remember_browser_site, with_asked, RuleScope,
+    answer_word, audit_record, audited_answerer, remember_browser_site, RuleScope,
 };
 pub use browser_reads::{
-    perform_browser_tool, AuditedAnswerer, AuditedBasis, BrowserAnswer, BrowserAnswered,
-    BrowserAudit, BrowserAuditOutcome, BrowserAuditRecord, BrowserCardAnswer, BrowserFailed,
-    BrowserPorts, BrowserReadBridge, BrowserReadReview, BrowserTurn, CardAnswerer, ChatAccessNow,
-    ReadReviewShown, ReviewChoice,
+    perform_browser_tool, with_asked, AuditedAnswerer, AuditedBasis, BrowserAnswer,
+    BrowserAnswered, BrowserAudit, BrowserAuditOutcome, BrowserAuditRecord, BrowserCardAnswer,
+    BrowserFailed, BrowserPorts, BrowserReadBridge, BrowserReadReview, BrowserTurn, CardAnswerer,
+    ChatAccessNow, ReadReviewShown, ReviewChoice,
 };
 mod connector_use_audit;
 pub use connector_use_audit::{ConnectorUseAudit, ConnectorUseAuditRecord};
@@ -245,7 +247,11 @@ mod review_notice_selection;
 pub use review_notice_selection::{AuditedReviewSelection, SelectReviewNotice};
 mod service;
 #[cfg(unix)]
-pub(crate) use service::reading::transcript;
+pub use service::reading::transcript;
+#[cfg(any(test, feature = "test-support"))]
+pub use service::{
+    project_notice_delivery_id_for_test, report_outcomes_for_test, report_text_for_test, TestWriter,
+};
 mod settings_audit;
 mod signed_in;
 pub use settings_audit::{
@@ -306,9 +312,9 @@ pub use live_changes::{LiveChangePublisher, LiveChanges};
 pub use mcp_apps::{
     ContextDrop, DroppedContexts, HeldResource, McpAppAsk, McpAppAudit, McpAppAuditPhase,
     McpAppAuditRecord, McpAppError, McpAppFailure, McpAppFuture, McpAppInitiator, McpAppOutcome,
-    McpAppPorts, McpAppRef, McpAppWithdrawal, McpApps, ResourceTickets, TicketEnd, TicketRefusal,
-    TrustNotKept, TrustedApps, MAX_HELD_RESOURCE_BYTES, MAX_HELD_TICKETS,
-    RESOURCE_TICKET_LIFETIME_MS,
+    McpAppPorts, McpAppRef, McpAppWithdrawal, McpApps, Redemption, ResourceTicketRedeemer,
+    ResourceTickets, TicketEnd, TicketRefusal, TrustNotKept, TrustedApps, MAX_HELD_RESOURCE_BYTES,
+    MAX_HELD_TICKETS, RESOURCE_TICKET_LIFETIME_MS,
 };
 pub use nessa_agent_engine::handles::{ReviewError, SendError};
 pub use passive_read::access_refusal;
@@ -329,7 +335,7 @@ pub use browser_policy::{
 pub use other_machines::{AskForPlace, OtherMachines, PlaceRefused, PlacedThread};
 pub use placement::{ConversationPlaces, Environments, PlacementError, SandboxEnvironments};
 #[cfg(unix)]
-pub(crate) use service::tools::browser_act::{site_host, BrowserRequest};
+pub use service::tools::browser_act::{site_host, BrowserRequest};
 pub use service::tools::browser_act::{
     BrowserAgentFeed, BrowserAgentSignal, EffectLink, EffectLinkFault,
 };
@@ -403,12 +409,6 @@ pub use resource_shares::{
 pub use service::ObservationPage;
 pub use service::TurnOutcomeWrite;
 pub use service::{
-    artifact_view, library_place, AppArtifactSave, Arrival, ArtifactAdmission, ArtifactChatRow,
-    ArtifactChatsPage, ArtifactIndexEntry, ArtifactListing, ArtifactReach, ArtifactRevise,
-    EditArtifactError, FoldersPage, LibraryChange, NewArtifact, PlanWriteError, PublishFileError,
-    PublishOver, PublishedFileAnswer, MAX_APP_ARTIFACT_BYTES, MAX_DOCUMENT_BYTES, PUBLISH_READ,
-};
-pub use service::{
     cut_decision_reason, fold_overview, is_against_recommendation, DecisionAgentGuess,
     DecisionDayBucket, DecisionExplainOutcome, DecisionLogEntry, DecisionLogPageResult,
     DecisionOverview, DecisionOverviewTotals, DecisionProjectSummary, DecisionRecentActor,
@@ -454,15 +454,11 @@ pub use service::{
     ScheduleSettlement, ScheduledCommandEvidence, ScheduledMessage, ScheduledMessageStore,
     SeedChunk, SeedState, SelectionChange, SelectionRequest, StartableAgents, StepAgentStore,
     SubmissionMode, ThreadReport, ThreadReportStore, ThreadTurn, TransferredWork, TurnStanding,
-    UnsettledEnable, UsageLimitSnapshot, WaitingNotice, MAX_APP_CALLS, MAX_LISTED_CONVERSATIONS,
-    MAX_RESOURCE_META_BYTES,
+    UnsettledEnable, UsageLimitSnapshot, WaitingNotice, APP_ARTIFACT_READS, MAX_APP_CALLS,
+    MAX_LISTED_CONVERSATIONS, MAX_RESOURCE_META_BYTES, OWNER_ARTIFACT_READ, SHARE_READ,
 };
 pub use service::{
-    ArtifactCommentsView, ArtifactRepliesView, ArtifactRow, ArtifactText, ArtifactsPage,
-    CommentAnswer, CommentAsk, CommentReader, LibraryAsk, LibraryCursor, LibraryPage, LibraryReach,
-    LibraryRow, LibrarySort, ReadArtifactError, ShownThread, LIBRARY_APPS, LIBRARY_FACETS,
-    LIBRARY_KINDS_ARTIFACTS, LIBRARY_KINDS_CHATS, LIBRARY_SCAN_BUDGET, OPENED_MARK_FORWARD_MS,
-    OWNER_ARTIFACT_READ, SHARE_READ,
+    AppArtifactSave, Arrival, ArtifactRevise, PlanWriteError, MAX_APP_ARTIFACT_BYTES,
 };
 pub use service::{ChangePage, ListChange, ListChanges, ListScope};
 pub use service::{ChangesFailure, ConversationChanges};

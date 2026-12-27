@@ -187,7 +187,7 @@ impl CompositionRoot {
             Command::Enterprise(command) => super::enterprise_command::execute(command).await,
             #[cfg(unix)]
             Command::TokenHelper { provider } => {
-                std::process::exit(nessa_gateway::local_team::print_token(&provider))
+                std::process::exit(nessa_sandbox_host::local_team::print_token(&provider))
             }
             #[cfg(not(unix))]
             Command::TokenHelper { .. } => Err(RunError::Agent(
@@ -324,6 +324,7 @@ impl CompositionRoot {
             devices,
             compute,
             desk,
+            webhooks,
             webhook_delivery,
             record_reader,
             catalogue_reader,
@@ -458,7 +459,8 @@ impl CompositionRoot {
         )
         .map_err(|error| RunError::Runtime(error.into()))?;
         let served = product.browser.served.clone();
-        let loopback_window = served == crate::core::served_origin::ServedOrigin::Loopback;
+        let loopback_window =
+            served == nessa_browser_sessions::served_origin::ServedOrigin::Loopback;
         if loopback_window {
             let endpoint =
                 GatewayEndpoint::new(format!("ws://{bound_address}"), endpoint_identity.clone())
@@ -594,7 +596,7 @@ impl CompositionRoot {
             tokio::spawn(relay_socket::listen(mcp.relay, mcp.listener));
             // Ends by itself once the last holder of the store lets go of it.
             tokio::spawn(
-                crate::mcp_servers::infrastructure::ResourceTicketStore::sweep_periodically(
+                nessa_conversation_local::mcp_servers::infrastructure::ResourceTicketStore::sweep_periodically(
                     std::sync::Arc::downgrade(&mcp.resource_tickets),
                     super::mcp_servers::RESOURCE_TICKET_SWEEP,
                 ),
@@ -810,9 +812,7 @@ impl CompositionRoot {
         // Start immediately before entering the existing retained serve/cleanup
         // owner, with no intervening await or fallible startup operation.
         if let Some(delivery) = webhook_delivery {
-            shutdown_product
-                .accounts
-                .webhooks
+            webhooks
                 .as_ref()
                 .ok_or_else(|| RunError::Agent("missing webhook owner".into()))?
                 .start_delivery(delivery)
@@ -843,6 +843,7 @@ impl CompositionRoot {
                 cleanup_product(
                     &slot,
                     &shutdown_product,
+                    webhooks.as_deref(),
                     async {
                         match record_reader {
                             Some(reader) => reader.shutdown().await,
@@ -1162,6 +1163,7 @@ enum ShutdownRead {
 pub(crate) async fn cleanup_product(
     slot: &ReportSlot,
     product: &ProductRouteState,
+    webhooks: Option<&WebhookRuntime>,
     record: impl Future<Output = Result<(), RecordReadError>>,
     catalogue: impl Future<Output = Result<(), CatalogueReadError>>,
     conversations: Option<impl Future<Output = Result<(), ConversationError>>>,
@@ -1179,7 +1181,7 @@ pub(crate) async fn cleanup_product(
     // (`x_early_admission_closes_and_inspections_are_cut_while_conversations_drain`).
     product.close_mcp_server_admission();
     passive_cleanup(
-        product.accounts.webhooks.as_deref(),
+        webhooks,
         slot,
         product.reads.review_auditor.as_deref(),
         record,

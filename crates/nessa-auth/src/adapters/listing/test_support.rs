@@ -8,9 +8,9 @@ use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Mutex;
 
-pub(crate) const LIST_ISSUER: &str = "https://idp.example";
+pub const LIST_ISSUER: &str = "https://idp.example";
 
-pub(crate) struct FixedClock(pub(crate) u64);
+pub struct FixedClock(pub u64);
 
 impl Clock for FixedClock {
     fn unix_milliseconds(&self) -> u64 {
@@ -18,7 +18,7 @@ impl Clock for FixedClock {
     }
 }
 
-pub(crate) fn listed(subject: &str, role: ExternalRole, name: Option<&str>) -> ListedMember {
+pub fn listed(subject: &str, role: ExternalRole, name: Option<&str>) -> ListedMember {
     ListedMember {
         subject: subject.to_owned(),
         role,
@@ -42,42 +42,42 @@ fn only_admin(members: &[ListedMember], subject: &str) -> Result<(), HostedPeopl
     }
 }
 
-pub(crate) enum Scripted {
+pub enum Scripted {
     Current,
     Torn(Vec<ListedMember>),
     Failing,
 }
 
 #[derive(Default)]
-pub(crate) struct MemoryList {
+pub struct MemoryList {
     members: Mutex<Vec<ListedMember>>,
     script: Mutex<VecDeque<Scripted>>,
-    pub(crate) reads: AtomicUsize,
+    pub reads: AtomicUsize,
     invited: Mutex<Vec<ProviderInvite>>,
     disabled: Mutex<Vec<ListedMember>>,
     invites_made: AtomicUsize,
-    pub(crate) refusing: AtomicBool,
+    pub refusing: AtomicBool,
 }
 
 impl MemoryList {
-    pub(crate) fn set(&self, member: ListedMember) {
+    pub fn set(&self, member: ListedMember) {
         let mut members = self.members.lock().unwrap();
         members.retain(|each| each.subject != member.subject);
         members.push(member);
     }
 
-    pub(crate) fn remove(&self, subject: &str) {
+    pub fn remove(&self, subject: &str) {
         self.members
             .lock()
             .unwrap()
             .retain(|each| each.subject != subject);
     }
 
-    pub(crate) fn script(&self, answers: Vec<Scripted>) {
+    pub fn script(&self, answers: Vec<Scripted>) {
         *self.script.lock().unwrap() = answers.into();
     }
 
-    pub(crate) fn accept(&self, email: &str) -> Option<String> {
+    pub fn accept(&self, email: &str) -> Option<String> {
         let mut invited = self.invited.lock().unwrap();
         let at = invited
             .iter()

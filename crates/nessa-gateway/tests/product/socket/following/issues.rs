@@ -3,8 +3,11 @@ use super::*;
 use crate::conversation::application::{
     OwnerPhoneDecision, OwnerPhoneOperation, OwnerPhonePolicyEvaluator, OwnerPhonePolicyFacts,
 };
-use crate::product::following::{Asker, Issues};
+use crate::product::library_door::tests::{work_follows, ToIssuesFollow};
+use crate::product::IssueAccess;
 use async_trait::async_trait;
+use nessa_gateway_frame::follows::Admitted;
+use nessa_gateway_work::following::{IssueBoardAccess, Issues};
 use nessa_auth::application::{
     owner_moves::OwnerMoves,
     ports::AccessError,
@@ -79,12 +82,24 @@ impl SourceHarness for Log {
     type Source = Issues;
 
     async fn follow(&self) -> Issues {
-        let asker = Asker::Person(self.session.clone());
-        Issues::new(&self.state(), &asker, &ask(self.ask.clone())).unwrap()
+        let state = self.state();
+        let door = Arc::new(ToIssuesFollow(IssueAccess::over(state.clone())));
+        Issues::open(
+            door,
+            state.issues.clone(),
+            &self.session,
+            false,
+            &ask(self.ask.clone()),
+        )
+        .unwrap()
+        .0
     }
 
-    fn caller(&self) -> AuthenticatedSession {
-        self.session.clone()
+    fn caller(&self) -> Admitted<Option<IssueBoardAccess>> {
+        Admitted {
+            session: self.session.clone(),
+            proof: Some(IssueBoardAccess::Owner),
+        }
     }
 
     async fn change(&self) -> String {
@@ -579,8 +594,8 @@ pub(super) async fn phone_feed(policy: Arc<dyn OwnerPhonePolicyEvaluator>) -> Ph
             verifier: phone.registry.clone(),
             access: phone.registry.clone(),
             clock: clock.clone(),
-            policy: Arc::new(nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap()),
-            owner_phone_purpose: phone.registry.clone(),
+            policy: Arc::new(nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap()),
+            owner_phone_purpose: phone.devices.clone(),
             owner_phone_policy: policy,
             owner_phone_receivers: Some(Arc::new(ActualHolding(phone.receivers.clone()))),
             uptime_clock: clock,
@@ -594,6 +609,15 @@ pub(super) async fn phone_feed(policy: Arc<dyn OwnerPhonePolicyEvaluator>) -> Ph
         conversation_test_support::access_policy(),
     )
     .with_issues(issues.clone());
+    let work_opener = work_follows(&state, None);
+    let state = state.with_follow_openers(
+        nessa_gateway_frame::FollowOpeners::new()
+            .and(work_opener)
+            .and(Arc::new(nessa_gateway_people::GrantsFollow::new(Some((
+                phone.receivers.clone(),
+                Arc::new(EveryConversationGranted),
+            ))))),
+    );
     PhoneFeed {
         state,
         phone,

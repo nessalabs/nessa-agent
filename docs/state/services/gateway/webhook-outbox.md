@@ -22,7 +22,7 @@ sources:
   - crates/nessa-webhooks/src/infrastructure/outbox/stop.rs
   - crates/nessa-webhooks/tests/infrastructure/outbox/registration_stop.rs
   - crates/nessa-webhooks/tests/infrastructure/outbox/stop_rows.rs
-  - crates/nessa-auth/tests/revocation.rs
+  - crates/nessa-auth-adapters/tests/revocation.rs
   - crates/nessa-webhooks/src/application/registration.rs
   - crates/nessa-webhooks/src/infrastructure/outbox/intents.rs
   - crates/nessa-webhooks/src/infrastructure/outbox/cancellation.rs
@@ -52,7 +52,7 @@ sources:
   - crates/nessa-webhooks/src/infrastructure/outbox/source_reset/mod.rs
   - crates/nessa-webhooks/src/infrastructure/outbox/source_reset/store.rs
   - crates/nessa-webhooks/src/infrastructure/outbox/source_reset/owner.rs
-  - crates/nessa-gateway/src/product/webhook_places.rs
+  - crates/nessa-webhook-delivery/src/webhooks/places.rs
   - crates/nessa-webhooks/tests/infrastructure/outbox/owner_reset.rs
   - crates/nessa-server/tests/webhooks/infrastructure/product_delivery/owner_reset.rs
   - crates/nessa-server/tests/webhooks/infrastructure/product_delivery/owner_query.rs
@@ -64,7 +64,7 @@ sources:
   - crates/nessa-webhooks/tests/infrastructure/outbox/cleanup.rs
   - crates/nessa-webhooks/tests/infrastructure/outbox.rs
   - crates/nessa-webhooks/tests/infrastructure/outbox/source_reset.rs
-  - crates/nessa-gateway/src/webhooks/infrastructure/runtime/delivery.rs
+  - crates/nessa-webhook-delivery/src/webhooks/infrastructure/runtime/delivery.rs
   - crates/nessa-server/tests/webhooks/infrastructure/product_delivery.rs
   - crates/nessa-server/src/composition/root.rs
   - crates/nessa-server/src/composition/local_auth.rs
@@ -734,4 +734,4 @@ corrected remote platform or browser-stress pass.
 
 ## Bounded rule model
 
-Owns one attempt's durable Sending publication before POST, retained observation before outcome callbacks and cold unresolved Sending becoming Unknown. It deliberately excludes queue selection, cursor resets, retention cleanup, retries and registration stop histories; these are separate safety obligations, not proved by this model. This finite abstraction checks safety only. It does not execute or verify the implementation, promise eventual completion, or qualify external effects. Existing source checkpoints and historical test receipts retain their earlier scope. The scoped model review inspected `crates/nessa-gateway/src/webhooks/infrastructure/runtime/delivery.rs`, `crates/nessa-webhooks/src/domain/value_objects/delivery.rs`.
+Owns one attempt's durable Sending publication before POST, retained observation before outcome callbacks and cold unresolved Sending becoming Unknown. It deliberately excludes queue selection, cursor resets, retention cleanup, retries and registration stop histories; these are separate safety obligations, not proved by this model. This finite abstraction checks safety only. It does not execute or verify the implementation, promise eventual completion, or qualify external effects. Existing source checkpoints and historical test receipts retain their earlier scope. The scoped model review inspected `crates/nessa-webhook-delivery/src/webhooks/infrastructure/runtime/delivery.rs`, `crates/nessa-webhooks/src/domain/value_objects/delivery.rs`.

@@ -20,6 +20,7 @@ nessa-auth = { path = "../nessa-auth" }
 nessa-changes = { path = "../nessa-changes" }
 nessa-conversation = { path = "../nessa-conversation" }
 nessa-conversation-core = { path = "../nessa-conversation-core" }
+nessa-gateway-follows = { path = "../nessa-gateway-follows" }
 nessa-gateway-frame = { path = "../nessa-gateway-frame" }
 nessa-images = { path = "../nessa-images" }
 nessa-issues = { path = "../nessa-issues" }
@@ -33,9 +34,11 @@ nessa-product-values = { path = "../nessa-product-values" }
 nessa-protocol = { path = "../nessa-protocol" }
 async-trait = "0.1"
 base64 = "0.22"
+futures-util = "0.3"
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2", "json"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sha2 = "0.10"
 tokio = { version = "1", features = ["macros", "rt", "sync"] }
 tracing = "0.1"
 url = "2"
@@ -56,6 +59,7 @@ nessa-gateway-sessions = { path = ".", features = ["contract-tests"] }
 nessa-session-store = { path = "../nessa-session-store", features = ["test-support"] }
 nessa-telemetry = { path = "../nessa-telemetry", features = ["test-support"] }
 nessa-timer = { path = "../nessa-timer", features = ["test-support"] }
+nessa-workspace-windows = { path = "../nessa-workspace-windows" }
 tempfile = "3"
 tracing-subscriber = { version = "0.3", features = ["fmt"] }
 tokio = { version = "1", features = ["macros", "rt", "test-util", "time"] }

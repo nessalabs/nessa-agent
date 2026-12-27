@@ -48,7 +48,7 @@ sequenceDiagram
 | The window makes the id of each request it sends, so an error it gets has the run's id (`NessaRpcError.runId`) | `packages/nessa-client/src/protocol/run-id.ts` |
 | A request's run, over the socket or by HTTP (an upload, the pages of a sign-in), and an outage as its answer | `crates/nessa-gateway/src/product/request_runs.rs` |
 | The run of whoever asked an agent for something | `crates/nessa-conversation/src/application/callers_run.rs` |
-| Error lines and panics | `crates/nessa-gateway/src/core/logging.rs` |
+| Error lines and panics | `crates/nessa-gateway-host/src/core/logging.rs` |
 | Which adapters run | `crates/nessa-server/src/composition/telemetry.rs` |
 
 Nessa's cloud has the same thing with the same ids

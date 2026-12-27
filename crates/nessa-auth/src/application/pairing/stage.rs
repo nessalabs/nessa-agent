@@ -12,19 +12,28 @@ use std::sync::{
     Arc,
 };
 
-pub(crate) struct StageGate(AtomicBool);
+#[allow(missing_docs)]
+pub struct StageGate(AtomicBool);
 impl StageGate {
-    pub(crate) fn new() -> Self {
+    #[allow(missing_docs)]
+    pub fn new() -> Self {
         Self(AtomicBool::new(false))
     }
-    pub(crate) fn acquire(self: &Arc<Self>) -> Result<StagePermit, PairingStoreError> {
+    #[allow(missing_docs)]
+    pub fn acquire(self: &Arc<Self>) -> Result<StagePermit, PairingStoreError> {
         self.0
             .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
             .map_err(|_| PairingStoreError::StageOccupied)?;
         Ok(StagePermit(self.clone()))
     }
 }
-pub(crate) struct StagePermit(Arc<StageGate>);
+impl Default for StageGate {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+#[allow(missing_docs)]
+pub struct StagePermit(Arc<StageGate>);
 impl Drop for StagePermit {
     fn drop(&mut self) {
         self.0 .0.store(false, Ordering::Release);

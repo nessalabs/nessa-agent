@@ -1,3 +1,4 @@
+mod chat_ports;
 mod companions;
 mod creating;
 mod ending;
@@ -34,6 +35,7 @@ use super::{
 };
 use crate::application::ConversationAgentSwitch;
 use crate::domain::{Conversation, ConversationDeletion, ToolSource};
+pub use chat_ports::{APP_ARTIFACT_READS, OWNER_ARTIFACT_READ, SHARE_READ};
 use creating::opening_resources::OpeningResources;
 pub use creating::owned_threads::CREATE_STEP;
 pub use creating::reply_styles::{PinnedStart, ReplyStyleStore};
@@ -84,25 +86,7 @@ use nessa_session_view::view::{
 };
 use nessa_types::agents::AgentId;
 use nessa_types::app_identity::ExtensionAppId;
-pub use publishing::artifact_comments::{
-    ArtifactCommentsView, ArtifactRepliesView, CommentAnswer, CommentAsk, CommentReader,
-    ShownThread,
-};
-pub use publishing::artifact_library::{
-    LibraryAsk, LibraryCursor, LibraryPage, LibraryReach, LibraryRow, LibrarySort, LIBRARY_APPS,
-    LIBRARY_FACETS, LIBRARY_KINDS_ARTIFACTS, LIBRARY_KINDS_CHATS, LIBRARY_SCAN_BUDGET,
-    OWNER_ARTIFACT_READ, SHARE_READ,
-};
-pub use publishing::artifact_opened::OPENED_MARK_FORWARD_MS;
-pub use publishing::artifact_readers::{ArtifactAdmission, ArtifactReach};
-pub use publishing::artifact_reads::{ArtifactRow, ArtifactText, ArtifactsPage, ReadArtifactError};
-pub use publishing::artifacts::{
-    artifact_view, AppArtifactSave, ArtifactIndexEntry, ArtifactListing, ArtifactRevise,
-    EditArtifactError, MAX_APP_ARTIFACT_BYTES,
-};
-pub use publishing::publish_file::{
-    PublishFileError, PublishOver, PublishedFileAnswer, MAX_DOCUMENT_BYTES, PUBLISH_READ,
-};
+pub use publishing::artifacts::{AppArtifactSave, ArtifactRevise, MAX_APP_ARTIFACT_BYTES};
 pub use reading::changes::{ChangesFailure, ConversationChanges};
 pub use reading::list_feed::{ChangePage, ListChange, ListChanges, ListScope};
 pub use reading::project_view::{
@@ -144,7 +128,7 @@ pub use sending::scheduled_messages::{
     ScheduledMessageStore, SelectionChange, SelectionRequest, UnsettledEnable, UsageLimitSnapshot,
 };
 pub use sending::submission_settlement::SubmissionSettled;
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 pub use sending::thread_reports::{report_outcomes_for_test, report_text_for_test};
 pub use sending::thread_reports::{
     AwaitedTurn, PendingReport, ReportRegistration, ThreadReport, ThreadReportStore, ThreadTurn,
@@ -1136,7 +1120,7 @@ struct Slot {
     /// included; `None` until an open asked. Kept with the agent it
     /// describes, so it goes with that agent and no other agent's open
     /// writes it.
-    offered: std::sync::Mutex<Option<crate::mcp_servers::application::TeamSession>>,
+    offered: std::sync::Mutex<Option<nessa_mcp_servers::application::TeamSession>>,
 }
 impl Slot {
     fn failed_opening_released(&self) -> bool {
@@ -1264,6 +1248,35 @@ pub trait OpenPreparation: Send + Sync {
 #[derive(Clone)]
 pub struct ConversationService {
     inner: Arc<Inner>,
+    parts: Arc<OnceLock<Arc<dyn nessa_chat_ports::ChatParts>>>,
+}
+
+#[derive(Clone)]
+pub(super) struct WeakService {
+    inner: std::sync::Weak<Inner>,
+    parts: std::sync::Weak<OnceLock<Arc<dyn nessa_chat_ports::ChatParts>>>,
+}
+
+impl WeakService {
+    pub(super) fn upgrade(&self) -> Option<ConversationService> {
+        Some(ConversationService {
+            inner: self.inner.upgrade()?,
+            parts: self.parts.upgrade()?,
+        })
+    }
+
+    pub(super) fn is_alive(&self) -> bool {
+        self.inner.strong_count() > 0 && self.parts.strong_count() > 0
+    }
+}
+
+impl ConversationService {
+    pub(super) fn downgrade(&self) -> WeakService {
+        WeakService {
+            inner: Arc::downgrade(&self.inner),
+            parts: Arc::downgrade(&self.parts),
+        }
+    }
 }
 fn supervised<T: Send + 'static>(
     operation: impl Future<Output = Result<T, ConversationError>> + Send + 'static,
@@ -1741,6 +1754,7 @@ impl ConversationService {
                 reading: reading::ReadingState::new(),
                 publishing: publishing::PublishingState::new(),
             }),
+            parts: Arc::new(OnceLock::new()),
         })
     }
 
@@ -2474,8 +2488,6 @@ fn awaits_uploaded_input(snapshot: Option<&SessionSnapshot>) -> bool {
     })
 }
 
-pub use publishing::artifact_changes::{ArtifactChatRow, ArtifactChatsPage};
-pub use publishing::library_places::{library_place, FoldersPage, LibraryChange, NewArtifact};
 pub use reading::activity::{Drain, GatewayActivity};
 pub use reading::event_read::{
     event_error_code, project_events, validate_event_cursor, ConversationEventError, EventProgress,
@@ -2487,6 +2499,178 @@ pub use tools::app_calls::{
     McpAppCall, McpAppContextUpdate, McpAppMessage, McpAppRead, McpAppResource, MAX_APP_CALLS,
     MAX_RESOURCE_META_BYTES,
 };
+
+#[cfg(any(test, feature = "test-support"))]
+pub fn project_notice_delivery_id_for_test(
+    watcher: &ConversationId,
+    chat: &str,
+    execution: &str,
+) -> String {
+    sending::project_notices::delivery_id(watcher, chat, execution)
+}
+
+#[cfg(any(test, feature = "test-support"))]
+#[derive(Clone)]
+pub enum TestWriter {
+    Person(Initiation, bool),
+    Plugin(ExtensionAppId),
+    Agent(AgentSource),
+    Relayed {
+        source: AgentSource,
+        _admission: Arc<OwnedMutexGuard<()>>,
+    },
+    Internal,
+}
+
+#[cfg(any(test, feature = "test-support"))]
+impl ConversationService {
+    pub async fn test_lock_conversations(&self) -> impl Drop + '_ {
+        self.inner.conversations.lock().await
+    }
+
+    pub async fn test_owner_moves_moving(
+        &self,
+    ) -> nessa_auth::application::owner_moves::OwnerMoving {
+        self.inner.owner_moves.moving().await
+    }
+
+    pub fn test_metadata(&self) -> &dyn ConversationRepository {
+        self.inner.metadata.as_ref()
+    }
+
+    pub fn test_summaries(&self) -> &dyn ConversationSummaries {
+        self.inner.summaries.as_ref()
+    }
+
+    #[cfg(unix)]
+    pub fn test_waiting_thread_reports(&self) -> usize {
+        self.inner.sending.thread_reports.waiting()
+    }
+
+    pub async fn test_lock_summary_writes(&self, id: &ConversationId) -> OwnedMutexGuard<()> {
+        self.inner.records.summary_writes().lock(id).await
+    }
+
+    pub fn test_clock_unix_milliseconds(&self) -> u64 {
+        self.inner.clock.unix_milliseconds()
+    }
+
+    pub async fn test_submit_as(
+        &self,
+        id: ConversationId,
+        caller: ConversationCaller,
+        execution_id: String,
+        message: SubmittedMessage,
+        mode: SubmissionMode,
+        writer: TestWriter,
+    ) -> Result<SubmissionReceipt, ConversationError> {
+        let writer = match writer {
+            TestWriter::Person(initiation, remember) => Writer::Person(initiation, remember),
+            TestWriter::Plugin(plugin) => Writer::Plugin(plugin),
+            TestWriter::Agent(source) => Writer::Agent(source),
+            TestWriter::Relayed { source, _admission } => Writer::Relayed { source, _admission },
+            TestWriter::Internal => Writer::Internal,
+        };
+        self.submit_as(id, caller, execution_id, message, mode, writer)
+            .await
+            .map_err(SubmitFailure::into_error)
+    }
+
+    pub async fn test_resolve_agent(
+        &self,
+        id: &ConversationId,
+        caller: &ConversationCaller,
+    ) -> Result<Agent, ConversationError> {
+        Ok(self.resolve(id, caller).await?.agent.clone())
+    }
+
+    pub async fn test_live_agent(&self, id: &ConversationId) -> Option<Agent> {
+        self.live(id).await.map(|live| live.agent.clone())
+    }
+
+    pub async fn test_check_project_message(
+        &self,
+        source: &super::AgentToolSource,
+        chat: &ConversationId,
+    ) -> Result<(), ConversationError> {
+        self.check_project_message(source, chat).await
+    }
+
+    pub async fn test_person_writes(&self, message: PersonMessage) -> Option<impl Drop> {
+        self.person_writes(message).await
+    }
+
+    pub async fn test_live_app_reviews(
+        &self,
+        id: &ConversationId,
+    ) -> Option<Arc<crate::application::app_reviews::AppReviews>> {
+        self.live(id).await.map(|live| live.app_reviews.clone())
+    }
+
+    pub async fn test_live_app_epoch(&self, id: &ConversationId) -> Option<u64> {
+        self.live(id).await.map(|live| live.app_epoch)
+    }
+
+    pub async fn test_fence(
+        &self,
+        id: &ConversationId,
+        caller: &ConversationCaller,
+        artifacts: nessa_artifacts::application::ChatArtifacts,
+    ) -> Result<impl Send, ConversationError> {
+        self.fence(id, caller, artifacts)
+            .await
+            .map_err(ConversationError::from)
+    }
+
+    pub async fn test_pick_due(&self) -> Duration {
+        self.pick_due().await
+    }
+
+    pub async fn test_auto_pick(
+        &self,
+        waiting: &crate::application::WaitingAutoPick,
+    ) -> Result<(), ConversationError> {
+        self.auto_pick(waiting).await
+    }
+
+    pub async fn test_withdraw_asks_of(
+        &self,
+        id: &ConversationId,
+        person: &str,
+    ) -> Result<(), ConversationError> {
+        self.withdraw_asks_of(id, person).await
+    }
+
+    pub async fn test_thread_admission(&self, id: &ConversationId) -> OwnedMutexGuard<()> {
+        self.thread_admission(id).await
+    }
+
+    pub async fn test_record_summary(
+        &self,
+        id: &ConversationId,
+        next: nessa_session_view::domain::ConversationSummary,
+        settled_by_principal: Option<&str>,
+    ) -> Result<(), ConversationError> {
+        self.record_summary(id, next, settled_by_principal).await
+    }
+
+    pub fn test_lease_write(
+        source: &crate::application::AgentToolSource,
+    ) -> Option<nessa_agent_ports::agent_execution::sessions::LeaseWrite> {
+        let caller = source.caller();
+        let actor = nessa_agent_ports::agent_execution::permissions::ActionContext::new(
+            caller.principal_id.as_str(),
+            caller.surface_id.as_str(),
+            caller.action_id.as_str(),
+        )
+        .ok()?;
+        Some(nessa_agent_ports::agent_execution::sessions::LeaseWrite {
+            lease: source.lease_id().clone(),
+            turn: Some(source.execution_id().clone()),
+            actor,
+        })
+    }
+}
 
 #[cfg(test)]
 #[path = "../../tests/conversation/close_release.rs"]

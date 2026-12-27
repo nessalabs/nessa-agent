@@ -75,7 +75,7 @@ A host calls the library. The library calls `ScopeAuthorizer`, `RecordSource` or
 
 | Path | Symbol | Role |
 | --- | --- | --- |
-| `crates/nessa-gateway/src/webhooks/infrastructure/runtime/delivery.rs` | webhook delivery cycle | Pages the canonical record read into the outbox. |
+| `crates/nessa-webhook-delivery/src/webhooks/infrastructure/runtime/delivery.rs` | webhook delivery cycle | Pages the canonical record read into the outbox. |
 | `crates/nessa-webhooks/src/infrastructure/outbox/cursor.rs` | cursor `observe` | Same source keeps the position. A new source scope returns `ResetRequired`. |
 | `crates/nessa-webhooks/src/infrastructure/outbox/queue.rs` | enqueue | Requires `expected_after + 1` to equal `position`. |
 | `src/desktop/workspace/model/revision.ts` | `supersedes`, `fromSource` | Larger view revision wins. |

@@ -1,5 +1,5 @@
-use nessa_conversation::mcp_servers::application::StoreLock;
-use nessa_conversation::mcp_servers::infrastructure::{ConfigFiles, Published};
+use super::infrastructure::{ConfigFiles, Published};
+use nessa_mcp_servers::application::StoreLock;
 use std::io;
 
 pub struct OsConfigFiles {

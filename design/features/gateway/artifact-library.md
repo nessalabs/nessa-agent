@@ -157,7 +157,7 @@ Sources, each quoted where a rule below rests on it:
 
 ## Verification
 
-- `crates/nessa-conversation/tests/conversation/publish_file.rs`
+- `crates/nessa-agent-tools/tests/conversation/publish_file.rs`
 - `crates/nessa-artifacts/tests/artifacts/library.rs`
 - `crates/nessa-conversation/src/application/publish_file.rs`
 - `crates/nessa-conversation/tests/fixtures/artifact-kinds.json`, read by `publish_file.rs` and `src/desktop/workspace/model/artifact-kinds.test.ts`

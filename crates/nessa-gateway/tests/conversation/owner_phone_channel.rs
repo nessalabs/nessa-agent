@@ -11,9 +11,9 @@ use crate::conversation_test_support::{self, EveryConversationGranted};
 use crate::product::chat_access::tests::dispatch;
 use crate::product::{ProductDependencies, ProductRouteState};
 use nessa_agent_domain::agent_execution::executions::Initiation;
-use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::{AudienceId, OrganizationId, ResourceId};
+use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame};
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -157,7 +157,7 @@ async fn owner_phone_creation_in_a_channel_is_judged_by_the_channels_preset() {
             access: phone.registry.clone(),
             clock: clock.clone(),
             policy: Arc::new(CedarPolicyEvaluator::new().unwrap()),
-            owner_phone_purpose: phone.registry.clone(),
+            owner_phone_purpose: phone.devices.clone(),
             owner_phone_policy: Arc::new(
                 nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
                     .unwrap(),

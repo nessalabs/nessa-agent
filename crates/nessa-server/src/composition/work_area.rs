@@ -1,16 +1,19 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use nessa_auth::application::session::AuthenticatedSession;
+use nessa_auth::domain::Owner;
+use nessa_chat_artifacts::CommentReader;
 use nessa_contract_work::methods::names;
 use nessa_contract_work::shapes::{
     IssueErrorCode, IssueProvidersCheckParams, IssueProvidersCloseIssueParams, IssueSlotName,
     IssueStartLead, IssueSyncStatus, IssuesCallSlotParams, IssuesCallSlotResult,
     IssuesOpenSlotResult, IssuesSyncSourceParams, ProviderCloseOutcome,
 };
-use nessa_conversation::application::{CommentReader, ConversationCaller};
+use nessa_conversation::application::ConversationCaller;
 use nessa_gateway::product::{
-    ArtifactAccess, FileAccess, IssueAccess, IssueBoard, ProductRouteState, TrackerAccess,
-    WhoseLibrary,
+    ArtifactAccess, BoardAccess, FileAccess, IssueAccess, IssueBoard, ProductRouteState,
+    TrackerAccess, WhoseLibrary,
 };
 use nessa_gateway_frame::{Caller, Routes};
 use nessa_gateway_work::artifacts::{
@@ -19,6 +22,10 @@ use nessa_gateway_work::artifacts::{
     ServiceContents,
 };
 use nessa_gateway_work::folders::{FoldersArea, Library, LibraryDoor, ServiceLibrary};
+use nessa_gateway_work::following::{
+    ArtifactFollowDoor, IssueBoardAccess, IssueFollowUnavailable, IssuesFollowDoor,
+    ProviderNotKnown, RecordsFollowDoor, WorkFollows, WorkflowsView,
+};
 use nessa_gateway_work::github::{Github, GithubArea, GithubVaultAccess};
 use nessa_gateway_work::installed_apps::{
     AppChats, HeldTransfers, InstalledAppsArea, ProjectDefaults, ServiceAppConversations,
@@ -30,8 +37,8 @@ use nessa_gateway_work::issues::{
 use nessa_gateway_work::mcp_apps::{AppCalls, McpAppsArea, ServiceAppCalls};
 use nessa_gateway_work::mcp_servers::{McpServersArea, SignIns, StoredServers};
 use nessa_gateway_work::records::RecordsArea;
-use nessa_gateway_work::workflows::WorkflowsArea;
-use nessa_issues::application::SourceView;
+use nessa_gateway_work::workflows::{ShownWorkflows, WorkflowsArea};
+use nessa_issues::application::{IssuesService, SourceView};
 use nessa_issues::domain::{Issue, IssueId, ProjectId, ThreadId};
 use nessa_issues_wire::{ProbeRefused, TrackerRefused};
 use nessa_product_values::shapes::WorkOwner;
@@ -43,6 +50,7 @@ use nessa_workflows::application::Workflows;
 pub(super) struct Work {
     pub(super) routes: Routes,
     pub(super) transfers: Arc<HeldTransfers>,
+    pub(super) follows: Arc<WorkFollows>,
 }
 
 pub(super) fn work(
@@ -56,17 +64,24 @@ pub(super) fn work(
         door: door.clone(),
         artifacts: product
             .conversation
-            .service
+            .artifacts
             .clone()
-            .map(|service| Arc::new(ServiceArtifacts(service)) as Arc<dyn Artifacts>),
+            .map(|artifacts| Arc::new(ServiceArtifacts(artifacts)) as Arc<dyn Artifacts>),
     };
+    let artifact_door = Arc::new(ToArtifacts(ArtifactAccess::over(product.clone())));
     let contents = ContentsArea {
-        door: Arc::new(ToArtifacts(ArtifactAccess::over(product.clone()))),
+        door: artifact_door.clone(),
         contents: product
             .conversation
-            .service
+            .artifacts
             .clone()
-            .map(|service| Arc::new(ServiceContents(service)) as Arc<dyn Contents>),
+            .zip(product.conversation.service.clone())
+            .map(|(artifacts, conversations)| {
+                Arc::new(ServiceContents {
+                    artifacts,
+                    conversations,
+                }) as Arc<dyn Contents>
+            }),
         people: product.accounts.people.clone(),
     };
     let files = FilesArea {
@@ -76,9 +91,9 @@ pub(super) fn work(
         door,
         library: product
             .conversation
-            .service
+            .artifacts
             .clone()
-            .map(|service| Arc::new(ServiceLibrary(service)) as Arc<dyn Library>),
+            .map(|artifacts| Arc::new(ServiceLibrary(artifacts)) as Arc<dyn Library>),
     };
     let saved = SavedArea {
         saves: product
@@ -114,8 +129,9 @@ pub(super) fn work(
     let records = RecordsArea {
         apps: product.accounts.apps.clone(),
     };
+    let issues_door = Arc::new(ToIssues(IssueAccess::over(product.clone())));
     let issues = IssuesArea {
-        door: Arc::new(ToIssues(IssueAccess::over(product.clone()))),
+        door: issues_door.clone(),
         trackers: Arc::new(ToTrackers(TrackerAccess::over(product.clone()))),
         issues: product.issues.clone(),
         moves: product.owner_moves(),
@@ -146,6 +162,20 @@ pub(super) fn work(
             .clone()
             .map(|service| Arc::new(ServiceTrustedApps(service)) as Arc<dyn TrustedApps>),
     };
+    let follows = Arc::new(WorkFollows {
+        artifacts: product.conversation.artifacts.clone(),
+        artifact_door,
+        issues: product.issues.clone(),
+        issues_door,
+        records: product
+            .accounts
+            .apps
+            .clone()
+            .map(|apps| apps as Arc<dyn RecordsFollowDoor>),
+        workflows: workflows
+            .clone()
+            .map(|workflows| Arc::new(ShownWorkflows(workflows)) as Arc<dyn WorkflowsView>),
+    });
     let routes = folders
         .routes()
         .join(artifacts.routes())
@@ -163,6 +193,7 @@ pub(super) fn work(
     Work {
         routes,
         transfers: Arc::new(transfers),
+        follows,
     }
 }
 
@@ -235,6 +266,27 @@ impl ArtifactDoor for ToArtifacts {
     ) -> Result<ConversationCaller, Closed> {
         self.0
             .opens(method, caller, chat, themselves)
+            .await
+            .map_err(Closed::told)
+    }
+}
+
+#[async_trait]
+impl ArtifactFollowDoor for ToArtifacts {
+    async fn without_a_chat(&self, session: &AuthenticatedSession) -> Result<(), Closed> {
+        self.0
+            .session_without_a_chat(session)
+            .await
+            .map_err(Closed::told)
+    }
+
+    async fn to_read(
+        &self,
+        session: &AuthenticatedSession,
+        chat: &ConversationId,
+    ) -> Result<CommentReader, Closed> {
+        self.0
+            .session_to_read(session, chat)
             .await
             .map_err(Closed::told)
     }
@@ -336,6 +388,80 @@ impl IssueDoor for ToIssues {
 
     async fn may_use_github(&self, caller: &Caller) -> bool {
         self.0.may_use_github(caller).await
+    }
+}
+
+#[async_trait]
+impl IssuesFollowDoor for ToIssues {
+    fn requested_owner(
+        &self,
+        session: &AuthenticatedSession,
+        named: Option<&(String, String)>,
+    ) -> Option<Owner> {
+        self.0.requested_owner(session, named)
+    }
+
+    fn board_access(
+        &self,
+        service: &IssuesService,
+        session: &AuthenticatedSession,
+        owner: &Owner,
+        method: &'static str,
+    ) -> Result<Option<IssueBoardAccess>, IssueFollowUnavailable> {
+        self.0
+            .board_access(service, session, owner, method)
+            .map(|access| {
+                access.map(|access| match access {
+                    BoardAccess::Owner => IssueBoardAccess::Owner,
+                    BoardAccess::Shared(action) => IssueBoardAccess::Shared(action),
+                })
+            })
+            .map_err(|_| IssueFollowUnavailable)
+    }
+
+    async fn plugin_reads(&self, owner: &Owner, project: &ProjectId) -> Result<(), IssueErrorCode> {
+        self.0.plugin_reads(owner, project).await
+    }
+
+    async fn project_allowed(
+        &self,
+        session: &AuthenticatedSession,
+        follow_id: &str,
+        owner: &Owner,
+        access: IssueBoardAccess,
+        project: &ProjectId,
+    ) -> Result<bool, IssueErrorCode> {
+        let access = match access {
+            IssueBoardAccess::Owner => BoardAccess::Owner,
+            IssueBoardAccess::Shared(action) => BoardAccess::Shared(action),
+        };
+        self.0
+            .project_allowed(session, follow_id, owner, access, project)
+            .await
+    }
+
+    async fn available_provider(
+        &self,
+        session: &AuthenticatedSession,
+        follow_id: &str,
+        project: &ProjectId,
+        view: &SourceView,
+    ) -> Result<Option<String>, ProviderNotKnown> {
+        self.0
+            .available_provider(session, follow_id, project, view)
+            .await
+            .map_err(|_| ProviderNotKnown)
+    }
+
+    async fn admit_method(
+        &self,
+        session: &AuthenticatedSession,
+        method: &'static str,
+    ) -> Result<bool, IssueFollowUnavailable> {
+        self.0
+            .admit_method(session, method)
+            .await
+            .map_err(|_| IssueFollowUnavailable)
     }
 }
 

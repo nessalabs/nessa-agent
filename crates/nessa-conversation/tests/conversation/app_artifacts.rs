@@ -1,9 +1,6 @@
 use super::*;
 use crate::application::ConversationRepository;
-use crate::application::{
-    AccessAction, AppArtifactSave, ArtifactKind, ArtifactReach, ArtifactRevise, CommentAsk,
-    CommentReader, LibraryAsk, LibraryReach,
-};
+use crate::application::{AccessAction, AppArtifactSave, ArtifactKind, ArtifactRevise};
 use crate::attachments::{ConversationHolds, RepositoryOwnership};
 use crate::domain::{Conversation, ConversationRole};
 use nessa_agent_ports::agent_execution::sessions::{ArtifactId, ArtifactSource};
@@ -15,6 +12,9 @@ use nessa_attachments::{
     application::{AttachmentAuditRecord, AttachmentLimits, ConversationOwnership, Ownership},
     domain::Attachment,
     test_support::Fixture as Attachments,
+};
+use nessa_chat_artifacts::{
+    ArtifactReach, ChatArtifacts, CommentAsk, CommentReader, LibraryAsk, LibraryReach,
 };
 
 struct Files {
@@ -41,7 +41,7 @@ impl Files {
         );
         fixture.service.bind_app_reaches(credentials.clone());
         fixture.service.bind_app_holdings(credentials.clone());
-        let store = fixture.service.artifact_store().unwrap().clone();
+        let store = fixture.artifact_store.clone();
         Self {
             chats: Chats {
                 fixture,
@@ -54,6 +54,10 @@ impl Files {
 
     fn service(&self) -> &ConversationService {
         &self.chats.fixture.service
+    }
+
+    fn artifacts(&self) -> &ChatArtifacts {
+        &self.chats.fixture.artifacts
     }
 
     fn holds(&self, right: PluginRight) {
@@ -102,18 +106,23 @@ impl Files {
     }
 
     async fn reads(&self, chat: &ConversationId, artifact: &ArtifactId) -> bool {
-        self.service()
-            .artifact_versions(&in_chat(chat), &caller(APP, "read"), artifact)
+        self.artifacts()
+            .artifact_versions(
+                &in_chat(chat),
+                &nessa_chat_ports::ChatCaller::from(&caller(APP, "read")),
+                artifact,
+            )
             .await
             .is_ok()
     }
 
     async fn comments_on(&self, chat: &ConversationId, artifact: ArtifactId, action: &str) -> bool {
-        self.service()
+        let who = nessa_chat_ports::ChatCaller::from(&caller(APP, action));
+        self.artifacts()
             .write_artifact_comment(
                 in_chat(chat),
-                caller(APP, action),
-                caller(APP, action),
+                who.clone(),
+                who,
                 artifact,
                 CommentAsk::Thread {
                     version: 1,
@@ -265,9 +274,9 @@ async fn spec_appright_008_an_apps_library_holds_only_the_chats_it_reads() {
     }
     let listed = || async {
         let page = files
-            .service()
+            .artifacts()
             .artifact_library(
-                &caller(APP, "library"),
+                &nessa_chat_ports::ChatCaller::from(&caller(APP, "library")),
                 LibraryAsk {
                     limit: 10,
                     ..LibraryAsk::default()
@@ -333,8 +342,11 @@ async fn spec_appright_009_an_app_changes_artifacts_as_far_as_its_right_reaches(
             );
             assert_eq!(
                 files
-                    .service()
-                    .delete_artifact(caller(APP, "remove"), artifact)
+                    .artifacts()
+                    .delete_artifact(
+                        nessa_chat_ports::ChatCaller::from(&caller(APP, "remove")),
+                        artifact,
+                    )
                     .await
                     .is_ok(),
                 changes,
@@ -346,8 +358,11 @@ async fn spec_appright_009_an_app_changes_artifacts_as_far_as_its_right_reaches(
         assert!(!files.keeps(&others).await);
         assert!(!files.comments_on(&others, artifact, "comment").await);
         assert!(files
-            .service()
-            .delete_artifact(caller(APP, "remove"), artifact)
+            .artifacts()
+            .delete_artifact(
+                nessa_chat_ports::ChatCaller::from(&caller(APP, "remove")),
+                artifact,
+            )
             .await
             .is_err());
     }
@@ -387,8 +402,12 @@ async fn spec_appright_009_what_an_app_writes_names_the_app_and_its_person() {
         "nor another app's"
     );
     let versions = files
-        .service()
-        .artifact_versions(&in_chat(&chat), &caller("person", "read"), &artifact)
+        .artifacts()
+        .artifact_versions(
+            &in_chat(&chat),
+            &nessa_chat_ports::ChatCaller::from(&caller("person", "read")),
+            &artifact,
+        )
         .await
         .unwrap()
         .versions;
@@ -398,8 +417,13 @@ async fn spec_appright_009_what_an_app_writes_names_the_app_and_its_person() {
 
     assert!(files.comments_on(&chat, artifact, "comment").await);
     let threads = files
-        .service()
-        .artifact_comments(in_chat(&chat), caller("person", "read"), artifact, None)
+        .artifacts()
+        .artifact_comments(
+            in_chat(&chat),
+            nessa_chat_ports::ChatCaller::from(&caller("person", "read")),
+            artifact,
+            None,
+        )
         .await
         .unwrap()
         .threads;
@@ -415,8 +439,11 @@ async fn spec_appright_009_a_deletion_names_the_app_and_its_person() {
     let (_, artifact) = files.chat("person", None).await;
     files.holds(PluginRight::ArtifactsChangeEverywhere);
     files
-        .service()
-        .delete_artifact(caller(APP, "remove"), artifact)
+        .artifacts()
+        .delete_artifact(
+            nessa_chat_ports::ChatCaller::from(&caller(APP, "remove")),
+            artifact,
+        )
         .await
         .unwrap();
     let kept = files.store.audit(artifact).await.unwrap();
@@ -461,8 +488,12 @@ async fn spec_appright_009_a_right_turned_off_stops_a_revision_waiting_its_turn(
         "the refused revision's upload is let go of, so it had been admitted once"
     );
     let versions = files
-        .service()
-        .artifact_versions(&in_chat(&chat), &caller("person", "read"), &artifact)
+        .artifacts()
+        .artifact_versions(
+            &in_chat(&chat),
+            &nessa_chat_ports::ChatCaller::from(&caller("person", "read")),
+            &artifact,
+        )
         .await
         .unwrap()
         .versions;

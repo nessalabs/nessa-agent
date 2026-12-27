@@ -4,8 +4,8 @@
 use super::*;
 use crate::application::{
     ConversationAgent, ConversationAgentFuture, ConversationAgentSource, ConversationAgents,
-    ConversationDependencies, ConversationLimits, ProjectNoticeStore, ProviderSessionErasers,
-    ReplyStyleStore, RequestedConversation, SubmissionMode, SubmittedMessage,
+    ConversationDependencies, ConversationLimits, ProviderSessionErasers, RequestedConversation,
+    SubmissionMode, SubmittedMessage,
 };
 #[cfg(unix)]
 use crate::conversation_test_support::channel_lookup::ChannelLookup;
@@ -17,9 +17,7 @@ use crate::conversation_test_support::{
 use crate::domain::{
     ChannelDefaults, ChannelName, ChannelNotes, ChannelRefusal, ProviderSessionErasure,
 };
-use crate::infrastructure::{
-    LocalChannelStore, LocalConversationStore, LocalProjectNotices, LocalThreadReports,
-};
+use crate::infrastructure::{LocalChannelStore, LocalConversationStore};
 use nessa_agent_ports::agent_execution::providers::ApprovalMode;
 use nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock;
 use nessa_auth::domain::OrganizationId;
@@ -195,6 +193,8 @@ struct Bound {
 
 struct Fixture {
     service: ConversationService,
+    artifacts: Arc<nessa_chat_artifacts::ChatArtifacts>,
+    artifact_store: nessa_artifacts::application::ArtifactStore,
     source: Arc<RecordingSource>,
     settings: Arc<crate::conversation_test_support::RecordingSettingsAudit>,
     folders: TableFolders,
@@ -239,49 +239,6 @@ fn request(folder: Option<&str>) -> ChannelRequest {
 }
 
 impl Fixture {
-    async fn owned() -> Self {
-        use crate::infrastructure::DurableOwnershipAudit;
-        use nessa_agent_engine::agent_execution::subagents::{
-            LiveCapacity, OwnershipCoordinator, OwnershipDependencies,
-        };
-        use nessa_session_store::SqliteOwnershipStore;
-
-        let fixture = Self::new();
-        fixture
-            .source
-            .factory
-            .turn_cancel
-            .store(true, std::sync::atomic::Ordering::SeqCst);
-        let root = fixture._directory.path().join("gateway");
-        let ownership = OwnershipCoordinator::new(OwnershipDependencies {
-            store: Arc::new(SqliteOwnershipStore::open(&root.join("ownership.sqlite3")).unwrap()),
-            audit: Arc::new(
-                DurableOwnershipAudit::new(root.join("ownership-audit"), Arc::new(TestClock))
-                    .unwrap(),
-            ),
-            factory: fixture.service.owned_thread_factory(),
-            room: Arc::new(LiveCapacity::new(32)),
-        });
-        ownership.resume().await.unwrap();
-        fixture.service.bind_owned_threads(ownership, true).unwrap();
-        fixture
-    }
-    fn kept_in(&self, file: &str) -> std::path::PathBuf {
-        self._directory.path().join("gateway").join(file)
-    }
-    fn project_notices(&self) -> Arc<dyn ProjectNoticeStore> {
-        let path = self.kept_in("project-notices.sqlite3");
-        Arc::new(LocalProjectNotices::open(&path).unwrap())
-    }
-    fn reply_styles(&self) -> Arc<dyn ReplyStyleStore> {
-        let path = self.kept_in("channels.sqlite3");
-        Arc::new(LocalChannelStore::open(&path).unwrap())
-    }
-    fn keeps_thread_reports(&self) {
-        let path = self.kept_in("thread-reports.sqlite3");
-        self.service
-            .bind_thread_reports(Arc::new(LocalThreadReports::open(&path).unwrap()));
-    }
     fn new() -> Self {
         Self::with_erasers(ProviderSessionErasers::default())
     }
@@ -516,7 +473,8 @@ impl Fixture {
             Some(absolute("/work/default")),
         )
         .unwrap();
-        crate::conversation_test_support::bind_memory_artifacts(&service);
+        let (artifact_store, artifacts) =
+            crate::conversation_test_support::bind_memory_chat_artifacts(&service);
         service.bind_commands(storage);
         let kept = Arc::new(LocalChannelStore::open(&root.join("channels.sqlite3")).unwrap());
         service.bind_reply_styles(kept.clone());
@@ -526,6 +484,8 @@ impl Fixture {
         service.bind_settings_audit(settings.clone());
         Self {
             service,
+            artifacts,
+            artifact_store,
             source,
             settings,
             folders,
@@ -2932,7 +2892,7 @@ async fn spec_plugin_011_deleting_an_apps_project_removes_it_and_only_its_chats(
             .await
             .unwrap();
     }
-    let store = fixture.service.artifact_store().unwrap().clone();
+    let store = fixture.artifact_store.clone();
     for (index, chat) in [&by_app, &by_person, &elsewhere].into_iter().enumerate() {
         let record = crate::application::load_conversation(fixture.metadata.as_ref(), chat)
             .await
@@ -3545,13 +3505,13 @@ async fn spec_plugin_010_an_app_saves_an_artifact_for_the_person_in_a_chat_made_
         Some("Cells study sheet.md")
     );
     let listing = fixture
-        .service
+        .artifacts
         .artifact_versions(
-            &crate::application::ArtifactReach::Chat(
+            &nessa_chat_artifacts::ArtifactReach::Chat(
                 chat.clone(),
-                crate::application::CommentReader::Checked,
+                nessa_chat_artifacts::CommentReader::Checked,
             ),
-            &caller("person", "read"),
+            &nessa_chat_ports::ChatCaller::from(&caller("person", "read")),
             &written.id,
         )
         .await
@@ -3650,13 +3610,13 @@ async fn spec_plugin_010_an_app_saves_an_artifact_for_the_person_in_a_chat_made_
         .is_err());
     assert_eq!(
         fixture
-            .service
+            .artifacts
             .artifact_versions(
-                &crate::application::ArtifactReach::Chat(
+                &nessa_chat_artifacts::ArtifactReach::Chat(
                     chat.clone(),
-                    crate::application::CommentReader::Checked
+                    nessa_chat_artifacts::CommentReader::Checked
                 ),
-                &caller("person", "read"),
+                &nessa_chat_ports::ChatCaller::from(&caller("person", "read")),
                 &written.id
             )
             .await
@@ -3763,13 +3723,13 @@ async fn spec_plugin_010_a_governed_app_saves_into_a_chat_it_creates_and_not_onc
     ));
     assert_eq!(
         fixture
-            .service
+            .artifacts
             .artifact_versions(
-                &crate::application::ArtifactReach::Chat(
+                &nessa_chat_artifacts::ArtifactReach::Chat(
                     chat.clone(),
-                    crate::application::CommentReader::Checked
+                    nessa_chat_artifacts::CommentReader::Checked
                 ),
-                &caller("person", "read"),
+                &nessa_chat_ports::ChatCaller::from(&caller("person", "read")),
                 &written.id
             )
             .await
@@ -3900,12 +3860,6 @@ async fn spec_plugin_010_a_save_refused_before_its_chat_says_why_and_leaves_no_c
 mod app_chats;
 #[path = "companion_calls.rs"]
 mod companion_calls;
-#[cfg(unix)]
-#[path = "person_words.rs"]
-mod person_words;
-#[cfg(unix)]
-#[path = "project_view.rs"]
-mod project_view;
 
 struct Offered;
 
@@ -4092,12 +4046,6 @@ async fn spec_chatmove_002_a_restored_chat_fetches_its_history_before_it_leaves(
     assert_eq!(*fetches.0.lock().unwrap(), [chat.to_string()]);
     real.service.shutdown().await.unwrap();
 }
-#[cfg(unix)]
-#[path = "project_messages.rs"]
-mod project_messages;
-#[cfg(unix)]
-#[path = "project_notices.rs"]
-mod project_notices;
 
 #[cfg(unix)]
 mod linked_folders {

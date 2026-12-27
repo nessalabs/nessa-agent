@@ -4146,18 +4146,15 @@
       "artifacts.change": "artifacts.change",
       "owner.surface": "window.own"
     },
-    "webhook_places.rs": {
-      "sessions.history": "sessions.history"
-    },
     "hook_chats.rs": {
       "sessions.change": "sessions.change"
     }
   },
   "namedAgain": {
-    "crates/nessa-auth/src/adapters/cedar/policies.cedar#app_credential.issue": [
+    "crates/nessa-auth-adapters/src/cedar/policies.cedar#app_credential.issue": [
       "plugins.issueCredential"
     ],
-    "crates/nessa-auth/src/adapters/local/registry.rs": ["credentials.issue"],
+    "crates/nessa-auth-adapters/src/local/registry.rs": ["credentials.issue"],
     "crates/nessa-auth/src/application/pairing/admission.rs": ["pairings.create"],
     "crates/nessa-conversation-stores/src/infrastructure/usage_limit_policy/cedar/policies.cedar": [
       "gateway.setAutoContinue"

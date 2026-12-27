@@ -8,10 +8,10 @@ use nessa_projection::transcript::{
     page, uploads, PageError, TranscriptAttachmentRange, TranscriptPage,
 };
 
-pub(crate) const WHOAMI: &str = "whoami";
-pub(crate) const READ: &str = "read_transcript";
-pub(crate) const SEARCH: &str = "search_transcript";
-pub(crate) const ATTACHMENT: &str = "read_attachment";
+pub const WHOAMI: &str = "whoami";
+pub const READ: &str = "read_transcript";
+pub const SEARCH: &str = "search_transcript";
+pub const ATTACHMENT: &str = "read_attachment";
 
 const CHUNK: usize = 21 * 1024;
 
@@ -79,7 +79,7 @@ impl ConversationService {
             .await
     }
 
-    pub(crate) async fn attachment_range(
+    pub async fn attachment_range(
         &self,
         id: &ConversationId,
         caller: &ConversationCaller,

@@ -587,7 +587,7 @@ async fn actual_post_holds_revocation_and_production_cleanup_joins_it_before_con
         .unwrap();
     // This canonical adapter future polls its actual write-fence acquisition
     // directly, before any task spawn or registry publication.
-    let mut revoke = f.runtime.credentials().revoke(RevokeCredentialRequest {
+    let mut revoke = f.credentials.revoke(RevokeCredentialRequest {
         request_id: "delivery-held-revoke".into(),
         issuer_principal_id: "owner".into(),
         credential_id: credential,
@@ -601,6 +601,7 @@ async fn actual_post_holds_revocation_and_production_cleanup_joins_it_before_con
     let mut cleanup = Box::pin(crate::composition::cleanup_product(
         &report,
         &f.state,
+        Some(f.runtime.as_ref()),
         async { Ok(()) },
         async { Ok(()) },
         None::<Ready<Result<(), ConversationError>>>,
@@ -745,14 +746,14 @@ struct ColdRuntime {
 }
 async fn cold_runtime(root: &std::path::Path, now: u64, http: Arc<dyn WebhookHttp>) -> ColdRuntime {
     let private = root.join("private");
-    let credentials = Arc::new(
-        LocalCredentialStore::open(
+    let credentials = Arc::new(SignInStore::new(std::sync::Arc::new(
+        nessa_auth_adapters::local::RegistryFile::open(
             &private,
             "auth.json",
             Arc::new(CedarPolicyEvaluator::new().unwrap()),
         )
         .unwrap(),
-    );
+    )));
     let clock = Arc::new(Time::new(now));
     let store = Arc::new(
         SqlOutbox::open(

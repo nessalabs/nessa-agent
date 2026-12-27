@@ -26,7 +26,7 @@ impl ConnectionWork {
         }
     }
 
-    pub(in crate::product::socket) fn next(&self) -> ConnectionId {
+    pub(in crate::product) fn next(&self) -> ConnectionId {
         self.ids.next()
     }
 

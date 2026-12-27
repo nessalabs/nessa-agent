@@ -1,10 +1,12 @@
 use super::super::artifacts::library;
 use super::*;
-use crate::product::following::OneArtifact;
 use async_trait::async_trait;
 use nessa_agent_ports::agent_execution::sessions::ArtifactId;
+use nessa_chat_artifacts::ArtifactReach;
 use nessa_gateway_follows::contract_tests::{whole_contract, SourceHarness};
 use nessa_gateway_follows::{Followed, Read, Then};
+use nessa_gateway_frame::follows::Admitted;
+use nessa_gateway_work::following::OneArtifact;
 use std::sync::atomic::AtomicUsize;
 
 struct ArtifactFixture {
@@ -32,8 +34,12 @@ impl ArtifactFixture {
         let caller = caller(&self.inner.session, "look".into());
         let read = self
             .inner
-            .service
-            .readable_artifact(&caller, self.id())
+            .state
+            .conversation
+            .artifacts
+            .as_ref()
+            .unwrap()
+            .readable_artifact(&nessa_chat_ports::ChatCaller::from(&caller), self.id())
             .await;
         read.unwrap().change
     }
@@ -44,11 +50,14 @@ impl SourceHarness for ArtifactFixture {
     type Source = OneArtifact;
 
     async fn follow(&self) -> OneArtifact {
-        OneArtifact::new(&self.inner.state, self.id(), None)
+        OneArtifact::new(self.inner.state.conversation.artifacts.clone(), self.id())
     }
 
-    fn caller(&self) -> AuthenticatedSession {
-        self.inner.session.clone()
+    fn caller(&self) -> Admitted<ArtifactReach> {
+        Admitted {
+            session: self.inner.session.clone(),
+            proof: ArtifactReach::Artifact,
+        }
     }
 
     async fn change(&self) -> String {
@@ -157,7 +166,14 @@ async fn spec_artstore_029_a_stranger_follows_nothing() {
     stranger.follow_artifact("plan", artifact).await;
     assert_eq!(refusal(&stranger.told("plan").await), "not_allowed");
     let gone = caller(&inner.session, "elsewhere".into());
-    let deleted = inner.service.delete_artifact(gone, fixture.id()).await;
+    let deleted = inner
+        .state
+        .conversation
+        .artifacts
+        .as_ref()
+        .unwrap()
+        .delete_artifact(nessa_chat_ports::ChatCaller::from(&gone), fixture.id())
+        .await;
     deleted.unwrap();
     assert_eq!(refusal(&client.told("plan").await), "not_allowed");
     stranger.close().await;

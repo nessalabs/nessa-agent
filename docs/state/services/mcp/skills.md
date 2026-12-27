@@ -14,8 +14,8 @@ sources:
   - "crates/nessa-mcp-protocol/src/skills.rs"
   - "crates/nessa-mcp-client/src/servers.rs"
   - "crates/nessa-mcp-client/src/stand_in.rs"
-  - "crates/nessa-conversation/src/mcp_servers/infrastructure/built_in.rs"
-  - "crates/nessa-gateway/src/cli/infrastructure/mcp.rs"
+  - "crates/nessa-conversation-local/src/mcp_servers/infrastructure/built_in.rs"
+  - "crates/nessa-gateway-host/src/cli/infrastructure/mcp.rs"
 diagramLinks: {}
 model:
   spec: tla/services/mcp/Skills.tla

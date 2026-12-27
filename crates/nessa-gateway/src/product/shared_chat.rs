@@ -1168,8 +1168,6 @@ mod tests {
 
     use async_trait::async_trait;
     use nessa_agent_domain::agent_execution::executions::Initiation;
-    use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
-    use nessa_auth::adapters::local::{BootstrapRequest, LocalCredentialStore};
     use nessa_auth::application::dto::{
         CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
         OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
@@ -1177,6 +1175,8 @@ mod tests {
     use nessa_auth::application::ports::Clock;
     use nessa_auth::application::session::AuthenticateSession;
     use nessa_auth::domain::{AudienceId, OrganizationId, ResourceId};
+    use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
+    use nessa_auth_adapters::local::{BootstrapRequest, DeviceStore, RegistryFile, SignInStore};
     use nessa_product_values::shapes::SessionSummary;
     use nessa_projection::{CommittedCursor, Projection};
     use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame};
@@ -1191,9 +1191,7 @@ mod tests {
 
     use super::{OpenedReplica, SharedChats};
     use crate::app::dependencies::RuntimeDependencies;
-    use crate::conversation::application::{
-        AccessAction, CommentReader, ConversationCaller, ConversationLimits,
-    };
+    use crate::conversation::application::{AccessAction, ConversationCaller, ConversationLimits};
     use crate::product::chat_access::tests::dispatch;
     use crate::product::{ArtifactAccess, ChatAccess, ProductDependencies, ProductRouteState};
     use nessa_gateway_frame::{testing::admitted, AdmittedAs};
@@ -1439,9 +1437,9 @@ mod tests {
         let root = directory.path().join("auth");
         nessa_local_storage::create_directory(&root).unwrap();
         let policy = Arc::new(CedarPolicyEvaluator::new().unwrap());
-        let auth = Arc::new(
-            LocalCredentialStore::open(&root, "credentials.json", policy.clone()).unwrap(),
-        );
+        let file = Arc::new(RegistryFile::open(&root, "credentials.json", policy.clone()).unwrap());
+        let devices = Arc::new(DeviceStore::new(Arc::clone(&file)));
+        let auth = Arc::new(SignInStore::new(Arc::clone(&file)));
         let grant = |action: &str| CredentialGrantDto {
             action: action.into(),
             resource: ResourceDto {
@@ -1518,7 +1516,7 @@ mod tests {
             OrganizationId::new("org").unwrap(),
             AudienceId::new("gateway").unwrap(),
             ProductDependencies {
-                owner_phone_purpose: auth.clone(),
+                owner_phone_purpose: devices.clone(),
                 owner_phone_policy: Arc::new(
                     nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new(
                     )
@@ -1711,7 +1709,7 @@ mod tests {
         );
         assert_eq!(
             artifacts.to_read(&caller, &chat).await,
-            Ok(CommentReader::Checked)
+            Ok(nessa_chat_artifacts::CommentReader::Checked)
         );
         assert_eq!(artifacts.without_a_chat(&caller).await, Ok(()));
         let themselves = ConversationCaller::signed_in(&session, "comment".to_owned());

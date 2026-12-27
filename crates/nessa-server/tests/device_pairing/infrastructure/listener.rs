@@ -599,7 +599,7 @@ async fn spec_ndev_037_an_introduction_is_served_over_the_relay_but_not_the_tunn
         .unwrap()
         .is_err());
     assert_eq!(audit.records.lock().unwrap().len(), 1);
-    assert_eq!(fixture.registry.pending_pairings().unwrap().len(), 1);
+    assert_eq!(fixture.devices.pending_pairings().unwrap().len(), 1);
     stop.send(()).unwrap();
     tokio::time::timeout(WAIT, running)
         .await

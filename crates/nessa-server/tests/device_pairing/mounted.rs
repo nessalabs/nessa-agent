@@ -8,12 +8,8 @@ use super::product_client::ProductClient;
 use super::support::{pending, WAIT};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use nessa_auth::{
-    adapters::{
-        cedar::CedarPolicyEvaluator,
-        local::LocalCredentialStore,
-        pairing::{
-            FilePairingState, GatewayTrust, ManualCode, NativeIdentity, NativeTransport, OsEntropy,
-        },
+    adapters::pairing::{
+        FilePairingState, GatewayTrust, ManualCode, NativeIdentity, NativeTransport, OsEntropy,
     },
     application::{
         authorization::AuthorizeAction,
@@ -24,6 +20,10 @@ use nessa_auth::{
         session::AuthenticateSession,
     },
     domain::{pairing::TerminalCause, Action, AudienceId, OrganizationId, Resource, ResourceId},
+};
+use nessa_auth_adapters::{
+    cedar::CedarPolicyEvaluator,
+    local::{DeviceStore, RegistryFile, SignInStore},
 };
 use nessa_client_core::pairing::NativeEnrollmentClient;
 use nessa_conversation_stores::infrastructure::LocalReceiverAuthority;
@@ -329,12 +329,16 @@ async fn device_at_gateway(gateway: &Gateway, device: DeviceCredential) -> Devic
     let data = gateway.root.path().join("data/ci");
     #[cfg(unix)]
     let data = data.canonicalize().unwrap();
-    let registry = LocalCredentialStore::open(
-        data.join("auth"),
-        "credentials.v1.json",
-        std::sync::Arc::new(nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap()),
-    )
-    .unwrap();
+    let file = Arc::new(
+        RegistryFile::open(
+            data.join("auth"),
+            "credentials.v1.json",
+            std::sync::Arc::new(nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap()),
+        )
+        .unwrap(),
+    );
+    let registry = SignInStore::new(Arc::clone(&file));
+    let devices = DeviceStore::new(file);
     let audience = AudienceId::new(registry.gateway_id().unwrap()).unwrap();
     let keys = FilePairingState::open(&data, Path::new("native-pairing")).unwrap();
     let identity = NativeIdentity::restore(
@@ -360,9 +364,9 @@ async fn device_at_gateway(gateway: &Gateway, device: DeviceCredential) -> Devic
     });
     let accepted = NativeTransport::accept(server.accept().unwrap().0, &identity).unwrap();
     connect.join().unwrap().unwrap();
-    let verifier = registry.device_verifier(accepted.device_proof());
+    let verifier = devices.device_verifier(accepted.device_proof());
     let session = AuthenticateSession {
-        policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
+        policy: &nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         verifier: &verifier,
         access: &registry,
         clock: &RuntimeClock,
@@ -410,7 +414,7 @@ async fn device_at_gateway(gateway: &Gateway, device: DeviceCredential) -> Devic
     DeviceAtGateway {
         authenticated,
         receiver_active: binding.active,
-        cleanup_pending: registry.read_pairing(invitation).unwrap().cleanup_pending(),
+        cleanup_pending: devices.read_pairing(invitation).unwrap().cleanup_pending(),
     }
 }
 
@@ -688,12 +692,14 @@ async fn a_missing_journal_stops_a_gateway_that_still_owes_cleanup() {
     // Killed, so shutdown's reconciliation never runs and the fence stays owed.
     drop(server);
     let data = gateway.root.path().join("data/ci");
-    let registry = LocalCredentialStore::open(
-        data.join("auth"),
-        "credentials.v1.json",
-        std::sync::Arc::new(nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap()),
-    )
-    .unwrap();
+    let registry = DeviceStore::new(Arc::new(
+        RegistryFile::open(
+            data.join("auth"),
+            "credentials.v1.json",
+            std::sync::Arc::new(nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap()),
+        )
+        .unwrap(),
+    ));
     assert!(
         registry
             .pending_pairings()
@@ -853,12 +859,14 @@ async fn native_disabled_then_enabled_keeps_one_key_and_avoids_org_keys_not_rota
 
 /// The actions a credential `token` carries, read from the registry at `data`.
 async fn grants(data: &Path, token: &str) -> Vec<String> {
-    let store = LocalCredentialStore::open(
-        data.join("ci/auth"),
-        "credentials.v1.json",
-        std::sync::Arc::new(nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap()),
-    )
-    .unwrap();
+    let store = SignInStore::new(Arc::new(
+        RegistryFile::open(
+            data.join("ci/auth"),
+            "credentials.v1.json",
+            std::sync::Arc::new(nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap()),
+        )
+        .unwrap(),
+    ));
     let gateway = AudienceId::new(store.gateway_id().unwrap()).unwrap();
     let evidence = CredentialEvidence::new(token.trim().as_bytes().to_vec()).unwrap();
     let verified = store.verify(&evidence, &gateway).await.unwrap();
@@ -924,12 +932,16 @@ async fn recovered_old_owner_can_pair_devices() {
     let mut gateway = Gateway::new(true);
     let data = gateway.root.path().join("data");
     let (old, owner_principal, organization_id, gateway_id) = {
-        let store = LocalCredentialStore::open(
-            data.join("ci/auth"),
-            "credentials.v1.json",
-            std::sync::Arc::new(nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap()),
-        )
-        .unwrap();
+        let store = SignInStore::new(Arc::new(
+            RegistryFile::open(
+                data.join("ci/auth"),
+                "credentials.v1.json",
+                std::sync::Arc::new(
+                    nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
+                ),
+            )
+            .unwrap(),
+        ));
         let issued = store
             .recover_owner(
                 "old-owner".into(),

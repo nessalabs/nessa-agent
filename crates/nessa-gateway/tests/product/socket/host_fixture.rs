@@ -95,3 +95,63 @@ impl HostProductFixture {
         }
     }
 }
+
+pub async fn surface_dispatch_fixture(
+    granted: bool,
+    method: &str,
+    params: serde_json::Value,
+) -> nessa_protocol::protocol::OutgoingMessage {
+    let (state, authority) = fixture(MembershipRole::Member);
+    if !granted {
+        let mut held = authority.snapshot.lock().unwrap();
+        let organization = held.credential.organization_id().clone();
+        held.credential = Credential::new(
+            CredentialId::new("credential").unwrap(),
+            PrincipalId::new("principal").unwrap(),
+            organization.clone(),
+            AudienceId::new("gateway").unwrap(),
+            100,
+            200,
+            vec![Grant::new(
+                Action::new("sessions.history").unwrap(),
+                Resource::new(organization, ResourceId::new("gateway-resource").unwrap()),
+            )],
+        )
+        .unwrap();
+    }
+    let session = nessa_auth::application::session::AuthenticateSession {
+        policy: state.policy.as_ref(),
+        verifier: state.verifier.as_ref(),
+        access: state.access.as_ref(),
+        clock: state.clock.as_ref(),
+    }
+    .execute(
+        &CredentialEvidence::new(b"secret".to_vec()).unwrap(),
+        state.audience(),
+    )
+    .await
+    .unwrap();
+    let frame = RequestFrame {
+        kind: "req".into(),
+        id: "surface".into(),
+        method: method.into(),
+        params,
+    };
+    let connection = state.connection_work.next();
+    let _browser = state.browsers.keep(connection, state.browser.clone());
+    let admitted = state
+        .admission
+        .admit(super::Request::decode(frame))
+        .ok()
+        .unwrap();
+    super::dispatch_on(
+        &state,
+        &session,
+        admitted,
+        super::Places {
+            connection: Some(connection),
+            ..super::Places::default()
+        },
+    )
+    .await
+}

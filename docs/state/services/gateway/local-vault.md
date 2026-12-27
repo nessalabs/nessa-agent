@@ -10,7 +10,7 @@ sources:
   - crates/nessa-vault/src/application/vault.rs
   - crates/nessa-client-core/src/local_product.rs
   - crates/nessa-vault/src/domain/passphrase.rs
-  - crates/nessa-gateway/src/core/process_memory.rs
+  - crates/nessa-gateway-host/src/core/process_memory.rs
   - crates/nessa-vault/tests/passphrase_change.rs
   - crates/nessa-vault/src/infrastructure/encrypted_file.rs
   - crates/nessa-vault/tests/lifecycle.rs

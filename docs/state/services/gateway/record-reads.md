@@ -18,9 +18,9 @@ sources:
   - "crates/nessa-conversation-stores/src/infrastructure/record_read/source.rs"
   - "crates/nessa-conversation-stores/src/infrastructure/record_scope.rs"
   - "crates/nessa-server/src/core/read_workers/workers.rs"
-  - "crates/nessa-gateway/src/webhooks/application/admission.rs"
-  - "crates/nessa-gateway/src/webhooks/application/source.rs"
-  - "crates/nessa-gateway/tests/webhooks/infrastructure/source.rs"
+  - "crates/nessa-webhook-delivery/src/webhooks/application/admission.rs"
+  - "crates/nessa-webhook-delivery/src/webhooks/application/source.rs"
+  - "crates/nessa-webhook-delivery/tests/webhooks/infrastructure/source.rs"
   - "crates/nessa-client-core/tests/protected/deadline_stream.rs"
 diagramLinks: {}
 model:

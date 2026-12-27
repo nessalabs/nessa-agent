@@ -4,30 +4,31 @@ use async_trait::async_trait;
 use nessa_agent_ports::agent_execution::sessions::{ArtifactId, ArtifactName};
 use nessa_artifacts::application::{Arranged, Artifact};
 use nessa_artifacts::domain::Place;
-use nessa_conversation::application::{
-    ArtifactChatsPage, ArtifactReach, ConversationCaller, ConversationError, ConversationService,
-    LibraryAsk, LibraryChange, LibraryPage, LibraryRefusal,
+use nessa_chat_artifacts::{
+    ArtifactChatsPage, ArtifactReach, ChatArtifacts, LibraryAsk, LibraryChange, LibraryPage,
 };
+use nessa_chat_ports::{ChatCaller, ChatPortError};
+use nessa_conversation::application::ConversationCaller;
 use nessa_session_view::domain::ConversationId;
 
 use super::{ArtifactRule, Artifacts, Failed};
 
-pub struct ServiceArtifacts(pub Arc<ConversationService>);
+pub struct ServiceArtifacts(pub Arc<ChatArtifacts>);
 
-fn failed(error: ConversationError) -> Failed {
+fn failed(error: ChatPortError) -> Failed {
     Failed::Refused(match error {
-        ConversationError::ArtifactNotFound => ArtifactRule::ArtifactNotFound,
-        ConversationError::NotFound | ConversationError::Deleted => ArtifactRule::ChatNotFound,
-        ConversationError::ChannelNotFound => ArtifactRule::ProjectNotFound,
-        ConversationError::StaleVersion => ArtifactRule::NameMoved,
-        ConversationError::Library(LibraryRefusal::FolderNotFound) => ArtifactRule::FolderNotFound,
-        ConversationError::Library(LibraryRefusal::OtherOwner) => ArtifactRule::OtherOwner,
-        ConversationError::Library(LibraryRefusal::KindChanged) => ArtifactRule::KindChanged,
-        ConversationError::Quota => ArtifactRule::StorageFull,
-        ConversationError::OutputsFull => ArtifactRule::LinksFull,
-        ConversationError::IdempotencyConflict => ArtifactRule::RequestReused,
-        ConversationError::MethodUnavailable => ArtifactRule::NoneKept,
-        ConversationError::InvalidInput => ArtifactRule::Malformed,
+        ChatPortError::ArtifactNotFound => ArtifactRule::ArtifactNotFound,
+        ChatPortError::NotFound | ChatPortError::Deleted => ArtifactRule::ChatNotFound,
+        ChatPortError::ProjectNotFound => ArtifactRule::ProjectNotFound,
+        ChatPortError::StaleVersion => ArtifactRule::NameMoved,
+        ChatPortError::LibraryFolderNotFound => ArtifactRule::FolderNotFound,
+        ChatPortError::LibraryOtherOwner => ArtifactRule::OtherOwner,
+        ChatPortError::LibraryKindChanged => ArtifactRule::KindChanged,
+        ChatPortError::Quota => ArtifactRule::StorageFull,
+        ChatPortError::OutputsFull => ArtifactRule::LinksFull,
+        ChatPortError::IdempotencyConflict => ArtifactRule::RequestReused,
+        ChatPortError::MethodUnavailable => ArtifactRule::NoneKept,
+        ChatPortError::InvalidInput => ArtifactRule::Malformed,
         _ => return Failed::Lost,
     })
 }
@@ -39,6 +40,7 @@ impl Artifacts for ServiceArtifacts {
         reader: ConversationCaller,
         ask: LibraryAsk,
     ) -> Result<LibraryPage, Failed> {
+        let reader = ChatCaller::from(&reader);
         self.0.artifact_library(&reader, ask).await.map_err(failed)
     }
 
@@ -48,6 +50,7 @@ impl Artifacts for ServiceArtifacts {
         reach: ArtifactReach,
         artifact: ArtifactId,
     ) -> Result<bool, Failed> {
+        let reader = ChatCaller::from(&reader);
         self.0
             .artifact_opened(&reader, &reach, &artifact)
             .await
@@ -60,6 +63,7 @@ impl Artifacts for ServiceArtifacts {
         artifact: ArtifactId,
         after: Option<ConversationId>,
     ) -> Result<ArtifactChatsPage, Failed> {
+        let reader = ChatCaller::from(&reader);
         self.0
             .artifact_chats(&reader, artifact, after)
             .await
@@ -72,6 +76,7 @@ impl Artifacts for ServiceArtifacts {
         name: ArtifactName,
         place: Place,
     ) -> Result<Artifact, Failed> {
+        let by = ChatCaller::from(&by);
         self.0
             .create_artifact(by, name, place)
             .await
@@ -83,10 +88,12 @@ impl Artifacts for ServiceArtifacts {
         by: ConversationCaller,
         change: LibraryChange,
     ) -> Result<Arranged, Failed> {
+        let by = ChatCaller::from(&by);
         self.0.change_library(by, change).await.map_err(failed)
     }
 
     async fn delete(&self, by: ConversationCaller, artifact: ArtifactId) -> Result<(), Failed> {
+        let by = ChatCaller::from(&by);
         self.0.delete_artifact(by, artifact).await.map_err(failed)
     }
 
@@ -96,6 +103,7 @@ impl Artifacts for ServiceArtifacts {
         artifact: ArtifactId,
         chat: ConversationId,
     ) -> Result<bool, Failed> {
+        let by = ChatCaller::from(&by);
         self.0
             .link_artifact(by, artifact, chat)
             .await
@@ -108,6 +116,7 @@ impl Artifacts for ServiceArtifacts {
         artifact: ArtifactId,
         chat: ConversationId,
     ) -> Result<bool, Failed> {
+        let by = ChatCaller::from(&by);
         self.0
             .unlink_artifact(by, artifact, chat)
             .await
@@ -123,40 +132,37 @@ mod tests {
     fn spec_workarea_022_each_refusal_of_the_service_is_one_rule() {
         for (error, rule) in [
             (
-                ConversationError::ArtifactNotFound,
+                ChatPortError::ArtifactNotFound,
                 ArtifactRule::ArtifactNotFound,
             ),
-            (ConversationError::NotFound, ArtifactRule::ChatNotFound),
-            (ConversationError::Deleted, ArtifactRule::ChatNotFound),
+            (ChatPortError::NotFound, ArtifactRule::ChatNotFound),
+            (ChatPortError::Deleted, ArtifactRule::ChatNotFound),
             (
-                ConversationError::ChannelNotFound,
+                ChatPortError::ProjectNotFound,
                 ArtifactRule::ProjectNotFound,
             ),
-            (ConversationError::StaleVersion, ArtifactRule::NameMoved),
+            (ChatPortError::StaleVersion, ArtifactRule::NameMoved),
             (
-                ConversationError::Library(LibraryRefusal::FolderNotFound),
+                ChatPortError::LibraryFolderNotFound,
                 ArtifactRule::FolderNotFound,
             ),
+            (ChatPortError::LibraryOtherOwner, ArtifactRule::OtherOwner),
+            (ChatPortError::LibraryKindChanged, ArtifactRule::KindChanged),
+            (ChatPortError::Quota, ArtifactRule::StorageFull),
+            (ChatPortError::OutputsFull, ArtifactRule::LinksFull),
             (
-                ConversationError::Library(LibraryRefusal::OtherOwner),
-                ArtifactRule::OtherOwner,
-            ),
-            (
-                ConversationError::Library(LibraryRefusal::KindChanged),
-                ArtifactRule::KindChanged,
-            ),
-            (ConversationError::Quota, ArtifactRule::StorageFull),
-            (ConversationError::OutputsFull, ArtifactRule::LinksFull),
-            (
-                ConversationError::IdempotencyConflict,
+                ChatPortError::IdempotencyConflict,
                 ArtifactRule::RequestReused,
             ),
-            (ConversationError::MethodUnavailable, ArtifactRule::NoneKept),
-            (ConversationError::InvalidInput, ArtifactRule::Malformed),
+            (ChatPortError::MethodUnavailable, ArtifactRule::NoneKept),
+            (ChatPortError::InvalidInput, ArtifactRule::Malformed),
         ] {
             assert_eq!(failed(error), Failed::Refused(rule));
         }
-        for lost in [ConversationError::Unavailable, ConversationError::Metadata] {
+        for lost in [
+            ChatPortError::Unavailable,
+            ChatPortError::Storage("io".into()),
+        ] {
             assert_eq!(failed(lost), Failed::Lost);
         }
     }

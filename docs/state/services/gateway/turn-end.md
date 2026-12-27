@@ -12,7 +12,7 @@ sources:
   - design/features/gateway/answer.md
   - crates/nessa-conversation/src/application/service/sending/turn_standing.rs
   - crates/nessa-conversation/src/application/service/sending/settled_turns.rs
-  - crates/nessa-gateway/src/product/following/turn.rs
+  - crates/nessa-gateway-sessions/src/following/turn.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/TurnEnd.tla

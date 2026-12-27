@@ -227,3 +227,72 @@ test("a crate that says it is an adapter crate may not have a domain or applicat
     /says it is an adapter crate, and an adapter crate has no domain or application layer/,
   )
 })
+
+test("test code and test-support modules may name adapter crates, without false exemptions", () => {
+  const manifests = new Map([
+    ["crates/nessa-data/Cargo.toml", fixture("adapter-crate.toml")],
+  ])
+  const roots = ["crates/nessa-x/src/lib.rs"]
+  const allowed = new Map([
+    [
+      "crates/nessa-x/src/lib.rs",
+      '#[cfg(any(test, feature = "test-support"))]\npub mod testing;\nmod foo;\n',
+    ],
+    ["crates/nessa-x/src/testing.rs", "use nessa_data::local::Store;\n"],
+    [
+      "crates/nessa-x/src/foo.rs",
+      '#[cfg(feature = "test-support")]\nmod bar;\n#[cfg(test)]\nmod tests { use nessa_data::local::Store; }\n',
+    ],
+    ["crates/nessa-x/src/foo/bar.rs", "use nessa_data::local::Store;\n"],
+  ])
+  assert.deepEqual(
+    vendorPlacementFailures(allowed, [], "2026-12-03", manifests, roots),
+    [],
+  )
+
+  const commented = new Map([
+    [
+      "crates/nessa-x/src/lib.rs",
+      '// #[cfg(feature = "test-support")] mod prod;\nmod prod;\n',
+    ],
+    ["crates/nessa-x/src/prod.rs", "use nessa_data::local::Store;\n"],
+  ])
+  assert.equal(
+    vendorPlacementFailures(commented, [], "2026-12-03", manifests, roots).length,
+    1,
+  )
+
+  const dual = new Map([
+    [
+      "crates/nessa-x/src/lib.rs",
+      '#[cfg(feature = "test-support")] mod shared;\nmod shared;\n',
+    ],
+    ["crates/nessa-x/src/shared.rs", "use nessa_data::local::Store;\n"],
+  ])
+  assert.equal(
+    vendorPlacementFailures(dual, [], "2026-12-03", manifests, roots).length,
+    1,
+  )
+
+  const nonTestAny = new Map([
+    [
+      "crates/nessa-x/src/lib.rs",
+      '#[cfg(any(unix, feature = "test-support"))] mod unix_prod;\n',
+    ],
+    ["crates/nessa-x/src/unix_prod.rs", "use nessa_data::local::Store;\n"],
+  ])
+  assert.equal(
+    vendorPlacementFailures(nonTestAny, [], "2026-12-03", manifests, roots).length,
+    1,
+  )
+
+  const wrongDir = new Map([
+    ["crates/nessa-x/src/lib.rs", "mod foo;\nmod bar;\n"],
+    ["crates/nessa-x/src/foo.rs", '#[cfg(feature = "test-support")] mod bar;\n'],
+    ["crates/nessa-x/src/bar.rs", "use nessa_data::local::Store;\n"],
+  ])
+  assert.equal(
+    vendorPlacementFailures(wrongDir, [], "2026-12-03", manifests, roots).length,
+    1,
+  )
+})

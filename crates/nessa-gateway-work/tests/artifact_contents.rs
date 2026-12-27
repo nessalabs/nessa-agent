@@ -10,14 +10,16 @@ use nessa_artifacts::infrastructure::{MemoryBytes, MemoryRecords};
 use nessa_auth::application::people_admin::{PersonAdmin, PersonAdminError, PersonRenameRequest};
 use nessa_auth::application::ports::PortFuture;
 use nessa_auth::domain::{OrganizationId, PersonName, PrincipalId};
+use nessa_chat_artifacts::{
+    ArtifactCommentsView, ArtifactListing, ArtifactReach, ArtifactRepliesView, CommentAnswer,
+    CommentAsk, CommentReader,
+};
 use nessa_contract_work::methods::{
     ArtifactsAddComment, ArtifactsAddReply, ArtifactsAddVersion as Revise, ArtifactsGet,
     ArtifactsListComments, ArtifactsListReplies, ArtifactsListVersions, ArtifactsResolveComment,
 };
 use nessa_conversation::application::{
-    ArtifactCommentsView, ArtifactListing, ArtifactReach, ArtifactRepliesView, ArtifactRevise,
-    CommentAnswer, CommentAsk, CommentReader, ConversationCaller, ConversationLimits,
-    ConversationService,
+    ArtifactRevise, ConversationCaller, ConversationLimits, ConversationService,
 };
 use nessa_conversation_stores::conversation_test_support::{bind_artifact_store, fixture};
 use nessa_gateway_frame::testing::{admitted, person};
@@ -331,12 +333,15 @@ async fn spec_workarea_024_an_artifact_is_read_and_talked_about_without_a_chat()
         Arc::new(MemoryRecords::default()),
         Arc::new(MemoryBytes::default()),
     );
-    bind_artifact_store(&service, store);
+    let artifacts = bind_artifact_store(&service, store);
     let service: Arc<ConversationService> = Arc::new(service);
     let caller = ann(AdmittedAs::Owner);
-    let made = service
+    let made = artifacts
         .create_artifact(
-            ConversationCaller::signed_in(caller.session(), "make".into()),
+            nessa_chat_ports::ChatCaller::from(&ConversationCaller::signed_in(
+                caller.session(),
+                "make".into(),
+            )),
             ArtifactName::new("Plan.md").unwrap(),
             Place::default(),
         )
@@ -344,7 +349,10 @@ async fn spec_workarea_024_an_artifact_is_read_and_talked_about_without_a_chat()
         .unwrap();
     let area = ContentsArea {
         door: Door::new(None),
-        contents: Some(Arc::new(ServiceContents(service))),
+        contents: Some(Arc::new(ServiceContents {
+            artifacts,
+            conversations: service,
+        })),
         people: Some(Arc::new(Names)),
     };
     let id = made.id.to_string();

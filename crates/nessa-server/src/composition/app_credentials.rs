@@ -1,12 +1,9 @@
 //! Installed apps' own credentials, kept in the same local credential
 //! registry as every other credential: issued through its app path
-//! (`LocalCredentialStore::issue_app`, which asks Cedar
 //! `appCredential.issue` of the owner), revoked through the credential
 //! admin, and checked by the same store when an app signs in.
 use std::sync::Arc;
 
-use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
-use nessa_auth::adapters::local::{LocalCredentialStore, LocalStoreError};
 use nessa_auth::application::app_credential::{
     is_app_principal, AppCredentials, AppRights, IssueAppCredential,
 };
@@ -14,9 +11,12 @@ use nessa_auth::application::credential_admin::{
     CredentialAdmin, CredentialAdminError, IssueCredentialOutcome, ListCredentialsRequest,
     RevokeCredentialRequest,
 };
+use nessa_auth::application::credential_registry::LocalStoreError;
 use nessa_auth::application::ports::{Clock, PortFuture};
 use nessa_auth::application::session::{AdmitAppUsage, AppUsage, AuthenticatedSession};
 use nessa_auth::domain::{AudienceId, CredentialId, OrganizationId, PrincipalId};
+use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
+use nessa_auth_adapters::local::{AppStore, SignInStore};
 use nessa_types::app_identity::ExtensionAppId;
 use uuid::Uuid;
 
@@ -31,7 +31,8 @@ use nessa_installed_apps::application::{
 const APP_CREDENTIAL_LIFETIME_SECONDS: u64 = 365 * 24 * 60 * 60;
 
 pub(super) struct LocalAppCredentials {
-    pub(super) store: Arc<LocalCredentialStore>,
+    pub(super) apps: Arc<AppStore>,
+    pub(super) store: Arc<SignInStore>,
     pub(super) admin: Arc<dyn CredentialAdmin>,
     pub(super) policy: Arc<CedarPolicyEvaluator>,
 }
@@ -56,7 +57,7 @@ impl LocalAppCredentials {
             .filter(|metadata| {
                 CredentialId::new(&metadata.id)
                     .ok()
-                    .and_then(|id| self.store.app_binding(&id, now).ok())
+                    .and_then(|id| self.apps.app_binding(&id, now).ok())
                     .is_some_and(|binding| binding.app() == app)
             })
             .map(|metadata| metadata.id)
@@ -135,7 +136,7 @@ impl AppCredentialAuthority for LocalAppCredentials {
             let expires_at = SystemClock.unix_seconds() + APP_CREDENTIAL_LIFETIME_SECONDS;
             let granted = rights.iter().collect::<Vec<_>>();
             let outcome = self
-                .store
+                .apps
                 .issue_app(
                     owner,
                     IssueAppCredential {
@@ -183,7 +184,7 @@ impl AppCredentialAuthority for LocalAppCredentials {
     }
 
     fn sessions(&self) -> &dyn AppCredentials {
-        self.store.as_ref()
+        self.apps.as_ref()
     }
 
     fn principal(
@@ -195,7 +196,7 @@ impl AppCredentialAuthority for LocalAppCredentials {
             .map_err(|_| CredentialRefusal::Unavailable)?;
         let audience =
             AudienceId::new(&owner.audience_id).map_err(|_| CredentialRefusal::Unavailable)?;
-        self.store
+        self.apps
             .app_principal_for(&organization, &audience, app)
             .map(|principal| principal.as_str().to_owned())
             .map_err(|_| CredentialRefusal::Unavailable)
@@ -217,7 +218,7 @@ mod tests;
 /// service where its create or send takes effect: Cedar
 /// `appCredential.use`, of the credential the app signed in with.
 pub(super) struct AppUsageAdmission {
-    pub(super) store: Arc<LocalCredentialStore>,
+    pub(super) apps: Arc<AppStore>,
     pub(super) policy: Arc<CedarPolicyEvaluator>,
 }
 
@@ -235,7 +236,7 @@ impl PrincipalAdmission for AppUsageAdmission {
             // An app's surface is the credential it signed in with.
             let credential = CredentialId::new(&caller.surface_id).map_err(|_| ())?;
             AdmitAppUsage {
-                credentials: self.store.as_ref(),
+                credentials: self.apps.as_ref(),
                 clock: &SystemClock,
                 policy: self.policy.as_ref(),
             }

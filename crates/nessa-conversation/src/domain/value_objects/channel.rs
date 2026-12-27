@@ -67,21 +67,12 @@ pub struct ChannelId(String);
 impl ChannelId {
     /// The channel conversations made in no other channel are in. It is not
     /// stored: its folder is the gateway's configured workspace.
-    pub const DEFAULT: &'static str = "default";
-    const PREFIX: &'static str = "ch_";
-    const RANDOM_CHARS: usize = 10;
-    const ALPHABET: &'static [u8; 32] = b"abcdefghijklmnopqrstuvwxyz234567";
+    pub const DEFAULT: &'static str = nessa_conversation_core::channel_id::DEFAULT_CHANNEL_ID;
 
     /// # Errors
     /// Neither [`Self::DEFAULT`] nor `ch_` and ten base32 characters.
     pub fn new(value: &str) -> Result<Self, ChannelRefusal> {
-        if value == Self::DEFAULT {
-            return Ok(Self(value.to_owned()));
-        }
-        let Some(rest) = value.strip_prefix(Self::PREFIX) else {
-            return Err(ChannelRefusal::Id);
-        };
-        if rest.len() != Self::RANDOM_CHARS || !rest.bytes().all(|b| Self::ALPHABET.contains(&b)) {
+        if !nessa_conversation_core::channel_id::is_valid_channel_id(value) {
             return Err(ChannelRefusal::Id);
         }
         Ok(Self(value.to_owned()))
@@ -94,12 +85,7 @@ impl ChannelId {
 
     /// A new id from ten random bytes; only the low five bits of each are used.
     pub fn from_random(bytes: [u8; 10]) -> Self {
-        let mut value = String::with_capacity(Self::PREFIX.len() + Self::RANDOM_CHARS);
-        value.push_str(Self::PREFIX);
-        for byte in bytes {
-            value.push(Self::ALPHABET[usize::from(byte & 0x1f)] as char);
-        }
-        Self(value)
+        Self(nessa_conversation_core::channel_id::format_channel_id_from_random(bytes))
     }
 
     pub fn is_default(&self) -> bool {

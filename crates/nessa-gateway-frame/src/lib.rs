@@ -5,6 +5,7 @@ mod connection;
 mod end;
 mod enter;
 mod fit;
+pub mod follows;
 mod handle;
 mod lanes;
 mod ports;
@@ -21,6 +22,10 @@ pub use connection::{
 pub use end::{End, How};
 pub use enter::{Admitted, Request, WayIn};
 pub use fit::{fit, page};
+pub use follows::{
+    none_is_null, not_admitted, FollowAsk, FollowCaller, FollowCheck, FollowGuard, FollowOpeners,
+    FollowSource, OpensFollows, ReadyFollow, MOST_EVENT_READERS,
+};
 pub use handle::{Handle, Refused};
 pub use lanes::{LaneFull, LaneSizes, Lanes, Place};
 pub use nessa_gateway_frame_core::{happened, Does, Failed, Happened, Said};

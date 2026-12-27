@@ -1,5 +1,7 @@
 use async_trait::async_trait;
 use nessa_artifacts::domain::{CommentAnchor, CommentId, CommentText};
+use nessa_chat_artifacts::artifact_wire::{people_in, thread_told};
+use nessa_chat_artifacts::{CommentAnswer, CommentAsk};
 use nessa_contract_work::methods::{
     ArtifactsAddComment, ArtifactsAddCommentError, ArtifactsAddReply, ArtifactsAddReplyError,
     ArtifactsResolveComment, ArtifactsResolveCommentError,
@@ -8,8 +10,6 @@ use nessa_contract_work::shapes::{
     ArtifactCommentResult, ArtifactsAddCommentParams, ArtifactsAddReplyParams,
     ArtifactsResolveCommentParams,
 };
-use nessa_conversation::application::{CommentAnswer, CommentAsk};
-use nessa_conversation::artifact_wire::{people_in, thread_told};
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_product_values::shapes::ArtifactAnchor;
 use nessa_product_values::Method;

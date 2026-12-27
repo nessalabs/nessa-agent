@@ -521,6 +521,18 @@ impl SubscriptionFixture {
             .with_shown_agents(Arc::new(
                 crate::product::shown_agents::stand_in::ListedAgents::of(composed_catalog()),
             ));
+        let work_opener = crate::product::library_door::tests::work_follows(&state, None);
+        let state = state.with_follow_openers(
+            nessa_gateway_frame::FollowOpeners::new()
+                .and(work_opener)
+                .and(Arc::new(nessa_gateway_machines::AgentsFollow::new(
+                    nessa_gateway_machines::agent_programs::ShownAgents {
+                        listing: Some(Arc::new(composed_catalog())),
+                        ..Default::default()
+                    },
+                )))
+                .and(Arc::new(nessa_gateway_people::GrantsFollow::new(None))),
+        );
         let session = authenticate(&state).await;
         let mut fixture = Self {
             state,
@@ -859,10 +871,20 @@ impl SubscriptionFixture {
         policy: Arc<dyn ConversationAccessPolicyEvaluator>,
     ) -> Self {
         let metadata = self.metadata.clone();
-        self.state =
-            self.state
-                .clone()
-                .with_passive_read(devices, metadata.clone(), metadata, policy);
+        let shown = as_listed(&self.state);
+        let next = self
+            .state
+            .clone()
+            .with_passive_read(devices.clone(), metadata.clone(), metadata.clone(), policy);
+        let work_opener = crate::product::library_door::tests::work_follows(&next, None);
+        self.state = next.with_follow_openers(
+            nessa_gateway_frame::FollowOpeners::new()
+                .and(work_opener)
+                .and(Arc::new(nessa_gateway_machines::AgentsFollow::new(shown)))
+                .and(Arc::new(nessa_gateway_people::GrantsFollow::new(Some((
+                    devices, metadata,
+                ))))),
+        );
         if self.state.methods_not_set_up().contains(&"grants.set") {
             self.state = self.state.clone().with_areas(chat_grants(&self.state));
         }

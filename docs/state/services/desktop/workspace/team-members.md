@@ -14,7 +14,7 @@ summary: A team's page in Settings › Teams adds the people picked in Add peopl
 sources:
   - docs/state/tla/services/desktop/workspace/TeamMembers.tla
   - crates/nessa-auth/src/domain/group.rs
-  - crates/nessa-auth/src/adapters/local/registry/groups.rs
+  - crates/nessa-auth-adapters/src/local/registry/groups.rs
   - src/desktop/teams/model/team-page.ts
   - src/desktop/teams/ui/team-page.tsx
   - src/desktop/teams/ui/add-people-dialog.tsx

@@ -14,8 +14,8 @@ sources:
   - docs/state/tla/services/gateway/SandboxEgressRefresh.tla
   - crates/nessa-sandbox/src/domain/runs.rs
   - crates/nessa-sandbox/src/application/egress_policy.rs
-  - crates/nessa-gateway/src/sandbox_runner/hub.rs
-  - crates/nessa-gateway/src/sandbox_runner/runs.rs
+  - crates/nessa-sandbox-host/src/sandbox_runner/hub.rs
+  - crates/nessa-sandbox-host/src/sandbox_runner/runs.rs
   - crates/nessa-conversation/src/application/service/sharing/team_connector_use.rs
 diagramLinks: {}
 model:
@@ -139,7 +139,7 @@ Rules the model checks:
   after its refresh, and a refresh answered
   for a replaced connection releases nothing while a new adoption makes even
   a released turn wait again.
-- `crates/nessa-gateway/tests/sandbox_runner/hub.rs`: a chat whose hosts
+- `crates/nessa-sandbox-host/tests/sandbox_runner/hub.rs`: a chat whose hosts
   moved gets a new policy with a higher revision, one whose hosts did not
   move is not derived again, and a refresh that names a replaced connection
   is not answered by its successor.

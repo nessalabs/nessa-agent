@@ -13,12 +13,12 @@ sources:
   - crates/nessa-agent-engine/src/agent_execution/agents/agent.rs
   - crates/nessa-agent-engine/src/agent_execution/agents/scheduling.rs
   - crates/nessa-acp/src/executions/prompt_content.rs
-  - crates/nessa-conversation/src/application/service/publishing/artifact_reads.rs
-  - crates/nessa-conversation/src/application/service/publishing/artifact_comments.rs
+  - crates/nessa-chat-artifacts/src/artifact_reads.rs
+  - crates/nessa-chat-artifacts/src/artifact_comments.rs
   - crates/nessa-conversation/src/application/service/publishing/artifacts.rs
-  - crates/nessa-conversation/src/application/service/publishing/publish_file.rs
+  - crates/nessa-chat-artifacts/src/publish_file.rs
   - crates/nessa-agent-ports/src/agent_execution/sessions/artifacts.rs
-  - crates/nessa-conversation/src/mcp_servers/artifact_tools.rs
+  - crates/nessa-agent-tools/src/artifact_tools.rs
   - src/desktop/workspace/ui/artifacts/artifact-document.tsx
   - src/desktop/workspace/ui/artifacts/artifact-comments.tsx
   - crates/nessa-gateway-sessions/src/sending/handlers.rs

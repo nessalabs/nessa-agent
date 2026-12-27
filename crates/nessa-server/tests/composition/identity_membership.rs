@@ -1,7 +1,5 @@
 use super::*;
-use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth::adapters::listing::ListedMember;
-use nessa_auth::adapters::local::BootstrapRequest;
 use nessa_auth::application::dto::{
     CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
     OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
@@ -9,10 +7,12 @@ use nessa_auth::application::dto::{
 use nessa_auth::application::hosted_people::{HostedAct, InviteRequest, InvitedBy};
 use nessa_auth::application::identity_verifier::{ExternalProfile, ExternalRole};
 use nessa_auth::domain::PrincipalId;
+use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
+use nessa_auth_adapters::local::BootstrapRequest;
 use nessa_aws::{AwsKeys, SecretValue, StaticKeys};
 use nessa_cognito_aws::fake::{FakeCognito, ACCESS_KEY, SECRET_KEY};
 use nessa_deployment::application::Job;
-use nessa_gateway::env::{Environment, MockEnv};
+use nessa_gateway_host::env::{Environment, MockEnv};
 use std::sync::atomic::AtomicUsize;
 
 const NOW: u64 = 1_000;
@@ -151,15 +151,18 @@ impl MemberList for Counted {
     }
 }
 
-fn store(directory: &tempfile::TempDir) -> Arc<LocalCredentialStore> {
+fn store(directory: &tempfile::TempDir) -> Arc<nessa_auth_adapters::local::RegistryFile> {
     let auth = directory.path().join("auth");
     nessa_local_storage::create_directory(&auth).unwrap();
-    let store = LocalCredentialStore::open(
-        &auth,
-        "credentials.json",
-        Arc::new(CedarPolicyEvaluator::new().unwrap()),
-    )
-    .unwrap();
+    let file = Arc::new(
+        nessa_auth_adapters::local::RegistryFile::open(
+            &auth,
+            "credentials.json",
+            Arc::new(CedarPolicyEvaluator::new().unwrap()),
+        )
+        .unwrap(),
+    );
+    let store = nessa_auth_adapters::local::SignInStore::new(Arc::clone(&file));
     store
         .bootstrap(BootstrapRequest {
             gateway_id: "gateway".into(),
@@ -190,7 +193,7 @@ fn store(directory: &tempfile::TempDir) -> Arc<LocalCredentialStore> {
             }],
         })
         .unwrap();
-    Arc::new(store)
+    file
 }
 
 fn settings(provider: &str, more: &[(&str, &str)]) -> HostedIdentity {
@@ -208,12 +211,19 @@ fn settings(provider: &str, more: &[(&str, &str)]) -> HostedIdentity {
         .unwrap()
 }
 
-fn composed(settings: &HostedIdentity, members: Arc<LocalCredentialStore>) -> HostedSignIn {
+fn composed(
+    settings: &HostedIdentity,
+    file: Arc<nessa_auth_adapters::local::RegistryFile>,
+) -> HostedSignIn {
+    let sign_in = Arc::new(nessa_auth_adapters::local::SignInStore::new(Arc::clone(
+        &file,
+    )));
+    let people = Arc::new(nessa_auth_adapters::local::PeopleStore::new(file));
     HostedSignIn::compose(
         settings,
         "organization",
-        members.clone(),
-        members,
+        sign_in,
+        people,
         Arc::new(At),
         EPOCH,
     )
@@ -371,8 +381,10 @@ async fn spec_idp_006_a_composed_cognito_gateway_sends_an_admins_invite_to_the_p
             ("NESSA_IDENTITY_API_URL", &fake.endpoint()),
         ]),
         "organization",
-        members.clone(),
-        members,
+        Arc::new(nessa_auth_adapters::local::SignInStore::new(Arc::clone(
+            &members,
+        ))),
+        Arc::new(nessa_auth_adapters::local::PeopleStore::new(members)),
         Arc::new(At),
         EPOCH,
         &|config| {
@@ -447,8 +459,10 @@ async fn a_listing_with_no_manager_leaves_people_to_the_registry() {
     let hosted = HostedSignIn::compose_with(
         &pool_settings(&[]),
         "organization",
-        members.clone(),
-        members,
+        Arc::new(nessa_auth_adapters::local::SignInStore::new(Arc::clone(
+            &members,
+        ))),
+        Arc::new(nessa_auth_adapters::local::PeopleStore::new(members)),
         Arc::new(At),
         EPOCH,
         &|_| {
@@ -488,8 +502,10 @@ async fn a_listing_is_read_every_five_seconds_and_a_nudge_wakes_it_no_sooner_tha
     let hosted = HostedSignIn::compose_with(
         &pool_settings(&[]),
         "organization",
-        members.clone(),
-        members,
+        Arc::new(nessa_auth_adapters::local::SignInStore::new(Arc::clone(
+            &members,
+        ))),
+        Arc::new(nessa_auth_adapters::local::PeopleStore::new(members)),
         Arc::new(At),
         EPOCH,
         &move |config| {

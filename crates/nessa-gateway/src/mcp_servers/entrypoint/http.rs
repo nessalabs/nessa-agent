@@ -1,6 +1,4 @@
-use crate::conversation::application::McpAppAudit;
-use crate::core::served_origin::{BearerOrigin, ServedOrigin};
-use crate::mcp_servers::infrastructure::ResourceTicketStore;
+use crate::conversation::application::{McpAppAudit, ResourceTicketRedeemer};
 use crate::server::entrypoint::origin::{self, with_cors};
 use axum::{
     body::Body,
@@ -8,6 +6,7 @@ use axum::{
     http::{header, HeaderMap, HeaderValue, StatusCode},
     response::{IntoResponse, Response},
 };
+use nessa_browser_sessions::served_origin::{BearerOrigin, ServedOrigin};
 use std::sync::Arc;
 
 /// The header that carries a ticket. A header, never a query parameter, so
@@ -19,15 +18,14 @@ pub const TICKET_HEADER: &str = "x-nessa-resource-ticket";
 /// MCP Apps extension names it with.
 pub const CONTENT_TYPE: &str = "text/html;profile=mcp-app";
 
-/// All the resource route is given: the ticket store, and the audit each
 /// redemption is recorded in, when MCP servers are composed. It has no use
 /// for sessions, credentials, or conversations, and cannot reach them.
 #[derive(Clone)]
 pub struct ResourceRoute {
-    tickets: Option<(Arc<ResourceTicketStore>, Arc<dyn McpAppAudit>)>,
+    tickets: Option<(Arc<dyn ResourceTicketRedeemer>, Arc<dyn McpAppAudit>)>,
 }
 impl ResourceRoute {
-    pub fn new(tickets: Option<(Arc<ResourceTicketStore>, Arc<dyn McpAppAudit>)>) -> Self {
+    pub fn new(tickets: Option<(Arc<dyn ResourceTicketRedeemer>, Arc<dyn McpAppAudit>)>) -> Self {
         Self { tickets }
     }
 }
@@ -59,7 +57,7 @@ pub async fn handle_resource(
         return with_cors(StatusCode::FORBIDDEN.into_response(), allowed);
     }
     let response = match &route.tickets {
-        Some((tickets, audit)) => redeem(tickets, audit.as_ref(), &headers).await,
+        Some((tickets, audit)) => redeem(tickets.as_ref(), audit.as_ref(), &headers).await,
         // No MCP server is composed, so nothing issued a ticket.
         None => not_found(),
     };
@@ -77,7 +75,7 @@ pub async fn handle_head(State(served): State<ServedOrigin>, headers: HeaderMap)
 }
 
 async fn redeem(
-    tickets: &ResourceTicketStore,
+    tickets: &dyn ResourceTicketRedeemer,
     audit: &dyn McpAppAudit,
     headers: &HeaderMap,
 ) -> Response {

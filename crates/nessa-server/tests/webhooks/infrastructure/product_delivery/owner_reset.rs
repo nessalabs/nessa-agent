@@ -278,7 +278,7 @@ async fn public_reset_refuses_target_expiry_after_head_and_joins_before_queued_r
         if expiry {
             f.clock.0.store(100000, Ordering::SeqCst);
         }
-        let mut revoke = f.runtime.credentials().revoke(RevokeCredentialRequest {
+        let mut revoke = f.credentials.revoke(RevokeCredentialRequest {
             request_id: format!("reset-head-revoke-{expiry}"),
             issuer_principal_id: "owner".into(),
             credential_id: credential.clone(),
