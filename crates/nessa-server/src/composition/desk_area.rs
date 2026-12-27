@@ -42,12 +42,13 @@ pub(super) fn desk(
     product: &ProductRouteState,
     hub: Option<Arc<TerminalHub>>,
     host: Arc<dyn TerminalHost>,
+    webhooks: Option<Arc<WebhookRuntime>>,
 ) -> Desk {
     let hub = hub.unwrap_or_else(|| TerminalHub::new(None, Arc::new(SystemTerminalClock)));
     let chats = product.conversation.service.clone();
     let about = ThisGateway {
         clock: product.uptime_clock.clone(),
-        webhooks: product.accounts.webhooks.clone(),
+        webhooks,
         tunnel: product.linking.tunnel.clone(),
         relay: product.linking.relay.clone(),
     };

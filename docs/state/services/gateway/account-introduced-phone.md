@@ -10,7 +10,7 @@ sourceRevision: "418fd857b69fcbd132ff07954b5652ad9e38d676"
 sources:
   - crates/nessa-auth/src/domain/pairing/aggregates/invitation.rs
   - crates/nessa-auth/src/application/pairing/introductions.rs
-  - crates/nessa-auth/src/adapters/local/registry/pairing/introductions.rs
+  - crates/nessa-auth-adapters/src/local/registry/pairing/introductions.rs
   - crates/nessa-device-pairing/src/application/introduction.rs
   - crates/nessa-device-pairing/src/infrastructure/connection.rs
   - crates/nessa-gateway-cloud/src/nessa_cloud/infrastructure/phone_introduction.rs

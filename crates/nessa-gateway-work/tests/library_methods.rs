@@ -5,10 +5,11 @@ use nessa_agent_ports::agent_execution::sessions::{ArtifactId, ArtifactName};
 use nessa_artifacts::application::{Arranged, Artifact, ArtifactStore, ChatLink};
 use nessa_artifacts::domain::Place;
 use nessa_artifacts::infrastructure::{MemoryBytes, MemoryRecords};
-use nessa_conversation::application::{
-    ArtifactChatRow, ArtifactChatsPage, ArtifactReach, CommentReader, ConversationCaller,
-    ConversationLimits, LibraryAsk, LibraryChange, LibraryPage,
+use nessa_chat_artifacts::{
+    ArtifactChatRow, ArtifactChatsPage, ArtifactReach, CommentReader, LibraryAsk, LibraryChange,
+    LibraryPage,
 };
+use nessa_conversation::application::{ConversationCaller, ConversationLimits};
 use nessa_conversation_stores::conversation_test_support::{bind_artifact_store, fixture};
 use nessa_gateway_frame::testing::{connected, person, KeptEnds, StandInGate, StandInWire, Told};
 use nessa_gateway_frame::{Caller, LaneSizes, Lanes, WayIn};
@@ -62,8 +63,8 @@ impl Gateway {
             Arc::new(MemoryRecords::default()),
             Arc::new(MemoryBytes::default()),
         );
-        bind_artifact_store(&service, store);
-        Self::behind(Ok(()), Some(Arc::new(ServiceArtifacts(Arc::new(service)))))
+        let artifacts = bind_artifact_store(&service, store);
+        Self::behind(Ok(()), Some(Arc::new(ServiceArtifacts(artifacts))))
     }
 
     async fn asked(&self, method: &str, params: Value) -> Told {

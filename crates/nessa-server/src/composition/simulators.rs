@@ -3,7 +3,8 @@ use std::{
     sync::Arc,
 };
 
-use nessa_gateway_machines::{agents::application::HostEnvironment, DurableSimulatorAudit};
+use nessa_gateway_machines::agents::application::HostEnvironment;
+use nessa_gateway_simulators::DurableSimulatorAudit;
 use nessa_simulators::application::Simulators;
 use nessa_simulators_apple::{NodeHelpers, Xcrun, POWER_TIME, SERVE_SIM_VERSION};
 

@@ -4,10 +4,10 @@ use crate::core::RunError;
 use crate::webhooks::infrastructure::{ConfiguredWebhook, WebhookRuntime};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use nessa_auth::{
-    adapters::local::LocalCredentialStore,
     application::{credential_admin::CredentialAdmin, ports::Clock},
     domain::PrincipalId,
 };
+use nessa_auth_adapters::local::SignInStore;
 use nessa_webhooks::application::{MacKey, RegistrationConfig, MAX_REGISTRATIONS};
 use nessa_webhooks::domain::Destination;
 use nessa_webhooks::infrastructure::SqlOutbox;
@@ -37,7 +37,7 @@ fn invalid() -> RunError {
 pub(super) async fn prepare(
     settings: &RuntimeConfig,
     directory: &Path,
-    credentials: Arc<LocalCredentialStore>,
+    credentials: Arc<SignInStore>,
     base: Arc<dyn CredentialAdmin>,
     clock: Arc<dyn Clock>,
 ) -> Result<Option<Arc<WebhookRuntime>>, RunError> {

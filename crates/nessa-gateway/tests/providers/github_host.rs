@@ -42,7 +42,7 @@ impl ProviderProcesses for Scripted {
     fn start(&self, data: &Path, _lease: &GithubLease) -> Result<HarnessProcess, NotStarted> {
         assert!(data.is_dir(), "each owner's provider has its own directory");
         self.started.fetch_add(1, Ordering::SeqCst);
-        let process = crate::core::local_programs::tests::supervised()
+        let process = crate::local_programs_tests::supervised()
             .start(ProgramStart {
                 executable: &self.node,
                 arguments: &[Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -665,7 +665,7 @@ async fn an_owner_whose_provider_turn_was_dropped_confirms_it_stopped_before_ano
 
 #[tokio::test]
 async fn the_provider_starts_with_its_own_sign_in_and_folder() {
-    use crate::core::local_programs::stand_in::StandInPrograms;
+    use nessa_agent_ports::local_programs::stand_in::StandInPrograms;
     use tokio::io::AsyncReadExt;
     let programs = StandInPrograms::default().install("/nessa", |program| {
         assert_eq!(program.arguments, ["issue-provider", "github"]);

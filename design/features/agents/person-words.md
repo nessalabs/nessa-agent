@@ -45,7 +45,7 @@ words from the lead's reading of them
 ## Plan
 
 - [x] `unit` WORDS-001, WORDS-002, WORDS-004 and WORDS-005:
-  `crates/nessa-conversation/tests/conversation/person_words.rs`.
+  `crates/nessa-agent-tools/tests/conversation/person_words.rs`.
 - [x] `unit` WORDS-003: what the agent is given, in
   `crates/nessa-acp/tests/acp/executions/prompt_content.rs`; the saved form, in
   `crates/nessa-session-records/src/snapshot/records.rs`.

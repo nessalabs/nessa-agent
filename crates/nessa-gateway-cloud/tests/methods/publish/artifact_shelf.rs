@@ -20,14 +20,15 @@ use crate::nessa_cloud::seat::{knows_accounts, Seat};
 use crate::{PageBuilding, SignedInBuilding};
 use futures_util::FutureExt;
 use nessa_builders::infrastructure::stand_in::{StandInKeys, StandInService, StandInWire};
+use nessa_chat_artifacts::{ChatArtifacts, LibraryChange};
 use nessa_cloud_client::{stand_in::ACCOUNT_HEADER, CloudRequest, SignedCalls, Target};
 use nessa_conversation::application::{
-    ConversationCaller, ConversationLimits, ConversationService, LibraryChange,
+    ConversationCaller, ConversationLimits, ConversationService,
 };
 use nessa_conversation::domain::{
     ChannelDefaults, ChannelName, ChannelNotes, ChannelRequest, ChannelResources,
 };
-use nessa_conversation_stores::conversation_test_support::{bind_artifact_store, fixture as chats};
+use nessa_conversation_stores::conversation_test_support::fixture as chats;
 use nessa_conversation_stores::infrastructure::{LocalChannelFolders, LocalChannelStore};
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 
@@ -37,6 +38,7 @@ struct Here {
     pages: Arc<Pages>,
     shelf: Arc<ArtifactShelf>,
     conversations: Arc<ConversationService>,
+    artifacts: Arc<ChatArtifacts>,
     store: ArtifactStore,
     docs: Arc<LiveDocs>,
     typists: MemoryAccess,
@@ -107,15 +109,19 @@ impl Here {
             clock: Arc::new(WallClock),
             document_bytes: 1 << 20,
         }));
-        conversations.bind_live_docs(docs.clone());
         conversations.bind_channels(
             Arc::new(LocalChannelStore::open(&private.join("channels.sqlite3")).unwrap()),
             Arc::new(LocalChannelFolders::new(&private, None).unwrap()),
         );
-        bind_artifact_store(&conversations, store.clone());
+        let artifacts = Arc::new(nessa_chat_artifacts::ChatArtifacts::new(
+            conversations.facts(),
+        ));
+        artifacts.bind_live_docs(docs.clone());
+        artifacts.bind_artifacts(store.clone(), [0xaa; 16]);
+        conversations.bind_chat_parts(artifacts.clone());
         let conversations = Arc::new(conversations);
         let shelf = Arc::new(ArtifactShelf::new(
-            conversations.clone(),
+            artifacts.clone(),
             pages.clone(),
             Arc::new(|| 7),
         ));
@@ -125,6 +131,7 @@ impl Here {
             pages,
             shelf,
             conversations,
+            artifacts,
             store,
             docs,
             typists,
@@ -195,7 +202,10 @@ impl Here {
 
     async fn change(&self, who: &str, request: &str, change: LibraryChange) -> String {
         let caller = calling(who, request);
-        let done = self.conversations.change_library(caller, change).await;
+        let done = self
+            .artifacts
+            .change_library(nessa_chat_ports::ChatCaller::from(&caller), change)
+            .await;
         done.unwrap().item
     }
 
@@ -627,7 +637,7 @@ async fn spec_pagebuild_022_a_gateway_without_a_store_says_so() {
     let here = Here::new().await;
     let (conversations, ..) = chats(ConversationLimits::default());
     let shelf = ArtifactShelf::new(
-        Arc::new(conversations),
+        Arc::new(ChatArtifacts::new(conversations.facts())),
         here.publishing.pages.clone(),
         Arc::new(|| 7),
     );
@@ -681,11 +691,7 @@ async fn spec_pagebuild_024_a_page_is_filed_for_the_person_who_asked() {
     let request = here
         .pages
         .signed_in_as(here.publishing.signed.session().await);
-    let shelf = ArtifactShelf::new(
-        here.conversations.clone(),
-        Arc::new(request),
-        Arc::new(|| 7),
-    );
+    let shelf = ArtifactShelf::new(here.artifacts.clone(), Arc::new(request), Arc::new(|| 7));
     *here.publishing.signed.0.lock().unwrap() = Ok(Session {
         account: Account {
             id: "user_2".into(),
@@ -801,7 +807,7 @@ impl Together {
             pages: here.pages.clone(),
             builders: gateway.builders.clone(),
             keys: keys.clone(),
-            conversations: here.conversations.clone(),
+            conversations: here.artifacts.clone(),
             now: Arc::new(|| 7),
         };
         Self {

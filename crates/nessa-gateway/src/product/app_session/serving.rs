@@ -73,6 +73,7 @@ fn ready(
 ) -> ConnectionReady {
     ready_frame(
         state.gateway_id().as_str(),
+        &state.build_version,
         session.app_identity(),
         Vec::new(),
         methods,
@@ -117,9 +118,19 @@ pub(in crate::product) async fn serve<S>(
     };
     let (sink, incoming) = socket.split();
     let sequence = Arc::new(EventSequence::default());
-    let follows = ConnectionFollows::new(app.state.follow_name.clone(), sequence.clone(), None);
+    let connection_id = app.state.connection_work.next();
+    let event_readers_guard = app.state.event_readers.keep(
+        connection_id,
+        Semaphore::new(crate::product::MOST_EVENT_READERS),
+    );
+    let follows = ConnectionFollows::new(
+        connection_id,
+        app.state.follow_name.clone(),
+        sequence.clone(),
+    );
     let writer = AppWriter::start(sink, write_timeout, sequence, follows.deliveries());
     app.serve(incoming, follows, writer).await;
+    drop(event_readers_guard);
 }
 
 pub(in crate::product) async fn call_once(
@@ -132,7 +143,9 @@ pub(in crate::product) async fn call_once(
     if state.closed().now_or_never().is_some() {
         return Err("unavailable");
     }
-    if !valid_product_request(&frame) || ConnectionFollows::method(&frame.method) {
+    if !valid_product_request(&frame)
+        || ConnectionFollows::handles(&state.follow_openers, &frame.method)
+    {
         journal.denied_to_app(&session, &frame.method, target(&frame));
         return Err("not_allowed");
     }
@@ -252,7 +265,7 @@ impl App {
             .await;
             return Ok(follows.reply(refused)?);
         };
-        if !ConnectionFollows::method(&frame.method) {
+        if !ConnectionFollows::handles(&self.state.follow_openers, &frame.method) {
             if !calls.has_room() {
                 note_limit("socket.program_calls");
                 return Ok(follows.refuse(&frame.id, FULL)?);

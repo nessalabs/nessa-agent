@@ -118,7 +118,6 @@ mod hosted {
     use super::super::groups::{call, code, registry, session_without_areas, with_people_area};
     use super::super::socket::{close_reason, current_identity};
     use super::super::state::ProductRouteState;
-    use nessa_auth::adapters::local::LocalCredentialStore;
     use nessa_auth::application::directory_feed::{
         ApplyOutcome, DirectoryMember, DirectorySnapshot, FeedCursor, SnapshotKind,
     };
@@ -137,6 +136,7 @@ mod hosted {
     };
     use nessa_auth::application::session::{AuthenticateSession, AuthenticatedSession};
     use nessa_auth::domain::MembershipRole;
+    use nessa_auth_adapters::local::{PeopleStore, RegistryFile, SignInStore};
     use nessa_gateway_people::Roster;
     use nessa_product_values::shapes::ConnectionCloseReason;
     use serde_json::{json, Value};
@@ -168,15 +168,11 @@ mod hosted {
         source: Option<MembershipSource>,
         role: MembershipRole,
         directory: &tempfile::TempDir,
-    ) -> (
-        ProductRouteState,
-        AuthenticatedSession,
-        Arc<LocalCredentialStore>,
-    ) {
+    ) -> (ProductRouteState, AuthenticatedSession, Arc<RegistryFile>) {
         let store = registry(directory);
         let (state, session) = session_without_areas(role, store.clone()).await;
         let roster = source.map(|source| Roster {
-            people: store.clone(),
+            people: Arc::new(PeopleStore::new(Arc::clone(&store))),
             source,
             epoch: 1,
         });
@@ -221,23 +217,20 @@ mod hosted {
         }
     }
 
-    fn served_by(
-        state: &ProductRouteState,
-        store: &Arc<LocalCredentialStore>,
-    ) -> ProductRouteState {
+    fn served_by(state: &ProductRouteState, store: &Arc<RegistryFile>) -> ProductRouteState {
         let mut real = state.clone();
-        real.access = store.clone();
+        real.access = Arc::new(SignInStore::new(Arc::clone(store)));
         real
     }
 
     async fn sign_in(
         state: &ProductRouteState,
-        store: &Arc<LocalCredentialStore>,
+        store: &Arc<RegistryFile>,
         subject: &str,
     ) -> Result<AuthenticatedSession, AccessError> {
         let hosted = HostedCredentials {
             identity: Arc::new(Provider),
-            members: store.clone(),
+            members: Arc::new(PeopleStore::new(Arc::clone(store))),
             clock: state.clock.clone(),
             epoch: 1,
             source: MembershipSource::Roster,
@@ -249,7 +242,7 @@ mod hosted {
         AuthenticateSession {
             policy: state.policy.as_ref(),
             verifier: &hosted,
-            access: store.as_ref(),
+            access: &SignInStore::new(Arc::clone(store)),
             clock: state.clock.as_ref(),
         }
         .execute(
@@ -388,7 +381,7 @@ mod hosted {
     ) -> (
         ProductRouteState,
         AuthenticatedSession,
-        Arc<LocalCredentialStore>,
+        Arc<RegistryFile>,
         Arc<Pool>,
         Arc<Nudged>,
     ) {
@@ -399,7 +392,7 @@ mod hosted {
         let roster = Roster {
             people: Arc::new(ManagedPeople {
                 provider: pool.clone(),
-                requests: store.clone(),
+                requests: Arc::new(PeopleStore::new(Arc::clone(&store))),
                 nudge: nudged.clone(),
             }),
             source: MembershipSource::Listing,
@@ -409,7 +402,8 @@ mod hosted {
         (state, session, store, pool, nudged)
     }
 
-    async fn listed(store: &LocalCredentialStore, subject: &str) -> String {
+    async fn listed(store: &Arc<RegistryFile>, subject: &str) -> String {
+        let people = PeopleStore::new(Arc::clone(store));
         let snapshot = DirectorySnapshot {
             issuer: "https://id.example".into(),
             organization: "acme".into(),
@@ -423,7 +417,7 @@ mod hosted {
             taken_at: NOW,
         };
         assert_eq!(
-            store.resync(None, &snapshot, 1).await,
+            people.resync(None, &snapshot, 1).await,
             Ok(ApplyOutcome::Applied)
         );
         let identity = Provider
@@ -440,12 +434,14 @@ mod hosted {
             enterprise_person: None,
         };
         let audience = nessa_auth::domain::AudienceId::new("gateway").unwrap();
-        let Admitted::Credential(credential) =
-            store.admit(&identity, &audience, &admission).await.unwrap()
+        let Admitted::Credential(credential) = people
+            .admit(&identity, &audience, &admission)
+            .await
+            .unwrap()
         else {
             panic!("the list shows this person");
         };
-        AccessReader::read(store, &credential)
+        AccessReader::read(&SignInStore::new(Arc::clone(store)), &credential)
             .await
             .unwrap()
             .membership
@@ -1048,7 +1044,7 @@ mod hosted {
         let (state, session) = session_without_areas(MembershipRole::Admin, store.clone()).await;
         let led_at = |epoch| {
             let roster = Roster {
-                people: store.clone(),
+                people: Arc::new(PeopleStore::new(Arc::clone(&store))),
                 source: MembershipSource::Roster,
                 epoch,
             };

@@ -10,7 +10,6 @@ use crate::conversation_test_support::mode_fixture;
 use crate::product::ProductDependencies;
 use nessa_agent_domain::agent_execution::questions::MAX_OPEN_QUESTIONS;
 use nessa_agent_ports::agent_execution::permissions::ActionContext;
-use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth::application::pairing::{OwnerPhonePurpose, OwnerPhonePurposeSource};
 use nessa_auth::application::ports::{
     AccessReader, AccessSnapshot, Clock, CredentialEvidence, CredentialVerifier, PortFuture,
@@ -18,6 +17,7 @@ use nessa_auth::application::ports::{
 };
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::{AudienceId, CredentialId, OrganizationId, ResourceId};
+use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
 use nessa_contract_machines::shapes::AgentsListResult;
 use nessa_projection::{
     bound_view, question_entry, review_entry, Projection, MAX_LISTED_REVIEWS, MAX_VIEW_BYTES,

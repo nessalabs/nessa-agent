@@ -5,27 +5,24 @@ use crate::application::{
     RegistrationIntent, RegistrationIntents,
 };
 use async_trait::async_trait;
-use nessa_auth::{
-    adapters::{
-        cedar::CedarPolicyEvaluator,
-        local::{BootstrapRequest, LocalCredentialStore},
+use nessa_auth::application::{
+    credential_admin::{
+        CredentialAdminError, CredentialIssuePurpose, IssueCredentialOutcome,
+        IssueCredentialRequest, ListCredentialsRequest, RevokeCredentialRequest,
     },
-    application::{
-        credential_admin::{
-            CredentialAdminError, CredentialIssuePurpose, IssueCredentialOutcome,
-            IssueCredentialRequest, ListCredentialsRequest, RevokeCredentialRequest,
-        },
-        dto::{
-            CredentialGrantDto, InitiatorDto, MembershipInputDto, MembershipRoleDto,
-            MembershipStateDto, OrganizationInputDto, PrincipalInputDto, PrincipalKindDto,
-            ResourceDto,
-        },
+    dto::{
+        CredentialGrantDto, InitiatorDto, MembershipInputDto, MembershipRoleDto,
+        MembershipStateDto, OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
     },
+};
+use nessa_auth_adapters::{
+    cedar::CedarPolicyEvaluator,
+    local::{BootstrapRequest, SignInStore},
 };
 
 struct Registered {
     _root: tempfile::TempDir,
-    auth: LocalCredentialStore,
+    auth: SignInStore,
     store: SqlOutbox,
     clock: Arc<Time>,
     path: PathBuf,
@@ -36,12 +33,14 @@ impl Registered {
         let root = tempfile::tempdir().unwrap();
         let private = root.path().join("private");
         nessa_local_storage::create_directory(&private).unwrap();
-        let auth = LocalCredentialStore::open(
-            &private,
-            "auth.json",
-            Arc::new(CedarPolicyEvaluator::new().unwrap()),
-        )
-        .unwrap();
+        let auth = SignInStore::new(std::sync::Arc::new(
+            nessa_auth_adapters::local::RegistryFile::open(
+                &private,
+                "auth.json",
+                Arc::new(CedarPolicyEvaluator::new().unwrap()),
+            )
+            .unwrap(),
+        ));
         let _boot = auth
             .bootstrap(BootstrapRequest {
                 gateway_id: "gateway".into(),

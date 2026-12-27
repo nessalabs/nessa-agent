@@ -13,14 +13,15 @@ use nessa_artifacts::application::Written;
 use nessa_artifacts::domain::CommentId;
 use nessa_auth::application::people_admin::PersonAdmin;
 use nessa_auth::domain::{PersonName, PrincipalId};
+use nessa_chat_artifacts::{
+    ArtifactCommentsView, ArtifactListing, ArtifactReach, ArtifactRepliesView, CommentAnswer,
+    CommentAsk, CommentReader,
+};
 use nessa_contract_work::methods::{
     ArtifactsAddComment, ArtifactsAddReply, ArtifactsAddVersion, ArtifactsGet,
     ArtifactsListComments, ArtifactsListReplies, ArtifactsListVersions, ArtifactsResolveComment,
 };
-use nessa_conversation::application::{
-    ArtifactCommentsView, ArtifactListing, ArtifactReach, ArtifactRepliesView,
-    ArtifactRevise as Revision, CommentAnswer, CommentAsk, CommentReader, ConversationCaller,
-};
+use nessa_conversation::application::{ArtifactRevise as Revision, ConversationCaller};
 use nessa_gateway_frame::{AdmittedAs, Caller, Refused, Routes};
 use nessa_product_values::{Method, SharedRefusal};
 use nessa_session_view::domain::ConversationId;

@@ -35,6 +35,7 @@ struct Real {
 impl Real {
     fn new() -> Self {
         let (service, provider, ..) = mode_fixture();
+        service.disable_artifacts();
         Self {
             running: ServiceRunning(service.clone()),
             service,

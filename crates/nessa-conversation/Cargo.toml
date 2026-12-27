@@ -12,7 +12,6 @@ contract-tests = []
 test-support = [
     "nessa-artifacts/test-support",
     "nessa-attachments/test-support",
-    "dep:nessa-mcp-client",
     "nessa-agent-domain/test-support",
     "nessa-agent-engine/test-support",
     "nessa-agent-ports/test-support",
@@ -24,27 +23,24 @@ nessa-product-values = { path = "../nessa-product-values" }
 nessa-contract-sessions = { path = "../nessa-contract-sessions" }
 nessa-session-view = { path = "../nessa-session-view" }
 nessa-conversation-core = { path = "../nessa-conversation-core" }
+nessa-chat-ports = { path = "../nessa-chat-ports" }
 nessa-agent-launch = { path = "../nessa-agent-launch" }
 nessa-attachments = { path = "../nessa-attachments" }
 nessa-changes = { path = "../nessa-changes" }
 nessa-deployment-core = { path = "../nessa-deployment-core" }
 nessa-artifacts = { path = "../nessa-artifacts" }
-nessa-docs = { path = "../nessa-docs" }
-nessa-docs-core = { path = "../nessa-docs-core" }
 nessa-auth = { path = "../nessa-auth" }
 nessa-browser-contracts = { path = "../nessa-browser-contracts" }
 nessa-types = { path = "../nessa-types" }
 nessa-workspace-windows = { path = "../nessa-workspace-windows" }
 nessa-mcp-authorization = { path = "../nessa-mcp-authorization" }
-nessa-mcp-protocol = { path = "../nessa-mcp-protocol" }
+nessa-mcp-servers = { path = "../nessa-mcp-servers" }
 nessa-projection = { path = "../nessa-projection" }
 nessa-projection-core = { path = "../nessa-projection-core" }
 nessa-protocol = { path = "../nessa-protocol" }
-nessa-publish-core = { path = "../nessa-publish-core" }
 nessa-agent-domain = { path = "../nessa-agent-domain" }
 nessa-agent-ports = { path = "../nessa-agent-ports" }
 nessa-agent-engine = { path = "../nessa-agent-engine" }
-nessa-mcp-client = { path = "../nessa-mcp-client", optional = true }
 nessa-sync = { workspace = true }
 nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
 nessa-telemetry = { path = "../nessa-telemetry" }
@@ -53,20 +49,17 @@ base64 = "0.22"
 jsonschema = { version = "0.60.2", default-features = false }
 getrandom = "0.3"
 futures-util = "0.3"
-# Keying each MCP server's configuration digest with a per-process secret.
-hmac = "0.12"
 regex = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
 sha2 = "0.10"
-tempfile = "3"
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time", "io-util", "process"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time", "io-util"] }
 tracing = "0.1"
 url = "2"
 uuid = { version = "1", features = ["v4"] }
-zeroize = "=1.9.0"
 
 [dev-dependencies]
+nessa-auth-adapters = { path = "../nessa-auth-adapters" }
 nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
 nessa-mcp-client = { path = "../nessa-mcp-client" }
 nessa-data = { path = "../nessa-data", features = ["encryption"] }
@@ -74,9 +67,12 @@ cedar-policy = { version = "=4.12.0", default-features = false }
 dunce = "1"
 flate2 = "1"
 tar = "0.4"
+tempfile = "3"
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 nessa-policy-table = { path = "../nessa-policy-table" }
 nessa-artifacts = { path = "../nessa-artifacts", features = ["test-support"] }
+nessa-chat-artifacts = { path = "../nessa-chat-artifacts" }
+nessa-docs = { path = "../nessa-docs" }
 nessa-attachments = { path = "../nessa-attachments", features = ["test-support"] }
 nessa-acp = { path = "../nessa-acp" }
 nessa-agent-domain = { path = "../nessa-agent-domain", features = ["test-support"] }
@@ -86,8 +82,9 @@ nessa-session-records = { path = "../nessa-session-records", features = ["test-s
 nessa-session-store = { path = "../nessa-session-store", features = ["test-support"] }
 nessa-telemetry = { path = "../nessa-telemetry", features = ["test-support"] }
 nessa-timer = { path = "../nessa-timer", features = ["test-support"] }
-tokio = { version = "1", features = ["test-util", "io-util"] }
+tokio = { version = "1", features = ["test-util", "io-util", "process"] }
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+zeroize = "=1.9.0"
 
 [target.'cfg(unix)'.dev-dependencies]
 workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "871aa346e45dd5c9632f7117483c4fc15c4a0f59", default-features = false, features = ["portability"] }

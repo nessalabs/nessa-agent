@@ -6,6 +6,7 @@ mod end;
 mod enter;
 mod feeds;
 mod fit;
+pub mod follows;
 mod handle;
 mod lanes;
 mod ports;
@@ -26,6 +27,10 @@ pub use feeds::{
     OPENED_WITHIN as FEED_OPENED_WITHIN, PACKETS_WAITING, TAKEN_WITHIN as PACKET_TAKEN_WITHIN,
 };
 pub use fit::{fit, page};
+pub use follows::{
+    none_is_null, not_admitted, FollowAsk, FollowCaller, FollowCheck, FollowGuard, FollowOpeners,
+    FollowSource, OpensFollows, ReadyFollow, MOST_EVENT_READERS,
+};
 pub use handle::{Handle, Refused};
 pub use lanes::{LaneFull, LaneSizes, Lanes, Place};
 pub use nessa_gateway_frame_core::{happened, Does, Failed, Happened, Said};

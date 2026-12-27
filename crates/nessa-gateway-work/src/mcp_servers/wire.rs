@@ -4,11 +4,9 @@ use nessa_contract_work::shapes::{
     McpServerAuthorization, McpServerKind, McpServerListEntry, McpServersCheckResult,
     McpServersInspectCut, McpServersListResult,
 };
-use nessa_conversation::mcp_servers::application::{
-    InspectCut, Inspection, ListedServer, ServerList,
-};
 use nessa_mcp_authorization::application::ListedAuthorization;
 use nessa_mcp_authorization::domain::RemoteObservation;
+use nessa_mcp_servers::application::{InspectCut, Inspection, ListedServer, ServerList};
 use nessa_protocol::protocol::{OutgoingMessage, ResponseFrame, MAX_PAYLOAD_BYTES};
 use serde::Serialize;
 

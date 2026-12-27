@@ -7,10 +7,6 @@ use crate::composition::local_auth::SystemClock;
 use crate::product::ProductDependencies;
 use nessa_auth::domain::pairing::ConsentClass;
 use nessa_auth::{
-    adapters::{
-        cedar::CedarPolicyEvaluator,
-        local::{BootstrapRequest, LocalCredentialStore},
-    },
     application::{
         dto::{
             CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
@@ -20,6 +16,10 @@ use nessa_auth::{
         session::{AuthenticateSession, AuthenticatedSession},
     },
     domain::{AudienceId, OrganizationId, ResourceId},
+};
+use nessa_auth_adapters::{
+    cedar::CedarPolicyEvaluator,
+    local::{BootstrapRequest, DeviceStore, RegistryFile, SignInStore},
 };
 use nessa_device_pairing::infrastructure::{GatewayIdentityError, PairingRuntimeError};
 use std::{io::Read, time::Duration};
@@ -46,13 +46,13 @@ impl Namespace {
         nessa_local_storage::create_directory(path.parent().unwrap()).unwrap();
         Arc::new(LocalReceiverAuthority::open(&path, "policy", Arc::new(SystemClock)).unwrap())
     }
-    fn registry(&self) -> Arc<LocalCredentialStore> {
+    fn registry(&self) -> Arc<RegistryFile> {
         Arc::new(
-            LocalCredentialStore::open(
+            RegistryFile::open(
                 self.root().join("auth"),
                 "credentials.json",
                 std::sync::Arc::new(
-                    nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
+                    nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
                 ),
             )
             .unwrap(),
@@ -60,7 +60,7 @@ impl Namespace {
     }
     /// The bootstrapped owner's session, on a registry this test then drops.
     async fn bootstrap(&self) -> AuthenticatedSession {
-        let registry = self.registry();
+        let registry = Arc::new(SignInStore::new(self.registry()));
         let issued = registry
             .bootstrap(BootstrapRequest {
                 gateway_id: "gateway".into(),
@@ -93,7 +93,7 @@ impl Namespace {
             })
             .unwrap();
         AuthenticateSession {
-            policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
+            policy: &nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
             verifier: registry.as_ref(),
             access: registry.as_ref(),
             clock: &SystemClock,
@@ -102,10 +102,11 @@ impl Namespace {
         .await
         .unwrap()
     }
-    fn inputs(&self, registry: Arc<LocalCredentialStore>) -> NativeInputs {
+    fn inputs(&self, file: Arc<RegistryFile>) -> NativeInputs {
         NativeInputs {
             namespace: self.root(),
-            registry,
+            devices: Arc::new(DeviceStore::new(Arc::clone(&file))),
+            registry: Arc::new(SignInStore::new(file)),
             policy: Arc::new(CedarPolicyEvaluator::new().unwrap()),
             receivers: self.receivers(),
             clock: Arc::new(SystemClock),
@@ -133,13 +134,15 @@ fn paired(state: ProductRouteState, commands: Arc<PairingOwnerCommands>) -> Prod
     linked(state.with_pairing(commands))
 }
 
-fn product(registry: Arc<LocalCredentialStore>) -> ProductRouteState {
+fn product(file: Arc<RegistryFile>) -> ProductRouteState {
+    let devices = Arc::new(DeviceStore::new(Arc::clone(&file)));
+    let registry = Arc::new(SignInStore::new(file));
     ProductRouteState::new(
         ResourceId::new("gateway").unwrap(),
         OrganizationId::new("org").unwrap(),
         AudienceId::new("gateway").unwrap(),
         ProductDependencies {
-            owner_phone_purpose: registry.clone(),
+            owner_phone_purpose: devices,
             owner_phone_policy: Arc::new(
                 nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
                     .unwrap(),
@@ -258,7 +261,9 @@ async fn native_startup_history_without_key_refuses_before_bind() {
         );
         assert!(!namespace.key_file().exists(), "no key is regenerated");
         assert_eq!(
-            registry.read_pairing(created.record().id()).unwrap(),
+            DeviceStore::new(Arc::clone(&registry))
+                .read_pairing(created.record().id())
+                .unwrap(),
             *created.record(),
             "history is not erased"
         );
@@ -307,7 +312,9 @@ async fn native_bind_failure_preserves_key_and_history() {
     assert_eq!(source.kind(), ErrorKind::AddrInUse);
     assert_eq!(std::fs::read(namespace.key_file()).unwrap(), key);
     assert_eq!(
-        registry.read_pairing(created.record().id()).unwrap(),
+        DeviceStore::new(Arc::clone(&registry))
+            .read_pairing(created.record().id())
+            .unwrap(),
         *created.record()
     );
     // Once the address is free, the same key is restored, not regenerated.
@@ -641,7 +648,9 @@ async fn a_network_listener_is_announced_and_withdrawn_on_stop() {
         *announcements.made.lock().unwrap(),
         [LinkingAnnouncement {
             address,
-            gateway: registry.gateway_id().unwrap(),
+            gateway: SignInStore::new(Arc::clone(&registry))
+                .gateway_id()
+                .unwrap(),
         }]
     );
     running.signal_stop();
@@ -717,4 +726,20 @@ async fn an_ephemeral_network_listener_is_not_announced() {
         .await
         .unwrap()
         .unwrap();
+}
+
+#[tokio::test]
+async fn registry_gateway_id_satisfies_contract() {
+    let namespace = Namespace::new();
+    let unbootstrapped = RegistryGatewayId(Arc::new(SignInStore::new(namespace.registry())));
+    assert_eq!(
+        unbootstrapped.gateway_id(),
+        Err(PairingStoreError::Unavailable)
+    );
+    drop(unbootstrapped);
+
+    namespace.bootstrap().await;
+    let source = RegistryGatewayId(Arc::new(SignInStore::new(namespace.registry())));
+    let expected = AudienceId::new("gateway").unwrap();
+    nessa_device_pairing::infrastructure::assert_gateway_id_source_contract(&source, &expected);
 }

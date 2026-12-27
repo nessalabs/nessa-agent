@@ -3,9 +3,7 @@
 use super::credential_registry::{self, RegistryOpenContext, RegistrySource};
 use super::local_auth::SystemClock;
 use crate::{core::RunError, env::Environment};
-use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth::{
-    adapters::local::{BootstrapRequest, LocalCredentialStore},
     application::{
         credential_admin::IssueCredentialOutcome,
         dto::{
@@ -16,6 +14,8 @@ use nessa_auth::{
     },
     domain::{Action, Grant, OrganizationId, PrincipalKind, Resource, ResourceId},
 };
+use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
+use nessa_auth_adapters::local::{BootstrapRequest, SignInStore};
 use nessa_types::permissions::{owner, person_and, GATEWAY_READER};
 use std::{
     fs::File,
@@ -60,13 +60,14 @@ pub(super) fn execute_with_leader(
     let directory = Environment::auth_directory_from_system()?;
     prepare_auth_directory(&directory)?;
     let settings = super::runtime_config::RuntimeConfig::load(&directory)?;
-    let store = credential_registry::open(
+    let registry_file = credential_registry::open(
         &directory,
         settings.registry,
         policy,
         registry_context,
         source,
     )?;
+    let store = SignInStore::new(Arc::clone(&registry_file));
     let owned_leader = if !recover && existing_leader.is_none() {
         let mut config = Environment::from_system()?;
         config.auth_directory = Some(directory.clone());
@@ -177,6 +178,7 @@ pub(super) fn execute_with_leader(
                 };
                 let signer = super::native_pairing::restore_statement_signer(
                     data_root,
+                    Arc::new(nessa_auth_adapters::local::DeviceStore::new(registry_file)),
                     Arc::new(store),
                     Arc::new(SystemClock),
                 )
@@ -333,13 +335,13 @@ fn provision_command(
     let directory = Environment::auth_directory_from_system()?;
     prepare_auth_directory(&directory)?;
     let settings = super::runtime_config::RuntimeConfig::load(&directory)?;
-    let store = credential_registry::open(
+    let store = SignInStore::new(credential_registry::open(
         &directory,
         settings.registry,
         policy,
         registry_context,
         source,
-    )?;
+    )?);
     provision(
         &store,
         &directory,
@@ -351,7 +353,7 @@ fn provision_command(
 }
 
 fn provision(
-    store: &LocalCredentialStore,
+    store: &SignInStore,
     directory: &Path,
     surface: &str,
     grants: &str,
@@ -448,10 +450,10 @@ mod tests {
         prepare_auth_directory(&auth).unwrap();
 
         nessa_local_storage::verify_directory(&auth).unwrap();
-        LocalCredentialStore::open(
+        nessa_auth_adapters::local::RegistryFile::open(
             &auth,
             "credentials.v1.json",
-            std::sync::Arc::new(nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap()),
+            std::sync::Arc::new(nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap()),
         )
         .unwrap();
     }

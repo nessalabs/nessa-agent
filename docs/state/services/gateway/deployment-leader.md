@@ -203,7 +203,7 @@ and the follower's relay in the one after.
 
 | Model step | Code | Built |
 | --- | --- | --- |
-| `Acquire` | `DeploymentLease::acquire` (`crates/nessa-deployment/src/application/lease.rs`); Postgres: one `UPDATE … WHERE deadline < clock_timestamp()` bumping the epoch (`crates/nessa-postgres/src/lease.rs`); one machine: the namespace lock plus a durable epoch counter (`LocalLease`, `crates/nessa-gateway/src/env/namespace_lock.rs`) | yes |
+| `Acquire` | `DeploymentLease::acquire` (`crates/nessa-deployment/src/application/lease.rs`); Postgres: one `UPDATE … WHERE deadline < clock_timestamp()` bumping the epoch (`crates/nessa-postgres/src/lease.rs`); one machine: the namespace lock plus a durable epoch counter (`LocalLease`, `crates/nessa-gateway-host/src/env/namespace_lock.rs`) | yes |
 | `Expire` | the lease row's deadline, kept by the database's own clock; the core never compares clocks | yes |
 | `Raise(records)` | `RecordStorage::fenced(epoch)`: opening the event-stream store raises its fence before any read (`crates/nessa-session-store/src/save_batch.rs`) | yes |
 | `Replay(records)` | the record runtime's replay on open, after the raise | yes |

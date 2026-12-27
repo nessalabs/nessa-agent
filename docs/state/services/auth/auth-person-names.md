@@ -13,9 +13,9 @@ sources:
   - docs/state/tla/services/auth/PersonNames.tla
   - crates/nessa-auth/src/domain/person_name.rs
   - crates/nessa-auth/src/application/people_admin.rs
-  - crates/nessa-auth/src/adapters/local/registry/people.rs
-  - crates/nessa-auth/src/adapters/local/registry/external.rs
-  - crates/nessa-auth/src/adapters/cedar/policies.cedar
+  - crates/nessa-auth-adapters/src/local/registry/people.rs
+  - crates/nessa-auth-adapters/src/local/registry/external.rs
+  - crates/nessa-auth-adapters/src/cedar/policies.cedar
   - crates/nessa-gateway-people/src/people/changes.rs
   - crates/nessa-server/src/composition/account_name.rs
   - src/conversation/model/person-name.ts

@@ -4,21 +4,28 @@ use async_trait::async_trait;
 use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_artifacts::application::Written;
 use nessa_artifacts::domain::CommentId;
+use nessa_chat_artifacts::{
+    ArtifactCommentsView, ArtifactListing, ArtifactReach, ArtifactRepliesView, ChatArtifacts,
+    CommentAnswer, CommentAsk,
+};
+use nessa_chat_ports::ChatCaller;
 use nessa_contract_work::methods::{
     ArtifactsAddComment, ArtifactsAddReply, ArtifactsAddVersion, ArtifactsListComments,
     ArtifactsListReplies, ArtifactsListVersions, ArtifactsResolveComment,
 };
 use nessa_conversation::application::{
-    comes_before_the_work, trace_refusal_causes, ArtifactCommentsView, ArtifactListing,
-    ArtifactReach, ArtifactRepliesView, ArtifactRevise as Revision, CommentAnswer, CommentAsk,
-    ConversationCaller, ConversationError, ConversationService,
+    comes_before_the_work, trace_refusal_causes, ArtifactRevise as Revision, ConversationCaller,
+    ConversationError, ConversationService,
 };
 use nessa_product_values::Method;
 use nessa_session_view::domain::ConversationId;
 
 use super::{Commenting, ContentRule, Contents, Failed};
 
-pub struct ServiceContents(pub Arc<ConversationService>);
+pub struct ServiceContents {
+    pub artifacts: Arc<ChatArtifacts>,
+    pub conversations: Arc<ConversationService>,
+}
 
 fn failed(method: &str, error: ConversationError) -> Failed {
     trace_refusal_causes(method, &error);
@@ -51,10 +58,11 @@ impl Contents for ServiceContents {
         reach: ArtifactReach,
         artifact: ArtifactId,
     ) -> Result<ArtifactListing, Failed> {
-        self.0
+        let reader = ChatCaller::from(&reader);
+        self.artifacts
             .artifact_versions(&reach, &reader, &artifact)
             .await
-            .map_err(|error| failed(ArtifactsListVersions::NAME, error))
+            .map_err(|error| failed(ArtifactsListVersions::NAME, ConversationError::from(error)))
     }
 
     async fn comments(
@@ -64,10 +72,11 @@ impl Contents for ServiceContents {
         artifact: ArtifactId,
         after: Option<u64>,
     ) -> Result<ArtifactCommentsView, Failed> {
-        self.0
+        let reader = ChatCaller::from(&reader);
+        self.artifacts
             .artifact_comments(reach, reader, artifact, after)
             .await
-            .map_err(|error| failed(ArtifactsListComments::NAME, error))
+            .map_err(|error| failed(ArtifactsListComments::NAME, ConversationError::from(error)))
     }
 
     async fn replies(
@@ -78,10 +87,11 @@ impl Contents for ServiceContents {
         thread: CommentId,
         before: u64,
     ) -> Result<ArtifactRepliesView, Failed> {
-        self.0
+        let reader = ChatCaller::from(&reader);
+        self.artifacts
             .artifact_replies(reach, reader, artifact, thread, before)
             .await
-            .map_err(|error| failed(ArtifactsListReplies::NAME, error))
+            .map_err(|error| failed(ArtifactsListReplies::NAME, ConversationError::from(error)))
     }
 
     async fn write(
@@ -96,10 +106,16 @@ impl Contents for ServiceContents {
             CommentAsk::Reply { .. } => ArtifactsAddReply::NAME,
             CommentAsk::Resolve { .. } => ArtifactsResolveComment::NAME,
         };
-        self.0
-            .write_artifact_comment(reach, by.opens, by.signs, artifact, ask)
+        self.artifacts
+            .write_artifact_comment(
+                reach,
+                ChatCaller::from(&by.opens),
+                ChatCaller::from(&by.signs),
+                artifact,
+                ask,
+            )
             .await
-            .map_err(|error| failed(method, error))
+            .map_err(|error| failed(method, ConversationError::from(error)))
     }
 
     async fn revise(
@@ -108,7 +124,7 @@ impl Contents for ServiceContents {
         chat: ConversationId,
         ask: Revision,
     ) -> Result<Written, Failed> {
-        self.0
+        self.conversations
             .revise(chat, by, ask)
             .await
             .map_err(|error| failed(ArtifactsAddVersion::NAME, error))

@@ -8,8 +8,8 @@ use nessa_builders::{
 };
 use nessa_publish::application::Pages;
 
+use nessa_chat_artifacts::ChatArtifacts;
 use nessa_contract_cloud::shapes::Page;
-use nessa_conversation::application::ConversationService;
 
 use super::shown::page;
 use crate::nessa_cloud::{
@@ -55,7 +55,7 @@ pub struct SignedInBuilding {
     pub pages: Arc<Pages>,
     pub builders: Arc<PageBuilders>,
     pub keys: Arc<dyn PageKeys>,
-    pub conversations: Arc<ConversationService>,
+    pub conversations: Arc<ChatArtifacts>,
     pub now: UnixMilliseconds,
 }
 

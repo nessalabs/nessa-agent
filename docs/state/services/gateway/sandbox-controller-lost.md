@@ -14,7 +14,7 @@ sources:
   - docs/state/tla/services/gateway/SandboxControllerLost.tla
   - crates/nessa-sandbox/src/domain/lifecycle.rs
   - crates/nessa-sandbox/src/application/controller.rs
-  - crates/nessa-gateway/src/sandbox_runner/hub.rs
+  - crates/nessa-sandbox-host/src/sandbox_runner/hub.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/SandboxControllerLost.tla

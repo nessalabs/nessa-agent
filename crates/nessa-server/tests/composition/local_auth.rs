@@ -6,7 +6,6 @@ use crate::desktop_runtime::application::ConversationData;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use crate::desktop_runtime::domain::RetirementRefusal;
 use nessa_auth::{
-    adapters::local::BootstrapRequest,
     application::dto::{
         CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
         OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
@@ -14,11 +13,12 @@ use nessa_auth::{
     application::ports::AccessAdmission,
     domain::{CredentialId, GroupId, Owner, OwnerRef, PrincipalId},
 };
+use nessa_auth_adapters::local::BootstrapRequest;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use nessa_conversation_local::desktop_runtime::ConversationDirectory;
 use nessa_enterprise::application::EnterpriseIdSource;
 use nessa_enterprise::link::infrastructure::RandomIds;
-use nessa_gateway::env::MockEnv;
+use nessa_gateway_host::env::MockEnv;
 use std::{
     future::Future,
     sync::Mutex,
@@ -323,16 +323,23 @@ fn opened(result: Result<Arc<LocalReceiverAuthority>, RunError>) {
     }
 }
 
-fn namespace_with_registry() -> (tempfile::TempDir, std::path::PathBuf, LocalCredentialStore) {
+fn namespace_with_registry() -> (
+    tempfile::TempDir,
+    std::path::PathBuf,
+    std::sync::Arc<nessa_auth_adapters::local::RegistryFile>,
+) {
     let directory = tempfile::tempdir().unwrap();
     let namespace = directory.path().join("namespace");
     nessa_local_storage::create_directory(&namespace.join("auth")).unwrap();
-    let store = LocalCredentialStore::open(
-        namespace.join("auth"),
-        "credentials.json",
-        std::sync::Arc::new(nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap()),
-    )
-    .unwrap();
+    let file = std::sync::Arc::new(
+        nessa_auth_adapters::local::RegistryFile::open(
+            namespace.join("auth"),
+            "credentials.json",
+            std::sync::Arc::new(nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap()),
+        )
+        .unwrap(),
+    );
+    let store = SignInStore::new(std::sync::Arc::clone(&file));
     store
         .bootstrap(BootstrapRequest {
             gateway_id: "gateway".into(),
@@ -364,15 +371,15 @@ fn namespace_with_registry() -> (tempfile::TempDir, std::path::PathBuf, LocalCre
                 .collect(),
         })
         .unwrap();
-    (directory, namespace, store)
+    (directory, namespace, file)
 }
 
 struct StartupClock;
 
 #[tokio::test]
 async fn product_revoke_waits_for_effect_hold_and_survives_observer_loss() {
-    let (_directory, _namespace, store) = namespace_with_registry();
-    let store = Arc::new(store);
+    let (_directory, _namespace, file) = namespace_with_registry();
+    let store = Arc::new(SignInStore::new(file));
     let id = CredentialId::new("credential").unwrap();
     let hold = store.hold(&id).await.unwrap();
     let admin = Arc::new(LocalAdmin {
@@ -445,12 +452,15 @@ async fn startup_records_offline_credential_rotations_once() {
     let directory = tempfile::tempdir().unwrap();
     let namespace = directory.path().join("namespace");
     nessa_local_storage::create_directory(&namespace.join("auth")).unwrap();
-    let store = LocalCredentialStore::open(
-        namespace.join("auth"),
-        "credentials.v1.json",
-        Arc::new(CedarPolicyEvaluator::new().unwrap()),
-    )
-    .unwrap();
+    let file = std::sync::Arc::new(
+        nessa_auth_adapters::local::RegistryFile::open(
+            namespace.join("auth"),
+            "credentials.v1.json",
+            Arc::new(CedarPolicyEvaluator::new().unwrap()),
+        )
+        .unwrap(),
+    );
+    let store = SignInStore::new(std::sync::Arc::clone(&file));
     let owner_person = EnterpriseIdSource::person_id(&RandomIds);
     let now = SystemClock.unix_seconds();
     store
@@ -503,6 +513,7 @@ async fn startup_records_offline_credential_rotations_once() {
     let config = startup_environment(&namespace);
     let signer = super::super::native_pairing::restore_statement_signer(
         &namespace,
+        Arc::new(nessa_auth_adapters::local::DeviceStore::new(file)),
         Arc::new(store),
         Arc::new(SystemClock),
     )
@@ -599,7 +610,8 @@ async fn startup_refuses_an_unreadable_committed_fence_source() {
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 #[test]
 fn a_native_only_journal_is_not_conversation_data() {
-    let (_directory, namespace, store) = namespace_with_registry();
+    let (_directory, namespace, file) = namespace_with_registry();
+    let store = nessa_auth_adapters::local::DeviceStore::new(file);
     assert!(!receiver_cleanup_owed(&store).unwrap());
     opened(receiver_access(&namespace, &store, "policy"));
     let journal = receiver_journal(&namespace);
@@ -618,7 +630,8 @@ fn a_native_only_journal_is_not_conversation_data() {
 /// missing receiver.
 #[test]
 fn a_missing_journal_is_not_recreated_while_cleanup_is_owed() {
-    let (_directory, namespace, store) = namespace_with_registry();
+    let (_directory, namespace, file) = namespace_with_registry();
+    let store = nessa_auth_adapters::local::DeviceStore::new(file);
     opened(receiver_access(&namespace, &store, "policy"));
     let journal = receiver_journal(&namespace);
     std::fs::remove_file(&journal).unwrap();
@@ -670,14 +683,18 @@ fn a_failed_pending_pairings_read_is_authentication_and_creates_no_journal() {
     let directory = tempfile::tempdir().unwrap();
     let namespace = directory.path().join("namespace");
     nessa_local_storage::create_directory(&namespace.join("auth")).unwrap();
-    let store = LocalCredentialStore::open(
-        namespace.join("auth"),
-        "credentials.json",
-        std::sync::Arc::new(nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap()),
-    )
-    .unwrap();
+    let file = std::sync::Arc::new(
+        nessa_auth_adapters::local::RegistryFile::open(
+            namespace.join("auth"),
+            "credentials.json",
+            std::sync::Arc::new(nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap()),
+        )
+        .unwrap(),
+    );
+    let store = SignInStore::new(std::sync::Arc::clone(&file));
+    let devices = nessa_auth_adapters::local::DeviceStore::new(file);
     assert!(!store.is_initialized());
-    let Err(error) = receiver_access(&namespace, &store, "policy") else {
+    let Err(error) = receiver_access(&namespace, &devices, "policy") else {
         panic!("a journal was opened without a pairing read");
     };
     assert!(matches!(error, RunError::Authentication(_)), "{error}");
@@ -1563,12 +1580,14 @@ async fn hosted_first_boot_initializes_registry_without_local_tokens_and_is_idem
             forbidden.display()
         );
     }
-    let store = LocalCredentialStore::open(
-        auth,
-        "credentials.v1.json",
-        Arc::new(CedarPolicyEvaluator::new().unwrap()),
-    )
-    .unwrap();
+    let store = SignInStore::new(std::sync::Arc::new(
+        nessa_auth_adapters::local::RegistryFile::open(
+            auth,
+            "credentials.v1.json",
+            Arc::new(CedarPolicyEvaluator::new().unwrap()),
+        )
+        .unwrap(),
+    ));
     let persisted = store.identity().unwrap();
     assert_eq!(persisted.gateway_id, first_gateway.id().as_str());
     assert_eq!(
@@ -1605,12 +1624,14 @@ fn bind_restored_catalogue_owner_handles_ownerless_hosted_and_local_registries()
     super::super::serving_restore::install_serving_stores(&hosted_namespace, &live).unwrap();
     let hosted_auth = dir.path().join("hosted-auth");
     nessa_local_storage::create_directory(&hosted_auth).unwrap();
-    let hosted_store = LocalCredentialStore::open(
-        hosted_auth,
-        "credentials.v1.json",
-        Arc::new(CedarPolicyEvaluator::new().unwrap()),
-    )
-    .unwrap();
+    let hosted_store = SignInStore::new(std::sync::Arc::new(
+        nessa_auth_adapters::local::RegistryFile::open(
+            hosted_auth,
+            "credentials.v1.json",
+            Arc::new(CedarPolicyEvaluator::new().unwrap()),
+        )
+        .unwrap(),
+    ));
     hosted_store
         .bootstrap_hosted(HostedBootstrapRequest {
             gateway_id: "gw_hosted_restore".into(),
@@ -1638,12 +1659,14 @@ fn bind_restored_catalogue_owner_handles_ownerless_hosted_and_local_registries()
     super::super::serving_restore::install_serving_stores(&local_namespace, &live).unwrap();
     let local_auth = dir.path().join("local-auth");
     nessa_local_storage::create_directory(&local_auth).unwrap();
-    let local_store = LocalCredentialStore::open(
-        local_auth,
-        "credentials.v1.json",
-        Arc::new(CedarPolicyEvaluator::new().unwrap()),
-    )
-    .unwrap();
+    let local_store = SignInStore::new(std::sync::Arc::new(
+        nessa_auth_adapters::local::RegistryFile::open(
+            local_auth,
+            "credentials.v1.json",
+            Arc::new(CedarPolicyEvaluator::new().unwrap()),
+        )
+        .unwrap(),
+    ));
     local_store
         .bootstrap(BootstrapRequest {
             gateway_id: "gw_local_restore".into(),
@@ -1806,7 +1829,8 @@ async fn spec_follow_027_places_carry_the_stores_name() {
         .unwrap();
     let stores = leader.store_incarnation().to_string().replace('-', "");
     let namespace = config.auth_directory.as_ref().unwrap().parent().unwrap();
-    let kept = std::fs::read_to_string(nessa_gateway::env::incarnation_file(namespace)).unwrap();
+    let kept =
+        std::fs::read_to_string(nessa_gateway_host::env::incarnation_file(namespace)).unwrap();
     assert_eq!(kept.replace('-', ""), stores);
     let name = format!("{:?}", product.routes.follow_name);
     assert!(name.contains(&format!("\"{stores}\"")), "{name}");

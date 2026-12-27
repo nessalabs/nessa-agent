@@ -307,8 +307,8 @@
     "item": "`github-relay/inbox.sqlite` (encrypted)",
     "sites": [
       "crates/nessa-server/src/composition/github_relay.rs",
-      "crates/nessa-gateway/src/github_relay/infrastructure/sqlite.rs",
-      "crates/nessa-gateway/src/github_relay/infrastructure/vault.rs"
+      "crates/nessa-gateway-work/src/github_relay/infrastructure/sqlite.rs",
+      "crates/nessa-gateway-work/src/github_relay/infrastructure/vault.rs"
     ],
     "parts": [
       {
@@ -478,8 +478,8 @@
     "id": "B8",
     "item": "Webhook sole-sender delivery task (250 ms tick) + `recover()`",
     "sites": [
-      "crates/nessa-gateway/src/webhooks/infrastructure/runtime.rs",
-      "crates/nessa-gateway/src/webhooks/infrastructure/runtime/delivery.rs",
+      "crates/nessa-webhook-delivery/src/webhooks/infrastructure/runtime.rs",
+      "crates/nessa-webhook-delivery/src/webhooks/infrastructure/runtime/delivery.rs",
       "crates/nessa-webhooks/src/application/outbox.rs"
     ],
     "parts": [

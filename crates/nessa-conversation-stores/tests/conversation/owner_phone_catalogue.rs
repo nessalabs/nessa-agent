@@ -47,7 +47,7 @@ async fn phone(
 ) -> crate::application::OwnerPhoneReader {
     let actual = ActualHolding(f.receivers.clone());
     AdmitOwnerPhoneReader {
-        purposes: f.registry.as_ref(),
+        purposes: f.devices.as_ref(),
         holding: Some(&actual),
         clock: &Time,
         gateway: &f.gateway,

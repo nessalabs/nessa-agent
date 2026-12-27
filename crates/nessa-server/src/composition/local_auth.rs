@@ -22,7 +22,8 @@ use crate::{
 #[cfg(unix)]
 use nessa_conversation_stores::infrastructure::{LocalChannelStore, ShepherdBackgroundTasks};
 use nessa_gateway::providers::Probe;
-use nessa_gateway_frame::OnConnections;
+use nessa_gateway_frame::{FollowOpeners, OnConnections};
+use nessa_gateway_simulators::SimulatorsArea;
 
 #[cfg(unix)]
 use super::current_agent::{CurrentAgentResolver, CurrentAgentResolverInput};
@@ -33,9 +34,7 @@ use super::warm_up::{CurrentKeyedWarmUp, PreparedRuntime};
 #[cfg(unix)]
 use crate::agents::application::{RefusedSignIns, SignInEvidenceStore, SignInObserver};
 use crate::conversation::application::{ChannelWorkStore, ChannelWorkStores};
-#[cfg(unix)]
-use crate::mcp_servers::infrastructure::{ConfigCheck, ConfigJson};
-use crate::webhooks::infrastructure::DeliveryDependencies;
+use crate::webhooks::infrastructure::{DeliveryDependencies, WebhookRuntime};
 #[cfg(unix)]
 use crate::{
     agent_warm_up::{
@@ -61,7 +60,6 @@ use crate::{
     },
     core::RunError,
     env::Environment,
-    mcp_servers::infrastructure::ResourceTicketStore,
     product::{ProductDependencies, ProductRouteState},
 };
 use nessa_agent_credentials::CredentialNamespace;
@@ -70,16 +68,13 @@ use nessa_attachments::application::{AttachmentService, HeldReads};
 #[cfg(unix)]
 use nessa_attachments::infrastructure::ModelImageNormalizer;
 use nessa_auth::{
-    adapters::{
-        cedar::CedarPolicyEvaluator,
-        local::{HostedBootstrapRequest, LocalCredentialStore, LocalStoreError},
-    },
     application::{
         credential_admin::{
             CredentialAdmin, CredentialAdminError, CredentialListing, IssueCredentialOutcome,
             IssueCredentialRequest, ListCredentialsRequest, RevokeCredentialOutcome,
             RevokeCredentialRequest,
         },
+        credential_registry::LocalStoreError,
         dto::OrganizationInputDto,
         group_admin::{OwnerWorkStores, WorkStore},
         pairing::PairingStore,
@@ -87,9 +82,19 @@ use nessa_auth::{
     },
     domain::{AudienceId, OrganizationId, Owner, OwnerRef, Resource, ResourceId},
 };
+use nessa_auth_adapters::{
+    cedar::CedarPolicyEvaluator,
+    local::{
+        AppStore, DeviceStore, GroupStore, HostedBootstrapRequest, OrganizationStore, PeopleStore,
+        RegistryFile, SignInStore,
+    },
+};
 use nessa_browser_session_store::PersistentSessions;
 #[cfg(unix)]
 use nessa_contract_machines::shapes::{AgentModelOption, AgentOption, AgentsListResult};
+use nessa_conversation_local::mcp_servers::infrastructure::ResourceTicketStore;
+#[cfg(unix)]
+use nessa_conversation_local::mcp_servers::infrastructure::{ConfigCheck, ConfigJson};
 #[cfg(unix)]
 use nessa_conversation_local::mcp_servers::OsConfigFiles;
 #[cfg(unix)]
@@ -170,6 +175,7 @@ pub(super) struct LocalProduct {
     pub(super) workflows: Option<Arc<nessa_workflows::application::Workflows>>,
     pub(super) vault: Arc<nessa_vault::application::Vault>,
     pub(super) desk: super::desk_area::DeskAtWork,
+    pub(super) webhooks: Option<Arc<WebhookRuntime>>,
     /// Prepared only; the root starts delivery after fallible startup settles.
     pub(super) webhook_delivery: Option<DeliveryDependencies>,
     pub(super) record_reader: Option<Arc<NessaRecordReadSource>>,
@@ -277,15 +283,20 @@ pub(super) async fn product_state(
         nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
             .map_err(setup_error)?,
     );
-    let store = Arc::new(super::credential_registry::open(
+    let file = super::credential_registry::open(
         directory,
         settings.registry,
         policy.clone(),
         super::credential_registry::RegistryOpenContext::GatewayStartup,
         &leader.registry_source(),
-    )?);
-    let org_offers: Arc<dyn nessa_auth::application::org_offers::OrgOffers> = store.clone();
-    let org_registry = store.clone();
+    )?;
+    let store = Arc::new(SignInStore::new(Arc::clone(&file)));
+    let app_store = Arc::new(AppStore::new(Arc::clone(&file)));
+    let device_store = Arc::new(DeviceStore::new(Arc::clone(&file)));
+    let group_store = Arc::new(GroupStore::new(Arc::clone(&file)));
+    let people_store = Arc::new(PeopleStore::new(Arc::clone(&file)));
+    let org_registry = Arc::new(OrganizationStore::new(Arc::clone(&file)));
+    let org_offers: Arc<dyn nessa_auth::application::org_offers::OrgOffers> = org_registry.clone();
     let identity = match store.identity() {
         Ok(identity) => identity,
         Err(LocalStoreError::NotInitialized) if config.hosted_identity().is_some() => {
@@ -433,7 +444,8 @@ pub(super) async fn product_state(
             None => workspaces,
         };
         let cloud_aws = (config.hosted_identity().is_none()
-            && config.served_origin() == crate::core::served_origin::ServedOrigin::Loopback)
+            && config.served_origin()
+                == nessa_browser_sessions::served_origin::ServedOrigin::Loopback)
             .then(|| super::cloud_aws::compose(aws_releases, namespace.join("aws-setup-audit")))
             .flatten();
         let cloud_boxes = Arc::new(
@@ -488,7 +500,7 @@ pub(super) async fn product_state(
     let receivers = if settings.agents.is_some() || settings.native.is_some() {
         Some(receiver_access(
             namespace,
-            &store,
+            &device_store,
             &nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::receiver_profile_digest(
                 &CedarPolicyEvaluator::profile_digest(),
                 &CedarConversationAccessPolicy::profile_sources(),
@@ -503,11 +515,11 @@ pub(super) async fn product_state(
         let path = prepare_access_grants_path(namespace)?;
         let links = nessa_conversation_stores::infrastructure::LocalPersonLinks::open(
             &path,
-            store.clone(),
+            device_store.clone(),
             Arc::new(SystemClock),
         )
         .map_err(|cause| RunError::opening(crate::core::Dataset::AccessGrants, &path, cause))?;
-        store.bind_person_links(links).map_err(|error| {
+        device_store.bind_person_links(links).map_err(|error| {
             RunError::Authentication(format!("person attribution reconciliation: {error:?}"))
         })?;
     }
@@ -521,6 +533,7 @@ pub(super) async fn product_state(
                 native,
                 super::native_pairing::NativeInputs {
                     namespace: namespace.to_path_buf(),
+                    devices: device_store.clone(),
                     registry: store.clone(),
                     policy: policy.clone(),
                     receivers: receivers.clone(),
@@ -540,7 +553,7 @@ pub(super) async fn product_state(
     };
     let guest_roster = Arc::new(nessa_auth::adapters::guest_roster::GuestRoster::new(
         organization.clone(),
-        live_closure(&store),
+        live_closure(&file),
         Arc::new(SystemClock),
     ));
     let visitor_closures = Arc::new(nessa_enterprise::link::visitor::VisitorGroupClosures::new(
@@ -549,11 +562,11 @@ pub(super) async fn product_state(
     let closures: Arc<dyn nessa_auth::application::group_admin::GroupClosureReader> =
         visitor_closures.clone();
     let guest_calls: Arc<dyn nessa_auth::application::session::GuestCallPolicy> = Arc::new(
-        nessa_auth::adapters::cedar::guest_call::CedarGuestCallPolicy::new()
+        nessa_auth_adapters::cedar::guest_call::CedarGuestCallPolicy::new()
             .map_err(|_| RunError::Agent("the guest call policy did not load".into()))?,
     );
     let link_uses: Arc<dyn nessa_auth::application::org_link::LinkUsePolicy> = Arc::new(
-        nessa_auth::adapters::cedar::guest_bridge::CedarLinkUsePolicy::new()
+        nessa_auth_adapters::cedar::guest_bridge::CedarLinkUsePolicy::new()
             .map_err(|_| RunError::Agent("the link use policy did not load".into()))?,
     );
     let session_journal: Arc<dyn nessa_auth::application::session::SessionJournal> = Arc::new(
@@ -660,7 +673,7 @@ pub(super) async fn product_state(
         CedarConversationAccessPolicy::new()
             .map_err(RunError::Agent)?
             .with_groups(closures.clone())
-            .with_apps(store.clone())
+            .with_apps(app_store.clone())
             .with_shares(share_rows.clone())
             .with_billings(Arc::new(LaunchBillings {
                 credentials: launched_credentials.clone(),
@@ -754,7 +767,7 @@ pub(super) async fn product_state(
     let profiles = super::profiles::compose(
         leader,
         Arc::downgrade(
-            &(store.clone() as Arc<dyn nessa_auth::application::group_admin::GroupAdmin>),
+            &(group_store.clone() as Arc<dyn nessa_auth::application::group_admin::GroupAdmin>),
         ),
         Arc::new(super::catalog::CatalogTurnPrices::new(
             super::catalog::namespace(directory)?,
@@ -842,11 +855,11 @@ pub(super) async fn product_state(
                 .await?;
                 let links = built
                     .metadata
-                    .bind_person_link_source(store.clone(), Arc::new(SystemClock))
+                    .bind_person_link_source(device_store.clone(), Arc::new(SystemClock))
                     .map_err(|error| {
                         RunError::Authentication(format!("person attribution store: {error}"))
                     })?;
-                store.bind_person_links(links).map_err(|error| {
+                device_store.bind_person_links(links).map_err(|error| {
                     RunError::Authentication(format!(
                         "person attribution reconciliation: {error:?}"
                     ))
@@ -881,9 +894,9 @@ pub(super) async fn product_state(
                 built
                     .service
                     .bind_fence_capture(inventory.clone() as Arc<dyn FenceCapture>);
-                built.service.bind_credential_devices(store.clone());
+                built.service.bind_credential_devices(device_store.clone());
                 built.service.bind_group_closure(closures.clone());
-                built.service.bind_app_reaches(store.clone());
+                built.service.bind_app_reaches(app_store.clone());
                 built.service.bind_team_profiles(profiles.team.clone());
                 if let Some(guests) = &guest_routes {
                     nessa_gateway::product::follow_guests(
@@ -916,13 +929,14 @@ pub(super) async fn product_state(
                 // work takes effect, by its own credential's policy.
                 built.service.bind_principal_admission(Arc::new(
                     super::app_credentials::AppUsageAdmission {
-                        store: store.clone(),
+                        apps: app_store.clone(),
                         policy: policy.clone(),
                     },
                 ));
                 (
                     Some((
                         built.service,
+                        built.artifacts,
                         built.attachments,
                         built.agents_catalog,
                         built.receivers,
@@ -983,6 +997,7 @@ pub(super) async fn product_state(
     let apps = apps.map(|apps| {
         Arc::new(
             apps.with_credentials(Arc::new(super::app_credentials::LocalAppCredentials {
+                apps: app_store.clone(),
                 store: store.clone(),
                 admin: admin.clone(),
                 policy: policy.clone(),
@@ -992,7 +1007,7 @@ pub(super) async fn product_state(
     let apps_by_principal = apps.as_ref().map(|apps| {
         Arc::new(super::record_tools::AppsByPrincipal {
             apps: apps.clone(),
-            store: store.clone(),
+            store: app_store.clone(),
             organization: organization.clone(),
             audience: audience.clone(),
         })
@@ -1005,9 +1020,9 @@ pub(super) async fn product_state(
         Arc::new(SystemClock),
     )
     .await?;
-    let caller_kinds = store.clone();
-    let groups = store.clone();
-    let people = store.clone();
+    let caller_kinds = super::machines_area::caller_kinds(store.clone());
+    let groups = group_store.clone();
+    let people = people_store.clone();
     let group_admission = store.clone();
     let catalogue_owner = store
         .catalogue_owner()
@@ -1025,7 +1040,7 @@ pub(super) async fn product_state(
                 settings,
                 audience.as_str(),
                 store.clone(),
-                store.clone(),
+                people_store.clone(),
                 Arc::new(SystemClock),
                 leader.epoch().get(),
             )
@@ -1055,19 +1070,20 @@ pub(super) async fn product_state(
         audience,
         ProductDependencies {
             verifier,
-            owner_phone_purpose: store.clone(),
+            owner_phone_purpose: device_store.clone(),
             owner_phone_policy,
             owner_phone_receivers: receivers.as_ref().map(|authority| {
                 authority.clone()
                     as Arc<dyn crate::conversation::application::OwnerPhoneReceiverAuthority>
             }),
-            access: Arc::new(AdmissionAccess(store)),
+            access: Arc::new(AdmissionAccess(store.clone())),
             clock: Arc::new(SystemClock),
             policy,
             uptime_clock: uptime,
             agents: agents.served(),
         },
     )
+    .with_build_version(crate::env::VERSION)
     .with_windows(admin.clone())
     .with_admin(admin)
     .with_groups(groups, group_admission)
@@ -1137,7 +1153,7 @@ pub(super) async fn product_state(
         product = product.with_guest_bridges(bridges);
     }
     if let Some(runtime) = &webhooks {
-        product = product.with_webhooks(runtime.clone());
+        product = product.with_admin(runtime.clone());
     }
     #[cfg(unix)]
     {
@@ -1163,8 +1179,8 @@ pub(super) async fn product_state(
         product = product.with_github(github.connections);
     }
     product = product.with_areas(super::machines_area::rented_machines(compute.clone()));
-    let simulators = super::machines_area::simulators(&product, simulators);
-    product = product.with_areas(simulators);
+    let feeds = product.feeds.clone();
+    product = product.with_areas(SimulatorsArea { simulators, feeds }.routes());
     let away_key_routes = super::away_keys::routes(
         away_keys,
         lent_keys,
@@ -1296,7 +1312,8 @@ pub(super) async fn product_state(
             None => {
                 super::native_pairing::restore_statement_signer(
                     namespace,
-                    org_registry.clone(),
+                    device_store.clone(),
+                    store.clone(),
                     Arc::new(SystemClock),
                 )
                 .await?
@@ -1306,7 +1323,7 @@ pub(super) async fn product_state(
         config
             .shared_deployment()
             .map(|shared| {
-                Arc::new(nessa_gateway::leader_relay::FileIdentity::new(
+                Arc::new(nessa_relay::leader_relay::FileIdentity::new(
                     shared.identity_directory.clone(),
                     shared.deployment.replica_name(),
                 )) as Arc<dyn nessa_deployment::application::WorkloadIdentity>
@@ -1316,7 +1333,7 @@ pub(super) async fn product_state(
                     .ok()
                     .filter(|dir| !dir.is_empty())
                     .map(|dir| {
-                        Arc::new(nessa_gateway::leader_relay::FileIdentity::new(
+                        Arc::new(nessa_relay::leader_relay::FileIdentity::new(
                             std::path::PathBuf::from(dir),
                             organization.as_str().to_owned(),
                         ))
@@ -1354,7 +1371,7 @@ pub(super) async fn product_state(
         statement_signer.clone(),
     )
     .await?;
-    org_registry.set_person_standings(Arc::new(
+    file.set_person_standings(Arc::new(
         nessa_enterprise::link::application::ViewCachePersonStandings::with_local_issuer(
             enterprise.link.cache().clone(),
             enterprise
@@ -1386,7 +1403,7 @@ pub(super) async fn product_state(
             enterprise.link.clone(),
             nessa_enterprise::link::application::LinkRegistry {
                 registry: org_registry.clone(),
-                revisions: org_registry.clone(),
+                revisions: store.clone(),
             },
             nessa_enterprise::domain::DEFAULT_MAX_AGE_MS,
         )),
@@ -1407,7 +1424,7 @@ pub(super) async fn product_state(
     let linked = Arc::new(nessa_enterprise::link::application::LinkedOrganization {
         link: enterprise.link.clone(),
         registry: org_registry.clone(),
-        fence: org_registry.clone(),
+        fence: store.clone(),
         codec: Some(Arc::new(
             nessa_enterprise::infrastructure::caller_proof::StandardWireCodec,
         )),
@@ -1451,8 +1468,10 @@ pub(super) async fn product_state(
         )),
     );
     let visitor_origin = match config.served_origin() {
-        crate::core::served_origin::ServedOrigin::Public(origin) => origin.as_str().to_owned(),
-        crate::core::served_origin::ServedOrigin::Loopback => String::new(),
+        nessa_browser_sessions::served_origin::ServedOrigin::Public(origin) => {
+            origin.as_str().to_owned()
+        }
+        nessa_browser_sessions::served_origin::ServedOrigin::Loopback => String::new(),
     };
     product = product.with_visitor(Arc::new(nessa_gateway::product::visitor::VisitorRuntime {
         roster: visitor_roster,
@@ -1464,7 +1483,7 @@ pub(super) async fn product_state(
     product = product.with_people(Arc::new(
         nessa_enterprise::link::application::ViewCachePersonNames::new(
             linked.clone(),
-            org_registry.clone(),
+            people_store.clone(),
         ),
     ));
     product = product.with_enterprise(linked);
@@ -1485,7 +1504,7 @@ pub(super) async fn product_state(
                 )),
                 org_offers,
                 Arc::new(
-                    nessa_auth::adapters::offer_policy::cedar::CedarOfferPolicyEvaluator::new()
+                    nessa_auth_adapters::offer_policy::cedar::CedarOfferPolicyEvaluator::new()
                         .map_err(setup_error)?,
                 ),
                 Arc::new(SystemClock),
@@ -1516,6 +1535,7 @@ pub(super) async fn product_state(
     let mut catalogue_reader = None;
     if let Some((
         service,
+        chat_artifacts,
         attachments,
         agents_catalog,
         receivers,
@@ -1543,7 +1563,7 @@ pub(super) async fn product_state(
             Uuid::new_v4(),
         )
         .map_err(|error| RunError::Agent(format!("review-notice audit unavailable: {error:?}")))?;
-        if product.accounts.webhooks.is_some() {
+        if webhooks.is_some() {
             webhook_delivery = Some(DeliveryDependencies {
                 grants: metadata.clone(),
                 conversations: metadata.clone(),
@@ -1584,7 +1604,7 @@ pub(super) async fn product_state(
             machine_tools.attach((*shared_service).clone());
         }
         if let Some(((copied, copies), store)) =
-            copied_artifacts.zip(shared_service.artifact_store().cloned())
+            copied_artifacts.zip(chat_artifacts.artifact_store().cloned())
         {
             let changes = store.changes();
             copied.bind(
@@ -1610,7 +1630,7 @@ pub(super) async fn product_state(
         let mut shared_docs = None;
         #[cfg(unix)]
         if let (Some(artifacts), Some(docs)) =
-            (shared_service.artifact_store(), shared_service.live_docs())
+            (chat_artifacts.artifact_store(), chat_artifacts.live_docs())
         {
             let people = product.accounts.people.clone();
             let mut hub = nessa_gateway_cloud::live_docs::DocHub::new(docs.clone(), people);
@@ -1635,6 +1655,7 @@ pub(super) async fn product_state(
                     account_key: cloud.account_key.as_ref().map(|key| key.keeper.clone()),
                     pages_url,
                     conversations: shared_service.clone(),
+                    artifacts: chat_artifacts.clone(),
                     builders_store: leader
                         .sql(&super::leader::PAGE_BUILDERS)
                         .map(|opened| opened.store),
@@ -1674,6 +1695,7 @@ pub(super) async fn product_state(
         }
         product = product
             .with_conversations(shared_service)
+            .with_artifacts(chat_artifacts)
             .with_permission_rules(permission_memory)
             .with_passive_read(receivers, metadata, share_grants, access_policy)
             .with_review_notice_auditor(Arc::new(ReviewNoticeAuditor::new(
@@ -1739,16 +1761,21 @@ pub(super) async fn product_state(
         attest,
         prover,
         offers,
+        webhooks.clone(),
     ) {
         product = product.with_areas(people);
     }
-    let sessions =
-        super::sessions_area::sessions(&product, voice.as_ref().map(|voice| voice.calls.clone()));
+    let (sessions, session_follows) = super::sessions_area::sessions(
+        &product,
+        voice.as_ref().map(|voice| voice.calls.clone()),
+        webhooks.clone(),
+    );
     product = product.with_areas(sessions);
     #[cfg(unix)]
     let run_restart = Some(super::machines_area::run_restart(restart.clone()));
     #[cfg(not(unix))]
     let run_restart = None;
+    let shown_agents = agents.shown.clone();
     let programs = super::machines_area::agent_programs(
         agents,
         standard_sign_ins,
@@ -1762,7 +1789,6 @@ pub(super) async fn product_state(
     {
         workflow_tools.attach(service, workflows);
     }
-    product = product.with_shown_workflows(super::workflows::shown(workflows.as_ref()));
     let work = super::work_area::work(
         &product,
         vault.vault.clone(),
@@ -1773,7 +1799,7 @@ pub(super) async fn product_state(
     let kept_vault = vault.vault.clone();
     let vault = super::vault::area(vault, product.accounts.github.clone(), cloud.vault_opened());
     let (cloud, documents) = cloud.set_up(&product);
-    let desk = super::desk_area::desk(&product, terminals, terminal_host);
+    let desk = super::desk_area::desk(&product, terminals, terminal_host, webhooks.clone());
     product = product.with_areas(vault.routes().join(cloud).join(desk.routes));
     product = product.with_connection_work(
         OnConnections::default()
@@ -1782,6 +1808,22 @@ pub(super) async fn product_state(
             .and("windows", desk.windows)
             .and("work", work.transfers)
             .and("documents", documents),
+    );
+    let grants_follow = product
+        .reads
+        .passive_read
+        .clone()
+        .map(|(receivers, _, grants)| (receivers, grants));
+    product = product.with_follow_openers(
+        FollowOpeners::new()
+            .and(work.follows)
+            .and(Arc::new(session_follows))
+            .and(Arc::new(nessa_gateway_machines::AgentsFollow::new(
+                shown_agents,
+            )))
+            .and(Arc::new(nessa_gateway_people::GrantsFollow::new(
+                grants_follow,
+            ))),
     );
     lent_tools.attach(nessa_gateway::product::lent_tools::LentTools::new(
         product.clone(),
@@ -1792,6 +1834,7 @@ pub(super) async fn product_state(
         compute,
         devices,
         desk: desk.at_work,
+        webhooks,
         webhook_delivery,
         record_reader,
         catalogue_reader,
@@ -1948,6 +1991,7 @@ fn launch_files(
 /// Everything building the conversation stack settled.
 struct BuiltConversations {
     service: ConversationService,
+    artifacts: Arc<nessa_chat_artifacts::ChatArtifacts>,
     /// The channel store, which can own work: asked before a group is deleted.
     channels: Arc<nessa_conversation_stores::infrastructure::LocalChannelStore>,
     record_reader: Arc<NessaRecordReadSource>,
@@ -2012,7 +2056,7 @@ struct ConversationSettings {
     share_rows: Arc<nessa_conversation_stores::infrastructure::LateShareRows>,
     /// The registry a shared turn's checks hold still, and whose changes
     /// wake the turns a member change can end.
-    registry: Arc<LocalCredentialStore>,
+    registry: Arc<SignInStore>,
     /// What a shared turn's checks hold still: the guest roster, then the registry.
     fence: Arc<dyn nessa_auth::application::ports::RegistryFence>,
     /// Where the stored organization link's relay is published for native serving.
@@ -2068,9 +2112,11 @@ pub(super) fn mcp_app_ports(
 ) -> McpAppPorts {
     let dropped = mcp.start_recorders(audit.clone());
     McpAppPorts {
-        apps: Arc::new(crate::mcp_servers::infrastructure::SessionApps(Arc::new(
-            mcp.servers.clone(),
-        ))),
+        apps: Arc::new(
+            nessa_conversation_local::mcp_servers::infrastructure::SessionApps(Arc::new(
+                mcp.servers.clone(),
+            )),
+        ),
         audit,
         tickets: mcp.resource_tickets.clone(),
         dropped,
@@ -2093,7 +2139,7 @@ pub(super) fn mcp_app_ports(
 /// (`a_failed_pending_pairings_read_is_authentication_and_creates_no_journal`).
 fn receiver_access(
     namespace: &Path,
-    store: &LocalCredentialStore,
+    store: &DeviceStore,
     policy_revision: &str,
 ) -> Result<Arc<LocalReceiverAuthority>, RunError> {
     open_receiver_journal(
@@ -2313,7 +2359,7 @@ fn move_regular_file(files: &dyn JournalFiles, from: &Path, to: &Path) -> Result
 }
 
 /// Whether any enrollment still has to fence a receiver through the journal.
-fn receiver_cleanup_owed(store: &LocalCredentialStore) -> Result<bool, RunError> {
+fn receiver_cleanup_owed(store: &DeviceStore) -> Result<bool, RunError> {
     let pending = store.pending_pairings().map_err(|error| {
         RunError::Authentication(format!(
             "could not read whether receiver cleanup is owed: {error}"
@@ -2420,7 +2466,7 @@ async fn conversations(
         .ok_or_else(|| RunError::Agent("invalid namespace directory".into()))?;
     let mut agents = agents.clone();
     let conversation_tools =
-        crate::mcp_servers::conversation_tools::ConversationTools::new(std::sync::Arc::new(
+        nessa_agent_tools::conversation_tools::ConversationTools::new(std::sync::Arc::new(
             nessa_catalog::application::CatalogAgents(gateway_catalog.reader().clone()),
         ));
     let background_tools = super::background_tools::BackgroundTools::new();
@@ -2813,9 +2859,11 @@ async fn conversations(
     resolver.register_session_eraser(&mut erasers);
     // The view finds each MCP call's UI in its server's open sessions' lists.
     let tool_uis: Arc<dyn McpToolUis> = match &mcp {
-        Some(mcp) => Arc::new(crate::mcp_servers::infrastructure::ListedToolUis(Arc::new(
-            mcp.servers.clone(),
-        ))),
+        Some(mcp) => Arc::new(
+            nessa_conversation_local::mcp_servers::infrastructure::ListedToolUis(Arc::new(
+                mcp.servers.clone(),
+            )),
+        ),
         None => Arc::new(NoMcpToolUis),
     };
     let environment = match &local_team {
@@ -3012,16 +3060,20 @@ async fn conversations(
             )
         })?,
     ));
+    let chat_artifacts = Arc::new(nessa_chat_artifacts::ChatArtifacts::new(service.facts()));
     if let Some(store) = super::artifacts::open(leader, directory)? {
         if let Some(docs) = super::live_docs::open(leader, &store, access_policy.clone()) {
-            service.bind_live_docs(docs);
-            let chats = service.clone();
+            chat_artifacts.bind_live_docs(docs);
+            let docs_runner = chat_artifacts.clone();
             leader.scheduler().spawn(
                 "live_docs_versions",
-                Box::pin(async move { chats.run_live_versions().await }),
+                Box::pin(async move { docs_runner.run_live_versions().await }),
             );
         }
-        service.bind_artifacts(store, *leader.store_incarnation().as_bytes());
+        chat_artifacts.bind_artifacts(store, *leader.store_incarnation().as_bytes());
+        service.bind_chat_parts(chat_artifacts.clone());
+    } else {
+        service.disable_artifacts();
     }
     service.bind_usage_limit_preference_policy(Arc::new(
         nessa_conversation_stores::infrastructure::CedarUsageLimitPreferencePolicy::new().map_err(
@@ -3063,6 +3115,7 @@ async fn conversations(
         .await
         .map_err(|error| RunError::Agent(error.to_string()))?;
     conversation_tools.attach(service.clone());
+    conversation_tools.attach_artifacts(chat_artifacts.clone());
     background_tools.attach(service.clone());
     let background_path = root.join("background-tasks.sqlite3");
     let background_store =
@@ -3154,9 +3207,10 @@ async fn conversations(
         browser_audit,
         Arc::new(nessa_conversation_stores::infrastructure::BrowserBridgeClient::open()),
     );
-    service.bind_folder_files(Arc::new(
-        nessa_conversation_stores::infrastructure::LocalFolderFiles,
-    ));
+    let folder_files: Arc<dyn nessa_conversation::application::FolderFiles> =
+        Arc::new(nessa_conversation_stores::infrastructure::LocalFolderFiles);
+    service.bind_folder_files(folder_files.clone());
+    chat_artifacts.bind_folder_files(folder_files);
     service.bind_named_file_nudges(Arc::new(
         nessa_conversation_stores::infrastructure::DurableNamedFileNudgeAudit::new(
             root.join("audit").join("named-file-nudges"),
@@ -3202,6 +3256,7 @@ async fn conversations(
     }
     Ok(BuiltConversations {
         service,
+        artifacts: chat_artifacts,
         channels: channel_file,
         receivers,
         share_grants: metadata.clone(),
@@ -3441,7 +3496,7 @@ fn wire_mode_choice(choice: ApprovalModeChoice) -> WireApprovalModeChoice {
 /// Move durable lifecycle writes off Tokio's socket workers. The store serializes
 /// mutations; cancellation never rolls back a committed write.
 struct LocalAdmin {
-    store: Arc<LocalCredentialStore>,
+    store: Arc<SignInStore>,
     inventory: Option<Arc<dyn FenceCapture>>,
 }
 impl nessa_auth::application::credential_admin::WindowCredentials for LocalAdmin {
@@ -3606,12 +3661,12 @@ impl AgentBillings for LaunchBillings {
 }
 
 fn live_closure(
-    store: &Arc<LocalCredentialStore>,
+    file: &Arc<RegistryFile>,
 ) -> Arc<dyn nessa_auth::application::group_admin::GroupClosureReader> {
-    Arc::new(LiveClosure(Arc::downgrade(store)))
+    Arc::new(LiveClosure(Arc::downgrade(file)))
 }
 
-struct LiveClosure(std::sync::Weak<LocalCredentialStore>);
+struct LiveClosure(std::sync::Weak<RegistryFile>);
 
 impl nessa_auth::application::group_admin::GroupClosureReader for LiveClosure {
     fn closure(
@@ -3622,10 +3677,11 @@ impl nessa_auth::application::group_admin::GroupClosureReader for LiveClosure {
         nessa_auth::application::group_admin::GroupClosure,
         nessa_auth::application::ports::AccessError,
     > {
-        self.0
+        let file = self
+            .0
             .upgrade()
-            .ok_or(nessa_auth::application::ports::AccessError::Unavailable)?
-            .closure(organization, principal)
+            .ok_or(nessa_auth::application::ports::AccessError::Unavailable)?;
+        GroupStore::new(file).closure(organization, principal)
     }
 }
 
@@ -3749,7 +3805,7 @@ fn prepare_terminal_runtime(
 }
 
 fn bind_restored_catalogue_owner(
-    store: &LocalCredentialStore,
+    store: &SignInStore,
     namespace: &Path,
     live: &Path,
     hosted_identity_configured: bool,

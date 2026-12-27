@@ -7,10 +7,12 @@ publish = false
 description = "The gateway's one way in: it admits a request, hands a handler its typed params and caller, and answers once"
 
 [features]
-test-support = []
+test-support = ["dep:nessa-auth-adapters"]
 
 [dependencies]
 nessa-auth = { path = "../nessa-auth" }
+nessa-auth-adapters = { path = "../nessa-auth-adapters", optional = true }
+nessa-gateway-follows = { path = "../nessa-gateway-follows" }
 nessa-gateway-frame-core = { path = "../nessa-gateway-frame-core" }
 nessa-product-values = { path = "../nessa-product-values" }
 nessa-types = { path = "../nessa-types" }

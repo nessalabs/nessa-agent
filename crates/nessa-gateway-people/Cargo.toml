@@ -12,6 +12,7 @@ nessa-auth = { path = "../nessa-auth" }
 nessa-conversation = { path = "../nessa-conversation" }
 nessa-deployment-core = { path = "../nessa-deployment-core" }
 nessa-enterprise = { path = "../nessa-enterprise" }
+nessa-gateway-follows = { path = "../nessa-gateway-follows" }
 nessa-gateway-frame = { path = "../nessa-gateway-frame" }
 nessa-github-access = { path = "../nessa-github-access" }
 nessa-host-core = { path = "../nessa-host-core" }
@@ -30,6 +31,7 @@ tracing = "0.1"
 uuid = { version = "1", features = ["v4"] }
 
 [dev-dependencies]
+nessa-auth-adapters = { path = "../nessa-auth-adapters" }
 nessa-local-storage = { path = "../nessa-local-storage" }
 nessa-conversation-stores = { path = "../nessa-conversation-stores", features = ["test-support"] }
 nessa-gateway-frame = { path = "../nessa-gateway-frame", features = ["test-support"] }

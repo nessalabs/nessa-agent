@@ -1,7 +1,7 @@
 use super::super::{
     carried, deleter, deletion_actor, due_again_after, supervise, supervised, waiting_for,
     AskFailure, BackgroundTry, ConfirmedClose, ConversationCaller, ConversationService,
-    DeletionsLeft, Fence, FenceFailure, Inner, RepositoryFailure, StopBy, DELETION_ATTEMPTS,
+    DeletionsLeft, Fence, FenceFailure, RepositoryFailure, StopBy, DELETION_ATTEMPTS,
     DELETION_RETRY_DELAY,
 };
 use crate::application::environment::{confirmed_despite, AgentEnd};
@@ -32,7 +32,7 @@ use nessa_session_view::fence_capture::FenceCapture;
 use std::future::Future;
 use std::mem;
 use std::panic::AssertUnwindSafe;
-use std::sync::{Arc, Weak};
+use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{watch, OwnedSemaphorePermit};
 
@@ -58,7 +58,7 @@ impl Drop for AgentSlot {
 /// piling up with nobody to carry them. Ends when the worker ends as told:
 /// the service retired or gone.
 async fn supervise_carrying_on(
-    service: Weak<Inner>,
+    service: super::super::WeakService,
     retries: Arc<DeletionRetries>,
     retired: watch::Receiver<bool>,
 ) {
@@ -68,7 +68,7 @@ async fn supervise_carrying_on(
     supervise(
         retries,
         retired,
-        move || alive.strong_count() > 0,
+        move || alive.is_alive(),
         move || {
             carry_on(
                 service.clone(),
@@ -91,7 +91,7 @@ async fn supervise_carrying_on(
 /// Holds nothing of the service while it waits, and ends when the service is
 /// retired or gone (`the_worker_carrying_deletions_on_ends_with_retirement`).
 async fn carry_on(
-    service: Weak<Inner>,
+    service: super::super::WeakService,
     retries: Arc<DeletionRetries>,
     mut retired: watch::Receiver<bool>,
 ) {
@@ -104,12 +104,10 @@ async fn carry_on(
             if *retired.borrow() {
                 return;
             }
-            let Some(inner) = service.upgrade() else {
+            let Some(service) = service.upgrade() else {
                 return;
             };
-            let answer = ConversationService { inner }
-                .finish_deletion_in_background(&claim.id)
-                .await;
+            let answer = service.finish_deletion_in_background(&claim.id).await;
             carried(&retries, &claim, answer);
         }
     }
@@ -448,7 +446,7 @@ impl ConversationService {
             return false;
         }
         if self.inner.ending.retries.start() {
-            let worker = Arc::downgrade(&self.inner);
+            let worker = self.downgrade();
             let retries = self.inner.ending.retries.clone();
             let retired = self.inner.retired.subscribe();
             drop(tokio::spawn(supervise_carrying_on(

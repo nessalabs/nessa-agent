@@ -938,6 +938,7 @@ async fn a_profile_that_goes_after_the_chat_moved_does_not_say_that_nothing_move
 struct HalfMoved {
     team: Team,
     store: nessa_artifacts::application::ArtifactStore,
+    artifacts: Arc<nessa_chat_artifacts::ChatArtifacts>,
     chat: ConversationId,
     artifact: nessa_agent_ports::agent_execution::sessions::ArtifactId,
     to: nessa_auth::domain::Owner,
@@ -981,7 +982,7 @@ async fn half_moved() -> HalfMoved {
         )),
         Arc::new(MemoryBytes::default()),
     );
-    bind_artifact_store(&team.stored.service, store.clone());
+    let artifacts = bind_artifact_store(&team.stored.service, store.clone());
     let chat = stored_owned(&team.stored, "org", ("person", "person"), 1, false, |n| {
         n + 1
     })
@@ -1013,6 +1014,7 @@ async fn half_moved() -> HalfMoved {
     let moved = HalfMoved {
         team,
         store,
+        artifacts,
         chat,
         artifact: ArtifactId::from_bytes([1; 16]),
         to,
@@ -1034,8 +1036,8 @@ async fn spec_artstore_012_a_delete_after_a_half_done_transfer_deletes_the_artif
     let half = half_moved().await;
     let service = &half.team.stored.service;
     for _ in 0..2 {
-        service
-            .delete_artifact(owner(), half.artifact)
+        half.artifacts
+            .delete_artifact(nessa_chat_ports::ChatCaller::from(&owner()), half.artifact)
             .await
             .unwrap();
         assert_eq!(half.owner().await, None);
@@ -1049,7 +1051,7 @@ async fn spec_artstore_012_a_delete_after_a_half_done_transfer_deletes_the_artif
 
 #[tokio::test]
 async fn spec_artstore_012_a_comment_after_a_half_done_transfer_finishes_it() {
-    use crate::application::{ArtifactReach, CommentAsk};
+    use nessa_chat_artifacts::{ArtifactReach, CommentAsk};
     let half = half_moved().await;
     let service = &half.team.stored.service;
     let ask = CommentAsk::Thread {
@@ -1057,11 +1059,12 @@ async fn spec_artstore_012_a_comment_after_a_half_done_transfer_finishes_it() {
         anchor: None,
         text: nessa_artifacts::domain::CommentText::new("clearer").unwrap(),
     };
-    service
+    let who = nessa_chat_ports::ChatCaller::from(&owner());
+    half.artifacts
         .write_artifact_comment(
             ArtifactReach::Artifact,
-            owner(),
-            owner(),
+            who.clone(),
+            who,
             half.artifact,
             ask,
         )
@@ -1073,21 +1076,22 @@ async fn spec_artstore_012_a_comment_after_a_half_done_transfer_finishes_it() {
 
 #[tokio::test]
 async fn spec_artstore_012_a_refused_change_by_the_artifacts_id_moves_no_owner() {
-    use crate::application::{ArtifactReach, CommentAsk};
+    use nessa_chat_artifacts::{ArtifactReach, CommentAsk};
     let half = half_moved().await;
     let service = &half.team.stored.service;
     let before = half.owner().await;
     let stranger = || {
         let mut caller = owner();
         caller.principal_id = PrincipalId::new("stranger").unwrap();
-        caller
+        nessa_chat_ports::ChatCaller::from(&caller)
     };
     let ask = CommentAsk::Thread {
         version: 1,
         anchor: None,
         text: nessa_artifacts::domain::CommentText::new("clearer").unwrap(),
     };
-    assert!(service
+    assert!(half
+        .artifacts
         .write_artifact_comment(
             ArtifactReach::Artifact,
             stranger(),
@@ -1097,11 +1101,13 @@ async fn spec_artstore_012_a_refused_change_by_the_artifacts_id_moves_no_owner()
         )
         .await
         .is_err());
-    assert!(service
+    assert!(half
+        .artifacts
         .delete_artifact(stranger(), half.artifact)
         .await
         .is_err());
-    assert!(service
+    assert!(half
+        .artifacts
         .unlink_artifact(stranger(), half.artifact, half.chat.clone())
         .await
         .is_err());
@@ -1120,10 +1126,10 @@ async fn spec_artstore_013_erasing_an_owner_spares_what_a_half_done_transfer_gav
 
 #[tokio::test]
 async fn spec_conn_008_profile_stand_ins() {
-    use crate::mcp_servers::application::{TeamSession, TeamStandIn};
     use nessa_mcp_authorization::application::team_connectors::{
         ConnectorChange, ConnectorId, ConnectorKind, ConnectorName, TeamConnector, TeamConnectors,
     };
+    use nessa_mcp_servers::application::{TeamSession, TeamStandIn};
     let team = team(crate::infrastructure::CedarConversationAccessPolicy::new().unwrap());
     let org = OrganizationId::new("org").unwrap();
     let connector = |id: &str, name: &str, url: &str| TeamConnector {
@@ -1588,10 +1594,18 @@ async fn spec_artstore_012_an_edit_by_the_artifacts_id_asks_the_new_owner_and_ho
     let mut stranger = owner();
     stranger.principal_id = PrincipalId::new("stranger").unwrap();
     assert!(matches!(
-        service.editable_artifact(&stranger, half.artifact).await,
-        Err(ConversationError::ArtifactNotFound)
+        half.artifacts
+            .editable_artifact(
+                &nessa_chat_ports::ChatCaller::from(&stranger),
+                half.artifact
+            )
+            .await,
+        Err(nessa_chat_ports::ChatPortError::ArtifactNotFound)
     ));
-    let edit = service.editable_artifact(&owner(), half.artifact).await;
+    let edit = half
+        .artifacts
+        .editable_artifact(&nessa_chat_ports::ChatCaller::from(&owner()), half.artifact)
+        .await;
     let (artifact, admitted) = edit.unwrap();
     assert_eq!(artifact.owner.owner, half.to);
     let mut moving = Box::pin(half.transfer());

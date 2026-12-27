@@ -3,17 +3,17 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_chat_artifacts::ChatArtifacts;
+use nessa_chat_ports::{ChatCaller, ChatPortError};
 use nessa_publish::application::{ArtifactProblem, ArtifactVersion, ArtifactVersions, Caller};
 
-use nessa_conversation::application::{ConversationCaller, ConversationError, ConversationService};
-
 pub struct ConversationArtifacts {
-    conversations: Arc<ConversationService>,
+    artifacts: Arc<ChatArtifacts>,
 }
 
 impl ConversationArtifacts {
-    pub fn new(conversations: Arc<ConversationService>) -> Self {
-        Self { conversations }
+    pub fn new(artifacts: Arc<ChatArtifacts>) -> Self {
+        Self { artifacts }
     }
 }
 
@@ -21,17 +21,17 @@ fn unavailable<Error>(_: Error) -> ArtifactProblem {
     ArtifactProblem::Unavailable
 }
 
-fn problem(error: ConversationError) -> ArtifactProblem {
+fn problem(error: ChatPortError) -> ArtifactProblem {
     match error {
-        ConversationError::ArtifactNotFound
-        | ConversationError::NotFound
-        | ConversationError::Deleted => ArtifactProblem::NotFound,
+        ChatPortError::ArtifactNotFound | ChatPortError::NotFound | ChatPortError::Deleted => {
+            ArtifactProblem::NotFound
+        }
         _ => ArtifactProblem::Unavailable,
     }
 }
 
-fn reader(caller: &Caller) -> Result<ConversationCaller, ArtifactProblem> {
-    Ok(ConversationCaller {
+fn reader(caller: &Caller) -> Result<ChatCaller, ArtifactProblem> {
+    Ok(ChatCaller {
         organization_id: OrganizationId::new(&caller.organization).map_err(unavailable)?,
         principal_id: PrincipalId::new(&caller.principal).map_err(unavailable)?,
         surface_id: caller.credential.clone(),
@@ -50,7 +50,7 @@ impl ArtifactVersions for ConversationArtifacts {
     ) -> Result<ArtifactVersion, ArtifactProblem> {
         let artifact = ArtifactId::read(artifact).ok_or(ArtifactProblem::NotFound)?;
         let (artifact, version, bytes) = self
-            .conversations
+            .artifacts
             .readable_artifact_version(&reader(caller)?, artifact, version)
             .await
             .map_err(problem)?;
@@ -68,7 +68,7 @@ impl ArtifactVersions for ConversationArtifacts {
     ) -> Result<Option<String>, ArtifactProblem> {
         let artifact = ArtifactId::read(artifact).ok_or(ArtifactProblem::NotFound)?;
         match self
-            .conversations
+            .artifacts
             .readable_artifact(&reader(caller)?, artifact)
             .await
             .map_err(problem)

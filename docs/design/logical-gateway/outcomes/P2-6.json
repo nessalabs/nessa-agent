@@ -50,7 +50,7 @@
   {
     "id": "A25",
     "item": "MCP `ConversationGrants.live` token map **[new]**",
-    "sites": ["crates/nessa-conversation/src/mcp_servers/infrastructure/grants.rs"],
+    "sites": ["crates/nessa-conversation-local/src/mcp_servers/infrastructure/grants.rs"],
     "parts": [
       {
         "outcome": "leader",
@@ -65,7 +65,7 @@
     "item": "MCP stand-in relay `listen` + `ResourceTicketStore::sweep_periodically` **[new]**",
     "sites": [
       "crates/nessa-server/src/composition/root.rs",
-      "crates/nessa-conversation/src/mcp_servers/infrastructure/resource_tickets.rs"
+      "crates/nessa-conversation-local/src/mcp_servers/infrastructure/resource_tickets.rs"
     ],
     "parts": [
       {

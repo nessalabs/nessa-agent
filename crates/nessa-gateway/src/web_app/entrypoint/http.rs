@@ -1,4 +1,3 @@
-use crate::core::served_origin::ServedOrigin;
 use crate::web_app::application::{Encoding, Page, WebApp};
 use axum::{
     extract::{Path, RawQuery, State},
@@ -7,6 +6,7 @@ use axum::{
     routing::get,
     Router,
 };
+use nessa_browser_sessions::served_origin::ServedOrigin;
 use std::sync::Arc;
 
 /// The query that makes the served window use this gateway's browser

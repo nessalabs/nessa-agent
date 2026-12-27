@@ -9,6 +9,7 @@ use nessa_product_values::{
 /// client about who it is, what it may do, and until when.
 pub fn ready_frame(
     gateway_id: &str,
+    build_version: &str,
     session: &AuthenticatedSession,
     grants: Vec<ProductGrant>,
     methods: Vec<String>,
@@ -17,7 +18,7 @@ pub fn ready_frame(
     ConnectionReady {
         version: PRODUCT_VERSION,
         gateway_id: gateway_id.to_owned(),
-        build_version: crate::env::VERSION.to_owned(),
+        build_version: build_version.to_owned(),
         principal_id: context.principal_id().as_str().to_owned(),
         organization_id: context.organization_id().as_str().to_owned(),
         membership_id: context.membership_id().as_str().to_owned(),

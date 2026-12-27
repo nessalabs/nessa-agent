@@ -3,7 +3,6 @@ use std::{sync::Arc, time::Duration};
 use nessa_auth::{
     adapters::{
         listing::{ListedMember, ListingFeed, MemberList},
-        local::contract_store::{fresh_store, FreshStore},
         oidc::{
             default_name_claims,
             test_support::{Provider, Signer},
@@ -25,6 +24,7 @@ use nessa_auth::{
     },
     domain::{NormalizedEmail, PersonName},
 };
+use nessa_auth_adapters::local::contract_store::{fresh_store, FreshStore};
 use nessa_aws::{
     sigv4::{self, Request, Signing},
     AwsKeys, SecretValue, StaticKeys,
@@ -215,7 +215,7 @@ impl ProviderHarness for Cognito {
         let mut hosted = self.fresh.hosted();
         hosted.people = Arc::new(ManagedPeople {
             provider: self.users.clone(),
-            requests: self.fresh.store.clone(),
+            requests: self.fresh.people.clone(),
             nudge: Arc::new(NoNudge),
         });
         hosted

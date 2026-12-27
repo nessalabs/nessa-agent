@@ -39,7 +39,7 @@ pub use person_links::{
 mod private_state;
 mod proof;
 mod receiver;
-mod stage;
+pub(crate) mod stage;
 pub use admission::{AuthorizePairing, PairingAdmission};
 pub use owner_phone::{OwnerPhoneOriginalReceipt, OwnerPhoneStore};
 pub use ports::{
@@ -49,7 +49,6 @@ pub use ports::{
 pub use proof::{ConfirmedClaim, DeviceConnectionProof, VerifiedOwnerPhoneDeviceProof};
 pub use receiver::ReceiverOutcome;
 
-pub(crate) use stage::StageGate;
 pub use stage::{
     resolve_terminal_stage, NoReceiverCleanupProof, StageOwnership, StageReceiptLookup,
     StageResolution,

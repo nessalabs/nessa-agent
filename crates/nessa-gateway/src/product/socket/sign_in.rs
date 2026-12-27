@@ -464,6 +464,7 @@ pub(in crate::product) fn session_ready(
     let Standing::Registry(snapshot) = standing else {
         return ready_frame(
             state.gateway_id().as_str(),
+            &state.build_version,
             session,
             Vec::new(),
             PRODUCT_READY_METHODS
@@ -482,6 +483,7 @@ pub(in crate::product) fn session_ready(
     let areas = state.areas.routes();
     ready_frame(
         state.gateway_id().as_str(),
+        &state.build_version,
         session,
         grants,
         PRODUCT_READY_METHODS

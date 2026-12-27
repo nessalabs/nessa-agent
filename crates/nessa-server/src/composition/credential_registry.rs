@@ -2,17 +2,15 @@
 
 use super::local_auth::SystemClock;
 use crate::core::RunError;
-use nessa_auth::{
-    adapters::local::{
-        DurableCredentialRegistryRefusalAudit, LocalCredentialStore, LocalStoreConfig,
+use nessa_auth::application::{
+    credential_registry::{
+        CredentialRegistryRefusal, CredentialRegistryRefusalAudit, CredentialRegistryRefusalCause,
+        CredentialRegistryRefusalInitiator,
     },
-    application::{
-        credential_registry::{
-            CredentialRegistryRefusal, CredentialRegistryRefusalAudit,
-            CredentialRegistryRefusalCause, CredentialRegistryRefusalInitiator,
-        },
-        ports::GrantPolicyEvaluator,
-    },
+    ports::GrantPolicyEvaluator,
+};
+use nessa_auth_adapters::local::{
+    DurableCredentialRegistryRefusalAudit, LocalStoreConfig, RegistryFile,
 };
 use nessa_deployment::{
     application::{RegistryScope, RegistryStore},
@@ -35,7 +33,7 @@ impl RegistrySource {
             Self::File => Ok(directory.join(FILE).exists()),
             Self::Shared { store, .. } => store
                 .load(&RegistryScope::new(
-                    nessa_auth::adapters::local::CREDENTIAL_REGISTRY_SCOPE,
+                    nessa_auth_adapters::local::CREDENTIAL_REGISTRY_SCOPE,
                 ))
                 .map(|document| document.is_some())
                 .map_err(|error| RunError::Authentication(error.to_string())),
@@ -58,17 +56,15 @@ pub(super) fn open(
     grants: Arc<dyn GrantPolicyEvaluator>,
     context: RegistryOpenContext,
     source: &RegistrySource,
-) -> Result<LocalCredentialStore, RunError> {
+) -> Result<Arc<RegistryFile>, RunError> {
     let opened = match source {
-        RegistrySource::File => {
-            LocalCredentialStore::open_with_config(directory, FILE, config, grants)
-        }
+        RegistrySource::File => RegistryFile::open_with_config(directory, FILE, config, grants),
         RegistrySource::Shared { store, epoch } => {
-            LocalCredentialStore::open_shared(directory, store.clone(), *epoch, config, grants)
+            RegistryFile::open_shared(directory, store.clone(), *epoch, config, grants)
         }
     };
     match opened {
-        Ok(store) => Ok(store),
+        Ok(file) => Ok(Arc::new(file)),
         Err(error) => {
             let audit_failure = error.invalid_registry().and_then(|(target, fault)| {
                 let (cause, initiator) = match context {

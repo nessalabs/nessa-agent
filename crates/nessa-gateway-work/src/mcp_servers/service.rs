@@ -1,13 +1,13 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_conversation::mcp_servers::application::{
-    Edited, Inspection, McpServerInitiator, McpServerSettings, McpServerSettingsError, ServerList,
-};
-use nessa_conversation::mcp_servers::domain::ServerEdit;
 use nessa_mcp_authorization::application::{
     AuthorizationOwner, AuthorizeAnswer, ListedAuthorization, RevokeAnswer,
 };
+use nessa_mcp_servers::application::{
+    Edited, Inspection, McpServerInitiator, McpServerSettings, McpServerSettingsError, ServerList,
+};
+use nessa_mcp_servers::domain::ServerEdit;
 use uuid::Uuid;
 
 use super::{SignIns, StoredServers};

@@ -1,0 +1,50 @@
+[package]
+name = "nessa-sandbox-host"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+description = "Sandbox runner hub and local team host adapters"
+
+[dependencies]
+nessa-agent-domain = { path = "../nessa-agent-domain" }
+nessa-agent-launch = { path = "../nessa-agent-launch" }
+nessa-agent-ports = { path = "../nessa-agent-ports" }
+nessa-auth = { path = "../nessa-auth" }
+nessa-browser-sessions = { path = "../nessa-browser-sessions" }
+nessa-conversation = { path = "../nessa-conversation" }
+nessa-deployment = { path = "../nessa-deployment" }
+nessa-github = { path = "../nessa-github" }
+nessa-github-access = { path = "../nessa-github-access" }
+nessa-local-storage = { path = "../nessa-local-storage" }
+nessa-mcp-servers = { path = "../nessa-mcp-servers" }
+nessa-model-egress = { path = "../nessa-model-egress" }
+nessa-protocol = { path = "../nessa-protocol" }
+nessa-sandbox = { path = "../nessa-sandbox" }
+nessa-telemetry = { path = "../nessa-telemetry" }
+nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
+async-trait = "0.1"
+axum = { version = "0.8", features = ["ws"] }
+futures-util = "0.3"
+getrandom = "0.3"
+hex = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "sync", "time", "io-util"] }
+tracing = "0.1"
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+nessa-acp = { path = "../nessa-acp" }
+nessa-agent-domain = { path = "../nessa-agent-domain", features = ["test-support"] }
+nessa-agent-ports = { path = "../nessa-agent-ports", features = ["test-support"] }
+nessa-conversation = { path = "../nessa-conversation", features = ["test-support"] }
+nessa-conversation-stores = { path = "../nessa-conversation-stores", features = ["test-support"] }
+nessa-telemetry = { path = "../nessa-telemetry", features = ["test-support"] }
+nessa-timer = { path = "../nessa-timer", features = ["test-support"] }
+tempfile = "3"
+tokio = { version = "1", features = ["test-util"] }
+tokio-tungstenite = "0.29"
+
+[lints]
+workspace = true

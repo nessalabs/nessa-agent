@@ -32,7 +32,7 @@ Sources, each quoted where a rule below rests on it:
 
 ## Observations and assumptions
 
-- The policy is `crates/nessa-auth/src/adapters/cedar/policies.cedar`.
+- The policy is `crates/nessa-auth-adapters/src/cedar/policies.cedar`.
 - Before Cedar is asked, the evaluator checks that the session and its
   snapshot name the same identity. A credential's grants always name its own
   organization (`Credential::new` refuses anything else).
@@ -259,14 +259,14 @@ lists them as not building.
 
 ## Verification
 
-- `crates/nessa-auth/src/adapters/cedar/policy_table_tests.rs`: `spec_authz_00N_*`
+- `crates/nessa-auth-adapters/src/cedar/policy_table_tests.rs`: `spec_authz_00N_*`
   and `every_access_policy_mutant_breaks_a_row`.
 - `crates/nessa-policy-table/src/tests.rs`:
   `a_declared_equivalent_passes_only_while_it_survives`.
-- `crates/nessa-auth/src/adapters/cedar/evaluator_tests.rs` holds the
+- `crates/nessa-auth-adapters/src/cedar/evaluator_tests.rs` holds the
   evaluator's identity and snapshot checks, and one permission against each other,
   administration included.
-- `crates/nessa-auth/src/adapters/local/registry.rs`, `external_tests.rs` and
+- `crates/nessa-auth-adapters/src/local/registry.rs`, `external_tests.rs` and
   `pairing/owner_phone_purpose_tests.rs` open registries with a word nobody ever used, and
   `crates/nessa-auth/tests/domain/pairing/disclosure.rs` checks what a pairing gave.
 - `src/desktop/workspace/adapters/gateway/sharing-gateway.test.ts` holds the share targets.

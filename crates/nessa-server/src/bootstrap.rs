@@ -73,7 +73,7 @@ fn run_protected() -> std::process::ExitCode {
     let _control = match crate::composition::eval_control(matches!(
         command,
         Command::Server(_)
-            | Command::Enterprise(nessa_gateway::cli::entrypoint::EnterpriseCommand::Serve)
+            | Command::Enterprise(nessa_gateway_host::cli::entrypoint::EnterpriseCommand::Serve)
     )) {
         Ok(control) => control,
         Err(reason) => {

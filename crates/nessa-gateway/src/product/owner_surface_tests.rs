@@ -3,7 +3,6 @@ use super::second_right;
 use super::session_journal::SocketJournal;
 use super::state::{ProductDependencies, ProductRouteState};
 use crate::product::method_list::ProductMethod;
-use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth::application::dto::CredentialTransitionDto;
 use nessa_auth::application::origin::CredentialOrigin;
 use nessa_auth::application::pairing::{OwnerPhonePurpose, OwnerPhonePurposeSource};
@@ -20,6 +19,7 @@ use nessa_auth::domain::{
     MembershipId, MembershipRole, MembershipStatus, OrganizationId, PrincipalId, PrincipalKind,
     Resource, ResourceId,
 };
+use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
 use nessa_product_values::shapes::ConnectionCloseReason;
 use std::collections::HashMap;
 use std::sync::Arc;

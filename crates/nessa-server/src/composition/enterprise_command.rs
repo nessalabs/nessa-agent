@@ -24,12 +24,12 @@ use nessa_enterprise::infrastructure::signer::AuthoritySigner;
 use nessa_enterprise::infrastructure::sql::SqlEnterpriseStore;
 use nessa_enterprise::infrastructure::wire::encode_invite_token;
 use nessa_enterprise::link::infrastructure::RandomIds;
-use nessa_gateway::cli::entrypoint::{
+use nessa_gateway_host::cli::entrypoint::{
     EnterpriseCommand, EnterpriseFoundOptions, EnterpriseInviteOptions,
     EnterpriseRegisterOrgOptions, ENTERPRISE_HELP,
 };
-use nessa_gateway::env::Environment;
-use nessa_gateway::leader_relay::FileIdentity;
+use nessa_gateway_host::env::Environment;
+use nessa_relay::leader_relay::FileIdentity;
 use nessa_secrets::application::SecretStore;
 use nessa_secrets::infrastructure::SqlSealedRows;
 use nessa_types::http_origin::HttpOrigin;
@@ -821,7 +821,8 @@ mod tests {
     }
 
     fn test_config(dir: &std::path::Path) -> Environment {
-        let env = nessa_gateway::env::MockEnv::new().set("NESSA_DATA_DIR", dir.to_string_lossy());
+        let env =
+            nessa_gateway_host::env::MockEnv::new().set("NESSA_DATA_DIR", dir.to_string_lossy());
         Environment::load(&env).unwrap()
     }
 

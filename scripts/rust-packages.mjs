@@ -112,7 +112,7 @@ export const NOT_SHARED = Object.freeze({
   "nessa-terminal-helper": nowhere("A program with no tests of its own."),
 })
 
-const AUTH_CRATES = ["nessa-local-storage", "nessa-auth"]
+const AUTH_CRATES = ["nessa-local-storage", "nessa-auth", "nessa-auth-adapters"]
 
 export function workspaceMembers(root = ROOT) {
   const manifest = readFileSync(join(root, "Cargo.toml"), "utf8")

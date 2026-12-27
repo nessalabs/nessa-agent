@@ -160,7 +160,7 @@ Sources, each quoted where a rule below rests on it:
   `artifact-thread-working.mjs`.
 - Tests: `crates/nessa-agent-ports/tests/application/agent_execution/sessions/artifacts.rs`,
   `crates/nessa-agent-engine/tests/application/agent_execution/sessions/manager.rs`,
-  `crates/nessa-conversation/tests/conversation/publish_file.rs`,
+  `crates/nessa-agent-tools/tests/conversation/publish_file.rs`,
   `crates/nessa-acp/tests/acp/executions/prompt_content.rs`,
   `crates/nessa-conversation-stores/tests/conversation/shares_policy.rs`,
   `crates/nessa-conversation-stores/tests/conversation/owner_phone_policy.rs`,

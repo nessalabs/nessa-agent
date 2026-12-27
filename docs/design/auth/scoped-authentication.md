@@ -14,7 +14,7 @@ spike route was rejected during the gateway review. Only `/connection` now serve
 authenticated WebSockets; `/` returns 404. Legacy protocol code, SDK profiles, and
 the shared token setting have been removed.
 The independent server data-root adapter and product schemas already exist under
-`crates/nessa-gateway/src/env/paths.rs` and `protocol/product/`. Future-tense steps
+`crates/nessa-gateway-host/src/env/paths.rs` and `protocol/product/`. Future-tense steps
 below are historical planning language, not evidence of missing implementation.
 Current connection handling lives in [product/socket.rs](../../../crates/nessa-gateway/src/product/socket.rs).
 Use the ADRs above to distinguish completed scope from outstanding work.
@@ -576,7 +576,7 @@ conventions for concrete file placement.
 | `crates/nessa-server/src/auth/` | Identity/organization/membership types, credential lifecycle, clock/entropy/store ports, local registry adapter, RPC handlers, and a small Cedar policy adapter |
 | `crates/nessa-server/src/auth/policies/` | Checked-in Cedar schema and policies, validation fixtures, tenant/grant isolation cases |
 | `crates/nessa-server/src/composition/` | Build product route state with provider/service, lock/load store, local gateway identity, shutdown; legacy AppState unchanged |
-| `crates/nessa-gateway/src/env/`, `core/` | Explicit scoped/legacy configuration, stage/instance storage path, typed startup errors, offline init/recovery entrypoint |
+| `crates/nessa-gateway-host/src/env/`, `core/` | Explicit scoped/legacy configuration, stage/instance storage path, typed startup errors, offline init/recovery entrypoint |
 | New `server/middleware/` and product entrypoints | Mandatory authentication/authorization pipeline, verified product sessions, revision/expiry wakeups, bounded writes; existing connect/hello untouched |
 | `protocol/` and generation/check scripts | Existing v1 and new session-v1 product profiles, permission descriptors, fixtures and generated parity |
 | `packages/nessa-client/src/` | Version-aware handshake, scoped options, typed credential APIs/results, close/invalidation behavior |

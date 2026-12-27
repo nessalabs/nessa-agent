@@ -15,7 +15,7 @@ sources:
   - crates/nessa-catalog/src/infrastructure/prices.rs
   - crates/nessa-conversation/src/application/team_turn.rs
   - crates/nessa-conversation/src/application/service/sharing/team_profiles.rs
-  - crates/nessa-gateway/src/sandbox_runner/mints.rs
+  - crates/nessa-sandbox-host/src/sandbox_runner/mints.rs
   - crates/nessa-server/src/composition/catalog.rs
   - crates/nessa-server/src/composition/egress.rs
   - crates/nessa-acp/src/sessions/identity.rs

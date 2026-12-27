@@ -1,7 +1,10 @@
 mod changing;
+mod follow;
 mod listing;
 mod refusals;
 mod wire;
+
+pub use follow::{Grants, GrantsFollow};
 
 use std::sync::Arc;
 

@@ -3,8 +3,6 @@ use super::socket::{
     route_fixture::{fixture, snapshot_with},
 };
 use super::state::ProductRouteState;
-use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
-use nessa_auth::adapters::local::{BootstrapRequest, LocalCredentialStore};
 use nessa_auth::application::credential_admin::{CredentialIssuePurpose, IssueCredentialRequest};
 use nessa_auth::application::dto::{
     CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
@@ -14,6 +12,10 @@ use nessa_auth::application::group_admin::{GroupResources, OwnerWorkStores, Work
 use nessa_auth::application::ports::{AccessError, CredentialEvidence};
 use nessa_auth::application::session::{AuthenticateSession, AuthenticatedSession};
 use nessa_auth::domain::{GroupRefusal, MembershipRole, MembershipStatus, Owner};
+use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
+use nessa_auth_adapters::local::{
+    BootstrapRequest, GroupStore, PeopleStore, RegistryFile, SignInStore,
+};
 use nessa_contract_people::shapes::{
     GroupMemberView, GroupView, GroupsListMembersResult, GroupsListResult,
 };
@@ -35,15 +37,18 @@ fn grant(action: &str) -> CredentialGrantDto {
 
 /// A registry whose admin is the fixture's own principal, with a second
 /// member, "reader-membership".
-pub(crate) fn registry(directory: &tempfile::TempDir) -> Arc<LocalCredentialStore> {
+pub(crate) fn registry(directory: &tempfile::TempDir) -> Arc<RegistryFile> {
     let auth = directory.path().join("auth");
     nessa_local_storage::create_directory(&auth).unwrap();
-    let store = LocalCredentialStore::open(
-        &auth,
-        "credentials.json",
-        Arc::new(CedarPolicyEvaluator::new().unwrap()),
-    )
-    .unwrap();
+    let file = Arc::new(
+        RegistryFile::open(
+            &auth,
+            "credentials.json",
+            Arc::new(CedarPolicyEvaluator::new().unwrap()),
+        )
+        .unwrap(),
+    );
+    let store = SignInStore::new(Arc::clone(&file));
     store
         .bootstrap(BootstrapRequest {
             gateway_id: "gateway".into(),
@@ -92,7 +97,7 @@ pub(crate) fn registry(directory: &tempfile::TempDir) -> Arc<LocalCredentialStor
             grants: vec![grant("machines.read")],
         })
         .unwrap();
-    Arc::new(store)
+    file
 }
 
 pub(crate) async fn asked(
@@ -178,15 +183,15 @@ pub(crate) fn with_people_area(
 
 pub(crate) async fn session(
     role: MembershipRole,
-    store: Arc<LocalCredentialStore>,
+    file: Arc<RegistryFile>,
 ) -> (ProductRouteState, AuthenticatedSession) {
-    let (state, session) = session_without_areas(role, store).await;
+    let (state, session) = session_without_areas(role, file).await;
     (with_people_area(state, None), session)
 }
 
 pub(crate) async fn session_without_areas(
     role: MembershipRole,
-    store: Arc<LocalCredentialStore>,
+    file: Arc<RegistryFile>,
 ) -> (ProductRouteState, AuthenticatedSession) {
     let (state, authority) = fixture(role);
     *authority.snapshot.lock().unwrap() = snapshot_with(
@@ -194,9 +199,10 @@ pub(crate) async fn session_without_areas(
         MembershipStatus::Active,
         &nessa_types::permissions::owner(),
     );
-    let state = state
-        .with_groups(store.clone(), store.clone())
-        .with_people(store);
+    let sign_in = Arc::new(SignInStore::new(Arc::clone(&file)));
+    let groups = Arc::new(GroupStore::new(Arc::clone(&file)));
+    let people = Arc::new(PeopleStore::new(file));
+    let state = state.with_groups(groups, sign_in).with_people(people);
     let session = AuthenticateSession {
         policy: state.policy.as_ref(),
         verifier: state.verifier.as_ref(),

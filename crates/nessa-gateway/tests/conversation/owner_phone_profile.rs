@@ -106,7 +106,7 @@ async fn canonical_access_sources_change_receiver_profile_and_fence_saved_read_e
         share_grants: &metadata,
         grants: &crate::product::passive_read::PUBLISHED_PASSIVE_READ_GRANTS,
         access_policy: crate::conversation_test_support::access_policy(),
-        owner_phone_purposes: f.registry.as_ref(),
+        owner_phone_purposes: f.devices.as_ref(),
         owner_phone_receivers: Some(&holding),
         owner_phone_policy: Arc::new(CedarOwnerPhonePolicyEvaluator::new().unwrap()),
     };

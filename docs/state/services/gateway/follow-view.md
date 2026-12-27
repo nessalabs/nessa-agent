@@ -10,7 +10,7 @@ summary: A follow of a chat tells its whole view each time it differs. While a
 sources:
   - docs/state/tla/services/gateway/ChatView.tla
   - design/features/gateway/following.md
-  - crates/nessa-gateway/src/product/following/view.rs
+  - crates/nessa-gateway-sessions/src/following/view.rs
   - src/conversation/adapters/gateway/effects.ts
   - src/desktop/workspace/adapters/gateway/gateway-source.ts
 diagramLinks: {}

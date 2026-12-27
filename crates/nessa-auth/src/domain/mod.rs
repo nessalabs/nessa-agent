@@ -27,7 +27,7 @@ mod error;
 mod group;
 mod identifiers;
 pub(crate) mod lower_hex;
-mod models;
+pub(crate) mod models;
 mod namespace;
 mod org_rule;
 pub mod org_statement;

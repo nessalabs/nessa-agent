@@ -5,7 +5,8 @@ use crate::{
     limits::ThreadLimits,
     product::{ConfiguredLimits, OperationalLimits, SessionSettings},
 };
-use nessa_auth::{adapters::local::LocalStoreConfig, domain::pairing::OwnerPhoneRequest};
+use nessa_auth::domain::pairing::OwnerPhoneRequest;
+use nessa_auth_adapters::local::LocalStoreConfig;
 use nessa_conversation_stores::infrastructure::BoatRuntimeConfig;
 use nessa_device_pairing::tunnel::application::{TunnelMode, DEFAULT_TUNNEL_INGRESS};
 pub(super) use nessa_protocol::relay::RelayAddress;
@@ -474,7 +475,7 @@ fn without_catalog_key(bytes: &[u8]) -> Option<Vec<u8>> {
 #[cfg(unix)]
 pub(super) async fn remove_catalog_key(namespace: &Path) -> Result<(), RunError> {
     use crate::mcp_servers::application::StoreError;
-    use crate::mcp_servers::infrastructure::{ConfigCheck, ConfigJson};
+    use nessa_conversation_local::mcp_servers::infrastructure::{ConfigCheck, ConfigJson};
     use nessa_conversation_local::mcp_servers::OsConfigFiles;
     let config = ConfigJson::new(
         std::sync::Arc::new(OsConfigFiles::new(config_path(namespace))),

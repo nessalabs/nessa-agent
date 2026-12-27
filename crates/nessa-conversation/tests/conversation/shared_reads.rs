@@ -123,14 +123,14 @@ async fn a_person_a_chat_is_shared_with_reads_it_without_opening_it_and_changes_
 
 #[tokio::test]
 async fn spec_artstore_011_a_share_reads_only_through_a_live_link() {
-    use crate::conversation_test_support::{bind_memory_artifacts, publish_named};
+    use crate::conversation_test_support::{bind_memory_chat_artifacts, publish_named};
     use nessa_agent_ports::agent_execution::{permissions::ActionContext, sessions::ArtifactId};
     let policy = CedarConversationAccessPolicy::new()
         .unwrap()
         .with_groups(Arc::new(Members))
         .with_shares(Arc::new(SharedWithKai));
     let (service, _provider) = fixture_with_policy(Arc::new(policy));
-    let store = bind_memory_artifacts(&service);
+    let (store, artifacts) = bind_memory_chat_artifacts(&service);
     let id = ConversationId::new(&uuid::Uuid::from_u128(83).to_string()).unwrap();
     service
         .create(
@@ -147,15 +147,15 @@ async fn spec_artstore_011_a_share_reads_only_through_a_live_link() {
     publish_named(&store, &record, 1).await;
     let artifact = ArtifactId::from_bytes([1; 16]);
     let read = |who: &'static str| {
-        let (service, id) = (service.clone(), id.clone());
+        let (artifacts, id) = (artifacts.clone(), id.clone());
         async move {
-            service
+            artifacts
                 .artifact_versions(
-                    &crate::application::ArtifactReach::Chat(
+                    &nessa_chat_artifacts::ArtifactReach::Chat(
                         id.clone(),
-                        crate::application::CommentReader::Checked,
+                        nessa_chat_artifacts::CommentReader::Checked,
                     ),
-                    &as_person(who, "read"),
+                    &nessa_chat_ports::ChatCaller::from(&as_person(who, "read")),
                     &artifact,
                 )
                 .await
@@ -164,7 +164,7 @@ async fn spec_artstore_011_a_share_reads_only_through_a_live_link() {
     assert!(read("kai").await.is_ok());
     assert!(matches!(
         read("ana").await,
-        Err(ConversationError::NotFound)
+        Err(nessa_chat_ports::ChatPortError::NotFound)
     ));
     store
         .unlink(
@@ -178,7 +178,7 @@ async fn spec_artstore_011_a_share_reads_only_through_a_live_link() {
         .unwrap();
     assert!(matches!(
         read("kai").await,
-        Err(ConversationError::ArtifactNotFound)
+        Err(nessa_chat_ports::ChatPortError::ArtifactNotFound)
     ));
     assert!(store.artifact(artifact).await.unwrap().is_some());
     service.shutdown().await.unwrap();

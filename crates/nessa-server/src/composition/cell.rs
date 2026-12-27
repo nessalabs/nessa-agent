@@ -3,13 +3,13 @@ use nessa_deployment::application::{
     OrgTenancy, Revision, TenancyApplied, TenancyState, TenancyStore,
 };
 use nessa_deployment::{DeploymentId, Epoch};
-use nessa_gateway::cell::child::{ChildFactory, ChildGateway, Timing};
-use nessa_gateway::cell::front::{Front, FrontTiming};
-use nessa_gateway::cell::infrastructure::{HttpProbe, ProcessSpawner};
-use nessa_gateway::cell::launch::SettingsFiles;
-use nessa_gateway::cell::DeploymentHost;
-use nessa_gateway::cli::entrypoint::{CellCommand, CELL_HELP};
-use nessa_gateway::env::{inherited_from_system, CellSettings, CellStore, CellTenancy};
+use nessa_gateway_host::cell::child::{ChildFactory, ChildGateway, Timing};
+use nessa_gateway_host::cell::front::{Front, FrontTiming};
+use nessa_gateway_host::cell::infrastructure::{HttpProbe, ProcessSpawner};
+use nessa_gateway_host::cell::launch::SettingsFiles;
+use nessa_gateway_host::cell::DeploymentHost;
+use nessa_gateway_host::cli::entrypoint::{CellCommand, CELL_HELP};
+use nessa_gateway_host::env::{inherited_from_system, CellSettings, CellStore, CellTenancy};
 use nessa_timer::clock;
 use std::io::Write;
 use std::sync::Arc;

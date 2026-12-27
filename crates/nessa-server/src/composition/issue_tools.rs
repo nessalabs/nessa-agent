@@ -1,6 +1,6 @@
 use crate::conversation::application::{AgentToolRequest, ConversationService, ASK_OWNER_TOOL};
 use crate::mcp_servers::application::{BuiltInFuture, BuiltInServer};
-use crate::mcp_servers::owner_ask::{owner_ask, owner_ask_input_schema};
+use nessa_agent_tools::owner_ask::{owner_ask, owner_ask_input_schema};
 use nessa_issues::application::{IssueError, IssueRef, IssuesService};
 use nessa_issues::domain::{
     AgentMove, CommentBody, Description, Entry, EntryId, Intent, Issue, IssueId, Priority, Role,

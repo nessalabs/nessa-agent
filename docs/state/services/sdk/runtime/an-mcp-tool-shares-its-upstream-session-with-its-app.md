@@ -7,8 +7,8 @@ summary: "The agent's tool calls and an app from that tool share the conversatio
 parent: "sdk-runtime"
 sources:
   - "crates/nessa-server/src/composition/mcp_servers.rs"
-  - "crates/nessa-conversation/src/mcp_servers/infrastructure/grants.rs"
-  - "crates/nessa-conversation/src/mcp_servers/infrastructure/relay.rs"
+  - "crates/nessa-conversation-local/src/mcp_servers/infrastructure/grants.rs"
+  - "crates/nessa-conversation-local/src/mcp_servers/infrastructure/relay.rs"
   - "crates/nessa-agent-ports/src/agent_execution/mcp_servers/stand_ins.rs"
   - "crates/nessa-agent-ports/src/agent_execution/mcp_servers/launch.rs"
   - "crates/nessa-agent-ports/src/agent_execution/mcp_servers/owner.rs"
@@ -19,9 +19,9 @@ sources:
   - "docs/design/mcp-connections.md"
   - "src/desktop/dependencies.ts"
   - "src/desktop/widgets/app/ui/app-view.tsx"
-  - "crates/nessa-conversation/src/mcp_servers/infrastructure/tool_uis.rs"
+  - "crates/nessa-conversation-local/src/mcp_servers/infrastructure/tool_uis.rs"
   - "crates/nessa-agent-domain/src/agent_execution/tools/value_objects/mcp.rs"
-  - "crates/nessa-conversation/tests/mcp_servers/mod.rs"
+  - "crates/nessa-conversation-local/tests/mcp_servers/mod.rs"
   - "crates/nessa-mcp-client/tests/mcp/sessions.rs"
   - "crates/nessa-mcp-client/tests/mcp/stand_in.rs"
   - "crates/nessa-mcp-client/tests/mcp/protocol.rs"
@@ -53,7 +53,7 @@ stateDiagram-v2
 
 ## Further reading
 
-[Source](../../../../../crates/nessa-server/src/composition/mcp_servers.rs) · [Related source](../../../../../crates/nessa-conversation/src/mcp_servers/infrastructure/grants.rs) · [Related tests](../../../../../crates/nessa-conversation/tests/mcp_servers/mod.rs)
+[Source](../../../../../crates/nessa-server/src/composition/mcp_servers.rs) · [Related source](../../../../../crates/nessa-conversation-local/src/mcp_servers/infrastructure/grants.rs) · [Related tests](../../../../../crates/nessa-conversation-local/tests/mcp_servers/mod.rs)
 
 ## Model coverage
 

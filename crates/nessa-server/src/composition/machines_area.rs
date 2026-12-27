@@ -3,10 +3,10 @@ use std::sync::Arc;
 use nessa_aws_setup::application::{Desk, SignIn};
 
 use nessa_device_pairing::application::NativeLinking;
-#[cfg(unix)]
-use nessa_gateway::core::self_restart::{RestartEnd, Scheduled, SelfRestart};
 use nessa_gateway::product::ProductRouteState;
 use nessa_gateway_frame::Routes;
+#[cfg(unix)]
+use nessa_gateway_host::core::self_restart::{RestartEnd, Scheduled, SelfRestart};
 use nessa_gateway_machines::{
     agent_programs::GatewayRestart,
     agents::application::{AgentAccounts, CallerKindSource, EnablementCommands, StandardSignIns},
@@ -16,8 +16,8 @@ use nessa_gateway_machines::{
     remote_gateways::application::RemoteGateways,
     AgentAccountsArea, AgentProgramsArea, AgentProgramsParts, AwsSignInArea, BudgetsArea,
     DeviceLinkingArea, KeptRemotesArea, Ledger, MachineFoldersArea, ModelAccountsArea, ModelKeys,
-    OwnersPairing, OwnersPeers, PeersArea, RentedMachinesArea, SimulatorsArea, TeamSetupArea,
-    ThisComputerArea, UsageSummaryArea, WorkedOn,
+    OwnersPairing, OwnersPeers, PeersArea, RentedMachinesArea, TeamSetupArea, ThisComputerArea,
+    UsageSummaryArea, WorkedOn,
 };
 #[cfg(unix)]
 use nessa_gateway_machines::{
@@ -29,8 +29,6 @@ use nessa_gateway_machines::{
     workspaces::application::{CloudBoxes, Workspaces},
     CloudAccountsArea, CloudBoxesArea,
 };
-
-use nessa_simulators::application::Simulators;
 
 use super::shown_agents::GatewayAgents;
 
@@ -98,11 +96,6 @@ pub(super) fn rented_machines(desk: Arc<ComputeDesk>) -> Routes {
     RentedMachinesArea { desk }.routes()
 }
 
-pub(super) fn simulators(product: &ProductRouteState, simulators: Arc<Simulators>) -> Routes {
-    let feeds = product.feeds.clone();
-    SimulatorsArea { simulators, feeds }.routes()
-}
-
 pub(super) fn this_computer(devices: Arc<Devices>) -> Routes {
     let folders = MachineFoldersArea::new(Arc::new(LocalMachineFiles));
     ThisComputerArea { devices }.routes().join(folders.routes())
@@ -136,6 +129,26 @@ pub(super) fn agent_programs(
         caller_kinds,
     })
     .routes()
+}
+
+pub(super) fn caller_kinds(
+    store: Arc<nessa_auth_adapters::local::SignInStore>,
+) -> Arc<dyn CallerKindSource> {
+    Arc::new(RegistryCallerKinds(store))
+}
+
+struct RegistryCallerKinds(Arc<nessa_auth_adapters::local::SignInStore>);
+
+impl CallerKindSource for RegistryCallerKinds {
+    fn caller_kind(&self, principal_id: &str) -> &'static str {
+        match self.0.principal_kind(principal_id) {
+            Ok(Some(nessa_auth::domain::PrincipalKind::Human)) => "person",
+            Ok(Some(nessa_auth::domain::PrincipalKind::Agent)) => "agent",
+            Ok(Some(nessa_auth::domain::PrincipalKind::Integration)) => "integration",
+            Ok(Some(nessa_auth::domain::PrincipalKind::Gateway)) => "gateway",
+            _ => "unknown",
+        }
+    }
 }
 
 #[cfg(unix)]

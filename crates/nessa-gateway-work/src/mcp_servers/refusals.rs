@@ -7,10 +7,10 @@ use nessa_contract_work::shapes::{
     McpServersInvalidDetails, McpServersRevisionConflictDetails,
     McpServersStorageUnavailableDetails,
 };
-use nessa_conversation::mcp_servers::application::{
+use nessa_gateway_frame::{Reason, Refused};
+use nessa_mcp_servers::application::{
     EditProblem, InspectFailure, McpServerSettingsError, ServerProblem,
 };
-use nessa_gateway_frame::{Reason, Refused};
 use nessa_product_codecs::mcp_apps::remote_details;
 use nessa_product_values::ErrorCode;
 use nessa_product_values::SharedRefusal;

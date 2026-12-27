@@ -10,7 +10,7 @@ organization still owns what that person may do in it.
 
 This feature owns person records: the id, sign-in bindings, verified email,
 display name and standing. Today these sit in each organization's registry
-(`crates/nessa-auth/src/adapters/local/registry/external.rs`, `people.rs`), and
+(`crates/nessa-auth-adapters/src/local/registry/external.rs`, `people.rs`), and
 a hosted id is a hash of (issuer, subject), which differs between two AWS
 stacks with their own user pools and does not exist for a personal gateway.
 So the enterprise mints the id.

@@ -28,7 +28,7 @@ sources:
   - crates/nessa-gateway-sessions/src/projects/making.rs
   - crates/nessa-gateway-work/src/issues/opening.rs
   - crates/nessa-conversation/src/application/service/moving/channels.rs
-  - crates/nessa-gateway/src/github_relay/application/live_events.rs
+  - crates/nessa-gateway-work/src/github_relay/application/live_events.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/IssueSourceSync.tla

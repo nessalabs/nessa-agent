@@ -40,7 +40,7 @@ use nessa_auth::application::ports::RegistryFence;
 use nessa_auth::application::resource_shares::{ShareRows, SharedKind, SharedResource};
 use nessa_auth::domain::PrincipalId;
 use nessa_conversation_core::ConversationId;
-use std::sync::{Arc, Weak};
+use std::sync::Arc;
 use std::time::Duration;
 
 /// What a person asks to do with a chat a share reaches.
@@ -191,7 +191,7 @@ impl ConversationService {
                 );
             }
         }
-        let service = Arc::downgrade(&self.inner);
+        let service = self.downgrade();
         tokio::spawn(settle_shared_turns(service));
     }
 
@@ -835,12 +835,12 @@ impl ConversationService {
 
 /// The hook's way back to the service, on the hook's own blocking thread.
 pub(in crate::application::service) struct ServiceSharedCalls {
-    service: Weak<super::super::Inner>,
+    service: super::super::WeakService,
     runtime: tokio::runtime::Handle,
 }
 
 impl ServiceSharedCalls {
-    pub(in crate::application::service) fn new(service: Weak<super::super::Inner>) -> Self {
+    pub(in crate::application::service) fn new(service: super::super::WeakService) -> Self {
         Self {
             service,
             runtime: tokio::runtime::Handle::current(),
@@ -856,8 +856,7 @@ impl crate::application::drive_tools::SharedCalls for ServiceSharedCalls {
         call: &str,
         tool: &str,
     ) -> Result<bool, ()> {
-        let inner = self.service.upgrade().ok_or(())?;
-        let service = ConversationService { inner };
+        let service = self.service.upgrade().ok_or(())?;
         let id = ConversationId::new(conversation).map_err(|_| ())?;
         self.runtime
             .block_on(service.shared_call(
@@ -876,12 +875,11 @@ impl crate::application::drive_tools::SharedCalls for ServiceSharedCalls {
 /// Ask every turn a share started again whenever something it rests on may
 /// have moved: a shared turn saved, a share written, the registry changed,
 /// or the earliest end time a turn rests on passed. Ends with the service.
-async fn settle_shared_turns(service: Weak<super::super::Inner>) {
+async fn settle_shared_turns(service: super::super::WeakService) {
     loop {
-        let Some(inner) = service.upgrade() else {
+        let Some(current) = service.upgrade() else {
             return;
         };
-        let current = ConversationService { inner };
         current.stop_unshared_turns(false).await;
         let wait = match current.next_share_end().await {
             Some(ends) => Duration::from_millis(

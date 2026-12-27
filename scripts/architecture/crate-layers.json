@@ -170,6 +170,17 @@
       "layer": "ports",
       "only": ["nessa-agent-core", "nessa-agent-domain", "nessa-timer", "nessa-types"]
     },
+    "nessa-chat-ports": {
+      "layer": "ports",
+      "only": [
+        "nessa-agent-domain",
+        "nessa-agent-ports",
+        "nessa-auth-core",
+        "nessa-conversation-core",
+        "nessa-session-view",
+        "nessa-types"
+      ]
+    },
     "nessa-deployment": {
       "layer": "ports",
       "beside": ["nessa-timer"]
@@ -278,6 +289,10 @@
     "nessa-changes": {
       "layer": "use cases"
     },
+    "nessa-chat-artifacts": {
+      "layer": "use cases",
+      "beside": ["nessa-artifacts", "nessa-auth", "nessa-docs", "nessa-projection"]
+    },
     "nessa-client-core": {
       "layer": "use cases",
       "beside": [
@@ -297,8 +312,8 @@
         "nessa-auth",
         "nessa-browser-contracts",
         "nessa-changes",
-        "nessa-docs",
         "nessa-mcp-authorization",
+        "nessa-mcp-servers",
         "nessa-projection",
         "nessa-protocol"
       ]
@@ -335,6 +350,7 @@
       "layer": "use cases",
       "only": [
         "nessa-auth",
+        "nessa-gateway-follows",
         "nessa-gateway-frame-core",
         "nessa-product-values",
         "nessa-timer",
@@ -367,6 +383,10 @@
     "nessa-mcp-authorization": {
       "layer": "use cases",
       "whole": true
+    },
+    "nessa-mcp-servers": {
+      "layer": "use cases",
+      "beside": ["nessa-auth", "nessa-mcp-authorization"]
     },
     "nessa-model-egress": {
       "layer": "use cases",
@@ -465,6 +485,12 @@
         "nessa-types"
       ]
     },
+    "nessa-agent-tools": {
+      "layer": "adapters"
+    },
+    "nessa-auth-adapters": {
+      "layer": "adapters"
+    },
     "nessa-browser-sessions": {
       "layer": "use cases",
       "only": ["nessa-auth", "nessa-types"]
@@ -515,6 +541,8 @@
       "only": [
         "nessa-auth",
         "nessa-browser-sessions",
+        "nessa-chat-artifacts",
+        "nessa-chat-ports",
         "nessa-contract-cloud",
         "nessa-contract-desk",
         "nessa-contract-machines",
@@ -525,6 +553,7 @@
         "nessa-gateway-frame",
         "nessa-github",
         "nessa-mcp-protocol",
+        "nessa-mcp-servers",
         "nessa-product-codecs",
         "nessa-product-values",
         "nessa-projection-core",
@@ -545,6 +574,13 @@
       "area": "desk"
     },
     "nessa-gateway-machines": {
+      "layer": "adapters",
+      "area": "machines"
+    },
+    "nessa-gateway-live": {
+      "layer": "adapters"
+    },
+    "nessa-gateway-simulators": {
       "layer": "adapters",
       "area": "machines"
     },
@@ -587,6 +623,12 @@
         "nessa-timer"
       ]
     },
+    "nessa-relay": {
+      "layer": "adapters"
+    },
+    "nessa-sandbox-host": {
+      "layer": "adapters"
+    },
     "nessa-session-store": {
       "layer": "adapters",
       "only": [
@@ -597,6 +639,9 @@
         "nessa-session-records",
         "nessa-timer"
       ]
+    },
+    "nessa-webhook-delivery": {
+      "layer": "adapters"
     },
     "nessa-sdk": {
       "layer": "front",
@@ -616,6 +661,9 @@
     "nessa-device-client": {
       "layer": "composition"
     },
+    "nessa-gateway-host": {
+      "layer": "composition"
+    },
     "nessa-mcp": {
       "layer": "composition"
     },
@@ -623,7 +671,8 @@
       "layer": "composition"
     },
     "nessa-server": {
-      "layer": "composition"
+      "layer": "composition",
+      "beside": ["nessa-gateway-host"]
     },
     "nessa-terminal-helper": {
       "layer": "composition",
@@ -682,19 +731,10 @@
       "piece": "V"
     },
     {
-      "from": "nessa-conversation",
-      "to": "tempfile",
-      "piece": "P"
-    },
-    {
-      "from": "nessa-conversation",
-      "to": "tokio/process",
-      "piece": "P"
-    },
-    {
-      "from": "nessa-gateway",
-      "to": "nessa-agent-launch",
-      "piece": "P"
+      "from": "nessa-mcp-servers",
+      "to": "nessa-telemetry",
+      "piece": "V",
+      "movedFrom": "nessa-conversation"
     },
     {
       "from": "nessa-gateway",
@@ -763,22 +803,12 @@
     },
     {
       "from": "nessa-gateway",
-      "to": "nessa-host-core",
-      "piece": "F"
-    },
-    {
-      "from": "nessa-gateway",
       "to": "nessa-installed-apps",
       "piece": "P"
     },
     {
       "from": "nessa-gateway",
       "to": "nessa-issues",
-      "piece": "P"
-    },
-    {
-      "from": "nessa-gateway",
-      "to": "nessa-data",
       "piece": "P"
     },
     {
@@ -793,11 +823,6 @@
     },
     {
       "from": "nessa-gateway",
-      "to": "nessa-model-egress",
-      "piece": "P"
-    },
-    {
-      "from": "nessa-gateway",
       "to": "nessa-peer-gateways",
       "piece": "P"
     },
@@ -808,32 +833,12 @@
     },
     {
       "from": "nessa-gateway",
-      "to": "nessa-sandbox",
-      "piece": "P"
-    },
-    {
-      "from": "nessa-gateway",
       "to": "nessa-agent-domain",
       "piece": "P"
     },
     {
       "from": "nessa-gateway",
       "to": "nessa-agent-ports",
-      "piece": "P"
-    },
-    {
-      "from": "nessa-gateway",
-      "to": "nessa-ssh-forward",
-      "piece": "P"
-    },
-    {
-      "from": "nessa-gateway",
-      "to": "nessa-vault",
-      "piece": "P"
-    },
-    {
-      "from": "nessa-gateway",
-      "to": "nessa-webhooks",
       "piece": "P"
     },
     {

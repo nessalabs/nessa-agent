@@ -20,7 +20,7 @@ summary: "The leader's run table is the one authority for the state of every
 sources:
   - docs/state/tla/services/gateway/SandboxRuns.tla
   - crates/nessa-sandbox/src/domain/runs.rs
-  - crates/nessa-gateway/src/sandbox_runner/runs.rs
+  - crates/nessa-sandbox-host/src/sandbox_runner/runs.rs
   - crates/nessa-sandbox/tests/run_table.rs
 diagramLinks: {}
 model:
@@ -108,7 +108,7 @@ adopt. After opening the run, the gateway checks for Stop again before
 launching. If Stop is pending, the gateway lets go of the unlaunched run
 and returns a cancelled outcome. The runner receives no `StartTask`.
 The gateway test
-[`stop_during_runner_startup_releases_the_task_without_sending_start_task`](../../../../crates/nessa-gateway/tests/sandbox_runner/runs.rs)
+[`stop_during_runner_startup_releases_the_task_without_sending_start_task`](../../../../crates/nessa-sandbox-host/tests/sandbox_runner/runs.rs)
 holds the adoption acknowledgment until Stop is recorded, then checks the
 outcome, the runner's frames, and that the sandbox can reset.
 

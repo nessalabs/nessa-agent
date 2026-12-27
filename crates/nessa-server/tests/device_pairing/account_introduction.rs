@@ -264,7 +264,7 @@ async fn spec_ndev_053_an_account_phone_introduces_itself_and_the_owner_approves
         json!({"items": []})
     );
     let record = fixture
-        .registry
+        .devices
         .read_pairing(consent.public().invitation())
         .unwrap();
     assert_eq!(record.phase(), PairingPhase::Active);
@@ -294,7 +294,7 @@ async fn spec_ndev_054_another_account_is_refused_and_only_an_owner_hears_of_wai
             nessa_auth::domain::pairing::IntroductionRefusal::NotThisAccount
         )
     ));
-    assert!(fixture.registry.pending_pairings().unwrap().is_empty());
+    assert!(fixture.devices.pending_pairings().unwrap().is_empty());
     assert_eq!(audited(&fixture)[0]["event"], "phone-introduction-refused");
     assert_eq!(
         audited(&fixture)[0]["detail"]["failure"],
@@ -339,7 +339,7 @@ async fn spec_ndev_059_two_identical_asks_at_once_share_one_record() {
     };
     let invitation = claimed(first);
     assert_eq!(claimed(second), invitation);
-    let pending = fixture.registry.pending_pairings().unwrap();
+    let pending = fixture.devices.pending_pairings().unwrap();
     assert_eq!(pending.len(), 1);
     assert_eq!(pending[0].id(), invitation);
     let waiting = blocking(|| owner.event("pairings.waitingChanged"));

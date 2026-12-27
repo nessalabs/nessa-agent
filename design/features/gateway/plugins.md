@@ -1149,7 +1149,7 @@ Checks that have landed:
   `spec_plugrec_005_kept_over_update`.
 - PLUGIN-021: `one-app-every-sign-in` is
   `the_owners_desktop_window_issues_and_no_other_surface_does` in
-  `crates/nessa-auth/src/adapters/local/registry/app_credentials.rs` (issued
+  `crates/nessa-auth-adapters/src/local/registry/app_credentials.rs` (issued
   from the window or from the owner's own sign-in, it is the same app acting
   for the same person) and the eval story
   `verification/eval/desktop/stories/app-every-sign-in.ts` (installed from the

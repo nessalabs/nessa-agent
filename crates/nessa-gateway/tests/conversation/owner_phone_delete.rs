@@ -9,9 +9,9 @@ use crate::product::chat_access::tests::dispatch;
 use crate::product::chat_access::tests::{close_chat, delete_chat, set_model};
 use crate::product::{ProductDependencies, ProductRouteState};
 use nessa_agent_domain::agent_execution::executions::Initiation;
-use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::{AudienceId, OrganizationId, ResourceId};
+use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
 use nessa_contract_sessions::methods::{SessionsCloseError, SessionsSetModelError};
 use nessa_gateway_frame::Refused;
 use nessa_product_values::shapes::SessionErrorCode;
@@ -98,7 +98,7 @@ async fn owner_phone_delete_retry_returns_the_idempotent_receipt() {
             access: phone.registry.clone(),
             clock: clock.clone(),
             policy,
-            owner_phone_purpose: phone.registry.clone(),
+            owner_phone_purpose: phone.devices.clone(),
             owner_phone_policy: Arc::new(
                 nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
                     .unwrap(),
@@ -188,7 +188,7 @@ async fn owner_phone_model_target_refusal_precedes_intent_and_native_control() {
             access: phone.registry.clone(),
             clock: clock.clone(),
             policy: Arc::new(CedarPolicyEvaluator::new().unwrap()),
-            owner_phone_purpose: phone.registry.clone(),
+            owner_phone_purpose: phone.devices.clone(),
             owner_phone_policy: Arc::new(
                 nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
                     .unwrap(),

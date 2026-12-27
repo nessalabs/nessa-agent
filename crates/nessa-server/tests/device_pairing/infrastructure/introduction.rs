@@ -171,7 +171,7 @@ async fn spec_ndev_032_an_introduction_on_native_tls_claims_for_the_proved_key()
         verifier.calls.lock().unwrap().as_slice(),
         &[(proved, fixture.gateway.identity().public_key())]
     );
-    let record = fixture.registry.read_pairing(public.invitation()).unwrap();
+    let record = fixture.devices.read_pairing(public.invitation()).unwrap();
     assert_eq!(record.phase(), PairingPhase::Claimed);
     assert!(record.account_introduced());
     assert_eq!(record.claim_binding().map(|(_, key)| key), Some(proved));
@@ -219,7 +219,7 @@ async fn spec_ndev_034_a_refused_introduction_is_answered_and_audited_without_a_
         reply.unwrap(),
         NativePairingReply::IntroductionRefused(IntroductionRefusal::NotThisAccount)
     ));
-    assert!(fixture.registry.pending_pairings().unwrap().is_empty());
+    assert!(fixture.devices.pending_pairings().unwrap().is_empty());
     assert_eq!(
         audit.records.lock().unwrap().as_slice(),
         &[IntroductionAuditRecord {
@@ -247,14 +247,14 @@ async fn spec_ndev_035_unbound_or_unaudited_introductions_are_unavailable() {
         introduce(&fixture, 0x51, wire(0x17, 0x55)).await.0.unwrap(),
         NativePairingReply::IntroductionRefused(IntroductionRefusal::Unavailable)
     ));
-    assert!(fixture.registry.pending_pairings().unwrap().is_empty());
+    assert!(fixture.devices.pending_pairings().unwrap().is_empty());
     let (_, audit) = wired(&fixture);
     audit.fail.store(true, Ordering::SeqCst);
     assert!(matches!(
         introduce(&fixture, 0x51, wire(0x17, 0x55)).await.0.unwrap(),
         NativePairingReply::IntroductionRefused(IntroductionRefusal::Unavailable)
     ));
-    assert!(fixture.registry.pending_pairings().unwrap().is_empty());
+    assert!(fixture.devices.pending_pairings().unwrap().is_empty());
     audit.fail.store(false, Ordering::SeqCst);
     let public = claimed(introduce(&fixture, 0x51, wire(0x17, 0x55)).await.0.unwrap());
     assert!(matches!(

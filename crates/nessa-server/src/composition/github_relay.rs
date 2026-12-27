@@ -57,8 +57,8 @@ pub(super) fn store(
 fn source(environment: &Environment) -> Result<Arc<HttpRelaySource>, Failure> {
     Ok(Arc::new(HttpRelaySource::new(
         http()?,
-        relay_configuration(environment.stage)?,
-        environment.stage,
+        relay_configuration(environment.stage.as_str())?,
+        environment.stage.as_str(),
     )?))
 }
 pub(super) struct RelayRuntime(JoinHandle<()>);

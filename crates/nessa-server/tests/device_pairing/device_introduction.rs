@@ -230,7 +230,7 @@ async fn spec_ndev_067_a_listed_phone_is_approved_by_the_owner() {
         panic!("the phone is answered Claimed");
     };
     let invitation = consent.public().invitation();
-    let claimed = fixture.registry.read_pairing(invitation).unwrap();
+    let claimed = fixture.devices.read_pairing(invitation).unwrap();
     assert_eq!(claimed.phase(), PairingPhase::Claimed);
     let device: DeviceKey = claimed.claim_binding().unwrap().1;
     fixture
@@ -238,7 +238,7 @@ async fn spec_ndev_067_a_listed_phone_is_approved_by_the_owner() {
         .approve(&fixture.session, invitation, device, OsEntropy)
         .await
         .unwrap();
-    let record = fixture.registry.read_pairing(invitation).unwrap();
+    let record = fixture.devices.read_pairing(invitation).unwrap();
     assert_eq!(record.phase(), PairingPhase::Active);
     assert_eq!(record.owner_approved_key(), Some(device));
     assert_eq!(audited(&fixture)[0]["event"], "phone-introduced");
@@ -267,7 +267,7 @@ async fn spec_ndev_067_a_removed_phone_is_refused() {
         ))
     );
     assert!(state.load_pending().unwrap().is_none());
-    assert!(fixture.registry.pending_pairings().unwrap().is_empty());
+    assert!(fixture.devices.pending_pairings().unwrap().is_empty());
     assert_eq!(audited(&fixture)[0]["event"], "phone-introduction-refused");
     assert_eq!(phone.devices().await, Err(CloudFailure::EndedElsewhere));
     assert!(matches!(

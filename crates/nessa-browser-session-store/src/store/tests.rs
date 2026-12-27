@@ -134,7 +134,7 @@ async fn session(expires_at: Option<u64>) -> BrowserSessionState {
         expires_at,
     };
     let authenticated = AuthenticateSession {
-        policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
+        policy: &nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         verifier: &authority,
         access: &authority,
         clock: &authority,

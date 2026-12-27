@@ -142,6 +142,10 @@ impl Feeds {
         ticket
     }
 
+    pub async fn closing(&self) {
+        closing(&mut self.gateway_closes.clone()).await;
+    }
+
     pub fn take(&self, ticket: Uuid) -> Option<Feed> {
         self.all().waiting.remove(&ticket)
     }

@@ -129,4 +129,4 @@ Source: [Group access](../../../docs/state/services/auth/auth-group-access.md):
 - `verification/eval/enterprise/stories/groups-store-offline-refuses-delete.ts`
 - `verification/eval/enterprise/stories/teams-settings-lifecycle.ts`
 - `verification/eval/enterprise/stories/teams-hosted-admin-settings.ts`
-- Registry tests: `crates/nessa-auth/src/adapters/local/registry/groups_tests.rs`.
+- Registry tests: `crates/nessa-auth-adapters/src/local/registry/groups_tests.rs`.

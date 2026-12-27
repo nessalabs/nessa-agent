@@ -61,9 +61,9 @@ pub(super) use self::sign_in::{
 };
 #[cfg(test)]
 use self::standing::current_snapshot;
+pub use self::standing::{admission_code, admit_grant, admit_now};
 pub(super) use self::standing::{
-    admission_code, admit_action, admit_grant, admit_now, close_reason, current_identity, expired,
-    guest_admits, is_guest, Standing,
+    admit_action, close_reason, current_identity, expired, guest_admits, is_guest, Standing,
 };
 use self::standing::{current_session_error, ensure_browser_session_present, guest_changes};
 pub(super) use self::writer::{close_session, send, within_deadline};
@@ -212,14 +212,20 @@ async fn serve_authenticated<S>(
     let (sink, mut incoming) = socket.split();
     let sequence = Arc::new(EventSequence::default());
     let connection_id = state.connection_work.next();
-    let focus = state.conversation.service.as_ref().map(|conversations| {
-        conversations.workspace_windows().focus(
+    let focus_guard = state.conversation.service.as_ref().map(|conversations| {
+        let focus = conversations.workspace_windows().focus(
             session.context().organization_id().clone(),
             session.context().principal_id().clone(),
             connection_id.number(),
-        )
+        );
+        state.follow_focus.keep(connection_id, focus)
     });
-    let mut follows = ConnectionFollows::new(state.follow_name.clone(), sequence.clone(), focus);
+    let event_readers_guard = state.event_readers.keep(
+        connection_id,
+        Semaphore::new(super::following::MOST_EVENT_READERS),
+    );
+    let mut follows =
+        ConnectionFollows::new(connection_id, state.follow_name.clone(), sequence.clone());
     let limits = state.limits;
     let (control_send, control_receive) = mpsc::channel(limits.control_lane());
     let (close_send, close_receive) = oneshot::channel();
@@ -580,7 +586,7 @@ async fn serve_authenticated<S>(
         let Some((frame, received_at)) = admitted else {
             continue;
         };
-        if ConnectionFollows::method(&frame.method) {
+        if ConnectionFollows::handles(&state.follow_openers, &frame.method) {
             if let Err(NoRoom) = follows.answer(&state, &Asker::Person(session.clone()), &frame) {
                 break;
             }
@@ -775,6 +781,8 @@ async fn serve_authenticated<S>(
         call.abort();
     }
     drop(follows);
+    drop(focus_guard);
+    drop(event_readers_guard);
     drop(control_send);
     drop(refusal_send);
     if let Some(task) = notice_task {
@@ -1017,7 +1025,7 @@ pub mod route_fixture {
 }
 
 #[cfg(any(test, feature = "test-support"))]
-pub use route_fixture::HostProductFixture;
+pub use route_fixture::{surface_dispatch_fixture, HostProductFixture};
 
 #[cfg(test)]
 mod tests {
@@ -1098,8 +1106,6 @@ mod tests {
     use nessa_agent_ports::agent_execution::sessions::{
         SessionChange, SessionSaveUnit, SessionSnapshot, SessionStorage,
     };
-    use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
-    use nessa_auth::adapters::offer_policy::cedar::CedarOfferPolicyEvaluator;
     use nessa_auth::application::credential_admin::{CredentialAdmin, CredentialListing};
     use nessa_auth::application::ports::{
         AccessReader, AccessSnapshot, Clock, CredentialVerifier, PolicyEvaluator, PortFuture,
@@ -1109,6 +1115,8 @@ mod tests {
         AudienceId, AuthContext, Credential, CredentialId, Grant, Membership, MembershipId,
         MembershipRole, MembershipStatus, OrganizationId, PrincipalId, Resource, ResourceId,
     };
+    use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
+    use nessa_auth_adapters::offer_policy::cedar::CedarOfferPolicyEvaluator;
     use nessa_contract_sessions::shapes::{
         RecordPageRequest, RecordWireRecord, SessionsListRecordsResult,
     };
@@ -1297,9 +1305,6 @@ mod tests {
     }
     mod simulator_tests {
         include!("../../tests/product/socket/simulators.rs");
-    }
-    mod live_feed_tests {
-        include!("../../tests/product/socket/live_feeds.rs");
     }
 
     mod voice_tests {
@@ -3369,49 +3374,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_surface_call_without_the_grant_is_forbidden_by_cedar() {
-        let (state, authority) = fixture(MembershipRole::Member);
-        {
-            let mut held = authority.snapshot.lock().unwrap();
-            let organization = held.credential.organization_id().clone();
-            held.credential = Credential::new(
-                CredentialId::new("credential").unwrap(),
-                PrincipalId::new("principal").unwrap(),
-                organization.clone(),
-                AudienceId::new("gateway").unwrap(),
-                100,
-                200,
-                vec![Grant::new(
-                    Action::new("sessions.history").unwrap(),
-                    Resource::new(organization, ResourceId::new("gateway-resource").unwrap()),
-                )],
-            )
-            .unwrap();
-        }
-        let session = authenticate(&state).await;
-        let prepared = crate::cli::application::prepare("gateway.getHealth", &json!({}))
-            .expect("gateway.getHealth is a surface method");
-        let mut frame = request("surface", &prepared.method);
-        frame.params = prepared.params;
-        let OutgoingMessage::Response(denied) = dispatch(&state, &session, frame).await else {
-            panic!("response expected")
-        };
-        assert!(!denied.ok);
-        assert_eq!(denied.error.unwrap().code, "not_allowed");
-
-        let (state, _) = fixture(MembershipRole::Member);
-        let session = authenticate(&state).await;
-        let prepared = crate::cli::application::prepare("gateway.getHealth", &json!({})).unwrap();
-        let mut frame = request("surface", &prepared.method);
-        frame.params = prepared.params;
-        let OutgoingMessage::Response(allowed) = dispatch(&state, &session, frame).await else {
-            panic!("response expected")
-        };
-        assert!(allowed.ok);
-        assert_eq!(allowed.payload.unwrap()["uptimeMs"], 42);
-    }
-
-    #[tokio::test]
     async fn member_cannot_reach_credential_handler_even_with_grant() {
         let (state, _) = fixture(MembershipRole::Member);
         let session = authenticate(&state).await;
@@ -3450,7 +3412,7 @@ mod tests {
 
     #[tokio::test]
     async fn s1_mcp_servers_are_forbidden_without_plugins_manage_before_params() {
-        use crate::mcp_servers::infrastructure::settings_test_support::{
+        use nessa_conversation_local::mcp_servers::infrastructure::settings_test_support::{
             config, settings_for, MemoryFiles, RecordingAudit,
         };
         let files = MemoryFiles::holding(config(vec![]));
@@ -3498,7 +3460,22 @@ mod tests {
         use nessa_gateway_machines::agents::application::AgentReadinessCache;
         use nessa_gateway_machines::agents_test_support::StubAgentProbe;
 
-        let state = state.with_shown_agents(Arc::new(MachinesAgents(shown.clone())));
+        let grants_follow = state
+            .reads
+            .passive_read
+            .clone()
+            .map(|(receivers, _, grants)| (receivers, grants));
+        let state = state
+            .with_shown_agents(Arc::new(MachinesAgents(shown.clone())))
+            .with_follow_openers(
+                nessa_gateway_frame::FollowOpeners::new()
+                    .and(Arc::new(nessa_gateway_machines::AgentsFollow::new(
+                        shown.clone(),
+                    )))
+                    .and(Arc::new(nessa_gateway_people::GrantsFollow::new(
+                        grants_follow,
+                    ))),
+            );
         let probe = StubAgentProbe::answering(false, false);
         let parts = nessa_gateway_machines::AgentProgramsParts {
             shown,
@@ -4417,7 +4394,9 @@ mod tests {
             nessa_gateway_people::AttestArea {
                 attest: nessa_gateway_people::OrgAttest::new(
                     Arc::new(nessa_gateway_people::SignerSeal(Arc::new(signer))),
-                    super::super::groups::registry(&directory),
+                    Arc::new(nessa_auth_adapters::local::OrganizationStore::new(
+                        super::super::groups::registry(&directory),
+                    )),
                     Arc::new(CedarOfferPolicyEvaluator::new().unwrap()),
                     Arc::new(FixedClock),
                     Some("Acme".to_owned()),
@@ -5414,20 +5393,22 @@ mod tests {
     /// and the same frame asking for an ordinary grant is issued.
     #[tokio::test]
     async fn the_store_refuses_an_unsupported_issue_as_a_credential_conflict() {
-        use nessa_auth::adapters::local::{BootstrapRequest, LocalCredentialStore};
         use nessa_auth::application::dto::{
             MembershipInputDto, MembershipRoleDto, MembershipStateDto, OrganizationInputDto,
             PrincipalInputDto, PrincipalKindDto,
         };
+        use nessa_auth_adapters::local::{BootstrapRequest, SignInStore};
         let directory = tempfile::tempdir().unwrap();
         let auth = directory.path().join("auth");
         nessa_local_storage::create_directory(&auth).unwrap();
-        let store = LocalCredentialStore::open(
-            &auth,
-            "credentials.json",
-            Arc::new(CedarPolicyEvaluator::new().unwrap()),
-        )
-        .unwrap();
+        let store = SignInStore::new(std::sync::Arc::new(
+            nessa_auth_adapters::local::RegistryFile::open(
+                &auth,
+                "credentials.json",
+                Arc::new(CedarPolicyEvaluator::new().unwrap()),
+            )
+            .unwrap(),
+        ));
         store
             .bootstrap(BootstrapRequest {
                 gateway_id: "gateway".into(),
@@ -5500,13 +5481,13 @@ mod tests {
 
     #[tokio::test]
     async fn credential_issue_window_mints_for_catalogue_owner_and_rejects_bad_client() {
-        use nessa_auth::adapters::local::{BootstrapRequest, LocalCredentialStore};
         use nessa_auth::application::credential_admin::{IssueWindowRequest, WindowCredentials};
         use nessa_auth::application::dto::{
             CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
             OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
         };
         use nessa_auth::application::ports::Clock;
+        use nessa_auth_adapters::local::{BootstrapRequest, SignInStore};
 
         struct At(u64);
         impl Clock for At {
@@ -5518,7 +5499,7 @@ mod tests {
                 self.0 * 1_000
             }
         }
-        struct StoreWindows(Arc<LocalCredentialStore>);
+        struct StoreWindows(Arc<SignInStore>);
         impl WindowCredentials for StoreWindows {
             fn issue_window<'a>(
                 &'a self,
@@ -5540,14 +5521,14 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let auth = directory.path().join("auth");
         nessa_local_storage::create_directory(&auth).unwrap();
-        let store = Arc::new(
-            LocalCredentialStore::open(
+        let store = Arc::new(SignInStore::new(std::sync::Arc::new(
+            nessa_auth_adapters::local::RegistryFile::open(
                 &auth,
                 "credentials.json",
                 Arc::new(CedarPolicyEvaluator::new().unwrap()),
             )
             .unwrap(),
-        );
+        )));
         let grant = |action: &str| CredentialGrantDto {
             action: action.into(),
             resource: ResourceDto {

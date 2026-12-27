@@ -1,0 +1,27 @@
+[package]
+name = "nessa-gateway-live"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+description = "The /live WebSocket that carries a live feed to its reader"
+
+[dependencies]
+nessa-browser-sessions = { path = "../nessa-browser-sessions" }
+nessa-gateway-frame = { path = "../nessa-gateway-frame" }
+nessa-product-values = { path = "../nessa-product-values" }
+nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
+async-trait = "0.1"
+axum = { version = "0.8", features = ["ws"] }
+tokio = { version = "1", features = ["macros"] }
+uuid = "1"
+
+[dev-dependencies]
+nessa-contract-machines = { path = "../nessa-contract-machines" }
+nessa-gateway-frame = { path = "../nessa-gateway-frame", features = ["test-support"] }
+futures-util = "0.3"
+tokio = { version = "1", features = ["macros", "net", "rt", "sync", "time"] }
+tokio-tungstenite = "0.29"
+
+[lints]
+workspace = true

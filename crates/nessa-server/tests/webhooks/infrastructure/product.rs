@@ -13,10 +13,6 @@ use crate::server::entrypoint::http;
 use crate::webhooks::infrastructure::{ConfiguredWebhook, WebhookRuntime};
 use futures_util::{FutureExt, SinkExt, StreamExt};
 use nessa_auth::{
-    adapters::{
-        cedar::CedarPolicyEvaluator,
-        local::{BootstrapRequest, LocalCredentialStore},
-    },
     application::{
         credential_admin::{
             CredentialAdmin, CredentialAdminError, CredentialIssuePurpose, CredentialListing,
@@ -30,6 +26,10 @@ use nessa_auth::{
         ports::{AccessReader, Clock, PortFuture},
     },
     domain::{AudienceId, CredentialId, IssuanceCause, OrganizationId, PrincipalId, ResourceId},
+};
+use nessa_auth_adapters::{
+    cedar::CedarPolicyEvaluator,
+    local::{BootstrapRequest, SignInStore},
 };
 use nessa_conversation_stores::infrastructure::{
     CedarConversationAccessPolicy, CedarOwnerPhonePolicyEvaluator, GrantWritePause,
@@ -102,7 +102,7 @@ impl nessa_protocol::clock::Clock for Time {
     }
 }
 struct NoReceivers {
-    credentials: Arc<LocalCredentialStore>,
+    credentials: Arc<SignInStore>,
 }
 impl ReceiverAuthority for NoReceivers {
     fn resolve<'a>(
@@ -132,7 +132,7 @@ struct IssuePause {
     panic_after_commit: bool,
 }
 struct BaseAdmin {
-    store: Arc<LocalCredentialStore>,
+    store: Arc<SignInStore>,
     issued: Arc<Mutex<HashMap<String, Vec<u8>>>>,
     pause: Option<Arc<IssuePause>>,
 }
@@ -278,6 +278,7 @@ struct Harness {
     clock: Arc<Time>,
     state: ProductRouteState,
     runtime: Arc<WebhookRuntime>,
+    credentials: Arc<SignInStore>,
     store: Arc<SqlOutbox>,
     grants: Arc<LocalConversationStore>,
     issued: Arc<Mutex<HashMap<String, Vec<u8>>>>,
@@ -328,14 +329,15 @@ impl Harness {
         let root = Arc::new(tempfile::tempdir().unwrap());
         let private = root.path().join("private");
         nessa_local_storage::create_directory(&private).unwrap();
-        let credentials = Arc::new(
-            LocalCredentialStore::open(
+        let registry_file = Arc::new(
+            nessa_auth_adapters::local::RegistryFile::open(
                 &private,
                 "auth.json",
                 Arc::new(CedarPolicyEvaluator::new().unwrap()),
             )
             .unwrap(),
         );
+        let credentials = Arc::new(SignInStore::new(Arc::clone(&registry_file)));
         let grant = |action: &str| CredentialGrantDto {
             action: action.into(),
             resource: ResourceDto {
@@ -433,7 +435,9 @@ impl Harness {
             ProductDependencies {
                 verifier: credentials.clone(),
                 access: credentials.clone(),
-                owner_phone_purpose: credentials.clone(),
+                owner_phone_purpose: Arc::new(nessa_auth_adapters::local::DeviceStore::new(
+                    registry_file,
+                )),
                 owner_phone_policy: Arc::new(CedarOwnerPhonePolicyEvaluator::new().unwrap()),
                 owner_phone_receivers: None,
                 clock: clock.clone(),
@@ -452,13 +456,21 @@ impl Harness {
             grants.clone(),
             access,
         )
-        .with_webhooks(runtime.clone());
-        let credentials = super::areas::credentials(&state);
+        .with_admin(runtime.clone());
+        let credential_routes = super::areas::credentials(&state);
         let host = Arc::new(crate::terminal::SystemTerminalHost);
-        let desk = super::desk_area::desk(&state, None, host);
-        let chats = super::areas::chat_grants(&state);
-        let sessions = super::sessions_area::sessions(&state, None);
-        let state = state.with_areas(credentials.join(chats).join(sessions).join(desk.routes));
+        let desk = super::desk_area::desk(&state, None, host, Some(runtime.clone()));
+        let chats = super::areas::chat_grants(&state, Some(runtime.clone()));
+        let (sessions, follows) =
+            super::sessions_area::sessions(&state, None, Some(runtime.clone()));
+        let state = state
+            .with_areas(
+                credential_routes
+                    .join(chats)
+                    .join(sessions)
+                    .join(desk.routes),
+            )
+            .with_follow_openers(nessa_gateway_frame::FollowOpeners::new().and(Arc::new(follows)));
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         let (stop, stopped) = oneshot::channel();
@@ -475,6 +487,7 @@ impl Harness {
             clock,
             state,
             runtime,
+            credentials,
             store,
             grants,
             issued,
@@ -653,6 +666,7 @@ async fn first_issue_worker_panic_seals_admission_and_does_not_confirm_cleanup()
     crate::composition::cleanup_product(
         &report,
         &f.state,
+        Some(f.runtime.as_ref()),
         async { Ok(()) },
         async { Ok(()) },
         None::<Ready<Result<(), ConversationError>>>,
@@ -677,14 +691,14 @@ async fn first_issue_worker_panic_seals_admission_and_does_not_confirm_cleanup()
     // Actual cold open: old product/router/runtime/Auth/outbox handles have
     // dropped. No current seed is supplied; replay owns the original intent.
     let private = root.path().join("private");
-    let credentials = Arc::new(
-        LocalCredentialStore::open(
+    let credentials = Arc::new(SignInStore::new(std::sync::Arc::new(
+        nessa_auth_adapters::local::RegistryFile::open(
             &private,
             "auth.json",
             Arc::new(CedarPolicyEvaluator::new().unwrap()),
         )
         .unwrap(),
-    );
+    )));
     let clock = Arc::new(Time::new(2000));
     let store = Arc::new(
         SqlOutbox::open(
@@ -853,6 +867,7 @@ async fn production_cleanup_joins_the_retained_issue_and_seals_before_reader_dra
     let mut cleanup = Box::pin(crate::composition::cleanup_product(
         &report,
         &f.state,
+        Some(f.runtime.as_ref()),
         async {
             reader_polled.store(true, Ordering::SeqCst);
             Ok(())
@@ -965,6 +980,7 @@ async fn production_cleanup_waits_for_physical_share_and_unshare_mutations() {
         let mut cleanup = Box::pin(crate::composition::cleanup_product(
             &report,
             &f.state,
+            Some(f.runtime.as_ref()),
             async { Ok(()) },
             async { Ok(()) },
             None::<Ready<Result<(), ConversationError>>>,
@@ -1232,14 +1248,14 @@ async fn cold_runtime_without_seeds_replays_webhook_history_before_ordinary_rout
     drop(client);
     f.close().await.unwrap();
     let private = root.path().join("private");
-    let credentials = Arc::new(
-        LocalCredentialStore::open(
+    let credentials = Arc::new(SignInStore::new(std::sync::Arc::new(
+        nessa_auth_adapters::local::RegistryFile::open(
             &private,
             "auth.json",
             Arc::new(CedarPolicyEvaluator::new().unwrap()),
         )
         .unwrap(),
-    );
+    )));
     let clock = Arc::new(Time::new(3000));
     let store = Arc::new(
         SqlOutbox::open(

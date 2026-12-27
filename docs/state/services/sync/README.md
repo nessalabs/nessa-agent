@@ -16,7 +16,7 @@ sources:
   - crates/nessa-device-client/src/native_session/owner_record.rs
   - crates/nessa-peer-gateways/src/infrastructure/poller.rs
   - crates/nessa-session-store/src/record_source.rs
-  - crates/nessa-gateway/src/webhooks/infrastructure/runtime/delivery.rs
+  - crates/nessa-webhook-delivery/src/webhooks/infrastructure/runtime/delivery.rs
   - src/desktop/workspace/model/revision.ts
 diagramLinks:
   Engine: sync-code-map

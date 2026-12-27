@@ -1,6 +1,6 @@
 //! Private startup seeds: real preparation, no issuance or network effects.
 use super::*;
-use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
+use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
 use serde_json::{json, Value};
 struct Time;
 impl Clock for Time {
@@ -11,21 +11,21 @@ impl Clock for Time {
 struct Fixture {
     _root: tempfile::TempDir,
     directory: std::path::PathBuf,
-    credentials: Arc<LocalCredentialStore>,
+    credentials: Arc<SignInStore>,
 }
 impl Fixture {
     fn new() -> Self {
         let root = tempfile::tempdir().unwrap();
         let directory = root.path().join("private");
         nessa_local_storage::create_directory(&directory).unwrap();
-        let credentials = Arc::new(
-            LocalCredentialStore::open(
+        let credentials = Arc::new(SignInStore::new(std::sync::Arc::new(
+            nessa_auth_adapters::local::RegistryFile::open(
                 &directory,
                 "auth.json",
                 Arc::new(CedarPolicyEvaluator::new().unwrap()),
             )
             .unwrap(),
-        );
+        )));
         Self {
             _root: root,
             directory,

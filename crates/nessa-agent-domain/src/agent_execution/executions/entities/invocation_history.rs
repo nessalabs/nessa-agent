@@ -125,9 +125,10 @@ impl InvocationHistory {
             ));
         }
         if transition.before() != self.last.as_ref().map(SchedulingTransition::stage)
-            || self.first.as_ref().is_some_and(|first| {
-                first.kind() != transition.kind() || first.target() != transition.target()
-            })
+            || self
+                .first
+                .as_ref()
+                .is_some_and(|first| first.target() != transition.target())
         {
             return Err(InvocationHistoryError(
                 "invalid scheduling transition evidence",

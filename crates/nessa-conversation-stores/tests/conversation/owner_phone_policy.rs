@@ -5,7 +5,6 @@ use crate::domain::Creation;
 use crate::domain::ReceiverBinding;
 use crate::owner_phone_test_support::{fixture, ActualHolding, Fixture, Time};
 use nessa_auth::{
-    adapters::local::LocalCredentialStore,
     application::{pairing::*, ports::Clock, session::AuthenticatedSession},
     domain::*,
 };
@@ -375,7 +374,7 @@ async fn owner_phone_reader_factory_requires_actual_original_holding_without_own
         Arc::new(CedarOwnerPhonePolicyEvaluator::new().unwrap());
     let actual = ActualHolding(f.receivers.clone());
     let factory = AdmitOwnerPhoneReader {
-        purposes: f.registry.as_ref(),
+        purposes: f.devices.as_ref(),
         holding: Some(&actual),
         clock: &Time,
         gateway: &f.gateway,
@@ -536,7 +535,7 @@ async fn owner_phone_reader_factory_requires_actual_original_holding_without_own
         ),
     ] {
         let factory = AdmitOwnerPhoneReader {
-            purposes: f.registry.as_ref(),
+            purposes: f.devices.as_ref(),
             holding,
             clock: &Time,
             gateway: &f.gateway,
@@ -593,7 +592,7 @@ async fn owner_phone_remember_is_refused_and_a_once_answer_stays_admitted() {
 mod catalogue;
 
 struct FixedPurpose<'a> {
-    registry: &'a LocalCredentialStore,
+    devices: &'a nessa_auth_adapters::local::DeviceStore,
     session: &'a AuthenticatedSession,
 }
 impl OwnerPhonePurposeSource for FixedPurpose<'_> {
@@ -605,7 +604,7 @@ impl OwnerPhonePurposeSource for FixedPurpose<'_> {
         // Each immutable purpose comes from the actual signed native session's
         // current registry query. The DI intentionally supplies it to another
         // session so the canonical linkage gate must refuse that contradiction.
-        self.registry.owner_phone_purpose(self.session, clock)
+        self.devices.owner_phone_purpose(self.session, clock)
     }
 }
 struct CountAccess {
@@ -628,7 +627,7 @@ async fn owner_phone_person_subject_requires_current_linkage_before_shared_acces
     use std::sync::atomic::{AtomicUsize, Ordering};
     let f = fixture().await;
     let purposes = FixedPurpose {
-        registry: f.registry.as_ref(),
+        devices: f.devices.as_ref(),
         session: &f.session,
     };
     let actual = ActualHolding(f.receivers.clone());
@@ -673,7 +672,7 @@ async fn owner_phone_access_owner_availability_follows_canonical_classification(
     use nessa_session_view::read_scope::ReadRefusal;
     let f = fixture().await;
     let factory = AdmitOwnerPhoneReader {
-        purposes: f.registry.as_ref(),
+        purposes: f.devices.as_ref(),
         holding: None,
         clock: &Time,
         gateway: &f.gateway,

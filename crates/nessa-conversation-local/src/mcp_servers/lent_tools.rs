@@ -1,7 +1,5 @@
-use nessa_conversation::mcp_servers::application::LentToolsFailure;
-use nessa_conversation::mcp_servers::infrastructure::{
-    ask_lent_tools, LENT_TOOLS_PASS_VARIABLE, LENT_TOOLS_SOCKET_VARIABLE,
-};
+use super::infrastructure::{ask_lent_tools, LENT_TOOLS_PASS_VARIABLE, LENT_TOOLS_SOCKET_VARIABLE};
+use nessa_mcp_servers::application::LentToolsFailure;
 use serde_json::Value;
 use std::path::PathBuf;
 

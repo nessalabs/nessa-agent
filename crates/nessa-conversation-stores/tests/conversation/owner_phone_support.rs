@@ -3,10 +3,8 @@
 //! here and the product-route tests in nessa-server.
 use crate::{domain::ReceiverBinding, infrastructure::LocalReceiverAuthority};
 use nessa_auth::{
-    adapters::{
-        cedar::CedarPolicyEvaluator,
-        local::{BootstrapRequest, LocalCredentialStore},
-        pairing::{verify_owner_phone_request, GatewayTrust, NativeIdentity, NativeTransport},
+    adapters::pairing::{
+        verify_owner_phone_request, GatewayTrust, NativeIdentity, NativeTransport,
     },
     application::{
         dto::*,
@@ -15,6 +13,10 @@ use nessa_auth::{
         session::{AuthenticateSession, AuthenticatedSession},
     },
     domain::{pairing::*, *},
+};
+use nessa_auth_adapters::{
+    cedar::CedarPolicyEvaluator,
+    local::{BootstrapRequest, DeviceStore, RegistryFile, SignInStore},
 };
 use std::{
     net::{TcpListener, TcpStream},
@@ -37,7 +39,8 @@ pub struct Fixture {
     pub bootstrap: AuthenticatedSession,
     pub receiver: ReceiverBinding,
     pub gateway: Resource,
-    pub registry: Arc<LocalCredentialStore>,
+    pub registry: Arc<SignInStore>,
+    pub devices: Arc<DeviceStore>,
     pub receivers: Arc<LocalReceiverAuthority>,
 }
 pub async fn fixture() -> Fixture {
@@ -49,9 +52,11 @@ pub async fn fixture() -> Fixture {
     let registry_root = parent.join("registry");
     nessa_local_storage::create_directory(&registry_root).unwrap();
     let policy = Arc::new(CedarPolicyEvaluator::new().unwrap());
-    let registry = Arc::new(
-        LocalCredentialStore::open(&registry_root, "credentials.v1.json", policy.clone()).unwrap(),
+    let file = Arc::new(
+        RegistryFile::open(&registry_root, "credentials.v1.json", policy.clone()).unwrap(),
     );
+    let registry = Arc::new(SignInStore::new(Arc::clone(&file)));
+    let devices = Arc::new(DeviceStore::new(file));
     let grants = nessa_types::permissions::owner()
         .into_iter()
         .map(|action| CredentialGrantDto {
@@ -86,7 +91,7 @@ pub async fn fixture() -> Fixture {
         .unwrap();
     let audience = AudienceId::new("gateway").unwrap();
     let bootstrap = AuthenticateSession {
-        policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
+        policy: &nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         verifier: registry.as_ref(),
         access: registry.as_ref(),
         clock: &Time,
@@ -152,13 +157,13 @@ pub async fn fixture() -> Fixture {
         .await
         .unwrap()
     };
-    let approved = registry
+    let approved = devices
         .authorize_owner_phone(&initial, &proof, &admit().await, &Time)
         .await
         .unwrap();
     let credential = CredentialId::new("phone-device").unwrap();
     let attempt = AttemptId::new([77; 16]);
-    registry
+    devices
         .stage_pairing(
             approved.id(),
             credential.clone(),
@@ -177,7 +182,7 @@ pub async fn fixture() -> Fixture {
         )
         .unwrap(),
     );
-    let stage = registry.clone().acquire_stage(approved.id()).unwrap();
+    let stage = devices.clone().acquire_stage(approved.id()).unwrap();
     let bound = receivers
         .pair_now(
             credential.clone(),
@@ -195,10 +200,10 @@ pub async fn fixture() -> Fixture {
         intent.generation(),
     )
     .unwrap();
-    registry
+    devices
         .remember_receiver(approved.id(), &paired, &Time)
         .unwrap();
-    registry
+    devices
         .publish_pairing(approved.id(), &admit().await, &Time)
         .unwrap();
     drop(stage);
@@ -223,9 +228,9 @@ pub async fn fixture() -> Fixture {
         .unwrap();
     let _client = NativeTransport::connect(socket, &identity, GatewayTrust::Pinned(pin)).unwrap();
     let channel = worker.join().unwrap();
-    let verifier = registry.device_verifier(channel.device_proof());
+    let verifier = devices.device_verifier(channel.device_proof());
     let session = AuthenticateSession {
-        policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
+        policy: &nessa_auth_adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         verifier: &verifier,
         access: registry.as_ref(),
         clock: &Time,
@@ -236,7 +241,7 @@ pub async fn fixture() -> Fixture {
     )
     .await
     .unwrap();
-    let purpose = registry
+    let purpose = devices
         .owner_phone_purpose(&session, &Time)
         .await
         .unwrap()
@@ -250,6 +255,7 @@ pub async fn fixture() -> Fixture {
         receiver,
         gateway,
         registry,
+        devices,
         receivers,
     }
 }

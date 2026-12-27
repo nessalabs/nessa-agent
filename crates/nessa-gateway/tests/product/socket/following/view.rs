@@ -1,9 +1,10 @@
 use super::*;
-use crate::product::following::{ChatView, Viewer};
+use crate::product::chat_access::tests::session_follows;
 use crate::product::read_access::admit_conversation;
 use async_trait::async_trait;
 use nessa_gateway_follows::contract_tests::{whole_contract, SourceHarness};
 use nessa_gateway_follows::{Followed, NotRead};
+use nessa_gateway_sessions::{ChatView, Viewer};
 use std::sync::atomic::AtomicUsize;
 
 struct Chat {
@@ -16,13 +17,13 @@ impl SourceHarness for Chat {
     type Source = ChatView;
 
     async fn follow(&self) -> ChatView {
-        ChatView::new(&self.fixture.state, self.fixture.id.clone(), None)
+        session_follows(&self.fixture.state).view(self.fixture.id.clone(), None)
     }
 
     fn caller(&self) -> Viewer {
         Viewer {
             session: self.fixture.session.clone(),
-            granted: None,
+            proof: None,
         }
     }
 
@@ -751,10 +752,10 @@ async fn a_grant_that_changed_during_a_read_is_asked_for_again() {
     let granted = admit_conversation(&fixture.state, &peer, &fixture.id).await;
     let before = Viewer {
         session: peer.clone(),
-        granted: granted.unwrap(),
+        proof: granted.unwrap(),
     };
-    assert!(before.granted.is_some());
-    let mut view = ChatView::new(&fixture.state, fixture.id.clone(), None);
+    assert!(before.proof.is_some());
+    let mut view = session_follows(&fixture.state).view(fixture.id.clone(), None);
     fixture.session = owner;
     fixture.grant_to(share(Capabilities::comment())).await;
     let read = view.read(&before, None).await;
@@ -762,7 +763,7 @@ async fn a_grant_that_changed_during_a_read_is_asked_for_again() {
     let granted = admit_conversation(&fixture.state, &peer, &fixture.id).await;
     let now = Viewer {
         session: peer,
-        granted: granted.unwrap(),
+        proof: granted.unwrap(),
     };
     assert!(view.read(&now, None).await.is_ok());
 }

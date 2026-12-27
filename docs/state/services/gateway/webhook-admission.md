@@ -10,14 +10,14 @@ sourceRevision: "c790639702213d79bad32aaa148e2744ca7a9d1d"
 parent: gateway
 sources:
   - crates/nessa-auth/src/application/ports.rs
-  - crates/nessa-auth/src/adapters/local/registry.rs
-  - crates/nessa-auth/src/adapters/local/registry/pairing/tests.rs
-  - crates/nessa-auth/src/adapters/local/registry/pairing/enrollment.rs
-  - crates/nessa-auth/src/adapters/local/registry/pairing/owner_phone.rs
+  - crates/nessa-auth-adapters/src/local/registry.rs
+  - crates/nessa-auth-adapters/src/local/registry/pairing/tests.rs
+  - crates/nessa-auth-adapters/src/local/registry/pairing/enrollment.rs
+  - crates/nessa-auth-adapters/src/local/registry/pairing/owner_phone.rs
   - crates/nessa-server/src/composition/local_auth.rs
   - crates/nessa-server/src/composition/root.rs
-  - crates/nessa-gateway/src/core/shutdown.rs
-  - crates/nessa-gateway/src/webhooks/infrastructure/runtime.rs
+  - crates/nessa-gateway-host/src/core/shutdown.rs
+  - crates/nessa-webhook-delivery/src/webhooks/infrastructure/runtime.rs
   - crates/nessa-gateway-people/src/chat_grants/changing.rs
   - crates/nessa-server/src/composition/areas.rs
   - crates/nessa-gateway/src/product/state.rs
@@ -25,15 +25,15 @@ sources:
   - crates/nessa-conversation/src/application/share_grants.rs
   - crates/nessa-conversation-stores/src/infrastructure/store/share_grants.rs
   - crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/readers.cedar
-  - crates/nessa-gateway/src/webhooks/application/share.rs
+  - crates/nessa-webhook-delivery/src/webhooks/application/share.rs
   - crates/nessa-webhooks/src/application/registration.rs
   - crates/nessa-webhooks/src/infrastructure/outbox/registry.rs
-  - crates/nessa-gateway/tests/webhooks/infrastructure/share.rs
-  - crates/nessa-gateway/src/webhooks/application/admission.rs
-  - crates/nessa-gateway/tests/webhooks/infrastructure/admission.rs
+  - crates/nessa-webhook-delivery/tests/webhooks/infrastructure/share.rs
+  - crates/nessa-webhook-delivery/src/webhooks/application/admission.rs
+  - crates/nessa-webhook-delivery/tests/webhooks/infrastructure/admission.rs
   - crates/nessa-server/tests/composition/local_auth.rs
   - crates/nessa-conversation-stores/tests/conversation/store.rs
-  - crates/nessa-gateway/src/webhooks/infrastructure/runtime/delivery.rs
+  - crates/nessa-webhook-delivery/src/webhooks/infrastructure/runtime/delivery.rs
   - crates/nessa-server/tests/webhooks/infrastructure/product_delivery.rs
   - crates/nessa-conversation-stores/src/infrastructure/store.rs
 diagramLinks: {}
@@ -352,4 +352,4 @@ and default/raised stress acceptance remain pending.
 
 ## Bounded rule model
 
-Owns credential-before-grant fence acquisition, checked admission, absolute expiry recheck and permanent cancellation. Credential/principal/tenant/audience and exact grant epoch comparisons are represented by successful gate actions; Cedar policy contents and physical metadata joins remain outside this model. This finite abstraction checks safety only. It does not execute or verify the implementation, promise eventual completion, or qualify external effects. Existing source checkpoints and historical test receipts retain their earlier scope. The scoped model review inspected `crates/nessa-gateway/src/webhooks/application/admission.rs`.
+Owns credential-before-grant fence acquisition, checked admission, absolute expiry recheck and permanent cancellation. Credential/principal/tenant/audience and exact grant epoch comparisons are represented by successful gate actions; Cedar policy contents and physical metadata joins remain outside this model. This finite abstraction checks safety only. It does not execute or verify the implementation, promise eventual completion, or qualify external effects. Existing source checkpoints and historical test receipts retain their earlier scope. The scoped model review inspected `crates/nessa-webhook-delivery/src/webhooks/application/admission.rs`.

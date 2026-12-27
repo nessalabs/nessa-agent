@@ -3,9 +3,9 @@ use super::{fixture, ActualHolding};
 use crate::conversation::application::ConversationLimits;
 use crate::conversation_test_support::{self, EveryConversationGranted};
 use crate::product::{ProductDependencies, ProductRouteState};
-use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::{AudienceId, OrganizationId, Owner, ResourceId};
+use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
 use nessa_issues::application::{IssueRef, IssuesService};
 use nessa_issues::domain::{IssueId, Status};
 use nessa_issues::infrastructure::{
@@ -56,7 +56,7 @@ async fn owner_phone_changes_its_owners_tasks_and_nothing_it_is_not_listed_for()
             access: phone.registry.clone(),
             clock: clock.clone(),
             policy: Arc::new(CedarPolicyEvaluator::new().unwrap()),
-            owner_phone_purpose: phone.registry.clone(),
+            owner_phone_purpose: phone.devices.clone(),
             owner_phone_policy: Arc::new(
                 nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
                     .unwrap(),
@@ -314,7 +314,7 @@ async fn a_lead_thread_the_phone_starts_or_names_keeps_its_creation_and_viewer_c
             access: phone.registry.clone(),
             clock: clock.clone(),
             policy: Arc::new(CedarPolicyEvaluator::new().unwrap()),
-            owner_phone_purpose: phone.registry.clone(),
+            owner_phone_purpose: phone.devices.clone(),
             owner_phone_policy: Arc::new(
                 nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
                     .unwrap(),

@@ -6,19 +6,39 @@ rust-version = "1.89"
 publish = false
 description = "The files, sockets and HTTP of this computer behind nessa-conversation's ports"
 
+[features]
+test-support = [
+    "dep:nessa-mcp-client",
+    "nessa-conversation/test-support",
+    "nessa-agent-domain/test-support",
+    "nessa-agent-ports/test-support",
+    "nessa-timer/test-support",
+]
+
 [dependencies]
 nessa-conversation = { path = "../nessa-conversation" }
+nessa-conversation-core = { path = "../nessa-conversation-core" }
+nessa-mcp-authorization = { path = "../nessa-mcp-authorization" }
+nessa-mcp-protocol = { path = "../nessa-mcp-protocol" }
+nessa-mcp-servers = { path = "../nessa-mcp-servers" }
+nessa-agent-domain = { path = "../nessa-agent-domain" }
 nessa-agent-ports = { path = "../nessa-agent-ports" }
 nessa-auth = { path = "../nessa-auth" }
 nessa-https-archives = { path = "../nessa-https-archives" }
 nessa-local-storage = { path = "../nessa-local-storage" }
+nessa-mcp-client = { path = "../nessa-mcp-client", optional = true }
+nessa-product-values = { path = "../nessa-product-values" }
+nessa-projection = { path = "../nessa-projection" }
+nessa-protocol = { path = "../nessa-protocol" }
+nessa-session-view = { path = "../nessa-session-view" }
 nessa-telemetry = { path = "../nessa-telemetry" }
 nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
 async-trait = "0.1"
 futures-util = "0.3"
+getrandom = "0.3"
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2", "stream"] }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = { version = "1", features = ["raw_value"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "sync", "time", "io-util", "io-std"] }
 tracing = "0.1"
 uuid = { version = "1", features = ["v4"] }
@@ -27,13 +47,18 @@ uuid = { version = "1", features = ["v4"] }
 libc = "0.2"
 
 [dev-dependencies]
-nessa-agent-domain = { path = "../nessa-agent-domain" }
+nessa-acp = { path = "../nessa-acp" }
+nessa-agent-domain = { path = "../nessa-agent-domain", features = ["test-support"] }
+nessa-agent-ports = { path = "../nessa-agent-ports", features = ["test-support"] }
 nessa-conversation = { path = "../nessa-conversation", features = ["test-support"] }
 nessa-conversation-core = { path = "../nessa-conversation-core" }
 nessa-conversation-stores = { path = "../nessa-conversation-stores", features = ["test-support"] }
 nessa-mcp-client = { path = "../nessa-mcp-client" }
+nessa-timer = { path = "../nessa-timer", features = ["test-support"] }
+sha2 = "0.10"
 tempfile = "3"
 tokio = { version = "1", features = ["process", "test-util"] }
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
 [lints]
 workspace = true

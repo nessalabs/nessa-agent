@@ -495,7 +495,7 @@ async fn assert_failed_seal_retires_github(
 #[tokio::test]
 async fn an_in_flight_old_unlock_cannot_disable_live_events_of_the_new_one() {
     let _fixture_capacity = VAULT_FIXTURE_CAPACITY.lock().await;
-    use crate::github_relay::{
+    use nessa_gateway_work::github_relay::{
         application::{
             ConnectedGithub, GitHubCredentials, InboxKeySource, LiveSelectionAdmission, RelayStore,
         },
@@ -604,7 +604,7 @@ async fn an_in_flight_old_unlock_cannot_disable_live_events_of_the_new_one() {
     .unwrap();
     store.bind(&selected, false).await.unwrap();
     let live =
-        crate::github_relay::application::LiveEvents::new(Arc::new(Connected), store.clone());
+        nessa_gateway_work::github_relay::application::LiveEvents::new(Arc::new(Connected), store.clone());
     admission.arm();
     let entered = admission.entered.notified();
     let generation = vault_routes.vault.unlocked_generation().unwrap();

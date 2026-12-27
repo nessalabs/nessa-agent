@@ -34,6 +34,7 @@ terminals = ["nessa-gateway-desk/terminals"]
 eval = ["nessa-eval-control/active", "nessa-enterprise/eval"]
 
 [dependencies]
+nessa-auth-adapters = { path = "../nessa-auth-adapters" }
 nessa-cloud-contract = { path = "../nessa-cloud-contract" }
 nessa-cloud-sealing = { path = "../nessa-cloud-sealing" }
 nessa-contract-desk = { path = "../nessa-contract-desk" }
@@ -53,7 +54,9 @@ nessa-gateway-people = { path = "../nessa-gateway-people" }
 nessa-gateway-cloud = { path = "../nessa-gateway-cloud" }
 nessa-away = { path = "../nessa-away" }
 nessa-away-core = { path = "../nessa-away-core" }
+nessa-gateway-live = { path = "../nessa-gateway-live" }
 nessa-gateway-machines = { path = "../nessa-gateway-machines" }
+nessa-gateway-simulators = { path = "../nessa-gateway-simulators" }
 nessa-gateway-sessions = { path = "../nessa-gateway-sessions" }
 nessa-gateway-work = { path = "../nessa-gateway-work" }
 nessa-product-values = { path = "../nessa-product-values" }
@@ -62,6 +65,9 @@ nessa-compute = { path = "../nessa-compute" }
 nessa-workflows = { path = "../nessa-workflows" }
 nessa-workflows-keel = { path = "../nessa-workflows-keel" }
 nessa-gateway = { path = "../nessa-gateway" }
+nessa-gateway-host = { path = "../nessa-gateway-host" }
+nessa-relay = { path = "../nessa-relay" }
+nessa-sandbox-host = { path = "../nessa-sandbox-host" }
 nessa-lambda-client = { path = "../nessa-lambda-client" }
 tempfile = "3"
 nessa-account-key = { path = "../nessa-account-key" }
@@ -79,9 +85,14 @@ nessa-publish = { path = "../nessa-publish" }
 nessa-shared-docs = { path = "../nessa-shared-docs" }
 nessa-peer-gateways = { path = "../nessa-peer-gateways" }
 nessa-mcp-authorization = { path = "../nessa-mcp-authorization" }
+nessa-mcp-servers = { path = "../nessa-mcp-servers" }
+nessa-webhook-delivery = { path = "../nessa-webhook-delivery" }
 nessa-webhooks = { path = "../nessa-webhooks" }
 nessa-device-pairing = { path = "../nessa-device-pairing" }
 nessa-backup = { path = "../nessa-backup" }
+nessa-agent-tools = { path = "../nessa-agent-tools" }
+nessa-chat-artifacts = { path = "../nessa-chat-artifacts" }
+nessa-chat-ports = { path = "../nessa-chat-ports" }
 nessa-conversation = { path = "../nessa-conversation" }
 nessa-conversation-local = { path = "../nessa-conversation-local" }
 nessa-conversation-stores = { path = "../nessa-conversation-stores" }
@@ -179,6 +190,7 @@ nessa-docs-core = { path = "../nessa-docs-core" }
 nessa-gateway = { path = "../nessa-gateway", features = ["test-support"] }
 # The conversation fixtures the gateway's own tests build conversations with.
 nessa-conversation = { path = "../nessa-conversation", features = ["test-support"] }
+nessa-conversation-local = { path = "../nessa-conversation-local", features = ["test-support"] }
 nessa-conversation-stores = { path = "../nessa-conversation-stores", features = ["test-support"] }
 time = "0.3"
 # Online process tests drive the example's command entry point.
@@ -188,6 +200,7 @@ nessa-attachments = { path = "../nessa-attachments", features = ["test-support"]
 nessa-device-client = { path = "../nessa-device-client", features = ["joined-record-app"] }
 # Lets composition tests watch a peer's read cycles and slow its audit writer.
 nessa-peer-gateways = { path = "../nessa-peer-gateways", features = ["test-support"] }
+nessa-webhook-delivery = { path = "../nessa-webhook-delivery", features = ["test-support"] }
 nessa-webhooks = { path = "../nessa-webhooks", features = ["test-support"] }
 nessa-device-pairing = { path = "../nessa-device-pairing", features = ["test-support"] }
 nessa-backup = { path = "../nessa-backup", features = ["test-support"] }

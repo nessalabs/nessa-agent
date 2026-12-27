@@ -11,13 +11,13 @@ summary: nessa service on a remote Linux host stages a version, copies the data
 parent: host-remote
 sourceRevision: "ab964204686557dd3df41676e1fe45e08c6927dd"
 sources:
-  - crates/nessa-gateway/src/host_install/application/service.rs
+  - crates/nessa-gateway-host/src/host_install/application/service.rs
   - crates/nessa-host-core/src/install/plan.rs
-  - crates/nessa-gateway/src/host_install/infrastructure/files.rs
-  - crates/nessa-gateway/src/host_install/infrastructure/systemd.rs
-  - crates/nessa-gateway/src/env/namespace_lock.rs
-  - crates/nessa-gateway/src/server/listen_record.rs
-  - crates/nessa-gateway/tests/host_install/service.rs
+  - crates/nessa-gateway-host/src/host_install/infrastructure/files.rs
+  - crates/nessa-gateway-host/src/host_install/infrastructure/systemd.rs
+  - crates/nessa-gateway-host/src/env/namespace_lock.rs
+  - crates/nessa-gateway-endpoint/src/infrastructure/listen_record.rs
+  - crates/nessa-gateway-host/tests/host_install/service.rs
   - verification/eval/desktop/stories/host-service.ts
 diagramLinks: {}
 diagramDetails:
@@ -450,7 +450,7 @@ tracked, since nothing reads it again.
 
 The model starts from an installed host. A first install from an empty host,
 and uninstall, are checked by exhaustive crash tests instead
-(`crates/nessa-gateway/tests/host_install/service.rs`): a crash after every
+(`crates/nessa-gateway-host/tests/host_install/service.rs`): a crash after every
 durable step of a first install, healthy or not, with and without a reboot,
 then repair and the same activate again; and uninstall followed by repair or
 by an update.

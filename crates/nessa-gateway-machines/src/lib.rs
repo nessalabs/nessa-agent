@@ -26,7 +26,6 @@ mod peers;
 mod refusing;
 pub mod remote_gateways;
 mod rented_machines;
-mod simulators;
 mod team_setup;
 mod this_computer;
 mod usage_summary;
@@ -35,7 +34,7 @@ pub mod workspaces;
 
 pub use account_sign_in::AwsSignInArea;
 pub use agent_accounts::AgentAccountsArea;
-pub use agent_programs::{AgentProgramsArea, AgentProgramsParts};
+pub use agent_programs::{AgentProgramsArea, AgentProgramsParts, AgentsFollow};
 pub use away_keys::AwayKeysArea;
 #[cfg(unix)]
 pub use browser_returns::AwsBrowserReturns;
@@ -52,7 +51,6 @@ pub use model_accounts::{ModelAccountsArea, ModelKeys};
 pub use named_secrets::NamedSecretsArea;
 pub use peers::{OwnersPeers, PeersArea};
 pub use rented_machines::RentedMachinesArea;
-pub use simulators::{DurableSimulatorAudit, SimulatorsArea};
 pub use team_setup::TeamSetupArea;
 pub use this_computer::ThisComputerArea;
 pub use usage_summary::{UsageSummaryArea, WorkedOn};

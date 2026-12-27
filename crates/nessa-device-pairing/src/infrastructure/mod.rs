@@ -35,7 +35,9 @@ pub use connection::{
     PendingRecordCarrier, RecordCarrier, RelayPermit, SelectedRecordCarrier, TunnelPermit,
 };
 pub use connection::{RELAY_CAPACITY, TUNNEL_CAPACITY};
-pub use identity::{restore_gateway_identity, GatewayIdentityError};
+#[cfg(any(test, feature = "test-support"))]
+pub use identity::{assert_gateway_id_source_contract, StaticGatewayIdSource};
+pub use identity::{restore_gateway_identity, GatewayIdSource, GatewayIdentityError};
 #[cfg(unix)]
 pub use linking_audit::DurableLinkingAudit;
 pub use listener::{Accepted, EnrollmentAccept, NativeEnrollmentListener, TcpEnrollmentAccept};

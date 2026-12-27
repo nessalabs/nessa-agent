@@ -1,6 +1,6 @@
 use super::*;
 use crate::conversation::application::{conversation_session, ConversationCaller};
-use crate::product::following::{ChatEvents, MOST_EVENT_READERS};
+use crate::product::chat_access::tests::session_follows;
 use async_trait::async_trait;
 use nessa_agent_domain::agent_execution::executions::MessageChunk;
 use nessa_agent_ports::agent_execution::{
@@ -13,6 +13,8 @@ use nessa_agent_ports::agent_execution::{
 use nessa_contract_sessions::{limits::MAX_FOLLOWED_EVENT_KINDS, shapes::SessionsFollowParams};
 use nessa_gateway_follows::contract_tests::{log_contract, LogHarness, SourceHarness};
 use nessa_gateway_follows::{Followed, NotRead, Place, Then};
+use nessa_gateway_frame::follows::Admitted;
+use nessa_gateway_sessions::{ChatEvents, MOST_EVENT_READERS};
 use std::sync::atomic::AtomicUsize;
 use tokio::sync::{Mutex as AsyncMutex, Semaphore};
 
@@ -33,12 +35,24 @@ fn source_among(
     asked["followId"] = json!("events");
     asked["sessionId"] = json!(fixture.id.to_string());
     let asked: SessionsFollowParams = serde_json::from_value(asked).unwrap();
-    ChatEvents::new(&fixture.state, fixture.id.clone(), &asked, readers).unwrap()
+    session_follows(&fixture.state)
+        .events(fixture.id.clone(), &asked, readers)
+        .unwrap()
+}
+
+fn admitted_caller(
+    session: &AuthenticatedSession,
+    follow_id: String,
+) -> Admitted<ConversationCaller> {
+    Admitted {
+        session: session.clone(),
+        proof: caller(session, follow_id),
+    }
 }
 
 struct Log {
     fixture: AsyncMutex<SubscriptionFixture>,
-    caller: ConversationCaller,
+    caller: Admitted<ConversationCaller>,
     turns: AtomicUsize,
 }
 
@@ -51,8 +65,11 @@ impl SourceHarness for Log {
         source(&fixture, json!({"from": "first", "kinds": ["turn.ended"]}))
     }
 
-    fn caller(&self) -> ConversationCaller {
-        self.caller.clone()
+    fn caller(&self) -> Admitted<ConversationCaller> {
+        Admitted {
+            session: self.caller.session.clone(),
+            proof: self.caller.proof.clone(),
+        }
     }
 
     async fn change(&self) -> String {
@@ -79,7 +96,7 @@ impl LogHarness for Log {
 async fn spec_follow_035_a_chats_events_keep_what_every_source_promises() {
     let fixture = SubscriptionFixture::new().await;
     let log = Log {
-        caller: caller(&fixture.session, "events".into()),
+        caller: admitted_caller(&fixture.session, "events".into()),
         fixture: AsyncMutex::new(fixture),
         turns: AtomicUsize::new(0),
     };
@@ -288,7 +305,7 @@ impl CommittedEventReader for Told {
 #[tokio::test]
 async fn spec_follow_039_a_full_store_is_asked_again_and_a_gap_ends_the_follow() {
     let fixture = SubscriptionFixture::new().await;
-    let caller = caller(&fixture.session, "events".into());
+    let caller = admitted_caller(&fixture.session, "events".into());
     let asked = |answers| {
         let reads = Arc::new(AtomicUsize::new(0));
         let reader = Told {
@@ -351,7 +368,7 @@ async fn spec_follow_039_a_full_store_is_asked_again_and_a_gap_ends_the_follow()
 #[tokio::test]
 async fn spec_follow_039_many_event_follows_hold_only_a_few_histories() {
     let fixture = SubscriptionFixture::new().await;
-    let caller = caller(&fixture.session, "events".into());
+    let caller = admitted_caller(&fixture.session, "events".into());
     let readers = Arc::new(Semaphore::new(MOST_EVENT_READERS));
     let mut follows = Vec::new();
     for _ in 0..2 * MOST_EVENT_READERS {
@@ -381,7 +398,7 @@ async fn spec_follow_039_many_event_follows_hold_only_a_few_histories() {
 
 async fn rested(
     events: &mut ChatEvents,
-    caller: &ConversationCaller,
+    caller: &Admitted<ConversationCaller>,
     mut place: Option<Place>,
 ) -> (usize, Option<Place>) {
     let mut told = 0;

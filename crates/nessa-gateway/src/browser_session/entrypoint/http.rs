@@ -1,4 +1,3 @@
-use crate::core::served_origin::{PageOrigin, ServedOrigin};
 use crate::product::ProductRouteState;
 use axum::{
     extract::State,
@@ -10,6 +9,7 @@ use nessa_auth::application::{
     ports::{AccessError, SessionEvidence},
     session::{AuthenticateSession, ResumeSession},
 };
+use nessa_browser_sessions::served_origin::{PageOrigin, ServedOrigin};
 use nessa_browser_sessions::{
     application::{
         invalidation_reason, BrowserSessionVerifier, ClaimLoginCode, ReadBrowserSession, SignIn,

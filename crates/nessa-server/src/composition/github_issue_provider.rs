@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use nessa_gateway::cli::entrypoint::IssueProviderCommand;
+use nessa_gateway_host::cli::entrypoint::IssueProviderCommand;
 use nessa_github::application::GithubApi;
 use nessa_github_https::GithubHttps;
 use nessa_github_provider::application::provider::GithubProvider;

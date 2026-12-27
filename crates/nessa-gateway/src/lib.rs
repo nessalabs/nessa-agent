@@ -6,29 +6,18 @@
 pub mod app;
 pub mod attachments;
 pub mod browser_session;
-pub mod cell;
-pub mod cli;
 pub use nessa_conversation as conversation;
 pub mod core;
 pub use nessa_conversation::desktop_runtime;
-pub mod env;
-pub(crate) mod github;
-pub mod github_relay;
 pub mod guest_bridge;
 pub mod health;
-pub mod host_install;
-pub mod leader_relay;
 pub mod limits;
-pub mod local_team;
 pub mod mcp_servers;
 pub mod product;
 pub mod providers;
-pub mod relay;
-pub mod sandbox_runner;
 pub mod server;
 pub use nessa_conversation::timer;
 pub mod web_app;
-pub mod webhooks;
 
 #[cfg(any(test, feature = "test-support"))]
 pub use nessa_conversation_stores::conversation_test_support;
@@ -38,3 +27,7 @@ pub(crate) use nessa_conversation_stores::app_call_test_support;
 
 #[cfg(test)]
 pub(crate) use nessa_conversation_stores::catalogue_receiver_store;
+
+#[cfg(all(test, unix))]
+#[path = "../tests/local_programs.rs"]
+pub(crate) mod local_programs_tests;

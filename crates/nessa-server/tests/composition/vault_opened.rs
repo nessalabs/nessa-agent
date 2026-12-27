@@ -1,8 +1,8 @@
 use nessa_account_key::application::RecoveryCodes;
 use nessa_account_key::domain::CodeHalves;
-use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
-use nessa_auth::adapters::local::LocalCredentialStore;
 use nessa_auth::domain::{AudienceId, OrganizationId, Resource, ResourceId};
+use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
+use nessa_auth_adapters::local::SignInStore;
 use nessa_contract_machines::methods::VaultCreate;
 use nessa_gateway_frame::testing::{ask, owner_on, person, StandInConnection};
 use nessa_gateway_frame::{ConnectionIds, OnConnection};
@@ -22,8 +22,12 @@ async fn opening_the_vault_lends_it_to_the_account_keys() {
     let kept = compose_with(&namespace, Arc::new(NoDeviceKeys));
     let vault = kept.vault.clone();
     let policy = Arc::new(CedarPolicyEvaluator::new().unwrap());
-    let access =
-        LocalCredentialStore::open(namespace.join("auth"), "credentials.json", policy.clone());
+    let access = nessa_auth_adapters::local::RegistryFile::open(
+        namespace.join("auth"),
+        "credentials.json",
+        policy.clone(),
+    )
+    .map(|file| SignInStore::new(std::sync::Arc::new(file)));
     let organization = OrganizationId::new("acme").unwrap();
     let cloud = nessa_cloud::compose(nessa_cloud::Inputs {
         namespace: &namespace,

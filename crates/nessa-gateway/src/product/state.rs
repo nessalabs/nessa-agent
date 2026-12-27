@@ -6,16 +6,11 @@ use crate::conversation::application::{
     CatalogueReadSource, ConversationAccessPolicyEvaluator, ConversationMetadataReader,
     ConversationRepository, ConversationService, McpAppAudit, OwnerPhonePolicyEvaluator,
     OwnerPhoneReceiverAuthority, ReceiverAuthority, RecordReadSource, RememberedRules,
-    ReviewNoticeAuditor, ShareGrants, WatchCatalogue, WatchRecords,
+    ResourceTicketRedeemer, ReviewNoticeAuditor, ShareGrants, WatchCatalogue, WatchRecords,
 };
-pub use crate::core::limit_log::note_limit;
-use crate::mcp_servers::{
-    application::McpServerSettings, entrypoint::http::ResourceRoute,
-    infrastructure::ResourceTicketStore,
-};
+use crate::mcp_servers::{application::McpServerSettings, entrypoint::http::ResourceRoute};
 use crate::providers::Probe;
 use crate::timer::clock;
-use crate::webhooks::infrastructure::WebhookRuntime;
 use axum::extract::FromRef;
 use nessa_attachments::application::{AttachmentService, HeldReads};
 use nessa_auth::application::owner_moves::OwnerMoves;
@@ -28,6 +23,7 @@ use nessa_auth::{
     },
     domain::{AudienceId, OrganizationId, Owner, Resource, ResourceId},
 };
+pub use nessa_conversation::limit_log::note_limit;
 use nessa_device_pairing::infrastructure::PairingOwnerCommands;
 use nessa_mcp_authorization::application::team_owner::TeamConnectorOwner;
 use nessa_mcp_authorization::infrastructure::central_callback::ConsentCallbackHost;
@@ -38,7 +34,6 @@ use nessa_telemetry::Runs;
 use std::{sync::Arc, time::Duration};
 
 use super::shown_agents::ShownAgents;
-use super::shown_workflows::ShownWorkflows;
 
 /// The receiver bindings, ownership and read grants a paired device's reads
 /// are admitted by.
@@ -75,6 +70,8 @@ pub struct ProductRouteState {
     pub limits: OperationalLimits,
     pub(crate) runs: Runs,
     pub(super) areas: Arc<super::areas::Areas>,
+    pub(crate) follow_openers: nessa_gateway_frame::FollowOpeners,
+    pub build_version: String,
     pub gateway: Resource,
     pub audience: AudienceId,
     pub verifier: Arc<dyn CredentialVerifier>,
@@ -98,7 +95,6 @@ pub struct ProductRouteState {
     pub conversation: ConversationRoutes,
     pub reads: ReadRoutes,
     pub agents: Arc<dyn ShownAgents>,
-    pub(crate) workflows: Option<Arc<dyn ShownWorkflows>>,
     pub files: FileRoutes,
     pub mcp: McpRoutes,
     pub linking: LinkingRoutes,
@@ -111,6 +107,9 @@ pub struct ProductRouteState {
     pub(super) provider_connections:
         Arc<nessa_gateway_frame::PerConnection<super::provider_connection::ProviderConnection>>,
     pub(super) browsers: Arc<nessa_gateway_frame::PerConnection<BrowserRoutes>>,
+    pub follow_focus:
+        Arc<nessa_gateway_frame::PerConnection<crate::conversation::application::WindowFocus>>,
+    pub event_readers: Arc<nessa_gateway_frame::PerConnection<tokio::sync::Semaphore>>,
     pub issues: Option<Arc<nessa_issues::application::IssuesService>>,
 }
 
@@ -125,7 +124,7 @@ pub struct BrowserRoutes {
     /// On a hosted organization gateway, which identity provider signs
     /// people in, as `GET /.well-known/nessa-identity` publishes it.
     pub hosted_sign_in: Option<Arc<nessa_auth::application::identity_verifier::SignInDescriptor>>,
-    pub served: crate::core::served_origin::ServedOrigin,
+    pub served: nessa_browser_sessions::served_origin::ServedOrigin,
 }
 
 impl BrowserRoutes {
@@ -150,6 +149,7 @@ pub struct OwnerPhoneRoutes {
 #[derive(Clone, Default)]
 pub struct ConversationRoutes {
     pub service: Option<Arc<ConversationService>>,
+    pub artifacts: Option<Arc<nessa_chat_artifacts::ChatArtifacts>>,
     /// Remembered permission rules, and the board a waiting review notifies.
     pub permission_rules: Option<Arc<dyn RememberedRules>>,
     pub fence_capture: Option<Arc<dyn FenceCapture>>,
@@ -194,7 +194,7 @@ pub struct McpRoutes {
     /// service, redeemed at `GET /mcp-resources`, which records each
     /// redemption in the audit beside it before serving. `None` when no MCP server is
     /// composed, and then that route answers every ticket `404`.
-    pub resource_tickets: Option<(Arc<ResourceTicketStore>, Arc<dyn McpAppAudit>)>,
+    pub resource_tickets: Option<(Arc<dyn ResourceTicketRedeemer>, Arc<dyn McpAppAudit>)>,
     pub settings: Option<Arc<McpServerSettings>>,
     /// Remote MCP authorization. `None` when this gateway is not managing
     /// stored servers. `mcpServers.authorize` and `mcpServers.revoke` use it.
@@ -232,7 +232,6 @@ pub struct AccountRoutes {
     /// The registry's admission fence: held while work is given to a group,
     /// so no membership change, disable or group delete lands in between.
     pub group_admission: Option<Arc<dyn nessa_auth::application::ports::AccessAdmission>>,
-    pub webhooks: Option<Arc<WebhookRuntime>>,
     pub github: Option<Arc<nessa_github_access::GithubConnections>>,
     pub apps: Option<Arc<nessa_installed_apps::application::InstalledApps>>,
     pub held_transfers: Arc<
@@ -276,7 +275,7 @@ impl FromRef<ProductRouteState> for ResourceRoute {
     }
 }
 
-impl FromRef<ProductRouteState> for crate::core::served_origin::ServedOrigin {
+impl FromRef<ProductRouteState> for nessa_browser_sessions::served_origin::ServedOrigin {
     fn from_ref(state: &ProductRouteState) -> Self {
         state.browser.served.clone()
     }
@@ -345,6 +344,8 @@ impl ProductRouteState {
             limits,
             runs: Runs::default(),
             areas: Arc::new(super::areas::none_set_up()),
+            follow_openers: nessa_gateway_frame::FollowOpeners::new(),
+            build_version: String::new(),
             admission: Admission::new(limits),
             follow_name: Arc::new(name_of(uuid::Uuid::new_v4())),
             closing,
@@ -364,7 +365,6 @@ impl ProductRouteState {
             conversation: ConversationRoutes::default(),
             reads: ReadRoutes::default(),
             agents: dependencies.agents,
-            workflows: None,
             files: FileRoutes::default(),
             mcp: McpRoutes::default(),
             linking: LinkingRoutes::default(),
@@ -377,6 +377,8 @@ impl ProductRouteState {
             provider_slots: None,
             provider_connections: Arc::default(),
             browsers: Arc::default(),
+            follow_focus: Arc::default(),
+            event_readers: Arc::default(),
             uptime_clock: dependencies.uptime_clock,
             view_clock: Arc::new(ProcessTimeline),
         }
@@ -440,6 +442,16 @@ impl ProductRouteState {
         self
     }
 
+    pub fn with_follow_openers(mut self, openers: nessa_gateway_frame::FollowOpeners) -> Self {
+        self.follow_openers = openers;
+        self
+    }
+
+    pub fn with_build_version(mut self, version: impl Into<String>) -> Self {
+        self.build_version = version.into();
+        self
+    }
+
     pub fn methods_not_set_up(&self) -> Vec<&'static str> {
         self.areas.routes().waiting()
     }
@@ -461,7 +473,10 @@ impl ProductRouteState {
         self
     }
 
-    pub fn with_served_origin(mut self, served: crate::core::served_origin::ServedOrigin) -> Self {
+    pub fn with_served_origin(
+        mut self,
+        served: nessa_browser_sessions::served_origin::ServedOrigin,
+    ) -> Self {
         self.browser.served = served;
         self
     }
@@ -495,13 +510,6 @@ impl ProductRouteState {
     pub fn with_limits(mut self, limits: OperationalLimits) -> Self {
         self.admission = Admission::new(limits);
         self.limits = limits;
-        self
-    }
-
-    /// Bind the concrete retained webhook/ordinary credential command owner.
-    pub fn with_webhooks(mut self, runtime: Arc<WebhookRuntime>) -> Self {
-        self.accounts.admin = Some(runtime.clone());
-        self.accounts.webhooks = Some(runtime);
         self
     }
 
@@ -790,6 +798,11 @@ impl ProductRouteState {
         self
     }
 
+    pub fn with_artifacts(mut self, artifacts: Arc<nessa_chat_artifacts::ChatArtifacts>) -> Self {
+        self.conversation.artifacts = Some(artifacts);
+        self
+    }
+
     /// Bind the remembered permission rules and the waiting-review notices.
     pub fn with_permission_rules(mut self, rules: Arc<dyn RememberedRules>) -> Self {
         self.conversation.permission_rules = Some(rules);
@@ -848,11 +861,6 @@ impl ProductRouteState {
         self
     }
 
-    pub fn with_shown_workflows(mut self, workflows: Option<Arc<dyn ShownWorkflows>>) -> Self {
-        self.workflows = workflows;
-        self
-    }
-
     pub fn with_shown_agents(mut self, agents: Arc<dyn ShownAgents>) -> Self {
         self.agents = agents;
         self
@@ -873,7 +881,7 @@ impl ProductRouteState {
     /// redemption in. Composed only with MCP servers.
     pub fn with_resource_tickets(
         mut self,
-        tickets: Arc<ResourceTicketStore>,
+        tickets: Arc<dyn ResourceTicketRedeemer>,
         audit: Arc<dyn McpAppAudit>,
     ) -> Self {
         self.mcp.resource_tickets = Some((tickets, audit));

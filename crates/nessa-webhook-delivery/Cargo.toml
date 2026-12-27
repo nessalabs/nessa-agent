@@ -1,0 +1,45 @@
+[package]
+name = "nessa-webhook-delivery"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+description = "Outbound webhook delivery admission, canonical record source, and runtime"
+
+[features]
+test-support = []
+
+[dependencies]
+nessa-auth = { path = "../nessa-auth" }
+nessa-contract-desk = { path = "../nessa-contract-desk" }
+nessa-contract-sessions = { path = "../nessa-contract-sessions" }
+nessa-conversation = { path = "../nessa-conversation" }
+nessa-product-codecs = { path = "../nessa-product-codecs" }
+nessa-product-values = { path = "../nessa-product-values" }
+nessa-session-view = { path = "../nessa-session-view" }
+nessa-sync = { workspace = true }
+nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
+nessa-webhooks = { path = "../nessa-webhooks" }
+futures-util = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
+tracing = "0.1"
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+async-trait = "0.1"
+nessa-agent-domain = { path = "../nessa-agent-domain" }
+nessa-agent-ports = { path = "../nessa-agent-ports" }
+nessa-auth-adapters = { path = "../nessa-auth-adapters" }
+nessa-conversation-stores = { path = "../nessa-conversation-stores", features = ["test-support"] }
+nessa-data = { path = "../nessa-data", features = ["encryption"] }
+nessa-local-storage = { path = "../nessa-local-storage" }
+nessa-session-store = { path = "../nessa-session-store" }
+nessa-types = { path = "../nessa-types" }
+nessa-webhooks = { path = "../nessa-webhooks", features = ["test-support"] }
+tempfile = "3"
+tokio = { version = "1", features = ["test-util"] }
+
+[lints]
+workspace = true

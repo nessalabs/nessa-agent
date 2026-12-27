@@ -20,7 +20,7 @@ sources:
   - src/desktop/shares/adapters/reached-backing.ts
   - src/desktop/org-link/application/link-mac.ts
   - src/desktop/dependencies.ts
-  - crates/nessa-auth/src/adapters/cedar/guest_call/policies.cedar
+  - crates/nessa-auth-adapters/src/cedar/guest_call/policies.cedar
   - src/desktop/shares/ui/shared-with-you.tsx
   - src/desktop/shares/ui/shares-context.tsx
   - src/desktop/workspace/adapters/gateway/gateway-source.ts

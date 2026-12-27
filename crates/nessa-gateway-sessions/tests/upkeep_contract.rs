@@ -46,6 +46,7 @@ impl Real {
     fn new() -> Self {
         let (service, repository, summaries) =
             fixture_with_summaries(ConversationLimits::default());
+        service.disable_artifacts();
         Self {
             upkeep: ServiceUpkeep(service.clone()),
             service,

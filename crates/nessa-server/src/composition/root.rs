@@ -27,10 +27,12 @@ use nessa_gateway_desk::previews::preview_routes;
 use nessa_gateway_endpoint::{
     application::PublishGatewayEndpoint,
     domain::{
-        EndpointIdentity, GatewayEndpoint, GatewayEndpointAdvertisement, ManagedRuntimeIdentity,
+        EndpointIdentity, GatewayEndpoint, GatewayEndpointAdvertisement, ListenRecord,
+        ManagedRuntimeIdentity,
     },
-    infrastructure::FileEndpointPublication,
+    infrastructure::{listen_record, FileEndpointPublication},
 };
+use nessa_gateway_live::live_route;
 use nessa_gateway_sessions::ServiceDecisions;
 use std::future::Future;
 use std::io::{Error, Write};
@@ -187,7 +189,7 @@ impl CompositionRoot {
             Command::Enterprise(command) => super::enterprise_command::execute(command).await,
             #[cfg(unix)]
             Command::TokenHelper { provider } => {
-                std::process::exit(nessa_gateway::local_team::print_token(&provider))
+                std::process::exit(nessa_sandbox_host::local_team::print_token(&provider))
             }
             #[cfg(not(unix))]
             Command::TokenHelper { .. } => Err(RunError::Agent(
@@ -324,6 +326,7 @@ impl CompositionRoot {
             devices,
             compute,
             desk,
+            webhooks,
             webhook_delivery,
             record_reader,
             catalogue_reader,
@@ -458,7 +461,8 @@ impl CompositionRoot {
         )
         .map_err(|error| RunError::Runtime(error.into()))?;
         let served = product.browser.served.clone();
-        let loopback_window = served == crate::core::served_origin::ServedOrigin::Loopback;
+        let loopback_window =
+            served == nessa_browser_sessions::served_origin::ServedOrigin::Loopback;
         if loopback_window {
             let endpoint =
                 GatewayEndpoint::new(format!("ws://{bound_address}"), endpoint_identity.clone())
@@ -489,9 +493,9 @@ impl CompositionRoot {
             .map_err(|error| RunError::Serve(std::io::Error::other(error.to_string())))?
             .map_err(RunError::Serve)?;
         }
-        let listen_record = config.namespace().map(crate::env::listen_record);
-        if let Some(path) = &listen_record {
-            let record = crate::server::listen_record::ListenRecord {
+        let listen_path = config.namespace().map(crate::env::listen_record);
+        if let Some(path) = &listen_path {
+            let record = ListenRecord {
                 gateway_id: product.gateway_id().as_str().to_owned(),
                 build_version: crate::env::VERSION.to_owned(),
                 #[cfg(unix)]
@@ -506,12 +510,10 @@ impl CompositionRoot {
                 ),
             };
             let path = path.clone();
-            nessa_telemetry::blocking(move || {
-                crate::server::listen_record::publish(&path, &record)
-            })
-            .await
-            .map_err(|error| RunError::Serve(std::io::Error::other(error.to_string())))?
-            .map_err(RunError::Serve)?;
+            nessa_telemetry::blocking(move || listen_record::publish(&path, &record))
+                .await
+                .map_err(|error| RunError::Serve(std::io::Error::other(error.to_string())))?
+                .map_err(RunError::Serve)?;
         }
 
         let _github_relay = github_live.and_then(|live| {
@@ -526,7 +528,9 @@ impl CompositionRoot {
             super::github_relay::start(&config, live, sources, linked)
         });
         let shutdown_product = product.clone();
-        let mut router = http::router(product).merge(preview_routes(desk.previews));
+        let (feeds, within) = (product.feeds.clone(), product.settings.handshake_timeout());
+        let live = live_route(feeds, served.clone(), within);
+        let mut router = http::router(product).merge(preview_routes(desk.previews).merge(live));
         if let Some(sandboxes) = &sandboxes {
             router = router.merge(sandboxes.router(served.clone()));
         }
@@ -594,7 +598,7 @@ impl CompositionRoot {
             tokio::spawn(relay_socket::listen(mcp.relay, mcp.listener));
             // Ends by itself once the last holder of the store lets go of it.
             tokio::spawn(
-                crate::mcp_servers::infrastructure::ResourceTicketStore::sweep_periodically(
+                nessa_conversation_local::mcp_servers::infrastructure::ResourceTicketStore::sweep_periodically(
                     std::sync::Arc::downgrade(&mcp.resource_tickets),
                     super::mcp_servers::RESOURCE_TICKET_SWEEP,
                 ),
@@ -810,9 +814,7 @@ impl CompositionRoot {
         // Start immediately before entering the existing retained serve/cleanup
         // owner, with no intervening await or fallible startup operation.
         if let Some(delivery) = webhook_delivery {
-            shutdown_product
-                .accounts
-                .webhooks
+            webhooks
                 .as_ref()
                 .ok_or_else(|| RunError::Agent("missing webhook owner".into()))?
                 .start_delivery(delivery)
@@ -843,6 +845,7 @@ impl CompositionRoot {
                 cleanup_product(
                     &slot,
                     &shutdown_product,
+                    webhooks.as_deref(),
                     async {
                         match record_reader {
                             Some(reader) => reader.shutdown().await,
@@ -909,8 +912,8 @@ impl CompositionRoot {
                 }
             })
             .await;
-        if let Some(path) = &listen_record {
-            if let Err(error) = crate::server::listen_record::withdraw(path, std::process::id()) {
+        if let Some(path) = &listen_path {
+            if let Err(error) = listen_record::withdraw(path, std::process::id()) {
                 tracing::warn!(%error, "listen record could not be withdrawn");
             }
         }
@@ -1162,6 +1165,7 @@ enum ShutdownRead {
 pub(crate) async fn cleanup_product(
     slot: &ReportSlot,
     product: &ProductRouteState,
+    webhooks: Option<&WebhookRuntime>,
     record: impl Future<Output = Result<(), RecordReadError>>,
     catalogue: impl Future<Output = Result<(), CatalogueReadError>>,
     conversations: Option<impl Future<Output = Result<(), ConversationError>>>,
@@ -1179,7 +1183,7 @@ pub(crate) async fn cleanup_product(
     // (`x_early_admission_closes_and_inspections_are_cut_while_conversations_drain`).
     product.close_mcp_server_admission();
     passive_cleanup(
-        product.accounts.webhooks.as_deref(),
+        webhooks,
         slot,
         product.reads.review_auditor.as_deref(),
         record,

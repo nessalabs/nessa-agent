@@ -13,8 +13,8 @@ summary: artifacts.markOpened writes the person's opened mark of an artifact in 
   a walk never gives a row twice and gives every row that did not move.
 sources:
   - design/features/gateway/artifact-store.md
-  - crates/nessa-conversation/src/application/service/publishing/artifact_library.rs
-  - crates/nessa-conversation/src/application/service/publishing/artifact_opened.rs
+  - crates/nessa-chat-artifacts/src/artifact_library.rs
+  - crates/nessa-chat-artifacts/src/artifact_opened.rs
   - crates/nessa-gateway-work/src/artifacts/library.rs
   - crates/nessa-gateway-work/src/artifacts/changes.rs
   - crates/nessa-gateway/src/product/read_access.rs

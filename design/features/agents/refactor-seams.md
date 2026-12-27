@@ -117,7 +117,7 @@ sign-in.
 - `crates/nessa-gateway-machines/src/agents/**`
 - `crates/nessa-agent-launch/**`
 - `crates/nessa-sandbox-runner/**` and `crates/nessa-sandbox/**`
-- `crates/nessa-gateway/src/sandbox_runner/**`
+- `crates/nessa-sandbox-host/src/sandbox_runner/**`
 - the src-tauri service definition
 
 **Does:**

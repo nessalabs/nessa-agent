@@ -12,7 +12,7 @@ summary: An agent's create_thread makes a thread and sends it the work the
   message could not be sent is named in the answer, with how to finish.
 sources:
   - docs/state/tla/services/gateway/CreateThreadFirstMessage.tla
-  - crates/nessa-conversation/src/mcp_servers/conversation_tools.rs
+  - crates/nessa-agent-tools/src/conversation_tools.rs
   - crates/nessa-conversation/src/application/service/sending/submission_settlement.rs
   - crates/nessa-conversation/src/application/service/creating/owned_threads.rs
   - crates/nessa-server/src/composition/issue_briefs.rs

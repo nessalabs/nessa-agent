@@ -16,6 +16,7 @@ pub const ROOT_FLAG: &str = "--root";
 pub const MAX_BYTES_FLAG: &str = "--max-bytes";
 pub const UPLOAD_FLAG: &str = "--upload";
 pub const OUT_FLAG: &str = "--out";
+pub const TOKEN_HELPER_SUBCOMMAND: &str = "token-helper";
 
 pub const EXIT_USAGE: u8 = 2;
 pub const EXIT_TOO_LARGE: u8 = 3;

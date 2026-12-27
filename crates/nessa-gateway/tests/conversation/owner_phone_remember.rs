@@ -10,9 +10,9 @@ use crate::product::chat_access::tests::dispatch;
 use crate::product::{ProductDependencies, ProductRouteState};
 use nessa_agent_domain::agent_execution::executions::{ExecutionId, Initiation};
 use nessa_agent_ports::agent_execution::permissions::PermissionRules;
-use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth::application::ports::{AccessError, Clock};
 use nessa_auth::domain::{AudienceId, OrganizationId, ResourceId};
+use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
 use nessa_conversation_stores::infrastructure::{CedarOwnerPhonePolicyEvaluator, PermissionMemory};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame};
 use serde_json::{json, Value};
@@ -114,7 +114,7 @@ async fn owner_phone_remember_answer_stores_no_rule() {
             access: phone.registry.clone(),
             clock: clock.clone(),
             policy,
-            owner_phone_purpose: phone.registry.clone(),
+            owner_phone_purpose: phone.devices.clone(),
             owner_phone_policy: phone_policy.clone(),
             owner_phone_receivers: Some(Arc::new(ActualHolding(phone.receivers.clone()))),
             uptime_clock: clock,
