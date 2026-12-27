@@ -29,6 +29,12 @@ impl InUse {
         self.all().remove(box_id.as_str());
     }
 
+    fn ends_with(&self, box_id: &CloudBoxId, connection: &Arc<dyn IConnection>) {
+        let lost = Arc::downgrade(connection);
+        self.all()
+            .retain(|id, one| id != box_id.as_str() || !one.ptr_eq(&lost));
+    }
+
     fn of(&self, box_id: &CloudBoxId) -> Option<Arc<dyn IConnection>> {
         self.all().get(box_id.as_str()).and_then(Weak::upgrade)
     }
@@ -54,10 +60,7 @@ impl CloudBoxes {
     }
 
     pub fn lost(&self, box_id: &CloudBoxId, connection: &Arc<dyn IConnection>) {
-        let is_it = |one: Arc<dyn IConnection>| Arc::ptr_eq(&one, connection);
-        if self.in_use.of(box_id).is_some_and(is_it) {
-            self.in_use.ends(box_id);
-        }
+        self.in_use.ends_with(box_id, connection);
     }
 
     async fn still_in_use(&self, record: &CloudBoxRecord) -> Option<Arc<dyn IConnection>> {
