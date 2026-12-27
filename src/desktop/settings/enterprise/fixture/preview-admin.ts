@@ -1,4 +1,5 @@
 import { AdminRefusal, type EnterpriseAdmin } from "../adapters/enterprise-admin"
+import { cancelledCode } from "../model/admin-call"
 import type { DirectoryPerson } from "../model/enterprise-admin"
 
 const people: readonly DirectoryPerson[] = [
@@ -30,15 +31,19 @@ const pause = <T>(value: T) =>
 
 export const previewAdmin: EnterpriseAdmin = {
   invites: () =>
-    pause([
-      {
-        invite: "i1",
-        organizationName: "Field Operations",
-        issuedBy: { person: "p1", name: "Maya Chen" },
-        expiresAtMs: 1_800_400_000_000,
-      },
-    ]),
-  admins: () => pause([{ person: "p1", name: "Maya Chen", organization: "org-nessa" }]),
+    pause({
+      complete: true,
+      invites: [
+        {
+          invite: "i1",
+          organizationName: "Field Operations",
+          issuedBy: { person: "p1", name: "Maya Chen" },
+          expiresAtMs: 1_800_400_000_000,
+        },
+      ],
+    }),
+  admins: () =>
+    pause([{ person: "p1", name: "Maya Chen", organizationName: "Nessa Labs" }]),
   people: (query) =>
     pause({
       people: people.filter((person) =>
@@ -70,4 +75,13 @@ export const previewAdmin: EnterpriseAdmin = {
           }
         : {},
     ),
+}
+
+export const confirmingAdmin: EnterpriseAdmin = {
+  ...previewAdmin,
+  run: (_change, _revision, { signal, signingIn }) =>
+    new Promise((_resolve, reject) => {
+      signal.addEventListener("abort", () => reject(new AdminRefusal(cancelledCode)))
+      signingIn(() => {})
+    }),
 }

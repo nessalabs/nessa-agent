@@ -7,4 +7,5 @@ pub mod visitor;
 mod tests;
 
 #[cfg(test)]
+#[path = "../../tests/link/link_tests.rs"]
 mod link_tests;

@@ -221,6 +221,7 @@ import type {
   EnterpriseGetResult,
   EnterpriseJoinResult,
   EnterpriseLeaveResult,
+  EnterpriseListAdminsResult,
   EnterpriseListInvitesResult,
   EnterpriseListPeopleParams,
   EnterpriseListPeopleResult,
@@ -4164,6 +4165,11 @@ export interface ProductMethods {
   "enterprise.listInvites": {
     params: Record<string, never>
     result: EnterpriseListInvitesResult
+    errors: never
+  }
+  "enterprise.listAdmins": {
+    params: Record<string, never>
+    result: EnterpriseListAdminsResult
     errors: never
   }
   "enterprise.prepareChange": {

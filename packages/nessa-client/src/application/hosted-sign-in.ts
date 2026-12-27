@@ -347,6 +347,13 @@ export type HostedAuthorizationRequest = {
   redirectUri: string
 }
 
+const codeGrant = (request: HostedAuthorizationRequest, code: string) => ({
+  grant_type: "authorization_code",
+  code,
+  redirect_uri: request.redirectUri,
+  code_verifier: request.verifier,
+})
+
 /** A pending browser sign-in: open `url`, then hand the redirect back to `complete`. */
 export type PendingHostedSignIn = {
   url: string
@@ -450,6 +457,20 @@ export class HostedSignIn {
   async authorization(
     redirectUri: string,
   ): Promise<{ url: string; request: HostedAuthorizationRequest }> {
+    return this.authorize(redirectUri, { scope: this.descriptor.scopes.join(" ") })
+  }
+
+  async proofAuthorization(
+    redirectUri: string,
+    nonce: string,
+  ): Promise<{ url: string; request: HostedAuthorizationRequest }> {
+    return this.authorize(redirectUri, { scope: "openid", nonce })
+  }
+
+  private async authorize(
+    redirectUri: string,
+    asked: Readonly<Record<string, string>>,
+  ): Promise<{ url: string; request: HostedAuthorizationRequest }> {
     const provider = await this.provider()
     const verifier = randomText(48)
     const state = randomText(24)
@@ -458,7 +479,7 @@ export class HostedSignIn {
     query.set("response_type", "code")
     query.set("client_id", this.descriptor.clientId)
     query.set("redirect_uri", redirectUri)
-    query.set("scope", this.descriptor.scopes.join(" "))
+    for (const [name, value] of Object.entries(asked)) query.set(name, value)
     query.set("state", state)
     query.set("code_challenge", await challengeOf(verifier))
     query.set("code_challenge_method", "S256")
@@ -513,6 +534,36 @@ export class HostedSignIn {
     request: HostedAuthorizationRequest,
     redirectedTo: string,
   ): Promise<HostedTokens> {
+    const code = this.codeIn(request, redirectedTo)
+    const began = this.slot.generation
+    const tokens = await this.exchange(codeGrant(request, code))
+    await holding(this.slot, async () => {
+      if (this.slot.generation !== began)
+        throw new HostedSignInError(
+          "superseded",
+          "a sign-out or a newer sign-in replaced this sign-in",
+        )
+      this.slot.generation += 1
+      await this.store.save(this.key, tokens)
+    })
+    return tokens
+  }
+
+  async proof(
+    request: HostedAuthorizationRequest,
+    redirectedTo: string,
+  ): Promise<string> {
+    const code = this.codeIn(request, redirectedTo)
+    const { id_token: token } = await this.answered(codeGrant(request, code))
+    if (typeof token !== "string")
+      throw new HostedSignInError(
+        "provider_mismatch",
+        "the identity provider returned no ID token",
+      )
+    return token
+  }
+
+  private codeIn(request: HostedAuthorizationRequest, redirectedTo: string): string {
     const back = new URL(redirectedTo)
     if (back.searchParams.get("state") !== request.state)
       throw new HostedSignInError(
@@ -530,26 +581,26 @@ export class HostedSignIn {
         description ?? error ?? "the provider did not sign you in",
       )
     }
-    const began = this.slot.generation
-    const tokens = await this.exchange({
-      grant_type: "authorization_code",
-      code,
-      redirect_uri: request.redirectUri,
-      code_verifier: request.verifier,
-    })
-    await holding(this.slot, async () => {
-      if (this.slot.generation !== began)
-        throw new HostedSignInError(
-          "superseded",
-          "a sign-out or a newer sign-in replaced this sign-in",
-        )
-      this.slot.generation += 1
-      await this.store.save(this.key, tokens)
-    })
-    return tokens
+    return code
   }
 
   private async exchange(form: Record<string, string>): Promise<HostedTokens> {
+    const body = await this.answered(form)
+    const token = body[this.descriptor.presentedToken]
+    if (typeof token !== "string")
+      throw new HostedSignInError(
+        "provider_mismatch",
+        "the identity provider returned no token for this gateway",
+      )
+    return {
+      token,
+      refreshToken:
+        typeof body.refresh_token === "string" ? body.refresh_token : undefined,
+      ...tokenTimes(token),
+    }
+  }
+
+  private async answered(form: Record<string, string>): Promise<Record<string, unknown>> {
     const provider = await this.provider()
     let answer: Response
     try {
@@ -600,18 +651,7 @@ export class HostedSignIn {
         "provider_mismatch",
         `the identity provider answered ${answer.status}`,
       )
-    const token = body[this.descriptor.presentedToken]
-    if (typeof token !== "string")
-      throw new HostedSignInError(
-        "provider_mismatch",
-        "the identity provider returned no token for this gateway",
-      )
-    return {
-      token,
-      refreshToken:
-        typeof body.refresh_token === "string" ? body.refresh_token : undefined,
-      ...tokenTimes(token),
-    }
+    return body
   }
 
   /** The tokens held now, if any. */

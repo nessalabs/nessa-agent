@@ -42,12 +42,11 @@ describe("a browser window's sign-in return", () => {
     page.close()
   })
 
-  it("is a static page that posts on the channel the window listens to", () => {
+  it("is one page with no other file to load, since a gateway serves its pages and /assets only, that posts on the channel the window listens to", () => {
     const html = readFileSync("public/hosted-return.html", "utf8")
-    const script = readFileSync("public/hosted-return.js", "utf8")
-    expect(html).toContain('<script src="/hosted-return.js" defer></script>')
-    expect(script).toContain(`new BroadcastChannel("${HOSTED_RETURN_CHANNEL}")`)
-    expect(script).toContain("postMessage(window.location.href)")
+    expect(html).not.toContain("src=")
+    expect(html).toContain(`new BroadcastChannel("${HOSTED_RETURN_CHANNEL}")`)
+    expect(html).toContain("postMessage(window.location.href)")
   })
 })
 

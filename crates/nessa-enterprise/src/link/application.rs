@@ -1256,12 +1256,7 @@ pub struct EnterpriseStatus {
     pub fresh: bool,
 }
 
-pub fn status_of(
-    link: &EnterpriseLink,
-    organization_admin: bool,
-    now_ms: u64,
-) -> Option<EnterpriseStatus> {
-    let view = link.cache.held()?;
+pub fn status_of(view: &EnterpriseView, admin: Option<bool>, now_ms: u64) -> EnterpriseStatus {
     let own = view.organization().clone();
     let mut organizations: Vec<StatusRow> = view
         .orgs()
@@ -1274,18 +1269,18 @@ pub fn status_of(
         })
         .collect();
     organizations.sort_by_key(|row| !row.yours);
-    Some(EnterpriseStatus {
+    EnterpriseStatus {
         enterprise: view.enterprise().clone(),
         name: view.name().as_str().to_owned(),
         of_one: view.of_one(),
-        admin: view.of_one().then_some(organization_admin),
+        admin,
         organizations,
         revision: view.revision().get(),
         issued_at_ms: view.issued_at_ms(),
         age_ms: now_ms.saturating_sub(view.issued_at_ms()),
         max_age_ms: view.max_age_ms(),
-        fresh: fresh(&view, now_ms),
-    })
+        fresh: fresh(view, now_ms),
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -1591,6 +1586,22 @@ impl LinkedOrganization {
                 RepinOutcome::Unavailable
             }
         }
+    }
+
+    pub async fn status(
+        &self,
+        principal: &PrincipalId,
+        organization_admin: bool,
+        now_ms: u64,
+    ) -> Option<EnterpriseStatus> {
+        let person = self.local_person(principal).await;
+        let view = self.link.cache().held()?;
+        let admin = if view.of_one() {
+            Some(organization_admin)
+        } else {
+            person.map(|person| view.is_admin(&person))
+        };
+        Some(status_of(&view, admin, now_ms))
     }
 
     pub async fn may_list_invites(&self, principal: &PrincipalId) -> bool {

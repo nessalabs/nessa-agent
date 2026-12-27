@@ -3368,6 +3368,21 @@ export const screens = [
     ],
   },
   {
+    name: "settings-organization-join",
+    page: "/settings-preview.html?view=people&enterprise=alone",
+    ready: "[data-people-page]",
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator(".settings-nav-item", { hasText: "Organization" }).click()
+      await page.getByRole("button", { name: "Join an enterprise…" }).waitFor()
+    },
+    sources: [
+      "src/desktop/settings/ui/organization-tab.tsx",
+      "src/desktop/settings/enterprise/ui/admin-sections.tsx",
+      "src/desktop/settings/enterprise/fixture/preview-alone.ts",
+    ],
+  },
+  {
     name: "settings-teams-add-people",
     page: "/settings-preview.html?view=people",
     ready: "[data-people-page]",
@@ -5159,8 +5174,39 @@ export const screens = [
     ],
   },
   {
+    name: "enterprise-confirming",
+    page: "/enterprise-preview.html?state=confirming",
+    ready: "[data-settings-enterprise] > *",
+    size: { width: 760, height: 900 },
+    open: async (page) => {
+      await page.getByRole("button", { name: "Withdraw" }).click()
+      await page.locator(".enterprise-signing-in").waitFor()
+    },
+    sources: [
+      "src/desktop/settings/enterprise/ui/admin-changes.tsx",
+      "src/desktop/settings/enterprise/ui/enterprise.css",
+    ],
+  },
+  {
+    name: "enterprise-confirming-dialog",
+    page: "/enterprise-preview.html?state=confirming",
+    ready: "[data-settings-enterprise] > *",
+    size: { width: 760, height: 900 },
+    open: async (page) => {
+      await page.locator('button[aria-label="Invite an organization"]').click()
+      await page.getByLabel("Organization name").fill("Harbor Research")
+      await page.getByRole("button", { name: "Create invite" }).click()
+      await page.locator(".enterprise-signing-in").waitFor()
+    },
+    sources: [
+      "src/desktop/settings/enterprise/ui/admin-changes.tsx",
+      "src/desktop/settings/enterprise/ui/dialog-step.tsx",
+      "src/desktop/settings/enterprise/ui/enterprise.css",
+    ],
+  },
+  {
     name: "enterprise-join-dialog",
-    page: "/enterprise-preview.html?state=ofOne",
+    page: "/enterprise-preview.html?state=join",
     ready: "[data-settings-enterprise] > *",
     size: { width: 760, height: 900 },
     open: async (page) => {

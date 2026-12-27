@@ -2605,6 +2605,13 @@
       "destructive": false
     },
     {
+      "name": "enterprise.listAdmins",
+      "params": null,
+      "grant": "organization.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
       "name": "enterprise.prepareChange",
       "params": "EnterprisePrepareChangeParams",
       "grant": "organization.read",

@@ -221,6 +221,7 @@ answered_by_areas! {
     EnterpriseJoin
     EnterpriseRenewLink
     EnterpriseListInvites
+    EnterpriseListAdmins
     EnterprisePrepareChange
     EnterpriseCreateInvite
     EnterpriseRevokeInvite

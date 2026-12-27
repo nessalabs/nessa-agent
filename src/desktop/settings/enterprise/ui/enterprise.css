@@ -21,10 +21,9 @@
   font-size: var(--desktop-text-footnote);
 }
 
-.enterprise-start {
+.enterprise-signing-in {
   display: flex;
-  gap: 8px;
-  margin-top: 18px;
+  gap: 10px;
 }
 
 .enterprise-fingerprint {

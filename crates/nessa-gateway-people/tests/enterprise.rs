@@ -6,7 +6,7 @@ use nessa_auth::application::ports::AccessError;
 use nessa_auth::domain::{MembershipRole, PersonName};
 use nessa_contract_people::methods::{
     EnterpriseCreateInvite, EnterpriseGet, EnterpriseGetInvite, EnterpriseJoin, EnterpriseLeave,
-    EnterpriseListInvites, EnterpriseListPeople, EnterprisePrepareChange,
+    EnterpriseListAdmins, EnterpriseListInvites, EnterpriseListPeople, EnterprisePrepareChange,
     EnterpriseRemoveOrganization, EnterpriseRemovePerson, EnterpriseRenamePerson,
     EnterpriseRenewLink, EnterpriseRestorePerson, EnterpriseRevokeInvite, EnterpriseSetAdmins,
     EnterpriseSetIdentity, EnterpriseSetPolicy, EnterpriseSuspendPerson,
@@ -15,7 +15,9 @@ use nessa_enterprise::application::{
     AdminChange, AdminPeopleAnswer, AdminPeoplePage, AdminPerson, AdminRelayAnswer, ApplyAnswer,
     JoinAnswer,
 };
-use nessa_enterprise::domain::{EnterpriseId, OrgEntry, OrgName, Refusal, Revision, Standing};
+use nessa_enterprise::domain::{
+    Directory, EnterpriseId, Membership, OrgEntry, OrgName, Refusal, Revision, Standing,
+};
 use nessa_gateway_frame::testing::SignedIn;
 use nessa_gateway_frame::testing::{ask, Happened, Said};
 use nessa_gateway_frame::Handle;
@@ -68,7 +70,7 @@ fn every_enterprise_and_directory_method_has_its_handler() {
 }
 
 #[tokio::test]
-async fn status_says_the_role_only_in_an_enterprise_of_one() {
+async fn status_says_the_role_the_enterprise_gives_the_caller() {
     let one = says::<EnterpriseGet>(of_one(), json!({})).await;
     let one = one.unwrap();
     assert_eq!(one["role"], "admin");
@@ -78,8 +80,63 @@ async fn status_says_the_role_only_in_an_enterprise_of_one() {
     world.access = SignedIn::now(person(5).as_str(), "o1", MembershipRole::Member);
     let member = says::<EnterpriseGet>(world, json!({})).await.unwrap();
     assert_eq!(member["role"], "member");
-    let served = says::<EnterpriseGet>(World::served(), json!({})).await;
-    assert_eq!(served.unwrap()["role"], Value::Null);
+    let mut served = World::served();
+    served.access = SignedIn::now(person(5).as_str(), "o1", MembershipRole::Member);
+    let served = says::<EnterpriseGet>(served, json!({})).await.unwrap();
+    assert_eq!(served["role"], "admin");
+    let mut parts = view(false, 2);
+    parts.admins = [person(6)].into();
+    let member = says::<EnterpriseGet>(World::holding(Some(parts)), json!({})).await;
+    assert_eq!(member.unwrap()["role"], "member");
+    let mut parts = view(false, 2);
+    parts.people.remove(0);
+    let unlisted = says::<EnterpriseGet>(World::holding(Some(parts)), json!({})).await;
+    assert_eq!(unlisted.unwrap()["role"], Value::Null);
+}
+
+#[tokio::test]
+async fn every_member_reads_the_admins_and_a_hidden_one_has_no_name() {
+    let mut parts = view(false, 2);
+    parts.admins = [person(1), person(5), person(6)].into();
+    parts.memberships.insert(Membership {
+        person: person(6),
+        organization: world::org("o2"),
+    });
+    parts.people.reverse();
+    let mut world = World::holding(Some(parts));
+    world.access = SignedIn::now(person(5).as_str(), "o1", MembershipRole::Member);
+    let listed = says::<EnterpriseListAdmins>(world, json!({})).await;
+    let own = json!({ "organization": "o1", "name": "o1" });
+    assert_eq!(
+        listed,
+        Ok(json!({
+            "items": [
+                { "person": person(5).as_str(), "name": "Ada", "organization": own },
+                { "person": person(6).as_str(), "name": "Grace", "organization": own },
+                { "person": person(1).as_str(), "name": null, "organization": null },
+            ],
+            "complete": true,
+        }))
+    );
+    let empty = says::<EnterpriseListAdmins>(World::holding(None), json!({})).await;
+    assert_eq!(empty, nothing("unavailable"));
+}
+
+#[tokio::test]
+async fn an_admin_in_a_hidden_organization_is_not_placed_in_it() {
+    let mut parts = view(false, 2);
+    parts.admins = [person(6)].into();
+    parts.memberships = [(5, "o1"), (6, "o2")]
+        .map(|(seed, organization)| Membership {
+            person: person(seed),
+            organization: world::org(organization),
+        })
+        .into();
+    parts.orgs[1].effective_policy.directory = Directory::Hidden;
+    let listed = says::<EnterpriseListAdmins>(World::holding(Some(parts)), json!({})).await;
+    let listed = listed.unwrap();
+    assert_eq!(listed["items"][0]["name"], "Grace");
+    assert_eq!(listed["items"][0]["organization"], Value::Null);
 }
 
 #[tokio::test]

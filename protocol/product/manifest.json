@@ -2454,6 +2454,12 @@
       "lane": "requests",
       "result": "EnterpriseListInvitesResult"
     },
+    "enterprise.listAdmins": {
+      "params": null,
+      "grant": "organization.read",
+      "lane": "requests",
+      "result": "EnterpriseListAdminsResult"
+    },
     "enterprise.prepareChange": {
       "params": "EnterprisePrepareChangeParams",
       "grant": "organization.read",

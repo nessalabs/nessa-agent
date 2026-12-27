@@ -4,7 +4,8 @@ import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { ClockProvider } from "../../../../clock"
 import { AdminRefusal, type EnterpriseAdmin } from "../adapters/enterprise-admin"
-import { AdminSections, InviteAction, JoinStart } from "./admin-sections"
+import { AdminChanges } from "./admin-changes"
+import { AdminSections, InviteAction, JoinEnterprise } from "./admin-sections"
 import { EnterpriseAdminProvider } from "./enterprise-admin-context"
 
 let root: Root
@@ -33,15 +34,20 @@ const person = (id: string, name: string) => ({
 
 function fake(over: Partial<EnterpriseAdmin> = {}): EnterpriseAdmin {
   return {
-    invites: vi.fn(async () => [
-      {
-        invite: "i1",
-        organizationName: "Field",
-        issuedBy: { person: "p1", name: "Maya" },
-        expiresAtMs: 1,
-      },
+    invites: vi.fn(async () => ({
+      invites: [
+        {
+          invite: "i1",
+          organizationName: "Field",
+          issuedBy: { person: "p1", name: "Maya" },
+          expiresAtMs: 1,
+        },
+      ],
+      complete: true,
+    })),
+    admins: vi.fn(async () => [
+      { person: "p1", name: "Maya", organizationName: "Orbit" },
     ]),
-    admins: vi.fn(async () => [{ person: "p1", name: "Maya", organization: "o" }]),
     people: vi.fn(async () => ({
       people: [person("p1", "Maya"), person("p2", "Jonas")],
       after: null,
@@ -62,8 +68,10 @@ function fake(over: Partial<EnterpriseAdmin> = {}): EnterpriseAdmin {
 async function show(admin: EnterpriseAdmin | undefined, node: React.ReactNode) {
   await act(async () =>
     root.render(
-      <ClockProvider now={() => 1_800_000_000_000} elapsed={() => 0}>
-        <EnterpriseAdminProvider admin={admin}>{node}</EnterpriseAdminProvider>
+      <ClockProvider now={() => 1_800_000_000_000.4} elapsed={() => 0}>
+        <EnterpriseAdminProvider admin={admin}>
+          <AdminChanges reread={reread}>{node}</AdminChanges>
+        </EnterpriseAdminProvider>
       </ClockProvider>,
     ),
   )
@@ -72,12 +80,7 @@ async function show(admin: EnterpriseAdmin | undefined, node: React.ReactNode) {
 
 const reread = vi.fn()
 const Sections = ({ isAdmin }: { isAdmin: boolean }) => (
-  <AdminSections
-    isAdmin={isAdmin}
-    organizations={[{ organizationId: "o", name: "Orbit" }]}
-    revision={9}
-    reread={reread}
-  />
+  <AdminSections isAdmin={isAdmin} revision={9} />
 )
 
 const text = () => host.textContent ?? ""
@@ -110,7 +113,11 @@ it("[ENTORG-030|test|withdraw-invite] withdrawing asks the gateway and rereads t
   const admin = fake()
   await show(admin, <Sections isAdmin />)
   await click(button("Withdraw", host))
-  expect(admin.run).toHaveBeenCalledWith({ kind: "withdrawInvite", invite: "i1" }, 9)
+  expect(admin.run).toHaveBeenCalledWith(
+    { kind: "withdrawInvite", invite: "i1" },
+    9,
+    expect.anything(),
+  )
   expect(admin.invites).toHaveBeenCalledTimes(2)
 })
 
@@ -130,7 +137,11 @@ it("[ENTORG-031|test|last-admin-refusal-from-gateway] removing the only admin as
   })
   await show(admin, <Sections isAdmin />)
   await click(button("Remove", host))
-  expect(admin.run).toHaveBeenCalledWith({ kind: "setAdmins", admins: [] }, 9)
+  expect(admin.run).toHaveBeenCalledWith(
+    { kind: "setAdmins", admins: [] },
+    9,
+    expect.anything(),
+  )
   expect(text()).toContain("The enterprise needs an admin.")
 })
 
@@ -152,10 +163,121 @@ it("[ENTORG-031|test|members-see-admins-only] a member sees the admins and no in
   expect(host.querySelector("[data-enterprise-section=people]")).toBeNull()
 })
 
+it("[ENTORG-031|test|hidden-admin-has-no-id] an admin whose name the gateway is not sent is not shown as an id", async () => {
+  const admins = async () => [{ person: "person-1", name: null, organizationName: null }]
+  await show(fake({ admins }), <Sections isAdmin={false} />)
+  expect(text()).toContain("Admin in another organization")
+  expect(text()).not.toContain("person-1")
+})
+
+type Steps = Parameters<EnterpriseAdmin["run"]>[2]
+
+function waiting() {
+  const steps: Steps[] = []
+  const run = vi.fn<EnterpriseAdmin["run"]>(
+    (_change, _revision, given) =>
+      new Promise((_resolve, reject) => {
+        steps.push(given)
+        given.signal.addEventListener("abort", () =>
+          reject(new AdminRefusal("cancelled")),
+        )
+      }),
+  )
+  const step = (number = 0) => {
+    const given = steps[number]
+    if (!given) throw new Error("nothing was asked")
+    return given
+  }
+  return { run, step }
+}
+
+const disabled = (label: string) =>
+  (button(label, host) as HTMLButtonElement | undefined)?.disabled
+
+it("[ENTORG-033|test|sign-in-waits-and-cancels] a change waiting for the browser says so, and Cancel ends it without a refusal", async () => {
+  const open = vi.fn()
+  const { run, step } = waiting()
+  await show(fake({ run }), <Sections isAdmin />)
+  await click(button("Withdraw", host))
+  await act(async () => step().signingIn(open))
+  expect(text()).toContain("Confirm it’s you in your browser.")
+  await click(button("Open again", host))
+  expect(open).toHaveBeenCalledTimes(1)
+  await click(button("Cancel", host))
+  expect(text()).not.toContain("Confirm it’s you")
+  expect(text()).not.toContain("Couldn’t change the enterprise.")
+  expect(disabled("Withdraw")).toBe(false)
+})
+
+it("stops asking for the browser once the person is back, while the change is sent", async () => {
+  const { run, step } = waiting()
+  await show(fake({ run }), <Sections isAdmin />)
+  await click(button("Withdraw", host))
+  await act(async () => step().signingIn(() => {}))
+  await act(async () => step().signedIn())
+  expect(text()).not.toContain("Confirm it’s you")
+  expect(disabled("Withdraw")).toBe(true)
+})
+
+it("[ENTORG-032|test|one-change-across-the-page] a change under way in one section holds every other section's changes", async () => {
+  const { run } = waiting()
+  await show(fake({ run }), <Sections isAdmin />)
+  await click(button("Withdraw", host))
+  expect(disabled("Remove")).toBe(true)
+  await click(button("Remove", host))
+  expect(run).toHaveBeenCalledTimes(1)
+})
+
+it("[ENTORG-033|test|leaving-cancels-the-sign-in] leaving gives up a change before and after its browser opened", async () => {
+  for (const opened of [false, true]) {
+    const { run, step } = waiting()
+    await show(fake({ run }), <Sections isAdmin />)
+    await click(button("Withdraw", host))
+    if (opened) await act(async () => step().signingIn(() => {}))
+    expect(step().signal.aborted).toBe(false)
+    await show(fake(), <p>elsewhere</p>)
+    expect(step().signal.aborted).toBe(true)
+  }
+})
+
+it("[ENTORG-033|test|leaving-cancels-the-sign-in] closing the invite dialog gives up its change", async () => {
+  const { run, step } = waiting()
+  await show(fake({ run }), <InviteAction revision={9} />)
+  await click(host.querySelector('button[aria-label="Invite an organization"]'))
+  const input = document.querySelector(".enterprise-dialog input") as HTMLInputElement
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
+      input,
+      "Orbit",
+    )
+    input.dispatchEvent(new Event("input", { bubbles: true }))
+  })
+  await click(button("Create invite"))
+  await click(button("Cancel"))
+  expect(step().signal.aborted).toBe(true)
+})
+
+it("says when the gateway could not list every open invite", async () => {
+  const { invites } = await fake().invites()
+  const cut = async () => ({ invites, complete: false })
+  await show(fake({ invites: cut }), <Sections isAdmin />)
+  expect(text()).toContain("Showing the first 1.")
+})
+
+it("[ENTORG-032|test|moved-rereads] a change refused because the enterprise moved reads it again", async () => {
+  reread.mockClear()
+  const admin = fake({ run: () => Promise.reject(new AdminRefusal("revision_moved")) })
+  await show(admin, <Sections isAdmin />)
+  await click(button("Withdraw", host))
+  expect(text()).toContain("Something changed. Try again.")
+  expect(reread).toHaveBeenCalledTimes(1)
+  expect(admin.invites).toHaveBeenCalledTimes(2)
+})
+
 it("[ENTORG-029|test|join-review-then-join] joining shows the fingerprint to compare before it joins", async () => {
   const admin = fake()
   const joined = vi.fn()
-  await show(admin, <JoinStart onJoined={joined} />)
+  await show(admin, <JoinEnterprise onJoined={joined} />)
   await click(button("Join an enterprise…", host))
   const input = document.querySelector("input") as HTMLInputElement
   await act(async () => {
@@ -176,7 +298,7 @@ it("[ENTORG-029|test|join-refusal-on-token-step] an invalid invite is said on th
   const admin = fake({
     inspectInvite: vi.fn(() => Promise.reject(new AdminRefusal("invite_token_invalid"))),
   })
-  await show(admin, <JoinStart onJoined={() => {}} />)
+  await show(admin, <JoinEnterprise onJoined={() => {}} />)
   await click(button("Join an enterprise…", host))
   const input = document.querySelector("input") as HTMLInputElement
   await act(async () => {
@@ -189,7 +311,7 @@ it("[ENTORG-029|test|join-refusal-on-token-step] an invalid invite is said on th
   expect(admin.join).not.toHaveBeenCalled()
 })
 
-it("[ENTORG-030|test|invite-expires-at-a-date] a new invite asks for an expiry date after now, with the revision read", async () => {
+it("[ENTORG-030|test|invite-expires-at-a-date] a new invite asks for a whole expiry date after now, with the revision read", async () => {
   const admin = fake({
     run: vi.fn(async () => ({
       invite: {
@@ -205,7 +327,7 @@ it("[ENTORG-030|test|invite-expires-at-a-date] a new invite asks for an expiry d
     admin,
     <>
       <Sections isAdmin />
-      <InviteAction revision={9} reread={reread} />
+      <InviteAction revision={9} />
     </>,
   )
   await click(host.querySelector('button[aria-label="Invite an organization"]'))
@@ -222,6 +344,7 @@ it("[ENTORG-030|test|invite-expires-at-a-date] a new invite asks for an expiry d
   ]
   expect(change.kind).toBe("invite")
   expect(change.expiresAtMs).toBeGreaterThan(before + 86_400_000)
+  expect(Number.isInteger(change.expiresAtMs)).toBe(true)
   expect(revision).toBe(9)
   expect(document.body.textContent).toContain("AAAA-BBBB-CCCC-DDDD")
 })

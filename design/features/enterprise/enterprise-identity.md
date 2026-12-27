@@ -80,4 +80,4 @@ Models: `docs/state/services/enterprise/person-lifecycle.md`,
   exercise durable SQLite enterprise-of-one restart, `SetOwnIdentity`,
   keyring rotation and rollback refusal, missing record/keyring refusal,
   revision rollback refusal, and link-store-lost-alone re-pinning.
-- ENTID-012: `spec_entid_012_*` in `crates/nessa-enterprise/src/link/link_tests.rs`, `any_organization_id_and_name_found_an_enterprise_of_one` in `crates/nessa-enterprise/src/link/tests.rs`
+- ENTID-012: `spec_entid_012_*` in `crates/nessa-enterprise/tests/link/link_tests.rs`, `any_organization_id_and_name_found_an_enterprise_of_one` in `crates/nessa-enterprise/src/link/tests.rs`

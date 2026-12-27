@@ -3,6 +3,8 @@ import { LOCAL_GATEWAY_ID, useActiveWorkspace } from "../../workspace"
 import type { TeamsGateway } from "../adapters/teams-gateway"
 import type { UsageGateway } from "../adapters/usage-gateway"
 import type { EnterpriseGateway } from "../enterprise/adapters/enterprise-gateway"
+import type { EnterpriseAdmin } from "../enterprise/adapters/enterprise-admin"
+import { EnterpriseAdminProvider } from "../enterprise/ui/enterprise-admin-context"
 import { EnterpriseProvider } from "../enterprise/ui/enterprise-context"
 import { BelongingProvider } from "./belonging-context"
 import { noLimits, useLimits, type LimitsRead } from "./use-limits"
@@ -15,11 +17,13 @@ export function TeamsProvider({
   gateway,
   usage,
   enterprise,
+  enterpriseAdmin,
   children,
 }: {
   gateway: TeamsGateway | undefined
   usage?: UsageGateway | undefined
   enterprise?: EnterpriseGateway | undefined
+  enterpriseAdmin?: EnterpriseAdmin | undefined
   children: ReactNode
 }) {
   const activeWorkspace = useActiveWorkspace()
@@ -30,7 +34,9 @@ export function TeamsProvider({
       <UsageContext.Provider value={usage}>
         <LimitsContext.Provider value={limits}>
           <EnterpriseProvider gateway={enterprise}>
-            <BelongingProvider teams={gateway}>{children}</BelongingProvider>
+            <EnterpriseAdminProvider admin={enterpriseAdmin}>
+              <BelongingProvider teams={gateway}>{children}</BelongingProvider>
+            </EnterpriseAdminProvider>
           </EnterpriseProvider>
         </LimitsContext.Provider>
       </UsageContext.Provider>

@@ -745,6 +745,12 @@
       "permission": "organization.read",
       "right": null
     },
+    "enterprise.listAdmins": {
+      "area": "people",
+      "client": "organization.listEnterpriseAdmins",
+      "permission": "organization.read",
+      "right": null
+    },
     "enterprise.listPeople": {
       "area": "people",
       "client": "organization.listEnterprisePeople",

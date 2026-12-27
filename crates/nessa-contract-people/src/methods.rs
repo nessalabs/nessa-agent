@@ -64,6 +64,7 @@ pub mod names {
     pub const ENTERPRISE_JOIN: &str = "enterprise.join";
     pub const ENTERPRISE_RENEW_LINK: &str = "enterprise.renewLink";
     pub const ENTERPRISE_LIST_INVITES: &str = "enterprise.listInvites";
+    pub const ENTERPRISE_LIST_ADMINS: &str = "enterprise.listAdmins";
     pub const ENTERPRISE_PREPARE_CHANGE: &str = "enterprise.prepareChange";
     pub const ENTERPRISE_CREATE_INVITE: &str = "enterprise.createInvite";
     pub const ENTERPRISE_REVOKE_INVITE: &str = "enterprise.revokeInvite";
@@ -155,6 +156,7 @@ pub mod names {
         ENTERPRISE_JOIN,
         ENTERPRISE_RENEW_LINK,
         ENTERPRISE_LIST_INVITES,
+        ENTERPRISE_LIST_ADMINS,
         ENTERPRISE_PREPARE_CHANGE,
         ENTERPRISE_CREATE_INVITE,
         ENTERPRISE_REVOKE_INVITE,
@@ -1038,6 +1040,14 @@ impl ErrorCode for EnterpriseRenewLinkError {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EnterpriseListInvitesError {}
 impl ErrorCode for EnterpriseListInvitesError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EnterpriseListAdminsError {}
+impl ErrorCode for EnterpriseListAdminsError {
     fn code(&self) -> &'static str {
         match *self {}
     }
@@ -2224,6 +2234,17 @@ impl Method for EnterpriseListInvites {
     type Params = NoParams;
     type Answer = shapes::EnterpriseListInvitesResult;
     type Error = EnterpriseListInvitesError;
+}
+pub struct EnterpriseListAdmins;
+impl Method for EnterpriseListAdmins {
+    const NAME: &'static str = names::ENTERPRISE_LIST_ADMINS;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("organization.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = NoParams;
+    type Answer = shapes::EnterpriseListAdminsResult;
+    type Error = EnterpriseListAdminsError;
 }
 pub struct EnterprisePrepareChange;
 impl Method for EnterprisePrepareChange {

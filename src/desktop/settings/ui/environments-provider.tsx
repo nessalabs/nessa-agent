@@ -15,7 +15,7 @@ import type { ReplyStyleGateway } from "../adapters/reply-style-gateway"
 import type { TeamsGateway } from "../adapters/teams-gateway"
 import type { UsageGateway } from "../adapters/usage-gateway"
 import { type EnvironmentList } from "../application/environment-settings"
-import type { EnterpriseGateway } from "../enterprise"
+import type { EnterpriseAdmin, EnterpriseGateway } from "../enterprise"
 import type { AgentRuntimesHost } from "./agent-runtimes-context"
 import { type AgentDescriptionsOf } from "./agent-runtimes-provider"
 import { DecisionSettingsProvider } from "./settings-wiring"
@@ -34,6 +34,7 @@ export interface WorkspaceSettingsGateways {
   readonly teams: TeamsGateway
   readonly usage: UsageGateway
   readonly enterprise: EnterpriseGateway
+  readonly enterpriseAdmin: EnterpriseAdmin
   readonly decisionSettings: DecisionSettingsGateway
   readonly replyStyle: ReplyStyleGateway
 }

@@ -868,6 +868,7 @@ mod tests {
             "projects.list",
             "enterprise.get",
             "enterprise.listPeople",
+            "enterprise.listAdmins",
             "enterprise.searchPeople",
             "terminals.open",
             "vault.read",

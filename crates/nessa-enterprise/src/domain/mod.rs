@@ -23,9 +23,9 @@ pub use change::{
     JoiningPeople, JoiningPerson, ListedPerson, OrgHolder, Permission, Refusal,
 };
 pub use directory::{
-    directory_page, directory_teams, DirectoryCursor, DirectoryPage, DirectoryQuery,
-    DirectoryRefused, DirectoryRow, DirectoryTeam, DIRECTORY_PAGE, MAX_CURSOR_BYTES,
-    MAX_QUERY_CHARS, MAX_ROW_ORGANIZATIONS,
+    directory_admins, directory_page, directory_teams, DirectoryAdmin, DirectoryCursor,
+    DirectoryPage, DirectoryQuery, DirectoryRefused, DirectoryRow, DirectoryTeam, DIRECTORY_PAGE,
+    MAX_CURSOR_BYTES, MAX_QUERY_CHARS, MAX_ROW_ORGANIZATIONS,
 };
 pub use invite_token::{
     AuthorityTlsRoots, Fingerprint, InviteRef, InviteToken, FINGERPRINT_BYTES, FINGERPRINT_CHARS,

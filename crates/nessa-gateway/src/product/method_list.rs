@@ -368,6 +368,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "enterprise.join",
     "enterprise.renewLink",
     "enterprise.listInvites",
+    "enterprise.listAdmins",
     "enterprise.prepareChange",
     "enterprise.createInvite",
     "enterprise.revokeInvite",
@@ -903,6 +904,7 @@ pub enum ProductMethod {
     EnterpriseJoin,
     EnterpriseRenewLink,
     EnterpriseListInvites,
+    EnterpriseListAdmins,
     EnterprisePrepareChange,
     EnterpriseCreateInvite,
     EnterpriseRevokeInvite,
@@ -1435,6 +1437,7 @@ impl ProductMethod {
         ProductMethod::EnterpriseJoin,
         ProductMethod::EnterpriseRenewLink,
         ProductMethod::EnterpriseListInvites,
+        ProductMethod::EnterpriseListAdmins,
         ProductMethod::EnterprisePrepareChange,
         ProductMethod::EnterpriseCreateInvite,
         ProductMethod::EnterpriseRevokeInvite,
@@ -1969,6 +1972,7 @@ impl ProductMethod {
             "enterprise.join" => Some(ProductMethod::EnterpriseJoin),
             "enterprise.renewLink" => Some(ProductMethod::EnterpriseRenewLink),
             "enterprise.listInvites" => Some(ProductMethod::EnterpriseListInvites),
+            "enterprise.listAdmins" => Some(ProductMethod::EnterpriseListAdmins),
             "enterprise.prepareChange" => Some(ProductMethod::EnterprisePrepareChange),
             "enterprise.createInvite" => Some(ProductMethod::EnterpriseCreateInvite),
             "enterprise.revokeInvite" => Some(ProductMethod::EnterpriseRevokeInvite),
@@ -2503,6 +2507,7 @@ impl ProductMethod {
             ProductMethod::EnterpriseJoin => "enterprise.join",
             ProductMethod::EnterpriseRenewLink => "enterprise.renewLink",
             ProductMethod::EnterpriseListInvites => "enterprise.listInvites",
+            ProductMethod::EnterpriseListAdmins => "enterprise.listAdmins",
             ProductMethod::EnterprisePrepareChange => "enterprise.prepareChange",
             ProductMethod::EnterpriseCreateInvite => "enterprise.createInvite",
             ProductMethod::EnterpriseRevokeInvite => "enterprise.revokeInvite",
@@ -3036,6 +3041,7 @@ impl ProductMethod {
             ProductMethod::EnterpriseJoin => Some("organization.manage"),
             ProductMethod::EnterpriseRenewLink => Some("organization.manage"),
             ProductMethod::EnterpriseListInvites => Some("organization.read"),
+            ProductMethod::EnterpriseListAdmins => Some("organization.read"),
             ProductMethod::EnterprisePrepareChange => Some("organization.read"),
             ProductMethod::EnterpriseCreateInvite => Some("organization.change"),
             ProductMethod::EnterpriseRevokeInvite => Some("organization.change"),
@@ -4027,6 +4033,7 @@ impl ProductMethod {
             ProductMethod::EnterpriseJoin => None,
             ProductMethod::EnterpriseRenewLink => None,
             ProductMethod::EnterpriseListInvites => None,
+            ProductMethod::EnterpriseListAdmins => None,
             ProductMethod::EnterprisePrepareChange => None,
             ProductMethod::EnterpriseCreateInvite => None,
             ProductMethod::EnterpriseRevokeInvite => None,
@@ -4738,6 +4745,7 @@ impl ProductMethod {
             ProductMethod::EnterpriseJoin => false,
             ProductMethod::EnterpriseRenewLink => false,
             ProductMethod::EnterpriseListInvites => false,
+            ProductMethod::EnterpriseListAdmins => false,
             ProductMethod::EnterprisePrepareChange => false,
             ProductMethod::EnterpriseCreateInvite => false,
             ProductMethod::EnterpriseRevokeInvite => false,
@@ -5271,6 +5279,7 @@ impl ProductMethod {
             ProductMethod::EnterpriseJoin => false,
             ProductMethod::EnterpriseRenewLink => false,
             ProductMethod::EnterpriseListInvites => false,
+            ProductMethod::EnterpriseListAdmins => false,
             ProductMethod::EnterprisePrepareChange => false,
             ProductMethod::EnterpriseCreateInvite => false,
             ProductMethod::EnterpriseRevokeInvite => false,
@@ -5804,6 +5813,7 @@ impl ProductMethod {
             ProductMethod::EnterpriseJoin => true,
             ProductMethod::EnterpriseRenewLink => true,
             ProductMethod::EnterpriseListInvites => false,
+            ProductMethod::EnterpriseListAdmins => false,
             ProductMethod::EnterprisePrepareChange => false,
             ProductMethod::EnterpriseCreateInvite => true,
             ProductMethod::EnterpriseRevokeInvite => true,
@@ -6337,6 +6347,7 @@ impl ProductMethod {
             ProductMethod::EnterpriseJoin => false,
             ProductMethod::EnterpriseRenewLink => false,
             ProductMethod::EnterpriseListInvites => false,
+            ProductMethod::EnterpriseListAdmins => false,
             ProductMethod::EnterprisePrepareChange => false,
             ProductMethod::EnterpriseCreateInvite => false,
             ProductMethod::EnterpriseRevokeInvite => false,
@@ -6870,6 +6881,7 @@ impl ProductMethod {
             ProductMethod::EnterpriseJoin => ProductLane::Requests,
             ProductMethod::EnterpriseRenewLink => ProductLane::Requests,
             ProductMethod::EnterpriseListInvites => ProductLane::Requests,
+            ProductMethod::EnterpriseListAdmins => ProductLane::Requests,
             ProductMethod::EnterprisePrepareChange => ProductLane::Requests,
             ProductMethod::EnterpriseCreateInvite => ProductLane::Requests,
             ProductMethod::EnterpriseRevokeInvite => ProductLane::Requests,
@@ -8515,6 +8527,9 @@ impl ProductMethod {
             }
             ProductMethod::EnterpriseListInvites => {
                 decodes::<nessa_contract_people::methods::EnterpriseListInvites>(params)
+            }
+            ProductMethod::EnterpriseListAdmins => {
+                decodes::<nessa_contract_people::methods::EnterpriseListAdmins>(params)
             }
             ProductMethod::EnterprisePrepareChange => {
                 decodes::<nessa_contract_people::methods::EnterprisePrepareChange>(params)

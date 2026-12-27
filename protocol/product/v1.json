@@ -168,7 +168,7 @@
         },
         "role": {
           "anyOf": [{ "$ref": "#/$defs/EnterpriseRole" }, { "type": "null" }],
-          "description": "The caller's role in an enterprise of one, whose admins are its organization's admins. Null in a served enterprise: the view does not name enterprise admins yet (E3)."
+          "description": "The caller's role at the enterprise. In an enterprise of one its organization's admins are its admins; in a served enterprise the held view names them. Null when that view does not list the caller as a member of this organization."
         },
         "organizations": {
           "type": "array",
@@ -492,6 +492,52 @@
         "complete": {
           "type": "boolean",
           "description": "False when the held view lists more open invites than fit in one response."
+        }
+      }
+    },
+    "EnterpriseListAdminsResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["items", "complete"],
+      "description": "Result of enterprise.listAdmins: the enterprise's admins from the held view, sorted by name; one whose name this gateway is not sent comes last.",
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 64,
+          "x-whole": "crates/nessa-enterprise/src/domain/values.rs#MAX_ENTERPRISE_ADMINS",
+          "items": { "$ref": "#/$defs/EnterpriseAdminRow" },
+          "description": "The enterprise admins."
+        },
+        "complete": {
+          "type": "boolean",
+          "description": "False when there are more admins than fit in one response."
+        }
+      }
+    },
+    "EnterpriseAdminRow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["person", "name", "organization"],
+      "description": "One enterprise admin.",
+      "properties": {
+        "person": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "x-utf8MaxBytes": 128,
+          "x-whole": "crates/nessa-enterprise/src/domain/values.rs#MAX_ID_BYTES",
+          "description": "The admin's enterprise person id."
+        },
+        "name": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 64,
+          "x-whole": "crates/nessa-auth/src/domain/person_name.rs#MAX_PERSON_NAME_CHARS",
+          "description": "The admin's name, or null when the held view does not hold them, such as an admin from an organization hidden from the directory."
+        },
+        "organization": {
+          "anyOf": [{ "$ref": "#/$defs/DirectoryOrganization" }, { "type": "null" }],
+          "description": "An organization the admin is a member of that the caller may see, the caller's own first, or null when there is none."
         }
       }
     },

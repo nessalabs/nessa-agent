@@ -3,7 +3,7 @@ id: desktop-workspace-enterprise-settings
 title: See the enterprise in Settings
 kind: statechart
 status: implemented
-sourceRevision: "8fdac35e690cf63bc83772c8fbde3631352d3a63"
+sourceRevision: "9603be0070d0fdd079ec78b1308c8a05880b3f3b"
 parent: desktop-workspace
 summary: Settings › Enterprise reads enterprise.get from the active
   gateway when it opens and again a minute after each read settles, and shows
@@ -46,14 +46,14 @@ The gateway's side is the organization link (`enterprise.get`,
 | Which enterprise, its name, its organizations and their state | the gateway's view cache | shows `enterprise.get` as answered, in its order |
 | Whether the view is too old for work across organizations | the gateway (`view.fresh`) | says "Sharing paused" only when the gateway says so |
 | How old the view is | the gateway (`view.ageMs`) | whole minutes of the last answer |
-| The caller's role | the gateway (`role`, null in a served enterprise until E3) | shown only when named |
+| The caller's role | the gateway (`role`, from the held view's enterprise admins) | shown only when named |
 | Which answer is shown | `teamReadReducer` | the newest answered ask for the gateway asked about now |
 | When to read | `useVisibilityPoll` (after settle, immediate) | every read, the first and each Try again included: on open, then a minute after each read settles, while the page is open and visible |
 
 The window never ages the view itself and never decides whether it is fresh.
-Your own organization's page changes only what the gateway offers today, the
-organization rule and the leave (below); joining, people and sharing across
-organizations wait for their gateway methods (ENT-2d, ENT-3, ENT-4, ENT-5).
+Your own organization's page changes the organization rule and leaves (below).
+Joining, invites, admins and people are in
+[Join an enterprise and run its people](enterprise-admin-screens.md).
 
 ## A read and what it shows
 

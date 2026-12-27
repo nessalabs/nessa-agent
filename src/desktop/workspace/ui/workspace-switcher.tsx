@@ -3,7 +3,7 @@ import { lazy, Suspense, useEffect, useState } from "react"
 import { hasNativeHost } from "../../../host"
 import {
   loadAddOrganization,
-  loadHostedReturn,
+  windowHostedReturn,
   type HostedReturnPort,
 } from "../../devices"
 import { openInBrowser } from "../../settings/adapters/boat-gateway"
@@ -28,12 +28,6 @@ import "./workspace-switcher.css"
 const LazyAddOrganization = lazy(() =>
   loadAddOrganization().then((m) => ({ default: m.AddOrganization })),
 )
-const defaultHostedReturn: HostedReturnPort = async () => {
-  const { browserHostedReturn, nativeHostedReturn } = await loadHostedReturn()
-  return (
-    hasNativeHost() ? nativeHostedReturn() : browserHostedReturn(window.location.origin)
-  )()
-}
 const defaultOpenInBrowser = (url: string) => openInBrowser(hasNativeHost())(url)
 
 export const JOIN_ORGANIZATION_EVENT = "nessa:join-organization"
@@ -46,7 +40,7 @@ export interface WorkspaceSwitcherProps {
 
 export function WorkspaceSwitcher({
   registry: givenRegistry,
-  hostedReturn = defaultHostedReturn,
+  hostedReturn = windowHostedReturn,
   openInBrowser: openUrl = defaultOpenInBrowser,
 }: WorkspaceSwitcherProps = {}) {
   const activeWorkspace = useActiveWorkspace()

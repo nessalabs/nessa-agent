@@ -42,12 +42,8 @@ import { MacOrganization } from "../../org-link/ui/mac-organization"
 import { useGatewayRegistry } from "../../settings/ui/settings-wiring"
 import { openInBrowser } from "../../settings/adapters/boat-gateway"
 import { hasNativeHost } from "../../../host"
-import { browserHostedReturn, nativeHostedReturn } from "../adapters/hosted-return"
+import { windowHostedReturn } from "../adapters/window-hosted-return"
 
-/** Where a hosted organization's sign-in returns, in this host. */
-const hostedReturn = hasNativeHost()
-  ? nativeHostedReturn()
-  : browserHostedReturn(window.location.origin)
 const openOrganizationSignIn = openInBrowser(hasNativeHost())
 import "./devices.css"
 import { BackButton } from "./back-button"
@@ -149,7 +145,7 @@ export default function DevicesView() {
   const organization = (onBack: () => void) => (
     <AddOrganization
       registry={registry}
-      hostedReturn={hostedReturn}
+      hostedReturn={windowHostedReturn}
       openInBrowser={openOrganizationSignIn}
       address={page.kind === "add-organization" ? page.address : undefined}
       surface="page"

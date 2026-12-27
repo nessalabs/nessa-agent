@@ -412,6 +412,10 @@ button.teams-item,
   color: var(--desktop-muted);
 }
 
+.teams-refusal:not(:empty) + .teams-card {
+  margin-top: 8px;
+}
+
 .teams-owner-label {
   font-weight: 500;
 }

@@ -4,7 +4,12 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Nessa</title>
-    <script src="/hosted-return.js" defer></script>
   </head>
-  <body></body>
+  <body>
+    <script>
+      new BroadcastChannel("nessa-hosted-sign-in").postMessage(window.location.href)
+      document.body.textContent =
+        "You are signed in. You can close this tab and go back to Nessa."
+    </script>
+  </body>
 </html>

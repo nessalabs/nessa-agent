@@ -12,10 +12,11 @@ use nessa_auth::application::session::ReadCurrentSession;
 use nessa_auth::domain::MembershipRole;
 use nessa_contract_people::methods::{
     EnterpriseCreateInvite, EnterpriseGet, EnterpriseGetInvite, EnterpriseJoin, EnterpriseLeave,
-    EnterpriseListInvites, EnterpriseListPeople, EnterpriseListTeams, EnterprisePrepareChange,
-    EnterpriseRemoveOrganization, EnterpriseRemovePerson, EnterpriseRenamePerson,
-    EnterpriseRenewLink, EnterpriseRestorePerson, EnterpriseRevokeInvite, EnterpriseSearchPeople,
-    EnterpriseSetAdmins, EnterpriseSetIdentity, EnterpriseSetPolicy, EnterpriseSuspendPerson,
+    EnterpriseListAdmins, EnterpriseListInvites, EnterpriseListPeople, EnterpriseListTeams,
+    EnterprisePrepareChange, EnterpriseRemoveOrganization, EnterpriseRemovePerson,
+    EnterpriseRenamePerson, EnterpriseRenewLink, EnterpriseRestorePerson, EnterpriseRevokeInvite,
+    EnterpriseSearchPeople, EnterpriseSetAdmins, EnterpriseSetIdentity, EnterpriseSetPolicy,
+    EnterpriseSuspendPerson,
 };
 use nessa_enterprise::domain::EnterpriseView;
 use nessa_enterprise::link::application::LinkedOrganization;
@@ -38,6 +39,7 @@ impl EnterpriseArea {
             .on::<EnterpriseJoin, _>(&area)
             .on::<EnterpriseRenewLink, _>(&area)
             .on::<EnterpriseListInvites, _>(&area)
+            .on::<EnterpriseListAdmins, _>(&area)
             .on::<EnterprisePrepareChange, _>(&area)
             .on::<EnterpriseCreateInvite, _>(&area)
             .on::<EnterpriseRevokeInvite, _>(&area)
