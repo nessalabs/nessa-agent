@@ -17,3 +17,12 @@ export function authForStoresFailures(paths) {
       `${path}: names \`nessa_auth::for_stores\`; only nessa-auth-adapters may use it`,
   )
 }
+
+export function authForStoresDependencyViolations(dependencies) {
+  return dependencies
+    .filter((dependency) => dependency.name === "nessa-auth" && dependency.rename)
+    .map(
+      (dependency) =>
+        `the nessa-auth dependency is not renamed (here \`${dependency.rename}\`), so references to nessa_auth::for_stores stay visible`,
+    )
+}

@@ -1,5 +1,5 @@
 import { dirname, posix } from "node:path"
-import { withoutTestItems } from "./policy-engine.mjs"
+import { testCodeFiles, withoutTestItems } from "./policy-engine.mjs"
 import { maskRustNonCode, normalizedPath } from "./rust-boundaries.mjs"
 
 export const VENDOR_CRATES = [
@@ -166,19 +166,41 @@ export function addedAllowlistEntries(before, after, renamedFrom = new Map()) {
     )
 }
 
-function testSupportFiles(files) {
-  const gated = new Set()
-  const pattern =
-    /#\[\s*cfg\s*\(\s*(?:feature\s*=\s*"(?:test-support|contract-tests)"|any\s*\(\s*test\s*,\s*feature\s*=\s*"(?:test-support|contract-tests)"\s*\))\s*\)\s*\]\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;/g
-  for (const [path, source] of files) {
-    const dir = posix.dirname(normalizedPath(path))
-    for (const match of source.matchAll(pattern)) {
-      const name = match[1]
-      gated.add(posix.join(dir, `${name}.rs`))
-      gated.add(posix.join(dir, name, "mod.rs"))
+function splitCfgOperands(list) {
+  const operands = []
+  let depth = 0
+  let start = 0
+  for (let index = 0; index < list.length; index += 1) {
+    const char = list[index]
+    if (char === "(") depth += 1
+    else if (char === ")") depth -= 1
+    else if (char === "," && depth === 0) {
+      operands.push(list.slice(start, index))
+      start = index + 1
     }
   }
-  return gated
+  operands.push(list.slice(start))
+  return operands
+}
+
+function testOrTestSupportCfg(predicate) {
+  const text = predicate.trim()
+  if (text === "test") return true
+  if (/^feature\s*=\s*"(?:test-support|contract-tests)"$/.test(text)) return true
+  const all = /^all\s*\(([\s\S]*)\)$/.exec(text)
+  if (all) return splitCfgOperands(all[1]).some(testOrTestSupportCfg)
+  const any = /^any\s*\(([\s\S]*)\)$/.exec(text)
+  if (any) {
+    const operands = splitCfgOperands(any[1])
+    return operands.length > 0 && operands.every(testOrTestSupportCfg)
+  }
+  return false
+}
+
+function hasTestOrTestSupportCfg(attributes) {
+  for (const [, predicate] of attributes.matchAll(/#\[\s*cfg\s*\(([^\]]*)\)\s*\]/g))
+    if (testOrTestSupportCfg(predicate)) return true
+  return false
 }
 
 export function vendorPlacementFailures(
@@ -186,10 +208,15 @@ export function vendorPlacementFailures(
   allowlist,
   today,
   manifests = new Map(),
-  tests = new Set(),
+  roots = [],
 ) {
   const adapters = adapterCrates(manifests)
-  const testSupport = testSupportFiles(files)
+  const normalizedFiles = new Map(
+    [...files].map(([path, source]) => [normalizedPath(path), source]),
+  )
+  const testOnly = testCodeFiles(normalizedFiles, roots, {
+    isTestCfg: hasTestOrTestSupportCfg,
+  })
   const failures = allowlistViolations(allowlist, today)
   for (const root of adapters) {
     const layered = [...files.keys()].find(
@@ -207,8 +234,7 @@ export function vendorPlacementFailures(
   )
   const used = new Map()
   for (const [path, source] of files) {
-    const normalized = normalizedPath(path)
-    const isTest = tests.has(normalized) || testSupport.has(normalized)
+    const isTest = testOnly.has(normalizedPath(path))
     for (const violation of vendorPlacementViolations(path, source, adapters, isTest)) {
       const key = `${violation.path} ${violation.rule}`
       const entry = allowed.get(key)

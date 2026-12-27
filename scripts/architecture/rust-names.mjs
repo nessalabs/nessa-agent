@@ -26,9 +26,9 @@ function reaches(rest, [name, ...inward]) {
   if (!below) return /^\s*(?:as\b|[,;}]|$)/.test(rest)
   return entries(rest.slice(below[0].length)).some((entry) => {
     if (/^(?:\*|self\b)/.test(entry)) return true
-    const named = /^\w+/.exec(entry)?.[0]
-    if (named !== name) return false
-    return inward.length === 0 || reaches(entry.slice(named.length), inward)
+    const raw = /^(?:r#)?(\w+)/.exec(entry)
+    if (!raw || raw[1] !== name) return false
+    return inward.length === 0 || reaches(entry.slice(raw[0].length), inward)
   })
 }
 
@@ -36,7 +36,7 @@ export const isRustProduct = (path) =>
   path.endsWith(".rs") && PRODUCT.some((pattern) => pattern.test(path))
 
 export function namesRustPath(code, crate, path) {
-  return [...code.matchAll(new RegExp(`\\b${crate}\\b`, "g"))].some((match) =>
+  return [...code.matchAll(new RegExp(`(?:\\br#)?\\b${crate}\\b`, "g"))].some((match) =>
     reaches(code.slice(match.index + match[0].length), path),
   )
 }

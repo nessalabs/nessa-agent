@@ -60,6 +60,7 @@ import {
   readsCatalogFile,
 } from "./architecture/catalog-files.mjs"
 import {
+  authForStoresDependencyViolations,
   authForStoresFailures,
   namesAuthForStores,
 } from "./architecture/auth-for-stores.mjs"
@@ -148,9 +149,12 @@ const rustTargetRoots = metadata.packages.flatMap((pkg) =>
   pkg.targets.map((target) => rel(target.src_path)),
 )
 const rustTests = testCodeFiles(rustSources, rustTargetRoots)
-for (const pkg of metadata.packages)
+for (const pkg of metadata.packages) {
   for (const violation of policyEngineDependencyViolations(pkg.dependencies))
     fail(pkg.manifest_path, violation)
+  for (const violation of authForStoresDependencyViolations(pkg.dependencies))
+    fail(pkg.manifest_path, violation)
+}
 for (const failure of coreCrateViolations(metadata.packages, rustSources, root))
   failures.push(failure)
 for (const rustRoot of workspaceRustSourceRoots(root, metadata)) {
@@ -628,7 +632,12 @@ for (const crate of readdirSync(join(root, "crates"))) {
   }
 }
 
-for (const failure of logicalGatewayFailures(root, rustSources, undefined, rustTests))
+for (const failure of logicalGatewayFailures(
+  root,
+  rustSources,
+  undefined,
+  rustTargetRoots,
+))
   failures.push(failure)
 for (const failure of storeOwnerFailures(rustSources)) failures.push(failure)
 {

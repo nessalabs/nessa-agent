@@ -10,7 +10,7 @@ publish = false
 adapter = true
 
 [features]
-contract-tests = ["nessa-auth/contract-tests"]
+contract-tests = ["dep:tempfile", "nessa-auth/contract-tests"]
 
 [dependencies]
 nessa-auth = { path = "../nessa-auth" }
@@ -29,7 +29,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
 subtle = "2.6"
-tempfile = "3"
+tempfile = { version = "3", optional = true }
 tokio = { version = "1", features = ["sync", "time", "rt"] }
 tracing = "0.1"
 zeroize = "=1.9.0"
@@ -38,6 +38,7 @@ zeroize = "=1.9.0"
 nessa-auth = { path = "../nessa-auth", features = ["contract-tests"] }
 nessa-auth-adapters = { path = ".", features = ["contract-tests"] }
 nessa-policy-table = { path = "../nessa-policy-table" }
+tempfile = "3"
 tokio = { version = "1", features = ["sync", "time", "rt", "rt-multi-thread", "macros"] }
 
 [lints]

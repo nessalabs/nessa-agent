@@ -38,7 +38,7 @@ export function logicalGatewayFailures(
   root,
   rustSources,
   today = new Date().toISOString().slice(0, 10),
-  tests = new Set(),
+  roots = [],
 ) {
   return [
     ...vendorPlacementFailures(
@@ -46,7 +46,7 @@ export function logicalGatewayFailures(
       loadAllowlist(root),
       today,
       crateManifests(root),
-      tests,
+      roots,
     ),
     ...treeChecks(root).failures,
   ]
