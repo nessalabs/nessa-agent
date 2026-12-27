@@ -1,6 +1,3 @@
-//! Correlates metadata replies with the caller-owned target before ownership,
-//! selection, creation audit or provider effects consume the returned record.
-
 use super::{
     ConversationAdmissionSnapshot, ConversationError, ConversationRepository, ReviewNoticeClaim,
 };
@@ -9,10 +6,6 @@ use nessa_agent_ports::agent_execution::sessions::StorageError;
 use nessa_conversation_core::ConversationId;
 use std::sync::Arc;
 
-/// Loads and create acknowledgements share this target relationship.
-/// Existing creation actor/action/time remain historical, not this caller's
-/// new intent; Created is correlated with its proposal before auditing.
-/// `creation_metadata_target_refuses_foreign_acknowledgement_and_accepts_stored_retry`.
 pub fn validate_target(
     id: &ConversationId,
     record: &Conversation,
@@ -23,8 +16,6 @@ pub fn validate_target(
     Ok(())
 }
 
-/// Every application metadata load crosses the same boundary, including
-/// rereads after awaits (`metadata_query_target_fences_effect_entry_paths`).
 pub async fn load_conversation(
     repository: &dyn ConversationRepository,
     id: &ConversationId,
@@ -36,9 +27,6 @@ pub async fn load_conversation(
     Ok(record)
 }
 
-/// Metadata read dependency whose replies retain the requested identity.
-/// The repository stays private so product review notices cannot bypass
-/// `load_conversation` (`a_review_notice_refuses_mismatched_metadata_before_policy_or_publication`).
 #[derive(Clone)]
 pub struct ConversationMetadataReader {
     repository: Arc<dyn ConversationRepository>,
@@ -49,10 +37,6 @@ impl ConversationMetadataReader {
         Self { repository }
     }
 
-    /// Conversation-only projection of [`Self::load_admission`].
-    ///
-    /// Library callers use [`load_conversation`]. Integration tests that already
-    /// hold the reader call this method; that use is outside the library crate.
     #[allow(dead_code)]
     pub async fn load(
         &self,
@@ -64,7 +48,6 @@ impl ConversationMetadataReader {
             .map(ConversationAdmissionSnapshot::into_conversation))
     }
 
-    /// Metadata and its admission token from one repository read.
     pub async fn load_admission(
         &self,
         id: &ConversationId,
@@ -79,8 +62,6 @@ impl ConversationMetadataReader {
         Ok(snapshot)
     }
 
-    /// Reconfirm only the resource facts and identity used by audited review
-    /// selection. A missing row or unknown creation identity cannot match.
     pub async fn review_claim_current(
         &self,
         claim: &ReviewNoticeClaim,

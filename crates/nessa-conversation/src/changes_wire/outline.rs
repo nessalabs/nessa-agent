@@ -2,8 +2,6 @@ use nessa_changes::domain::{GuideOutline, GuideRef, SequenceOutline};
 use nessa_contract_sessions::shapes::{ChangeGuide, FileRef, Sequence};
 use serde_json::Value;
 
-/// The guide `value` as its checks see it; `None` when it is not a
-/// `ChangeGuide` at all.
 pub fn outline(value: &Value) -> Option<GuideOutline> {
     let guide: ChangeGuide = serde_json::from_value(value.clone()).ok()?;
     let reference = |file: &FileRef| GuideRef {

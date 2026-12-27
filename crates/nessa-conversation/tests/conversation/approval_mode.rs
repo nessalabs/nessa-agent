@@ -1,4 +1,3 @@
-//! Current mode intent, terminal and retirement publication through public service APIs.
 use super::*;
 use crate::application::ConversationModeApplication;
 use crate::application::ConversationModeAuditPhase;
@@ -169,8 +168,6 @@ async fn rejected_and_unconfirmed_mode_changes_do_not_publish_requested_selectio
         let after = service.read(id.clone(), caller()).await.unwrap();
         let follow_view = current(&service, id, caller()).await.unwrap();
         let expected = if fail == "commit" {
-            // Native success is durably attributed in the SDK even if the
-            // metadata acknowledgement is lost; an Open read joins that fact.
             ConversationApprovalMode::Auto
         } else {
             ConversationApprovalMode::Ask
@@ -961,8 +958,6 @@ async fn terminal_pending_query_is_correlated_before_cleanup_and_publication() {
                     "{field:?}"
                 );
             } else {
-                // Recovery refused the malformed reply without effects. Its
-                // fallback reads and validates a fresh pending record.
                 let pending = reading.unwrap();
                 assert!(pending.approval_mode_change.is_some());
                 assert_eq!(
@@ -1119,7 +1114,6 @@ async fn retained_stopping_publication_refuses_current_reads_until_confirmed_cle
                 Err(ConversationError::ApprovalModeUncertain)
             ));
             live_changes.borrow_and_update();
-            // No private strong inspection handle pins the lease across cleanup.
             for opening in [ReadOpening::Open, ReadOpening::LiveOnly] {
                 let read = service.read_at(id.clone(), caller(), opening).await;
                 match read {
@@ -1477,13 +1471,6 @@ async fn terminal_panic_payload_ownership_preserves_settlement() {
 #[path = "approval_mode/unchanged.rs"]
 mod unchanged;
 
-/// A mode changed while the agent was attached is held by that attachment.
-/// A failed turn that ends the attachment leaves an agent whose next one
-/// would open at the mode it was first opened with, so the message after the
-/// failure was refused as `approval_mode_not_applied` for as long as the
-/// gateway ran, and a retry could run under the old mode. The next message
-/// closes that agent and opens the conversation again at its record's mode.
-/// Found by the conversation stress check (`verification/desktop/scripts/conversation-stress.mjs`).
 #[tokio::test]
 async fn a_message_after_a_failed_turn_runs_at_the_mode_chosen_live() {
     use nessa_agent_ports::agent_execution::providers::{
@@ -1573,13 +1560,6 @@ async fn a_message_after_a_failed_turn_runs_at_the_mode_chosen_live() {
     service.shutdown().await.unwrap();
 }
 
-/// The same failure, with messages sent while it is still settling: one
-/// queued behind the failing turn, and more sent the moment it fails. None
-/// is refused as `approval_mode_not_applied`, or as closed: each waits for
-/// the failed agent to settle, which closes it and opens the conversation
-/// again at its record's mode, and a message the stopping agent or one at
-/// another mode refused is offered again. Found by the conversation chaos check
-/// (`verification/desktop/scripts/conversation-chaos.mjs`).
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn messages_sent_while_a_failed_turn_settles_are_not_refused_for_the_mode() {
     use nessa_agent_ports::agent_execution::providers::{
@@ -1592,8 +1572,6 @@ async fn messages_sent_while_a_failed_turn_settles_are_not_refused_for_the_mode(
         .create(id.clone(), caller(), RequestedConversation::default())
         .await
         .unwrap();
-    // Changed live, so a new attachment would open at the agent's first mode.
-    // The agent opening the conversation may still be busy for a moment.
     let changed = tokio::time::timeout(Duration::from_secs(5), async {
         loop {
             match service
@@ -1665,8 +1643,6 @@ async fn messages_sent_while_a_failed_turn_settles_are_not_refused_for_the_mode(
                 SubmissionMode::Queue,
             )
             .await;
-        // Nor for the agent stopping after its failed turn: the message
-        // waits for it to recover, or for the conversation to open again.
         assert!(
             !matches!(
                 sent,
@@ -1678,11 +1654,6 @@ async fn messages_sent_while_a_failed_turn_settles_are_not_refused_for_the_mode(
     service.shutdown().await.unwrap();
 }
 
-/// Automatic recovery must retain the confirmed preset before running the
-/// queued-behind turn, and continue admitting messages while it runs. The
-/// normalized factory owns that setting, so reopening needs no second live
-/// mode command. Found by the conversation chaos check
-/// (`verification/desktop/scripts/conversation-chaos.mjs`).
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_agent_that_recovers_by_itself_keeps_the_mode_chosen_live() {
     use nessa_agent_domain::agent_execution::executions::ExecutionOutcome;
@@ -1715,8 +1686,6 @@ async fn an_agent_that_recovers_by_itself_keeps_the_mode_chosen_live() {
     .expect("the opening agent settles");
     changed.unwrap();
     assert_eq!(*provider.mode_updates.lock().unwrap(), [ApprovalMode::Full]);
-    // The agent finishes its turn and reports that it let its own process
-    // go, so its next turn needs a new attachment.
     *provider.execution_updates.lock().unwrap() =
         vec![ExecutionUpdate::Finished(ExecutionOutcome::Completed)];
     *provider.execution_reply.lock().unwrap() =
@@ -1747,9 +1716,6 @@ async fn an_agent_that_recovers_by_itself_keeps_the_mode_chosen_live() {
         .unwrap();
     tokio::time::timeout(Duration::from_secs(5), async {
         started.await;
-        // The start notification precedes the fixture's gate capture. Keep
-        // its first receiver alive until that execution has taken it, before
-        // installing the queued turn's receiver below.
         while provider.execution_gate.lock().unwrap().is_some() {
             tokio::task::yield_now().await;
         }
@@ -1766,8 +1732,6 @@ async fn an_agent_that_recovers_by_itself_keeps_the_mode_chosen_live() {
         )
         .await
         .unwrap();
-    // The turn behind waits, once started, until the test lets it go: a turn
-    // a person has not finished with.
     let (release_behind, behind_gate) = oneshot::channel::<()>();
     *provider.execution_gate.lock().unwrap() = Some(behind_gate);
     let opens = provider.open_calls.load(Ordering::SeqCst);
@@ -1795,7 +1759,6 @@ async fn an_agent_that_recovers_by_itself_keeps_the_mode_chosen_live() {
         provider.open_calls.load(Ordering::SeqCst) > opens,
         "the agent opened a new attachment by itself"
     );
-    // The new attachment was put at the mode in force before the turn ran.
     assert_eq!(*provider.mode_updates.lock().unwrap(), [ApprovalMode::Full]);
     let live = service.resolve(&id, &caller()).await.unwrap();
     assert_eq!(
@@ -1820,10 +1783,6 @@ async fn an_agent_that_recovers_by_itself_keeps_the_mode_chosen_live() {
     service.shutdown().await.unwrap();
 }
 
-/// A review lives on the attachment that asked it. Once the agent let its own
-/// process go, nothing holds a review, so an answer or a withdrawal is told it
-/// is stale, as a read of the review is, not that the agent failed. Found by
-/// the conversation chaos check.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_answer_to_an_agent_that_let_its_process_go_is_stale() {
     use nessa_agent_domain::agent_execution::executions::ExecutionOutcome;
@@ -1909,10 +1868,6 @@ async fn an_answer_to_an_agent_that_let_its_process_go_is_stale() {
     service.shutdown().await.unwrap();
 }
 
-/// An answer to a conversation with no agent live names a review nothing
-/// holds: it is told so, and the conversation is not opened for it, which
-/// past the live-agent bound would be refused `conversation_capacity` or
-/// park another agent. Found by the conversation chaos check's extreme run.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_answer_to_a_conversation_with_no_agent_live_is_stale_and_opens_nothing() {
     let (service, provider, _repository, _, _) = mode_fixture();
@@ -2002,9 +1957,6 @@ async fn review_cold_preset_after_durable_configuration_is_applied() {
     );
 }
 
-// A model control also creates current_configuration. Returning to the fixture's
-// initial model keeps its declared Full preset support, without widening that
-// fixture's deliberately Ask-only second model.
 async fn cold_preset_preserves_durable_owner(saved_model: bool, restart: bool) {
     use nessa_agent_ports::agent_execution::executions::ExecutionAuditRecord;
     use nessa_session_view::domain::ConversationModelId;
@@ -2220,7 +2172,6 @@ async fn cold_preset_unchanged_with_saved_configuration_does_not_open() {
     service.shutdown().await.unwrap();
 }
 
-/// A turn of two reviews, both waiting on the person; the view lists both.
 async fn two_waiting_reviews(
     service: &ConversationService,
     provider: &ProviderFactory,
@@ -2290,7 +2241,6 @@ async fn raising_to_full_mid_turn_allows_each_waiting_review_once_as_the_modes_a
     let answers = provider.permission_answers.lock().unwrap().clone();
     assert_eq!(answers.len(), 2, "each waiting review is answered once");
     for answer in &answers {
-        // Allow once, never the harness's "Always allow" listed before it.
         assert_eq!(answer.option_id.as_str(), "allow");
         assert!(matches!(
             answer.attribution.basis(),
@@ -2364,7 +2314,6 @@ async fn a_full_raise_allows_a_review_that_is_still_being_saved() {
 async fn a_full_raise_whose_answer_cannot_be_audited_fails_after_trying_every_review() {
     let (service, provider, _, _, _) = mode_fixture();
     let (id, finish) = two_waiting_reviews(&service, &provider).await;
-    // The agent takes Full, then neither answer can be audited.
     provider.answer_succeeds.store(false, Ordering::SeqCst);
     *provider.answer_failure.lock().unwrap() = Some((
         AgentError::AuditFailure,
@@ -2383,7 +2332,6 @@ async fn a_full_raise_whose_answer_cannot_be_audited_fails_after_trying_every_re
     };
     let raised = raise().await;
     assert!(audit_failed(&raised), "{raised:?}");
-    // Each review was tried, and the mode the agent took stays taken.
     assert_eq!(provider.permission_answers.lock().unwrap().len(), 2);
     let view = service.read(id.clone(), caller()).await.unwrap();
     assert_eq!(
@@ -2391,13 +2339,9 @@ async fn a_full_raise_whose_answer_cannot_be_audited_fails_after_trying_every_re
         ConversationApprovalMode::Full
     );
     assert_eq!(view.permissions.len(), 2);
-    // A replay of the same request (a lost reply, a retry) tries the
-    // unanswered reviews again and still reports their failure, never the
-    // saved mode alone.
     let replayed = raise().await;
     assert!(audit_failed(&replayed), "{replayed:?}");
     assert_eq!(provider.permission_answers.lock().unwrap().len(), 4);
-    // Once they can be audited, the replay answers them and succeeds.
     provider.answer_succeeds.store(true, Ordering::SeqCst);
     assert_eq!(raise().await.unwrap(), ConversationApprovalMode::Full);
     assert_eq!(provider.permission_answers.lock().unwrap().len(), 6);
@@ -2407,7 +2351,6 @@ async fn a_full_raise_whose_answer_cannot_be_audited_fails_after_trying_every_re
         .unwrap()
         .permissions
         .is_empty());
-    // Nothing is left to replay.
     assert_eq!(raise().await.unwrap(), ConversationApprovalMode::Full);
     assert_eq!(provider.permission_answers.lock().unwrap().len(), 6);
     let _ = finish.send(());

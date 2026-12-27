@@ -1,12 +1,3 @@
-//! A grant's allow and deny patterns, as Cedar JSON policies scoped to it.
-//!
-//! The pattern text goes into a `like` pattern's literal parts; it is never
-//! formatted into policy text, so no character in it is read as syntax.
-//!
-//! A pattern matches a tool's name from any source: `Bash` denies Claude's
-//! `Bash`, not Codex's `exec_command` or the gateway's `run`. A deny list is
-//! therefore not "no shell"; the `no_shell` preset is.
-
 use cedar_policy::{Policy, PolicyId};
 use serde_json::{json, Value};
 
@@ -16,12 +7,8 @@ use crate::domain::ToolRules;
 use super::evaluator::{TOOL, TOOL_CALL};
 use super::request::{ACTION, GRANT};
 
-/// The prefix of every grant rule's id; no checked-in policy uses it.
 pub(super) const GRANT_RULES: &str = "tool.rules.";
 
-/// `rules`, for `grant`, as policies: a permit per allow pattern, a forbid
-/// per deny pattern, and a permit of every tool when there is no allow
-/// pattern.
 pub(super) fn grant_policies(
     grant: &str,
     rules: &ToolRules,
@@ -83,8 +70,6 @@ fn policy(
     Policy::from_json(Some(PolicyId::new(id)), policy).map_err(|_| ToolPolicyUnavailable)
 }
 
-/// `pattern` as `like` elements: each `*` a wildcard, the text between them
-/// literal.
 fn like(pattern: &str) -> Value {
     let mut elements = Vec::new();
     for (index, literal) in pattern.split('*').enumerate() {

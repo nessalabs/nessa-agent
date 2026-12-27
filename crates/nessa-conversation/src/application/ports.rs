@@ -28,11 +28,6 @@ use std::{collections::HashMap, future::Future, num::NonZeroU64, pin::Pin};
 pub type ConversationFuture<'a, T> =
     Pin<Box<dyn Future<Output = Result<T, ConversationError>> + Send + 'a>>;
 
-/// Opaque admission evidence read with the conversation row.
-///
-/// Catalogue incarnation, conversation identity and `change_revision` come
-/// from one store read. A later validation read must match all three. Cedar
-/// does not see this token.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ConversationAdmissionToken {
     incarnation: String,
@@ -58,7 +53,6 @@ impl ConversationAdmissionToken {
     }
 }
 
-/// Conversation metadata and the admission token from the same store read.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ConversationAdmissionSnapshot {
     conversation: Conversation,
@@ -79,9 +73,6 @@ impl ConversationAdmissionSnapshot {
         }
     }
 
-    /// The exact resource facts used to select and audit an unpaired review.
-    /// The identity is stored with those facts; catalogue content churn does
-    /// not change it. No other admission uses this narrower proof.
     pub fn review_claim(&self) -> Option<ReviewNoticeClaim> {
         if self.token.incarnation.is_empty()
             || self.token.conversation_id != *self.conversation.id()
@@ -112,7 +103,6 @@ impl ConversationAdmissionSnapshot {
     }
 }
 
-/// Review-specific evidence for the checked resource and its stored identity.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReviewNoticeClaim {
     incarnation: String,
@@ -124,7 +114,6 @@ pub struct ReviewNoticeClaim {
 }
 
 impl ReviewNoticeClaim {
-    /// Conversation whose checked facts were selected.
     pub fn conversation_id(&self) -> &ConversationId {
         &self.conversation_id
     }
@@ -142,7 +131,6 @@ pub struct ConversationCreation {
     pub disposition: ConversationCreationDisposition,
 }
 
-/// Immutable evidence for one acknowledged create or reopen request.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ConversationCreationAuditRecord {
     pub conversation_id: ConversationId,
@@ -161,8 +149,6 @@ pub struct ConversationCreationAuditRecord {
 pub enum ConversationOwnershipState {
     Absent,
     Owned,
-    /// Deleted for good. The identity keeps a tombstone and is not reused
-    /// (`a_deleted_conversation_refuses_every_command_on_it`).
     Deleted,
 }
 
@@ -172,9 +158,6 @@ pub enum ConversationCreationCause {
     IdempotentReopen,
 }
 
-/// Commits creation evidence before the application reports success.
-/// Caller-requested creation records are idempotent by conversation identity so
-/// an interrupted first audit delivery can be safely retried from stored evidence.
 pub trait ConversationCreationAudit: Send + Sync {
     fn record(&self, record: ConversationCreationAuditRecord) -> ConversationFuture<'_, ()>;
 }
@@ -229,35 +212,6 @@ pub trait ConversationModeAudit: Send + Sync {
     ) -> ConversationFuture<'_, ()>;
 }
 
-/// Immutable evidence that a conversation was deleted, committed before any of
-/// its history is erased.
-///
-/// Built from the stored tombstone, not from whichever request is asking: a
-/// delete repeated to finish an incomplete erasure — or the gateway finishing
-/// it after a restart — records the one deletion in the name of the request
-/// that decided it, so the record is the same each time
-/// (`a_deleted_conversation_refuses_every_command_on_it`,
-/// `an_unfinished_deletion_is_finished_and_recorded_when_the_gateway_starts`).
-/// `correlation_id` names that request, which is allowed for the reason
-/// [`ConversationFileLinkAuditRecord`] gives: the record is *of* it.
-///
-/// `provider_session_id` is what the conversation's saved history named as the
-/// provider's own session, read after the agent was confirmed stopped and
-/// before the history is erased. It is the only link that survives from this
-/// conversation to execution evidence keyed by that session, and to whatever
-/// the agent kept of it. `None` means the history named none: the agent never
-/// attached.
-///
-/// `provider_erasure` is what became of the agent's own record of that
-/// session, as the exchange with the agent confirmed it — never more: an
-/// agent that acknowledged a delete may have archived rather than erased
-/// (`the_agents_own_record_is_asked_to_go_after_the_stop_and_before_the_history`).
-/// The record is written only once that is settled, so it says one thing and
-/// is never contradicted by a retry.
-///
-/// There is no observation time here: the sink assigns it when it commits the
-/// record, from its own clock. `requested_at_ms` is the service's reading when
-/// the deciding request arrived.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ConversationDeletionAuditRecord {
     pub conversation_id: ConversationId,
@@ -273,34 +227,14 @@ pub struct ConversationDeletionAuditRecord {
     pub requested_at_ms: u64,
 }
 
-/// Why a conversation was deleted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ConversationDeletionCause {
-    /// A verified caller who owns it asked. Nothing deletes a conversation on
-    /// its own.
     CallerRequested,
 }
 
-/// Commits deletion evidence before a conversation's history is erased.
-///
-/// Records are idempotent by conversation identity: one conversation is
-/// deleted once, so the same record repeated is acknowledged again, and a
-/// record contradicting the one stored is refused. An unavailable sink leaves
-/// the history where it is.
 pub trait ConversationDeletionAudit: Send + Sync {
     fn record(&self, record: ConversationDeletionAuditRecord) -> ConversationFuture<'_, ()>;
 }
-/// Waits for one-time runtime preparation to finish before this context opens a
-/// provider on a request path.
-///
-/// The first launch of a newly installed runtime is scanned by the operating
-/// system, and that cost belongs to whoever pays it first. When something else
-/// is already paying it, a conversation joins that work instead of starting a
-/// second cold launch of its own.
-///
-/// Waiting is all this promises. Preparation failing is not evidence that this
-/// conversation's launch will fail, so there is no failure to return: the
-/// conversation opens its provider and reports its own outcome either way.
 pub trait RuntimeReadiness: Send + Sync {
     fn wait(&self) -> Pin<Box<dyn Future<Output = ()> + Send + '_>>;
 }
@@ -312,57 +246,23 @@ pub struct SettledChoice {
     pub approval_mode: ConversationApprovalMode,
 }
 
-/// Stores only conversation ownership, and the tombstone of one that was
-/// deleted. The SDK stores execution history separately.
-///
-/// A conversation read back carries its tombstone when it has one, so a reader
-/// does not see a deleted conversation as a live one: `load` returns it with
-/// its [`Conversation::deletion`], and `create` for its identity
-/// returns it as [`ConversationCreationDisposition::Existing`] rather than
-/// creating it again
-/// (`a_tombstone_outlives_reopening_and_its_identity_is_never_created_again`).
 pub trait ConversationRepository: Send + Sync {
-    /// The conversation as it is recorded, or `None` when there is no record
-    /// of it. [`ConversationError::AgentUnsupported`] for a record written
-    /// before records named their agent; [`ConversationError::Metadata`] for
-    /// one that cannot be read.
     fn load(&self, id: &ConversationId) -> ConversationFuture<'_, Option<Conversation>>;
-    /// Move `id` from `transfer.from` to `transfer.to`, recording the move in
-    /// the same write: it enters the new owner's catalogue as new and both
-    /// owners' heads move. `false`, and nothing written, when it is not
-    /// `transfer.from`'s now or is deleted. Only an owner move, holding
-    /// `moving`, writes one.
     fn transfer(
         &self,
         id: &ConversationId,
         transfer: &OwnerTransfer,
         moving: &OwnerMoving,
     ) -> ConversationFuture<'_, bool>;
-    /// The conversation and its admission token from one read.
-    ///
-    /// Custom stores must take catalogue incarnation, conversation identity
-    /// and the row's creation and monotonic change revisions together. A first tombstone
-    /// advances that revision before inventory work. Replacing the catalogue
-    /// changes the incarnation. There is no second policy check here.
     fn load_admission_snapshot(
         &self,
         id: &ConversationId,
     ) -> ConversationFuture<'_, Option<ConversationAdmissionSnapshot>>;
-    /// Create once: Created acknowledges this exact immutable proposal.
-    /// Existing returns the retained owner unchanged, including its historical
-    /// creation surface, action and time.
-    /// The service correlates Created before effects:
-    /// `creation_created_acknowledgement_preserves_the_admitted_origin` and
-    /// `creation_mislabeled_historical_created_refuses_before_audit_and_recovers`.
     fn create(&self, conversation: Conversation) -> ConversationFuture<'_, ConversationCreation>;
-    /// Persist intent under the conversation row's write lock. An existing
-    /// request is returned unchanged; a different request cannot supersede a
-    /// pending one. No provider call precedes acknowledgement of this write.
     fn begin_mode_change(
         &self,
         request: ConversationModeRequest,
     ) -> ConversationFuture<'_, ConversationModeRequest>;
-    /// Read the one unfinished request before opening or admitting work.
     fn pending_mode_change(
         &self,
         id: &ConversationId,
@@ -372,7 +272,6 @@ pub trait ConversationRepository: Send + Sync {
         id: &ConversationId,
         request_id: &str,
     ) -> ConversationFuture<'_, Option<ConversationModeRequest>>;
-    /// Acknowledge the exact model intent before a native control is sent.
     fn begin_model_change(
         &self,
         request: ConversationModelRequest,
@@ -392,7 +291,6 @@ pub trait ConversationRepository: Send + Sync {
         request_id: &str,
         application: ConversationModelApplication,
     ) -> ConversationFuture<'_, ConversationModelRequest>;
-    /// Commit the acknowledged model and approval selection in one transaction.
     fn finish_model_change(
         &self,
         id: &ConversationId,
@@ -400,14 +298,10 @@ pub trait ConversationRepository: Send + Sync {
         state: ConversationModelRequestState,
         terminal_failure_code: Option<SessionErrorCode>,
     ) -> ConversationFuture<'_, ConversationModelRequest>;
-    /// Persist an admitted switch to another agent before the agent it runs
-    /// on is stopped. The same request is returned as it was saved; another
-    /// is refused while one, or a model or approval-mode change, is pending.
     fn begin_agent_switch(
         &self,
         request: ConversationAgentSwitch,
     ) -> ConversationFuture<'_, ConversationAgentSwitch>;
-    /// The one unsettled switch, which the next opening runs.
     fn pending_agent_switch(
         &self,
         id: &ConversationId,
@@ -423,9 +317,6 @@ pub trait ConversationRepository: Send + Sync {
         &self,
         request: ConversationAgentSwitch,
     ) -> ConversationFuture<'_, ConversationAgentSwitch>;
-    /// Settle a pending switch as the history decided it, committing the
-    /// requested agent and model in the same transaction when it was
-    /// applied. A settled one is returned as it stands when `state` agrees.
     fn finish_agent_switch(
         &self,
         id: &ConversationId,
@@ -437,112 +328,55 @@ pub trait ConversationRepository: Send + Sync {
         id: &ConversationId,
         choice: SettledChoice,
     ) -> ConversationFuture<'_, Conversation>;
-    /// Whether a committed choice was made without an open provider session.
-    /// A cold owner must verify its attachment before admitting a turn.
     fn requires_mode_verification(&self, id: &ConversationId) -> ConversationFuture<'_, bool>;
-    /// Record that `id`'s agent closed its thread (`close_thread`): every
-    /// opening of it parks its agent once idle, until [`Self::open_thread`].
-    /// Durable before it returns; closing a closed one is not an error.
     fn close_thread(&self, id: &ConversationId) -> ConversationFuture<'_, ()>;
-    /// A new message opened `id`'s thread again: its close is gone. Durable
-    /// before it returns; one not closed is not an error.
     fn open_thread(&self, id: &ConversationId) -> ConversationFuture<'_, ()>;
-    /// Whether `id`'s agent closed its thread and no message has opened it
-    /// since.
     fn thread_closed(&self, id: &ConversationId) -> ConversationFuture<'_, bool>;
-    /// Every conversation `organization` and `owner` hold that has no
-    /// tombstone, in any app namespace, listed by the catalogue or not: the
-    /// record is what makes a conversation someone's, so a create counts
-    /// from the moment it is written.
     fn owned(&self, owner: &Owner) -> ConversationFuture<'_, Vec<ConversationId>>;
     fn of_app(
         &self,
         organization: &OrganizationId,
         app: &PrincipalId,
     ) -> ConversationFuture<'_, Vec<ConversationId>>;
-    /// Retain the observed provider/deferred outcome before delivering it to
-    /// the independent audit sink. Repeated identical observations agree.
     fn observe_mode_application(
         &self,
         id: &ConversationId,
         request_id: &str,
         application: ConversationModeApplication,
     ) -> ConversationFuture<'_, ConversationModeRequest>;
-    /// Commit the chosen mode and the request's terminal state atomically.
     fn finish_mode_change(
         &self,
         id: &ConversationId,
         request_id: &str,
         state: ConversationModeRequestState,
     ) -> ConversationFuture<'_, ConversationModeRequest>;
-    /// Write the conversation's tombstone, or carry the one it has further,
-    /// and return the conversation as it now stands.
-    ///
-    /// What is stored is what [`Conversation::deleted`] makes of the stored
-    /// conversation and `deletion` — the domain's rule that the first decision
-    /// stands; an implementation only persists it. Durable before it
-    /// returns. [`ConversationError::NotFound`] when there is no ownership
-    /// record to delete; [`ConversationError::AgentUnsupported`] for a record
-    /// written before records named their agent, as [`Self::load`] answers
-    /// it; [`ConversationError::Metadata`] for a record that cannot be read,
-    /// a tombstone that could not stand beside it
-    /// ([`Conversation::deleted`]), which is not written, or a write that
-    /// could not be made durable. That last may already have landed — a
-    /// tombstone published whose directory could not then be synced — so a
-    /// caller cannot take any error here to mean nothing was written.
     fn record_deletion(
         &self,
         id: &ConversationId,
         deletion: ConversationDeletion,
     ) -> ConversationFuture<'_, Conversation>;
-    /// Every conversation whose tombstone says its erasure has not finished,
-    /// whoever owns it: the startup finish's question
-    /// ([`super::ConversationService::finish_deletions`]).
-    ///
-    /// A tombstone whose conversation cannot even be named is left out and
-    /// counted, since it may be one of them. Only being unable to ask at all
-    /// is an error.
     fn unfinished_deletions(&self) -> ConversationFuture<'_, UnfinishedDeletions>;
 }
 
-/// Which conversations may have a turn that a restart would leave unfinished:
-/// the startup sweep's question
-/// ([`super::ConversationService::resume_unfinished`]).
 pub trait UnfinishedTurns: Send + Sync {
-    /// Mark `id`. Durable before it returns; marking a marked one is not an
-    /// error.
     fn mark(&self, id: &ConversationId) -> ConversationFuture<'_, ()>;
-    /// Remove `id`'s mark. Durable before it returns; one already gone is
-    /// not an error.
     fn clear(&self, id: &ConversationId) -> ConversationFuture<'_, ()>;
-    /// Mark `id` with a retry due at `retry_at_ms` (Unix milliseconds), the
-    /// `failures`th in a row. Durable before it returns; it marks `id` if it
-    /// was not, and replaces any retry it had.
     fn defer(
         &self,
         id: &ConversationId,
         failures: u32,
         retry_at_ms: u64,
     ) -> ConversationFuture<'_, ()>;
-    /// Every marked conversation. A mark whose conversation cannot be named
-    /// is left out and logged: there is nothing it could open.
     fn marked(&self) -> ConversationFuture<'_, Vec<UnfinishedMark>>;
 }
 
-/// One conversation [`UnfinishedTurns`] holds a mark for.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UnfinishedMark {
-    /// The conversation that may have unfinished turns.
     pub conversation_id: ConversationId,
-    /// How many failure retries in a row it has had; zero when none.
     pub failures: u32,
-    /// When its next failure retry is due, in Unix milliseconds; `None` when
-    /// it waits for none and is resumed at once.
     pub retry_at_ms: Option<u64>,
 }
 
-/// One move of work to another owner, recorded with the move: who it went
-/// from and to, who asked, through which surface and request, and when.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OwnerTransfer {
     pub from: Owner,
@@ -553,13 +387,9 @@ pub struct OwnerTransfer {
     pub at_ms: u64,
 }
 
-/// What [`ConversationRepository::unfinished_deletions`] found.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct UnfinishedDeletions {
-    /// Each conversation whose tombstone says its erasure has not finished.
     pub conversations: Vec<ConversationId>,
-    /// Tombstones of unfinished deletions whose conversation could not be
-    /// named, so are not among [`Self::conversations`].
     pub unreadable: usize,
 }
 
@@ -579,26 +409,7 @@ pub trait ConversationCreations: Send + Sync {
     ) -> ConversationFuture<'_, Vec<CreationCount>>;
 }
 
-/// Answers what a list of one owner's conversations shows, from ownership,
-/// tombstones and summaries together, reading only that owner's.
-///
-/// A port of its own because the answer spans [`ConversationRepository`] and
-/// [`ConversationSummaries`]: a store that keeps both answers it in one
-/// question, without reading anybody else's conversations
-/// (docs/adr/done/196-conversation-metadata-database.md).
 pub trait ConversationListing: Send + Sync {
-    /// The conversations `organization` and `owner` hold, narrowed by `reader`,
-    /// that are not deleted
-    /// and have a summary whose archived flag is `archived`: most recently
-    /// updated first, then by identity, at most `limit` of them.
-    ///
-    /// Whose a conversation is, is [`Conversation::allows`]'s answer, and a
-    /// store gives the same one while reading only this owner's rows
-    /// (`the_list_asks_whose_a_conversation_is_as_the_domain_answers_it`,
-    /// `the_list_query_reads_only_its_owners_rows_however_many_others_there_are`).
-    /// A row of this owner's that cannot be read back is left out and counted,
-    /// since it may belong in the list. Only being unable to ask at all is an
-    /// error.
     fn list(
         &self,
         owner: &Owner,
@@ -606,20 +417,6 @@ pub trait ConversationListing: Send + Sync {
         limit: usize,
         reader: &Reader,
     ) -> ConversationFuture<'_, ListedConversations>;
-    /// One page of the reader-scoped catalogue, creation order, under the same
-    /// archived filter as [`Self::list`].
-    ///
-    /// `cursor` is absent on the first page. A later page echoes the cursor
-    /// the previous page returned: the same incarnation and boundary, then
-    /// the next descriptor. Deleted rows, rows with no summary, and the other
-    /// archived flag are left out of [`ObservedConversations::conversations`]
-    /// and still advance the cursor. A row that cannot be read back is left
-    /// out, the page is not complete, and it names no cursor, so the pass
-    /// does not skip it and later claim to be finished
-    /// (`an_unreadable_summary_leaves_the_page_unfinished_and_keeps_the_others`).
-    /// [`ObservedConversations::complete`] is true only when the pass has
-    /// returned every matching summary up to the captured head. This does not
-    /// newest-first list bound.
     fn observe(
         &self,
         owner: &Owner,
@@ -643,9 +440,6 @@ pub trait ConversationListing: Send + Sync {
         archived: bool,
         reader: &Reader,
     ) -> ConversationFuture<'_, Vec<ListedConversation>>;
-    /// Every catalogue owner. The usage-limit preference scans these, not the
-    /// caller who changed it. An owner id that cannot be read is an error:
-    /// skipping it would report the walk finished.
     fn owners(&self) -> ConversationFuture<'_, Vec<Owner>>;
     fn owners_of_app(
         &self,
@@ -669,28 +463,18 @@ impl Catalogue {
     }
 }
 
-/// Where an observation pass resumes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ObservationCursor {
-    /// Catalogue database incarnation captured with this pass.
     pub incarnation: String,
-    /// Reader-scoped head captured when the pass began.
     pub boundary: u64,
-    /// Creation revision of the last descriptor already returned.
     pub creation: u64,
-    /// Identity of that descriptor.
     pub id: ConversationId,
 }
 
-/// What [`ConversationListing::observe`] read from one catalogue page.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ObservedConversations {
-    /// Matching summaries from this page, creation order.
     pub conversations: Vec<ListedConversation>,
-    /// Whether the pass is finished. False when further descriptors remain,
-    /// or when this page cannot say where to resume.
     pub complete: bool,
-    /// Present when [`Self::complete`] is false and another page can be asked.
     pub cursor: Option<ObservationCursor>,
 }
 
@@ -715,38 +499,20 @@ pub struct ChangedConversations {
     pub next: Option<ChangeCursor>,
 }
 
-/// What [`ConversationListing::list`] read.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ListedConversations {
-    /// A paired reader's head from the same metadata snapshot as its rows.
-    /// Owner-only substitutes may omit it; a paired read requires it.
     pub head: Option<CatalogueHead>,
-    /// In the order listed.
     pub conversations: Vec<ListedConversation>,
-    /// How many rows among the ones asked for could not be read, so are not
-    /// among [`Self::conversations`].
     pub unreadable: usize,
 }
 
-/// One conversation in a list, with what the list shows about it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ListedConversation {
-    /// The conversation, as its ownership record reads.
     pub conversation: Conversation,
-    /// Its title, last line said, time and archived flag.
     pub summary: ConversationSummary,
-    /// The grant capabilities read with this row, absent for owner reads.
     pub held: Option<Capabilities>,
 }
 
-/// Keeps what a list of conversations shows about each one: its title, the
-/// last thing said, and when.
-///
-/// Apart from [`ConversationRepository`] on purpose. Ownership is written once
-/// and is evidence; a summary is rewritten on every turn and is a projection
-/// of what was said. A conversation with no summary is still a conversation,
-/// and a summary that could not be written leaves the list stale, never the
-/// conversation broken.
 pub trait ConversationSummaries: Send + Sync {
     fn bind_answer(
         &self,
@@ -760,8 +526,6 @@ pub trait ConversationSummaries: Send + Sync {
         ask_id: &str,
     ) -> ConversationFuture<'_, Option<AnswerAttempt>>;
     fn load(&self, id: &ConversationId) -> ConversationFuture<'_, Option<ConversationSummary>>;
-    /// Replace the conversation's summary with `summary`. A deleted identity
-    /// refuses late writes, preserving its catalogue deletion marker.
     fn record(
         &self,
         id: &ConversationId,
@@ -769,19 +533,10 @@ pub trait ConversationSummaries: Send + Sync {
         project_id: &str,
         settled_by_principal: Option<&str>,
     ) -> ConversationFuture<'_, ()>;
-    /// Remove the conversation's summary, if it has one, with the ask that
-    /// waits on it. Durable before it returns; a summary that is already
-    /// gone is not an error.
     fn erase(&self, id: &ConversationId) -> ConversationFuture<'_, ()>;
     fn decisions(&self, id: &ConversationId) -> ConversationFuture<'_, DecisionsRead>;
-    /// Every decision still waiting whose auto-pick nobody paused, with its
-    /// conversation's owner and their settings: what auto-pick looks at.
     fn auto_picks_waiting(&self) -> ConversationFuture<'_, Vec<WaitingAutoPick>>;
-    /// Every conversation with a decision still waiting, paused or not, with
-    /// the person it is asked of: what the share settle pass looks at.
     fn asks_waiting(&self) -> ConversationFuture<'_, Vec<(ConversationId, PrincipalId)>>;
-    /// Pause auto-pick on ask `ask_id`, at `paused_at_ms`, or resume it with
-    /// `None`. False when it is not waiting there.
     fn pause_auto_pick(
         &self,
         id: &ConversationId,
@@ -1577,8 +1332,6 @@ pub struct DecisionsRead {
     pub complete: bool,
 }
 
-/// A decision auto-pick may answer: still waiting, not paused, with who owns
-/// its conversation and how their decisions behave.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WaitingAutoPick {
     pub conversation: ConversationId,
@@ -1587,7 +1340,6 @@ pub struct WaitingAutoPick {
     pub ask: nessa_session_view::view::OwnerAsk,
 }
 
-/// An image as a caller submitted it, before any of it has been checked.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SubmittedImage {
     pub digest: String,
@@ -1595,11 +1347,6 @@ pub struct SubmittedImage {
     pub size: u64,
 }
 
-/// One message as a caller submitted it, before any of it has been checked.
-///
-/// Grouped rather than passed one by one, for the same reason
-/// `ConversationDependencies` is: the three parts of a message change together,
-/// and a caller that forgets one should not compile.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SubmittedMessage {
     pub expected_ask_id: Option<String>,
@@ -1607,36 +1354,18 @@ pub struct SubmittedMessage {
     pub follow_up_of: Option<String>,
     pub voice_grant_id: Option<String>,
     pub expected_selection: Option<(AgentId, ConversationModelId)>,
-    /// Non-image uploads held by this conversation.
     pub uploads: Vec<SubmittedUpload>,
     pub text: String,
-    /// Images already uploaded into this conversation, in attachment order.
     pub images: Vec<SubmittedImage>,
-    /// Files on this machine the message points the agent at, in attachment
-    /// order. Nothing was uploaded for these.
     pub files: Vec<SubmittedFile>,
     pub artifact: Option<SubmittedArtifact>,
     pub person_words: Vec<SubmittedPersonWords>,
-    /// How the person's own client says it sent this, when a client sent
-    /// it. Recorded with the turn's origin, and nothing more: it decides
-    /// nothing, and is not part of what makes two sends the same message.
     pub sent_from: Option<SentFrom>,
 }
 
-/// How a person's own client says it sent a message: which client, as the
-/// connection named itself when it signed in, and whether the words were
-/// spoken in a voice call rather than typed.
-///
-/// The connection claims both and nothing checks them: a client chooses its
-/// own name, and the credential, not this, is who sent it. They are kept as
-/// attribution in the turn's origin record, never as a reason to allow or
-/// refuse anything.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SentFrom {
-    /// The client id the connection gave at its handshake, such as
-    /// `nessa-browser`, `nessa-cli` or `nessa-mcp`.
     pub client: String,
-    /// The words came from a voice call.
     pub spoken: bool,
 }
 
@@ -1654,72 +1383,16 @@ pub struct SubmittedArtifact {
     pub comment: Option<String>,
 }
 
-/// A path as a caller submitted it, before any of it has been checked.
-///
-/// Unlike an image, nothing was uploaded for this and there is nothing for the
-/// conversation to hold, so there is no ownership to verify: the whole of what
-/// the gateway can check is whether the path can be said, which is the domain's
-/// rule. See [`ConversationFileLinkAuditRecord`] for what it records instead.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SubmittedFile {
     pub path: String,
 }
 
-/// Immutable evidence that a verified caller submitted a message naming files
-/// on this machine.
-///
-/// This is recorded because it is the only trace of it. An image is uploaded
-/// first, so the attachments context already records who put it there; a path
-/// is uploaded nowhere, and the reach it asks for — the agent may open these
-/// files, anywhere on the disk, once the reader approves each read — would
-/// otherwise exist only inside a prompt nobody keeps.
-///
-/// **This is intent, not a confirmed effect, and the field names say so.**
-/// `before` and `after` are about the submission and nothing else: a message
-/// that named no files now names these. Three things it deliberately does not
-/// claim, in increasing order of how far away they are:
-///
-/// - that the message was admitted. The record is written first, because the
-///   failure worth avoiding is an agent holding a path with no record of who
-///   pointed it there. A submission refused after this — over its token budget,
-///   or conflicting with one the agent already has — leaves a record that is
-///   still true: somebody did submit it.
-/// - that the agent received the files. It receives a link, as text.
-/// - that anything was read. Every read is a separate tool call the reader
-///   approves one at a time, and the agent may never make one.
-///
-/// Because it records a naming rather than a grant, there is nothing for a
-/// later queue removal, cancellation, close, or restoration to transition: none
-/// of those makes it untrue that the message named these files, and none of
-/// them un-names them. Evidence of what the agent actually did with a link
-/// belongs to the permission audit, which records each approved read.
-///
-/// There is no separate correlation identifier, and its absence is deliberate.
-/// `execution_id` is what correlates this: the record is about one submission,
-/// and that is the submission's name. The wire's `requestId` identifies one
-/// *attempt* at it, and a submission can be attempted more than once — a send
-/// whose dispatch failed comes back under the same execution identity and a
-/// fresh request identity. Recording the attempt inside a record keyed by the
-/// submission made those two disagree: the second attempt built a differing
-/// document, the sink refused it as contradictory evidence, and the submission
-/// became permanently unsendable while reporting a sink failure that had not
-/// happened.
-///
-/// [`ConversationCreationAuditRecord`] and [`AttachmentRelease`] do carry one,
-/// and the asymmetry is the rule rather than an exception to it: a record may
-/// name the request when the record is *of* that request, and may not when the
-/// record is of something a caller may attempt more than once. Creation writes
-/// a record per transition — an original and a later reopen are two records
-/// with two causes — and a release happens once per close. This one is keyed by
-/// a submission that is deliberately retryable, so the request identity is the
-/// one field about it that is not stable.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ConversationFileLinkAuditRecord {
     pub conversation_id: ConversationId,
     pub organization_id: OrganizationId,
-    /// The submission whose message names these files.
     pub execution_id: String,
-    /// Every path, in attachment order, exactly as the message carries it.
     pub paths: Vec<String>,
     pub before: ConversationFileLinkState,
     pub after: ConversationFileLinkState,
@@ -1729,34 +1402,18 @@ pub struct ConversationFileLinkAuditRecord {
     pub observed_at_ms: u64,
 }
 
-/// Whether a submission names files. Not whether the agent has them, and not
-/// whether anything was opened; see [`ConversationFileLinkAuditRecord`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ConversationFileLinkState {
     NotNamed,
     Named,
 }
 
-/// Why a submission came to name files.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ConversationFileLinkCause {
-    /// A verified caller sent a message naming them. There is no automatic
-    /// cause: nothing but a person's own submission puts a path in a prompt.
     CallerSubmitted,
 }
 
-/// Commits file-naming evidence before the submission is admitted.
-///
-/// Records are idempotent by conversation and submission identity, so a retry
-/// of the same submission reconciles the same evidence rather than writing a
-/// second record — and a submission claiming *different* paths under an
-/// identity already recorded is a contradiction the sink refuses, which is what
-/// keeps the trail from being made to name a file nobody sent. An unavailable
-/// sink refuses the submission: an agent given a path with no record of who
-/// pointed it there is the thing this prevents.
 pub trait ConversationFileLinkAudit: Send + Sync {
-    /// Stored-input submission and automatic delivery evidence. An adapter that
-    /// cannot commit this evidence refuses uploaded input rather than faking success.
     fn record_input(&self, _record: super::InputFileAudit) -> ConversationFuture<'_, ()> {
         Box::pin(async { Err(ConversationError::Audit) })
     }
@@ -1764,42 +1421,20 @@ pub trait ConversationFileLinkAudit: Send + Sync {
     fn record(&self, record: ConversationFileLinkAuditRecord) -> ConversationFuture<'_, ()>;
 }
 
-/// Durable evidence of where one attempt at a submission came from,
-/// committed before the submission is admitted.
-///
-/// Like [`ConversationFileLinkAuditRecord`], it records intent: somebody, from
-/// here, asked for this turn. A submission refused after it leaves a record
-/// that is still true. It is keyed by the conversation, the submission and
-/// the attempt (`request_id`): one submission may be attempted from more than
-/// one client, such as a send the phone's outbox retries after the window
-/// gave up, and each attempt says where it came from. The attempt the agent
-/// took is the one whose request the execution audit's `queue_admitted`
-/// record names. Only an attempt the agent has not already seen is recorded.
-///
-/// `origin` is the turn's origin as [`TurnOrigin`](super::TurnOrigin) reads
-/// it from the facts the turn is saved with, read when it is submitted.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ConversationTurnOriginAuditRecord {
     pub conversation_id: ConversationId,
     pub organization_id: OrganizationId,
-    /// The submission.
     pub execution_id: String,
-    /// The attempt at it.
     pub request_id: String,
-    /// `None` when it could not be read: the registry it is read from was
-    /// unavailable. The initiator below is what it would have been read from.
     pub origin: Option<super::TurnOrigin>,
-    /// What the person's client said about how it sent this, when one did.
     pub sent_from: Option<SentFrom>,
     pub initiator_principal_id: PrincipalId,
     pub initiator_surface_id: String,
     pub observed_at_ms: u64,
 }
 
-/// Commits turn-origin evidence before the submission is admitted.
 pub trait ConversationTurnOriginAudit: Send + Sync {
-    /// Commit `record`, or fail: a submission whose origin cannot be recorded
-    /// is refused.
     fn record(&self, record: ConversationTurnOriginAuditRecord) -> ConversationFuture<'_, ()>;
 }
 
@@ -1861,17 +1496,13 @@ pub trait NamedFileNudgeAudit: Send + Sync {
         -> ConversationFuture<'_, bool>;
 }
 
-/// Why a conversation let go of the files uploaded into it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AttachmentReleaseCause {
-    /// The verified caller closed the conversation.
     ConversationClosed,
-    /// The verified caller deleted the conversation.
     ConversationDeleted,
     RevisionSettled,
 }
 
-/// A verified caller's release of one conversation's uploaded files.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AttachmentRelease {
     pub organization_id: OrganizationId,
@@ -1882,13 +1513,7 @@ pub struct AttachmentRelease {
     pub correlation_id: String,
 }
 
-/// What a conversation needs from wherever uploaded files are kept.
-///
-/// A message refers to images by digest. Before accepting one, the service asks
-/// whether *this* conversation holds exactly those bytes, so a digest learned
-/// elsewhere cannot be used to read another owner's upload.
 pub trait ConversationAttachments: Send + Sync {
-    /// Exact held stored input. An adapter without general-file support refuses it.
     fn holds_file<'a>(
         &'a self,
         _organization: &'a OrganizationId,
@@ -1899,31 +1524,18 @@ pub trait ConversationAttachments: Send + Sync {
     }
 
     fn offers_images(&self, agent: nessa_types::agents::AgentId, model: &str) -> bool;
-    /// Whether the conversation holds an upload whose digest, media type, and
-    /// size all agree with `image`.
     fn holds<'a>(
         &'a self,
         organization_id: &'a OrganizationId,
         conversation_id: &'a ConversationId,
         image: &'a ImageReference,
     ) -> ConversationFuture<'a, bool>;
-    /// Let go of everything the conversation holds. The implementation records
-    /// the release with its cause and initiator; an `Err` reports that some of
-    /// it, or its evidence, could not be completed after every part was tried.
     fn release(&self, release: AttachmentRelease) -> ConversationFuture<'_, ()>;
-    /// Let go of the conversation's hold on exactly `file`, recorded as
-    /// [`Self::release`] records, and whether there was one to let go of.
     fn release_file<'a>(
         &'a self,
         release: AttachmentRelease,
         file: &'a PublishedFile,
     ) -> ConversationFuture<'a, bool>;
-    /// One range of a file the conversation holds, read for the person an
-    /// upload is placed for: at most `range.max_bytes` and at
-    /// most one of the store's own ranges, from `range.offset`, and only
-    /// while the conversation is that person's and still holds exactly that
-    /// file — asked again for every range, so a hold let go between two
-    /// ranges stops the read there.
     fn read_held(
         &self,
         range: HeldRange,
@@ -1967,34 +1579,23 @@ pub trait ConversationAttachments: Send + Sync {
     }
 }
 
-/// One range of a held file, asked for a person.
 #[derive(Clone, Debug)]
 pub struct HeldRange {
     pub organization_id: OrganizationId,
-    /// Whose read it is: the conversation must be theirs.
     pub principal_id: String,
     pub conversation_id: ConversationId,
-    /// Exactly which file: its digest, media type and size together.
     pub file: PublishedFile,
     pub offset: u64,
     pub max_bytes: usize,
 }
 
-/// Why a range of a held file was not read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HeldRangeError {
-    /// The conversation is not that person's, or no longer holds exactly
-    /// that file.
     NotHeld,
-    /// The store's one read slot stayed taken by reads ahead of this one;
-    /// the same range may be asked again.
     Busy,
-    /// The store could not say, or could not read the bytes, or the range
-    /// is not one of the file's.
     Unavailable,
 }
 
-/// Original stored input, before domain validation.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SubmittedUpload {
     pub digest: String,

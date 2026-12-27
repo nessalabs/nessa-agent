@@ -102,8 +102,6 @@ fn evidence_cause_agrees_with_admission_and_confirmed_upgrade_authority() {
     );
 }
 
-/// The names this gateway writes are the published ones, the file the desktop
-/// host reads too (ADR 221).
 #[test]
 fn refusal_names_are_the_published_ones() {
     let published: serde_json::Value = serde_json::from_str(include_str!(

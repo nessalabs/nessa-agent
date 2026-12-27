@@ -1,4 +1,3 @@
-//! A restored provider session ID does not merge distinct backend cleanup owners.
 use std::collections::HashSet;
 use uuid::Uuid;
 

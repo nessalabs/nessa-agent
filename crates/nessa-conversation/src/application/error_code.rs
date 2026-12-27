@@ -1,7 +1,3 @@
-//! The protocol code each conversation error is answered with: the one
-//! mapping, read by the wire when it answers and by the audit when it records
-//! what an app's message was answered with (#390). The codes are the product
-//! contract's, generated from the schema.
 use super::{ConversationError, DeletionFailures, StopCause};
 use nessa_agent_domain::agent_execution::leases::LeaseRefusal;
 use nessa_agent_engine::handles::{
@@ -44,19 +40,13 @@ pub fn error_code(error: &ConversationError) -> SessionErrorCode {
         ConversationError::CommentTargetGone => SessionErrorCode::CommentTargetGone,
         ConversationError::CommentsFull => SessionErrorCode::ArtifactLimitReached,
         ConversationError::CommentRateLimited => SessionErrorCode::RateLimited,
-        // Everything was let go and only the evidence of it was lost, so there
-        // is no cleanup left to retry: the answer is the lost record.
         ConversationError::AttachmentCleanup {
             storage_failures: 0,
             ..
         } => SessionErrorCode::AuditUnavailable,
-        // The conversation did close; what failed is cleanup the caller can retry.
         ConversationError::AttachmentRelease(_) | ConversationError::AttachmentCleanup { .. } => {
             SessionErrorCode::AttachmentCleanupUnavailable
         }
-        // The conversation did not close, which is what a caller must act on;
-        // closing again also lets go of the uploads again. The release failure
-        // stays in the typed error and the log, not in a second wire code.
         ConversationError::CloseIncomplete { agent, .. } => error_code(agent),
         ConversationError::NotFound => SessionErrorCode::SessionNotFound,
         ConversationError::DeferredSourceUnavailable => SessionErrorCode::DeferredSourceUnavailable,
@@ -85,9 +75,6 @@ pub fn error_code(error: &ConversationError) -> SessionErrorCode {
         ConversationError::LeaseRefused(LeaseRefusal::SandboxUnavailable) => {
             SessionErrorCode::SandboxUnavailable
         }
-        // Every other refusal was a remote host's answer (ADR 1417): the
-        // workspace could not be had, worth asking again. Not
-        // `agent_not_configured`, which names this gateway's own config.json.
         ConversationError::LeaseRefused(
             LeaseRefusal::EnvironmentUnreachable
             | LeaseRefusal::EnvironmentBusy
@@ -100,8 +87,6 @@ pub fn error_code(error: &ConversationError) -> SessionErrorCode {
         ConversationError::EnvironmentNotConfigured | ConversationError::PlaceRefused(_) => {
             SessionErrorCode::EnvironmentNotConfigured
         }
-        // Saved state this build cannot read and never will: the same answer
-        // as an unreadable history, which no retry changes.
         ConversationError::LeaseUnreadable | ConversationError::PlacementUnreadable => {
             SessionErrorCode::SessionUnreadable
         }
@@ -150,13 +135,6 @@ pub fn error_code(error: &ConversationError) -> SessionErrorCode {
             SessionErrorCode::AuditUnavailable
         }
         ConversationError::AdmissionEvidence(_) => SessionErrorCode::Unavailable,
-        // A record this build cannot read will not become readable later.
-        // `AnotherVersion` is that marker. `Corrupt` on this path is stored
-        // data that does not decode. Opening that chat answers the permanent
-        // code the panel already shows as can't-open. `Store` is the records
-        // database, not those bytes, so it stays the retryable storage code
-        // with every other storage failure. A fold race is `Io`, and a lease
-        // someone else holds stays the retryable code.
         ConversationError::Storage(
             StorageError::Corrupt(_) | StorageError::AnotherVersion { .. },
         ) => SessionErrorCode::SessionUnreadable,
@@ -210,7 +188,6 @@ pub fn error_code(error: &ConversationError) -> SessionErrorCode {
                 _ => SessionErrorCode::AgentOperationFailed,
             }
         }
-        // Audit already named this with the protocol's code.
         ConversationError::McpApp(error) => error.code(),
     }
 }
@@ -252,14 +229,7 @@ fn not_started(why: &StartFault) -> SessionErrorCode {
     }
 }
 
-/// A delete that happened and did not finish. What is left to erase is what a
-/// caller acts on — repeating the delete finishes it — unless the one thing
-/// missing is evidence: a deletion record the sink did not take, which kept
-/// the history too, or uploads let go without their records, where nothing is
-/// left to erase and the answer is the lost record, as it is for `close`.
 fn deletion_incomplete(failures: &DeletionFailures) -> SessionErrorCode {
-    // Every field named, so a new one cannot be left out of this decision
-    // without failing to compile.
     let DeletionFailures {
         background_tasks,
         stop,

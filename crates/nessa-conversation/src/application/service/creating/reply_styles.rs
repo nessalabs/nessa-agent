@@ -9,17 +9,13 @@ use nessa_agent_domain::model_metadata::value_objects::EffortLevel;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
 
-/// Where reply style choices, and each conversation's starting style, are kept.
 pub trait ReplyStyleStore: Send + Sync {
-    /// `owner`'s own choices at the Nessa level (`channel` `None`) or for one
-    /// channel. A role with no choice is `None`.
     fn styles(
         &self,
         organization: &OrganizationId,
         owner: &PrincipalId,
         channel: Option<&ChannelId>,
     ) -> ConversationFuture<'_, RoleStyles>;
-    /// Keep `choice` for `role`, or remove it (`None`) so the level inherits.
     fn set_style(
         &self,
         organization: &OrganizationId,
@@ -28,20 +24,10 @@ pub trait ReplyStyleStore: Send + Sync {
         role: StyleRole,
         choice: Option<ReplyStyle>,
     ) -> ConversationFuture<'_, ()>;
-    /// Fix the role, style and job text `conversation` starts with. The
-    /// first pin stays: a retried creation keeps what the first attempt fixed.
     fn pin(&self, conversation: &ConversationId, start: PinnedStart) -> ConversationFuture<'_, ()>;
-    /// What `conversation` was started with; `None` for one created before
-    /// styles were kept, which is told none. A deleted conversation's pin
-    /// goes with its channel placement (`ChannelStore::forget`).
     fn pinned(&self, conversation: &ConversationId) -> ConversationFuture<'_, Option<PinnedStart>>;
 }
 
-/// What a conversation was started with, fixed once: its role, its style,
-/// and the job text it was told (`None` for a thread, and for a coordinator
-/// pinned before jobs were told). The job is kept as told rather than read
-/// from `StyleRole::job` at each opening, so neither a coordinator from
-/// before nor a later rewording ever changes a saved prompt.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PinnedStart {
     pub role: StyleRole,
@@ -51,18 +37,13 @@ pub struct PinnedStart {
     pub effort: Option<EffortLevel>,
 }
 
-/// The store reply styles are kept in, bound once at startup.
 #[derive(Default)]
 pub struct ReplyStyleBinding {
     store: std::sync::OnceLock<std::sync::Arc<dyn ReplyStyleStore>>,
-    /// Held across a change's read of `before`, its audit and its write, so
-    /// two changes at once never both record the same `before`.
     changes: tokio::sync::Mutex<()>,
 }
 
 impl ConversationService {
-    /// Keep reply styles in `store`. Unbound, no agent is told a style and
-    /// nothing can be changed.
     pub fn bind_reply_styles(&self, store: std::sync::Arc<dyn ReplyStyleStore>) {
         let _ = self.inner.creating.reply_styles.store.set(store);
     }
@@ -106,12 +87,6 @@ impl ConversationService {
         Ok(ReplyStyleSettings::new(scope, nessa, channel))
     }
 
-    /// The caller's Nessa-level choices and, for `channel`, its own, as one
-    /// read.
-    ///
-    /// # Errors
-    /// `ChannelNotFound` for a channel the caller may not change;
-    /// `Metadata` when the choices cannot be read.
     pub async fn reply_styles(
         &self,
         caller: &ConversationCaller,
@@ -122,13 +97,6 @@ impl ConversationService {
             .await
     }
 
-    /// Save `choice` for `role` at the Nessa level or for `channel` (`None`
-    /// there: the level follows the one above again), answering what is
-    /// kept now. Recorded in the settings audit before and after.
-    ///
-    /// # Errors
-    /// As [`Self::reply_styles`]; `Unavailable` when no store is bound;
-    /// `Audit` when the change could not be recorded.
     pub async fn set_reply_style(
         &self,
         caller: &ConversationCaller,
@@ -189,8 +157,6 @@ impl ConversationService {
         self.read_styles(organization, owner, scope).await
     }
 
-    /// Fix the style a conversation being created starts with: its role's
-    /// effective style for its owner and channel, read now.
     pub(in crate::application::service) async fn pin_reply_style(
         &self,
         id: &ConversationId,

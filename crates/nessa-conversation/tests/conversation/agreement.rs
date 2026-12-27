@@ -1,6 +1,3 @@
-//! Numbers this context enforces and the published protocol schema states
-//! again. Each is valid on its own; these check that they describe the same
-//! gateway, so changing one without the other fails here.
 use crate::application::{MAX_LISTED_CONVERSATIONS, MAX_POLICY_REVISION};
 use nessa_agent_domain::agent_execution::tools::{MAX_MCP_NAME_BYTES, MAX_TOOL_INPUT_BYTES};
 use nessa_agent_domain::mcp_apps::MAX_UI_URI_BYTES;
@@ -29,10 +26,8 @@ fn the_list_schema_states_the_bounds_the_summary_rules_keep() {
         summary["preview"]["x-utf8MaxBytes"].as_u64(),
         Some(ConversationPreview::MAX_BYTES as u64)
     );
-    // A title is bounded in characters; at four bytes each it still fits.
     let title_bytes = summary["title"]["x-utf8MaxBytes"].as_u64().unwrap();
     assert!(ConversationTitle::MAX_CHARS as u64 * 4 <= title_bytes);
-    // Every time a row carries is one the domain can hold, and no later.
     for field in ["createdAtMs", "updatedAtMs"] {
         assert_eq!(
             summary[field]["maximum"].as_u64(),
@@ -40,7 +35,6 @@ fn the_list_schema_states_the_bounds_the_summary_rules_keep() {
             "{field}"
         );
     }
-    // The gateway's time a view is stamped with is held to the same range.
     assert_eq!(
         schema["$defs"]["SessionView"]["properties"]["serverNowMs"]["maximum"].as_u64(),
         Some(LATEST_TIME_MS)
@@ -90,8 +84,6 @@ fn a_read_states_the_same_title_bound_as_the_list() {
     let schema = schema();
     let view = &schema["$defs"]["SessionView"];
     let summary = &schema["$defs"]["SessionSummary"]["properties"];
-    // One title, shown by both: the same bound, and required on a read so a
-    // conversation with no title yet says `null` rather than leaving it out.
     assert_eq!(
         view["properties"]["title"]["x-utf8MaxBytes"],
         summary["title"]["x-utf8MaxBytes"]
@@ -110,8 +102,6 @@ fn a_read_states_the_same_title_bound_as_the_list() {
 fn a_rename_states_the_title_bound_the_domain_keeps() {
     let schema = schema();
     let title = &schema["$defs"]["SessionsRenameParams"]["properties"]["title"];
-    // Both count characters (code points): the schema's `maxLength` is the
-    // domain's own bound, and the byte bound fits it at four bytes each.
     assert_eq!(
         title["maxLength"].as_u64(),
         Some(ConversationTitle::MAX_CHARS as u64)
@@ -120,7 +110,6 @@ fn a_rename_states_the_title_bound_the_domain_keeps() {
         title["x-utf8MaxBytes"].as_u64(),
         Some(ConversationTitle::MAX_CHARS as u64 * 4)
     );
-    // And a renamed title fits wherever a title is shown.
     let shown = schema["$defs"]["SessionSummary"]["properties"]["title"]["x-utf8MaxBytes"]
         .as_u64()
         .unwrap();
@@ -135,12 +124,10 @@ fn a_tool_states_the_mcp_name_and_structured_result_bounds_the_view_keeps() {
         tool["structuredContent"]["x-utf8MaxBytes"].as_u64(),
         Some(MAX_STRUCTURED_CONTENT_BYTES as u64)
     );
-    // The input an agent reports is the SDK's to bound; the row says the same.
     assert_eq!(
         tool["input"]["x-utf8MaxBytes"].as_u64(),
         Some(MAX_TOOL_INPUT_BYTES as u64)
     );
-    // The files a call changed are the view's to bound; the schema says the same.
     assert_eq!(
         tool["changes"]["maxItems"].as_u64(),
         Some(MAX_TOOL_CHANGES as u64)
@@ -161,7 +148,6 @@ fn a_tool_states_the_mcp_name_and_structured_result_bounds_the_view_keeps() {
             "{side}"
         );
     }
-    // The names are the SDK domain's, which bounds them; the schema says the same.
     let mcp = &schema["$defs"]["SessionMcpTool"]["properties"];
     for field in ["server", "tool"] {
         assert_eq!(
@@ -170,13 +156,10 @@ fn a_tool_states_the_mcp_name_and_structured_result_bounds_the_view_keeps() {
             "{field}"
         );
     }
-    // The UI resource's URI is the SDK domain's too, bounded the same.
     assert_eq!(
         mcp["resourceUri"]["x-utf8MaxBytes"].as_u64(),
         Some(MAX_UI_URI_BYTES as u64)
     );
-    // The call's arguments are the SDK's one bound, the same a review and an
-    // app's own call already state.
     assert_eq!(
         mcp["argumentsJson"]["x-utf8MaxBytes"].as_u64(),
         Some(nessa_agent_domain::agent_execution::tools::MAX_MCP_ARGUMENTS_BYTES as u64)
@@ -195,9 +178,6 @@ fn an_app_calls_schema_states_the_bounds_the_gateway_keeps() {
         arguments["x-utf8MaxBytes"].as_u64(),
         Some(MAX_APP_ARGUMENTS_BYTES as u64)
     );
-    // An app's arguments are shown whole in its review, which takes any
-    // input the agent's reviews may, and the view carries the same text for
-    // a call the connection saw.
     assert!(
         arguments["x-utf8MaxBytes"].as_u64()
             <= defs["SessionPermission"]["properties"]["argumentsJson"]["x-utf8MaxBytes"].as_u64()
@@ -232,15 +212,12 @@ fn an_apps_message_and_context_schemas_state_the_bounds_the_gateway_keeps() {
     let schema = schema();
     let defs = &schema["$defs"];
     let bytes = |value: &Value| value["x-utf8MaxBytes"].as_u64().unwrap() as usize;
-    // A message from an app is held to what the person's own may take.
     let text = &defs["McpAppsSendMessageParams"]["properties"]["text"];
     assert_eq!(bytes(text), ConversationLimits::default().max_input_bytes);
     assert_eq!(
         bytes(text),
         bytes(&defs["SessionSendParams"]["properties"]["text"])
     );
-    // What the description says of a first message's review is the room an
-    // app's review has, as the gateway keeps it.
     let described = text["description"].as_str().unwrap();
     assert!(described.contains(&format!(
         "at most {} UTF-8 bytes",
@@ -266,7 +243,6 @@ fn an_apps_message_and_context_schemas_state_the_bounds_the_gateway_keeps() {
         "at most {} UTF-8 bytes",
         AppModelContext::MAX_BYTES
     )));
-    // As many as one message carries, which is as many as are held.
     assert!(description.contains(&format!(
         "at most {} mounts",
         UserMessage::MAX_APP_MODEL_CONTEXTS
@@ -282,8 +258,6 @@ fn an_apps_message_and_context_schemas_state_the_bounds_the_gateway_keeps() {
 fn a_share_states_the_policy_revision_bound_the_gateway_keeps() {
     let schema = schema();
     let defs = &schema["$defs"];
-    // The revision a change names, refused past this bound at the socket, and
-    // the revision a share answers: one bound for both.
     for params in ["GrantsSetParams", "GrantsRevokeParams"] {
         assert_eq!(
             defs[params]["properties"]["ifRevision"]["maximum"].as_u64(),
@@ -295,13 +269,10 @@ fn a_share_states_the_policy_revision_bound_the_gateway_keeps() {
         defs["GrantsSetResult"]["properties"]["revision"]["maximum"].as_u64(),
         Some(MAX_POLICY_REVISION)
     );
-    // A revision is a journal sequence, which starts at 1: a share never
-    // answers 0, which a change names only for "no grant held".
     assert_eq!(
         defs["GrantsSetResult"]["properties"]["revision"]["minimum"].as_u64(),
         Some(1)
     );
-    // A listed grant holds a journal sequence too, never 0.
     assert_eq!(
         defs["SessionShare"]["properties"]["revision"]["minimum"].as_u64(),
         Some(1)

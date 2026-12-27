@@ -1,4 +1,3 @@
-//! Submit and exact-turn Stop consume the SDK mutation coordinator.
 use super::super::reviewing::decision_log::FollowUp;
 use super::super::sharing::team_models::Running;
 use super::super::{
@@ -62,9 +61,6 @@ impl ConversationService {
         })
     }
 
-    /// Bind the shared principal command store. A second bind is ignored.
-    /// The socket uses this store for creation, submit, and stop; it does not
-    /// admit those commands when the store is absent.
     pub fn bind_commands(&self, storage: Arc<dyn CreationStorage>) {
         let _ = self.inner.sending.commands.set(storage);
     }
@@ -77,38 +73,10 @@ impl ConversationService {
         ensure_live(self, id, caller).await
     }
 
-    /// The bound command store, when composition or a test has supplied one.
     pub fn commands(&self) -> Option<Arc<dyn CreationStorage>> {
         self.inner.sending.commands.get().cloned()
     }
 
-    /// Queue one turn after its receipt is durable. An exact settled retry does
-    /// not enqueue again. A restored attempt returns interrupted.
-    ///
-    /// `delivery` is the submission receipt from the call that actually
-    /// enqueued. A settled retry leaves it empty; the socket then reads the
-    /// saved turn without enqueueing again. A submit settled
-    /// [`MutationOutcome::NoEffect`] or [`MutationOutcome::RefusedBeforeAttempt`]
-    /// is returned as [`ConversationError::Revoked`]:
-    /// the effect refused before anything was enqueued, and the same request
-    /// answers that refusal again. A submit settled
-    /// [`MutationOutcome::RefusedAfterSave`] is returned as
-    /// [`ConversationError::RevokedAfterSave`]: the turn was saved and then
-    /// refused before injection, and the same request answers that refusal
-    /// again. A submit settled [`MutationOutcome::UnavailableAfterSave`] is
-    /// returned as [`ConversationError::UnavailableAfterSave`]: the turn was
-    /// saved and then could not be checked, and the same request answers
-    /// that failure again.
-    ///
-    /// `initiation` is who the turn is saved as started by: the owner, or the
-    /// share grant that admitted it. A retry of the same request is answered
-    /// from its saved receipt, so the turn keeps the initiation it was first
-    /// admitted with. The same turn sent again as a new request under another
-    /// initiation (the grant's revision moved) is a conflict, as any other
-    /// message under that turn's id is.
-    ///
-    /// `offers_remember` is whether this membership may use a remember choice.
-    /// An owner turn is offered one only when it is true. A grant turn is not.
     #[allow(clippy::too_many_arguments)]
     pub async fn submit_command(
         &self,
@@ -135,12 +103,6 @@ impl ConversationService {
         .await
     }
 
-    /// [`Self::submit_command`], and `on_admission` runs once if this call
-    /// freshly queues the turn, before that turn's runner starts.
-    ///
-    /// A settled retry does not enqueue and does not call it. The notice
-    /// returns while the agent's scheduler lock is held, so a conversation
-    /// read cannot observe the reply until the notice has returned.
     #[allow(clippy::too_many_arguments)]
     pub async fn submit_command_notifying(
         &self,
@@ -169,15 +131,6 @@ impl ConversationService {
         .await
     }
 
-    /// [`Self::submit_command_notifying`] with the principal who may open the
-    /// conversation (`access`) separated from the principal the command
-    /// receipt is stored under (`command`).
-    ///
-    /// A granted peer is not the conversation's owner. Opening it asks
-    /// `owner.act` of the grantor. The durable send is the peer's: the
-    /// command history is one stream per principal and request, so two peers
-    /// that reuse one request id each keep their own, including across
-    /// conversations.
     #[allow(clippy::too_many_arguments)]
     pub async fn submit_command_for(
         &self,
@@ -273,7 +226,6 @@ impl ConversationService {
         .await
     }
 
-    /// Transfers the existing scheduled admission owners into the supervised effect.
     #[allow(clippy::too_many_arguments)]
     pub(in crate::application::service) async fn submit_command_permitted(
         &self,
@@ -311,8 +263,6 @@ impl ConversationService {
         } else {
             binding
         };
-        // Shape is refused before any stage. A deleted target is named before a
-        // conflicting receipt, so the surface lets the conversation go.
         Self::canonical_user_message(
             self.inner.limits.max_input_bytes,
             &execution_id,
@@ -444,7 +394,6 @@ impl ConversationService {
         Ok(SubmittedCommand { progress, delivery })
     }
 
-    /// Describe a turn that a settled submit already admitted. This does not enqueue.
     pub async fn current_submission(
         &self,
         id: ConversationId,
@@ -482,9 +431,6 @@ impl ConversationService {
         })
     }
 
-    /// Stop the named turn: withdraw queued work or decline its owed
-    /// continuation, or cancel its active execution without closing the
-    /// attachment. A final turn with no owed continuation records `AlreadyFinal`.
     pub async fn stop_command(
         &self,
         storage: Arc<dyn CreationStorage>,
@@ -496,10 +442,6 @@ impl ConversationService {
             .await
     }
 
-    /// [`Self::stop_command`] with the principal who may open the conversation
-    /// (`access`) separated from the principal the stop receipt is stored
-    /// under (`command`). A granted peer's stop is that peer's request. Two
-    /// peers that reuse one request id do not share a command stream.
     pub async fn stop_command_as(
         &self,
         storage: Arc<dyn CreationStorage>,
@@ -547,7 +489,6 @@ impl ConversationService {
         .map_err(|error| MutationFailure::TaskFault(CreationTaskFault::from_join_error(error)))?
     }
 
-    /// Read a submit or stop receipt. This does not enqueue, withdraw, or cancel.
     pub async fn lookup_command(
         &self,
         storage: Arc<dyn CreationStorage>,
@@ -575,7 +516,6 @@ impl ConversationService {
             .await
     }
 
-    /// Rebuild the submit binding a read-only lookup presents.
     pub fn submit_lookup(
         id: &ConversationId,
         caller: &ConversationCaller,
@@ -586,7 +526,6 @@ impl ConversationService {
         submit_lookup_binding(id, caller, execution_id, message, mode)
     }
 
-    /// Rebuild the stop binding a read-only lookup presents.
     pub fn stop_lookup(
         id: &ConversationId,
         caller: &ConversationCaller,
@@ -596,11 +535,8 @@ impl ConversationService {
     }
 }
 
-/// Progress of one submit, plus the delivery receipt when this call enqueued it.
 pub struct SubmittedCommand {
-    /// Durable command progress.
     pub progress: MutationReceipt,
-    /// Present only for the call that performed the original enqueue.
     pub delivery: Option<SubmissionReceipt>,
 }
 
@@ -790,7 +726,6 @@ impl MutationTarget for SubmitTarget {
         let selection = self.selection.clone();
         let on_admission = self.on_admission.clone();
         Box::pin(self.run.carry(async move {
-            // `submit_command` holds admission through this effect.
             let submitted = service
                 .submit_admitted_as_permitted(
                     id,
@@ -806,13 +741,6 @@ impl MutationTarget for SubmitTarget {
                 .await
                 .map_err(SubmitFailure::into_error);
             let receipt = match submitted {
-                // The revision hold refused after this command was recorded
-                // Attempted, or the second hold could not be read. Settle it,
-                // so the same request is answered again instead of
-                // `submission_unresolved`. Before the save, nothing was
-                // enqueued. After the save, the SDK already cached
-                // `RefusedAfterSave` or `AfterSaveUnavailable`; the receipt
-                // keeps that answer.
                 Err(ConversationError::AskChanged) => return Ok(MutationOutcome::AskChanged),
                 Err(ConversationError::Revoked) => return Ok(MutationOutcome::NoEffect),
                 Err(ConversationError::RevokedAfterSave) => {
@@ -886,9 +814,6 @@ impl MutationTarget for StopTarget {
         let id = self.id.clone();
         let caller = self.caller.clone();
         let turn = binding.turn_id().clone();
-        // Access stays the grantor (`caller`). The cancellation is the peer
-        // who stopped: that identity is the command binding, not the owner
-        // used to open the conversation.
         let actor = binding.actor().clone();
         Box::pin(async move {
             let failed = CreationInitializationFailure::Target;
@@ -973,8 +898,6 @@ async fn refuse_deleted(
     };
     match service.access().admit(&record, caller) {
         Err(ConversationRefusal::Deleted) => Err(ConversationError::Deleted),
-        // A policy that cannot decide refuses, rather than letting a
-        // deleted conversation through as one it could not tell about.
         Err(ConversationRefusal::Unavailable) => Err(ConversationError::Metadata),
         Ok(()) | Err(ConversationRefusal::NotFound) => Ok(()),
     }
@@ -1033,8 +956,6 @@ pub(in crate::application::service) fn submit_binding(
     .map_err(|_| ConversationError::InvalidInput)
 }
 
-/// Canonical submit bytes have one owner for command admission and retained
-/// scheduled-command evidence. No content is retained by the returned digest.
 pub(in crate::application::service) fn submission_fingerprint(
     execution_id: &str,
     message: &SubmittedMessage,
@@ -1157,8 +1078,6 @@ pub(in crate::application::service) fn stop_binding(
     .map_err(|_| ConversationError::InvalidInput)
 }
 
-/// Rebuild the stop binding a read-only lookup presents. The host owns this
-/// encoding; lookup does not admit a stop.
 pub fn stop_lookup_binding(
     id: &ConversationId,
     caller: &ConversationCaller,

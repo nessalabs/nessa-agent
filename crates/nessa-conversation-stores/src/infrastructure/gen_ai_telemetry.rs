@@ -1,22 +1,3 @@
-//! The SDK's GenAI spans (the agent's turn, each model call, each tool
-//! call), also told as telemetry, inside the turn's own span.
-//!
-//! ```text
-//! ACP worker ──▶ TraceRecorder ──finished span──▶ LocalTraceStore (kept for views)
-//!                                                       │ its one extra exporter
-//!                                                       ▼
-//!                                                 GenAiTelemetry ──emit──▶ Telemetry
-//! ```
-//!
-//! Each span becomes one whole span in the turn's trace: `invoke_agent`
-//! under `nessa.turn`, and each `chat` or `execute_tool` under the
-//! `invoke_agent` it belongs to. The SDK measures a span on its binding's
-//! clock, from that clock's origin; the same clock says what wall time that
-//! was. Message text, tool arguments and tool results are never forwarded,
-//! even when the store was built to capture them. A capturing store may also
-//! name a tool by a title built from its arguments, which this cannot tell
-//! apart from a name, so composition installs this only on a store with
-//! capture off.
 use crate::for_stores::{at, turn_span};
 use nessa_agent_ports::{
     agent_execution::traces::{AttributeValue, GenAiSpan, SpanExporter},
@@ -25,7 +6,6 @@ use nessa_agent_ports::{
 use nessa_telemetry::{Event, SpanRef, Telemetry};
 use std::sync::Arc;
 
-/// Attributes that carry what someone wrote, or what a tool read or wrote.
 const CONTENT: [&str; 4] = [
     "gen_ai.input.messages",
     "gen_ai.output.messages",
@@ -35,14 +15,12 @@ const CONTENT: [&str; 4] = [
 const CONVERSATION: &str = "gen_ai.conversation.id";
 const EXECUTION: &str = "nessa.execution.id";
 
-/// Tells each finished GenAI span as a telemetry span.
 pub struct GenAiTelemetry {
     telemetry: Telemetry,
     clock: Arc<dyn Clock>,
 }
 
 impl GenAiTelemetry {
-    /// Spans measured on `clock` (the binding's own), emitted to `telemetry`.
     pub fn new(telemetry: Telemetry, clock: Arc<dyn Clock>) -> Self {
         Self { telemetry, clock }
     }
@@ -53,8 +31,6 @@ impl GenAiTelemetry {
             (Some(conversation), Some(execution)) => Some(turn_span(conversation, execution)),
             _ => None,
         };
-        // In the turn's trace when the span names its turn; otherwise in a
-        // trace of the SDK's own id, with no parent outside it.
         let trace = turn.as_ref().map_or_else(
             || format!("gen_ai/{}", span.trace_id()),
             |turn| turn.trace().to_owned(),

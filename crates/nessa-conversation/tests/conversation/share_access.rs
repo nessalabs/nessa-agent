@@ -1,5 +1,3 @@
-//! A share's role and tool policy, tested without storage or a socket
-//! (`docs/design/read-grants.md`, rows J1 and J3).
 use super::{
     Capabilities, ShareAccess, ShareAccessError, ToolPolicy, ToolPolicyError, ToolPreset, ToolRules,
 };
@@ -11,7 +9,6 @@ fn rules(allow: &[&str], deny: &[&str]) -> Result<ToolRules, ToolPolicyError> {
     )
 }
 
-/// The only capability sets are the three cumulative ones, in any order.
 #[test]
 fn a_capability_set_is_read_or_read_and_comment_or_all_three() {
     assert_eq!(
@@ -43,7 +40,6 @@ fn a_capability_set_is_read_or_read_and_comment_or_all_three() {
     );
 }
 
-/// Row J3: Drive needs a policy, and Read and Comment take none.
 #[test]
 fn drive_needs_a_policy_and_read_and_comment_take_none() {
     let policy = || Some(ToolPolicy::preset(ToolPreset::NoShell));
@@ -67,8 +63,6 @@ fn drive_needs_a_policy_and_read_and_comment_take_none() {
     );
 }
 
-/// Row J3: a policy is bounded in how many patterns it holds and how long
-/// each is, and a pattern is plain text.
 #[test]
 fn tool_rules_are_bounded_and_plain() {
     let longest = "x".repeat(ToolRules::MAX_RULE_BYTES);
@@ -79,7 +73,6 @@ fn tool_rules_are_bounded_and_plain() {
     assert!(rules(&["Read"], &[]).is_ok());
     assert!(rules(&[], &["Bash"]).is_ok());
 
-    // Each list is bounded on its own: both full is allowed, one past is not.
     let full: Vec<String> = (0..ToolRules::MAX_RULES).map(|n| format!("t{n}")).collect();
     assert!(ToolRules::new(full.clone(), full.clone()).is_ok());
     let mut over = full.clone();
@@ -92,7 +85,6 @@ fn tool_rules_are_bounded_and_plain() {
         ToolRules::new(full, over),
         Err(ToolPolicyError::TooManyRules)
     );
-    // The bound is bytes: one multi-byte character past it is refused.
     let past = format!("{}é", "x".repeat(ToolRules::MAX_RULE_BYTES - 1));
     assert_eq!(rules(&[&past], &[]), Err(ToolPolicyError::RuleTooLong));
     for malformed in ["", " Read", "Read ", "Re\nad", "\u{7f}"] {

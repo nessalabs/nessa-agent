@@ -20,8 +20,6 @@ fn stale() -> ConversationError {
     ConversationError::Review(ReviewError::NotWaiting)
 }
 
-/// The range of `shown`'s UTF-8 JSON from `offset`, at most `max_bytes`,
-/// and its whole length. `InvalidInput` for an offset past its end.
 fn range_of(
     shown: &impl serde::Serialize,
     offset: u64,
@@ -48,11 +46,6 @@ fn answerer_of(actor: &ActionContext, owner: bool) -> Result<ReviewAnswerer, Con
 }
 
 impl ConversationService {
-    /// Answer one question the agent asked, or decline it.
-    ///
-    /// `choices` of `None` declines: the agent is told, and carries on. Nothing
-    /// is authorised here — a question is not a review — so there is no
-    /// selection state to report back, only whether the answer was written.
     pub async fn answer_question(
         &self,
         id: ConversationId,
@@ -67,9 +60,6 @@ impl ConversationService {
             .await
     }
 
-    /// [`Self::answer_question`] opening the conversation as `access` and
-    /// recording `actor`. A granted peer is not the owner. The answer is the
-    /// peer's.
     #[allow(clippy::too_many_arguments)]
     pub async fn answer_question_as(
         &self,
@@ -85,8 +75,6 @@ impl ConversationService {
         let caller = access;
         supervised(async move {
             let _admission = service.admit().await?;
-            // Kept, not merely checked: who answered is the one fact an audit of
-            // an explicit answer exists to record.
             let execution_id =
                 ExecutionId::new(&execution).map_err(|_| ConversationError::InvalidInput)?;
             let question_id =
@@ -131,8 +119,6 @@ impl ConversationService {
         .await
     }
 
-    // The review is named three ways, each checked: its execution, its id,
-    // and the key it was shown under.
     #[allow(clippy::too_many_arguments)]
     pub async fn answer(
         &self,
@@ -159,8 +145,6 @@ impl ConversationService {
         .await
     }
 
-    /// [`Self::answer`] opening the conversation as `access` and recording
-    /// `actor`. A granted peer's approval stays that peer's decision.
     #[allow(clippy::too_many_arguments)]
     pub async fn answer_as(
         &self,
@@ -183,8 +167,6 @@ impl ConversationService {
                 ExecutionId::new(&execution).map_err(|_| ConversationError::InvalidInput)?;
             let permission_id =
                 PermissionId::new(&permission).map_err(|_| ConversationError::InvalidInput)?;
-            // Malformed input is refused before the conversation is opened
-            // (`malformed_controls_do_not_open_a_dormant_owned_provider`).
             let option_id = PermissionOptionId::new(option.as_str())
                 .map_err(|_| ConversationError::InvalidInput)?;
             if is_remember_option(option_id.as_str()) {
@@ -205,7 +187,6 @@ impl ConversationService {
             {
                 return Err(ConversationError::NotFound);
             }
-            // An app's review first: it is the gateway's own, not the agent's.
             match live
                 .app_reviews
                 .answer(&execution, &permission, &review, &option, answered_by)
@@ -226,8 +207,6 @@ impl ConversationService {
                 }
                 None => Err(ReviewError::NotWaiting),
             };
-            // Permission selection changes live authority without an execution
-            // event. A consumed failure must wake readers just like success.
             service.inner.live_changes.publish(&id);
             answer.map_err(ConversationError::PermissionAnswer)
         })
@@ -312,8 +291,6 @@ impl ConversationService {
             .await
     }
 
-    /// [`Self::cancel_permission`] opening the conversation as `access` and
-    /// recording `actor`. A granted peer's cancellation stays that peer's.
     #[allow(clippy::too_many_arguments)]
     pub async fn cancel_permission_as(
         &self,

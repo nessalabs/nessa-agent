@@ -6,21 +6,14 @@ use nessa_agent_ports::agent_execution::sessions::{HostTurnOutcome, TurnOutcomeE
 use nessa_conversation_core::ConversationId;
 use uuid::Uuid;
 
-/// What became of a host's word on how a turn ended.
 #[derive(Debug, Eq, PartialEq)]
 pub enum TurnOutcomeWrite {
-    /// The turn holds the outcome, saved, and is being stopped if it still runs.
     Recorded,
-    /// Held on the turn, not yet saved: the next save carries it.
     NotSaved,
-    /// The conversation is not open here or does not hold the turn.
     Unavailable,
 }
 
 impl ConversationService {
-    /// Record `outcome`, the host's word on how `turn` of `conversation`
-    /// ends, on that turn, then stop the turn if it still runs. The stop runs
-    /// on its own task, so the caller is answered once the record is held.
     pub async fn record_turn_outcome(
         &self,
         conversation: &str,

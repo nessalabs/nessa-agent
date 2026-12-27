@@ -1,5 +1,3 @@
-//! The evidence of each person's `changes.*` policy decision, acknowledged
-//! before the answer is served or a guide is stored.
 use super::ConversationFuture;
 use nessa_conversation_core::ConversationId;
 
@@ -16,7 +14,6 @@ pub struct ChangesAuditRecord {
     pub reason: Option<String>,
 }
 
-/// Persist a changes decision before its effect.
 pub trait ChangesAudit: Send + Sync {
     fn record(&self, record: ChangesAuditRecord) -> ConversationFuture<'_, ()>;
 }

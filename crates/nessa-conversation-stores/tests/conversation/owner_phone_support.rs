@@ -1,6 +1,3 @@
-//! A paired owner phone over the real signed Auth registry, receiver
-//! authority and pinned native transport, for the owner-phone policy tests
-//! here and the product-route tests in nessa-server.
 use crate::{domain::ReceiverBinding, infrastructure::LocalReceiverAuthority};
 use nessa_auth::{
     adapters::pairing::{

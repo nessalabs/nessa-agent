@@ -13,56 +13,36 @@ use nessa_workspace_windows::{
 };
 use std::{collections::HashMap, sync::Arc, time::Duration};
 
-/// How long a window has to answer a change. A window answers at once; past
-/// this it is not reading.
 pub const WINDOW_ANSWER_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// How long an answered change waits for the gateway to hold what the
-/// window shows after it, before the caller hears anyway: the change is
-/// made by then, and recorded as made.
 pub const WINDOW_HELD_WAIT: Duration = Duration::from_secs(1);
 
-/// Which window a change is for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WindowTarget<'a> {
-    /// The window with this id, as `read_window` names it.
     Named(&'a str),
-    /// The most recently published window showing this conversation, else
-    /// the most recently published one: where an agent's person is looking.
     Showing(&'a ConversationId),
-    /// The most recently published window.
     Newest,
 }
 
-/// A change a window made, or found made already.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WindowControlled {
     pub window_id: String,
-    /// The publication that shows it.
     pub revision: u64,
-    /// False when it was so already.
     pub changed: bool,
 }
 
-/// Why a window change was not made.
 #[derive(Debug)]
 pub enum WindowControlError {
-    /// Refused by policy, the service stopping, or the audit failing.
     Conversation(ConversationError),
-    /// The conversation the action names is missing or not the person's to read.
     ConversationNotFound,
-    /// No open window, or not the one named.
     NoWindow,
-    /// The window owes too many answers.
     Busy,
-    /// The window did not answer, or did not publish, in time.
     NotAnswering,
     Refused(WindowCannot),
     Unsure(Box<WindowControlError>),
 }
 
 impl WindowControlError {
-    /// The code a tool or method answers.
     pub fn code(&self) -> String {
         match self {
             Self::Conversation(error) => crate::application::error_code(error).as_str().to_owned(),
@@ -80,29 +60,23 @@ fn unsure(why: WindowControlError) -> WindowControlError {
     WindowControlError::Unsure(Box::new(why))
 }
 
-/// What one conversation a pane shows is, as the gateway says it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PaneConversation {
     Shown {
         title: Option<String>,
-        /// `None` when the record names an agent this build cannot open.
         agent: Option<AgentId>,
         model: String,
     },
-    /// Not found, deleted, or not the person's to read now.
     Unavailable,
 }
 
-/// The windows a person has open, and the conversations they show.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct WindowReading {
-    /// Each window once, the most recently published first.
     pub windows: Vec<PublishedWindow>,
     pub conversations: HashMap<ConversationId, PaneConversation>,
 }
 
 impl ConversationService {
-    /// Where every connection's window is held, for the socket to publish into.
     pub fn workspace_windows(&self) -> Arc<WorkspaceWindows> {
         self.inner.tools.workspace_windows.clone()
     }
@@ -183,8 +157,6 @@ impl ConversationService {
         })
     }
 
-    /// Records what window changes ask and what comes of them. Unbound,
-    /// every change is refused before it is sent.
     pub fn bind_window_control_audit(
         &self,
         audit: Arc<dyn crate::application::WindowControlAudit>,
@@ -192,12 +164,6 @@ impl ConversationService {
         let _ = self.inner.tools.window_control_audit.set(audit);
     }
 
-    /// Asks one of `caller`'s windows to make `action`, and waits for it to
-    /// say it has, and to publish what it shows after it.
-    ///
-    /// # Errors
-    /// See [`WindowControlError`]. Every attempt, refused or not, is audited
-    /// first; an audit that cannot be written refuses the change.
     pub async fn control_window(
         &self,
         caller: &ConversationCaller,
@@ -300,8 +266,6 @@ impl ConversationService {
             }
             Err(CommandRefusal::Busy) => return refused(record, WindowControlError::Busy).await,
         };
-        // Sent: from here a missing answer is not a refusal. The window may
-        // still carry the change out, so it is recorded as unconfirmed.
         let unconfirmed = |mut record: WindowControlAuditRecord, error: WindowControlError| {
             let audit = audit.clone();
             async move {
@@ -315,7 +279,6 @@ impl ConversationService {
         };
         let answered = match nessa_timer::clock::timeout(WINDOW_ANSWER_TIMEOUT, answer).await {
             Ok(Ok(answered)) => answered,
-            // The window's connection closed before it answered.
             Ok(Err(_)) => return unconfirmed(record, WindowControlError::NoWindow).await,
             Err(_) => return unconfirmed(record, WindowControlError::NotAnswering).await,
         };
@@ -326,11 +289,6 @@ impl ConversationService {
                 return refused(record, WindowControlError::Refused(why)).await
             }
         };
-        // Answered, the change is made, and is recorded as made whatever
-        // follows. What the window shows after it is what a read must find,
-        // so the caller hears once it is held: the window answers only after
-        // its publication was taken, so this is at once unless that
-        // connection has since closed (withdrawn) or a later one is slow.
         let held = self.inner.tools.workspace_windows.published(
             &caller.organization_id,
             owner,
@@ -354,7 +312,6 @@ impl ConversationService {
         })
     }
 
-    /// What `id` is, when `caller` may read it now.
     async fn pane_conversation(
         &self,
         id: &ConversationId,

@@ -21,44 +21,30 @@ use std::{collections::HashMap, fmt::Write as _, path::PathBuf, sync::Arc};
 
 const PROJECT_DELETE_PASSES: usize = 3;
 
-/// Where channels and which conversation is in which are kept.
 pub trait ChannelStore: Send + Sync {
-    /// Keep `channel`. When its owner already made one under its request id,
-    /// nothing is written and that one is answered, for the caller to compare.
     fn create(&self, channel: Channel) -> ConversationFuture<'_, Channel>;
-    /// The channel `owner` made under `request_id`, if any.
     fn by_request(
         &self,
         owner: &Owner,
         request_id: &str,
     ) -> ConversationFuture<'_, Option<Channel>>;
-    /// `owner`'s channels, in the order they were made.
     fn list(&self, owner: &Owner) -> ConversationFuture<'_, Vec<Channel>>;
-    /// One channel by its id.
     fn get(&self, id: &ChannelId) -> ConversationFuture<'_, Option<Channel>>;
-    /// Put `conversation` in `channel` for its whole life. Repeating the same
-    /// placement changes nothing; another channel is `RequestConflict`.
     fn place(
         &self,
         conversation: &ConversationId,
         channel: &ChannelId,
     ) -> ConversationFuture<'_, ()>;
-    /// The stored channel `conversation` is in; `None` is the default one.
     fn channel_of(
         &self,
         conversation: &ConversationId,
     ) -> ConversationFuture<'_, Option<ChannelId>>;
-    /// The stored channels these conversations are in; one in the default
-    /// channel is left out.
     fn channels_of(
         &self,
         conversations: Vec<ConversationId>,
     ) -> ConversationFuture<'_, HashMap<ConversationId, ChannelId>>;
-    /// Let go of a deleted conversation's placement.
     fn forget(&self, conversation: &ConversationId) -> ConversationFuture<'_, ()>;
     fn remove(&self, channel: &ChannelId) -> ConversationFuture<'_, bool>;
-    /// Turn `channel`'s coordinator on or off, keeping its main
-    /// conversation; `None` when there is no such channel.
     fn set_coordinator_on(
         &self,
         channel: &ChannelId,
@@ -87,17 +73,12 @@ pub trait ChannelStore: Send + Sync {
         home: Option<ChannelTwin>,
     ) -> ConversationFuture<'_, PlaceWrite>;
     fn is_home_box(&self, box_id: &PlaceBox) -> ConversationFuture<'_, bool>;
-    /// Give `channel`, and where it runs, to `transfer.to`, and record the
-    /// move with who asked. `false`, and nothing written, when it is not
-    /// `transfer.from`'s now. Only an owner move, holding `moving`, writes
-    /// one.
     fn transfer(
         &self,
         channel: &ChannelId,
         transfer: &crate::application::OwnerTransfer,
         moving: &OwnerMoving,
     ) -> ConversationFuture<'_, bool>;
-    /// Every conversation placed in `channel`.
     fn conversations_in(&self, channel: &ChannelId) -> ConversationFuture<'_, Vec<ConversationId>>;
 }
 
@@ -129,27 +110,17 @@ pub struct PlacedChannel {
     pub place: ChannelPlace,
 }
 
-/// Why a folder or a file is not one a channel takes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FolderRefusal {
     NotFound,
     NotADirectory,
-    /// One agents must not work in: the root, the home folder itself, a
-    /// system folder, or the gateway's own data other than its channels.
     Refused,
-    /// The file system did not answer, or a folder could not be made.
     Unavailable,
 }
 
-/// The file system, as far as channels need it. Every answer is resolved:
-/// a path through a symlink is kept as the place it leads to.
 pub trait ChannelFolders: Send + Sync {
-    /// `chosen`, resolved, when agents may work in it.
     fn accept_folder(&self, chosen: &ChannelPath) -> Result<ChannelPath, FolderRefusal>;
-    /// `path`, resolved, when it is a file or folder that exists.
     fn accept_resource(&self, path: &ChannelPath) -> Result<ChannelPath, FolderRefusal>;
-    /// Make the folder of a channel no folder was chosen for, under the
-    /// gateway's channels folder, and answer it. Making it again is no error.
     fn make(&self, id: &ChannelId) -> Result<ChannelPath, FolderRefusal>;
     fn let_go(&self, id: &ChannelId) -> Result<(), FolderRefusal>;
     fn pack(&self, _key: &str, _folder: &ChannelPath) -> Result<FolderPack, CopyRefusal> {
@@ -216,7 +187,6 @@ pub enum CopyRefusal {
     Unavailable,
 }
 
-/// Why a channel command was refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChannelError {
     InvalidInput,
@@ -231,8 +201,6 @@ pub enum ChannelError {
     PlaceChanged,
     BoxNotFound,
     Copy(CopyRefusal),
-    /// The channel's project still holds work another store keeps for its
-    /// owner (issues), which does not move with it.
     HoldsIssues,
     OwnerRequired,
     ProfileNotUsable,
@@ -250,27 +218,19 @@ impl From<ConversationError> for ChannelError {
     }
 }
 
-/// Where an agent in a stored channel works, and what it is told about the
-/// channel besides.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AgentPlace {
     pub folder: PathBuf,
     pub instructions: String,
 }
 
-/// Everything an opening tells the agent source beyond the agent, model and
-/// preset: where it works (`None`: the gateway's workspace) and how it writes
-/// to the person (`None`: Nessa adds nothing).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct AgentBrief {
     pub place: Option<AgentPlace>,
-    /// Its role's job (a coordinator's), fixed when it was made.
     pub job: Option<String>,
     pub steps: Option<String>,
     pub style: Option<String>,
     pub effort: Option<EffortLevel>,
-    /// The account it runs on (`None`: the agent's `default`). Whether the
-    /// conversation may run on it is decided before the brief is made.
     pub account: Option<nessa_types::agents::accounts::AgentAccountId>,
     pub initiator: Option<ActionContext>,
     pub conversation: Option<ConversationId>,
@@ -289,7 +249,6 @@ impl AgentBrief {
 }
 
 impl AgentPlace {
-    /// Where an agent of `channel` works.
     pub fn of(channel: &Channel) -> Self {
         Self {
             folder: channel.folder().path.as_path().to_path_buf(),
@@ -311,11 +270,6 @@ impl AgentPlace {
     }
 }
 
-/// Where an agent works, by one rule. First the folder its environment
-/// reported: a computer away from this gateway always reports its own, and
-/// this one reports none. Then, here, the folder its agent was configured
-/// with (its channel's, for a conversation in one), its channel's, and last
-/// this gateway's workspace.
 pub fn working_folder(
     reported: Option<&String>,
     configured: Option<&String>,
@@ -335,13 +289,10 @@ pub struct ChannelListing {
     pub places: HashMap<ChannelId, ChannelPlace>,
 }
 
-/// What a channel's main agent is told, besides its role's job: it is the
-/// one that hands work to Nessa threads.
 const MAIN_AGENT: &str = "
 You are the main agent for this channel. Coordinate the user's work here. Use the nessa-agents MCP server: create_thread creates a separate Nessa thread and hands it its work as message, in one call; send_message gives a thread more work. Use those tools for channel delegation rather than the harness runtime’s built-in subagent or fork tools, which do not allocate Nessa workspaces. Child Nessa threads inherit this channel and run on this computer. Report what Nessa actually returned, naming each thread the way Nessa's own instructions say. You run only when there is work or a report to handle.
 ";
 
-/// The store and file system channels are kept with, bound once at startup.
 #[derive(Default)]
 pub struct ChannelBinding {
     store: std::sync::OnceLock<Arc<dyn ChannelStore>>,
@@ -349,9 +300,6 @@ pub struct ChannelBinding {
     home_boxes: std::sync::OnceLock<Arc<dyn HomeBoxes>>,
 }
 
-/// A channel id made from its owner, the owner's kind included, and the
-/// request id, so a retried creation names the same channel, and the same
-/// folder, every time.
 fn channel_id_for(owner: &Owner, request_id: &str) -> ChannelId {
     let mut digest = Sha256::new();
     digest.update(b"nessa.projects.create\0");
@@ -402,10 +350,6 @@ impl ConversationService {
         self.inner.agents.offers(agent)
     }
 
-    /// The channel made in `owner`'s catalogue under `request_id`, if any.
-    ///
-    /// # Errors
-    /// `NotConfigured` without a channel store; `Storage` when it cannot answer.
     pub async fn channel_by_request(
         &self,
         owner: &Owner,
@@ -424,19 +368,15 @@ impl ConversationService {
 }
 
 impl ConversationService {
-    /// Keep channels in `store`, and check and make their folders with
-    /// `folders`. Unbound, only the default channel exists.
     pub fn bind_channels(&self, store: Arc<dyn ChannelStore>, folders: Arc<dyn ChannelFolders>) {
         let _ = self.inner.moving.channels.store.set(store);
         let _ = self.inner.moving.channels.folders.set(folders);
     }
 
-    /// Where changes made from Settings are recorded before they are reported.
     pub fn bind_settings_audit(&self, audit: Arc<dyn SettingsAudit>) {
         let _ = self.inner.moving.settings_audit.set(audit);
     }
 
-    /// Commit `record`; unbound, nothing is recorded and the change is refused.
     pub(in crate::application::service) async fn record_setting(
         &self,
         record: SettingsAuditRecord,
@@ -503,7 +443,6 @@ impl ConversationService {
         self.inner.moving.channels.folders.get().cloned()
     }
 
-    /// Whether the policy lets `caller` take `action` on `resource`.
     pub(in crate::application::service) fn admit_channel(
         &self,
         caller: &ConversationCaller,
@@ -534,14 +473,6 @@ impl ConversationService {
         }
     }
 
-    /// Make the channel `request` asks for in `owner`'s catalogue, or answer
-    /// the one made there under `request_id` already. `owner` is the caller
-    /// or a group they are in: the policy decides on the caller's closure,
-    /// read now.
-    ///
-    /// # Errors
-    /// See [`ChannelError`]: nothing is kept on any refusal, though a folder
-    /// made for it is left, empty, to be made again by a retry.
     pub async fn create_channel(
         &self,
         caller: ConversationCaller,
@@ -566,16 +497,10 @@ impl ConversationService {
         ) else {
             return Err(ChannelError::NotConfigured);
         };
-        // A retry is answered from what was kept, even when what it named
-        // has since changed: a file it attached may be gone, or its agent no
-        // longer configured, and the channel was still made.
         let kept = store.by_request(&owner, &request_id).await?;
         if kept.is_none() && !self.inner.agents.offers(request.defaults.agent) {
             return Err(ChannelError::InvalidInput);
         }
-        // Resolved before anything is compared or kept, so a retry naming a
-        // folder by another spelling of the same place is the same request.
-        // For a retry, a path that no longer resolves is compared as named.
         let id = channel_id_for(&owner, &request_id);
         let checking = folders.clone();
         let asked = request.clone();
@@ -605,7 +530,6 @@ impl ConversationService {
         })
         .await
         .map_err(|_| ChannelError::Unavailable)??;
-        // Two spellings of one file are one resource.
         let resources = ChannelResources::new(resources).map_err(|_| ChannelError::InvalidInput)?;
         let resolved = ChannelRequest {
             folder,
@@ -665,8 +589,6 @@ impl ConversationService {
                 Ok(store.create(channel.clone()).await?)
             })
             .await?;
-        // A creation that raced this one under the same request id kept its
-        // own; this one is the same request only if it asked for the same.
         if kept != channel && !kept.made_of(&resolved) {
             return Err(ChannelError::RequestConflict);
         }
@@ -674,10 +596,6 @@ impl ConversationService {
         Ok(kept)
     }
 
-    /// `caller`'s channels.
-    ///
-    /// # Errors
-    /// `Forbidden` when the policy refuses the caller their channels.
     pub async fn list_channels(
         &self,
         caller: &ConversationCaller,
@@ -706,8 +624,6 @@ impl ConversationService {
             }
             answer => answer?,
         }
-        // The caller's own channels, then those of each group they are in
-        // now, each group's catalogue asked of the policy on its own.
         let mut owners = self
             .reached_owners(caller, owner)
             .map_err(|_| ChannelError::Unavailable)?;
@@ -777,12 +693,6 @@ impl ConversationService {
         Ok(ChannelListing { channels, places })
     }
 
-    /// The stored channel a new conversation of `caller`'s goes in, checked:
-    /// `None` for the default channel.
-    ///
-    /// # Errors
-    /// `ChannelNotFound` when the caller has no such channel, or the policy
-    /// does not let them use it.
     pub(in crate::application::service) async fn channel_for_creation(
         &self,
         caller: &ConversationCaller,
@@ -796,8 +706,6 @@ impl ConversationService {
             .map(Some)
     }
 
-    /// Who owns the channel `caller` may use, read now: `None` for the
-    /// default channel, which every person has their own of.
     pub async fn channel_use_owner(
         &self,
         caller: &ConversationCaller,
@@ -811,9 +719,6 @@ impl ConversationService {
             .map(|channel| Some(channel.owner().clone()))
     }
 
-    /// # Errors
-    /// `ChannelNotFound` when there is no such channel; `Unavailable` or
-    /// `Storage` when it could not be read.
     pub async fn channel_owner(&self, id: &ChannelId) -> Result<Option<Owner>, ConversationError> {
         if id.is_default() {
             return Ok(None);
@@ -831,8 +736,6 @@ impl ConversationService {
         Ok(Some(found.owner().clone()))
     }
 
-    /// Authorize a saved channel's runtime settings using current stored
-    /// owner facts. The synthetic default channel uses global settings.
     pub async fn authorize_channel_settings(
         &self,
         caller: &ConversationCaller,
@@ -857,7 +760,6 @@ impl ConversationService {
             return Err(ChannelError::Forbidden);
         }
         let store = self.channel_store().ok_or(ChannelError::Forbidden)?;
-        // One switch at a time, so each records what it switched from.
         let _switch = self.inner.moving.channel_switches.lock().await;
         let current = match self
             .channel_for_action(caller, id, AccessAction::ChannelSettings)
@@ -1292,11 +1194,6 @@ impl ConversationService {
         }
     }
 
-    /// The approval preset a creation starts in when it names none: its
-    /// channel's, or Ask outside one. A check of the creation (an owner
-    /// phone's) asks this, so it judges the preset the conversation gets.
-    /// A channel's defaults never change once made, so the answer holds
-    /// until the creation applies it.
     pub async fn creation_default_mode(
         &self,
         caller: &ConversationCaller,
@@ -1308,8 +1205,6 @@ impl ConversationService {
         ))
     }
 
-    /// What a creation starts in: the preset it asked for, else its
-    /// channel's, else Ask.
     pub(in crate::application::service) fn starting_mode(
         requested: Option<ConversationApprovalMode>,
         channel: Option<&Channel>,
@@ -1319,8 +1214,6 @@ impl ConversationService {
             .unwrap_or_else(Self::default_creation_approval_mode)
     }
 
-    /// Put a conversation being created in `channel`, before its record
-    /// exists, so it never exists in the wrong place.
     pub(in crate::application::service) async fn place_in_channel(
         &self,
         id: &ConversationId,
@@ -1365,11 +1258,6 @@ impl ConversationService {
         Ok(Some(place))
     }
 
-    /// Where `id`'s agent works and how it writes, as an opening tells its
-    /// agent source.
-    ///
-    /// # Errors
-    /// As [`Self::agent_place`], and `Metadata` when its style cannot be read.
     pub(in crate::application::service) async fn agent_brief(
         &self,
         id: &ConversationId,
@@ -1451,8 +1339,6 @@ impl ConversationService {
         Ok(Some(AgentPlace::of(&found)))
     }
 
-    /// The folder of stored channel `id`, `None` when no such channel is
-    /// kept. Admits nothing: callers admit first.
     pub(in crate::application::service) async fn channel_folder(
         &self,
         id: &ChannelId,
@@ -1467,7 +1353,6 @@ impl ConversationService {
             .map(|found| found.folder().path.as_path().to_path_buf()))
     }
 
-    /// The stored channel `id` is in; `None` is the default one.
     pub async fn channel_id_of(
         &self,
         id: &ConversationId,
@@ -1478,12 +1363,6 @@ impl ConversationService {
         }
     }
 
-    /// Where a thread an agent starts from `source` begins: in `source`'s
-    /// channel, wherever it runs, and there on the preset
-    /// `source` is on now, never the channel's default. A person who turned a
-    /// conversation down to Ask has not let its agent start Full threads in
-    /// the same folder. Outside a channel the thread starts as any creation
-    /// that names no preset does.
     #[cfg_attr(not(unix), allow(dead_code))]
     pub async fn thread_start(
         &self,
@@ -1498,7 +1377,6 @@ impl ConversationService {
         Ok((Some(channel), Some(record.approval_mode())))
     }
 
-    /// The stored channels of the listed conversations.
     pub(in crate::application::service) async fn listed_channels(
         &self,
         ids: Vec<ConversationId>,
@@ -1509,7 +1387,6 @@ impl ConversationService {
         }
     }
 
-    /// Let go of a deleted conversation's placement.
     pub(in crate::application::service) async fn forget_channel_of(
         &self,
         id: &ConversationId,

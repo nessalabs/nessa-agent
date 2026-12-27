@@ -11,17 +11,11 @@ use nessa_types::agents::AgentId;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ConversationAgentSwitchState {
-    /// Admitted, and not settled: the next opening runs the requested agent.
     Pending,
-    /// The history recorded the switch, and the conversation runs the
-    /// requested agent from now on.
     Applied,
-    /// The history did not record it, and the conversation stays on the
-    /// agent it ran on.
     NotApplied,
 }
 
-/// One admitted switch, as it was asked for, and where it stands.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ConversationAgentSwitch {
     pub conversation_id: ConversationId,
@@ -44,7 +38,6 @@ pub struct ConversationAgentSwitch {
     pub requested_at_ms: u64,
 }
 impl ConversationAgentSwitch {
-    /// Whether `other` asks for the same switch: a retry of this request.
     pub fn same_request(&self, other: &Self) -> bool {
         self.origin == other.origin
             && self.conversation_id == other.conversation_id

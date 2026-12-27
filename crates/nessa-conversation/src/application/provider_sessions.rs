@@ -10,20 +10,8 @@ use std::{
     sync::{Arc, Mutex, PoisonError},
 };
 
-/// Asks one agent to delete its own record of a provider session nothing runs
-/// any more, and says what that settled.
-///
-/// The port a conversation's deletion reaches an agent's store through. What
-/// an answer means is the agent's binding's to say, so an implementation
-/// reports it as that binding reports it and claims nothing more: an agent
-/// that archives is not reported as having erased.
 pub trait ProviderSessionEraser: Send + Sync {
     fn erase(&self, session: ExecutionSessionId) -> ConversationFuture<'_, ProviderSessionErasure>;
-    /// As [`Self::erase`], for a session an agent kept while it worked in a
-    /// channel's folder, `place`: an agent that keys its sessions by the
-    /// folder it worked in is asked from there. The default asks as
-    /// [`Self::erase`] does, which is right for an eraser whose agent keeps
-    /// its sessions in one place whatever folder it worked in.
     fn erase_in(
         &self,
         session: ExecutionSessionId,
@@ -32,24 +20,12 @@ pub trait ProviderSessionEraser: Send + Sync {
         let _ = place;
         self.erase(session)
     }
-    /// Resolves once every ask this eraser started, and whose caller stopped
-    /// waiting, has finished cleaning up after itself — within the eraser's
-    /// own bound. Awaited by retirement before the runtime ends. The default
-    /// has nothing outstanding.
     fn settled(&self) -> Pin<Box<dyn Future<Output = ()> + Send + '_>> {
         Box::pin(async {})
     }
-    /// Whether an ask this eraser started may still hold a process or what its
-    /// launch made, past [`Self::settled`]'s bound too. No default: an eraser
-    /// that launches nothing answers `false` itself, so none can claim it by
-    /// omission (ADR 221).
     fn cleanup_outstanding(&self) -> bool;
 }
 
-/// Every agent's [`ProviderSessionEraser`], keyed by agent: the one authority
-/// a deletion asks about the agent's own record, and which decides who is
-/// asked. Composition registers one per agent it builds; nothing else names an
-/// agent here.
 #[derive(Clone, Default)]
 pub struct ProviderSessionErasers {
     erasers: HashMap<AgentId, Arc<dyn ProviderSessionEraser>>,
@@ -86,8 +62,6 @@ impl OtherErasers {
 }
 
 impl ProviderSessionErasers {
-    /// Make `eraser` the one asked for conversations on `agent`, in place of
-    /// any registered before it.
     pub fn register(&mut self, agent: AgentId, eraser: Arc<dyn ProviderSessionEraser>) {
         self.erasers.insert(agent, eraser);
     }
@@ -107,33 +81,19 @@ impl ProviderSessionErasers {
         }
         every
     }
-    /// Whether an eraser is registered for `agent`.
     #[cfg(all(any(test, feature = "test-support"), unix))]
     pub fn handles(&self, agent: AgentId) -> bool {
         self.erasers.contains_key(&agent)
     }
-    /// Until every registered eraser has settled what it started.
     pub async fn settled(&self) {
         let every = self.every();
         join_all(every.iter().map(|eraser| eraser.settled())).await;
     }
-    /// Whether any registered eraser still has a deletion process to stop.
     pub fn cleanup_outstanding(&self) -> bool {
         self.every()
             .iter()
             .any(|eraser| eraser.cleanup_outstanding())
     }
-    /// Who is asked about a session of a conversation on `agent`: the
-    /// decision, taken before anybody is asked, so a caller that has to spend
-    /// something to ask — an agent launch — spends it only when somebody will
-    /// be.
-    ///
-    /// `agent` is `None` for a conversation naming an agent this build has no
-    /// adapter for, which is answered [`ProviderSessionHandler::NoHandler`].
-    ///
-    /// # Errors
-    /// [`ConversationError::AgentNotConfigured`] for an agent not built this
-    /// run.
     pub fn handler(
         &self,
         agent: Option<AgentId>,
@@ -152,11 +112,7 @@ impl ProviderSessionErasers {
     }
 }
 
-/// Who [`ProviderSessionErasers::handler`] says is asked.
 pub enum ProviderSessionHandler {
-    /// Nobody can ask this conversation's agent, ever: record
-    /// [`ProviderSessionErasure::NoHandler`].
     NoHandler,
-    /// Ask this eraser.
     Ask(Arc<dyn ProviderSessionEraser>),
 }

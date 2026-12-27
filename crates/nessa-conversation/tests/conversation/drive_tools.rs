@@ -7,8 +7,6 @@ use crate::domain::ToolPreset;
 use nessa_agent_domain::agent_execution::executions::GrantInitiator;
 use nessa_conversation_core::ConversationId;
 
-/// Refuses what its list names, with that name as the rule; fails on
-/// `broken`; answers Unavailable for any other policy than the one kept.
 struct Listed {
     refused: &'static [&'static str],
 }
@@ -39,8 +37,6 @@ impl ToolPolicyEvaluator for Listed {
     }
 }
 
-/// A journal that is never read: the evaluator here decides from the kept
-/// policy alone.
 struct NoJournal;
 
 impl ShareGrants for NoJournal {
@@ -78,8 +74,6 @@ impl ShareGrants for NoJournal {
     }
 }
 
-/// The review hook records nothing here: its refusals are saved with the
-/// review.
 struct NoAudit;
 
 impl super::DriveToolAudit for NoAudit {
@@ -112,7 +106,6 @@ fn call(name: &str) -> ToolCall<'_> {
     ToolCall::new(ToolSource::Agent(AgentId::CLAUDE), name)
 }
 
-/// Row J27: the owner's turns are not checked, whatever is bound or kept.
 #[test]
 fn the_owners_turn_is_never_refused() {
     let admitted = AdmittedPolicies::default();
@@ -124,9 +117,6 @@ fn the_owners_turn_is_never_refused() {
     }
 }
 
-/// Row J27: a grant's call is decided by its policy at the turn's
-/// revision; a refusal names the grant, the revision, the tool and the
-/// deciding rules, or that none allowed it.
 #[test]
 fn a_grants_call_is_decided_by_its_policy_at_the_turns_revision() {
     let drive = bound();
@@ -143,7 +133,6 @@ fn a_grants_call_is_decided_by_its_policy_at_the_turns_revision() {
             r#"Drive grant "phone" at revision 3 does not allow "unlisted" (rules: none allows it)"#
         )
     );
-    // Not the other revision's policy, and not another grant's.
     let unavailable = |revision| {
         format!(
             r#"the tool policy of Drive grant "phone" at revision {revision} is unavailable, so "Read" is refused"#
@@ -157,8 +146,6 @@ fn a_grants_call_is_decided_by_its_policy_at_the_turns_revision() {
     assert!(refusal(&drive, &admitted, &other, call("Read")).is_some());
 }
 
-/// Row J27: a grant's call is refused when nothing checks it, when its
-/// policy was not kept, or when the policy cannot be evaluated.
 #[test]
 fn a_grants_call_nothing_can_check_is_refused() {
     let admitted = AdmittedPolicies::default();
@@ -171,8 +158,6 @@ fn a_grants_call_nothing_can_check_is_refused() {
         .is_some_and(|reason| reason.contains("unavailable")));
 }
 
-/// A conversation keeps at most its bound of policies, letting go of the
-/// least recently admitted; one admitted again is kept once, as the newest.
 #[test]
 fn admitted_policies_keep_at_most_their_bound() {
     let drive = bound();
@@ -181,7 +166,6 @@ fn admitted_policies_keep_at_most_their_bound() {
     for revision in 0..bound {
         admitted.admit("phone", revision, read_only());
     }
-    // Admitted again, revision 0 is now the newest and 1 the oldest.
     admitted.admit("phone", 0, read_only());
     admitted.admit("phone", bound, read_only());
     assert!(refusal(&drive, &admitted, &grant(1), call("Read")).is_some());
@@ -193,8 +177,6 @@ fn admitted_policies_keep_at_most_their_bound() {
     }
 }
 
-/// OpenCode runs the tools it allows without asking, so it has no checked
-/// source and admits no Drive turn.
 #[test]
 fn only_agents_that_ask_have_a_checked_source() {
     assert_eq!(
@@ -220,7 +202,6 @@ mod directory {
     use crate::infrastructure::CedarDirectoryPolicyEvaluator;
     use std::collections::HashMap;
 
-    /// Grants in memory, and every decision recorded.
     #[derive(Default)]
     struct Memory {
         grants: Mutex<HashMap<String, DirectoryConstraint>>,
@@ -354,7 +335,6 @@ mod directory {
         let records = memory.records.lock().unwrap();
         assert_eq!(records.len(), 17);
         assert!(records.iter().all(|record| !record.allowed));
-        // A literal argv is decided as a command; a shell string is not one.
         assert_eq!(records[10].operation, "exec");
         assert!(records[10]
             .policy_ids

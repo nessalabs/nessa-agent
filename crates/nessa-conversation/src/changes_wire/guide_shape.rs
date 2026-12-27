@@ -4,15 +4,11 @@ use serde_json::{json, Value};
 
 const SCHEMA_JSON: &str = include_str!("../../../../protocol/product/v1.json");
 
-/// `ChangeGuide` from the product schema, `x-utf8MaxBytes` included.
 pub struct SchemaGuideShape {
     validator: jsonschema::Validator,
 }
 
 impl SchemaGuideShape {
-    /// # Panics
-    /// When the checked-in schema does not compile, which its own tests
-    /// refuse first.
     pub fn new() -> Self {
         let schema: Value = serde_json::from_str(SCHEMA_JSON).expect("the product schema is JSON");
         let root = json!({
@@ -44,7 +40,6 @@ impl GuideShape for SchemaGuideShape {
     }
 }
 
-/// `ChangeGuide` with every `$ref` written out, for a tool's input schema.
 pub fn guide_input_schema() -> Value {
     let schema: Value = serde_json::from_str(SCHEMA_JSON).expect("the product schema is JSON");
     inline(&schema["$defs"]["ChangeGuide"], &schema["$defs"])

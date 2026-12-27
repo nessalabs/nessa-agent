@@ -1,4 +1,3 @@
-//! The gateway log must describe the opening that actually failed.
 use super::{opening_failure_report, report_opening_failure, ConversationId, StartFault};
 use nessa_agent_engine::handles::ProviderFault;
 use nessa_agent_ports::agent_execution::{
@@ -28,9 +27,6 @@ fn a_startup_deadline_names_its_step_and_whether_context_was_restored() {
             "session_configure",
             "new",
         ),
-        // A restoration can run out of budget before `session/resume` is sent,
-        // and again while configuring the session it just resumed. Both are
-        // restorations; reading that off the step would call them new.
         (
             AgentStartupPhase::Initialize,
             AgentStartupContext::Restored,
@@ -74,8 +70,6 @@ fn other_opening_failures_do_not_claim_a_restoration_that_never_ran() {
     }
 }
 
-/// The report exists to be logged, so the event itself is checked too: a field
-/// dropped from the tracing call would otherwise pass every test above.
 #[test]
 fn the_logged_event_carries_the_step_and_context_it_reports() {
     let captured = Capture(Arc::new(Mutex::new(Vec::new())));
@@ -92,7 +86,6 @@ fn the_logged_event_carries_the_step_and_context_it_reports() {
                 AgentStartupContext::Restored,
             )),
         );
-        // A failure that names no step must not emit empty or invented fields.
         report_opening_failure(
             &id,
             &StartFault::Provider(ProviderFault::Lost("pipe closed".into())),

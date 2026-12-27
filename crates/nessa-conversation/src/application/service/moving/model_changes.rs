@@ -1,4 +1,3 @@
-//! A native acknowledgement and a correlated metadata commit select one model.
 use super::super::{
     agent_question_entries, agent_review_entries, contain_mode_terminal, initiator_may_act,
     lifecycle_view, load_conversation, provider_approval_mode, supervised, ActionContext,
@@ -222,8 +221,6 @@ impl ConversationService {
         if begun != intent {
             return Err(ConversationError::ModelChangeUncertain);
         }
-        // Readers may show Changing while this native control is pending. No
-        // requested model is published as the committed selection here.
         self.inner.live_changes.publish(id);
         let application = match live
             .agent
@@ -571,9 +568,6 @@ impl ConversationService {
             .map_err(|_| ConversationError::ModelChangeUncertain)
     }
 
-    /// Settle a stopped request from its attributed SDK fact. No setting call
-    /// is replayed. An unrecorded native result requires retiring that generation
-    /// and verifying the committed prior configuration on a fresh attachment.
     pub(in crate::application::service) async fn recover_model_change(
         &self,
         held: SelectionHeld<'_>,
@@ -710,9 +704,6 @@ impl ConversationService {
         Ok(())
     }
 
-    /// Restore presentation only from the same native/request relationship
-    /// recovery uses, plus a matching terminal metadata commit. The preset in
-    /// that historical application may precede an independent preset choice.
     pub(in crate::application::service) async fn confirmed_model_effect(
         &self,
         record: &Conversation,
@@ -809,8 +800,6 @@ impl ConversationService {
         Ok(Some(read))
     }
 
-    /// A pending selection disables new work, while reviews keep the exact
-    /// live invocation that still owns them. A detached record answers none.
     pub(in crate::application::service) async fn pending_selection_read(
         &self,
         (mut view, cursor): (ConversationView, Option<CommittedCursor>),
@@ -890,8 +879,6 @@ impl ConversationService {
     }
 }
 
-/// The SDK owns the validated native fact; the metadata request owns its
-/// original actor and intent. Recovery and publication join them here.
 fn acknowledged_model_selection(
     request: &ConversationModelRequest,
     snapshot: &SessionSnapshot,
@@ -949,8 +936,6 @@ fn saved_selection(
     }
 }
 
-/// Correlate adapter-returned pending intent before it authorizes retirement
-/// or is joined into a publication. Ownership is the loaded record's.
 fn pending_model_for(
     access: OwnerAccess<'_>,
     id: &ConversationId,

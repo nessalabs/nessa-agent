@@ -1,11 +1,3 @@
-//! One durable evidence record per identity, written once, in a private
-//! directory: the commit both submission-time audit records share
-//! ([`super::file_link_audit`], [`super::turn_origin_audit`]).
-//!
-//! A record is published create-only. One already there must say the same
-//! thing, apart from when each writer saw it, or the commit fails: a retry
-//! reconciles with the evidence it left, and contradictory evidence for one
-//! identity fails closed.
 use crate::application::{ConversationError, ConversationFuture};
 use nessa_agent_domain::common::value_objects::Sha256Digest;
 use nessa_local_storage::{open, sync_directory, OpenMode, PrivateTempFile};
@@ -18,9 +10,6 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// Commit `value` as the record `id` in `directory`, once: a record already
-/// there must say the same thing, except for when each writer saw it, or the
-/// commit fails. A stored record past `max_bytes` is treated as damaged.
 pub(super) fn commit_telling(
     directory: PathBuf,
     id: String,
@@ -46,12 +35,6 @@ pub(super) fn commit_new_evidence(
     Box::pin(async move {
         nessa_telemetry::blocking(move || {
             let destination = directory.join(format!("{id}.json"));
-            // Reading first is the common path and gives the better
-            // failure — "this contradicts what is stored" rather than "the
-            // name is taken". It is not what makes this safe: two
-            // submissions of the same identity arriving together can both
-            // read nothing, and it is `publish` below, which refuses a
-            // destination that exists, that settles which one wrote.
             if let Stored::Agrees = stored_evidence(&destination, &value, &id, max_bytes)? {
                 sync_directory(&directory).map_err(audit("sync a directory"))?;
                 return Ok(false);
@@ -65,19 +48,11 @@ pub(super) fn commit_new_evidence(
                 .write_all(b"\n")
                 .and_then(|_| file.as_file().sync_all())
                 .map_err(audit("sync a record"))?;
-            // Create-only. A second writer of the same identity that got
-            // past the read above loses here rather than overwriting, and
-            // a lost race is not a failure: the record it would have
-            // written is the one already there, so it is read back and
-            // held to the same agreement.
             if let Err(error) = file.publish(&destination) {
                 if error.kind() != ErrorKind::AlreadyExists {
                     tracing::error!(record = %id, %error, "could not publish a record");
                     return Err(ConversationError::Audit);
                 }
-                // Whatever beat this writer to the name has to say the
-                // same thing. It having since been removed is not proof of
-                // anything, so it is not treated as agreement.
                 return match stored_evidence(&destination, &value, &id, max_bytes)? {
                     Stored::Agrees => {
                         sync_directory(&directory).map_err(audit("sync a directory"))?;
@@ -100,11 +75,6 @@ pub(super) fn commit_new_evidence(
     })
 }
 
-/// Why an audit write failed, said once where it happened. Every one of these
-/// answers the caller with the same `Audit`, which is deliberate — a refused
-/// submission should not depend on which syscall failed — but a full disk and
-/// evidence that contradicts a submission are very different things to be
-/// looking at afterwards, so they are not the same line in a log.
 fn audit(doing: &'static str) -> impl Fn(io::Error) -> ConversationError {
     move |error| {
         tracing::error!(%error, "could not {doing} for durable evidence");
@@ -112,39 +82,14 @@ fn audit(doing: &'static str) -> impl Fn(io::Error) -> ConversationError {
     }
 }
 
-/// The one field two records of one naming may legitimately disagree about:
-/// when each writer happened to see it. Everything else is the naming itself,
-/// and a difference in any of it is a contradiction.
-///
-/// Named once because it is the whole of what "the same evidence" permits to
-/// vary, and it used to be spelled into two copies of the comparison below —
-/// so adding a second such field meant remembering both, and forgetting one
-/// would have made a retry look like a forgery.
 const MAY_DIFFER_BETWEEN_WRITERS: &str = "observedAtMs";
 
-/// What is already stored for this submission.
 #[derive(Debug)]
 pub(super) enum Stored {
-    /// Nothing is there. The caller writes.
     Absent,
-    /// A record is there and says the same thing this one would.
     Agrees,
 }
 
-/// Read what is stored at `destination` and hold it to the same agreement this
-/// writer would have been held to.
-///
-/// One reader, used both before publishing and after losing the race to
-/// publish, because those two are the same question asked at two moments. They
-/// were two functions, each with its own bounded read, its own parse and its
-/// own idea of which field may differ; that is one place too many to remember
-/// what makes two records the same naming.
-///
-/// # Errors
-///
-/// [`ConversationError::Audit`] when the stored record cannot be read, is
-/// larger than any this writes, is not the JSON this writes, or disagrees with
-/// `value` about anything but [`MAY_DIFFER_BETWEEN_WRITERS`].
 pub(super) fn stored_evidence(
     destination: &Path,
     value: &Value,
@@ -179,7 +124,6 @@ pub(super) fn stored_evidence(
     Ok(Stored::Agrees)
 }
 
-/// `value` with the field two writers may honestly differ on removed.
 fn comparable(mut value: Value) -> Value {
     let _ = value
         .as_object_mut()

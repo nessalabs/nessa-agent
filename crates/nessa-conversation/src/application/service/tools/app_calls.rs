@@ -49,7 +49,6 @@ pub struct McpAppCall {
     pub app: McpAppRef,
     pub server: String,
     pub tool: String,
-    /// One JSON object, encoded; `None` is none.
     pub arguments_json: Option<String>,
 }
 
@@ -72,19 +71,14 @@ pub struct McpAppContextUpdate {
     pub app: McpAppRef,
     pub server: String,
     pub text: Option<String>,
-    /// One JSON object, encoded.
     pub structured_content_json: Option<String>,
 }
 
-/// A resource read for an app: what its bytes are, and the ticket that
-/// redeems them once.
 #[derive(Clone)]
 pub struct McpAppResource {
     pub uri: String,
     pub size: usize,
-    /// Lowercase hex SHA-256 of the bytes.
     pub sha256: String,
-    /// A secret: never logged, and left out of `Debug`.
     pub ticket: String,
     pub csp: UiCsp,
     pub permissions: UiPermissions,
@@ -111,8 +105,6 @@ impl ConversationService {
         MAX_APP_CALLS.saturating_sub(self.inner.tools.app_calls.available_permits())
     }
 
-    /// The apps the person always allows ("Always allow this app"), by
-    /// server; `None` when this gateway runs no MCP apps.
     pub fn trusted_apps(&self) -> Option<Vec<String>> {
         self.inner
             .tools
@@ -121,11 +113,6 @@ impl ConversationService {
             .map(|ports| ports.trusted.trusted())
     }
 
-    /// Stop always allowing `server`'s app: its next message is asked about
-    /// again. `Ok(false)` when it was not always allowed, or this gateway
-    /// runs no MCP apps. The change is recorded, as `caller`'s, before it is
-    /// made and once it is; an applied change whose record fails answers
-    /// [`ConversationError::Audit`].
     pub async fn untrust_app(
         &self,
         caller: &ConversationCaller,
@@ -170,9 +157,6 @@ impl ConversationService {
         }
     }
 
-    /// Call `call.tool` on the app's own server, as the conversation's own
-    /// session: the server's `CallToolResult`, re-encoded. A destructive
-    /// tool waits for the person's answer to a review first.
     pub async fn call_app_tool(
         &self,
         id: ConversationId,
@@ -180,7 +164,6 @@ impl ConversationService {
         call: McpAppCall,
     ) -> Result<String, ConversationError> {
         let running = self.app_call_permit()?;
-        // Dropped with this future: the caller went.
         let (_present, gone) = oneshot::channel::<()>();
         let service = self.clone();
         nessa_telemetry::spawn(async move {
@@ -191,8 +174,6 @@ impl ConversationService {
         .map_err(|_| ConversationError::Unavailable)?
     }
 
-    /// Read the app resource `read.uri` of the app's own server, and hold
-    /// its bytes behind a ticket.
     pub async fn read_app_resource(
         &self,
         id: ConversationId,
@@ -209,11 +190,6 @@ impl ConversationService {
         .map_err(|_| ConversationError::Unavailable)?
     }
 
-    /// Send `message.text` into the conversation as the person's turn,
-    /// written by the app: the identity of the turn it became. Each message
-    /// waits for the person to allow it, unless it is a retry of a turn the
-    /// agent has already; one while a turn runs or input waits is refused
-    /// `turn_running`.
     pub async fn send_app_message(
         &self,
         id: ConversationId,
@@ -221,7 +197,6 @@ impl ConversationService {
         message: McpAppMessage,
     ) -> Result<String, ConversationError> {
         let running = self.app_call_permit()?;
-        // Dropped with this future: the caller went.
         let (_present, gone) = oneshot::channel::<()>();
         let service = self.clone();
         nessa_telemetry::spawn(async move {
@@ -232,9 +207,6 @@ impl ConversationService {
         .map_err(|_| ConversationError::Unavailable)?
     }
 
-    /// Hold what the app gives the model now, in place of what it gave
-    /// before, until the next message admitted while the conversation is
-    /// idle carries it; or clear it.
     pub async fn update_app_model_context(
         &self,
         id: ConversationId,
@@ -251,14 +223,6 @@ impl ConversationService {
         .map_err(|_| ConversationError::Unavailable)?
     }
 
-    /// The caller tore the mount `app` down: withdraw its open reviews
-    /// (their calls answer `mcp_cancelled`), let go of what was held for it,
-    /// and open or issue nothing for it again — each recorded as the
-    /// caller's. Idempotent; it never opens the conversation. Its context
-    /// still held is dropped, and the drop reported as the caller's
-    /// ([`AppReviews::release_app`]); the release answers its own result, not
-    /// the drop's record, which the drop recorder writes or logs
-    /// (`c14_a_release_whose_drop_cannot_be_recorded_completes`).
     pub async fn release_app(
         &self,
         id: ConversationId,
@@ -272,8 +236,6 @@ impl ConversationService {
             .ok_or(ConversationError::NotFound)?;
         self.access().admit(&record, &caller)?;
         let by = person(&super::super::answerer(&caller));
-        // The conversation's apps, open or not: a release before the
-        // conversation is open, or while it opens, is kept all the same.
         let tickets = self
             .inner
             .tools
@@ -288,11 +250,6 @@ impl ConversationService {
         Ok(())
     }
 
-    /// Whether the conversation `id`, live now, has the turn `execution`
-    /// already. Nothing is opened to answer it; a conversation not live
-    /// answers no, and its message is asked about. (The app's call may have
-    /// opened the conversation already, as #348's calls do; M10 holds only
-    /// that a message admitted in one opening is not sent into another.)
     async fn holds_turn(&self, id: &ConversationId, execution: &str) -> bool {
         let slot = self.inner.conversations.lock().await.get(id).cloned();
         let Some(Ok(live)) = slot.as_ref().and_then(|slot| slot.value.get()) else {
@@ -310,9 +267,6 @@ impl ConversationService {
             })
     }
 
-    /// The conversation `id`'s apps, kept for it until it is deleted. They
-    /// report each context they drop to the drop recorder; with no MCP
-    /// servers there is no app to hold one, and a drop is only logged.
     pub(in crate::application::service) fn apps_of(&self, id: &ConversationId) -> Arc<AppReviews> {
         self.inner.records.with(id, |kept| {
             kept.apps
@@ -330,12 +284,6 @@ impl ConversationService {
         })
     }
 
-    /// `by` deleted the conversation `id`, and its agent's stop was tried:
-    /// its apps take no more work, ever, and keep nothing. Kept as that —
-    /// made so if it had none in this run — not removed, so that a release
-    /// or an opening racing the delete finds them deleted, and cannot build
-    /// them afresh. Reviews still open, tickets still held, and contexts
-    /// still held end as `by`.
     pub(in crate::application::service) fn close_apps_for_good(
         &self,
         id: &ConversationId,
@@ -348,11 +296,6 @@ impl ConversationService {
         });
     }
 
-    /// `by` ended `live`'s conversation: withdraw its apps' reviews, let go
-    /// of what was held for them, drop the contexts they still hold, and
-    /// open or issue nothing for them again. Idempotent. Every drop is
-    /// reported before this returns ([`AppReviews::end`]): a caller that
-    /// then awaits a stop cannot lose one, however that await ends.
     pub(in crate::application::service) fn end_apps(
         &self,
         id: &ConversationId,
@@ -366,7 +309,6 @@ impl ConversationService {
         });
     }
 
-    /// One of the [`MAX_APP_CALLS`], for a call's task to hold until it ends.
     fn app_call_permit(&self) -> Result<OwnedSemaphorePermit, ConversationError> {
         self.inner
             .tools
@@ -376,8 +318,6 @@ impl ConversationService {
             .map_err(|_| ConversationError::Unavailable)
     }
 
-    /// Wait, up to `budget`, for every app call's task to end, so that each
-    /// has recorded its last step: whether they all did.
     pub(in crate::application::service) async fn app_calls_finished(
         &self,
         budget: std::time::Duration,
@@ -423,9 +363,6 @@ impl ConversationService {
         match admission {
             AppCallAdmission::Send => step.record(McpAppAuditPhase::Admitted, None).await?,
             AppCallAdmission::Approve => {
-                // What the person is shown is what is sent: the arguments as
-                // parsed, encoded once — a duplicate key or a number past
-                // what JSON numbers keep is shown as it will be sent.
                 let shown = arguments
                     .as_ref()
                     .map_or_else(|| "{}".to_owned(), Value::to_string);
@@ -437,7 +374,6 @@ impl ConversationService {
                     shown: &shown,
                 };
                 self.approved(&opening, &step, asked, &mut gone).await?;
-                // Allowed: the tool must still be what the person allowed.
                 match admitted(&ports, &session, facts.as_ref(), &call, arguments_text) {
                     Ok(AppCallAdmission::Approve) => {}
                     Ok(AppCallAdmission::Send) => {
@@ -447,11 +383,6 @@ impl ConversationService {
                 }
             }
         }
-        // Checked once more just before it is handed to the session: the
-        // mount released or the opening ended since it was admitted, and it
-        // is not sent. One that lands after this finds it sent — it may wait
-        // for room in the session's queue first — but never to a later
-        // opening's session, which is chosen before that wait.
         if opening.admit(&call.app).is_err() {
             return Err(step.refuse_by_system(McpAppError::Cancelled).await);
         }
@@ -460,7 +391,6 @@ impl ConversationService {
             .call_tool(&session, &call.server, &call.tool, arguments)
             .await;
         let (outcome, answer) = match answer {
-            // Too busy to take it: nothing was sent.
             Err(McpAppFailure::Busy) => return Err(step.refuse(McpAppError::Busy).await),
             Err(failure) => {
                 let error = McpAppError::from(failure);
@@ -468,8 +398,6 @@ impl ConversationService {
             }
             Ok(value) => {
                 let text = value.to_string();
-                // Measured as the wire carries it: one JSON string, every
-                // quote and backslash in it escaped again.
                 let carried =
                     serde_json::to_string(&text).map_or(usize::MAX, |carried| carried.len());
                 if carried > MAX_APP_RESULT_BYTES {
@@ -487,9 +415,6 @@ impl ConversationService {
         answer.map_err(ConversationError::McpApp)
     }
 
-    /// Ask the person, and wait for their answer: `Ok` once they allowed it.
-    /// "Always allow this app" keeps the app's server trusted first, and
-    /// that choice and whether it was kept are on record (`AppTrusted`).
     async fn approved(
         &self,
         opening: &Opening,
@@ -526,7 +451,6 @@ impl ConversationService {
         ) {
             Ok(waiting) => waiting,
             Err(refusal) => {
-                // Asked for and never shown: on record as what ended it.
                 let (cause, error) = match refusal {
                     ReviewRefusal::Ended => (
                         McpAppWithdrawal::ConversationEnded,
@@ -557,8 +481,6 @@ impl ConversationService {
         let end = tokio::select! {
             end = &mut ended => end,
             _ = &mut *gone => {
-                // The caller went. Withdraw it, then take how it actually
-                // ended: an answer that came first is what it ended with.
                 opening.apps.withdraw(&permission_id);
                 ended.await
             }
@@ -641,9 +563,6 @@ impl ConversationService {
         let Some((_, tool)) = seen else {
             return Err(step.refuse(McpAppError::AppUnknown).await);
         };
-        // The conversation's own rules for what a message says, asked here
-        // so that the app is told on record before anyone is asked: blank,
-        // or past the input bound (rows M3, M4).
         if blank_text(&message.text) {
             return Err(step.refuse_as(ConversationError::InvalidInput).await);
         }
@@ -653,18 +572,10 @@ impl ConversationService {
         let Ok(sender) = app_source(&message.app, tool) else {
             return Err(step.refuse_as(ConversationError::InvalidInput).await);
         };
-        // The same request again is the same turn: one the agent has already
-        // is the agent's to settle, and nobody is asked again to send it — a
-        // denial now could not take it back
-        // (`m6_m17_the_same_request_again_is_the_same_turn_and_nobody_is_asked_again`).
         let execution_id = message_execution(&id, &message.app, &caller.action_id);
         if opening.admit(&message.app).is_err() {
             return Err(step.refuse_by_system(McpAppError::Cancelled).await);
         }
-        // One request at a time: while the same one is in review or being
-        // sent, it is not asked about twice
-        // (`m6b_the_same_request_while_it_is_in_flight_is_refused`). Free again
-        // however this call ends.
         let Some(_in_flight) = opening.apps.start_message(&execution_id) else {
             let error = ConversationError::Unavailable;
             return Err(step
@@ -675,9 +586,6 @@ impl ConversationService {
                 )
                 .await);
         };
-        // A message goes unasked when the policy says so: the conversation
-        // runs with full access, or the person always allows this app
-        // (`apps.cedar`, `app.sendUnreviewed`).
         let unreviewed = opening.approval_mode.is_some_and(|approval_mode| {
             message_skips_review(
                 ports.policy.as_ref(),
@@ -692,10 +600,6 @@ impl ConversationService {
         if unreviewed || self.holds_turn(&id, &execution_id).await {
             step.record(McpAppAuditPhase::Admitted, None).await?;
         } else {
-            // Otherwise every message asks
-            // (`m7_every_message_asks_and_allowing_one_allows_no_other`).
-            // What the person is shown is what is sent
-            // (`m7_m8_m12_a_message_asks_and_allowed_lands_as_the_persons_turn_written_by_the_app`).
             let shown = serde_json::json!({ "text": message.text }).to_string();
             let asked = Asked {
                 ask: ReviewAsk::SendMessage,
@@ -704,14 +608,8 @@ impl ConversationService {
                 tool: sender.tool().tool(),
                 shown: &shown,
             };
-            // A choice to always allow the app that could not be kept still
-            // sends the one message allowed.
             self.approved(&opening, &step, asked, &mut gone).await?;
         }
-        // Checked once more under the conversation's submission lock, just
-        // before it is enqueued (`submit_as`): a close or a delete that took
-        // the lock first, a release, another opening, or the gateway stopping
-        // refuses it there.
         let submitted = self
             .submit_as(
                 id,
@@ -763,34 +661,19 @@ impl ConversationService {
             SubmitFailure::NotAsked(ConversationError::TurnRunning) => {
                 return Err(step.refuse_as(ConversationError::TurnRunning).await)
             }
-            // Released, ended, deleted, reopened, or the gateway retiring,
-            // before the agent was asked to take it: by that other command,
-            // so the system's; nothing was sent (row M10). An opening that
-            // failed is not one of these: it is the conversation's refusal
-            // (M13), whatever it answers.
             SubmitFailure::Retired
             | SubmitFailure::NotAsked(
                 ConversationError::McpApp(McpAppError::Cancelled) | ConversationError::Deleted,
             ) => return Err(step.refuse_by_system(McpAppError::Cancelled).await),
             _ => {}
         }
-        // A task that failed is nobody's command: the system's.
         let by =
             matches!(failure, SubmitFailure::TaskFailed { .. }).then_some(McpAppInitiator::System);
         let reach = failure.reach();
         let error = failure.into_error();
         match reach {
-            // Refused, or failed, before the agent was asked, or refused by
-            // it: nothing reached it, and the answer says why (row M13).
             Reach::NotTaken => Err(step.ended(not_sent(&error), by, error).await),
-            // Whether the agent has it is not known: it could not say, or the
-            // submission's own task failed once it was asked. Said so, not
-            // guessed (row M15).
             Reach::Unknown => Err(step.ended(unresolved(&error), by, error).await),
-            // The agent has it; what failed is its evidence, which the record
-            // and the answer say — unless its own record cannot be written
-            // either, when the answer is that, and the evidence's failure is
-            // kept in the log rather than lost (row M14).
             Reach::Taken => match step.record(sent(Some(error_code(&error))), by).await {
                 Ok(()) => Err(error),
                 Err(audit) => {
@@ -830,13 +713,10 @@ impl ConversationService {
         let Some((_, tool)) = seen else {
             return Err(step.refuse(McpAppError::AppUnknown).await);
         };
-        // Held as given: the context itself is the one judge of what may be
-        // held — one JSON object, within its bound, something at all.
         let structured = update.structured_content_json;
         let Ok(source) = app_source(&update.app, tool) else {
             return Err(step.refuse_as(ConversationError::InvalidInput).await);
         };
-        // `None`: neither part, so what the mount held is cleared.
         let context = match AppModelContext::new(source, step.call_id(), update.text, structured) {
             Ok(context) => context,
             Err(ExecutionError::ValueTooLong { .. }) => {
@@ -844,10 +724,6 @@ impl ConversationService {
             }
             Err(_) => return Err(step.refuse_as(ConversationError::InvalidInput).await),
         };
-        // One update of the conversation at a time, from its room to its
-        // hold: so the order they are recorded in is the order they are held
-        // in, and nothing takes the room this one was given
-        // (`c8_two_updates_at_once_are_recorded_in_the_order_they_are_held`).
         let _one = opening.apps.one_update().await;
         match opening
             .apps
@@ -867,13 +743,7 @@ impl ConversationService {
             },
             None => McpAppAuditPhase::ContextCleared,
         };
-        // On record before it is held: a context nobody can account for
-        // never reaches the model, and one that could not be recorded
-        // changes nothing (`c16_an_update_that_cannot_be_recorded_changes_nothing`).
         step.record(phase, None).await?;
-        // A release or an end since came after it, and it is not held: that
-        // is on record too, as the other command's
-        // (`c17_a_release_between_the_record_and_the_hold_holds_nothing`).
         if opening
             .apps
             .hold(opening.epoch, &update.app, context, &step.record)
@@ -918,22 +788,17 @@ impl ConversationService {
             return Err(step.refuse_by_system(McpAppError::Cancelled).await);
         }
         step.record(McpAppAuditPhase::Admitted, None).await?;
-        // Just before it is handed to the session, once more: see
-        // `app_tool_call`.
         if opening.admit(&read.app).is_err() {
             return Err(step.refuse_by_system(McpAppError::Cancelled).await);
         }
         let resource = match ports.apps.read_resource(&session, &read.server, &uri).await {
             Ok(resource) => resource,
-            // Too busy to take it: nothing was sent.
             Err(McpAppFailure::Busy) => return Err(step.refuse(McpAppError::Busy).await),
             Err(failure) => {
                 let error = McpAppError::from(failure);
                 return Err(step.fail(ConversationError::McpApp(error)).await);
             }
         };
-        // What the answer carries of the resource besides its ticket — its
-        // URI, CSP and domain — must leave room in the response for the rest.
         let carried = serde_json::to_vec(&serde_json::json!({
             "uri": uri.as_str(),
             "connect": resource.csp().connect_domains(),
@@ -950,9 +815,6 @@ impl ConversationService {
         let bytes: Arc<[u8]> = Arc::from(resource.html().as_bytes());
         let size = bytes.len();
         let sha256 = hex(&bytes);
-        // Held pending, under the lock the mount's release and the
-        // conversation's end take; the ticket's ends are recorded against
-        // this call.
         let held = HeldResource {
             record: step.record.clone(),
             bytes,
@@ -965,8 +827,6 @@ impl ConversationService {
             Ok(Err(TicketRefusal::Capacity | TicketRefusal::Unavailable)) => {
                 return Err(step.fail(ConversationError::Unavailable).await);
             }
-            // The mount released or the opening ended while it was read: by
-            // that other command, so the system's.
             Err(_) => {
                 let error = McpAppError::Cancelled;
                 return Err(step
@@ -999,14 +859,10 @@ impl ConversationService {
             .await
         };
         if let Err(error) = recorded.await {
-            // Pending, so never handed out, and never ended on record either:
-            // an end with no issue behind it is no history.
             ports.tickets.discard(&ticket);
             return Err(error);
         }
         if let Err((cause, by)) = ports.tickets.activate(&ticket) {
-            // Let go of while its issue was being recorded: its end is this
-            // call's to record, after its issue.
             step.record(
                 McpAppAuditPhase::TicketEnded {
                     ticket_digest,
@@ -1029,13 +885,6 @@ impl ConversationService {
         })
     }
 
-    /// The opening of the conversation an app's call is in — opened, if it
-    /// was not — what its view says of the app, and the ports the call goes
-    /// through. The call keeps only its conversation's apps and the opening's
-    /// epoch, never the live agent: a call that runs a minute must not hold
-    /// the conversation's history, and so its reopening or its deletion,
-    /// that long. Admission is held only this long too: a call can wait
-    /// minutes on its review, and must not hold a shutdown back for it.
     async fn app_opening(
         &self,
         id: &ConversationId,
@@ -1046,8 +895,6 @@ impl ConversationService {
         Ok((opening, facts.map(|(facts, _)| facts), ports))
     }
 
-    /// [`Self::app_opening`], with the MCP tool the app's tool call was to,
-    /// for what speaks in the conversation as the app.
     async fn app_in_conversation(
         &self,
         id: &ConversationId,
@@ -1057,7 +904,6 @@ impl ConversationService {
         let _admission = self.admit().await?;
         caller.actor()?;
         let live = self.resolve(id, caller).await?;
-        // No MCP servers: no tool call has a UI, so there is no app.
         let ports = self
             .inner
             .tools
@@ -1081,9 +927,6 @@ impl ConversationService {
         Ok((opening, facts, ports))
     }
 
-    /// What the conversation's view says of the tool call `app` names as
-    /// itself: its MCP server, and whether its tool declared a UI; and the
-    /// MCP tool it was to.
     async fn app_facts(
         &self,
         live: &LiveConversation,
@@ -1109,7 +952,6 @@ impl ConversationService {
     }
 }
 
-/// What a review asks the person, and what it shows them.
 struct Asked<'a> {
     ask: ReviewAsk,
     app: &'a McpAppRef,
@@ -1118,8 +960,6 @@ struct Asked<'a> {
     shown: &'a str,
 }
 
-/// Where a gateway with no MCP servers reports a context's drop: it has no
-/// app to hold one, so a drop is a fault, logged.
 struct NoAppsToDrop;
 impl DroppedContexts for NoAppsToDrop {
     fn context_dropped(&self, record: McpAppAuditRecord) {
@@ -1131,25 +971,17 @@ impl DroppedContexts for NoAppsToDrop {
     }
 }
 
-/// What an app call keeps of the conversation it is in: its apps, and the
-/// opening it was admitted in.
 struct Opening {
     apps: Arc<AppReviews>,
     epoch: u64,
-    /// The conversation's committed approval mode, as the wire names it;
-    /// `None` before one is committed.
     approval_mode: Option<&'static str>,
 }
 impl Opening {
-    /// Whether `app` may still be admitted, opened for or issued to in this
-    /// opening.
     fn admit(&self, app: &McpAppRef) -> Result<(), ReviewRefusal> {
         self.apps.admit(self.epoch, app)
     }
 }
 
-/// The app `app` names, as the conversation's transcript keeps it: its tool
-/// call, and the MCP tool that call was to.
 fn app_source(app: &McpAppRef, tool: McpTool) -> Result<McpAppSource, ExecutionError> {
     McpAppSource::new(
         ExecutionId::new(app.execution_id.as_str())?,
@@ -1158,10 +990,6 @@ fn app_source(app: &McpAppRef, tool: McpTool) -> Result<McpAppSource, ExecutionE
     )
 }
 
-/// The turn an app's message from the mount `app` becomes, for its request
-/// `request_id` in conversation `id`: the same request again is the same
-/// turn, and no two mounts' or conversations' requests share one. A digest,
-/// length-prefixed, so no two inputs spell the same one.
 fn message_execution(id: &ConversationId, app: &McpAppRef, request_id: &str) -> String {
     let mut digest = Sha256::new();
     for part in [
@@ -1177,7 +1005,6 @@ fn message_execution(id: &ConversationId, app: &McpAppRef, request_id: &str) -> 
     format!("app-{}", &hex_of(digest)[..32])
 }
 
-/// The policy's answer for `call` as the session lists its tool now.
 fn admitted(
     ports: &McpAppPorts,
     session: &SessionId,
@@ -1203,9 +1030,6 @@ fn admitted(
     Ok(admit_listed_call(tool, arguments.map_or(0, str::len))?)
 }
 
-/// Whether `app` is an app at all, and the policy lets it reach `server`:
-/// all a resource read, a message or a model context needs, and the first
-/// of what a tool call does.
 fn reached<'a>(
     ports: &McpAppPorts,
     app: Option<&'a AppFacts>,
@@ -1220,7 +1044,6 @@ fn reached<'a>(
     Ok(app)
 }
 
-/// A person, by an explicit command of theirs.
 pub(in crate::application::service) fn person(by: &ReviewAnswerer) -> McpAppInitiator {
     McpAppInitiator::Person {
         principal_id: by.principal_id.clone(),
@@ -1229,7 +1052,6 @@ pub(in crate::application::service) fn person(by: &ReviewAnswerer) -> McpAppInit
     }
 }
 
-/// One app call's audit: what every step of it shares.
 struct Step {
     ports: McpAppPorts,
     record: McpAppAuditRecord,
@@ -1260,18 +1082,15 @@ impl Step {
         }
     }
 
-    /// The gateway's identity for this one call, which its records carry.
     fn call_id(&self) -> &str {
         &self.record.call_id
     }
 
-    /// The app, on behalf of its caller.
     fn app_initiator(&self) -> McpAppInitiator {
         let McpAppAuditRecord { initiator, .. } = &self.record;
         initiator.clone()
     }
 
-    /// Record `phase`, taken by `initiator` — the app, when `None`.
     async fn record(
         &self,
         phase: McpAppAuditPhase,
@@ -1285,22 +1104,15 @@ impl Step {
         self.ports.audit.record(record).await
     }
 
-    /// Refuse the call as `error`, on record: the refusal, or the audit's own
-    /// failure when the refusal could not be recorded.
     async fn refuse(&self, error: McpAppError) -> ConversationError {
         self.refuse_as(ConversationError::McpApp(error)).await
     }
 
-    /// Refuse the call as `error`, on record under the code the wire answers
-    /// it with ([`error_code`], the one mapping), so the record and the answer
-    /// cannot name two codes.
     async fn refuse_as(&self, error: ConversationError) -> ConversationError {
         self.ended(McpAppAuditPhase::Refused(error_code(&error)), None, error)
             .await
     }
 
-    /// Refuse the call as `error`, on record as the system's: the release or
-    /// end that refuses it came first, from another command.
     async fn refuse_by_system(&self, error: McpAppError) -> ConversationError {
         let error = ConversationError::McpApp(error);
         self.ended(
@@ -1311,8 +1123,6 @@ impl Step {
         .await
     }
 
-    /// End the call after it reached the server, as `error`, on record under
-    /// the code the wire answers it with ([`error_code`]).
     async fn fail(&self, error: ConversationError) -> ConversationError {
         self.ended(
             McpAppAuditPhase::Completed(McpAppOutcome::Failed(error_code(&error))),
@@ -1362,8 +1172,6 @@ pub(in crate::application::service) fn with_reviews(
         for entry in &view.permissions {
             digest.update(entry.review.as_bytes());
         }
-        // Apart from the reviews, so moving a key between the lists is a
-        // change too.
         digest.update(b"/");
         for entry in &view.questions {
             digest.update(entry.question.as_bytes());
@@ -1378,7 +1186,6 @@ fn hex_of(digest: Sha256) -> String {
     Sha256Digest::from_bytes(digest.finalize().into()).to_hex()
 }
 
-/// Lowercase hex SHA-256 of `bytes`.
 fn hex(bytes: &[u8]) -> String {
     Sha256Digest::from_bytes(Sha256::digest(bytes).into()).to_hex()
 }

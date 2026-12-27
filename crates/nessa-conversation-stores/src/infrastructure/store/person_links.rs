@@ -1,6 +1,3 @@
-//! One grant-store effect owner for live publication, next-write retry and
-//! restart. Registry serialization precedes the SQL connection. The link and
-//! its audit commit together; neither changes any share grant.
 use super::LocalConversationStore;
 use crate::application::ConversationError;
 use nessa_auth::{
@@ -13,15 +10,12 @@ use nessa_auth::{
 use nessa_data::local::rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use std::sync::{Arc, Mutex, Weak};
 
-/// The grant-file attribution effect owner bound once by composition.
 pub struct LocalPersonLinks {
     connection: Arc<Mutex<Connection>>,
     source: Weak<dyn PairingLinkSource>,
     clock: Arc<dyn Clock>,
 }
 impl LocalPersonLinks {
-    /// Open attribution on the existing grant file, including gateways with no
-    /// agent runtime. This does not open a conversation metadata file.
     pub fn open(
         path: &std::path::Path,
         source: Arc<dyn PairingLinkSource>,
@@ -35,7 +29,6 @@ impl LocalPersonLinks {
         }))
     }
 
-    /// Keep credential serialization across reconciliation and the next effect.
     pub(super) fn with_current<T>(
         &self,
         work: impl FnOnce() -> Result<T, ConversationError>,
@@ -45,7 +38,6 @@ impl LocalPersonLinks {
         let mut result = None;
         source
             .with_current_links(&mut |evidence| {
-                // A broken source must not invoke the physical operation twice.
                 let work = work.take().ok_or(PersonLinkError::Conflict)?;
                 self.reconcile(evidence)?;
                 result = Some(work());
@@ -56,8 +48,6 @@ impl LocalPersonLinks {
     }
 }
 impl LocalConversationStore {
-    /// Wire the existing credential owner to this grant store once. The weak
-    /// source keeps the registry -> effect binding from forming an Arc cycle.
     pub fn bind_person_link_source(
         &self,
         source: Arc<dyn PairingLinkSource>,
@@ -98,7 +88,6 @@ impl PairingPersonLinks for LocalPersonLinks {
     }
     fn reconcile(&self, evidence: &[PairingLinkEvidence]) -> Result<(), PersonLinkError> {
         let observed = self.clock.unix_milliseconds();
-        // Validate the whole cut before acquiring write authority or applying effects.
         let changes = evidence
             .iter()
             .map(|fact| {
@@ -140,8 +129,6 @@ impl PairingPersonLinks for LocalPersonLinks {
         let transaction = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(unavailable)?;
-        // Retire earlier credentials before considering insertions, using the same
-        // original evidence on live retries and restart.
         for change in changes
             .iter()
             .filter(|change| !change.links())
@@ -154,8 +141,6 @@ impl PairingPersonLinks for LocalPersonLinks {
                 .iter()
                 .map(|byte| format!("{byte:02x}"))
                 .collect::<String>();
-            // A removal receipt consumes the choice even when expiry arrived
-            // before insertion. It also makes repeated cleanup idempotent.
             let retired: bool = transaction.query_row("SELECT EXISTS(SELECT 1 FROM person_link_changes WHERE credential_id=?1 AND person_after IS NULL)", [change.credential().as_str()], |row| row.get(0)).map_err(unavailable)?;
             if retired {
                 continue;
@@ -185,8 +170,6 @@ impl PairingPersonLinks for LocalPersonLinks {
                         transaction.execute("DELETE FROM person_links WHERE organization_id=?1 AND gateway_principal=?2 AND credential_id=?3", params![change.organization().as_str(),change.gateway().as_str(),change.credential().as_str()]).map_err(unavailable)?;
                         Some(person.as_str())
                     }
-                    // Do not remove or attribute another credential's link to
-                    // this cleanup. A never-inserted choice still needs a receipt.
                     Some(_) | None => None,
                 }
             };

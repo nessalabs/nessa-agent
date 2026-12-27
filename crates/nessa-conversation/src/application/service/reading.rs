@@ -13,11 +13,7 @@ use std::sync::{Arc, OnceLock};
 use tokio::sync::oneshot;
 
 pub(super) struct ReadingState {
-    /// What changed in each conversation's repository; unbound, every
-    /// changes call is refused as unavailable.
     changes: OnceLock<Arc<nessa_changes::application::ChangesService>>,
-    /// Acknowledges each person's changes decision before it is served.
-    /// Unbound refuses every changes command.
     changes_audit: OnceLock<Arc<dyn crate::application::ChangesAudit>>,
     drain: std::sync::Mutex<Option<oneshot::Sender<()>>>,
 }

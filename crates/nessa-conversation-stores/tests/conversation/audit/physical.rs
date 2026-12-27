@@ -20,8 +20,6 @@ use tokio::{
 
 const WATCHDOG: Duration = Duration::from_secs(5);
 
-// TempDir inherits the process umask. The actual private-file writer requires
-// an explicitly private parent, created by the same storage owner as production.
 fn private_audit_directory() -> (tempfile::TempDir, PathBuf) {
     let root = tempfile::tempdir().unwrap();
     let directory = root.path().join("audit");

@@ -1,5 +1,3 @@
-//! Messages that refer to images, through the real SDK Agent: what is refused
-//! before acceptance, what a view echoes, and what closing lets go of.
 use super::{
     AttachmentReleaseCause, ConversationCaller, ConversationDependencies, ConversationError,
     ConversationLimits, ConversationRepository, ConversationService, ProviderSessionErasers,
@@ -77,7 +75,6 @@ fn submitted(image: &ImageReference) -> SubmittedImage {
 fn echoed(image: &ImageReference) -> ConversationAttachment {
     nessa_projection::ViewOf::view_of(image)
 }
-/// A conversation whose agent takes images and which holds `held`.
 async fn conversation_holding(
     held: &[ImageReference],
 ) -> (
@@ -163,7 +160,6 @@ async fn completed(service: &ConversationService, id: &ConversationId, count: us
 #[tokio::test]
 async fn an_image_is_refused_when_the_agent_or_the_gateway_takes_none() {
     let attachments = Arc::new(MemoryAttachments::default());
-    // An agent that did not agree to images, and a gateway that keeps no uploads.
     for (image_input, port) in [(false, Some(attachments.clone() as Arc<_>)), (true, None)] {
         let (service, provider, _, _) = image_fixture(image_input, port);
         let id = new_id();
@@ -191,11 +187,9 @@ async fn an_image_is_refused_when_the_agent_or_the_gateway_takes_none() {
         assert!(!view.capabilities.image_input);
         assert!(view.messages.is_empty() && view.pending.is_empty());
         assert!(provider.executions.lock().unwrap().is_empty());
-        // Text alone is still a message, under the identifier the refusal did not use up.
         send(&service, &id, "first", "look", &[]).await.unwrap();
         service.shutdown().await.unwrap();
     }
-    // Refused for what the agent is, before anyone was asked what is held.
     assert_eq!(attachments.asked.load(Ordering::SeqCst), 0);
 }
 
@@ -208,7 +202,6 @@ async fn an_image_this_conversation_does_not_hold_is_refused_before_anything_is_
             Err(ConversationError::AttachmentNotFound)
         ));
     }
-    // Held by another conversation of the same owner is not held by this one.
     let other = new_id();
     service
         .create(
@@ -231,7 +224,6 @@ async fn an_image_this_conversation_does_not_hold_is_refused_before_anything_is_
     assert!(view.capabilities.image_input);
     assert!(view.messages.is_empty() && view.pending.is_empty());
     assert!(provider.executions.lock().unwrap().is_empty());
-    // Nothing was admitted, so the identifier is free and conflicts with nothing.
     send(&service, &id, "first", "look", &[image(1)])
         .await
         .unwrap();
@@ -265,7 +257,6 @@ async fn a_view_echoes_a_turns_images_while_it_waits_once_it_ran_and_after_a_res
         .await
         .unwrap();
     provider.execution_started.notified().await;
-    // An image alone is a message: blank text is no text.
     send(&service, &id, "second", " \n", &[image(3)])
         .await
         .unwrap();
@@ -294,7 +285,6 @@ async fn a_view_echoes_a_turns_images_while_it_waits_once_it_ran_and_after_a_res
     );
     assert_eq!(view.messages[1].attachments, [echoed(&image(3))]);
     assert_eq!(view.messages[1].user_text, "");
-    // The agent was handed the references, in the order they were attached.
     assert_eq!(
         *provider.images.lock().unwrap(),
         [image(1), image(2), image(3)]
@@ -385,7 +375,6 @@ async fn closing_lets_go_of_the_conversations_uploads_in_the_closers_name() {
 
 #[tokio::test]
 async fn a_release_that_fails_is_reported_without_hiding_an_agent_that_did_not_close() {
-    // The conversation closed; only letting go of its uploads did not complete.
     let (service, _, attachments, id) = conversation_holding(&[image(1)]).await;
     attachments.release_fails.store(true, Ordering::SeqCst);
     let closed = service.close(id.clone(), caller("panel", "close-1")).await;
@@ -395,8 +384,6 @@ async fn a_release_that_fails_is_reported_without_hiding_an_agent_that_did_not_c
     assert!(matches!(*cause, ConversationError::Audit));
     assert_eq!(attachments.releases.lock().unwrap().len(), 1);
 
-    // Only the agent failed: that failure, alone, and the uploads were still
-    // let go rather than waiting on an agent that will not close.
     let (service, provider, attachments, id) = conversation_holding(&[image(1)]).await;
     *provider.close_failure.lock().unwrap() = Some(AgentError::Deadline);
     assert!(matches!(
@@ -406,7 +393,6 @@ async fn a_release_that_fails_is_reported_without_hiding_an_agent_that_did_not_c
     assert_eq!(attachments.releases.lock().unwrap().len(), 1);
     assert!(attachments.held.lock().unwrap().is_empty());
 
-    // Both failed, and both are kept: neither is returned in place of the other.
     let (service, provider, attachments, id) = conversation_holding(&[image(1)]).await;
     attachments.release_fails.store(true, Ordering::SeqCst);
     *provider.close_failure.lock().unwrap() = Some(AgentError::Deadline);
@@ -421,10 +407,6 @@ async fn a_release_that_fails_is_reported_without_hiding_an_agent_that_did_not_c
 
 #[tokio::test]
 async fn a_close_that_never_reached_the_agent_keeps_the_uploads_its_queue_may_still_need() {
-    // Room for one live conversation, and it is taken by one at work, which
-    // is never let go to make room. The second conversation exists and is
-    // owned, but no agent can be opened for it, so nothing is known about
-    // what it has queued.
     let attachments = Arc::new(MemoryAttachments::default());
     let provider = Arc::new(ProviderFactory::default());
     let repository = Arc::new(MemoryRepository::default());
@@ -500,22 +482,16 @@ async fn a_close_that_never_reached_the_agent_keeps_the_uploads_its_queue_may_st
         image(1),
     ));
 
-    // The agent was not closed, and that is what is reported...
     assert!(matches!(
         service
             .close(unreachable.clone(), caller("phone", "close-1"))
             .await,
         Err(ConversationError::Capacity)
     ));
-    // ...and its files stay where they are. A saved turn that names images is
-    // dispatched when the agent next opens and reads its bytes then, and
-    // nothing here has read what this conversation has saved.
     assert!(attachments.releases.lock().unwrap().is_empty());
     assert_eq!(attachments.held.lock().unwrap().len(), 1);
     assert_eq!(provider.open_calls.load(Ordering::SeqCst), 1);
 
-    // The ownership check still comes first: somebody else's close, and a
-    // close of nothing, let go of nothing and report nothing else.
     let mut stranger = caller("phone", "close-2");
     stranger.principal_id = PrincipalId::new("stranger").unwrap();
     for (id, who) in [
@@ -533,8 +509,6 @@ async fn a_close_that_never_reached_the_agent_keeps_the_uploads_its_queue_may_st
 
 #[tokio::test]
 async fn an_agent_that_did_not_close_still_lets_go_of_what_nothing_saved_can_need() {
-    // The agent is live, its turn is settled, and only its close failed. The
-    // saved invocation cannot be dispatched again, so its images are let go.
     let (service, provider, attachments, id) = conversation_holding(&[image(1)]).await;
     send(&service, &id, "image-turn", "look", &[image(1)])
         .await
@@ -559,22 +533,18 @@ async fn a_retry_of_a_delivered_image_turn_does_not_depend_on_its_upload_still_b
         .await
         .unwrap();
     completed(&service, &id, 2).await;
-    // The hold goes while the conversation lives.
     attachments.held.lock().unwrap().clear();
 
-    // The image turn recovers exactly as the text turn does...
     send(&service, &id, "text-turn", "look", &[]).await.unwrap();
     send(&service, &id, "image-turn", "look", &[image(1)])
         .await
         .unwrap();
-    // ...and other images under its identifier are a conflict, not "not found".
     for different in [vec![image(2)], vec![image(1), image(2)], vec![]] {
         assert!(matches!(
             send(&service, &id, "image-turn", "look", &different).await,
             Err(ConversationError::IdTaken)
         ));
     }
-    // A new turn still has to hold what it names.
     assert!(matches!(
         send(&service, &id, "new-turn", "look", &[image(1)]).await,
         Err(ConversationError::AttachmentNotFound)
@@ -585,7 +555,6 @@ async fn a_retry_of_a_delivered_image_turn_does_not_depend_on_its_upload_still_b
 
 #[tokio::test]
 async fn an_agent_that_advertises_images_in_front_of_a_model_offered_none_takes_no_images() {
-    // Each fact is valid alone; together they describe an image nobody can see.
     let attachments = Arc::new(MemoryAttachments::default());
     let (service, provider, _, _) =
         image_fixture_with_model(true, false, Some(attachments.clone()));
@@ -608,7 +577,6 @@ async fn an_agent_that_advertises_images_in_front_of_a_model_offered_none_takes_
         .await
         .unwrap();
     assert!(!view.capabilities.image_input);
-    // Refused for what it is, before acceptance, not as a malformed request.
     assert!(matches!(
         send(&service, &id, "first", "look", &[image(1)]).await,
         Err(ConversationError::ImagesUnsupported)
@@ -716,23 +684,17 @@ async fn an_agent_whose_answer_is_not_known_is_not_told_no_and_the_view_keeps_it
     let read = || service.read(id.clone(), caller("panel", "read"));
     assert!(read().await.unwrap().capabilities.image_input);
 
-    // A restoration clears what the agent negotiated until it has answered
-    // again. Both facts a panel can see must keep agreeing through it: the view
-    // does not turn to "no", and a send is admitted rather than refused as
-    // `image_input_unsupported`, which the panel offers no retry for.
     provider.answer_unknown.store(true, Ordering::SeqCst);
     provider.image_input.store(false, Ordering::SeqCst);
     assert!(read().await.unwrap().capabilities.image_input);
     send(&service, &id, "during", "look", &[image(1)])
         .await
         .unwrap();
-    // What this conversation uploaded is still checked: unknown is not a pass.
     assert!(matches!(
         send(&service, &id, "unheld", "look", &[image(2)]).await,
         Err(ConversationError::AttachmentNotFound)
     ));
 
-    // Once the restored agent has answered no, that is what both say.
     provider.answer_unknown.store(false, Ordering::SeqCst);
     assert!(!read().await.unwrap().capabilities.image_input);
     assert!(matches!(
@@ -742,8 +704,6 @@ async fn an_agent_whose_answer_is_not_known_is_not_told_no_and_the_view_keeps_it
     service.shutdown().await.unwrap();
 }
 
-/// The real attachment service and normalizer publish the same image offer used
-/// by upload admission, even when a present store still handles other files.
 #[tokio::test]
 async fn conversation_image_offer_matches_the_composed_upload_normalizer() {
     let limits =
@@ -816,9 +776,6 @@ impl nessa_attachments::infrastructure::ModelImageLimits for FixedImageLimits {
 struct StaleReads {
     inner: Arc<InMemoryStorage>,
     stale: std::sync::atomic::AtomicBool,
-    /// Reads to answer, each as how far past the real history it downloaded
-    /// and how far past it the head stood. A history this test does not have
-    /// is stood in for by moving its positions; the files are the real read's.
     scripted: std::sync::Mutex<std::collections::VecDeque<(u64, u64)>>,
 }
 impl StaleReads {

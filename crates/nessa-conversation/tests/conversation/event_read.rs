@@ -1,4 +1,3 @@
-//! Metadata projection and source-correlation regressions.
 use super::*;
 use nessa_agent_domain::agent_execution::{
     executions::ExecutionId,
@@ -185,7 +184,6 @@ mod progress_tests {
         )
     }
 
-    /// E15: page constructors check one page; the application owns cross-read correlation.
     #[test]
     fn event_progress_refuses_repeated_backwards_and_replaced_pages() {
         let start = EventStart::After(cursor("store", 2, None));
@@ -220,7 +218,6 @@ mod progress_tests {
         progress.accept(&page("store", 4)).unwrap();
     }
 
-    /// E15: Preparing preserves the start; Now establishes continuity with either output kind.
     #[test]
     fn event_progress_correlates_beginning_now_and_idle_starts() {
         let mut beginning = EventProgress::new(&EventStart::Beginning);
@@ -246,7 +243,6 @@ mod progress_tests {
         now.accept(&page("store", 3)).unwrap();
     }
 
-    /// E15: an explicit start remains authoritative after Preparing and rejection.
     #[test]
     fn event_progress_preserves_after_across_preparing_and_foreign_session_replies() {
         let start = cursor("store", 2, None);
@@ -270,7 +266,6 @@ mod progress_tests {
         progress.accept(&page("store", 3)).unwrap();
     }
 
-    /// E15: an initial Now Idle establishes the same continuity as an initial page.
     #[test]
     fn event_progress_now_idle_establishes_continuity() {
         let mut now = EventProgress::new(&EventStart::Now);

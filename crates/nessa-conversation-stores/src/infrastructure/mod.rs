@@ -1,78 +1,3 @@
-//! Private local metadata and audit adapters implement application-owned ports.
-//!
-//! `LocalThreadReports` keeps the thread reports waiting for a turn to finish
-//! (`ThreadReportStore`) in their own private SQLite dataset,
-//! `conversations/thread-reports.sqlite3`, so a gateway restart keeps them.
-//!
-//! `catalogue_changes` publishes coalesced payloadless notices after visible
-//! metadata transactions commit; final publisher drop closes remaining handles.
-//! Registration/head recheck belongs to its consuming authorized application.
-//!
-//! Ports and local files:
-//!
-//! ```text
-//!   ConversationRepository ─┐
-//!   ConversationSummaries  ─┼─▶ LocalConversationStore ─▶ metadata.sqlite3
-//!   ConversationListing    ─┤                              conversations ◀─ deletions
-//!   WatchCatalogue         ─┤
-//!   ConversationCatalogue  ─┘                                            ◀─ summaries
-//!                                                               catalogue_owners / identity
-//!                                                                        ◀─ mode requests
-//! ```
-//!
-//! Left arrows are the ports it implements; right, the file it owns; the
-//! arrows inside the file are foreign keys. A record is written once, a summary
-//! is replaced on every turn. A deleted conversation's tombstone stays; its
-//! summary is removed, and its deletion record joins the other audit records,
-//! which nothing removes. `BindingSessionEraser` carries an agent binding's
-//! answer about its own record of a session into the deletion, unchanged.
-//! `DurableExecutionAudit` serializes admitted physical writes through the shared
-//! local-storage Worker; its injected `ExecutionAuditFileWriter` owns private-file
-//! commit/sync. Observer loss retains the physical slot through input cleanup.
-//! `audit_diagnostics` preserves phase, I/O kind and raw OS error in the existing
-//! stderr log without audit contents, path strings or error Display text.
-//! `DurableConversationModeAudit` keeps application and recovery evidence in
-//! separate immutable files keyed by the conversation, request and phase.
-//! `DurableMcpAppAudit` does the same for each step of an MCP App's call, keyed
-//! by the conversation, the app's mount, the gateway's call id and the phase.
-//! `audit_context_drops` is the one recorder of every held MCP App context
-//! dropped unsent: the conversations' apps report each drop to it, through a
-//! channel, as they make it, and it writes the record on a task of its own.
-//! `InProcessEnvironment` is the `Environment` every conversation runs in:
-//! agents run as children of this gateway, and of a lease it is asked about
-//! after a restart it can say only that it holds nothing for it (ADR 1417:
-//! every gateway runs only its own agents). `FilePlaces` reads where a
-//! conversation was placed before remote places were retired, so one placed
-//! elsewhere is refused rather than run here.
-//! `CedarToolPolicyEvaluator` answers the `ToolPolicyEvaluator` port: may a
-//! turn's initiator call a tool (`tool_policy/cedar/`). Beside it in the same
-//! bundle, `CedarAppCallPolicyEvaluator` answers `AppCallPolicyEvaluator` (may an
-//! MCP App reach a server, call a tool on it).
-//! `CedarConversationAccessPolicy` answers `ConversationAccessPolicyEvaluator`
-//! (`access_policy/cedar/`): who may locate, act on, read, comment in, drive
-//! or share a conversation, and receive its review notices. The store asks it inside
-//! the transaction that writes a share grant.
-//! `DurableReviewNoticeAudit` acknowledges private immutable selection records
-//! after file sync and create-only publication, with directory sync where
-//! supported (the adapter module documents platform durability). Its one physical
-//! worker retains submitted writes when async observers disappear; UI queues
-//! never own that evidence.
-//! `DurableDriveToolAudit` keeps each of the tool policy's decisions on the
-//! gateway's own tools for a Drive turn, one immutable file per conversation,
-//! call, tool and outcome.
-//! `PermissionMemory` keeps an owner's remembered permission rules in
-//! `permission-rules.sqlite3` and answers them through
-//! `CedarPermissionRuleEvaluator` (`permission_rules/cedar/`). A miss asks
-//! the person. A rule change and its audit row commit in that file together.
-//! The same memory is the board a waiting review notifies, and clears when
-//! the review ends.
-//! `CedarOwnerPhonePolicyEvaluator` owns first-party method and input restrictions.
-//! `CedarUsageLimitPreferencePolicy` owns who may change the gateway usage-limit
-//! preference.
-//! `LocalScheduledMessages` owns `scheduled_messages.sql`: continuations,
-//! preference receipts, history fences, and per-model-request usage-limit
-//! invalidations. Invalidation, open-row cancellation, and their audit share
-//! one transaction; `accept` checks the retained causal invalidation.
 pub mod agent_profiles;
 pub mod owner_phone_policy;
 pub use owner_phone_policy::CedarOwnerPhonePolicyEvaluator;
@@ -96,15 +21,13 @@ mod placements;
 pub use folder_files::LocalFolderFiles;
 #[cfg(any(unix, test, feature = "test-support"))]
 pub use placements::FilePlaces;
-mod catalogue_changes;
-mod receiver_authority;
-// Only the Unix gateway composes it, and only a Unix host serves it: it is
-// built, tests included, where both ends exist.
 pub mod background_tasks;
+mod catalogue_changes;
 mod channels;
 mod directory_files;
 mod directory_grants;
 mod directory_policy;
+mod receiver_authority;
 pub use directory_files::LocalDirectoryFiles;
 pub use directory_grants::{directory_grants_path, SqliteDirectoryGrants};
 mod folder_copies;

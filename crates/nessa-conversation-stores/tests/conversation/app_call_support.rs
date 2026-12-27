@@ -1,6 +1,3 @@
-//! Substitutes for what an MCP App's calls go through — the conversation's
-//! MCP session, the audit, the ticket store — and a conversation whose one
-//! turn called a tool with a UI, for the service's tests and the socket's.
 use crate::application::{
     conversation_session, ConversationCaller, ConversationDependencies, ConversationError,
     ConversationFuture, ConversationLimits, ConversationService, DroppedContexts, HeldResource,
@@ -50,9 +47,6 @@ use uuid::Uuid;
 
 pub const SERVER: &str = "charts";
 
-/// Session storage that saves nothing while `refusing` is set, as a disk that
-/// went away would, panics on a save while `panicking` is, panics on an
-/// opening while `opening_panics` is, and behaves otherwise.
 struct Refusing {
     refusing: Arc<AtomicBool>,
     panicking: Arc<AtomicBool>,
@@ -113,13 +107,9 @@ pub const URI: &str = "ui://charts/show.html";
 pub const INSTANCE: &str = "6f1d6c0e-8f8c-4a52-9b8e-1f6c3d2a4b5c";
 pub const OTHER_INSTANCE: &str = "0d6c3e7a-1b2c-4d5e-8f90-a1b2c3d4e5f6";
 
-/// The agent's own audit of what it was given: accepting, until told to fail.
 #[derive(Default)]
 pub struct ExecutionRecords {
     pub failing: AtomicBool,
-    /// When set, the next record says it began and waits until the test
-    /// lets it go: a submission held inside its admission, past the
-    /// conversation's last check and before the agent answered.
     pub hold: Mutex<Option<(Arc<Notify>, oneshot::Receiver<()>)>>,
 }
 impl ExecutionAudit for ExecutionRecords {
@@ -140,7 +130,6 @@ impl ExecutionAudit for ExecutionRecords {
     }
 }
 
-/// The UI the call `charts/show` declared, for the conversation's session.
 pub struct Uis(String);
 impl McpToolUis for Uis {
     fn resource_uri(&self, conversation: &ConversationId, call: &McpTool) -> Option<UiResourceUri> {
@@ -149,23 +138,17 @@ impl McpToolUis for Uis {
     }
 }
 
-/// The server's tools and answers, as its session gives them.
 #[derive(Default)]
 pub struct Apps {
     pub listed: Mutex<HashMap<String, ListedTool>>,
-    /// Answers in turn; a plain `{content: []}` when none is left.
     pub answers: Mutex<Vec<Result<Value, McpAppFailure>>>,
     pub resource: Mutex<Option<Result<UiResource, McpAppFailure>>>,
     pub calls: Mutex<Vec<(String, Option<Value>)>>,
-    /// While set, a call waits for the gate to open before it answers.
     pub hold: AtomicBool,
-    /// Resources asked for, held or not.
     pub reads: std::sync::atomic::AtomicUsize,
     pub gate: Gate,
-    /// When set, every listing fails so.
     pub listing_fails: Mutex<Option<McpAppFailure>>,
 }
-/// Closed until a test opens it.
 pub struct Gate(pub tokio::sync::Semaphore);
 impl Default for Gate {
     fn default() -> Self {
@@ -173,15 +156,12 @@ impl Default for Gate {
     }
 }
 impl Apps {
-    /// `tool` listed with a UI seen by whom `ui` says, or with no `_meta.ui`
-    /// when `None`.
     pub fn list(&self, tool: &str, ui: Option<UiVisibility>, hints: ToolHints) {
         let ui = ui.map_or_else(ToolUi::default, |visibility| {
             ToolUi::new(Some(UiResourceUri::new(URI).unwrap()), visibility)
         });
         self.list_declared(tool, ui, hints);
     }
-    /// `tool` listed with `ui` as its `_meta.ui`.
     pub fn list_declared(&self, tool: &str, ui: ToolUi, hints: ToolHints) {
         let listed = ListedTool::new(McpTool::new(SERVER, tool).unwrap(), ui).with_hints(hints);
         self.listed.lock().unwrap().insert(tool.into(), listed);
@@ -244,20 +224,13 @@ impl McpApps for Apps {
 pub struct Audit {
     pub records: Mutex<Vec<McpAppAuditRecord>>,
     pub failing: AtomicBool,
-    /// Fails every record from this many taken on, when set.
     pub failing_after: Mutex<Option<usize>>,
-    /// When set, every record takes this long to commit.
     pub slow: Mutex<Option<Duration>>,
-    /// When set, the next record waits for the test to let it commit,
-    /// saying first that it is waiting.
     pub hold: Mutex<Option<Hold>>,
 }
-/// A record held mid-commit until the test lets it go.
 #[derive(Clone)]
 pub struct Hold {
-    /// Told when a record is waiting.
     pub waiting: Arc<Notify>,
-    /// One permit lets one waiting record commit.
     pub go: Arc<tokio::sync::Semaphore>,
 }
 impl Default for Hold {
@@ -290,7 +263,6 @@ impl McpAppAudit for Audit {
         let slow = *self.slow.lock().unwrap();
         let hold = self.hold.lock().unwrap().take();
         Box::pin(async move {
-            // On record only once committed.
             if let Some(slow) = slow {
                 #[allow(
                     clippy::disallowed_methods,
@@ -312,25 +284,18 @@ impl McpAppAudit for Audit {
     }
 }
 
-/// Where the conversation's apps report each context they drop: onto a
-/// channel, recorded into `audit` by a task of its own, as composition's
-/// recorder (`audit_context_drops`) does — so a drop is written after the
-/// command that made it, never by it. [`Self::settled`] waits for every
-/// drop reported so far to have been tried.
 pub struct Drops {
     sender: tokio::sync::mpsc::UnboundedSender<McpAppAuditRecord>,
     reported: AtomicUsize,
     tried: Arc<AtomicUsize>,
 }
 impl Drops {
-    /// Recording into `audit`, from now on.
     pub fn recording_into(audit: Arc<Audit>) -> Arc<Self> {
         let (sender, mut drops) = tokio::sync::mpsc::unbounded_channel::<McpAppAuditRecord>();
         let tried = Arc::new(AtomicUsize::new(0));
         let trying = tried.clone();
         tokio::spawn(async move {
             while let Some(record) = drops.recv().await {
-                // A failure is the recorder's to log; the drop stands.
                 let _ = audit.record(record).await;
                 trying.fetch_add(1, Ordering::SeqCst);
             }
@@ -342,12 +307,10 @@ impl Drops {
         })
     }
 
-    /// How many drops the apps reported.
     pub fn reported(&self) -> usize {
         self.reported.load(Ordering::SeqCst)
     }
 
-    /// Wait until every drop reported so far has been tried.
     pub async fn settled(&self) {
         nessa_timer::clock::timeout(Duration::from_secs(5), async {
             while self.tried.load(Ordering::SeqCst) < self.reported.load(Ordering::SeqCst) {
@@ -373,7 +336,6 @@ pub struct Tickets {
     pub released_conversations: Mutex<Vec<McpAppInitiator>>,
     pub discarded: Mutex<Vec<String>>,
     pub full: AtomicBool,
-    /// When set, the next activation answers that its ticket ended first.
     pub ended_first: Mutex<Option<(TicketEnd, McpAppInitiator)>>,
 }
 impl ResourceTickets for Tickets {
@@ -405,7 +367,6 @@ impl ResourceTickets for Tickets {
     }
 }
 
-/// The apps the person always allows, in memory.
 #[derive(Default)]
 pub struct Trusted(Mutex<std::collections::BTreeSet<String>>);
 impl TrustedApps for Trusted {
@@ -425,59 +386,37 @@ impl TrustedApps for Trusted {
 }
 
 pub struct Fixture {
-    /// Whose conversation it is: every call the fixture makes is theirs.
     pub owner: ConversationCaller,
     pub service: ConversationService,
     pub id: ConversationId,
     pub apps: Arc<Apps>,
     pub audit: Arc<Audit>,
     pub tickets: Arc<Tickets>,
-    /// The apps the person chose to always allow.
     pub trusted: Arc<Trusted>,
-    /// Where its apps report each context they drop, recorded into `audit`.
     pub drops: Arc<Drops>,
-    /// The conversation's agent: what each turn it ran was given.
     pub provider: Arc<ProviderFactory>,
-    /// The conversation's own record.
     pub repository: Arc<MemoryRepository>,
-    /// The agent's audit of what it was given.
     pub execution_audit: Arc<ExecutionRecords>,
-    /// While set, the agent's session storage saves nothing: it refuses
-    /// whatever it is asked to admit.
     pub storage_refuses: Arc<AtomicBool>,
-    /// While set, a save of the agent's session storage panics: the agent's
-    /// own admission task fails, and it cannot say what became of the
-    /// message (`submission_unresolved`).
     pub storage_panics: Arc<AtomicBool>,
-    /// While set, opening the agent's session storage panics: an opening of
-    /// the conversation fails, and holds what it may have launched.
     pub storage_open_panics: Arc<AtomicBool>,
-    /// The conversations' list entries.
     pub summaries: Arc<MemorySummaries>,
-    /// The tool call whose UI the app is.
     pub execution_id: String,
     pub tool_id: String,
 }
 impl Fixture {
-    /// A conversation whose one turn called `charts/show`, a tool with a
-    /// UI, and finished.
     pub async fn new() -> Self {
         Self::for_owner(caller("fixture")).await
     }
 
-    /// As [`Self::new`], in `owner`'s conversation.
     pub async fn for_owner(owner: ConversationCaller) -> Self {
         Self::built(owner, DELETION_BUDGETS, None).await
     }
 
-    /// As [`Self::new`], its agent's stops bounded by `budgets`.
     pub async fn with_deletion_budgets(budgets: ConversationDeletionBudgets) -> Self {
         Self::built(caller("fixture"), budgets, None).await
     }
 
-    /// As [`Self::new`], its apps reporting each context they drop to
-    /// `dropped` — a sink composition wired — rather than to `drops`.
-    /// Its one user, composition's MCP test, is Unix-only.
     #[cfg(unix)]
     pub async fn dropping_to(dropped: Arc<dyn DroppedContexts>) -> Self {
         Self::built(caller("fixture"), DELETION_BUDGETS, Some(dropped)).await
@@ -616,7 +555,6 @@ impl Fixture {
             tool.mcp.as_ref().unwrap().resource_uri.as_deref(),
             Some(URI)
         );
-        // A tool for the app to call that reads, and one that deletes.
         apps.list(
             "read_rows",
             Some(UiVisibility::new(true, true)),
@@ -644,13 +582,11 @@ impl Fixture {
         }
     }
 
-    /// The app at the mount `instance` sends `text` into the conversation.
     pub async fn send_message(
         &self,
         instance: &str,
         text: &str,
     ) -> Result<String, ConversationError> {
-        // Each its own request: the same request again is the same turn.
         self.service
             .send_app_message(
                 self.id.clone(),
@@ -664,8 +600,6 @@ impl Fixture {
             .await
     }
 
-    /// The app at the mount `instance` gives the model `text` and
-    /// `structured` content.
     pub async fn update_context(
         &self,
         instance: &str,
@@ -686,7 +620,6 @@ impl Fixture {
             .await
     }
 
-    /// The person sends `text`, as `execution`.
     pub async fn person_sends(&self, execution: &str, text: &str) {
         self.service
             .submit(
@@ -704,7 +637,6 @@ impl Fixture {
             .unwrap();
     }
 
-    /// The message the agent was given as `execution`, once it was.
     pub async fn given(&self, execution: &str) -> UserMessage {
         let executions = || self.provider.executions.lock().unwrap().clone();
         nessa_timer::clock::timeout(Duration::from_secs(5), async {
@@ -719,8 +651,6 @@ impl Fixture {
         .unwrap()
     }
 
-    /// The app's message started in the background, with the review it
-    /// waits on once the conversation shows it.
     pub async fn held_message(
         &self,
         instance: &str,
@@ -733,7 +663,6 @@ impl Fixture {
             .await
     }
 
-    /// [`Self::held_message`], as the app's request `request`.
     pub async fn asked(
         &self,
         instance: &str,
@@ -767,7 +696,6 @@ impl Fixture {
         (task, review)
     }
 
-    /// The owner, acting by `action`.
     pub fn caller(&self, action: &str) -> ConversationCaller {
         ConversationCaller {
             action_id: action.into(),
@@ -798,8 +726,6 @@ impl Fixture {
             .await
     }
 
-    /// The call started in the background, with the review it waits on once
-    /// the conversation shows it.
     pub async fn held(
         &self,
         call: McpAppCall,
@@ -826,7 +752,6 @@ impl Fixture {
         (task, review)
     }
 
-    /// The app reviews a read lists, each as its live owner shows it.
     pub async fn app_reviews(&self) -> Vec<ConversationPermission> {
         let listed = self
             .service

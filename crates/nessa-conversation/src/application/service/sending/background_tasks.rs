@@ -1,6 +1,3 @@
-//! Detached commands keep their durable binding while provider turns may end.
-//! `admission -> binding save -> runner -> outcome save -> internal submit -> delivery save`.
-//! All writes serialize with stop requests; the original native call never changes.
 use super::super::{
     ConversationError, ConversationService, SubmissionMode, SubmittedMessage, Writer,
 };
@@ -38,14 +35,10 @@ use tokio::sync::{watch, Mutex};
 
 type Key = (ConversationId, BackgroundTaskId);
 
-/// Which detached commands a stop reaches, and what becomes of their records.
 #[derive(Clone, Copy)]
 pub(in crate::application::service) enum CommandStop<'a> {
-    /// Its conversation is deleted: its records are forgotten after.
     Deleted(&'a ConversationId),
-    /// Its conversation's work is stopped: its records are kept.
     Stopped(&'a ConversationId),
-    /// The gateway stops: every command.
     Gateway,
 }
 struct Owner {
@@ -64,18 +57,12 @@ pub(in crate::application::service) struct BackgroundTasks {
     ready: AtomicBool,
 }
 
-/// Command starts not yet saved, and each conversation's stop epoch. A
-/// start reads the epoch when it begins and saves only if no stop of its
-/// conversation passed meanwhile, so a stop never misses a start that was
-/// on its way: it either finds its record or the start is refused.
 #[derive(Default)]
 struct Starts {
     starting: HashMap<ConversationId, usize>,
     epochs: HashMap<ConversationId, u64>,
 }
 
-/// A command start on its way, counted as work of its conversation until it
-/// is saved or refused, even when the turn that asked for it ends first.
 struct Starting {
     tasks: Arc<BackgroundTasks>,
     conversation: ConversationId,
@@ -98,8 +85,6 @@ impl Starting {
             epoch,
         }
     }
-    /// Whether a stop of its conversation passed since it began. Read under
-    /// the write lock, which every stop pass holds.
     fn stopped(&self) -> bool {
         self.tasks
             .starts()
@@ -123,9 +108,6 @@ impl Drop for Starting {
 }
 
 impl BackgroundTasks {
-    /// Whether a background command of `conversation` is running now: one
-    /// Shepherd runs for it whose end has not been settled, or one is on its
-    /// way and not yet saved or refused.
     pub(in crate::application::service) fn running_for(
         &self,
         conversation: &ConversationId,
@@ -136,8 +118,6 @@ impl BackgroundTasks {
     fn starts(&self) -> std::sync::MutexGuard<'_, Starts> {
         self.starts.lock().unwrap_or_else(PoisonError::into_inner)
     }
-    /// A stop of `conversation` passes: every start begun before is refused
-    /// when it would save. Called under the write lock.
     fn pass_stop(&self, conversation: &ConversationId) {
         *self
             .starts()
@@ -145,8 +125,6 @@ impl BackgroundTasks {
             .entry(conversation.clone())
             .or_default() += 1;
     }
-    /// How many background commands are running now, for every
-    /// conversation on this gateway.
     pub(in crate::application::service) fn running_count(&self) -> usize {
         self.owners().len()
     }
@@ -206,7 +184,6 @@ impl ConversationService {
             }));
     }
 
-    /// Recover saved work without ever repeating a command from an earlier host.
     pub async fn resume_background_tasks(&self) -> Result<usize, BackgroundTaskError> {
         let Some(tasks) = self.inner.sending.background_tasks.get() else {
             return Ok(0);
@@ -240,7 +217,6 @@ impl ConversationService {
         Ok(count)
     }
 
-    /// Resolve source authority and the unique native call before admitting effects.
     #[allow(clippy::too_many_arguments)]
     pub async fn start_background_task(
         &self,
@@ -288,8 +264,6 @@ impl ConversationService {
                 )
                 .await
                 .map_err(|_| BackgroundTaskError::Unavailable)?;
-            // Return a retained receipt before looking at the retry's native row.
-            // It cannot become a second authority, even in another execution.
             {
                 let _writes = tasks.writes.lock().await;
                 if let Some(record) = tasks.store.read(&conversation, &task).await? {
@@ -341,7 +315,6 @@ impl ConversationService {
                 lifecycle: TaskLifecycle::admitted(service.inner.clock.unix_milliseconds()),
             };
             tasks.store.save(record.clone(), None).await?;
-            // Past the durable admission, caller cancellation is observation loss.
             service.spawn_background_owner(tasks.clone(), record.clone(), Some(target));
             service
                 .inner
@@ -421,7 +394,6 @@ impl ConversationService {
         }
     }
 
-    /// Current evidence, source-bound by the caller's admitted tool authority.
     pub async fn background_task(
         &self,
         source: &AgentToolSource,
@@ -440,7 +412,6 @@ impl ConversationService {
             .ok_or(BackgroundTaskError::NotFound)
     }
 
-    /// Persist who asked for cancellation before signalling the process owner.
     pub async fn cancel_background_task(
         &self,
         source: &AgentToolSource,
@@ -495,8 +466,6 @@ impl ConversationService {
         } else {
             Ok(())
         };
-        // Cleanup still proceeds if its intent cannot be saved. The owner keeps
-        // that first intent and retries its persistence before its terminal state.
         if let Some(cause) = record.lifecycle.stop() {
             if let Some(owner) = tasks.owners().get(&key) {
                 owner.stop.send_if_modified(|first| {
@@ -547,8 +516,6 @@ impl ConversationService {
             .await
             .unwrap_or(Err(BackgroundTaskError::CleanupUnverified));
             finished.send_replace(Some(answer.clone()));
-            // Keep failed owners joinable: subsequent retirement cannot claim
-            // success merely because the failed worker already returned.
             if answer.is_ok() {
                 tasks.owners().remove(&key);
             }
@@ -563,8 +530,6 @@ impl ConversationService {
         stop: watch::Receiver<Option<TaskStop>>,
         withdrawal: watch::Receiver<bool>,
     ) -> Result<(), BackgroundTaskError> {
-        // Only the owner that ran the command can report its cleanup. One that
-        // only delivers a recovered outcome stopped nothing, so it claims none.
         let ran = execute.is_some();
         if let Some(target) = execute {
             let outcome = tasks
@@ -576,8 +541,6 @@ impl ConversationService {
                 .clock
                 .unix_milliseconds()
                 .max(record.lifecycle.admitted_at_ms());
-            // A failed write retains the actual result on this owner. It never
-            // becomes a new command or a notification from unsaved state.
             loop {
                 let saved = async {
                     let _writes = tasks.writes.lock().await;
@@ -652,9 +615,6 @@ impl ConversationService {
             if *withdrawal.borrow() {
                 break TaskDelivery::Discarded;
             }
-            // A durable receipt wins even if the original reply or subsequent
-            // delivery-state save was lost. Configuration changes must not
-            // recalculate and resend a different prompt for the same identity.
             if let Ok((committed, _)) = self.committed_with_order(&record.source.conversation).await
             {
                 if let Some(existing) = committed.snapshot().and_then(|snapshot| {
@@ -683,8 +643,6 @@ impl ConversationService {
                 SubmissionMode::Queue,
                 Writer::Internal,
             );
-            // Deletion owns a durable tombstone before withdrawal. Its cleanup
-            // join must not wait behind an export writer for fresh admission.
             let mut retired = self.inner.retired.subscribe();
             if *retired.borrow() {
                 return Ok(());
@@ -742,8 +700,6 @@ impl ConversationService {
         }
     }
 
-    /// Overlay current task facts without opening a provider or changing native
-    /// execution state. Reads are bounded to the calls already in this view.
     pub(in crate::application::service) async fn with_background_tasks(
         &self,
         id: &ConversationId,
@@ -817,14 +773,11 @@ impl ConversationService {
             return true;
         }
         match tasks.store.pending().await {
-            // A record settled with unconfirmed cleanup names nothing this
-            // gateway holds or could release (see `stop_background_tasks`).
             Ok(records) => records.iter().any(|r| r.lifecycle.outcome().is_none()),
             Err(_) => true,
         }
     }
 
-    /// Whether a detached command of `conversation` is running now.
     pub(in crate::application::service) fn background_running_for(
         &self,
         conversation: &ConversationId,
@@ -836,10 +789,6 @@ impl ConversationService {
             .is_some_and(|tasks| tasks.running_for(conversation))
     }
 
-    /// Stop every detached command of `conversation` and withdraw its
-    /// result, keeping its records: the conversation stays, its work ends.
-    /// Answers once each has ended; a command still running then is an
-    /// error.
     pub(in crate::application::service) async fn stop_conversation_commands(
         &self,
         conversation: &ConversationId,
@@ -903,8 +852,6 @@ impl ConversationService {
                     cause: Box::new(error),
                 }),
             }
-            // The live registry remains cleanup authority when storage cannot
-            // enumerate records. A failed earlier save must not skip later owners.
             tasks
                 .owners()
                 .iter()
@@ -922,8 +869,6 @@ impl ConversationService {
                 })
                 .collect::<Vec<_>>()
         };
-        // Global shutdown reaches the supervisor regardless of store or owner
-        // failures. Its report is distinct from each task's audit acknowledgement.
         if conversation.is_none() {
             if let Err(error) = tasks.runner.shutdown().await {
                 failures.push(BackgroundCleanupFailure {
@@ -959,24 +904,13 @@ impl ConversationService {
         match tasks.store.pending().await {
             Ok(records) => {
                 for record in records.into_iter().filter(|r| match scope {
-                    // Deleting a conversation forgets its records, so any
-                    // unknown cleanup among them refuses the deletion.
                     CommandStop::Deleted(id) => {
                         id == &r.source.conversation
                             && r.lifecycle.outcome().is_none_or(|o| !o.cleanup_verified)
                     }
-                    // A stop keeps the records: it answers for the commands
-                    // it stopped, as a gateway stop does, for one
-                    // conversation.
                     CommandStop::Stopped(id) => {
                         id == &r.source.conversation && r.lifecycle.outcome().is_none()
                     }
-                    // A gateway stop answers for the tasks it stopped: their
-                    // owners were joined above. A record settled before this
-                    // stop, with cleanup it could not confirm, stays saved for
-                    // the next gateway as it is. No stop can confirm it, so
-                    // counting it here would refuse every retirement for good
-                    // and keep an older gateway in place of every update.
                     CommandStop::Gateway => {
                         if r.lifecycle.outcome().is_some_and(|o| !o.cleanup_verified) {
                             tracing::warn!(

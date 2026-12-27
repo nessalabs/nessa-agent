@@ -7,34 +7,21 @@ use std::{
     sync::{Arc, Mutex, OnceLock, PoisonError},
 };
 
-/// Most conversations whose openings are kept. A conversation with an
-/// opening under way is never let go for room; the oldest finished one is.
 const MAX_CONVERSATIONS: usize = 1024;
-/// Most steps one opening lists. Every step but `Connecting` happens once;
-/// a reconnect may repeat it. One past this is left out, and the step
-/// before it keeps running.
 const MAX_STEPS: usize = 8;
 const DISPLAYED_OPENINGS: usize = 2;
-/// An opening with no step for this long, and never ended, is not shown:
-/// whatever was making the machine ready gave up without saying so.
 const ABANDONED_AFTER_MS: u64 = 15 * 60 * 1000;
 
-/// How long an opening that ended serving no message may still be claimed
-/// by the next send: the send it was made ready for comes right after it.
 const UNCLAIMED_FOR_MS: u64 = 60 * 1000;
 
 pub use nessa_session_view::view::ConversationSetupStepKind as SetupStep;
 
-/// One opening, as [`SetupSteps::begin`] began it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SetupOpening(u64);
 
-/// How an opening ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SetupEnd {
-    /// The agent started.
     Ready,
-    /// The machine or the agent did not start.
     Failed,
 }
 
@@ -47,11 +34,8 @@ struct Step {
 
 #[derive(Clone, Debug, Default)]
 struct Opening {
-    /// Which of the service's openings this is ([`SetupSteps::begin`]).
     generation: u64,
     execution: Option<String>,
-    /// Begun by a chat's creation, for no message: its first send, right
-    /// after, may claim it ([`SetupSteps::sending`]).
     for_creation: bool,
     steps: Vec<Step>,
     end: Option<SetupEnd>,
@@ -85,12 +69,8 @@ impl Opening {
     }
 }
 
-/// One conversation's openings: the one under way and the last that ended
-/// with any step, and the message whose send is waiting on an opening now.
 #[derive(Default)]
 struct Openings {
-    /// Set while a send of this message waits for the agent to open
-    /// ([`SetupSteps::sending`]); taken by the opening it starts.
     sending: Option<String>,
     current: Option<Opening>,
     last: Option<Opening>,
@@ -99,7 +79,6 @@ struct Openings {
 #[derive(Default)]
 struct State {
     by: HashMap<ConversationId, Openings>,
-    /// Least recently changed first.
     order: VecDeque<ConversationId>,
 }
 
@@ -125,14 +104,10 @@ impl State {
     }
 }
 
-/// See the module documentation.
 pub struct SetupSteps {
     clock: Arc<dyn Clock>,
     state: Mutex<State>,
-    /// Bound by the conversation service as it starts: a change wakes the
-    /// readers of that conversation's view.
     changes: OnceLock<Arc<LiveChanges>>,
-    /// The last opening begun, of any conversation.
     generations: std::sync::atomic::AtomicU64,
 }
 
@@ -146,8 +121,6 @@ impl SetupSteps {
         })
     }
 
-    /// Wake `changes`' readers of a conversation when its steps change. A
-    /// second bind is ignored.
     pub fn publish_to(&self, changes: Arc<LiveChanges>) {
         let _ = self.changes.set(changes);
     }
@@ -162,16 +135,11 @@ impl SetupSteps {
         f(&mut self.state.lock().unwrap_or_else(PoisonError::into_inner))
     }
 
-    /// A send of `execution` to `id` may open its agent now: an opening that
-    /// begins while the returned guard is held, one already under way that
-    /// names no message, or one that just ended naming none, is that send's.
     pub fn sending(self: &Arc<Self>, id: &ConversationId, execution: &str) -> Sending {
         let now = self.clock.unix_milliseconds();
         let bound = self.with(|state| {
             let openings = state.touch(id);
             openings.sending = Some(execution.to_owned());
-            // An earlier attempt's opening for this message is not what this
-            // send of it waits on: it no longer names it.
             let mut changed = false;
             if let Some(last) = openings.last.as_mut() {
                 if last.execution.as_deref() == Some(execution) {
@@ -187,8 +155,6 @@ impl SetupSteps {
                         true
                     }
                     Some(_) => false,
-                    // A machine made ready (or not) just now for a chat's
-                    // creation was for its first send: this one.
                     None => match openings.last.as_mut() {
                         Some(last)
                             if last.for_creation
@@ -212,11 +178,6 @@ impl SetupSteps {
         }
     }
 
-    /// The service begins opening `id`'s agent, for the message whose send
-    /// waits on it if one does, or for its chat's creation. An opening still
-    /// under way is let go: only one opens a conversation's agent at a time.
-    /// It is shown once a machine step is said in it. What is returned
-    /// names it to [`Self::end`].
     pub fn begin(&self, id: &ConversationId, for_creation: bool) -> SetupOpening {
         let generation = 1 + self
             .generations
@@ -240,9 +201,6 @@ impl SetupSteps {
         SetupOpening(generation)
     }
 
-    /// `step` begins now for `id`'s machine, in the opening under way: the
-    /// step before it ends. With none under way it is not setup, and is not
-    /// recorded.
     pub fn step(&self, id: &ConversationId, step: SetupStep) {
         let now = self.clock.unix_milliseconds();
         let recorded = self.with(|state| {
@@ -278,8 +236,6 @@ impl SetupSteps {
         }
     }
 
-    /// The agent is being started now, in the opening under way: a setup
-    /// step only where a machine step came before it.
     pub fn starting(&self, id: &ConversationId) {
         let machine = self.with(|state| {
             state
@@ -293,17 +249,12 @@ impl SetupSteps {
         }
     }
 
-    /// `id`'s opening under way ended as `end`: its last step ends now. An
-    /// opening with no step is forgotten; one with steps is kept as the
-    /// last, for its reply. One that failed after its machine was ready
-    /// (the agent was being started) ended ready, as far as setup goes.
     pub fn end(&self, id: &ConversationId, opening: SetupOpening, end: SetupEnd) {
         let now = self.clock.unix_milliseconds();
         let ended = self.with(|state| {
             let Some(openings) = state.by.get_mut(id) else {
                 return false;
             };
-            // One begun since is not this one's to end.
             if openings
                 .current
                 .as_ref()
@@ -317,9 +268,6 @@ impl SetupSteps {
             if let Some(last) = current.steps.last_mut() {
                 last.ended_at_ms.get_or_insert(now);
             }
-            // The machine was ready once the agent was being started there:
-            // an agent that then did not start (not signed in, say) is its
-            // own failure, said by the send's refusal, not the container's.
             let machine_ready = current
                 .steps
                 .iter()
@@ -351,7 +299,6 @@ impl SetupSteps {
         })
     }
 
-    /// What `id`'s view says of its openings, oldest first.
     pub fn view(&self, id: &ConversationId) -> Vec<ConversationSetup> {
         let now = self.clock.unix_milliseconds();
         self.with(|state| {
@@ -362,9 +309,6 @@ impl SetupSteps {
                 !current.steps.is_empty()
                     && now.saturating_sub(current.last_moved_at()) < ABANDONED_AFTER_MS
             });
-            // An ended opening names the message it served, which a reply
-            // or a failed send reads it by; a chat's creation's names none
-            // yet. Any other says nothing to anyone.
             let last = openings
                 .last
                 .as_ref()
@@ -385,7 +329,6 @@ impl SetupSteps {
     }
 }
 
-/// Held while a send waits for its agent to open ([`SetupSteps::sending`]).
 pub struct Sending {
     steps: Arc<SetupSteps>,
     id: ConversationId,
@@ -467,7 +410,6 @@ mod tests {
     #[test]
     fn a_machine_step_with_no_opening_under_way_is_not_setup() {
         let (_, steps) = steps();
-        // A command's link redialed while the agent works.
         steps.step(&id(8), SetupStep::Connecting);
         assert!(!steps.running(&id(8)));
         assert!(steps.view(&id(8)).is_empty());
@@ -522,7 +464,6 @@ mod tests {
         steps.end(&id(6), opening, SetupEnd::Ready);
         drop(steps.sending(&id(6), "first"));
         assert_eq!(steps.view(&id(6))[0].execution_id.as_deref(), Some("first"));
-        // One a read opened is not a send's.
         let opening = steps.begin(&id(11), false);
         steps.step(&id(11), SetupStep::Waking);
         steps.end(&id(11), opening, SetupEnd::Ready);

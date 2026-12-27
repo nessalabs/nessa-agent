@@ -1,4 +1,3 @@
-//! Real hosted ACP cleanup retains executable-use ownership across remote End.
 use super::*;
 use crate::application::{GrantedTerms, LeaseHold, LeaseRelease, LeaseScope};
 use nessa_acp::{

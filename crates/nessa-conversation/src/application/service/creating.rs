@@ -22,18 +22,10 @@ pub(super) struct CreatingState {
     input_file_slots: Arc<Semaphore>,
     message_commit_clock: Arc<dyn MessageCommitClock>,
     creation_audit: Arc<dyn ConversationCreationAudit>,
-    /// Fetches restored history before a serving session is opened, so a send
-    /// cannot create an empty stream that a later fetch then refuses to replace.
     before_open: OnceLock<Arc<dyn OpenPreparation>>,
     ownership_preparations: Mutex<HashMap<SessionId, owned_threads::PendingPreparation>>,
-    /// How agents talk; unbound, no agent is told a style.
     reply_styles: reply_styles::ReplyStyleBinding,
     step_agents: step_agents::StepAgentBinding,
-    /// Places held by creations between their capacity check and their slot:
-    /// a creation writes its metadata and audit in between, so two creations
-    /// of different conversations at the last place must not both pass the
-    /// check and one then be refused after it was saved. Taken only under the
-    /// `conversations` lock, and counted by every capacity check there.
     creating: AtomicUsize,
 }
 

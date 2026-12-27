@@ -1,8 +1,3 @@
-//! Where a terminal the person opens runs (issue #1398, ADR 1417,
-//! `docs/design/terminals.md`, "Where it runs"). A request names a channel
-//! (⌘J) or a conversation (Run), never a folder or a host: each gateway
-//! serves native local terminals (`Here`) for channels and conversations on
-//! its own machine; remote machines run their own `nessa-server` gateway.
 use super::super::{load_conversation, ConversationCaller, ConversationError, ConversationService};
 use crate::application::{
     AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AccessSubject,
@@ -17,25 +12,17 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
-/// What a terminal is asked to start from.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TerminalOrigin {
-    /// ⌘J in a channel: the channel's folder, where its main agent runs.
-    /// `None` is the default channel.
     Channel(Option<ChannelId>),
-    /// Run in a conversation: where that conversation's agent works.
     Conversation(ConversationId),
 }
 
-/// Where a terminal runs.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TerminalPlace {
-    /// This gateway's machine, in `folder`: every agent runs here, and
-    /// another machine runs a gateway of its own (ADR 1417).
     Here { folder: PathBuf },
 }
 
-/// Where each open conversation's agent works now, as its opening found it.
 #[derive(Default)]
 pub(in crate::application::service) struct AgentWorkplaces(
     Mutex<HashMap<ConversationId, TerminalPlace>>,
@@ -59,21 +46,14 @@ impl AgentWorkplaces {
     }
 }
 
-/// Where a conversation's agent works, as far as this gateway can say.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ConversationFolder {
     Folder(PathBuf),
-    /// An earlier build placed it on another machine.
     Elsewhere,
-    /// It has no folder here.
     Missing,
 }
 
 impl ConversationService {
-    /// Where `id`'s agent works: nowhere here when an earlier build placed
-    /// it elsewhere, else where its opening found it, else its channel's
-    /// folder (the gateway's workspace for the default channel). Admits
-    /// nothing.
     pub async fn conversation_folder(
         &self,
         id: &ConversationId,
@@ -98,7 +78,6 @@ impl ConversationService {
         Ok(folder.map_or(ConversationFolder::Missing, ConversationFolder::Folder))
     }
 
-    /// Remember where `id`'s agent works, as its opening found it.
     pub(in crate::application::service) fn note_workplace(
         &self,
         id: &ConversationId,
@@ -110,18 +89,6 @@ impl ConversationService {
         }
     }
 
-    /// Where a terminal `caller` asks for from `origin` runs.
-    ///
-    /// Cedar `terminal.use` decides: a person, on their own catalogue for a
-    /// channel's terminal (which must also be a channel they may use), or on
-    /// a conversation of theirs for Run. A terminal runs as the owner, in the
-    /// owner's folder.
-    ///
-    /// # Errors
-    /// `NotFound` when the policy refuses or the conversation is not the
-    /// caller's; `ChannelNotFound` when the channel is not; `Unavailable`
-    /// when there is no folder to start in; `EnvironmentNotConfigured` for a
-    /// conversation an earlier build placed on another machine.
     pub async fn terminal_place(
         &self,
         caller: &ConversationCaller,
@@ -146,11 +113,7 @@ impl ConversationService {
                 let record = load_conversation(self.inner.metadata.as_ref(), id)
                     .await?
                     .ok_or(ConversationError::NotFound)?;
-                // Cedar decides on the conversation's own facts.
                 self.admit_terminal(caller, AccessResource::of(&record))?;
-                // An earlier build placed it on another machine, whose files
-                // its commands were meant for: it runs nothing here, the
-                // same as a send to it (ADR 1417).
                 if self.inner.environment.elsewhere(id).await? {
                     return Err(ConversationError::EnvironmentNotConfigured);
                 }
@@ -161,7 +124,6 @@ impl ConversationService {
                 if let Some(place) = self.inner.tools.workplaces.get(id) {
                     return Ok(place);
                 }
-                // Not open now: where its agent would work, by its channel.
                 let channel = self.channel_id_of(id).await?;
                 self.channel_terminal_place(caller, channel.as_ref()).await
             }
@@ -196,9 +158,6 @@ impl ConversationService {
         }
     }
 
-    /// Use the conversation owner's existing run permission for access to
-    /// services started by its attached harness. An idle record cannot
-    /// create a new agent just by asking to preview its port.
     pub async fn preview_group(
         &self,
         caller: &ConversationCaller,
@@ -239,9 +198,6 @@ impl ConversationService {
     }
 }
 
-/// Where an agent opened in `environment` with `workspace` works: here,
-/// in its folder. `None` with no folder, or for a lease an earlier build
-/// placed elsewhere, which never opens now.
 fn workplace_for(
     environment: &EnvironmentRef,
     workspace: Option<&String>,

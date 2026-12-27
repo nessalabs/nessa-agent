@@ -1,4 +1,3 @@
-//! Durable receiver cache shared by catalogue adapter and product-process tests.
 use nessa_conversation_core::ConversationId;
 use nessa_data::local::rusqlite::{params, Connection, OptionalExtension};
 use nessa_sync::replication::catalogue::{

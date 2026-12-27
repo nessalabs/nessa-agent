@@ -1,7 +1,3 @@
-//! A server the gateway serves itself, reached through the relay as a
-//! configured server's stand-in reaches its server: admitted by its digest
-//! and the conversation's grant, answering MCP, and stopping its calls when
-//! a call is cancelled, its stand-in goes, or its grant is revoked.
 use super::super::{
     ask_lent_tools, built_in_digest, read_line, write_line, Answer, ConversationGrants, Hello,
     OsTokens, Refusal, Relay, LENT_TOOLS_PASS_VARIABLE, LENT_TOOLS_SOCKET_VARIABLE,
@@ -23,9 +19,6 @@ use std::{
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream, ReadHalf, WriteHalf};
 use tokio::sync::watch;
 
-/// `echo` answers its arguments; `wait` answers once stopped. Says which
-/// session each call was for, which calls were stopped, and which answers
-/// were delivered or let go undelivered.
 #[derive(Default)]
 struct Fake {
     sessions: Mutex<Vec<String>>,
@@ -37,7 +30,6 @@ struct Fake {
 
 type Names = Arc<Mutex<Vec<String>>>;
 
-/// Records its name once the answer carrying it is gone, delivered or not.
 struct Gone(String, Names);
 impl Drop for Gone {
     fn drop(&mut self) {
@@ -131,8 +123,6 @@ struct Client {
 }
 
 impl Opened {
-    /// A stand-in's connection, its hello said with `configuration` and
-    /// `token`, and the relay's answer.
     async fn connect(&self, configuration: &str, token: &str) -> (Client, Answer) {
         let (client, server) = tokio::io::duplex(1 << 20);
         let relay = self.relay.clone();
@@ -176,7 +166,6 @@ impl Client {
     }
 }
 
-/// Waits until `list` holds `names`.
 async fn holds(list: &Mutex<Vec<String>>, names: &[&str]) {
     tokio::time::timeout(Duration::from_secs(5), async {
         while list.lock().unwrap().as_slice() != names {
@@ -244,8 +233,6 @@ async fn a_built_in_server_answers_mcp_for_the_conversation_its_grant_names() {
     assert_eq!(batch["error"]["code"], -32600);
 }
 
-/// What each pinned agent asks, through the relay, is answered with a
-/// revision that agent accepts (`scripts/agents/mcp-clients.json`).
 #[tokio::test]
 async fn a_built_in_server_answers_every_pinned_agent_with_a_revision_it_accepts() {
     let clients: Value =
@@ -275,7 +262,6 @@ async fn a_cancelled_call_is_stopped_and_not_answered() {
         .send(json!({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": 7}}))
         .await;
     stopped(&opened.fake, &["seven"]).await;
-    // The next answer is the ping's: the cancelled call has none.
     let pong = client
         .ask(json!({"jsonrpc": "2.0", "id": 8, "method": "ping"}))
         .await;
@@ -296,7 +282,6 @@ async fn a_stand_in_gone_or_a_grant_revoked_stops_every_call_and_ends_the_connec
     let _ = gone
         .ask(json!({"jsonrpc": "2.0", "id": 2, "method": "ping"}))
         .await;
-    // The harness closing its input: the stand-in passes that on.
     gone.to.shutdown().await.unwrap();
     stopped(&opened.fake, &["gone"]).await;
 
@@ -314,7 +299,6 @@ async fn a_stand_in_gone_or_a_grant_revoked_stops_every_call_and_ends_the_connec
         .await
         .expect("served to its end")
         .unwrap();
-    // A revoked grant admits nothing more.
     let digest = built_in_digest(&key(), opened.fake.as_ref());
     let (_, answer) = opened.connect(&digest, &opened.token).await;
     assert!(matches!(
@@ -408,7 +392,6 @@ async fn a_built_in_server_with_skills_serves_sep2640_and_binds_its_digest() {
         })
     };
 
-    // Changing skill content changes built_in_digest automatically.
     let v1 = make("First version");
     let v2 = make("Second version");
     assert_ne!(
@@ -416,7 +399,6 @@ async fn a_built_in_server_with_skills_serves_sep2640_and_binds_its_digest() {
         built_in_digest(&key(), v2.as_ref())
     );
 
-    // BuiltInServer with skills serves SEP-2640 through built_in::serve on all platforms.
     let (served_server, expected_uri, expected_ref_uri, expected_ref_needle) = (
         v1 as Arc<dyn BuiltInServer>,
         "skill://demo/SKILL.md",

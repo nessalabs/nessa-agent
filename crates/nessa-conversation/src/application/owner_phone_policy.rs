@@ -1,4 +1,3 @@
-//! First-party phone scope decisions consume current canonical facts through Cedar.
 use super::{
     AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AccessSubject,
     ConversationAccessPolicyEvaluator, RequestShape,
@@ -15,9 +14,6 @@ use nessa_auth::{
 use nessa_session_view::read_scope::ReadRefusal;
 use std::{future::Future, pin::Pin, sync::Arc};
 
-/// One freshly admitted first-party reader. It carries trusted purpose and
-/// current original holding, never a cached permission decision. Each target
-/// still asks the composed policy with authoritative metadata.
 #[derive(Clone)]
 pub struct OwnerPhoneReader {
     context: AuthContext,
@@ -46,12 +42,10 @@ impl OwnerPhoneReader {
         }
     }
 
-    /// Scope correlation is factual; this does not grant access to a target.
     pub fn receiver(&self) -> &ReceiverBinding {
         &self.receiver
     }
 
-    /// The shared policy receives the actual domain target, including deletion.
     pub fn admit_conversation(
         &self,
         conversation: &Conversation,
@@ -60,7 +54,6 @@ impl OwnerPhoneReader {
         self.admit_access(action, AccessResource::of(conversation))
     }
 
-    /// The resource names the requested catalogue, never a substituted scope.
     pub fn admit_catalogue(&self, owner: &Owner, action: AccessAction) -> Result<(), ReadRefusal> {
         self.admit_access(
             action,
@@ -71,10 +64,6 @@ impl OwnerPhoneReader {
         )
     }
 
-    /// Catalogue metadata can include an actual tombstone; Locate is shared
-    /// policy's question for whether this first-party surface may learn its ID.
-    /// `app_namespace` is the entry's own, read from its record, so Cedar's
-    /// namespace check compares the reader against the conversation.
     pub fn admit_entry(
         &self,
         owner: &Owner,
@@ -132,8 +121,6 @@ impl OwnerPhoneReader {
 
     pub fn admit_operation(&self, operation: OwnerPhoneOperation<'_>) -> Result<(), ReadRefusal> {
         let operation_name = operation.name();
-        // Diagnostics identify the refused request without retaining its body or
-        // admitting unbounded user-supplied names into the audit record.
         const MAX_METHOD_TRACE_BYTES: usize = 256;
         let original_method = match &operation {
             OwnerPhoneOperation::ProductMethod { method, .. } => Some(*method),
@@ -208,8 +195,6 @@ impl PartialEq for OwnerPhoneReader {
 }
 impl Eq for OwnerPhoneReader {}
 
-/// Canonical classification and original current holding precede constructing
-/// a reader. Availability of a listener/source is never classification evidence.
 pub struct AdmitOwnerPhoneReader<'a> {
     pub purposes: &'a dyn OwnerPhonePurposeSource,
     pub holding: Option<&'a dyn OwnerPhoneReceiverAuthority>,
@@ -231,8 +216,6 @@ impl AdmitOwnerPhoneReader<'_> {
         else {
             return Ok(None);
         };
-        // Availability is not first-party classification. An ordinary session
-        // above returns None without needing the phone's access policy owner.
         let access_policy = self
             .access_policy
             .as_ref()
@@ -251,16 +234,11 @@ impl AdmitOwnerPhoneReader<'_> {
             self.policy.clone(),
             access_policy.clone(),
         );
-        // Canonical linkage Cedar must pass before this delegate may expose the
-        // shared policy's first-party Person subject. Holding remains its owner.
         reader.admit_operation(OwnerPhoneOperation::Linkage)?;
         Ok(Some(reader))
     }
 }
 
-/// Current factual holding of the original Pair receipt. The receiver journal
-/// owns this identity/progress relation, including intervening revocations;
-/// resolving only the latest credential binding is insufficient after regrant.
 pub trait OwnerPhoneReceiverAuthority: Send + Sync {
     fn holding<'a>(
         &'a self,
@@ -268,26 +246,20 @@ pub trait OwnerPhoneReceiverAuthority: Send + Sync {
     ) -> Pin<Box<dyn Future<Output = Result<Option<ReceiverBinding>, ReadRefusal>> + Send + 'a>>;
 }
 
-/// The operation whose policy is being asked. These variants name factual
-/// application operations, not a Rust access verdict or a grant scan.
 #[derive(Clone, Copy, Debug)]
 pub enum OwnerPhoneOperation<'a> {
-    /// Current source/session/receiver linkage before exposing a Person subject.
     Linkage,
-    /// A product request before its handler; the action is the published
-    /// manifest mapping, including None for an unknown method.
     ProductMethod {
         method: &'a str,
         published_action: Option<&'a str>,
     },
-    /// Parsed creation selection and the service-owned default, before effects.
     Creation {
         requested_mode: Option<&'a str>,
         default_mode: &'a str,
     },
-    /// Count of canonically decoded owner-local path links before submission.
-    SubmissionInput { linked_files: usize },
-    /// A remember choice on an answer or a send, distinct from a one-shot answer.
+    SubmissionInput {
+        linked_files: usize,
+    },
     Remember,
 }
 
@@ -303,11 +275,7 @@ impl OwnerPhoneOperation<'_> {
     }
 }
 
-/// Related current facts. Auth supplies the unforgeable purpose; the receiver
-/// authority supplies current holding and epoch, and the target repository owns
-/// metadata. Application identity checks must precede asking this policy port.
 pub struct OwnerPhonePolicyFacts<'a> {
-    /// Composition-resolved gateway, independent of requested target metadata.
     pub gateway: &'a Resource,
     pub context: &'a AuthContext,
     pub purpose: &'a OwnerPhonePurpose,
@@ -315,16 +283,11 @@ pub struct OwnerPhonePolicyFacts<'a> {
     pub operation: OwnerPhoneOperation<'a>,
 }
 
-/// Typed policy evidence. The adapter retains matched @id rules, or an empty
-/// collection for Cedar's default denial; diagnostics never become authority.
 pub enum OwnerPhoneDecision {
     Allow { rules: Vec<String> },
     Deny { rules: Vec<String> },
 }
 
-/// Cedar owns delegated purpose, method and input restrictions. This is additional to coarse Auth grant
-/// admission, not a replacement for it or for a command's target admission.
-/// Invalid policy data or evaluator failure cannot produce an Allow.
 pub trait OwnerPhonePolicyEvaluator: Send + Sync {
     fn evaluate(&self, facts: OwnerPhonePolicyFacts<'_>)
         -> Result<OwnerPhoneDecision, AccessError>;

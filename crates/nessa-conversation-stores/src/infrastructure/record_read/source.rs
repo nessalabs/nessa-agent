@@ -1,5 +1,3 @@
-//! SDK identity and physical reads on tracked threads after passive admission.
-
 use super::operation;
 use crate::application::conversation_session;
 use crate::application::{
@@ -33,7 +31,6 @@ use std::time::Duration;
 use tokio::runtime::Handle;
 use tokio::sync::Notify;
 
-/// A cold-read budget that cannot be a deadline.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct InvalidReadWorkBudget;
 
@@ -48,8 +45,6 @@ impl std::fmt::Display for InvalidReadWorkBudget {
 
 impl std::error::Error for InvalidReadWorkBudget {}
 
-/// The deadline rule `OperationalLimits` uses for this budget. Product is not
-/// imported here, so the source checks the duration it is given itself.
 fn accept_read_work_budget(work_budget: Duration) -> Result<Duration, InvalidReadWorkBudget> {
     if work_budget.is_zero() || clock::now().checked_add(work_budget).is_none() {
         Err(InvalidReadWorkBudget)
@@ -58,7 +53,6 @@ fn accept_read_work_budget(work_budget: Duration) -> Result<Duration, InvalidRea
     }
 }
 
-/// One physical SDK source per read; no Agent or writer lease is opened.
 pub struct NessaRecordReadSource {
     storage: Arc<dyn RecordStreams>,
     origin: Id,
@@ -68,13 +62,10 @@ pub struct NessaRecordReadSource {
     work_budget: Duration,
     #[cfg(any(test, feature = "test-support"))]
     before_identity: Option<Arc<TestReadGate>>,
-    /// Called with the stop condition at each step boundary; a test may hold
-    /// the worker there until the condition it is driving has been set.
     #[cfg(any(test, feature = "test-support"))]
     between_steps: Option<BetweenSteps>,
 }
 
-/// A test hold at each step boundary, given the read's stop condition.
 #[cfg(any(test, feature = "test-support"))]
 type BetweenSteps = Arc<dyn Fn(&dyn Fn() -> bool) + Send + Sync>;
 
@@ -97,7 +88,6 @@ impl TestReadGate {
         while !*open {
             open = self.released.wait(open).unwrap();
         }
-        // Model physical work failure without poisoning the fixture release gate.
         drop(open);
         assert!(!self.panic_after_release, "injected read worker panic");
     }
@@ -124,10 +114,6 @@ impl NessaRecordReadSource {
         }
     }
 
-    /// How long this source's cold reads may look. Composition sets it from
-    /// the gateway's operational limits; tests keep [`Self::new`]'s default.
-    /// A zero budget, or one that cannot be a deadline, is refused: a zero
-    /// sleep would win every cold read before discovery moved.
     pub fn with_work_budget(
         mut self,
         work_budget: Duration,
@@ -154,8 +140,6 @@ impl NessaRecordReadSource {
         (source, gate)
     }
 
-    /// Fence new reads, then join identity lookup and physical source work before
-    /// storage shutdown. Cancelled waiters retain the same blocking join.
     pub async fn shutdown(&self) -> Result<(), RecordReadError> {
         self.workers.shutdown().await.map_err(worker_error)
     }
@@ -223,9 +207,6 @@ impl NessaRecordReadSource {
             let runtime = self.runtime.clone();
             let origin = self.origin.clone();
             let steps = self.discovery_steps;
-            // Set when the budget passes or this waiter is dropped (the product
-            // deadline answered read_timeout). A disconnected socket detaches
-            // its read task instead, so that read stops at the budget.
             let stop = Arc::new(AtomicBool::new(false));
             let stopped: Box<dyn Fn() -> bool + Send> = {
                 let stop = stop.clone();
@@ -265,9 +246,6 @@ impl NessaRecordReadSource {
                     .map_err(RecordReadError::Admission)?;
                 if let RecordReadOperation::Page(request) = &operation {
                     if request.scope != observed {
-                        // A valid principal selector can race a physical reset
-                        // between its Head and Page. Preserve receiver refusal
-                        // behavior and reject every other malformed cohort.
                         if matches!(&admitted, ReadSelection::Principal(_))
                             && request.scope.receiver() == observed.receiver()
                             && request.scope.origin() == observed.origin()
@@ -293,15 +271,10 @@ impl NessaRecordReadSource {
                 result.map(|value| RecordReadResponse { value, lease })
             });
             let mut work = std::pin::pin!(work);
-            // Declared after `work`, so it is dropped first: a dropped waiter
-            // publishes `stop` before the worker's answer channel is released.
             let _waiter = StopWhenDropped {
                 stop: stop.clone(),
                 storage: wake_storage.clone(),
             };
-            // The budget starts once the worker is about to discover, not
-            // while it is still waiting for a thread or looking up identity.
-            // A read that fails before then finishes on the first branch.
             let finished = tokio::select! {
                 biased;
                 finished = &mut work => finished,
@@ -310,12 +283,9 @@ impl NessaRecordReadSource {
                         biased;
                         finished = &mut work => finished,
                         () = clock::sleep(self.work_budget) => {
-                            // The worker stops at its next step boundary.
                             stop.store(true, Ordering::SeqCst);
                             wake_storage.wake_waiters();
                             let finished = work.await;
-                            // The budget won, and the read's own answer is that the
-                            // source is still preparing. A worker failure is not this limit.
                             if matches!(finished, Ok(Err(RecordReadError::SourcePreparing))) {
                                 crate::limit_log::note_limit("record.read_work_budget");
                             }
@@ -329,8 +299,6 @@ impl NessaRecordReadSource {
     }
 }
 
-/// Stops the read's discovery calls once nobody waits for its answer, and
-/// wakes a read blocked on a checked-out discovery entry.
 struct StopWhenDropped {
     stop: Arc<AtomicBool>,
     storage: Arc<dyn RecordStreams>,

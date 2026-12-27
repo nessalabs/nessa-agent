@@ -11,6 +11,9 @@ import { noProseComments } from "./eslint/no-prose-comments.mjs"
 import { SDK_CRATES } from "./sdk-crates.mjs"
 
 export const cleanRust = [
+  "crates/nessa-conversation/",
+  "crates/nessa-conversation-stores/",
+  "crates/nessa-conversation-local/",
   "crates/nessa-agent-core/",
   "crates/nessa-agent-domain/",
   "crates/nessa-agent-engine/",
@@ -85,7 +88,6 @@ export const cleanRust = [
   "crates/nessa-host-release/",
   "crates/nessa-login-shell/",
   "crates/nessa-gateway-machines/src/remote_gateways/",
-  "crates/nessa-conversation/src/application/service/sending/host_notes.rs",
   "crates/nessa-gateway/src/product/issue_access.rs",
   "crates/nessa-gateway/tests/product/issue_access.rs",
   "crates/nessa-gateway/tests/product/socket/subscriptions/issues.rs",

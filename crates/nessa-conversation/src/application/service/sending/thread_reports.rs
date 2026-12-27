@@ -1,31 +1,3 @@
-//! Report a thread's finished turn back to the conversation whose agent sent it.
-//!
-//! `send_message` from an agent turn registers a report before it submits:
-//! saved in the [`ThreadReportStore`] first, so a gateway restart keeps it,
-//! then held here. The child's agent runs [`ThreadReportHook`] after every
-//! invocation; it only asks the service to look. A withdrawn or closed turn,
-//! which runs no invocation, asks for a look too. The look reads the child's
-//! saved invocations: a watched execution whose settlement is saved, or that
-//! was injected into a turn (its scheduling `target`) whose settlement is
-//! saved, is finished, and its report is queued into the parent as an agent
-//! turn under the caller the parent's own send was admitted with. Each look
-//! checks every waiting caller may still view the thread; one refused, or a
-//! thread gone, drops that caller's reports. With ownership composed, a report
-//! stays durable through its parent turn's settlement. Stop can therefore
-//! withdraw an already queued report and retain it until later person input.
-//! Delivery identities and the existing transcript reconcile lost acknowledgements.
-//!
-//! ```text
-//! send_message ─▶ save + register(child, execution, parent) ─▶ submit to child
-//!                                                           └─▶ look(child)
-//! child invocation ends / turn withdrawn / thread closed ─▶ look(child)
-//! gateway starts ─▶ resume: saved reports ─▶ look(child) each
-//! look(child) ─▶ child's history ─▶ finished watches ─▶ submit to parent ─▶ settle
-//! ```
-//!
-//! Suspended work follows the SDK's exact original-to-successor continuation.
-//! It stays pending until that successor settles. An unfinished restored turn
-//! without a continuation uses [`restored_unfinished`]. Explicit Stop remains final.
 use super::super::{
     ConversationCaller, ConversationError, ConversationService, SubmissionMode, SubmittedMessage,
     Writer,
@@ -58,133 +30,84 @@ use std::{
     time::Duration,
 };
 
-/// A report its parent cannot take yet (full of open conversations, or its
-/// storage not answering) waits this long, doubling up to the most, and tries
-/// again until the gateway retires; then it stays saved for the next start.
 const DELIVERY_RETRY_FIRST: Duration = Duration::from_millis(100);
 const DELIVERY_RETRY_MOST: Duration = Duration::from_secs(60);
-/// Threads looked at together when the gateway starts.
 const RESUME_LOOKS: usize = 16;
 
-/// Where one finished turn is reported, fixed when its send was admitted.
 #[derive(Clone)]
 pub struct ThreadReport {
-    /// The conversation whose agent sent the message.
     pub parent: ConversationId,
-    /// The sender's admitted caller, with the report's own action identity.
     pub caller: ConversationCaller,
-    /// The report turn's execution identity in the parent.
     pub execution: String,
 }
 
-/// One waiting report as the store keeps it: the turn it waits on, and where
-/// it goes.
 #[derive(Clone)]
 pub struct PendingReport {
     pub child: ConversationId,
-    /// The watched execution in `child`.
     pub execution: String,
     pub report: ThreadReport,
 }
 
-/// The durable copy of every waiting report. A report is saved before its
-/// send is submitted and settled once its parent has it, or once it never
-/// will. Keyed by the report's execution identity.
 pub trait ThreadReportStore: Send + Sync {
-    /// Save one waiting report. An exact repeat leaves the row as it is.
-    /// A different binding under its identity returns `RequestConflict`.
-    /// Answers whether this save wrote it.
     fn save(&self, report: &PendingReport) -> ConversationFuture<'_, bool>;
-    /// Let go of one report belonging to `child`; an absent row is no error.
-    /// Another child's binding returns `RequestConflict` and is retained.
     fn settle(&self, child: &ConversationId, report: &str) -> ConversationFuture<'_, ()>;
-    /// Let go of every report waiting on, or going to, a deleted conversation.
     fn forget_conversation(&self, id: &ConversationId) -> ConversationFuture<'_, ()>;
-    /// Every saved report.
     fn pending(&self) -> ConversationFuture<'_, Vec<PendingReport>>;
 }
 
 struct Watch {
     execution: String,
     report: ThreadReport,
-    /// Saved by an earlier run of the gateway and loaded at start.
     restored: bool,
-    /// Sender calls waiting on this turn in their own turn: while one waits,
-    /// the reply is theirs to take and the report holds back.
     awaited: usize,
 }
 
-/// Who a caller is to access: the rest of a caller is attribution.
 fn person(caller: &ConversationCaller) -> (&OrganizationId, &PrincipalId) {
     (&caller.organization_id, &caller.principal_id)
 }
 
-/// What registering a report did.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ReportRegistration {
-    /// Newly waiting: the caller settles it if its send is refused.
     Registered,
-    /// An earlier send under the same request already waits; leave it be.
     AlreadyWaiting,
-    /// Not saved, or a thread that is its own parent: no report will come.
     Refused,
 }
 impl ReportRegistration {
-    /// Whether a report will come.
     pub fn reports(self) -> bool {
         self != Self::Refused
     }
 }
 
-/// Waiting reports by the thread they wait on, and reports being queued.
 #[derive(Default)]
 pub struct ThreadReports {
     watches: Mutex<HashMap<ConversationId, Vec<Watch>>>,
     delivering: Arc<AtomicUsize>,
-    /// Threads being looked at, and whether another look (after a failure,
-    /// when `true`) was asked for meanwhile.
     looking: Mutex<HashMap<ConversationId, Option<bool>>>,
-    /// Reports this run saved and has not settled: the start's resume reads
-    /// the store while sends save, and leaves these to the run that saved them.
     fresh: Mutex<HashSet<String>>,
-    /// Held while a report registers, so a second registration of the same
-    /// report sees the first one's watch, never its half-made state.
     registering: tokio::sync::Mutex<()>,
     pub(in crate::application::service) store: OnceLock<Arc<dyn ThreadReportStore>>,
-    /// Reports being queued, by report: so a sender that read the reply in
-    /// its own turn meanwhile can still call one off before it is submitted.
     queuing: Arc<Mutex<HashMap<String, Queuing>>>,
 }
 
-/// A report taken off its watch and not yet queued into its parent.
 struct Queuing {
     child: ConversationId,
     watched: String,
     parent: ConversationId,
-    /// The sender read the reply itself: the report is not sent.
     claimed: bool,
 }
 
-/// What a look found of one watched turn.
 enum Watched {
     Finished(String),
-    /// Its result is saved and its settlement is not, or it is queued behind
-    /// a failure that will cancel it.
     Settling,
     Waiting,
 }
 
-/// Counts one report being queued, and holds its place in `queuing`, until
-/// dropped.
 struct Delivering {
     count: Option<Arc<AtomicUsize>>,
     queuing: Arc<Mutex<HashMap<String, Queuing>>>,
     report: String,
 }
 impl Delivering {
-    /// Release live delivery admission while retaining the queued report's
-    /// claim until this guard is dropped. The registry test covers a claim
-    /// after this release and repeated releases.
     fn release(&mut self) {
         if let Some(count) = self.count.take() {
             count.fetch_sub(1, Ordering::SeqCst);
@@ -209,8 +132,6 @@ impl Drop for Delivering {
     }
 }
 
-/// A report taken off its watch, counted as being queued from the moment it
-/// left the registry. Its saved copy stays until it is delivered.
 struct Taken {
     child: ConversationId,
     watched_execution: String,
@@ -238,7 +159,6 @@ impl ThreadReports {
             .is_some_and(|list| list.iter().any(|watch| watch.report.execution == report))
     }
 
-    /// Hold a watch; `false` when one under the same report already waits.
     fn insert(
         &self,
         child: ConversationId,
@@ -273,7 +193,6 @@ impl ThreadReports {
         }
     }
 
-    /// Whether a report on `execution` in `child` was saved by an earlier run.
     fn restored(&self, child: &ConversationId, execution: &str) -> bool {
         self.lock().get(child).is_some_and(|list| {
             list.iter()
@@ -281,8 +200,6 @@ impl ThreadReports {
         })
     }
 
-    /// Count one more, or one fewer (`by` -1), sender call waiting on
-    /// `execution` in `child` for `parent`.
     fn await_turn(
         &self,
         child: &ConversationId,
@@ -298,9 +215,6 @@ impl ThreadReports {
         }
     }
 
-    /// Let go of the watches on `execution` in `child` reporting to `parent`:
-    /// the reports let go. One already being queued is called off, unless its
-    /// parent has it already.
     fn claim(
         &self,
         child: &ConversationId,
@@ -336,8 +250,6 @@ impl ThreadReports {
         claimed
     }
 
-    /// Let go of every watch on, or reporting to, `id`, and of the fresh
-    /// marks of those reports.
     fn forget_conversation(&self, id: &ConversationId) {
         let mut gone: Vec<String> = Vec::new();
         {
@@ -362,7 +274,6 @@ impl ThreadReports {
         }
     }
 
-    /// One caller for each person with a report waiting on `child`.
     fn callers(&self, child: &ConversationId) -> Vec<ConversationCaller> {
         let watches = self.lock();
         let mut callers: Vec<ConversationCaller> = Vec::new();
@@ -375,8 +286,6 @@ impl ThreadReports {
         callers
     }
 
-    /// Let go of every report on `child` waiting for `caller`'s person: the
-    /// reports let go.
     fn drop_person(&self, child: &ConversationId, caller: &ConversationCaller) -> Vec<String> {
         let mut watches = self.lock();
         let mut dropped = Vec::new();
@@ -395,8 +304,6 @@ impl ThreadReports {
         dropped
     }
 
-    /// Remove and return every watch of an `admitted` person that `finished`
-    /// decides, with its report text.
     fn take(
         &self,
         child: &ConversationId,
@@ -451,7 +358,6 @@ impl ThreadReports {
         taken
     }
 
-    /// Take the look at `child`, or leave another for the look under way.
     fn begin_look(&self, child: &ConversationId, failure: bool) -> bool {
         let mut looking = self.looking.lock().unwrap_or_else(PoisonError::into_inner);
         match looking.get_mut(child) {
@@ -466,7 +372,6 @@ impl ThreadReports {
         }
     }
 
-    /// End a look at `child`: the look asked for meanwhile, if any.
     fn end_look(&self, child: &ConversationId) -> Option<bool> {
         let mut looking = self.looking.lock().unwrap_or_else(PoisonError::into_inner);
         match looking.get_mut(child) {
@@ -478,7 +383,6 @@ impl ThreadReports {
         }
     }
 
-    /// The watches still on `child` for an `admitted` person.
     fn waiting_on(
         &self,
         child: &ConversationId,
@@ -501,26 +405,19 @@ impl ThreadReports {
         self.fresh.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Reports registered or being queued.
     #[cfg(all(any(test, feature = "test-support"), unix))]
     pub fn waiting(&self) -> usize {
         self.lock().values().map(Vec::len).sum::<usize>() + self.delivering.load(Ordering::SeqCst)
     }
 }
 
-/// How a sent turn stands, as its report would tell it.
 #[derive(Debug, PartialEq, Eq)]
 pub enum ThreadTurn {
-    /// Settled for good: its outcome and final reply.
     Ended(&'static str, Option<String>),
-    /// Running, waiting, or settling: a saved result can still turn into a
-    /// failure while it settles, and the report waits for that too.
     Unfinished,
-    /// Its history cannot be read now; ask again.
     Unreadable,
 }
 
-/// Holds a turn's report back while a sender call waits on it.
 pub struct AwaitedTurn {
     service: ConversationService,
     child: ConversationId,
@@ -581,15 +478,10 @@ impl ConversationService {
         }
     }
 
-    /// Keep waiting reports in `store`, so a restart keeps them. Without one
-    /// they last as long as this process.
     pub fn bind_thread_reports(&self, store: Arc<dyn ThreadReportStore>) {
         let _ = self.inner.sending.thread_reports.store.set(store);
     }
 
-    /// Queue `report` into its parent once `execution` in `child` finishes.
-    /// A report that cannot be saved, or a thread that is its own parent,
-    /// registers nothing.
     pub async fn report_thread_turn(
         &self,
         child: ConversationId,
@@ -605,8 +497,6 @@ impl ConversationService {
             return ReportRegistration::AlreadyWaiting;
         }
         let newly_fresh = reports.fresh().insert(report.execution.clone());
-        // A row already saved, and not watched here, is an earlier run's: a
-        // retry of its send, before the start read it, keeps it restored.
         let mut restored = false;
         if let Some(store) = reports.store() {
             let pending = PendingReport {
@@ -638,8 +528,6 @@ impl ConversationService {
         }
     }
 
-    /// How `execution` in `child` stands, as its report would tell it. A
-    /// steering message is answered by the turn it was delivered into.
     pub async fn thread_turn_end(
         &self,
         child: &ConversationId,
@@ -653,8 +541,6 @@ impl ConversationService {
             Some(record) => in_record(&history, record, false),
             None => Found::Waiting(None),
         };
-        // An earlier run left it unfinished: its report says how it ended,
-        // and so does this.
         let restored = self.inner.sending.thread_reports.restored(child, execution);
         match found {
             Found::Finished(outcome, reply) => ThreadTurn::Ended(outcome, reply),
@@ -666,10 +552,6 @@ impl ConversationService {
         }
     }
 
-    /// A sender call waits on `execution` in `child` in its own turn: until
-    /// the returned guard is dropped, the turn's report holds back, so the
-    /// reply goes to the call. Dropping it looks again, so a turn that ended
-    /// without the call taking its reply is reported as usual.
     pub fn await_thread_turn(
         &self,
         child: &ConversationId,
@@ -688,9 +570,6 @@ impl ConversationService {
         }
     }
 
-    /// The sender already has `execution`'s reply, read in its own turn:
-    /// its report would only say it again, so it is let go. Stop of the source
-    /// or its SDK-validated continuation retains it, as does missing evidence.
     pub async fn claim_thread_report(
         &self,
         child: &ConversationId,
@@ -708,8 +587,6 @@ impl ConversationService {
             }
         };
         if !stopped.is_empty() {
-            // Read after receipts: the source and selected Stop admissions must
-            // be present before the SDK can establish an unstopped source chain.
             let history = self
                 .settled_history(source.conversation(), &source.caller())
                 .await;
@@ -731,13 +608,11 @@ impl ConversationService {
         }
     }
 
-    /// Drop a report whose turn will never run.
     pub async fn forget_thread_report(&self, child: &ConversationId, report: &str) {
         self.inner.sending.thread_reports.forget(child, report);
         self.settle_saved(child, report).await;
     }
 
-    /// Let go of the reports on, or to, a deleted conversation.
     pub async fn forget_thread_reports_of(&self, id: &ConversationId) {
         self.inner.sending.thread_reports.forget_conversation(id);
         if let Some(store) = self.inner.sending.thread_reports.store() {
@@ -757,11 +632,6 @@ impl ConversationService {
         self.inner.sending.thread_reports.fresh().remove(report);
     }
 
-    /// Load the reports an earlier run saved and look at each thread they
-    /// wait on. Run once at start.
-    ///
-    /// # Errors
-    /// The store's error when its reports cannot be read at all.
     pub async fn resume_thread_reports(&self) -> Result<usize, ConversationError> {
         let Some(store) = self.inner.sending.thread_reports.store() else {
             return Ok(0);
@@ -770,7 +640,6 @@ impl ConversationService {
         let loaded = pending.len();
         let mut children: HashSet<ConversationId> = HashSet::new();
         for saved in pending {
-            // Saved by this run, not an earlier one: it is that send's.
             if self
                 .inner
                 .sending
@@ -807,9 +676,6 @@ impl ConversationService {
         Ok(loaded)
     }
 
-    /// Settle the report of a send that failed: the thread saved no turn
-    /// under `execution`, so none will finish and the report goes; or it did,
-    /// and the report waits for that turn like any other.
     pub async fn settle_failed_thread_report(
         &self,
         child: ConversationId,
@@ -823,14 +689,12 @@ impl ConversationService {
                 None => return true,
             },
             Err(ConversationError::NotFound | ConversationError::Deleted) => false,
-            // Not known now: the next look, or the next start, settles it.
             Err(_) => return true,
         };
         if !saved {
             self.forget_thread_report(&child, report).await;
             return false;
         }
-        // One look now; the follow-up a failure may need runs off the send.
         if self.look_once(&child, true).await {
             let service = self.clone();
             tokio::spawn(async move { service.look_for_reports(child, true).await });
@@ -838,11 +702,6 @@ impl ConversationService {
         true
     }
 
-    /// Queue every report on `child` whose turn has finished, for each
-    /// person who may still view it, looking again while a watched turn
-    /// settles. After a `failure` the turns queued behind it are about to be
-    /// cancelled: those count as settling too. One look runs per thread at a
-    /// time; one asked for meanwhile runs after it.
     pub async fn look_for_reports(&self, child: ConversationId, failure: bool) {
         if !self
             .inner
@@ -869,8 +728,6 @@ impl ConversationService {
         }
     }
 
-    /// Look at a thread whose watched turn ended outside any invocation:
-    /// withdrawn from its queue, or cancelled by a close.
     pub fn turns_ended(&self, child: &ConversationId) {
         self.inner.sending.project_notices.turn_ended(child);
         let service = self.clone();
@@ -884,13 +741,11 @@ impl ConversationService {
         tokio::spawn(async move { service.look_for_reports(child, false).await });
     }
 
-    /// One look; whether a watched turn is settling.
     async fn look_once(&self, child: &ConversationId, failure: bool) -> bool {
         let mut admitted: Vec<ConversationCaller> = Vec::new();
         for caller in self.inner.sending.thread_reports.callers(child) {
             match self.check_view_access(child, &caller).await {
                 Ok(()) => admitted.push(caller),
-                // Refused, or gone for good: this person is told nothing.
                 Err(ConversationError::NotFound | ConversationError::Deleted) => {
                     for report in self
                         .inner
@@ -901,7 +756,6 @@ impl ConversationService {
                         self.settle_saved(child, &report).await;
                     }
                 }
-                // Not decidable now: a later look, or the next start, settles it.
                 Err(_) => {}
             }
         }
@@ -922,8 +776,6 @@ impl ConversationService {
                         Watched::Settling | Watched::Waiting => None,
                     }
                 });
-        // Each delivery runs on its own, so a parent that cannot take its
-        // report yet holds up no other.
         for taken in taken {
             let service = self.clone();
             tokio::spawn(async move { service.deliver_report(taken).await });
@@ -941,15 +793,6 @@ impl ConversationService {
             })
     }
 
-    /// Queue one report into its parent, then settle its saved copy. The
-    /// parent's own history is what says it has the report: one it already
-    /// holds is not queued again, and the report's fixed execution identity
-    /// makes a second submit answer from the first. A parent that cannot take
-    /// it yet is tried again until the gateway retires, which leaves it saved
-    /// for the next start. A parent whose agent cannot open in this run, from
-    /// its configuration or placement, is not tried again in it: the report
-    /// stays saved for the next start. One the parent refuses for good is let
-    /// go.
     async fn deliver_report(&self, mut taken: Taken) {
         let report = taken.report.clone();
         let text = taken.text.clone();
@@ -977,9 +820,6 @@ impl ConversationService {
             }
             let admission = Arc::new(self.thread_admission(&report.parent).await);
             let mut history = self.settled_history(&report.parent, &report.caller).await;
-            // Old reports were saved as Person. A matching public person
-            // command is still the person's work, not report acknowledgement.
-            // Uncertain receipts use the existing unreadable-history retry.
             let people = if history.as_ref().is_some_and(|history| {
                 history.iter().any(|record| {
                     record.request.user_message.sender() == &MessageSender::Person
@@ -1004,8 +844,6 @@ impl ConversationService {
                 .stopped_report_executions(&report.parent, &report.caller)
                 .await
                 .ok();
-            // Pause guards settlement as well as dispatch. A retained provider
-            // failure cannot let delivery bypass the person's durable Stop.
             let paused = match &history {
                 Some(history) if stopped.is_some() => self
                     .reports_paused(&report.parent, &report.caller, history)
@@ -1066,8 +904,6 @@ impl ConversationService {
             {
                 break;
             }
-            // The sender received the whole reply through its own call.
-            // The claim remains visible after live delivery admission ends.
             if taken.delivering.claimed() {
                 break;
             }
@@ -1145,10 +981,6 @@ impl ConversationService {
 #[path = "../../../../tests/conversation/thread_report_registry.rs"]
 mod tests;
 
-/// What `history` says of the watched `execution`: finished once its
-/// settlement is saved, with the report text. After a `failure`, a turn still
-/// queued is about to be cancelled. A watch `restored` from an earlier run
-/// whose turn has not finished was interrupted.
 fn watched(
     child: &ConversationId,
     history: &SettledHistory,
@@ -1173,9 +1005,6 @@ fn watched(
     }
 }
 
-/// A restored unfinished report with no SDK continuation. A saved result is
-/// retained; absence of a result is reported as interrupted. Owed/resumed turns
-/// are filtered before this decision and remain pending for their exact successor.
 fn restored_unfinished(
     child: &ConversationId,
     execution: &str,
@@ -1197,9 +1026,6 @@ pub fn report_text_for_test(
     report_text(child, execution, outcome, reply, limit)
 }
 
-/// Every outcome a report can name: each a turn can settle with, and the
-/// one a restart leaves (`interrupted`). The desktop reads each of them
-/// (`tests/fixtures/thread-report.json`).
 #[cfg(any(test, feature = "test-support"))]
 pub fn report_outcomes_for_test() -> Vec<&'static str> {
     let every = [
@@ -1209,8 +1035,6 @@ pub fn report_outcomes_for_test() -> Vec<&'static str> {
         ExecutionOutcome::Refused,
         ExecutionOutcome::Cancelled,
     ];
-    // Exhaustive, with no wildcard: an outcome added to the enum does not
-    // compile here until it is listed above, and so reaches the shared cases.
     for each in &every {
         match each {
             ExecutionOutcome::Completed
@@ -1229,13 +1053,10 @@ pub fn report_outcomes_for_test() -> Vec<&'static str> {
     names
 }
 
-/// The outcome a report names when a restart left the turn unfinished.
 const INTERRUPTED: &str = "interrupted";
 
 const CUT: &str = "\n[cut to fit]";
 
-/// The report turn's text, whole within `limit` bytes, the parent's input
-/// limit: what does not fit is cut, with a marker when the marker fits.
 fn report_text(
     child: &ConversationId,
     execution: &str,

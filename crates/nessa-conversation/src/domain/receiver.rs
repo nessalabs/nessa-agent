@@ -1,27 +1,16 @@
-//! One owner for receiver state changes and their replayed evidence.
-
 use nessa_auth::domain::{CredentialId, OrganizationId, Owner, PrincipalId};
 
-/// Durable server-owned binding of one credential to a paired receiver.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReceiverBinding {
     pub receiver_id: String,
     pub credential_id: CredentialId,
     pub organization_id: OrganizationId,
-    /// The owner whose conversations this receiver reads: the grantor, who
-    /// paired it. It is never the reader. For a device the two are the same
-    /// principal; for a peer gateway (`docs/design/auth/peer-gateways.md`)
-    /// the reader is the session's own `gateway` principal. Admission matches
-    /// a binding to its session by credential and organization, never by this
-    /// field, and whatever records a read attributes it to the session's
-    /// principal.
     pub owner_id: PrincipalId,
     pub access_epoch: u64,
     pub active: bool,
 }
 
 impl ReceiverBinding {
-    /// The owner whose catalogue and conversations this receiver reads.
     pub fn owner(&self) -> Owner {
         Owner::person(self.organization_id.clone(), self.owner_id.clone())
     }
@@ -95,7 +84,6 @@ pub enum ReceiverTransitionError {
     Exhausted,
 }
 
-/// Immutable evidence whose complete before/after meaning is checked on replay.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReceiverTransition {
     pub before: Option<ReceiverBinding>,
@@ -135,8 +123,6 @@ impl ReceiverTransition {
                 access_epoch: 1,
                 active: true,
             },
-            // A principal revokes a receiver; the system fences one whose device
-            // enrollment has ended (device pairing cleanup).
             (ReceiverIntent::Revoke, Some(current), _) if current.active => ReceiverBinding {
                 access_epoch: next_epoch(current)?,
                 active: false,
@@ -170,7 +156,6 @@ impl ReceiverTransition {
         })
     }
 
-    /// Replay is the same transition, with every persisted fact compared.
     pub fn verify(&self, before: Option<&ReceiverBinding>) -> Result<(), ReceiverTransitionError> {
         let expected = Self::apply(
             before,
@@ -187,9 +172,6 @@ impl ReceiverTransition {
     }
 }
 
-/// The receiver a device enrollment paired, as its stage recorded it: the
-/// one rule for whether a receiver still holds that pairing, and the system's
-/// fence of it (device pairing design rows P39, P41, P42, P46).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PairedReceiver {
     pub receiver_id: String,
@@ -200,8 +182,6 @@ pub struct PairedReceiver {
 }
 
 impl PairedReceiver {
-    /// Whether `binding` is this pairing's receiver, credential, organization
-    /// and owner at the paired epoch or later, active or not.
     pub fn names(&self, binding: &ReceiverBinding) -> bool {
         binding.receiver_id == self.receiver_id
             && binding.credential_id == self.credential_id
@@ -210,22 +190,15 @@ impl PairedReceiver {
             && binding.access_epoch >= self.paired_epoch
     }
 
-    /// Whether the current binding still holds this pairing: named and active,
-    /// and `revoked_since` (the journal's answer) is false. A revocation of the
-    /// credential since the pair ends the pairing even if it was regranted back.
     pub fn admits(&self, current: &ReceiverBinding, revoked_since: bool) -> bool {
         current.active && self.names(current) && !revoked_since
     }
 
-    /// Whether a persisted transition revoked this pairing's credential on this
-    /// receiver after it was paired.
     pub fn revoked_by(&self, cause: &ReceiverIntent, before: Option<&ReceiverBinding>) -> bool {
         *cause == ReceiverIntent::Revoke
             && before.is_some_and(|before| before.active && self.names(before))
     }
 
-    /// The system's fence of this pairing's receiver. Only a binding that
-    /// still holds the pairing may be fenced; anything else conflicts.
     pub fn fence(
         &self,
         current: &ReceiverBinding,
@@ -402,8 +375,6 @@ mod tests {
         );
     }
 
-    /// Device pairing cleanup (design row P39): the system fences an active
-    /// receiver, and the fence replays; an inactive one cannot be fenced again.
     #[test]
     fn the_system_fences_only_an_active_receiver() {
         let fenced = ReceiverTransition::apply(
@@ -427,7 +398,6 @@ mod tests {
             ),
             Err(ReceiverTransitionError::Conflict)
         );
-        // Pairing and regranting remain a principal's.
         assert_eq!(
             ReceiverTransition::apply(
                 Some(&fenced.after),
@@ -440,8 +410,6 @@ mod tests {
         );
     }
 
-    /// Rows P41, P42, P46: the pairing rule admits only the exact active
-    /// binding with no revocation since; the fence refuses anything else.
     #[test]
     fn a_paired_receiver_admits_and_fences_only_its_exact_binding() {
         let paired = PairedReceiver {

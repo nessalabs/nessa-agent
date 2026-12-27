@@ -1,4 +1,3 @@
-//! Actual conversation creation uses real control and session record storage.
 use super::super::super::LiveConversation;
 use super::*;
 use crate::domain::Creation;
@@ -60,12 +59,6 @@ fn id() -> ConversationId {
     ConversationId::new(&uuid::Uuid::new_v4().to_string()).unwrap()
 }
 
-/// Hang ceiling for a creation step that is still doing durable work.
-///
-/// The wait is the provider open signal or the live slot. Five seconds
-/// expired on a loaded Windows runner while that work was still in progress
-/// (#552). A yield spin between polls kept this task runnable and crowded
-/// the publisher.
 const CREATION_HANG: Duration = Duration::from_secs(60);
 fn fixture(
     root: &Path,
@@ -143,7 +136,6 @@ async fn original_live(
     let deadline = tokio::time::Instant::now() + CREATION_HANG;
     loop {
         let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
-        // The ceiling covers this lock. A stall here used to sit outside the check.
         let locked = tokio::time::timeout(remaining, service.inner.conversations.lock()).await;
         let Ok(guard) = locked else {
             panic!(
@@ -311,7 +303,6 @@ async fn dropping_an_attachment_join_waiter_keeps_the_original_running_owner() {
             Poll::Ready(())
         })
         .await;
-        // Dropping this future releases the wait's lock, not the original handle.
     }
     {
         let replacement = live.join_attachment_owner();
@@ -374,8 +365,6 @@ async fn competing_attachment_waiters_share_original_completion_and_fault() {
                     .await
             }
         });
-        // The same bounded creation ceiling covers a loaded Windows runner;
-        // a short scheduling delay must not masquerade as attachment failure.
         tokio::time::timeout(CREATION_HANG, readiness.started.notified())
             .await
             .unwrap();
@@ -400,7 +389,6 @@ async fn competing_attachment_waiters_share_original_completion_and_fault() {
                 }
             );
         }
-        // A later waiter observes the same retained result, including faults.
         assert_eq!(
             live.join_attachment_owner().await,
             if panics {
@@ -502,9 +490,6 @@ async fn creation_commits_the_original_attempt_before_provider_open() {
     tokio::time::timeout(Duration::from_secs(5), provider.opening.notified())
         .await
         .unwrap();
-    // Read the committed SQLite rows through a separate SQL observer while the
-    // original request lease is still held; this observes durable event bytes,
-    // rather than the coordinator's in-memory projection.
     let db = nessa_data::local::rusqlite::Connection::open(
         directory.path().join("data/records/records.sqlite3"),
     )
@@ -627,10 +612,6 @@ async fn a_creation_identity_refuses_changed_target_origin_or_bytes() {
     retire(service, storage, metadata).await;
 }
 
-/// Where a conversation runs is part of what its creation asked for: a
-/// retry, or a lookup, of the same request naming another environment is a
-/// different request, refused as a conflict, never the original attempt
-/// run somewhere else.
 #[tokio::test]
 async fn a_creation_identity_refuses_a_changed_environment() {
     let directory = tempfile::tempdir().unwrap();
@@ -994,7 +975,6 @@ async fn caller_loss_keeps_the_original_creation_owner_until_completion() {
         .unwrap();
     task.abort();
     assert!(task.await.unwrap_err().is_cancelled());
-    // The same host command still owns admission after its caller disappears.
     assert!(service.inner.admission.try_write().is_err());
     assert!(matches!(
         service
@@ -1239,8 +1219,6 @@ async fn a_panicked_creation_save_preserves_original_phase_and_provider_ownershi
             let original_opens = usize::from(stage == CreationStage::Ready);
             assert_eq!(provider.open_calls.load(Ordering::SeqCst), original_opens);
             drop(panicking);
-            // The panic must relinquish the same admitted host operation and
-            // original control reservation so actual shutdown and reopen finish.
             retire(service, storage, metadata).await;
             let (service, storage, metadata) = fixture(&root, provider.clone());
             let expected = match (stage, after_commit) {
@@ -1408,7 +1386,6 @@ async fn a_second_creation_request_cannot_reinitialize_the_original_target() {
         )
         .await
         .unwrap();
-    // An exact reopen writes no receipt of its own.
     assert!(storage
         .open_creation("person".into(), "another".into(), false)
         .await
@@ -1451,8 +1428,6 @@ async fn two_requests_creating_one_conversation_both_open_it() {
     tokio::time::timeout(CREATION_HANG, provider.opening.notified())
         .await
         .unwrap();
-    // Sent while the first is still opening the agent: it waits, then
-    // reopens what the first created rather than refusing as a conflict.
     let another = start("another");
     tokio::time::sleep(Duration::from_millis(50)).await;
     assert!(!another.is_finished());
@@ -1497,7 +1472,6 @@ async fn a_new_request_reopens_an_owned_conversation_and_attaches_after_restart(
         .await
         .unwrap();
     assert_eq!(provider.open_calls.load(Ordering::SeqCst), 2);
-    // An exact reopen writes no receipt of its own.
     assert!(storage
         .open_creation("person".into(), "request-reopen".into(), false)
         .await
@@ -1732,7 +1706,6 @@ async fn retirement_joins_the_original_creation_receipt_owner() {
         .await
         .unwrap();
     {
-        // Observe the actual admission owner, not a cooperative shutdown yield.
         assert!(service.inner.admission.try_write().is_err());
         let shutdown = service.shutdown();
         tokio::pin!(shutdown);
@@ -1802,19 +1775,12 @@ fn creation_crash_child() {
                 )
                 .await
         });
-        // The separate libtest child may wait for a Windows CI core while the
-        // other server partition is active. The marker still requires a real
-        // provider open before the parent can proceed.
         tokio::time::timeout(Duration::from_secs(15), started.notified())
             .await
             .unwrap();
         assert_eq!(provider.open_calls.load(Ordering::SeqCst), 1);
-        // This harness marker is written only after the actual initializer has
-        // returned success and the original terminal append is parked on its gate.
         let marker = root.join("provider-opened.pending");
         std::fs::write(&marker, b"1").unwrap();
-        // Publish only the complete observation: the parent must not see the
-        // create/truncate window of a write to its polling path.
         std::fs::rename(marker, root.join("provider-opened")).unwrap();
         std::future::pending::<()>().await;
     });
@@ -1843,8 +1809,6 @@ async fn a_crash_after_provider_open_reopens_the_original_interrupted_receipt() 
             .spawn()
             .unwrap(),
     );
-    // Allow the child its full startup bound plus time for the parent to
-    // observe the atomically published marker on a loaded Windows runner.
     tokio::time::timeout(Duration::from_secs(30), async {
         loop {
             match std::fs::read(root.join("provider-opened")) {
@@ -2003,8 +1967,6 @@ async fn close_before_attachment_keeps_creation_attempted_after_original_task_co
         .unwrap();
     let live = original_live(&service, &target).await;
     assert_eq!(provider.open_calls.load(Ordering::SeqCst), 0);
-    // Existing SDK close cancels the original authorization while host readiness
-    // is held. The task can finish successfully without opening a provider.
     tokio::time::timeout(
         Duration::from_secs(5),
         live.agent

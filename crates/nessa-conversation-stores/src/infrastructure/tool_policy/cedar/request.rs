@@ -1,7 +1,3 @@
-//! What every evaluator in this bundle shares: entity ids, the two
-//! principals a turn runs for, and asking Cedar for a decision that names
-//! its policies.
-
 use cedar_policy::{
     Authorizer, Context, Decision, Entities, Entity, EntityId, EntityTypeName, EntityUid,
     PolicySet, Request, RestrictedExpression,
@@ -18,12 +14,8 @@ pub(super) const OWNER: &str = "Nessa::Owner";
 pub(super) const HELPER: &str = "Nessa::Helper";
 pub(super) const GRANT: &str = "Nessa::Grant";
 pub(super) const ACTION: &str = "Nessa::Action";
-/// A grant whose policy is its own rules names this as its preset, so no
-/// checked-in preset policy applies to it.
 const RULES: &str = "rules";
 
-/// One question for Cedar: who asks, what, of what, with every other entity
-/// the policies read and the request's context.
 pub(super) struct Ask {
     pub(super) principal: Entity,
     pub(super) action: &'static str,
@@ -32,9 +24,6 @@ pub(super) struct Ask {
     pub(super) context: Context,
 }
 
-/// Cedar's answer to `ask` under `policies`, with the ids of the policies
-/// that decided it, sorted. Any error in the request, the entities or any
-/// policy's evaluation is `ToolPolicyUnavailable`.
 pub(super) fn decide(
     authorizer: &Authorizer,
     bundle: &Bundle,
@@ -55,8 +44,6 @@ pub(super) fn decide(
     let entities =
         Entities::from_entities(entities, Some(schema)).map_err(|_| ToolPolicyUnavailable)?;
     let response = authorizer.is_authorized(&request, policies, &entities);
-    // Cedar skips a policy whose condition errors, a forbid included, so
-    // any error refuses the whole decision rather than let it open.
     if response.diagnostics().errors().next().is_some() {
         return Err(ToolPolicyUnavailable);
     }
@@ -80,7 +67,6 @@ pub(super) fn uid(entity_type: &str, id: &str) -> Result<EntityUid, ToolPolicyUn
     ))
 }
 
-/// An entity of `entity_type` with `attributes`.
 pub(super) fn entity(
     entity_type: &str,
     id: &str,
@@ -97,7 +83,6 @@ pub(super) fn entity(
     .map_err(|_| ToolPolicyUnavailable)
 }
 
-/// The conversation's owner.
 pub(super) fn owner() -> Result<Entity, ToolPolicyUnavailable> {
     entity(OWNER, "owner", [])
 }
@@ -106,9 +91,6 @@ pub(super) fn helper() -> Result<Entity, ToolPolicyUnavailable> {
     entity(HELPER, "helper", [])
 }
 
-/// A Drive grant, with its tool policy's preset (`rules` for its own rules).
-/// One builder for every evaluator, so the entity is the same wherever it is
-/// read.
 pub(super) fn grant(grant: &str, policy: &ToolPolicy) -> Result<Entity, ToolPolicyUnavailable> {
     let preset = match policy.tools() {
         ToolChoice::Preset(preset) => preset_name(*preset),
@@ -124,7 +106,6 @@ pub(super) fn grant(grant: &str, policy: &ToolPolicy) -> Result<Entity, ToolPoli
     )
 }
 
-/// A preset's name, as `tools.cedar` compares it.
 fn preset_name(preset: ToolPreset) -> &'static str {
     match preset {
         ToolPreset::ReadOnlyTools => "read_only_tools",
