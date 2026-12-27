@@ -1767,11 +1767,19 @@ impl ConversationService {
         id: &ConversationId,
         caller: &ConversationCaller,
     ) -> Result<(), ConversationError> {
+        self.viewed(id, caller).await.map(drop)
+    }
+
+    async fn viewed(
+        &self,
+        id: &ConversationId,
+        caller: &ConversationCaller,
+    ) -> Result<Conversation, ConversationError> {
         let record = load_conversation(self.inner.metadata.as_ref(), id)
             .await?
             .ok_or(ConversationError::NotFound)?;
         self.access().admit_reader(&record, caller)?;
-        Ok(())
+        Ok(record)
     }
 
     /// Bind what tells each conversation's view how its cloud machine is

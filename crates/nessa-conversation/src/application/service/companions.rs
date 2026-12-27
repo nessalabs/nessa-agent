@@ -11,6 +11,17 @@ use nessa_auth::domain::PrincipalId;
 use nessa_conversation_core::ConversationId;
 use nessa_projection::bound_view;
 use nessa_session_view::view::{ConversationCompanion, ConversationView};
+use nessa_types::app_rights::PluginRight;
+
+struct CompanionFacts {
+    declared: Vec<bool>,
+    holds: HashMap<PrincipalId, Vec<PluginRight>>,
+}
+
+pub(in crate::application::service) struct FoundCompanions {
+    kept: Vec<KeptCompanion>,
+    facts: Result<CompanionFacts, ConversationError>,
+}
 
 pub(in crate::application::service) fn with_companions(
     mut view: ConversationView,
@@ -72,11 +83,10 @@ impl ConversationService {
         }
     }
 
-    async fn standing(
+    async fn companion_facts(
         &self,
-        record: &Conversation,
         kept: &[KeptCompanion],
-    ) -> Result<Vec<bool>, ConversationError> {
+    ) -> Result<CompanionFacts, ConversationError> {
         let of_apps: Vec<_> = kept
             .iter()
             .filter_map(|one| match &one.companion.key {
@@ -90,26 +100,48 @@ impl ConversationService {
                 } => None,
             })
             .collect();
-        let mut declared = match self.inner.companions.views() {
+        let mut answers = match self.inner.companions.views() {
             Some(views) if !of_apps.is_empty() => views.declared(&of_apps).await?,
             _ => Vec::new(),
         }
         .into_iter();
+        let declared: Vec<bool> = kept
+            .iter()
+            .map(|one| {
+                one.companion.key.owner != CompanionOwner::Nessa && answers.next().unwrap_or(false)
+            })
+            .collect();
+        let mut holds = HashMap::new();
+        for (one, _) in kept.iter().zip(&declared).filter(|(_, is)| **is) {
+            if !holds.contains_key(&one.set_by) {
+                holds.insert(one.set_by.clone(), self.rights_of_app(&one.set_by).await?);
+            }
+        }
+        Ok(CompanionFacts { declared, holds })
+    }
+
+    fn standing(
+        &self,
+        record: &Conversation,
+        kept: &[KeptCompanion],
+        facts: &CompanionFacts,
+    ) -> Result<Vec<bool>, ConversationError> {
         let mut decided: HashMap<(&PrincipalId, &PrincipalId), bool> = HashMap::new();
         let mut standing = Vec::with_capacity(kept.len());
-        for one in kept {
+        for (one, declared) in kept.iter().zip(&facts.declared) {
             if one.companion.key.owner == CompanionOwner::Nessa {
                 standing.push(true);
                 continue;
             }
-            if !declared.next().unwrap_or(false) {
+            let holds = facts.holds.get(&one.set_by).filter(|_| *declared);
+            let Some(holds) = holds else {
                 standing.push(false);
                 continue;
-            }
+            };
             let shown = match decided.get(&(&one.set_by, &one.set_for)) {
                 Some(shown) => *shown,
                 None => {
-                    let shown = self.may_show_companion(record, one).await?;
+                    let shown = self.may_show_companion(record, one, holds)?;
                     decided.insert((&one.set_by, &one.set_for), shown);
                     shown
                 }
@@ -119,19 +151,19 @@ impl ConversationService {
         Ok(standing)
     }
 
-    async fn may_show_companion(
+    fn may_show_companion(
         &self,
         record: &Conversation,
         kept: &KeptCompanion,
+        holds: &[PluginRight],
     ) -> Result<bool, ConversationError> {
-        let holds = self.rights_of_app(&kept.set_by).await?;
         let mut ask = AccessAsk::person(
             AccessAction::CompanionShow,
             record,
             record.organization(),
             &kept.set_by,
         );
-        ask.request.app_holds = Some(&holds);
+        ask.request.app_holds = Some(holds);
         ask.request.app_acts_for = Some(&kept.set_for);
         match self.inner.access_policy.evaluate(&ask) {
             AccessDecision::Allow { .. } => Ok(true),
@@ -140,19 +172,22 @@ impl ConversationService {
         }
     }
 
-    pub(in crate::application::service) async fn companions_shown(
+    pub(in crate::application::service) async fn found_companions(
         &self,
         id: &ConversationId,
-    ) -> Vec<ConversationCompanion> {
+    ) -> FoundCompanions {
         let kept = self.inner.companions.kept(id);
-        if kept.is_empty() {
-            return Vec::new();
-        }
-        let standing = match load_conversation(self.inner.metadata.as_ref(), id).await {
-            Ok(Some(record)) => self.standing(&record, &kept).await,
-            Ok(None) => return Vec::new(),
-            Err(error) => Err(error),
-        };
+        let facts = self.companion_facts(&kept).await;
+        FoundCompanions { kept, facts }
+    }
+
+    pub(in crate::application::service) fn companions_shown(
+        &self,
+        record: &Conversation,
+        found: FoundCompanions,
+    ) -> Vec<ConversationCompanion> {
+        let FoundCompanions { kept, facts } = found;
+        let standing = facts.and_then(|facts| self.standing(record, &kept, &facts));
         let standing = standing.unwrap_or_else(|error| {
             tracing::warn!(%error, "what stands beside a chat could not be checked");
             kept.iter()
@@ -178,7 +213,7 @@ impl ConversationService {
             let companions = &service.inner.companions;
             let _order = companions.in_order().await;
             let set = AccessAction::CompanionSet;
-            let record = service
+            service
                 .may_change_companion(set, &id, &caller, &companion.key)
                 .await?;
             let kept = KeptCompanion {
@@ -186,16 +221,22 @@ impl ConversationService {
                 set_for: service.catalogue_person(&caller)?,
                 set_by: caller.principal_id.clone(),
             };
-            let stands = service.standing(&record, slice::from_ref(&kept)).await?;
-            if stands != [true] {
+            let facts = service.companion_facts(slice::from_ref(&kept)).await?;
+            let others = if companions.has_no_room(&id, &kept.companion.key) {
+                companions.kept(&id)
+            } else {
+                Vec::new()
+            };
+            let of_others = service.companion_facts(&others).await?;
+            let record = service
+                .may_change_companion(set, &id, &caller, &kept.companion.key)
+                .await?;
+            if service.standing(&record, slice::from_ref(&kept), &facts)? != [true] {
                 return Err(ConversationError::MethodUnavailable.into());
             }
-            if companions.has_no_room(&id, &kept.companion.key) {
-                let others = companions.kept(&id);
-                let standing = service.standing(&record, &others).await?;
-                for (other, _) in others.iter().zip(standing).filter(|(_, stands)| !stands) {
-                    companions.remove(&id, &other.companion.key);
-                }
+            let standing = service.standing(&record, &others, &of_others)?;
+            for (other, _) in others.iter().zip(standing).filter(|(_, stands)| !stands) {
+                companions.remove(&id, &other.companion.key);
             }
             let changed = companions
                 .set(&id, kept)

@@ -103,9 +103,9 @@ impl ConversationService {
         view: ConversationView,
     ) -> Result<ConversationView, ConversationError> {
         let view = self.with_background_tasks(id, view).await?;
-        let view = with_companions(view, self.companions_shown(id).await);
-        self.check_view_access(id, caller).await?;
-        Ok(view)
+        let found = self.found_companions(id).await;
+        let record = self.viewed(id, caller).await?;
+        Ok(with_companions(view, self.companions_shown(&record, found)))
     }
 
     async fn read_at_without_setup(

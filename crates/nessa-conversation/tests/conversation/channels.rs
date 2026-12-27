@@ -308,9 +308,15 @@ impl Fixture {
         )
     }
 
-    fn knowing_apps(apps: Arc<dyn nessa_auth::application::app_credential::AppReaches>) -> Self {
+    fn knowing_apps<T>(apps: Arc<T>) -> Self
+    where
+        T: nessa_auth::application::app_credential::AppReaches
+            + nessa_auth::application::group_admin::GroupClosureReader
+            + 'static,
+    {
         let policy = crate::infrastructure::CedarConversationAccessPolicy::new().unwrap();
-        let fixture = Self::with_policy(Arc::new(policy.with_apps(apps.clone())));
+        let policy = policy.with_apps(apps.clone()).with_groups(apps.clone());
+        let fixture = Self::with_policy(Arc::new(policy));
         fixture.service.bind_app_reaches(apps);
         fixture
     }
