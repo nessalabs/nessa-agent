@@ -49,6 +49,11 @@ while this computer sleeps, and come back.
 This computer keeps one record per moved chat: where it runs, and a number that
 goes up with every trip. That record is the decision, and nothing else decides.
 
+The same record can say that the chat is handed off to a person, or came from one.
+Such a chat is outside this chart: no step here starts from it, and no order from
+another machine changes it. See
+[handing a chat to a person and back](../../../../design/features/agents/handover.md).
+
 ```mermaid
 stateDiagram-v2
     [*] --> Here

@@ -903,11 +903,12 @@ export const screens = [
     size: { width: 1280, height: 800 },
     open: async (page) => {
       await page.locator("[data-session-row]").first().click({ button: "right" })
-      await page.locator("[data-chat-commands]").waitFor()
+      await page.locator("[data-chat-commands]").first().waitFor()
     },
     sources: [
       "src/desktop/workspace/ui/chat-commands.tsx",
       "src/desktop/workspace/ui/session-actions.tsx",
+      "src/desktop/workspace/ui/copy-link.tsx",
     ],
   },
   {

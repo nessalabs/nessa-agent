@@ -15,20 +15,19 @@ import {
   approvalId,
   askFrom,
   handoffId,
-  inputId,
   modelFor,
   noteId,
   publishedAfterId,
   unreadableId,
   unreadableOverflowId,
   publishedBeforeId,
-  replyId,
   reviewOf,
   runningModel,
   sameSummary,
   summaryFrom,
   transcriptFrom,
 } from "./gateway-views"
+import { inputId, replyId } from "../../model/message-turn"
 import {
   GATEWAY_NOW_MS,
   note,
