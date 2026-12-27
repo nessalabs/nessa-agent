@@ -32,6 +32,12 @@ impl crate::application::AppHoldings for Credentials {
         };
         Box::pin(async move { held })
     }
+    fn project_of<'a>(
+        &'a self,
+        _: &'a PrincipalId,
+    ) -> crate::application::ConversationFuture<'a, Option<ChannelId>> {
+        Box::pin(async { Ok(None) })
+    }
 }
 
 impl AppReaches for Credentials {

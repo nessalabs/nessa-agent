@@ -914,13 +914,6 @@ impl ConversationRepository for Unfenceable {
     ) -> ConversationFuture<'_, Vec<ConversationId>> {
         self.0.of_app(organization, app)
     }
-    fn work_of_app(
-        &self,
-        organization: &nessa_auth::domain::OrganizationId,
-        app: &nessa_auth::domain::PrincipalId,
-    ) -> ConversationFuture<'_, Vec<ConversationId>> {
-        self.0.work_of_app(organization, app)
-    }
     fn observe_mode_application(
         &self,
         id: &ConversationId,
@@ -1191,13 +1184,6 @@ impl ConversationRepository for Faulty {
         app: &nessa_auth::domain::PrincipalId,
     ) -> ConversationFuture<'_, Vec<ConversationId>> {
         self.repository.of_app(organization, app)
-    }
-    fn work_of_app(
-        &self,
-        organization: &nessa_auth::domain::OrganizationId,
-        app: &nessa_auth::domain::PrincipalId,
-    ) -> ConversationFuture<'_, Vec<ConversationId>> {
-        self.repository.work_of_app(organization, app)
     }
     fn observe_mode_application(
         &self,
@@ -2432,13 +2418,6 @@ impl ConversationRepository for PausingRepository {
         app: &nessa_auth::domain::PrincipalId,
     ) -> ConversationFuture<'_, Vec<ConversationId>> {
         self.inner.of_app(organization, app)
-    }
-    fn work_of_app(
-        &self,
-        organization: &nessa_auth::domain::OrganizationId,
-        app: &nessa_auth::domain::PrincipalId,
-    ) -> ConversationFuture<'_, Vec<ConversationId>> {
-        self.inner.work_of_app(organization, app)
     }
     fn observe_mode_application(
         &self,

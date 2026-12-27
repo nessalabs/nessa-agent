@@ -151,7 +151,7 @@ impl ConversationService {
         // carried this far instead of being refused where it was parsed.
         let channel = match (&requested.channel, &requested.begun_by) {
             (Some(_), Some(_)) => return Err(ConversationError::InvalidInput),
-            (None, Some(app)) => service.newest_project_made_for(&caller, app).await?,
+            (None, Some(app)) => service.project_of_app(&caller, app).await?,
             (channel, None) => {
                 service
                     .channel_for_creation(&caller, channel.as_ref())

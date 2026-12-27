@@ -36,7 +36,6 @@ use nessa_types::agents::AgentId;
 use nessa_types::app_identity::MAX_EXTENSION_APP_ID_BYTES;
 use std::path::{Path, PathBuf};
 use std::{
-    collections::HashSet,
     future::Future,
     sync::Arc,
     task::{Context, Poll, Wake, Waker},
@@ -5899,29 +5898,6 @@ async fn a_chat_that_moves_away_is_a_change_only_its_readers_are_told() {
 }
 
 #[tokio::test]
-async fn spec_plugin_016_a_workflows_step_is_listed_for_the_app_and_is_not_its_work() {
-    let opened = opened();
-    let store = &opened.store;
-    let app = PrincipalId::new("app:alice:notes").unwrap();
-    let [own, step] = [(); 2].map(|()| new_id());
-    for (id, surface) in [(&own, "panel"), (&step, "workflow:refunds")] {
-        store.create(owned(id)).await.unwrap();
-        raw(&opened.path)
-            .execute(
-                "UPDATE conversations SET made_for = ?1, creator_surface = ?2 WHERE id = ?3",
-                [app.as_str(), surface, &id.to_string()],
-            )
-            .unwrap();
-    }
-    let listed = store.of_app(&org(), &app).await.unwrap();
-    assert_eq!(
-        HashSet::from_iter(listed),
-        HashSet::from([own.clone(), step])
-    );
-    assert_eq!(store.work_of_app(&org(), &app).await.unwrap(), [own]);
-}
-
-#[tokio::test]
 async fn spec_answer_006_an_app_reads_its_part_of_a_catalogue_and_no_other_row() {
     use crate::application::{Catalogue, Changed, ConversationListing, OwnerTransfer};
     use nessa_auth::domain::{GroupId, Owner, OwnerRef};
@@ -6062,7 +6038,6 @@ async fn spec_dset_009_chat_delete_keeps_project_decision_log_and_project_delete
                 pros: Vec::new(),
                 cons: Vec::new(),
                 detail: None,
-                picks: None,
             },
             OwnerAskChoice {
                 label: "Plan B".into(),
@@ -6072,7 +6047,6 @@ async fn spec_dset_009_chat_delete_keeps_project_decision_log_and_project_delete
                 pros: Vec::new(),
                 cons: Vec::new(),
                 detail: None,
-                picks: None,
             },
         ],
         recommended: 0,
@@ -6199,7 +6173,6 @@ async fn spec_dovr_001_decision_log_pages_newest_first_and_filters_group_asked_o
                 pros: Vec::new(),
                 cons: Vec::new(),
                 detail: None,
-                picks: None,
             },
             OwnerAskChoice {
                 label: "No".into(),
@@ -6209,7 +6182,6 @@ async fn spec_dovr_001_decision_log_pages_newest_first_and_filters_group_asked_o
                 pros: Vec::new(),
                 cons: Vec::new(),
                 detail: None,
-                picks: None,
             },
         ],
         recommended: 0,

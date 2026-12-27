@@ -741,21 +741,6 @@ impl ConversationService {
         Ok(ChannelListing { channels, places })
     }
 
-    pub(in crate::application::service) async fn newest_project_made_for(
-        &self,
-        caller: &ConversationCaller,
-        app: &PrincipalId,
-    ) -> Result<Option<Channel>, ConversationError> {
-        let Some(store) = self.channel_store().filter(|_| is_app_principal(app)) else {
-            return Ok(None);
-        };
-        let kept = store.list(&caller.owner()).await?;
-        let made = kept
-            .into_iter()
-            .filter(|kept| kept.made_for_app() == Some(app));
-        Ok(made.max_by_key(Channel::created_at_ms))
-    }
-
     async fn own_project_listing(
         &self,
         caller: &ConversationCaller,
@@ -809,6 +794,23 @@ impl ConversationService {
         self.channel_for_action(caller, id, AccessAction::ChannelUse)
             .await
             .map(Some)
+    }
+
+    pub(in crate::application::service) async fn project_of_app(
+        &self,
+        caller: &ConversationCaller,
+        app: &PrincipalId,
+    ) -> Result<Option<Channel>, ConversationError> {
+        if !is_app_principal(app) {
+            return Ok(None);
+        }
+        let holdings = self.inner.tools.app_holdings.get();
+        let holdings = holdings.ok_or(ConversationError::Unavailable)?;
+        let project = holdings.project_of(app).await?;
+        match self.channel_for_creation(caller, project.as_ref()).await {
+            Err(ConversationError::ChannelNotFound) => Ok(None),
+            found => found,
+        }
     }
 
     /// Who owns the channel `caller` may use, read now: `None` for the

@@ -203,7 +203,7 @@ impl ConversationService {
         gate.busy.extend(
             self.inner
                 .metadata
-                .work_of_app(&caller.organization_id, &caller.principal_id)
+                .of_app(&caller.organization_id, &caller.principal_id)
                 .await?,
         );
         let mut busy = HashSet::new();
@@ -290,7 +290,7 @@ impl ConversationService {
         counted.extend(
             self.inner
                 .metadata
-                .work_of_app(&caller.organization_id, &caller.principal_id)
+                .of_app(&caller.organization_id, &caller.principal_id)
                 .await?,
         );
         Ok(counted)

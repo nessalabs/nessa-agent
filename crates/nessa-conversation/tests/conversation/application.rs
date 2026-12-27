@@ -3229,13 +3229,6 @@ impl ConversationRepository for GatedCreateRepository {
     ) -> ConversationFuture<'_, Vec<ConversationId>> {
         self.inner.of_app(organization, app)
     }
-    fn work_of_app(
-        &self,
-        organization: &nessa_auth::domain::OrganizationId,
-        app: &nessa_auth::domain::PrincipalId,
-    ) -> ConversationFuture<'_, Vec<ConversationId>> {
-        self.inner.work_of_app(organization, app)
-    }
     fn observe_mode_application(
         &self,
         id: &ConversationId,

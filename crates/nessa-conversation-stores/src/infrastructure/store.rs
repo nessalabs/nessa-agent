@@ -44,7 +44,7 @@ use crate::application::{
     ConversationModelRequest, ConversationModelRequestState, ConversationRepository,
     ConversationSummaries, ListedConversation, ListedConversations, ObservationCursor,
     ObservedConversations, OwnerTransfer, Reader, UnfinishedDeletions, UnfinishedMark,
-    UnfinishedTurns, WatchCatalogue, WORKFLOW_SURFACE_PREFIX,
+    UnfinishedTurns, WatchCatalogue,
 };
 use crate::domain::{
     Conversation, ConversationDeletion, ConversationRole, Creation, DeletionContradiction,
@@ -1757,35 +1757,6 @@ impl ConversationRepository for LocalConversationStore {
                 .map_err(failed)?;
             let rows = statement
                 .query_map([organization, app], |row| row.get::<_, String>(0))
-                .map_err(failed)?;
-            rows.map(|id| {
-                ConversationId::new(&id.map_err(failed)?).map_err(|_| ConversationError::Metadata)
-            })
-            .collect()
-        })
-    }
-    fn work_of_app(
-        &self,
-        organization: &OrganizationId,
-        app: &PrincipalId,
-    ) -> ConversationFuture<'_, Vec<ConversationId>> {
-        let organization = organization.as_str().to_owned();
-        let app = app.as_str().to_owned();
-        self.run(move |connection| {
-            let mut statement = connection
-                .prepare_cached(
-                    "SELECT id FROM conversations
-                     WHERE organization_id = ?1 AND (made_for = ?2 OR creator_id = ?2)
-                       AND substr(creator_surface, 1, length(?3)) <> ?3
-                       AND NOT EXISTS (SELECT 1 FROM deletions AS d
-                                       WHERE d.conversation_id = conversations.id)
-                     ORDER BY id",
-                )
-                .map_err(failed)?;
-            let rows = statement
-                .query_map([&organization, &app, WORKFLOW_SURFACE_PREFIX], |row| {
-                    row.get::<_, String>(0)
-                })
                 .map_err(failed)?;
             rows.map(|id| {
                 ConversationId::new(&id.map_err(failed)?).map_err(|_| ConversationError::Metadata)
@@ -4333,7 +4304,6 @@ mod tests {
                     pros: Vec::new(),
                     cons: Vec::new(),
                     detail: None,
-                    picks: None,
                 },
                 OwnerAskChoice {
                     label: "Plan B".into(),
@@ -4343,7 +4313,6 @@ mod tests {
                     pros: Vec::new(),
                     cons: Vec::new(),
                     detail: None,
-                    picks: None,
                 },
             ],
             recommended: 0,
@@ -4530,7 +4499,6 @@ mod tests {
                     pros: Vec::new(),
                     cons: Vec::new(),
                     detail: None,
-                    picks: None,
                 },
                 OwnerAskChoice {
                     label: "Plan B".into(),
@@ -4540,7 +4508,6 @@ mod tests {
                     pros: Vec::new(),
                     cons: Vec::new(),
                     detail: None,
-                    picks: None,
                 },
             ],
             recommended: 0,

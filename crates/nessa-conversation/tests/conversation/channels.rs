@@ -2537,14 +2537,32 @@ async fn create_in(
         .map(|_| id)
 }
 
+struct InstalledIn(ChannelId);
+
+impl crate::application::AppHoldings for InstalledIn {
+    fn holds<'a>(
+        &'a self,
+        _: &'a PrincipalId,
+    ) -> ConversationFuture<'a, Vec<nessa_types::app_rights::PluginRight>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+    fn project_of<'a>(&'a self, _: &'a PrincipalId) -> ConversationFuture<'a, Option<ChannelId>> {
+        let project = self.0.clone();
+        Box::pin(async move { Ok(Some(project)) })
+    }
+}
+
 #[tokio::test]
-async fn spec_plugin_016_a_workflows_step_in_an_apps_project_uses_none_of_its_limit() {
+async fn spec_plugin_016_a_workflows_step_the_app_began_counts_as_its_work() {
     let fixture = Fixture::new();
     fixture
         .service
         .bind_principal_admission(Arc::new(AppKeeps(1)));
     let app = PrincipalId::new("app:person:notes").unwrap();
     let project = app_project(&fixture, &app).await;
+    fixture
+        .service
+        .bind_app_holdings(Arc::new(InstalledIn(project.id().clone())));
     let step = new_id();
     let asked = RequestedConversation {
         begun_by: Some(app.clone()),
@@ -2560,10 +2578,11 @@ async fn spec_plugin_016_a_workflows_step_in_an_apps_project_uses_none_of_its_li
     assert_eq!(kept.as_ref(), Some(project.id()));
     let activity = caller(app.as_str(), "activity");
     let activity = fixture.service.principal_activity(&activity).await.unwrap();
-    assert_eq!(activity.kept, 0);
-    create_in(&fixture, app.as_str(), Some(&project))
-        .await
-        .unwrap();
+    assert_eq!(activity.kept, 1);
+    assert!(matches!(
+        create_in(&fixture, app.as_str(), Some(&project)).await,
+        Err(ConversationError::PrincipalLimitReached)
+    ));
 }
 
 #[tokio::test]

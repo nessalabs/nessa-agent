@@ -127,11 +127,14 @@ check for gaps, and the saved workflow.
   the project made for that plugin, so everything of Workflows is found inside
   Workflows and what the agent makes is kept there, and a person's in no project, as
   when that project is gone. It works in that project's folder, on Nessa's usual agent
-  and model, since nobody chose the ones the project was made with. The plugin
-  may open it (APPTAB-001), but it is the workflow's work and not the plugin's: it uses
-  none of the plugin's limits, and an update of the plugin doesn't stop it (PLUGIN-016).
-  Uninstalling the plugin removes its project with these chats, and a step under way in
-  one fails. It is archived when the step is done or stopped, so a list isn't filled
+  and model, since nobody chose the ones the project was made with. Which
+  project that is, the plugin's install record says. The chat is then like every other
+  chat in that project (PLUGIN-016): the plugin may open it (APPTAB-001), it counts
+  toward what the plugin may keep and have at work, though no limit holds a step back,
+  and its agent acts with the plugin's rights: it reaches the plugin's records, machines
+  and workflows as far as the plugin does, and a workflow it saves is the plugin's.
+  Whatever stops the plugin's work, an update or a removal, stops the step, which then
+  fails; a step that starts while the plugin is being removed fails too. It is archived when the step is done or stopped, so a list isn't filled
   with them, and stays listed when the step failed, so a person can see why. What the
   agent may do is decided where it always is. Its id is made from run, step and try,
   which is how it is found again after a crash.
@@ -386,8 +389,8 @@ sequenceDiagram
   Required scenarios: reads-as-words, set-in-the-window, off-and-on
 - **WORKFLOW-035**: The page names the workflow it shows and says when that starts next. Pressing the name lists every workflow with when it starts next, or why it no longer does, and offers a new one. With none yet the page asks what should run by itself, and offers to build one by hand and three examples, which fill the box and send nothing.
   Required scenarios: names-and-switches, nothing-yet, an-example-fills-the-box
-- **WORKFLOW-036**: A chat that a run opens is in the project made for the plugin that began the run, also when the run began by itself, and in no project when a person began it. It starts on Nessa's usual agent and model, whatever that project was made with. The page opens that chat beside itself.
-  Required scenarios: in-the-plugins-project, a-persons-in-none, opened-from-the-page
+- **WORKFLOW-036**: A chat that a run opens is in the project made for the plugin that began the run, also when the run began by itself, and in no project when a person began it or that project is gone. It counts as the plugin's work like that project's other chats (PLUGIN-016). It starts on Nessa's usual agent and model, whatever that project was made with. The page opens that chat beside itself.
+  Required scenarios: in-the-plugins-project, a-persons-in-none, in-none-when-that-project-is-gone, counts-as-its-work, opened-from-the-page
 
 ## Limits
 

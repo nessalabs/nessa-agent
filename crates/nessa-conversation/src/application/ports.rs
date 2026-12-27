@@ -460,11 +460,6 @@ pub trait ConversationRepository: Send + Sync {
         organization: &OrganizationId,
         app: &PrincipalId,
     ) -> ConversationFuture<'_, Vec<ConversationId>>;
-    fn work_of_app(
-        &self,
-        organization: &OrganizationId,
-        app: &PrincipalId,
-    ) -> ConversationFuture<'_, Vec<ConversationId>>;
     /// Retain the observed provider/deferred outcome before delivering it to
     /// the independent audit sink. Repeated identical observations agree.
     fn observe_mode_application(

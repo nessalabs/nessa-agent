@@ -5,8 +5,9 @@ use async_trait::async_trait;
 use nessa_agent_domain::agent_execution::sessions::SessionId;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation::application::{
-    AgentToolAudit, AgentToolAuditRecord, ChannelStore, ConversationCaller, ConversationFuture,
-    ConversationService, RequestedConversation, SubmissionMode, SubmittedMessage, TurnOrigin,
+    AgentToolAudit, AgentToolAuditRecord, AppHoldings, ChannelStore, ConversationCaller,
+    ConversationFuture, ConversationService, RequestedConversation, SubmissionMode,
+    SubmittedMessage, TurnOrigin,
 };
 use nessa_conversation::domain::{
     Channel, ChannelDefaults, ChannelFolder, ChannelId, ChannelName, ChannelNotes, ChannelParts,
@@ -22,7 +23,7 @@ use nessa_gateway_work::workflows::{
 };
 use nessa_session_store::RecordStorage;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationId, ConversationModelId};
-use nessa_types::{agents::AgentId, app_identity::ExtensionAppId};
+use nessa_types::{agents::AgentId, app_identity::ExtensionAppId, app_rights::PluginRight};
 use nessa_workflows::application::{
     Asker, Keep, Makers, ScriptWork, Scripts, StepProblem, StepWork, StoreProblem, WorkflowParts,
     Workflows,
@@ -68,6 +69,19 @@ impl AgentToolAudit for Audit {
     fn record(&self, record: AgentToolAuditRecord) -> ConversationFuture<'_, ()> {
         self.0.lock().unwrap().push(record);
         Box::pin(async { Ok(()) })
+    }
+}
+
+struct Installed(u8);
+
+impl AppHoldings for Installed {
+    fn holds<'a>(&'a self, _: &'a PrincipalId) -> ConversationFuture<'a, Vec<PluginRight>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+    fn project_of<'a>(&'a self, app: &'a PrincipalId) -> ConversationFuture<'a, Option<ChannelId>> {
+        assert_eq!(app.as_str(), PLUGIN);
+        let project = ChannelId::from_random([self.0; 10]);
+        Box::pin(async move { Ok(Some(project)) })
     }
 }
 
@@ -502,13 +516,20 @@ async fn spec_workflow_017_a_plugin_works_with_its_persons_workflows() {
 const PLUGIN: &str = "app:owner:workflows";
 
 impl Lab {
-    async fn projects(&self) -> Arc<LocalChannelStore> {
+    async fn projects(&self, installed_in: u8) -> Arc<LocalChannelStore> {
+        self.service
+            .bind_app_holdings(Arc::new(Installed(installed_in)));
         let root = self._folder.path().join("private");
         let channels = LocalChannelStore::open(&root.join("channels.sqlite3")).unwrap();
         let channels = Arc::new(channels);
         let folders = Arc::new(LocalChannelFolders::new(&root, None).unwrap());
         self.service.bind_channels(channels.clone(), folders);
-        for (at, plugin) in [(1, Some("app:owner:other")), (2, None), (7, Some(PLUGIN))] {
+        for (at, plugin) in [
+            (1, Some("app:owner:other")),
+            (2, None),
+            (7, Some(PLUGIN)),
+            (8, Some(PLUGIN)),
+        ] {
             let parts = ChannelParts {
                 name: ChannelName::new(&format!("Project {at}")).unwrap(),
                 folder: ChannelFolder {
@@ -567,7 +588,7 @@ impl Lab {
 #[tokio::test(flavor = "multi_thread")]
 async fn spec_workflow_036_in_the_plugins_project() {
     let lab = lab();
-    let channels = lab.projects().await;
+    let channels = lab.projects(7).await;
     let save =
         json!({ "requestId": "r1", "workflowId": "refunds", "form": form(), "ifRevision": 0 });
     lab.as_plugin("workflows.save", save).await;
@@ -579,7 +600,7 @@ async fn spec_workflow_036_in_the_plugins_project() {
 #[tokio::test(flavor = "multi_thread")]
 async fn spec_workflow_036_also_when_it_began_by_itself() {
     let lab = lab();
-    let channels = lab.projects().await;
+    let channels = lab.projects(7).await;
     let mut due = form();
     let soon = std::time::SystemTime::now() + Duration::from_millis(1500);
     let soon = soon.duration_since(std::time::UNIX_EPOCH).unwrap();
@@ -591,9 +612,20 @@ async fn spec_workflow_036_also_when_it_began_by_itself() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn spec_workflow_036_in_none_when_that_project_is_gone() {
+    let lab = lab();
+    let channels = lab.projects(9).await;
+    let save =
+        json!({ "requestId": "r1", "workflowId": "refunds", "form": form(), "ifRevision": 0 });
+    lab.as_plugin("workflows.save", save).await;
+    lab.as_plugin("workflowRuns.start", start("run")).await;
+    assert_eq!(lab.project_of_the_step(&channels).await, None);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn spec_workflow_036_a_persons_in_none() {
     let lab = lab();
-    let channels = lab.projects().await;
+    let channels = lab.projects(7).await;
     lab.started().await;
     assert_eq!(lab.project_of_the_step(&channels).await, None);
 }
