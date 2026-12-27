@@ -1,5 +1,7 @@
 use std::sync::Arc;
 
+use crate::webhooks::application::{AdmitDelivery, ShareWebhookConversation};
+use crate::webhooks::infrastructure::WebhookRuntime;
 use async_trait::async_trait;
 use nessa_auth::application::group_admin::OwnerWorkStores;
 use nessa_auth::application::org_link::{OrgLink, OrgLinks};
@@ -18,8 +20,6 @@ use nessa_gateway::browser_session::entrypoint::new_login_code;
 use nessa_gateway::guest_bridge::application::{DialRefusal, GuestBridges};
 use nessa_gateway::product::visitor::VisitorRuntime;
 use nessa_gateway::product::{bridge_path, wire_summary, ProductRouteState, ServiceLinks};
-use nessa_gateway::webhooks::application::{AdmitDelivery, ShareWebhookConversation};
-use nessa_gateway::webhooks::infrastructure::WebhookRuntime;
 use nessa_gateway_cloud::live_docs::DocHub;
 use nessa_gateway_frame::{Caller, Routes};
 use nessa_gateway_people::{
@@ -38,6 +38,7 @@ pub(super) struct GroupWork {
     pub documents: Option<DocHub>,
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn people(
     product: &ProductRouteState,
     group_work: GroupWork,
@@ -46,6 +47,7 @@ pub(super) fn people(
     attest: Option<OrgAttest>,
     prover: Option<Arc<dyn GatewayProver>>,
     offers: Arc<EnterpriseOffers>,
+    webhooks: Option<Arc<WebhookRuntime>>,
 ) -> Option<Routes> {
     let groups = product.accounts.groups.clone()?;
     let people = product.accounts.people.clone()?;
@@ -118,13 +120,16 @@ pub(super) fn people(
     let own = own.join(linking.routes());
     let own = own.join(transfers(product)).join(visits(product));
     let own = own.join(credentials(product));
-    let own = own.join(chat_grants(product));
+    let own = own.join(chat_grants(product, webhooks));
     let own = own.join(sharing.routes());
     let own = own.join(folders.routes());
     Some(own.join(attest.map_or_else(Routes::new, AttestArea::routes)))
 }
 
-pub(super) fn chat_grants(product: &ProductRouteState) -> Routes {
+pub(super) fn chat_grants(
+    product: &ProductRouteState,
+    webhooks: Option<Arc<WebhookRuntime>>,
+) -> Routes {
     let read = product.reads.passive_read.as_ref();
     let policy = product.reads.conversation_access.as_ref();
     let grants = read
@@ -140,7 +145,6 @@ pub(super) fn chat_grants(product: &ProductRouteState) -> Routes {
                 inventory: product.conversation.fence_capture.clone(),
             })
         });
-    let webhooks = product.accounts.webhooks.clone();
     let webhooks = webhooks.map(|runtime| {
         Arc::new(RegisteredWebhooks {
             runtime,

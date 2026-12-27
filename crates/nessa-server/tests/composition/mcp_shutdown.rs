@@ -9,11 +9,11 @@ use crate::mcp_servers::application::{
     McpServerSettingsError,
 };
 use crate::mcp_servers::domain::{ServerEdit, ServerSave};
+use crate::product::HostProductFixture;
 use nessa_conversation_local::mcp_servers::infrastructure::settings_test_support::{
     config, entry, initiator, inspected_over, server, settings_for, settings_over, LeapingClock,
     ManualClock, MemoryFiles, RecordingAudit, ScriptedInspector,
 };
-use crate::product::HostProductFixture;
 use nessa_sdk::mcp::McpError;
 use std::sync::atomic::Ordering;
 
@@ -82,6 +82,7 @@ async fn the_mcp_stop_drains_admitted_writes_before_the_servers_stop() {
             cleanup_product(
                 &report,
                 &state,
+                None,
                 async { Ok(()) },
                 async { Ok(()) },
                 None::<std::future::Ready<Result<(), ConversationError>>>,
@@ -166,6 +167,7 @@ async fn an_unfinished_drain_is_an_unconfirmed_shutdown() {
     cleanup_product(
         &report,
         &state,
+        None,
         async { Ok(()) },
         async { Ok(()) },
         None::<std::future::Ready<Result<(), ConversationError>>>,
@@ -239,6 +241,7 @@ async fn x_early_admission_closes_and_inspections_are_cut_while_conversations_dr
             cleanup_product(
                 &report,
                 &state,
+                None,
                 async { Ok(()) },
                 async { Ok(()) },
                 Some(async move {

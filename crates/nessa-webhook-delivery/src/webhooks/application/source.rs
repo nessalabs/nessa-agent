@@ -1,10 +1,10 @@
 //! Current principal admission before bounded canonical physical record reads.
 use super::{AdmissionFailure, AdmitDelivery, DeliveryHold};
-use crate::conversation::application::{
+use nessa_auth::application::ports::Clock;
+use nessa_conversation::application::{
     PrincipalRecordReadSource, PrincipalRecordScope, RecordReadError, RecordReadLease,
     RecordReadOperation, RecordReadResponse, RecordReadValue,
 };
-use nessa_auth::application::ports::Clock;
 use nessa_session_view::domain::ConversationId;
 use nessa_session_view::read_scope::ReadRefusal;
 use nessa_sync::replication::domain::{

@@ -33,9 +33,7 @@ use super::warm_up::{CurrentKeyedWarmUp, PreparedRuntime};
 #[cfg(unix)]
 use crate::agents::application::{RefusedSignIns, SignInEvidenceStore, SignInObserver};
 use crate::conversation::application::{ChannelWorkStore, ChannelWorkStores};
-#[cfg(unix)]
-use nessa_conversation_local::mcp_servers::infrastructure::{ConfigCheck, ConfigJson};
-use crate::webhooks::infrastructure::DeliveryDependencies;
+use crate::webhooks::infrastructure::{DeliveryDependencies, WebhookRuntime};
 #[cfg(unix)]
 use crate::{
     agent_warm_up::{
@@ -63,7 +61,6 @@ use crate::{
     env::Environment,
     product::{ProductDependencies, ProductRouteState},
 };
-use nessa_conversation_local::mcp_servers::infrastructure::ResourceTicketStore;
 use nessa_agent_credentials::CredentialNamespace;
 use nessa_agent_launch::spec::LaunchAgent;
 use nessa_attachments::application::{AttachmentService, HeldReads};
@@ -91,6 +88,9 @@ use nessa_auth_adapters::{
 use nessa_browser_session_store::PersistentSessions;
 #[cfg(unix)]
 use nessa_contract_machines::shapes::{AgentModelOption, AgentOption, AgentsListResult};
+use nessa_conversation_local::mcp_servers::infrastructure::ResourceTicketStore;
+#[cfg(unix)]
+use nessa_conversation_local::mcp_servers::infrastructure::{ConfigCheck, ConfigJson};
 #[cfg(unix)]
 use nessa_conversation_local::mcp_servers::OsConfigFiles;
 #[cfg(unix)]
@@ -171,6 +171,7 @@ pub(super) struct LocalProduct {
     pub(super) workflows: Option<Arc<nessa_workflows::application::Workflows>>,
     pub(super) vault: Arc<nessa_vault::application::Vault>,
     pub(super) desk: super::desk_area::DeskAtWork,
+    pub(super) webhooks: Option<Arc<WebhookRuntime>>,
     /// Prepared only; the root starts delivery after fallible startup settles.
     pub(super) webhook_delivery: Option<DeliveryDependencies>,
     pub(super) record_reader: Option<Arc<NessaRecordReadSource>>,
@@ -1135,7 +1136,7 @@ pub(super) async fn product_state(
         product = product.with_guest_bridges(bridges);
     }
     if let Some(runtime) = &webhooks {
-        product = product.with_webhooks(runtime.clone());
+        product = product.with_admin(runtime.clone());
     }
     #[cfg(unix)]
     {
@@ -1535,7 +1536,7 @@ pub(super) async fn product_state(
             Uuid::new_v4(),
         )
         .map_err(|error| RunError::Agent(format!("review-notice audit unavailable: {error:?}")))?;
-        if product.accounts.webhooks.is_some() {
+        if webhooks.is_some() {
             webhook_delivery = Some(DeliveryDependencies {
                 grants: metadata.clone(),
                 conversations: metadata.clone(),
@@ -1710,11 +1711,15 @@ pub(super) async fn product_state(
         attest,
         prover,
         offers,
+        webhooks.clone(),
     ) {
         product = product.with_areas(people);
     }
-    let sessions =
-        super::sessions_area::sessions(&product, voice.as_ref().map(|voice| voice.calls.clone()));
+    let sessions = super::sessions_area::sessions(
+        &product,
+        voice.as_ref().map(|voice| voice.calls.clone()),
+        webhooks.clone(),
+    );
     product = product.with_areas(sessions);
     #[cfg(unix)]
     let run_restart = Some(super::machines_area::run_restart(restart.clone()));
@@ -1744,7 +1749,7 @@ pub(super) async fn product_state(
     let kept_vault = vault.vault.clone();
     let vault = super::vault::area(vault, product.accounts.github.clone(), cloud.vault_opened());
     let (cloud, documents) = cloud.set_up(&product);
-    let desk = super::desk_area::desk(&product, terminals, terminal_host);
+    let desk = super::desk_area::desk(&product, terminals, terminal_host, webhooks.clone());
     product = product.with_areas(vault.routes().join(cloud).join(desk.routes));
     product = product.with_connection_work(
         OnConnections::default()
@@ -1760,6 +1765,7 @@ pub(super) async fn product_state(
         compute,
         devices,
         desk: desk.at_work,
+        webhooks,
         webhook_delivery,
         record_reader,
         catalogue_reader,
@@ -2035,9 +2041,11 @@ pub(super) fn mcp_app_ports(
 ) -> McpAppPorts {
     let dropped = mcp.start_recorders(audit.clone());
     McpAppPorts {
-        apps: Arc::new(nessa_conversation_local::mcp_servers::infrastructure::SessionApps(Arc::new(
-            mcp.servers.clone(),
-        ))),
+        apps: Arc::new(
+            nessa_conversation_local::mcp_servers::infrastructure::SessionApps(Arc::new(
+                mcp.servers.clone(),
+            )),
+        ),
         audit,
         tickets: mcp.resource_tickets.clone(),
         dropped,
@@ -2776,9 +2784,11 @@ async fn conversations(
     resolver.register_session_eraser(&mut erasers);
     // The view finds each MCP call's UI in its server's open sessions' lists.
     let tool_uis: Arc<dyn McpToolUis> = match &mcp {
-        Some(mcp) => Arc::new(nessa_conversation_local::mcp_servers::infrastructure::ListedToolUis(Arc::new(
-            mcp.servers.clone(),
-        ))),
+        Some(mcp) => Arc::new(
+            nessa_conversation_local::mcp_servers::infrastructure::ListedToolUis(Arc::new(
+                mcp.servers.clone(),
+            )),
+        ),
         None => Arc::new(NoMcpToolUis),
     };
     let environment = match &local_team {

@@ -7,7 +7,9 @@ use nessa_contract_sessions::shapes::{
     SessionsListResult, SessionsResetWebhookCursorResult,
 };
 use nessa_conversation::application::{AccessAction, PermissionRuleCatalog};
-use nessa_gateway::product::{ChatAccess, NotRead, ProductRouteState, WebhookRefused};
+use nessa_gateway::product::{
+    admission_code, admit_grant, admit_now, ChatAccess, NotRead, ProductRouteState,
+};
 use nessa_gateway_frame::{Caller, Routes};
 use nessa_gateway_sessions::{
     voice::application::VoiceCalls, Between, CallDoor, ChatDoor, ChatViews, Followed, NotPlaced,
@@ -16,11 +18,19 @@ use nessa_gateway_sessions::{
 use nessa_sdk::executions::AdmissionNotice;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationId};
 use nessa_session_view::view::ConversationEarlier;
+use nessa_webhook_delivery::webhooks::infrastructure::WebhookRuntime;
+use nessa_webhook_delivery::webhooks::places::{
+    complete_place, complete_restart, retained, PlaceContext, WebhookRefused,
+};
 use uuid::Uuid;
 
-pub(super) fn sessions(product: &ProductRouteState, calls: Option<Arc<VoiceCalls>>) -> Routes {
+pub(super) fn sessions(
+    product: &ProductRouteState,
+    calls: Option<Arc<VoiceCalls>>,
+    webhooks: Option<Arc<WebhookRuntime>>,
+) -> Routes {
     let conversation = &product.conversation;
-    let door = Arc::new(Door(ChatAccess::over(product.clone())));
+    let door = Arc::new(Door(ChatAccess::over(product.clone()), webhooks));
     SessionsArea {
         door: door.clone(),
         call_door: door.clone(),
@@ -47,7 +57,7 @@ pub(super) fn sessions(product: &ProductRouteState, calls: Option<Arc<VoiceCalls
     .routes()
 }
 
-struct Door(ChatAccess);
+struct Door(ChatAccess, Option<Arc<WebhookRuntime>>);
 
 #[async_trait]
 impl ChatDoor for Door {
@@ -160,6 +170,21 @@ fn not_placed(refused: WebhookRefused) -> NotPlaced {
     }
 }
 
+fn place_context(state: &ProductRouteState) -> PlaceContext<'_> {
+    PlaceContext {
+        clock: state.clock.as_ref(),
+        policy: state.policy.as_ref(),
+        gateway: &state.gateway,
+        passive_read: state
+            .reads
+            .passive_read
+            .as_ref()
+            .map(|(r, c, g)| (r.as_ref(), c.as_ref(), g.as_ref())),
+        conversation_access: state.reads.conversation_access.as_deref(),
+        admission_code,
+    }
+}
+
 #[async_trait]
 impl WebhookPlaces for Door {
     async fn place(
@@ -168,10 +193,22 @@ impl WebhookPlaces for Door {
         Followed { webhook, chat }: Followed,
         with_newest: bool,
     ) -> Result<SessionsGetWebhookCursorResult, NotPlaced> {
-        self.0
-            .webhook_place(caller, webhook, chat, with_newest)
-            .await
-            .map_err(not_placed)
+        let (state, session) = (self.0.state().clone(), caller.session().clone());
+        retained(self.1.as_ref(), move |runtime| async move {
+            let hold = runtime
+                .credentials()
+                .hold(session.context().credential_id())
+                .await
+                .map_err(admission_code)?;
+            let session = admit_now(&state, &session, names::SESSIONS_GET_WEBHOOK_CURSOR).await?;
+            if with_newest {
+                admit_grant(&state, &session, "sessions.history").await?;
+            }
+            let ctx = place_context(&state);
+            complete_place(&ctx, &runtime, session, hold, webhook, chat, with_newest).await
+        })
+        .await
+        .map_err(not_placed)
     }
 
     async fn start_over(
@@ -180,10 +217,20 @@ impl WebhookPlaces for Door {
         Followed { webhook, chat }: Followed,
         request: Uuid,
     ) -> Result<SessionsResetWebhookCursorResult, NotPlaced> {
-        self.0
-            .restart_webhook(caller, webhook, chat, request)
-            .await
-            .map_err(not_placed)
+        let (state, session) = (self.0.state().clone(), caller.session().clone());
+        retained(self.1.as_ref(), move |runtime| async move {
+            let hold = runtime
+                .credentials()
+                .hold(session.context().credential_id())
+                .await
+                .map_err(admission_code)?;
+            let session = admit_now(&state, &session, names::SESSIONS_RESET_WEBHOOK_CURSOR).await?;
+            admit_grant(&state, &session, "sessions.history").await?;
+            let ctx = place_context(&state);
+            complete_restart(&ctx, &runtime, session, hold, webhook, chat, request).await
+        })
+        .await
+        .map_err(not_placed)
     }
 }
 

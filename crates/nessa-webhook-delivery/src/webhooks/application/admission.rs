@@ -1,16 +1,16 @@
 //! Admission consumes current credential and principal-grant facts. Transport
 //! preparation and persistence are separate owners; a MAC never grants access.
-use crate::conversation::application::{
-    load_conversation, AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource,
-    AccessSubject, ConversationAccessPolicyEvaluator, ConversationError, ConversationRepository,
-    RequestShape, RevisionHold, ShareGrants, ShareTarget,
-};
 use nessa_auth::application::ports::{
     AccessAdmission, AccessError, AccessHold, AccessSnapshot, Clock,
 };
 use nessa_auth::domain::Resource;
+use nessa_conversation::application::{
+    load_conversation, AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource,
+    AccessSubject, ConversationAccessPolicyEvaluator, ConversationError, ConversationRepository,
+    RequestShape, RevisionHold, ShareGrants, ShareTarget,
+};
 use nessa_session_view::domain::ConversationId;
-use nessa_webhooks::application::Target;
+use nessa_webhooks::application::{validate_target_snapshot, Target};
 use std::sync::{Mutex, PoisonError};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -146,7 +146,8 @@ impl AdmitDelivery<'_> {
             target,
             self.gateway,
             self.clock.unix_seconds(),
-        )?;
+        )
+        .map_err(|_| AdmissionFailure::Refused)?;
         Ok(credential)
     }
 
@@ -260,28 +261,4 @@ impl AdmitDelivery<'_> {
             }
         }
     }
-}
-
-/// Shared binding check for an already-held current Auth snapshot. This grants
-/// no resource permission and acquires no second credential admission fence.
-pub fn validate_target_snapshot(
-    snapshot: &AccessSnapshot,
-    target: &Target,
-    gateway: &Resource,
-    now_seconds: u64,
-) -> Result<(), AdmissionFailure> {
-    let named = &snapshot.credential;
-    if named.id() != &target.credential
-        || named.principal_id() != &target.principal
-        || named.organization_id() != &target.organization
-        || named.audience_id().as_str() != gateway.id().as_str()
-        || named.organization_id() != gateway.organization_id()
-        || snapshot.membership.principal_id() != &target.principal
-        || snapshot.membership.organization_id() != &target.organization
-        || !snapshot.membership.is_active()
-        || !named.is_valid_at(now_seconds)
-    {
-        return Err(AdmissionFailure::Refused);
-    }
-    Ok(())
 }

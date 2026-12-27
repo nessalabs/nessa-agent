@@ -32,7 +32,7 @@ use nessa_session_view::view::ConversationEarlier;
 use super::*;
 use crate::conversation::application::PermissionRuleCatalog;
 use crate::product::areas::{admitted_as, answer_in_a_lane, standing_of, Journaled};
-use crate::product::{NotRead, WebhookRefused};
+use crate::product::NotRead;
 use uuid::Uuid;
 
 struct Door(ChatAccess);
@@ -141,10 +141,10 @@ impl ChatViews for Door {
     }
 }
 
-fn not_placed(refused: WebhookRefused) -> NotPlaced {
+fn not_supported_place() -> NotPlaced {
     NotPlaced {
-        why: Shut::told(refused.code),
-        applied: refused.applied,
+        why: Shut::told(SessionErrorCode::NotSupported.as_str()),
+        applied: nessa_product_values::Applied::No,
     }
 }
 
@@ -152,26 +152,20 @@ fn not_placed(refused: WebhookRefused) -> NotPlaced {
 impl WebhookPlaces for Door {
     async fn place(
         &self,
-        caller: &Caller,
-        Followed { webhook, chat }: Followed,
-        with_newest: bool,
+        _caller: &Caller,
+        _followed: Followed,
+        _with_newest: bool,
     ) -> Result<SessionsGetWebhookCursorResult, NotPlaced> {
-        self.0
-            .webhook_place(caller, webhook, chat, with_newest)
-            .await
-            .map_err(not_placed)
+        Err(not_supported_place())
     }
 
     async fn start_over(
         &self,
-        caller: &Caller,
-        Followed { webhook, chat }: Followed,
-        request: Uuid,
+        _caller: &Caller,
+        _followed: Followed,
+        _request: Uuid,
     ) -> Result<SessionsResetWebhookCursorResult, NotPlaced> {
-        self.0
-            .restart_webhook(caller, webhook, chat, request)
-            .await
-            .map_err(not_placed)
+        Err(not_supported_place())
     }
 }
 

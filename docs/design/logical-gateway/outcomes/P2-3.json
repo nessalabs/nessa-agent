@@ -476,8 +476,8 @@
     "id": "B8",
     "item": "Webhook sole-sender delivery task (250 ms tick) + `recover()`",
     "sites": [
-      "crates/nessa-gateway/src/webhooks/infrastructure/runtime.rs",
-      "crates/nessa-gateway/src/webhooks/infrastructure/runtime/delivery.rs",
+      "crates/nessa-webhook-delivery/src/webhooks/infrastructure/runtime.rs",
+      "crates/nessa-webhook-delivery/src/webhooks/infrastructure/runtime/delivery.rs",
       "crates/nessa-webhooks/src/application/outbox.rs"
     ],
     "parts": [

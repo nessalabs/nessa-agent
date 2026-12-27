@@ -18,7 +18,6 @@ pub mod providers;
 pub mod server;
 pub use nessa_conversation::timer;
 pub mod web_app;
-pub mod webhooks;
 
 #[cfg(any(test, feature = "test-support"))]
 pub use nessa_conversation_stores::conversation_test_support;

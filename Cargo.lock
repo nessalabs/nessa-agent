@@ -5382,7 +5382,6 @@ dependencies = [
  "nessa-timer",
  "nessa-types",
  "nessa-vault",
- "nessa-webhooks",
  "nessa-workspace-windows",
  "serde",
  "serde_json",
@@ -6668,6 +6667,7 @@ dependencies = [
  "nessa-timer",
  "nessa-types",
  "nessa-vault",
+ "nessa-webhook-delivery",
  "nessa-webhooks",
  "nessa-workflows",
  "nessa-workflows-keel",
@@ -6873,6 +6873,38 @@ dependencies = [
 [[package]]
 name = "nessa-vault-core"
 version = "0.1.0"
+
+[[package]]
+name = "nessa-webhook-delivery"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "futures-util",
+ "nessa-agent-domain",
+ "nessa-agent-ports",
+ "nessa-auth",
+ "nessa-auth-adapters",
+ "nessa-contract-desk",
+ "nessa-contract-sessions",
+ "nessa-conversation",
+ "nessa-conversation-stores",
+ "nessa-data",
+ "nessa-local-storage",
+ "nessa-product-codecs",
+ "nessa-product-values",
+ "nessa-session-store",
+ "nessa-session-view",
+ "nessa-sync",
+ "nessa-timer",
+ "nessa-types",
+ "nessa-webhooks",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "uuid",
+]
 
 [[package]]
 name = "nessa-webhooks"

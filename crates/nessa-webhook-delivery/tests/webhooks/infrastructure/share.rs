@@ -1,13 +1,13 @@
 //! Actual Auth/Cedar/private registration/grant composition; no receiver or send.
 use super::source_tests::{physical, read_limits, registered};
 use super::*;
-use crate::conversation::application::{
-    ConversationError, GrantedShare, RecordReadOperation, RecordReadValue, ShareGrantReceipt,
-};
-use crate::conversation::domain::{Capabilities, ToolPolicy, ToolPreset};
 use crate::webhooks::application::{ReadWebhookRecords, ShareWebhookConversation};
 use nessa_auth::application::credential_admin::CredentialAdmin;
 use nessa_auth::application::ports::AccessAdmission;
+use nessa_conversation::application::{
+    ConversationError, GrantedShare, RecordReadOperation, RecordReadValue, ShareGrantReceipt,
+};
+use nessa_conversation::domain::{Capabilities, ToolPolicy, ToolPreset};
 use nessa_conversation_stores::infrastructure::{GrantWritePause, NessaRecordReadSource};
 use nessa_data::local::rusqlite::Connection;
 use nessa_sync::replication::domain::Id;
@@ -517,7 +517,7 @@ fn grant_journal_rows(f: &Fixture) -> i64 {
         .query_row("SELECT count(*) FROM share_grant_changes", [], |r| r.get(0))
         .unwrap()
 }
-async fn stored_target_grant(f: &Fixture) -> Option<crate::conversation::application::ShareGrant> {
+async fn stored_target_grant(f: &Fixture) -> Option<nessa_conversation::application::ShareGrant> {
     f.grants
         .grants(&f.a)
         .await

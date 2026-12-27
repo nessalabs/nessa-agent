@@ -1,12 +1,12 @@
 //! A committed webhook shares as a principal, never as a paired receiver.
 use super::{AdmissionFailure, AdmitDelivery};
-use crate::conversation::application::{
+use nessa_auth::domain::CredentialId;
+use nessa_conversation::application::{
     load_conversation, AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource,
     AccessSubject, ConversationCaller, ConversationError, GrantedShare, OwnerAccess, RequestShape,
     ShareTarget,
 };
-use crate::conversation::domain::{Capabilities, Capability, ShareAccess, ToolPolicy};
-use nessa_auth::domain::CredentialId;
+use nessa_conversation::domain::{Capabilities, Capability, ShareAccess, ToolPolicy};
 use nessa_session_view::domain::ConversationId;
 use nessa_webhooks::application::RegistrationLookup;
 

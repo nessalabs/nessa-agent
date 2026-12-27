@@ -61,9 +61,9 @@ pub(super) use self::sign_in::{
 };
 #[cfg(test)]
 use self::standing::current_snapshot;
+pub use self::standing::{admission_code, admit_grant, admit_now};
 pub(super) use self::standing::{
-    admission_code, admit_action, admit_grant, admit_now, close_reason, current_identity, expired,
-    guest_admits, is_guest, Standing,
+    admit_action, close_reason, current_identity, expired, guest_admits, is_guest, Standing,
 };
 use self::standing::{current_session_error, ensure_browser_session_present, guest_changes};
 pub(super) use self::writer::{close_session, send, within_deadline};
@@ -3366,7 +3366,6 @@ mod tests {
             Some(AccessError::InactiveMembership)
         );
     }
-
 
     #[tokio::test]
     async fn member_cannot_reach_credential_handler_even_with_grant() {

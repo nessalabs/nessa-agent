@@ -31,6 +31,7 @@ async fn review_audit_admission_is_fenced_and_pending_metadata_prevents_confirma
     cleanup_product(
         &report,
         &state,
+        None,
         async { Ok(()) },
         async { Ok(()) },
         None::<Ready<Result<(), ConversationError>>>,
@@ -214,6 +215,7 @@ async fn review_audit_host_shutdown_joins_physical_write_and_queued_selection() 
         cleanup_product(
             &output,
             &state,
+            None,
             async { Ok(()) },
             async { Ok(()) },
             None::<Ready<Result<(), ConversationError>>>,
@@ -375,6 +377,7 @@ async fn review_audit_host_deadline_preserves_first_delivery_failure() {
     cleanup_product(
         &report,
         &state,
+        None,
         async { Ok(()) },
         async { Ok(()) },
         None::<Ready<Result<(), ConversationError>>>,
