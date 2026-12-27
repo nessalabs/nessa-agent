@@ -147,6 +147,7 @@ pub struct OwnerPhoneRoutes {
 #[derive(Clone, Default)]
 pub struct ConversationRoutes {
     pub service: Option<Arc<ConversationService>>,
+    pub artifacts: Option<Arc<nessa_chat_artifacts::ChatArtifacts>>,
     /// Remembered permission rules, and the board a waiting review notifies.
     pub permission_rules: Option<Arc<dyn RememberedRules>>,
     pub fence_capture: Option<Arc<dyn FenceCapture>>,
@@ -789,6 +790,14 @@ impl ProductRouteState {
     /// Share server-owned Agents across authenticated sockets. No socket owns cleanup.
     pub fn with_conversations(mut self, service: Arc<ConversationService>) -> Self {
         self.conversation.service = Some(service);
+        self
+    }
+
+    pub fn with_artifacts(
+        mut self,
+        artifacts: Arc<nessa_chat_artifacts::ChatArtifacts>,
+    ) -> Self {
+        self.conversation.artifacts = Some(artifacts);
         self
     }
 

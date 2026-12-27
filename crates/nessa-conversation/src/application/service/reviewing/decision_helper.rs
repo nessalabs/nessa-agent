@@ -1949,8 +1949,7 @@ impl ConversationService {
                 Err(ConversationError::NotFound) if !asked_for_one => continue,
                 Err(error) => return Err(error),
             }
-            for linked in self.linked(&conversation).await? {
-                let artifact = linked.artifact;
+            for artifact in self.linked_artifacts(&conversation).await? {
                 if items.len() == MAX_ARTIFACTS_LISTED {
                     truncated = true;
                     break;
@@ -1958,10 +1957,10 @@ impl ConversationService {
                 items.push(json!({
                     "conversationId": conversation.to_string(),
                     "artifactId": artifact.id.to_string(),
-                    "name": artifact.name.as_str(),
-                    "mediaType": artifact.newest.file.media_type().as_str(),
-                    "version": artifact.newest.number,
-                    "sizeBytes": artifact.newest.file.size(),
+                    "name": artifact.name,
+                    "mediaType": artifact.media_type,
+                    "version": artifact.version,
+                    "sizeBytes": artifact.size,
                 }));
             }
         }
@@ -1981,23 +1980,15 @@ impl ConversationService {
             .await?;
         let parsed = nessa_agent_domain::agent_execution::prompts::ArtifactId::parse(&artifact_id)
             .map_err(|_| ConversationError::InvalidInput)?;
-        let artifact = self.linked_artifact(&target, parsed).await?;
-        let (chosen, bytes) = self
-            .artifacts()?
-            .read(
-                parsed,
-                version.unwrap_or(artifact.newest.number),
-                0,
-                MAX_ARTIFACT_READ_BYTES + 1,
-            )
-            .await
-            .map_err(super::super::publishing::artifacts::store_error)?;
-        let (content, truncated) = text_within(&bytes, MAX_ARTIFACT_READ_BYTES);
+        let read = self
+            .read_linked_artifact(&target, parsed, version, MAX_ARTIFACT_READ_BYTES + 1)
+            .await?;
+        let (content, truncated) = text_within(&read.bytes, MAX_ARTIFACT_READ_BYTES);
         Ok(json!({
             "conversationId": target.to_string(),
             "artifactId": artifact_id,
-            "name": artifact.name.as_str(),
-            "version": chosen.number,
+            "name": read.name,
+            "version": read.version,
             "content": content,
             "truncated": truncated,
         }))

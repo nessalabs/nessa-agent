@@ -17,9 +17,10 @@ use nessa_contract_work::methods::{
     ArtifactsListSessions, ArtifactsMarkOpened, ArtifactsMove, ArtifactsRename,
     ArtifactsUnlinkSession,
 };
-use nessa_conversation::application::{
-    ArtifactChatsPage, ArtifactReach, ConversationCaller, LibraryAsk, LibraryChange, LibraryPage,
+use nessa_chat_artifacts::{
+    ArtifactChatsPage, ArtifactReach, LibraryAsk, LibraryChange, LibraryPage,
 };
+use nessa_conversation::application::ConversationCaller;
 use nessa_gateway_frame::{Caller, Refused, Routes};
 use nessa_product_values::SharedRefusal;
 use nessa_session_view::domain::ConversationId;

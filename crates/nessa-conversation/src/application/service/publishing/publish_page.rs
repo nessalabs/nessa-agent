@@ -2,12 +2,12 @@ use std::sync::Arc;
 
 use tokio::sync::watch;
 
-use super::super::{ArtifactReach, ConversationService};
+use super::super::ConversationService;
 use crate::application::{
     app_reviews::{new_review_id, ReviewAnswerer, ReviewEnd, APP_REVIEW_DEADLINE},
     drive_tools::DIRECTORY_TOOL_SERVER,
-    AgentPages, AgentPublish, AgentPublished, AgentToolSource, CommentReader, ConversationError,
-    McpAppRef, NotPublished, ReadyToPublish,
+    AgentPages, AgentPublish, AgentPublished, AgentToolSource, ConversationError, McpAppRef,
+    NotPublished, ReadyToPublish,
 };
 
 impl ConversationService {
@@ -30,23 +30,19 @@ impl ConversationService {
             .cloned()
             .ok_or("nessa_cloud_not_configured")?;
         let versions = self
-            .artifact_versions(
-                &ArtifactReach::Chat(source.source.clone(), CommentReader::AdmittedByGrant),
-                &source.caller,
-                &publish.artifact,
-            )
+            .artifact_version_numbers(&source.source, &source.caller, publish.artifact)
             .await
             .map_err(|error| match error {
                 ConversationError::ArtifactNotFound => "artifact_not_found",
                 _ => "publish_unavailable",
-            })?
-            .versions;
+            })?;
         let version = match publish.version {
             Some(asked) => versions
                 .iter()
-                .any(|record| record.number == asked)
+                .copied()
+                .any(|number| number == asked)
                 .then_some(asked),
-            None => versions.iter().map(|record| record.number).max(),
+            None => versions.into_iter().max(),
         }
         .ok_or("artifact_not_found")?;
         let ready = pages.prepare(&source.caller, publish, version).await?;

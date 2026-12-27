@@ -1,20 +1,49 @@
-use nessa_conversation::application::{
-    AgentToolRequest, AgentToolSource, ArtifactReach, ArtifactsPage, CommentReader,
-    ConversationService, ShownThread, EDIT_ARTIFACT_TOOL, LIST_ARTIFACTS_TOOL,
-    LIST_ARTIFACT_COMMENTS_TOOL, READ_ARTIFACT_TOOL, REPLY_TO_ARTIFACT_COMMENT_TOOL,
-};
 use crate::owner_ask::{parse, supplied};
 use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_artifacts::domain::{
     ArtifactCommentLimits, CommentAuthor, CommentAuthorKind, CommentId, CommentReply, CommentText,
 };
+use nessa_chat_artifacts::{
+    ArtifactReach, ArtifactsPage, ChatAgentSource, ChatArtifacts, CommentReader, ShownThread,
+};
+use nessa_chat_ports::{ChatCaller, ChatPortError};
+use nessa_conversation::application::{
+    AgentToolRequest, AgentToolSource, ConversationService, EDIT_ARTIFACT_TOOL,
+    LIST_ARTIFACTS_TOOL, LIST_ARTIFACT_COMMENTS_TOOL, READ_ARTIFACT_TOOL,
+    REPLY_TO_ARTIFACT_COMMENT_TOOL,
+};
 use nessa_conversation_core::ConversationId;
 use nessa_docs_core::edits::{TextEdit, MAX_EDITS};
 use serde::Deserialize;
 use serde_json::{json, Value};
+use std::sync::Arc;
 use tokio::sync::watch;
 
 const ARTIFACT_ID: &str = "^[0-9a-f]{32}$";
+
+pub(super) fn agent_source(source: &AgentToolSource) -> ChatAgentSource {
+    let caller = source.caller();
+    ChatAgentSource {
+        caller: ChatCaller::from(&caller),
+        conversation: source.conversation().clone(),
+        execution: source.execution_id().clone(),
+        lease: source.lease_id().clone(),
+        asked_of: source.asked_of().clone(),
+    }
+}
+
+pub(super) fn port_code(error: ChatPortError) -> String {
+    match error {
+        ChatPortError::NotFound | ChatPortError::Deleted => "not_found",
+        ChatPortError::ArtifactNotFound => "artifact_not_found",
+        ChatPortError::CommentTargetGone => "comment_target_gone",
+        ChatPortError::CommentsFull => "comments_full",
+        ChatPortError::CommentRateLimited => "comment_rate_limited",
+        ChatPortError::InvalidInput => "invalid_request",
+        _ => "unavailable",
+    }
+    .to_owned()
+}
 
 pub(super) fn is_artifact_tool(tool: &str) -> bool {
     matches!(
@@ -193,12 +222,14 @@ fn comment(value: &str) -> Result<CommentId, String> {
 
 pub(super) async fn run(
     service: ConversationService,
+    artifacts: Option<Arc<ChatArtifacts>>,
     source: ConversationId,
     call: String,
     tool: String,
     arguments: Value,
     stop: watch::Receiver<bool>,
 ) -> Result<Value, String> {
+    let artifacts = artifacts.ok_or_else(|| "unavailable".to_owned())?;
     let request = match tool.as_str() {
         LIST_ARTIFACTS_TOOL => Request::List(parse(arguments)?),
         READ_ARTIFACT_TOOL => Request::Read(parse(arguments)?),
@@ -221,9 +252,10 @@ pub(super) async fn run(
         )
         .await
         .map_err(super::conversation_tools::code)?;
+    let chat_source = agent_source(&admitted);
     match request {
-        Request::List(list) => list_artifacts(&service, &admitted, list).await,
-        Request::Read(read) => read_artifact(&service, &admitted, read).await,
+        Request::List(list) => list_artifacts(&artifacts, &chat_source, list).await,
+        Request::Read(read) => read_artifact(&artifacts, &chat_source, read).await,
         Request::Edit(edit) => {
             let artifact = artifact(&edit.artifact_id)?;
             let thread = edit.comment_id.as_deref().map(comment).transpose()?;
@@ -235,8 +267,8 @@ pub(super) async fn run(
                     new: pair.new,
                 })
                 .collect();
-            let recorded = service
-                .edit_artifact(admitted, artifact, edits, thread)
+            let recorded = artifacts
+                .edit_artifact(chat_source, artifact, edits, thread)
                 .await
                 .map_err(|error| error.code().to_owned())?;
             Ok(json!({
@@ -244,15 +276,15 @@ pub(super) async fn run(
                 "version": recorded.version,
             }))
         }
-        Request::Comments(list) => list_comments(&service, &admitted, list).await,
+        Request::Comments(list) => list_comments(&artifacts, &chat_source, list).await,
         Request::Reply(reply) => {
             let artifact = artifact(&reply.artifact_id)?;
             let thread = comment(&reply.comment_id)?;
             let text = CommentText::new(reply.text).map_err(|_| "invalid_request".to_owned())?;
-            let answer = service
-                .agent_reply_to_artifact_comment(&admitted, artifact, thread, text)
+            let answer = artifacts
+                .agent_reply_to_artifact_comment(&chat_source, artifact, thread, text)
                 .await
-                .map_err(super::conversation_tools::code)?
+                .map_err(port_code)?
                 .ok_or_else(|| "lease_ended".to_owned())?;
             let written = answer
                 .thread
@@ -271,8 +303,8 @@ pub(super) async fn run(
 }
 
 async fn list_artifacts(
-    service: &ConversationService,
-    admitted: &AgentToolSource,
+    artifacts: &ChatArtifacts,
+    admitted: &ChatAgentSource,
     list: ListArtifacts,
 ) -> Result<Value, String> {
     let after = list
@@ -282,7 +314,7 @@ async fn list_artifacts(
             ArtifactsPage::read_cursor(cursor).ok_or_else(|| "invalid_request".to_owned())
         })
         .transpose()?;
-    let page = service
+    let page = artifacts
         .agent_list_artifacts(admitted, after)
         .await
         .map_err(|error| error.code().to_owned())?;
@@ -320,12 +352,12 @@ async fn list_artifacts(
 }
 
 async fn read_artifact(
-    service: &ConversationService,
-    admitted: &AgentToolSource,
+    artifacts: &ChatArtifacts,
+    admitted: &ChatAgentSource,
     read: ReadArtifact,
 ) -> Result<Value, String> {
     let id = artifact(&read.artifact_id)?;
-    let text = service
+    let text = artifacts
         .agent_read_artifact(admitted, id, read.version)
         .await
         .map_err(|error| error.code().to_owned())?;
@@ -430,27 +462,27 @@ fn cut(mut value: Value, keep: usize) -> Value {
 }
 
 async fn list_comments(
-    service: &ConversationService,
-    admitted: &AgentToolSource,
+    artifacts: &ChatArtifacts,
+    admitted: &ChatAgentSource,
     list: ListComments,
 ) -> Result<Value, String> {
     let id = artifact(&list.artifact_id)?;
-    let conversation = admitted.conversation().clone();
+    let conversation = admitted.conversation.clone();
     if let Some(thread) = list.thread_id.as_deref() {
         if list.cursor.is_some() {
             return Err("invalid_request".to_owned());
         }
         let thread = comment(thread)?;
-        let page = service
+        let page = artifacts
             .artifact_replies(
                 ArtifactReach::Chat(conversation, CommentReader::Checked),
-                admitted.caller(),
+                admitted.caller.clone(),
                 id,
                 thread,
                 list.before.unwrap_or(ArtifactCommentLimits::PAST_NEWEST),
             )
             .await
-            .map_err(super::conversation_tools::code)?
+            .map_err(port_code)?
             .page;
         let replies = &page.replies;
         let answer = |kept: usize| {
@@ -483,15 +515,15 @@ async fn list_comments(
     if list.before.is_some() {
         return Err("invalid_request".to_owned());
     }
-    let view = service
+    let view = artifacts
         .artifact_comments(
             ArtifactReach::Chat(conversation, CommentReader::Checked),
-            admitted.caller(),
+            admitted.caller.clone(),
             id,
             list.cursor,
         )
         .await
-        .map_err(super::conversation_tools::code)?;
+        .map_err(port_code)?;
     let threads: Vec<Value> = view.threads.iter().map(fitted_thread).collect();
     let answer = |count: usize| {
         let mut value = json!({

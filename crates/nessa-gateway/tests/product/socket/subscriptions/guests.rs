@@ -503,13 +503,16 @@ impl Guest {
 #[tokio::test]
 async fn spec_artstore_029_a_guest_follows_through_the_shared_chat() {
     let Linked {
-        fixture,
+        mut fixture,
         state,
         org,
         journal: _journal,
         ..
     } = linked().await;
-    crate::conversation_test_support::bind_memory_artifacts(&fixture.service);
+    let (_store, artifacts) =
+        crate::conversation_test_support::bind_memory_chat_artifacts(&fixture.service);
+    fixture.state = fixture.state.with_artifacts(artifacts.clone());
+    let state = state.with_artifacts(artifacts);
     grants(
         &fixture.authority,
         &nessa_types::permissions::person_and(&[]),

@@ -9,7 +9,7 @@ use nessa_product_values::shapes::{
     ArtifactAnchor, ArtifactComment, ArtifactCommentReply, ArtifactsListCommentsResult,
 };
 
-use crate::application::{artifact_view, ShownThread};
+use crate::{artifact_view, ShownThread};
 
 pub fn people_in<'a>(threads: impl Iterator<Item = &'a CommentThread>) -> Vec<PrincipalId> {
     threads

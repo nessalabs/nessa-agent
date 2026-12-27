@@ -10,7 +10,7 @@ use nessa_contract_sessions::shapes::{
     SessionLive, SessionObserveCursor, SessionRow, SessionView as WireConversationView,
     SessionsListAllResult, SessionsListResult,
 };
-use nessa_conversation::artifact_wire::{artifact_people, name_artifacts};
+use nessa_chat_artifacts::artifact_wire::{artifact_people, name_artifacts};
 use nessa_conversation::asks_wire::told_ask;
 use nessa_peer_gateways::infrastructure::PeerLiveRecordSelection;
 use nessa_product_values::shapes::WorkOwner;

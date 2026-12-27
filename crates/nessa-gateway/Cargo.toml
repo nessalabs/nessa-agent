@@ -37,6 +37,8 @@ nessa-mcp-authorization = { path = "../nessa-mcp-authorization" }
 nessa-mcp-servers = { workspace = true }
 nessa-device-pairing = { path = "../nessa-device-pairing" }
 nessa-browser-contracts = { path = "../nessa-browser-contracts" }
+nessa-chat-artifacts = { workspace = true }
+nessa-chat-ports = { workspace = true }
 nessa-conversation = { path = "../nessa-conversation" }
 nessa-auth-adapters = { workspace = true, optional = true }
 nessa-conversation-stores = { path = "../nessa-conversation-stores", optional = true }

@@ -9,7 +9,7 @@ use super::super::super::AgentToolSource;
 use super::super::sending::mutation::SubmittedCommand;
 use super::super::{
     conversation_session, initiator_of, ConfirmedClose, ConversationCaller, ConversationError,
-    ConversationId, ConversationService, Inner, RequestedAgent, RequestedConversation, StopBy,
+    ConversationId, ConversationService, RequestedAgent, RequestedConversation, StopBy,
     SubmissionMode, SubmittedMessage,
 };
 use crate::domain::ChannelId;
@@ -42,7 +42,7 @@ use nessa_types::agents::AgentId;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
-use std::sync::{Arc, Weak};
+use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::OwnedMutexGuard;
 
@@ -143,7 +143,7 @@ impl ConversationService {
     /// It holds no strong service reference, and dispatches no model turn.
     pub fn owned_thread_factory(&self) -> Arc<dyn ChildFactory> {
         Arc::new(Factory {
-            service: Arc::downgrade(&self.inner),
+            service: self.downgrade(),
         })
     }
 
@@ -499,7 +499,7 @@ impl ConversationService {
                 Err(error) => return Err(error),
             }
             let resources = Arc::new(Resources {
-                service: Arc::downgrade(&self.inner),
+                service: self.downgrade(),
                 id,
                 acquisition: None,
                 history: tokio::sync::Mutex::new(None),
@@ -574,7 +574,7 @@ impl ConversationService {
             return Err(ConversationError::Unavailable);
         }
         let resources = Arc::new(Resources {
-            service: Arc::downgrade(&self.inner),
+            service: self.downgrade(),
             id: id.clone(),
             acquisition: None,
             history: tokio::sync::Mutex::new(None),
@@ -740,7 +740,7 @@ impl ConversationService {
                 .ok_or(ConversationError::Unavailable);
         }
         let resources = Arc::new(Resources {
-            service: Arc::downgrade(&self.inner),
+            service: self.downgrade(),
             id: id.clone(),
             acquisition,
             history: tokio::sync::Mutex::new(None),
@@ -794,7 +794,7 @@ impl ConversationService {
         }
         preparation.resources = Some(PreparationResources {
             resources: Arc::new(Resources {
-                service: Arc::downgrade(&self.inner),
+                service: self.downgrade(),
                 id: id.clone(),
                 acquisition: Some(opening.acquisition.clone()),
                 history: tokio::sync::Mutex::new(None),
@@ -865,7 +865,7 @@ impl ConversationService {
 }
 
 struct Factory {
-    service: Weak<Inner>,
+    service: super::super::WeakService,
 }
 #[async_trait]
 impl ChildFactory for Factory {
@@ -874,8 +874,7 @@ impl ChildFactory for Factory {
             failure: PortFailure::Rejected,
             cleanup: None,
         };
-        let inner = self.service.upgrade().ok_or_else(refused)?;
-        let service = ConversationService { inner };
+        let service = self.service.upgrade().ok_or_else(refused)?;
         let Some(ownership) = service.inner.ownership.get() else {
             return Err(refused());
         };
@@ -978,7 +977,7 @@ impl InitialSubmit for NoInitialTurn {
     }
 }
 struct Resources {
-    service: Weak<Inner>,
+    service: super::super::WeakService,
     id: ConversationId,
     acquisition: Option<Arc<super::super::OpeningResources>>,
     // The existing resource adapter retains the SDK writer across failed receipts.
@@ -992,10 +991,9 @@ impl ChildResources for Resources {
             physical: PhysicalFact::Failed,
             evidence: EvidenceFact::Pending,
         };
-        let Some(inner) = self.service.upgrade() else {
+        let Some(service) = self.service.upgrade() else {
             return failed;
         };
-        let service = ConversationService { inner };
         // Erasure is an independent acknowledged owner. Its intent can hand
         // the writer over, but only its completed tombstone acknowledges that
         // obligation; ordinary SDK/lease cleanup must still run meanwhile.

@@ -42,6 +42,7 @@ pub(super) struct Inputs<'a> {
     pub(super) account_key: Option<Arc<AccountKeeper>>,
     pub(super) pages_url: Url,
     pub(super) conversations: Arc<ConversationService>,
+    pub(super) artifacts: Arc<nessa_chat_artifacts::ChatArtifacts>,
     pub(super) approvers: Approvers,
     pub(super) builders_store: Option<SqlStore>,
 }
@@ -56,6 +57,7 @@ pub(super) fn compose(
         account_key,
         pages_url,
         conversations,
+        artifacts,
         approvers,
         builders_store,
     } = inputs;
@@ -79,7 +81,7 @@ pub(super) fn compose(
     let shared = shared(ledger.clone());
     let pages = Arc::new(Pages::new(World {
         accounts: accounts.clone(),
-        artifacts: Arc::new(ConversationArtifacts::new(conversations.clone())),
+        artifacts: Arc::new(ConversationArtifacts::new(artifacts.clone())),
         keys: Arc::new(AccountPageKeys::new(account_key)),
         shared: shared.content,
         ledger,
@@ -101,7 +103,7 @@ pub(super) fn compose(
         let builders = Arc::new(PageBuilders::new(BuildersParts {
             pages: Arc::new(WirePages::of(Err(PagesProblem::NotConnected))),
             shelf: Arc::new(ArtifactShelf::new(
-                conversations.clone(),
+                artifacts.clone(),
                 nobodys.clone(),
                 now.clone(),
             )),
@@ -122,7 +124,7 @@ pub(super) fn compose(
             pages: pages.clone(),
             builders,
             keys: shared.keys,
-            conversations,
+            conversations: artifacts,
             now,
         });
         building

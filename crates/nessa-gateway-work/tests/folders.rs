@@ -8,9 +8,8 @@ use nessa_artifacts::infrastructure::{
     Faults, FaultyRecords, Gate, MemoryBytes, MemoryRecords, RecordsFault,
 };
 use nessa_auth::domain::{GroupId, OrganizationId, Owner, OwnerRef};
-use nessa_conversation::application::{
-    ConversationCaller, ConversationLimits, ConversationService, FoldersPage, LibraryChange,
-};
+use nessa_chat_artifacts::{FoldersPage, LibraryChange};
+use nessa_conversation::application::{ConversationCaller, ConversationLimits};
 use nessa_conversation::domain::ChannelId;
 use nessa_conversation_stores::conversation_test_support::{bind_artifact_store, fixture};
 use nessa_gateway_frame::testing::{connected, person, KeptEnds, StandInGate, StandInWire, Told};
@@ -136,12 +135,12 @@ fn real() -> (Gateway, Faults<RecordsFault>) {
     let faults = Faults::default();
     let records = FaultyRecords::new(Arc::new(MemoryRecords::default()), faults.clone());
     let store = ArtifactStore::new(Arc::new(records), Arc::new(MemoryBytes::default()));
-    bind_artifact_store(&service, store);
-    (over(service), faults)
+    let artifacts = bind_artifact_store(&service, store);
+    (over(artifacts), faults)
 }
 
-fn over(service: ConversationService) -> Gateway {
-    Gateway::over(Arc::new(ServiceLibrary(Arc::new(service))))
+fn over(artifacts: Arc<nessa_chat_artifacts::ChatArtifacts>) -> Gateway {
+    Gateway::over(Arc::new(ServiceLibrary(artifacts)))
 }
 
 type ListAsk = (Option<ChannelId>, u64, usize);
@@ -511,7 +510,9 @@ async fn spec_workarea_006_a_list_that_can_not_be_read_changed_nothing() {
         (STORE, Happened::No)
     );
     let (without_a_library, ..) = fixture(ConversationLimits::default());
-    let gateway = over(without_a_library);
+    let gateway = over(Arc::new(nessa_chat_artifacts::ChatArtifacts::new(
+        without_a_library.facts(),
+    )));
     assert_eq!(
         gateway.refusal("folders.list", json!({})).await,
         (STORE, Happened::No)

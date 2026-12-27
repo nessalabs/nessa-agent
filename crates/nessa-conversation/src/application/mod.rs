@@ -401,10 +401,7 @@ pub use resource_shares::{
 pub use service::ObservationPage;
 pub use service::TurnOutcomeWrite;
 pub use service::{
-    artifact_view, library_place, AppArtifactSave, Arrival, ArtifactAdmission, ArtifactChatRow,
-    ArtifactChatsPage, ArtifactIndexEntry, ArtifactListing, ArtifactReach, ArtifactRevise,
-    EditArtifactError, FoldersPage, LibraryChange, NewArtifact, PlanWriteError, PublishFileError,
-    PublishOver, PublishedFileAnswer, MAX_APP_ARTIFACT_BYTES, MAX_DOCUMENT_BYTES, PUBLISH_READ,
+    AppArtifactSave, Arrival, ArtifactRevise, PlanWriteError, MAX_APP_ARTIFACT_BYTES,
 };
 pub use service::{
     cut_decision_reason, fold_overview, is_against_recommendation, DecisionAgentGuess,
@@ -451,14 +448,7 @@ pub use service::{
     ScheduledMessageStore, SeedChunk, SeedState, SelectionChange, SelectionRequest,
     StartableAgents, StepAgentStore, SubmissionMode, ThreadReport, ThreadReportStore, ThreadTurn,
     TransferredWork, TurnStanding, UnsettledEnable, UsageLimitSnapshot, MAX_APP_CALLS,
-    MAX_LISTED_CONVERSATIONS, MAX_RESOURCE_META_BYTES,
-};
-pub use service::{
-    ArtifactCommentsView, ArtifactRepliesView, ArtifactRow, ArtifactText, ArtifactsPage,
-    CommentAnswer, CommentAsk, CommentReader, LibraryAsk, LibraryCursor, LibraryPage, LibraryReach,
-    LibraryRow, LibrarySort, ReadArtifactError, ShownThread, LIBRARY_APPS, LIBRARY_FACETS,
-    LIBRARY_KINDS_ARTIFACTS, LIBRARY_KINDS_CHATS, LIBRARY_SCAN_BUDGET, OPENED_MARK_FORWARD_MS,
-    OWNER_ARTIFACT_READ, SHARE_READ,
+    MAX_LISTED_CONVERSATIONS, MAX_RESOURCE_META_BYTES, OWNER_ARTIFACT_READ, SHARE_READ,
 };
 pub use service::{ChangePage, ListChange, ListChanges, ListScope};
 pub use service::{ChangesFailure, ConversationChanges};

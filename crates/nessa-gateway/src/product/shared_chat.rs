@@ -1192,7 +1192,7 @@ mod tests {
     use super::{OpenedReplica, SharedChats};
     use crate::app::dependencies::RuntimeDependencies;
     use crate::conversation::application::{
-        AccessAction, CommentReader, ConversationCaller, ConversationLimits,
+        AccessAction, ConversationCaller, ConversationLimits,
     };
     use crate::product::chat_access::tests::dispatch;
     use crate::product::{ArtifactAccess, ChatAccess, ProductDependencies, ProductRouteState};
@@ -1711,7 +1711,7 @@ mod tests {
         );
         assert_eq!(
             artifacts.to_read(&caller, &chat).await,
-            Ok(CommentReader::Checked)
+            Ok(nessa_chat_artifacts::CommentReader::Checked)
         );
         assert_eq!(artifacts.without_a_chat(&caller).await, Ok(()));
         let themselves = ConversationCaller::signed_in(&session, "comment".to_owned());

@@ -1,6 +1,6 @@
-use super::super::ConversationService;
-use super::publish_file::{PublishFileError, MAX_DOCUMENT_BYTES};
-use crate::application::AgentToolSource;
+use crate::artifacts::ChatAgentSource;
+use crate::publish_file::{PublishFileError, MAX_DOCUMENT_BYTES};
+use crate::ChatArtifacts;
 use nessa_agent_ports::agent_execution::sessions::{is_document, ArtifactId};
 use std::cmp::Reverse;
 
@@ -70,20 +70,20 @@ impl ArtifactsPage {
     }
 }
 
-impl ConversationService {
+impl ChatArtifacts {
     pub async fn agent_list_artifacts(
         &self,
-        source: &AgentToolSource,
+        source: &ChatAgentSource,
         after: Option<(u64, ArtifactId)>,
     ) -> Result<ArtifactsPage, ReadArtifactError> {
-        let publish = |error| ReadArtifactError::Publish(PublishFileError::of_service(error));
-        self.live(&source.source)
-            .await
-            .ok_or(ReadArtifactError::Publish(PublishFileError::LeaseEnded))?;
-        let linked = self.linked(&source.source).await.map_err(publish)?;
+        let publish = |error| ReadArtifactError::Publish(PublishFileError::of_port(error));
+        if !self.facts().is_running(&source.conversation).await {
+            return Err(ReadArtifactError::Publish(PublishFileError::LeaseEnded));
+        }
+        let linked = self.linked(&source.conversation).await.map_err(publish)?;
         let open = match self.artifact_store() {
             Some(store) => store
-                .open_threads(source.source.clone())
+                .open_threads(source.conversation.clone())
                 .await
                 .map_err(|error| ReadArtifactError::Publish(PublishFileError::of_store(error)))?,
             None => Default::default(),
@@ -115,16 +115,16 @@ impl ConversationService {
 
     pub async fn agent_read_artifact(
         &self,
-        source: &AgentToolSource,
+        source: &ChatAgentSource,
         artifact: ArtifactId,
         version: Option<u32>,
     ) -> Result<ArtifactText, ReadArtifactError> {
-        let publish = |error| ReadArtifactError::Publish(PublishFileError::of_service(error));
-        self.live(&source.source)
-            .await
-            .ok_or(ReadArtifactError::Publish(PublishFileError::LeaseEnded))?;
+        let publish = |error| ReadArtifactError::Publish(PublishFileError::of_port(error));
+        if !self.facts().is_running(&source.conversation).await {
+            return Err(ReadArtifactError::Publish(PublishFileError::LeaseEnded));
+        }
         let listed = self
-            .linked_artifact(&source.source, artifact)
+            .linked_artifact(&source.conversation, artifact)
             .await
             .map_err(publish)?;
         let asked = version.unwrap_or(listed.newest.number);

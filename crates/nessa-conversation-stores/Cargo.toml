@@ -13,6 +13,7 @@ test-support = [
     "dep:nessa-artifacts",
     "dep:nessa-attachments",
     "dep:nessa-auth-adapters",
+    "dep:nessa-chat-artifacts",
     "dep:nessa-docs",
     "dep:nessa-projection",
     "dep:nessa-session-store",
@@ -42,6 +43,7 @@ nessa-types = { path = "../nessa-types" }
 nessa-workspace-windows = { path = "../nessa-workspace-windows" }
 nessa-artifacts = { path = "../nessa-artifacts", optional = true }
 nessa-attachments = { path = "../nessa-attachments", optional = true }
+nessa-chat-artifacts = { workspace = true, optional = true }
 nessa-docs = { path = "../nessa-docs", optional = true }
 nessa-projection = { path = "../nessa-projection", optional = true }
 nessa-mcp-authorization = { path = "../nessa-mcp-authorization" }
@@ -85,6 +87,7 @@ nessa-auth-adapters = { workspace = true }
 nessa-data = { path = "../nessa-data", features = ["postgres"] }
 nessa-telemetry = { path = "../nessa-telemetry", features = ["test-support"] }
 nessa-docs = { path = "../nessa-docs" }
+nessa-chat-artifacts = { workspace = true }
 nessa-projection = { path = "../nessa-projection" }
 zeroize = "=1.9.0"
 nessa-conversation = { path = "../nessa-conversation", features = ["contract-tests", "test-support"] }

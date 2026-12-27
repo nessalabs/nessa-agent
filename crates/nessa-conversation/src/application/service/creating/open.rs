@@ -305,7 +305,7 @@ impl ConversationService {
                                     admitted: admitted_policies.clone(),
                                     source,
                                     shared: Arc::new(super::super::sharing::shared_use::ServiceSharedCalls::new(
-                                        Arc::downgrade(&service.inner),
+                                        service.downgrade(),
                                     )),
                                     is_helper: place.is_decision_helper,
                                 }));
@@ -317,7 +317,7 @@ impl ConversationService {
                             }
                             hooks.push(Arc::new(
                                 super::super::sending::settled_turns::SettledTurnHook {
-                                    service: Arc::downgrade(&service.inner),
+                                    service: service.downgrade(),
                                     conversation: id.clone(),
                                     lease: opening.lease.clone(),
                                 },

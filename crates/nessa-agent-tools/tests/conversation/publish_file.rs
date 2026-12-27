@@ -1,16 +1,36 @@
 use super::*;
-use nessa_conversation::attachments::ConversationHolds;
-use nessa_conversation_stores::conversation_test_support::{bind_artifact_store, bind_memory_artifacts};
-use nessa_conversation_stores::infrastructure::LocalFolderFiles;
 use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_artifacts::application::{ArtifactStore, LinkedArtifact};
 use nessa_attachments::application::AttachmentLimits;
 use nessa_attachments::test_support::Fixture as Attachments;
+use nessa_chat_artifacts::{ChatAgentSource, ChatArtifacts};
+use nessa_chat_ports::ChatCaller;
+use nessa_conversation::attachments::ConversationHolds;
+use nessa_conversation_stores::conversation_test_support::{
+    bind_artifact_store, bind_memory_chat_artifacts,
+};
+use nessa_conversation_stores::infrastructure::LocalFolderFiles;
 use sha2::{Digest, Sha256};
 use std::fs;
 
+fn chat_caller(action: &str) -> ChatCaller {
+    ChatCaller::from(&caller(action))
+}
+
+fn chat_source(source: nessa_conversation::application::AgentToolSource) -> ChatAgentSource {
+    let caller = source.caller();
+    ChatAgentSource {
+        caller: ChatCaller::from(&caller),
+        conversation: source.conversation().clone(),
+        execution: source.execution_id().clone(),
+        lease: source.lease_id().clone(),
+        asked_of: source.asked_of().clone(),
+    }
+}
+
 struct Published {
     service: ConversationService,
+    artifacts: Arc<ChatArtifacts>,
     provider: Arc<ProviderFactory>,
     attachments: Attachments,
     audit: Arc<Audit>,
@@ -22,10 +42,29 @@ struct Published {
 }
 
 async fn published() -> Published {
-    published_over(bind_memory_artifacts).await
+    published_over(bind_memory_chat_artifacts).await
 }
 
-async fn published_over(bind: impl FnOnce(&ConversationService) -> ArtifactStore) -> Published {
+struct Erased;
+
+impl nessa_conversation::application::ProviderSessionEraser for Erased {
+    fn erase(
+        &self,
+        _: nessa_agent_domain::agent_execution::sessions::ExecutionSessionId,
+    ) -> nessa_conversation::application::ConversationFuture<
+        '_,
+        nessa_conversation::domain::ProviderSessionErasure,
+    > {
+        Box::pin(async { Ok(nessa_conversation::domain::ProviderSessionErasure::Deleted) })
+    }
+    fn cleanup_outstanding(&self) -> bool {
+        false
+    }
+}
+
+async fn published_over(
+    bind: impl FnOnce(&ConversationService) -> (ArtifactStore, Arc<ChatArtifacts>),
+) -> Published {
     let data = tempfile::tempdir().unwrap();
     let root = data.path().join("data");
     let folder = tempfile::tempdir().unwrap();
@@ -38,6 +77,9 @@ async fn published_over(bind: impl FnOnce(&ConversationService) -> ArtifactStore
             .unwrap()
             .with_access_policy(nessa_conversation_stores::conversation_test_support::access_policy()),
     );
+    let mut provider_sessions = ProviderSessionErasers::default();
+    provider_sessions.register(nessa_types::agents::AgentId::CODEX, Arc::new(Erased));
+    provider_sessions.register(nessa_types::agents::AgentId::CLAUDE, Arc::new(Erased));
     let service = ConversationService::new(
         ConversationDependencies {
             input_files: None,
@@ -56,7 +98,7 @@ async fn published_over(bind: impl FnOnce(&ConversationService) -> ArtifactStore
             summaries: metadata.clone(),
             listing: metadata.clone(),
             deletion_audit: Arc::new(AcceptingDeletionAudit),
-            provider_sessions: ProviderSessionErasers::default(),
+            provider_sessions,
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(RuntimeMessageCommitClock::new()),
             clock: Arc::new(TestClock),
@@ -67,7 +109,8 @@ async fn published_over(bind: impl FnOnce(&ConversationService) -> ArtifactStore
     )
     .unwrap();
     service.bind_folder_files(Arc::new(LocalFolderFiles));
-    let store = bind(&service);
+    let (store, artifacts) = bind(&service);
+    artifacts.bind_folder_files(Arc::new(LocalFolderFiles));
     let audit = Arc::new(Audit::default());
     service.bind_agent_tool_audit(audit.clone());
     let source = id();
@@ -77,6 +120,7 @@ async fn published_over(bind: impl FnOnce(&ConversationService) -> ArtifactStore
     opened(&service, &provider, &source).await;
     Published {
         service,
+        artifacts,
         provider,
         attachments,
         audit,
@@ -105,6 +149,7 @@ async fn client(fixture: &Published) -> Tools {
         nessa_types::agents::AgentRegistry::compiled(),
     ));
     tools.attach(fixture.service.clone());
+    tools.attach_artifacts(fixture.artifacts.clone());
     let servers = McpServers::new(Vec::new(), Arc::new(RuntimeClock::new())).unwrap();
     let grants = ConversationGrants::new(Arc::new(OsTokens));
     let grant = grants.grant(&SessionId::new(fixture.source.to_string()).unwrap());
@@ -306,8 +351,8 @@ async fn a_deleted_output_is_gone_and_its_name_starts_a_new_artifact() {
     let artifact =
         ArtifactId::parse(first["structuredContent"]["artifactId"].as_str().unwrap()).unwrap();
     fixture
-        .service
-        .delete_artifact(caller("write"), artifact)
+        .artifacts
+        .delete_artifact(chat_caller("write"), artifact)
         .await
         .unwrap();
     assert!(outputs(&fixture).await.is_empty());
@@ -345,10 +390,10 @@ async fn a_deleted_output_is_gone_and_its_name_starts_a_new_artifact() {
     assert_eq!(next["structuredContent"]["version"], 2);
     assert!(matches!(
         fixture
-            .service
-            .delete_artifact(caller("write-again"), artifact)
+            .artifacts
+            .delete_artifact(chat_caller("write-again"), artifact)
             .await,
-        Err(nessa_conversation::application::ConversationError::ArtifactNotFound)
+        Err(nessa_chat_ports::ChatPortError::ArtifactNotFound)
     ));
     let _ = release.send(());
 }
@@ -517,22 +562,24 @@ async fn spec_livedoc_017_a_document_keeps_its_type() {
 #[cfg(unix)]
 #[tokio::test]
 async fn spec_livedoc_017_an_agents_answer_after_its_lease() {
-    use nessa_conversation::application::{AgentToolSource, EditArtifactError, PublishFileError, PublishOver};
     use nessa_agent_domain::agent_execution::leases::LeaseId;
+    use nessa_chat_artifacts::{EditArtifactError, PublishFileError, PublishOver};
+    use nessa_conversation::application::AgentToolSource;
     use nessa_docs_core::edits::TextEdit;
     let fixture = published().await;
     let service = &fixture.service;
+    let artifacts = &fixture.artifacts;
     let release = hold_turn(service, &fixture.provider, &fixture.source, "turn").await;
     fs::write(fixture.folder.path().join("plan.md"), b"one").unwrap();
     let call = |action| admitted_publish(service, &fixture.source, action);
-    let first = service.publish_file(call("first").await, "plan.md", None, None);
+    let first = artifacts.publish_file(chat_source(call("first").await), "plan.md", None, None);
     let artifact = first.await.unwrap().written.id;
     let edit = |source: AgentToolSource, new: &str| {
         let edit = TextEdit {
             old: "one".into(),
             new: new.into(),
         };
-        service.edit_artifact(source, artifact, vec![edit], None)
+        artifacts.edit_artifact(chat_source(source), artifact, vec![edit], None)
     };
     let whole = |source: AgentToolSource| {
         let over = PublishOver {
@@ -540,7 +587,7 @@ async fn spec_livedoc_017_an_agents_answer_after_its_lease() {
             base_version: 2,
             replace: true,
         };
-        service.publish_file(source, "plan.md", None, Some(over))
+        artifacts.publish_file(chat_source(source), "plan.md", None, Some(over))
     };
     assert_eq!(edit(call("edit").await, "two").await.unwrap().version, 2);
     let replaced = whole(call("whole").await).await.unwrap();
@@ -684,13 +731,13 @@ async fn a_revise_answers_its_retry_once_and_every_answer_lets_its_upload_go() {
     assert!(!held(&late));
 
     let listing = fixture
-        .service
+        .artifacts
         .artifact_versions(
-            &nessa_conversation::application::ArtifactReach::Chat(
+            &nessa_chat_artifacts::ArtifactReach::Chat(
                 fixture.source.clone(),
-                nessa_conversation::application::CommentReader::Checked,
+                nessa_chat_artifacts::CommentReader::Checked,
             ),
-            &caller("read"),
+            &chat_caller("read"),
             &id,
         )
         .await
@@ -702,22 +749,22 @@ async fn a_revise_answers_its_retry_once_and_every_answer_lets_its_upload_go() {
     };
     assert!(matches!(
         fixture
-            .service
+            .artifacts
             .artifact_versions(
-                &nessa_conversation::application::ArtifactReach::Chat(
+                &nessa_chat_artifacts::ArtifactReach::Chat(
                     fixture.source.clone(),
-                    nessa_conversation::application::CommentReader::Checked
+                    nessa_chat_artifacts::CommentReader::Checked
                 ),
-                &stranger,
+                &ChatCaller::from(&stranger),
                 &id
             )
             .await,
-        Err(ConversationError::NotFound)
+        Err(nessa_chat_ports::ChatPortError::NotFound)
     ));
 
     fixture
-        .service
-        .delete_artifact(caller("write"), id)
+        .artifacts
+        .delete_artifact(chat_caller("write"), id)
         .await
         .unwrap();
     let after = fixture
@@ -807,8 +854,8 @@ async fn an_agent_reads_one_version_of_a_document_in_pages() {
 #[cfg(unix)]
 #[tokio::test]
 async fn an_agent_lists_comments_and_replies_as_the_agent_for_the_person() {
-    use nessa_conversation::application::{CommentAsk, CommentReader};
     use nessa_artifacts::domain::{CommentAuthorKind, CommentText};
+    use nessa_chat_artifacts::{ArtifactReach, CommentAsk, CommentReader};
     let fixture = published().await;
     let release = hold_turn(&fixture.service, &fixture.provider, &fixture.source, "turn").await;
     let mut tools = client(&fixture).await;
@@ -820,14 +867,11 @@ async fn an_agent_lists_comments_and_replies_as_the_agent_for_the_person() {
         .to_owned();
     let artifact = ArtifactId::parse(&id).unwrap();
     let asked = fixture
-        .service
+        .artifacts
         .write_artifact_comment(
-            nessa_conversation::application::ArtifactReach::Chat(
-                fixture.source.clone(),
-                nessa_conversation::application::CommentReader::Checked,
-            ),
-            caller("comment"),
-            caller("comment"),
+            ArtifactReach::Chat(fixture.source.clone(), CommentReader::Checked),
+            chat_caller("comment"),
+            chat_caller("comment"),
             artifact,
             CommentAsk::Thread {
                 version: 1,
@@ -852,10 +896,10 @@ async fn an_agent_lists_comments_and_replies_as_the_agent_for_the_person() {
     let replied = tools.call("reply_to_artifact_comment", reply.clone()).await;
     assert_eq!(structured(&replied)["replyCount"], 1);
     let again = fixture
-        .service
+        .artifacts
         .artifact_comments(
-            nessa_conversation::application::ArtifactReach::Chat(fixture.source.clone(), CommentReader::Checked),
-            caller("read"),
+            ArtifactReach::Chat(fixture.source.clone(), CommentReader::Checked),
+            chat_caller("read"),
             artifact,
             None,
         )
@@ -896,13 +940,10 @@ async fn an_agent_lists_comments_and_replies_as_the_agent_for_the_person() {
 
     let reply_count = || async {
         fixture
-            .service
+            .artifacts
             .artifact_comments(
-                nessa_conversation::application::ArtifactReach::Chat(
-                    fixture.source.clone(),
-                    CommentReader::Checked,
-                ),
-                caller("read"),
+                ArtifactReach::Chat(fixture.source.clone(), CommentReader::Checked),
+                chat_caller("read"),
                 artifact,
                 None,
             )
@@ -917,14 +958,11 @@ async fn an_agent_lists_comments_and_replies_as_the_agent_for_the_person() {
     let gone_id = structured(&gone)["artifactId"].as_str().unwrap().to_owned();
     let gone_artifact = ArtifactId::parse(&gone_id).unwrap();
     let gone_thread = fixture
-        .service
+        .artifacts
         .write_artifact_comment(
-            nessa_conversation::application::ArtifactReach::Chat(
-                fixture.source.clone(),
-                nessa_conversation::application::CommentReader::Checked,
-            ),
-            caller("gone-comment"),
-            caller("gone-comment"),
+            ArtifactReach::Chat(fixture.source.clone(), CommentReader::Checked),
+            chat_caller("gone-comment"),
+            chat_caller("gone-comment"),
             gone_artifact,
             CommentAsk::Thread {
                 version: 1,
@@ -939,8 +977,8 @@ async fn an_agent_lists_comments_and_replies_as_the_agent_for_the_person() {
         .id
         .to_string();
     fixture
-        .service
-        .delete_artifact(caller("write"), gone_artifact)
+        .artifacts
+        .delete_artifact(chat_caller("write"), gone_artifact)
         .await
         .unwrap();
     let removed = tools
@@ -978,16 +1016,16 @@ async fn an_agent_lists_comments_and_replies_as_the_agent_for_the_person() {
 #[cfg(unix)]
 #[tokio::test]
 async fn spec_workarea_025_a_saved_reply_that_cannot_be_read_back_may_have_happened() {
-    use nessa_conversation::application::{ArtifactReach, CommentAsk, CommentReader};
     use nessa_artifacts::application::ArtifactBytes;
     use nessa_artifacts::domain::{CommentAnchor, CommentText};
     use nessa_artifacts::infrastructure::{MemoryBytes, MemoryRecords};
+    use nessa_chat_artifacts::{ArtifactReach, CommentAsk, CommentReader};
     let bytes = Arc::new(MemoryBytes::default());
     let held = bytes.clone();
     let fixture = published_over(move |service| {
         let store = ArtifactStore::new(Arc::new(MemoryRecords::default()), held);
-        nessa_conversation_stores::conversation_test_support::bind_artifact_store(service, store.clone());
-        store
+        let artifacts = bind_artifact_store(service, store.clone());
+        (store, artifacts)
     })
     .await;
     let release = hold_turn(&fixture.service, &fixture.provider, &fixture.source, "turn").await;
@@ -1001,10 +1039,11 @@ async fn spec_workarea_025_a_saved_reply_that_cannot_be_read_back_may_have_happe
     let artifact = ArtifactId::parse(&id).unwrap();
     let reach = || ArtifactReach::Chat(fixture.source.clone(), CommentReader::Checked);
     let say = |action: &'static str, ask: CommentAsk| {
-        fixture.service.write_artifact_comment(
+        let who = nessa_chat_ports::ChatCaller::from(&caller(action));
+        fixture.artifacts.write_artifact_comment(
             reach(),
-            caller(action),
-            caller(action),
+            who.clone(),
+            who,
             artifact,
             ask,
         )
@@ -1039,12 +1078,12 @@ async fn spec_workarea_025_a_saved_reply_that_cannot_be_read_back_may_have_happe
     )
     .await;
     assert!(
-        matches!(lost, Err(ConversationError::AfterItBegan(_))),
+        matches!(lost, Err(nessa_chat_ports::ChatPortError::OnceItHappened(_))),
         "{lost:?}"
     );
     let kept = fixture
-        .service
-        .artifact_replies(reach(), caller("read"), artifact, thread, u64::MAX >> 1)
+        .artifacts
+        .artifact_replies(reach(), chat_caller("read"), artifact, thread, u64::MAX >> 1)
         .await
         .unwrap();
     assert_eq!(kept.page.replies.len(), 1);
@@ -1054,8 +1093,8 @@ async fn spec_workarea_025_a_saved_reply_that_cannot_be_read_back_may_have_happe
 #[cfg(unix)]
 #[tokio::test]
 async fn an_edit_for_a_comment_thread_records_the_thread_while_the_store_holds_it() {
-    use nessa_conversation::application::CommentAsk;
     use nessa_artifacts::domain::CommentText;
+    use nessa_chat_artifacts::{ArtifactReach, CommentAsk, CommentReader};
     let fixture = published().await;
     let release = hold_turn(&fixture.service, &fixture.provider, &fixture.source, "turn").await;
     let mut tools = client(&fixture).await;
@@ -1067,14 +1106,11 @@ async fn an_edit_for_a_comment_thread_records_the_thread_while_the_store_holds_i
         .to_owned();
     let artifact = ArtifactId::parse(&id).unwrap();
     let thread = fixture
-        .service
+        .artifacts
         .write_artifact_comment(
-            nessa_conversation::application::ArtifactReach::Chat(
-                fixture.source.clone(),
-                nessa_conversation::application::CommentReader::Checked,
-            ),
-            caller("comment"),
-            caller("comment"),
+            ArtifactReach::Chat(fixture.source.clone(), CommentReader::Checked),
+            chat_caller("comment"),
+            chat_caller("comment"),
             artifact,
             CommentAsk::Thread {
                 version: 1,
@@ -1109,14 +1145,11 @@ async fn an_edit_for_a_comment_thread_records_the_thread_while_the_store_holds_i
     assert_eq!(newest().await.number, 2, "a refused edit records nothing");
 
     fixture
-        .service
+        .artifacts
         .write_artifact_comment(
-            nessa_conversation::application::ArtifactReach::Chat(
-                fixture.source.clone(),
-                nessa_conversation::application::CommentReader::Checked,
-            ),
-            caller("resolve"),
-            caller("resolve"),
+            ArtifactReach::Chat(fixture.source.clone(), CommentReader::Checked),
+            chat_caller("resolve"),
+            chat_caller("resolve"),
             artifact,
             CommentAsk::Resolve {
                 thread,
@@ -1150,8 +1183,8 @@ async fn an_edit_for_a_comment_thread_records_the_thread_while_the_store_holds_i
 #[cfg(unix)]
 #[tokio::test]
 async fn an_agent_lists_the_chats_artifacts_newest_first_with_their_open_threads() {
-    use nessa_conversation::application::{ArtifactsPage, CommentAsk};
     use nessa_artifacts::domain::CommentText;
+    use nessa_chat_artifacts::{ArtifactReach, ArtifactsPage, CommentAsk, CommentReader};
     let fixture = published().await;
     let release = hold_turn(&fixture.service, &fixture.provider, &fixture.source, "turn").await;
     let mut tools = client(&fixture).await;
@@ -1171,14 +1204,11 @@ async fn an_agent_lists_the_chats_artifacts_newest_first_with_their_open_threads
         .to_owned();
     for text in ["First?", "Second?"] {
         fixture
-            .service
+            .artifacts
             .write_artifact_comment(
-                nessa_conversation::application::ArtifactReach::Chat(
-                    fixture.source.clone(),
-                    nessa_conversation::application::CommentReader::Checked,
-                ),
-                caller(text),
-                caller(text),
+                ArtifactReach::Chat(fixture.source.clone(), CommentReader::Checked),
+                chat_caller(text),
+                chat_caller(text),
                 ArtifactId::parse(&plan).unwrap(),
                 CommentAsk::Thread {
                     version: 1,
@@ -1306,8 +1336,8 @@ async fn an_asked_artifact_is_given_as_the_chat_lists_it_when_each_turn_starts()
     );
 
     fixture
-        .service
-        .delete_artifact(caller("delete"), ArtifactId::parse(&id).unwrap())
+        .artifacts
+        .delete_artifact(chat_caller("delete"), ArtifactId::parse(&id).unwrap())
         .await
         .unwrap();
     fixture
@@ -1343,8 +1373,9 @@ async fn an_asked_artifact_is_given_as_the_chat_lists_it_when_each_turn_starts()
 #[cfg(unix)]
 #[tokio::test]
 async fn a_send_from_a_comment_thread_is_refused_unless_the_store_holds_it() {
-    use nessa_conversation::application::{CommentAsk, ConversationError, SubmittedArtifact};
     use nessa_artifacts::domain::CommentText;
+    use nessa_chat_artifacts::{ArtifactReach, CommentAsk, CommentReader};
+    use nessa_conversation::application::{ConversationError, SubmittedArtifact};
     let fixture = published().await;
     let release = hold_turn(&fixture.service, &fixture.provider, &fixture.source, "turn").await;
     let mut tools = client(&fixture).await;
@@ -1364,14 +1395,11 @@ async fn a_send_from_a_comment_thread_is_refused_unless_the_store_holds_it() {
         .to_owned();
     let _ = release.send(());
     let thread = fixture
-        .service
+        .artifacts
         .write_artifact_comment(
-            nessa_conversation::application::ArtifactReach::Chat(
-                fixture.source.clone(),
-                nessa_conversation::application::CommentReader::Checked,
-            ),
-            caller("comment"),
-            caller("comment"),
+            ArtifactReach::Chat(fixture.source.clone(), CommentReader::Checked),
+            chat_caller("comment"),
+            chat_caller("comment"),
             ArtifactId::parse(&id).unwrap(),
             CommentAsk::Thread {
                 version: 1,
@@ -1417,8 +1445,8 @@ async fn a_send_from_a_comment_thread_is_refused_unless_the_store_holds_it() {
     );
     let admitted = send("asked", ask(&id, &thread)).await.unwrap();
     fixture
-        .service
-        .delete_artifact(caller("delete"), ArtifactId::parse(&id).unwrap())
+        .artifacts
+        .delete_artifact(chat_caller("delete"), ArtifactId::parse(&id).unwrap())
         .await
         .unwrap();
     let retried = send("asked", ask(&id, &thread)).await.unwrap();
@@ -1571,15 +1599,15 @@ async fn spec_dhlp_001_the_helper_reads_the_start_of_an_artifact_and_says_when_i
 
 fn with_bytes_faults(
     faults: nessa_artifacts::infrastructure::Faults<nessa_artifacts::infrastructure::BytesFault>,
-) -> impl FnOnce(&ConversationService) -> ArtifactStore {
+) -> impl FnOnce(&ConversationService) -> (ArtifactStore, Arc<ChatArtifacts>) {
     use nessa_artifacts::infrastructure::{FaultyBytes, MemoryBytes, MemoryRecords};
     move |service| {
         let store = ArtifactStore::new(
             Arc::new(MemoryRecords::default()),
             Arc::new(FaultyBytes::new(Arc::new(MemoryBytes::default()), faults)),
         );
-        bind_artifact_store(service, store.clone());
-        store
+        let artifacts = bind_artifact_store(service, store.clone());
+        (store, artifacts)
     }
 }
 
@@ -1664,11 +1692,14 @@ async fn spec_artstore_012_a_write_whose_caller_went_away_is_waited_for() {
         )),
     );
     let fixture = published_over(|service| {
-        service.bind_artifacts(store.clone(), [0xaa; 16]);
-        store
+        let artifacts = Arc::new(ChatArtifacts::new(service.facts()));
+        artifacts.bind_artifacts(store.clone(), [0xaa; 16]);
+        service.bind_chat_parts(artifacts.clone());
+        (store, artifacts)
     })
     .await;
     let service = &fixture.service;
+    let artifacts = &fixture.artifacts;
     let release = hold_turn(service, &fixture.provider, &fixture.source, "turn").await;
     fs::write(fixture.folder.path().join("page.txt"), b"<p>one</p>").unwrap();
     let source = admitted_publish(service, &fixture.source, "publish").await;
@@ -1679,7 +1710,7 @@ async fn spec_artstore_012_a_write_whose_caller_went_away_is_waited_for() {
 
     let (placing, writing) = (Gate::default(), Gate::default());
     bytes.next(BytesFault::Slow(placing.clone()));
-    let mut publish = Box::pin(service.publish_file(source, "page.txt", None, None));
+    let mut publish = Box::pin(artifacts.publish_file(chat_source(source), "page.txt", None, None));
     tokio::select! {
         early = &mut publish => panic!("the bytes are held: {early:?}"),
         () = placing.reached() => {}
@@ -1703,7 +1734,10 @@ async fn spec_artstore_012_a_write_whose_caller_went_away_is_waited_for() {
 
     let removing = Gate::default();
     records.next(RecordsFault::Slow(removing.clone()));
-    let mut deleting = Box::pin(service.delete_artifact(caller("delete"), kept[0].artifact.id));
+    let mut deleting = Box::pin(artifacts.delete_artifact(
+        nessa_chat_ports::ChatCaller::from(&caller("delete")),
+        kept[0].artifact.id,
+    ));
     tokio::select! {
         early = &mut deleting => panic!("the record is held: {early:?}"),
         () = removing.reached() => {}
@@ -1752,6 +1786,7 @@ async fn spec_artstore_003_a_publish_asked_again_answers_the_first_even_when_the
     let source = fixture.source.clone();
     let publish = |action: &str| {
         let live = fixture.service.clone();
+        let artifacts = fixture.artifacts.clone();
         let source = source.clone();
         let action = action.to_owned();
         async move {
@@ -1770,10 +1805,12 @@ async fn spec_artstore_003_a_publish_asked_again_answers_the_first_even_when_the
                 )
                 .await
                 .unwrap();
-            live.publish_file(source, "page.txt", None, None).await
+            artifacts
+                .publish_file(chat_source(source), "page.txt", None, None)
+                .await
         }
     };
-    use nessa_conversation::application::PublishedFileAnswer;
+    use nessa_chat_artifacts::PublishedFileAnswer;
     let first = publish("publish-1").await.unwrap();
     fs::write(&page, b"<p>two</p>").unwrap();
     let again = PublishedFileAnswer {
@@ -1805,14 +1842,75 @@ async fn spec_artstore_024_a_delete_asked_again_is_answered_as_the_first() {
     let id = ArtifactId::parse(structured(&first)["artifactId"].as_str().unwrap()).unwrap();
     for _ in 0..2 {
         fixture
-            .service
-            .delete_artifact(caller("write"), id)
+            .artifacts
+            .delete_artifact(nessa_chat_ports::ChatCaller::from(&caller("write")), id)
             .await
             .unwrap();
     }
     assert!(matches!(
-        fixture.service.delete_artifact(caller("another"), id).await,
-        Err(nessa_conversation::application::ConversationError::ArtifactNotFound)
+        fixture
+            .artifacts
+            .delete_artifact(nessa_chat_ports::ChatCaller::from(&caller("another")), id)
+            .await,
+        Err(nessa_chat_ports::ChatPortError::ArtifactNotFound)
     ));
     let _ = release.send(());
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn spec_artstore_012_half_finished_chat_deletion_recovers_via_finish_deletions() {
+    use nessa_artifacts::application::ChatArtifacts as DeleteMode;
+    use nessa_artifacts::infrastructure::{
+        Faults, FaultyRecords, MemoryBytes, MemoryRecords, RecordsFault,
+    };
+    use nessa_conversation::application::ConversationError;
+    let faults = Faults::default();
+    let fixture = published_over(|service| {
+        let store = ArtifactStore::new(
+            Arc::new(FaultyRecords::new(
+                Arc::new(MemoryRecords::default()),
+                faults.clone(),
+            )),
+            Arc::new(MemoryBytes::default()),
+        );
+        let artifacts = bind_artifact_store(service, store.clone());
+        (store, artifacts)
+    })
+    .await;
+    let release = hold_turn(&fixture.service, &fixture.provider, &fixture.source, "turn").await;
+    let mut tools = client(&fixture).await;
+    fs::write(fixture.folder.path().join("page.html"), b"<p>one</p>").unwrap();
+    let first = tools
+        .call("publish_file", json!({"path": "page.html"}))
+        .await;
+    let id = ArtifactId::parse(structured(&first)["artifactId"].as_str().unwrap()).unwrap();
+    let _ = release.send(());
+
+    faults.next(RecordsFault::Offline);
+    let incomplete = fixture
+        .service
+        .delete_with(fixture.source.clone(), caller("delete-chat"), DeleteMode::Delete)
+        .await;
+    assert!(
+        matches!(
+            &incomplete,
+            Err(ConversationError::DeletionIncomplete(failures))
+                if failures.artifacts.is_some()
+        ),
+        "expected DeletionIncomplete with artifacts failure, got: {incomplete:?}"
+    );
+    assert!(
+        fixture.store.artifact(id).await.unwrap().is_some(),
+        "artifact must remain until chat_deleted completes"
+    );
+
+    let finished = fixture.service.finish_deletions().await.unwrap();
+    assert!(finished.unfinished.is_empty(), "{:?}", finished.unfinished);
+    assert_eq!(finished.unreadable, 0);
+    assert!(
+        fixture.store.artifact(id).await.unwrap().is_none(),
+        "finish_deletions must remove the artifact idempotently"
+    );
+    assert!(linked(&fixture).await.is_empty());
 }

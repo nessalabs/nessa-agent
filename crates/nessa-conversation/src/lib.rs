@@ -36,14 +36,12 @@
 //! and a deletion that did not finish is finished from its tombstone when the
 //! gateway starts.
 pub mod application;
-pub mod artifact_wire;
 pub mod asks_wire;
 pub mod attachments;
 pub mod changes_wire;
 pub mod desktop_runtime;
 pub mod domain;
 pub mod for_stores;
-pub mod library_wire;
 pub mod limit_log;
 pub mod refused_channel;
 pub mod refused_command;

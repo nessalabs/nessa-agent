@@ -17,6 +17,8 @@ nessa-cloud-client = { path = "../nessa-cloud-client" }
 nessa-cloud-contract = { path = "../nessa-cloud-contract" }
 nessa-cloud-sealing = { path = "../nessa-cloud-sealing" }
 nessa-contract-cloud = { path = "../nessa-contract-cloud" }
+nessa-chat-artifacts = { workspace = true }
+nessa-chat-ports = { workspace = true }
 nessa-conversation = { path = "../nessa-conversation" }
 nessa-copies = { path = "../nessa-copies" }
 nessa-device-pairing = { path = "../nessa-device-pairing" }

@@ -36,6 +36,12 @@ impl AgentToolSource {
     pub fn execution(&self) -> &str {
         self.execution.as_str()
     }
+    pub fn execution_id(&self) -> &ExecutionId {
+        &self.execution
+    }
+    pub fn lease_id(&self) -> &LeaseId {
+        &self.lease
+    }
     /// Source origin verified by this admission, for a target message or note.
     pub fn author(&self) -> Result<AgentSource, super::ConversationError> {
         AgentSource::new(self.source.to_string(), self.execution.clone())

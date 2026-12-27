@@ -1,0 +1,36 @@
+[package]
+name = "nessa-chat-artifacts"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+description = "Chat artifacts, comments, library, places, live documents, and file publishing over ChatFacts"
+
+[dependencies]
+async-trait = "0.1"
+getrandom = "0.3"
+nessa-agent-domain = { path = "../nessa-agent-domain" }
+nessa-agent-ports = { path = "../nessa-agent-ports" }
+nessa-artifacts = { path = "../nessa-artifacts" }
+nessa-auth = { path = "../nessa-auth" }
+nessa-auth-core = { path = "../nessa-auth-core" }
+nessa-chat-ports = { workspace = true }
+nessa-conversation-core = { path = "../nessa-conversation-core" }
+nessa-docs = { path = "../nessa-docs" }
+nessa-docs-core = { path = "../nessa-docs-core" }
+nessa-product-values = { path = "../nessa-product-values" }
+nessa-projection = { path = "../nessa-projection" }
+nessa-session-view = { path = "../nessa-session-view" }
+nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
+nessa-types = { path = "../nessa-types" }
+serde_json = "1"
+sha2 = "0.10"
+tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
+tracing = "0.1"
+
+[dev-dependencies]
+nessa-artifacts = { path = "../nessa-artifacts", features = ["test-support"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time", "test-util"] }
+
+[lints]
+workspace = true

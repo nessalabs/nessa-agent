@@ -11,8 +11,9 @@ use nessa_product_values::SharedRefusal;
 use nessa_session_view::domain::ConversationId;
 
 use super::{shared, WhoseLibrary};
-use crate::conversation::application::{CommentReader, ConversationCaller};
+use crate::conversation::application::ConversationCaller;
 use crate::product::{state::ProductRouteState, ArtifactAccess};
+use nessa_chat_artifacts::CommentReader;
 
 struct Door(WhoseLibrary);
 
@@ -71,26 +72,32 @@ pub(crate) fn with_library_areas(state: ProductRouteState) -> ProductRouteState 
         door: door.clone(),
         artifacts: state
             .conversation
-            .service
+            .artifacts
             .clone()
-            .map(|service| Arc::new(ServiceArtifacts(service)) as Arc<dyn Artifacts>),
+            .map(|artifacts| Arc::new(ServiceArtifacts(artifacts)) as Arc<dyn Artifacts>),
     };
     let contents = ContentsArea {
         door: Arc::new(ToArtifacts(ArtifactAccess::over(state.clone()))),
         contents: state
             .conversation
-            .service
+            .artifacts
             .clone()
-            .map(|service| Arc::new(ServiceContents(service)) as Arc<dyn Contents>),
+            .zip(state.conversation.service.clone())
+            .map(|(artifacts, conversations)| {
+                Arc::new(ServiceContents {
+                    artifacts,
+                    conversations,
+                }) as Arc<dyn Contents>
+            }),
         people: state.accounts.people.clone(),
     };
     let folders = FoldersArea {
         door,
         library: state
             .conversation
-            .service
+            .artifacts
             .clone()
-            .map(|service| Arc::new(ServiceLibrary(service)) as Arc<dyn Library>),
+            .map(|artifacts| Arc::new(ServiceLibrary(artifacts)) as Arc<dyn Library>),
     };
     state.with_areas(
         folders

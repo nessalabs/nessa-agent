@@ -10,8 +10,9 @@ use nessa_contract_work::shapes::{
     FolderChangeResult, FolderPlacement, FoldersCreateParams, FoldersDeleteParams,
     FoldersMoveParams, FoldersRenameParams, LibraryChangeResult,
 };
-use nessa_conversation::application::{ConversationCaller, LibraryChange};
-use nessa_conversation::library_wire::{place_asked, place_told};
+use nessa_chat_artifacts::library_wire::{place_asked, place_told};
+use nessa_chat_artifacts::LibraryChange;
+use nessa_conversation::application::ConversationCaller;
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_product_values::shapes::ArtifactPlace;
 

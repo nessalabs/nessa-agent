@@ -1,13 +1,12 @@
 use super::access::{not_admitted, request_turn};
-use crate::conversation::application::{
-    error_code, ArtifactIndexEntry, ArtifactReach, ConversationService,
-};
 use crate::product::{
     artifact_access::reads_through, conversation::caller, state::ProductRouteState,
 };
 use async_trait::async_trait;
 use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_auth::application::session::AuthenticatedSession;
+use nessa_chat_artifacts::{ArtifactIndexEntry, ArtifactReach, ChatArtifacts};
+use nessa_chat_ports::{ChatCaller, ChatPortError};
 use nessa_contract_work::shapes::ArtifactsFollowed;
 use nessa_gateway_follows::{Followed, NotRead, Place, Read, Refusal, Then, Woken};
 use nessa_product_values::limits::FOLLOW_ASK_AGAIN_MS;
@@ -21,7 +20,7 @@ const GATHERS: Duration = Duration::from_millis(250);
 const ASKS_AGAIN: Duration = Duration::from_millis(FOLLOW_ASK_AGAIN_MS);
 
 struct Kept {
-    service: Arc<ConversationService>,
+    artifacts: Arc<ChatArtifacts>,
     changes: watch::Receiver<u64>,
 }
 
@@ -76,9 +75,21 @@ fn no_such_chat(code: &str) -> bool {
 }
 
 fn kept(state: &ProductRouteState) -> Option<Kept> {
-    let service = state.conversation.service.clone()?;
-    let changes = service.artifact_store()?.changes();
-    Some(Kept { service, changes })
+    let artifacts = state.conversation.artifacts.clone()?;
+    let changes = artifacts.artifact_store()?.changes();
+    Some(Kept { artifacts, changes })
+}
+
+fn port_error_code(error: &ChatPortError) -> SessionErrorCode {
+    match error {
+        ChatPortError::NotFound
+        | ChatPortError::ArtifactNotFound
+        | ChatPortError::Unauthorized => SessionErrorCode::SessionNotFound,
+        ChatPortError::Deleted => SessionErrorCode::SessionDeleted,
+        ChatPortError::InvalidInput => SessionErrorCode::InvalidRequest,
+        ChatPortError::MethodUnavailable => SessionErrorCode::NotSupported,
+        _ => SessionErrorCode::Busy,
+    }
 }
 
 #[async_trait]
@@ -108,13 +119,14 @@ impl Followed for OneArtifact {
             session,
             nessa_contract_work::methods::names::ARTIFACTS_FOLLOW.to_owned(),
         );
+        let caller = ChatCaller::from(&caller);
         let reach = self.reach(session).await?;
         let read = kept
-            .service
+            .artifacts
             .artifact_through(&reach, &caller, self.artifact)
             .await;
         let newest = read.map(ArtifactIndexEntry::from);
-        let newest = newest.map_err(|error| not_read(error_code(&error)))?;
+        let newest = newest.map_err(|error| not_read(port_error_code(&error)))?;
         let shown = ArtifactsFollowed {
             version: u64::from(newest.version),
             revision: newest.change,

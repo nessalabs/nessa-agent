@@ -6,7 +6,6 @@ use crate::application::{
     Catalogue, ListedConversation, OwnerTransfer, Reader, RequestShape,
 };
 use crate::domain::{Channel, ChannelId, Conversation, ConversationRefusal};
-use nessa_artifacts::domain::CommentAuthor;
 use nessa_auth::application::owner_moves::{OwnerMoves, OwnerMoving, OwnersSteady};
 use nessa_auth::application::{
     app_credential::{is_app_principal, AppReach, AppReaches},
@@ -181,16 +180,6 @@ impl ConversationService {
             .ok_or(ConversationError::NotFound)
     }
 
-    pub(in crate::application::service) fn written_by(
-        caller: &ConversationCaller,
-        app: &AppReach,
-    ) -> ConversationCaller {
-        ConversationCaller {
-            principal_id: app.acts_for.clone(),
-            surface_id: CommentAuthor::app_surface(&app.app),
-            ..caller.clone()
-        }
-    }
 
     pub(in crate::application::service) fn opener(
         record: &Conversation,

@@ -1,12 +1,7 @@
-use super::super::{supervised, ConversationCaller, ConversationError, ConversationService};
-use super::artifact_library::LIBRARY_SCAN_BUDGET;
-use super::artifacts::{store_error, write_request};
-use super::publish_file::fresh_id;
-use crate::application::{
-    media_type_for, AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource,
-    AccessSubject, LibraryRefusal, RequestShape,
-};
-use crate::domain::ChannelId;
+use crate::artifact_library::LIBRARY_SCAN_BUDGET;
+use crate::artifacts::{store_error, write_request};
+use crate::publish_file::fresh_id;
+use crate::{supervised, ChatArtifacts};
 use nessa_agent_domain::common::value_objects::MediaType;
 use nessa_agent_ports::agent_execution::sessions::{ArtifactId, ArtifactName, ArtifactSource};
 use nessa_artifacts::{
@@ -16,9 +11,10 @@ use nessa_artifacts::{
     },
     domain::{FolderId, Place, ProjectId, ANCHORABLE_MEDIA_TYPE},
 };
-use nessa_auth::{
-    application::owner_moves::OwnersSteady,
-    domain::{AppNamespace, Owner},
+use nessa_auth::domain::AppNamespace;
+use nessa_auth_core::Owner;
+use nessa_chat_ports::{
+    media_type_for, ChatArtifactAction, ChatCaller, ChatOwnersSteady, ChatPortError,
 };
 use nessa_conversation_core::ConversationId;
 use std::collections::HashMap;
@@ -26,6 +22,11 @@ use std::collections::HashMap;
 const NEW_DOCUMENT: &[u8] = b"\n";
 
 const FOLDER_BATCH: usize = 256;
+
+const DEFAULT_CHANNEL: &str = "default";
+const CHANNEL_PREFIX: &str = "ch_";
+const CHANNEL_RANDOM_CHARS: usize = 10;
+const CHANNEL_ALPHABET: &[u8; 32] = b"abcdefghijklmnopqrstuvwxyz234567";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LibraryChange {
@@ -95,71 +96,55 @@ impl LibraryChange {
     }
 }
 
+fn is_valid_project_channel(value: &str) -> bool {
+    let Some(rest) = value.strip_prefix(CHANNEL_PREFIX) else {
+        return false;
+    };
+    rest.len() == CHANNEL_RANDOM_CHARS && rest.bytes().all(|b| CHANNEL_ALPHABET.contains(&b))
+}
+
+pub(crate) fn project_of(channel: &str) -> Option<ProjectId> {
+    if channel == DEFAULT_CHANNEL || !is_valid_project_channel(channel) {
+        return None;
+    }
+    ProjectId::new(channel)
+}
+
 pub fn library_place(folder: Option<&str>, channel: Option<&str>) -> Option<Place> {
     match (folder, channel) {
         (None, None) => Some(Place::Top),
         (Some(id), None) => FolderId::parse(id).map(Place::Folder),
-        (None, Some(channel)) => ChannelId::new(channel)
-            .ok()
-            .as_ref()
-            .and_then(project_of)
-            .map(Place::Project),
+        (None, Some(channel)) => project_of(channel).map(Place::Project),
         (Some(_), Some(_)) => None,
     }
 }
 
-fn no_folder() -> ConversationError {
-    ConversationError::Library(LibraryRefusal::FolderNotFound)
+fn no_folder() -> ChatPortError {
+    ChatPortError::LibraryFolderNotFound
 }
 
-pub(in crate::application::service) fn project_of(channel: &ChannelId) -> Option<ProjectId> {
-    match channel.is_default() {
-        true => None,
-        false => ProjectId::new(channel.as_str()),
-    }
-}
-
-impl ConversationService {
+impl ChatArtifacts {
     fn may_in_library(
         &self,
-        action: AccessAction,
-        caller: &ConversationCaller,
+        action: ChatArtifactAction,
+        caller: &ChatCaller,
         owner: &Owner,
-    ) -> Result<bool, ConversationError> {
-        let decision = self.inner.access_policy.evaluate(&AccessAsk {
-            subject: AccessSubject::Person {
-                organization: &caller.organization_id,
-                principal: &caller.principal_id,
-                app_namespace: &AppNamespace::DEFAULT,
-            },
-            action,
-            resource: AccessResource::Library {
-                owner,
-                app_namespace: &AppNamespace::DEFAULT,
-            },
-            held: None,
-            request: RequestShape::default(),
-            target: None,
-        });
-        match decision {
-            AccessDecision::Allow { .. } => Ok(true),
-            AccessDecision::Deny(AccessDenial::Unavailable) => Err(ConversationError::Unavailable),
-            AccessDecision::Deny(_) => Ok(false),
-        }
+    ) -> Result<bool, ChatPortError> {
+        self.facts().may_in_library(action, caller, owner)
     }
 
     async fn changeable_folder(
         &self,
-        caller: &ConversationCaller,
+        caller: &ChatCaller,
         id: FolderId,
-    ) -> Result<Folder, ConversationError> {
+    ) -> Result<Folder, ChatPortError> {
         let folder = self
             .artifacts()?
             .folder(id)
             .await
             .map_err(store_error)?
             .ok_or_else(no_folder)?;
-        match self.may_in_library(AccessAction::LibraryEdit, caller, &folder.owner)? {
+        match self.may_in_library(ChatArtifactAction::LibraryEdit, caller, &folder.owner)? {
             true => Ok(folder),
             false => Err(no_folder()),
         }
@@ -167,34 +152,32 @@ impl ConversationService {
 
     async fn owner_in(
         &self,
-        caller: &ConversationCaller,
+        caller: &ChatCaller,
         place: &Place,
-        _steady: &OwnersSteady,
-    ) -> Result<Owner, ConversationError> {
+        _steady: &ChatOwnersSteady,
+    ) -> Result<Owner, ChatPortError> {
         let owner = match place {
             Place::Folder(id) => return Ok(self.changeable_folder(caller, *id).await?.owner),
-            Place::Project(project) => {
-                let channel = ChannelId::new(project.as_str())
-                    .map_err(|_| ConversationError::InvalidInput)?;
-                self.channel_use_owner(caller, &channel)
-                    .await?
-                    .ok_or(ConversationError::InvalidInput)?
-            }
+            Place::Project(project) => self
+                .facts()
+                .project_owner(caller, project.as_str())
+                .await?
+                .ok_or(ChatPortError::InvalidInput)?,
             Place::Top => {
                 Owner::person(caller.organization_id.clone(), caller.principal_id.clone())
             }
         };
-        match self.may_in_library(AccessAction::LibraryEdit, caller, &owner)? {
+        match self.may_in_library(ChatArtifactAction::LibraryEdit, caller, &owner)? {
             true => Ok(owner),
-            false => Err(ConversationError::Library(LibraryRefusal::OtherOwner)),
+            false => Err(ChatPortError::LibraryOtherOwner),
         }
     }
 
     pub async fn change_library(
         &self,
-        caller: ConversationCaller,
+        caller: ChatCaller,
         change: LibraryChange,
-    ) -> Result<Arranged, ConversationError> {
+    ) -> Result<Arranged, ChatPortError> {
         let service = self.clone();
         supervised(async move {
             let changed = service
@@ -202,8 +185,8 @@ impl ConversationService {
                 .await;
             match changed {
                 Err(
-                    gone @ (ConversationError::Library(LibraryRefusal::FolderNotFound)
-                    | ConversationError::ArtifactNotFound),
+                    gone @ (ChatPortError::LibraryFolderNotFound
+                    | ChatPortError::ArtifactNotFound),
                 ) => service.arranged_before(&caller, change).await?.ok_or(gone),
                 changed => changed,
             }
@@ -213,39 +196,39 @@ impl ConversationService {
 
     async fn arranged_before(
         &self,
-        caller: &ConversationCaller,
+        caller: &ChatCaller,
         change: LibraryChange,
-    ) -> Result<Option<Arranged>, ConversationError> {
+    ) -> Result<Option<Arranged>, ChatPortError> {
         let ask = self.arrange_ask(caller, change)?;
         self.artifacts()?.arranged(ask).await.map_err(store_error)
     }
 
     fn arrange_ask(
         &self,
-        caller: &ConversationCaller,
+        caller: &ChatCaller,
         change: LibraryChange,
-    ) -> Result<ArrangeAsk, ConversationError> {
+    ) -> Result<ArrangeAsk, ChatPortError> {
         let person = Owner::person(caller.organization_id.clone(), caller.principal_id.clone());
         Ok(ArrangeAsk {
             arrange: change.arrange(person, true),
             by: caller.actor()?,
-            at_ms: self.inner.clock.unix_milliseconds(),
+            at_ms: self.facts().now_ms(),
         })
     }
 
     async fn change_library_admitted(
         &self,
-        caller: &ConversationCaller,
+        caller: &ChatCaller,
         change: LibraryChange,
-    ) -> Result<Arranged, ConversationError> {
-        let _admission = self.admit().await?;
+    ) -> Result<Arranged, ChatPortError> {
+        let _admission = self.facts().admit().await?;
         let store = self.artifacts()?;
         let person = Owner::person(caller.organization_id.clone(), caller.principal_id.clone());
         let ask = self.arrange_ask(caller, change.clone())?;
         if let Some(before) = store.arranged(ask.clone()).await.map_err(store_error)? {
             return Ok(before);
         }
-        let steady = self.inner.owner_moves.steady().await;
+        let steady = self.facts().owners_steady().await;
         let mut owner = person;
         let mut same_kind = true;
         let of_a_folder = matches!(
@@ -266,13 +249,13 @@ impl ConversationService {
                 self.owner_in(caller, place, &steady).await?;
             }
             LibraryChange::RenameArtifact { id, name, .. } => {
-                self.admit_owned(AccessAction::ArtifactArrange, caller, *id, &steady)
+                self.admit_owned(ChatArtifactAction::ArtifactArrange, caller, *id, &steady)
                     .await?;
                 let held = self.artifact_there(*id).await?.name;
                 same_kind = media_type_for(name.as_str()) == media_type_for(held.as_str());
             }
             LibraryChange::MoveArtifact { id, place } => {
-                self.admit_owned(AccessAction::ArtifactArrange, caller, *id, &steady)
+                self.admit_owned(ChatArtifactAction::ArtifactArrange, caller, *id, &steady)
                     .await?;
                 self.owner_in(caller, place, &steady).await?;
             }
@@ -290,7 +273,7 @@ impl ConversationService {
             })
             .await
             .map_err(|error| match store_error(error) {
-                ConversationError::ArtifactNotFound if of_a_folder => no_folder(),
+                ChatPortError::ArtifactNotFound if of_a_folder => no_folder(),
                 error => error,
             })?;
         for artifact in arranged
@@ -306,23 +289,23 @@ impl ConversationService {
 
     pub async fn create_artifact(
         &self,
-        caller: ConversationCaller,
+        caller: ChatCaller,
         name: ArtifactName,
         place: Place,
-    ) -> Result<Artifact, ConversationError> {
+    ) -> Result<Artifact, ChatPortError> {
         let service = self.clone();
         supervised(async move { service.create_document(&caller, name, place).await }).await
     }
 
     async fn create_document(
         &self,
-        caller: &ConversationCaller,
+        caller: &ChatCaller,
         name: ArtifactName,
         place: Place,
-    ) -> Result<Artifact, ConversationError> {
+    ) -> Result<Artifact, ChatPortError> {
         let media_type = media_type_for(name.as_str());
         if media_type.as_str() != ANCHORABLE_MEDIA_TYPE {
-            return Err(ConversationError::InvalidInput);
+            return Err(ChatPortError::InvalidInput);
         }
         let request = write_request(
             &caller.action_id,
@@ -334,12 +317,17 @@ impl ConversationService {
             bytes: NEW_DOCUMENT.to_vec(),
             place,
         };
-        let _admission = self.admit().await?;
-        let steady = self.inner.owner_moves.steady().await;
+        let _admission = self.facts().admit().await?;
+        let steady = self.facts().owners_steady().await;
         let made = match self.made_before(caller, &request).await? {
             Some(made) => {
-                self.admit_owned(AccessAction::ArtifactArrange, caller, made.id, &steady)
-                    .await?;
+                self.admit_owned(
+                    ChatArtifactAction::ArtifactArrange,
+                    caller,
+                    made.id,
+                    &steady,
+                )
+                .await?;
                 made
             }
             None => self.make_new(caller, request, new, &steady).await?,
@@ -349,9 +337,9 @@ impl ConversationService {
 
     async fn made_before(
         &self,
-        caller: &ConversationCaller,
+        caller: &ChatCaller,
         request: &WriteRequest,
-    ) -> Result<Option<Written>, ConversationError> {
+    ) -> Result<Option<Written>, ChatPortError> {
         let author = caller.actor()?;
         self.artifacts()?
             .answered(
@@ -365,11 +353,11 @@ impl ConversationService {
 
     async fn make_new(
         &self,
-        caller: &ConversationCaller,
+        caller: &ChatCaller,
         request: WriteRequest,
         new: NewArtifact,
-        steady: &OwnersSteady,
-    ) -> Result<Written, ConversationError> {
+        steady: &ChatOwnersSteady,
+    ) -> Result<Written, ChatPortError> {
         let store = self.artifacts()?;
         let author = caller.actor()?;
         let owner = ArtifactOwner {
@@ -380,7 +368,7 @@ impl ConversationService {
             target: WriteTarget::Unlinked {
                 owner,
                 name: new.name,
-                fresh: fresh_id().ok_or(ConversationError::Unavailable)?,
+                fresh: fresh_id().ok_or(ChatPortError::Unavailable)?,
                 place: new.place,
             },
             ask: VersionAsk::Publish,
@@ -390,7 +378,7 @@ impl ConversationService {
                 source: ArtifactSource::Person,
                 author,
                 contributors: Vec::new(),
-                recorded_at_ms: self.inner.clock.unix_milliseconds(),
+                recorded_at_ms: self.facts().now_ms(),
             },
         };
         store.write(new.bytes, write).await.map_err(store_error)
@@ -398,22 +386,22 @@ impl ConversationService {
 
     pub async fn make_artifact(
         &self,
-        caller: ConversationCaller,
+        caller: ChatCaller,
         request: WriteRequest,
         new: NewArtifact,
-    ) -> Result<Written, ConversationError> {
+    ) -> Result<Written, ChatPortError> {
         let service = self.clone();
         supervised(async move { service.make_once(&caller, request, new).await }).await
     }
 
     async fn make_once(
         &self,
-        caller: &ConversationCaller,
+        caller: &ChatCaller,
         request: WriteRequest,
         new: NewArtifact,
-    ) -> Result<Written, ConversationError> {
-        let _admission = self.admit().await?;
-        let steady = self.inner.owner_moves.steady().await;
+    ) -> Result<Written, ChatPortError> {
+        let _admission = self.facts().admit().await?;
+        let steady = self.facts().owners_steady().await;
         match self.made_before(caller, &request).await? {
             Some(made) => Ok(made),
             None => self.make_new(caller, request, new, &steady).await,
@@ -422,15 +410,15 @@ impl ConversationService {
 
     pub async fn library_folders(
         &self,
-        caller: &ConversationCaller,
-        channel: Option<ChannelId>,
+        caller: &ChatCaller,
+        channel: Option<&str>,
         after: u64,
         limit: usize,
-    ) -> Result<FoldersPage, ConversationError> {
-        let _admission = self.admit().await?;
+    ) -> Result<FoldersPage, ChatPortError> {
+        let _admission = self.facts().admit().await?;
         caller.actor()?;
         let store = self.artifacts()?;
-        let project = channel.as_ref().and_then(project_of);
+        let project = channel.and_then(project_of);
         let mut readable: HashMap<Owner, bool> = HashMap::new();
         let mut folders = Vec::new();
         let mut at = after;
@@ -449,8 +437,11 @@ impl ConversationService {
                 let reads = match readable.get(&folder.owner) {
                     Some(reads) => *reads,
                     None => {
-                        let reads =
-                            self.may_in_library(AccessAction::LibraryRead, caller, &folder.owner)?;
+                        let reads = self.may_in_library(
+                            ChatArtifactAction::LibraryRead,
+                            caller,
+                            &folder.owner,
+                        )?;
                         readable.insert(folder.owner.clone(), reads);
                         reads
                     }
@@ -482,32 +473,15 @@ impl ConversationService {
         }
     }
 
-    pub(in crate::application::service) async fn project_of_chat(
+    pub(crate) async fn project_of_chat(
         &self,
         chat: &ConversationId,
-    ) -> Result<Option<ProjectId>, ConversationError> {
+    ) -> Result<Option<ProjectId>, ChatPortError> {
         Ok(self
-            .listed_channels(vec![chat.clone()])
+            .facts()
+            .listed_projects(vec![chat.clone()])
             .await?
             .get(chat)
-            .and_then(project_of))
-    }
-
-    pub(in crate::application::service) async fn empty_project(
-        &self,
-        caller: &ConversationCaller,
-        channel: &ChannelId,
-    ) -> Result<(), ConversationError> {
-        match (self.artifact_store(), project_of(channel)) {
-            (Some(store), Some(project)) => store
-                .leave_project(
-                    project,
-                    caller.actor()?,
-                    self.inner.clock.unix_milliseconds(),
-                )
-                .await
-                .map_err(store_error),
-            _ => Ok(()),
-        }
+            .and_then(|channel| project_of(channel)))
     }
 }
