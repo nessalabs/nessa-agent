@@ -391,6 +391,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "guests.dial",
     "guests.hangUp",
     "visitors.attest",
+    "visitors.listOffers",
     "budgets.list",
     "budgets.set",
     "budgets.delete",
@@ -927,6 +928,7 @@ pub enum ProductMethod {
     GuestsDial,
     GuestsHangUp,
     VisitorsAttest,
+    VisitorsListOffers,
     BudgetsList,
     BudgetsSet,
     BudgetsDelete,
@@ -1460,6 +1462,7 @@ impl ProductMethod {
         ProductMethod::GuestsDial,
         ProductMethod::GuestsHangUp,
         ProductMethod::VisitorsAttest,
+        ProductMethod::VisitorsListOffers,
         ProductMethod::BudgetsList,
         ProductMethod::BudgetsSet,
         ProductMethod::BudgetsDelete,
@@ -1995,6 +1998,7 @@ impl ProductMethod {
             "guests.dial" => Some(ProductMethod::GuestsDial),
             "guests.hangUp" => Some(ProductMethod::GuestsHangUp),
             "visitors.attest" => Some(ProductMethod::VisitorsAttest),
+            "visitors.listOffers" => Some(ProductMethod::VisitorsListOffers),
             "budgets.list" => Some(ProductMethod::BudgetsList),
             "budgets.set" => Some(ProductMethod::BudgetsSet),
             "budgets.delete" => Some(ProductMethod::BudgetsDelete),
@@ -2530,6 +2534,7 @@ impl ProductMethod {
             ProductMethod::GuestsDial => "guests.dial",
             ProductMethod::GuestsHangUp => "guests.hangUp",
             ProductMethod::VisitorsAttest => "visitors.attest",
+            ProductMethod::VisitorsListOffers => "visitors.listOffers",
             ProductMethod::BudgetsList => "budgets.list",
             ProductMethod::BudgetsSet => "budgets.set",
             ProductMethod::BudgetsDelete => "budgets.delete",
@@ -3064,6 +3069,7 @@ impl ProductMethod {
             ProductMethod::GuestsDial => Some("sharing.manage"),
             ProductMethod::GuestsHangUp => Some("sharing.manage"),
             ProductMethod::VisitorsAttest => Some("organization.visit"),
+            ProductMethod::VisitorsListOffers => Some("organization.visit"),
             ProductMethod::BudgetsList => Some("usage.manage"),
             ProductMethod::BudgetsSet => Some("usage.manage"),
             ProductMethod::BudgetsDelete => Some("usage.manage"),
@@ -4056,6 +4062,7 @@ impl ProductMethod {
             ProductMethod::GuestsDial => None,
             ProductMethod::GuestsHangUp => None,
             ProductMethod::VisitorsAttest => None,
+            ProductMethod::VisitorsListOffers => None,
             ProductMethod::BudgetsList => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Usage,
                 access: nessa_types::app_rights::AppRightAccess::Read,
@@ -4768,6 +4775,7 @@ impl ProductMethod {
             ProductMethod::GuestsDial => false,
             ProductMethod::GuestsHangUp => false,
             ProductMethod::VisitorsAttest => false,
+            ProductMethod::VisitorsListOffers => false,
             ProductMethod::BudgetsList => false,
             ProductMethod::BudgetsSet => false,
             ProductMethod::BudgetsDelete => false,
@@ -5302,6 +5310,7 @@ impl ProductMethod {
             ProductMethod::GuestsDial => false,
             ProductMethod::GuestsHangUp => false,
             ProductMethod::VisitorsAttest => false,
+            ProductMethod::VisitorsListOffers => false,
             ProductMethod::BudgetsList => false,
             ProductMethod::BudgetsSet => false,
             ProductMethod::BudgetsDelete => false,
@@ -5836,6 +5845,7 @@ impl ProductMethod {
             ProductMethod::GuestsDial => true,
             ProductMethod::GuestsHangUp => true,
             ProductMethod::VisitorsAttest => true,
+            ProductMethod::VisitorsListOffers => false,
             ProductMethod::BudgetsList => false,
             ProductMethod::BudgetsSet => true,
             ProductMethod::BudgetsDelete => true,
@@ -6370,6 +6380,7 @@ impl ProductMethod {
             ProductMethod::GuestsDial => false,
             ProductMethod::GuestsHangUp => false,
             ProductMethod::VisitorsAttest => false,
+            ProductMethod::VisitorsListOffers => false,
             ProductMethod::BudgetsList => false,
             ProductMethod::BudgetsSet => true,
             ProductMethod::BudgetsDelete => true,
@@ -6904,6 +6915,7 @@ impl ProductMethod {
             ProductMethod::GuestsDial => ProductLane::Requests,
             ProductMethod::GuestsHangUp => ProductLane::Requests,
             ProductMethod::VisitorsAttest => ProductLane::Requests,
+            ProductMethod::VisitorsListOffers => ProductLane::Requests,
             ProductMethod::BudgetsList => ProductLane::Requests,
             ProductMethod::BudgetsSet => ProductLane::Requests,
             ProductMethod::BudgetsDelete => ProductLane::Requests,
@@ -8596,6 +8608,9 @@ impl ProductMethod {
             }
             ProductMethod::VisitorsAttest => {
                 decodes::<nessa_contract_people::methods::VisitorsAttest>(params)
+            }
+            ProductMethod::VisitorsListOffers => {
+                decodes::<nessa_contract_people::methods::VisitorsListOffers>(params)
             }
             ProductMethod::BudgetsList => {
                 decodes::<nessa_contract_machines::methods::BudgetsList>(params)

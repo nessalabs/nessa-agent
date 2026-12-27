@@ -253,6 +253,7 @@ answered_by_areas! {
     GuestsHangUp
     GuestsRefresh
     VisitorsAttest
+    VisitorsListOffers
     CredentialsIssue
     CredentialsIssueForWindow
     CredentialsList
@@ -730,8 +731,14 @@ impl Gate for SocketGate<'_> {
         super::second_right::admit(self.state, &session, method, params)
             .await
             .map_err(refused)?;
+        let admitted_as = match admitted_as(&initiation) {
+            Some(AdmittedAs::Owner) if super::socket::is_visitor(&session) => AdmittedAs::Visitor {
+                person: session.context().principal_id().clone(),
+            },
+            admitted_as => admitted_as.ok_or(refused("not_allowed"))?,
+        };
         Ok(Allowed {
-            admitted_as: admitted_as(&initiation).ok_or(refused("not_allowed"))?,
+            admitted_as,
             session,
         })
     }

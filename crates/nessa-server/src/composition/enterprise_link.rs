@@ -25,6 +25,7 @@ use nessa_enterprise::link::publication::OwnFacts;
 use nessa_gateway_host::env::{Environment, HostedIdentity, HostedMembership};
 use nessa_secrets::application::SecretStore;
 use nessa_secrets::infrastructure::SqlSealedRows;
+use nessa_types::http_origin::HttpOrigin;
 use std::fmt;
 use std::sync::Arc;
 
@@ -42,6 +43,7 @@ pub(super) struct OfOne<'a> {
     pub key: DeviceKey,
     pub hosted: Option<&'a HostedIdentity>,
     pub gateway: &'a str,
+    pub origin: Option<HttpOrigin>,
     pub clock: Arc<dyn Clock>,
     pub registry_members: &'a [PrincipalId],
 }
@@ -137,6 +139,7 @@ where
         key: start.key,
         sign_in: start.hosted.map(sign_in),
         gateway: start.gateway,
+        origin: start.origin.clone(),
     };
     let desired = of_one_start(&settings)
         .map_err(|error| OfOneStartError::InvalidSettings(error.to_string()))?;
@@ -404,10 +407,9 @@ pub(super) async fn of_one(
                     "reconnecting joined served enterprise while NESSA_IDENTITY_* is still set; the served enterprise view owns identity"
                 );
             }
-            let origin =
-                nessa_types::http_origin::HttpOrigin::parse(raw_origin).ok_or_else(|| {
-                    RunError::Agent(format!("invalid persisted authority origin: {raw_origin}"))
-                })?;
+            let origin = HttpOrigin::parse(raw_origin).ok_or_else(|| {
+                RunError::Agent(format!("invalid persisted authority origin: {raw_origin}"))
+            })?;
             let identity = served_identity.ok_or_else(|| {
                 RunError::Agent(
                     "joined served enterprise requires workload identity to reconnect".into(),
@@ -554,6 +556,7 @@ pub(super) async fn bind_local_owner_in_of_one(
         key,
         sign_in: None,
         gateway,
+        origin: None,
     };
     let desired = of_one_start(&settings)
         .map_err(|error| RunError::Agent(format!("enterprise-of-one settings: {error}")))?;
@@ -748,7 +751,6 @@ mod tests {
         AuthorityAddress, EnterpriseId, EnterpriseName, InviteId, InviteToken, Milliseconds,
         OrgKeys, OrgName,
     };
-    use nessa_types::http_origin::HttpOrigin;
 
     struct DummyIdentity;
 
@@ -935,6 +937,7 @@ mod tests {
                     key: self.key,
                     hosted,
                     gateway: "gw-1",
+                    origin: None,
                     clock: self.clock.clone(),
                     registry_members: &[],
                 },
@@ -1154,6 +1157,7 @@ mod tests {
                 key: fx.key,
                 hosted: None,
                 gateway: "gw-local",
+                origin: None,
                 clock: fx.clock.clone(),
                 registry_members: std::slice::from_ref(&missing),
             },

@@ -12,13 +12,13 @@ use nessa_auth::adapters::org_statement::{open, seal};
 use nessa_auth::adapters::pairing::NativeIdentity;
 use nessa_auth::application::group_admin::{
     GroupAdmin, GroupAdminError, GroupChangeOutcome, GroupChangeRequest, GroupsView, OwnerReach,
-    OwnerWorkStores,
+    OwnerWorkStores, ReachedGroup,
 };
 use nessa_auth::application::pairing::PrivateKeyMaterial;
 use nessa_auth::application::ports::{AccessError, PortFuture};
 use nessa_auth::domain::org_statement::{OrgStatement, StatementBody, MAX_SESSION_LIFE_MS};
-use nessa_auth::domain::{AudienceId, OrganizationId, PersonName, PrincipalId};
-use nessa_contract_people::methods::{SharesRevoke, SharesSet};
+use nessa_auth::domain::{AudienceId, GroupId, GroupName, OrganizationId, PersonName, PrincipalId};
+use nessa_contract_people::methods::{SharesGetCandidates, SharesRevoke, SharesSet};
 use nessa_conversation::application::{
     ConversationCaller, ConversationService, RequestedConversation,
 };
@@ -28,8 +28,8 @@ use nessa_enterprise::application::{
     ApplyAnswer, AuthorityApply, AuthorityFeed, FeedAnswer, OrgBindAnswer,
 };
 use nessa_enterprise::domain::{
-    Binding, Change, EnterpriseId, EnterpriseView, HeldMark, Membership, OrgKeys, OrgPolicy,
-    OrgState, PinnedKeys, ShareSubject, Sharing, VerifiedEmail, ViewOffer, ViewParts,
+    Binding, Change, Directory, EnterpriseId, EnterpriseView, HeldMark, Membership, OrgKeys,
+    OrgPolicy, OrgState, PinnedKeys, ShareSubject, Sharing, VerifiedEmail, ViewOffer, ViewParts,
 };
 use nessa_enterprise::infrastructure::cedar::CedarVisitorPolicy;
 use nessa_enterprise::infrastructure::signer::{AuthoritySigner, Ed25519ViewCheck};
@@ -342,6 +342,7 @@ impl Running {
             Ok(_) => Ok(()),
             Err(VisitorAdmitError::Refused(code)) => Err(code.to_string()),
             Err(VisitorAdmitError::Unavailable) => Err("unavailable".to_owned()),
+            Err(VisitorAdmitError::Statement(refusal)) => Err(refusal.as_str().to_owned()),
         }
     }
 }
@@ -649,4 +650,100 @@ async fn the_gateway_follows_new_views_and_tries_again_by_itself() {
     tokio::time::sleep(Duration::from_secs(1)).await;
     assert_eq!(here.authority.told().0.last(), Some(&2));
     following.abort();
+}
+
+struct Alone;
+
+impl GroupAdmin for Alone {
+    fn owners<'a>(
+        &'a self,
+        _: &'a OrganizationId,
+        _: &'a PrincipalId,
+    ) -> PortFuture<'a, OwnerReach, AccessError> {
+        let everyone = ReachedGroup {
+            id: GroupId::new("everyone").unwrap(),
+            name: GroupName::new("o1").unwrap(),
+            depth: 0,
+            people: Vec::new(),
+        };
+        let reach = OwnerReach {
+            revision: 1,
+            groups: vec![everyone],
+        };
+        Box::pin(async { Ok(reach) })
+    }
+
+    fn groups<'a>(&'a self, _: &'a OrganizationId) -> PortFuture<'a, GroupsView, GroupAdminError> {
+        let view = GroupsView {
+            revision: 1,
+            groups: Vec::new(),
+            members: Vec::new(),
+        };
+        Box::pin(async { Ok(view) })
+    }
+
+    fn change<'a>(
+        &'a self,
+        _: GroupChangeRequest,
+        _: &'a OwnerWorkStores,
+    ) -> PortFuture<'a, GroupChangeOutcome, GroupAdminError> {
+        unreachable!("no groups are changed")
+    }
+}
+
+async fn elsewhere(here: &Organization, query: Value) -> Value {
+    let mut sharing = here.starts().sharing;
+    sharing.groups = Arc::new(Alone);
+    let by = owner(signed_in("owner", "o1"));
+    let found = ask::<SharesGetCandidates>(&sharing, &by, query).await;
+    let found = found.unwrap();
+    assert_eq!(found["complete"], true, "{found}");
+    found["elsewhere"].clone()
+}
+
+#[tokio::test]
+async fn spec_xshare_006_a_sibling_s_people_and_teams_may_be_shared_with() {
+    let here = Organization::with_no_view().await;
+    assert_eq!(elsewhere(&here, json!({})).await, Value::Null);
+    here.hears(1, |parts| {
+        parts.teams = vec![world::team("o1", "Design"), world::team("o2", "Research")];
+        parts.memberships.insert(Membership {
+            person: person(5),
+            organization: org("o2"),
+        });
+    });
+    let kai = json!({ "id": person(KAI).as_str(), "name": "Kai" });
+    let research = json!({ "id": "group-Research", "name": "Research" });
+    let at_o2 = |people: &[&Value], teams: &[&Value]| {
+        let organization = json!({ "organization": "o2", "name": "o2" });
+        json!([{ "organization": organization, "people": people, "teams": teams }])
+    };
+    for (query, found) in [
+        (json!({}), at_o2(&[&kai], &[&research])),
+        (json!({ "query": "KA" }), at_o2(&[&kai], &[])),
+        (json!({ "query": "search" }), at_o2(&[], &[&research])),
+        (json!({ "query": "o2" }), at_o2(&[&kai], &[&research])),
+        (json!({ "query": "ada" }), Value::Null),
+    ] {
+        assert_eq!(elsewhere(&here, query.clone()).await, found, "{query}");
+    }
+}
+
+#[tokio::test]
+async fn spec_xshare_006_who_cannot_be_shared_with_is_not_listed() {
+    for changed in [
+        |parts: &mut ViewParts| {
+            parts.orgs[1].effective_policy.directory = Directory::Hidden;
+        },
+        |parts: &mut ViewParts| {
+            parts.orgs[1].effective_policy.sharing_in = Sharing::Off;
+        },
+        |parts: &mut ViewParts| parts.policy.sharing_out = Sharing::Off,
+        |parts: &mut ViewParts| parts.orgs[1].state = OrgState::Leaving,
+        |parts: &mut ViewParts| parts.issued_at_ms = NOW - 60_001,
+    ] {
+        let here = Organization::with_no_view().await;
+        here.hears(1, changed);
+        assert_eq!(elsewhere(&here, json!({})).await, Value::Null);
+    }
 }

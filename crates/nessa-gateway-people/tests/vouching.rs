@@ -1,6 +1,7 @@
 #[path = "support/world.rs"]
 mod world;
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -11,19 +12,22 @@ use nessa_auth::application::org_publication::{
     RuleChangeRequest,
 };
 use nessa_auth::application::pairing::PrivateKeyMaterial;
+use nessa_auth::application::people_admin::{PersonAdmin, PersonAdminError, PersonRenameRequest};
 use nessa_auth::application::ports::{AccessError, Clock, PortFuture};
 use nessa_auth::application::session::{SessionEvent, SessionJournal, SessionRecord};
 use nessa_auth::domain::org_statement::{StatementBody, MAX_SESSION_LIFE_MS};
 use nessa_auth::domain::pairing::DeviceKey;
-use nessa_auth::domain::{DirectoryListing, OrganizationId, OrganizationRule};
-use nessa_contract_people::methods::VisitorsAttest;
+use nessa_auth::domain::{
+    DirectoryListing, OrganizationId, OrganizationRule, PersonName, PrincipalId,
+};
+use nessa_contract_people::methods::{VisitorsAttest, VisitorsListOffers};
 use nessa_enterprise::application::{VisitorDecision, VisitorPolicyEvaluator};
 use nessa_enterprise::domain::{
-    Revision, Sharing, ViewParts, VisitorAdmitFacts, VisitorCallFacts, VisitorShareGrantFacts,
-    VisitorVouchFacts,
+    Membership, OrgName, Revision, ShareSubject, Sharing, ViewOffer, ViewParts, VisitorAdmitFacts,
+    VisitorCallFacts, VisitorShareGrantFacts, VisitorVouchFacts,
 };
 use nessa_enterprise::infrastructure::cedar::CedarVisitorPolicy;
-use nessa_enterprise::link::application::EnterpriseLink;
+use nessa_enterprise::link::application::{EnterpriseLink, ViewCachePersonNames};
 use nessa_gateway_frame::testing::{ask, Happened, Said};
 use nessa_gateway_frame::testing::{owner, person as signed_in};
 use nessa_gateway_frame::Caller;
@@ -146,6 +150,7 @@ async fn a_member_is_vouched_for_and_it_is_written_down() {
     let until = NOW_MS + MAX_SESSION_LIFE_MS;
     assert_eq!(said["untilMs"], until);
     assert_eq!(said["origin"], "https://o2.example");
+    assert_eq!(said["serverNowMs"], NOW_MS);
 
     let sealed = open(said["statement"].as_str().unwrap()).unwrap();
     let statement = sealed.statement();
@@ -298,6 +303,12 @@ async fn a_visit_that_is_not_named_well_is_refused_and_one_nobody_vouches_for_to
     area.voucher = None;
     let said = ask::<VisitorsAttest>(&area, &caller(), to("o2")).await;
     assert_eq!(said, nothing("unavailable"));
+    let offered = ask::<VisitorsListOffers>(&area, &caller(), json!({})).await;
+    let offered = offered.unwrap();
+    assert_eq!(
+        (&offered["items"], &offered["complete"]),
+        (&json!([]), &json!(true))
+    );
 }
 
 struct Refuses(&'static str);
@@ -337,5 +348,130 @@ async fn a_rule_without_a_code_of_its_own_only_says_no() {
         assert_eq!(said, nothing(told));
         let kept = journal.kept.lock().unwrap();
         assert_eq!(kept[0].event, SessionEvent::VouchRefused(written));
+    }
+}
+
+struct NobodyElse;
+
+impl PersonAdmin for NobodyElse {
+    fn rename<'a>(&'a self, _: PersonRenameRequest) -> PortFuture<'a, u64, PersonAdminError> {
+        Box::pin(async { Err(PersonAdminError::Unavailable) })
+    }
+
+    fn names<'a>(
+        &'a self,
+        _: &'a OrganizationId,
+        _: &'a [PrincipalId],
+    ) -> PortFuture<'a, BTreeMap<PrincipalId, PersonName>, PersonAdminError> {
+        Box::pin(async { Ok(BTreeMap::new()) })
+    }
+}
+
+#[tokio::test]
+async fn spec_visit_015_a_visitor_is_named_as_the_enterprise_knows_them() {
+    let mut view = view();
+    view.memberships.insert(Membership {
+        person: person(6),
+        organization: org("o2"),
+    });
+    let linked = World::holding(Some(view)).area().linked.unwrap();
+    let names = ViewCachePersonNames::new(linked, Arc::new(NobodyElse));
+    let from = |organization: &str, seed| {
+        let id = format!("org:{organization}/{}", person(seed).as_str());
+        PrincipalId::new(id).unwrap()
+    };
+    let asked = [from("o2", 6), from("o2", 5), from("elsewhere", 6)];
+    let named = names.names(&org("o1"), &asked).await.unwrap();
+    let grace = PersonName::new("Grace").unwrap();
+    assert_eq!(named, BTreeMap::from([(from("o2", 6), grace)]));
+}
+
+fn offered(from: &str, subject: ShareSubject, offer_revision: u64) -> ViewOffer {
+    ViewOffer {
+        resource_org: org(from),
+        subject,
+        offer_revision,
+    }
+}
+
+async fn offers(world: World, by: &Caller) -> Result<Value, Said> {
+    let area = vouching(world, Arc::default());
+    ask::<VisitorsListOffers>(&area, by, json!({})).await
+}
+
+fn told(from: &str, kind: &str, id: &str, revision: u64) -> Value {
+    json!({
+        "organization": { "organization": from, "name": from },
+        "subject": { "kind": kind, "id": id, "organizationId": "o1" },
+        "offerRevision": revision,
+    })
+}
+
+#[tokio::test]
+async fn spec_visit_016_each_organization_that_shares_with_me_is_listed_once() {
+    let mut view = view();
+    let mut third = view.orgs[1].clone();
+    third.organization = org("o3");
+    third.name = OrgName::new("o3").unwrap();
+    view.orgs.push(third);
+    let mut quiet = view.orgs[0].clone();
+    quiet.organization = org("o4");
+    view.orgs.push(quiet);
+    let design = ShareSubject::Team {
+        organization: org("o1"),
+        group: team("o1", "Design").group,
+    };
+    let me = || ShareSubject::Person(person(6));
+    view.offers = BTreeSet::from([
+        offered("o2", design.clone(), 9),
+        offered("o2", me(), 3),
+        offered("o3", design, 4),
+        offered("o4", me(), 1),
+        offered("gone", me(), 1),
+        offered("o3", ShareSubject::Person(person(5)), 7),
+    ]);
+    let design = team("o1", "Design").group;
+    for (seed, items) in [
+        (
+            6,
+            json!([
+                told("o2", "person", person(6).as_str(), 3),
+                told("o3", "group", design.as_str(), 4)
+            ]),
+        ),
+        (5, json!([told("o3", "person", person(5).as_str(), 7)])),
+    ] {
+        let by = owner(signed_in(person(seed).as_str(), "o1"));
+        let said = offers(World::holding(Some(view.clone())), &by).await;
+        let told = json!({ "items": items, "serverNowMs": NOW_MS, "complete": true });
+        assert_eq!(said, Ok(told));
+    }
+}
+
+#[tokio::test]
+async fn spec_visit_016_a_new_offer_is_told_at_once() {
+    let mut newer = view();
+    newer.revision = Revision::new(3).unwrap();
+    let me = ShareSubject::Person(person(5));
+    newer.offers = BTreeSet::from([offered("o2", me, 1)]);
+    let mut world = World::holding(Some(view()));
+    world.next = Some(newer);
+    let said = offers(world, &caller()).await.unwrap();
+    let mine = told("o2", "person", person(5).as_str(), 1);
+    assert_eq!(said["items"], json!([mine]));
+}
+
+#[tokio::test]
+async fn spec_visit_016_offers_are_told_from_a_fresh_view_while_sharing_in_is_on() {
+    let mut late = World::holding(Some(view()));
+    late.now_ms = NOW_MS + 60_001;
+    let mut shut = view();
+    shut.policy.sharing_in = Sharing::Off;
+    for (world, rule) in [
+        (World::holding(None), "view_too_old"),
+        (late, "view_too_old"),
+        (World::holding(Some(shut)), "sharing_in_off"),
+    ] {
+        assert_eq!(offers(world, &caller()).await, nothing(rule));
     }
 }

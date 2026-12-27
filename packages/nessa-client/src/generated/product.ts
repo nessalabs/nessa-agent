@@ -387,13 +387,13 @@ export interface SharedResourceRef {
   /** The project, session or issue id. */
   id: string
 }
-/** Who a share reaches: one person of the organization, or one team (and everyone in it and in the teams under it). */
+/** Who a share reaches: one person, or one team (and everyone in it and in the teams under it). */
 export interface ShareSubjectRef {
   /** A person, or a team (group). */
   kind: "person" | "group"
-  /** The person's principal id or the group's id. */
+  /** The person's principal id (their enterprise person id with an organizationId of another organization of the enterprise) or the group's id. */
   id: string
-  /** For a person or team of the organization this gateway is linked to (organization.link): that organization's id. Absent for this gateway's own people and teams. */
+  /** For a person or team of the organization this gateway is linked to (organization.link), or of another organization of the enterprise: that organization's id. Absent for this gateway's own people and teams. */
   organizationId?: string
 }
 /** What the share allows. read: read it. comment: read it and leave comments. use: read, comment and drive it (start, steer and answer turns). */
@@ -499,14 +499,38 @@ export interface SharesGetCandidatesParams {
   /** Only the people whose principal id, and the teams whose name or id, contain this text, ignoring case: how a picker reaches someone a full answer left out. */
   query?: string
 }
-/** The people of the caller's organization, the caller first, and its teams, the root first. Nobody outside the organization is listed. Whether a share is given is still shares.set's to decide. */
+/** The people of the caller's organization, the caller first, and its teams, the root first; then the people and teams of each other organization of the enterprise that may be shared with. Whether a share is given is still shares.set's to decide. */
 export interface SharesGetCandidatesResult {
   /** At most 128. */
   people: OwnerPerson[]
   /** At most 256. */
   teams: ShareCandidateTeam[]
-  /** False when the organization has more people or teams than one answer lists. */
+  /** The other organizations with somebody to share with, sorted by name. A person in several of them is listed once, and nobody already in people. Absent when there are none. */
+  elsewhere?: ShareCandidateOrganization[]
+  /** False when there are more people or teams than one answer lists. */
   complete: boolean
+}
+/** Another organization of the enterprise, and who in it may be shared with. A share names its id as the subject's organizationId. */
+export interface ShareCandidateOrganization {
+  organization: DirectoryOrganization
+  /** At most 128, sorted by name. */
+  people: ShareCandidatePerson[]
+  /** At most 256, sorted by name. */
+  teams: ShareCandidateOutsideTeam[]
+}
+/** A person of another organization of the enterprise. */
+export interface ShareCandidatePerson {
+  /** Their enterprise person id, as a share subject. */
+  id: string
+  /** What they are called. */
+  name: PersonName
+}
+/** A team of another organization of the enterprise. */
+export interface ShareCandidateOutsideTeam {
+  /** The team id, as a share subject. */
+  id: string
+  /** The team name. */
+  name: string
 }
 /** A team of the caller's organization. */
 export interface ShareCandidateTeam {
@@ -11035,6 +11059,25 @@ export interface VisitorsAttestResult {
   untilMs: number
   /** The origin of the organization being visited. */
   origin: string
+  /** The gateway's clock when it vouched, Unix milliseconds. */
+  serverNowMs: number
+}
+/** Result of visitors.listOffers: the organizations of this enterprise that share something with the caller, each once, sorted by name. */
+export interface VisitorsListOffersResult {
+  /** At most 256. */
+  items: VisitorOffer[]
+  /** The gateway's clock when it read them, Unix milliseconds. */
+  serverNowMs: number
+  /** False when more organizations share with the caller than one answer lists. */
+  complete: boolean
+}
+/** One organization that shares something with the caller, and what to name when visiting it. */
+export interface VisitorOffer {
+  organization: DirectoryOrganization
+  /** Who the organization shares with: the caller, or a team the caller reaches. organizationId is the caller's own organization. */
+  subject: ShareSubjectRef
+  /** The offer's revision, which the visit names. */
+  offerRevision: number
 }
 /** Keep the caller's dial to a teammate's personal gateway with a guest statement the organization signed for this gateway's guest key. The dial belongs to the person behind the caller; their windows share it. An older statement than the held one is kept out, not refused. */
 export interface GuestsDialParams {
@@ -11941,7 +11984,7 @@ export const DirectoryErrorCode = {
 } as const
 export type DirectoryErrorCode =
   (typeof DirectoryErrorCode)[keyof typeof DirectoryErrorCode]
-/** Why this gateway vouches for nobody in visitors.attest; nothing was sealed, and the refusal is recorded when the journal can be written. not_active_member: the caller is no active member of this organization in the enterprise. not_a_person: only a person's own window may ask. sharing_in_off: this organization takes nothing shared from others. target_has_no_origin: the organization has no address to visit. target_not_joined: toward is not another organization of this enterprise. view_too_old: this gateway holds no enterprise view, or one past its maximum age; ask again. */
+/** Why this gateway vouches for nobody in visitors.attest, or lists no offers in visitors.listOffers; nothing was sealed, and a refused vouch is recorded when the journal can be written. not_active_member: the caller is no active member of this organization in the enterprise. not_a_person: only a person's own window may ask. sharing_in_off: this organization takes nothing shared from others. target_has_no_origin: the organization has no address to visit. target_not_joined: toward is not another organization of this enterprise. view_too_old: this gateway holds no enterprise view, or one past its maximum age; ask again. */
 export const VisitorStatementErrorCode = {
   NotActiveMember: "not_active_member",
   NotAPerson: "not_a_person",
@@ -15150,6 +15193,7 @@ export const ProductMethod = {
   GuestsDial: "guests.dial",
   GuestsHangUp: "guests.hangUp",
   VisitorsAttest: "visitors.attest",
+  VisitorsListOffers: "visitors.listOffers",
   BudgetsList: "budgets.list",
   BudgetsSet: "budgets.set",
   BudgetsDelete: "budgets.delete",
@@ -15934,6 +15978,7 @@ export const productReadyMethods = [
   "guests.dial",
   "guests.hangUp",
   "visitors.attest",
+  "visitors.listOffers",
   "budgets.list",
   "budgets.set",
   "budgets.delete",
@@ -16466,6 +16511,7 @@ export const productMethodGrants = {
   "guests.dial": "sharing.manage",
   "guests.hangUp": "sharing.manage",
   "visitors.attest": "organization.visit",
+  "visitors.listOffers": "organization.visit",
   "budgets.list": "usage.manage",
   "budgets.set": "usage.manage",
   "budgets.delete": "usage.manage",

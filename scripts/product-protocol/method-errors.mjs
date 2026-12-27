@@ -309,7 +309,7 @@ export const methodErrorEnums = {
   TabErrorCode: ["window.openTab"],
   TerminalErrorCode: ["terminals."],
   VaultErrorCode: ["vault."],
-  VisitorStatementErrorCode: ["visitors.attest"],
+  VisitorStatementErrorCode: ["visitors.attest", "visitors.listOffers"],
   VoiceErrorCode: [
     "voice.deleteKey",
     "voice.endCall",

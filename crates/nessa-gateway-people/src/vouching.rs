@@ -9,18 +9,26 @@ use nessa_auth::application::session::{
 use nessa_auth::domain::org_statement::{OrgStatement, StatementBody, MAX_SESSION_LIFE_MS};
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{GroupId, OrganizationId, PrincipalId};
-use nessa_contract_people::methods::VisitorsAttest;
-use nessa_contract_people::methods::VisitorsAttestError;
-use nessa_contract_people::shapes::{VisitorsAttestParams, VisitorsAttestResult};
+use nessa_contract_people::methods::{
+    VisitorsAttest, VisitorsAttestError, VisitorsListOffers, VisitorsListOffersError,
+};
+use nessa_contract_people::shapes::{
+    DirectoryOrganization, ShareSubjectRef, VisitorOffer, VisitorsAttestParams,
+    VisitorsAttestResult, VisitorsListOffersResult,
+};
 use nessa_enterprise::application::{VisitorDecision, VisitorPolicyEvaluator};
 use nessa_enterprise::domain::{
-    fresh, vouch_facts, EnterpriseView, PersonId, Sharing, VisitorVouchFacts, VouchFacts,
+    fresh, offers_to, vouch_facts, EnterpriseView, PersonId, ShareSubject, Sharing,
+    VisitorVouchFacts, VouchFacts,
 };
 use nessa_enterprise::link::application::LinkedOrganization;
-use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
-use nessa_product_values::{ErrorCode, Method, SharedRefusal};
+use nessa_gateway_frame::{fit, Caller, Handle, Refused, Routes};
+use nessa_product_values::{ErrorCode, Method, NoParams, SharedRefusal};
+use nessa_protocol::protocol::LISTED_ROOM_BYTES;
 
 use crate::attest::OrgSeal;
+
+const MOST_OFFERS: usize = 256;
 
 pub struct Voucher {
     pub linked: Arc<LinkedOrganization>,
@@ -36,7 +44,10 @@ pub struct VouchingArea {
 
 impl VouchingArea {
     pub fn routes(self) -> Routes {
-        Routes::new().on::<VisitorsAttest, _>(&Arc::new(self))
+        let area = Arc::new(self);
+        Routes::new()
+            .on::<VisitorsAttest, _>(&area)
+            .on::<VisitorsListOffers, _>(&area)
     }
 }
 
@@ -65,20 +76,87 @@ impl Handle<VisitorsAttest> for VouchingArea {
         let (toward, window_key) = toward.zip(key).ok_or(malformed)?;
         let visit = Visit { toward, window_key };
         let voucher = self.voucher.as_ref().ok_or(unavailable())?;
-        let person = voucher.linked.local_person(caller.principal()).await;
-        let organization = voucher.linked.link.organization();
-        let registry = voucher.linked.registry.snapshot(organization).await;
-        let known = Known {
-            registry: registry.map_err(|_| unavailable())?,
-            view: voucher.linked.link.cache().held(),
-            person,
-            now_ms: self.clock.unix_milliseconds(),
-        };
+        let known = self.known(voucher, caller).await.ok_or(unavailable())?;
         let facts = known.facts(caller, &visit);
         if let VisitorDecision::Deny(rule) = voucher.policy.evaluate_vouch(&facts) {
             return Err(voucher.refuse(caller, &visit, &known, &rule).await);
         }
         voucher.vouch(caller, visit, known).await
+    }
+}
+
+#[async_trait]
+impl Handle<VisitorsListOffers> for VouchingArea {
+    async fn handle(
+        &self,
+        caller: &Caller,
+        _: NoParams,
+    ) -> Result<VisitorsListOffersResult, Refused<VisitorsListOffersError>> {
+        let unavailable = || Refused::Shared(SharedRefusal::Unavailable);
+        if caller.session().kind() != SessionKind::Person {
+            return Err(Refused::Because(VisitorsListOffersError::NotAPerson));
+        }
+        let Some(voucher) = &self.voucher else {
+            return Ok(VisitorsListOffersResult {
+                items: Vec::new(),
+                server_now_ms: self.clock.unix_milliseconds(),
+                complete: true,
+            });
+        };
+        voucher.linked.link.catch_up().await;
+        let known = self.known(voucher, caller).await.ok_or(unavailable())?;
+        let view = known.view.as_ref();
+        let view = view
+            .filter(|view| fresh(view, known.now_ms))
+            .ok_or(Refused::Because(VisitorsListOffersError::ViewTooOld))?;
+        if !known.sharing_in() {
+            return Err(Refused::Because(VisitorsListOffersError::SharingInOff));
+        }
+        let person = known.person.as_ref();
+        let person = person.filter(|person| view.is_member(person, view.organization()));
+        let offers = person.map_or_else(Vec::new, |person| {
+            offers_to(view, person, &known.groups(caller, person))
+        });
+        let items = offers.into_iter().map(|(entry, offer)| VisitorOffer {
+            organization: DirectoryOrganization {
+                organization: entry.organization.as_str().to_owned(),
+                name: entry.name.as_str().to_owned(),
+            },
+            subject: subject(&offer.subject, view.organization()),
+            offer_revision: offer.offer_revision,
+        });
+        let (items, complete) = fit(items.collect(), MOST_OFFERS, LISTED_ROOM_BYTES);
+        Ok(VisitorsListOffersResult {
+            items,
+            server_now_ms: known.now_ms,
+            complete,
+        })
+    }
+}
+
+fn subject(offered: &ShareSubject, home: &OrganizationId) -> ShareSubjectRef {
+    let (kind, id) = match offered {
+        ShareSubject::Person(person) => ("person", person.as_str()),
+        ShareSubject::Team { group, .. } => ("group", group.as_str()),
+    };
+    ShareSubjectRef {
+        kind: kind.to_owned(),
+        id: id.to_owned(),
+        organization_id: Some(home.as_str().to_owned()),
+    }
+}
+
+impl VouchingArea {
+    async fn known(&self, voucher: &Voucher, caller: &Caller) -> Option<Known> {
+        let linked = &voucher.linked;
+        let person = linked.local_person(caller.principal()).await;
+        let registry = linked.registry.snapshot(linked.link.organization()).await;
+        Some(Known {
+            registry: registry.ok()?,
+            view: linked.link.cache().held(),
+            person,
+            now_ms: self.clock.unix_milliseconds(),
+        })
     }
 }
 
@@ -231,6 +309,7 @@ impl Voucher {
             statement: sealed,
             until_ms,
             origin,
+            server_now_ms: known.now_ms,
         })
     }
 }

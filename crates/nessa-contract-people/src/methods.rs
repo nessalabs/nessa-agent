@@ -87,6 +87,7 @@ pub mod names {
     pub const GUESTS_DIAL: &str = "guests.dial";
     pub const GUESTS_HANG_UP: &str = "guests.hangUp";
     pub const VISITORS_ATTEST: &str = "visitors.attest";
+    pub const VISITORS_LIST_OFFERS: &str = "visitors.listOffers";
     pub const AGENT_PROFILES_LIST: &str = "agentProfiles.list";
     pub const AGENT_PROFILES_SAVE: &str = "agentProfiles.save";
     pub const AGENT_PROFILES_DELETE: &str = "agentProfiles.delete";
@@ -179,6 +180,7 @@ pub mod names {
         GUESTS_DIAL,
         GUESTS_HANG_UP,
         VISITORS_ATTEST,
+        VISITORS_LIST_OFFERS,
         AGENT_PROFILES_LIST,
         AGENT_PROFILES_SAVE,
         AGENT_PROFILES_DELETE,
@@ -1449,6 +1451,22 @@ impl ErrorCode for VisitorsAttestError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VisitorsListOffersError {
+    NotAPerson,
+    SharingInOff,
+    ViewTooOld,
+}
+impl ErrorCode for VisitorsListOffersError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::NotAPerson => "not_a_person",
+            Self::SharingInOff => "sharing_in_off",
+            Self::ViewTooOld => "view_too_old",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AgentProfilesListError {}
 impl ErrorCode for AgentProfilesListError {
     fn code(&self) -> &'static str {
@@ -2487,6 +2505,17 @@ impl Method for VisitorsAttest {
     type Params = shapes::VisitorsAttestParams;
     type Answer = shapes::VisitorsAttestResult;
     type Error = VisitorsAttestError;
+}
+pub struct VisitorsListOffers;
+impl Method for VisitorsListOffers {
+    const NAME: &'static str = names::VISITORS_LIST_OFFERS;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("organization.visit");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = NoParams;
+    type Answer = shapes::VisitorsListOffersResult;
+    type Error = VisitorsListOffersError;
 }
 pub struct AgentProfilesList;
 impl Method for AgentProfilesList {

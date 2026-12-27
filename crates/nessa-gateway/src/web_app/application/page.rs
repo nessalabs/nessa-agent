@@ -33,7 +33,7 @@ impl Page {
             "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' {scripts}; \
              style-src 'self' 'unsafe-inline'; font-src 'self' data:; \
              media-src 'self' data: blob:; img-src 'self' blob: data: https:; \
-             connect-src 'self' {socket} blob: https:{reached}; worker-src 'self' blob:; \
+             connect-src 'self' {socket} blob: https: wss:{reached}; worker-src 'self' blob:; \
              object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'"
         )
     }

@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use std::time::Duration;
 
 use crate::product::method_list::{action_for_method, ProductMethod};
@@ -6,14 +7,15 @@ use nessa_auth::application::ports::{
     AccessError, AccessRefusal, AccessSnapshot, Decision, SessionEvidence,
 };
 use nessa_auth::application::session::{
-    AuthenticatedSession, GuestCallFacts, ReadCurrentSession, ResumeSession, SessionEnd,
-    GUEST_CREDENTIAL_PREFIX,
+    AuthenticatedSession, GuestCallFacts, GuestCallPolicy, ReadCurrentSession, ResumeSession,
+    SessionEnd, GUEST_CREDENTIAL_PREFIX, VISITOR_CREDENTIAL_PREFIX,
 };
 use nessa_auth::domain::Action;
 use nessa_product_values::shapes::ConnectionCloseReason;
 use nessa_timer::clock::timeout;
 
 use crate::product::state::ProductRouteState;
+use crate::product::visitor::VisitorSeat;
 use crate::timer::clock;
 use nessa_browser_sessions::application::{
     invalidation_reason, BrowserSessionVerifier, ReadBrowserSession,
@@ -22,31 +24,61 @@ use nessa_browser_sessions::domain::value_objects::RemovalReason;
 
 pub(in crate::product) enum Standing {
     Registry(Box<AccessSnapshot>),
-    Guest { revision: u64 },
+    Outside { revision: u64 },
 }
 
 impl Standing {
     pub(super) fn revision(&self) -> u64 {
         match self {
             Self::Registry(snapshot) => snapshot.revision,
-            Self::Guest { revision } => *revision,
+            Self::Outside { revision } => *revision,
         }
     }
 }
 
-pub(in crate::product) fn is_guest(session: &AuthenticatedSession) -> bool {
+pub(in crate::product) fn is_outside(session: &AuthenticatedSession) -> bool {
     session
         .context()
         .credential_id()
         .as_str()
         .starts_with(GUEST_CREDENTIAL_PREFIX)
+        || is_visitor(session)
 }
 
-pub(in crate::product) fn guest_admits(
+pub(in crate::product) fn is_visitor(session: &AuthenticatedSession) -> bool {
+    let credential = session.context().credential_id();
+    credential.as_str().starts_with(VISITOR_CREDENTIAL_PREFIX)
+}
+
+fn visiting(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+) -> Result<Arc<VisitorSeat>, AccessError> {
+    let visitors = state.accounts.visitor.as_ref();
+    visitors
+        .and_then(|visitors| visitors.seat(session.context().credential_id()))
+        .ok_or(AccessError::CredentialExpired)
+}
+
+pub(in crate::product) fn outside_admits(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
     method: &str,
 ) -> Result<bool, AccessError> {
+    let asked = |calls: &dyn GuestCallPolicy, active| {
+        calls.admits(&GuestCallFacts {
+            guest: session.context().principal_id().as_str(),
+            method,
+            guest_method: ProductMethod::parse(method).is_some_and(ProductMethod::guest),
+            active,
+        })
+    };
+    if is_visitor(session) {
+        let visitors = state.accounts.visitor.as_ref();
+        let visitors = visitors.ok_or(AccessError::InvalidCredential)?;
+        let seated = visiting(state, session).is_ok_and(|seat| seat.ended().is_none());
+        return asked(visitors.calls.as_ref(), seated);
+    }
     let guests = state
         .accounts
         .guests
@@ -56,26 +88,39 @@ pub(in crate::product) fn guest_admits(
         .roster
         .current_by_credential(session.context().credential_id())
         .is_some();
-    guests.calls.admits(&GuestCallFacts {
-        guest: session.context().principal_id().as_str(),
-        method,
-        guest_method: ProductMethod::parse(method).is_some_and(ProductMethod::guest),
-        active,
-    })
+    asked(guests.calls.as_ref(), active)
 }
 
-pub(super) fn guest_changes(
+pub(super) enum OutsideChanges {
+    Guests(tokio::sync::watch::Receiver<u64>),
+    Visitor(tokio::sync::watch::Receiver<Option<SessionEnd>>),
+}
+
+impl OutsideChanges {
+    pub(super) async fn changed(&mut self) -> Result<(), tokio::sync::watch::error::RecvError> {
+        match self {
+            Self::Guests(roster) => roster.changed().await,
+            Self::Visitor(end) => end.changed().await,
+        }
+    }
+}
+
+pub(super) fn outside_changes(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
-) -> Option<tokio::sync::watch::Receiver<u64>> {
-    if !is_guest(session) {
+) -> Option<OutsideChanges> {
+    if is_visitor(session) {
+        let seat = visiting(state, session).ok()?;
+        return Some(OutsideChanges::Visitor(seat.end_watch()));
+    }
+    if !is_outside(session) {
         return None;
     }
     state
         .accounts
         .guests
         .as_ref()
-        .map(|guests| guests.roster.changes())
+        .map(|guests| OutsideChanges::Guests(guests.roster.changes()))
 }
 
 pub(in crate::product) async fn expired(state: &ProductRouteState, session: &AuthenticatedSession) {
@@ -93,7 +138,10 @@ pub(super) fn current_expiry(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
 ) -> Option<u64> {
-    if !is_guest(session) {
+    if is_visitor(session) {
+        return None;
+    }
+    if !is_outside(session) {
         return session.expires_at();
     }
     Some(
@@ -111,6 +159,45 @@ pub(super) fn current_expiry(
     )
 }
 
+fn ended_as(end: Option<SessionEnd>) -> AccessError {
+    match end {
+        Some(
+            SessionEnd::Unlinked
+            | SessionEnd::Replaced
+            | SessionEnd::HungUp
+            | SessionEnd::OfferWithdrawn
+            | SessionEnd::HomeLeft
+            | SessionEnd::SharingOff
+            | SessionEnd::SubjectGone,
+        ) => AccessError::InactiveMembership,
+        Some(
+            SessionEnd::Closed
+            | SessionEnd::Expired
+            | SessionEnd::RefreshRefused
+            | SessionEnd::ViewAged
+            | SessionEnd::Restart,
+        )
+        | None => AccessError::CredentialExpired,
+    }
+}
+
+async fn visitor_current(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+) -> Result<(AuthenticatedSession, Standing), AccessError> {
+    let seat = visiting(state, session)?;
+    let current = seat
+        .current(state)
+        .await
+        .map_err(|()| ended_as(seat.ended()))?;
+    Ok((
+        current.identity,
+        Standing::Outside {
+            revision: current.claim.registry_revision,
+        },
+    ))
+}
+
 pub(super) fn guest_current(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
@@ -124,31 +211,13 @@ pub(super) fn guest_current(
     let current = guests
         .roster
         .current_by_credential(credential)
-        .ok_or_else(|| match guests.roster.ended_by_credential(credential) {
-            Some(
-                SessionEnd::Unlinked
-                | SessionEnd::Replaced
-                | SessionEnd::HungUp
-                | SessionEnd::OfferWithdrawn
-                | SessionEnd::HomeLeft
-                | SessionEnd::SharingOff
-                | SessionEnd::SubjectGone,
-            ) => AccessError::InactiveMembership,
-            Some(
-                SessionEnd::Closed
-                | SessionEnd::Expired
-                | SessionEnd::RefreshRefused
-                | SessionEnd::ViewAged
-                | SessionEnd::Restart,
-            )
-            | None => AccessError::CredentialExpired,
-        })?;
+        .ok_or_else(|| ended_as(guests.roster.ended_by_credential(credential)))?;
     if current.principal() != session.context().principal_id() {
         return Err(AccessError::IdentityMismatch);
     }
     Ok((
         current.identity().clone(),
-        Standing::Guest {
+        Standing::Outside {
             revision: current.facts().registry_revision(),
         },
     ))
@@ -184,8 +253,8 @@ pub async fn admit_now(
     method: &str,
 ) -> Result<AuthenticatedSession, &'static str> {
     let current = current_session_now(state, session).await?;
-    if is_guest(&current) {
-        return match guest_admits(state, &current, method) {
+    if is_outside(&current) {
+        return match outside_admits(state, &current, method) {
             Ok(true) => Ok(current),
             Ok(false) => Err("not_allowed"),
             Err(_) => Err("busy"),
@@ -240,7 +309,7 @@ pub(super) async fn current_snapshot(
 ) -> Result<AccessSnapshot, AccessError> {
     match current_identity(state, session).await? {
         (_, Standing::Registry(snapshot)) => Ok(*snapshot),
-        (_, Standing::Guest { .. }) => Err(AccessError::InvalidCredential),
+        (_, Standing::Outside { .. }) => Err(AccessError::InvalidCredential),
     }
 }
 
@@ -260,7 +329,10 @@ pub(super) async fn current_identity_inner(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
 ) -> Result<(AuthenticatedSession, Standing), AccessError> {
-    if is_guest(session) {
+    if is_visitor(session) {
+        return visitor_current(state, session).await;
+    }
+    if is_outside(session) {
         return guest_current(state, session);
     }
     if let Some(id) = &state.browser.session_id {

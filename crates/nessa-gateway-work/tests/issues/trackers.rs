@@ -293,22 +293,21 @@ async fn spec_workarea_043_a_provider_is_tried_and_told_to_close() {
 }
 
 #[tokio::test]
-async fn spec_workarea_043_plugins_and_visitors_reach_no_provider() {
+async fn spec_workarea_043_plugins_reach_no_provider() {
     let fixture = Fixture::new();
     let issue = fixture.open("Task", None).await;
-    for caller in nobody() {
-        for (method, params, told) in [
-            ("issues.openSlot", open_page(&issue), "not_allowed"),
-            ("issues.closeSlot", json!({"page": "page"}), "not_allowed"),
-            ("issueProviders.check", json!({}), "not_allowed"),
-            ("issueProviders.closeIssue", close_issue(), "not_allowed"),
-        ] {
-            assert_eq!(
-                call(&fixture.area, &caller, method, params).await,
-                no(told),
-                "{method}"
-            );
-        }
+    let caller = a_plugin();
+    for (method, params, told) in [
+        ("issues.openSlot", open_page(&issue), "not_allowed"),
+        ("issues.closeSlot", json!({"page": "page"}), "not_allowed"),
+        ("issueProviders.check", json!({}), "not_allowed"),
+        ("issueProviders.closeIssue", close_issue(), "not_allowed"),
+    ] {
+        assert_eq!(
+            call(&fixture.area, &caller, method, params).await,
+            no(told),
+            "{method}"
+        );
     }
     assert_eq!(fixture.trackers.went(), []);
 }

@@ -15,7 +15,8 @@ use nessa_auth::application::pairing::PrivateKeyMaterial;
 use nessa_auth::application::ports::{AccessError, Clock, PortFuture};
 use nessa_auth::application::session::{SessionEnd, SessionEvent, SessionJournal, SessionRecord};
 use nessa_auth::domain::org_statement::{
-    OrgStatement, StatementBody, StatementKind, CLOCK_SKEW_MS, MAX_SESSION_LIFE_MS,
+    OrgStatement, StatementBody, StatementKind, StatementRefusal, CLOCK_SKEW_MS,
+    MAX_SESSION_LIFE_MS,
 };
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{AudienceId, GroupId, OrganizationId, PersonName, PrincipalId};
@@ -295,7 +296,7 @@ async fn spec_visit006_visitor_opens_session_and_offer_withdrawn_closes() {
         .check_call(
             &admitted.session.slot,
             &mut admitted.gate,
-            "visitor.status",
+            "shares.listReceived",
             true
         )
         .await
@@ -308,10 +309,11 @@ async fn spec_visit006_visitor_opens_session_and_offer_withdrawn_closes() {
             .check_call(
                 &admitted.session.slot,
                 &mut admitted.gate,
-                "visitor.status",
+                "shares.listReceived",
                 true
             )
-            .await,
+            .await
+            .map(|_| ()),
         Err("no_offer".to_owned())
     );
     assert!(admitted.session.is_ended());
@@ -324,7 +326,7 @@ async fn spec_visit006_visitor_opens_session_and_offer_withdrawn_closes() {
     let records = fx.journal.records();
     assert!(records.iter().any(|r| {
         r.event == SessionEvent::Denied
-            && r.method.as_deref() == Some("visitor.status")
+            && r.method.as_deref() == Some("shares.listReceived")
             && r.initiator.as_ref() == Some(&expected_principal)
             && r.visitor
                 .as_ref()
@@ -475,7 +477,7 @@ async fn spec_visit006_statement_refreshed_before_expiry_and_subject_gone_closes
     );
     assert!(fx.journal.records().iter().any(|r| {
         r.event == SessionEvent::Denied
-            && r.method.as_deref() == Some("visitor.refresh")
+            && r.method.as_deref() == Some("guests.refresh")
             && r.initiator.as_ref() == Some(&expected_principal)
             && r.visitor
                 .as_ref()
@@ -486,7 +488,7 @@ async fn spec_visit006_statement_refreshed_before_expiry_and_subject_gone_closes
         .check_call(
             &admitted.session.slot,
             &mut admitted.gate,
-            "visitor.status",
+            "shares.listReceived",
             true
         )
         .await
@@ -636,7 +638,7 @@ async fn spec_visit006_new_share_keeps_session() {
         .check_call(
             &admitted.session.slot,
             &mut admitted.gate,
-            "visitor.status",
+            "shares.listReceived",
             true
         )
         .await
@@ -670,7 +672,7 @@ async fn spec_visit008_unlink_leaves_visitors() {
         .check_call(
             &admitted.session.slot,
             &mut admitted.gate,
-            "visitor.status",
+            "shares.listReceived",
             true
         )
         .await
@@ -730,7 +732,7 @@ async fn spec_visit007_pre_policy_validation_refusals_journaled() {
         .unwrap_err();
     assert_eq!(
         err,
-        VisitorAdmitError::Refused("statement_other_key".to_owned())
+        VisitorAdmitError::Statement(StatementRefusal::OtherKey)
     );
     let records = fx.journal.records();
     assert!(records.iter().any(|r| {
@@ -755,12 +757,12 @@ async fn spec_visit007_pre_policy_validation_refusals_journaled() {
         .unwrap_err();
     assert_eq!(
         refresh_err,
-        VisitorAdmitError::Refused("statement_other_key".to_owned())
+        VisitorAdmitError::Statement(StatementRefusal::OtherKey)
     );
     let records = fx.journal.records();
     assert!(records.iter().any(|r| {
         r.event == SessionEvent::Denied
-            && r.method.as_deref() == Some("visitor.refresh")
+            && r.method.as_deref() == Some("guests.refresh")
             && r.initiator.as_ref() == Some(&expected_principal)
             && r.visitor
                 .as_ref()
@@ -796,17 +798,18 @@ async fn spec_visit007_check_call_missing_view_attributes_denied_initiator_not_e
             .check_call(
                 &admitted.session.slot,
                 &mut admitted.gate,
-                "visitor.status",
+                "shares.listReceived",
                 true
             )
-            .await,
+            .await
+            .map(|_| ()),
         Err("view_too_old".to_owned())
     );
     assert!(admitted.session.is_ended());
     let records = fx.journal.records();
     assert!(records.iter().any(|r| {
         r.event == SessionEvent::Denied
-            && r.method.as_deref() == Some("visitor.status")
+            && r.method.as_deref() == Some("shares.listReceived")
             && r.initiator.as_ref() == Some(&expected_principal)
             && r.visitor
                 .as_ref()

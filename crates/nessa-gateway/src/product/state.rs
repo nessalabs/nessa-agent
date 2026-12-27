@@ -596,7 +596,7 @@ impl ProductRouteState {
         use nessa_auth::application::ports::AccessError;
         let credential = session.context().credential_id();
         let service = self.conversation.service.as_ref();
-        if super::socket::is_guest(session) {
+        if super::socket::is_outside(session) {
             let service = service.ok_or(AccessError::Unavailable)?;
             let registry = service
                 .registry_steady()
@@ -607,12 +607,16 @@ impl ProductRouteState {
                 false => None,
             };
             let shares = service.shares_steady().await;
-            let guests = self
-                .accounts
-                .guests
-                .as_ref()
-                .ok_or(AccessError::InvalidCredential)?;
-            if guests.roster.current_by_credential(credential).is_none() {
+            let current = if super::socket::is_visitor(session) {
+                let visitors = self.accounts.visitor.as_ref();
+                let seat = visitors.and_then(|visitors| visitors.seat(credential));
+                seat.is_some_and(|seat| seat.ended().is_none())
+            } else {
+                let guests = self.accounts.guests.as_ref();
+                guests
+                    .is_some_and(|guests| guests.roster.current_by_credential(credential).is_some())
+            };
+            if !current {
                 return Err(AccessError::InvalidCredential);
             }
             return Ok(Box::new((registry, moving, shares)));

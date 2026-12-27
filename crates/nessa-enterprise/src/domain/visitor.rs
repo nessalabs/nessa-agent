@@ -1,6 +1,6 @@
 use super::publication::ShareSubject;
 use super::values::{EnterpriseId, PersonId, Revision, Sharing, Standing};
-use super::view::{fresh, EnterpriseView};
+use super::view::{fresh, EnterpriseView, OrgEntry, ViewOffer};
 use nessa_auth::domain::org_statement::{
     statement_current, VisitorSessionProof, CLOCK_SKEW_MS, MAX_SESSION_LIFE_MS,
 };
@@ -140,6 +140,37 @@ pub fn subject_reaches(
             group,
         } => organization == signer && groups.contains(group),
     }
+}
+
+pub fn offers_to<'a>(
+    view: &'a EnterpriseView,
+    person: &PersonId,
+    groups: &[GroupId],
+) -> Vec<(&'a OrgEntry, &'a ViewOffer)> {
+    let mut found: Vec<(&OrgEntry, &ViewOffer)> = Vec::new();
+    let mut offers: Vec<&ViewOffer> = view.offers().iter().collect();
+    offers.sort_by_key(|offer| matches!(offer.subject, ShareSubject::Team { .. }));
+    for offer in offers {
+        let elsewhere =
+            offer.resource_org != *view.organization() && view.is_joined(&offer.resource_org);
+        let reached = subject_reaches(&offer.subject, view.organization(), person, groups);
+        let entry = view.org(&offer.resource_org);
+        let entry = entry.filter(|entry| elsewhere && reached && entry.origin.is_some());
+        let Some(entry) = entry else {
+            continue;
+        };
+        if !found
+            .iter()
+            .any(|(known, _)| known.organization == entry.organization)
+        {
+            found.push((entry, offer));
+        }
+    }
+    found.sort_by_cached_key(|(entry, _)| {
+        let name = entry.name.as_str().to_lowercase();
+        (name, entry.organization.clone())
+    });
+    found
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
