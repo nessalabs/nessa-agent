@@ -14,11 +14,14 @@ use tokio::{
 };
 
 use nessa_simulators::{
-    application::{Helper, HelperFailure, Helpers},
+    application::{Helper, HelperFailure, Helpers, Picture},
     domain::{Ask, Button, Element, SimulatorId, Spot},
 };
 
-use crate::ProgramEnv;
+use crate::{
+    picture::{self, Asks},
+    ProgramEnv,
+};
 
 const HELPER: &str = include_str!("helper.mjs");
 const OPEN_TIME: Duration = Duration::from_secs(30);
@@ -38,12 +41,14 @@ struct NodeHelper {
     input: Option<ChildStdin>,
     output: Lines<BufReader<ChildStdout>>,
     asked: u64,
+    picture: Option<Asks>,
 }
 
 #[derive(Deserialize)]
 struct Opened {
     ready: bool,
     words: Option<String>,
+    picture: Option<Asks>,
 }
 
 #[derive(Deserialize)]
@@ -77,6 +82,7 @@ struct ToldElement {
 #[serde(rename_all = "camelCase")]
 enum Why {
     Gone,
+    Refused,
     NotDone,
     PerhapsDone,
 }
@@ -134,6 +140,7 @@ impl Helpers for NodeHelpers {
             input: Some(input),
             output: BufReader::new(output).lines(),
             asked: 0,
+            picture: None,
         };
         let opened: Opened = clock::timeout(OPEN_TIME, helper.line())
             .await
@@ -141,6 +148,7 @@ impl Helpers for NodeHelpers {
         if !opened.ready {
             return Err(opened.words.unwrap_or_default());
         }
+        helper.picture = opened.picture;
         Ok(Box::new(helper))
     }
 }
@@ -223,9 +231,17 @@ impl Helper for NodeHelper {
         match (answered.ok, answered.why) {
             (Some(told), _) => Ok(told.elements.into_iter().map(Element::from).collect()),
             (None, Some(Why::Gone)) => Err(HelperFailure::Gone),
+            (None, Some(Why::Refused)) => Err(HelperFailure::Refused(words)),
             (None, Some(Why::NotDone)) => Err(HelperFailure::NotDone(words)),
             (None, Some(Why::PerhapsDone) | None) => Err(lost(words)),
         }
+    }
+
+    async fn picture(&mut self) -> Result<Box<dyn Picture>, HelperFailure> {
+        let asks = self.picture.as_ref().ok_or_else(|| {
+            HelperFailure::NotDone("the helper tells no way to its picture".to_owned())
+        })?;
+        picture::open(asks).await
     }
 }
 

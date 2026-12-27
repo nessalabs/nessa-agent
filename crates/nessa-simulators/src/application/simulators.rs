@@ -15,7 +15,8 @@ use crate::domain::{listed, Ask, Element, Listed, Mac, Missing, Power, Simulator
 
 use super::{
     requests::{Request, Requests},
-    Apple, Helper, HelperFailure, Helpers, PowerAudit, PowerChange, PowerEnd, SimulatorError,
+    Apple, Helper, HelperFailure, Helpers, Picture, PowerAudit, PowerChange, PowerEnd,
+    SimulatorError,
 };
 
 const LONGEST_WAIT: Duration = Duration::from_secs(240);
@@ -31,6 +32,11 @@ struct Phone {
 struct Taken {
     stops: watch::Receiver<u64>,
     _turn: OwnedMutexGuard<()>,
+}
+
+pub struct Watched {
+    stops: watch::Receiver<u64>,
+    picture: Box<dyn Picture>,
 }
 
 pub struct Simulators {
@@ -50,6 +56,21 @@ async fn unless_stopped<T>(
         biased;
         _ = stops.changed() => Err(SimulatorError::Stopped { perhaps_done }),
         done = work => done,
+    }
+}
+
+impl Watched {
+    pub fn stopped(&self) -> impl Future<Output = ()> + Send + 'static {
+        let mut stops = self.stops.clone();
+        async move { drop(stops.changed().await) }
+    }
+
+    pub async fn next(&mut self) -> Option<Vec<u8>> {
+        tokio::select! {
+            biased;
+            _ = self.stops.changed() => None,
+            packet = self.picture.next() => packet,
+        }
     }
 }
 
@@ -216,17 +237,52 @@ impl Simulators {
         ask: &Ask,
     ) -> Result<Vec<Element>, SimulatorError> {
         let mut held = phone.helper.lock().await;
-        let helper = match &mut *held {
-            Some(helper) => helper,
-            None => held.insert(self.open(id).await?),
+        let done = self.helper(id, &mut held).await?.ask(ask).await;
+        self.kept_if_well(id, &mut held, done).await
+    }
+
+    pub async fn watch(&self, id: &SimulatorId) -> Result<Watched, SimulatorError> {
+        let phone = self.phone(id);
+        let mut taken = phone.turn().await?;
+        let opened = async {
+            let mut held = phone.helper.lock().await;
+            let done = self.helper(id, &mut held).await?.picture().await;
+            self.kept_if_well(id, &mut held, done).await
         };
-        let failure = match helper.ask(ask).await {
-            Ok(elements) => return Ok(elements),
-            Err(HelperFailure::Gone) => return Err(SimulatorError::ElementGone),
-            Err(failure) => failure,
-        };
-        *held = None;
-        Err(self.why(id, failure).await)
+        let done = unless_stopped(&mut taken.stops, false, opened).await;
+        let done = done.map(|picture| Watched {
+            stops: taken.stops.clone(),
+            picture,
+        });
+        self.told(id, phone, done)
+    }
+
+    async fn helper<'a>(
+        &self,
+        id: &SimulatorId,
+        held: &'a mut Option<Box<dyn Helper>>,
+    ) -> Result<&'a mut Box<dyn Helper>, SimulatorError> {
+        match held {
+            Some(helper) => Ok(helper),
+            None => Ok(held.insert(self.open(id).await?)),
+        }
+    }
+
+    async fn kept_if_well<T>(
+        &self,
+        id: &SimulatorId,
+        held: &mut Option<Box<dyn Helper>>,
+        done: Result<T, HelperFailure>,
+    ) -> Result<T, SimulatorError> {
+        match done {
+            Ok(done) => Ok(done),
+            Err(failure) => {
+                if !matches!(failure, HelperFailure::Gone | HelperFailure::Refused(_)) {
+                    *held = None;
+                }
+                Err(self.why(id, failure).await)
+            }
+        }
     }
 
     async fn open(&self, id: &SimulatorId) -> Result<Box<dyn Helper>, SimulatorError> {
@@ -245,7 +301,7 @@ impl Simulators {
         match failure {
             HelperFailure::Gone => SimulatorError::ElementGone,
             HelperFailure::PerhapsDone(words) => SimulatorError::perhaps(words),
-            HelperFailure::NotDone(words) => {
+            HelperFailure::Refused(words) | HelperFailure::NotDone(words) => {
                 let on = self.apple.read().await.map(|mac| mac.power(id));
                 match on {
                     Ok(Some(Power::On)) | Err(_) => SimulatorError::failed(words),

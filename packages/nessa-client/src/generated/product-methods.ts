@@ -365,6 +365,7 @@ import type {
   LinkedFoldersAddParams,
   LinkedFoldersListParams,
   LinkedFoldersRemoveParams,
+  LiveFeed,
   MachineEntry,
   MachineFoldersCreateParams,
   MachineFoldersListParams,
@@ -5696,6 +5697,16 @@ export interface ProductMethods {
   "simulators.getScreen": {
     params: SimulatorParams
     result: SimulatorScreen
+    errors:
+      | "simulator_failed"
+      | "simulator_not_found"
+      | "simulator_off"
+      | "simulator_stopped"
+      | "simulators_not_ready"
+  }
+  "simulators.watch": {
+    params: SimulatorParams
+    result: LiveFeed
     errors:
       | "simulator_failed"
       | "simulator_not_found"

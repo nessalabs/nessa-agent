@@ -390,6 +390,7 @@ export type ProductShapeName =
   | "LinkedFolder"
   | "LinkedFolderList"
   | "ListCursor"
+  | "LiveFeed"
   | "MachineEntry"
   | "MachineEntryKind"
   | "MachineFoldersListPlacesResult"
@@ -1433,6 +1434,7 @@ export const productMethodResults: Readonly<Record<string, readonly string[]>> =
   "computeJobs.stop": ["EmptyResult"],
   "simulators.list": ["Simulators"],
   "simulators.getScreen": ["SimulatorScreen"],
+  "simulators.watch": ["LiveFeed"],
   "simulators.start": ["EmptyResult"],
   "simulators.stop": ["EmptyResult"],
   "simulators.tap": ["EmptyResult"],
@@ -2235,6 +2237,8 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"maxItems":49152,"items":{"$ref":"LinkedFolder"}}},"required":["items"]}',
   ListCursor:
     '{"type":["string"],"minLength":1,"maxLength":512,"pattern":"^[A-Za-z0-9_-]+$"}',
+  LiveFeed:
+    '{"type":["object"],"additionalProperties":false,"properties":{"ticket":{"type":["string"],"minLength":1,"maxLength":64}},"required":["ticket"]}',
   MachineEntry:
     '{"type":["object"],"additionalProperties":false,"properties":{"name":{"type":["string"],"minLength":1,"maxLength":255,"x-utf8MaxBytes":1020},"path":{"type":["string"],"minLength":1,"maxLength":4096,"x-utf8MaxBytes":4096},"kind":{"$ref":"MachineEntryKind"},"repository":{"type":["boolean"]},"changedAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["name","path","kind","repository"]}',
   MachineEntryKind: '{"type":["string"],"enum":["folder","file"]}',

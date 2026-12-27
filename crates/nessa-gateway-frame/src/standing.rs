@@ -28,7 +28,11 @@ impl Standing {
     }
 
     pub async fn may_still<M: Method>(&self) -> bool {
-        self.asks.may_call(&self.session, M::NAME).await
+        self.may_still_call(M::NAME).await
+    }
+
+    pub(crate) async fn may_still_call(&self, method: &'static str) -> bool {
+        self.asks.may_call(&self.session, method).await
     }
 
     pub async fn may_reach(

@@ -24,8 +24,10 @@ export {
   pageTokensStyleId,
   type PageFollowTold,
   type PageHostContext,
+  type PageLiveSaid,
+  type PageLiveTold,
 } from "../protocol/page-messages.js"
-export { maxConnectionFollows } from "../generated/product.js"
+export { liveFeedWire, maxConnectionFollows } from "../generated/product.js"
 export { pluginFollows } from "../generated/product-groups.js"
 export { longestTimerMs } from "../domain/longest-timer.js"
 export type {

@@ -1074,6 +1074,18 @@
     "note": "Simulators run only on the Mac of the person, so a hosted gateway answers that one is missing. Which there are and which are on is asked of Apple's Simulator on every call. A restart forgets the requests, so one sent again after it is done again. See design/features/gateway/simulators.md."
   },
   {
+    "id": "A55",
+    "item": "Live feeds that are open or wait for their reader, by who opened them",
+    "sites": ["crates/nessa-gateway-frame/src/feeds.rs"],
+    "parts": [
+      {
+        "outcome": "disabled"
+      }
+    ],
+    "text": "Disabled hosted",
+    "note": "Only a simulator makes one, and a hosted gateway has none. A restart ends them, and the reader asks for a new one. See design/features/gateway/live-feeds.md."
+  },
+  {
     "id": "A46",
     "item": "`Pauses.asked` for the account key (how long to wait, by account)",
     "sites": ["crates/nessa-account-key/src/application/line.rs"],

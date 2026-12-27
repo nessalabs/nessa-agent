@@ -48,6 +48,7 @@ function recorder() {
     heard: (call) => heard.push(call),
     forgotten: (id) => heard.push({ forgotten: id }),
     followHeard: () => heard.push({ followHeard: true }),
+    live: (said) => heard.push({ live: said }),
     attended: () => {},
     open: () => said.push("open"),
     pick: (id, params) => said.push(`pick ${String(id)} ${JSON.stringify(params)}`),

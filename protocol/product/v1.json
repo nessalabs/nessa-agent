@@ -32,6 +32,7 @@
     "writeMs": 10000
   },
   "x-connectionCalls": { "controls": 4 },
+  "x-liveFeed": { "feedsOfOne": 8, "closeCode": 4000, "took": "took" },
   "x-channelRules": {
     "maxChannels": 1000,
     "maxNameChars": 80,
@@ -34386,7 +34387,7 @@
     "SimulatorParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "One simulator (simulators.getScreen).",
+      "description": "One simulator (simulators.getScreen, simulators.watch).",
       "properties": {
         "simulatorId": {
           "type": "string",
@@ -34508,6 +34509,25 @@
         "complete": { "type": "boolean", "description": "False when some did not fit." }
       },
       "required": ["items", "complete"]
+    },
+    "LiveFeed": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A live feed that is ready to be opened (simulators.watch).",
+      "properties": {
+        "ticket": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Opens the feed once, within 15 seconds, as the first message on /live. It is a secret."
+        }
+      },
+      "required": ["ticket"]
+    },
+    "LiveFeedEnd": {
+      "type": "string",
+      "enum": ["ended", "not_allowed", "not_found", "too_slow", "closing"],
+      "description": "Why the gateway ended a live feed, as the reason of its closing message on /live. ended: what it shows ended. not_allowed: its opener may no longer make the call that gave the ticket. not_found: the ticket is unknown, used or late. too_slow: the reader took no packet for 30 seconds. closing: the gateway closes."
     },
     "SimulatorTapParams": {
       "type": "object",

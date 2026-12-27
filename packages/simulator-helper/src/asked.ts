@@ -29,7 +29,7 @@ export interface Element {
   readonly height: number
 }
 
-export type Why = "gone" | "notDone" | "perhapsDone"
+export type Why = "gone" | "refused" | "notDone" | "perhapsDone"
 
 export class NotDone extends Error {
   constructor(

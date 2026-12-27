@@ -27,10 +27,12 @@ use nessa_gateway_desk::previews::preview_routes;
 use nessa_gateway_endpoint::{
     application::PublishGatewayEndpoint,
     domain::{
-        EndpointIdentity, GatewayEndpoint, GatewayEndpointAdvertisement, ManagedRuntimeIdentity,
+        EndpointIdentity, GatewayEndpoint, GatewayEndpointAdvertisement, ListenRecord,
+        ManagedRuntimeIdentity,
     },
-    infrastructure::FileEndpointPublication,
+    infrastructure::{listen_record, FileEndpointPublication},
 };
+use nessa_gateway_live::live_route;
 use nessa_gateway_sessions::ServiceDecisions;
 use std::future::Future;
 use std::io::{Error, Write};
@@ -491,9 +493,9 @@ impl CompositionRoot {
             .map_err(|error| RunError::Serve(std::io::Error::other(error.to_string())))?
             .map_err(RunError::Serve)?;
         }
-        let listen_record = config.namespace().map(crate::env::listen_record);
-        if let Some(path) = &listen_record {
-            let record = crate::server::listen_record::ListenRecord {
+        let listen_path = config.namespace().map(crate::env::listen_record);
+        if let Some(path) = &listen_path {
+            let record = ListenRecord {
                 gateway_id: product.gateway_id().as_str().to_owned(),
                 build_version: crate::env::VERSION.to_owned(),
                 #[cfg(unix)]
@@ -508,12 +510,10 @@ impl CompositionRoot {
                 ),
             };
             let path = path.clone();
-            nessa_telemetry::blocking(move || {
-                crate::server::listen_record::publish(&path, &record)
-            })
-            .await
-            .map_err(|error| RunError::Serve(std::io::Error::other(error.to_string())))?
-            .map_err(RunError::Serve)?;
+            nessa_telemetry::blocking(move || listen_record::publish(&path, &record))
+                .await
+                .map_err(|error| RunError::Serve(std::io::Error::other(error.to_string())))?
+                .map_err(RunError::Serve)?;
         }
 
         let _github_relay = github_live.and_then(|live| {
@@ -528,7 +528,9 @@ impl CompositionRoot {
             super::github_relay::start(&config, live, sources, linked)
         });
         let shutdown_product = product.clone();
-        let mut router = http::router(product).merge(preview_routes(desk.previews));
+        let (feeds, within) = (product.feeds.clone(), product.settings.handshake_timeout());
+        let live = live_route(feeds, served.clone(), within);
+        let mut router = http::router(product).merge(preview_routes(desk.previews).merge(live));
         if let Some(sandboxes) = &sandboxes {
             router = router.merge(sandboxes.router(served.clone()));
         }
@@ -910,8 +912,8 @@ impl CompositionRoot {
                 }
             })
             .await;
-        if let Some(path) = &listen_record {
-            if let Err(error) = crate::server::listen_record::withdraw(path, std::process::id()) {
+        if let Some(path) = &listen_path {
+            if let Err(error) = listen_record::withdraw(path, std::process::id()) {
                 tracing::warn!(%error, "listen record could not be withdrawn");
             }
         }

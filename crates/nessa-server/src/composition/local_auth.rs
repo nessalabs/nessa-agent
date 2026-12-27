@@ -23,6 +23,7 @@ use crate::{
 use nessa_conversation_stores::infrastructure::{LocalChannelStore, ShepherdBackgroundTasks};
 use nessa_gateway::providers::Probe;
 use nessa_gateway_frame::{FollowOpeners, OnConnections};
+use nessa_gateway_simulators::SimulatorsArea;
 
 #[cfg(unix)]
 use super::current_agent::{CurrentAgentResolver, CurrentAgentResolverInput};
@@ -1178,7 +1179,8 @@ pub(super) async fn product_state(
         product = product.with_github(github.connections);
     }
     product = product.with_areas(super::machines_area::rented_machines(compute.clone()));
-    product = product.with_areas(super::machines_area::simulators(simulators));
+    let feeds = product.feeds.clone();
+    product = product.with_areas(SimulatorsArea { simulators, feeds }.routes());
     let away_key_routes = super::away_keys::routes(
         away_keys,
         lent_keys,

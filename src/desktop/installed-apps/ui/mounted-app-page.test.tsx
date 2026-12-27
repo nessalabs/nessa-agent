@@ -341,6 +341,7 @@ describe("MountedAppPage (MNTAPP-003)", () => {
   const sessions: AppSessions = {
     want: (_app, _holder, tell) => tell({ type: "sessionOpened" }),
     release: () => false,
+    openFeed: () => ({ close: () => {} }),
     call: admitted,
   }
 

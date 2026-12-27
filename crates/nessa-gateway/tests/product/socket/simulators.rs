@@ -12,13 +12,13 @@ async fn spec_sim_011_only_who_manages_the_gateway_uses_a_simulator() {
         .copied()
         .filter(|method| method.as_str().starts_with("simulators."))
         .collect();
-    assert_eq!(methods.len(), 8);
+    assert_eq!(methods.len(), 9);
     for method in methods {
         let asked = request("1", method.as_str());
         let refused = code_of(dispatch(&state, &session, asked).await);
         assert_eq!(refused, "not_allowed", "{}", method.as_str());
         let access = method.right().unwrap().access;
-        let reads = ["simulators.list", "simulators.getScreen"].contains(&method.as_str());
+        let reads = ["simulators.list", "simulators.getScreen", "simulators.watch"].contains(&method.as_str());
         assert_eq!(access == nessa_types::app_rights::AppRightAccess::Read, reads, "{}", method.as_str());
     }
 }

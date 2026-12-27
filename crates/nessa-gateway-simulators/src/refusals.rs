@@ -1,6 +1,7 @@
 use nessa_contract_machines::methods::{
     SimulatorsDragError, SimulatorsGetScreenError, SimulatorsListError, SimulatorsPressError,
     SimulatorsStartError, SimulatorsStopError, SimulatorsTapError, SimulatorsTypeError,
+    SimulatorsWatchError,
 };
 use nessa_contract_machines::shapes::{SimulatorFailedDetails, SimulatorsNotReadyDetails};
 use nessa_gateway_frame::Refused;
@@ -59,6 +60,7 @@ macro_rules! refuses {
 
 refuses! {
     SimulatorsGetScreenError { Off => SimulatorOff } cut SimulatorStopped never { Why::ElementGone };
+    SimulatorsWatchError { Off => SimulatorOff } cut SimulatorStopped never { Why::ElementGone };
     SimulatorsStartError {} cut SimulatorStopped never { Why::Off | Why::ElementGone };
     SimulatorsStopError {} never { Why::Off | Why::ElementGone | Why::Stopped { .. } };
     SimulatorsTapError {

@@ -4,7 +4,7 @@ use crate::host_install::application::{
     HostFailure, IssuedCredential, Pause, Revoked, RunningGateway,
 };
 use nessa_contract_people::shapes::CredentialsListResult;
-use nessa_gateway::server::listen_record::{self, ListenRecord};
+use nessa_gateway_endpoint::{domain::ListenRecord, infrastructure::listen_record};
 use nessa_host_core::client::{host_client_credential_prefix, legacy_client_principal};
 use nessa_host_core::install::VersionName;
 use serde_json::{json, Value};

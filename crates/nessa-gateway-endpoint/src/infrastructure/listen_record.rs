@@ -1,17 +1,27 @@
-use serde::{Deserialize, Serialize};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ListenRecord {
-    pub gateway_id: String,
-    pub build_version: String,
-    pub socket: Option<PathBuf>,
-    pub tcp: String,
-    pub pid: u32,
-    pub executable: Option<PathBuf>,
-    pub started_at: u64,
+use serde::{Deserialize, Serialize};
+
+use crate::domain::ListenRecord;
+
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "ListenRecord", rename_all = "camelCase", deny_unknown_fields)]
+struct Written {
+    gateway_id: String,
+    build_version: String,
+    socket: Option<PathBuf>,
+    tcp: String,
+    pid: u32,
+    executable: Option<PathBuf>,
+    started_at: u64,
+}
+
+fn read_from(bytes: &[u8]) -> serde_json::Result<ListenRecord> {
+    let mut json = serde_json::Deserializer::from_slice(bytes);
+    let record = Written::deserialize(&mut json)?;
+    json.end()?;
+    Ok(record)
 }
 
 pub fn publish(path: &Path, record: &ListenRecord) -> std::io::Result<()> {
@@ -36,7 +46,7 @@ pub fn publish(path: &Path, record: &ListenRecord) -> std::io::Result<()> {
     }
     let written = (|| {
         let mut file = options.open(&temporary)?;
-        serde_json::to_writer(&mut file, record)?;
+        Written::serialize(record, &mut serde_json::Serializer::new(&mut file))?;
         file.write_all(b"\n")?;
         file.sync_all()?;
         std::fs::rename(&temporary, path)
@@ -49,9 +59,7 @@ pub fn publish(path: &Path, record: &ListenRecord) -> std::io::Result<()> {
 
 pub fn read(path: &Path) -> std::io::Result<Option<ListenRecord>> {
     match std::fs::read(path) {
-        Ok(bytes) => serde_json::from_slice(&bytes)
-            .map(Some)
-            .map_err(std::io::Error::other),
+        Ok(bytes) => read_from(&bytes).map(Some).map_err(std::io::Error::other),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error),
     }

@@ -11,6 +11,7 @@ import {
   together,
   type ClientGroups,
 } from "../presentation/client-groups.js"
+import type { LiveFeeds } from "../ports/live-feeds.js"
 import type { ConnectionReady } from "../protocol/product-types.js"
 import { systemClock } from "../transport/system-clock.js"
 import { establishManagedSession } from "./session.js"
@@ -21,6 +22,7 @@ export type ConnectedClient = ClientGroups &
   ClientFollows & {
     readonly chat: ClientChat
     readonly files: ClientFiles
+    readonly live: LiveFeeds
     readonly connectionState: ConnectionState
     onConnectionStateChange(handler: (state: ConnectionState) => void): () => void
     onClose(handler: (error: Error) => void): () => void
@@ -41,6 +43,7 @@ function parts({
   follower,
   upload,
   resources,
+  live,
   requestTimeoutMs,
 }: Established) {
   return {
@@ -52,6 +55,7 @@ function parts({
       readRange: (range, options) => requester.request("artifacts.read", range, options),
       clock: systemClock,
     }),
+    live,
     onConnectionStateChange: (handler: (state: ConnectionState) => void) =>
       managed.onState(handler),
     onClose: (handler: (error: Error) => void) => managed.onClose(handler),

@@ -620,6 +620,7 @@
     "unpublish": "Take down what was published, and keep it here.",
     "update": "Change the fields that are named and leave the rest.",
     "wake": "Start a sleeping machine.",
+    "watch": "Open a live feed of it.",
     "write": "Send a piece of something too large for one request."
   },
   "callers": {
@@ -3709,6 +3710,12 @@
     "simulators.getScreen": {
       "area": "machines",
       "client": "simulators.getScreen",
+      "permission": "simulators.manage",
+      "right": "simulators.read.everywhere"
+    },
+    "simulators.watch": {
+      "area": "machines",
+      "client": "simulators.watch",
       "permission": "simulators.manage",
       "right": "simulators.read.everywhere"
     },

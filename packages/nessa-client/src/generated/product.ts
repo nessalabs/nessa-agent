@@ -13678,7 +13678,7 @@ export interface Simulators {
   /** The first thing this computer lacks. Absent when simulators can be used. */
   missing?: SimulatorsMissing
 }
-/** One simulator (simulators.getScreen). */
+/** One simulator (simulators.getScreen, simulators.watch). */
 export interface SimulatorParams {
   /** The simulator, from simulators.list. */
   simulatorId: string
@@ -13725,6 +13725,20 @@ export interface SimulatorScreen {
   /** False when some did not fit. */
   complete: boolean
 }
+/** A live feed that is ready to be opened (simulators.watch). */
+export interface LiveFeed {
+  /** Opens the feed once, within 15 seconds, as the first message on /live. It is a secret. */
+  ticket: string
+}
+/** Why the gateway ended a live feed, as the reason of its closing message on /live. ended: what it shows ended. not_allowed: its opener may no longer make the call that gave the ticket. not_found: the ticket is unknown, used or late. too_slow: the reader took no packet for 30 seconds. closing: the gateway closes. */
+export const LiveFeedEnd = {
+  Ended: "ended",
+  NotAllowed: "not_allowed",
+  NotFound: "not_found",
+  TooSlow: "too_slow",
+  Closing: "closing",
+} as const
+export type LiveFeedEnd = (typeof LiveFeedEnd)[keyof typeof LiveFeedEnd]
 /** Touch a simulator's screen (simulators.tap). Exactly one of elementId and spot is given; anything else is refused invalid_request. An element is looked up again right before the touch. */
 export interface SimulatorTapParams {
   /** Stable action identifier retained for retries of one logical command. */
@@ -14464,6 +14478,7 @@ export const vmLifetimeSeconds = { minimum: 1, maximum: 4294967295 } as const
 export const maxIssueCountsProjects = 1024 as const
 export const nessaRelay = "relay.nessalabs.ai:443" as const
 export const maxConnectionFollows = 64 as const
+export const liveFeedWire = { feedsOfOne: 8, closeCode: 4000, took: "took" } as const
 export const maxViewCursorIncarnationLength = 128 as const
 export const maxLibraryPage = 200 as const
 export const maxLibraryQueryCharacters = 128 as const
@@ -15267,6 +15282,7 @@ export const ProductMethod = {
   ComputeJobsStop: "computeJobs.stop",
   SimulatorsList: "simulators.list",
   SimulatorsGetScreen: "simulators.getScreen",
+  SimulatorsWatch: "simulators.watch",
   SimulatorsStart: "simulators.start",
   SimulatorsStop: "simulators.stop",
   SimulatorsTap: "simulators.tap",
@@ -16051,6 +16067,7 @@ export const productReadyMethods = [
   "computeJobs.stop",
   "simulators.list",
   "simulators.getScreen",
+  "simulators.watch",
   "simulators.start",
   "simulators.stop",
   "simulators.tap",
@@ -16583,6 +16600,7 @@ export const productMethodGrants = {
   "computeJobs.stop": "compute.manage",
   "simulators.list": "simulators.manage",
   "simulators.getScreen": "simulators.manage",
+  "simulators.watch": "simulators.manage",
   "simulators.start": "simulators.manage",
   "simulators.stop": "simulators.manage",
   "simulators.tap": "simulators.manage",

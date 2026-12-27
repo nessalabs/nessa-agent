@@ -625,6 +625,21 @@ rustPieces.limit(
 )
 rustPieces.limit(`pub const FOLLOW_ASK_AGAIN_MS: u64 = ${followLimits.askAgainMs};\n`)
 rustPieces.limit(`pub const FOLLOW_WRITE_MS: u64 = ${followLimits.writeMs};\n`)
+const { feedsOfOne, closeCode, took, ...otherLiveFeed } = schema["x-liveFeed"] ?? {}
+if (
+  !Number.isSafeInteger(feedsOfOne) ||
+  feedsOfOne <= 0 ||
+  !Number.isSafeInteger(closeCode) ||
+  closeCode < 4000 ||
+  closeCode > 4999 ||
+  !/^[a-z]+$/.test(took) ||
+  Object.keys(otherLiveFeed).length > 0
+)
+  throw new Error("Invalid x-liveFeed")
+ts += `export const liveFeedWire = ${JSON.stringify({ feedsOfOne, closeCode, took })} as const\n`
+rustPieces.limit(`pub const MAX_LIVE_FEEDS_OF_ONE: usize = ${feedsOfOne};\n`)
+rustPieces.limit(`pub const LIVE_FEED_CLOSE_CODE: u16 = ${closeCode};\n`)
+rustPieces.limit(`pub const LIVE_FEED_TOOK: &str = ${JSON.stringify(took)};\n`)
 const { controls: connectionControls, ...otherConnectionCalls } =
   schema["x-connectionCalls"] ?? {}
 if (!Number.isSafeInteger(connectionControls) || connectionControls <= 0)

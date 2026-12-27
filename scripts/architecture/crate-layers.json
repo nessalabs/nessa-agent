@@ -578,6 +578,13 @@
       "layer": "adapters",
       "area": "machines"
     },
+    "nessa-gateway-live": {
+      "layer": "adapters"
+    },
+    "nessa-gateway-simulators": {
+      "layer": "adapters",
+      "area": "machines"
+    },
     "nessa-gateway-people": {
       "layer": "adapters",
       "area": "people"
