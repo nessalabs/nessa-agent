@@ -1,0 +1,9 @@
+.handover-dialog-line {
+  margin: 8px 0 0;
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-footnote);
+}
+
+.handover-dialog-line[role="alert"] {
+  color: var(--foreground);
+}

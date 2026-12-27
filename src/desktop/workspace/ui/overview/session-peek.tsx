@@ -14,6 +14,7 @@ import {
   selectAnswer,
   selectChannel,
   selectSession,
+  selectTakesMessages,
   selectTranscript,
   selectTranscriptFailure,
 } from "../../adapters/store/selectors"
@@ -42,6 +43,7 @@ import { Message } from "../transcript/message"
 import { QuestionCard } from "../transcript/question-card"
 import "../transcript/transcript.css"
 import { overviewKeys } from "./overview-keys"
+import { HandoverBar } from "../handover/handover-bar"
 import { ReplyPill } from "./reply-pill"
 import { answeredLabels, type OnAnswer, type Settling } from "./settling"
 
@@ -81,6 +83,7 @@ export const SessionPeek = memo(function SessionPeek({
   replyRef?: RefObject<HTMLTextAreaElement | null>
 }) {
   const live = useWorkspaceSelector((state) => selectSession(state, sessionId))
+  const isTaking = useWorkspaceSelector((state) => selectTakesMessages(state, sessionId))
   const summary = settling?.summary ?? live
   // Read and kept by the workspace while the overview shows it (`onScreen`).
   const transcript = useWorkspaceSelector((state) => selectTranscript(state, sessionId))
@@ -116,13 +119,15 @@ export const SessionPeek = memo(function SessionPeek({
       ? undefined
       : answer?.failure
   const agent = agentName(agentOf(summary.model))
-  const reply = (
+  const reply = isTaking ? (
     <ReplyPill
       sessionId={sessionId}
       agent={agent}
       fieldRef={replyRef}
       onLeave={onLeaveReply}
     />
+  ) : (
+    <HandoverBar sessionId={sessionId} />
   )
 
   return (

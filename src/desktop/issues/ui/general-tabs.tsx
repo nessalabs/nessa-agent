@@ -28,7 +28,7 @@ import {
 import { SessionMenuItems } from "../../workspace/ui/session-actions"
 import { useSessionRowActions } from "../../workspace/ui/session-row-actions"
 import { useSidebarView } from "../../workspace"
-import { CloudSign } from "../../workspace/ui/chrome/cloud-sign"
+import { ChatSign } from "../../workspace/ui/chrome/chat-sign"
 import { selectRunsInTheCloud } from "../../workspace/adapters/store/selectors"
 import { showContent } from "../../workspace/adapters/store/commands"
 import {
@@ -285,7 +285,7 @@ function GeneralRow({
             </span>
           ) : signs > 0 ? (
             <span className="issues-side-space-count" data-signs="">
-              {chat ? <CloudSign sessionId={chat} /> : null}
+              {chat ? <ChatSign sessionId={chat} /> : null}
               {pinned ? (
                 <DesktopIcon
                   name="pin"

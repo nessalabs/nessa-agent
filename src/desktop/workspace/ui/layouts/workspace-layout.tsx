@@ -25,6 +25,7 @@ import { PanelMaximize, PanelToggle, WorkspacePanel } from "../chrome/right-pane
 import { OverviewLayer } from "../overview/overview-layer"
 import { PaneGrid } from "../panes/pane-grid"
 import { SessionList } from "../session-list/session-list"
+import { HandoverDialogHost } from "../handover/handover-dialog-host"
 import { ShareDialogHost } from "../share/share-dialog-host"
 import { ChannelSettingsHost } from "../channel-settings/channel-settings"
 import { ChatViews } from "../chat-views/chat-views"
@@ -281,6 +282,7 @@ export function WorkspaceLayout(model: WorkspaceWindowModel) {
                         <PlaceView />
                       </Covered>
                       <ShareDialogHost />
+                      <HandoverDialogHost />
                       <ShareBoxHost />
                       <ChannelSettingsHost
                         request={channelSettings}

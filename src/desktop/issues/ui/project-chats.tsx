@@ -26,7 +26,7 @@ import {
 } from "../../workspace/application/workspace-state"
 import { sessionTime } from "../../workspace/model/time-labels"
 import type { SessionSummary } from "../../workspace/model/workspace-index"
-import { CloudSign } from "../../workspace/ui/chrome/cloud-sign"
+import { ChatSign } from "../../workspace/ui/chrome/chat-sign"
 import { AgentTile } from "../../workspace/ui/chrome/agent-tile"
 import {
   chatsGroups,
@@ -405,7 +405,7 @@ const ChatRow = memo(function ChatRow({
         description={session.preview || undefined}
         trailing={
           <span className="project-chats-time">
-            <CloudSign sessionId={sessionId} />
+            <ChatSign sessionId={sessionId} />
             {session.status === "running"
               ? "now"
               : session.updatedAt > 0
