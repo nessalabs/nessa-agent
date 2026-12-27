@@ -142,7 +142,9 @@ describe("[THREAD-018|test|goes-to-the-message] a link to one message", () => {
 
   it("says so when the chat has no such message, and goes there if it arrives", async () => {
     const { go, source } = await shown(turns(0, 2, 1))
-    const scroller = host.querySelector<HTMLElement>(".workspace-transcript") as HTMLElement
+    const scroller = host.querySelector<HTMLElement>(
+      ".workspace-transcript",
+    ) as HTMLElement
     Object.defineProperty(scroller, "scrollHeight", { value: 1000 })
     Object.defineProperty(scroller, "clientHeight", { value: 100 })
     scroller.scrollTop = 0
