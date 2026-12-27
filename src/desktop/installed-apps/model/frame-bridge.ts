@@ -29,6 +29,7 @@ export interface FrameCall {
   readonly tab?: TabAsk
   readonly follow?: string
   readonly atLeastMs?: number
+  readonly again?: true
 }
 
 export interface BridgePick {
@@ -371,6 +372,11 @@ function sameCall(left: FrameCall, right: FrameCall): boolean {
   return left.document === right.document && left.id === right.id
 }
 
+const asksAgain = (state: BridgeState): readonly FrameCall[] =>
+  state.sent
+    .filter(({ document, tab, again }) => document === state.document && tab && !again)
+    .map((call) => ({ ...call, again: true }))
+
 export function bridgeStep(
   state: BridgeState,
   event: BridgeEvent,
@@ -440,11 +446,13 @@ export function bridgeStep(
     case "sessionDropped": {
       if (state.session !== "open") return [state, []]
       const [follows, ends] = endedAgain(state, askedNames(state))
+      const waiting = asksAgain(state)
       return [
-        { ...state, session: "opening", sent: [], follows },
+        { ...state, session: "opening", waiting, sent: [], follows },
         [
           ...state.sent
             .filter((call) => call.document === state.document)
+            .filter((call) => !waiting.some((kept) => sameCall(kept, call)))
             .flatMap((call) => refuse(call, "app_session_closed", "unknown")),
           ...ends,
         ],
@@ -465,26 +473,35 @@ export function bridgeStep(
         .map(({ name }) => name)
         .filter((name) => isWaiting(state, name))
         .reduce(without, open)
+      const waiting = event.ended || event.yields ? [] : asksAgain(state)
+      const lost = state.sent
+        .filter(shown)
+        .filter((call) => !waiting.some((kept) => sameCall(kept, call)))
+      const closed: BridgeState = {
+        ...state,
+        session: "none",
+        waiting,
+        sent: [],
+        ended: state.ended || event.ended,
+        follows,
+        yielded: event.yields === true,
+      }
+      const [next, reopens] = waiting.length > 0 ? opening(closed) : [closed, []]
       return [
-        {
-          ...state,
-          session: "none",
-          waiting: [],
-          sent: [],
-          ended: state.ended || event.ended,
-          follows,
-          yielded: event.yields === true,
-        },
+        next,
         [
           ...state.waiting.filter(shown).flatMap((call) => refuse(call, code)),
-          ...state.sent.filter(shown).flatMap((call) => refuse(call, code, "unknown")),
+          ...lost.flatMap((call) => refuse(call, code, "unknown")),
           ...ends,
           { kind: "tabsEnded" },
+          ...reopens,
         ],
       ]
     }
     case "answered": {
-      const held = state.sent.find((each) => sameCall(each, event.call))
+      const held = state.sent.find(
+        (each) => sameCall(each, event.call) && each.again === event.call.again,
+      )
       if (!held) return [state, []]
       const next = { ...state, sent: state.sent.filter((each) => each !== held) }
       if (held.document !== state.document) return [next, []]

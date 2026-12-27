@@ -21,6 +21,10 @@ Sources:
 - Cedar decides, through the policy every other app call meets. `window.openTab` is
   one more method of the app's own session. The window never decides that an
   app may open something; it opens only what an answer allowed.
+- Asking for a tab changes nothing at the gateway, which only answers whether the
+  app may. So an ask whose session closes before the answer is asked once more, on
+  the session that comes next, and that session's answer decides. The page can't do
+  this itself: its press is used up. A second loss is refused, so it ends.
 - An app opens a tab only from a press: each press in its page lets it open one
   tab, and the press is used up by the asking. A page that opens tabs by itself
   is refused without asking the gateway, as a browser refuses a pop-up. A press
@@ -111,6 +115,7 @@ stateDiagram-v2
     Pressed --> Asking: the page asks for a tab
     Pressed --> NoPress: 30 seconds pass
     NoPress --> NoPress: the page asks for a tab, refused
+    Asking --> Asking: the session closed first, asked once more
     Asking --> Opened: the gateway says yes, and the page is still there
     Asking --> Told: the gateway says no, and the person is told why
     Asking --> Dropped: the page has gone, or gave the ask up before it was sent
@@ -127,7 +132,9 @@ stateDiagram-v2
 | Press, ask, the page is replaced, yes | nothing opens |
 | Press, ask, the page gives it up while the session opens | the ask is dropped; nothing opens and nobody is told |
 | Yes to a chat the window hasn't listed, the page is replaced, the chat is listed | nothing opens |
-| Press, ask, the permission is turned off, answer | the app's session has ended, so the ask is refused; nothing opens |
+| Press, ask, the permission is turned off before the answer | the app's session has ended, so the next one is asked: it says no, and nothing opens |
+| Press, ask, the session closes, and the next one closes too | refused, `app_session_closed`; nothing opens |
+| Press, ask, the session is taken by another window while the person is elsewhere | refused, `app_session_closed`; nothing opens |
 | Yes, then the permission is turned off or the app is removed | the place forgets what it may open; tabs already open stay until closed, and an app that was removed loses its place |
 | Yes to a chat the window hasn't listed | it opens once it is listed, or the person is told it hasn't loaded |
 | Yes to an artifact its chat doesn't hold, or that can't be read in time | nothing opens, and the person is told it hasn't loaded |
@@ -149,6 +156,8 @@ stateDiagram-v2
   Required scenarios: own-page-once-more, page-in-a-project, page-told-what-it-shows
 - **APPTAB-007**: An app whose manifest names a page for the place `newTab` shows that page when a New tab opens in its own place, and it is told place `newTab`. Any other app gets Nessa's New tab. What that page opens takes the New tab's place, except a new chat, which opens last as it does from Nessa's; one already open is brought forward and the New tab closes. An app can ask for `browser`, `terminal`, `artifacts`, `sessions` and `newSession` from any of its pages. A new chat starts only while the asking page is in front. A terminal that can't start opens nothing and the person is told why, in the words a terminal of their own fails with; one that starts after the wait has ended is closed.
   Required scenarios: own-new-tab, takes-its-place, new-chat-in-front-only, new-chat-from-a-pane, terminal-not-started, terminal-too-late
+- **APPTAB-008** [property]: An ask that was out when the app's session closed or lost its connection is asked once more on the next session, and only the answer to that opens the tab. It is refused when that session closes too, when the app is gone, or when another window took the session while nobody attends this page. An answer to the first ask that comes late counts for nothing.
+  Required scenarios: asked-once-more, second-loss-refused, late-answer-ignored
 - **APPTAB-005** [property]: What a place may open is the last answer the app's open session got, also while that session reconnects. When the session ends or does not come back, as it does when the permission is turned off, the app is updated or it is uninstalled, the answer is forgotten. The place closes, with its tabs, when the app is uninstalled, or is unpinned and has no tabs.
   Required scenarios: permission-off-forgets, uninstall-closes-the-place, link-after-the-session
 
@@ -167,8 +176,8 @@ places.
 - APPTAB-001: `spec_apptab_001_*` in `crates/nessa-gateway/tests/product/socket/installed_apps.rs`
   and the row table in `crates/nessa-auth/src/adapters/cedar/policy_table_tests.rs`,
   whose mutants each break a row.
-- APPTAB-002, 005: `src/desktop/installed-apps/model/app-tabs.test.ts` visits every
-  reachable state of the bridge and catches seven broken versions of it;
+- APPTAB-002, 005, 008: `src/desktop/installed-apps/model/app-tabs.test.ts` visits every
+  reachable state of the bridge and catches broken versions of it;
   `src/desktop/installed-apps/adapters/frame-bridge-driver.test.ts`,
   `src/desktop/widgets/app/ui/sandboxed-document-frame.test.tsx`.
 - APPTAB-003: the words in `app-tabs.test.ts`; `verification/eval/desktop/stories/app-tabs.ts`.
