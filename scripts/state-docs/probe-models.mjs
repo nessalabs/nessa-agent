@@ -1,6 +1,4 @@
 #!/usr/bin/env node
-// Negative controls run in memory through the same canonical checker as normal
-// checks. They never edit a model/page or save deliberately broken evidence.
 import { availableParallelism } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
@@ -638,7 +636,6 @@ async function main() {
         configPath: model.config,
       })
     }
-    // A negative control is meaningful only if the same unmodified bytes pass.
     const baselineAbort = new AbortController()
     const onParentAbort = () => baselineAbort.abort()
     if (abort.signal.aborted) {

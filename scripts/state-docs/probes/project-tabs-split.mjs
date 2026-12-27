@@ -1,5 +1,3 @@
-// Finite safety weakenings for a project's tabs beside a split.
-// The harness resolves each document through the catalog and never edits its model.
 const document = "desktop-workspace-project-tabs-split"
 
 export const probes = [

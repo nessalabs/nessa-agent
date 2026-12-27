@@ -1,4 +1,3 @@
-/** Read machine-readable bounds from the workspace's resolved sync-engine owner. */
 import { spawnSync } from "node:child_process"
 import { resolve } from "node:path"
 
@@ -33,7 +32,6 @@ export function coreWireContract(root) {
   ])
 }
 
-/** The schema names the published bound; no domain limit is implemented here. */
 export function applyCoreWireBounds(value, contract) {
   if (Array.isArray(value)) {
     for (const entry of value) applyCoreWireBounds(entry, contract)

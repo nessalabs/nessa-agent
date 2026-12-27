@@ -1,26 +1,4 @@
 #!/usr/bin/env node
-/**
- * Run one combined `cargo test` build, then its test binaries two at a time.
- *
- * `cargo test` already compiles dependencies concurrently. It still runs each
- * test binary to completion before it starts the next, which is most of the
- * Windows matrix leg. This keeps that single package selection — feature
- * unification and all — and overlaps the binaries cargo would have run in order.
- *
- * A build that reports no test binaries fails. An empty list is indistinguishable
- * from a parser that understood nothing, and the run that skips the suite must
- * not be green.
- *
- * `--run-packages "-p a -p b"` runs only the binaries of those packages. The
- * build and the doctests still take the full package arguments, so a narrowed
- * run compiles exactly what the full one does and only runs less of it. An
- * empty value runs every binary. `scripts/ci-plan.mjs` decides the list.
- *
- *   node scripts/cargo-test-parallel.mjs --concurrency 2 -- -p nessa-sdk
- *
- * Diagnostics go to stderr. Test output goes to stdout, one binary per prefix.
- * The process exits non-zero when the build, a binary, or doctests fail.
- */
 import { spawn } from "node:child_process"
 import path from "node:path"
 import { pathToFileURL } from "node:url"
@@ -39,7 +17,6 @@ const SKIPPED_KINDS = new Set(["custom-build", "example", "bench"])
 const USAGE =
   "usage: cargo-test-parallel.mjs --concurrency N [--partition all|server-conversation|server-other|remaining] [--run-packages '-p a -p b'] -- <cargo test args>"
 
-/** Split `--concurrency N [...] -- cargo-args` from the process argument list. */
 export function parseArgs(argv) {
   const separator = argv.indexOf("--")
   if (separator === -1) throw new Error("cargo arguments must follow --")
@@ -69,7 +46,6 @@ export function parseArgs(argv) {
     : { concurrency, cargoArgs, partition }
 }
 
-/** The names in a `-p a -p b` string; empty means every package. */
 export function runPackageNames(text) {
   const words = text.split(/\s+/).filter((word) => word !== "")
   const names = []
@@ -81,12 +57,6 @@ export function runPackageNames(text) {
   return names
 }
 
-/**
- * Test harnesses from `cargo test --no-run --message-format=json`.
- *
- * The plain binary cargo also emits (profile.test false) is the program, not
- * its tests. Doctests are absent here; the caller runs them separately.
- */
 export function testExecutables(stdout) {
   const executables = []
   const seen = new Set()
@@ -124,11 +94,8 @@ export function testExecutables(stdout) {
   return executables
 }
 
-/** The package whose library holds the planned server cases: the gateway's
- * request path, split out of nessa-server with its tests. */
 export const CASE_LIBRARY = "nessa-gateway"
 
-/** A package's library test executables, by Cargo package ID and target kind. */
 function libraryExecutables(executables, metadata, name) {
   const pkg = metadata.packages.find((candidate) => candidate.name === name)
   return pkg
@@ -138,9 +105,6 @@ function libraryExecutables(executables, metadata, name) {
     : []
 }
 
-/** Resolve the server library by Cargo package/target identity, then partition once.
- * partition tests assert the union and intersection, including Windows paths.
- */
 export function partitionExecutables(executables, metadata) {
   const packages = metadata.packages.filter((pkg) => pkg.name === CASE_LIBRARY)
   if (packages.length !== 1) throw new Error(`expected one ${CASE_LIBRARY} package`)
@@ -159,15 +123,11 @@ export function partitionExecutables(executables, metadata) {
     throw new Error(
       `expected one ${CASE_LIBRARY} library test executable, found ${serverLib.length}`,
     )
-  // The conversation crate's own library tests run beside the server's
-  // conversation cases: they were those cases before the crate was split out.
   const conversation = [
     "nessa-conversation",
     "nessa-conversation-local",
     "nessa-conversation-stores",
   ].flatMap((name) => libraryExecutables(executables, metadata, name))
-  // nessa-server's library is composition only now; its tests were ordinary
-  // server cases before the gateway was split out, so they run with the others.
   const composition = libraryExecutables(executables, metadata, "nessa-server")
   const remaining = executables.filter(
     (item) =>
@@ -178,11 +138,6 @@ export function partitionExecutables(executables, metadata) {
   return { server: serverLib, conversation, composition, remaining }
 }
 
-/**
- * The executables that belong to the named packages. A name the workspace does
- * not have, or a selection with nothing in it, is an error: a run that tests
- * nothing must not pass.
- */
 export function selectPackages(executables, metadata, names) {
   const ids = new Map(metadata.packages.map((pkg) => [pkg.name, pkg.id]))
   for (const name of names)
@@ -194,7 +149,6 @@ export function selectPackages(executables, metadata, names) {
   return selected
 }
 
-/** Compiler diagnostics buried in `cargo --message-format=json` stdout. */
 export function buildDiagnostics(stdout) {
   const rendered = []
   for (const line of stdout.split(/\r?\n/)) {
@@ -215,7 +169,6 @@ export function buildDiagnostics(stdout) {
   return rendered.join("")
 }
 
-/** Prefix each complete line. A chunk may end mid-line. */
 export function linePrefix(label, write) {
   let pending = ""
   return {
@@ -259,13 +212,6 @@ function secondsSince(start) {
   return ((Date.now() - start) / 1000).toFixed(1)
 }
 
-/**
- * Build once, run harnesses with the given concurrency, then run doctests.
- *
- * `run(command, args, io)` returns an exit code. `io.onStdout` and `io.onStderr`
- * receive strings. A non-zero build or an empty harness list throws before any
- * harness starts.
- */
 export async function runParallelCargoTests({
   cargoArgs,
   concurrency,

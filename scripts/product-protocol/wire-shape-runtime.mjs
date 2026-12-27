@@ -1,4 +1,3 @@
-/** Execute compiler output in an isolated generated Rust program, not another validator. */
 import assert from "node:assert/strict"
 import { mkdtempSync, readFileSync, writeFileSync, mkdirSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"

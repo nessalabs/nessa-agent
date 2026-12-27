@@ -1,19 +1,3 @@
-/**
- * Protocol layer — typed wire frames aligned with `protocol/schemas/v1/`.
- *
- * Decode incoming JSON once at the boundary; handlers work with typed frames,
- * not untyped `JSON.parse` results.
- *
- * ```
- * WebSocket text
- *      │
- *      ▼
- * parseWireMessage ──► Frame
- *      │
- *      ├── event  → application event bus
- *      └── res    → transport request registry
- * ```
- */
 export type {
   ClientEventMap,
   ClientInfo,

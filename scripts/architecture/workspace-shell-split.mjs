@@ -1,14 +1,5 @@
-/**
- * Issue 280: the workspace layout and Settings' layout render from props, and
- * the index, pane, and session command implementations are reached through
- * `commands.ts`.
- *
- * Pure text, like every rule here: `check-architecture.mjs` runs on bare
- * Node, and specifiers come from `imported-paths.mjs`.
- */
 import { posix } from "node:path"
 
-/** The two modules that render and do not decide. */
 const layouts = new Set([
   "src/desktop/workspace/ui/layouts/workspace-layout",
   "src/desktop/settings/ui/settings-layout",
@@ -22,7 +13,6 @@ const commandImplementations = new Set([
   "src/desktop/workspace/adapters/store/session-commands",
 ])
 
-/** Where a relative specifier in `path` points, from the repository root, without an extension. */
 function resolved(path, specifier) {
   if (!specifier.startsWith(".")) return null
   return posix

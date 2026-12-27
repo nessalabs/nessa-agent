@@ -77,20 +77,15 @@ test("local and CI aggregate the same named frontend and native checks", () => {
   )
   assert.match(workflow, /node --test scripts\/architecture\/\*\.test\.mjs/)
   assert.match(workflow, /node scripts\/check-architecture\.mjs/)
-  // A deadlocked test fails the step in minutes, not at the job's six-hour
-  // limit (#366). The package list is one build; the runner overlaps binaries.
   assert.match(
     workflow,
     /run: node scripts\/rust-packages\.mjs tested node scripts\/cargo-test-parallel\.mjs --concurrency 2 --partition \$\{\{ matrix\.partition \}\} -- CRATES\r?\n\s+timeout-minutes: \d+\r?\n/,
   )
   assert.doesNotMatch(workflow, /rust-packages\.mjs tested cargo test\b/)
-  // Both Windows partitions compile the same package graph; the remaining
-  // partition owns dependency crates' tests, including the vault's regressions.
   assert.match(
     workflow,
     /run: node scripts\/rust-packages\.mjs tested node scripts\/cargo-test-parallel\.mjs --concurrency 2 --partition \$\{\{ matrix\.partition \}\} -- CRATES\r?\n/,
   )
-  // The coverage gate runs the same SDK tests again, instrumented, in its own job.
   assert.match(
     workflow,
     /run: bash scripts\/check-sdk-domain-coverage\.sh\r?\n\s+timeout-minutes: \d+\r?\n/,
@@ -99,8 +94,6 @@ test("local and CI aggregate the same named frontend and native checks", () => {
     workflow,
     /node scripts\/rust-packages\.mjs tested cargo clippy CRATES --all-targets -- -D warnings/,
   )
-  // The database opener's privacy checks answer differently on each OS, so
-  // they run in the matrix, as `pnpm check` runs them locally.
   assert.match(root.scripts.check, /pnpm database:check/)
   assert.match(workflow, /run: cargo test -p nessa-data/)
   assert.match(workflow, /run: cargo clippy -p nessa-data --all-targets -- -D warnings/)
@@ -109,9 +102,6 @@ test("local and CI aggregate the same named frontend and native checks", () => {
 
 test("Linux coverage is its own job, and assembly stays with the native smoke in theirs", () => {
   const workflow = readFileSync(".github/workflows/local-auth.yml", "utf8")
-  // Hosted Windows checks this file out with CRLF. A search that requires a
-  // bare LF after the job key misses every header there, and check-desktop
-  // fails the matrix leg after the Rust tests have already passed.
   const asWindowsCheckout = workflow.replace(/\r\n/g, "\n").replace(/\n/g, "\r\n")
   for (const checkout of [workflow, asWindowsCheckout]) {
     const jobAt = (name) => checkout.search(new RegExp(`\\n  ${name}:\\r?\\n`))
@@ -131,8 +121,6 @@ test("Linux coverage is its own job, and assembly stays with the native smoke in
 })
 
 function assertCoverageJobSplit(desktop, localAuth, coverage, workflow) {
-  // Assembly and the smoke share a runner of their own, so the Rust tests do
-  // not wait in front of them and they do not wait behind the Rust tests.
   assert.match(desktop, /name: Assemble the Linux desktop runtime/)
   assert.match(desktop, /pnpm desktop:smoke/)
   assert.match(desktop, /needs: changes\r?\n/)
@@ -174,8 +162,6 @@ test("the Linux desktop job uniquely owns direct runtime assembly", () => {
     workflow,
     /name: Assemble the Linux desktop runtime\s+id: runtime\s+if: \$\{\{ !cancelled\(\) \}\}\s+env:\s+NESSA_RUNTIME_PROFILE: \$\{\{ needs\.changes\.outputs\.packaging != 'false' && 'release' \|\| 'dev' \}\}\s+run: node scripts\/desktop\/prepare\.mjs/,
   )
-  // The release assembles the runtime only inside the bundle build, through
-  // the config's beforeBuildCommand, so what it verifies is what it packaged.
   const releaseWorkflow = readFileSync(".github/workflows/release.yml", "utf8")
   assert.doesNotMatch(releaseWorkflow, /scripts\/desktop\/prepare\.mjs/)
   assert.match(
@@ -262,10 +248,6 @@ test("every Linux build installs the one list of host build dependencies", () =>
     /\.ya?ml$/.test(file),
   )) {
     const workflow = readFileSync(`.github/workflows/${name}`, "utf8")
-    // Continuation lines joined, so a package list below `apt-get install \`
-    // is on the same line as the command that installs it.
-    // A development package installed by hand is a second list of what the
-    // host builds against.
     assert.doesNotMatch(
       workflow.replace(/\\\r?\n\s*/g, " "),
       /apt-get install[^\n]*-dev\b/,
@@ -571,20 +553,9 @@ ${sibling}`
   )
 })
 
-/**
- * Job keys sit at two spaces. A job timeout sits at four, which is what keeps
- * it distinct from a step timeout further in.
- *
- * GitHub's job id is a letter or `_`, then letters, digits, `_`, or `-`.
- * There is no YAML parser in the dev dependencies, so this is that syntax.
- * A narrower `[a-z][a-z0-9-]*` class folds `sdk_coverage`, `Build`, and
- * `_hidden` into the previous job, and a missing timeout on them passes.
- */
 function workflowJobs(workflow) {
   const jobsAt = /^jobs:[ \t]*(?:#[^\r\n]*)?\r?\n/m.exec(workflow)
   if (!jobsAt) return []
-  // `on:` uses the same two-space keys (`push:`, `pull_request:`). Jobs are
-  // only what follows `jobs:`.
   const jobs = workflow.slice(jobsAt.index + jobsAt[0].length).split(/^(?=[^\s#])/m)[0]
   const headers = [
     ...jobs.matchAll(
@@ -606,11 +577,6 @@ function jobTimeoutMinutes(body) {
   )
 }
 
-/**
- * Worst case of install-linux-build-deps.sh, in minutes. Each `timeout`
- * duration is followed by its kill-after when the command ignores SIGTERM,
- * and the backoff sleeps run between update attempts, not after the last one.
- */
 function aptScriptBudgetMinutes(script) {
   const update = script.match(
     /timeout --kill-after=(\d+)s (\d+)m apt-get "\$\{apt_options\[@\]\}" update/,
@@ -640,18 +606,12 @@ function aptScriptBudgetMinutes(script) {
 }
 
 test("apt installs and every CI job are bounded", () => {
-  // #653. A silent mirror used to hold the install step until GitHub's
-  // six-hour job limit, because nothing around apt-get had a bound.
   const script = readFileSync("scripts/desktop/install-linux-build-deps.sh", "utf8")
   assert.match(script, /Acquire::Retries=3/)
   assert.match(script, /Acquire::http::Timeout=30/)
   assert.match(script, /Acquire::https::Timeout=30/)
   assert.doesNotMatch(script, /sudo\s+-E\b/)
   assert.equal(script.match(/apt-get "\$\{apt_options\[@\]\}"/g)?.length, 2)
-  // `update` is the command the mirror stalled in, so it is the one that is
-  // retried. `install` stays after the loop: one attempt, its own ceiling.
-  // Ubuntu 26.04 names the WebKit driver webkitgtk-webdriver. `apt-cache show`
-  // still exits 0 for the old name, so the install reads the candidate.
   assert.match(
     script,
     /for attempt in 1 2 3; do\r?\n {2}if sudo DEBIAN_FRONTEND=noninteractive timeout --kill-after=30s 5m apt-get "\$\{apt_options\[@\]\}" update; then\r?\n {4}break\r?\n {2}fi\r?\n {2}if \[ "\$attempt" -eq 3 \]; then\r?\n {4}echo "apt-get update failed on all three attempts" >&2\r?\n {4}exit 1\r?\n {2}fi\r?\n {2}sleep \$\(\(attempt \* 15\)\)\r?\ndone\r?\n/,
@@ -664,7 +624,6 @@ test("apt installs and every CI job are bounded", () => {
     script,
     /sudo DEBIAN_FRONTEND=noninteractive timeout --kill-after=30s 45m apt-get "\$\{apt_options\[@\]\}" install -y \\\r?\n {2}"\$\{resolved\[@\]\}"/,
   )
-  // 3×(5m+30s) + 15s + 30s + 45m + 30s. The install step has to cover it.
   const scriptBudget = aptScriptBudgetMinutes(script)
   assert.equal(scriptBudget, 62.75)
 
@@ -686,6 +645,7 @@ test("apt installs and every CI job are bounded", () => {
       "sdk-domain-coverage": 60,
       "state-models": 45,
       "model-controls": 90,
+      "pr-fast-checks": 10,
       "required-checks": 10,
       "every-check": 15,
     },
@@ -700,8 +660,6 @@ test("apt installs and every CI job are bounded", () => {
   }
   for (const [file, expected] of Object.entries(bounds)) {
     const original = readFileSync(`.github/workflows/${file}`, "utf8")
-    // Hosted Windows checks the workflow out with CRLF. A job split or a
-    // timeout line that requires a bare LF passes here and fails that leg.
     const asWindowsCheckout = original.replace(/\r\n/g, "\n").replace(/\n/g, "\r\n")
     for (const workflow of [original, asWindowsCheckout]) {
       const jobs = workflowJobs(workflow)
@@ -735,8 +693,6 @@ test("apt installs and every CI job are bounded", () => {
       assert.ok(found, "install step timeout")
       const stepTimeout = Number(found[1])
       assert.equal(stepTimeout, 65)
-      // Script budget, then the step, then the job. The step has to be able
-      // to elapse; the job has to still be running when it does.
       const jobTimeout =
         workflow === localAuth
           ? bounds["local-auth.yml"]["linux-desktop"]
@@ -799,8 +755,6 @@ test("an underscore or uppercase job with no timeout is not absorbed by the prev
 test("the existing Windows matrix leg uniquely owns the Task Scheduler model proof", () => {
   const workflow = readFileSync(".github/workflows/local-auth.yml", "utf8")
   const proof = "./scripts/desktop/check-windows-task-scheduler.ps1"
-  // Same job split as the timeout check. A narrower class would swallow a
-  // following `sdk_coverage` into this body and the proof would still look unique.
   const localAuth = workflowJobs(workflow).find(([name]) => name === "local-auth")?.[1]
   assert.ok(localAuth, "local-auth job")
   assert.match(localAuth, /matrix:\s+os: \[[^\]]*\bwindows-latest\b[^\]]*\]/)
@@ -1055,11 +1009,6 @@ test("the frontend job owns top-level script and verification-script tests, and 
 })
 
 test("nothing in a release is built or published before the key pairing gate", () => {
-  // The one release failure with no remedy: ship a build whose trusted public
-  // key is not the other half of the signing key, and every update it will ever
-  // see is rejected forever. The gate that settles it must stay ahead of the
-  // builds, and must stay in its demanding mode — its default when no key is
-  // reachable is a *skip*, which in a release would read as a pass.
   const workflow = readFileSync(".github/workflows/release.yml", "utf8")
   assert.match(
     workflow,
@@ -1076,11 +1025,6 @@ test("nothing in a release is built or published before the key pairing gate", (
 
 test("a release builds every release target and only the bundles it publishes", () => {
   const workflow = readFileSync(".github/workflows/release.yml", "utf8")
-  // One matrix row per target the manifest requires: a target built nowhere is
-  // a manifest that can never be written, and a row for a target the manifest
-  // does not know is a build whose output is thrown away. Separate runners,
-  // because neither prepare script cross-compiles and there is no universal
-  // build.
   const rows = [
     ...workflow.matchAll(
       /target: (\S+)\s+updater-target: \S+(?:\s+bundles: ([^\s#]+))?/g,
@@ -1090,10 +1034,6 @@ test("a release builds every release target and only the bundles it publishes", 
     rows.map(([, target]) => target),
     RELEASE_TARGETS,
   )
-  // The shipped config says "all" and stays that way for local macOS builds; a
-  // release row narrows it to what an update installs and a person downloads.
-  // A Linux row names none: the build command makes exactly the release's
-  // bundles there and refuses to be told otherwise.
   const config = JSON.parse(readFileSync("src-tauri/tauri.conf.json", "utf8"))
   assert.equal(config.bundle.targets, "all")
   for (const [, target, bundles] of rows)
@@ -1105,23 +1045,11 @@ test("a release builds every release target and only the bundles it publishes", 
 })
 
 test("a release is staged as a draft, never published by the workflow", () => {
-  // `releases/latest/download/latest.json` resolves only to a published,
-  // non-prerelease release, so a draft offers nothing to anyone until a person
-  // publishes it. Publishing is the deliberate act that offers the update, and
-  // it stays a person's.
   const workflow = readFileSync(".github/workflows/release.yml", "utf8")
   assert.match(workflow, /gh release create "\$TAG" --draft/)
   assert.doesNotMatch(workflow, /--draft=false|gh release edit .*--draft/)
 })
 
-/**
- * The notes say where to look, rather than asserting a fact about signing.
- *
- * They used to state flatly that the artifacts were not notarized, which was
- * true when nothing had ever been built and false the moment the secrets were
- * set — and nothing would have corrected it. What is actually true of every
- * build is that the build says which of the two it did.
- */
 test("the draft's notes point at the build's own account of what it signed with", () => {
   const workflow = readFileSync(".github/workflows/release.yml", "utf8")
   assert.match(workflow, /Choose what this build signs with/)
@@ -1133,10 +1061,6 @@ test("the draft's notes point at the build's own account of what it signed with"
 })
 
 test("a release builds the commit its tag names, not a branch of the same name", () => {
-  // `actions/checkout` takes an unqualified ref and looks for a branch before a
-  // tag, so a branch called `v0.1.0` would be what got built. Comparing declared
-  // versions cannot catch it: both commits can say the same version. The tag is
-  // resolved to a commit once, and every job builds that commit.
   const workflow = readFileSync(".github/workflows/release.yml", "utf8")
   assert.match(workflow, /git\/ref\/tags\//)
   assert.doesNotMatch(
@@ -1149,19 +1073,11 @@ test("a release builds the commit its tag names, not a branch of the same name",
 })
 
 test("publication names the tagged or checked commit and states the channel", () => {
-  // `gh release create` creates a missing tag from the default branch, which
-  // would publish code nobody tagged; `--verify-tag` refuses instead. And
-  // GitHub keeps pre-release apart from the tag's spelling, so an rc published
-  // without the flag is an ordinary release — the one the updater serves.
   const workflow = readFileSync(".github/workflows/release.yml", "utf8")
   assert.match(workflow, /gh release create "\$TAG" --draft "\$\{where\[@\]\}"/)
   assert.match(workflow, /where=\(--verify-tag\)/)
-  // Without a tag only an explicit commit is built, and the draft targets it,
-  // so publishing makes the tag on that commit and never on the default branch.
   assert.match(workflow, /where=\(--target "\$SHA"\)/)
   assert.match(workflow, /grep -Eq '\^\[0-9a-f\]\{40\}\$'/)
-  // gh prints a 404's body on stdout, so the tag lookup is judged by its exit
-  // status. Run 47169018827 read that body as a tag and refused to build.
   assert.match(
     workflow,
     /if object="\$\(gh api "repos\/\$\{GITHUB_REPOSITORY\}\/git\/ref\/tags\/\$\{TAG\}"/,
@@ -1171,7 +1087,6 @@ test("publication names the tagged or checked commit and states the channel", ()
     /git\/ref\/tags\/\$\{TAG\}" \\\n\s+--jq '[^']*' 2>\/dev\/null \|\| true/,
   )
   assert.match(workflow, /\$\{PRERELEASE:\+--prerelease\}/)
-  // A draft from a run before the channel was set is corrected rather than left.
   assert.match(workflow, /gh release edit "\$TAG" --prerelease=/)
 })
 

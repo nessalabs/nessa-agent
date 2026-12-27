@@ -1,6 +1,5 @@
 import { execFileSync } from "node:child_process"
 
-/** Ask Cargo where this invocation writes artifacts, including explicit overrides. */
 export function cargoTargetDirectory(
   root,
   { environment = process.env, run = execFileSync } = {},

@@ -1,4 +1,3 @@
-// Manual CI only: prepare one same-repository source or integration tree.
 import { execFileSync } from "node:child_process"
 import { mkdirSync, writeFileSync } from "node:fs"
 import { resolve } from "node:path"
@@ -33,8 +32,6 @@ export function prepareBrowserVerification({
       if (!/^[0-9a-f]{40}$/.test(sha))
         throw new Error("Expected a full lowercase commit SHA")
       if (git("cat-file", "-t", sha) !== "commit") throw new Error("Expected a commit")
-      // checkout@v4 fetch-depth: 0 supplies this repository's branch history.
-      // A local object, tag or foreign PR ref alone does not establish membership.
       if (
         !git(
           "for-each-ref",

@@ -90,8 +90,6 @@ test("paths and byte boundaries are part of identity", (t) => {
   assert.notEqual(runtimeFingerprint(root), framed)
 })
 
-// Windows has no POSIX executable bit: chmod there cannot change what stat
-// reports, so this identity rule only exists on the hosts that ship one.
 test(
   "executable permissions are part of identity",
   { skip: platform() === "win32" },
@@ -105,9 +103,6 @@ test(
   },
 )
 
-// Creating symlinks on Windows needs Developer Mode or an elevated shell; the
-// CI runners have it. A failure here on a non-elevated Windows host is that
-// missing privilege, not a containment defect.
 test("internal symlinks identify their target and cannot depend on external files", (t) => {
   const { root } = fixture(t)
   const link = join(root, "node-link")

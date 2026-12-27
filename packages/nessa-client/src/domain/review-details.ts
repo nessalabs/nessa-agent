@@ -5,7 +5,6 @@ import type {
   SessionReviewEntry,
 } from "../generated/product.js"
 
-/** One listed review or question, as far as it has been read. */
 export type InteractionDetail<Entry, Shown> =
   | { readonly state: "loading"; readonly entry: Entry }
   | {
@@ -18,20 +17,15 @@ export type InteractionDetail<Entry, Shown> =
       readonly entry: Entry
       readonly shown: Shown
     }
-/** One listed review, as far as it has been read. */
 export type ReviewDetail = InteractionDetail<SessionReviewEntry, SessionPermission>
-/** One listed question, as far as it has been read. */
 export type QuestionDetail = InteractionDetail<SessionQuestionEntry, SessionQuestion>
 
-/** The clock a loader waits on between attempts; a test passes its own. */
 export type ReviewDetailsTimer = {
   set(run: () => void, ms: number): unknown
   clear(handle: unknown): void
 }
 
-/** The first wait after a failed read; each later one doubles, up to the most. */
 export const REVIEW_RETRY_FIRST_MS = 1000
-/** The longest wait between two reads of one review. */
 export const REVIEW_RETRY_MOST_MS = 30_000
 
 const systemTimer: ReviewDetailsTimer = {
@@ -39,20 +33,6 @@ const systemTimer: ReviewDetailsTimer = {
   clear: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
 }
 
-/**
- * What each review or question a view lists shows, read from its live owner.
- *
- * A view lists a waiting review or question by a small entry under its key
- * (`keyOf`). `follow` is told each view's entries: one newly listed is read
- * with `read`; one no longer listed is let go, and its read abandoned. A read
- * that fails is tried again after a wait that doubles from
- * {@link REVIEW_RETRY_FIRST_MS} to {@link REVIEW_RETRY_MOST_MS}, for as long
- * as it is listed; `retry` tries at once. `changed` is called whenever a
- * detail's state changes. After `dispose` nothing runs: no read is asked, no
- * wait is pending.
- *
- * A surface offers no answer to one until its detail is `loaded`.
- */
 export function interactionDetails<Entry, Shown>({
   keyOf,
   read,
@@ -117,7 +97,6 @@ export function interactionDetails<Entry, Shown>({
   }
 
   return {
-    /** Read each one `entries` lists that is not held; let go of the rest. */
     follow(entries: readonly Entry[]) {
       if (disposed) return
       listed = entries
@@ -139,27 +118,20 @@ export function interactionDetails<Entry, Shown>({
         attempt(key)
       }
     },
-    /** Each listed one's detail, in the order the last view listed them. */
     details(): readonly Detail[] {
       return listed.flatMap((entry) => {
         const one = held.get(keyOf(entry))
         return one ? [one.detail] : []
       })
     },
-    /** The detail of the one listed under `key`, while it is listed. */
     get(key: string): Detail | undefined {
       return held.get(key)?.detail
     },
-    /**
-     * The detail of the one listed under `key` once its read in progress
-     * settles, loaded or failed; `undefined` once it is not listed.
-     */
     settled(key: string): Promise<Detail | undefined> {
       const one = held.get(key)
       if (!one || one.detail.state !== "loading") return Promise.resolve(one?.detail)
       return new Promise((resolve) => one.waiters.push(resolve))
     },
-    /** Read a listed one that failed again now, with the wait started over. */
     retry(key: string) {
       const one = held.get(key)
       if (!one || disposed || one.detail.state !== "failed") return
@@ -168,7 +140,6 @@ export function interactionDetails<Entry, Shown>({
       changed()
       attempt(key)
     },
-    /** Stop: every read is abandoned, every wait cleared. */
     dispose() {
       disposed = true
       for (const one of held.values()) {
@@ -181,7 +152,6 @@ export function interactionDetails<Entry, Shown>({
   }
 }
 
-/** What each review a view lists shows: {@link interactionDetails} by review key. */
 export function reviewDetails(options: {
   read: (review: string, signal: AbortSignal) => Promise<SessionPermission>
   changed: () => void
@@ -192,7 +162,6 @@ export function reviewDetails(options: {
     ...options,
   })
 }
-/** All each question a view lists asks: {@link interactionDetails} by question key. */
 export function questionDetails(options: {
   read: (question: string, signal: AbortSignal) => Promise<SessionQuestion>
   changed: () => void
@@ -204,7 +173,5 @@ export function questionDetails(options: {
   })
 }
 
-/** A loader made by {@link reviewDetails}. */
 export type ReviewDetails = ReturnType<typeof reviewDetails>
-/** A loader made by {@link questionDetails}. */
 export type QuestionDetails = ReturnType<typeof questionDetails>

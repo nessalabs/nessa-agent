@@ -17,9 +17,6 @@ import { materializeBinLinks } from "./materialize-bin-links.mjs"
 import { precompressAssetsSync } from "./precompress-web.mjs"
 import { runtimeFingerprint, verifyRuntimeFingerprint } from "./runtime-fingerprint.mjs"
 
-// Each harness and the package it exists to pin are named explicitly. Reading
-// whichever dependency happens to come first would silently change the runtime
-// identity when a harness gains another dependency.
 const HARNESSES = {
   "claude-acp": "@agentclientprotocol/claude-agent-acp",
   "codex-acp": "@agentclientprotocol/codex-acp",
@@ -55,14 +52,6 @@ function validatePreparedRuntime(out, executables) {
 const WEB_PAGE = "desktop.html"
 const WEB_ASSETS = "assets"
 
-/**
- * Copy the built window (every page `pnpm build` makes in `dist/`, among them
- * `desktop.html`, and the assets beside them) into the runtime's `web/`, which
- * a gateway started with `--runtime` serves to a browser, each page at its
- * own name, and each asset in the smallest coding the browser accepts
- * (`precompress-web.mjs`). A missing build is refused, never skipped,
- * so a runtime that should serve the window always does.
- */
 export function requireWebBundle(dist) {
   const page = join(dist, WEB_PAGE)
   if (!existsSync(page) || !lstatSync(page).isFile())
@@ -86,7 +75,6 @@ export function copyWebBundle({ dist, out }) {
   precompressAssetsSync(join(web, WEB_ASSETS))
 }
 
-/** Read the native Rust target without guessing it from Node's platform names. */
 export function rustHostTarget(versionOutput) {
   const host = versionOutput.match(/^host: (.+)$/m)?.[1]
   if (!host) throw new Error("rustc did not report its host target")
@@ -100,10 +88,6 @@ export function runtimeProfile(environment) {
   throw new Error(`NESSA_RUNTIME_PROFILE takes release or dev, not ${name}`)
 }
 
-/**
- * Assemble the platform-independent part of a desktop runtime. The active
- * platform adapter supplies Node and performs the final checks its package requires.
- */
 export function assembleDesktopRuntime({
   root,
   out,

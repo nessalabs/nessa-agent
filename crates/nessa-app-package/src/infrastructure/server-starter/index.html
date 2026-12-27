@@ -22,7 +22,6 @@
 <ul id="chats"></ul>
 <p id="status"></p>
 <script>
-  // Nessa hands this window its server's address and a token for it.
   const { server, token } = window.nessaApp
   const call = async (method, path, body) => {
     const response = await fetch(server + path, {
@@ -57,7 +56,6 @@
       status.textContent = error.message
     }
   })
-  // While its server signs in to Nessa it says so; the list follows once in.
   const first = () =>
     show().catch((error) => {
       status.textContent = error.message

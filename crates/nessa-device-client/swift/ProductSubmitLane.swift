@@ -1,11 +1,6 @@
 import Dispatch
 import Foundation
 
-/// One product submission hand-off at a time. Later callers wait in arrival
-/// order. The state table is ADR 1138.
-///
-/// The body is the native hand-off only. The worker waits for the reply after
-/// `handoff` returns, on a different queue.
 final class ProductSubmitLane: @unchecked Sendable {
     private let lock = NSLock()
     private let submissions: DispatchQueue
@@ -17,16 +12,12 @@ final class ProductSubmitLane: @unchecked Sendable {
         self.submissions = submissions
     }
 
-    /// How many callers are waiting behind the current hand-off.
-    /// Verification reads this. Admission does not branch on it.
     var waitingCount: Int {
         lock.lock()
         defer { lock.unlock() }
         return queue.count
     }
 
-    /// Fail every queued caller with `NativeWorkerError.closed`. A hand-off
-    /// whose body has started keeps running. A later `handoff` fails the same way.
     func close() {
         let abandoned: [any SubmitAttempt]
         lock.lock()
@@ -110,15 +101,12 @@ final class ProductSubmitLane: @unchecked Sendable {
             queue.remove(at: index)
         }
         lock.unlock()
-        // Queued attempts have not started. A started body ignores this and
-        // keeps the result it is already producing, including after shutdown.
         attempt.settleIfWaiting(laneClosed ? NativeWorkerError.closed : CancellationError())
     }
 }
 
 private protocol SubmitAttempt: AnyObject, Sendable {
     func runIfCurrent()
-    /// Settle only when the body has not started. The body owns the result after that.
     func settleIfWaiting(_ error: any Error)
     var isSettled: Bool { get }
 }

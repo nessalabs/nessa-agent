@@ -1,8 +1,3 @@
-/**
- * `@nessa/client` as one ES module, for a dynamic app's server.
- *
- *   node scripts/desktop/app-client-bundle.mjs <out-file>
- */
 import { mkdirSync } from "node:fs"
 import { basename, dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -25,11 +20,7 @@ export async function bundleAppClient(outFile) {
       },
       outDir: dirname(outFile),
       emptyOutDir: false,
-      // Node 22 and bun both run ES2022.
       target: "es2022",
-      // One file: the app host embeds and writes only this one, so a chunk
-      // split out for a dynamic import (Windows' private file reader) would
-      // never reach the app.
       rollupOptions: { external: /^node:/, output: { inlineDynamicImports: true } },
       minify: true,
       copyPublicDir: false,

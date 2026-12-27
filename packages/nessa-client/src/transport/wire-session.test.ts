@@ -15,15 +15,6 @@ function counted(): () => string {
 }
 
 describe("WireSession", () => {
-  /**
-   * A floor raises a shorter configured deadline; it must not lower a longer
-   * one. `requestTimeoutMs` is a documented knob, and someone who raises it
-   * because their agent starts slowly would otherwise be cut back to the
-   * default on the very commands they raised it for.
-   *
-   * Controlled time, not a real wait: these assert where a deadline lands, and
-   * a real one would make that a race with whatever else is running.
-   */
   it("bounds the configured deadline instead of replacing it", async () => {
     vi.useFakeTimers()
     try {
@@ -34,7 +25,6 @@ describe("WireSession", () => {
         close: () => {},
       } as unknown as WebSocket
 
-      // Raised by the floor: 25 ms configured, 10 s asked for.
       const raised = new WireSession(new WebSocketWire(socket, systemClock), {
         clock: systemClock,
         requestTimeoutMs: 25,
@@ -49,7 +39,6 @@ describe("WireSession", () => {
       await vi.advanceTimersByTimeAsync(1_001)
       expect(raisedSettled).toHaveBeenCalledOnce()
 
-      // Kept, not lowered: 10 s configured, only 25 ms asked for.
       const configured = new WireSession(new WebSocketWire(socket, systemClock), {
         clock: systemClock,
         requestTimeoutMs: 10_000,
@@ -156,13 +145,11 @@ describe("WireSession", () => {
       requestTimeoutMs: 500,
       newRunId: counted(),
     })
-    // Each quote is escaped once more in the frame: 2 bytes become 4.
     const quotes = '"'.repeat(bounds.maxRequestFrameBytes / 2)
     const refused = session.request("sessions.send", { text: quotes })
     await expect(refused).rejects.toBeInstanceOf(NessaRequestTooLargeError)
     await expect(refused).rejects.toMatchObject({ method: "sessions.send" })
     expect(sent).toEqual([])
-    // At the limit exactly, it is sent.
     const envelope = JSON.stringify({
       type: "req",
       id: "2",

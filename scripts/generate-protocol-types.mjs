@@ -1,14 +1,4 @@
 #!/usr/bin/env node
-/**
- * Generate protocol artifacts from protocol/ SSOT.
- *
- * SSOT:
- *   protocol/schemas/v1/*.json → payload shapes
- *
- * Outputs (do not edit by hand):
- *   packages/nessa-client/src/generated/protocol.ts
- *   crates/nessa-protocol/src/protocol/generated_types.rs
- */
 import Ajv2020 from "ajv/dist/2020.js"
 import ts from "typescript"
 import { rustWireShapes } from "./product-protocol/rust-wire-shapes.mjs"
@@ -26,8 +16,6 @@ const protocolDir = join(root, "protocol")
 const schemaDir = join(protocolDir, "schemas/v1")
 const exportSchema = JSON.parse(readFileSync(join(schemaDir, "export.json"), "utf8"))
 
-// Publish presence agreement from the actual schema, including present JSON null.
-// Index: ok * 4 + payload-present * 2 + error-present.
 const frameAjv = new Ajv2020({ strict: false, validateSchema: false })
 for (const file of ["common.json", "frames.json"]) {
   frameAjv.addSchema(JSON.parse(readFileSync(join(schemaDir, file), "utf8")))
@@ -55,7 +43,6 @@ const responsePresence = Array.from({ length: 8 }, (_, index) => {
   if (index & 1) frame.error = { code: "error", message: "", applied: "no" }
   return validateResponse(frame)
 })
-// Presence branches are consumed separately through the full schema-derived truth table.
 const responseBase = { ...frameDefinitions.ResFrame }
 delete responseBase.oneOf
 const frameShapes = rustWireShapes(
@@ -230,7 +217,6 @@ function generateRustTypes(schemasByFile) {
     "",
   ]
 
-  // Enums first, then structs (stable order).
   const entries = [...named.entries()].sort(([a], [b]) => a.localeCompare(b))
   for (const [name, { schema, file }] of entries) {
     const ctx = { schemasByFile, currentFile: file }
@@ -287,9 +273,6 @@ for (const [name, ref] of Object.entries(exportSchema.$defs)) {
   chunks.push(ts.trim(), "\n\n")
 }
 
-// json-schema-to-typescript inlines $refs per compile, so shared defs like
-// SurfaceInfo / ClientInfo / GatewayError appear once per referencing type.
-// Keep the first declaration of each exported name.
 const deduped = restoreSchemaDocs(dedupeNamedExports(chunks.join("")))
 const prettierConfig = (await resolveConfig(join(root, "prettier.config.js"))) ?? {}
 const enumConstants = SCHEMA_FILES.flatMap((file) =>
@@ -315,9 +298,6 @@ export const frameScalars = ${JSON.stringify(frameScalars)} as const
   },
 )
 
-/** $ref compilation can move property descriptions onto referenced declarations.
- * Restore canonical declaration and field comments from their owning schemas.
- */
 function restoreSchemaDocs(source) {
   const definitions = Object.assign(
     {},
@@ -349,12 +329,10 @@ function restoreSchemaDocs(source) {
   return source
 }
 
-/** Keep the first `export interface|type Name` block for each Name. */
 function dedupeNamedExports(source) {
   const starts = [...source.matchAll(/^export (?:interface|type) (\w+)\b/gm)].map(
     (match) => {
       const prefix = source.slice(0, match.index).trimEnd()
-      // A declaration's leading JSDoc belongs to it, not the preceding export.
       const start = prefix.endsWith("*/") ? prefix.lastIndexOf("/**") : match.index
       return { name: match[1], index: start >= 0 ? start : match.index }
     },
@@ -389,7 +367,6 @@ const rustFormatted = spawnSync("rustfmt", ["--edition", "2021"], {
   encoding: "utf8",
 })
 if (rustFormatted.status !== 0) throw new Error(rustFormatted.stderr)
-// Validate every output before beginning publication; compute failure writes nothing.
 for (const [output, contents] of [
   [protocolOutputs.typescript, formatted],
   [protocolOutputs.rustTypes, rustFormatted.stdout],

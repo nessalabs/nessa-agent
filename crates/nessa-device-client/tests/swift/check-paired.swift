@@ -165,8 +165,6 @@ import Foundation
         precondition(snapshot.state() == .retained)
         precondition(snapshot.downloaded()! > 0 && snapshot.generation()! > 0)
         if mode == "epoch" {
-            // The first page ends inside a semantic unit. Its confirmed physical
-            // prefix survives, without claiming that the incomplete unit applied.
             precondition(snapshot.downloaded()! > snapshot.applied()!)
             precondition(snapshot.facts()! <= snapshot.applied()!)
         } else {
@@ -205,8 +203,6 @@ import Foundation
         print("PASS: Swift \(mode) actual paired cache, scope, UInt64 progress, owned snapshots and closed-session error")
     }
     static func expectedConsentClassName() -> String {
-        // Supplied independently by the Rust paired owner through Auth's wire
-        // publication, rather than deriving text from the generated Swift enum.
         return ProcessInfo.processInfo.environment["NESSA_NATIVE_EXPECTED_CONSENT_CLASS"]!
     }
     static func expectedDeviceKey() -> Data {

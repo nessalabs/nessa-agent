@@ -97,8 +97,6 @@ export class GitHubIdentityAdapter implements GitHubIdentitySource {
       data.installations.length > 100
     )
       throw new Error("installation lookup incomplete")
-    // Bound discovery work. A repository outside this window is refused, not
-    // authorized from metadata visibility. The provider supplies every fact.
     let remaining = 8
     for (const installation of data.installations) {
       if (

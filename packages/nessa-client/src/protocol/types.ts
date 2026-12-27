@@ -1,7 +1,3 @@
-/**
- * Wire types generated from `protocol/schemas/v1/`.
- * Regenerate: `pnpm protocol:generate`
- */
 export type {
   ClientInfo,
   ClientRole,
@@ -17,12 +13,10 @@ export type {
 
 import type { EventFrame, ReqFrame, ResFrame } from "../generated/protocol.js"
 
-/** Any JSON message on the WebSocket. */
 export type Frame = ReqFrame | ResFrame | EventFrame
 
 export type { ConnectionReady, ConnectionChallenge } from "./product-types.js"
 
-/** Server push events the client understands today. */
 export type ClientEventMap = {
   "connection.challenged": import("./product-types.js").ConnectionChallenge
   "reviews.waitingChanged": import("../generated/product.js").PermissionReviewWaiting

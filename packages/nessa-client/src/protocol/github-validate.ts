@@ -1,8 +1,3 @@
-/**
- * The answer of every `github.*` method. Its shape is checked against the
- * product schema where it arrives; this only checks that each part is
- * present exactly in the state that carries it.
- */
 import { GithubConnectState, type GithubConnection } from "../generated/product.js"
 
 function invalid(what: string): never {

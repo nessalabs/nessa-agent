@@ -1,4 +1,3 @@
-/** Compile the pairing value owner's publication into each wire consumer. */
 const owners = {
   InvitationId: "identityBytes",
   ConsentIntentId: "identityBytes",
@@ -6,7 +5,6 @@ const owners = {
   DeviceKey: "deviceKeyBytes",
 }
 
-/** The grouped display form of a code: its symbols and one separator. */
 function manualCodeDisplayLength(values) {
   return values.manualCodeBytes + 1
 }

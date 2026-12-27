@@ -1,4 +1,3 @@
-/** Generate the separate product profile from its JSON Schema. --check detects drift. */
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs"
 import { dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -82,11 +81,6 @@ if (
   throw new Error(
     "ProductSurfaceKind must match protocol/schemas/v1/common.json SurfaceKind",
   )
-/**
- * The admission lanes a method can wait in, each with its own capacity on
- * the gateway. `appCalls` is held by the conversation service, not by a
- * gateway pool; every other lane names one pool of `Admission`.
- */
 const productLanes = [
   "requests",
   "controls",
@@ -100,8 +94,6 @@ const productLanes = [
 const manifest = JSON.parse(
   readFileSync(resolve(root, "protocol/product/manifest.json"), "utf8"),
 )
-// Each method names its params schema and the grant Cedar is asked for.
-// `grant: null` is a declaration that another owner admits the method.
 const productMethods = methodCatalog(manifest.methods)
 const rights = appRights(manifest)
 const names = JSON.parse(
@@ -151,7 +143,6 @@ applyCoreWireBounds(schema, core)
 publishAppRights(schema, rights)
 schema.$defs.SessionsListResult.properties.sharedSessionIds.maxItems =
   core.catalogue_max_entries
-// Pairing identity, key and code widths have one owner: Auth's wire-values.json.
 schema.$defs = derivePairingValues(schema, pairingValues).schema.$defs
 schema.$defs.ConnectionReady.properties.grants.maxItems =
   schema["x-frameBytes"].maxPayloadBytes
@@ -167,8 +158,6 @@ if (JSON.stringify(schema) !== ownedSchema) {
 
 const commonLimits = commonTimeLimits(factTable.timeLimits)
 
-// Timing is product policy, not a new wire field. The client must retain the
-// correlation through both server phases; a timer above the runtime range wraps.
 const timing = schema["x-passiveReadTiming"]
 const passiveReadTiming = {}
 for (const name of ["readTimeoutMs", "deliveryTimeoutMs"]) {
@@ -190,10 +179,6 @@ passiveReadTiming.minRequestTimeoutMs =
 if (passiveReadTiming.minRequestTimeoutMs > 2_147_483_647)
   throw new Error("Passive request deadline exceeds the runtime timer range")
 
-// How long an MCP App's calls can take the gateway, with one owner: every
-// layer reads these generated values and spells none of them. What they cover,
-// and what they do not, is stated once, in `mcpAppCallTiming`'s description
-// below.
 const appTiming = schema["x-mcpAppCallTiming"]
 const mcpAppCallTiming = {}
 for (const name of [
@@ -219,8 +204,6 @@ mcpAppCallTiming.callDeadlineMs =
   mcpAppCallTiming.clientAllowanceMs
 if (mcpAppCallTiming.callDeadlineMs > 2_147_483_647)
   throw new Error("MCP App call deadline exceeds the runtime timer range")
-// A read is waited on for a call's deadline (the description below); a read
-// longer than a call would be abandoned while the gateway still answers it.
 if (mcpAppCallTiming.readTimeoutMs > mcpAppCallTiming.callTimeoutMs)
   throw new Error("MCP App read timeout outlasts a call")
 
@@ -285,10 +268,6 @@ const facts = methodFacts({
   hints: surfaceHints,
 })
 
-// The rules for a stored MCP server, owned by the SDK (StdioMcpServer::problem,
-// problem_in and McpServerLaunch::problem) and published as schema data so the
-// schema's prose and a client name the same numbers: each value must equal the
-// SDK constant it names, or generation fails.
 const mcpServerRules = {}
 {
   const rules = schema["x-mcpServerRules"]
@@ -333,9 +312,6 @@ const mcpServerRules = {}
   }
 }
 
-// A channel's bounds, owned by the gateway's channel value objects and
-// published as schema data so its prose and a client name the same numbers:
-// each value must equal the constant it names, or generation fails.
 const channelRules = {}
 {
   const rules = schema["x-channelRules"]
@@ -381,8 +357,6 @@ const nessaRelay = schema["x-nessaRelay"]
     throw new Error("x-nessaRelay drifted from the protocol's DEFAULT_NATIVE_RELAY")
 }
 
-// The domain admits finite lifetimes. Schema/client bounds are its publication,
-// checked before any generated artifact is written.
 {
   const source = readFileSync(
     resolve(root, "crates/nessa-conversation/src/domain/value_objects/vm_lifetime.rs"),
@@ -434,7 +408,6 @@ function optionalRust(node) {
   return `Option<${node["x-keeps-null"] ? rust : rust.replace(/^Option<(.*)>$/, "$1")}>`
 }
 function type(node, rust) {
-  // A pairing byte array is the owner's fixed width, so serde refuses any other length.
   if (Object.hasOwn(node, "x-pairing-byte-array"))
     return rust ? `[u8; ${node.minItems}]` : "number[]"
   if (node.tsType === "unknown") return rust ? "serde_json::Value" : "unknown"
@@ -454,8 +427,6 @@ function type(node, rust) {
       .join(" | ")
   if (node.const !== undefined && !rust) return JSON.stringify(node.const)
   if (node.type === "string") return rust ? "String" : "string"
-  // Signed only where the schema admits a negative value, such as a
-  // JSON-RPC error code.
   if (node.type === "integer") return rust ? (node.minimum < 0 ? "i64" : "u64") : "number"
   if (node.type === "boolean") return rust ? "bool" : "boolean"
   if (node.type === "array")
@@ -488,7 +459,6 @@ function nullableReference(node) {
     throw new Error(`Unsupported anyOf: ${JSON.stringify(node)}`)
   return first
 }
-// Keep schema documentation in generated declarations so TypeDoc can render it.
 function doc(description) {
   return description ? `/** ${description.replaceAll("*/", "* /")} */\n` : ""
 }
@@ -534,8 +504,6 @@ for (const [name, def] of Object.entries(schema.$defs)) {
     rustPieces.shape(name, rust)
     continue
   }
-  // A reusable integer definition keeps request and response bounds under
-  // one schema owner, like named string definitions below.
   if (def.type === "integer" && !def.properties) {
     ts += `export type ${name} = ${type(def, false)}\n`
     rustPieces.shape(name, `pub type ${name} = ${type(def, true)};\n`)
@@ -557,20 +525,8 @@ for (const [name, def] of Object.entries(schema.$defs)) {
   ts += "}\n"
   rustPieces.shape(name, `${rust}}\n`)
 }
-// Lifetime request/response validation consumes the same published integer
-// definition; clients do not retype the provider's representation bounds.
 ts += `export const vmLifetimeSeconds = ${JSON.stringify({ minimum: schema.$defs.VmLifetimeSeconds.minimum, maximum: schema.$defs.VmLifetimeSeconds.maximum })} as const\n`
 
-/**
- * The one value every array of `field` referring to `kind` agrees on, so a
- * bound that drifted between two commands is a generation failure rather than a
- * constant the client quietly copies from whichever array was read first.
- *
- * A message names two kinds of attachment and they are separate arrays, because
- * they are carried in opposite ways: an image's bytes travel with the message
- * and a linked file's never do. Each array therefore has its own bounds, and
- * each is checked across every command that spells one.
- */
 function arrayBound(field, kind, keyword) {
   const arrays = Object.entries(schema.$defs).flatMap(([name, def]) =>
     Object.entries(def.properties ?? {})
@@ -587,15 +543,12 @@ function arrayBound(field, kind, keyword) {
     throw new Error(`${field} arrays disagree on ${keyword}: ${JSON.stringify(arrays)}`)
   return bound
 }
-/** One value the schema states in several places, refused unless they agree. */
 function agreeing(name, values) {
   const [first] = values
   if (first === undefined || values.some((value) => value !== first))
     throw new Error(`${name} disagree: ${JSON.stringify(values)}`)
   return first
 }
-// The most peer gateways one gateway keeps: the list's bound is the store's,
-// so the server refuses one more rather than list fewer than it holds.
 const maxPeers = schema.$defs.PeerGatewaysListResult.properties.items.maxItems
 if (!Number.isSafeInteger(maxPeers) || maxPeers <= 0)
   throw new Error("Invalid peer list bound")
@@ -716,7 +669,6 @@ const mcpMessage = schema.$defs.McpAppsSendMessageParams.properties
 const mcpContext = schema.$defs.McpAppsSetModelContextParams.properties
 const messageApp = schema.$defs.SessionMessageMcpApp.properties
 const linked = schema.$defs.LinkedFile.properties
-// Named for what a reader of the client says, not for the schema's field paths.
 const catalogueDecimalFields = [
   schema.$defs.CatalogueEntryKey.properties.creation,
   schema.$defs.CatalogueDescriptor.properties.revision,
@@ -734,9 +686,6 @@ const sharePage = agreeing("grants.list page size", [
 ])
 if (!Number.isSafeInteger(schema.$defs.GrantsListResult["x-maxGrants"]))
   throw new Error("GrantsListResult must publish x-maxGrants")
-// What one review may hold, and how many may be open, are the SDK's: it
-// refuses a live review past them when it arrives. The schema publishes the
-// same numbers, so a view never has to leave a waiting review out.
 const reviewLimits = readFileSync(
   resolve(
     root,
@@ -754,9 +703,6 @@ const reviewLimit = (constant) => {
   return owned
 }
 const permission = schema.$defs.SessionPermission.properties
-// A view lists every review the agent holds open and every app review beside
-// them; the gateway holds the second number and asserts the sum where it
-// lists them (`MAX_LISTED_REVIEWS`).
 if (
   !(
     schema.$defs.SessionView.properties.permissions.maxItems >
@@ -764,8 +710,6 @@ if (
   )
 )
   throw new Error("The product schema lists fewer reviews than the SDK holds open")
-// A view lists every question the agent holds open, each by a small entry
-// the projection keeps room for (`MAX_QUESTION_LIST_BYTES`).
 const questionLimits = readFileSync(
   resolve(
     root,
@@ -818,8 +762,6 @@ const tabKindsAnswered = [
 ].map(([, kind]) => kind[0].toLowerCase() + kind.slice(1))
 if (tabKindsAnswered.join() !== schema.$defs.TabKind.enum.join())
   throw new Error("The tab kinds a yes can name drifted from the schema's TabKind")
-// A plan's length has one owner: the SDK's `PlanProgress::MAX_STEPS`. The
-// schema publishes it on each count, and the client reads it from `bounds`.
 const planSteps = (() => {
   const owned = Number(
     readFileSync(
@@ -897,9 +839,6 @@ const artifactVersions = (() => {
       "The product schema's comment bounds drifted from nessa-artifacts' ArtifactCommentLimits",
     )
 }
-// An app package past one frame travels as a transfer: the most bytes one
-// holds, and the most one part carries. The gateway's transfer store and the
-// client's sender and reader both read these.
 const appTransfer = (() => {
   const d = schema.$defs
   const maxBytes = agreeing("app transfer bytes", [
@@ -950,8 +889,6 @@ rustPieces.limit(`pub const MAX_APP_REQUEST_ID_BYTES: usize = ${appRequests.chan
 rustPieces.limit(
   `pub const MAX_APP_CREDENTIAL_REQUEST_ID_BYTES: usize = ${appRequests.credentials};\n`,
 )
-// The gateway refuses a principal id over this many UTF-8 bytes; a caller that
-// builds one (an outside app's key) clips to it.
 const maxPrincipalIdBytes = schema.$defs.ProductPrincipal.properties.id["x-utf8MaxBytes"]
 if (!Number.isSafeInteger(maxPrincipalIdBytes) || maxPrincipalIdBytes <= 0)
   throw new Error("Invalid principal id bound")
@@ -963,9 +900,6 @@ const bounds = {
   maxAppTransferPartBytes: appTransfer.partBytes,
   maxPlanSteps: planSteps,
   maxArtifactVersions: artifactVersions,
-  // The same gateway limit, read where it bites a client: the gateway takes no
-  // WebSocket message longer (`max_message_size`), and its read loop closes the
-  // socket on one rather than answering it, so a client must not send one.
   maxRequestFrameBytes: maxOrdinaryResponseBytes,
   maxReadyMethods: schema.$defs.ConnectionReady.properties.methods.maxItems,
   maxAuthCredentialCharacters:
@@ -1017,8 +951,6 @@ const bounds = {
   maxRuntimeNoteNames: schema.$defs.AgentRuntimeNote.properties.names.maxItems,
   maxRuntimeNoteNameBytes:
     schema.$defs.AgentRuntimeNote.properties.names.items["x-utf8MaxBytes"],
-  // A drive grant's tool policy, as the share dialog budgets it: each list of
-  // patterns.
   maxToolPolicyPatterns: agreeing("tool policy allow and deny lengths", [
     toolPolicy.allow.maxItems,
     toolPolicy.deny.maxItems,
@@ -1066,7 +998,6 @@ const bounds = {
     schema.$defs.SessionSummary.properties.title["x-utf8MaxBytes"],
     schema.$defs.SessionView.properties.title["x-utf8MaxBytes"],
   ]),
-  // What a person may rename a conversation to, counted in code points.
   maxConversationRenameCharacters:
     schema.$defs.SessionsRenameParams.properties.title.maxLength,
   maxConversationPreviewBytes:
@@ -1124,8 +1055,6 @@ const bounds = {
   maxUiResourceUriBytes:
     schema.$defs.SessionMcpTool.properties.resourceUri["x-utf8MaxBytes"],
   mcpAppInstanceIdPattern: schema.$defs.McpAppReference.properties.instanceId.pattern,
-  // What an app may send is what its review can show and what the view
-  // carries of a call the connection saw: one bound.
   maxMcpArgumentsBytes: agreeing("app arguments and review bytes", [
     mcpCall.argumentsJson["x-utf8MaxBytes"],
     schema.$defs.SessionMcpTool.properties.argumentsJson["x-utf8MaxBytes"],
@@ -1181,20 +1110,16 @@ const bounds = {
   ]),
   maxMcpResultBytes:
     schema.$defs.McpAppsCallToolResult.properties.resultJson["x-utf8MaxBytes"],
-  // An app's message is held to what the person's own may take.
   maxMcpMessageBytes: agreeing("app message and sent message bytes", [
     mcpMessage.text["x-utf8MaxBytes"],
     schema.$defs.SessionSendParams.properties.text["x-utf8MaxBytes"],
   ]),
-  // An empty message is refused at the wire, before anything is recorded.
   minMcpMessageCharacters: mcpMessage.text.minLength,
-  // The turn an app's message became is a turn like any other.
   maxExecutionIdBytes: agreeing("execution identity bytes", [
     schema.$defs.McpAppsSendMessageResult.properties.turnId["x-utf8MaxBytes"],
     schema.$defs.SessionMessage.properties.turnId["x-utf8MaxBytes"],
     messageApp.turnId["x-utf8MaxBytes"],
   ]),
-  // An app's context: its text and its structured content, each.
   maxMcpContextBytes: agreeing("app context bytes", [
     mcpContext.text["x-utf8MaxBytes"],
     mcpContext.structuredContentJson["x-utf8MaxBytes"],
@@ -1246,18 +1171,11 @@ for (const name of [
   "maxListedDirectoryGrants",
   "maxSharePage",
   "maxReviewRangeBytes",
-  // The most reviews a view lists, the agent's and the apps' together.
   "maxListedReviews",
   "maxListedConversations",
-  // How much of a tool's name a view's review entry carries.
   "maxReviewEntryToolNameBytes",
-  // How much of the agent's message a view's question entry carries.
   "maxQuestionEntryMessageBytes",
-  // Each part of an app's context past it is refused at the wire, before
-  // anything is recorded; both together are the gateway's to bound.
   "maxMcpContextBytes",
-  // An app's message shorter than it is refused at the wire, before anything
-  // is recorded; a blank one is the conversation's to refuse, on record.
   "minMcpMessageCharacters",
 ]) {
   rustPieces.limit(`pub const ${snake(name).toUpperCase()}: usize = ${bounds[name]};\n`)
@@ -1281,25 +1199,17 @@ rustPieces.limit(
 rustPieces.limit(
   `pub const MAX_DECIMAL_U64_CHARACTERS: usize = ${bounds.maxDecimalU64Characters};\n`,
 )
-// An app's message past it is refused at the wire, before anything is
-// recorded; and the conversation's own input bound is never larger, which the
-// gateway's configuration holds to it — so it sits with the contract.
 rustPieces.limit(
   `pub const MAX_MCP_MESSAGE_BYTES: usize = ${bounds.maxMcpMessageBytes};\n`,
 )
 for (const [name, value] of Object.entries(passiveReadTiming)) {
   rustPieces.limit(`pub const PASSIVE_${snake(name).toUpperCase()}: u64 = ${value};\n`)
 }
-// Pure values the gateway's own layers read (the review, the call, the read,
-// the ticket), so they sit with the product contract, not the wire. The
-// client's allowance and deadlines are the client's alone.
 for (const name of ["reviewDeadlineMs", "callTimeoutMs", "readTimeoutMs"]) {
   rustPieces.limit(
     `pub const MCP_APP_${snake(name).toUpperCase()}: u64 = ${mcpAppCallTiming[name]};\n`,
   )
 }
-// The gateway's own bounds for an inspection; the client's allowance and
-// deadline are the client's alone.
 for (const name of ["deadlineMs", "maxToolPages", "maxUiReads", "maxConcurrent"]) {
   const type = name === "deadlineMs" ? "u64" : "usize"
   rustPieces.limit(
@@ -1443,8 +1353,6 @@ const formattedPermissions = spawnSync("rustfmt", ["--edition", "2021"], {
   encoding: "utf8",
 })
 if (formattedPermissions.status !== 0) throw new Error(formattedPermissions.stderr)
-// The Rust 1.85 native host consumes the same closed vault vocabulary without
-// linking the newer gateway/client crates. Lists remain owned by this schema.
 const nativeVaultEnums = {
   VAULT_STATES: schema.$defs.VaultState.enum,
   VAULT_ERROR_CODES: schema.$defs.VaultErrorCode.enum,
@@ -1586,7 +1494,6 @@ function methodCatalog(methods) {
   return catalog
 }
 
-/** @param {Record<string, { grant: string | null }>} methods */
 function methodGrants(methods) {
   return Object.fromEntries(
     Object.entries(methods).map(([method, spec]) => [method, spec.grant]),

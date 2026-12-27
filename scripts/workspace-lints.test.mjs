@@ -7,14 +7,9 @@ import { workspaceMembers } from "./rust-packages.mjs"
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8")
 const exists = (path) => existsSync(new URL(`../${path}`, import.meta.url))
 
-/** The attribute that turns clippy.toml's clock and process bans on for a crate root. */
 const ONE_CLOCK =
   "#![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]"
 
-/**
- * Every file cargo compiles as a crate root for a member: the library, the
- * default binary, `src/bin/*.rs`, and each `[[bin]]` path the manifest names.
- */
 function crateRoots(member, manifest) {
   const roots = ["src/lib.rs", "src/main.rs"].filter((root) =>
     exists(`${member}/${root}`),
@@ -24,8 +19,6 @@ function crateRoots(member, manifest) {
       if (file.endsWith(".rs")) roots.push(`src/bin/${file}`)
     }
   }
-  // Each `[[bin]]` table runs to the next table header; its `path` may come
-  // after an array such as `required-features = [...]`.
   for (const table of manifest.split(/^(?=\[)/m)) {
     if (!table.startsWith("[[bin]]")) continue
     const path = table.match(/^path\s*=\s*"([^"]+)"/m)?.[1]
@@ -34,7 +27,6 @@ function crateRoots(member, manifest) {
   return roots.map((root) => `${member}/${root}`)
 }
 
-/** Whether a member's manifest takes its lints from the workspace table. */
 function inheritsWorkspaceLints(manifest) {
   return /^\[lints\]\s*\n(?:\s*#[^\n]*\n)*\s*workspace\s*=\s*true\s*$/m.test(manifest)
 }
@@ -54,11 +46,6 @@ test("every workspace crate inherits the root lints table", () => {
   )
 })
 
-// The one clock (CODING_STANDARDS.md): clippy.toml lists the calls that read
-// or wait on time, and this attribute is what makes clippy refuse them in a
-// crate's production code. A root without it is a crate where any code may read
-// the clock directly, so every root carries it and nessa_timer::clock alone
-// allows the calls.
 test("every crate root bans direct clock calls outside its tests", () => {
   const members = workspaceMembers()
   const roots = members.flatMap((member) =>
@@ -69,11 +56,6 @@ test("every crate root bans direct clock calls outside its tests", () => {
   assert.deepEqual(missing, [], `add \`${ONE_CLOCK}\` to these crate roots`)
 })
 
-/**
- * Process adapters: infrastructure or platform modules that start or hold a
- * subprocess for a port their caller owns. They opt out of
- * `disallowed_types` and only that.
- */
 const PROCESS_ADAPTERS = [
   "crates/nessa-app-package/src/infrastructure/server_process.rs",
   "crates/nessa-aws-setup/src/infrastructure/aws_cli.rs",
@@ -123,31 +105,19 @@ const PROCESS_ADAPTERS = [
   "crates/nessa-workflows-keel/src/infrastructure/scripts/process.rs",
 ]
 
-/**
- * Burn-down: older code that still reads the clock or starts a process
- * without a port. This list only shrinks; take a file off it by giving that
- * code the port.
- */
 const BURN_DOWN = {
   "crates/nessa-gateway-host/src/core/self_restart.rs": ["disallowed_types"],
   "src-tauri/src/app_launchers.rs": ["disallowed_types"],
   "src-tauri/src/attachments/content_type/linux.rs": ["disallowed_types"],
 }
 
-/**
- * Every module allowed to opt out of the clock and process lints, and which
- * lint it opts out of. A file joins this in review, by being a clock or a
- * process adapter; code that only needs one takes the port instead.
- */
 const OPT_OUTS = {
-  // The clock itself.
   "crates/nessa-timer/src/clock.rs": ["disallowed_methods"],
   "crates/nessa-timer/src/clock/sim.rs": ["disallowed_methods"],
   ...Object.fromEntries(PROCESS_ADAPTERS.map((file) => [file, ["disallowed_types"]])),
   ...BURN_DOWN,
 }
 
-/** Every Rust file under a member's `src`, relative to the repository. */
 function sources(member) {
   const root = new URL(`../${member}/src`, import.meta.url)
   if (!existsSync(root)) return []
@@ -156,7 +126,6 @@ function sources(member) {
     .map((file) => `${member}/src/${file.split("\\").join("/")}`)
 }
 
-/** The lints a file opts out of: every mention outside the root's own `warn`. */
 function optOuts(text) {
   const rest = text.split(ONE_CLOCK).join("")
   return [
@@ -166,10 +135,6 @@ function optOuts(text) {
   ].sort()
 }
 
-/**
- * An allow of a whole group turns both lints off too: they are in clippy's
- * `style` group, which `clippy::all` and the `warnings` group contain.
- */
 function groupOptOuts(text) {
   return [
     ...text.matchAll(
@@ -178,10 +143,6 @@ function groupOptOuts(text) {
   ].map((m) => m[0])
 }
 
-/**
- * The attributes written on an item that starts at `end`: every `#[...]`
- * before it, across lines, past `//` comments beside or between them.
- */
 function attributesBefore(text, end) {
   let cursor = end
   let attributes = ""
@@ -206,12 +167,6 @@ function attributesBefore(text, end) {
   }
 }
 
-/**
- * The `mod name;` declarations in a file that bring in production code, each
- * as the attributes written on it. A child compiled only for tests is left
- * out: the lints are off there. Only `cfg(test)` and `cfg(all(test, ...))`
- * require a test build; `cfg(any(test, ...))` also builds without one.
- */
 function productionChildren(text) {
   const declaration = /^[ \t]*(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*;/gm
   return [...text.matchAll(declaration)]
@@ -219,15 +174,8 @@ function productionChildren(text) {
     .filter((attributes) => !/cfg\(\s*(?:test\s*\)|all\(\s*test\b)/.test(attributes))
 }
 
-/**
- * Whether an opt-out in this file reaches modules beyond it: an inner
- * `#![allow]` in a file that declares production child modules, or an
- * `#[allow]` written on a production `mod name;` declaration.
- */
 function reachesChildModules(text) {
   const lint = /\b(?:allow|expect)\([^\]]*clippy::disallowed_(?:methods|types)/
-  // An inner attribute counts whether written plainly or under a
-  // `cfg_attr(condition, ...)`: on that condition it covers children too.
   const inner = new RegExp(`^\\s*#!\\[[^\\]]*?${lint.source}`, "m")
   const children = productionChildren(text)
   return (
@@ -274,10 +222,6 @@ test("a process adapter is an infrastructure or platform module, or in an adapte
   )
 })
 
-// An opt-out is for the module that is the clock or the adapter. One placed
-// on a parent module silently covers every child module too, which is how a
-// new spawn in an unrelated child would pass. Burn-down entries may still do
-// so until they are taken off the list.
 test("no listed opt-out reaches a child module", () => {
   const reaching = Object.keys(OPT_OUTS).filter(
     (file) => !Object.hasOwn(BURN_DOWN, file) && reachesChildModules(read(file)),
@@ -332,14 +276,12 @@ test("the opt-out readers see what clippy sees", () => {
     ),
     false,
   )
-  // `any(test, ...)` also builds outside tests, so its child is production.
   assert.equal(
     reachesChildModules(
       '#[cfg(any(test, target_os = "macos"))]\n#[allow(clippy::disallowed_types)]\nmod child;\n',
     ),
     true,
   )
-  // An attribute written across lines is still the attribute.
   assert.equal(
     reachesChildModules("#[allow(\n    clippy::disallowed_types\n)]\nmod child;\n"),
     true,

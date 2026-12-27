@@ -1,6 +1,3 @@
-// Finite negative controls for desktop owners and the two local attachment UI owners.
-// Each mutation removes one load-bearing identity, admission, publication or evidence rule.
-// Expected invariant names come from pinned TLC counterexamples; the harness checks them again.
 import { uncertainStop } from "./desktop-capture.mjs"
 
 export const probes = [
@@ -136,8 +133,6 @@ export const probes = [
     document: "desktop-gateway-entry-cloud-box",
     name: "Offer Reconnect while a wake is carried out",
     expectedRules: ["AsleepMeansAsleep"],
-    // Pairing again plays no part in this break; it is left out only to
-    // keep the broken model inside the checker's state limit.
     mutate: (spec) =>
       spec
         .replace(

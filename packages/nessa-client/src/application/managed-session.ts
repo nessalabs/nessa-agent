@@ -183,8 +183,8 @@ export class ManagedSession implements RpcRequester, Connection {
       if (publication !== this.publication) break
       try {
         observer(state)
-      } catch {
-        /* Observers cannot interrupt cleanup or recovery. */
+      } catch (ignored) {
+        void ignored
       }
     }
   }
@@ -216,12 +216,6 @@ export class ManagedSession implements RpcRequester, Connection {
         subscription.off = undefined
       }
     }
-    // A transport is free to report an existing termination the moment a close
-    // handler is registered. `SessionTransport` does not forbid it, and a
-    // handler that ran during registration would start recovery from inside
-    // adoption — the nested loop with its own budget that this exists to stop.
-    // Until adoption finishes, a close is remembered rather than acted on, and
-    // the check below is the single place that decides what it meant.
     let adopted = false
     let during: NessaConnectionClosedError | undefined
     const disconnected = (error: NessaConnectionClosedError) => {
@@ -246,14 +240,11 @@ export class ManagedSession implements RpcRequester, Connection {
       this.publish({ status: "connected" })
       return undefined
     }
-    // A close between handshake completion and adoption must never look connected.
     if (!recovering) {
       disconnected(termination)
       return undefined
     }
     if (this.current === session) release()
-    // Adoption took this transport; refusing it means letting it go, the way
-    // `finish` does for the one it was holding.
     session.wire.close()
     return termination
   }
@@ -286,8 +277,6 @@ export class ManagedSession implements RpcRequester, Connection {
           session.wire.close()
           throw new NessaGatewayIdentityError()
         }
-        // A replacement that never became connected does not end recovery, and
-        // does not get a fresh budget either: it is this attempt's outcome.
         const termination = this.adopt(session, true)
         if (!termination) return
         if (this.lifetime.signal.aborted) return
@@ -315,8 +304,8 @@ export class ManagedSession implements RpcRequester, Connection {
     for (const observer of [...this.closers]) {
       try {
         observer(error)
-      } catch {
-        /* Preserve final notification for other observers. */
+      } catch (ignored) {
+        void ignored
       }
     }
     this.closers.clear()

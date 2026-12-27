@@ -1,5 +1,3 @@
-// The owner may be told about it, deleted or not. Only someone this lets
-// locate a conversation learns that it was deleted.
 @id("owner.locate")
 permit (
     principal is NessaConversation::Person,
@@ -12,7 +10,6 @@ when {
     principal.appNamespace == resource.appNamespace
 };
 
-// The owner acts on it until it is deleted: every command on it.
 @id("owner.act")
 permit (
     principal is NessaConversation::Person,
@@ -43,9 +40,6 @@ when {
     !resource.deleted
 };
 
-// The owner finishes deleting it after the tombstone is committed. A repeat
-// delete returns the same receipt and carries on erasure. A live conversation
-// is still `conversation.act`.
 @id("owner.erase")
 permit (
     principal is NessaConversation::Person,
@@ -59,7 +53,6 @@ when {
     resource.deleted
 };
 
-// The owner reads it until it is deleted.
 @id("owner.read")
 permit (
     principal is NessaConversation::Person,
@@ -292,11 +285,6 @@ when {
     principal.appNamespace == resource.appNamespace
 };
 
-// A question an agent asked (`ask_owner`, a turn's questions) is seen and
-// answered by the person it is for: the person whose turn asked it. On a
-// person's own conversation a question that names no one is its owner's; on
-// a group's every question names the member it is for. A question a shared
-// turn asked names the person it is shared with, never the owner
 @id("owner.decision_settle")
 permit (
     principal is NessaConversation::Person,
@@ -345,7 +333,6 @@ when {
      else resource.ownerKind == "person" && principal in resource.owner)
 };
 
-// An unpaired person's own conversations supply their waiting reviews.
 @id("review.owner")
 permit (
     principal is NessaConversation::ReviewRecipient,
@@ -359,9 +346,6 @@ when {
     !resource.deleted
 };
 
-// Current admin membership admits an unpaired surface to its organization's
-// waiting reviews in the same app namespace. Role interpretation belongs here,
-// not in the Rust caller.
 @id("review.admin")
 permit (
     principal is NessaConversation::ReviewRecipient,
@@ -375,7 +359,6 @@ when {
     !resource.deleted
 };
 
-// The owner reads back a file it holds until it is deleted.
 @id("owner.artifact_read")
 permit (
     principal is NessaConversation::Person,
@@ -487,8 +470,6 @@ when {
     !resource.deleted
 };
 
-// The owner lists their own conversations. Devices ask grant.list for a
-// grant-scoped catalogue under their distinct paired subject.
 @id("owner.list")
 permit (
     principal is NessaConversation::Person,
@@ -501,7 +482,6 @@ when {
     principal.appNamespace == resource.appNamespace
 };
 
-// The source turn can represent its owner only when that owner initiated it.
 @id("owner.agent_tools")
 permit (
     principal is NessaConversation::AgentTurn,
@@ -515,9 +495,6 @@ when {
     !resource.deleted
 };
 
-// Where the owner's saved turns came from is read by any turn of the owner's
-// agents, one another agent started included: reading the chain that reached
-// a turn is how its agent tells what the owner asked. It changes nothing.
 @id("owner.read_turns")
 permit (
     principal is NessaConversation::AgentTurn,
@@ -575,10 +552,6 @@ when {
     context.personWords
 };
 
-// Any turn of the owner's agents may ask the owner a question (`ask_owner`),
-// one another agent started included: a coordinator woken by a thread's
-// report is who most needs to. It only asks; the owner's own next message is
-// the answer, and changes nothing else.
 @id("owner.ask_owner")
 permit (
     principal is NessaConversation::AgentTurn,
@@ -603,10 +576,6 @@ when {
     !resource.deleted
 };
 
-// Only a turn the owner started asks the owner to raise the conversation's
-// access (`request_access`): the red card is in Nessa's own words, so an
-// agent nobody asked to work never puts "Allow full access" in front of the
-// owner. Asking changes nothing; the owner's own access command raises it.
 @id("owner.request_access")
 permit (
     principal is NessaConversation::AgentTurn,
@@ -660,10 +629,6 @@ when {
     (context.threadAccess.asked == "ask" || resource has madeFor)
 };
 
-// A turn the owner started closes a thread its own thread's agent created
-// (`close_thread` with a `threadId`). The SDK's record of the spawn names
-// that creator; a thread no agent created, or another one created, is not
-// this turn's to close.
 @id("owner.close_created")
 permit (
     principal is NessaConversation::AgentTurn,
@@ -679,10 +644,6 @@ when {
     !resource.deleted
 };
 
-// The owner's agent reads what the owner's desktop windows show: which
-// panes are open, where, and what each holds. An agent tool acts as the
-// person whose turn admitted it (`conversation.agent_tools`), so the reader
-// here is that person.
 @id("owner.workspace_read")
 permit (
     principal is NessaConversation::Person,
@@ -707,11 +668,6 @@ when {
     principal.organization == resource.organization
 };
 
-// The owner's agent, or the owner's own CLI, changes what the owner's
-// desktop windows show: opens and closes the side columns and the panel,
-// opens, focuses and closes panes. Nobody else's windows, and never a paired
-// device's session (refused before this, as a catalogue write). A pane's
-// conversation is asked about separately, as `conversation.read`.
 @id("owner.workspace_control")
 permit (
     principal is NessaConversation::Person,
@@ -736,8 +692,6 @@ when {
     principal.organization == resource.organization
 };
 
-// The owner makes channels in their own catalogue. Only this action takes a
-// folder path; every later request names the channel, never the path.
 @id("owner.channel_create")
 permit (
     principal is NessaConversation::Person,
@@ -750,7 +704,6 @@ when {
     principal.appNamespace == resource.appNamespace
 };
 
-// The owner lists their own channels.
 @id("owner.channel_list")
 permit (
     principal is NessaConversation::Person,
@@ -763,8 +716,6 @@ when {
     principal.appNamespace == resource.appNamespace
 };
 
-// The owner starts conversations in their own channels, so their agents work
-// in that channel's folder.
 @id("owner.channel_use")
 permit (
     principal is NessaConversation::Person,
@@ -804,7 +755,6 @@ when {
     principal.organization == resource.organization
 };
 
-// The owner manages ordinary runtime settings for this channel.
 @id("owner.channel_settings")
 permit (
     principal is NessaConversation::Person,
@@ -816,8 +766,6 @@ when {
     principal.organization == resource.organization
 };
 
-// The owner changes any of their own settings, whatever its level: on their
-// own surface the last step is always theirs.
 @id("owner.setting_change")
 permit (
     principal is NessaConversation::Person,
@@ -829,10 +777,6 @@ when {
     principal.id == resource.owner
 };
 
-// A turn the owner started changes one of their settings only at the level
-// an agent may change: a reply style, a model. A setting the agent fills is
-// saved by the owner, one only the owner types is never the agent's, and
-// one that raises access waits for the owner's Approve on the red card.
 @id("agent.setting_change")
 permit (
     principal is NessaConversation::AgentTurn,
@@ -846,9 +790,6 @@ when {
     resource.level == "agent_changes"
 };
 
-// Work moves to another owner only by someone in both: in the owner it
-// leaves, asked on the conversation or channel, and in the owner it goes to,
-// asked on that owner's catalogue. A deleted conversation does not move.
 @id("owner.transfer_from")
 permit (
     principal is NessaConversation::Person,
@@ -885,11 +826,6 @@ when {
     principal.appNamespace == resource.appNamespace
 };
 
-// The owner opens and types into terminals on their own machine, in their
-// own channels' folders (docs/design/terminals.md). A person only: an agent
-// turn never opens, reads or types into a terminal. A terminal, like the
-// disk its changes are read from, is the person's machine: work a group owns
-// never reaches it, so these permits need an owner that is a person.
 @id("owner.terminal_use")
 permit (
     principal is NessaConversation::Person,
@@ -903,8 +839,6 @@ when {
     principal.appNamespace == resource.appNamespace
 };
 
-// Run opens a terminal where one of the owner's conversations works, until
-// that conversation is deleted. A person only, as above.
 @id("owner.terminal_run")
 permit (
     principal is NessaConversation::Person,
@@ -961,9 +895,6 @@ when {
     principal.organization == resource.organization
 };
 
-// The owner reads what changed in the repository that holds one of their
-// conversations' folders, and the guide kept for it (docs/design/change-review.md).
-// It reads their disk, untracked files included, so no grant reaches it.
 @id("owner.changes_read")
 permit (
     principal is NessaConversation::Person,
@@ -978,7 +909,6 @@ when {
     !resource.deleted
 };
 
-// The owner writes the guide for that change.
 @id("owner.changes_guide_write")
 permit (
     principal is NessaConversation::Person,
@@ -993,8 +923,6 @@ when {
     !resource.deleted
 };
 
-// Any turn of the owner's agent reads its own conversation's change
-// (`read_changes`), as it could read the files itself.
 @id("agent.changes_read")
 permit (
     principal is NessaConversation::AgentTurn,
@@ -1008,8 +936,6 @@ when {
     !resource.deleted
 };
 
-// Any turn of the owner's agent writes the guide for its own conversation's
-// change (`set_change_guide`): it explains work, and changes no file.
 @id("agent.changes_guide_write")
 permit (
     principal is NessaConversation::AgentTurn,
@@ -1023,9 +949,6 @@ when {
     !resource.deleted
 };
 
-// Any turn of the owner's agent records the plan it keeps for its own
-// conversation (`update_plan`): it shows the person the work, and changes
-// nothing else.
 @id("agent.plan_and_post")
 permit (
     principal is NessaConversation::AgentTurn,

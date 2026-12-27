@@ -1,11 +1,5 @@
 import { gatewayHttpOrigin } from "./gateway-http.js"
 
-/**
- * How long one upload may go unanswered before this client gives up on it. The
- * gateway allows 120 s for the transfer and then still has to normalize the
- * image, so this sits above both; it exists for the request that never answers
- * at all, which would otherwise leave its caller waiting for good.
- */
 export const UPLOAD_DEADLINE_MS = 180_000
 
 const uploadRefusals = [
@@ -26,7 +20,6 @@ const uploadRefusals = [
 
 export type UploadRefusalCode = (typeof uploadRefusals)[number]
 
-/** A refusal code the upload route is known to give, or `unexpected_response`. */
 export function uploadRefusal(body: unknown): UploadRefusalCode | "unexpected_response" {
   const code =
     body && typeof body === "object" && !Array.isArray(body)
@@ -37,7 +30,6 @@ export function uploadRefusal(body: unknown): UploadRefusalCode | "unexpected_re
   )
 }
 
-/** Where uploads go for a session: `/attachments` on the gateway's own HTTP origin. */
 export function attachmentUploadUrl(sessionUrl: string): string {
   return `${gatewayHttpOrigin(sessionUrl)}/attachments`
 }

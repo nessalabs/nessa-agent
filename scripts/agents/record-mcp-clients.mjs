@@ -14,7 +14,6 @@ import { fileURLToPath } from "node:url"
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..")
 export const RECORDING = join(root, "scripts/agents/mcp-clients.json")
 
-/** Revisions offered as answers. The last is no revision at all: a client that accepts it accepts anything. */
 export const CANDIDATES = [
   "2026-07-28",
   "2025-11-25",
@@ -62,7 +61,6 @@ function run(command, args, options, input) {
   })
 }
 
-/** How each agent is made to open the probe: its own MCP health check. */
 const OPENERS = {
   async claude(binary, home, server) {
     const env = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, ".claude") }
@@ -231,7 +229,6 @@ const OPENERS = {
   },
 }
 
-/** What `binary` (agent `agent`) asks for, and whether it accepts `answer`. */
 async function probe(agent, binary, work, answer) {
   const home = mkdtempSync(join(work, `${agent}-`))
   const log = join(home, "probe.jsonl")
