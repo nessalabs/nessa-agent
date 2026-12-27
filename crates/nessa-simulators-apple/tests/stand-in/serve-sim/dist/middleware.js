@@ -6,6 +6,7 @@ import { text } from "node:stream/consumers"
 import { WebSocketServer } from "ws"
 
 const folder = process.env.NESSA_STAND_IN_PHONES
+appendFileSync(join(folder, "xcode.log"), `${process.env.DEVELOPER_DIR}\n`)
 const node = (ref, role, label, x, y, w, h) => ({
   ref,
   role,

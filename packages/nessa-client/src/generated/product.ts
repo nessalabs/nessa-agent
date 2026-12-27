@@ -13629,14 +13629,47 @@ export const SimulatorPower = {
   Stopping: "stopping",
 } as const
 export type SimulatorPower = (typeof SimulatorPower)[keyof typeof SimulatorPower]
-/** What this computer lacks for simulators. mac: simulators run only on a Mac. xcode: Xcode is not installed or not chosen. system: Xcode has no iOS to run. helper: serve-sim, which reads the screen and does input, is not installed. */
+/** What this computer lacks for simulators. mac: simulators run only on a Mac. silicon: Xcode is not there, and the one Apple offers needs a Mac with Apple silicon. macos: Xcode is not there, and the one Apple offers needs a newer macOS. xcode: Xcode is not installed. xcode_opened: Xcode must be opened once, where the person agrees to Apple's terms. system: there is no iOS to run. phone: there is no simulator. node: Node.js, which runs serve-sim, is not installed; the person installs it. helper: serve-sim, which reads the screen and does input, is not installed. */
 export const SimulatorsMissing = {
   Mac: "mac",
+  Silicon: "silicon",
+  Macos: "macos",
   Xcode: "xcode",
+  XcodeOpened: "xcode_opened",
   System: "system",
+  Phone: "phone",
+  Node: "node",
   Helper: "helper",
 } as const
 export type SimulatorsMissing = (typeof SimulatorsMissing)[keyof typeof SimulatorsMissing]
+/** What Nessa can install itself. system: iOS, which Apple's Xcode downloads; it is several gigabytes. phone: one simulator, of the newest iPhone. helper: serve-sim. */
+export const SimulatorsPart = {
+  System: "system",
+  Phone: "phone",
+  Helper: "helper",
+} as const
+export type SimulatorsPart = (typeof SimulatorsPart)[keyof typeof SimulatorsPart]
+/** An install that runs, or the last one when it failed or when how it ended could not be recorded. */
+export interface SimulatorsInstall {
+  /** What is installed. */
+  part: SimulatorsPart
+  /** How far it is. Absent until that is known. */
+  percent?: number
+  /** Why it failed. Absent while it runs. At most 600 characters. */
+  failed?: string
+}
+/** Begin installing what is missing (simulators.install). */
+export interface SimulatorsInstallParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** What to install: the first thing missing. When it is not missing nothing is done. */
+  part: SimulatorsPart
+}
+/** End the install that runs (simulators.cancelInstall). It answers once the install has ended and that is recorded. One that was done before it could be ended stays installed, which the list shows. */
+export interface SimulatorsCancelInstallParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+}
 /** Attached to a refusal coded simulators_not_ready. */
 export interface SimulatorsNotReadyDetails {
   /** The first thing missing. */
@@ -13677,6 +13710,10 @@ export interface Simulators {
   complete: boolean
   /** The first thing this computer lacks. Absent when simulators can be used. */
   missing?: SimulatorsMissing
+  /** What Nessa is installing, or why it could not. Absent otherwise. */
+  install?: SimulatorsInstall
+  /** Free space on this computer. There while iOS is missing. */
+  freeMegabytes?: number
 }
 /** One simulator (simulators.getScreen, simulators.watch). */
 export interface SimulatorParams {
@@ -15289,6 +15326,8 @@ export const ProductMethod = {
   SimulatorsDrag: "simulators.drag",
   SimulatorsType: "simulators.type",
   SimulatorsPress: "simulators.press",
+  SimulatorsInstall: "simulators.install",
+  SimulatorsCancelInstall: "simulators.cancelInstall",
   WorkflowsList: "workflows.list",
   WorkflowsFollowList: "workflows.followList",
   WorkflowsGet: "workflows.get",
@@ -16074,6 +16113,8 @@ export const productReadyMethods = [
   "simulators.drag",
   "simulators.type",
   "simulators.press",
+  "simulators.install",
+  "simulators.cancelInstall",
   "workflows.list",
   "workflows.followList",
   "workflows.get",
@@ -16607,6 +16648,8 @@ export const productMethodGrants = {
   "simulators.drag": "simulators.manage",
   "simulators.type": "simulators.manage",
   "simulators.press": "simulators.manage",
+  "simulators.install": "simulators.manage",
+  "simulators.cancelInstall": "simulators.manage",
   "workflows.list": "workflows.read",
   "workflows.followList": "workflows.read",
   "workflows.get": "workflows.read",

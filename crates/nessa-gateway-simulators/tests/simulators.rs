@@ -2,20 +2,23 @@ use std::sync::{
     atomic::{AtomicUsize, Ordering},
     Arc, Mutex,
 };
+use std::time::Duration;
 
 use async_trait::async_trait;
 use nessa_contract_machines::methods::{
-    SimulatorsDrag, SimulatorsGetScreen, SimulatorsList, SimulatorsPress, SimulatorsStart,
-    SimulatorsStop, SimulatorsTap, SimulatorsType, SimulatorsWatch,
+    SimulatorsCancelInstall, SimulatorsDrag, SimulatorsGetScreen, SimulatorsInstall,
+    SimulatorsList, SimulatorsPress, SimulatorsStart, SimulatorsStop, SimulatorsTap,
+    SimulatorsType, SimulatorsWatch,
 };
 use nessa_gateway_frame::testing::{ask, owner, person, Happened, Said};
 use nessa_gateway_frame::{Caller, Feeds, LiveReader};
 use nessa_gateway_simulators::{DurableSimulatorAudit, SimulatorsArea};
 use nessa_simulators::application::{
-    Apple, Helper, HelperFailure, Helpers, Picture, SimulatorError, Simulators,
+    Apple, Cancel, Helper, HelperFailure, Helpers, Installer, NotInstalled, Picture,
+    SimulatorError, Simulators,
 };
 use nessa_simulators::domain::{
-    Ask, Button, Element, Mac, Missing, Power, Simulator, SimulatorId, Spot, System,
+    Ask, Button, Element, Mac, Missing, Part, Power, Simulator, SimulatorId, Spot, System,
 };
 use serde_json::{json, Value};
 
@@ -54,10 +57,13 @@ impl Apple for Pretend {
             power: phone.power,
         };
         Ok(match phone.missing {
-            Some(missing) => Mac::lacking(missing),
+            Some(missing) => Mac {
+                free_bytes: (missing == Missing::System).then_some(9_800_000_000),
+                ..Mac::lacking(missing)
+            },
             None => Mac {
-                missing: None,
                 simulators: vec![simulator],
+                ..Mac::default()
             },
         })
     }
@@ -77,12 +83,29 @@ impl Apple for Pretend {
 
 #[async_trait]
 impl Helpers for Pretend {
-    fn are_here(&self) -> bool {
-        true
+    fn missing(&self) -> Option<Missing> {
+        None
     }
 
     async fn open(&self, _: &SimulatorId) -> Result<Box<dyn Helper>, String> {
         Ok(Box::new(self.clone()))
+    }
+}
+
+#[async_trait]
+impl Installer for Pretend {
+    async fn install(
+        &self,
+        part: Part,
+        percent: &(dyn Fn(u8) + Send + Sync),
+        mut cancel: Cancel,
+    ) -> Result<(), NotInstalled> {
+        percent(12);
+        if part == Part::System {
+            cancel.asked().await;
+            return Err(NotInstalled::Cancelled);
+        }
+        Err(NotInstalled::Failed("no network".to_owned()))
     }
 }
 
@@ -146,7 +169,7 @@ fn world() -> World {
     })));
     let audit = DurableSimulatorAudit::new(folder.path().join("audit"), Arc::new(Fixed));
     let phones = Arc::new(phone.clone());
-    let simulators = Simulators::new(phones.clone(), phones, Arc::new(audit));
+    let simulators = Simulators::new(phones.clone(), phones.clone(), phones, Arc::new(audit));
     let (_open, closes) = tokio::sync::watch::channel(false);
     World {
         _open,
@@ -455,4 +478,84 @@ async fn spec_feed_005_a_watch_too_many_is_busy() {
     let refused = ask::<SimulatorsWatch>(&world.area, &me(), phone()).await;
     assert_eq!(refused, Err((Happened::Nothing, "busy", None)));
     assert_eq!((opened, world.phone.0.lock().unwrap().pictures), (8, 8));
+}
+
+#[tokio::test]
+async fn spec_simsetup_003_004_005_008_an_install_is_told_cancelled_and_recorded() {
+    let (world, caller) = (world(), me());
+    world.change(|phone| phone.missing = Some(Missing::System));
+    let params = |id: &str, part: &str| json!({ "requestId": id, "part": part });
+    let install = |params| ask::<SimulatorsInstall>(&world.area, &caller, params);
+    let list = || ask::<SimulatorsList>(&world.area, &caller, json!({}));
+    install(params("one", "system")).await.unwrap();
+    tokio::task::yield_now().await;
+    let told = list().await.unwrap();
+    assert_eq!(told["missing"], "system");
+    assert_eq!(told["freeMegabytes"], 9_800);
+    assert_eq!(told["install"], json!({ "part": "system", "percent": 12 }));
+    let busy = install(params("two", "helper")).await.unwrap_err();
+    assert_eq!(busy.1, "busy");
+    let cancel = json!({ "requestId": "three" });
+    ask::<SimulatorsCancelInstall>(&world.area, &caller, cancel)
+        .await
+        .unwrap();
+    assert_eq!(list().await.unwrap().get("install"), None);
+    let missing = install(params("four", "helper")).await.unwrap_err();
+    assert_eq!(missing.1, "simulators_not_ready");
+    let records = world.records();
+    let ends: Vec<_> = records.iter().map(|record| &record["end"]).collect();
+    assert_eq!(records.len(), 2);
+    assert!(ends.contains(&&Value::Null));
+    let cancelled = ends.into_iter().find(|end| !end.is_null()).unwrap();
+    assert_eq!(cancelled["failure"], "cancelled");
+    assert_eq!(cancelled["requestId"], "three");
+    for record in &records {
+        assert_eq!(record["kind"], "simulator_install");
+        assert_eq!(record["part"], "system");
+        assert_eq!(record["requestId"], "one");
+        assert_eq!(record["cause"], "caller_requested");
+        assert!(record["initiator"]["principalId"].is_string());
+    }
+}
+
+#[tokio::test]
+async fn spec_simsetup_004_a_failed_install_says_why() {
+    let (world, caller) = (world(), me());
+    world.change(|phone| phone.missing = Some(Missing::Phone));
+    let params = json!({ "requestId": "one", "part": "phone" });
+    ask::<SimulatorsInstall>(&world.area, &caller, params)
+        .await
+        .unwrap();
+    let failed = json!({ "part": "phone", "failed": "no network" });
+    let says_why = async {
+        while ask::<SimulatorsList>(&world.area, &caller, json!({}))
+            .await
+            .unwrap()["install"]
+            != failed
+        {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(15), says_why)
+        .await
+        .expect("it never said that it failed");
+}
+
+#[tokio::test]
+async fn spec_simsetup_008_a_cancel_whose_end_cannot_be_recorded_is_perhaps_done() {
+    let (world, caller) = (world(), me());
+    world.change(|phone| phone.missing = Some(Missing::System));
+    let params = json!({ "requestId": "one", "part": "system" });
+    ask::<SimulatorsInstall>(&world.area, &caller, params)
+        .await
+        .unwrap();
+    let audit = world.folder.path().join("audit");
+    std::fs::remove_dir_all(&audit).unwrap();
+    std::fs::write(&audit, "").unwrap();
+    let cancel = json!({ "requestId": "two" });
+    let refused = ask::<SimulatorsCancelInstall>(&world.area, &caller, cancel).await;
+    let (happened, code, _) = refused.unwrap_err();
+    assert_eq!((happened, code), (Happened::Unknown, "simulator_failed"));
+    let told = ask::<SimulatorsList>(&world.area, &caller, json!({})).await;
+    assert!(told.unwrap()["install"]["failed"].is_string());
 }

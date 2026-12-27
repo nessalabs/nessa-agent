@@ -6026,6 +6026,7 @@ version = "0.1.0"
 dependencies = [
  "reqwest 0.13.4",
  "rustls",
+ "sha2 0.10.9",
  "tempfile",
 ]
 
@@ -6909,11 +6910,16 @@ name = "nessa-simulators-apple"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "flate2",
+ "fs2",
+ "nessa-https-archives",
  "nessa-local-storage",
  "nessa-simulators",
  "nessa-timer",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
+ "tar",
  "tempfile",
  "tokio",
  "tracing",

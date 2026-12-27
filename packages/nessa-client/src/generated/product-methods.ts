@@ -687,6 +687,8 @@ import type {
   SimulatorTapParams,
   SimulatorTypeParams,
   Simulators,
+  SimulatorsCancelInstallParams,
+  SimulatorsInstallParams,
   StepAgents,
   StepAgentsGetParams,
   StepAgentsSetParams,
@@ -5774,6 +5776,18 @@ export interface ProductMethods {
       | "simulator_off"
       | "simulator_stopped"
       | "simulators_not_ready"
+  }
+  "simulators.install": {
+    params: Omit<SimulatorsInstallParams, "requestId">
+    result: EmptyResult
+    requestId: true
+    errors: "simulator_failed" | "simulators_not_ready"
+  }
+  "simulators.cancelInstall": {
+    params: Omit<SimulatorsCancelInstallParams, "requestId">
+    result: EmptyResult
+    requestId: true
+    errors: "simulator_failed"
   }
   "workflows.list": {
     params: Record<string, never>

@@ -1,10 +1,11 @@
+mod installs;
 mod ports;
 mod requests;
 mod simulators;
 
 pub use ports::{
-    Apple, Helper, HelperFailure, Helpers, Picture, PowerAudit, PowerChange, PowerEnd,
-    SimulatorError,
+    Apple, Audit, Cancel, Change, Helper, HelperFailure, Helpers, InstallChange, InstallEnd,
+    Installer, NotInstalled, Picture, PowerChange, PowerEnd, SimulatorError,
 };
 pub use requests::Request;
 pub use simulators::{Simulators, Watched};

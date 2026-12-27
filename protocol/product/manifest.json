@@ -3367,6 +3367,20 @@
       "lane": "requests",
       "result": "EmptyResult"
     },
+    "simulators.install": {
+      "params": "SimulatorsInstallParams",
+      "grant": "simulators.manage",
+      "right": "simulators.change.everywhere",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "simulators.cancelInstall": {
+      "params": "SimulatorsCancelInstallParams",
+      "grant": "simulators.manage",
+      "right": "simulators.change.everywhere",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
     "workflows.list": {
       "params": null,
       "grant": "workflows.read",

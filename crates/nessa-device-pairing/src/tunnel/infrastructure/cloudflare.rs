@@ -1,10 +1,11 @@
 use super::files::TunnelFiles;
 use crate::tunnel::application::{CloudflareTunnel, LaunchRefusal, TunnelFailure};
 use async_trait::async_trait;
-use nessa_https_archives::application::{ArchiveSource, StagedArchive};
+use nessa_https_archives::application::{
+    download_pinned, is_file_exactly, ArchiveSource, Pin, PinnedFailure, StagedArchive,
+};
 use nessa_protocol::tunnel::TunnelAddress;
 use serde::Deserialize;
-use sha2::{Digest, Sha256};
 use shepherd::{
     EnvPolicy, KeptName, KeptProcesses, ProcessSpec, Service, ServiceFailure, ServiceInstance,
     ServiceLaunch, SpecFingerprint,
@@ -12,7 +13,7 @@ use shepherd::{
 use std::{
     ffi::OsString,
     fs::{self, File, OpenOptions},
-    io::{self, Read, Seek},
+    io::{self, Read},
     net::{Ipv4Addr, SocketAddr},
     path::{Path, PathBuf},
     sync::{
@@ -425,7 +426,7 @@ pub fn install(
     let program = installed(directory, build);
     let storage = |_| TunnelFailure::Unavailable("storage");
     if program.is_file() {
-        if matches(&program, build.program_bytes, &build.program_digest).map_err(storage)? {
+        if is_file_exactly(&program, build.program_bytes, &build.program_digest).map_err(storage)? {
             return Ok(program);
         }
         tracing::warn!("the kept tunnel program does not match its pin; downloading it again");
@@ -442,21 +443,21 @@ pub fn install(
         .open(&download)
         .map_err(storage)?;
     let mut staged = StagedArchive::new(file, download.clone());
-    let fetched = archives.download(&build.url, build.archive_bytes, &mut staged);
-    let result = fetched
-        .map_err(|error| {
-            tracing::warn!(?error, "the tunnel program could not be downloaded");
-            TunnelFailure::Unavailable("download")
-        })
-        .and_then(|()| {
-            let file = staged.file_mut();
-            file.rewind().map_err(storage)?;
-            if !digest_matches(file, build.archive_bytes, &build.archive_digest).map_err(storage)? {
-                return Err(TunnelFailure::Unavailable("unverified"));
+    let pin = Pin {
+        url: &build.url,
+        bytes: build.archive_bytes,
+        sha256: &build.archive_digest,
+    };
+    let result = download_pinned(archives, pin, &mut staged)
+        .map_err(|failure| match failure {
+            PinnedFailure::Source(error) => {
+                tracing::warn!(?error, "the tunnel program could not be downloaded");
+                TunnelFailure::Unavailable("download")
             }
-            file.rewind().map_err(storage)?;
-            unpack(file, build, release)
-        });
+            PinnedFailure::Storage(_) => TunnelFailure::Unavailable("storage"),
+            PinnedFailure::Unverified => TunnelFailure::Unavailable("unverified"),
+        })
+        .and_then(|()| unpack(staged.file_mut(), build, release));
     let _ = fs::remove_file(&download);
     result.map(|()| program)
 }
@@ -500,7 +501,7 @@ fn unpack(file: &mut File, build: &PinnedBuild, release: &Path) -> Result<(), Tu
     }
     out.sync_all().map_err(storage)?;
     drop(out);
-    if !matches(&partial, build.program_bytes, &build.program_digest).map_err(storage)? {
+    if !is_file_exactly(&partial, build.program_bytes, &build.program_digest).map_err(storage)? {
         let _ = fs::remove_file(&partial);
         return Err(TunnelFailure::Unavailable("unverified"));
     }
@@ -510,33 +511,6 @@ fn unpack(file: &mut File, build: &PinnedBuild, release: &Path) -> Result<(), Tu
         installed(release.parent().unwrap_or(release), build),
     )
     .map_err(storage)
-}
-
-fn matches(path: &Path, bytes: u64, digest: &str) -> io::Result<bool> {
-    digest_matches(&mut File::open(path)?, bytes, digest)
-}
-
-fn digest_matches(file: &mut File, bytes: u64, digest: &str) -> io::Result<bool> {
-    let mut hasher = Sha256::new();
-    let mut read = 0u64;
-    let mut buffer = vec![0u8; 64 * 1024];
-    loop {
-        let count = file.read(&mut buffer)?;
-        if count == 0 {
-            break;
-        }
-        read += count as u64;
-        if read > bytes {
-            return Ok(false);
-        }
-        hasher.update(&buffer[..count]);
-    }
-    let found: String = hasher
-        .finalize()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
-    Ok(read == bytes && found == digest)
 }
 
 fn private_directory(path: &Path) -> io::Result<()> {

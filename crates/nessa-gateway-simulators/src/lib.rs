@@ -5,7 +5,8 @@ use std::{sync::Arc, time::Duration};
 use async_trait::async_trait;
 use futures_util::future::BoxFuture;
 use nessa_contract_machines::methods::{
-    SimulatorsDrag, SimulatorsDragError, SimulatorsGetScreen, SimulatorsGetScreenError,
+    SimulatorsCancelInstall, SimulatorsCancelInstallError, SimulatorsDrag, SimulatorsDragError,
+    SimulatorsGetScreen, SimulatorsGetScreenError, SimulatorsInstall, SimulatorsInstallError,
     SimulatorsList, SimulatorsListError, SimulatorsPress, SimulatorsPressError, SimulatorsStart,
     SimulatorsStartError, SimulatorsStop, SimulatorsStopError, SimulatorsTap, SimulatorsTapError,
     SimulatorsType, SimulatorsTypeError, SimulatorsWatch, SimulatorsWatchError,
@@ -13,13 +14,13 @@ use nessa_contract_machines::methods::{
 use nessa_contract_machines::shapes::{
     LiveFeed, SimulatorButton, SimulatorDragParams, SimulatorParams, SimulatorPowerParams,
     SimulatorPressParams, SimulatorScreen, SimulatorSpot, SimulatorTapParams, SimulatorTypeParams,
-    Simulators as Listed,
+    Simulators as Listed, SimulatorsCancelInstallParams, SimulatorsInstallParams, SimulatorsPart,
 };
 use nessa_gateway_frame::{Caller, Feeds, Handle, LiveSource, Refused, Routes, TooManyFeeds};
 use nessa_product_values::{shapes::EmptyResult, NoParams, SharedRefusal, MAX_REQUEST_ID_BYTES};
 use nessa_simulators::{
     application::{Request, Simulators, Watched},
-    domain::{Ask, Button, SimulatorId, Spot, LONGEST_DRAG, LONGEST_TEXT},
+    domain::{Ask, Button, Part, SimulatorId, Spot, LONGEST_DRAG, LONGEST_TEXT},
 };
 
 mod audit;
@@ -50,6 +51,8 @@ impl SimulatorsArea {
             .on::<SimulatorsDrag, _>(&area)
             .on::<SimulatorsType, _>(&area)
             .on::<SimulatorsPress, _>(&area)
+            .on::<SimulatorsInstall, _>(&area)
+            .on::<SimulatorsCancelInstall, _>(&area)
     }
 
     async fn input<E>(
@@ -247,5 +250,42 @@ impl Handle<SimulatorsPress> for SimulatorsArea {
         let request = request(caller, params.request_id)?;
         self.input(request, &params.simulator_id, Ask::Press(button))
             .await
+    }
+}
+
+#[async_trait]
+impl Handle<SimulatorsInstall> for SimulatorsArea {
+    async fn handle(
+        &self,
+        caller: &Caller,
+        params: SimulatorsInstallParams,
+    ) -> Result<EmptyResult, Refused<SimulatorsInstallError>> {
+        let part = match params.part {
+            SimulatorsPart::System => Part::System,
+            SimulatorsPart::Phone => Part::Phone,
+            SimulatorsPart::Helper => Part::Helper,
+        };
+        let request = request(caller, params.request_id)?;
+        self.simulators
+            .install(request, part)
+            .await
+            .map_err(Failed)?;
+        Ok(EmptyResult {})
+    }
+}
+
+#[async_trait]
+impl Handle<SimulatorsCancelInstall> for SimulatorsArea {
+    async fn handle(
+        &self,
+        caller: &Caller,
+        params: SimulatorsCancelInstallParams,
+    ) -> Result<EmptyResult, Refused<SimulatorsCancelInstallError>> {
+        let request = request(caller, params.request_id)?;
+        self.simulators
+            .cancel_install(request)
+            .await
+            .map_err(Failed)?;
+        Ok(EmptyResult {})
     }
 }

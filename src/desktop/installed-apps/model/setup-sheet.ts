@@ -223,7 +223,7 @@ const GATEWAY_ASKS: Readonly<Record<GatewayAsk, AskFacts>> = {
   ),
   "simulators.change.everywhere": everywhere(
     "Use your iOS simulators",
-    "It can start and stop any simulator on this Mac, read its screen, and tap, type and press buttons in any app there, also one you are signed in to",
+    "It can install iOS, a simulator and the helper they need, which downloads several gigabytes, start and stop any simulator on this Mac, read its screen, and tap, type and press buttons in any app there, also one you are signed in to",
   ),
   "workflows.read.everywhere": everywhere(
     "See your workflows",

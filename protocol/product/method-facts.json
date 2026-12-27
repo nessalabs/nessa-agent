@@ -4829,6 +4829,24 @@
       ],
       "answeredWithin": 400
     },
+    "simulators.install": {
+      "errors": ["simulator_failed", "simulators_not_ready"],
+      "changes": true,
+      "repeat": "remembered",
+      "proofs": [
+        "crates/nessa-simulators/src/application/installs.rs::spec_simsetup_003_the_same_request_begins_one_install"
+      ],
+      "answeredWithin": 100
+    },
+    "simulators.cancelInstall": {
+      "errors": ["simulator_failed"],
+      "changes": true,
+      "repeat": "remembered",
+      "proofs": [
+        "crates/nessa-simulators/src/application/installs.rs::spec_simsetup_005_a_cancel_asked_again_leaves_the_next_install"
+      ],
+      "answeredWithin": 130
+    },
     "computeAccounts.list": {
       "errors": ["compute_storage_unavailable", "vault_locked"],
       "changes": false,

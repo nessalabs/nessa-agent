@@ -3396,10 +3396,20 @@ impl SimulatorPower {
 pub enum SimulatorsMissing {
     #[serde(rename = "mac")]
     Mac,
+    #[serde(rename = "silicon")]
+    Silicon,
+    #[serde(rename = "macos")]
+    Macos,
     #[serde(rename = "xcode")]
     Xcode,
+    #[serde(rename = "xcode_opened")]
+    XcodeOpened,
     #[serde(rename = "system")]
     System,
+    #[serde(rename = "phone")]
+    Phone,
+    #[serde(rename = "node")]
+    Node,
     #[serde(rename = "helper")]
     Helper,
 }
@@ -3407,11 +3417,54 @@ impl SimulatorsMissing {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Mac => "mac",
+            Self::Silicon => "silicon",
+            Self::Macos => "macos",
             Self::Xcode => "xcode",
+            Self::XcodeOpened => "xcode_opened",
             Self::System => "system",
+            Self::Phone => "phone",
+            Self::Node => "node",
             Self::Helper => "helper",
         }
     }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum SimulatorsPart {
+    #[serde(rename = "system")]
+    System,
+    #[serde(rename = "phone")]
+    Phone,
+    #[serde(rename = "helper")]
+    Helper,
+}
+impl SimulatorsPart {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::System => "system",
+            Self::Phone => "phone",
+            Self::Helper => "helper",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SimulatorsInstall {
+    pub part: SimulatorsPart,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub percent: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failed: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SimulatorsInstallParams {
+    pub request_id: String,
+    pub part: SimulatorsPart,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SimulatorsCancelInstallParams {
+    pub request_id: String,
 }
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -3470,6 +3523,10 @@ pub struct Simulators {
     pub complete: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub missing: Option<SimulatorsMissing>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub install: Option<SimulatorsInstall>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub free_megabytes: Option<u64>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
