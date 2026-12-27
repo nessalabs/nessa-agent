@@ -23,7 +23,6 @@ function writtenBy(turn: { agent?: unknown; plugin?: string }): string {
   return turn.plugin === undefined ? "" : "Plugin: "
 }
 
-/** Waiting messages belong beside the composer until the SDK dispatches them. */
 export function ConversationQueue({
   conversation,
   gatewayAvailable,
@@ -78,8 +77,6 @@ export function ConversationQueue({
                 <ComposerQueueItem
                   key={turn.turnId}
                   id={turn.turnId}
-                  // A waiting message of images alone still needs a name to be
-                  // reordered or removed by.
                   itemLabel={`${writtenBy(turn)}${messageLabel(turn.text, turn.attachments.length)}`}
                   showHandle={
                     gatewayAvailable &&

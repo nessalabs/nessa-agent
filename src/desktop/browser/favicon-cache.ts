@@ -1,5 +1,3 @@
-/** Per-window LRU of 32px PNGs. Charge two bytes per string code unit for
- * both key and value. The entry cap also bounds Map bookkeeping overhead. */
 export class FaviconCache {
   private readonly entries = new Map<string, string>()
   private bytes = 0
@@ -9,7 +7,6 @@ export class FaviconCache {
     private readonly entryLimit = 64,
   ) {}
 
-  /** Painting a background tab does not count as revisiting its site. */
   peek(url: string): string | null {
     return this.entries.get(new URL(url).origin) ?? null
   }

@@ -82,58 +82,28 @@ type ThunkConfig = {
   extra: {
     conversation: ConversationEffects
     preparedOperations: PreparedOperationTable
-    /**
-     * Whether this surface can say where a file is, which decides what a
-     * message refused over an unsendable file is told. Injected because the
-     * conversation vertical does not talk to the host; composition answers it.
-     */
     canChoosePaths: boolean
   }
 }
 export type SendDraftArg = {
   content: MessageContent
   id?: string
-  /** Explicitly replace this refused local bubble, keeping fresh wire attempt IDs. */
   retryTurnId?: string
   steering?: boolean
-  /**
-   * Send `content` alone and leave the draft as it is: an answer tapped on an
-   * agent's question is not the message the person is writing, so it takes
-   * none of the draft's text or files and does not clear it.
-   */
   besideDraft?: boolean
-  /**
-   * What the caller knows about the session, which this slice cannot see. False
-   * declines the draft here, with a reason, like every other decline. A caller
-   * with no session to consult leaves it out, and the effects' own
-   * `ConversationUnavailableError` is what then says so.
-   */
   connected?: boolean
 }
 const detail = (error: unknown) =>
   error instanceof Error ? error.message : "The gateway request failed."
-/** The sentence for a refused message: by its typed reason, else the error's own. */
 const refusalDetail = (error: unknown) =>
   (error instanceof SubmissionRefusedError
     ? submissionRefusalMessage(error.reason)
     : undefined) ?? detail(error)
-/** The same for a control, which has no draft to hand back and says so differently. */
 const controlDetail = (error: unknown) =>
   (error instanceof ControlFailedError
     ? controlFailureMessage(error.reason, error.outcome)
     : undefined) ?? detail(error)
 
-/**
- * Did this message go? A typed refusal is the gateway, or the client that
- * validates its arguments, saying it was not taken: the draft can come back.
- * A failure after admission was attempted proves nothing either way.
- *
- * Every pre-admission rejection arrives as that typed refusal, because the
- * effects port promises it: the gateway adapter translates one when the client
- * says a message was not taken, and `effects.test.ts` holds it to every code
- * the client decides that way. So there is no second reading of the client's
- * own `uncertain` here, and nothing in this file reads a wire answer at all.
- */
 function sendOutcome(error: unknown, admissionAttempted: boolean): SendOutcome {
   if (error instanceof SubmissionRefusedError)
     return { kind: "refused", reupload: refusalReleasesImages(error.reason) }
@@ -142,23 +112,11 @@ function sendOutcome(error: unknown, admissionAttempted: boolean): SendOutcome {
   return { kind: "uncertain" }
 }
 
-// The typed reason behind that text, in the panel's own words, when the gateway
-// gave one this build knows. Kept beside the message so a notice can say why
-// without reading the words — never so a reader can infer what happened, which
-// is the typed error's business and differs between a message and a control.
-// A control can be certainly refused under a code with no word here, so this
-// answering undefined is not the same as nothing being known about it.
 const commandFailure = (error: unknown): CommandFailure | undefined =>
   error instanceof SubmissionRefusedError || error instanceof ControlFailedError
     ? error.reason
     : undefined
 
-/**
- * Stop asked for a turn whose submit has not returned. The admission keeps
- * going; once it has, the same execution is stopped even if the tab was
- * closed locally in between.
- */
-/** Bind a local tab without publishing a partial send transition. */
 function bindServerConversation(
   tabs: LocalTabs,
   id: string,
@@ -174,7 +132,6 @@ function bindServerConversation(
   }
 }
 
-/** Admission is known even if the separately requested stop acknowledgement fails. */
 async function stopAfterAdmission(
   operation: PreparedOperation,
   id: string,
@@ -190,21 +147,13 @@ async function stopAfterAdmission(
   }
 }
 
-/** Capture a tab and logical submission before awaiting any connection or admission. */
 export const sendDraft = createAsyncThunk<void, SendDraftArg, ThunkConfig>(
   "conversation/sendDraft",
   async (input, { dispatch, getState, extra, rejectWithValue }) => {
     const tabs = getState().conversation
     const id = input.id ?? tabs.activeId
     const conv = tabs.conversations.find((item) => item.id === id)
-    // The last way this could decline a draft and look like it had taken one:
-    // the conversation closing in the same tick as a submit. Refused with a
-    // reason like every other decline — silently, because a conversation that
-    // is gone has nowhere to show a sentence.
     if (!conv) return rejectWithValue({ kind: "no-such-conversation" })
-    // Every other local reason a draft is declined is decided in one pure
-    // place and said in one place here, so "was this draft taken" has one
-    // answer and not eight — the composer's full-pane editor rests on it.
     const decline = declineReason(conv, input, extra.canChoosePaths)
     if (decline) {
       if (decline.askAgain) void dispatch(refollowConversation(id))
@@ -240,8 +189,6 @@ export const sendDraft = createAsyncThunk<void, SendDraftArg, ThunkConfig>(
     }
     const operations = extra.preparedOperations
     operations.set(id, executionId, operation)
-    // The operation exists before the one publication that makes it stoppable.
-    // Subscribers can synchronously Stop/close; this promise still owns it (PS25–26).
     dispatch(
       submissionStarted({
         content,
@@ -289,12 +236,6 @@ export const sendDraft = createAsyncThunk<void, SendDraftArg, ThunkConfig>(
   },
 )
 
-/**
- * Send Again on a refused message. It always sends the draft, which owns the
- * message's attachments. A draft left empty (an older refusal offered after a
- * newer one was sent again) first gets the message back; one whose files must
- * be uploaded again waits in the composer for the next Send Again.
- */
 export const retryFailedTurn = createAsyncThunk<
   void,
   { id: string; turnId: string },
@@ -302,18 +243,10 @@ export const retryFailedTurn = createAsyncThunk<
 >("conversation/retryFailedTurn", async ({ id, turnId }, { dispatch, getState }) => {
   dispatch(failedTurnRestored({ id, turnId }))
   const conv = getState().conversation.conversations.find((item) => item.id === id)
-  // Restored images upload first; Send Again is pressed again once they have.
   if (!conv || conv.draft.length === 0 || !canSendAgain(conv, turnId)) return
   await dispatch(sendDraft({ id, content: conv.draft, retryTurnId: turnId }))
 })
 
-/**
- * Ask for one step of a file's upload state, and say whether it was taken.
- *
- * The rules refuse a step that does not start where the file is, by leaving
- * the tabs exactly as they were. Whoever asked has to know, because the next
- * thing it does is send bytes.
- */
 export const takeUploadStep =
   (change: UploadChange) =>
   (
@@ -349,8 +282,6 @@ export const stageAttachment = createAsyncThunk<
       if (created.sessionId !== serverId)
         throw new Error("Gateway returned a different conversation identity.")
       dispatch(conversationReady(target.conversationId))
-      // `signal` is this thunk's own: aborting the dispatched promise stops the
-      // upload, which is how a removed tile gives its slot back.
       const image = await extra.conversation.stageAttachment(
         serverId,
         input.file,
@@ -365,10 +296,6 @@ export const stageAttachment = createAsyncThunk<
         }),
       )
     } catch (error) {
-      // Only a staging refusal says the gateway looked at these bytes and said
-      // no, and a conversation deleted, here or elsewhere, stays deleted.
-      // Anything else — not connected, conversation not created, no answer — is
-      // the gateway being away, and may work if tried again.
       const reason: UploadFailure =
         error instanceof AttachmentStagingError
           ? error.reason
@@ -387,21 +314,6 @@ export const stageAttachment = createAsyncThunk<
   },
 )
 
-/**
- * Close a tab, and the gateway conversation with it when this window made that
- * conversation only to upload into and nothing was ever said in it.
- *
- * Attaching an image creates the gateway conversation, because an upload needs
- * one. A conversation left open keeps the staged bytes, and closing it on the
- * gateway is what releases them. It is only done when a view has shown the
- * conversation to be empty and idle: a tab with turns, or one whose view has
- * not arrived, may be somebody's work — this window's or another surface's —
- * and closing a tab never stops that.
- *
- * The tab closes first and whatever the gateway says. A release that fails is
- * survivable — what the conversation still holds is the gateway's to account
- * for, and nothing here depends on it being gone — and is reported, not shown.
- */
 export const closeTab = createAsyncThunk<void, string, ThunkConfig>(
   "conversation/closeTab",
   async (id, { dispatch, getState, extra }) => {
@@ -424,14 +336,6 @@ export const closeTab = createAsyncThunk<void, string, ThunkConfig>(
   },
 )
 
-/**
- * The follow each tab has open, by tab id, a single read included: what stops
- * it, and whether it is a single read. Outside the state, which holds only
- * what is serializable; `readRequest` names the follow whose views apply. One
- * table per store (its thunk dependencies), so two stores never see each
- * other's follows. The one place a follow is replaced: a new follow of a tab
- * stops the one it had, which settles that one's caller (P8).
- */
 type HeldFollow = { stop: () => void; once: boolean }
 const followTables = new WeakMap<ThunkConfig["extra"], Map<string, HeldFollow>>()
 function followsOf(extra: ThunkConfig["extra"]): Map<string, HeldFollow> {
@@ -531,14 +435,6 @@ export function viewsEqual(left: ConversationView, right: ConversationView): boo
   return deepEqual(left, right)
 }
 
-/**
- * Follows a tab's conversation under `requestId`: every view the gateway
- * sends while that is the tab's `readRequest` applies. Settles once the first
- * view or failure is applied, or the follow is stopped first. Either kind
- * replaces the follow the tab had, stopping it; a tab's follow (`once` false)
- * goes on until stopped, and a single read (`once` true) stops itself after
- * its first word.
- */
 async function followTab(id: string, once: boolean, api: FollowApi): Promise<void> {
   const { dispatch, getState, extra, requestId } = api
   const current = getState().conversation.conversations.find((item) => item.id === id)
@@ -549,8 +445,6 @@ async function followTab(id: string, once: boolean, api: FollowApi): Promise<voi
   dispatch(readStarted({ id, requestId }))
   await new Promise<void>((settled) => {
     let stopping = () => {}
-    // The last view this follow applied, whole: one that says nothing new is
-    // not applied again, so what is on screen keeps its references.
     let applied: ConversationView | undefined
     const told = () => {
       settled()
@@ -559,8 +453,6 @@ async function followTab(id: string, once: boolean, api: FollowApi): Promise<voi
     const stop = extra.conversation.follow(serverId, {
       view: (view) => {
         if (view.sessionId !== serverId) {
-          // A gateway answering about a different conversation: a view the
-          // panel cannot use, which the word alone reports as a stale one.
           console.warn(
             "[nessa] a conversation was not refreshed",
             "unavailable",
@@ -576,12 +468,8 @@ async function followTab(id: string, once: boolean, api: FollowApi): Promise<voi
         told()
       },
       failed: (reason, cause) => {
-        // The tab keeps the word; this keeps what it was translated from.
-        // Reported every time rather than once, because the cause behind one
-        // word can change between attempts.
         console.warn("[nessa] a conversation was not refreshed", reason, cause)
         dispatch(readFailed({ id, requestId, reason }))
-        // The word stays until a view applies: the next one does, even unchanged.
         applied = undefined
         told()
       },
@@ -598,31 +486,16 @@ async function followTab(id: string, once: boolean, api: FollowApi): Promise<voi
   })
 }
 
-/**
- * Follows a tab's conversation: every view the gateway sends while this
- * follow is the tab's (`readRequest`) applies. Following again replaces the
- * tab's follow, and the new one's first view is read after this call, so
- * after any command answered before it. Settles once the first view or
- * failure is applied, or the follow is stopped first; the follow goes on.
- */
 export const followConversation = createAsyncThunk<void, string, ThunkConfig>(
   "conversation/follow",
   (id, api) => followTab(id, false, api),
 )
 
-/**
- * After a command, its result is read: a tab that is followed is followed
- * again, and one nobody follows (not on screen) is read once. Either way the
- * view is read after the command was answered, and one read before cannot
- * apply after it (`readRequest`, which the command let go). Only the tab on
- * screen is left following.
- */
 export const refollowConversation = createAsyncThunk<void, string, ThunkConfig>(
   "conversation/refollow",
   (id, api) => followTab(id, followsOf(api.extra).get(id)?.once ?? true, api),
 )
 
-/** Stops following a tab's conversation: nothing it says applies after. */
 export const unfollowConversation = createAsyncThunk<void, string, ThunkConfig>(
   "conversation/unfollow",
   async (id, { dispatch, extra }) => {
@@ -640,13 +513,11 @@ export type Control =
   | {
       kind: "answerQuestion"
       target: QuestionTarget
-      /** Null declines: the agent is told it was answered with nothing. */
       choices: readonly QuestionChoice[] | null
     }
   | { kind: "cancel"; target: PermissionTarget }
   | { kind: "stop"; target: ExecutionTarget }
   | { kind: "retry"; target: ExecutionTarget }
-/** Capture the deliberate command before a creation/retry can suspend it (PS21). */
 function captureControl(source: Control): Control {
   const command = { ...source }
   if (command.kind === "reorder") {
@@ -660,7 +531,6 @@ function captureControl(source: Control): Control {
   return Object.freeze(command)
 }
 
-/** Turns this gateway's usage-limit continuation preference on or off. */
 export const setUsageLimitAutoContinue = createAsyncThunk<void, boolean, ThunkConfig>(
   "conversation/setUsageLimitAutoContinue",
   async (enabled, { extra }) => {
@@ -679,9 +549,6 @@ export const controlConversation = createAsyncThunk<
     const current = getState().conversation.conversations.find((item) => item.id === id)
     if (!current?.serverConversationId) return
     const serverId = current.serverConversationId
-    // A delayed action belongs to the conversation captured on the approval
-    // card, even if its local tab has since been rebound. No create/control
-    // runs for that other conversation (permission-targets tests, PT4).
     if (
       (control.kind === "answer" || control.kind === "cancel") &&
       permissionTargetConversation(control.target) !== serverId
@@ -702,8 +569,6 @@ export const controlConversation = createAsyncThunk<
     if (control.kind === "stop") {
       const operation = extra.preparedOperations.get(id, control.target.turnId)
       if (operation) operation.stopRequested = true
-      // Cancellation can overtake creation or a retry; it never owns the ordinary
-      // control busy state (PS6/PS12). The gateway resolves current authority.
       try {
         await extra.conversation.stop(control.target)
       } catch (error) {
@@ -725,7 +590,6 @@ export const controlConversation = createAsyncThunk<
       control.kind === "retry"
         ? extra.preparedOperations.get(id, control.target.turnId)
         : undefined
-    // Inflight intent stays available to Stop; only an unknown receipt permits retry.
     if (
       control.kind === "retry" &&
       (!retryOperation ||
@@ -738,9 +602,6 @@ export const controlConversation = createAsyncThunk<
     )
       return
     const requestedOrder = control.kind === "reorder" ? control.executionIds : []
-    // Retry owns its prepared value across creation too: an authoritative view
-    // can settle the old receipt while create is waiting, but Stop must still
-    // be able to mark this promise for a second Stop after admission.
     if (retryOperation) retryOperation.inflight = true
     try {
       dispatch(controlStarted(id))
@@ -757,9 +618,6 @@ export const controlConversation = createAsyncThunk<
         case "close":
           await extra.conversation.close(serverId)
           dispatch(cancellationChanged({ id, status: "cancelled" }))
-          // Closing releases every file the conversation was keeping, so the
-          // draft's stored images name nothing now. Back to not-started they go,
-          // and the panel uploads them again before the next send.
           dispatch(uploadsReleased(id))
           break
         case "reorder": {
@@ -813,20 +671,9 @@ export const controlConversation = createAsyncThunk<
     } catch (error) {
       if (control.kind === "close") {
         dispatch(cancellationChanged({ id }))
-        // The close may have applied — a lost acknowledgement, or a gateway that
-        // closed and then could not finish cleaning up. Forgetting is safe either
-        // way: uploading bytes the conversation still holds answers `stored`
-        // without sending them again.
         dispatch(uploadsReleased(id))
       }
-      // A lost acknowledgement may follow an applied control. Follow authority
-      // again; never replay the control or infer that the previous order still holds.
       await dispatch(refollowConversation(id))
-      // Every control, retry included. A retry does re-send a message, but it
-      // does not act on a refusal the way `sendDraft` does — the turn keeps its
-      // receipt and the draft is untouched — so a message's sentences, which
-      // promise the draft is back with its images, would describe something that
-      // did not happen here.
       dispatch(
         showError({ id, message: controlDetail(error), failure: commandFailure(error) }),
       )
@@ -840,14 +687,6 @@ export const controlConversation = createAsyncThunk<
     }
   },
 )
-/**
- * Raises a conversation's access for an access request the person approved,
- * and says what became of it: `taken` by the gateway, `changing` when another
- * control is on its way (`controlConversation` would let this one go without
- * a word), or `refused`, the conversation not begun or the gateway saying no.
- * Never a quiet yes: the person's Approve is sent only after the access
- * really changed.
- */
 export const raiseAccess = createAsyncThunk<
   "taken" | "changing" | "refused",
   { id: string; mode: ApprovalMode },
@@ -975,10 +814,6 @@ const conversationSlice = createSlice({
     ) {
       return gateway.openListed(state, action.payload)
     },
-    /**
-     * A conversation an agent asked the person something in, opened as a tab
-     * at the end without being shown: whatever is in front stays there.
-     */
     openAsked(
       state,
       action: PayloadAction<{ serverConversationId: string; title: string | null }>,
@@ -1091,7 +926,6 @@ const conversationSlice = createSlice({
       action: PayloadAction<{ id: string; requestId: string; reason: ReadFailure }>,
     ) {
       const current = state.conversations.find((item) => item.id === action.payload.id)
-      // The follow goes on: a later view clears the word.
       if (current?.readRequest === action.payload.requestId)
         current.readError = action.payload.reason
     },
@@ -1111,9 +945,6 @@ const conversationSlice = createSlice({
         current?.readRequest === requestId &&
         current.serverConversationId === serverId
       ) {
-        // Every view applies: the gateway sends one when what a person sees
-        // changes, which its revision alone does not say (a permission ask,
-        // an app's review, the agent's lifecycle). The follow stays the tab's.
         state.conversations[index] = {
           ...applyView(current, view),
           readRequest: requestId,
@@ -1174,17 +1005,14 @@ export const {
   controlStarted,
   controlFinished,
 } = conversationSlice.actions
-/** Reconcile all reference-changing publications through the one preview bound. */
 export const conversationReducer: typeof conversationSlice.reducer = (state, action) => {
   const next = conversationSlice.reducer(state, action)
   return next.conversations === state?.conversations
     ? next
     : boundSentPreviews(next, MAX_SENT_PREVIEW_BYTES)
 }
-// Mounted beside the tabs by the store, which reaches this vertical through this module alone.
 export { conversationHistoryReducer } from "./history"
 
-// Narrow composition entry: the store mounts reducers without loading UI barrels.
 export { attachmentResourceUsage } from "../../application/queries/attachment-resources"
 export { canSendAgain } from "../../application/usecases/send-draft"
 

@@ -54,7 +54,6 @@ describe("gateway startup observation ordering", () => {
     async (event) => {
       const f = fixture()
       f.monitor.start()
-      // Native events may run before subscribe's promise returns its disposer.
       f.listeners[0]!(event)
       f.listeners[0]!({ revision: 6, state: "starting", step: "preparing" })
       f.listeners[0]!(event)

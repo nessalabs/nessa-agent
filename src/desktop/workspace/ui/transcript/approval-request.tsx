@@ -1,20 +1,3 @@
-/**
- * An approval's command and its answers, drawn once for every card that asks
- * — the pane's (`approval-card.tsx`) and the Agents overview's peek — and
- * fitted to the card's width by container queries (`approval-card.css`).
- * A label wraps inside its button, and options that do not fit the row
- * continue on the next, so a long or numerous review stays inside the card.
- *
- * Each button names the option it answers (`data-option`), and each menu
- * trigger the options behind it (`data-options`), so a check can tell what
- * the card offers without reading its words.
- *
- * The command breaks only between its words — never inside one, so
- * `--simulate` stays whole — each line after the first hanging under the
- * first word, clear of the `$`; a word longer than the card scrolls
- * sideways instead, its cut edge faded, by the trackpad or — the block then
- * taking the keyboard, in both engines — the arrow keys.
- */
 import { linkText } from "../../../publish"
 import { publishAskWords, type PublishAsk } from "../../model/publish-ask"
 import { useLayoutEffect, useRef } from "react"
@@ -36,15 +19,6 @@ import type {
 import { named, naming, shownCommand, shownName, type Said } from "./said"
 import "./approval-card.css"
 
-/**
- * Who asks, as the person is told: the agent by its name, or an app by its
- * server, so that a review an app opened is not put in the agent's mouth
- * (`transcript.test.tsx` O1/O2, `overview.test.tsx` O3, on #436). The one
- * place the asker is worded: the card's head (`approvalHead`) and the
- * overview's row both read it; each says what is asked in its own way. An
- * app's server is a name the window did not choose, isolated wherever it is
- * shown (`said.tsx`).
- */
 export function approvalAsker(origin: ApprovalOrigin, agent: string): Said {
   switch (origin.kind) {
     case "agent":
@@ -54,32 +28,18 @@ export function approvalAsker(origin: ApprovalOrigin, agent: string): Said {
   }
 }
 
-/**
- * The card's head: who asks, and what — the agent to run a command; an app
- * to run the tool it named, or to send a message as the person. The agent
- * asks only to run tools: the client refuses a view that says otherwise
- * (`conversation-validate.ts`, D19 on #390).
- */
 export function approvalHead(
   approval: Pick<Approval, "origin" | "ask">,
   agent: string,
 ): Said {
   const { origin } = approval
   const asker = approvalAsker(origin, agent)
-  // The command is drawn right under it, so the head does not say "a command".
   if (origin.kind === "agent") return [...asker, " wants to run"]
   return approval.ask === "message"
     ? [...asker, " wants to send a message as you"]
     : [...asker, " wants to run ", named(origin.tool)]
 }
 
-/**
- * What the Agents overview's row says is asked: a command or tool written out
- * whole, as the row has no card to show it in; a message as the card's head
- * says it (`overview.test.tsx` O3 and D19). An app's tool command is the
- * app's own words, its tool's name among them, and is isolated as a name is
- * (`said.tsx`, E2-1 on #390).
- */
 export function approvalRequest(
   approval: Pick<Approval, "origin" | "ask" | "command" | "publish">,
   agent: string,
@@ -92,11 +52,6 @@ export function approvalRequest(
     : [...asker, ` wants to run ${shownCommand(approval.command)}`]
 }
 
-/**
- * What Deny and Allow Once do, as their tooltips say it, by what is asked: a
- * message is sent, not run (D19 on #390). Read by the overview's row and its
- * peek (`overview.test.tsx` D19).
- */
 export const answerTips: Readonly<
   Record<ApprovalAsk, { readonly deny: string; readonly once: string }>
 > = {
@@ -130,10 +85,6 @@ export function approvalReason(
     : [approval.why === undefined ? approval.reason : named(approval.why)]
 }
 
-/**
- * What the card's three buttons say, whatever the review words them: the
- * review's own words are each button's tooltip. Sentence case, a word or two.
- */
 export const answerNames: Readonly<Record<ApprovalChoice, string>> = {
   deny: "Deny",
   always: "Always allow",
@@ -152,7 +103,6 @@ export function answerTipsOf({ publish, ask }: Pick<Approval, "publish" | "ask">
   return publish ? { deny: "Don’t publish it", once: "Publish it" } : answerTips[ask]
 }
 
-/** The first word of a label, shown when the card is too narrow for the whole. */
 function shortOf(label: string): string {
   const space = label.indexOf(" ")
   return space === -1 ? label : label.slice(0, space)
@@ -160,7 +110,6 @@ function shortOf(label: string): string {
 
 const stepEndingOperators = new Set(["|", "||", "&&", ";", "&", "\\"])
 
-/** The command's words, spaces kept between them. */
 function commandWords(text: string, key: string) {
   const parts = text.split(/( +)/)
   const words: string[] = []
@@ -188,7 +137,6 @@ function commandWords(text: string, key: string) {
   )
 }
 
-/** The app's tool name the command begins with, if any, and the words after it. */
 function commandParts(command: string, name: string | undefined) {
   const lead =
     name && name.length > 0 && (command === name || command.startsWith(`${name} `))
@@ -198,31 +146,15 @@ function commandParts(command: string, name: string | undefined) {
   return { lead, rest }
 }
 
-/**
- * The command, broken only between its words. An app's tool name, when
- * `name` is that tool and the command begins with it, is isolated as a name
- * is; the words after it — a message, as it will be sent — are left as they
- * are (`approval-request.test.tsx`, E2-1).
- */
-export function ApprovalCommand({
-  command,
-  name,
-}: {
-  command: string
-  /** The app's tool, when this command is that app's. */
-  name?: string
-}) {
+export function ApprovalCommand({ command, name }: { command: string; name?: string }) {
   const { lead, rest } = commandParts(command, name)
   const block = useRef<HTMLPreElement>(null)
-  // Where a word is wider than the card, the block scrolls and fades the edge it cuts.
   useLayoutEffect(() => {
     const element = block.current
     if (!element || typeof ResizeObserver === "undefined") return
     const mark = () => {
       const over = element.scrollWidth - element.clientWidth > 1
       element.toggleAttribute("data-overflow", over)
-      // Scrolled by the keys too, where it scrolls at all: WebKit does not
-      // make a scrolling block focusable on its own.
       if (over) element.tabIndex = 0
       else element.removeAttribute("tabindex")
       element.toggleAttribute("data-scrolled", over && element.scrollLeft > 1)
@@ -245,7 +177,6 @@ export function ApprovalCommand({
       className="workspace-approval-command"
       aria-label="Command"
       onKeyDown={(event) => {
-        // The arrows scroll it, as they would any scrolling block, in both engines.
         const steps: Readonly<Record<string, number>> = { ArrowLeft: -1, ArrowRight: 1 }
         const step = Object.hasOwn(steps, event.key) ? steps[event.key] : 0
         if (!step || event.metaKey || event.ctrlKey || event.altKey) return
@@ -270,7 +201,6 @@ export function ApprovalCommand({
   )
 }
 
-/** The answers the review offers, arranged for the width they have. */
 export function ApprovalActions({
   options,
   disabled,
@@ -280,19 +210,10 @@ export function ApprovalActions({
   alwaysNamed = false,
   names = answerNames,
 }: {
-  /** The review's answers. Each is a button; an answer it does not list is not drawn. */
   options: readonly ApprovalOption[]
-  /**
-   * Two buttons, whatever the review offers: its first refusal and its
-   * primary allow (once, else always), each on one line, in the same place
-   * on every card; every other answer is in the menu beside them. For a card
-   * that must stay compact, as the session list's does.
-   */
   compact?: boolean
   disabled: boolean
-  /** `at`: when the answer was made (the event's `timeStamp`, on `performance.now()`'s clock). */
   onAnswer: (option: ApprovalOption, at: number) => void
-  /** Each answer's tooltip, where the card offers one (its shortcut, say). */
   tips?: Partial<Record<ApprovalChoice, TooltipAttributes>>
   alwaysNamed?: boolean
   names?: Readonly<Record<ApprovalChoice, string>>
@@ -375,15 +296,12 @@ export function ApprovalActions({
               {more}
             </div>
           ) : (
-            // With nothing to allow here, every other refusal is still in reach.
             more
           )}
         </div>
       </div>
     )
   }
-  // The three drawn: the first refusal, the first always that allows, and
-  // the first once. Every other answer is in the menu beside Deny.
   const refuse = denies[0]
   const allowAlways = always[0]
   const allowOnce = once[0]
@@ -394,9 +312,6 @@ export function ApprovalActions({
     <div
       className="workspace-approval-answers"
       onKeyDown={(event) => {
-        // One press, one act: a held key's repeats press nothing — not these
-        // buttons, nor what the keyboard lands on once they go (`takesAnswerKey`
-        // in `model/overview/walk.ts` owns the rule).
         if (event.repeat) event.preventDefault()
       }}
     >

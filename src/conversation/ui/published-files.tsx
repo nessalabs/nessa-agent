@@ -15,12 +15,6 @@ import {
 } from "./held-files"
 import "./published-files.css"
 
-/**
- * Whether a published file is shown as a picture in its card: a type this
- * window can paint (`previewableImage`), and no larger than an image the
- * gateway takes into a conversation. A bigger one is still saved whole; it is
- * not read just to be looked at.
- */
 export function previewedInCard(file: PublishedFile): boolean {
   return previewableImage(file.mediaType) && file.size <= MAX_IMAGE_ATTACHMENT_BYTES
 }
@@ -30,7 +24,6 @@ export function PublishedFiles({
   files,
   onOpen,
 }: {
-  /** The gateway's identity for the conversation that holds them. */
   conversationId: string | undefined
   files: readonly PublishedFile[]
   onOpen?: (image: OpenedImage) => void
@@ -196,7 +189,6 @@ function PublishedFileRow({
 
 const pictureArea = "flex h-48 w-full items-center justify-center bg-accent"
 
-/** The picture itself, once verified; until then, and if it never is, a labelled stand-in. */
 function PublishedPicture({
   conversationId,
   file,
@@ -286,11 +278,6 @@ export function SaveButton({
   )
 }
 
-/**
- * Says when a save failed. The live region stays mounted, empty until then,
- * so a screen reader hears the words when they appear; empty, it gives back
- * the gap beside it.
- */
 function SavingNote({ saving }: { saving: HeldFileSaving }) {
   return (
     <span

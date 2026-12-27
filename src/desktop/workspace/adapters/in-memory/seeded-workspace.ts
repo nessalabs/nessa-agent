@@ -1,13 +1,3 @@
-/**
- * A workspace built during a run for a large-list measurement (#590, #595).
- *
- * The sample boot does not call this builder. A browser page whose query
- * names a seeded run does (`seededWorkspaceSpec`, `seeded-window.ts`). It
- * returns the same index and transcript shape `inMemorySource` already
- * accepts, with titles cut by `titleFrom`. Session ids are load-fixture ids,
- * not gateway conversation UUIDs. The builder does not call the gateway's
- * title, preview, list, or view owners, and it does not write a fixture file.
- */
 import { defaultComposerModel, type ComposerModel } from "../../../model/composer-options"
 import { catalogModels } from "../../../model/model-catalog"
 import { fixtureCatalog } from "./fixture-catalog"
@@ -29,7 +19,6 @@ import {
 } from "../../model/transcript"
 import { sampleApprovalOptions } from "./sample-content"
 
-/** Why `seededWorkspace` refused a spec before building anything. */
 export type SeededWorkspaceReason =
   | "seed"
   | "now"
@@ -40,7 +29,6 @@ export type SeededWorkspaceReason =
   | "unreadTurns"
   | "catalogue"
 
-/** A spec the builder will not run. The reason is the field that failed. */
 export class SeededWorkspaceRefusal extends Error {
   readonly reason: SeededWorkspaceReason
 
@@ -51,29 +39,16 @@ export class SeededWorkspaceRefusal extends Error {
   }
 }
 
-/** What one run asks for. Counts are whole numbers. `seed` is a uint32. */
 export interface SeededWorkspaceSpec {
   readonly seed: number
-  /** Epoch milliseconds the timestamps are dated from. */
   readonly now: number
   readonly sessions: number
-  /** How many of the newest sessions carry more than the opening message. */
   readonly longTranscripts: number
-  /**
-   * Messages in each of those transcripts, including the opening message.
-   * Zero when `longTranscripts` is zero.
-   */
   readonly messages: number
-  /**
-   * JavaScript string length of one plain-text part on the last message of
-   * each long transcript. Zero unless `messages` is at least 2. The sentence
-   * is ASCII, so this length is also its UTF-8 byte length.
-   */
   readonly messageCharacters: number
   readonly unreadTurns?: number
 }
 
-/** Counts and sizes of one built workspace. Not a gateway limit. */
 export interface SeededWorkspaceReport {
   readonly generator: "seeded-workspace"
   readonly algorithm: "mulberry32"
@@ -82,7 +57,6 @@ export interface SeededWorkspaceReport {
   readonly sessions: number
   readonly channels: number
   readonly longTranscripts: number
-  /** Messages stored on each long transcript. Zero when there are none. */
   readonly messages: number
   readonly maxTitleCharacters: number
   readonly maxPreviewUtf8Bytes: number
@@ -94,19 +68,10 @@ export interface SeededWorkspaceReport {
     readonly needsYou: number
   }
   readonly largestChannelSessions: number
-  /** Sessions stored on each channel id, counted from the kept index. */
   readonly channelSessions: Readonly<Record<string, number>>
-  /** Each channel's name, from the kept index, keyed by that same id. */
   readonly channelNames: Readonly<Record<string, string>>
 }
 
-/**
- * The index `consistentIndex` kept, the transcripts stored for it, and the
- * measured sizes. The dry run "builds ten thousand summaries through the
- * index keeper and the in-memory source" in `seeded-workspace.test.ts` reads
- * a transcript for every kept session id. `ReadonlyMap` does not enforce that
- * pairing.
- */
 export interface SeededWorkspace {
   readonly index: WorkspaceIndex
   readonly transcripts: ReadonlyMap<string, Transcript>
@@ -167,13 +132,7 @@ const fillerLine = "The next line repeats the same sentence."
 const codeBlock = "function load(count) {\n  return count\n}\n"
 const minute = 60_000
 const uint32 = 0xffffffff
-/** The inclusive range `Date` can format (`TimeClip` in ECMA-262). */
 const dateLimit = 8_640_000_000_000_000
-/**
- * The longest plain part this builder will allocate. Above this,
- * `String.repeat` throws `RangeError` instead of `SeededWorkspaceRefusal`.
- * This is not the gateway's 8192-byte send bound.
- */
 export const maxMessageCharacters = 1_048_576
 
 interface Cursor {
@@ -221,10 +180,6 @@ function representableTime(value: number): boolean {
   return Number.isFinite(value) && Math.abs(value) <= dateLimit
 }
 
-/**
- * The earliest instant the builder stores: the last session's start, or an
- * earlier long transcript when its messages reach back past an hour.
- */
 function earliestAt(spec: SeededWorkspaceSpec): number {
   if (spec.sessions === 0) return spec.now
   const hour = 60
@@ -238,7 +193,6 @@ function earliestAt(spec: SeededWorkspaceSpec): number {
   return spec.now - minutesBack * minute
 }
 
-/** mulberry32. The returned value is a uint32; the cursor is the next state. */
 function draw(cursor: Cursor): Draw {
   const state = (cursor.state + 0x6d2b79f5) >>> 0
   let mixed = Math.imul(state ^ (state >>> 15), state | 1)
@@ -418,7 +372,6 @@ function modelOf(models: readonly ComposerModel[]): ModelRef {
   return { provider: model.provider, modelId: model.modelId }
 }
 
-/** The last text part of the last message: what the session list previews. */
 function lastSaid(transcript: Transcript): string {
   const last = transcript.messages[transcript.messages.length - 1]
   if (!last) return ""
@@ -480,7 +433,6 @@ function reportFor(
   }
 }
 
-/** Build a workspace for `spec`. The same spec returns the same sessions. */
 export function seededWorkspace(
   spec: SeededWorkspaceSpec,
   models: readonly ComposerModel[] = catalogModels(fixtureCatalog),
@@ -535,7 +487,6 @@ export function seededWorkspace(
 
 const decimal = /^(0|[1-9][0-9]*)$/
 
-/** A whole decimal from the query. The ranges belong to `accepted`. */
 function decimalField(raw: string, reason: SeededWorkspaceReason): number {
   if (!decimal.test(raw)) refuse(reason)
   const value = Number(raw)
@@ -543,7 +494,6 @@ function decimalField(raw: string, reason: SeededWorkspaceReason): number {
   return value
 }
 
-/** The one value of a seeded-run field. Missing and repeated values refuse that field. */
 function onlyValue(
   params: URLSearchParams,
   name: string,
@@ -554,13 +504,6 @@ function onlyValue(
   return values[0]
 }
 
-/**
- * The seeded run a page query asks for. The search string is read the same
- * way as `workspaceBackend`: `URLSearchParams` strips one leading `?`.
- * No `seeded` key means this page is not a seeded run. A seeded run whose
- * field is missing, repeated, or not a whole decimal refuses that field.
- * The same spec `seededWorkspace` accepts.
- */
 export function seededWorkspaceSpec(search: string): SeededWorkspaceSpec | null {
   const params = new URLSearchParams(search)
   if (params.getAll("seeded").length === 0) return null

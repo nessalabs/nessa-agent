@@ -1,21 +1,8 @@
-/**
- * An app's UI resource, read from a `resources/read` result (MCP Apps, *UI
- * Resource Format*): the content item for the URI the tool declared, of type
- * `text/html;profile=mcp-app`, its HTML from `text` or base64 `blob`, the
- * CSP its `_meta.ui` declares, and the device permissions it asks for. Anything
- * else is not an app this host can load.
- */
 import { appliedCsp, type AppliedCsp } from "./csp"
 import { field, isObject, type Json, type JsonObject } from "./json-rpc"
 
-/** The one type an app's resource may have. */
 export const appMimeType = "text/html;profile=mcp-app"
 
-/**
- * The device permissions this host grants an app that asks (`_meta.ui.permissions`,
- * a flag or an object per permission). Only the microphone: a voice app needs it,
- * and nothing asks for the others yet.
- */
 export interface AppPermissions {
   readonly microphone: boolean
 }
@@ -32,11 +19,6 @@ function asked(permissions: Json | undefined, name: string): boolean {
   return value === true || isObject(value)
 }
 
-/**
- * The app frame's `allow` attribute for what was granted: the one place the
- * permissions policy is written, for the proxy to set on the app's frame
- * (`sandbox/proxy.html` accepts only this spelling or nothing).
- */
 export function frameAllow(permissions: AppPermissions): string {
   return permissions.microphone ? "microphone *" : ""
 }
@@ -51,7 +33,6 @@ function decodeBase64(blob: string): string | undefined {
   }
 }
 
-/** The app in `result` for `uri`, or `undefined` when it holds none this host can load. */
 export function uiResource(result: JsonObject, uri: string): UiResource | undefined {
   const contents = field(result, "contents")
   if (!Array.isArray(contents)) return undefined

@@ -111,6 +111,15 @@ export default tseslint.config(
     rules: { "nessa/no-prose-comments": "error" },
   },
   {
+    files: [
+      "src/conversation/ui/access-request-card.tsx",
+      "src/desktop/devices/ui/add-gateway.tsx",
+      "src/desktop/split-panes/adapters/dom/drag.ts",
+      "src/desktop/ui/header-picture.tsx",
+    ],
+    linterOptions: { noInlineConfig: false },
+  },
+  {
     // The browser verification scripts run in Node and hand functions to the
     // page (`page.evaluate`, init scripts), which run in the browser: both
     // sets of globals are theirs.

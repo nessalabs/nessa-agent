@@ -1,10 +1,4 @@
 // @vitest-environment jsdom
-/**
- * Escape reaches the widget in front only after ADR 238's owners: a menu or
- * dialog keeps it, as does an Escape already handled (the drag's, the edge
- * peek's, the search's: `use-edge-peek.test.tsx`), the window gone inert
- * under Settings, and the open overview.
- */
 import { act, useRef, useState } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"

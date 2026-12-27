@@ -60,7 +60,6 @@ it("AR5: answer callbacks retain their SDK arguments when later calls arrive", a
   ])
 })
 
-// Checked by the application's tsc invocation; never executed by the test runner.
 function obsoleteContract() {
   const gateway = fakeGateway()
   // @ts-expect-error Four raw arguments are not the SDK permission answer API.
@@ -94,7 +93,6 @@ it("lists a long tool name or message clipped as the gateway clips it", () => {
     ask: "tool",
     options: [{ id: "allow", label: "Allow", effect: "allow", remembers: false }],
   })
-  // The two-byte character would pass the bound, so the entry stops before it.
   expect(review.toolName).toBe("x".repeat(viewEntryBounds.toolNameBytes - 1))
   const question = questionEntry({
     turnId: "execution",
@@ -102,7 +100,6 @@ it("lists a long tool name or message clipped as the gateway clips it", () => {
     message: `"${"y".repeat(viewEntryBounds.messageBytes)}`,
     questions: [],
   })
-  // A quote takes two bytes encoded, as the gateway counts it.
   expect(question.message).toBe(`"${"y".repeat(viewEntryBounds.messageBytes - 2)}`)
 })
 

@@ -11,11 +11,9 @@ import {
 } from "./menu"
 import "./choice-menu.css"
 
-/** One choice in a `ChoiceMenu`. Options sharing a `section` are listed under it. */
 export type ChoiceOption<T extends string> = {
   id: T
   label: string
-  /** Shown but not choosable, such as a place not connected yet. */
   disabled?: boolean
   section?: string
 }
@@ -36,12 +34,6 @@ const chevron = (
   </svg>
 )
 
-/**
- * One of a few choices, picked from a menu: a button that says the current
- * choice and opens the rest. For a row's control where the choices would not
- * fit side by side, or where more may be listed (each connected computer).
- * The button is named by `label` and says the choice; items carry `data-value`.
- */
 export function ChoiceMenu<T extends string>({
   value,
   options,

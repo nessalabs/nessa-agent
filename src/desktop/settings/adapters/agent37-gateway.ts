@@ -6,9 +6,6 @@ import {
   type Cloud,
   type CloudChoice,
 } from "@nessa/client/internal"
-/** Narrow settings dependency. The key is passed directly to the
- * authenticated client and is never retained in the workspace store or
- * browser storage. */
 export interface Agent37Gateway {
   read(): Promise<Agent37Status>
   save(key: string): Promise<Agent37Status>

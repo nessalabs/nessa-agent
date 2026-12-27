@@ -5,7 +5,6 @@ import type {
   ReplyStyles,
 } from "@nessa/client/internal"
 
-/** How agents talk, as Settings reads and saves it. */
 export interface ReplyStyleGateway {
   read(channelId?: string): Promise<ReplyStyles>
   set(

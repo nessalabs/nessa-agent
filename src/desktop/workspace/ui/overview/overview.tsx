@@ -72,17 +72,8 @@ import { ResizeEdge } from "../../../ui/resize-edge"
 import { answeredLabels, type OnAnswer, type Settling } from "./settling"
 import "./overview.css"
 
-/**
- * The longest a closed row waits for the workspace to stop asking what it
- * answered, before it is let go to show what the workspace holds.
- */
 const heldAtMost = 2000
 
-/**
- * How many overview rows mount on each frame after the card has filled.
- * One row: the filter, the count buttons and a request's transcript on the
- * same frame missed the budget (`overview.test.tsx`).
- */
 const rowsPerOpenFrame = 1
 
 const steps: Partial<Record<string, Step>> = {
@@ -92,30 +83,13 @@ const steps: Partial<Record<string, Step>> = {
   last: "last",
 }
 
-/**
- * Every agent at a glance, in the content region: what waits on the person,
- * with each approval answerable where it stands; what is working; what
- * finished unseen — and a peek at the chosen one, beside the list where
- * there is room (`split`) and beneath its row where there is not, to check
- * in on it without opening it. The keyboard walks the list with the arrows
- * (the peek follows), answers with ⌘↩, ⌥⌘↩ and ⌘⌫ — and with ↩ alone on a
- * request that can be allowed now, whose default is Allow once — opens other
- * rows with ↩, and moves on to the next request as each one settles and leaves.
- *
- * What it lists and which session is chosen are the workspace's
- * (`filterOverview`, `selectInOverview`), and an answer is the workspace's
- * own `approve` or `deny`, as from a pane's card: the overview holds only
- * how a row settles in place.
- */
 export default function AgentsOverview({
   split,
   listWidth,
   onListWidth,
   onLeave,
 }: {
-  /** Wide enough for the peek beside the list, as its layer measured before it opened. */
   split: boolean
-  /** The list's width beside the peek, as dragged; null for the even split. */
   listWidth: number | null
   onListWidth: (width: number | null) => void
   onLeave: () => void
@@ -137,8 +111,6 @@ export default function AgentsOverview({
     [settling],
   )
   const now = useNow(60_000)
-  // The minute the clock is on. The read itself is finer than the minute, and
-  // a second render in that minute would build the glance again (`selectors.ts`).
   const minute = Math.floor(now / 60_000) * 60_000
   const glance = useWorkspaceSelector(
     (state) => selectGlance(state, held, minute),
@@ -155,9 +127,6 @@ export default function AgentsOverview({
   }, [filled])
   const [drawn, setDrawn] = useState(0)
   const rowCount = order.length
-  // The peek beside the list follows the first row, so the frame that draws
-  // the row lays out the list alone (`overview.test.tsx`). Committed in the
-  // callback, so the render does not slip into the next row's frame.
   const [peekDrawn, setPeekDrawn] = useState(false)
   useEffect(() => {
     if (drawn === 0 || peekDrawn) return
@@ -166,7 +135,6 @@ export default function AgentsOverview({
     })
     return () => cancelAnimationFrame(frame)
   }, [drawn, peekDrawn])
-  // The workspace keeps a listed session chosen while it lists one (`keepOverviewChoice`).
   const current = selected !== null && order.includes(selected) ? selected : null
   const choose = useCallback(
     (sessionId: string) => dispatch(selectInOverview({ sessionId })),
@@ -185,9 +153,6 @@ export default function AgentsOverview({
   const list = useRef<HTMLDivElement>(null)
 
   const section = useRef<HTMLElement>(null)
-  // The list beside the peek, resized by its edge: the widths as drawn, for
-  // the edge to say where it stands, taken as they change (no layout is read
-  // for it) — and as they were when a drag or key press began.
   const surface = useRef<HTMLDivElement>(null)
   const side = useRef<HTMLDivElement>(null)
   const [widths, setWidths] = useState({ list: 0, surface: 0 })
@@ -211,7 +176,6 @@ export default function AgentsOverview({
       const column = list.current
       if (!column) return
       if (id === null) {
-        // Nothing left to answer: back to the top, where the list says so.
         column.focus({ preventScroll: true })
         column.closest(".agents-overview-scroll")?.scrollTo({
           top: 0,
@@ -222,13 +186,8 @@ export default function AgentsOverview({
       const item = column.querySelector<HTMLElement>(
         `[data-overview-item="${CSS.escape(id)}"]`,
       )
-      // Focused, the row chooses itself (`onFocus`), so the peek follows the
-      // keyboard. It is brought into view a frame on, once the frame has laid
-      // the page out on its own: scrolling now would make it lay out early.
       if (!item) return choose(id)
       item.focus({ preventScroll: true })
-      // The opening land does not scroll: the row is already in view, and
-      // scrolling forces a layout on its own frame (`overview.test.tsx`).
       if (!scroll) return
       requestAnimationFrame(() =>
         item.scrollIntoView({
@@ -243,21 +202,11 @@ export default function AgentsOverview({
   const currentNow = useRef(current)
   currentNow.current = current
 
-  // Opened — from the sidebar, ⇧⌘A or an agent — the keyboard is here, on the
-  // current row, once that row is committed. The list arrives a few rows at
-  // a time, after the title, so a try on the open commit finds nothing and
-  // would give up (`overview.test.tsx`). It waits, and lands once, the frame
-  // after the row is there, so the caret never makes the frame that drew the
-  // row lay the page out early. A later chunk does not move it again. A
-  // cancelled try (StrictMode's second mount, a quick leave) leaves the next
-  // to land.
   const landed = useRef<"none" | "column" | "item">("none")
   const cancelLand = useRef<(() => void) | null>(null)
   useEffect(() => () => cancelLand.current?.(), [])
   useEffect(() => {
     if (landed.current === "item" || cancelLand.current !== null || !ready) return
-    // The peek's frame is its own. Focusing in it forces a layout beside
-    // that paint (`overview.test.tsx`).
     if (drawn > 0 && !peekDrawn) return
     const id = currentNow.current
     const column = list.current
@@ -274,8 +223,6 @@ export default function AgentsOverview({
       stop()
       if (cancelLand.current === cancel) cancelLand.current = null
     }
-    // Registered before the next row's paint, so focus does not force layout
-    // for a row that another callback just inserted on this same frame.
     stop = focusAfterPaint(
       () => {
         const column = list.current
@@ -297,7 +244,6 @@ export default function AgentsOverview({
 
   useEffect(() => {
     if (!filled || drawn >= rowCount) return
-    // The second row waits until the peek has painted (`overview.test.tsx`).
     if (drawn === 1 && !peekDrawn) return
     const frame = requestAnimationFrame(() => {
       flushSync(() =>
@@ -309,7 +255,6 @@ export default function AgentsOverview({
 
   const timers = useRef(new Set<number>())
   const watches = useRef(new Set<() => void>())
-  // An answer that settles after the overview closed must not start a watch or timer.
   const mounted = useRef(true)
   useEffect(() => {
     const pending = timers.current
@@ -329,10 +274,6 @@ export default function AgentsOverview({
     timers.current.add(timer)
   }, [])
 
-  // When the keyboard last moved on by answering: a press before the person
-  // could see where it went is not taken (`takesAnswerKey`). A press is timed
-  // from when it was made (`timeStamp`, on `performance.now()`'s clock), not
-  // from when the page got to it, so one queued behind other work still counts.
   const movedAt = useRef<number | null>(null)
   const takesKey = useCallback(
     (event: KeyboardEvent) =>
@@ -345,7 +286,6 @@ export default function AgentsOverview({
 
   const open = useCallback(
     (sessionId: string) => {
-      // Going to a session is going to the panes (`navigated`).
       dispatch(openSession({ sessionId }))
       onLeave()
     },
@@ -370,9 +310,6 @@ export default function AgentsOverview({
         summary.id,
         new Set(settling.map((entry) => entry.sessionId)),
       )
-      // Answered from the overview — by a key on its row, or a click in its
-      // peek — the keyboard moves on at once, so a run of requests is
-      // answered in a row and focus is never left on a button that goes.
       const focus = document.activeElement
       const here =
         focus === null ||
@@ -392,7 +329,6 @@ export default function AgentsOverview({
       ])
       if (here) {
         focusItem(next)
-        // Timed from the answering press itself, on the clock a later press is stamped on.
         movedAt.current = at
       }
       const asked =
@@ -412,24 +348,12 @@ export default function AgentsOverview({
             })
       void dispatch(asked).then((outcome: AnswerOutcome) => {
         if (!mounted.current) return
-        // Refused, not confirmed, already on its way from a pane, or no longer
-        // asked: the row comes back as the workspace holds it — asking again,
-        // saying why (`selectAnswer`), or moved on.
         if (outcome !== "sent") {
           release()
           return
         }
-        // Taken: what became of it is said to a screen reader, and the row
-        // waits, quiet, until the source moves its session on — "sent" can
-        // come before the session's own move — so it never springs back into
-        // Needs you. Then it is placed in its current group immediately.
-        // An update that never comes lets it go after `heldAtMost`, shown
-        // as the workspace holds it.
         phase("leaving")
         setSaid(`${answeredLabels[choice]}: ${summary.title}`)
-        // Still where it was: the session waits on the person (what lists it
-        // in Needs you) and asks nothing new — the approval it let go can
-        // arrive before the session's own move on.
         const asks = () => {
           const state = store.getState()
           const asked = selectTranscript(state, summary.id)?.approvals ?? []
@@ -455,8 +379,6 @@ export default function AgentsOverview({
   )
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
-    // A menu opened from the list (the filter) is portalled elsewhere in the
-    // page but bubbles here through React: its keys are its own.
     if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target))
       return
     const binding = overviewKeys.find((candidate) =>
@@ -483,7 +405,6 @@ export default function AgentsOverview({
     const step = steps[binding.command]
     if (!step) return
     event.preventDefault()
-    // From the item the keyboard is in; from before the first when it rests on the list.
     const from =
       event.target instanceof HTMLElement
         ? (event.target.closest<HTMLElement>("[data-overview-item]")?.dataset
@@ -495,13 +416,9 @@ export default function AgentsOverview({
       .map((item) => item.dataset.overviewItem)
       .filter((id): id is string => id !== undefined)
     const to = stepFrom(visible, from, step)
-    // Native focus and its roving-tab state must agree before another key
-    // can run in this turn (`keysWhileRowsArrive`). Other focus paths may
-    // run from lifecycle cleanup and cannot synchronously flush React.
     if (to !== null) flushSync(() => focusItem(to))
   }
 
-  // ⌥ held turns Allow once into Always allow where the review offers it, as ⌥ shows the other choice in a Mac menu.
   const [alt, setAlt] = useState(false)
   useEffect(() => {
     const follow = (event: KeyboardEvent) => setAlt(event.altKey)
@@ -521,13 +438,7 @@ export default function AgentsOverview({
     [settling],
   )
 
-  // Wide enough, the peek sits beside the list and follows its choice — a
-  // step behind the list, so a key that moves on (an arrow, an answer) draws
-  // the list's change in its own frame and the next session's peek after it;
-  // where it is not, a chosen row opens its peek beneath it.
   const following = useDeferredValue(current)
-  // ⌘R draws the peek of the session it replies to at once, not a step
-  // behind, so the pill is there for the next key typed.
   const [replyingTo, setReplyingTo] = useState<string | null>(null)
   const peeked = replyingTo !== null && replyingTo === current ? current : following
   const splitNow = useRef(split)
@@ -541,12 +452,7 @@ export default function AgentsOverview({
     [choose],
   )
 
-  // The session whose reply pill holds the caret, or is to take it: a pill
-  // drawn for it takes the caret as it mounts (`ReplyCaret`).
   const caret = useRef<string | null>(null)
-  // ⌘R: the keyboard goes to the reply pill of the session it is on — the
-  // one on the page, or the one drawn for it now: its peek, beside the list
-  // or opened beneath the row, drawn in this same update.
   const reply = (sessionId: string) => {
     caret.current = sessionId
     choose(sessionId)
@@ -559,8 +465,6 @@ export default function AgentsOverview({
       )
       ?.focus()
   }
-  // Focus landing anywhere but that session's pill lets the caret go: the
-  // person moved it (Escape, a click, Tab).
   useEffect(() => {
     const onFocusIn = (event: FocusEvent) => {
       const pill =
@@ -575,63 +479,28 @@ export default function AgentsOverview({
     return () => document.removeEventListener("focusin", onFocusIn)
   }, [])
 
-  // Escape in a pill: to the list, on the current row, or at its top where
-  // it lists none.
   const leaveReply = useCallback(() => focusItem(currentNow.current), [focusItem])
 
-  // Focus the overview loses, it gives back — one rule, whatever lost it: a
-  // session changing group (its row drawn anew under another heading) or
-  // moving within one (a row reordered as its session streams), the peek
-  // beneath a row or beside the list going, a count leaving the line, Show
-  // All once nothing is left out. Each takes the focused element off the
-  // page, if only to put it back, and focus falls to the page's body, where
-  // no key is heard. It goes instead to that element's session's row (a row,
-  // or the peek beneath it) — or, the session gone from the list or the
-  // element no row's (a count, the peek beside the list, which shows the
-  // current session), to the current row, or the list where it lists none —
-  // on the frame after the change: a mutation is answered at the microtask
-  // after it, whoever made it, and focus lands once the page is laid out.
-  //
-  // Focus the person moves is theirs. A press anywhere but on the focused
-  // element that takes focus from it (a click on text) lets it go as focus
-  // leaves, so what follows in the same task does not take it back. Focus
-  // lost while the window is away (another app, or tabbed out of the page)
-  // is given back when the window has it again. Focus that has landed
-  // elsewhere (a reply pill drawn anew takes its caret itself) is left there.
   const lastFocus = useRef<{ element: HTMLElement; sessionId: string | null } | null>(
     null,
   )
   const orderNow = useRef(order)
   orderNow.current = order
-  // Every press on the page, counted: one after focus is due back (the click
-  // that brings the window back, say) is the person choosing, and wins.
   const presses = useRef(0)
   const giveBack = useRef(() => {})
   giveBack.current = () => {
     const last = lastFocus.current
     const focus = document.activeElement
     if (last === null || (focus !== null && focus !== document.body)) return
-    // Away from the window (another app, or tabbed out of the page): due
-    // when it comes back, not now.
     if (!document.hasFocus()) return
     lastFocus.current = null
     const { element, sessionId } = last
     const pressed = presses.current
-    // On the next frame, once the page is laid out: WebKit scrolls an element
-    // focused while its layout is pending into view, `preventScroll` or not.
-    // Focus only — the list stays where the person has scrolled it, even as
-    // rows reorder under them; walking the list is what brings a row into
-    // view. Given only if nothing has taken focus meanwhile, and to the row
-    // the list holds then, after every change before the frame.
     requestAnimationFrame(() => {
       const focus = document.activeElement
       if (presses.current !== pressed || (focus !== null && focus !== document.body))
         return
       const listed = sessionId !== null && orderNow.current.includes(sessionId)
-      // Moved, not taken away (a row, or a reply pill beneath it, reordered
-      // as sessions stream): focus goes back to the element itself, caret
-      // and all, so the key typed next lands where the one before did — if
-      // it can still take it; a button disabled as it acted cannot.
       if (listed && element.isConnected) {
         element.focus({ preventScroll: true })
         if (document.activeElement === element) return
@@ -659,15 +528,6 @@ export default function AgentsOverview({
           ? { element, sessionId: sessionOf(element) }
           : null
     }
-    // A press elsewhere is the person moving focus only if focus moves as
-    // part of that press. Focus moves as the default action of `mousedown` —
-    // for a mouse, and for the mouse events a touch or a pen sends as it
-    // lifts — so the press is taken at `mousedown`, and counts for that task
-    // only. A press that leaves focus where it is (the titlebar's drag strip,
-    // the edge strip, a scrollbar, a `mousedown` cancelled) changes nothing,
-    // and a row taken away while a press is held — Chromium tells it it is
-    // losing focus then too — arrives in a later task and is given back.
-    // Nothing waits on the release, which a native window drag may swallow.
     let pressing = false
     const onPress = (event: MouseEvent) => {
       presses.current += 1
@@ -704,8 +564,6 @@ export default function AgentsOverview({
         className="agents-overview"
         aria-label="Agents"
         data-alt={alt || undefined}
-        // Beside nothing, the list is the page's one column, centred: with
-        // nothing listed there is no peek to make room for.
         data-split={(split && rowCount > 0) || undefined}
       >
         <div
@@ -721,7 +579,6 @@ export default function AgentsOverview({
             } as CSSProperties
           }
         >
-          {/* The header stays where it is; only the list under it scrolls. */}
           <div ref={side} className="agents-overview-side">
             <header className="agents-overview-header">
               <PageHeader
@@ -764,8 +621,6 @@ export default function AgentsOverview({
                     onToggleGroup={toggleGroup}
                   />
                 ) : (
-                  // Until the list is read and its first rows drawn, the page
-                  // says it is loading rather than standing blank.
                   <LoadingText className="agents-overview-loading" />
                 )}
                 <p className="agents-overview-said" aria-live="polite">
@@ -813,20 +668,10 @@ export default function AgentsOverview({
   )
 }
 
-/**
- * The narrowest the list and the peek beside it are drawn: given to the
- * stylesheet (`--agents-list-min`, `--agents-peek-min`), which holds a
- * dragged width between them as the window resizes, and to the edge.
- */
 const listMin = 340
 const peekMin = 320
 const listMax = (surface: number) => Math.max(listMin, surface - peekMin)
 
-/**
- * The first `count` sessions of `glance`, in reading order. Counts stay the
- * full glance's. The footer's "outside this view" waits until the prefix is
- * the whole list, so it does not sit in the middle while later rows arrive.
- */
 function listedThrough(
   glance: AgentsGlance,
   count: number,
@@ -836,8 +681,6 @@ function listedThrough(
   const take = (ids: readonly string[]) => {
     const slice = ids.slice(0, Math.max(0, left))
     left -= slice.length
-    // An opened reply keeps its row when it changes group during the opening.
-    // The normal prefix still grows one row per frame.
     return kept !== null && ids.includes(kept) && !slice.includes(kept)
       ? ids.filter((id) => id === kept || slice.includes(id))
       : slice
@@ -862,7 +705,6 @@ function listedThrough(
   }
 }
 
-/** What Show All chooses: every session, at any time, under any tag. */
 const everySession: AgentsFilter = { scope: "all", range: "any", tags: [] }
 
 function GroupHeading({
@@ -909,7 +751,6 @@ const headingIds: Readonly<Record<AgentsGroup, string>> = {
   earlier: "agents-earlier",
 }
 
-/** What a group shown alone says when it lists nothing. */
 const emptyGroup: Readonly<Record<AgentsGroup, string>> = {
   needsYou: "Nothing needs you",
   working: "Nothing is working",
@@ -1058,7 +899,6 @@ function Groups({
   onAnswer: OnAnswer
   onLeaveReply: () => void
   takesKey: (event: KeyboardEvent) => boolean
-  /** Widens the filter to every session, which lists all it kept out. */
   onShowAll: () => void
   onToggleGroup: (group: AgentsGroup) => void
 }) {
@@ -1076,8 +916,6 @@ function Groups({
     onLeaveReply,
     takesKey,
   })
-  // Nothing listed at all, or nothing of the group shown alone: one quiet
-  // line, never an empty page (`quietOf`).
   const quiet = quietOf(glance)
   return (
     <>

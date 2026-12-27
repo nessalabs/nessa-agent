@@ -1,17 +1,8 @@
-/**
- * Model: `docs/state/tla/services/desktop/workspace/OutsideAppKeys.tla`.
- * Every issue carries the dialog's version. An answer for a dialog closed or
- * opened again since changes nothing here; its key is listed by the next
- * read. Only the first answer to a request carries the secret, and it is
- * shown once: closing the dialog forgets it.
- */
-/** A gateway grant, as the gateway's credential calls take it. */
 export interface KeyGrant {
   readonly action: string
   readonly resource: { readonly organizationId: string; readonly id: string }
 }
 
-/** The parts of a listed gateway credential that make an outside key. */
 export interface ListedCredential {
   readonly id: string
   readonly principalId: string
@@ -20,19 +11,16 @@ export interface ListedCredential {
   readonly grants: readonly { readonly action: string }[]
 }
 
-/** What a key may do. Each is a fixed set of gateway grants. */
 export type OutsideScope = "health" | "chats"
 
 export const OUTSIDE_SCOPES: readonly OutsideScope[] = ["health", "chats"]
 
 export type ScopeActions = Readonly<Record<OutsideScope, readonly string[]>>
 
-/** Principals of outside keys start with this; nothing else does. */
 export const OUTSIDE_PRINCIPAL = "outside-app:"
 
 export const MAX_NAME_CHARS = 60
 
-/** A name as kept: control characters become spaces, trimmed, clipped. */
 export function cleanName(name: string): string {
   return Array.from(name.replace(/\p{Cc}/gu, " ").trim())
     .slice(0, MAX_NAME_CHARS)
@@ -42,11 +30,6 @@ export function cleanName(name: string): string {
 
 const bytes = (text: string) => new TextEncoder().encode(text).length
 
-/**
- * The principal a new key authenticates: its request's id and its name,
- * the name clipped so the whole id fits `maxBytes`, the limit the gateway
- * publishes for a principal id.
- */
 export function outsidePrincipal(id: string, name: string, maxBytes: number): string {
   const head = `${OUTSIDE_PRINCIPAL}${id}:`
   let budget = maxBytes - bytes(head)
@@ -74,7 +57,6 @@ export function grantsFor(
   }))
 }
 
-/** A key as Settings lists it. */
 export interface OutsideKey {
   readonly credentialId: string
   readonly name: string
@@ -82,7 +64,6 @@ export interface OutsideKey {
   readonly issuedAt: number
 }
 
-/** The live outside keys in a credential list, newest first. */
 export function outsideKeysOf(
   credentials: readonly ListedCredential[],
   outdated: ReadonlySet<string>,
@@ -118,7 +99,6 @@ export function outsideKeysOf(
     )
 }
 
-/** The dialog that makes a key. */
 export type KeyDialog =
   | { readonly phase: "closed"; readonly version: number }
   | {
@@ -127,7 +107,6 @@ export type KeyDialog =
       readonly name: string
       readonly scope: OutsideScope
       readonly failure?: string
-      /** The last request, kept so Make again retries it rather than making a second key. */
       readonly requestId?: string
     }
   | {
@@ -141,7 +120,6 @@ export type KeyDialog =
       readonly phase: "showing"
       readonly version: number
       readonly name: string
-      /** Absent when the gateway had already answered this request once. */
       readonly secret?: string
     }
 

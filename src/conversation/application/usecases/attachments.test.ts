@@ -68,7 +68,6 @@ const reference = (size = 3) => ({
   mediaType: "image/png" as const,
   size,
 })
-/** A draft holding one image the gateway has taken. */
 function stored(id = "a") {
   let tabs = attachFiles(
     emptyLocalTabs(),
@@ -109,7 +108,6 @@ const capabilities: ConversationCapabilities = {
     incomingElicitation: "unsupported",
   },
 }
-/** A view has arrived for this conversation, and it said the agent takes images. */
 const remote = {
   artifacts: [],
   notes: [],
@@ -203,7 +201,6 @@ describe("draft file previews", () => {
     const shared = file("a").resource
     expect(attachFiles(tabs, [shared, shared], "c0")).toBe(tabs)
     expect(() => file("a", -1)).toThrow(TypeError)
-    // A draft's files are the store's: `setDraft` is no way to bring one in.
     expect(
       setDraft(tabs, { draft: [file("a", MAX_ATTACHMENT_BYTES + 1)] }).conversations[0]!
         .draft,
@@ -244,7 +241,6 @@ describe("a draft file's upload state", () => {
       [image("a")].map((file) => file.resource),
       "c0",
     )
-    // Nothing is in flight, so there is nothing to finish, fail, or replace.
     expect(
       changeUpload(attached, {
         conversationId: "c0",
@@ -289,7 +285,6 @@ describe("a draft file's upload state", () => {
     expect(done.conversations[0]!.draft).toEqual([
       { ...image("a"), upload: { status: "stored", image: reference() } },
     ])
-    // A second result for the same upload describes nothing on screen.
     expect(
       changeUpload(done, {
         conversationId: "c0",
@@ -334,7 +329,6 @@ describe("a draft file's upload state", () => {
   })
 
   it("stores the gateway's reference whole, however little it resembles the file", () => {
-    // A 9 MB HEIC goes up; a 400 KB JPEG under another digest is what is stored.
     const heic = {
       ...image("a", 9_000_000),
       resource: AttachmentResource.create({
@@ -366,7 +360,6 @@ describe("a draft file's upload state", () => {
       to: "stored",
       image: stored,
     })
-    // The file still describes the original, which is what is previewed.
     expect(done.conversations[0]!.draft).toEqual([
       { ...heic, upload: { status: "stored", image: stored } },
     ])
@@ -429,8 +422,6 @@ describe("a draft file's upload state", () => {
   })
 
   it("keeps the store's upload state when the composer rewrites the draft around it", () => {
-    // The composer rebuilds the draft from its last render, where the upload
-    // was still in flight; by the keystroke, it had finished.
     const stale = { ...image("a"), upload: { status: "uploading" as const } }
     const typed = setDraft(stored(), { draft: [{ type: "text", text: "hi" }, stale] })
     expect(typed.conversations[0]!.draft).toEqual([
@@ -455,7 +446,6 @@ describe("a draft file's upload state", () => {
     const sent = beginSend(held, { ...submission, content: rendered })
     expect(sent.conversations[0]!.draft).toEqual([])
     const typed = setDraft(sent, { draft: [{ type: "text", text: "next" }, ...rendered] })
-    // In the turn, and only there: the same image is not also drafted again.
     expect(typed.conversations[0]!.draft).toEqual([{ type: "text", text: "next" }])
     expect(typed.conversations[0]!.turns[0]).toMatchObject({ content: rendered })
   })
@@ -520,7 +510,6 @@ describe("a draft file's upload state", () => {
         (part) => part.type === "file" && part.resource.mimeType,
       ),
     ).toEqual(["image/x-canon-cr3", "image/heic", "application/octet-stream"])
-    // Which makes the RAW file sendable once the gateway has stored it.
     const uploading = changeUpload(tabs, {
       conversationId: "c0",
       placementId: "a1",
@@ -564,13 +553,10 @@ describe("a draft file's upload state", () => {
     expect(
       released.conversations[0]!.draft.map((part) => part.type === "file" && part.upload),
     ).toEqual([
-      // Its hold is gone, so it is an image that has not been uploaded.
       { status: "not-started" },
-      // Still in flight, and a failure is still a failure.
       { status: "uploading" },
       { status: "failed", reason: "rejected" },
     ])
-    // Nothing stored, nothing to forget; and another tab's draft is not touched.
     expect(forgetStoredUploads(released, "c0")).toBe(released)
     expect(forgetStoredUploads(tabs, "missing")).toBe(tabs)
   })
@@ -629,7 +615,6 @@ describe("a draft file's upload state", () => {
   })
 })
 
-/** A send refused before admission: the message was not taken, so the draft is back. */
 const refusedSend = { kind: "refused", reupload: false } as const
 
 describe("why an upload failed, in words", () => {
@@ -648,11 +633,9 @@ describe("why an upload failed, in words", () => {
   it("says something different for each reason, and honest about which", () => {
     const texts = reasons.map(uploadFailureText)
     expect(new Set(texts).size).toBe(reasons.length)
-    // Not "refused" and not "could not be reached": each names what happened.
     expect(uploadFailureText("busy")).toMatch(/busy with other uploads/)
     expect(uploadFailureText("interrupted")).toMatch(/cut off or timed out/)
     expect(uploadFailureText("unsupported-image")).toMatch(/could not read this image/)
-    // Never a byte or pixel limit: those are the gateway's, and per model.
     for (const text of texts) expect(text).not.toMatch(/\d\s?(MB|MiB|px)/)
   })
 
@@ -660,7 +643,6 @@ describe("why an upload failed, in words", () => {
     const summaries = reasons.map(uploadFailureSummary)
     expect(new Set(summaries).size).toBe(reasons.length)
     for (const summary of summaries) {
-      // A sentence, short enough for one line, and never a byte or pixel limit.
       expect(summary).toMatch(/^[A-Z].*\.$/)
       expect(summary.length).toBeLessThanOrEqual(48)
       expect(summary).not.toMatch(/\d\s?(MB|MiB|px)/)
@@ -701,7 +683,6 @@ describe("why a draft is declined before anything is sent", () => {
       ),
     ).toBeNull()
   })
-  /** The conversation `stored()` built, with the gateway's answer about images. */
   const withImages = (imageInput?: boolean) => {
     const conv = stored().conversations[0]!
     return imageInput === undefined
@@ -711,7 +692,6 @@ describe("why a draft is declined before anything is sent", () => {
 
   it("takes a draft that can go, whatever the caller left out of its prose", () => {
     expect(declineReason(withImages(true), { content: hello }, true)).toBeNull()
-    // Text alone needs no view: whether the agent takes images is not asked.
     expect(
       declineReason(emptyLocalTabs().conversations[0]!, { content: hello }, true),
     ).toBeNull()
@@ -770,8 +750,6 @@ describe("why a draft is declined before anything is sent", () => {
   ])("declines because %s", (_name, args, kind) => {
     const decline = declineReason(...args, true)
     expect(decline).toMatchObject({ kind })
-    // Every decline says something but the empty draft: there is nothing to
-    // tell about nothing, and the composer shows the rest above itself.
     expect(Boolean(decline?.message)).toBe(kind !== "empty-draft")
   })
 
@@ -782,10 +760,6 @@ describe("why a draft is declined before anything is sent", () => {
   })
 
   it("does not send a browser to a picker that would refuse the file again", () => {
-    // A file nothing can say the location of. In the app there is a route out
-    // of that and the sentence names it; in a browser there is not, and naming
-    // it anyway would hand back another file with no path and the same refusal
-    // — while the notice over the composer said the opposite at the same time.
     const conv = attachFiles(
       emptyLocalTabs(),
       [file("notes")].map((file) => file.resource),
@@ -798,15 +772,12 @@ describe("why a draft is declined before anything is sent", () => {
     expect(inApp?.message).toContain("choose it with +")
     expect(inBrowser?.message).not.toContain("+")
     expect(inBrowser?.message).toContain("Nessa app")
-    // Both still name the file and both still keep the draft.
     for (const decline of [inApp, inBrowser]) expect(decline?.message).toContain("notes")
   })
 
   it("sends the draft's own files, never the caller's copy of one", () => {
     const conv = withImages(true)
     const stale = { ...image("a"), upload: { status: "uploading" as const } }
-    // The caller's prose is kept and its file part discarded: the draft's file,
-    // which is the one with the stored reference, is what the message carries.
     expect(draftMessage(conv, [...hello, stale])).toEqual([...hello, ...conv.draft])
   })
 })
@@ -878,7 +849,6 @@ describe("sending a draft that holds images", () => {
     )
     expect(refused.conversations[0]!.draft).toEqual(content)
     expect(refused.conversations[0]!.turns[0]).toMatchObject({ receipt: "failed" })
-    // An uncertain failure keeps the turn for retry and leaves the draft alone.
     const lost = failSend(sent, "c0", "execution", "connection lost", {
       kind: "uncertain",
     })
@@ -894,14 +864,11 @@ describe("sending a draft that holds images", () => {
       kind: "refused",
       reupload: true,
     })
-    // The same file, with the dead reference gone: the panel uploads it again.
     expect(refused.conversations[0]!.draft).toEqual([image("a")])
-    // The turn keeps what was actually attempted.
     expect(refused.conversations[0]!.turns[0]).toMatchObject({
       receipt: "failed",
       content,
     })
-    // An uncertain failure recovers nothing, so there is nothing to reset.
     expect(
       failSend(sent, "c0", "execution", "lost", { kind: "uncertain" }).conversations[0]!
         .draft,
@@ -924,7 +891,6 @@ describe("sending a draft that holds images", () => {
       "attachment-not-found",
       "attachment-unavailable",
     ])
-    // The client's own message for these says more than a sentence here could.
     expect(submissionRefusalMessage("agent-not-configured")).toBeUndefined()
     expect(submissionRefusalMessage("agent-startup-deadline")).toBeUndefined()
     expect(submissionRefusalMessage("invalid-request")).toBeUndefined()
@@ -932,7 +898,6 @@ describe("sending a draft that holds images", () => {
   })
 
   const OUTCOMES = ["refused", "applied", "unknown"] as const
-  /** Every reason the vocabulary has, and the absence of one, which is also a case. */
   const REASONS = [
     "image-input-unsupported",
     "attachment-not-found",
@@ -959,9 +924,6 @@ describe("sending a draft that holds images", () => {
   })
 
   it("leaves a control's news to the control, and a message's to the message", () => {
-    // Two commands, two kinds of news, one vocabulary. A close that could not
-    // let go of its files is the control's to say, whichever way the rest of
-    // the command ended, and is nothing a send can be refused with.
     for (const outcome of OUTCOMES)
       expect(controlFailureMessage("attachment-cleanup-unavailable", outcome)).toMatch(
         /could not release the images/,
@@ -970,10 +932,6 @@ describe("sending a draft that holds images", () => {
   })
 
   it("says what became of a control whenever the gateway was certain, whatever the reason", () => {
-    // The client has one sentence for every failed control and it claims the
-    // outcome is unknown. Which of the three sentences the panel shows is the
-    // outcome's to decide, never the reason's — a review the gateway left
-    // pending is refused under any code, including one with no word here.
     for (const reason of REASONS) {
       if (reason === "attachment-cleanup-unavailable") continue
       expect(
@@ -984,7 +942,6 @@ describe("sending a draft that holds images", () => {
         controlFailureMessage(reason, "applied"),
         `${reason ?? "no reason"} applied`,
       ).toMatch(/nothing to answer again/)
-      // Only here is the client's own sentence still the honest one.
       expect(
         controlFailureMessage(reason, "unknown"),
         `${reason ?? "no reason"} unknown`,
@@ -993,8 +950,6 @@ describe("sending a draft that holds images", () => {
   })
 
   it("adds what the reason is worth to a refusal without needing one", () => {
-    // The reason shapes the sentence and never licenses it, so the ones that
-    // have something specific to add say it, and the rest share a sentence.
     const named = ["agent-startup-deadline", "agent-not-configured"] as const
     for (const reason of named)
       expect(controlFailureMessage(reason, "refused")).not.toBe(
@@ -1009,12 +964,6 @@ describe("sending a draft that holds images", () => {
   })
 
   it("blames this conversation's agent and not the gateway's, when only one is missing", () => {
-    // These two codes mean different things and the server split them so the
-    // panel could say so. An operator with Claude and Codex configured who
-    // drops `codex` and restarts still has a working gateway; pressing Close on
-    // a Codex tab must not send them to a config.json that already configures
-    // an agent. Asserted on the content, because a test that only checks the
-    // two sentences differ stays green through exactly this drift.
     const one = controlFailureMessage("agent-not-configured", "refused")
     expect(one).toMatch(/this conversation runs on/i)
     expect(one).not.toMatch(/(has no|not set up to run|no agent)/i)
@@ -1025,19 +974,12 @@ describe("sending a draft that holds images", () => {
   })
 
   it("offers no remedy for an agent this build cannot open, because there is none to offer", () => {
-    // The agents Nessa can drive are compiled in, so no edit to config.json
-    // adds one — and naming an agent there that has no adapter stops the
-    // gateway starting at all. A panel that says "configure that agent" turns
-    // one stranded conversation into no gateway.
     const message = controlFailureMessage("agent-unsupported", "refused")
     expect(message).toMatch(/this version of Nessa cannot open/i)
     expect(message).not.toMatch(/(configure|config\.json|agents\.runtimes|restart)/i)
   })
 
   it("says the same thing about an unopenable agent whether you typed or clicked", () => {
-    // A message refused for this reason falls through to the client's own
-    // sentence; a control is answered here. The same failure saying two
-    // different things depending on which one you did is the bug.
     expect(submissionRefusalMessage("agent-unsupported")).toBeUndefined()
     expect(controlFailureMessage("agent-unsupported", "refused")).toMatch(
       /this version of Nessa cannot open/i,
@@ -1054,8 +996,6 @@ describe("sending a draft that holds images", () => {
       imageRefusalMessage({ kind: "too-many-files" }, true),
     ]
     expect(new Set(messages).size).toBe(messages.length)
-    // Only the one about a file with no location turns on the surface; every
-    // other refusal is the same fact wherever it is read.
     for (const refusal of [
       { kind: "upload-failed", name: "a.png" },
       { kind: "upload-in-flight" },
@@ -1070,8 +1010,6 @@ describe("sending a draft that holds images", () => {
 })
 
 describe("an older refused message goes back to the draft that owns its files", () => {
-  // docs/state/services/desktop/chat/recover-a-refused-or-unconfirmed-send.md,
-  // "Several refused messages", row 2.
   function olderRefusal(draft: Conversation["draft"]) {
     const tabs = stored()
     const conv = tabs.conversations[0]
@@ -1095,13 +1033,11 @@ describe("an older refused message goes back to the draft that owns its files", 
       upload: { status: "not-started" },
     })
     expect(conv?.draftReset).toBe(1)
-    // The draft now holds the file, so a send of it is not an unknown attachment.
     expect(
       declineReason(conv as Conversation, { content: conv?.draft ?? [] }, true),
     ).not.toMatchObject({ kind: "unknown-attachment" })
   })
   it("holds Send again until the restored image has uploaded again", () => {
-    // Row 12: the button is live only when pressing it sends the message.
     let tabs: ReturnType<typeof emptyLocalTabs> = olderRefusal([])
     expect(canSendAgain(tabs.conversations[0] as Conversation, "older")).toBe(true)
     tabs = restoreFailedTurn(tabs, "c0", "older")
@@ -1119,14 +1055,12 @@ describe("an older refused message goes back to the draft that owns its files", 
       image: reference(),
     })
     const done = tabs.conversations[0] as Conversation
-    // Held, as a send would be, until the gateway says the agent takes images.
     expect(canSendAgain(done, "older")).toBe(false)
     expect(canSendAgain({ ...done, remote: { ...remote, capabilities } }, "older")).toBe(
       true,
     )
   })
   it("holds Send again while a restored image's upload has failed", () => {
-    // Row 14: pressing it could only be turned away.
     let tabs: ReturnType<typeof emptyLocalTabs> = restoreFailedTurn(
       olderRefusal([]),
       "c0",
@@ -1149,7 +1083,6 @@ describe("an older refused message goes back to the draft that owns its files", 
     expect(canSendAgain(tabs.conversations[0] as Conversation, "older")).toBe(false)
   })
   it("holds Send again on its own draft when a send would turn the draft away", () => {
-    // Row 15: the same rule a send asks, so a draft emptied to spaces holds.
     const owned = (draft: Conversation["draft"]) => {
       const conv = olderRefusal(draft).conversations[0]
       return { ...(conv as Conversation), draftTurn: "older" }
@@ -1158,7 +1091,6 @@ describe("an older refused message goes back to the draft that owns its files", 
     expect(canSendAgain(owned([{ type: "text", text: "edited" }]), "older")).toBe(true)
   })
   it("keeps each refusal's typed reason for when it is offered again", () => {
-    // Row 16: an older refusal brings back its own recovery, not the last one's.
     let tabs = stored()
     tabs = beginSend(tabs, {
       ...submission,
@@ -1188,8 +1120,6 @@ describe("an older refused message goes back to the draft that owns its files", 
     })
   })
   it("holds a message whose image survives only as a reference", () => {
-    // Row 11: bounding previews let the original go, so Send Again would send
-    // a different message.
     const before = boundSentPreviews(olderRefusal([]), 0)
     const kept = before.conversations[0]
     expect(kept?.turns[0]).toMatchObject({ content: [{ type: "image-reference" }] })
@@ -1204,7 +1134,6 @@ describe("an older refused message goes back to the draft that owns its files", 
 })
 
 describe("originals kept to paint sent turns", () => {
-  /** Three tabs' worth of sent images, each `size` bytes, in the given receipts. */
   function sentImages(
     receipts: ("accepted" | "sending" | "failed" | "unknown")[],
     size: number,
@@ -1257,7 +1186,6 @@ describe("originals kept to paint sent turns", () => {
     expect(boundSentPreviews(tabs, 120)).toBe(tabs)
     const bounded = boundSentPreviews(tabs, 100)
     expect(kinds(bounded)).toEqual(["image-reference", "file", "file"])
-    // What is left in place of the original is exactly what the message named.
     expect(bounded.conversations[0]!.turns[0]).toMatchObject({
       content: [{ type: "image-reference", ...reference() }],
     })
@@ -1270,7 +1198,6 @@ describe("originals kept to paint sent turns", () => {
 
   it("keeps originals for sending and uncertain messages, and bounds settled previews", () => {
     const tabs = sentImages(["sending", "unknown", "failed", "accepted"], 40)
-    // Refused-draft retention is exercised separately by AL24 in the resource query tests.
     expect(kinds(boundSentPreviews(tabs, 0))).toEqual([
       "file",
       "file",
@@ -1310,11 +1237,6 @@ describe("the file's type decides its route, never the gesture", () => {
   }
 
   it("names an unopened file by its extension, so a chosen image is still an image", () => {
-    // The gap this pins. A picked file arrives typed as nothing, so its name is
-    // the only evidence; without the extension deciding, a `.heic` chosen with
-    // + would have been pointed at by path while the same file dropped was
-    // uploaded — the same file behaving differently by gesture, which is the
-    // thing this rule exists to prevent.
     const [heic, png, pdf] = attachedTo([
       chosen("a", "holiday.heic"),
       chosen("b", "screenshot.png"),
@@ -1324,21 +1246,15 @@ describe("the file's type decides its route, never the gesture", () => {
     expect(png!.resource.mimeType).toBe("image/png")
     expect(isImageFile(heic!.resource.mimeType)).toBe(true)
     expect(isImageFile(png!.resource.mimeType)).toBe(true)
-    // An image is carried, so it is never pointed at, path or no path.
     expect(linkedFile(heic!.resource)).toBe(false)
     expect(linkedFile(png!.resource)).toBe(false)
-    // And anything else is, which is what makes it sendable at all.
     expect(pdf!.resource.mimeType).toBe("application/octet-stream")
     expect(linkedFile(pdf!.resource)).toBe(true)
   })
 
   it("gives the same file the same route whichever way it arrived", () => {
-    // One file, four ways in. The browser types a drop and a paste; the picker
-    // types nothing. Every one of them must land on the same route.
     const dropped = opened("a", "screenshot.png", "image/png")
     const pasted = opened("b", "screenshot.png", "image/png")
-    // Some browsers report a RAW file as nothing at all, which is the same
-    // evidence the picker gives.
     const untypedDrop = opened("c", "holiday.heic", "")
     const picked = chosen("d", "holiday.heic")
     const routes = attachedTo([dropped, pasted, untypedDrop, picked]).map((part) => ({
@@ -1354,8 +1270,6 @@ describe("the file's type decides its route, never the gesture", () => {
   })
 
   it("keeps the browser's own answer ahead of the extension", () => {
-    // A `.txt` the browser typed as plain text is not re-decided by its name,
-    // and a name that says nothing leaves the type where it was.
     const [text, unknown] = attachedTo([
       opened("a", "notes.txt", "text/plain"),
       opened("b", "archive", ""),
@@ -1397,7 +1311,6 @@ it("UP1: progress finds the enclosing draft before its file identity", () => {
   ).toBe(changed)
 })
 
-// Compiled by the ordinary frontend typecheck: omission cannot enter a progress port.
 function uploadTargetTypeChecks() {
   // @ts-expect-error A file identity alone cannot name its enclosing conversation.
   const missingParent: import("../ports").UploadChange = {

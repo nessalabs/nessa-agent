@@ -18,7 +18,6 @@ type Quiet = {
   read: () => boolean
 }
 
-/** Publication belongs to one workspace store and the root that paints it. */
 function quietFor(store: Watched, root: RefObject<HTMLElement | null>): Quiet {
   let cached = false
   let requested: boolean | null = null
@@ -89,7 +88,6 @@ function quietFor(store: Watched, root: RefObject<HTMLElement | null>): Quiet {
 
 const context = createContext<Quiet | null>(null)
 
-/** Sidebar metadata follows this window's list paint, never another root's. */
 export function OverviewQuietProvider({
   store,
   root,

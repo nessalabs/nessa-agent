@@ -1,4 +1,3 @@
-/* Error point in the same 10px slot as `.workspace-status`. */
 .workspace-terminal-error-dot::before {
   content: "";
   width: 6px;

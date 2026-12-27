@@ -31,7 +31,6 @@ afterEach(() => {
   container.remove()
 })
 
-/** A gateway that keeps what it is given, as the real one does. */
 function keeping(
   start: EasyChoiceSettings = {
     easyChoices: "wait",

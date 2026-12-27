@@ -79,7 +79,6 @@ describe("agentsGlance", () => {
     const glance = agentsGlance(
       [
         session("a", 30, "needs-you"),
-        // Answered: the source says it runs now, and moved it to the top by time.
         session("b", 99, "running"),
         session("c", 10, "needs-you"),
       ],
@@ -88,7 +87,6 @@ describe("agentsGlance", () => {
     )
     expect(glance.needsYou).toEqual(["a", "b", "c"])
     expect(glance.working).toEqual([])
-    // The header counts only what still waits.
     expect(glance.counts.needsYou).toBe(2)
   })
 
@@ -187,7 +185,6 @@ describe("one group shown alone", () => {
   })
 
   it("says it keeps out only what the filter keeps out of that group", () => {
-    // Ongoing keeps out the two idle sessions: none of them is working.
     expect(agentsGlance(sessions, [], { ...ongoing, group: "working" }).hidden).toBe(0)
     expect(agentsGlance(sessions, [], { ...ongoing, group: "finished" }).hidden).toBe(1)
     expect(agentsGlance(sessions, [], ongoing).hidden).toBe(2)
@@ -206,7 +203,6 @@ describe("one group shown alone", () => {
   })
 
   it("counts only what the filter lets through: the session looked at is listed, not counted, when the filter keeps it out", () => {
-    // Ongoing keeps out idle sessions; "seen" went idle while looked at.
     const glance = agentsGlance(sessions, [], {
       ...ongoing,
       group: "needsYou",
@@ -214,12 +210,10 @@ describe("one group shown alone", () => {
     })
     expect(glance.earlier).toEqual(["seen"])
     expect(glance.counts).toEqual({ needsYou: 1, working: 1, finished: 0, earlier: 0 })
-    // Nor is it said to be kept out, being listed.
     expect(glance.hidden).toBe(0)
   })
 
   it("says the group shown lists nothing once its last session leaves, while the one looked at stays listed under its new heading", () => {
-    // "ask" was waiting and looked at; answered, it is working now.
     const moved = [session("ask", 31, "running"), session("run", 20, "running")]
     const glance = agentsGlance(moved, [], { ...all, group: "needsYou", looking: "ask" })
     expect(glance.needsYou).toEqual([])

@@ -39,22 +39,6 @@ import { PaneHeader } from "./pane-header"
 import { useFilledAfterFirstPaint } from "./use-filled-after-first-paint"
 import { usePaneFocus } from "./use-pane-focus"
 
-/**
- * One pane: its header, and a new session's home or a conversation. It
- * subscribes to which session it shows. Focus is a mark on the article
- * (`PaneFocusMark`), so a click that moves it does not render this pane; the
- * session's own content is read further down, so a reply streaming here
- * renders this pane's transcript and nothing else.
- *
- * A session or another pane carried over it (`split-panes/adapters/dom/drag.ts`)
- * lands by zone: a side splits, the middle opens in place or swaps. Sending a
- * new session's first message replaces its home with the conversation; the
- * workspace's focus owner follows the removed field.
- *
- * Its header's chat details button opens a card under it, inside the chat,
- * ending above the composer. It is this pane's: it stays as the pane shows
- * another chat, and shows that chat's.
- */
 export const Pane = memo(function Pane({
   placement,
   frame,
@@ -62,10 +46,8 @@ export const Pane = memo(function Pane({
   heldSession,
 }: {
   placement: PanePlacement
-  /** What the grid puts on the pane's root: where it is placed, and its names (`SplitPanes`). */
   frame: PaneFrame
   multi: boolean
-  /** The session a closed pane's box was painted with, until that box goes. */
   heldSession?: string
 }) {
   const key = placement.key
@@ -78,9 +60,6 @@ export const Pane = memo(function Pane({
   )
   const liveSession = useWorkspaceSelector((state) => selectPaneSession(state, key)) ?? ""
   const sessionId = liveSession || heldSession || ""
-  // The layout selector waits a frame when the column count changes, so this
-  // pane hears the record disappear before it is told the id to keep. The id
-  // it was showing covers that frame.
   const shownId = useRef(sessionId)
   if (sessionId) shownId.current = sessionId
   const id = sessionId || shownId.current
@@ -112,9 +91,6 @@ export const Pane = memo(function Pane({
   if (arriving && arriving.sessionId !== id) setArriving(null)
   const arrival = arriving?.sessionId === id ? arriving.from : null
   const finishArrival = useCallback(() => setArriving(null), [])
-  // The session shown now, for the callbacks below: they keep their identity
-  // for the pane's life, so the memoised home and conversation they are
-  // handed render only for what they show, never because this pane did.
   const shownRef = useRef(id)
   shownRef.current = id
   const sendFromHome = useCallback(
@@ -145,7 +121,6 @@ export const Pane = memo(function Pane({
     },
     [dispatch, key, store],
   )
-  // A new session's home settles when its pane changes its shape, not as it appears.
   const homeShown = filled && showHome
   useLayoutEffect(() => {
     const home = homeRef.current

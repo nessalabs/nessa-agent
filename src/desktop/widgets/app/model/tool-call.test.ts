@@ -1,4 +1,3 @@
-/** What an app is told of its call, and when (#349, L8, L12, O1, O2). */
 import { describe, expect, it } from "vitest"
 import {
   nothingTold,

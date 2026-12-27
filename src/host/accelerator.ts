@@ -1,10 +1,3 @@
-/**
- * The host's accelerator grammar, shared by everything that has to understand
- * it: the panel matches focused chords against the shortcut document, and setup
- * teaches the summon binding and waits for the person to press it.
- *
- * One grammar parsed in two places would drift, so it is parsed here once.
- */
 export type KeyChord = {
   key: string
   code: string
@@ -24,10 +17,6 @@ type ParsedKeys = {
   key: string
 }
 
-/**
- * Parse a Tauri-style accelerator (`CmdOrCtrl+Shift+T`) into modifiers + key.
- * Returns null when the string is empty or has no key token.
- */
 export function parseAccelerator(keys: string): ParsedKeys | null {
   const parts = keys
     .split("+")
@@ -85,14 +74,12 @@ export function chordMatches(event: KeyChord, parsed: ParsedKeys): boolean {
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key.toLowerCase()
   if (key === parsed.key) return true
 
-  // Digits: prefer `code` so Shift+1 still matches binding key "1" on some layouts.
   if (/^\d$/.test(parsed.key)) {
     return event.code === `Digit${parsed.key}` || event.code === `Numpad${parsed.key}`
   }
   return false
 }
 
-/** Whether a keyboard event is the chord this accelerator describes. */
 export function matchesAccelerator(event: KeyChord, keys: string | undefined): boolean {
   if (!keys) return false
   const parsed = parseAccelerator(keys)

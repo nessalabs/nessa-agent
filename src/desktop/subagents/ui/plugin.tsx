@@ -1,9 +1,3 @@
-/**
- * The subagents widget: one per conversation, drawn in its chat's panel and
- * in the window. What it answers is `subagentsWidgetState`, in that order. It has
- * no card of its own — a widget-only message is the host's title and Open.
- * Its header accessory is the conversation's subagents.
- */
 import { useMemo, useSyncExternalStore } from "react"
 import { useSubagentsPreview } from "../../adapters/window-preferences"
 import type { WidgetState } from "../../widgets/model/widget-state"
@@ -19,7 +13,6 @@ function SubagentsPane({ id, host }: WidgetViewProps) {
   return <SubagentsPanel sessionId={id} host={host} />
 }
 
-/** The panel, registered by composition beside the sample workspace. */
 export function subagentsPlugin(): NativeWidgetPlugin {
   return {
     kind: "native",

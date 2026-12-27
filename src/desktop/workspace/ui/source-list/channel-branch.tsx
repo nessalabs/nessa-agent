@@ -36,13 +36,6 @@ import { NewInChannelButton } from "../terminals/new-menu"
 import { TerminalBranchRows } from "../terminals/terminal-rows"
 import { tooltip } from "../../../ui/tooltip"
 
-/**
- * A channel in the sidebar that lists sessions inline. Choosing it opens its
- * newest session (⌘ beside); its glyph turns into a disclosure under the
- * pointer, which shows the few sessions that matter — the newest, any on
- * screen, any waiting — with "Show all" for the rest. Folded, it still says
- * whether something waits or runs.
- */
 export const ChannelBranch = memo(function ChannelBranch({
   channelId,
 }: {
@@ -66,7 +59,6 @@ export const ChannelBranch = memo(function ChannelBranch({
   )
   if (!channel) return null
   const label = isDefaultChannel(channel.id) ? "New chat" : `New chat in ${channel.name}`
-  // Folded, what waits or runs is said with the row's name: the kit lays it beside the control.
   const summary =
     !expanded && (activity.waiting > 0 || activity.running)
       ? statusLabels[activity.waiting > 0 ? "needs-you" : "running"]
@@ -103,8 +95,6 @@ export const ChannelBranch = memo(function ChannelBranch({
           <DesktopIcon name="chevronRight" />
         </span>
       }
-      // Folded, it still says that something waits, in the slot its + takes
-      // under the pointer; that something runs, its name shimmers.
       badge={
         summary && activity.waiting > 0 ? (
           <StatusGlyph status="needs-you" decorative />

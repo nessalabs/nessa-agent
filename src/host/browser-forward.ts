@@ -10,7 +10,6 @@ type Lease = {
 }
 const forwards = new Map<string, Lease>()
 
-/** Share one native listener across tabs and dispose of late opens after the last release. */
 export function acquireForward(
   target: string,
   port: number,

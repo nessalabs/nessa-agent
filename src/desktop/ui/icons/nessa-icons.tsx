@@ -2,23 +2,9 @@ import { useId, type ReactNode } from "react"
 import { commentBubble } from "./comment-bubble"
 import type { DesktopIconComponent, DesktopIconFamily } from "./icon-contract"
 
-/**
- * Nessa's own icons, drawn for the window rather than borrowed: a 20×20 grid,
- * one quiet 1.4 stroke with round caps and joins, and room around every
- * shape. Keylines keep them one optical size: a circle about 13 across, a
- * square 13 with corners of 3, a window shape 14×12. They are the built-in
- * default every role falls back to.
- *
- * The family owns its stroke, so it is set on a group inside the SVG: a
- * consumer's `svg { stroke-width }` would otherwise reach the paths by
- * inheritance and redraw them in someone else's weight. Size and colour stay
- * the consumer's — width and height from `size` or CSS, paint in currentColor.
- */
-/** A microphone on its stand. */
 const microphone = (
   <path d="M10 3.5a2.25 2.25 0 0 1 2.25 2.25v3.5a2.25 2.25 0 0 1-4.5 0v-3.5A2.25 2.25 0 0 1 10 3.5zM5.5 9.25a4.5 4.5 0 0 0 9 0M10 13.75v2.75" />
 )
-/** A speaker's cone. */
 const speaker = <path d="M3.75 8v4h2.75L10 15V5L6.5 8z" />
 
 function drawn(art: ReactNode, stroke = 1.4): DesktopIconComponent {
@@ -54,7 +40,6 @@ function paint(
   )
 }
 
-/** A filled dot, for the points in "more", a list, or an exclamation. */
 function Dot({ x, y, r = 1 }: { x: number; y: number; r?: number }) {
   return <circle cx={x} cy={y} r={r} fill="currentColor" stroke="none" />
 }
@@ -131,7 +116,6 @@ export const nessaIcons: DesktopIconFamily = {
       <path d="M12 4v12" />
     </>,
   ),
-  // Chat context: a list whose first line is lit, the others quieter.
   chatContext: drawn(
     <>
       <path d="M8 6.5h8.5" />
@@ -143,7 +127,6 @@ export const nessaIcons: DesktopIconFamily = {
       </g>
     </>,
   ),
-  // A laptop: a screen of the window shape on its base.
   device: drawn(
     <path d="M4.5 5.5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1V13h-11zM2.75 15.5h14.5" />,
   ),
@@ -153,7 +136,6 @@ export const nessaIcons: DesktopIconFamily = {
       <path d="M9 14.5h2" />
     </>,
   ),
-  // A cloud: two rounded lobes over a flat base.
   cloudDevice: drawn(
     <path d="M6 15.5a3.25 3.25 0 0 1-.35-6.48 4.6 4.6 0 0 1 8.85 1.02A2.75 2.75 0 0 1 14.25 15.5z" />,
   ),
@@ -257,14 +239,12 @@ export const nessaIcons: DesktopIconFamily = {
       <Dot x={10} y={13.1} r={0.95} />
     </>,
   ),
-  // A box with its lid, and the slot of its handle.
   archive: drawn(
     <>
       <rect x="3.5" y="4" width="13" height="3.5" rx="1.25" />
       <path d="M4.75 7.5v6.75c0 .97.78 1.75 1.75 1.75h7c.97 0 1.75-.78 1.75-1.75V7.5M8.5 10.5h3" />
     </>,
   ),
-  // A bin with its lid and handle.
   delete: drawn(
     <>
       <path d="M4 6h12M8.25 6V4.75c0-.41.34-.75.75-.75h2c.41 0 .75.34.75.75V6" />
@@ -280,11 +260,8 @@ export const nessaIcons: DesktopIconFamily = {
     </>,
   ),
 
-  // On send's filled disc a slightly firmer line keeps the arrow from thinning out.
   send: drawn(<path d="M10 15.5v-11M5.5 9 10 4.5 14.5 9" />, 1.6),
-  // Filled, as a running turn's Stop sits on the same disc as send.
   stop: drawn(<rect x="6" y="6" width="8" height="8" rx="2" fill="currentColor" />),
-  // A clock face at three: the time left before a choice is picked.
   timer: drawn(
     <>
       <circle cx="10" cy="10" r="6.25" />
@@ -293,7 +270,6 @@ export const nessaIcons: DesktopIconFamily = {
   ),
   pause: drawn(<path d="M7.5 5.5v9M12.5 5.5v9" />, 1.8),
   resume: drawn(<path d="M7 5.25v9.5L14.5 10z" fill="currentColor" />),
-  // A plus: files are added to the message, as a row is added to a list.
   attach: drawn(<path d="M10 4.5v11M4.5 10h11" />),
   folder: drawn(folder),
   library: drawn(<path d="M4.75 4v12M8.75 4v12M12.25 4.5l3.5 11.25" />),
@@ -303,7 +279,6 @@ export const nessaIcons: DesktopIconFamily = {
       <path d="M10 8.75v4M8 10.75h4" />
     </>,
   ),
-  // Four rising bars, the tallest faint: how much effort, not what it thinks.
   thinking: drawn(
     <>
       <path d="M4.5 15.500v-2.500M8.170 15.500V10M11.830 15.500V7" />
@@ -312,7 +287,6 @@ export const nessaIcons: DesktopIconFamily = {
   ),
   fast: drawn(<path d="M11.25 3.5 5 11.25h4.75L8.75 16.5 15 8.75h-4.75z" />),
   access: drawn(shield),
-  // Five bars of a voice, the middle tallest.
   voice: drawn(<path d="M4 8.5v3M7 6v8M10 3.75v12.5M13 6v8M16 8.5v3" />),
   microphone: drawn(microphone),
   microphoneOff: drawn(
@@ -336,7 +310,6 @@ export const nessaIcons: DesktopIconFamily = {
   call: drawn(
     <path d="M7.4 4.1 5.6 4a1.6 1.6 0 0 0-1.6 1.7A11.2 11.2 0 0 0 14.300 16a1.6 1.6 0 0 0 1.7-1.6l-.1-1.8a1.200 1.200 0 0 0-.9-1.100l-1.900-.5a1.200 1.200 0 0 0-1.200.4l-.6.7a8.500 8.500 0 0 1-3.400-3.400l.7-.6a1.200 1.200 0 0 0 .4-1.200L8.500 5a1.200 1.200 0 0 0-1.100-.9z" />,
   ),
-  // A handset laid down on its cradle.
   endCall: drawn(
     <path d="M3 11.500c4.200-3.700 9.800-3.700 14 0l-1.500 2.250-3-1.150v-1.900a8.200 8.200 0 0 0-5 0v1.900l-3 1.150z" />,
   ),
@@ -416,7 +389,6 @@ export const nessaIcons: DesktopIconFamily = {
       <circle cx="13.75" cy="6.25" r="2.25" />
     </>,
   ),
-  // Chat settings: a speech bubble with two lines of text.
   chatSettings: drawn(
     <>
       <path d="M4 4.5h12a1 1 0 0 1 1 1v7.5a1 1 0 0 1-1 1H9l-3.5 2.75V14H4a1 1 0 0 1-1-1V5.5a1 1 0 0 1 1-1z" />
@@ -429,7 +401,6 @@ export const nessaIcons: DesktopIconFamily = {
       <path d="M7.75 10.1l1.6 1.6 3-3.2" />
     </>,
   ),
-  // Two people: one in front, a second behind and to the right.
   steps: drawn(
     <path d="M3.5 5.5 4.75 6.75 7 4.25M3.5 10.5l1.25 1.25L7 9.25M3.5 15.5l1.25 1.25L7 14.25M10 5.5h6.5M10 10.5h6.5M10 15.5h6.5" />,
   ),
@@ -440,8 +411,6 @@ export const nessaIcons: DesktopIconFamily = {
       <path d="M12.6 4.6a2.6 2.6 0 0 1 0 4.8M14.25 11.9c1.55.6 2.5 2.1 2.5 4.35" />
     </>,
   ),
-  // A flask: a neck 3 wide, shoulders, a flat base with rounded corners, and
-  // the line of what it holds.
   advanced: drawn(
     <>
       <path d="M8.5 3.75v4L4.6 14.2a1.4 1.4 0 0 0 1.2 2.05h8.4a1.4 1.4 0 0 0 1.2-2.05L11.5 7.75v-4" />
@@ -456,16 +425,12 @@ export const nessaIcons: DesktopIconFamily = {
     </>,
   ),
 
-  // A book on its spine, as a code host draws a repository: the label on its
-  // cover, and the page edge along the bottom.
   repositories: drawn(
     <>
       <path d="M5.25 15.25V5a1.5 1.5 0 0 1 1.5-1.5h8v10H6.75a1.5 1.5 0 0 0-1.5 1.5 1.5 1.5 0 0 0 1.5 1.5h8" />
       <path d="M8.25 6.5h3.5" />
     </>,
   ),
-  // Connections' two links with the line between them broken, and the sparks
-  // of the break.
   disconnect: drawn(
     <>
       <circle cx="6.25" cy="13.75" r="2.25" />
@@ -474,27 +439,22 @@ export const nessaIcons: DesktopIconFamily = {
     </>,
   ),
 
-  // A window with its title bar.
   openWindow: drawn(
     <>
       <rect x="3.125" y="4.375" width="13.75" height="11.25" rx="2.5" />
       <path d="M3.125 7.5h13.75" />
     </>,
   ),
-  // A screen on its stand.
   installApp: drawn(
     <>
       <rect x="3.75" y="3.125" width="12.5" height="10" rx="1.875" />
       <path d="M1.875 16.875h16.25" />
     </>,
   ),
-  // A turn back to the start.
   refresh: drawn(
     <path d="M16.25 10a6.25 6.25 0 1 1-1.875-4.5M16.25 3.125v3.125h-3.125" />,
   ),
 
-  // Menu rows. A pane's own actions draw on the pane shape; a move points
-  // at the edge the pane goes to.
   open: drawn(
     <path d="M11 4h5v5M16 4l-6.5 6.5M14 11.5v2.75c0 .97-.78 1.75-1.75 1.75h-6.5C4.78 16 4 15.22 4 14.25v-6.5C4 6.78 4.78 6 5.75 6H8.5" />,
   ),
@@ -523,9 +483,7 @@ export const nessaIcons: DesktopIconFamily = {
       <path d="M10 4v12M5.75 10h1.5M12.75 10h1.5" />
     </>,
   ),
-  // The transcript with its tool runs, set in under what the agent said.
   transcriptDetailed: drawn(<path d="M4 5h12M7 8.5h9M7 12h9M4 15.5h8" />),
-  // The transcript as only what was said.
   transcriptCompact: drawn(<path d="M4 6h12M4 10h12M4 14h8" />),
   picture: drawn(
     <>
@@ -544,7 +502,6 @@ export const nessaIcons: DesktopIconFamily = {
   position: drawn(
     <path d="M10 3.75v12.5M3.75 10h12.5M8.25 5.5 10 3.75l1.75 1.75M8.25 14.5 10 16.25l1.75-1.75M5.5 8.25 3.75 10l1.75 1.75M14.5 8.25 16.25 10l-1.75 1.75" />,
   ),
-  // A field with the text cursor standing in it.
   rename: drawn(
     <path d="M11.5 6.5h-6a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h6M14.5 5v10M13 5h3M13 15h3" />,
   ),
@@ -570,7 +527,6 @@ export const nessaIcons: DesktopIconFamily = {
   handBack: drawn(
     <path d="M7.75 4.5 3.5 8.75 7.75 13M3.5 8.75H12a4.5 4.5 0 0 1 4.5 4.5v2.25" />,
   ),
-  // A circle a quarter filled: under way.
   ongoing: drawn(
     <>
       <circle cx="10" cy="10" r="6.25" />

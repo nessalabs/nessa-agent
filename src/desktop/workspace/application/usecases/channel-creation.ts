@@ -11,17 +11,11 @@ import type { Channel, ModelRef } from "../../model/workspace-index"
 import { channelOf, type ChannelCreation, type WorkspaceState } from "../workspace-state"
 import { navigated, openChannel } from "./navigation"
 
-/** The flow, when it is the opening named and not held by a Create on its way. */
 function editable(state: WorkspaceState, opening: string): ChannelCreation | null {
   const flow = state.channelCreation
   return flow && flow.opening === opening && !flow.creating ? flow : null
 }
 
-/**
- * Opens the flow on an empty draft starting on `model`, asking its name,
- * over the panes: the overview or a widget over them closes. A window that
- * cannot make channels opens nothing.
- */
 export function channelCreationOpened(
   state: WorkspaceState,
   { opening, model, gatewayId }: { opening: string; model: ModelRef; gatewayId?: string },
@@ -45,10 +39,6 @@ export function channelCreationOpened(
   }
 }
 
-/**
- * The owners the gateway answered for `opening`. An answer for an opening
- * that closed, or for another one, changes nothing: each opening reads once.
- */
 export function channelOwnersRead(
   state: WorkspaceState,
   { opening, owners }: { opening: string; owners: readonly OwnerOption[] },
@@ -58,7 +48,6 @@ export function channelOwnersRead(
   return { ...state, channelCreation: { ...flow, owners } }
 }
 
-/** Closes the flow, whatever it was doing; a Create on its way still settles at the source. */
 export function channelCreationClosed(
   state: WorkspaceState,
   { opening }: { opening: string },
@@ -68,11 +57,6 @@ export function channelCreationClosed(
     : state
 }
 
-/**
- * Changes the draft. A different draft is another channel: the last
- * Create's id and refusal are let go. Resources are added through
- * `channelResourcesAdded`, which keeps the limits.
- */
 export function channelDrafted(
   state: WorkspaceState,
   {
@@ -93,10 +77,6 @@ export function channelDrafted(
   }
 }
 
-/**
- * Adds picked or dropped files and folders, each once, as many as fit; says
- * how many did not. Each names its own kind: one drop can hold both.
- */
 export function channelResourcesAdded(
   state: WorkspaceState,
   {
@@ -175,7 +155,6 @@ export function channelDropSettled(
     : kept
 }
 
-/** Takes one file or folder off the channel. */
 export function channelResourceRemoved(
   state: WorkspaceState,
   { opening, path }: { opening: string; path: string },
@@ -197,7 +176,6 @@ export function channelResourceRemoved(
   }
 }
 
-/** A Create on its way, under `requestId`: the one kept for this draft, or a fresh one. */
 export function channelCreating(
   state: WorkspaceState,
   { opening, requestId }: { opening: string; requestId: string },
@@ -219,12 +197,6 @@ export function channelCreationFailed(
   return { ...state, channelCreation: { ...flow, creating: false, failure } }
 }
 
-/**
- * The channel was made: it joins the index, the flow closes, and the channel
- * opens with a new session's home in it (`openChannel`). A later read of the
- * index lists it too. Made for a flow since closed, it still joins the
- * index, but nothing opens and the view stays where it is.
- */
 export function channelMade(
   state: WorkspaceState,
   { opening, channel, draftId }: { opening: string; channel: Channel; draftId: string },
@@ -234,7 +206,6 @@ export function channelMade(
     : { ...state, channels: [...state.channels, channel] }
   const flow = state.channelCreation
   if (!flow || flow.opening !== opening) return listed
-  // Going to it is going somewhere: the panes, out from under the overview or a widget.
   return navigated(
     openChannel({ ...listed, channelCreation: null }, { channelId: channel.id, draftId }),
   )

@@ -4,17 +4,6 @@ import type { DesktopState, DesktopStore } from "../../../store"
 import type { WorkspaceState } from "../../application/workspace-state"
 import { selectColumnCount } from "./selectors"
 
-/**
- * A selector's subscription. The click that opens a pane used to call every
- * selector in the window, and that script was the long frame. A selector is
- * called only when a field of `workspace` it read has a new reference. When
- * that change is the new layout (`panes` or `chrome`) and the column count
- * changed, the call waits for the next frame, so the click does not render
- * it. Anything else renders in the turn (`selector-paint.test.tsx`). The
- * window's fold paints with the new boxes, and the session list's rows wait
- * until the frame after those boxes (`listPaintFrame`).
- */
-
 const layoutFields = new Set(["panes", "chrome"])
 
 let deferred: Set<() => void> | null = null
@@ -49,7 +38,6 @@ function fieldOf(workspace: WorkspaceState, field: string): unknown {
     : undefined
 }
 
-/** The state a selector reads, recording each field of `workspace` it touches. */
 function track(state: DesktopState, read: Set<string>): DesktopState {
   const workspace = new Proxy(state.workspace, {
     get(target, prop, receiver) {
@@ -117,10 +105,6 @@ export function useWorkspaceSelector<Selected>(
   return useSyncExternalStore(subscribe, getSnapshot)
 }
 
-/**
- * The new column count, and every field that changed is the layout. Paint
- * it next frame. A focus move keeps the count, so it paints in the turn.
- */
 function layoutChange(
   store: DesktopStore,
   read: ReadonlySet<string>,
@@ -139,7 +123,6 @@ function layoutChange(
   return layout
 }
 
-/** Something this selector read has a new reference, or it read nothing we can see. */
 function changed(
   store: DesktopStore,
   read: ReadonlySet<string>,

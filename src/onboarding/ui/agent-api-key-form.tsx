@@ -8,11 +8,6 @@ import {
   type ApiKeyAgent,
 } from "../application/ports"
 
-/** Reusable API-key entry for an explicitly supported local agent.
- *
- * The callback is injected by composition. This component never persists,
- * logs, or includes the key in status text. A successful write clears the
- * field before asking setup to refresh readiness from the gateway. */
 export function AgentApiKeyForm({
   agent,
   agentName,
@@ -24,7 +19,6 @@ export function AgentApiKeyForm({
   agent: ApiKeyAgent
   agentName: string
   disabled?: boolean
-  /** What entering this key commits someone to, said where they commit to it. */
   hint?: string
   onSave: (agent: ApiKeyAgent, key: string) => Promise<AgentApiKeySave>
   onSaved: () => void | Promise<void>

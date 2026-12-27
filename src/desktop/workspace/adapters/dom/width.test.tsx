@@ -1,8 +1,4 @@
 // @vitest-environment jsdom
-/**
- * Whether the overview's layer is wide enough for its peek beside the list:
- * from the observer, and only a change of answer draws it again.
- */
 import { act, useRef } from "react"
 import { createRoot } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"

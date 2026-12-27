@@ -1,4 +1,3 @@
-/** Capture entries during the drop event, before its data store is cleared. */
 export function droppedFolderEntries(transfer: DataTransfer): FileSystemEntry[] | null {
   const entries = Array.from(transfer.items, (item) =>
     item.kind === "file" && typeof item.webkitGetAsEntry === "function"
@@ -20,7 +19,6 @@ export class FolderDropLimitError extends Error {
   }
 }
 
-/** Sequential traversal bounds file handles and work even for mostly empty trees. */
 export async function readDroppedFolder(
   entries: readonly FileSystemEntry[],
   maxFiles: number,

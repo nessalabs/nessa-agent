@@ -1,15 +1,3 @@
-/**
- * What a conversation's pane shows while a call talks to it: the call's tab,
- * tucked into the top of the composer, and its light behind the composer
- * (`voice-glow.tsx`). The composer itself does not change during a call.
- *
- * The tab is one width whatever is said, and one height unless the person
- * opens it: a header saying where the call stands, with the call's switches,
- * and under it the last few lines said, the newest word by word. Opened, the
- * same tab is taller and holds the whole call to scroll back through. A call
- * that failed or dropped keeps only the header: what stopped it, the one
- * thing that fixes it there, and a close.
- */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { RandomAvatar } from "@nessa-ui/react/random-avatar"
@@ -22,13 +10,8 @@ import { useVoiceController, useVoiceSnapshot, useVoiceStart } from "./voice-con
 import { VoiceGlow } from "./voice-glow"
 import "./voice.css"
 
-/** How many lines the closed tab shows: the newest, older ones fading above. */
 export const SHOWN_LINES = 3
 
-/**
- * Where the call stands, in the tab's header: a word or two, or for a call
- * that stopped, why. `agentName` names who works on what the voice sent.
- */
 export function voiceStatus(snapshot: VoiceSnapshot, agentName?: string): string {
   switch (snapshot.phase) {
     case "connecting":
@@ -49,15 +32,10 @@ export function voiceStatus(snapshot: VoiceSnapshot, agentName?: string): string
   }
 }
 
-/** A line in the tab: one written down, or words still being said or heard. */
 export interface ShownLine extends VoiceLine {
   readonly live: boolean
 }
 
-/**
- * The call's lines, oldest first: what was written down, then what the voice
- * is saying and what the person is saying, as they come.
- */
 export function voiceLines(snapshot: VoiceSnapshot): ShownLine[] {
   const lines: ShownLine[] = snapshot.transcript.map((line) => ({ ...line, live: false }))
   const saying = snapshot.saying.trim()
@@ -75,16 +53,12 @@ export function VoiceDock({
   agentName,
 }: {
   sessionId: string
-  /** The agent the chat runs, whose colour the call's light takes. */
   agent?: string
-  /** That agent's name, for "Claude is working…". */
   agentName?: string
 }) {
   const controller = useVoiceController()
   const snapshot = useVoiceSnapshot()
   const start = useVoiceStart()
-  // The pane says it shows this conversation: a call talking to it has its
-  // switches here, and on the pill once no pane shows it.
   useEffect(() => controller?.show(sessionId), [controller, sessionId])
   const unlock = useVaultUnlock()
   const levels = useCallback(
@@ -134,8 +108,6 @@ export function VoiceDock({
                   data-voice-fix="unlock"
                   onClick={() => {
                     void unlock().then((unlocked) => {
-                      // Unlocked, the call starts as the person first asked,
-                      // or asks for the key if none is saved.
                       if (unlocked) start?.(sessionId)
                     })
                   }}
@@ -225,7 +197,6 @@ export function VoiceDock({
           )}
         </div>
         {ended ? null : (
-          // Opening or closing starts it again, following the newest line.
           <VoiceWords key={open ? "open" : "closed"} snapshot={mine} open={open} />
         )}
       </section>
@@ -233,20 +204,11 @@ export function VoiceDock({
   )
 }
 
-/**
- * The tab's lines. Closed, the newest few sit at its foot, the older fading
- * up and out; open, every line of the call, with who said it, to scroll.
- * Words still being said come in one by one: each word is its own element,
- * kept by its place in the line, so only a new word fades in.
- */
 function VoiceWords({ snapshot, open }: { snapshot: VoiceSnapshot; open: boolean }) {
   const lines = voiceLines(snapshot)
-  // What to do about audio that is not getting through stays at the foot,
-  // under the lines, however much was said before it.
   const hint = snapshot.hint
   const shown = open ? lines : lines.slice(-(hint ? SHOWN_LINES - 1 : SHOWN_LINES))
   const box = useRef<HTMLDivElement>(null)
-  // Open, the newest line stays in view, unless the person scrolled up to read.
   const following = useRef(true)
   useLayoutEffect(() => {
     const element = box.current
@@ -269,7 +231,6 @@ function VoiceWords({ snapshot, open }: { snapshot: VoiceSnapshot; open: boolean
         const age = shown.length - 1 - at + (hint ? 1 : 0)
         return (
           <p
-            // Lines are only ever added at the end, so place names a line.
             key={lines.length - shown.length + at}
             className="voice-tab-line"
             data-who={line.who}

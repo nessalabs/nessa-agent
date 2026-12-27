@@ -7,8 +7,6 @@ import { cloudChoices, type Cloud } from "../model/clouds"
 import { useCloudStates } from "./cloud-states"
 
 export function DefaultCloudRow({ seen }: { seen?: unknown }) {
-  // The gateway's cloud choice is read and changed through the same
-  // client the Agent37 row uses.
   const gateway = useAgent37Gateway()
   const entry = setting("cloud-choice")
   const found = useContext(FoundSetting) === "cloud-choice"

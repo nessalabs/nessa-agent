@@ -96,7 +96,6 @@ function sameAssistantTurn(a: AssistantTurn, b: AssistantTurn): boolean {
   )
 }
 
-/** Replace server facts while preserving unsent drafts and unacknowledged local submissions. */
 export function applyView(current: Conversation, view: ConversationView): Conversation {
   const knownUsers = new Map<string, UserTurn>()
   const knownAssistants = new Map<string, AssistantTurn>()
@@ -113,8 +112,6 @@ export function applyView(current: Conversation, view: ConversationView): Conver
   for (const message of view.messages) {
     seen.add(message.turnId)
     const local = knownUsers.get(message.turnId)
-    // Internal continuations have model input but no person-facing content.
-    // An attachment-only message still has content and keeps its user row.
     const content =
       local?.content ??
       referencedContent(
@@ -129,9 +126,6 @@ export function applyView(current: Conversation, view: ConversationView): Conver
         from: "user",
         agent: message.agent,
         plugin: message.plugin,
-        // Local content keeps its previews. Without it — another surface's turn,
-        // or this one after a reload — the images are known only by reference and
-        // the files only by the path the turn named.
         content,
         receipt: waiting.has(message.turnId)
           ? "queued"
@@ -208,11 +202,6 @@ export function applyView(current: Conversation, view: ConversationView): Conver
       projected.push(local && sameUserTurn(local, nextPending) ? local : nextPending)
     }
   }
-  // A view can race an admitted send. Keep local intent the server has not
-  // acknowledged yet; never resend as a side effect of read. A queued receipt is
-  // the server's own fact, so a complete queue that omits that identity retires
-  // the classification instead of leaving it active work forever. An incomplete
-  // queue proves nothing, and local failures stay visible either way.
   const confirmedQueued: Receipt[] = ["accepted", "queued"]
   for (const turn of current.turns) {
     if (
@@ -225,8 +214,6 @@ export function applyView(current: Conversation, view: ConversationView): Conver
     )
       projected.push(turn)
   }
-  // A refusal the gateway now shows as received is no longer an error; any
-  // other error is not a turn's, so a view says nothing about it.
   const owner = current.turns.find((turn) => turn.id === current.errorTurn)
   const retainedError =
     owner?.from === "user" && owner.turnId && seen.has(owner.turnId)
@@ -240,9 +227,6 @@ export function applyView(current: Conversation, view: ConversationView): Conver
     projected.every((turn, index) => turn === current.turns[index])
   return {
     ...current,
-    // The gateway names a conversation; a person may rename their tab, and
-    // that name is theirs to keep. Before the gateway has a name, the tab keeps
-    // the one it has.
     title: current.titleEdited ? current.title : (view.title ?? current.title),
     turns: turnsUnchanged ? current.turns : projected,
     revision: view.revision,
@@ -258,8 +242,6 @@ export function applyView(current: Conversation, view: ConversationView): Conver
     pending: "",
     readError: undefined,
     error: retainedError,
-    // The reason describes `error`; clearing one without the other would leave
-    // a notice branching on a failure the conversation no longer reports.
     failure: retainedError === undefined ? undefined : current.failure,
     errorTurn: retainedError === undefined ? undefined : current.errorTurn,
     remote: {

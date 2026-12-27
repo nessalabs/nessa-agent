@@ -10,25 +10,10 @@ import type { TooltipSide } from "../model/tooltip-placement"
 import { tooltip } from "./tooltip"
 import "./icon-button.css"
 
-/** The box: 26 (a footer's), 28 (the window's controls), 32 (a roomy toolbar's). */
 export type IconButtonSize = "xs" | "sm" | "md" | "lg"
-/** `rounded` is concentric with the pane's corner; `pill` is a capsule. */
 export type IconButtonShape = "rounded" | "pill"
-/** How loud it rests: `muted` for chrome, `faint` for the quietest, `ink` over a picture. */
 export type IconButtonTone = "muted" | "faint" | "ink"
 
-/**
- * The window's one icon-only control, named for what it does. The shortcut,
- * when there is one, is part of its name and its tooltip, said one way
- * everywhere: "Close Pane (⌘W)". Size, shape and tone are the only things that
- * differ between the window's icon buttons; a surface that wants more asks
- * here rather than styling its own.
- *
- * `as` renders another button-shaped component — the kit's sidebar toggle —
- * in this one's clothes. `icon` is a role from the icon families, or — for a
- * glyph of its own, whose parts move on hover — the
- * glyph itself, drawn at the button's glyph size.
- */
 export const IconButton = forwardRef<
   HTMLButtonElement,
   Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children"> & {
@@ -38,7 +23,6 @@ export const IconButton = forwardRef<
     size?: IconButtonSize
     shape?: IconButtonShape
     tone?: IconButtonTone
-    /** Which side its tooltip prefers: below, unless it sits low on the window. */
     tooltipSide?: TooltipSide
     as?: ElementType<ComponentProps<"button">>
   }

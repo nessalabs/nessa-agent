@@ -1,23 +1,3 @@
-/**
- * What the agents overview shows at a glance, and in what order: the
- * sessions waiting on the person first, then those working, then those that
- * finished and have not been looked at, then — when the filter lets idle
- * sessions through — the rest, earlier. Everything here is ids and counts,
- * so a view renders again only when a session changes group or place, never
- * for a streamed word.
- *
- * A request the person has just answered is **held** in its place among the
- * waiting until its settle has played, even though the source already moved
- * the session on: the list re-flows once, when the settle ends, rather than
- * the row jumping into "Working" under the pointer.
- *
- * The person can narrow it to one **group** — only what needs them, only
- * what is working, only what finished, only what is earlier — by choosing
- * its count in the header. The counts stay what the filter lets through, so
- * every other group can still be chosen from the same line; only the list
- * narrows, and what it says it keeps out is what the filter keeps out of
- * that group.
- */
 import type { SessionSummary } from "../workspace-index"
 import {
   isOverviewTerminalAgent,
@@ -32,10 +12,8 @@ import {
   type TagsOf,
 } from "./filter"
 
-/** A group of the overview, as its header counts it and the person can show it alone. */
 export type AgentsGroup = "needsYou" | "working" | "finished" | "earlier"
 
-/** The groups, in the order the overview shows and counts them. */
 export const agentsGroups: readonly AgentsGroup[] = [
   "needsYou",
   "working",
@@ -43,7 +21,6 @@ export const agentsGroups: readonly AgentsGroup[] = [
   "earlier",
 ]
 
-/** The group a session belongs in by where it stands: the one rule every listing asks. */
 export function groupOf(session: SessionSummary): AgentsGroup {
   switch (session.status) {
     case "needs-you":
@@ -55,59 +32,31 @@ export function groupOf(session: SessionSummary): AgentsGroup {
   }
 }
 
-/** Whether a session is in the group shown: any, when none is chosen. */
 export function inGroup(session: SessionSummary, group: AgentsGroup | null): boolean {
   return group === null || groupOf(session) === group
 }
 
-/** An answered request kept in its place while it settles: where it stood when answered. */
 export interface Held {
   readonly sessionId: string
-  /** The session's `updatedAt` when it was answered, so it keeps its place. */
   readonly updatedAt: number
 }
 
-/**
- * The overview's groups, as ids in the order they are shown, and what is
- * only counted. With a group chosen, the others list nothing — but for the
- * session being looked at — and are still counted.
- */
 export interface AgentsGlance {
-  /** Waiting on the person, newest first, with held requests where they stood. */
   readonly needsYou: readonly string[]
   readonly working: readonly string[]
-  /** Finished and not yet looked at, newest first. */
   readonly finished: readonly string[]
-  /** Idle and already seen, newest first. */
   readonly earlier: readonly string[]
-  /** Sessions the filter keeps out of the group shown (of every group, with none chosen): the footer's figure. */
   readonly hidden: number
-  /**
-   * The header's figures: how many of each group the filter lets through,
-   * whichever group is shown — the session looked at only when the filter
-   * lets it through too, though it is listed either way. Needs you counts
-   * what waits now, held requests not counted.
-   */
   readonly counts: Readonly<Record<AgentsGroup, number>>
-  /** The group shown alone; `null` shows every group. */
   readonly group: AgentsGroup | null
 }
 
-/** What the glance asks of the moment and the sessions' tags, beside the filter. */
 export interface GlanceContext {
   readonly filter: AgentsFilter
-  /** The group shown alone (`OverviewState.group`); every group when absent or `null`. */
   readonly group?: AgentsGroup | null
   readonly now: number
-  /** The tags a session carries; the summary's own (`tagsOf`) unless a test says otherwise. */
   readonly tagsOf?: TagsOf
-  /**
-   * The session the person is looking at, listed whatever the filter says —
-   * one that finishes while its peek is open, or while a reply is written
-   * to it, does not vanish from under them. It goes once they move on.
-   */
   readonly looking?: string | null
-  /** Open terminals; those running a recognized AI agent (Claude/Codex) appear in the overview. */
   readonly terminals?: readonly TerminalEntry[]
 }
 
@@ -137,17 +86,11 @@ export function agentsGlance(
   }: GlanceContext,
 ): AgentsGlance {
   const listed = new Map(sessions.map((session) => [session.id, session]))
-  // A held request whose session is gone — archived meanwhile — is not kept;
-  // one still settling stays whatever the filter says, so it can finish —
-  // among the waiting, while they are shown.
   const holding = new Map(
     held
       .filter((hold) => listed.has(hold.sessionId))
       .map((hold) => [hold.sessionId, hold]),
   )
-  // Each session sorted once into its group (`groupOf`), whatever it is: what
-  // the group lists, what the header counts, and what the footer says is
-  // kept out all come from this one pass.
   const lists: Record<AgentsGroup, Array<{ id: string; updatedAt: number }>> = {
     needsYou: [],
     working: [],
@@ -165,10 +108,7 @@ export function agentsGlance(
     if (holding.has(session.id)) continue
     const of = groupOf(session)
     const through = passes(session, filter, now, tagsOf)
-    // Counted only as the filter lets it through — the session looked at too.
     if (through) counts[of] += 1
-    // Listed as the filter lets it through, in the group shown; the session
-    // looked at whatever the filter and the group say.
     if (session.id === looking || (through && inGroup(session, group)))
       lists[of].push({ id: session.id, updatedAt: session.updatedAt })
     else if (!through && inGroup(session, group)) hidden += 1
@@ -214,20 +154,12 @@ export function agentsGlance(
   }
 }
 
-/**
- * What the list says in its one quiet line, when it says one: `"all"` when
- * every group is shown and none lists anything ("All clear"); the group shown
- * alone when it lists nothing of its own ("Nothing needs you") — the session
- * looked at may still be listed under another heading beneath the line, having
- * left the group while the person looked at it (`looking`); `null` otherwise.
- */
 export function quietOf(glance: AgentsGlance): AgentsGroup | "all" | null {
   if (glance.group !== null)
     return glance[glance.group].length === 0 ? glance.group : null
   return readingOrder(glance).length === 0 ? "all" : null
 }
 
-/** Whether two glances list the same ids in the same places and count the same. */
 export function sameGlance(a: AgentsGlance, b: AgentsGlance): boolean {
   const same = (x: readonly string[], y: readonly string[]) =>
     x.length === y.length && x.every((id, index) => id === y[index])
@@ -242,7 +174,6 @@ export function sameGlance(a: AgentsGlance, b: AgentsGlance): boolean {
   )
 }
 
-/** Every listed id in reading order: what the arrow keys walk. */
 export function readingOrder(glance: AgentsGlance): readonly string[] {
   return [...glance.needsYou, ...glance.working, ...glance.finished, ...glance.earlier]
 }

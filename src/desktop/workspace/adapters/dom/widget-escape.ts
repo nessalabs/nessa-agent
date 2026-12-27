@@ -1,20 +1,3 @@
-/**
- * Escape for the widget in front: the last rows of ADR 326's table of who
- * takes Escape, in order (_Focus_ and _Escape_, `docs/adr/done/326-widgets.md`).
- * The owners before these — a menu or dialog, a carrying drag, the edge peek,
- * the search clearing its query — mark the event as theirs
- * (`defaultPrevented`) or stop it, and Settings makes the window inert; the
- * open overview is neither — no widget is in the window under it, and focus
- * is in no pane — so its Escape is left to it. Then the window's widget,
- * from anywhere — its view's last step back, else back to the panes — or,
- * with focus inside the right panel, its widget's last step back, else
- * nothing: a panel's tab is never closed by Escape, as a session pane is not
- * (`ui/layouts/widgets.test.tsx`, `widgets.mjs --only escape-steps`).
- *
- * A host registers its view's steps back under its scope while it is on the
- * page (`useEscapeScope`): the window's, or the panel's, with the element
- * focus must be inside for the panel's to answer.
- */
 import { createContext, useContext, useEffect, useMemo, type RefObject } from "react"
 import type { DesktopStore } from "../../../store"
 import { escapeStack, type EscapeStack } from "../../../widgets"
@@ -22,28 +5,20 @@ import { inModal } from "../../../adapters/modal"
 import { showContent } from "../store/commands"
 import { selectWindowWidget } from "../store/selectors"
 
-/** A host's Escape: its view's steps back, and the element it is drawn in. */
 interface EscapeHost {
   readonly stack: EscapeStack
   readonly element: RefObject<HTMLElement | null>
 }
 
-/** Every host on the page, by scope: `window`, or the right panel's. */
 export type EscapeScopes = Map<string, EscapeHost>
 
 const EscapeScopesContext = createContext<EscapeScopes | null>(null)
 export const EscapeScopesProvider = EscapeScopesContext.Provider
 
-/** The window's scope: one widget at a time is shown there. */
 export const windowScope = "window"
 
-/** The right panel's scope: the widget in front of the focused chat's panel. */
 export const panelScope = "panel"
 
-/**
- * The steps back for a host drawn in `element`, registered under `scope`
- * while it is on the page. A view's `onEscape` pushes onto it.
- */
 export function useEscapeScope(
   scope: string,
   element: RefObject<HTMLElement | null>,
@@ -61,7 +36,6 @@ export function useEscapeScope(
   return stack
 }
 
-/** Runs the table above for the window's keys, from `root` down. */
 export function useWidgetEscape({
   store,
   root,
@@ -73,7 +47,6 @@ export function useWidgetEscape({
 }): void {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      // An Escape that ends a composition is the field's.
       if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return
       const scope = root.current
       if (!scope || scope.closest("[inert]") || inModal(event.target)) return

@@ -8,10 +8,6 @@ function subscribe(callback: () => void) {
   return () => query.removeEventListener("change", callback)
 }
 
-/**
- * Follows the OS appearance and keeps Nessa's `dark` variant class on the
- * document in sync, which is how the design system's tokens switch.
- */
 export function useColorScheme(): "light" | "dark" {
   const isDark = React.useSyncExternalStore(
     subscribe,

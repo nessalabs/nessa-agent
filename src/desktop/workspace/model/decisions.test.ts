@@ -54,7 +54,6 @@ const replaced = decision("r", 85, { state: "replaced", atMs: 90 * minute })
 
 describe("decisions", () => {
   it("list what waits first, then in the gateway's order, whatever their clocks say", () => {
-    // Newest first as the gateway lists them; the oldest was asked by a clock ahead.
     const clockAhead = decision("c", 99, { state: "replaced", atMs: 99 * minute })
     expect(
       decisionsInOrder([decided, replaced, waiting, ownWords, clockAhead]).map(

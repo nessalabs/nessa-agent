@@ -33,7 +33,6 @@ import "./quick-switcher.css"
 
 export type SwitcherMode = "open" | "split"
 
-/** Characters of `text` at `hits` drawn brighter, as the search matched them. */
 function Highlight({ text, hits }: { text: string; hits: readonly number[] }) {
   if (hits.length === 0) return <>{text}</>
   const matched = new Set(hits)
@@ -52,18 +51,6 @@ function Highlight({ text, hits }: { text: string; hits: readonly number[] }) {
   )
 }
 
-/**
- * Jump to a session or channel, or start one, by typing (⌘K); in `split`
- * mode, what is picked opens beside the focused pane. The rows and their
- * order are the model's (`model/session-search.ts`); this only draws them
- * and moves through them. Modal: focus stays in the field.
- */
-/**
- * A pick hands the caret to what is in front — the focused pane's composer — which may still be
- * filling in (`focusInFront` keeps looking through the pane's flight). The try is kept so it
- * can be called off — by the switcher opening again, or the person pressing
- * somewhere else first — rather than land the caret after they moved on.
- */
 let stopHanding: () => void = () => {}
 
 function handToComposer() {
@@ -72,7 +59,6 @@ function handToComposer() {
     window.removeEventListener("pointerdown", callOff, true)
     stopHanding = () => {}
   }
-  // Landed (or given up), there is nothing left to call off: the listener goes.
   const stop = focusInFront(document, performanceFocusClock, finish)
   const callOff = () => {
     stop()
@@ -90,11 +76,9 @@ export function QuickSwitcher({
   onPick,
 }: {
   mode: SwitcherMode
-  /** The channel a new session would start in. */
   channelId: string
   only?: string
   onClose: () => void
-  /** `beside` when the command key was held, or the switcher opened to split. */
   onPick: (row: SwitcherRow, beside: boolean) => void
 }) {
   const listed = useWorkspaceSelector(selectListedSessions)
@@ -104,7 +88,6 @@ export function QuickSwitcher({
     [listed, only],
   )
   const channels = useWorkspaceSelector(selectChannels)
-  // Terminals are offered only in a window that can open them.
   const terminalSource = useTerminalSource()
   const terminalEntries = useWorkspaceSelector((state) => state.workspace.terminals)
   const terminals = useMemo(
@@ -129,7 +112,6 @@ export function QuickSwitcher({
   const channelName = (id: string) =>
     channels.find((channel) => channel.id === id)?.name ?? ""
   const inProject = (id: string) => (isDefaultChannel(id) ? "" : ` in ${channelName(id)}`)
-  // What a row shows, by what it is: a session, a channel, or a new session.
   const rowParts = (row: SwitcherRow) => {
     switch (row.kind) {
       case "session":
@@ -181,14 +163,8 @@ export function QuickSwitcher({
     }
   }
 
-  // Modal: focus stays in the field, even when a menu that just closed hands
-  // focus back to its trigger a frame after the switcher opened. Closed
-  // without a pick, focus goes back where it was; a pick hands it to the
-  // focused pane's composer, wherever the pick put it.
   const picked = useRef(false)
   useEffect(() => {
-    // A pick's caret still on its way from the last time — a new pane filling
-    // in — is called off: the switcher has the keyboard now.
     stopHanding()
     const restore = document.activeElement as HTMLElement | null
     inputRef.current?.focus()
@@ -321,8 +297,6 @@ export function QuickSwitcher({
                 ) : null}
               </ListRow>
             ))
-            // A row with no group (the bare "new session" line) stays an option
-            // of the listbox. A named group owns its caption and its options.
             if (!group.label)
               return <Fragment key={`open-${group.items[0].index}`}>{options}</Fragment>
             return (
@@ -331,9 +305,6 @@ export function QuickSwitcher({
                 role="group"
                 aria-label={group.label}
               >
-                {/* The kit caption is a heading. A listbox may expose only
-                    groups and options, so the heading is hidden and the group
-                    carries its name. */}
                 <GroupHeader
                   aria-hidden="true"
                   className="workspace-results-group"
@@ -352,11 +323,6 @@ export function QuickSwitcher({
   )
 }
 
-/**
- * What ↩ does on the chosen row, said on the row itself rather than in a bar
- * of hints: open it — beside, when the switcher opened to put something
- * there — and, jumping, ⌘↩ to open it beside instead.
- */
 function RowKeys({ beside }: { beside: boolean }) {
   return (
     <span className="workspace-result-keys" aria-hidden="true">
@@ -375,7 +341,6 @@ function RowKeys({ beside }: { beside: boolean }) {
   )
 }
 
-/** Consecutive results that share a caption, in list order. */
 function resultGroups(rows: readonly SwitcherRow[]) {
   const groups: { label: string; items: { row: SwitcherRow; index: number }[] }[] = []
   for (const [index, row] of rows.entries()) {

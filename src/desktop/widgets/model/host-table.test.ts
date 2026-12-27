@@ -1,4 +1,3 @@
-/** ADR 326's table, row by row and place by place. */
 import { describe, expect, it } from "vitest"
 import {
   hostDraws,

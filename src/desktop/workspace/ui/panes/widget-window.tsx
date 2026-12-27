@@ -22,17 +22,6 @@ import { useWorkspaceFrame } from "../workspace-frame"
 import { PaneHeaderFrame } from "./pane-header-frame"
 import { WidgetTrail } from "./widget-trail"
 
-/**
- * The window (ADR 326): the content region's third view, a widget drawn over
- * the chat area — the panes stay laid out beneath it, unseen and out of
- * reach — while the session list stays in reach beside it. It is left as the
- * overview is: its close, Escape (`adapters/dom/widget-escape.ts`), a session
- * chosen, any change of the panes; ⌘W closes it, never a pane beneath it
- * (`ui/layouts/widgets.test.tsx`, `widgets.mjs --only window-left`).
- *
- * A widget asked for over another replaces it: each is drawn under its own
- * key, so its view, its steps back and the caret in it go with it.
- */
 export const WidgetWindow = memo(function WidgetWindow() {
   const widget = useWorkspaceSelector(selectWindowWidget)
   if (!widget) return null
@@ -74,15 +63,12 @@ function WindowParts({
   const origin = widgetOrigin(answer)
   const [crumb, setCrumb] = useState<WidgetCrumb | null>(null)
   const host = useWindowWidgetHost(widget, origin, steps, setCrumb)
-  // Back to the panes, focusing the pane showing the conversation, or
-  // opening it in the focused pane.
   const toOrigin = useCallback(
     (sessionId: string) => dispatch(openSession({ sessionId })),
     [dispatch],
   )
   return (
     <>
-      {/* Alone in the titlebar's row, as one pane is: the bar moves the window. */}
       <PaneHeaderFrame
         pane={null}
         multi={false}
@@ -96,7 +82,6 @@ function WindowParts({
         }
         actions={
           <>
-            {/* Expanded, the same place offers the way back to its chat's panel. */}
             <IconButton
               icon="restore"
               label="Back to Panel"

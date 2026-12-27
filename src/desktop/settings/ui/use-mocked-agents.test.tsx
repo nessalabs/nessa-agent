@@ -1,8 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The agents this run starts from their mocks are read again when the
- * gateway's connection comes back, as it does after a restart.
- */
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it } from "vitest"

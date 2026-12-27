@@ -1,9 +1,6 @@
-/** Website image drags usually carry HTML and a URL rather than file bytes. */
 export function droppedImageUrl(data: Pick<DataTransfer, "getData">): string | null {
   const html = data.getData("text/html")
   const document = html ? new DOMParser().parseFromString(html, "text/html") : null
-  // A selection can include an inline image or emoji. Its prose owns the drop;
-  // only image-only HTML should take the download path ahead of pasted text.
   if (document?.body.textContent?.trim()) return null
   const source = document?.querySelector("img")?.getAttribute("src")
   const uri =
@@ -24,7 +21,6 @@ export function droppedImageUrl(data: Pick<DataTransfer, "getData">): string | n
   }
 }
 
-/** Fetch only the explicitly dropped image, bounded by the local attachment limit and a 30-second deadline. */
 export async function readDroppedImage(
   url: string,
   signal: AbortSignal,

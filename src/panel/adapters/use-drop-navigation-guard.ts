@@ -1,6 +1,5 @@
 import * as React from "react"
 
-/** The panel accepts content drops; a webview must never navigate to their URL. */
 export function useDropNavigationGuard() {
   React.useEffect(() => {
     const preventNavigation = (event: DragEvent) => event.preventDefault()

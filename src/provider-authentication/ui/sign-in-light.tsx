@@ -4,8 +4,6 @@ type Rgb = readonly [number, number, number]
 
 const VERTEX = "attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}"
 
-/** A slow fbm light field in two shades of one colour, brightest at the left
- * edge and gone by the right, drawn premultiplied over the card's own fill. */
 const FRAGMENT = `precision mediump float;
 uniform vec2 r;uniform float t;uniform vec3 c;uniform vec3 c2;
 float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
@@ -25,11 +23,6 @@ void main(){
  gl_FragColor=vec4(tint*a,a);
 }`
 
-/**
- * The sign-in card's backdrop. It only draws while on screen, holds a still
- * frame while the window's motion is reduced, and leaves the card's plain fill where
- * WebGL is missing.
- */
 export function SignInLight({ tint, tint2 }: { tint: Rgb; tint2: Rgb }) {
   const ref = useRef<HTMLSpanElement>(null)
   useEffect(() => {
@@ -76,8 +69,6 @@ export function SignInLight({ tint, tint2 }: { tint: Rgb; tint2: Rgb }) {
 
     const system = window.matchMedia("(prefers-reduced-motion: reduce)")
     const root = document.documentElement
-    // The window's motion in effect, which it publishes on the root as
-    // `data-motion`; a host that publishes none follows the system setting.
     const still = () =>
       root.dataset.motion === undefined
         ? system.matches

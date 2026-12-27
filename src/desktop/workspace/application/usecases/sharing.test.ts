@@ -1,7 +1,3 @@
-/**
- * The share dialog's transitions, by the rows of the table in
- * `docs/design/read-grants.md` › "Dialog state and order".
- */
 import { describe, expect, it } from "vitest"
 import {
   emptyDraft,
@@ -45,7 +41,6 @@ const failed = (reason: "busy" | "storage" | "signed-out") => ({
   ok: false as const,
   reason,
 })
-/** Read `read` of opening `opening`, both parts answered. */
 const read = (
   state: WorkspaceState,
   grants: readonly ShareGrant[],
@@ -104,7 +99,6 @@ describe("the share dialog", () => {
       shareChanging(state, { opening: "o0", change: revokeA }),
       shareDrafted(state, { opening: "o0", draft: emptyDraft("a") }),
       shareRestarted(state, { opening: "o0" }),
-      // Nothing on its way: a settle changes nothing.
       shareChanged(state, { settled: { outcome: "done", held: null }, read: "r9" }),
     ])
       expect(next).toBe(state)
@@ -123,7 +117,6 @@ describe("the share dialog", () => {
       grants: failed("storage"),
       choices: failed("busy"),
     })
-    // The grants' failure is said first; what each part read stays.
     expect(state.share).toMatchObject({
       grants: [grant("a")],
       choices: choices(),
@@ -160,7 +153,6 @@ describe("the share dialog", () => {
     expect(state.shareChange).toBeNull()
     expect(state.share).toMatchObject({
       settled: { change: revokeA, outcome: "not-paired" },
-      // The outcome changes nothing that was read: only the read it starts does.
       grants: [grant("a")],
       reading: "r2",
     })
@@ -176,7 +168,6 @@ describe("the share dialog", () => {
     expect(canChange(state, "o1")).toBe(false)
     const other: ShareChange = { ...revokeA, credentialId: "b" }
     expect(shareChanging(state, { opening: "o1", change: other })).toBe(state)
-    // A settle with nothing on its way changes nothing.
     const settled = shareChanged(state, {
       settled: { outcome: "done", held: null },
       read: "r2",
@@ -253,15 +244,11 @@ describe("the share dialog", () => {
       },
     })
     expect(formHeld(state)).toBe(true)
-    // An edit while held is not taken.
     expect(shareDrafted(state, { opening: "o1", draft: emptyDraft("b") })).toBe(state)
     state = shareChanged(state, { settled: { outcome: "done", held: 4 }, read: "r2" })
-    // The basis is the answer's, before any read.
     expect(state.share?.draft).toEqual({ ...draft, basis: 4 })
     expect(formHeld(state)).toBe(true)
     expect(canChange(state, "o1")).toBe(false)
-    // The read after it holds another window's later change too: the draft
-    // does not take it as its own.
     state = read(state, [grant("a", 6, "drive")], { read: "r2" })
     expect(formHeld(state)).toBe(false)
     expect(state.share?.draft).toEqual({ ...draft, basis: 4 })
@@ -291,11 +278,9 @@ describe("the share dialog", () => {
 
   it("D11: a Revoke asked keeps the revision listed then, until a change begins or a read lists another", () => {
     let state = read(opened(), [grant("a", 2), grant("b", 3)])
-    // Nothing is asked about a device not listed.
     expect(shareConfirming(state, { opening: "o1", credentialId: "c" })).toBe(state)
     state = shareConfirming(state, { opening: "o1", credentialId: "a" })
     expect(state.share?.confirming).toEqual({ credentialId: "a", policyRevision: 2 })
-    // A read listing it as it was keeps it; one that failed keeps it too.
     state = sharesReading(state, { opening: "o1", read: "r2" })
     expect(formHeld(state)).toBe(true)
     state = read(state, [grant("a", 2)], { read: "r2" })
@@ -308,14 +293,11 @@ describe("the share dialog", () => {
       choices: ok(choices()),
     })
     expect(state.share?.confirming).toEqual({ credentialId: "a", policyRevision: 2 })
-    // A read listing another revision, or none, ends it.
     state = sharesReading(state, { opening: "o1", read: "r4" })
     expect(read(state, [grant("a", 5)], { read: "r4" }).share?.confirming).toBeNull()
     expect(read(state, [], { read: "r4" }).share?.confirming).toBeNull()
     state = read(state, [grant("a", 2), grant("b", 3)], { read: "r4" })
-    // Cancelled, it ends.
     expect(shareConfirmCancelled(state, { opening: "o1" }).share?.confirming).toBeNull()
-    // Any change beginning ends it: one to the same device here.
     state = shareChanging(state, {
       opening: "o1",
       change: {
@@ -324,7 +306,6 @@ describe("the share dialog", () => {
       },
     })
     expect(state.share?.confirming).toBeNull()
-    // While held, nothing is asked.
     expect(shareConfirming(state, { opening: "o1", credentialId: "b" })).toBe(state)
   })
 
@@ -358,11 +339,8 @@ describe("the share dialog", () => {
       })
       state = shareChanging(state, { opening: "o1", change })
       state = shareChanged(state, { settled: { outcome: "done", held }, read: "r2" })
-      // The draft is on the answer; the list still predates it.
       expect(state.share?.draft.basis).toBe(held)
       expect(formHeld(state)).toBe(true)
-      // The grants' part fails: the list stays behind, so it stays held —
-      // no edit, no change, no Revoke asked, Start Again does nothing.
       state = sharesRead(state, {
         opening: "o1",
         read: "r2",
@@ -372,14 +350,11 @@ describe("the share dialog", () => {
       const draft = state.share?.draft
       expect(formHeld(state)).toBe(true)
       expect(canChange(state, "o1")).toBe(false)
-      // Choosing the device again would start from its stale grant: not taken.
       expect(
         shareDrafted(state, { opening: "o1", draft: { ...emptyDraft("a"), basis: 2 } }),
       ).toBe(state)
       expect(shareConfirming(state, { opening: "o1", credentialId: "a" })).toBe(state)
       expect(shareRestarted(state, { opening: "o1" })).toBe(state)
-      // Try Again answers: the list is read after the change, and the draft
-      // is as the change left it.
       state = sharesReading(state, { opening: "o1", read: "r3" })
       state = read(state, held === null ? [] : [grant("a", held)], { read: "r3" })
       expect(formHeld(state)).toBe(false)

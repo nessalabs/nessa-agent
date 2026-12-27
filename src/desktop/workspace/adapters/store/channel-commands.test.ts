@@ -1,7 +1,3 @@
-/**
- * The "New channel" flow's commands over a store: what it asks, in what
- * order, what a Create sends, and what a made or refused channel leaves.
- */
 import { describe, expect, it } from "vitest"
 import { modelForNextTurn } from "../../application/workspace-state"
 import { makeDesktopStore } from "../../../store"
@@ -42,7 +38,6 @@ import {
   watchChannelDrops,
 } from "./commands"
 
-/** Pickers that answer what the test queued, a cancel when nothing is. */
 function queuedPaths() {
   const folders: (string | null)[] = []
   const resources: string[][] = []
@@ -66,7 +61,6 @@ function queuedPaths() {
   return { paths, folders, resources, asked, watches }
 }
 
-/** The source's index, which a channel made through `channels()` joins, as a real source's does. */
 const index = testIndex()
 const listed = index.channels as Channel[]
 
@@ -89,7 +83,6 @@ async function storeWith(options: { channels?: ChannelSource; paths?: PathPicker
   return { store, source }
 }
 
-/** A channel source whose channels the store's source lists from then on. */
 function channels() {
   return inMemoryChannels({
     add: (made) => {
@@ -266,8 +259,6 @@ describe("the draft", () => {
       "/work/later.md",
     ])
     expect(flowOf(store)?.landing).toEqual([])
-    // Landed here, then the flow closed and another opened before the paths
-    // came: they belong to neither.
     const late = land()
     store.dispatch(closeChannelCreation())
     store.dispatch(openChannelCreation())
@@ -345,7 +336,6 @@ describe("creating", () => {
     const draft = Object.values(state.drafts).find(
       (each) => each.channelId === "sample-channel-1",
     )
-    // A new session in it starts on the channel's model.
     expect(draft && modelForNextTurn(state, draft.id)).toEqual(
       defaultModel(listedModels()),
     )

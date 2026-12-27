@@ -17,12 +17,6 @@ import {
   ToolApprovalAction,
 } from "@nessa-ui/react/tool-approval"
 
-/**
- * Render exact offered choices. A review is shown, and its choices offered,
- * only once all it shows has been read whole from its live owner; until then
- * it says it is loading, or that it could not be loaded, and offers trying
- * again.
- */
 export function ConversationControls({
   conversation,
   gatewayAvailable,
@@ -48,8 +42,6 @@ export function ConversationControls({
         </p>
       ))}
       {remote?.reviewsWaiting.map((waiting) => (
-        // Listed, but what it shows is still being read: nothing is offered
-        // on a review nobody has seen (`reviewDetails`).
         <ToolApproval
           key={waiting.reviewId}
           variant="floating"
@@ -85,8 +77,6 @@ export function ConversationControls({
       ))}
       {remote?.permissions.map((permission, index) => (
         <ToolApproval
-          // The review's key beside its ids: one opened again under the same
-          // ids is a new card.
           key={JSON.stringify([
             permission.reviewId,
             permission.turnId,

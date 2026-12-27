@@ -1,10 +1,4 @@
 // @vitest-environment jsdom
-/**
- * A selector paints from the fields it reads. A session's own text updates
- * in the turn. A new pane column renders on the next frame. Opening a
- * pane does not call a selector that reads neither the panes nor the
- * chrome (`selector-paint.ts`).
- */
 import { act } from "react"
 import { createRoot } from "react-dom/client"
 import { Provider, shallowEqual } from "react-redux"
@@ -38,7 +32,6 @@ async function shown() {
   function Columns() {
     const columns = useWorkspaceSelector(selectColumnCount)
     const focused = useWorkspaceSelector(selectFocusedPaneKey)
-    // A new object every read. Shallow equality must keep the snapshot, or this render does not settle.
     useWorkspaceSelector((state) => ({ columns: selectColumnCount(state) }), shallowEqual)
     return <p data-columns={columns} data-focused={focused ?? ""} />
   }

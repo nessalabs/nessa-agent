@@ -1,9 +1,3 @@
-/*
- * The window's icon buttons (`icon-button.tsx`): size, shape and tone, and
- * nothing else. Its colour, hover and press are the window's scale
- * (`styles.css`), so a change to how a control rests or answers is made there.
- */
-
 .desktop-icon-button {
   --icon-button-size: var(--desktop-control-size);
   --icon-button-glyph: 16px;
@@ -53,7 +47,6 @@
   --icon-button-rest: var(--desktop-ink-2);
 }
 
-/* Resting while it cannot act, such as while the action it started is in flight. */
 .desktop-icon-button:disabled {
   color: var(--desktop-faint);
 }
@@ -64,7 +57,6 @@
   background: var(--desktop-hover-strong);
 }
 
-/* The workspace's resets say no outline at a weight only a component's own focus style beats. */
 .desktop-icon-button:focus-visible {
   outline: var(--desktop-focus-outline);
   outline-offset: -1.5px;
@@ -80,7 +72,6 @@
   stroke-width: 1.75;
 }
 
-/* Holds its place when there is nothing for it to do, so its neighbours never move. */
 .desktop-icon-button[data-reserved] {
   visibility: hidden;
 }

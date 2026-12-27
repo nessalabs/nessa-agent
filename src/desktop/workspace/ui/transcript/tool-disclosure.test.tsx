@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-/** A tool disclosure holds the transcript's end until its motion is over. */
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { followTranscriptEnd, watchToolDisclosure } from "./tool-disclosure"
 
@@ -94,8 +93,6 @@ describe("watchToolDisclosure", () => {
     let now = 0
     vi.spyOn(performance, "now").mockImplementation(() => now)
     const animation = { playState: "finished" }
-    // The hold only reads `playState`. Defining the method avoids assigning a
-    // stand-in where the DOM type requires a full Animation.
     Object.defineProperty(scroller, "getAnimations", {
       configurable: true,
       value: () => [animation],

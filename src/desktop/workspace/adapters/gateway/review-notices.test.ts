@@ -191,7 +191,6 @@ describe("hostReviewNotices", () => {
     bindConversationTitles(() => "Fix the build")
     const notices = hostReviewNotices(host)
     notices.apply([review("p1")])
-    // Two more sets while the first is in flight: only the newest follows.
     notices.apply([review("p1"), review("p2")])
     notices.apply([])
     expect(sent).toEqual([["p1 Bash needs a decision / Fix the build"]])

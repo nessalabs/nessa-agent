@@ -15,7 +15,6 @@ const nth = (index: number) => ({
   digest: `sha256:${index.toString(16).padStart(64, "0")}`,
 })
 
-/** Object URLs the test can count, made and let go of. */
 function countedUrls() {
   const live = new Set<string>()
   let made = 0
@@ -32,7 +31,6 @@ function countedUrls() {
   return { urls, live }
 }
 
-/** A clock the test moves by hand: each wait is kept until `elapse` runs it. */
 function manualTimer() {
   const waits: { ms: number; elapsed: () => void; cancelled: boolean }[] = []
   const timer: HeldFileTimer = (ms, elapsed) => {
@@ -51,7 +49,6 @@ function manualTimer() {
   return { timer, pending, elapse }
 }
 
-/** A reader whose reads the test settles by hand. */
 function manualReader() {
   const reads: {
     conversationId: string
@@ -67,7 +64,6 @@ function manualReader() {
   return { read, reads }
 }
 
-/** Lets the microtasks a release and a settled read wait for run. */
 const released = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
 
 describe("heldFileUrls", () => {
@@ -86,10 +82,8 @@ describe("heldFileUrls", () => {
     expect(toldA).toHaveBeenCalledOnce()
     expect(toldB).toHaveBeenCalledOnce()
     expect(live.size).toBe(1)
-    // The same snapshot each time it is asked, until it changes.
     expect(files.current("c", image)).toBe(files.current("c", image))
 
-    // Let go of only when the last stops showing it.
     stopA()
     await released()
     expect(live.size).toBe(1)
@@ -148,7 +142,6 @@ describe("heldFileUrls", () => {
       await vi.waitFor(() =>
         expect(files.current("c", image)).toEqual({ state: "failed", reason }),
       )
-      // Nothing waits to ask again, and asking now does nothing either.
       expect(clock.pending()).toHaveLength(0)
       files.retry("c", image)
       files.watch("c", image, () => {})()
@@ -166,7 +159,6 @@ describe("heldFileUrls", () => {
     const files = heldFileUrls(read, { urls: countedUrls().urls, timer: clock.timer })
     files.watch("c", image, () => {})
     for (const [attempt, delay] of HELD_FILE_RETRY_DELAYS_MS.slice(0, 3).entries()) {
-      // Anything that is not a reader's refusal is `unavailable` too.
       reads[attempt]!.reject(attempt === 0 ? new Error("socket closed") : undefined)
       await vi.waitFor(() =>
         expect(clock.pending().map((wait) => wait.ms)).toEqual([delay]),
@@ -192,7 +184,6 @@ describe("heldFileUrls", () => {
     files.retry("c", image)
     expect(files.current("c", image)).toEqual({ state: "loading" })
     expect(reads).toHaveLength(2)
-    // The wait it was in is over: retrying does not ask twice.
     expect(clock.pending()).toHaveLength(0)
     reads[1]!.reject(new HeldFileReadError("unavailable"))
     await vi.waitFor(() => expect(clock.pending()).toHaveLength(1))
@@ -202,7 +193,6 @@ describe("heldFileUrls", () => {
   })
 
   it("reads a few at a time, so every file ends shown against a gateway that refuses a crowd", async () => {
-    // The gateway's own bound: past it, a read is refused busy.
     const gatewayReadsAtOnce = 4
     let going = 0
     let most = 0
@@ -224,7 +214,6 @@ describe("heldFileUrls", () => {
       ),
     )
     expect(most).toBe(HELD_FILE_READS_AT_ONCE)
-    // Not one waited out a refusal.
     expect(clock.pending()).toHaveLength(0)
   })
 
@@ -243,7 +232,6 @@ describe("heldFileUrls", () => {
     const { read, reads } = manualReader()
     const files = heldFileUrls(read, { urls: countedUrls().urls })
     files.watch("c", image, () => {})
-    // Asked while the file is still on its way: the same read, not a second.
     const joined = files.bytes("c", image, new AbortController().signal)
     expect(reads).toHaveLength(1)
     const shown = new Blob(["abc"])
@@ -296,7 +284,6 @@ describe("heldFileUrls", () => {
     const joined = files.bytes("c", image, saving.signal).catch((error: unknown) => error)
     saving.abort()
     expect(await joined).toMatchObject({ reason: "unavailable" })
-    // The picture's own read was not abandoned with it.
     expect(reads[0]!.signal.aborted).toBe(false)
     reads[0]!.resolve(new Blob(["abc"]))
     await vi.waitFor(() => expect(files.current("c", image).state).toBe("shown"))

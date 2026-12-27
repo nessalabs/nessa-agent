@@ -1,10 +1,3 @@
-/**
- * Composite `ChannelSource` across 1..N gateways (ADR 1417, #1419).
- *
- * Routes channel creation to `draft.gatewayId ?? LOCAL_GATEWAY_ID` and channel
- * coordinator mutations to the channel's owning gateway, qualifying
- * returned channel IDs at the boundary without cross-gateway fallback (G1, G2, G10).
- */
 import {
   LOCAL_GATEWAY_ID,
   parseQualifiedId,
@@ -41,9 +34,6 @@ function qualifyChannel(gatewayId: string, channel: Channel): Channel {
   }
 }
 
-/**
- * Create a composite `ChannelSource` backed by all gateways in `backing`.
- */
 export function multiChannelGateway(backing: MultiGatewayChannelBacking): ChannelSource {
   function resolveGateway(gatewayId: string): ManagedChannelGateway {
     const gateway = backing.entry(gatewayId)

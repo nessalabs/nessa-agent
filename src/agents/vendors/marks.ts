@@ -1,14 +1,3 @@
-/**
- * The provider marks, as their published icon sets draw them.
- *
- * Claude and Codex are reproduced exactly as the design system's
- * model-picker icons ship them; OpenCode, Kiro and Antigravity (one colour) exactly as the LobeHub icon
- * set (MIT) ships them. None is redrawn here: an approximated logo
- * misrepresents the provider it names, so an agent whose mark no set ships
- * gets a monogram instead. `path` is the one-colour drawing, in `fill`, which is
- * `currentColor` where the provider's own file says so; `colour` is the
- * provider's full-colour drawing, where it has one, which the mark itself shows.
- */
 export type Mark = {
   path: string
   fill: string

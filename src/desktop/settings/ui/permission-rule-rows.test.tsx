@@ -1,8 +1,4 @@
 // @vitest-environment jsdom
-/**
- * Settings › Access remembered rules: the row rests without a gateway, and
- * with one it lists the rules and revokes the one the person chooses.
- */
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
@@ -273,7 +269,6 @@ it("folds rules by project, each saying how many it holds", async () => {
   ])
   expect(host.textContent).toContain("2 rules · /work/site")
   expect(host.textContent).toContain("1 rule · /home/me/api")
-  // Folded: no rule shows until its project is opened.
   expect(host.querySelector("[data-rule]")).toBeNull()
   const site = host.querySelector<HTMLButtonElement>(
     '[data-rule-project="/work/site"] button[aria-expanded]',
@@ -368,7 +363,6 @@ it("drops an apps read that set out before a revoke", async () => {
           read: async () => ({ ok: true, rules: [] }),
           revoke: async () => ({ ok: true, applied: true }),
           trustedApps: {
-            // The second read, begun by the window coming back, is held.
             read: () =>
               ++reads === 2 ? held.promise : Promise.resolve({ ok: true, servers }),
             untrust: async (server) => {

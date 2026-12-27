@@ -1,17 +1,9 @@
-/*
- * The workspace's frame and the small pieces every part of it uses: agent
- * tiles, status glyphs, resize edges, pill buttons and menus.
- * Every value comes from the `--desktop-*` scales in `styles.css`.
- */
-
 .workspace-window {
   position: relative;
   isolation: isolate;
   display: flex;
   height: 100svh;
   box-sizing: border-box;
-  /* Clipped, never a scroller: nothing — a focus, a scrollIntoView — can
-     move the whole window sideways under its own edges. */
   overflow: clip;
   background: var(--background);
   color: var(--foreground);
@@ -23,7 +15,6 @@
   min-width: 0;
   flex: 1;
   height: 100%;
-  /* The window's ambient light is behind the workspace: a fill here would hide it. */
   background: transparent;
 }
 
@@ -32,7 +23,6 @@
   display: flex;
   height: 100svh;
   min-width: 480px;
-  /* Clipped, never a scroller, as the window is (above). */
   overflow: clip;
   isolation: isolate;
   background: var(--background);
@@ -43,13 +33,6 @@
   -webkit-font-smoothing: antialiased;
 }
 
-/*
- * A reset, so it carries no weight: any component's own class outranks it.
- * The face and size stay unlayered, as the workspace's buttons were drawn
- * with them. The ink is in the base layer: `:where` only zeroes specificity,
- * and unlayered it beat every kit utility (all layered), so a kit Button's
- * own ink lost to it (white words on the primary fill).
- */
 :where(.workspace-window, .workspace) button {
   font: inherit;
   cursor: default;
@@ -61,11 +44,6 @@
   }
 }
 
-/*
- * A quiet inset ring for the keyboard; text fields show their caret instead.
- * Defaults, so they carry no weight: a component's own focus style, one class
- * and `:focus-visible`, outranks them.
- */
 :where(.workspace-window, .workspace) :focus-visible {
   outline: none;
 }
@@ -86,25 +64,16 @@
   white-space: nowrap;
 }
 
-/* Shared by everything that simply appears. */
 @keyframes workspace-fade-in {
   from {
     opacity: 0;
   }
 }
 
-/* ——— A side column's head (`ui/column-header.tsx`, shared with Settings) ——— */
-
-/*
- * The titlebar row, inside the column. Its action hides at once as the
- * column folds and shows once it has slid in, so it never passes under the
- * window's controls on the way.
- */
 .workspace .desktop-column-bar {
   transition: visibility 0s linear var(--desktop-drawer);
 }
 
-/* Revealed from the edge, the sidebar slides in for 360ms (`source-list.css`); its action waits it out. */
 .workspace[data-sidebar="closed"][data-peek] .workspace-sidebar .desktop-column-bar {
   transition: visibility 0s linear 360ms;
 }
@@ -115,17 +84,12 @@
   transition: none;
 }
 
-/* The fold is only an attribute while the spare hold lasts. The bar stays
-   painted until the sidebar leaves the row with the new boxes. */
 .workspace[data-spare-held][data-folding][data-sidebar="closed"]
   .workspace-sidebar
   .desktop-column-bar {
   visibility: visible;
 }
 
-/* ——— Titlebar and icon buttons ——— */
-
-/* Window controls share the columns' top row; only controls take pointer input. */
 .workspace-titlebar {
   position: absolute;
   z-index: 40;
@@ -138,12 +102,8 @@
   gap: 2px;
   padding-left: var(--desktop-window-controls-inset);
   padding-right: 8px;
-  /* Unified with the window: no fill and no rule. What is under it — the
-     sidebar's material, a pane's header art — runs up behind the controls,
-     the way a macOS toolbar sits on its content rather than above it. */
   background: transparent;
   pointer-events: none;
-  /* Chrome is read, not selected: a double-click on a label selects nothing. */
   -webkit-user-select: none;
   user-select: none;
 }
@@ -200,7 +160,6 @@
   background: color-mix(in oklab, var(--foreground) 24%, transparent);
 }
 
-/* A lit point: what waits on the person in amber, what is unread in the running light. */
 .workspace-status:is([data-status="needs-you"], [data-status="unread"])::before {
   content: "";
   width: 6px;
@@ -221,17 +180,10 @@
   --status-glow: 60%;
 }
 
-/* At its point's own width, where a line of words starts at the point. */
 .workspace-status[data-flush] {
   margin-inline: -2px;
 }
 
-/*
- * Running is a small arc turning on a faint track, like a progress spinner:
- * unmistakably activity, where a lit dot or bare ring could read as a caret.
- * The arc turns on its own layer, around a whole-pixel centre, so it spins
- * without wobbling.
- */
 .workspace-status[data-status="running"]::before {
   content: "";
   position: absolute;
@@ -264,13 +216,6 @@
   }
 }
 
-/*
- * Words at work (`working-words.tsx`): the one way the window says an agent
- * is working, a highlight sweeping across the words that name it — the line
- * under a running turn, a session or channel in the sidebar. No turning arc
- * beside them. A row sets its own resting ink (`--shimmer-rest`), so its
- * words keep their weight and only the sweep says it works.
- */
 .workspace-shimmer {
   --shimmer-rest: var(--desktop-faint);
   background: linear-gradient(
@@ -297,7 +242,6 @@
   }
 }
 
-/* Said to a reader only (`WorkingWords` › `spoken`). */
 .workspace-spoken {
   position: absolute;
   width: 1px;
@@ -307,19 +251,12 @@
   white-space: nowrap;
 }
 
-/* Less motion, as Settings › Appearance › Motion or the system asks: plain words. */
 :root[data-motion="reduced"] .workspace-shimmer {
   animation: none;
   background: none;
   color: var(--shimmer-rest);
 }
 
-/* ——— Resize edges (`src/desktop/ui/resize-edge.tsx`) ——— */
-
-/*
- * A folded session list's edge, where it folded: out of the flow, so the
- * columns beside it keep their places, and dragged out it opens the list.
- */
 .desktop-resize-edge.workspace-edge-folded {
   position: absolute;
   z-index: 5;
@@ -327,8 +264,6 @@
   bottom: 0;
   left: calc(var(--workspace-sidebar-width) + var(--desktop-gutter));
 }
-
-/* ——— Pill buttons ——— */
 
 .workspace-button {
   height: 28px;
@@ -369,14 +304,6 @@
   opacity: 0.5;
 }
 
-/* ——— Key caps: the kit's Kbd in the window's inks ——— */
-
-/*
- * The kit's `Kbd` draws the cap (18px, 11px medium type); the window gives it
- * its own inks and corner. A raw `<kbd>` outside Settings is refused by `styles.test.ts`, and
- * `shared-controls.mjs` (`keys`) measures the caps that show; Settings keeps its
- * own until its redesign.
- */
 [data-surface] [data-slot="kbd"] {
   border-radius: var(--desktop-radius-xs);
   background: color-mix(in oklab, var(--foreground) 7%, transparent);
@@ -384,9 +311,6 @@
   letter-spacing: 0.02em;
 }
 
-/* ——— Carrying a pane or a session (`split-panes/adapters/dom/drag.ts`) ——— */
-
-/* One screen of the conversation, moved to where it was scrolled by transform (`drag.ts`). */
 .split-panes-ghost .workspace-transcript {
   overflow: hidden;
 }
@@ -424,12 +348,6 @@
   font-weight: 500;
 }
 
-/*
- * A drop that folds the sidebar for room — taking the spare room it gives
- * (`data-drag-takes-spare`) — shows it before it happens: the sidebar slides
- * away and the session list follows, as the fold would move them. Only while the sidebar is still open — the moment the drop folds it,
- * its own closed look takes over, so the commit measures where things are.
- */
 .workspace[data-drag-takes-spare][data-sidebar="open"] .workspace-sidebar {
   transform: translateX(calc(-100% - 2 * var(--desktop-gutter) - 48px));
 }
@@ -440,7 +358,6 @@
   );
 }
 
-/* Less motion, as Settings › Appearance › Motion or the system asks (`data-motion`). */
 :root[data-motion="reduced"] .workspace-status[data-status="running"]::before {
   animation: none;
 }

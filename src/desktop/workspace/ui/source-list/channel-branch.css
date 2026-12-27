@@ -1,14 +1,3 @@
-/*
- * The sidebar that lists sessions inline: a channel whose glyph turns into
- * its disclosure, the sessions beneath it, and the search and "Needs you"
- * above the channels.
- */
-/* ——— The tree's channel row: its glyph turns into its disclosure under the pointer ——— */
-
-/*
- * The disclosure is a square target around the row's icon, drawn 2px in from
- * the row's edge, so its glyph stands on the icon column of every other row.
- */
 .workspace-sidebar {
   --workspace-disclosure-inset: 2px;
   --workspace-disclosure-width: calc(
@@ -17,7 +6,6 @@
   );
 }
 
-/* The kit's row (`channel-branch.tsx`); its base and states are the sidebar's (`source-list.css`). */
 .workspace-sidebar .workspace-branch [data-row="channel"] {
   gap: 6px;
   padding: 0 60px 0 var(--workspace-disclosure-inset);
@@ -78,10 +66,6 @@
   background: var(--desktop-selected);
 }
 
-/*
- * A folded channel's summary and its +, which the kit swaps under the
- * pointer, in one slot at the row's very end.
- */
 .workspace-sidebar
   .workspace-branch
   > [data-slot="sidebar-menu-item-row"]
@@ -100,7 +84,6 @@
   margin-top: 2px;
 }
 
-/* Session rows in the tree, nested under their channel on a faint guide. */
 .workspace-sidebar .workspace-branch-sessions {
   position: relative;
   padding: 2px 0 4px;
@@ -116,7 +99,6 @@
   background: color-mix(in oklab, var(--foreground) 8%, transparent);
 }
 
-/* Every row beneath a channel: its sessions, and "Show all" or "Start a session". */
 .workspace-branch-sessions :is(.workspace-thread-row, .workspace-more) {
   padding-left: var(--workspace-disclosure-width);
   font-size: var(--desktop-row-text);
@@ -137,14 +119,6 @@
   padding-left: calc(var(--workspace-disclosure-width) + 18px);
 }
 
-/* ——— The tree's search and "Needs you" ——— */
-
-/*
- * The tree's Search, which opens the switcher. Search fields wait on the kit
- * (nessalabs/nessa_ui#124); until then this is the look it has had: a row's
- * box and inks on a hairline rim. (Its own fill and faint ink, written here
- * before, never applied: the sidebar's row rule outranked them.)
- */
 .workspace-search-button {
   display: flex;
   width: 100%;

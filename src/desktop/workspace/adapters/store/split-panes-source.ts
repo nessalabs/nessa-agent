@@ -1,10 +1,3 @@
-/**
- * The workspace as the split panes' source (`SplitPanesSource`): the layout
- * the store holds, read as the store changes — synchronously, so a drag ends
- * the moment anything under it moves — and every change carried out by the
- * workspace's own commands, which hold it to the room the page measures and
- * fold the sidebar where that is what makes it fit.
- */
 import type { SplitPanesSource } from "../../../split-panes"
 import type { DesktopStore } from "../../../store"
 import { paneItemOf } from "../../model/pane-item"
@@ -16,7 +9,6 @@ export function workspaceSplitPanes(store: DesktopStore): SplitPanesSource {
   return {
     layout: () => workspace().panes,
     subscribe: (onChange) => store.subscribe(onChange),
-    // What the content region shows, and the side columns: a drag read both.
     watched: () => [workspace().content, workspace().chrome],
     holds: (key) => {
       const item = paneItemOf(key)
@@ -25,7 +17,6 @@ export function workspaceSplitPanes(store: DesktopStore): SplitPanesSource {
         (item?.kind === "session" && Object.hasOwn(workspace().sessions, item.sessionId))
       )
     },
-    // Only panes a person can see are aimed at: none under the Agents overview.
     targetable: () => contentKind(workspace().content) === "panes",
     measure: () => store.dispatch(measureRoom()),
     commitDrop: (drop) => store.dispatch(commitDrop(drop)),

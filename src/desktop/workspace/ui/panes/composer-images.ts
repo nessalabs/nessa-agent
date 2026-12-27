@@ -1,9 +1,3 @@
-/**
- * A session's composer attachments, wired to the workspace
- * (`composerImages`): the tiles show what the store holds, a paste or a pick
- * asks `addComposerImages`, and why one was refused is said by the Attach
- * button until they change.
- */
 import { useCallback, useMemo, useState } from "react"
 import {
   addComposerImages,
@@ -18,7 +12,6 @@ import type { ComposerImages } from "../../../ui/composer"
 
 const mebibytes = (bytes: number) => `${bytes / (1024 * 1024)} MiB`
 
-/** What the Attach button says of attachments the composer did not take. */
 export function draftImageRefusalCopy(refusal: DraftImageRefusal): string {
   switch (refusal) {
     case "too-many":
@@ -40,12 +33,10 @@ export function draftImageRefusalCopy(refusal: DraftImageRefusal): string {
   }
 }
 
-/** The attachments on a session's next message, and what a paste, a pick and a remove do. */
 export function useComposerImages(sessionId: string): ComposerImages {
   const dispatch = useWorkspaceDispatch()
   const live = useWorkspaceSelector((state) => selectComposerImages(state, sessionId))
   const images = useRememberedValue(sessionId, live)
-  // The refusal answers one paste, for the images held when it was said.
   const [refused, setRefused] = useState<{
     readonly images: typeof images
     readonly refusal: DraftImageRefusal

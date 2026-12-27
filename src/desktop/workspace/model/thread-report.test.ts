@@ -2,7 +2,6 @@ import { readFileSync } from "node:fs"
 import { expect, it } from "vitest"
 import { reportVerb, threadReportOf } from "./thread-report"
 
-// The gateway's own cases: its test writes these headings, this one reads them.
 const shared = JSON.parse(
   readFileSync(
     new URL(

@@ -1,21 +1,8 @@
 import copies from "./startup-refusals.json"
 
-/**
- * What startup can say, in one file (`startup-refusals.json`).
- *
- * `line` is the sentence a person reads. `code` is the stable token under
- * it. The other strings are the log: the host, `pnpm app`, and the page's
- * own console. The desktop host reads this same file.
- */
-/**
- * Why the host refused a window the local server. `still-starting` is no
- * failure: the host's startup was still running when its hold on the read
- * ended, so the window keeps trying instead of covering itself.
- */
 export type StartupRefusalReason =
   "not-provisioned" | "not-ready" | "still-starting" | "wrong-stage"
 
-/** Sentences read by name. A stage mismatch is filled, not looked up. */
 export type NamedStartupSentence =
   | "not-provisioned"
   | "not-ready"
@@ -23,7 +10,6 @@ export type NamedStartupSentence =
   | "not-listening"
   | "install-required"
 
-/** Keys of `code` in the shared file. Each one is a `STARTUP_` token. */
 export type StartupCodeKey =
   | "not-provisioned"
   | "not-ready"
@@ -52,12 +38,10 @@ function sentence(key: string): string {
   return value
 }
 
-/** The one sentence a person reads on the startup screen. */
 export function startupLine(): string {
   return sentence("line")
 }
 
-/** The copyable token for `key`. The log sentence stays off the screen. */
 export function startupCode(key: StartupCodeKey): string {
   const table = owned(copies, "code")
   if (typeof table !== "object" || table === null)
@@ -84,7 +68,6 @@ export function wrongStageSentence(stages: StageMismatch | null | undefined): st
   return fill("wrong-stage", stages)
 }
 
-/** A host command refused with a reason the page can branch on, not a sentence it parses. */
 export class HostRefusalError extends Error {
   readonly reason: StartupRefusalReason
   readonly bundle?: string
@@ -109,12 +92,6 @@ function textField(value: object, key: string): string | undefined {
   return typeof field === "string" && field.length > 0 ? field : undefined
 }
 
-/**
- * The invoke rejection the host serializes for a startup refusal.
- *
- * Anything else — a string, an Error, an object without one of these reasons —
- * is not this, so a payload the host did not mean stays off the page.
- */
 export function hostRefusalFromInvoke(value: unknown): HostRefusalError | undefined {
   if (typeof value !== "object" || value === null) return undefined
   const reason = textField(value, "reason")

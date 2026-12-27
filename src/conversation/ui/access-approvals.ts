@@ -5,15 +5,7 @@ import {
   type ApprovalEvent,
 } from "../model/access-approval"
 
-/**
- * Each chat's Approve on its access request, kept for the window rather than
- * for the card: a card that leaves the screen (a tab switch, a pane closed)
- * and comes back finds the same record, and a raise that lands while no card
- * is drawn still moves it. One record per chat, keyed by the host's own id for
- * it; `stepApproval` is the only thing that moves one.
- */
 const records = new Map<string, AccessApproval<{ readonly askId: string }>>()
-/** Chats whose answer is on its way now, so it goes once however many draw it. */
 const answering = new Set<string>()
 const listeners = new Set<() => void>()
 
@@ -22,7 +14,6 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener)
 }
 
-/** Moves `chat`'s record by `event`, and tells every card drawing it. */
 export function stepChatApproval<Ask extends { readonly askId: string }>(
   chat: string,
   event: ApprovalEvent<Ask>,
@@ -35,7 +26,6 @@ export function stepChatApproval<Ask extends { readonly askId: string }>(
   listeners.forEach((listener) => listener())
 }
 
-/** `chat`'s record, as drawn now. */
 export function useChatApproval<Ask extends { readonly askId: string }>(
   chat: string,
 ): AccessApproval<Ask> | undefined {
@@ -45,11 +35,6 @@ export function useChatApproval<Ask extends { readonly askId: string }>(
   )
 }
 
-/**
- * Sends `chat`'s answer with `answer` if its record is due and no answer is
- * already on its way: the record moves to answering first, so the ask
- * leaving the list while the answer lands is read as that answer.
- */
 export function sendChatAnswer(chat: string, answer: (text: string) => Promise<boolean>) {
   const record = records.get(chat)
   if (record?.state !== "due" || answering.has(chat)) return
@@ -65,7 +50,6 @@ export function sendChatAnswer(chat: string, answer: (text: string) => Promise<b
   answer(label).then(done, () => done(false))
 }
 
-/** Forgets every record: for tests, which share one window. */
 export function forgetChatApprovals(): void {
   records.clear()
   answering.clear()

@@ -9,20 +9,9 @@ import {
 } from "../model/header-image"
 import { IconButton } from "./icon-button"
 
-/** Pixels an arrow key moves the picture, and how much a key or button zooms. */
 const keyStep = 12
 const zoomStep = 0.1
 
-/**
- * The person's header picture, framed by `framing`. The placement rule is
- * `placeHeaderImage`; this measures the header and the picture and writes the
- * result straight onto the image, so a resize or a drag moves pixels in the
- * same frame rather than a render later.
- *
- * While `adjusting`, the picture is dragged to move it, scrolled or pinched to
- * zoom, and moved with the arrow keys and + and −; a toolbar offers a zoom
- * slider, Reset, and Done. Enter keeps the framing and Escape abandons it.
- */
 export function HeaderPicture({
   url,
   framing,
@@ -71,7 +60,6 @@ export function HeaderPicture({
     const observer = new ResizeObserver(place)
     observer.observe(frame)
     return () => observer.disconnect()
-    // `place` reads everything it needs through refs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -93,7 +81,6 @@ export function HeaderPicture({
   const zoomBy = (delta: number) =>
     change({ ...framingRef.current, zoom: framingRef.current.zoom + delta })
 
-  // Wheel and pinch zoom need a listener that may cancel the page's scroll.
   useEffect(() => {
     const frame = frameRef.current
     if (!frame || !adjusting) return
@@ -105,11 +92,9 @@ export function HeaderPicture({
     }
     frame.addEventListener("wheel", wheel, { passive: false })
     return () => frame.removeEventListener("wheel", wheel)
-    // `change` reads everything it needs through refs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [adjusting])
 
-  // On the next frame, after whatever opened adjusting has settled its focus.
   useEffect(() => {
     if (!adjusting) return
     const frame = requestAnimationFrame(() => frameRef.current?.focus())
@@ -153,7 +138,6 @@ export function HeaderPicture({
             ArrowUp: [0, keyStep],
             ArrowDown: [0, -keyStep],
           }
-          // With ⌘ or Ctrl held, + and - are the window's (its zoom), not the picture's.
           const windows = event.metaKey || event.ctrlKey
           if (Object.hasOwn(moves, event.key)) {
             event.preventDefault()
@@ -178,7 +162,6 @@ export function HeaderPicture({
       >
         <img ref={imageRef} src={url} alt="" draggable={false} onLoad={place} />
       </div>
-      {/* Outside the picture's fade, so it stays crisp. */}
       {adjusting ? (
         <div
           className="desktop-header-toolbar"

@@ -17,7 +17,6 @@ import { ToolSteps } from "./tool-steps"
 let root: Root
 let host: HTMLDivElement
 
-// Agent replies are drawn by Words, which the kit loads on first draw.
 beforeAll(() => preloadReplyMarkdown())
 
 beforeEach(() => {
@@ -65,7 +64,6 @@ it("shows a thread's report as one line: its chat and what it did, never the rep
   expect(line?.textContent).toBe("Agent report from Session b responded")
   expect(host.textContent).not.toContain("secret reply")
   expect(host.textContent).not.toContain("e-7")
-  // Pressed, the pill brings that chat to the front.
   await act(async () =>
     host.querySelector<HTMLButtonElement>('[data-chat-pill="b"]')?.click(),
   )
@@ -208,7 +206,6 @@ it("draws a known chat's id in plain prose as its pill; other ids, code and link
   expect(host.querySelectorAll(`[data-chat-pill="${known}"]`)).toHaveLength(1)
   expect(host.textContent).toContain(`not ${unknown}.`)
   expect(host.querySelector("a")?.textContent).toBe(known)
-  // One pill: the copies in the link and the code block stay as written.
 })
 
 it("names a chat a tool step acted on as its pill, drawn still inside the step's row", async () => {
@@ -233,7 +230,6 @@ it("names a chat a tool step acted on as its pill, drawn still inside the step's
       </Provider>,
     ),
   )
-  // Opened, the trace draws its rows.
   await act(async () =>
     host
       .querySelector<HTMLButtonElement>(
@@ -245,7 +241,6 @@ it("names a chat a tool step acted on as its pill, drawn still inside the step's
   expect(pill?.textContent).toBe(`Session ${known}`)
   expect(pill?.hasAttribute("data-still")).toBe(true)
   expect(pill?.tagName).toBe("SPAN")
-  // The row keeps the press: no control inside it.
   expect(
     pill?.closest("[data-slot=tool-trace-step]")?.querySelectorAll("button"),
   ).toHaveLength(0)

@@ -9,9 +9,7 @@ export interface ComposerModel {
   provider: string
   modelId: string
   displayName: string
-  /** `null` for a model that does not reason; its levels, provider's order, where it does. */
   reasoning: { effortLevels: readonly string[]; startLevels: readonly string[] } | null
-  /** Whether the provider publishes a fast mode for the model. */
   fastMode: boolean
   maxContextWindowTokens: number
 }
@@ -22,8 +20,6 @@ export interface ComposerProvider {
   models: ComposerModel[]
 }
 
-/** Names a provider for people: a model provider by its own name, an agent's
- * catalog provider by the agent's described name, any other by its id. */
 export function providerLabel(id: string): string {
   const agent = agentForCatalogProvider(id)
   return (
@@ -31,12 +27,10 @@ export function providerLabel(id: string): string {
   )
 }
 
-/** The agent whose mark stands for a catalog provider, if nessa runs one for it. */
 export function agentForProvider(id: string): AgentId | undefined {
   return agentForCatalogProvider(id)
 }
 
-/** Groups models by provider, keeping the catalog's order within and between groups. */
 export function groupByProvider(models: readonly ComposerModel[]): ComposerProvider[] {
   const groups: ComposerProvider[] = []
   for (const model of models) {
@@ -67,8 +61,6 @@ export function listedModel(
   return models.find((model) => model.provider === provider && model.modelId === modelId)
 }
 
-/** Opens on the model the first agent setup offers runs by default, when the
- * list has it, otherwise on the list's first model. */
 export function defaultComposerModel(
   models: readonly ComposerModel[],
 ): ComposerModel | undefined {
@@ -82,28 +74,13 @@ export function defaultComposerModel(
   )
 }
 
-/** A thinking level a reasoning model accepts, as the composer offers it. */
 export interface ThinkingLevel {
-  /** The provider's own name for the level, as the catalogue records it. */
   readonly value: string
   readonly label: string
   readonly description: string
-  /**
-   * Past Max: a level the model's provider publishes beyond its `max`, the
-   * most it will think. It is named Ultra. Only a
-   * model whose catalogue entry lists one has it.
-   */
   readonly utmost?: true
 }
 
-/**
- * How the model picker words the level names providers publish, least
- * first. This is the control's look, not the SDK's: the catalogue keeps each
- * provider's names and order (ADR 302), and nothing here adds a level to a
- * model — a model is offered exactly the levels its entry lists. The order
- * here only says how near one name stands to another, for a choice carried
- * from one model to the next (`offeredLevelIndex`).
- */
 const levelWords: readonly { name: string; label: string; description: string }[] = [
   { name: "none", label: "None", description: "Answers without thinking" },
   { name: "low", label: "Low", description: "Quick answers" },
@@ -122,12 +99,6 @@ export function startLevelsFor(
   return thinkingLevelsFor(model).filter(({ value }) => starts.includes(value))
 }
 
-/**
- * The levels a model accepts, least first: exactly those its catalogue entry
- * lists, in its provider's order — none for a model that does not reason or
- * has none recorded. A level listed after `max` is Ultra (`utmost`). A name
- * with no words above is shown as the provider writes it.
- */
 export function thinkingLevelsFor(
   model: ComposerModel | undefined,
 ): readonly ThinkingLevel[] {
@@ -145,14 +116,6 @@ export function thinkingLevelsFor(
   })
 }
 
-/**
- * Which of `levels` stands for `value`: the level itself, or — for a level
- * this model does not offer — the highest it offers below it, so a choice
- * carried across a change of model is shown as near as the model allows and
- * never as a lower one than it can give; the first level where it offers
- * none below. Only levels whose names are worded (`levelWords`) stand below
- * or above anything. An unknown value is the first level.
- */
 export function offeredLevelIndex(
   levels: readonly ThinkingLevel[],
   value: string,
@@ -169,23 +132,10 @@ export function offeredLevelIndex(
   return below
 }
 
-/**
- * Where a level's name stands among the names the control words, least
- * first — the same whichever model offers it; -1 for a name it does not word.
- * Only for carrying a choice from one model to another (`offeredLevelIndex`):
- * within one model, which level is more is its own order.
- */
 export function levelRank(value: string | undefined): number {
   return levelWords.findIndex((entry) => entry.name === value)
 }
 
-/**
- * A model's name in few words, for a composer too narrow for the whole of it:
- * the name without the word every model of its provider starts with ("Claude
- * Opus 5" is "Opus 5"), so two models still read apart. A provider whose
- * names share no first word keeps them whole. Derived from the catalogue,
- * never written out.
- */
 export function shortModelName(
   model: ComposerModel,
   models: readonly ComposerModel[],

@@ -1,30 +1,10 @@
-/**
- * Where a conversation's subagents are read from, and the join of several
- * such sources. Read only: a source has no send. `forSession` returns one
- * stable value until `subscribe` fires (`join.test.ts`).
- *
- * ```text
- *   source.forSession ──▶ unread | ready(subagents, unreadable) | failed
- *   joinSubagentSources([{ key, source }, …])
- *        │  repeated key: throws before any source is read
- *        ▼
- *   one SubagentSource: unread while any source that has not failed is unread;
- *   otherwise ready, with the failed sources' keys in unreadable
- * ```
- */
 import { decodeId, encodeId } from "../../model/id-encoding"
 import type { Subagent } from "../model/subagent"
 
-/** Why a source could not be read. One kind: it is not available. */
 export interface SubagentFailure {
   readonly kind: "unavailable"
 }
 
-/**
- * What a source says of one conversation. `unreadable` names sources that
- * failed; a single source leaves it empty. `ready`'s subagents carry that
- * source's own ids until a join rewrites them.
- */
 export type SubagentRead =
   | { readonly kind: "unread" }
   | {
@@ -34,36 +14,23 @@ export type SubagentRead =
     }
   | { readonly kind: "failed"; readonly failure: SubagentFailure }
 
-/**
- * A source of subagents. `forSession` answers from what it already holds and
- * returns the same value until it notifies. `subscribe` hears that it changed.
- */
 export interface SubagentSource {
   forSession(sessionId: string): SubagentRead
   subscribe(listener: () => void): () => void
 }
 
-/** Where a join says that a source repeated an id. */
 export interface SubagentLog {
   warn(message: string): void
 }
 
-/** The plugin id the panel is registered under. The sample's widget card uses the same word. */
 export const subagentsPluginId = "subagents"
 
-/** The key the sample source is joined under. */
 export const sampleSubagentKey = "sample"
 
-/**
- * A joined id: the source's key, `:`, and the source's own id, each through
- * the desktop's encoder so a `:` or a lone surrogate in either cannot collide
- * with another pair (`join.test.ts`).
- */
 export function joinedSubagentId(sourceKey: string, sourceId: string): string {
   return `${encodeId(sourceKey)}:${encodeId(sourceId)}`
 }
 
-/** The key and source id a joined id was built from, or `null` when it was not. */
 export function splitJoinedSubagentId(
   joined: string,
 ): { readonly sourceKey: string; readonly sourceId: string } | null {
@@ -75,7 +42,6 @@ export function splitJoinedSubagentId(
   return { sourceKey, sourceId }
 }
 
-/** Raised when `joinSubagentSources` is given one key twice, before it reads a source. */
 export class RepeatedSubagentSourceKey extends Error {
   readonly key: string
 
@@ -93,18 +59,6 @@ interface Part {
   readonly source: SubagentSource
 }
 
-/**
- * One source over several, keyed. A repeated key throws before any lookup
- * is built and before any source is read. While any source that has not
- * failed is unread, the join is unread. Once the rest are ready, it is ready
- * with their subagents and the keys of those that failed. Every source
- * failing is `failed`, not an empty list.
- *
- * A source that repeats an id is taken in once per update: the first copy
- * is kept, and `log` is told once for that update. The joined read is cached
- * until a source notifies, so a later read of the same update does not tell
- * it again.
- */
 export function joinSubagentSources(
   parts: readonly Part[],
   log: SubagentLog,
@@ -122,9 +76,6 @@ export function joinSubagentSources(
   >()
   const listeners = new Set<() => void>()
 
-  // Subscribed for the join's life. Composition holds one join for the
-  // window; an update that lands while nobody is listening is still taken
-  // in on the next read, because the generation moved and the cache dropped.
   for (const part of parts) {
     part.source.subscribe(() => {
       generation.set(part.key, (generation.get(part.key) ?? 0) + 1)
@@ -157,7 +108,6 @@ export function joinSubagentSources(
   }
 }
 
-/** A source that has not read anything. A window without the sample uses it, and does not pretend the list is empty. */
 export function unreadSubagentSource(): SubagentSource {
   const unread: SubagentRead = { kind: "unread" }
   return {

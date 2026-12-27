@@ -7,11 +7,9 @@ import {
 import type { AttachmentRefusal } from "../application/attachment-notice"
 import type { AttachmentDestination } from "./use-file-attachments"
 
-/** Preserve the receiving draft and block its submission until traversal settles. */
 export function useFolderDrop(
   captureDestination: () => AttachmentDestination,
   addFiles: (files: readonly File[], destination: AttachmentDestination) => void,
-  /** Named, not assumed: a walk can finish after somebody has changed tabs. */
   refuse: (refusal: AttachmentRefusal, destination: AttachmentDestination) => void,
 ) {
   const operations = React.useRef(
@@ -34,8 +32,6 @@ export function useFolderDrop(
     [],
   )
   function addFolderEntries(entries: FileSystemEntry[]) {
-    // The DOM event can arrive after a provider commit but before this hook's
-    // render-time owner would have been refreshed. Own the walk at the drop.
     const destination = captureDestination()
     if (
       [...operations.current].some(

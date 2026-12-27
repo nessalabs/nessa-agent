@@ -20,7 +20,6 @@ beforeEach(() => {
 })
 
 it("shows retained input metadata, reading back only the image the conversation holds", async () => {
-  // Still on its way: the tile is its labelled placeholder meanwhile.
   const read = vi.fn(() => new Promise<Blob>(() => {}))
   const save = vi.fn(async () => "cancelled" as const)
   const transcript = transcriptFrom(

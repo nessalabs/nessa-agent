@@ -5,15 +5,7 @@ export type Environment = {
   readonly sampleWorkspace: boolean
   readonly stage: Stage
   readonly mockAgents: boolean
-  /**
-   * Where the local gateway answers, as an origin with no trailing slash.
-   *
-   * Empty means this page's own origin: a development server proxies the
-   * gateway onto it, so a browser preview reaches it without naming a port.
-   * A packaged build has no proxy and talks to the gateway directly.
-   */
   readonly gatewayBaseUrl: string
-  /** Explicit gateway origin supplied by the build environment, if any. */
   readonly gatewayBaseUrlOverride?: string
   readonly permissionGuideTrial: boolean
   readonly conversation:
@@ -30,8 +22,6 @@ function gatewayBaseUrl(
   stage: Stage,
 ): string {
   const configured = source.VITE_NESSA_GATEWAY_URL
-  // A packaged build has no proxy, so it names the port its own stage listens
-  // on — prod's 7420 for a shipped app, and the dev port for a dev stage.
   if (configured === undefined) return developmentBuild ? "" : gatewayOrigin(stage)
   if (configured === "") return ""
   let url: URL
@@ -46,7 +36,6 @@ function gatewayBaseUrl(
   return url.origin
 }
 
-/** Pure parser. Tests pass a map; only the Vite adapter reads import.meta.env. */
 export function loadEnvironment(
   source: EnvSource,
   developmentBuild = false,

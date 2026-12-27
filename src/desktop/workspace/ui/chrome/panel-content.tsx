@@ -68,15 +68,8 @@ import {
 import { IconButton } from "../../../ui/icon-button"
 import { WidgetTrail } from "../panes/widget-trail"
 
-/** A tab's id: the widget's item key, one-to-one with the widget (`pane-item.ts`). */
 const tabId = (widget: WidgetRef): string => paneItemKey(widgetItem(widget))
 
-/**
- * What the right panel shows: the focused chat's own panel (ADR 326's
- * `panel` place) — its widgets as tabs across the panel's top row, the one
- * in front drawn below — or, with none open, a note saying so. Chats have no
- * tabs; only what opens in the panel does.
- */
 export const PanelContent = memo(function PanelContent({ open }: { open: boolean }) {
   const sessionId = useWorkspaceSelector(selectFocusedSessionId)
   const panels = useWorkspaceSelector((state) => state.workspace.panels)
@@ -116,8 +109,6 @@ export const PanelContent = memo(function PanelContent({ open }: { open: boolean
       setStandalone(close ? closeInPanel(panel, widget) : showInPanel(panel, widget))
     else dispatch((close ? closePanelTab : showPanelTab)({ sessionId, widget }))
   }
-  // Keep each live tab's history while the panel is folded or another chat is
-  // in front. Removing its tab (or its chat) unmounts and destroys the child.
   const owners: [string | null, ChatPanel][] = Object.entries(panels)
   if (standalone) owners.push([null, standalone])
   const browsers = owners.flatMap(([owner, owned]) =>
@@ -287,12 +278,6 @@ export const browserView = lazySurface<BrowserProps>("Browser", () =>
   })),
 )
 
-/**
- * Each widget's title as its plugin names it (`widgetTitle`), one answer at a
- * time: every widget's answer is its own subscription (`WidgetAnswerOf`),
- * each held under its widget's key, so a tab closed or opened re-reads only
- * what moved.
- */
 function WithTitles({
   widgets,
   titles = [],
@@ -321,12 +306,6 @@ function WithTitles({
   )
 }
 
-/**
- * The tab in front: its widget's trail — the way back to the conversation it
- * belongs to — and, where the plugin draws one, the window (expand); then the
- * widget's host draws the rest (`WidgetBody`). Its view's steps back answer
- * Escape while focus is in the panel.
- */
 const PanelWidget = memo(function PanelWidget({
   sessionId,
   widget,
@@ -372,7 +351,6 @@ function PanelWidgetParts({
   const title = widgetTitle(answer)
   const [crumb, setCrumb] = useState<WidgetCrumb | null>(null)
   const host = usePanelWidgetHost(sessionId, widget, origin, steps, setCrumb)
-  // Back to the conversation: focused where it is, or shown in the focused pane.
   const toOrigin = useCallback(
     (origin: string) => dispatch(openSession({ sessionId: origin })),
     [dispatch],
@@ -383,7 +361,6 @@ function PanelWidgetParts({
       className="workspace-panel-widget"
       {...{ [panelWidgetAttribute]: tabId(widget) }}
       role="tabpanel"
-      // Paired with its tab (`ChatTabs` names each tab's panel so).
       id={`chat-tab-panel-${tabId(widget)}`}
       aria-labelledby={`chat-tab-${tabId(widget)}`}
     >

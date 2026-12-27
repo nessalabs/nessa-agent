@@ -51,7 +51,6 @@ import "./conversation.css"
 
 const nothing = () => {}
 
-/** A session's unsent text, held in the workspace so it outlives a change of layout. */
 function useComposerText(sessionId: string) {
   const dispatch = useWorkspaceDispatch()
   const live = useWorkspaceSelector((state) => selectComposerDraft(state, sessionId))
@@ -87,14 +86,6 @@ function useComposerActions(sessionId: string) {
   return { send, changeModel: canChangeModel ? changeModel : undefined }
 }
 
-/**
- * Stop, while the session's agent is at work (`atWork`): what the docked
- * composer's send button becomes. Held as asked until the stop settles, so
- * one press asks once; the turn's end arrives as the source's update.
- * A removed session keeps that Stop until its box goes. The transcript is
- * already gone, and the live read would turn the button back into Send
- * while the held conversation still shows the turn.
- */
 function useStop(sessionId: string) {
   const dispatch = useWorkspaceDispatch()
   const workingLive = useWorkspaceSelector((state) => selectAtWork(state, sessionId))
@@ -110,14 +101,6 @@ function useStop(sessionId: string) {
 }
 
 const noModels: readonly ComposerModel[] = []
-/**
- * A new session's home in a pane: the window's scene, greeting and composer,
- * the composer wired to this session, so the model chosen here is the one it
- * keeps and its first message starts it. `onSend` lets the pane measure the
- * home before the conversation replaces it. Its composer sits in the dock's
- * box, so a small pane docks it at the foot as a conversation's
- * (`conversation.css`).
- */
 export const PaneHome = memo(function PaneHome({
   sessionId,
   onSend,
@@ -166,8 +149,6 @@ export const PaneHome = memo(function PaneHome({
       quotes={quotes}
       text={draft?.text ?? ""}
       onTextChange={onTextChange}
-      // Talk starts the chat by voice: the call's first send starts it, and
-      // the call goes on in the conversation that then takes this home's place.
       voice={voice}
       voiceDock={
         <>
@@ -175,17 +156,11 @@ export const PaneHome = memo(function PaneHome({
           {secrets.panel}
         </>
       }
-      // Docked as a conversation's composer is, where the pane is small (`conversation.css`).
       composerClassName="workspace-dock"
     />
   )
 })
 
-/**
- * A conversation in a pane: the transcript, and a composer docked at its
- * foot. The workspace's focus owner follows the field removed with a home;
- * this view does not focus or measure a second composer during that commit.
- */
 export const Conversation = memo(function Conversation({
   sessionId,
   onHeadingVisible,
@@ -212,7 +187,6 @@ export const Conversation = memo(function Conversation({
   }, [arrival, onArrivalDone])
 
   return (
-    // Its transcript and its composer are each a part of the pane to a drag's preview.
     <div
       ref={conversationRef}
       className="workspace-conversation"
@@ -251,9 +225,7 @@ export const Conversation = memo(function Conversation({
   )
 })
 
-/** The window's call, above the composer, when it talks to this conversation. */
 function ConversationVoice({ sessionId }: { sessionId: string }) {
-  // The call's light takes the colour of the agent the chat runs.
   const model = useNextModel(sessionId)
   const agent = model ? agentOf(model) : undefined
   return (
@@ -265,7 +237,6 @@ function ConversationVoice({ sessionId }: { sessionId: string }) {
   )
 }
 
-/** The docked composer, showing the model the session's next message is sent with. */
 const DockComposer = memo(function DockComposer({ sessionId }: { sessionId: string }) {
   const model = useNextModel(sessionId)
   const models = useSessionModels(sessionId)
@@ -339,19 +310,12 @@ const DockComposer = memo(function DockComposer({ sessionId }: { sessionId: stri
         images={images}
         quotes={quotes}
         companions={<ComposerCompanions sessionId={sessionId} />}
-        // In a conversation the field is a reply, and says so in fewer words than the home's question.
         placeholder={nothingSaid ? "Ask something…" : "Reply…"}
       />
     </>
   )
 })
 
-/**
- * The foot of a chat shared with the person, by what the share gives them:
- * Read only; a note its owner sees and its agent is never handed; a message
- * to its agent; or that their access ended. The owner's settings are not
- * offered, and a refused step leaves its words to send again.
- */
 function GuestFoot({
   sessionId,
   viewer,

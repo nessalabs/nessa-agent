@@ -5,7 +5,6 @@ import {
   type RunningAnimation,
 } from "./motion-preference"
 
-/** A stand-in animation: where it ends (Infinity for an endless one), and whether it was finished. */
 function animation(end: number) {
   const made = {
     finished: false,
@@ -19,12 +18,6 @@ function animation(end: number) {
 
 type Fake = ReturnType<typeof animation>
 
-/**
- * Every arrangement of four animations: each one running before the change
- * or not, after it or not, and ending on its own or endless. A change to the
- * motion setting must finish exactly the ones it started that end on their
- * own, and touch nothing else.
- */
 describe("a change to the motion setting starts no motion", () => {
   const places = ["gone", "before only", "after only", "both"] as const
   const ends = [180, Infinity] as const
@@ -51,7 +44,6 @@ describe("a change to the motion setting starts no motion", () => {
       const page = {
         getAnimations: (): Fake[] => {
           reads += 1
-          // The first read is before the change, the second after it.
           expect(changed).toBe(reads === 1 ? 0 : 1)
           return reads === 1 ? before : after
         },

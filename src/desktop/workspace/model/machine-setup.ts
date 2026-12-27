@@ -5,23 +5,16 @@ export type MachineSetupStepKind =
 
 export interface MachineSetupStep {
   readonly step: MachineSetupStepKind
-  /** When it began, on the window's clock. */
   readonly startedAtMs: number
-  /** When it ended, on the window's clock; absent while it runs. */
   readonly endedAtMs?: number
 }
 
 export interface MachineSetup {
   readonly state: "running" | "ready" | "failed"
-  /** The message whose send this opening served. */
   readonly executionId?: string
   readonly steps: readonly MachineSetupStep[]
 }
 
-/**
- * The words for a step, as the live row says them. "Starting" names the
- * chat's agent when the source said which one it is.
- */
 export function setupStepLabel(step: MachineSetupStepKind, agent?: string): string {
   switch (step) {
     case "creating":
@@ -39,20 +32,14 @@ export function setupStepLabel(step: MachineSetupStepKind, agent?: string): stri
   }
 }
 
-/** The opening under way, if any. */
 export function runningSetup(
   setups: readonly MachineSetup[] | undefined,
 ): MachineSetup | undefined {
   return setups?.find((setup) => setup.state === "running" && setup.steps.length > 0)
 }
 
-/**
- * A machine ready this quickly says nothing after the reply: the wait was
- * not one a person noticed.
- */
 export const SETUP_WORTH_A_LINE_MS = 2000
 
-/** How long a finished opening took, from its first step to its last. */
 export function setupTookMs(setup: MachineSetup): number {
   const first = setup.steps[0]
   const last = setup.steps[setup.steps.length - 1]
@@ -60,17 +47,10 @@ export function setupTookMs(setup: MachineSetup): number {
   return Math.max(0, (last.endedAtMs ?? last.startedAtMs) - first.startedAtMs)
 }
 
-/** The folded line above a reply whose send waited on its machine. */
 export function setupReadyLabel(setup: MachineSetup): string {
   return `Container ready in ${Math.max(1, Math.round(setupTookMs(setup) / 1000))}s`
 }
 
-/**
- * Whether the machine opening that `executionId`'s send waited on failed: one
- * that names it, or, for a chat the gateway has taken no message of, one
- * that names none (made as the chat was created, which its first send
- * waited on; the gateway lists no other opening that names no message).
- */
 export function setupFailedFor(
   setups: readonly MachineSetup[] | undefined,
   executionId: string,

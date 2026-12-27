@@ -29,16 +29,10 @@ import {
 } from "../model/shares"
 import "./shares.css"
 
-/** A change the person asks of one share row; the caller sends it. */
 export type RowChange =
   | { readonly access: ShareAccess; readonly endsAtMs: number | undefined }
   | { readonly access: null }
 
-/**
- * One share: who it is with, and its access and end on the right. Its menu
- * changes the access, the end date, or removes it. An ended share is dimmed;
- * picking an access shares it again with no end.
- */
 export function ShareRow({
   share,
   candidates,
@@ -133,7 +127,6 @@ export function ShareRow({
   )
 }
 
-/** A date for a share to end on: the end of that day, in the person's time zone. */
 export function PickDateDialog({
   onPick,
   onCancel,

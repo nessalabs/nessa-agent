@@ -1,9 +1,3 @@
-/**
- * Settings › Connections › Accounts › Voice: the OpenAI key voice calls are
- * minted with. The gateway keeps it in its vault and never gives it back;
- * the row says only whether one is saved, and offers to add it (in a
- * dialog) or remove it.
- */
 import { useContext, useEffect, useRef, useState } from "react"
 import type { VoiceKeyOutcome } from "../../voice/adapters/voice-gateway"
 import { useVaultSettled, useVaultUnlock } from "../../../vault"
@@ -63,7 +57,6 @@ export function VoiceKeyRow() {
     }
   }
 
-  // One word of state, and one button: the key is typed in a dialog.
   return (
     <>
       <ItemRow

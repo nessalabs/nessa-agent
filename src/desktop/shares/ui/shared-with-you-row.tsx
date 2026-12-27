@@ -3,10 +3,6 @@ import { reachedMore, reachedWork } from "../model/reached"
 import { receivedWork } from "../model/shares"
 import { useReachedShares, useReceivedShares } from "./shares-context"
 
-/**
- * The Tasks sidebar's Shared with you row: there only while something is
- * shared with the person, with how many things are.
- */
 export function SharedWithYouRow() {
   const sidebar = useSidebarView()
   const { read } = useReceivedShares()

@@ -1,13 +1,3 @@
-/**
- * What an empty conversation says under its avatar, and what it leaves to the
- * notice.
- *
- * Two surfaces describe one connection: this label, and the connection notice
- * that carries the reason and the retry. When the label repeated the reason,
- * a refused credential was printed twice on one short panel — identical
- * sentences, with the button attached to only one of them. The label owns the
- * state; the notice owns the explanation.
- */
 import { describe, expect, it } from "vitest"
 
 import { statusLabel, type SessionState } from "./types"

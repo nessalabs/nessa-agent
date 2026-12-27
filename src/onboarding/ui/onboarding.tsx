@@ -40,25 +40,17 @@ import {
 } from "../model/onboarding"
 import type { LingerShown, LingerView } from "../model/linger"
 
-/** The id the setup window's `aria-labelledby` points at. Every step titles the
- * dialog with its own heading, so there is exactly one of these on screen. */
 export const SETUP_HEADING_ID = "nessa-setup-heading"
 
-/** Every button in a setup pane: one height, one width, one shape. */
 const PANE_BUTTON = "h-11 w-full rounded-full nessa-text-3 font-medium"
 
-/** A step's way on: the pane's one dark pill, as wide as its words. */
 const PANE_PILL = "h-11 self-start rounded-full px-6 nessa-text-3 font-medium"
 
-/** One row of the agent picker, on the pane's dark glass. */
 const OPTION =
   "flex w-full items-center gap-3 rounded-xl border border-border bg-card/55 px-3 py-2.5 text-left transition-[background-color,border-color,box-shadow] outline-none hover:bg-card/85 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40 aria-pressed:border-foreground/55 aria-pressed:bg-card aria-pressed:shadow-md"
 
-/** A step's heading in the pane. */
 const PANE_HEADING = "nessa-setup-display font-semibold text-foreground"
 
-/** The steps the dots count. Linger is the last step's own question, so it
- * keeps the last dot rather than adding one only some systems ever see. */
 const DOTTED_STEPS = ["welcome", "agent", "summon"] as const
 
 function dotFor(step: OnboardingState["step"]): number {
@@ -66,35 +58,14 @@ function dotFor(step: OnboardingState["step"]): number {
   return DOTTED_STEPS.indexOf(step)
 }
 
-/**
- * What the summon step says, which is a different thing at each press.
- *
- * The same keys do both jobs, so the copy has to name the one that has not
- * been shown yet: first that it summons, then that the very same press puts it
- * away, then that the pair of them is the whole trick.
- *
- * What the panel is doing comes from the host, not from a press count, so this
- * cannot end up telling someone to hide a panel that is already hidden.
- */
 function summonHeading(state: OnboardingState, configured: boolean) {
   if (!configured) return "No summon shortcut is set"
   if (state.summonTaught) return "That’s all it takes"
   if (state.summon === "shown") return "Press it again to hide"
-  // No press has been reported yet. The panel could already be showing (it
-  // is, at this point, on Linux) or not — this step does not know, and
-  // "Summon it from anywhere" would be wrong for whichever it turns out not
-  // to be. Neutral copy is correct regardless of where the panel started.
   if (state.summon === undefined) return "Try it now"
   return "Summon it from anywhere"
 }
 
-/**
- * One step of setup: its words and controls, on the pane.
- *
- * The pane is the step's focus target and its scroller. Everything in it is in
- * normal flow, centred down the pane, and the pane scrolls: a button clipped
- * off the window at a large text size is a setup nobody can finish.
- */
 const SetupPane = React.forwardRef<
   HTMLDivElement,
   { step: OnboardingState["step"]; children: React.ReactNode }
@@ -111,22 +82,6 @@ const SetupPane = React.forwardRef<
   )
 })
 
-/**
- * What an agent that cannot be picked is waiting on: a mark, and the words it
- * stands for.
- *
- * The words are the mark's name — announced, and shown beside it when the row
- * is hovered or focused — rather than printed on every row. A column of sentences down the list is noise, and
- * most of these differ only in which small fix they ask for, which a glyph says
- * at a glance.
- *
- * A gateway that failed to start is not listed here at all. It is not a fact
- * about any one agent, so the picker gives way to a screen of its own.
- *
- * "Nothing answered" is not a fact about the agent and does not read as one.
- * Collapsing an unreachable gateway into the same words as an agent Nessa does
- * not support yet told someone their setup was fine when it was not.
- */
 type ReadinessNote = { text: string; Icon: typeof Check; spin?: boolean }
 
 function readinessNote(
@@ -144,24 +99,14 @@ function readinessNote(
   }
   if (readiness === "not-installed") return { text: "Not installed", Icon: CircleDashed }
   if (readiness === "unverified") return { text: "Couldn’t verify", Icon: CircleAlert }
-  // Not "not installed": this Nessa was not set up to run it, and the agent may
-  // be sitting on the machine already. Telling someone to install what they
-  // have is advice that cannot work however many times they take it.
   if (readiness === "not-configured") {
     return { text: "Not set up here", Icon: Settings }
   }
-  // Each failure keeps a mark of its own, so which one it is can be told at a
-  // glance and is not left to the words alone.
   if (failure === "unreachable") return { text: "Can’t reach Nessa", Icon: Unplug }
   if (failure === "unreadable") return { text: "Unexpected answer", Icon: CircleHelp }
   return { text: "Checking…", Icon: LoaderCircle, spin: true }
 }
 
-/** How far the private runtime copy has got, as a percent of bytes when the
- * host reported a size, otherwise of files. An empty total stays at zero.
- * While the host is still copying, 100 is held back: rounding a nearly
- * finished byte count, or a byte total that ignores a zero-length file still
- * syncing, would otherwise read as done. */
 function runtimeCopyValue(progress: RuntimeCopy): number {
   const total = progress.bytesTotal > 0 ? progress.bytesTotal : progress.filesTotal
   const completed =
@@ -172,8 +117,6 @@ function runtimeCopyValue(progress: RuntimeCopy): number {
   return percent
 }
 
-/** Shown while files are still finishing `sync_all`. Settled and a missing
- * report draw nothing. An agent's own readiness decides whether it can be picked. */
 function RuntimeCopyBar({ progress }: { progress?: RuntimeCopy }) {
   if (progress?.state !== "copying") return null
   const value = runtimeCopyValue(progress)
@@ -190,15 +133,6 @@ function RuntimeCopyBar({ progress }: { progress?: RuntimeCopy }) {
   )
 }
 
-/** One listed agent: its mark, its name, and what it is waiting on. An agent
- * that cannot run is shown with the reason rather than hidden — a missing
- * Claude is a question, and a Claude that says it needs signing in is an
- * answer.
- *
- * Which is why the unpickable ones are `aria-disabled` rather than `disabled`.
- * A disabled button is out of the tab order, so the reason it carries — the
- * entire point of listing it — was reachable by a screen reader in browse mode
- * and by nobody else. It stays focusable and does nothing when pressed. */
 function AgentOption({
   id,
   name,
@@ -220,14 +154,8 @@ function AgentOption({
   return (
     <button
       type="button"
-      // Plain toggles rather than a radio group. The group announced the
-      // arrow-key pattern a radio group promises and implemented none of it:
-      // arrows did nothing and every option was its own tab stop. Saying what
-      // the markup actually does is the smaller of the two honest changes.
       aria-pressed={selected}
       aria-disabled={note ? true : undefined}
-      // The note is only a mark on screen, so the option is named outright with
-      // the words the mark stands for.
       aria-label={note ? `${name}, ${note.text.toLowerCase()}` : name}
       onClick={() => {
         if (note) return
@@ -271,7 +199,6 @@ function AgentOption({
   )
 }
 
-/** Sentences for one host tag. `enabled` is the only claim of logged-out operation. */
 function lingerCopy(shown: LingerShown): { heading: string; detail: string } {
   switch (shown) {
     case "offer":
@@ -307,7 +234,6 @@ function lingerCopy(shown: LingerShown): { heading: string; detail: string } {
   }
 }
 
-/** The linger step. What it says is the host's `shown` tag. */
 export const LingerStep = React.forwardRef<
   HTMLDivElement,
   {
@@ -369,11 +295,6 @@ export const LingerStep = React.forwardRef<
   )
 })
 
-/**
- * Whether the agent picker is what setup is showing. A gateway that did not
- * come up replaces it with a retry, so the picture beside it has no agents to
- * stand there either.
- */
 export function showsPicker(
   state: OnboardingState,
   gatewayStartup: GatewayStartupStatus,
@@ -385,31 +306,18 @@ export function showsPicker(
   )
 }
 
-/** The figure a described agent names, when the design system draws it. */
 function figureOf(agent: AgentId | undefined): FigureId | undefined {
   const figure = agent === undefined ? undefined : agentChoice(agent)?.description.figure
   return agentFigureKinds.find((kind) => kind === figure)
 }
 
-/** The figures the picture shows: each setup agent's figure. */
 function showcase(): readonly FigureId[] {
   const figures = setupAgents().flatMap((choice) => figureOf(choice.id) ?? [])
   return [...new Set(figures)]
 }
 
-/** How long a figure plays once its agent is chosen, before it rests again. */
 const CHOSEN_PLAY_MS = 2_400
 
-/**
- * The picture beside the picker, taken over by one agent: the chosen one, else
- * Claude. It follows the choice and nothing else, so pointing along the rows
- * leaves it alone and a click is what turns it. The whole picture wears that
- * agent's card background, which fades across when the choice changes, with
- * its figure standing on it; a new choice plays the figure for a moment.
- * Every background is drawn and only the shown one is opaque, so a change is
- * a crossfade rather than a cut. The figure is keyed by agent and fades in
- * fresh. Decorative: the rows say all of it, so nothing here is named.
- */
 export function AgentShowcase({ chosen }: { chosen: AgentId | undefined }) {
   const figures = showcase()
   const shown: FigureId | undefined = figureOf(chosen) ?? figures[0]
@@ -435,8 +343,6 @@ export function AgentShowcase({ chosen }: { chosen: AgentId | undefined }) {
   )
 }
 
-/** True for a moment after `value` changes, never for the value it started
- * with: the figure on screen when the picker opens has not just been chosen. */
 function usePlayOnChange<T>(value: T): boolean {
   const last = React.useRef(value)
   const [playing, setPlaying] = React.useState(false)
@@ -450,15 +356,6 @@ function usePlayOnChange<T>(value: T): boolean {
   return playing
 }
 
-/**
- * First-run setup, as the step on the pane and what the picture shows beside
- * it.
- *
- * This renders and dispatches; it holds no setup state and decides nothing.
- * Choosing an agent records the choice and nothing more — no credential is
- * collected and no provider is started — so the copy promises setup, not a
- * ready agent.
- */
 export function Onboarding({
   state,
   open = true,
@@ -478,44 +375,24 @@ export function Onboarding({
   runtimeCopy,
 }: {
   state: OnboardingState
-  /** Whether the window has opened. Until it has, the welcome waits to type
-   * and nothing takes the focus. Defaults to true. */
   open?: boolean
-  /** Secure-store effect injected by native setup composition. */
   apiKeys?: AgentApiKeySink
   gatewayStartup: GatewayStartupStatus
   accelerator?: string
-  /** The keyboard conventions this device writes shortcuts in. */
   platform: ShortcutPlatform
   onBegin: () => void
   onChoose: (id: AgentId) => void
   onConfirm: () => void
   onFinish: () => void
-  /** Enable linger. Absent on a surface that never reaches the step. */
   onAcceptLinger?: () => void
-  /** True while that enable has not returned. The buttons stop taking presses. */
   lingerPending?: boolean
-  /** Ask the runtimes again, for whoever has just fixed what was wrong. */
   onRecheck: () => void
-  /** Ask the native owner to reconcile the gateway again after a failure. */
   onRetryGateway: () => void
-  /** True while an ask is in flight. The button that starts one says so and
-   * stops taking presses, because each ask runs a real probe per agent and a
-   * button that looks inert invites being pressed again. */
   checking?: boolean
-  /** Private-runtime copy progress. Absent in a browser and after reporting
-   * stops. An agent's own readiness decides whether it can be picked. */
   runtimeCopy?: RuntimeCopy
 }) {
   const credentials = useAgentApiKeySave(apiKeys)
-  // Called unconditionally, as a hook must be; it only listens on the step
-  // that has keys to light.
   const held = useHeldKeys(state.step === "summon")
-  // Each step is a different subtree, so a button that moves setup on takes its
-  // own focus with it and leaves the caret on `<body>`. A keyboard user then
-  // tabs from the top of the document every time and a screen reader is told
-  // nothing at all. The new step takes the focus instead — once the window is
-  // open, because a pane still hidden behind the glow cannot hold it.
   const step = React.useRef<HTMLDivElement>(null)
   React.useEffect(() => {
     if (open) step.current?.focus()
@@ -539,22 +416,12 @@ export function Onboarding({
 
   if (state.step === "summon") {
     const heading = summonHeading(state, Boolean(accelerator))
-    // The lesson is the point of the step, so the primary action waits for it:
-    // offering it beforehand invites a click straight past the only thing the
-    // step is here to teach, and the button arriving *because* the keys lit is
-    // what says they worked. What must never wait for it is a way out. A
-    // configuration with no accelerator has nothing to press, and a chord is
-    // not something everyone can hold — either way the step was a dead end with
-    // no exit but abandoning setup, which records nothing and starts over.
     const taught = state.summonTaught === true || !accelerator
     return (
       <SetupPane ref={step} step={state.step}>
         <h1 id={SETUP_HEADING_ID} className={`nessa-setup-arrive ${PANE_HEADING}`}>
           {heading}
         </h1>
-        {/* The lesson's only report is that the heading changed, which is a
-          change nothing announces. A press of a global shortcut is exactly
-          the moment someone needs telling it registered. */}
         <p role="status" aria-live="polite" className="sr-only">
           {heading}
         </p>
@@ -600,15 +467,9 @@ export function Onboarding({
     )
   }
 
-  // A gateway that did not come up is the only thing worth saying: no agent can
-  // be checked, chosen or started until it does, so the list gives way to it
-  // rather than printing one failure beside every agent. The host's own words
-  // for what went wrong are for its log, not for this screen.
   if (!showsPicker(state, gatewayStartup)) {
     return (
       <SetupPane ref={step} step={state.step}>
-        {/* This replaces the list without the step changing, so nothing
-          moves focus to it; the failure has to announce itself. */}
         <div role="status" aria-live="polite" className="flex flex-col gap-3">
           <span className="flex size-11 items-center justify-center rounded-full border border-border bg-card text-foreground">
             <CircleAlert aria-hidden className="size-5" />
@@ -624,11 +485,6 @@ export function Onboarding({
     )
   }
 
-  // Nothing on the list can be picked. Every reason for that can stop being
-  // true while this screen is up — a sign-in done in another window, an agent
-  // installed in a terminal — and until now the answer setup happened to get
-  // first was the answer it kept for good. A gateway still starting is not
-  // stuck: every agent's mark says so, and the list fills in once it is up.
   const stuck =
     gatewayStartup.state !== "starting" &&
     !setupAgents().some((choice) => isChoosable(state, choice.id))
@@ -675,10 +531,6 @@ export function Onboarding({
       </div>
       <AgentApiKeyAuditWarning failure={credentials.auditFailure} />
       {stuck ? (
-        // Said once, under the list, rather than repeated on every agent:
-        // each agent's mark says what it is waiting on, and this says what to
-        // do about it. Polite rather than assertive, because it appears while
-        // the list above it is being read.
         <p
           role="status"
           aria-live="polite"
@@ -689,8 +541,6 @@ export function Onboarding({
             : "Install or sign in to an agent."}
         </p>
       ) : null}
-      {/* One column of identical buttons, so a second one lines up with
-        Continue instead of sitting beside it at a different size. */}
       <div className="flex flex-col gap-2">
         {stuck ? (
           <Button

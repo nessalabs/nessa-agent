@@ -1,26 +1,8 @@
-/**
- * Settings › Connections › Linked devices: pairing and revoking, as the
- * window manages them (#462). One reducer, from the desktop ordering table
- * in `docs/design/auth/device-pairing.md` (rows L1–L21); its tests are one
- * row at least one test, in `linked-devices.test.ts`.
- *
- * The window never retypes a gateway rule. Whether an enrollment may take a
- * step, and whether this sign-in may take it, is the gateway's answer, read
- * into the sentences here. Nothing is updated optimistically: a write that
- * may have changed what is open reads again, and that read is what is shown.
- *
- * The state names the request owning the current result (`pending`). The tab
- * sends it. Cancel may supersede a quiet poll whose read still physically runs.
- * An answer comes back as `answered` with the request's `seq`, so an answer
- * for a request since replaced changes nothing. A poll read does not clear
- * what an action just said.
- */
 import type { IntroducedPhone } from "../../devices/model/introduced-phones"
 import type { LinkedDevice as LinkedCredential } from "../../model/linked-device"
 
 export type Linking = "unknown" | "off" | "on" | "refused"
 
-/** What the host knows about a code it was shown. Expiry is the clock's. */
 export type CodeState = "open" | "used" | "cancelled"
 
 export interface ShownCode {
@@ -30,16 +12,12 @@ export interface ShownCode {
   readonly state: CodeState
 }
 
-/** An enrollment the owner can still approve or deny. */
 export interface WaitingDevice {
   readonly invitationId: string
   readonly phase: "claimed" | "approved" | "staging"
-  /** SHA-256 of the key's SubjectPublicKeyInfo, hex. Absent: Approve is withheld. */
   readonly fingerprint?: string
-  /** The claimed key, hex, which approval must name. */
   readonly deviceKey?: string
   readonly credentialId?: string
-  /** Set when approval committed and activation stopped. */
   readonly activation?: "retryable" | "permanent"
   readonly introduced?: IntroducedPhone
 }
@@ -48,7 +26,6 @@ export interface LinkedDevice extends LinkedCredential {
   readonly fingerprint?: string
 }
 
-/** Where one enrollment stands, after the adapter has hashed its key. */
 export type EnrollmentPhase =
   "available" | "claimed" | "approved" | "staging" | "active" | "terminal"
 
@@ -68,25 +45,17 @@ export interface Enrollment {
 
 export type LinkingApply = "unchanged" | "restarting"
 
-/** A linking change the gateway saved. */
 export interface LinkingChange {
   readonly enabled: boolean
   readonly applies: LinkingApply
 }
 
-/**
- * The switch while the gateway starts again with a change: the value it is
- * moving to, and whether the connection has dropped since. A read before the
- * drop still answers for the old gateway, so only one after it ends this.
- */
 export interface Switching {
   readonly enabled: boolean
   readonly dropped: boolean
-  /** The gateway answered restarting; false when its answer was lost. */
   readonly confirmed: boolean
 }
 
-/** What a read of linking, enrollments and devices answered. */
 export type ReadValue =
   | { readonly kind: "off" }
   | { readonly kind: "refused" }
@@ -96,22 +65,16 @@ export type ReadValue =
       readonly devices: readonly LinkedDevice[]
     }
 
-/** A code just created. The enrollment is the invitation it belongs to. */
 export interface CreatedCode {
   readonly code: string
   readonly enrollment: Enrollment
 }
 
-/** An approval: the enrollment after it, and why activation stopped if it did. */
 export interface Approval {
   readonly enrollment: Enrollment
   readonly activationStopped?: "retryable" | "permanent"
 }
 
-/**
- * How a request failed, in the window's words. `unanswered`: no answer this
- * window can read, so a write may or may not have been applied.
- */
 export type FailureKind =
   | "notConfigured"
   | "refused"
@@ -140,15 +103,12 @@ export type Outcome<T> =
   | {
       readonly ok: false
       readonly failure: Failure
-      /** A refresh whose cancel succeeded and whose create did not. */
       readonly cancelled?: boolean
     }
 
-/** What the switch's last change said, shown under it. */
 export type LinkingNoticeKind =
   FailureKind | "restarting" | "stalled" | "unconfirmed" | "linkingBusy"
 
-/** What the last answer said, when it said something the rows do not. */
 export type NoticeKind =
   | FailureKind
   | "tryAgain"
@@ -160,11 +120,9 @@ export type NoticeKind =
 
 export interface Notice {
   readonly kind: NoticeKind
-  /** An action's survives the read that follows it. A poll clears neither. */
   readonly from: "read" | "action"
 }
 
-/** Current result owner. `poll`: an observational read Cancel may supersede. */
 export type PendingRequest =
   | { readonly kind: "read"; readonly seq: number; readonly poll?: true }
   | { readonly kind: "create"; readonly seq: number }
@@ -185,18 +143,14 @@ export interface LinkedDevicesState {
   readonly connection: "connecting" | "connected" | "unreachable"
   readonly linking: Linking
   readonly code: ShownCode | null
-  /** An open invitation whose code this window was not shown. */
   readonly hiddenInvitation: string | null
   readonly waiting: readonly WaitingDevice[]
   readonly devices: readonly LinkedDevice[]
   readonly notice: Notice | null
-  /** The credential a revoke is asking about. */
   readonly confirmRevoke: string | null
   readonly pending: PendingRequest | null
   readonly seq: number
-  /** Set while the gateway starts again to apply the switch. */
   readonly switching: Switching | null
-  /** What the switch's last change said. */
   readonly linkingNotice: LinkingNoticeKind | null
   readonly pairAfterLinking: boolean
 }
@@ -214,14 +168,12 @@ export type LinkedDevicesEvent =
   | { readonly type: "refresh" }
   | { readonly type: "approve"; readonly invitationId: string }
   | { readonly type: "deny"; readonly invitationId: string }
-  /** The shown code's clock passed its expiry: ask the gateway to record it. */
   | { readonly type: "expired" }
   | { readonly type: "askRevoke"; readonly credentialId: string }
   | { readonly type: "cancelRevoke" }
   | { readonly type: "confirmRevoke" }
   | { readonly type: "poll" }
   | { readonly type: "setLinking"; readonly enabled: boolean }
-  /** A restart has not been seen through within its wait. */
   | { readonly type: "switchStalled" }
 
 export function initialLinkedDevicesState(): LinkedDevicesState {
@@ -242,12 +194,6 @@ export function initialLinkedDevicesState(): LinkedDevicesState {
   }
 }
 
-/* ——— What may be done now ——— */
-
-/**
- * Whether the switch may be flipped: the gateway answered on or off, can be
- * reached, nothing is in flight, and no restart is under way.
- */
 export function canToggle(state: LinkedDevicesState): boolean {
   return (
     state.connection === "connected" &&
@@ -257,29 +203,18 @@ export function canToggle(state: LinkedDevicesState): boolean {
   )
 }
 
-/** Where the switch stands: the value a restart is moving to, else the gateway's. */
 export function linkingShown(state: LinkedDevicesState): boolean {
   return state.switching ? state.switching.enabled : state.linking === "on"
 }
 
-/** Ordinary actions wait for the current request while linking is on. */
 export function canAct(state: LinkedDevicesState): boolean {
   return state.connection === "connected" && state.linking === "on" && !busy(state)
 }
 
-/**
- * A request the person is waiting on is in flight. The quiet poll is not one:
- * an action taken during it replaces it, and its late answer is dropped by
- * `seq`, so the controls never grey out every few seconds while the tab sits.
- */
 export function busy(state: LinkedDevicesState): boolean {
   return state.pending !== null && !(state.pending.kind === "read" && state.pending.poll)
 }
 
-/**
- * A quiet poll may read. Linking is on, or a failed first read left it
- * unknown. Off and refused are answers. An open confirm is left alone.
- */
 export function canPoll(state: LinkedDevicesState): boolean {
   return (
     state.connection === "connected" &&
@@ -290,7 +225,6 @@ export function canPoll(state: LinkedDevicesState): boolean {
   )
 }
 
-/** Whether Pair a device may be sent: nothing is already open. */
 export function canPair(state: LinkedDevicesState): boolean {
   return (
     canAct(state) &&
@@ -307,12 +241,10 @@ export function canStartPairing(state: LinkedDevicesState): boolean {
 const openInvitation = (state: LinkedDevicesState) =>
   state.code?.invitationId ?? state.hiddenInvitation
 
-/** Whether the open invitation may be cancelled or replaced. */
 export function canReplace(state: LinkedDevicesState): boolean {
   return canAct(state) && openInvitation(state) !== null && state.confirmRevoke === null
 }
 
-/** Cancel may supersede an observational poll, never an uncertain mutation's read. */
 export function canCancel(state: LinkedDevicesState): boolean {
   return (
     state.connection === "connected" &&
@@ -325,14 +257,10 @@ export function canCancel(state: LinkedDevicesState): boolean {
   )
 }
 
-/** A waiting device Approve may name: its key was shown and hashed. */
 export function approvable(device: WaitingDevice): boolean {
   return device.deviceKey !== undefined && device.fingerprint !== undefined
 }
 
-/* ——— The reducer ——— */
-
-/** `Omit` on a union keeps only the fields every member has. Drop `seq` from each member. */
 type RequestBody<T> = T extends unknown ? Omit<T, "seq"> : never
 
 function begin(
@@ -352,7 +280,6 @@ function sortedDevices(devices: readonly LinkedDevice[]): readonly LinkedDevice[
   )
 }
 
-/** A read that found linking off or this sign-in refused: nothing else is shown. */
 function closed(
   state: LinkedDevicesState,
   linking: "off" | "refused",
@@ -370,12 +297,6 @@ function closed(
   }
 }
 
-/**
- * What a read of an open gateway shows. A code this window holds stays while
- * its invitation is still available; once the invitation is gone, so is the
- * code. An available invitation with no code held is one whose code was not
- * shown.
- */
 function project(
   state: LinkedDevicesState,
   value: Extract<ReadValue, { kind: "on" }>,
@@ -442,12 +363,6 @@ function project(
   }
 }
 
-/**
- * An action's words stay. A read's words are whatever this read found. A
- * done revoke is the exception: once a quiet poll has read the list without
- * the device, the list says it, and "Revoked." would otherwise stay under the
- * page for as long as the tab is open.
- */
 function noticeAfterRead(
   state: LinkedDevicesState,
   hidden: boolean,
@@ -480,10 +395,6 @@ function wipeFor(failure: Failure): Partial<LinkedDevicesState> | null {
   return null
 }
 
-/**
- * A failed write. Linking that is off or refused is not read again. Anything
- * else is: the write may have changed what is open.
- */
 function failed(
   state: LinkedDevicesState,
   failure: Failure,
@@ -560,9 +471,6 @@ function answeredRead(
   pending: Extract<PendingRequest, { kind: "read" }>,
   outcome: Outcome<ReadValue>,
 ): LinkedDevicesState {
-  // A read after the restart's drop answers for the new gateway: the switch
-  // shows what it found. One before the drop still answers for the old one.
-  // A gateway that answers has answered: "not answered yet" no longer holds.
   const state: LinkedDevicesState = before.switching?.dropped
     ? { ...before, switching: null, linkingNotice: null }
     : outcome.ok && before.switching === null && before.linkingNotice === "unconfirmed"
@@ -596,8 +504,6 @@ function answeredCreate(
     return failed(state, outcome.failure, {
       clearCode: outcome.cancelled === true,
       thenRead: true,
-      // An unanswered create is replaced by "the code was not shown" once a
-      // read finds the open invitation.
       from: outcome.failure.kind === "unanswered" ? "read" : "action",
     })
   return withCode(state, outcome.value, null)
@@ -654,13 +560,6 @@ function applyStatus(
   }
 }
 
-/**
- * A linking change. Restarting holds the switch at its new value until a
- * read after the reconnect. So does an answer lost on the way: the restart
- * may have closed the socket first, and only the gateway that answers next
- * can say. Anything else reads again, because the switch shows only what the
- * gateway says.
- */
 function answeredSetLinking(
   state: LinkedDevicesState,
   pending: Extract<PendingRequest, { kind: "setLinking" }>,
@@ -682,7 +581,6 @@ function answeredSetLinking(
       {
         ...state,
         pending: null,
-        // Busy here is another change or a restart, not another pairing.
         linkingNotice:
           outcome.failure.kind === "busy" ? "linkingBusy" : outcome.failure.kind,
       },
@@ -781,7 +679,6 @@ export function linkedDevicesReducer(
 ): LinkedDevicesState {
   switch (event.type) {
     case "connected": {
-      // A gateway back after a stalled restart has its own answer to give.
       const back =
         state.connection === "unreachable" &&
         (state.linkingNotice === "stalled" || state.linkingNotice === "unconfirmed")
@@ -880,16 +777,12 @@ export function linkedDevicesReducer(
       )
     case "switchStalled": {
       if (state.switching === null) return state
-      // The gateway is back and its read is on the way: that read says
-      // where linking stands, and ends the switching itself.
       if (
         state.switching.dropped &&
         state.connection === "connected" &&
         state.pending?.kind === "read"
       )
         return state
-      // The switch goes back to what the gateway last said, and says why: a
-      // change it confirmed is saved; one whose answer was lost may not be.
       const stalled: LinkedDevicesState = {
         ...state,
         switching: null,
@@ -902,9 +795,6 @@ export function linkedDevicesReducer(
     }
     case "poll":
       if (!canPoll(state)) return state
-      // A quiet tab reads again. A poll must not clear what an action said.
-      // A first read that failed left linking unknown: this one is an ordinary
-      // read, so a success replaces that failure.
       if (state.linking === "on")
         return begin(state, { kind: "read", poll: true }, state.notice)
       return begin(state, { kind: "read" }, state.notice)

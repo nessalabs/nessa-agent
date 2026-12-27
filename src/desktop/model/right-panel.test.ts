@@ -30,6 +30,5 @@ it("is drawn within its limits and never more than its share of the window", () 
   expect(panelWidth(100, 2000)).toBe(PANEL_MIN_WIDTH)
   expect(panelWidth(500, 2000)).toBe(500)
   expect(panelWidth(500, 1000)).toBe(340)
-  // A narrow window still leaves it its minimum.
   expect(panelWidth(500, 600)).toBe(PANEL_MIN_WIDTH)
 })

@@ -22,7 +22,6 @@ describe("heldFileReader", () => {
     const ask = vi.fn(async () => bytes)
     const signal = new AbortController().signal
     const read = heldFileReader(() => ({ read: ask }))
-    // A published file's name and turn are for people; only what it is held as is asked.
     const published: PublishedFile = { ...file, name: "x.png", turnId: "e" }
     expect(await read("conversation", published, signal)).toBe(bytes)
     expect(ask).toHaveBeenLastCalledWith(

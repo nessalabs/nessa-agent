@@ -32,14 +32,12 @@ export type ViewWithEarlier = SessionView & { readonly unread: Unread }
 export const noTurns: EarlierTurns = { turns: new Map(), truncated: false }
 export const nothingUnread: Unread = { runs: [], heads: [] }
 
-/** Where `message` starts: inside its turn when it starts partway. */
 export function startOf(message: SessionMessage): SessionPoint {
   return message.startsAt === undefined
     ? { turnId: message.turnId }
     : { turnId: message.turnId, at: message.startsAt }
 }
 
-/** Where `point` falls in its turn, comparable within that turn. */
 const placeOf = (point: SessionPoint) =>
   point.at === undefined ? -1 : point.at.part * 2 ** 32 + point.at.byte
 
@@ -47,13 +45,6 @@ export function samePoint(a: SessionPoint, b: SessionPoint): boolean {
   return a.turnId === b.turnId && a.at?.part === b.at?.part && a.at?.byte === b.at?.byte
 }
 
-/**
- * Pieces of turns, oldest first: `newer` after `older`, a turn split between
- * them one message again. The newer piece starts where the older ends, so a
- * part it cut partway joins the older piece's last part. The joined turn
- * says what the newer piece says of it now — its status, its error — and
- * keeps the person's message and start from the older.
- */
 export function joined(
   older: readonly SessionMessage[],
   newer: readonly SessionMessage[],
@@ -61,7 +52,6 @@ export function joined(
   const last = older.at(-1)
   const first = newer[0]
   if (!last || !first || last.turnId !== first.turnId) return [...older, ...newer]
-  // Not a piece of it: the same turn whole again, which says it all.
   if (first.startsAt === undefined) return [...older.slice(0, -1), ...newer]
   const parts = [...last.parts]
   let rest = first.parts
@@ -87,7 +77,6 @@ export function joined(
 
 const toolKey = (tool: SessionTool) => JSON.stringify([tool.turnId, tool.toolId])
 
-/** `older` then `newer`, a call listed in both as `newer` says it is now. */
 export function joinedTools(
   older: readonly SessionTool[],
   newer: readonly SessionTool[],

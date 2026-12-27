@@ -1,14 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The opening's beats and the finished window's flight, run the way React
- * runs them: under Strict Mode, as `main.tsx` has it, with timers the test
- * moves by hand and a host that answers where the menu bar icon is when told.
- *
- * The shapes and timings are tested as plain functions in `opening.test.ts`.
- * What needs the DOM is the order of things: a finish is still on screen until
- * its flight lands, a slow host never holds the flight on the ground, and
- * reduced motion has no opening and no flight at all.
- */
 import * as React from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -22,7 +12,6 @@ import { FLIGHT_MS, OPENING_BEATS } from "../model/opening"
 import { useOpening } from "./use-opening"
 import { useSetupFlight } from "./use-setup-flight"
 
-/** A promise the test settles by hand. */
 function deferred<T>() {
   let resolve!: (value: T) => void
   const promise = new Promise<T>((res) => {
@@ -31,7 +20,6 @@ function deferred<T>() {
   return { promise, resolve }
 }
 
-/** Web Animations as far as the flight uses them, finished by the test. */
 const animations: {
   keyframes: Keyframe[]
   land: () => void
@@ -69,7 +57,6 @@ async function render(finished: boolean) {
   })
 }
 
-/** Move the clock and let React and every pending promise run. */
 async function advance(ms: number) {
   await React.act(async () => {
     await vi.advanceTimersByTimeAsync(ms)
@@ -132,7 +119,6 @@ describe("the flight into the menu bar", () => {
     expect(seen.flying).toBe(true)
     await React.act(async () => animations[0].land())
     expect(seen.flying).toBe(false)
-    // Landed where it landed: the window closes over it.
     expect(animations[0].cancel).not.toHaveBeenCalled()
   })
 
@@ -145,7 +131,6 @@ describe("the flight into the menu bar", () => {
     expect(animations).toHaveLength(0)
     await advance(1)
     expect(animations).toHaveLength(1)
-    // A late answer does not start a second flight.
     await React.act(async () => slow.resolve({ x: 10, y: 10 }))
     expect(animations).toHaveLength(1)
   })
@@ -155,7 +140,6 @@ describe("the flight into the menu bar", () => {
     host.setupTrayPoint.mockReturnValue(slow.promise)
     await render(false)
     await render(true)
-    // The ask's wait is not part of the flight's budget.
     await advance(400 + FLIGHT_MS)
     expect(seen.flying).toBe(true)
     await advance(600)

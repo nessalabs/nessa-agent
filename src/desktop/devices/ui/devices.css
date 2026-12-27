@@ -1,5 +1,3 @@
-/* Devices: the sidebar Places view's page for the hub's machines (`devices-view.tsx`). */
-
 .devices-page {
   box-sizing: border-box;
   display: flex;
@@ -33,13 +31,9 @@
   gap: 6px;
 }
 
-/* The window's button reset (`chrome.css`) is unlayered, so it outranks the
-   kit's ink; the filled action takes its ink back, as New channel's does. */
 .devices-page .devices-primary {
   color: var(--nessa-button-inverse-ink, var(--background));
 }
-
-/* ——— The hub ——— */
 
 .devices-hub {
   position: relative;
@@ -126,8 +120,6 @@
 .devices-none p {
   margin: 0;
 }
-
-/* ——— Sections of tiles ——— */
 
 .devices-section {
   display: flex;
@@ -228,7 +220,6 @@ button.devices-tile:focus-visible,
   font-size: var(--desktop-text-footnote);
 }
 
-/* A status is a small dot beside its word, never the only way it is said. */
 .devices-dot {
   width: 7px;
   height: 7px;
@@ -251,8 +242,6 @@ button.devices-tile:focus-visible,
   align-self: center;
   margin-top: 64px;
 }
-
-/* ——— A device's page ——— */
 
 .devices-back {
   display: inline-flex;
@@ -326,8 +315,6 @@ button.devices-tile:focus-visible,
   gap: 10px;
 }
 
-/* ——— Adding a computer ——— */
-
 .devices-add-page {
   --desktop-page-width: 624px;
 }
@@ -364,14 +351,10 @@ button.devices-tile:focus-visible,
   transform: none;
 }
 
-/* ——— Settings shown on a device's page ——— */
-
-/* The detail head's one action stands at its far end. */
 .devices-detail-action {
   margin-left: auto;
 }
 
-/* Boat's and the phone's settings, drawn by Settings' own rows, at a reading width. */
 .devices-settings {
   width: 100%;
   max-width: 720px;
@@ -403,7 +386,6 @@ button.devices-tile:focus-visible,
   outline-offset: 2px;
 }
 
-/* A cloud's mark is square: smaller than the wide device drawings. */
 .devices-tile-figure.cloud-mark {
   width: 72px;
 }

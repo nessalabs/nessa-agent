@@ -63,7 +63,6 @@ const events: SidebarViewEvent[] = [
   ...apps.map((appId) => ({ type: "appRemoved" as const, appId })),
 ]
 
-/** Every state reachable from the first by any run of events. */
 function reachable(): SidebarViewState[] {
   const key = (state: SidebarViewState) =>
     `${state.view}/${state.place}/${JSON.stringify(state.shared)}/${state.appId ?? ""}/${JSON.stringify(state.library)}`
@@ -111,7 +110,6 @@ describe("the sidebar's view, every state by every event", () => {
           shared: null,
           appId: null,
         })
-        // Already on Tasks it is nothing: the same object, so nothing renders.
         if (state.view === "tasks") expect(next).toBe(state)
       })
 
@@ -226,8 +224,6 @@ describe("the sidebar's view, every state by every event", () => {
 })
 
 describe("what a window key does while a page shows", () => {
-  // Every command, so a new one has to be placed here: the table is checked
-  // against the window's own list of commands.
   const expected = {
     toggleSidebar: "acts",
     togglePanel: "declined",

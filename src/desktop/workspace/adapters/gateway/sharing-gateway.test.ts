@@ -128,8 +128,6 @@ describe("reading a session's sharing", () => {
         grantedAtMs: 7,
       },
     ])
-    // Not the session's own, not revoked, not one holding more than reading,
-    // and not the owner's phone, which reads every chat already.
     expect(read.targets.map((target) => target.credentialId)).toEqual(["phone", "tablet"])
     expect(read.limits).toBe(toolPolicyBounds)
     expect(read.limits).toEqual({
@@ -252,8 +250,6 @@ describe("reading a session's sharing", () => {
         },
       })
       await expect(source.grants(chat)).rejects.toEqual(new SharingError("unanswered"))
-      // Two restarts are kept. The third drift — a page, a drift, twice, then
-      // one more page and its drift — is unanswered.
       expect(n).toBe(6)
     } finally {
       warn.mockRestore()
@@ -298,7 +294,6 @@ describe("reading a session's sharing", () => {
         "Sharing got no answer it could read",
         expect.objectContaining({ name: "CallFailed" }),
       )
-      // A refusal the dialog has words for is not logged.
       warn.mockClear()
       await expect(away.source.unshare(chat, "x", 1, "r")).rejects.toEqual(
         new SharingError("refused"),
@@ -398,7 +393,6 @@ describe("a refusal", () => {
     expect(failureOf(rpc("something_new"))).toBe("unanswered")
     expect(failureOf(new Error("socket closed"))).toBe("unanswered")
     expect(failureOf(undefined)).toBe("unanswered")
-    // An own-property table: an inherited name is no code.
     expect(failureOf(rpc("toString"))).toBe("unanswered")
   })
 

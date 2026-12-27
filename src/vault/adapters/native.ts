@@ -16,7 +16,6 @@ import {
 } from "@nessa/client/internal"
 let statusRead: Promise<VaultStatus> | undefined
 let commanding: Promise<unknown> | undefined
-/** Native windows share the host's retained child, across onboarding/reloads. */
 export const nativeVault: VaultSource = {
   status: () => {
     if (!statusRead)
@@ -112,8 +111,6 @@ async function call(
   }
   return reply(raw, operation === "makeRecoveryCode" ? "made" : "status", lost(operation))
 }
-/** Only the native command's closed serialized refusal codes are trusted;
- * arbitrary errors can follow delivery and must remain unconfirmed. */
 function refuse(cause: unknown, unknown: VaultFailure): never {
   switch (cause) {
     case "busy":
@@ -130,8 +127,6 @@ function refuse(cause: unknown, unknown: VaultFailure): never {
       throw new VaultRefusal(unknown)
   }
 }
-/** `{available, saved}`, both booleans and nothing else; anything else is
- * read as no Touch ID, so the passphrase form stays the way in. */
 async function biometricStatus(operation: "status" | "forget"): Promise<BiometricStatus> {
   let raw: unknown
   try {

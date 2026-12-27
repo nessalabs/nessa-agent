@@ -5,11 +5,6 @@ import { textContent, type ApprovalMode } from "../../model"
 import { scenarioEffects } from "../scenario/effects"
 import { raiseAccess, sendDraft } from "./slice"
 
-/**
- * An access request's Approve is sent only after the access really changed,
- * so `raiseAccess` must never say "taken" for a change it let go without
- * asking: a tab not begun, or one with another control on its way.
- */
 it("does not call a change taken when it was never asked for", async () => {
   const asked: ApprovalMode[] = []
   let finish!: () => void
@@ -25,7 +20,6 @@ it("does not call a change taken when it was never asked for", async () => {
       },
     }),
   )
-  // Not begun: nothing to change yet.
   expect(await store.dispatch(raiseAccess({ id: "c0", mode: "full" })).unwrap()).toBe(
     "refused",
   )
@@ -33,7 +27,6 @@ it("does not call a change taken when it was never asked for", async () => {
   const first = store.dispatch(raiseAccess({ id: "c0", mode: "full" }))
   await Promise.resolve()
   await Promise.resolve()
-  // Another control is on its way, so this one is let go, and says so.
   expect(await store.dispatch(raiseAccess({ id: "c0", mode: "auto" })).unwrap()).toBe(
     "changing",
   )

@@ -3,14 +3,8 @@ import { usePointerResize } from "../adapters/pointer-resize"
 import { tooltip } from "./tooltip"
 import "./resize-edge.css"
 
-/** How far an arrow key moves an edge. */
 const keyStep = 16
 
-/**
- * A boundary that resizes what is on either side of it: dragged, or moved by
- * the arrow keys when focused. A centered glow marks hover or focus, in the
- * theme's edge light.
- */
 export function ResizeEdge({
   label,
   axis = "x",
@@ -22,21 +16,12 @@ export function ResizeEdge({
   value,
 }: {
   label: string
-  /**
-   * Where the edge stands, for assistive technology: the side before it, in
-   * the unit the edge is moved in — a column's pixels, or the share of the
-   * two panes it sits between, in percent — within the bounds it is held to.
-   */
   value: { readonly now: number; readonly min: number; readonly max: number }
-  /** The direction the edge moves in: "x" for a vertical edge, "y" for a horizontal one. */
   axis?: "x" | "y"
   className?: string
   style?: CSSProperties
-  /** Called as a drag or key press begins, to take the sizes it starts from. */
   onStart: () => void
-  /** The edge's travel since `onStart`, in pixels. */
   onMove: (delta: number) => void
-  /** A double-click: back to even. */
   onReset?: () => void
 }) {
   const drag = usePointerResize(axis, { onStart, onMove })

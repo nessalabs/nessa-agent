@@ -1,14 +1,4 @@
 // @vitest-environment jsdom
-/**
- * Sending a new session's first message from its home (#914). The send
- * writes the message into the store at once, and that write replaces the
- * home and removes its focused field. A browser that still has focus in a
- * field the page is removing retires it in the middle of that layout, which
- * is the jank #914 measured. So the pane lets go of the field before the
- * store sees the message: the field is no longer focused when the write
- * happens. `retireHomeFocus` is tested on its own in `focus.test.tsx`; this
- * holds the pane to calling it, and before the write.
- */
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
@@ -104,7 +94,6 @@ it("refuses unseen attachments, then lets go of focus before admitting the Home 
   expect(store.getState().workspace.composerImages[sessionId]).toEqual([image])
   field.focus()
 
-  // What held focus each time the store changed during the send.
   const focusAtWrite: (Element | null)[] = []
   const unsubscribe = store.subscribe(() => focusAtWrite.push(document.activeElement))
   try {
@@ -115,7 +104,6 @@ it("refuses unseen attachments, then lets go of focus before admitting the Home 
   } finally {
     unsubscribe()
   }
-  // The send happened: the message waits in the outbox.
   expect(JSON.stringify(store.getState().workspace.outbox)).toContain('"text":"Hello"')
   expect(store.getState().workspace.composerText).toEqual({})
   expect(focusAtWrite.length).toBeGreaterThan(0)
