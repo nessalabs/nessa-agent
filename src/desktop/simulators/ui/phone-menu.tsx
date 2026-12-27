@@ -10,7 +10,7 @@ import {
   MenuSeparator,
   MenuShortcut,
 } from "../../ui/menu"
-import type { Phone } from "../model/phones"
+import { isTablet, type Phone } from "../model/phones"
 
 export function PhoneMenu({
   phone,
@@ -29,7 +29,7 @@ export function PhoneMenu({
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <button type="button" className="phone-menu-button">
-          <DesktopIcon name="phone" />
+          <DesktopIcon name={isTablet(phone) ? "tablet" : "phone"} />
           <span className="phone-menu-name">{phone.name}</span>
           <span className="phone-menu-system">{phone.system}</span>
           <DesktopIcon name="chevronDown" />
@@ -48,8 +48,7 @@ export function PhoneMenu({
         {isOn ? (
           <>
             <MenuSeparator />
-            <MenuItem onSelect={onTurnOff}>
-              <DesktopIcon name="stop" />
+            <MenuItem inset onSelect={onTurnOff}>
               Turn off
             </MenuItem>
           </>

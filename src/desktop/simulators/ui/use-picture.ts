@@ -1,5 +1,5 @@
 import { useEffect, useReducer, useRef, useState, type RefObject } from "react"
-import { useVisibilityPoll } from "../../../clock"
+import { useElapsed, useVisibilityPoll } from "../../../clock"
 import type { PictureSize } from "../application/ports"
 import { newPicture, pictureState, waitOf } from "../model/picture-retry"
 import type { SimulatorsHere } from "./simulators-context"
@@ -19,21 +19,23 @@ export function usePicture({
   const [size, setSize] = useState<PictureSize>()
   const ended = useRef(onEnded)
   ended.current = onEnded
+  const elapsed = useElapsed()
   useEffect(() => {
     if (!canvas.current) return
     let isOver = false
-    const picture = draw(canvas.current, (size) => {
-      setSize(size)
-      tell({ type: "drawn" })
-    })
+    let shownAt: number | undefined
+    const picture = draw(canvas.current, setSize)
     const open = source.watch(phoneId, {
       draw: async (packet) => {
         await picture.draw(packet)
-        if (!isOver && packet.kind !== "how") tell({ type: "drawn" })
+        if (isOver || packet.kind === "how") return
+        shownAt ??= elapsed()
+        tell({ type: "drawn" })
       },
       ended: (why) => {
         if (isOver) return
-        tell({ type: "ended", why })
+        const shownMs = shownAt === undefined ? 0 : elapsed() - shownAt
+        tell({ type: "ended", why, shownMs })
         ended.current()
       },
     })
@@ -42,7 +44,7 @@ export function usePicture({
       open.close()
       picture.close()
     }
-  }, [source, draw, phoneId, canvas, state.round])
+  }, [source, draw, phoneId, canvas, state.round, elapsed])
   useVisibilityPoll({
     enabled: state.is === "waiting",
     intervalMs: waitOf(state),

@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useRef } from "react"
 import type { SimulatorsSource } from "../application/ports"
-import { withInput, type PhoneInput } from "../model/phone-inputs"
+import {
+  mostPasted,
+  typedPieces,
+  withInput,
+  type PhoneInput,
+} from "../model/phone-inputs"
+import type { Trouble } from "../model/phone-session"
 import { troubleOf } from "../model/words"
 
 export function useInputs({
@@ -11,19 +17,21 @@ export function useInputs({
 }: {
   source: SimulatorsSource
   phoneId: string
-  onTrouble: (words: string) => void
+  onTrouble: (trouble: Trouble) => void
   onWorked: () => void
-}): (input: PhoneInput) => void {
+}) {
   const waiting = useRef<readonly PhoneInput[]>([])
   const isSending = useRef(false)
   const told = useRef({ onTrouble, onWorked })
   told.current = { onTrouble, onWorked }
-  useEffect(
-    () => () => {
+  const isOver = useRef(false)
+  useEffect(() => {
+    isOver.current = false
+    return () => {
+      isOver.current = true
       waiting.current = []
-    },
-    [],
-  )
+    }
+  }, [])
   const send = useCallback(async () => {
     if (isSending.current) return
     isSending.current = true
@@ -31,6 +39,7 @@ export function useInputs({
       for (let next = waiting.current[0]; next; next = waiting.current[0]) {
         waiting.current = waiting.current.slice(1)
         const answer = await source.input(phoneId, next)
+        if (isOver.current) return
         if (answer.ok) told.current.onWorked()
         else {
           waiting.current = []
@@ -41,11 +50,21 @@ export function useInputs({
       isSending.current = false
     }
   }, [source, phoneId])
-  return useCallback(
-    (input) => {
+  const press = useCallback(
+    (input: PhoneInput, isRepeat = false) => {
+      if (isRepeat && waiting.current.length > 0) return
       waiting.current = withInput(waiting.current, input)
       void send()
     },
     [send],
   )
+  const paste = useCallback(
+    (text: string) => {
+      if (text.length > mostPasted)
+        return told.current.onTrouble({ words: "That’s too long to paste" })
+      typedPieces(text).forEach((piece) => press(piece))
+    },
+    [press],
+  )
+  return { press, paste }
 }

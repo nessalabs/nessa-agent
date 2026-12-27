@@ -22,6 +22,9 @@ beforeEach(() => {
 })
 
 afterEach(async () => {
+  await act(async () => {
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+  })
   await act(async () => root.unmount())
   host.remove()
   vi.unstubAllGlobals()
@@ -62,15 +65,16 @@ function phones(mac: Partial<PhonesListed> = {}) {
   return { source, readers, inputs, asked }
 }
 
-async function show(source: SimulatorsSource, beside?: string) {
-  const onBeside = vi.fn()
+async function show(source: SimulatorsSource, beside?: string, isPut = true) {
+  const onBeside = vi.fn(async () => isPut)
   const onTurnedOff = vi.fn()
-  const draw = (at: string | undefined) =>
+  const draw = (at: string | undefined, isChatKnown = true) =>
     act(async () =>
       root.render(
         <ClockProvider now={() => now} elapsed={() => now}>
           <SimulatorView
             here={{ source, draw: () => ({ draw: async () => {}, close: () => {} }) }}
+            isChatKnown={isChatKnown}
             beside={at}
             onBeside={onBeside}
             onTurnedOff={onTurnedOff}
@@ -117,7 +121,9 @@ it("[SIMVIEW-004|test|installs-first,beside-the-chat] installs the phone and hel
   expect(asked).toEqual(["install helper", "start 17"])
   expect(screen().getAttribute("aria-label")).toBe("Screen of iPhone 17")
   expect(onBeside).toHaveBeenCalledTimes(1)
-  expect(onBeside.mock.calls[0]?.[0]).toMatchObject({ phoneId: "17", name: "iPhone 17" })
+  expect(onBeside).toHaveBeenCalledWith(
+    expect.objectContaining({ phoneId: "17", name: "iPhone 17" }),
+  )
 })
 
 it("[SIMVIEW-004|test|start-failed] says why it didn't start and offers Start again", async () => {
@@ -128,7 +134,8 @@ it("[SIMVIEW-004|test|start-failed] says why it didn't start and offers Start ag
   })
   await press("Start iPhone 17")
   await pass(0)
-  expect(host.textContent).toContain("The phone didn’t start. Not enough memory")
+  expect(host.querySelector(".phone-trouble")?.textContent).toBe("The phone didn’t start")
+  expect(host.querySelector(".phone-reason")?.textContent).toBe("Not enough memory")
   expect(the("Start iPhone 17")).toBeDefined()
 })
 
@@ -266,4 +273,189 @@ it("[SIMVIEW-005|test|picked] puts a phone that is on beside the chat once, and 
   await draw(undefined)
   await pass(9_000)
   expect(onBeside).toHaveBeenCalledTimes(1)
+})
+
+const two = (seventeen: "on" | "off", sixteen: "on" | "off"): PhonesListed => ({
+  phones: [
+    { phoneId: "17", name: "iPhone 17", system: "iOS 27.0", power: seventeen },
+    { phoneId: "16", name: "iPhone 16", system: "iOS 27.0", power: sixteen },
+  ],
+})
+const menuItem = async (name: string) => {
+  const menu = host.querySelector<HTMLElement>(".phone-menu-button")
+  await act(async () =>
+    menu?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })),
+  )
+  await pass(0)
+  const found = [...document.querySelectorAll<HTMLElement>("[role^=menuitem]")].find(
+    (each) => each.textContent?.startsWith(name),
+  )
+  if (!found) throw new Error(`no ${name} in: ${document.body.textContent}`)
+  await act(async () => found.click())
+  await pass(500)
+  await act(async () => menu?.focus())
+}
+function later<Value>() {
+  let finish: (value: Value) => void = () => {}
+  const value = new Promise<Value>((resolve) => (finish = resolve))
+  return { value, finish }
+}
+const done = { ok: true, value: undefined } as const
+
+it("[SIMVIEW-004|test|start-failed] a press of Start after a failed install waits for the new one", async () => {
+  const { source } = phones()
+  const failed: PhonesListed = {
+    ...two("off", "off"),
+    missing: "helper",
+    install: { part: "helper", failed: "No network" },
+  }
+  let listed = failed
+  const accepted = later<typeof done>()
+  const start = vi.fn(async () => {
+    listed = two("on", "off")
+    return done
+  })
+  await show({
+    ...source,
+    list: async () => ({ ok: true, value: listed }),
+    install: () => accepted.value,
+    start,
+  })
+  await press("Start iPhone 17")
+  await pass(2_500)
+  expect(host.textContent).toContain("Getting it ready")
+  listed = { ...failed, install: { part: "helper", percent: 10 } }
+  await act(async () => accepted.finish(done))
+  await pass(1_000)
+  expect(host.textContent).toContain("Getting it ready")
+  listed = two("off", "off")
+  await pass(2_000)
+  expect(start).toHaveBeenCalledExactlyOnceWith("17")
+  expect(screen()).toBeDefined()
+})
+
+it("[SIMVIEW-008|test|late-answer] a list asked before the phone was turned off doesn't bring it back", async () => {
+  const { source } = phones()
+  const slow = later<{ ok: true; value: PhonesListed }>()
+  let isSlow = false
+  let listed = two("on", "off")
+  const { onBeside, onTurnedOff, draw } = await show(
+    {
+      ...source,
+      list: () => (isSlow ? slow.value : Promise.resolve({ ok: true, value: listed })),
+      stop: async () => {
+        listed = two("off", "off")
+        return done
+      },
+    },
+    "17",
+  )
+  isSlow = true
+  await pass(4_000)
+  isSlow = false
+  await menuItem("Turn off")
+  await pass(0)
+  await draw(undefined)
+  await act(async () => slow.finish({ ok: true, value: two("on", "off") }))
+  expect(the("Start iPhone 17")).toBeDefined()
+  expect(onTurnedOff).toHaveBeenCalledTimes(1)
+  expect(onBeside).not.toHaveBeenCalled()
+})
+
+it("[SIMVIEW-008|test|another-picked] turning one phone off leaves another that was picked meanwhile beside the chat", async () => {
+  const { source } = phones()
+  const stopped = later<typeof done>()
+  const { onBeside, onTurnedOff } = await show(
+    {
+      ...source,
+      list: async () => ({ ok: true, value: two("on", "on") }),
+      stop: () => stopped.value,
+    },
+    "17",
+  )
+  await menuItem("Turn off")
+  await menuItem("iPhone 16")
+  await pass(0)
+  expect(onBeside).toHaveBeenCalledWith(expect.objectContaining({ phoneId: "16" }))
+  await act(async () => stopped.finish(done))
+  await pass(0)
+  expect(onTurnedOff).not.toHaveBeenCalled()
+})
+
+it("[SIMVIEW-005|test|chat-first] waits until the chat is known before it chooses a phone", async () => {
+  const { source } = phones(two("off", "on"))
+  const list = vi.fn(source.list)
+  const { onBeside, draw } = await show({ ...source, list }, "17")
+  await draw(undefined, false)
+  onBeside.mockClear()
+  list.mockClear()
+  await act(async () => root.render(null))
+  await draw(undefined, false)
+  await pass(4_000)
+  expect(list).not.toHaveBeenCalled()
+  await draw("17")
+  await pass(0)
+  expect(the("Start iPhone 17")).toBeDefined()
+  expect(onBeside).not.toHaveBeenCalled()
+})
+
+it("[SIMVIEW-005|test|not-put] says so when the phone couldn't be put beside the chat", async () => {
+  const { source } = phones(on("17"))
+  await show(source, undefined, false)
+  await pass(0)
+  expect(host.textContent).toContain("The phone couldn’t be put beside this chat")
+})
+
+it("[SIMVIEW-005|test|closed-first] closes one phone's picture before it opens another's", async () => {
+  const { source, readers } = phones(two("on", "on"))
+  await show(source, "17")
+  await menuItem("iPhone 16")
+  expect(readers.map(({ phoneId, closed }) => [phoneId, closed])).toEqual([
+    ["17", true],
+    ["16", false],
+  ])
+})
+
+it("[SIMVIEW-007|test|held-key] a held key stops when it is let go, and a long paste is refused", async () => {
+  const { source, inputs } = phones(on("17"))
+  let finish = () => {}
+  await show(
+    {
+      ...source,
+      input: async (phoneId, input) => {
+        await source.input(phoneId, input)
+        await new Promise<void>((resolve) => (finish = resolve))
+        return done
+      },
+    },
+    "17",
+  )
+  const held = (repeat: boolean) =>
+    screen().dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Backspace", bubbles: true, repeat }),
+    )
+  await act(async () => {
+    held(false)
+    for (let times = 0; times < 30; times += 1) held(true)
+  })
+  await act(async () => finish())
+  await act(async () => finish())
+  await act(async () => finish())
+  expect(inputs).toHaveLength(2)
+  const paste = new Event("paste", { bubbles: true, cancelable: true })
+  Object.assign(paste, { clipboardData: { getData: () => "x".repeat(32_001) } })
+  await act(async () => void screen().dispatchEvent(paste))
+  expect(host.textContent).toContain("That’s too long to paste")
+  expect(inputs).toHaveLength(2)
+})
+
+it("[SIMVIEW-004|test|focus] keeps the focus on the phone from Start to its picture", async () => {
+  const { source } = phones()
+  await show(source)
+  the("Start iPhone 17")?.focus()
+  await press("Start iPhone 17")
+  expect(document.activeElement?.className).toBe("phone-starting")
+  await pass(600)
+  await pass(0)
+  expect(document.activeElement).toBe(screen())
 })

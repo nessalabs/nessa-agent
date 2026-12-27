@@ -42,6 +42,7 @@ export const drawOnCanvas: DrawPictures = (canvas, onSize) => {
         caughtUp()
       },
     })
+    decoder.ondequeue = () => caughtUp()
     decoder.configure({ codec, description: how, optimizeForLatency: true })
   }
   const decode = async (data: Uint8Array<ArrayBuffer>, type: "key" | "delta") => {

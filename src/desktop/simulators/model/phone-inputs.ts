@@ -16,7 +16,9 @@ export type PhoneInput =
   | { readonly kind: "type"; readonly text: string }
   | { readonly kind: "press"; readonly button: PhoneButton }
 
-export const mostTyped = 2_000
+export const typedAtOnce = 4_000
+export const mostPasted = 32_000
+export const mostWaiting = 64
 
 export function withInput(
   waiting: readonly PhoneInput[],
@@ -26,10 +28,25 @@ export function withInput(
   if (
     input.kind === "type" &&
     last?.kind === "type" &&
-    last.text.length + input.text.length <= mostTyped
+    last.text.length + input.text.length <= typedAtOnce
   )
     return [...waiting.slice(0, -1), { kind: "type", text: last.text + input.text }]
-  return [...waiting, input]
+  return waiting.length < mostWaiting ? [...waiting, input] : waiting
+}
+
+export function typedPieces(text: string): readonly PhoneInput[] {
+  const pieces: string[] = []
+  let piece = ""
+  for (const letter of text) {
+    if (piece.length + letter.length > typedAtOnce) {
+      pieces.push(piece)
+      piece = ""
+    }
+    piece += letter
+  }
+  return [...pieces, piece]
+    .filter((each) => each !== "")
+    .map((each) => ({ kind: "type", text: each }))
 }
 
 const buttons: Readonly<Record<string, PhoneButton>> = {

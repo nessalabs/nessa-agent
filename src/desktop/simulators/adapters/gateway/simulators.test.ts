@@ -48,10 +48,10 @@ it("[SIMVIEW-006|test|drawn,closed] draws what the feed brings, and never opens 
   const picture = source.watch("17", reader)
   await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(1))
   const reading = open.mock.calls[0]?.[1]
-  await reading?.packet(Uint8Array.of(4, 7))
-  await reading?.packet(Uint8Array.of(99, 7))
+  await reading?.packet?.(Uint8Array.of(4, 7))
+  await reading?.packet?.(Uint8Array.of(99, 7))
   expect(reader.draw.mock.calls).toEqual([[{ kind: "still", bytes: Uint8Array.of(7) }]])
-  reading?.ended("not_allowed")
+  reading?.ended?.("not_allowed")
   expect(reader.ended).toHaveBeenLastCalledWith("denied")
   picture.close()
   expect(close).toHaveBeenCalledTimes(1)

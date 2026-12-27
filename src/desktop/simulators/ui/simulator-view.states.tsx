@@ -19,8 +19,12 @@ function Shown({ source, beside }: { source: SimulatorsSource; beside?: string }
   return (
     <SimulatorView
       here={{ source, draw: drawOnCanvas }}
+      isChatKnown
       beside={at}
-      onBeside={({ phoneId }) => setAt(phoneId)}
+      onBeside={async ({ phoneId }) => {
+        setAt(phoneId)
+        return true
+      }}
       onTurnedOff={() => setAt(undefined)}
     >
       {({ toolbar, page }) => (

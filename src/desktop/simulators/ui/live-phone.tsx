@@ -5,8 +5,9 @@ import {
   type KeyboardEvent,
   type PointerEvent,
 } from "react"
+import { Button } from "@nessa-ui/react/button"
 import { useElapsed } from "../../../clock"
-import { inputOfKey, mostTyped, type PhoneInput } from "../model/phone-inputs"
+import { inputOfKey, type PhoneInput } from "../model/phone-inputs"
 import type { Phone } from "../model/phones"
 import { inputOfTouch, type Finger } from "../model/touch"
 import { PhoneBody } from "./phone-body"
@@ -15,8 +16,13 @@ import type { SimulatorsHere } from "./simulators-context"
 import { usePicture } from "./use-picture"
 
 function PictureNote({ state, onAgain }: { state: PictureState; onAgain: () => void }) {
-  if (state.is === "shown" || (state.is === "opening" && state.failures === 0))
-    return null
+  if (state.is === "shown") return null
+  if (state.is === "opening" && state.failures === 0)
+    return (
+      <p className="phone-picture-first" role="status">
+        Getting the picture
+      </p>
+    )
   if (state.is === "opening" || state.is === "waiting")
     return (
       <p className="phone-picture-note" role="status">
@@ -32,9 +38,9 @@ function PictureNote({ state, onAgain }: { state: PictureState; onAgain: () => v
   return (
     <p className="phone-picture-note" role="status">
       Couldn’t reconnect. The phone is still on
-      <button type="button" className="phone-text-button" onClick={onAgain}>
+      <Button type="button" size="sm" className="phone-text-button" onClick={onAgain}>
         Try again
-      </button>
+      </Button>
     </p>
   )
 }
@@ -43,11 +49,13 @@ export function LivePhone({
   here,
   phone,
   onInput,
+  onPasted,
   onEnded,
 }: {
   here: SimulatorsHere
   phone: Phone
-  onInput: (input: PhoneInput) => void
+  onInput: (input: PhoneInput, isRepeat?: boolean) => void
+  onPasted: (text: string) => void
   onEnded: () => void
 }) {
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -94,13 +102,13 @@ export function LivePhone({
     if (!input) return
     event.preventDefault()
     event.stopPropagation()
-    onInput(input)
+    onInput(input, event.repeat)
   }
   const onPaste = (event: ClipboardEvent) => {
-    const text = event.clipboardData.getData("text/plain").slice(0, mostTyped)
+    const text = event.clipboardData.getData("text/plain")
     if (!text) return
     event.preventDefault()
-    onInput({ kind: "type", text })
+    onPasted(text)
   }
   return (
     <PhoneBody phone={phone} size={size}>
@@ -110,6 +118,7 @@ export function LivePhone({
         tabIndex={0}
         aria-label={`Screen of ${phone.name}`}
         data-picture={state.is}
+        data-phone-focus=""
         onPointerDown={onPointerDown}
         onPointerUp={onPointerUp}
         onPointerCancel={() => {

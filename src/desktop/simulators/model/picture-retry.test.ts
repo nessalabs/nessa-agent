@@ -1,7 +1,7 @@
 import { expect, it } from "vitest"
 import { newPicture, pictureState, waitOf, type PictureEvent } from "./picture-retry"
 
-const lost: PictureEvent = { type: "ended", why: "lost" }
+const lost: PictureEvent = { type: "ended", why: "lost", shownMs: 0 }
 
 it("[SIMVIEW-006|test|gives-up] opens again after 1, 2 and 4 seconds, then only when asked", () => {
   let state = newPicture
@@ -24,6 +24,17 @@ it("[SIMVIEW-006|test|gives-up] opens again after 1, 2 and 4 seconds, then only 
 it("[SIMVIEW-006|test|opened-again] a picture that came back starts the waits over, and a refusal is final", () => {
   const back = pictureState(pictureState(newPicture, lost), { type: "open" })
   const shown = pictureState(back, { type: "drawn" })
-  expect(waitOf(pictureState(shown, lost))).toBe(1_000)
-  expect(pictureState(shown, { type: "ended", why: "denied" }).is).toBe("denied")
+  expect(waitOf(pictureState(shown, { ...lost, shownMs: 10_000 }))).toBe(1_000)
+  const refused = pictureState(shown, { type: "ended", why: "denied", shownMs: 0 })
+  expect(refused.is).toBe("denied")
+})
+
+it("[SIMVIEW-006|test|gives-up] a picture that shows and breaks at once each time is given up too", () => {
+  let state = newPicture
+  for (let tries = 0; tries < 4; tries += 1) {
+    state = pictureState(state, { type: "drawn" })
+    state = pictureState(state, { ...lost, shownMs: 40 })
+    state = pictureState(state, { type: "open" })
+  }
+  expect(state.is).toBe("lost")
 })

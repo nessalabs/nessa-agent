@@ -191,7 +191,7 @@ impl ConversationService {
         let standing = standing.unwrap_or_else(|error| {
             tracing::warn!(%error, "what stands beside a chat could not be checked");
             kept.iter()
-                .map(|one| one.companion.key.owner == CompanionOwner::Nessa)
+                .map(|one| one.companion.key.is_nessas_own())
                 .collect()
         });
         kept.into_iter()

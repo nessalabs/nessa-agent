@@ -14,6 +14,7 @@
   min-height: 0;
   flex: 1;
   container-type: size;
+  isolation: isolate;
   place-items: center;
 }
 
@@ -149,16 +150,51 @@
 }
 
 .phone-text-button {
-  height: 28px;
-  flex: none;
-  padding: 0 12px;
-  border: 0;
-  border-radius: var(--desktop-radius-sm);
   background: rgb(255 255 255 / 16%);
-  color: inherit;
-  font: inherit;
-  font-weight: 500;
-  white-space: nowrap;
+  color: #f4f4f5;
+}
+
+.phone-text-button:hover {
+  background: rgb(255 255 255 / 24%);
+}
+
+.phone-picture-first,
+.phone-looking {
+  color: var(--muted-foreground);
+  font-size: var(--desktop-text-body);
+  animation: phone-late 200ms ease 700ms backwards;
+}
+
+.phone-picture-first {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  margin: 0;
+  color: #a5a5aa;
+  place-items: center;
+  pointer-events: none;
+}
+
+@keyframes phone-late {
+  from {
+    opacity: 0;
+  }
+}
+
+.phone-reason {
+  position: absolute;
+  inset: auto 0 6%;
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 0;
+  padding: 0 20px;
+  -webkit-box-orient: vertical;
+  color: #a5a5aa;
+  font-size: var(--desktop-text-body);
+  -webkit-line-clamp: 8;
+  overflow-wrap: anywhere;
+  text-align: center;
+  text-wrap: balance;
 }
 
 .phone-text-button:focus-visible,
@@ -187,7 +223,8 @@
   text-align: center;
 }
 
-.phone-start {
+.phone-start,
+.phone-starting {
   outline: none;
 }
 
@@ -279,7 +316,7 @@
   display: inline-flex;
   min-width: 0;
   height: 32px;
-  flex-shrink: 0;
+  flex: 0 1 auto;
   align-items: center;
   gap: 8px;
   padding: 0 8px;
@@ -314,11 +351,23 @@
 }
 
 .phone-menu-name {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-weight: 600;
 }
 
 .phone-menu-system {
+  flex: none;
   color: var(--muted-foreground);
+  white-space: nowrap;
+}
+
+@container artifact-toolbar (max-width: 480px) {
+  .phone-menu-system {
+    display: none;
+  }
 }
 
 .phone-menu {
@@ -338,6 +387,14 @@
   white-space: nowrap;
 }
 
+.phone-trouble:empty {
+  padding: 0;
+}
+
+.phone-trouble:not(:empty) {
+  flex-shrink: 0.2;
+}
+
 .phone-setup {
   display: flex;
   width: min(100% - 48px, 440px);
@@ -355,7 +412,7 @@
 
 .phone-setup h2 {
   margin: 0;
-  font-size: 20px;
+  font-size: var(--desktop-text-display);
   font-weight: 600;
   letter-spacing: -0.015em;
 }
@@ -380,6 +437,8 @@
 .phone-setup li {
   display: grid;
   min-height: 64px;
+  box-sizing: border-box;
+  padding-block: 10px;
   align-items: center;
   column-gap: 12px;
   grid-template-columns: 20px minmax(0, 1fr) auto;
@@ -430,7 +489,7 @@
 .phone-setup-bar {
   height: 4px;
   overflow: hidden;
-  margin: 0 0 14px;
+  margin: 10px 0 0;
   border-radius: 2px;
   background: color-mix(in oklab, var(--foreground) 10%, transparent);
   grid-column: 2 / -1;
@@ -451,7 +510,7 @@
   }
 
   .phone-bar[data-moving] > span {
-    animation-duration: 4s;
+    animation: none;
   }
 
   .phone-start-mark,

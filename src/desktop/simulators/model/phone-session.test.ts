@@ -38,13 +38,29 @@ it("[SIMVIEW-004|test|installs-first] installs what is missing once each, then s
   expect(nextStep(phoneSession(ready, { type: "started" }), undefined)).toBeUndefined()
 })
 
-it("[SIMVIEW-004|test|start-failed] forgets the start when an install it began failed, not for an older failure", () => {
+it("[SIMVIEW-004|test|another-came-on] starts the phone that was pressed, whatever comes on meanwhile", () => {
+  const other: Phone = { ...phone, phoneId: "16", power: "on" }
+  const pressed = after(listed({ missing: "helper" }), { type: "start", phoneId: "17" })
+  const ready = phoneSession(pressed, listed({ phones: [other, phone] }))
+  expect(nextStep(ready, "16")).toEqual({ do: "start", phoneId: "17" })
+  expect(phonesShown(ready, "16")).toMatchObject({ phone })
+  const started = phoneSession(ready, { type: "started" })
+  expect(phonesShown(started, "16")).toMatchObject({ phone })
+})
+
+it("[SIMVIEW-004|test|start-failed] forgets the start when an install it began failed or is gone, not for an older failure", () => {
   const install = { part: "helper", failed: "No network" } as const
   const old = after(listed({ missing: "helper", install }), { type: "start" })
   expect(nextStep(old, undefined)).toEqual({ do: "install", part: "helper" })
-  const again = phoneSession(old, { type: "began", part: "helper" })
+  const asked = phoneSession(old, { type: "began", part: "helper" })
+  const stillOld = phoneSession(asked, listed({ missing: "helper", install }))
+  expect(phonesShown(stillOld, undefined)).toMatchObject({ power: "starting" })
+  const again = phoneSession(stillOld, { type: "accepted" })
+  const gone = phoneSession(again, listed({ missing: "helper" }))
+  expect(gone.trouble).toEqual({ words: "The phone’s helper wasn’t installed" })
+  expect(phonesShown(gone, undefined)).toMatchObject({ power: "off" })
   const failed = phoneSession(again, listed({ missing: "helper", install }))
-  expect(failed).toMatchObject({ trouble: "No network" })
+  expect(failed.trouble).toMatchObject({ reason: "No network" })
   expect(nextStep(failed, undefined)).toBeUndefined()
   expect(phonesShown(failed, undefined)).toMatchObject({ kind: "phone", power: "off" })
 })

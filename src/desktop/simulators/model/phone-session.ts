@@ -9,8 +9,14 @@ import {
   type StartsWith,
 } from "./phones"
 
+export interface Trouble {
+  readonly words: string
+  readonly reason?: string
+}
+
 interface Starting {
-  readonly begun: readonly StartsWith[]
+  readonly phoneId?: string
+  readonly installing?: { readonly part: StartsWith; readonly isAccepted: boolean }
 }
 
 export interface PhoneSession {
@@ -19,7 +25,7 @@ export interface PhoneSession {
   readonly picked?: string
   readonly starting?: Starting
   readonly stopping?: string
-  readonly trouble?: string
+  readonly trouble?: Trouble
 }
 
 export type PhoneEvent =
@@ -27,12 +33,15 @@ export type PhoneEvent =
   | { readonly type: "refused"; readonly why: "denied" | "unanswered" }
   | { readonly type: "picked"; readonly phoneId: string }
   | { readonly type: "beside" }
-  | { readonly type: "start" }
+  | { readonly type: "start"; readonly phoneId?: string }
+  | { readonly type: "chosen"; readonly phoneId: string }
   | { readonly type: "began"; readonly part: StartsWith }
+  | { readonly type: "accepted" }
   | { readonly type: "started" }
+  | { readonly type: "notStarted"; readonly trouble: Trouble }
   | { readonly type: "stop"; readonly phoneId: string }
-  | { readonly type: "stopped" }
-  | { readonly type: "failed"; readonly words: string }
+  | { readonly type: "stopped"; readonly phoneId: string; readonly trouble?: Trouble }
+  | { readonly type: "troubled"; readonly trouble: Trouble }
   | { readonly type: "worked" }
 
 export const newPhoneSession: PhoneSession = {}
@@ -46,16 +55,22 @@ const without = <Key extends keyof PhoneSession>(
   return rest
 }
 
+const notInstalled: Readonly<Record<StartsWith, string>> = {
+  phone: "The phone wasn’t added",
+  helper: "The phone’s helper wasn’t installed",
+}
+
 function afterList(session: PhoneSession, listed: PhonesListed): PhoneSession {
   const next = { ...without(session, "refused"), listed }
   if (!session.starting) return next
   const { missing, install } = listed
   if (missing && !comesWithStart(missing)) return without(next, "starting")
-  const failed =
-    install?.failed !== undefined &&
-    comesWithStart(install.part) &&
-    session.starting.begun.includes(install.part)
-  return failed ? { ...without(next, "starting"), trouble: install.failed } : next
+  const { installing } = session.starting
+  if (!installing?.isAccepted || missing !== installing.part) return next
+  if (install && install.failed === undefined) return next
+  const reason = install?.part === installing.part ? install.failed : undefined
+  const trouble = { words: notInstalled[installing.part], ...(reason ? { reason } : {}) }
+  return { ...without(next, "starting"), trouble }
 }
 
 export function phoneSession(session: PhoneSession, event: PhoneEvent): PhoneSession {
@@ -70,23 +85,43 @@ export function phoneSession(session: PhoneSession, event: PhoneEvent): PhoneSes
       return { ...without(session, "starting", "trouble"), picked: event.phoneId }
     case "beside":
       return session.starting ? session : without(session, "picked")
-    case "start":
-      return { ...without(session, "trouble"), starting: { begun: [] } }
-    case "began":
+    case "start": {
+      const { phoneId } = event
+      const starting = phoneId === undefined ? {} : { phoneId }
+      return { ...without(session, "trouble"), starting }
+    }
+    case "chosen":
       return session.starting
-        ? {
-            ...session,
-            starting: { begun: [...session.starting.begun, event.part] },
-          }
+        ? { ...session, starting: { phoneId: event.phoneId } }
         : session
-    case "started":
-      return without(session, "starting", "trouble")
+    case "began": {
+      const installing = { part: event.part, isAccepted: false }
+      return session.starting
+        ? { ...session, starting: { ...session.starting, installing } }
+        : session
+    }
+    case "accepted": {
+      const { starting } = session
+      if (!starting?.installing) return session
+      const installing = { ...starting.installing, isAccepted: true }
+      return { ...session, starting: { ...starting, installing } }
+    }
+    case "started": {
+      const picked = session.starting?.phoneId ?? session.picked
+      const rest = without(session, "starting", "trouble")
+      return picked === undefined ? rest : { ...rest, picked }
+    }
+    case "notStarted":
+      return { ...without(session, "starting"), trouble: event.trouble }
     case "stop":
       return { ...without(session, "starting", "trouble"), stopping: event.phoneId }
-    case "stopped":
-      return without(session, "stopping")
-    case "failed":
-      return { ...without(session, "starting", "stopping"), trouble: event.words }
+    case "stopped": {
+      const rest =
+        session.stopping === event.phoneId ? without(session, "stopping") : session
+      return event.trouble ? { ...rest, trouble: event.trouble } : rest
+    }
+    case "troubled":
+      return { ...session, trouble: event.trouble }
     case "worked":
       return session.trouble === undefined ? session : without(session, "trouble")
   }
@@ -104,13 +139,13 @@ export function nextStep(
   const { missing, install } = listed
   if (comesWithStart(missing)) {
     const runs = install !== undefined && install.failed === undefined
-    return runs || starting.begun.includes(missing)
+    return runs || starting.installing?.part === missing
       ? undefined
       : { do: "install", part: missing }
   }
   if (missing) return undefined
-  const phone = phoneShown(listed.phones, picked, beside)
-  return phone && { do: "start", phoneId: phone.phoneId }
+  const phoneId = starting.phoneId ?? phoneShown(listed.phones, picked, beside)?.phoneId
+  return phoneId === undefined ? undefined : { do: "start", phoneId }
 }
 
 export type PhonesShown =
@@ -142,7 +177,7 @@ export function phonesShown(
     const free = freeMegabytes === undefined ? {} : { freeMegabytes }
     return { kind: "setup", missing, ...own, ...free }
   }
-  const phone = phoneShown(phones, picked, beside)
+  const phone = phoneShown(phones, starting?.phoneId ?? picked, beside)
   if (starting) {
     const own = install && comesWithStart(install.part) ? { install } : {}
     return { kind: "phone", ...(phone ? { phone } : {}), power: "starting", ...own }

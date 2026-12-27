@@ -1,8 +1,9 @@
-import { useEffect, useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { EmptyState } from "@nessa-ui/react/empty-state"
 import { useElapsed, useNow } from "../../../clock"
 import { IconButton } from "../../ui/icon-button"
+import type { Trouble } from "../model/phone-session"
 import type { Phone } from "../model/phones"
 import { setupOf } from "../model/setup-steps"
 import { LivePhone } from "./live-phone"
@@ -36,10 +37,10 @@ function PhoneOn({
   here: SimulatorsHere
   phone: Phone
   onEnded: () => void
-  onTrouble: (words: string) => void
+  onTrouble: (trouble: Trouble) => void
   onWorked: () => void
 }) {
-  const send = useInputs({
+  const { press, paste } = useInputs({
     source: here.source,
     phoneId: phone.phoneId,
     onTrouble,
@@ -47,43 +48,79 @@ function PhoneOn({
   })
   return (
     <>
-      <LivePhone here={here} phone={phone} onInput={send} onEnded={onEnded} />
+      <LivePhone
+        here={here}
+        phone={phone}
+        onInput={press}
+        onPasted={paste}
+        onEnded={onEnded}
+      />
       <div className="phone-controls" role="toolbar" aria-label="Phone buttons">
         <IconButton
           icon="home"
           label="Home"
           size="lg"
           tooltipSide="above"
-          onClick={() => send({ kind: "press", button: "home" })}
+          onClick={() => press({ kind: "press", button: "home" })}
         />
         <IconButton
           icon="privateChannel"
           label="Lock or wake"
           size="lg"
           tooltipSide="above"
-          onClick={() => send({ kind: "press", button: "side" })}
+          onClick={() => press({ kind: "press", button: "side" })}
         />
       </div>
     </>
   )
 }
 
+function useFocusFollows(what: string) {
+  const page = useRef<HTMLDivElement>(null)
+  const isFollowing = useRef(false)
+  useEffect(() => {
+    if (!isFollowing.current || !page.current) return
+    const focused = document.activeElement
+    const isLost = !focused || focused.contains(page.current)
+    if (isLost || page.current.contains(focused))
+      page.current.querySelector<HTMLElement>("[data-phone-focus]")?.focus()
+    else isFollowing.current = false
+  }, [what])
+  return {
+    page,
+    follow: () => {
+      isFollowing.current = true
+    },
+  }
+}
+
 export function SimulatorView({
   here,
+  isChatKnown,
   beside,
   onBeside,
   onTurnedOff,
   children,
 }: {
   here: SimulatorsHere
+  isChatKnown: boolean
   beside: string | undefined
-  onBeside: (phone: Phone) => void
+  onBeside: (phone: Phone) => Promise<boolean>
   onTurnedOff: (phoneId: string) => void
   children: (parts: { toolbar: ReactNode; page: ReactNode }) => ReactNode
 }) {
-  const phone = usePhone({ source: here.source, beside, onBeside, onTurnedOff })
+  const phone = usePhone({
+    source: here.source,
+    isChatKnown,
+    beside,
+    onBeside,
+    onTurnedOff,
+  })
   const { shown, trouble } = phone
   const isSlow = useIsSlow(shown.kind === "phone" && shown.power === "starting")
+  const { page: pageRef, follow } = useFocusFollows(
+    shown.kind === "phone" ? shown.power : shown.kind,
+  )
   const toolbar = (
     <>
       {shown.kind === "phone" && shown.phone ? (
@@ -99,15 +136,19 @@ export function SimulatorView({
       ) : (
         <span className="artifact-toolbar-title">Simulator</span>
       )}
-      <span className="phone-trouble" role="status" title={trouble}>
-        {trouble}
+      <span className="phone-trouble" role="status" title={trouble?.reason}>
+        {trouble?.words}
       </span>
     </>
   )
   const page = () => {
     switch (shown.kind) {
       case "looking":
-        return <div className="phone-looking" role="status" aria-label="Looking" />
+        return (
+          <p className="phone-looking" role="status">
+            Looking for phones on this Mac
+          </p>
+        )
       case "refused":
         return (
           <EmptyState
@@ -160,7 +201,11 @@ export function SimulatorView({
               power={shown.power === "on" ? "starting" : shown.power}
               install={shown.install}
               isSlow={isSlow}
-              onStart={phone.start}
+              trouble={trouble}
+              onStart={() => {
+                follow()
+                phone.start(shown.phone?.phoneId)
+              }}
             />
             <div className="phone-controls" aria-hidden="true" />
           </>
@@ -170,7 +215,7 @@ export function SimulatorView({
   return children({
     toolbar,
     page: (
-      <div className="phone-page" data-simulator={shown.kind}>
+      <div ref={pageRef} className="phone-page" data-simulator={shown.kind}>
         {page()}
       </div>
     ),

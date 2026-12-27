@@ -1,4 +1,5 @@
 import { DesktopIcon } from "../../ui/icons"
+import type { Trouble } from "../model/phone-session"
 import type { Phone, PhoneInstall, PhonePower } from "../model/phones"
 import { PhoneBody } from "./phone-body"
 
@@ -13,31 +14,37 @@ export function WaitingPhone({
   power,
   install,
   isSlow,
+  trouble,
   onStart,
 }: {
   phone: Phone | undefined
   power: Exclude<PhonePower, "on">
   install?: PhoneInstall
   isSlow: boolean
+  trouble?: Trouble
   onStart: () => void
 }) {
   const name = phone?.name ?? "iPhone"
   return (
     <PhoneBody phone={phone}>
       {power === "off" ? (
-        <button
-          type="button"
-          className="phone-start"
-          aria-label={`Start ${name}`}
-          onClick={onStart}
-        >
-          <span className="phone-start-mark" aria-hidden="true">
-            <DesktopIcon name="resume" />
-          </span>
-          Start
-        </button>
+        <>
+          <button
+            type="button"
+            className="phone-start"
+            aria-label={`Start ${name}`}
+            data-phone-focus=""
+            onClick={onStart}
+          >
+            <span className="phone-start-mark" aria-hidden="true">
+              <DesktopIcon name="resume" />
+            </span>
+            Start
+          </button>
+          {trouble?.reason ? <p className="phone-reason">{trouble.reason}</p> : null}
+        </>
       ) : (
-        <div className="phone-starting" role="status">
+        <div className="phone-starting" role="status" tabIndex={-1} data-phone-focus="">
           <span
             className="phone-bar"
             data-moving={install?.percent === undefined || undefined}
