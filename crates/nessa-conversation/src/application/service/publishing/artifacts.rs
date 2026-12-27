@@ -10,10 +10,10 @@ use nessa_agent_engine::agent_execution::sessions::SessionManager;
 use nessa_agent_ports::agent_execution::{
     commands::CreationFailure,
     permissions::ActionContext,
-    sessions::{ArtifactId, ArtifactName, PublishedFile},
+    sessions::{ArtifactId, PublishedFile},
 };
 use nessa_artifacts::{application::Written, domain::CommentAuthor};
-use nessa_auth::domain::{Owner, PrincipalId};
+use nessa_auth::domain::Owner;
 use nessa_chat_ports::{
     ChatAppArtifactSave, ChatCaller, ChatDeleted, ChatDeletionDisposition, ChatFacts, ChatParts,
     ChatPortError, ChatRevise, ChatRevisePreflight, ChatWritten, DisabledChatParts, OwnerChanged,
@@ -21,12 +21,10 @@ use nessa_chat_ports::{
 };
 use nessa_conversation_core::ConversationId;
 use nessa_session_view::view::ConversationView;
-use nessa_types::app_identity::ExtensionAppId;
 use std::sync::Arc;
 
-pub const MAX_APP_ARTIFACT_BYTES: usize = 8 * 1024;
+pub use nessa_chat_ports::{AppArtifactSave, MAX_APP_ARTIFACT_BYTES};
 const MAX_DOCUMENT_BYTES: usize = 8 * 1024 * 1024;
-const APP_ARTIFACT_TYPES: [&str; 2] = ["text/markdown", "text/plain"];
 
 #[derive(Debug)]
 pub enum ReadFolderFileError {
@@ -54,31 +52,6 @@ pub struct ArtifactRevise {
     pub digest: String,
     pub size: u64,
     pub replace: bool,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct AppArtifactSave {
-    pub app: ExtensionAppId,
-    pub person: PrincipalId,
-    pub name: String,
-    pub media_type: String,
-    pub content: Vec<u8>,
-}
-
-impl AppArtifactSave {
-    pub fn checked(&self) -> Result<(ArtifactName, MediaType), ConversationError> {
-        let name =
-            ArtifactName::new(self.name.clone()).map_err(|_| ConversationError::InvalidInput)?;
-        if !APP_ARTIFACT_TYPES.contains(&self.media_type.as_str())
-            || self.content.is_empty()
-            || self.content.len() > MAX_APP_ARTIFACT_BYTES
-        {
-            return Err(ConversationError::InvalidInput);
-        }
-        let media_type =
-            MediaType::parse(&self.media_type).map_err(|_| ConversationError::InvalidInput)?;
-        Ok((name, media_type))
-    }
 }
 
 fn written_from_port(written: ChatWritten) -> Written {
@@ -494,7 +467,7 @@ impl ConversationService {
             true => person.actor(),
             false => Err(ConversationError::NotFound),
         })?;
-        let (name, _) = save.checked()?;
+        let (name, _) = save.checked().map_err(from_port_error)?;
         let live = self.resolve(&id, &caller).await?;
         let written = parts
             .save_app_artifact(ChatAppArtifactSave {

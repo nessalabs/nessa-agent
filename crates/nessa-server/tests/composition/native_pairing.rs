@@ -727,3 +727,19 @@ async fn an_ephemeral_network_listener_is_not_announced() {
         .unwrap()
         .unwrap();
 }
+
+#[tokio::test]
+async fn registry_gateway_id_satisfies_contract() {
+    let namespace = Namespace::new();
+    let unbootstrapped = RegistryGatewayId(namespace.registry());
+    assert_eq!(
+        unbootstrapped.gateway_id(),
+        Err(PairingStoreError::Unavailable)
+    );
+    drop(unbootstrapped);
+
+    namespace.bootstrap().await;
+    let source = RegistryGatewayId(namespace.registry());
+    let expected = AudienceId::new("gateway").unwrap();
+    nessa_device_pairing::infrastructure::assert_gateway_id_source_contract(&source, &expected);
+}

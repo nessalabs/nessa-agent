@@ -237,7 +237,7 @@ impl App {
             .await;
             return Ok(follows.reply(refused)?);
         };
-        if !ConnectionFollows::method(&frame.method) {
+        if !ConnectionFollows::handles(&self.state.follow_openers, &frame.method) {
             if !calls.has_room() {
                 note_limit("socket.program_calls");
                 return Ok(follows.refuse(&frame.id, FULL)?);

@@ -5,6 +5,7 @@
 pub mod approval_mode;
 #[cfg(kani)]
 mod approval_mode_proofs;
+pub mod channel_id;
 mod conversation_id;
 pub mod decision_explain;
 #[cfg(kani)]

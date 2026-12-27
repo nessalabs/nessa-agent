@@ -586,7 +586,7 @@ async fn serve_authenticated<S>(
         let Some((frame, received_at)) = admitted else {
             continue;
         };
-        if ConnectionFollows::method(&frame.method) {
+        if ConnectionFollows::handles(&state.follow_openers, &frame.method) {
             if let Err(NoRoom) = follows.answer(&state, &Asker::Person(session.clone()), &frame) {
                 break;
             }

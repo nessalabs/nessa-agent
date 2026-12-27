@@ -36,6 +36,8 @@ pub use connection::{
 };
 pub use connection::{RELAY_CAPACITY, TUNNEL_CAPACITY};
 pub use identity::{restore_gateway_identity, GatewayIdSource, GatewayIdentityError};
+#[cfg(any(test, feature = "test-support"))]
+pub use identity::{assert_gateway_id_source_contract, StaticGatewayIdSource};
 #[cfg(unix)]
 pub use linking_audit::DurableLinkingAudit;
 pub use listener::{Accepted, EnrollmentAccept, NativeEnrollmentListener, TcpEnrollmentAccept};

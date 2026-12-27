@@ -1,21 +1,20 @@
 use super::*;
-use crate::application::{
-    AccessDenial, AppArtifactSave, ConversationError, LibraryChange, LibraryRefusal, NewArtifact,
-};
-use crate::domain::{
-    Channel, ChannelDefaults, ChannelName, ChannelNotes, ChannelRequest, ChannelResources,
-};
 use nessa_agent_domain::common::value_objects::MediaType;
 use nessa_artifacts::{
     application::{Arranged, Artifact, WriteRequest},
     domain::{FolderId, Place, ProjectId},
 };
 use nessa_auth::domain::OwnerRef;
+use nessa_chat_artifacts::{AppArtifactSave, LibraryChange, NewArtifact};
+use nessa_conversation::application::AccessDenial;
+use nessa_conversation::domain::{
+    Channel, ChannelDefaults, ChannelName, ChannelNotes, ChannelRequest, ChannelResources,
+};
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 
 const APP: &str = "app:person:notes";
 
-type Answer = Result<Arranged, ConversationError>;
+type Answer = Result<Arranged, ChatPortError>;
 
 fn org() -> OrganizationId {
     OrganizationId::new("org").unwrap()
@@ -35,13 +34,6 @@ fn called(name: &str) -> ArtifactName {
 
 fn top_of(project: &Channel) -> Place {
     Place::Project(ProjectId::new(project.id().as_str()).unwrap())
-}
-
-fn refusal(answer: Answer) -> LibraryRefusal {
-    match answer {
-        Err(ConversationError::Library(refusal)) => refusal,
-        other => panic!("{other:?}"),
-    }
 }
 
 impl Library {
@@ -71,8 +63,8 @@ impl Library {
     }
 
     async fn change(&self, who: &str, request: &str, change: LibraryChange) -> Answer {
-        self.service
-            .change_library(person(who, request), change)
+        self.artifacts
+            .change_library(chat_person(who, request), change)
             .await
     }
 
@@ -90,16 +82,21 @@ impl Library {
         who: &str,
         name: &str,
         place: Place,
-    ) -> Result<Artifact, ConversationError> {
-        self.service
-            .create_artifact(person(who, &format!("make {name}")), called(name), place)
+    ) -> Result<Artifact, ChatPortError> {
+        self.artifacts
+            .create_artifact(chat_person(who, &format!("make {name}")), called(name), place)
             .await
     }
 
-    async fn folder_names(&self, who: &str, channel: Option<ChannelId>) -> Vec<String> {
+    async fn folder_names(&self, who: &str, channel: Option<&ChannelId>) -> Vec<String> {
         let page = self
-            .service
-            .library_folders(&person(who, "folders"), channel, 0, 50)
+            .artifacts
+            .library_folders(
+                &chat_person(who, "folders"),
+                channel.map(ChannelId::as_str),
+                0,
+                50,
+            )
             .await
             .unwrap();
         assert_eq!(page.next, None);
@@ -116,7 +113,7 @@ impl Library {
 
 fn in_channel(channel: &Channel) -> LibraryAsk {
     LibraryAsk {
-        channel: Some(channel.id().clone()),
+        channel: Some(channel.id().as_str().to_owned()),
         ..ask(10)
     }
 }
@@ -139,8 +136,8 @@ async fn spec_folder_009_a_new_artifact_needs_no_chat_and_is_made_once() {
     assert_eq!(made.owner.owner, persons(OWNER));
     assert_eq!(made.made_in, None);
     let (_, _, bytes) = library
-        .service
-        .readable_artifact_version(&person(OWNER, "read"), made.id, 1)
+        .artifacts
+        .readable_artifact_version(&chat_person(OWNER, "read"), made.id, 1)
         .await
         .unwrap();
     assert_eq!(bytes, b"\n");
@@ -153,21 +150,21 @@ async fn spec_folder_009_a_new_artifact_needs_no_chat_and_is_made_once() {
     let again = library.make(OWNER, "Trip.md", Place::Folder(drafts)).await;
     assert_eq!(again.unwrap().id, made.id);
     let other = library
-        .service
+        .artifacts
         .create_artifact(
-            person(OWNER, "make Trip.md"),
+            chat_person(OWNER, "make Trip.md"),
             called("Other.md"),
             Place::Top,
         )
         .await;
-    assert!(matches!(other, Err(ConversationError::IdempotencyConflict)));
+    assert!(matches!(other, Err(ChatPortError::IdempotencyConflict)));
     assert!(matches!(
         library.make(OWNER, "Late.md", Place::Folder(drafts)).await,
-        Err(ConversationError::Library(LibraryRefusal::FolderNotFound))
+        Err(ChatPortError::LibraryFolderNotFound)
     ));
     assert!(matches!(
         library.make(OWNER, "Trip.html", Place::Top).await,
-        Err(ConversationError::InvalidInput)
+        Err(ChatPortError::InvalidInput)
     ));
     assert_eq!(library.names(OWNER, ask(10)).await, ["Trip.md"]);
 }
@@ -198,19 +195,19 @@ async fn spec_folder_009_what_is_made_in_a_teams_project_is_the_teams() {
     assert_eq!(row.reach, LibraryReach::Group);
     assert_eq!(row.place, Some(Place::Folder(maps)));
     assert_eq!(row.channel.as_deref(), Some(project.id().as_str()));
-    let channel = || Some(project.id().clone());
+    let channel = || Some(project.id());
     assert_eq!(library.folder_names(OWNER, channel()).await, ["Maps"]);
     assert!(library.folder_names(READER, channel()).await.is_empty());
     assert!(matches!(
         library.make(READER, "Trip.md", top_of(&project)).await,
-        Err(ConversationError::ChannelNotFound)
+        Err(ChatPortError::ProjectNotFound)
     ));
     let again = library.make(MATE, "Trip.md", top_of(&project)).await;
     assert_eq!(again.unwrap().id, made.id);
     library.shared.mate_left.store(true, Ordering::SeqCst);
     assert!(matches!(
         library.make(MATE, "Trip.md", top_of(&project)).await,
-        Err(ConversationError::ArtifactNotFound)
+        Err(ChatPortError::ArtifactNotFound)
     ));
 }
 
@@ -254,8 +251,8 @@ async fn spec_folder_006_a_stranger_reaches_no_folder_and_nothing_mixes_owners()
         ),
     ] {
         assert_eq!(
-            refusal(library.change(READER, request, change).await),
-            LibraryRefusal::FolderNotFound,
+            library.change(READER, request, change).await,
+            Err(ChatPortError::LibraryFolderNotFound),
             "{request}"
         );
     }
@@ -278,7 +275,7 @@ async fn spec_folder_006_a_stranger_reaches_no_folder_and_nothing_mixes_owners()
     ] {
         assert!(matches!(
             library.change(READER, request, change).await,
-            Err(ConversationError::ArtifactNotFound)
+            Err(ChatPortError::ArtifactNotFound)
         ));
     }
     assert!(library.folder_names(READER, None).await.is_empty());
@@ -291,8 +288,8 @@ async fn spec_folder_006_a_stranger_reaches_no_folder_and_nothing_mixes_owners()
         place: Place::Folder(ours),
     };
     assert_eq!(
-        refusal(library.change(OWNER, "mix", into_ours).await),
-        LibraryRefusal::OtherOwner
+        library.change(OWNER, "mix", into_ours).await,
+        Err(ChatPortError::LibraryOtherOwner)
     );
 }
 
@@ -306,12 +303,10 @@ async fn spec_folder_005_a_new_name_keeps_the_type_and_what_was_read() {
         name: called(name),
     };
     assert_eq!(
-        refusal(
-            library
-                .change(OWNER, "type", rename("Plan.html", "Plan.md"))
-                .await
-        ),
-        LibraryRefusal::KindChanged
+        library
+            .change(OWNER, "type", rename("Plan.html", "Plan.md"))
+            .await,
+        Err(ChatPortError::LibraryKindChanged)
     );
     let renamed = library.change(OWNER, "name", rename("Trip.markdown", "Plan.md"));
     let renamed = renamed.await.unwrap();
@@ -323,7 +318,7 @@ async fn spec_folder_005_a_new_name_keeps_the_type_and_what_was_read() {
         library
             .change(OWNER, "late", rename("Late.md", "Plan.md"))
             .await,
-        Err(ConversationError::StaleVersion)
+        Err(ChatPortError::StaleVersion)
     ));
     let again = library.change(OWNER, "name", rename("Trip.markdown", "Plan.md"));
     assert_eq!(again.await.unwrap().change, 2);
@@ -338,12 +333,10 @@ async fn spec_folder_004_a_deletion_asked_again_gets_its_first_answer() {
     assert!(first.applied);
     assert_eq!(delete().await.unwrap(), first);
     assert_eq!(
-        refusal(
-            library
-                .change(OWNER, "other", LibraryChange::DeleteFolder { id: trips })
-                .await
-        ),
-        LibraryRefusal::FolderNotFound
+        library
+            .change(OWNER, "other", LibraryChange::DeleteFolder { id: trips })
+            .await,
+        Err(ChatPortError::LibraryFolderNotFound)
     );
 }
 
@@ -408,7 +401,7 @@ async fn spec_folder_007_an_artifact_stays_in_its_project_until_the_project_is_g
     assert_eq!(row.place, Some(top_of(&project)));
     assert_eq!(page.kinds.as_deref(), Some(&[row.kind][..]));
     let general = LibraryAsk {
-        channel: Some(ChannelId::new(ChannelId::DEFAULT).unwrap()),
+        channel: Some(ChannelId::DEFAULT.to_owned()),
         ..ask(10)
     };
     assert!(library.names(OWNER, general.clone()).await.is_empty());
@@ -480,8 +473,14 @@ async fn spec_folder_006_the_policy_is_asked_wherever_something_is_made() {
             let moved = library.change(OWNER, &format!("move {at}"), change).await;
             for refused in [made.map(drop), folder.map(drop), moved.map(drop)] {
                 match refused {
-                    Err(ConversationError::Unavailable) => assert!(unsure, "{place:?}"),
-                    Err(ConversationError::Library(_)) => assert!(!unsure, "{place:?}"),
+                    Err(ChatPortError::Unavailable) => assert!(unsure, "{place:?}"),
+                    Err(
+                        ChatPortError::LibraryFolderNotFound
+                        | ChatPortError::LibraryFolderLoop
+                        | ChatPortError::LibraryFull
+                        | ChatPortError::LibraryOtherOwner
+                        | ChatPortError::LibraryKindChanged,
+                    ) => assert!(!unsure, "{place:?}"),
                     other => panic!("{place:?} {other:?}"),
                 }
             }
@@ -505,12 +504,12 @@ async fn spec_folder_009_a_file_made_outside_a_chat_follows_the_same_rules() {
         };
         let once = WriteRequest::new(request.to_owned(), request.as_bytes()).unwrap();
         library
-            .service
-            .make_artifact(person(who, request), once, new)
+            .artifacts
+            .make_artifact(chat_person(who, request), once, new)
     };
     assert!(matches!(
         make(READER, "one", top_of(&project)).await,
-        Err(ConversationError::ChannelNotFound)
+        Err(ChatPortError::ProjectNotFound)
     ));
     let made = make(MATE, "one", top_of(&project)).await.unwrap();
     let again = make(MATE, "one", top_of(&project)).await.unwrap();
@@ -520,7 +519,7 @@ async fn spec_folder_009_a_file_made_outside_a_chat_follows_the_same_rules() {
     let mine = library.folder(MATE, "Mine", Place::Top).await;
     assert!(matches!(
         make(OWNER, "two", Place::Folder(mine)).await,
-        Err(ConversationError::Library(LibraryRefusal::FolderNotFound))
+        Err(ChatPortError::LibraryFolderNotFound)
     ));
     let filed = make(MATE, "two", Place::Folder(mine)).await.unwrap();
     assert_eq!(library.place_of(filed.id).await, Place::Folder(mine));
@@ -533,7 +532,7 @@ async fn spec_folder_009_a_file_made_outside_a_chat_follows_the_same_rules() {
     assert_eq!(again.id, made.id);
     assert!(matches!(
         make(MATE, "three", top_of(&project)).await,
-        Err(ConversationError::ChannelNotFound)
+        Err(ChatPortError::ProjectNotFound)
     ));
 }
 
@@ -552,8 +551,8 @@ async fn spec_folder_006_folders_page_past_what_the_reader_may_not_see() {
     let mut after = 0;
     loop {
         let page = library
-            .service
-            .library_folders(&person(OWNER, "folders"), None, after, 2)
+            .artifacts
+            .library_folders(&chat_person(OWNER, "folders"), None, after, 2)
             .await
             .unwrap();
         assert!(page.folders.len() <= 2);
