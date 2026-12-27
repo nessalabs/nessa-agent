@@ -4,6 +4,8 @@ use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 
 use super::*;
+use nessa_auth::application::{ports::AccessError, session::AuthenticatedSession};
+
 use crate::testing::{person, StandInStanding};
 use nessa_product_values::{ErrorCode, Method, ProductLane, TimeLimit};
 
@@ -38,6 +40,7 @@ struct Told {
 struct Packets {
     from: mpsc::UnboundedReceiver<Vec<u8>>,
     told: Arc<Told>,
+    stops: watch::Receiver<bool>,
 }
 
 impl Drop for Packets {
@@ -51,6 +54,11 @@ impl LiveSource for Packets {
     async fn next(&mut self) -> Option<Vec<u8>> {
         self.told.asked.fetch_add(1, Ordering::SeqCst);
         self.from.recv().await
+    }
+
+    fn stopped(&self) -> BoxFuture<'static, ()> {
+        let mut stops = self.stops.clone();
+        Box::pin(async move { closing(&mut stops).await })
     }
 }
 
@@ -73,23 +81,28 @@ impl LiveReader for Page {
 struct Scene {
     feeds: Arc<Feeds>,
     closes: watch::Sender<bool>,
-    asks: Arc<StandInStanding>,
+    stops: watch::Sender<bool>,
+    standing: Arc<StandInStanding>,
+    asks: Arc<dyn crate::AskAgain>,
     told: Arc<Told>,
 }
 
 struct Running {
     shown: mpsc::UnboundedReceiver<Vec<u8>>,
     took: mpsc::UnboundedSender<()>,
-    end: JoinHandle<FeedEnd>,
+    end: JoinHandle<Option<LiveFeedEnd>>,
 }
 
 impl Scene {
     fn new() -> Self {
         let (closes, gateway_closes) = watch::channel(false);
+        let standing = Arc::<StandInStanding>::default();
         Self {
             feeds: Feeds::new(gateway_closes),
             closes,
-            asks: Arc::default(),
+            stops: watch::Sender::new(false),
+            asks: standing.clone(),
+            standing,
             told: Arc::default(),
         }
     }
@@ -97,11 +110,13 @@ impl Scene {
     fn open(&self, who: &str) -> Result<(Uuid, mpsc::UnboundedSender<Vec<u8>>), TooManyFeeds> {
         let (packets, from) = mpsc::unbounded_channel();
         let standing = Standing::new(person(who, "home"), self.asks.clone());
-        let source = Packets {
+        let place = self.feeds.place::<Watch>(standing)?;
+        let source = Box::new(Packets {
             from,
             told: self.told.clone(),
-        };
-        let ticket = self.feeds.open::<Watch>(standing, Box::new(source))?;
+            stops: self.stops.subscribe(),
+        });
+        let ticket = self.feeds.open(place, source);
         Ok((ticket, packets))
     }
 
@@ -180,7 +195,7 @@ async fn spec_feed_003_a_reader_that_takes_nothing_is_let_go() {
     packets.send(vec![1]).unwrap();
     tokio::time::sleep(Duration::from_secs(29)).await;
     assert!(!page.end.is_finished());
-    assert_eq!(page.end.await.unwrap(), FeedEnd::TooSlow);
+    assert_eq!(page.end.await.unwrap(), Some(LiveFeedEnd::TooSlow));
     assert_eq!(scene.let_go(), 1);
 }
 
@@ -189,20 +204,20 @@ async fn spec_feed_004_every_end_is_named_and_lets_the_source_go() {
     let scene = Scene::new();
     let (page, packets) = scene.run();
     drop(packets);
-    assert_eq!(page.end.await.unwrap(), FeedEnd::SourceEnded);
+    assert_eq!(page.end.await.unwrap(), Some(LiveFeedEnd::Ended));
 
     let (page, _packets) = scene.run();
     drop(page.took);
-    assert_eq!(page.end.await.unwrap(), FeedEnd::ReaderLeft);
+    assert_eq!(page.end.await.unwrap(), None);
 
     let (page, _packets) = scene.run();
     settle().await;
-    scene.asks.is_lost();
+    scene.standing.is_lost();
     let asked = clock::now();
-    assert_eq!(page.end.await.unwrap(), FeedEnd::NotAllowed);
+    assert_eq!(page.end.await.unwrap(), Some(LiveFeedEnd::NotAllowed));
     assert!(clock::now() - asked <= Duration::from_secs(1));
     assert!(scene
-        .asks
+        .standing
         .asked()
         .iter()
         .all(|method| *method == "things.watch"));
@@ -210,7 +225,7 @@ async fn spec_feed_004_every_end_is_named_and_lets_the_source_go() {
     let scene_closing = Scene::new();
     let (page, _packets) = scene_closing.run();
     scene_closing.closes.send_replace(true);
-    assert_eq!(page.end.await.unwrap(), FeedEnd::GatewayCloses);
+    assert_eq!(page.end.await.unwrap(), Some(LiveFeedEnd::Closing));
     assert_eq!((scene.let_go(), scene_closing.let_go()), (3, 1));
 }
 
@@ -232,10 +247,10 @@ async fn spec_feed_004_a_lost_right_ends_a_feed_whose_reader_is_stuck() {
     let feed = scene.feeds.take(ticket).unwrap();
     let end = tokio::spawn(async move { feed.run(&mut Stuck).await });
     settle().await;
-    scene.asks.is_lost();
+    scene.standing.is_lost();
     tokio::time::sleep(Duration::from_secs(2)).await;
     assert!(end.is_finished());
-    assert_eq!(end.await.unwrap(), FeedEnd::NotAllowed);
+    assert_eq!(end.await.unwrap(), Some(LiveFeedEnd::NotAllowed));
 }
 
 #[tokio::test(start_paused = true)]
@@ -246,7 +261,6 @@ async fn spec_feed_005_one_caller_and_everyone_have_a_limit() {
         open.push(scene.open("kai").unwrap());
     }
     assert_eq!(scene.open("kai").unwrap_err(), TooManyFeeds);
-    assert_eq!(scene.let_go(), 1);
     drop(scene.feeds.take(open[0].0));
     open.push(scene.open("kai").unwrap());
     for who in ["ana", "bo", "cy"] {
@@ -257,4 +271,66 @@ async fn spec_feed_005_one_caller_and_everyone_have_a_limit() {
     assert_eq!(scene.open("dee").unwrap_err(), TooManyFeeds);
     tokio::time::sleep(Duration::from_secs(16)).await;
     assert!(scene.open("dee").is_ok());
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_feed_004_a_source_that_is_stopped_ends_its_feed_though_packets_wait() {
+    let scene = Scene::new();
+    let (page, packets) = scene.run();
+    for n in 0..4 {
+        packets.send(vec![n]).unwrap();
+    }
+    settle().await;
+    assert_eq!(page.shown.len(), 3);
+    let (waiting, _packets) = scene.open("kai").unwrap();
+    let stopped = clock::now();
+    scene.stops.send_replace(true);
+    assert_eq!(page.end.await.unwrap(), Some(LiveFeedEnd::Ended));
+    settle().await;
+    assert!(clock::now() - stopped < Duration::from_secs(1));
+    assert!(scene.feeds.take(waiting).is_none());
+    assert_eq!(scene.let_go(), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_feed_004_a_ticket_that_waits_is_let_go_when_the_gateway_closes() {
+    let scene = Scene::new();
+    let (ticket, _packets) = scene.open("kai").unwrap();
+    scene.closes.send_replace(true);
+    settle().await;
+    assert!(scene.feeds.take(ticket).is_none());
+    assert_eq!(scene.let_go(), 1);
+}
+
+#[tokio::test]
+async fn spec_feed_004_a_ticket_that_waits_does_not_keep_the_gateways_feeds() {
+    let Scene { feeds, told, .. } = {
+        let scene = Scene::new();
+        scene.open("kai").unwrap();
+        scene
+    };
+    drop(feeds);
+    assert_eq!(told.let_go.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_feed_004_closing_is_heard_while_the_right_is_asked() {
+    struct Slow;
+    #[async_trait]
+    impl crate::AskAgain for Slow {
+        async fn may_call(&self, _: &AuthenticatedSession, _: &'static str) -> bool {
+            pending().await
+        }
+        async fn may_reach(&self, _: &'static str, _: &str) -> Result<bool, AccessError> {
+            pending().await
+        }
+    }
+    let mut scene = Scene::new();
+    scene.asks = Arc::new(Slow);
+    let (page, _packets) = scene.run();
+    settle().await;
+    scene.closes.send_replace(true);
+    settle().await;
+    assert!(page.end.is_finished());
+    assert_eq!(page.end.await.unwrap(), Some(LiveFeedEnd::Closing));
 }

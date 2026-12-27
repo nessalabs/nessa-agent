@@ -32,7 +32,7 @@ its own. It is made for anything live, and the phone is the first to use it.
 - **The reader sets the pace.** A browser takes in whatever it is sent and piles
   it up. So the reader says when it took a packet, and the source is not asked
   for more while three wait. serve-sim then makes fewer pictures by itself, so
-  what is shown is late by three packets at most.
+  what is shown is late by three packets and the little the pipes between hold.
 - **No packet is dropped.** Most are the difference from the one before, so
   leaving one out breaks the picture.
 - **A plugin's page has no network.** The window holds the feed for it and hands
@@ -70,13 +70,13 @@ sequenceDiagram
   Required scenarios: in-order
 - **FEED-003** [test]: At most three packets wait for the reader. The source is asked for the next one only after the reader took one. A reader that takes none for 30 seconds is let go with `too_slow`.
   Required scenarios: three-wait, too-slow
-- **FEED-004** [test]: A feed ends with `ended` when its source does, with `not_allowed` within about a second when its opener may no longer make the call that gave the ticket, and with `closing` when the gateway closes. The source is let go every time, also when the reader leaves or never comes.
-  Required scenarios: source-ends, right-taken, gateway-closes, reader-leaves, never-comes
-- **FEED-005** [test]: At most 32 feeds are open in all and 8 for one sign-in (a window, or a plugin), tickets that wait included. One more is refused with `busy`, and its source is let go.
+- **FEED-004** [test]: A feed ends with `ended` when its source does (at once when the source is stopped, though packets wait), with `not_allowed` within about a second when its opener may no longer make the call that gave the ticket, and with `closing` when the gateway closes. The source is let go every time, also when the reader leaves or never comes.
+  Required scenarios: source-ends, source-stopped, right-taken, gateway-closes, reader-leaves, never-comes
+- **FEED-005** [test]: At most 32 feeds are open in all and 8 for one sign-in (a window, or a plugin), tickets that wait included. One more is refused with `busy` before its source is opened.
   Required scenarios: one-caller, everyone
 - **FEED-006** [test]: A page from an address Nessa doesn't serve can't open a feed.
   Required scenarios: other-origin
-- **FEED-007** [test]: Nessa's client hands over each packet and says it was taken once the reader is done with it. The reader is told once why a feed ended. One it closed itself is not told.
+- **FEED-007** [test]: Nessa's client hands over each packet and says it was taken once the reader is done with it. The reader is told once why a feed ended, also when it is still busy: what is left is then handed over without waiting, and the reason after it. One it closed itself is not told.
   Required scenarios: waits-for-the-reader, told-why, closed-by-reader
 - **FEED-008** [test]: A plugin's page opens a feed as any client does, though it has no network. Its feeds end when the page leaves, and it holds 8 at most.
   Required scenarios: page-reads, page-leaves, page-limit

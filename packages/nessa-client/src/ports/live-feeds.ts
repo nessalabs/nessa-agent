@@ -1,15 +1,6 @@
-export const liveFeedEnds = [
-  "ended",
-  "not_allowed",
-  "not_found",
-  "too_slow",
-  "closing",
-  "busy",
-  "lost",
-  "failed",
-] as const
+import type { LiveFeedEnd as GatewayEnd } from "../generated/product.js"
 
-export type LiveFeedEnd = (typeof liveFeedEnds)[number]
+export type LiveFeedEnd = GatewayEnd | "busy" | "lost" | "failed"
 
 export interface LiveFeedReader {
   packet(packet: Uint8Array<ArrayBuffer>): void | Promise<void>

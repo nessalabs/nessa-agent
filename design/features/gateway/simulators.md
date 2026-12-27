@@ -103,7 +103,7 @@ sequenceDiagram
   Required scenarios: turned-phone, turned-elsewhere, any-letter, finger-lifted, slow-phone
 - **SIM-008** [test]: Calls on one simulator run one at a time in the order they came. A call on one never waits for another simulator. One that waited 4 minutes, a stop too, is refused as busy and does nothing.
   Required scenarios: in-order, apart, too-long
-- **SIM-009** [test]: A helper ends when Nessa does, also when Nessa is killed. One that ends by itself, or doesn't answer in time, is let go and the next call starts another. An input it may have done is answered as perhaps done.
+- **SIM-009** [test]: A helper ends when Nessa does, also when Nessa is killed. One that ends by itself, or doesn't answer in time, or whose simulator fails it, is let go and the next call starts another. An input it may have done is answered as perhaps done.
   Required scenarios: ends-with-nessa, next-call-starts-another, perhaps-done
 - **SIM-010** [test]: Only a process that has the run's secret is served by the helper, over a socket only this person of the computer can reach. No port is opened.
   Required scenarios: no-secret-refused, no-port
@@ -115,8 +115,8 @@ sequenceDiagram
   Required scenarios: agent-taps-through-a-plugin
 - **SIM-014** [test]: A change with a request id that its caller used before is not done again: the caller gets the first answer, also while the first still runs. The same id for something else is refused. One that did nothing is forgotten, so asking again tries again. The last 1000 are remembered, in memory only, and one that still runs always is.
   Required scenarios: done-once, nothing-done-tries-again, id-reused, still-running
-- **SIM-015** [test]: `simulators.watch` answers a ticket for the live picture of a simulator that is on ([live feeds](live-feeds.md)). Each packet is one byte that says what it is (1 how to read the pictures, 2 a whole one, 3 what changed, 4 a JPEG to show first) and then its bytes, as serve-sim made them. The picture ends with a stop and with its helper. Watching keeps no other call waiting.
-  Required scenarios: packets, off-refused, ends-with-a-stop, others-go-on
+- **SIM-015** [test]: `simulators.watch` answers a ticket for the live picture of a simulator that is on ([live feeds](live-feeds.md)). Each packet is one byte that says what it is (1 how to read the pictures, 2 a whole one, 3 what changed, 4 a JPEG to show first) and then its bytes, as serve-sim made them. The picture ends with a stop and with its helper. An input or a second picture that is refused leaves it as it is. Watching keeps no other call waiting.
+  Required scenarios: packets, off-refused, ends-with-a-stop, refused-leaves-it, others-go-on
 - **SIM-016** [eval]: A plugin's own page shows that the picture of a simulator arrives, and that it ends with a stop.
   Required scenarios: page-watches
 

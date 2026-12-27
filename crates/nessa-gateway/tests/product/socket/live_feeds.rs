@@ -52,8 +52,11 @@ impl Served {
         let asks = crate::product::areas::standing_of(&self.state);
         let source = Box::new(Numbers { next: 0, last, waits });
         let standing = Standing::new(session, asks);
-        let ticket = self.state.feeds.open::<SimulatorsWatch>(standing, source);
-        ticket.unwrap().to_string()
+        let feeds = &self.state.feeds;
+        let Ok(place) = feeds.place::<SimulatorsWatch>(standing) else {
+            panic!("there is no place");
+        };
+        feeds.open(place, source).to_string()
     }
 
     async fn reads(&self, first: &str) -> Reader {

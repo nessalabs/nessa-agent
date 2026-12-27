@@ -74,7 +74,7 @@ export function simMiddleware({ basePath, device, authToken }) {
       answer.end(JSON.stringify(body))
     }
     if (!knows(asked)) return say(401, { error: "unauthorized" })
-    const { width, height, orientation, screen, nodes, dies, hangs } = world()
+    const { width, height, orientation, screen, nodes, dies, hangs, noPicture } = world()
     if (asked.url === `${helper}/config`) return say(200, { width, height, orientation })
     if (asked.url === `${helper}/ax/snapshot`) {
       if (hangs) return
@@ -84,6 +84,7 @@ export function simMiddleware({ basePath, device, authToken }) {
       return say(200, { screen, nodes })
     }
     if (asked.url === `${helper}/stream.avcc`) {
+      if (noPicture) return say(503, { error: "no_picture" })
       answer.writeHead(200, {
         "content-type": "application/octet-stream",
         connection: "keep-alive",

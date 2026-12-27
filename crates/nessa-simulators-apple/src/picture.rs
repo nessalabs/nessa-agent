@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use nessa_simulators::application::Picture;
+use nessa_simulators::application::{HelperFailure, Picture};
 use serde::Deserialize;
 
 #[derive(Clone, Deserialize)]
@@ -20,7 +20,7 @@ mod unix {
         net::UnixStream,
     };
 
-    use super::{Asks, Picture};
+    use super::{Asks, HelperFailure, Picture};
 
     const OPEN_TIME: Duration = Duration::from_secs(30);
     const HEAD_BYTES: u64 = 16 * 1024;
@@ -28,7 +28,7 @@ mod unix {
 
     struct Packets(BufReader<UnixStream>);
 
-    async fn begun(asks: &Asks) -> io::Result<Packets> {
+    async fn begun(asks: &Asks) -> io::Result<Result<Packets, String>> {
         let mut stream = UnixStream::connect(&asks.socket).await?;
         stream.write_all(asks.request.as_bytes()).await?;
         let mut stream = BufReader::new(stream);
@@ -46,20 +46,19 @@ mod unix {
             }
         }
         match first.split(' ').nth(1) {
-            Some("200") => Ok(Packets(stream)),
-            _ => Err(io::Error::other(format!(
-                "serve-sim answered {}",
-                first.trim()
-            ))),
+            Some("200") => Ok(Ok(Packets(stream))),
+            _ => Ok(Err(format!("serve-sim answered {}", first.trim()))),
         }
     }
 
-    pub(crate) async fn open(asks: &Asks) -> Result<Box<dyn Picture>, String> {
-        match clock::timeout(OPEN_TIME, begun(asks)).await {
-            Ok(Ok(packets)) => Ok(Box::new(packets)),
-            Ok(Err(error)) => Err(format!("the picture could not be opened: {error}")),
-            Err(_) => Err("the picture did not open in time".to_owned()),
-        }
+    pub(crate) async fn open(asks: &Asks) -> Result<Box<dyn Picture>, HelperFailure> {
+        let words = match clock::timeout(OPEN_TIME, begun(asks)).await {
+            Ok(Ok(Ok(packets))) => return Ok(Box::new(packets)),
+            Ok(Ok(Err(words))) => return Err(HelperFailure::Refused(words)),
+            Ok(Err(error)) => format!("the picture could not be opened: {error}"),
+            Err(_) => "the picture did not open in time".to_owned(),
+        };
+        Err(HelperFailure::NotDone(words))
     }
 
     impl Packets {
@@ -92,6 +91,6 @@ mod unix {
 pub(crate) use unix::open;
 
 #[cfg(not(unix))]
-pub(crate) async fn open(_: &Asks) -> Result<Box<dyn Picture>, String> {
-    Err("simulators need a Mac".to_owned())
+pub(crate) async fn open(_: &Asks) -> Result<Box<dyn Picture>, HelperFailure> {
+    Err(HelperFailure::NotDone("simulators need a Mac".to_owned()))
 }

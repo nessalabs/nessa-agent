@@ -155,6 +155,10 @@ export default defineConfig({
         target: gatewayTarget,
         ws: true,
       },
+      "^/live$": {
+        target: gatewayTarget,
+        ws: true,
+      },
       // The gateway's pre-authentication surface, which setup asks before it
       // has a session. Proxied so a browser preview reaches it on its own
       // origin; the packaged app talks to the gateway directly.

@@ -37,6 +37,9 @@ use nessa_docs_core::admission::{
 };
 use nessa_docs_core::edits::MAX_EDITS;
 use nessa_docs_core::version_timer::VERSION_AFTER_MS;
+use nessa_gateway_frame::{
+    FEEDS_AT_ONCE, FEED_OPENED_WITHIN, PACKETS_WAITING, PACKET_TAKEN_WITHIN,
+};
 use nessa_installed_apps::record::{MAX_RECORDS, MAX_RECORD_BYTES, MAX_SHELF_BYTES};
 use nessa_peer_gateways::application::DISCOVERY_WINDOW;
 use nessa_peer_gateways::infrastructure::{
@@ -44,8 +47,9 @@ use nessa_peer_gateways::infrastructure::{
     WITHDRAWN_PER_READ,
 };
 use nessa_product_values::limits::{
-    FOLLOW_WRITE_MS, MAX_CONNECTION_FOLLOWS, MAX_PRODUCT_CLIENT_ID_CHARACTERS,
-    MAX_PRODUCT_SURFACE_INSTANCE_CHARACTERS, MAX_RECORD_RESPONSE_BYTES,
+    FOLLOW_WRITE_MS, MAX_CONNECTION_FOLLOWS, MAX_LIVE_FEEDS_OF_ONE,
+    MAX_PRODUCT_CLIENT_ID_CHARACTERS, MAX_PRODUCT_SURFACE_INSTANCE_CHARACTERS,
+    MAX_RECORD_RESPONSE_BYTES,
 };
 use nessa_protocol::protocol::MAX_PAYLOAD_BYTES;
 use std::collections::BTreeMap;
@@ -261,6 +265,36 @@ fn catalogue() -> &'static [Limit] {
             tier: "fixed",
             owner: "MOST_EVENT_READERS in crates/nessa-gateway/src/product/following/events.rs",
             meaning: "how many follows of a chat's events one socket keeps read up at once; one past this lets its reader go when it rests and reads up again at the next event, and one that finds no room is ended with again",
+        },
+        Limit {
+            id: "live_feed.at_once",
+            tier: "fixed",
+            owner: "FEEDS_AT_ONCE in crates/nessa-gateway-frame/src/feeds.rs",
+            meaning: "a live feed past this many on the whole gateway, tickets that wait included, is refused busy",
+        },
+        Limit {
+            id: "live_feed.of_one",
+            tier: "fixed",
+            owner: "protocol/product/v1.json x-liveFeed.feedsOfOne",
+            meaning: "a live feed past this many for one sign-in is refused busy; a plugin's page opens no more than this either",
+        },
+        Limit {
+            id: "live_feed.packets_waiting",
+            tier: "fixed",
+            owner: "PACKETS_WAITING in crates/nessa-gateway-frame/src/feeds.rs",
+            meaning: "the source is asked for no more while this many packets wait for the reader",
+        },
+        Limit {
+            id: "live_feed.opened_within",
+            tier: "fixed",
+            owner: "OPENED_WITHIN in crates/nessa-gateway-frame/src/feeds.rs",
+            meaning: "a ticket not used by this is let go, and is answered not_found",
+        },
+        Limit {
+            id: "live_feed.taken_within",
+            tier: "fixed",
+            owner: "TAKEN_WITHIN in crates/nessa-gateway-frame/src/feeds.rs",
+            meaning: "a reader that takes none of the packets that wait by this is let go with too_slow",
         },
         Limit {
             id: "grant.log_retained",
@@ -794,6 +828,11 @@ pub fn effective_json(
     put("socket.follow_answers", count(MOST_ANSWERS_WAITING));
     put("socket.program_calls", count(MOST_CALLS_WAITING));
     put("socket.event_readers", count(MOST_EVENT_READERS));
+    put("live_feed.at_once", count(FEEDS_AT_ONCE));
+    put("live_feed.of_one", count(MAX_LIVE_FEEDS_OF_ONE));
+    put("live_feed.packets_waiting", count(PACKETS_WAITING));
+    put("live_feed.opened_within", millis(FEED_OPENED_WITHIN));
+    put("live_feed.taken_within", millis(PACKET_TAKEN_WITHIN));
     put(
         "grant.log_retained",
         crate::conversation::application::GRANT_LOG_RETAINED,

@@ -1,6 +1,10 @@
-import type { LiveFeedReader, PageLiveTold } from "@nessa/client/internal"
+import {
+  liveFeedWire,
+  type LiveFeedReader,
+  type PageLiveTold,
+} from "@nessa/client/internal"
 import { describe, expect, it } from "vitest"
-import { frameLiveFeeds, framesFeeds } from "./frame-live-feeds"
+import { frameLiveFeeds } from "./frame-live-feeds"
 
 function page() {
   const told: PageLiveTold[] = []
@@ -16,6 +20,8 @@ function page() {
   const open = (feed: string) => feeds.heard({ type: "open", feed, ticket: `t-${feed}` })
   return { feeds, told, opened, open }
 }
+
+const { feedsOfOne: framesFeeds } = liveFeedWire
 
 describe("the live feeds the window holds for a plugin's page", () => {
   it("[FEED-008|test|page-reads] hands over a packet and waits until the page took it", async () => {

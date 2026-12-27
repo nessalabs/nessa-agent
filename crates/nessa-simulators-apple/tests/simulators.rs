@@ -722,3 +722,34 @@ async fn spec_sim_015_leaving_the_picture_ends_it_at_its_source() {
     })
     .await;
 }
+
+#[tokio::test]
+async fn spec_sim_015_a_refused_tap_or_a_refused_picture_leaves_the_picture_of_others() {
+    let world = world();
+    let mut watched = world.all.watch(&id(ON)).await.unwrap();
+    soon(watched.next()).await.unwrap();
+    world.shows(json!({ "screen": { "width": 800, "height": 400 } }));
+    let refused = world.all.act(new(), id(ON), spot()).await.unwrap_err();
+    assert!(matches!(
+        refused,
+        SimulatorError::Failed {
+            perhaps_done: false,
+            ..
+        }
+    ));
+    world.shows(json!({ "noPicture": true }));
+    assert!(world.all.watch(&id(ON)).await.is_err());
+    for _ in 0..8 {
+        assert!(soon(watched.next()).await.is_some());
+    }
+    assert_eq!(world.helpers(ON).len(), 1);
+}
+
+#[tokio::test]
+async fn spec_sim_015_a_stop_is_told_before_the_packets_that_wait() {
+    let world = world();
+    let watched = world.all.watch(&id(ON)).await.unwrap();
+    let stopped = watched.stopped();
+    world.all.stop(new(), id(ON)).await.unwrap();
+    soon(stopped).await;
+}

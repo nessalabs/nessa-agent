@@ -1,6 +1,6 @@
 import { afterEach, expect, it } from "vitest"
 import { WebSocketServer, type WebSocket as Peer } from "ws"
-import { liveFeedUrl } from "../application/live-feed-url.js"
+import { liveFeedUrl } from "../application/gateway-http.js"
 import type { LiveFeedEnd } from "../ports/live-feeds.js"
 import { openLiveFeed } from "./live-feed.js"
 
@@ -83,6 +83,32 @@ it.each([
     expect(page.ends).toEqual([why])
   },
 )
+
+it("[FEED-007|test|told-why] tells a reader that is stuck why it ended, after what was left", async () => {
+  const { url, heard, peer } = await gateway()
+  const page = reader(() => new Promise(() => {}))
+  openLiveFeed(new WebSocket(url), "secret", page)
+  const from = await peer
+  from.send(Uint8Array.of(1))
+  from.send(Uint8Array.of(2))
+  from.send(Uint8Array.of(3))
+  await soon(() => page.got.length === 1)
+  from.close(4000, "too_slow")
+  await soon(() => page.ends.length > 0)
+  expect(page.got).toEqual([[1], [2], [3]])
+  expect(page.ends).toEqual(["too_slow"])
+  expect(heard).toEqual(["secret"])
+})
+
+it("[FEED-007|test|closed-by-reader] uses up its ticket when it is closed before it was open", async () => {
+  const { url, heard, peer } = await gateway()
+  const page = reader()
+  openLiveFeed(new WebSocket(url), "secret", page).close()
+  const from = await peer
+  await new Promise((done) => from.once("close", done))
+  expect(heard).toEqual(["secret"])
+  expect(page.ends).toEqual([])
+})
 
 it("[FEED-007|test|told-why] says lost when nothing answers", async () => {
   const page = reader()

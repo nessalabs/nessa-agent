@@ -1,6 +1,7 @@
 use std::{sync::Arc, time::Duration};
 
 use async_trait::async_trait;
+use futures_util::future::BoxFuture;
 use nessa_contract_machines::methods::{
     SimulatorsDrag, SimulatorsDragError, SimulatorsGetScreen, SimulatorsGetScreenError,
     SimulatorsList, SimulatorsListError, SimulatorsPress, SimulatorsPressError, SimulatorsStart,
@@ -116,6 +117,10 @@ impl LiveSource for Picture {
     async fn next(&mut self) -> Option<Vec<u8>> {
         self.0.next().await
     }
+
+    fn stopped(&self) -> BoxFuture<'static, ()> {
+        Box::pin(self.0.stopped())
+    }
 }
 
 #[async_trait]
@@ -126,12 +131,10 @@ impl Handle<SimulatorsWatch> for SimulatorsArea {
         params: SimulatorParams,
     ) -> Result<LiveFeed, Refused<SimulatorsWatchError>> {
         let simulator = id(&params.simulator_id)?;
+        let place = self.feeds.place::<SimulatorsWatch>(caller.standing());
+        let place = place.map_err(|TooManyFeeds| Refused::Shared(SharedRefusal::Busy))?;
         let watched = self.simulators.watch(&simulator).await.map_err(Failed)?;
-        let picture = Box::new(Picture(watched));
-        let opened = self
-            .feeds
-            .open::<SimulatorsWatch>(caller.standing(), picture);
-        let ticket = opened.map_err(|TooManyFeeds| Refused::Shared(SharedRefusal::Busy))?;
+        let ticket = self.feeds.open(place, Box::new(Picture(watched)));
         Ok(LiveFeed {
             ticket: ticket.to_string(),
         })

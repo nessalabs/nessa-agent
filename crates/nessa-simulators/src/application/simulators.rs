@@ -60,6 +60,11 @@ async fn unless_stopped<T>(
 }
 
 impl Watched {
+    pub fn stopped(&self) -> impl Future<Output = ()> + Send + 'static {
+        let mut stops = self.stops.clone();
+        async move { drop(stops.changed().await) }
+    }
+
     pub async fn next(&mut self) -> Option<Vec<u8>> {
         tokio::select! {
             biased;
@@ -271,9 +276,10 @@ impl Simulators {
     ) -> Result<T, SimulatorError> {
         match done {
             Ok(done) => Ok(done),
-            Err(HelperFailure::Gone) => Err(SimulatorError::ElementGone),
             Err(failure) => {
-                *held = None;
+                if !matches!(failure, HelperFailure::Gone | HelperFailure::Refused(_)) {
+                    *held = None;
+                }
                 Err(self.why(id, failure).await)
             }
         }
@@ -295,7 +301,7 @@ impl Simulators {
         match failure {
             HelperFailure::Gone => SimulatorError::ElementGone,
             HelperFailure::PerhapsDone(words) => SimulatorError::perhaps(words),
-            HelperFailure::NotDone(words) => {
+            HelperFailure::Refused(words) | HelperFailure::NotDone(words) => {
                 let on = self.apple.read().await.map(|mac| mac.power(id));
                 match on {
                     Ok(Some(Power::On)) | Err(_) => SimulatorError::failed(words),

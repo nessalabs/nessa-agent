@@ -9,7 +9,7 @@ use nessa_contract_machines::methods::{
     SimulatorsStop, SimulatorsTap, SimulatorsType, SimulatorsWatch,
 };
 use nessa_gateway_frame::testing::{ask, owner, person, Happened, Said};
-use nessa_gateway_frame::{Caller, FeedEnd, Feeds, LiveReader};
+use nessa_gateway_frame::{Caller, Feeds, LiveReader};
 use nessa_gateway_machines::{DurableSimulatorAudit, SimulatorsArea};
 use nessa_simulators::application::{
     Apple, Helper, HelperFailure, Helpers, Picture, SimulatorError, Simulators,
@@ -37,6 +37,7 @@ struct Phone {
     screen: Vec<Element>,
     helper: Option<HelperFailure>,
     asked: Vec<Ask>,
+    pictures: usize,
 }
 
 #[derive(Clone)]
@@ -94,8 +95,9 @@ impl Helper for Pretend {
     }
 
     async fn picture(&mut self) -> Result<Box<dyn Picture>, HelperFailure> {
-        let failure = self.0.lock().unwrap().helper.clone();
-        failure.map_or(Ok(Box::new(Packets(1))), Err)
+        let mut phone = self.0.lock().unwrap();
+        phone.pictures += 1;
+        phone.helper.clone().map_or(Ok(Box::new(Packets(1))), Err)
     }
 }
 
@@ -140,6 +142,7 @@ fn world() -> World {
         screen: Vec::new(),
         helper: None,
         asked: Vec::new(),
+        pictures: 0,
     })));
     let audit = DurableSimulatorAudit::new(folder.path().join("audit"), Arc::new(Fixed));
     let phones = Arc::new(phone.clone());
@@ -425,7 +428,10 @@ async fn spec_sim_015_a_watch_answers_a_ticket_for_the_picture() {
     let ticket = told["ticket"].as_str().unwrap().parse().unwrap();
     let feed = world.area.feeds.take(ticket).unwrap();
     let mut shown = Shown::default();
-    assert_eq!(feed.run(&mut shown).await, FeedEnd::SourceEnded);
+    assert_eq!(
+        feed.run(&mut shown).await,
+        Some(nessa_product_values::shapes::LiveFeedEnd::Ended)
+    );
     assert_eq!(shown.0, [[2], [3]]);
 }
 
@@ -445,6 +451,8 @@ async fn spec_feed_005_a_watch_too_many_is_busy() {
             .await
             .unwrap();
     }
+    let opened = world.phone.0.lock().unwrap().pictures;
     let refused = ask::<SimulatorsWatch>(&world.area, &me(), phone()).await;
     assert_eq!(refused, Err((Happened::Nothing, "busy", None)));
+    assert_eq!((opened, world.phone.0.lock().unwrap().pictures), (8, 8));
 }

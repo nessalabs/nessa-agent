@@ -9,16 +9,17 @@ use axum::{
     http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
 };
-use nessa_gateway_frame::{FeedEnd, LiveReader};
+use nessa_gateway_frame::LiveReader;
+use nessa_product_values::{
+    limits::{LIVE_FEED_CLOSE_CODE, LIVE_FEED_TOOK},
+    shapes::LiveFeedEnd,
+};
 use nessa_timer::clock;
 use uuid::Uuid;
 
 use crate::{core::served_origin::BearerOrigin, product::ProductRouteState};
 
-const TOOK: &str = "took";
-const ENDED: u16 = 4000;
 const LONGEST_WORD: usize = 64;
-const OPENED_WITHIN: Duration = Duration::from_secs(15);
 const CLOSED_WITHIN: Duration = Duration::from_secs(2);
 
 pub(super) async fn upgrade(
@@ -44,7 +45,7 @@ impl LiveReader for Page {
     }
 
     async fn took(&mut self) -> bool {
-        self.word().await.is_some_and(|word| word == TOOK)
+        self.word().await.is_some_and(|word| word == LIVE_FEED_TOOK)
     }
 }
 
@@ -59,10 +60,10 @@ impl Page {
         }
     }
 
-    async fn close(&mut self, why: &'static str) {
+    async fn close(&mut self, why: LiveFeedEnd) {
         let last = Message::Close(Some(CloseFrame {
-            code: ENDED,
-            reason: why.into(),
+            code: LIVE_FEED_CLOSE_CODE,
+            reason: why.as_str().into(),
         }));
         let closed = async {
             if self.0.send(last).await.is_ok() {
@@ -75,19 +76,16 @@ impl Page {
 
 async fn serve(socket: WebSocket, state: ProductRouteState) {
     let mut page = Page(socket);
+    let opened_within = state.settings.handshake_timeout();
     let first = tokio::select! {
-        () = state.closed() => return page.close("closing").await,
-        first = clock::timeout(OPENED_WITHIN, page.word()) => first.ok().flatten(),
+        () = state.closed() => return page.close(LiveFeedEnd::Closing).await,
+        first = clock::timeout(opened_within, page.word()) => first.ok().flatten(),
     };
     let ticket = first.and_then(|word| Uuid::parse_str(&word).ok());
     let Some(feed) = ticket.and_then(|ticket| state.feeds.take(ticket)) else {
-        return page.close("not_found").await;
+        return page.close(LiveFeedEnd::NotFound).await;
     };
-    match feed.run(&mut page).await {
-        FeedEnd::SourceEnded => page.close("ended").await,
-        FeedEnd::NotAllowed => page.close("not_allowed").await,
-        FeedEnd::GatewayCloses => page.close("closing").await,
-        FeedEnd::TooSlow => page.close("too_slow").await,
-        FeedEnd::ReaderLeft => {}
+    if let Some(why) = feed.run(&mut page).await {
+        page.close(why).await;
     }
 }

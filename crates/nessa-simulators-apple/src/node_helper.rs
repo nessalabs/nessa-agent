@@ -82,6 +82,7 @@ struct ToldElement {
 #[serde(rename_all = "camelCase")]
 enum Why {
     Gone,
+    Refused,
     NotDone,
     PerhapsDone,
 }
@@ -230,15 +231,17 @@ impl Helper for NodeHelper {
         match (answered.ok, answered.why) {
             (Some(told), _) => Ok(told.elements.into_iter().map(Element::from).collect()),
             (None, Some(Why::Gone)) => Err(HelperFailure::Gone),
+            (None, Some(Why::Refused)) => Err(HelperFailure::Refused(words)),
             (None, Some(Why::NotDone)) => Err(HelperFailure::NotDone(words)),
             (None, Some(Why::PerhapsDone) | None) => Err(lost(words)),
         }
     }
+
     async fn picture(&mut self) -> Result<Box<dyn Picture>, HelperFailure> {
         let asks = self.picture.as_ref().ok_or_else(|| {
             HelperFailure::NotDone("the helper tells no way to its picture".to_owned())
         })?;
-        picture::open(asks).await.map_err(HelperFailure::NotDone)
+        picture::open(asks).await
     }
 }
 

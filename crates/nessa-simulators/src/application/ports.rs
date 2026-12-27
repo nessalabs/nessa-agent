@@ -49,6 +49,7 @@ pub trait Apple: Send + Sync + 'static {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum HelperFailure {
     Gone,
+    Refused(String),
     NotDone(String),
     PerhapsDone(String),
 }

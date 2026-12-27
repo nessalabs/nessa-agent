@@ -13,11 +13,21 @@
  */
 export type RequestTimer = (ms: number, elapsed: () => void) => () => void
 
-export function gatewayHttpOrigin(sessionUrl: string): string {
+function sessionAddress(sessionUrl: string): URL {
   const url = new URL(sessionUrl)
   if (url.protocol !== "ws:" && url.protocol !== "wss:")
     throw new TypeError("Session URL must use ws: or wss:")
-  return `${url.protocol === "wss:" ? "https:" : "http:"}//${url.host}`
+  return url
+}
+
+export function gatewayHttpOrigin(sessionUrl: string): string {
+  const { protocol, host } = sessionAddress(sessionUrl)
+  return `${protocol === "wss:" ? "https:" : "http:"}//${host}`
+}
+
+export function liveFeedUrl(sessionUrl: string): string {
+  const { protocol, host } = sessionAddress(sessionUrl)
+  return `${protocol}//${host}/live`
 }
 
 /** The errors one request can end in other than its answer, each made by its route. */

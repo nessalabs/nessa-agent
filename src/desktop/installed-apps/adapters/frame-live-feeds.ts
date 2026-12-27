@@ -1,11 +1,11 @@
-import type {
-  LiveFeed,
-  LiveFeedReader,
-  PageLiveSaid,
-  PageLiveTold,
+import {
+  liveFeedWire,
+  type LiveFeed,
+  type LiveFeedReader,
+  type PageLiveSaid,
+  type PageLiveTold,
 } from "@nessa/client/internal"
 
-export const framesFeeds = 8
 const longestWord = 256
 
 export type OpenFeed = (ticket: string, reader: LiveFeedReader) => LiveFeed
@@ -38,7 +38,8 @@ export function frameLiveFeeds(
 
   const opened = (feed: string, ticket: string) => {
     if (held.has(feed)) return
-    if (held.size >= framesFeeds) return tell({ type: "ended", feed, why: "busy" })
+    if (held.size >= liveFeedWire.feedsOfOne)
+      return tell({ type: "ended", feed, why: "busy" })
     const each: Held = {
       taken: () => {},
       feed: open(ticket, {

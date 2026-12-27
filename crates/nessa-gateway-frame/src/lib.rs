@@ -21,7 +21,10 @@ pub use connection::{
 };
 pub use end::{End, How};
 pub use enter::{Admitted, Request, WayIn};
-pub use feeds::{Feed, FeedEnd, Feeds, LiveReader, LiveSource, TooManyFeeds};
+pub use feeds::{
+    Feed, FeedPlace, Feeds, LiveReader, LiveSource, TooManyFeeds, FEEDS_AT_ONCE,
+    OPENED_WITHIN as FEED_OPENED_WITHIN, PACKETS_WAITING, TAKEN_WITHIN as PACKET_TAKEN_WITHIN,
+};
 pub use fit::{fit, page};
 pub use handle::{Handle, Refused};
 pub use lanes::{LaneFull, LaneSizes, Lanes, Place};

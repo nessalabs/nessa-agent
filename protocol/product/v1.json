@@ -32,6 +32,7 @@
     "writeMs": 10000
   },
   "x-connectionCalls": { "controls": 4 },
+  "x-liveFeed": { "feedsOfOne": 8, "closeCode": 4000, "took": "took" },
   "x-channelRules": {
     "maxChannels": 1000,
     "maxNameChars": 80,
@@ -34469,6 +34470,11 @@
         }
       },
       "required": ["ticket"]
+    },
+    "LiveFeedEnd": {
+      "type": "string",
+      "enum": ["ended", "not_allowed", "not_found", "too_slow", "closing"],
+      "description": "Why the gateway ended a live feed, as the reason of its closing message on /live. ended: what it shows ended. not_allowed: its opener may no longer make the call that gave the ticket. not_found: the ticket is unknown, used or late. too_slow: the reader took no packet for 30 seconds. closing: the gateway closes."
     },
     "SimulatorTapParams": {
       "type": "object",
