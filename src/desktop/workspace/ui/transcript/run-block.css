@@ -50,10 +50,14 @@
   --run-row: calc(1.35 * var(--nessa-terminal-font-size, 13px));
   box-sizing: border-box;
   height: calc(min(var(--run-printed, 100vh), 10 * var(--run-row)) + 1rem);
-  padding: 0.25rem 0.75rem 0.75rem;
+  padding: 0.25rem 1rem 0.75rem;
   overflow: hidden;
 }
 
 .workspace-run-output > * {
   height: calc(10 * var(--run-row));
+}
+
+.workspace-run-output [data-slot="terminal"] {
+  background: transparent;
 }
