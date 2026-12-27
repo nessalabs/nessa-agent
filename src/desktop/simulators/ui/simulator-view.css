@@ -361,7 +361,7 @@
 
 .phone-told:has(.phone-trouble:not(:empty)) {
   flex-shrink: 0.2;
-  padding-inline: 8px;
+  padding-inline: 4px;
 }
 
 .phone-trouble {
