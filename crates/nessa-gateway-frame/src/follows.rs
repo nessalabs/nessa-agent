@@ -14,6 +14,8 @@ use serde_json::Value;
 
 use crate::connection::ConnectionId;
 
+pub const MOST_EVENT_READERS: usize = 8;
+
 #[derive(Clone)]
 pub struct FollowAsk {
     pub connection: ConnectionId,

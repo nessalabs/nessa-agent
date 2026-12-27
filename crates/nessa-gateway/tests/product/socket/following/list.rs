@@ -5,10 +5,11 @@ use crate::conversation::application::{
     ConversationSummaries, ShareGrantTransition, MAX_LISTED_CONVERSATIONS,
 };
 use crate::conversation::domain::ShareAccess;
-use crate::product::following::{ConversationList, LIST_GATHERS};
+use crate::product::chat_access::tests::session_follows;
 use crate::product::shared_chat::{
     OpenedReplica, SharedCatalogue, SharedChats, SharedFileRead, SharedFileRequest,
 };
+use nessa_gateway_sessions::{ConversationList, LIST_GATHERS};
 use async_trait::async_trait;
 use nessa_agent_ports::agent_execution::commands::CreationStorage;
 use nessa_auth::application::group_admin::{GroupClosure, GroupClosureReader};
@@ -86,7 +87,7 @@ impl SourceHarness for Log {
 
     async fn follow(&self) -> ConversationList {
         let state = &self.chats.lock().await.fixture.state;
-        ConversationList::new(state, &Uuid::new_v4().to_string(), false)
+        session_follows(state).list(&Uuid::new_v4().to_string(), false)
     }
 
     fn caller(&self) -> AuthenticatedSession {
@@ -429,7 +430,7 @@ fn fact<'a>(facts: &'a [Value], kind: &str) -> &'a Value {
 async fn spec_follow_031_shared_chats_that_can_not_be_read_are_asked_for_soon() {
     let fixture = SubscriptionFixture::new().await;
     let (state, chats) = with_one_shared_chat(&fixture);
-    let mut list = ConversationList::new(&state, "list", false);
+    let mut list = session_follows(&state).list("list", false);
     for complete in [false, true] {
         chats.can_not_be_read.store(!complete, Ordering::Relaxed);
         let (facts, look_again) = rests(&mut list, &fixture.session).await;
@@ -441,7 +442,7 @@ async fn spec_follow_031_shared_chats_that_can_not_be_read_are_asked_for_soon() 
 #[tokio::test]
 async fn spec_follow_031_every_start_says_what_time_it_is() {
     let fixture = SubscriptionFixture::new().await;
-    let mut list = ConversationList::new(&fixture.state, "list", false);
+    let mut list = session_follows(&fixture.state).list("list", false);
     let mut told = Vec::new();
     for _ in 0..2 {
         let (facts, _) = rests(&mut list, &fixture.session).await;
@@ -458,7 +459,7 @@ async fn spec_follow_031_who_sees_shared_chats_is_asked_at_every_read() {
     let allowed = nessa_types::permissions::person_and(&[]);
     let other = SubscriptionFixture::new().await;
     let other = other.signed_in_as("someone-else", &allowed).await;
-    let mut list = ConversationList::new(&state, "list", false);
+    let mut list = session_follows(&state).list("list", false);
     for (session, sees) in [
         (&fixture.session, 1),
         (&other.session, 0),
@@ -517,7 +518,7 @@ async fn spec_follow_030_a_device_is_told_which_of_its_chats_moved_away() {
     let private = stored_row(&fixture, 1, false).await;
     let shared = stored_row(&fixture, 2, true).await;
     let newest = stored_row(&fixture, 3, true).await;
-    let mut list = ConversationList::new(&fixture.state, "list", false);
+    let mut list = session_follows(&fixture.state).list("list", false);
     let mut place = None;
     left(&mut list, &fixture, &mut place).await;
     moves(&fixture, &[private, shared.clone()]).await;
@@ -531,7 +532,7 @@ async fn spec_follow_030_a_device_is_told_which_of_its_chats_moved_away() {
 async fn spec_follow_030_a_chat_that_is_not_on_the_list_is_told_once_at_most() {
     let fixture = SubscriptionFixture::new().await;
     let chat = stored_row(&fixture, 1, false).await;
-    let mut archived = ConversationList::new(&fixture.state, "archived", true);
+    let mut archived = session_follows(&fixture.state).list("archived", true);
     let mut place = None;
     left(&mut archived, &fixture, &mut place).await;
     let mut told = Vec::new();
@@ -554,7 +555,7 @@ async fn spec_follow_031_one_read_answers_every_wake_before_it() {
     let fixture = SubscriptionFixture::new().await;
     let chats = [1, 2, 3].map(|at| stored_row(&fixture, at, false));
     let chats = futures_util::future::join_all(chats).await;
-    let mut list = ConversationList::new(&fixture.state, "list", false);
+    let mut list = session_follows(&fixture.state).list("list", false);
     let mut place = None;
     for _ in 0..2 {
         left(&mut list, &fixture, &mut place).await;

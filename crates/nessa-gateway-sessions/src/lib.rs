@@ -10,6 +10,7 @@ mod conversation_service;
 mod decisions;
 mod door;
 mod failed;
+mod following;
 mod no_conversations;
 mod permission_rules;
 mod project_rules;
@@ -42,6 +43,11 @@ pub use decisions::{
 };
 pub use door::{ChatDoor, Commanded, Opened, Shut};
 pub use failed::Failed;
+pub use following::{
+    ChatEvents, ChatView, ConversationList, FollowDoor, FollowListScope, FollowedView, LiveRoute,
+    OneTurn, PairedGrantEntry, SessionFollows, SharedCatalogueRows, Viewer, LIST_GATHERS,
+    MOST_EVENT_READERS,
+};
 pub use no_conversations::NoConversations;
 pub use permission_rules::{KeptRules, PermissionRulesArea, RulesFailed};
 pub use project_rules::{ProjectRulesArea, RulesAsked, RulesOfProjects};

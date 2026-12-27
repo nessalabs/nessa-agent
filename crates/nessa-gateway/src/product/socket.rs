@@ -212,19 +212,20 @@ async fn serve_authenticated<S>(
     let (sink, mut incoming) = socket.split();
     let sequence = Arc::new(EventSequence::default());
     let connection_id = state.connection_work.next();
-    let focus = state.conversation.service.as_ref().map(|conversations| {
-        conversations.workspace_windows().focus(
+    let focus_guard = state.conversation.service.as_ref().map(|conversations| {
+        let focus = conversations.workspace_windows().focus(
             session.context().organization_id().clone(),
             session.context().principal_id().clone(),
             connection_id.number(),
-        )
+        );
+        state.follow_focus.keep(connection_id, focus)
     });
-    let mut follows = ConnectionFollows::new(
+    let event_readers_guard = state.event_readers.keep(
         connection_id,
-        state.follow_name.clone(),
-        sequence.clone(),
-        focus,
+        Semaphore::new(super::following::MOST_EVENT_READERS),
     );
+    let mut follows =
+        ConnectionFollows::new(connection_id, state.follow_name.clone(), sequence.clone());
     let limits = state.limits;
     let (control_send, control_receive) = mpsc::channel(limits.control_lane());
     let (close_send, close_receive) = oneshot::channel();
@@ -780,6 +781,8 @@ async fn serve_authenticated<S>(
         call.abort();
     }
     drop(follows);
+    drop(focus_guard);
+    drop(event_readers_guard);
     drop(control_send);
     drop(refusal_send);
     if let Some(task) = notice_task {

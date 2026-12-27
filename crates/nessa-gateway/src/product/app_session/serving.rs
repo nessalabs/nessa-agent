@@ -119,14 +119,18 @@ pub(in crate::product) async fn serve<S>(
     let (sink, incoming) = socket.split();
     let sequence = Arc::new(EventSequence::default());
     let connection_id = app.state.connection_work.next();
+    let event_readers_guard = app.state.event_readers.keep(
+        connection_id,
+        Semaphore::new(crate::product::MOST_EVENT_READERS),
+    );
     let follows = ConnectionFollows::new(
         connection_id,
         app.state.follow_name.clone(),
         sequence.clone(),
-        None,
     );
     let writer = AppWriter::start(sink, write_timeout, sequence, follows.deliveries());
     app.serve(incoming, follows, writer).await;
+    drop(event_readers_guard);
 }
 
 impl App {

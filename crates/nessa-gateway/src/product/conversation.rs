@@ -7,8 +7,8 @@ use crate::conversation::application::{
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::{GroupId, OwnerRef, PrincipalId};
 use nessa_contract_sessions::shapes::{
-    SessionLive, SessionObserveCursor, SessionRow, SessionView as WireConversationView,
-    SessionsListAllResult, SessionsListResult,
+    SessionObserveCursor, SessionView as WireConversationView, SessionsListAllResult,
+    SessionsListResult,
 };
 use nessa_chat_artifacts::artifact_wire::{artifact_people, name_artifacts};
 use nessa_conversation::asks_wire::told_ask;
@@ -750,32 +750,6 @@ pub fn wire_summary(entry: nessa_session_view::view::ConversationListEntry) -> S
 
 fn row_ids(rows: &[SessionSummary]) -> impl Iterator<Item = &str> {
     rows.iter().map(|row| row.session_id.as_str())
-}
-
-pub(super) fn wire_row(entry: nessa_session_view::view::ConversationListEntry) -> SessionRow {
-    SessionRow {
-        session_id: entry.conversation_id,
-        title: entry.title,
-        preview: entry.preview,
-        created_at_ms: entry.created_at_ms,
-        updated_at_ms: entry.updated_at_ms,
-        archived: entry.archived,
-        project_id: entry.channel_id,
-        ask: entry.ask.map(told_ask),
-    }
-}
-
-pub(super) fn wire_live(
-    entry: nessa_session_view::view::ConversationListEntry,
-) -> Option<SessionLive> {
-    let live = SessionLive {
-        session_id: entry.conversation_id,
-        running: entry.running,
-        running_since_ms: entry.running_since_ms,
-        plan: entry.plan.map(wire_plan),
-        questions: wire_questions(entry.questions),
-    };
-    (live.running || live.plan.is_some() || live.questions.is_some()).then_some(live)
 }
 
 /// The questions a row lists, on the wire only when there are some.

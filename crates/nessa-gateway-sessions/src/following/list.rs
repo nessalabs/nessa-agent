@@ -1,34 +1,40 @@
 use super::{
-    access::{not_admitted, request_turn, Patience},
     list_place::{Places, Position, Reach},
+    not_admitted,
     parts::in_parts,
-};
-use crate::conversation::application::{
-    Catalogue, CatalogueChangeWatch, CatalogueHead, CatalogueWatchState, ChangeCursor, ChangePage,
-    ConversationCaller, ConversationError, ConversationService, ListChange, ListScope, Reader,
-};
-use crate::product::{
-    conversation::{caller, wire_live, wire_row},
-    read_access::{admit_index_rows, admit_list, CatalogueReader},
-    shared_chat,
-    state::ProductRouteState,
+    trying::Patience,
+    FollowDoor, FollowListScope,
 };
 use async_trait::async_trait;
 use futures_util::{future::select_all, FutureExt};
 use nessa_agent_ports::agent_execution::sessions::{ChangeWatchState, CommittedChangeWatch};
-use nessa_auth::{application::session::AuthenticatedSession, domain::Owner};
+use nessa_auth::{
+    application::{ports::Clock, session::AuthenticatedSession},
+    domain::Owner,
+};
 use nessa_contract_sessions::shapes::{
     SessionLive, SessionRow, SessionsListFollowed, SessionsLive, SessionsShared,
 };
+use nessa_conversation::application::{
+    Catalogue, CatalogueChangeWatch, CatalogueHead, CatalogueWatchState, ChangeCursor, ChangePage,
+    ConversationCaller, ConversationError, ConversationService, ListChange, ListScope, Reader,
+    WatchCatalogue, WatchRecords,
+};
+use nessa_conversation::asks_wire::told_ask;
 use nessa_gateway_follows::{Followed, NotRead, Place, Read, Row, Then, Woken};
 use nessa_product_values::limits::FOLLOW_ASK_AGAIN_MS;
+use nessa_product_values::shapes::{SessionPlanProgress, SessionQuestionEntry};
 use nessa_product_values::SharedRefusal;
-use nessa_session_view::{domain::ConversationId, view::ConversationListEntry};
+use nessa_session_view::{
+    domain::ConversationId,
+    view::{ConversationListEntry, ConversationQuestionEntry, ListedPlan},
+};
 use serde::Serialize;
 use serde_json::Value;
 use std::{
     collections::{HashMap, HashSet},
     future::pending,
+    sync::Arc,
     time::Duration,
 };
 use tokio::sync::watch;
@@ -40,8 +46,12 @@ const READ_AT_ONCE: usize = 256;
 const START_TRIES: usize = 3;
 const MOST_WAKES_AT_ONCE: usize = 64;
 
-pub(in crate::product) struct ConversationList {
-    state: ProductRouteState,
+pub struct ConversationList {
+    door: Arc<dyn FollowDoor>,
+    service: Option<Arc<ConversationService>>,
+    record_watches: Option<Arc<dyn WatchRecords>>,
+    catalogue_watches: Option<Arc<dyn WatchCatalogue>>,
+    view_clock: Arc<dyn Clock>,
     follow_id: String,
     archived: bool,
     watched: Option<Watched>,
@@ -68,11 +78,11 @@ struct Watched {
 }
 
 struct Reading<'a> {
-    state: &'a ProductRouteState,
+    door: &'a dyn FollowDoor,
     service: &'a ConversationService,
     session: &'a AuthenticatedSession,
     who: ConversationCaller,
-    scope: &'a CatalogueReader,
+    scope: &'a FollowListScope,
     archived: bool,
 }
 
@@ -88,13 +98,21 @@ enum Told {
 }
 
 impl ConversationList {
-    pub(in crate::product) fn new(
-        state: &ProductRouteState,
+    pub fn new(
+        door: Arc<dyn FollowDoor>,
+        service: Option<Arc<ConversationService>>,
+        record_watches: Option<Arc<dyn WatchRecords>>,
+        catalogue_watches: Option<Arc<dyn WatchCatalogue>>,
+        view_clock: Arc<dyn Clock>,
         follow_id: &str,
         archived: bool,
     ) -> Self {
         Self {
-            state: state.clone(),
+            door,
+            service,
+            record_watches,
+            catalogue_watches,
+            view_clock,
             follow_id: follow_id.to_owned(),
             archived,
             watched: None,
@@ -112,23 +130,17 @@ impl ConversationList {
     fn watch(&mut self, owners: &[Owner]) -> Result<(), NotRead> {
         if let Some(watched) = &mut self.watched {
             if watched.owners != owners {
-                watched.catalogues = catalogues(&self.state, owners)?;
+                watched.catalogues = catalogues(self.catalogue_watches.as_ref(), owners)?;
                 watched.owners = owners.to_vec();
                 self.owes_a_look = true;
             }
             return Ok(());
         }
-        let records = self.state.reads.record_watches.as_ref();
-        let records = records.ok_or_else(not_offered)?;
+        let records = self.record_watches.as_ref().ok_or_else(not_offered)?;
         self.watched = Some(Watched {
-            catalogues: catalogues(&self.state, owners)?,
+            catalogues: catalogues(self.catalogue_watches.as_ref(), owners)?,
             records: records.watch_any().map_err(|_| unavailable())?,
-            shared: self
-                .state
-                .linking
-                .peers
-                .as_ref()
-                .map(|peers| peers.shared_chat_changes()),
+            shared: self.door.shared_chat_changes(),
             owners: owners.to_vec(),
         });
         self.owes_a_look = true;
@@ -156,7 +168,7 @@ impl ConversationList {
     }
 
     fn tell_live(&mut self, chats: Vec<SessionLive>) {
-        let now = self.state.view_clock.unix_milliseconds();
+        let now = self.view_clock.unix_milliseconds();
         let parts = in_parts(chats);
         let of = parts.len() as u64;
         let mut before = std::mem::take(&mut self.live).into_iter();
@@ -185,10 +197,9 @@ impl ConversationList {
 }
 
 fn catalogues(
-    state: &ProductRouteState,
+    watches: Option<&Arc<dyn WatchCatalogue>>,
     owners: &[Owner],
 ) -> Result<Vec<CatalogueChangeWatch>, NotRead> {
-    let watches = state.reads.catalogue_watches.as_ref();
     let watches = watches.ok_or_else(not_offered)?;
     Ok(owners.iter().map(|owner| watches.watch(owner)).collect())
 }
@@ -234,16 +245,14 @@ impl Followed for ConversationList {
         after: Option<&Place>,
     ) -> Result<Read<Value>, NotRead> {
         self.take_waiting_wakes();
-        let state = self.state.clone();
-        let service = state.conversation.service.clone();
-        let service = service.ok_or_else(not_offered)?;
-        let _turn = request_turn(&state).await?;
-        let scope = admit_list(&state, session).await.map_err(not_admitted)?;
+        let service = self.service.clone().ok_or_else(not_offered)?;
+        let door = self.door.clone();
+        let scope = door.admit_list(session).await.map_err(not_admitted)?;
         let reading = Reading {
-            state: &state,
+            door: door.as_ref(),
             service: &service,
             session,
-            who: caller(session, self.follow_id.clone()),
+            who: ConversationCaller::signed_in(session, self.follow_id.clone()),
             scope: &scope,
             archived: self.archived,
         };
@@ -271,7 +280,7 @@ impl Followed for ConversationList {
         self.patience.over();
         let mut ids = row_ids(&found.told);
         ids.extend(live.iter().map(|chat| chat.session_id.clone()));
-        admit_index_rows(&state, session, ids.iter().map(String::as_str))
+        door.admit_index_rows(session, &ids)
             .await
             .map_err(not_read)?;
         if found.start {
@@ -328,18 +337,17 @@ impl Followed for ConversationList {
 
 impl Reading<'_> {
     async fn catalogues(&self) -> Result<Vec<Catalogue>, NotRead> {
-        let own = Owner::person(self.who.organization_id.clone(), self.scope.owner.clone());
+        let own = Owner::person(self.who.organization_id.clone(), self.scope.1.clone());
         self.service
-            .catalogues_of(&self.who, &self.scope.reader, own)
+            .catalogues_of(&self.who, &self.scope.0, own)
             .await
             .map_err(not_read)
     }
 
     async fn reach(&self, catalogues: &[Catalogue], owners: &[Owner]) -> Result<Reach, NotRead> {
-        let policy = self.state.reads.conversation_access.as_ref();
-        let policy = policy.map_or("", |policy| policy.built_from());
-        let mut reader = vec![policy.to_owned(), self.who.principal_id.as_str().to_owned()];
-        match &self.scope.reader {
+        let policy = self.door.access_policy_built_from();
+        let mut reader = vec![policy, self.who.principal_id.as_str().to_owned()];
+        match &self.scope.0 {
             Reader::Owner => {
                 reader.push("owner".to_owned());
                 for part in catalogues.iter().filter(|one| one.only_of_app.is_some()) {
@@ -355,14 +363,16 @@ impl Reading<'_> {
             Reader::PairedDevice { receiver_id } => {
                 reader.push("paired".to_owned());
                 reader.push(receiver_id.clone());
-                let reads = self.state.reads.passive_read.as_ref();
-                let (_, _, grants) = reads.ok_or_else(not_offered)?;
-                let held = grants.grant_log_since(receiver_id, None);
-                for grant in held.await.map_err(not_read)?.entries {
-                    let Some(held) = grant.held else { continue };
-                    reader.push(grant.conversation_id);
-                    reader.push(held.capabilities);
-                    reader.push(held.policy_revision.to_string());
+                let held = self
+                    .door
+                    .paired_grant_reach(receiver_id)
+                    .await
+                    .map_err(not_read)?
+                    .ok_or_else(not_offered)?;
+                for (conversation_id, capabilities, policy_revision) in held {
+                    reader.push(conversation_id);
+                    reader.push(capabilities);
+                    reader.push(policy_revision.to_string());
                 }
             }
         }
@@ -372,9 +382,9 @@ impl Reading<'_> {
 
     fn scope(&self) -> ListScope<'_> {
         ListScope {
-            reader: &self.scope.reader,
-            owner: &self.scope.owner,
-            policy: self.scope.policy.as_deref(),
+            reader: &self.scope.0,
+            owner: &self.scope.1,
+            policy: self.scope.2.as_deref(),
         }
     }
 
@@ -506,30 +516,19 @@ impl Reading<'_> {
     }
 
     async fn sees_shared(&self) -> Result<bool, NotRead> {
-        Ok(matches!(self.scope.reader, Reader::Owner)
-            && shared_chat::catalogue_admitted(self.state, self.session, true)
+        Ok(matches!(self.scope.0, Reader::Owner)
+            && self
+                .door
+                .sees_shared_catalogue(self.session)
                 .await
                 .map_err(not_read)?)
     }
 
     async fn shared(&self, shown: bool) -> Result<(Vec<Value>, bool), NotRead> {
-        let state = self.state;
-        let source = shown.then(|| shared_chat::source(state)).flatten();
-        let (rows, complete) = match source {
-            None => (Vec::new(), true),
-            Some(source) => match source.list(self.archived).await {
-                Ok(catalogue) => {
-                    let local = shared_chat::local_ids(state, &catalogue.rows)
-                        .await
-                        .map_err(not_read)?;
-                    let rows = shared_chat::omit_local(catalogue.rows, &local);
-                    (rows, catalogue.complete)
-                }
-                Err(error) => {
-                    tracing::warn!(%error, "shared conversations could not be read for the list");
-                    (Vec::new(), false)
-                }
-            },
+        let (rows, complete) = if shown {
+            self.door.list_shared(self.archived).await.map_err(not_read)?
+        } else {
+            (Vec::new(), true)
         };
         let parts = in_parts(rows);
         let of = parts.len() as u64;
@@ -545,6 +544,50 @@ impl Reading<'_> {
             })
         };
         Ok((parts.into_iter().enumerate().map(part).collect(), complete))
+    }
+}
+
+fn wire_row(entry: ConversationListEntry) -> SessionRow {
+    SessionRow {
+        session_id: entry.conversation_id,
+        title: entry.title,
+        preview: entry.preview,
+        created_at_ms: entry.created_at_ms,
+        updated_at_ms: entry.updated_at_ms,
+        archived: entry.archived,
+        project_id: entry.channel_id,
+        ask: entry.ask.map(told_ask),
+    }
+}
+
+fn wire_live(entry: ConversationListEntry) -> Option<SessionLive> {
+    let live = SessionLive {
+        session_id: entry.conversation_id,
+        running: entry.running,
+        running_since_ms: entry.running_since_ms,
+        plan: entry.plan.map(wire_plan),
+        questions: wire_questions(entry.questions),
+    };
+    (live.running || live.plan.is_some() || live.questions.is_some()).then_some(live)
+}
+
+fn wire_questions(questions: Vec<ConversationQuestionEntry>) -> Option<Vec<SessionQuestionEntry>> {
+    (!questions.is_empty()).then(|| {
+        questions
+            .into_iter()
+            .map(|entry| SessionQuestionEntry {
+                question_set_id: entry.question,
+                message: entry.message,
+            })
+            .collect()
+    })
+}
+
+fn wire_plan(plan: ListedPlan) -> SessionPlanProgress {
+    SessionPlanProgress {
+        completed: plan.completed.into(),
+        in_progress: plan.in_progress.into(),
+        total: plan.total.into(),
     }
 }
 

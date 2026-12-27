@@ -10,8 +10,8 @@ summary: A follow of the list tells every chat once, then only the rows that
 sources:
   - docs/state/tla/services/gateway/ListWalk.tla
   - design/features/gateway/following.md
-  - crates/nessa-gateway/src/product/following/list.rs
-  - crates/nessa-gateway/src/product/following/list_place.rs
+  - crates/nessa-gateway-sessions/src/following/list.rs
+  - crates/nessa-gateway-sessions/src/following/list_place.rs
   - crates/nessa-conversation/src/application/service/reading/list_feed.rs
   - packages/nessa-client/src/protocol/held-conversation-list.ts
 diagramLinks: {}

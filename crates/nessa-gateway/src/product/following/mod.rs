@@ -3,18 +3,12 @@ mod agents;
 mod asker;
 mod connection;
 mod delivery;
-mod events;
 mod grants;
 mod issues;
-mod list;
-mod list_place;
 mod outlet;
-mod parts;
-mod trying;
-mod turn;
-mod view;
-mod visible_route;
 mod writing;
+
+pub(crate) use nessa_gateway_frame::MOST_EVENT_READERS;
 
 #[cfg(test)]
 pub(in crate::product) use agents::Agents;
@@ -25,13 +19,6 @@ pub(super) use connection::{ConnectionFollows, NoRoom};
 pub(in crate::product) use delivery::{Deadline, Outgoing};
 pub(super) use delivery::{Deliveries, FollowFrame};
 #[cfg(test)]
-pub(in crate::product) use events::ChatEvents;
-pub(crate) use events::MOST_EVENT_READERS;
-#[cfg(test)]
 pub(in crate::product) use grants::Grants;
 #[cfg(test)]
 pub(in crate::product) use issues::Issues;
-#[cfg(test)]
-pub(in crate::product) use list::{ConversationList, LIST_GATHERS};
-#[cfg(test)]
-pub(in crate::product) use view::{ChatView, Viewer};

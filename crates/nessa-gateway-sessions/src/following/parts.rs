@@ -45,9 +45,17 @@ pub(super) fn text_in_parts(text: &str) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::outlet::fits;
     use super::*;
-    use serde_json::json;
+    use nessa_protocol::protocol::{EventFrame, OutgoingMessage};
+    use serde_json::{json, Value};
+
+    fn fits(payload: &Value) -> bool {
+        let frame = EventFrame::push("follows.changed", payload, u64::MAX, u64::MAX)
+            .expect("a JSON value serializes");
+        OutgoingMessage::Event(frame)
+            .to_wire_text()
+            .is_ok_and(|text| text.len() <= MAX_PAYLOAD_BYTES as usize)
+    }
 
     #[test]
     fn a_full_part_fits_a_frame_with_the_longest_names() {

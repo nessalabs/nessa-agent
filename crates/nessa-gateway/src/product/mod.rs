@@ -95,6 +95,7 @@ pub use socket::{surface_dispatch_fixture, HostProductFixture};
 mod artifacts;
 mod file_access;
 pub use file_access::FileAccess;
+mod follow_access;
 mod library_door;
 pub use library_door::WhoseLibrary;
 mod following;
