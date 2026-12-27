@@ -1,6 +1,3 @@
-//! The stores one gateway cut must name, including both local outboxes.
-
-/// One durable store the cut joins and reads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum StoreKind {
     CanonicalRecords,
@@ -31,7 +28,6 @@ pub enum StoreKind {
 }
 
 impl StoreKind {
-    /// The spelling used in the manifest.
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::CanonicalRecords => "canonical-records",
@@ -62,15 +58,10 @@ impl StoreKind {
         }
     }
 
-    /// The device outbox and the environment outbox. A failure or a skipped
-    /// row aborts the cut instead of publishing the other stores without it.
-    /// `a_failed_outbox_source_aborts_the_cut` and
-    /// `a_skipped_outbox_row_aborts_the_cut`.
     pub const fn requires_every_row(self) -> bool {
         matches!(self, Self::DeviceOutbox | Self::EnvironmentOutbox)
     }
 
-    /// The store a manifest token names, if it is one this cut keeps.
     pub fn parse(token: &str) -> Option<Self> {
         WRITER_INVENTORY
             .iter()
@@ -79,10 +70,6 @@ impl StoreKind {
     }
 }
 
-/// Every store a cut joins, in the order their snapshots are taken.
-///
-/// The device outbox and the environment outbox are pinned with the other
-/// stores, before deletion fences are appended.
 pub const WRITER_INVENTORY: &[StoreKind] = &[
     StoreKind::CanonicalRecords,
     StoreKind::ConversationMetadata,
@@ -136,7 +123,6 @@ mod tests {
         ordered.sort();
         ordered.dedup();
         assert_eq!(ordered.len(), WRITER_INVENTORY.len());
-        // Exhaustive so a new store cannot compile until the inventory names it.
         for kind in WRITER_INVENTORY {
             match kind {
                 StoreKind::CanonicalRecords

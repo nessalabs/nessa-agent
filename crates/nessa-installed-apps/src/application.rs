@@ -1,5 +1,3 @@
-//! What each apps method does, in order, against the store and the audit
-//! ports. No method here reads a path, a socket or the clock itself.
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -37,13 +35,11 @@ use uuid::Uuid;
 use super::records::AppRecords;
 use super::store_work::{HeldStore, StoreRunner, StoreWorkLost};
 
-/// Who asked: the owner's session, as the audit names it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AppsCaller {
     pub organization_id: String,
     pub principal_id: String,
     pub credential_id: String,
-    /// The gateway audience the owner signed in at.
     pub audience_id: String,
 }
 
@@ -68,7 +64,6 @@ impl AppsCaller {
     }
 }
 
-/// The owner's session as the audit names it.
 pub fn caller_of(session: &AuthenticatedSession) -> AppsCaller {
     let context = session.context();
     AppsCaller {
@@ -79,7 +74,6 @@ pub fn caller_of(session: &AuthenticatedSession) -> AppsCaller {
     }
 }
 
-/// Why an apps method was refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AppsError {
     PackageInvalid,
@@ -90,15 +84,9 @@ pub enum AppsError {
     NotInstalled,
     StorageUnavailable,
     AuditUnavailable,
-    /// The installed package requests no capability: it has nothing to
-    /// sign in for.
     RequestsNothing,
-    /// This request already issued a credential, whose secret is never
-    /// answered twice.
     CredentialConflict,
-    /// The credential store could not issue or revoke.
     CredentialsUnavailable,
-    /// The app's conversations could not be counted, stopped or erased.
     ConversationsUnavailable,
     Blocked,
     TeamRulesFull,
@@ -189,7 +177,6 @@ impl From<InlineRefusal> for AppsError {
     }
 }
 
-/// The verifier's findings, as the owner reviews them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Review {
     pub app_id: String,
@@ -197,11 +184,7 @@ pub struct Review {
     pub entrypoint: String,
     pub asset_count: usize,
     pub digest: String,
-    /// What the app asks to do in Nessa, in a fixed order. Installing it
-    /// approves exactly these.
     pub requested_capabilities: Vec<PluginRight>,
-    /// A dynamic app's program: its entry, and what runs it. None for a
-    /// static app.
     pub server: Option<(String, ServerRuntime)>,
     pub desktop: Vec<DesktopRequest>,
     pub views: Vec<AppView>,
@@ -259,8 +242,6 @@ fn asks_of(package: &VerifiedPackage) -> Vec<&'static str> {
         .collect()
 }
 
-/// One credential issued to an app. `secret` is answered once and kept
-/// nowhere in the gateway.
 pub struct IssuedAppCredential {
     pub credential_id: String,
     pub secret: String,
@@ -268,17 +249,12 @@ pub struct IssuedAppCredential {
     pub rights: Vec<PluginRight>,
 }
 
-/// Why the credential store refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CredentialRefusal {
-    /// The request already issued, and its secret cannot be answered again.
     Conflict,
     Unavailable,
 }
 
-/// The credential store as installed apps use it: the owner issues and
-/// revokes an app's credentials, and an app's session is checked against
-/// the same store.
 pub trait AppCredentialAuthority: Send + Sync {
     fn issue<'a>(
         &'a self,
@@ -296,13 +272,8 @@ pub trait AppCredentialAuthority: Send + Sync {
         app: ExtensionAppId,
     ) -> PortFuture<'a, usize, CredentialRefusal>;
 
-    /// App proof and revalidation, for an app's own session.
     fn sessions(&self) -> &dyn AppCredentials;
 
-    /// The principal `app` signs in as under the owner, in the owner's
-    /// organization at the audience `owner` signed in at: the owner of
-    /// every conversation it starts, whether or not it holds a credential
-    /// now.
     fn principal(
         &self,
         owner: &AppsCaller,
@@ -312,8 +283,6 @@ pub trait AppCredentialAuthority: Send + Sync {
     fn person(&self) -> Result<String, CredentialRefusal>;
 }
 
-/// An app as its own conversations know it: its principal, in the owner's
-/// organization, acted for by the owner's credential (`surface_id`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AppActor {
     pub organization_id: String,
@@ -322,43 +291,27 @@ pub struct AppActor {
     pub surface_id: String,
 }
 
-/// What one app's conversations are doing.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct AppActivity {
-    /// Every conversation it keeps, archived ones included.
     pub conversations: u64,
-    /// How many of them are running a turn now.
     pub running: u64,
 }
 
-/// The conversation service could not answer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ConversationsUnavailable;
 
-/// An app's own conversations, as the owner sees and ends them. Only ever
-/// the conversations `app`'s principal owns: never the owner's, never
-/// another app's. The conversation service decides each answer where the
-/// work takes effect; nothing here counts, waits, or remembers.
 pub trait AppConversations: Send + Sync {
-    /// How many it keeps and how many are running.
     fn activity<'a>(
         &'a self,
         app: &'a AppActor,
     ) -> PortFuture<'a, AppActivity, ConversationsUnavailable>;
 
-    /// Refuse its every create and send from now on, once each already
-    /// admitted has landed, so a stop or a delete after this finds all of
-    /// it.
     fn fence<'a>(&'a self, app: &'a AppActor) -> PortFuture<'a, (), ConversationsUnavailable>;
 
-    /// Admit its work again: it was issued a credential anew.
     fn unfence<'a>(&'a self, app: &'a AppActor) -> PortFuture<'a, (), ConversationsUnavailable>;
 
-    /// Stop each running one, as when Stop is pressed in it; how many.
-    /// Answers once each has settled.
     fn stop_all<'a>(&'a self, app: &'a AppActor) -> PortFuture<'a, u64, ConversationsUnavailable>;
 
-    /// Delete every one; how many. `Ok` once none is left to any command.
     fn erase_all<'a>(&'a self, app: &'a AppActor) -> PortFuture<'a, u64, ConversationsUnavailable>;
 
     fn remove_project<'a>(
@@ -392,7 +345,6 @@ pub struct KeptChoice {
     pub sidebar: bool,
 }
 
-/// One installed app, as listed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Installed {
     pub app_id: String,
@@ -470,7 +422,6 @@ impl AppPermissions {
     }
 }
 
-/// The store could not do what was asked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StoreRefusal {
     AlreadyInstalled,
@@ -479,7 +430,6 @@ pub enum StoreRefusal {
     Unavailable,
 }
 
-/// The private store of installed packages. Every load verifies the bytes.
 pub trait AppStore: AppRecords + Send {
     fn runner(&self) -> StoreRunner;
     fn install(
@@ -555,7 +505,6 @@ pub trait AppStore: AppRecords + Send {
     ) -> Result<(), StoreRefusal>;
 }
 
-/// A consequential change, at one of its phases.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AppsEvent {
     InstallRequested {
@@ -647,20 +596,15 @@ pub enum AppsEvent {
         revision: u64,
         reason: &'static str,
     },
-    /// A credential was issued to the app, holding these capabilities.
     CredentialIssued {
         credential_id: String,
         capabilities: Vec<&'static str>,
         generation: u64,
     },
-    /// The app's live credentials were revoked.
     CredentialsRevoked {
         revoked: usize,
     },
-    /// The owner stopped the app's running conversations, or revoking or
-    /// uninstalling it did: none of it was left running.
     ConversationsStopped,
-    /// Uninstalling deleted the app's conversations: none of it was left.
     ConversationsErased,
     ProjectRemoved {
         project: String,
@@ -777,23 +721,16 @@ pub struct AppsRecord {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AuditUnavailable;
 
-/// Durable evidence of each install and uninstall.
 pub trait AppsAudit: Send + Sync {
     fn record(&self, record: &AppsRecord) -> Result<(), AuditUnavailable>;
 }
 
 pub struct InstalledApps {
-    /// One change or read at a time: SQLite is synchronous, and each change
-    /// must see what the last one left.
     store: HeldStore<Box<dyn AppStore>>,
     audit: Arc<dyn AppsAudit>,
-    /// The credential store, when this gateway issues app credentials.
     credentials: Option<Arc<dyn AppCredentialAuthority>>,
-    /// One install or uninstall at a time, from its first read to its last
-    /// record: what a change read is still there when it changes it.
     changes: tokio::sync::Mutex<()>,
     changed: watch::Sender<u64>,
-    /// The room every connection's held transfers share.
     transfer_room: Arc<super::transfer::TransferRoom>,
     versions: Arc<dyn AppVersionPolicyEvaluator>,
     listing_fits: ListingFits,
@@ -801,7 +738,6 @@ pub struct InstalledApps {
     pub(super) record_changes: super::record_changes::RecordChanges,
 }
 
-/// A package and what the verifier found in it.
 pub struct Checked {
     pub package: InlinePackage,
     pub review: Review,
@@ -1101,7 +1037,6 @@ impl InstalledApps {
         Ok(())
     }
 
-    /// The transfers of one new connection, in the gateway's shared room.
     pub fn connection_transfers(&self) -> super::transfer::Transfers {
         super::transfer::Transfers::new(Arc::clone(&self.transfer_room))
     }
@@ -1198,21 +1133,15 @@ impl InstalledApps {
             .ok_or(AppsError::NotInstalled)
     }
 
-    /// Issue and revoke app credentials through `credentials`. Without it,
-    /// an app has nothing to sign in with.
     pub fn with_credentials(mut self, credentials: Arc<dyn AppCredentialAuthority>) -> Self {
         self.credentials = Some(credentials);
         self
     }
 
-    /// The credential store an app's session is checked against.
     pub fn credentials(&self) -> Option<&Arc<dyn AppCredentialAuthority>> {
         self.credentials.as_ref()
     }
 
-    /// Issue `app` a credential holding exactly what its installed package
-    /// requests, revoking any it held before. Under the change lock, so an
-    /// uninstall cannot pass between the read and the issue.
     pub async fn issue_credential(
         &self,
         owner: &AuthenticatedSession,
@@ -1259,8 +1188,6 @@ impl InstalledApps {
             .issue(owner, request_id.clone(), app.clone(), rights)
             .await
             .map_err(credential_error)?;
-        // A credential with no issued record is not handed out: take it back
-        // (the app keeps nothing live) and say the audit is unavailable.
         let recorded = self.record(
             &Uuid::new_v4().to_string(),
             &request_id,
@@ -1290,9 +1217,6 @@ impl InstalledApps {
             }
             return Err(error);
         }
-        // A fence a revoke left is lifted only once it holds a credential
-        // anew; a fence that cannot be lifted leaves the app refused, never
-        // admitted beyond what was decided.
         if let (Some(conversations), Some(actor)) = (conversations, self.actor(&caller, &app)?) {
             conversations
                 .unfence(&actor)
@@ -1426,11 +1350,6 @@ impl InstalledApps {
         .await
     }
 
-    /// Revoke every credential `app` holds, fence its conversations, and
-    /// stop or erase them: each step is the service's own, and each is
-    /// taken whatever a record before it met. A lost record is answered
-    /// once the work is done, so audit never keeps its turns going, and a
-    /// retry under the same request id writes it.
     async fn revoke_and_end(
         &self,
         conversations: Option<&dyn AppConversations>,
@@ -1488,8 +1407,6 @@ impl InstalledApps {
         })
     }
 
-    /// Fence `actor`'s conversations, then stop or erase them, and record
-    /// that it was done; how many.
     async fn end_conversations(
         &self,
         conversations: &dyn AppConversations,
@@ -1535,9 +1452,6 @@ impl InstalledApps {
         Ok(done)
     }
 
-    /// The app as its own conversations know it, acted for by `owner`;
-    /// `None` when this gateway issues no app credentials, so no app could
-    /// have started any.
     fn actor(
         &self,
         owner: &AppsCaller,
@@ -1557,8 +1471,6 @@ impl InstalledApps {
         }))
     }
 
-    /// What each installed app's conversations are doing, in the order of
-    /// `apps`; `None` for one whose conversations could not be counted.
     pub async fn activity(
         &self,
         owner: &AppsCaller,
@@ -1582,8 +1494,6 @@ impl InstalledApps {
         found
     }
 
-    /// Stop every running conversation `app` started; how many. The app
-    /// keeps its credential and may start more.
     pub async fn stop(
         &self,
         caller: AppsCaller,
@@ -1615,8 +1525,6 @@ impl InstalledApps {
         .await
     }
 
-    /// The starter package for a new app: static, or with a server that
-    /// `server` runs. Nothing is kept.
     pub async fn starter(
         &self,
         app_id: String,
@@ -1628,8 +1536,6 @@ impl InstalledApps {
         Ok(Checked { package, review })
     }
 
-    /// The static starter package opening on `page`, one HTML file made into
-    /// an app. Nothing is kept.
     pub async fn page_starter(
         &self,
         app_id: String,
@@ -1641,7 +1547,6 @@ impl InstalledApps {
         Ok(Checked { package, review })
     }
 
-    /// What the verifier finds in `package`. Nothing is kept.
     pub async fn review(&self, package: &InlinePackage) -> Result<Review, AppsError> {
         let verified = admit_inline_package(package)?;
         let team = self.team_rules().await?;
@@ -1737,8 +1642,6 @@ impl InstalledApps {
             .map_err(|_| AppsError::AuditUnavailable)
     }
 
-    /// A record of a refused change. What the caller hears does not change;
-    /// a record that cannot be kept is logged.
     pub(super) fn record_or_log(
         &self,
         operation_id: &str,
@@ -1774,10 +1677,6 @@ impl InstalledApps {
         }
     }
 
-    /// Install `package`, only if its digest is the one the owner reviewed.
-    /// Retrying after it installed answers the same app once the outcome is
-    /// recorded: an install whose outcome could not be recorded is recorded
-    /// by the retry, and a retry that cannot record it is refused too.
     pub async fn install(
         &self,
         caller: AppsCaller,
@@ -1826,7 +1725,6 @@ impl InstalledApps {
             keeps_sessions: verified.manifest().keeps_sessions(),
             mounted_sidebar: choice.sidebar,
         };
-        // The same bytes already installed: a retry, answered as it was.
         let held = {
             let app = app.clone();
             self.with_store(move |store| store.load(&app)).await?
@@ -1867,8 +1765,6 @@ impl InstalledApps {
                 if !same {
                     return Err(AppsError::AlreadyInstalled);
                 }
-                // The bytes match, but only a record says the operation
-                // ended: this retry's own outcome record says so.
                 self.record(
                     &Uuid::new_v4().to_string(),
                     &request_id,
@@ -1893,7 +1789,6 @@ impl InstalledApps {
         if let Some(removed) = ending {
             self.settle_removal(removed).await?;
         }
-        // Counted under the change lock, so two installs cannot both pass.
         let mut listed = self
             .with_store(|store| store.inventory())
             .await?
@@ -1959,7 +1854,6 @@ impl InstalledApps {
             );
             return Err(error);
         }
-        // Installed but not recorded is never answered as a success.
         self.record(
             &operation_id,
             &request_id,
@@ -2188,7 +2082,6 @@ impl InstalledApps {
             .ok_or(AppsError::NotInstalled)
     }
 
-    /// Every installed app, in identity order.
     pub async fn installed(&self) -> Result<Vec<Installed>, AppsError> {
         self.with_store(|store| store.inventory())
             .await?
@@ -2258,7 +2151,6 @@ impl InstalledApps {
         Ok(updated)
     }
 
-    /// One installed app's verified bytes.
     pub async fn read(&self, app: ExtensionAppId) -> Result<Checked, AppsError> {
         let verified = self
             .with_store(move |store| store.load(&app))
@@ -2273,8 +2165,6 @@ impl InstalledApps {
         })
     }
 
-    /// Remove one app and everything it holds. Its credentials are revoked
-    /// first: an app that could still sign in is never answered as removed.
     pub async fn uninstall(
         &self,
         caller: AppsCaller,
@@ -2853,14 +2743,10 @@ impl Swept {
     }
 }
 
-/// What revoking an app, or the owner, ends of its conversations.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum End {
-    /// Stop what runs; it may start more.
     Stop,
-    /// Fence it, then stop what runs: a revoke.
     Fence,
-    /// Fence it, then delete every one: an uninstall.
     Erase,
 }
 
@@ -2945,9 +2831,6 @@ pub fn step_name(step: SetupStep) -> &'static str {
     }
 }
 
-/// The key the gateway revokes a credential under when its issued record was
-/// lost: a digest of the issue's request id, so no request id a client sends
-/// can equal it.
 fn revoke_key(cause: &AppsCause, request_id: &str, app: &ExtensionAppId) -> String {
     use sha2::{Digest, Sha256};
     match cause {

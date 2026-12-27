@@ -1,9 +1,3 @@
-//! Translate typed Nessa values to the checked-in Cedar schema.
-//!
-//! Attribute keys are Cedar record field names. Organization IDs and roles become
-//! schema String values here; membership activity remains a Boolean. These wire
-//! representations never replace the domain identifiers or MembershipRole enum.
-
 use cedar_policy::{
     Entities, Entity, EntityId, EntityTypeName, EntityUid, RestrictedExpression, Schema,
 };
@@ -45,10 +39,6 @@ pub(super) fn entities(
     Entities::from_entities([actor, resource], Some(schema)).map_err(|_| AccessError::Unavailable)
 }
 
-/// A `Nessa::Holder` of `kind` and the resource it would hold a grant on:
-/// what [`GrantPolicyEvaluator::may_hold`] asks about.
-///
-/// [`GrantPolicyEvaluator::may_hold`]: nessa_auth::application::ports::GrantPolicyEvaluator::may_hold
 pub(super) fn holding(
     schema: &Schema,
     kind: PrincipalKind,
@@ -63,11 +53,6 @@ pub(super) fn holding(
     )
 }
 
-/// A `Nessa::Recipient`, the principal kind and membership role a new
-/// credential would be issued to, and the gateway it would be good on: what
-/// [`GrantPolicyEvaluator::may_issue`] asks about.
-///
-/// [`GrantPolicyEvaluator::may_issue`]: nessa_auth::application::ports::GrantPolicyEvaluator::may_issue
 pub(super) fn recipient(
     schema: &Schema,
     kind: PrincipalKind,
@@ -83,8 +68,6 @@ pub(super) fn recipient(
     )
 }
 
-/// A principal with string attributes and the resource it is asked about, as
-/// schema-validated entities.
 fn principal_and_resource<const N: usize>(
     schema: &Schema,
     principal_uid: EntityUid,

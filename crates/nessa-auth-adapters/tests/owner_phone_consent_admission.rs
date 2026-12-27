@@ -1,5 +1,3 @@
-//! Owner-phone consent must delegate every canonical action from one current Auth snapshot.
-
 use nessa_auth::{
     application::{
         ports::{
@@ -198,7 +196,6 @@ fn snapshot(role: MembershipRole, status: MembershipStatus, grants: Vec<Grant>) 
             status,
         );
         let revision = 1;
-        // This fixture explicitly creates its own original product issuance.
         let original = nessa_auth::domain::CredentialTransition::new(
             credential.id().clone(),
             None,
@@ -352,8 +349,6 @@ fn current_revision_deadline_membership_and_original_identity_still_fence_consen
         Err(AccessError::CredentialExpired)
     ));
 }
-/// Every class, the owner phone's whole capability set included, can be
-/// redeemed by code; such a record is not a signed one.
 #[test]
 fn owner_phone_capabilities_can_be_redeemed_by_code() {
     use nessa_auth::domain::pairing::{InvitationId, PairingPolicy, PairingRecord};

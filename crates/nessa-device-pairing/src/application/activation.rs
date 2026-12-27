@@ -1,16 +1,3 @@
-//! Owner approval carried through to an issued device credential.
-//!
-//! ```text
-//! decide(Approve) --> Approved --stage_pairing (fresh admission)--> Staging
-//!   --acquire_stage--> StageOwnership, held until the end
-//!   --receivers.pair (same stage correlation on every retry)--> remember_receiver
-//!   --receivers.current: still the paired receiver, active--> publish_pairing (fresh admission)
-//!   --> Active
-//! ```
-//! Arrows are calls, in order (design rows P19–P25, O5, O6). Auth decides every
-//! transition; the receiver authority owns the receiver. A step that does not
-//! complete leaves the record where it stands, and approving again continues
-//! from there with the same stage, never a second receiver or credential.
 use super::cleanup::{CleanupError, SettleCleanup};
 use super::owner::{OwnerError, PairingOwner};
 use super::receivers::{ReceiverDispatch, ReceiverError, ReceiverRequest};
@@ -29,36 +16,20 @@ use nessa_routing_core::pairing::{
     activation_failure_retryable, plan_activation, ActivationFailureKind, ActivationPlan,
 };
 
-/// Server-minted identities for a stage, used only if the record has none yet.
-/// A retry keeps the stage the record already has.
 pub struct FreshStage {
-    /// The credential identity to reserve.
     pub credential: CredentialId,
-    /// The stage correlation every receiver call is found by.
     pub request: AttemptId,
 }
 
-/// Why activation or its next attribution write stopped. Approval stands;
-/// the canonical record says whether the credential already reached Active.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ActivationError {
-    /// Current authorization or the registry refused a step.
     Owner(OwnerError),
-    /// The receiver authority refused or failed.
     Receiver(ReceiverError),
-    /// The credential's current receiver is no longer the one it was paired
-    /// with, active, at that epoch or later (design rows O6, P46).
     ReceiverNotCurrent,
-    /// The enrollment ended during activation and its cleanup did not complete.
     Cleanup(CleanupError),
 }
 
 impl ActivationError {
-    /// Whether approving again can finish activation, as the one recurrence
-    /// classifier decides: a failure that can clear, including an expired
-    /// owner session (re-authenticate), is retryable; one that refuses the same
-    /// way needs a cancel and a new pairing. An ended enrollment's unfinished
-    /// cleanup follows the same rule as startup's restart policy.
     pub fn retryable(&self) -> bool {
         let kind = match self {
             Self::Owner(OwnerError::Authorization(error)) => {
@@ -68,7 +39,6 @@ impl ActivationError {
                 ActivationFailureKind::Store(store_error_kind(*error))
             }
             Self::Owner(OwnerError::Domain(_)) => ActivationFailureKind::Domain,
-            // A generator that failed can succeed on the next approval.
             Self::Owner(OwnerError::Entropy) => ActivationFailureKind::Entropy,
             Self::Receiver(error) => ActivationFailureKind::Receiver(receiver_error_kind(*error)),
             Self::ReceiverNotCurrent => ActivationFailureKind::ReceiverNotCurrent,
@@ -83,21 +53,12 @@ impl ActivationError {
     }
 }
 
-/// What an approval produced: the canonical phase and any interruption of
-/// activation or its next grant-store attribution write.
 pub struct Approval {
-    /// The canonical record after the approval and any activation steps.
     pub record: PairingRecord,
-    /// Why activation or attribution stopped, including after Active. `None`
-    /// when both completed, or cleanup completed after the enrollment ended.
     pub stopped: Option<ActivationError>,
 }
 
 impl PairingOwner<'_> {
-    /// Approve the exact claimed key, then stage, pair the receiver and publish
-    /// the credential. A record already Active is the historical receipt and is
-    /// returned without a new stage. A step that does not complete is reported
-    /// in `stopped`; the decision is not undone and nothing is rolled back.
     pub async fn approve(
         &self,
         session: &AuthenticatedSession,
@@ -111,8 +72,6 @@ impl PairingOwner<'_> {
         self.activate_approved(session, decided, Some(fresh)).await
     }
 
-    /// Continue a canonical approval already committed by signed owner-phone consent.
-    /// This adds no second approval decision and keeps the existing physical stage owner.
     pub(super) async fn activate_approved(
         &self,
         session: &AuthenticatedSession,
@@ -154,10 +113,7 @@ impl PairingOwner<'_> {
     ) -> Result<PairingRecord, ActivationError> {
         let id = record.id();
         if record.phase() == PairingPhase::Approved {
-            // Staging is the only step that consumes fresh identities. A caller
-            // that reached an approved record without them cannot invent one.
             let fresh = fresh.ok_or(ActivationError::Owner(OwnerError::Entropy))?;
-            // The decision advanced the revision, so this admission is fresh.
             let admission = self
                 .admit(session, id)
                 .await
@@ -166,13 +122,9 @@ impl PairingOwner<'_> {
                 .stage_pairing(id, fresh.credential, fresh.request, &admission, self.clock)
                 .map_err(store)?;
         }
-        // Held until this activation ends, so cleanup or another approval
-        // cannot dispatch the same stage meanwhile (design row P48).
         let stage = self.enrollments.clone().acquire_stage(id).map_err(store)?;
         match self.pair_and_publish(session, &stage).await {
             Ok(record) => Ok(record),
-            // Ended during activation: a late receiver was remembered above,
-            // and is settled here under the same lease (design rows P23, A8).
             Err(stopped) => match stage.current() {
                 Ok(now) if now.cleanup_pending() => SettleCleanup {
                     enrollments: self.enrollments,
@@ -187,15 +139,11 @@ impl PairingOwner<'_> {
         }
     }
 
-    /// Pair the stage's receiver unless it has one, then publish if that
-    /// receiver is still the credential's, active, at its paired epoch or later.
     async fn pair_and_publish(
         &self,
         session: &AuthenticatedSession,
         stage: &StageOwnership,
     ) -> Result<PairingRecord, ActivationError> {
-        // Held through the credential publish. Export snapshots the receiver
-        // authority and the registry under this same lock.
         let _publication = self
             .receivers
             .lock_publication()
@@ -209,7 +157,6 @@ impl PairingOwner<'_> {
                 .receivers
                 .pair(&dispatch)
                 .map_err(ActivationError::Receiver)?;
-            // Auth correlates the outcome with the stage (design row P21).
             current = self
                 .enrollments
                 .remember_receiver(id, &outcome, self.clock)
@@ -224,7 +171,6 @@ impl PairingOwner<'_> {
         if !still_paired {
             return Err(ActivationError::ReceiverNotCurrent);
         }
-        // Stage and receiver advanced the revision: admit again, fresh.
         self.publish_current(session, id).await
     }
 

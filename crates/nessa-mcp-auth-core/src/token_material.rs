@@ -1,4 +1,3 @@
-/// The private token. `Debug` does not print it.
 #[derive(Clone, PartialEq, Eq)]
 pub struct TokenMaterialCore<Text = String> {
     pub access_token: Text,

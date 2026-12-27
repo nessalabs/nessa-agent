@@ -251,8 +251,6 @@ impl Driver {
                 self.received.clone(),
             ))
             .map_err(SessionFailure::Enrollment)?;
-        // dispatch_owned joins the physical worker before returning. Only
-        // then may another admitted operation lazily reopen this same cache.
         let status = SessionStatus::ReadOnly(Ok(result.initial().clone()));
         if let Some(value) = status.observation() {
             self.remember(value);

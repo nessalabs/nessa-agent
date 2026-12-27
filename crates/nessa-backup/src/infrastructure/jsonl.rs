@@ -1,12 +1,8 @@
-//! One JSON line is one record. A line that is not JSON is skipped.
-
 use crate::domain::{
     CapturedRecord, RecordError, Sensitivity, SkipReason, SkippedRecord, SourceCut, StoreKind,
     Watermark,
 };
 
-/// `text` is the file. Line numbers start at 1. A line that does not parse
-/// as a JSON value is skipped and named `line-N`.
 pub fn jsonl_cut(store: StoreKind, text: &str) -> Result<SourceCut, RecordError> {
     let mut records = Vec::new();
     let mut skipped = Vec::new();

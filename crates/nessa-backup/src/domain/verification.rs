@@ -1,5 +1,3 @@
-//! Validated cut metadata, without persisted grammar or public record bodies.
-
 use std::collections::HashSet;
 
 use super::encoding::encode_identity;
@@ -46,9 +44,6 @@ impl ListedRecord {
     }
 }
 
-/// A store's named records, constructed incrementally so a duplicate is refused
-/// before the decoder consumes the next entry or its allocation budget
-/// (`duplicate_public_names_are_refused_before_a_later_entry_limit`).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ListedRecords {
     records: Vec<ListedRecord>,

@@ -64,7 +64,6 @@ impl OwnerPhoneEnrollmentStore for FilePairingState {
         {
             return Err(OriginalRead(PrivateStateError::Conflict));
         }
-        // The shared pure checker validates before this invocation's first ack.
         let enrollment = self.read_client_record().map_err(OriginalRead)?;
         if let Some(saved) = &enrollment {
             if !saved.signed {

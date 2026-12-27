@@ -1,9 +1,3 @@
-//! What the strict decoder must keep accepting, and what it is there to refuse.
-//!
-//! Strict mode is the one thing in this crate that can refuse a file no decoder
-//! has anything against, so the shapes real cameras and editors write are
-//! written out here and checked. Each is a whole file: if one of these ever
-//! starts failing, images people take every day stop passing through untouched.
 use super::check_whole;
 use crate::Error;
 use image::{DynamicImage, ImageFormat, Rgb, RgbImage};
@@ -11,8 +5,6 @@ use std::io::Cursor;
 #[cfg(target_os = "macos")]
 use std::{fs, process::Command};
 
-/// A plain baseline JPEG of `width` by `height`, as this crate's own encoder
-/// writes one: three components, no restarts, nothing between the headers.
 fn plain(width: u32, height: u32) -> Vec<u8> {
     let pixels = RgbImage::from_fn(width, height, |x, y| {
         Rgb([(x % 251) as u8, (y % 241) as u8, ((x + y) % 239) as u8])
@@ -24,7 +16,6 @@ fn plain(width: u32, height: u32) -> Vec<u8> {
     bytes.into_inner()
 }
 
-/// Where `input`'s scan begins: the start of its `SOS` marker.
 fn scan_start(input: &[u8]) -> usize {
     input
         .windows(2)
@@ -32,8 +23,6 @@ fn scan_start(input: &[u8]) -> usize {
         .expect("a baseline JPEG has a scan")
 }
 
-/// Whether `input` holds a marker segment of `marker`, reading only the header
-/// segments in front of the scan. Only the system-written fixture is asked.
 #[cfg(target_os = "macos")]
 fn has_marker(input: &[u8], marker: u8) -> bool {
     let mut at = 2;
@@ -59,16 +48,12 @@ fn a_whole_jpeg_is_vouched_for() {
 fn a_jpeg_cut_short_inside_its_scan_is_refused_although_it_still_renders() {
     let whole = plain(400, 400);
     let cut = &whole[..whole.len() * 3 / 4];
-    // This is the whole reason the check exists: the forgiving decoder every
-    // browser behaves like hands back a picture for these bytes.
     assert!(image::load_from_memory(cut).is_ok());
     assert_eq!(check_whole(cut, 400, 400), Err(Error::Undecodable));
 }
 
 #[test]
 fn padding_and_a_comment_between_the_headers_are_not_damage() {
-    // Fill bytes before a marker are allowed by the format and written by more
-    // than one encoder, and a comment segment can appear anywhere a marker can.
     let whole = plain(32, 32);
     let scan = scan_start(&whole);
 
@@ -83,10 +68,6 @@ fn padding_and_a_comment_between_the_headers_are_not_damage() {
     assert_eq!(check_whole(&commented, 32, 32), Ok(()));
 }
 
-/// A CMYK JPEG written by the system, carrying what a print-bound file carries:
-/// an `Adobe` APP14 marker, an embedded ICC profile, an EXIF block, a Photoshop
-/// resource block, and a restart interval. `sips` is the system's own converter,
-/// so this is a file macOS itself considers ordinary.
 #[cfg(target_os = "macos")]
 fn adobe_cmyk(width: u32, height: u32) -> Vec<u8> {
     let directory = tempfile::tempdir().unwrap();
@@ -121,7 +102,6 @@ fn adobe_cmyk(width: u32, height: u32) -> Vec<u8> {
 #[test]
 fn an_adobe_cmyk_jpeg_with_restart_markers_is_vouched_for() {
     let cmyk = adobe_cmyk(64, 64);
-    // The fixture is only worth anything if it really is that kind of file.
     assert!(has_marker(&cmyk, 0xee), "no Adobe APP14 marker");
     assert!(has_marker(&cmyk, 0xe2), "no embedded ICC profile");
     assert!(has_marker(&cmyk, 0xdd), "no restart interval");

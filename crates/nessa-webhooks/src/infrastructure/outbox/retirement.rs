@@ -1,4 +1,3 @@
-//! Secret-free original facts retained through an unacknowledged retirement.
 use super::stop::SavedStop;
 use super::{audit, integer, invalid, unavailable, uuid};
 use crate::application::{OutboxError, Registration, RegistrationStop, Target, MAX_REGISTRATIONS};
@@ -126,7 +125,6 @@ pub(super) fn read(connection: &Connection, id: Uuid) -> Result<Option<Retiremen
         .transpose()
 }
 
-/// The indexed lookup refuses ambiguous retained ownership before publication.
 pub(super) fn by_credential(
     connection: &Connection,
     credential: &CredentialId,
@@ -186,9 +184,6 @@ pub(super) fn validate(connection: &Connection) -> Result<(), OutboxError> {
         let facts = SavedRetirement::row(row)
             .map_err(super::cursor::row_error)?
             .checked()?;
-        // Use the same indexed ownership check as command correlation. Distinct
-        // registration IDs cannot retain the same original credential, even
-        // when each row and its audit are independently well formed.
         if by_credential(connection, &facts.target.credential)?
             .is_none_or(|owner| owner.registration != facts.registration)
         {
@@ -221,9 +216,6 @@ pub(super) fn validate(connection: &Connection) -> Result<(), OutboxError> {
     Ok(())
 }
 
-/// A drained registration has at most its initial, first expiry observation,
-/// first stop and drain. A cancelled intent has only its cancellation. Published
-/// fragments still participate, so trimming cannot hide a cross-kind history.
 fn validate_history(connection: &Connection, facts: &Retirement) -> Result<(), OutboxError> {
     let mut statement = connection.prepare("SELECT id,registration,delivery,record,published,source_reset FROM audit WHERE registration=?1 ORDER BY rowid LIMIT 5").map_err(unavailable)?;
     let rows = statement
@@ -248,7 +240,6 @@ fn validate_history(connection: &Connection, facts: &Retirement) -> Result<(), O
                 }
                 audit::Cause::CredentialExpiryObserved => 1,
                 audit::Cause::CredentialRevoked | audit::Cause::CredentialExpired => 2,
-                // The exact retirement audit identity was checked by contextual.
                 audit::Cause::Drained | audit::Cause::RegistrationCancelled => 0,
                 audit::Cause::Admission
                 | audit::Cause::Response
@@ -272,7 +263,6 @@ fn validate_history(connection: &Connection, facts: &Retirement) -> Result<(), O
         seen |= bit;
     }
     if initial {
-        // Initial UUID uniqueness and acknowledgement ordering have one owner.
         super::restoration::progress::validate(connection, facts.registration)?;
     }
     Ok(())

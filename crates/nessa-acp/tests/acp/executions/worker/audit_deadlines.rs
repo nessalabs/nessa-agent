@@ -48,8 +48,6 @@ impl ExecutionAudit for BudgetAudit {
         Box::pin(async {
             let _drop = AuditDrop(&self.dropped);
             poll_fn(|cx| {
-                // Model a sink draining ready Tokio work. Leave no budget for
-                // the deadline's poll, on every poll of this operation.
                 while tokio::task::coop::has_budget_remaining() {
                     let mut spend = pin!(tokio::task::consume_budget());
                     assert!(spend.as_mut().poll(cx).is_ready());
@@ -93,8 +91,6 @@ async fn expired_audit_deadline_survives_a_spent_cooperative_budget() {
     let grace = worker.config.shutdown_grace;
     assert!(grace > Duration::ZERO);
     let expected = clock.now() + grace;
-    // advance() moves time but does not promise the timer driver has delivered
-    // expiry. A separate runtime sleep witnesses readiness before the probe.
     let expired_timer = clock.runtime.sleep_until(expected);
     let record = finished_record();
     let mut recording = Box::pin(worker.record_audit(record.clone(), AuditEffectPhase::Lifecycle));
@@ -111,7 +107,6 @@ async fn expired_audit_deadline_survives_a_spent_cooperative_budget() {
     assert!(clock.now() >= expected);
     let expired = poll_fn(|cx| Poll::Ready(recording.as_mut().poll(cx))).await;
     drop(recording);
-    // Clean up the real fixture even when the assertion below fails.
     tokio::time::resume();
     worker
         .scope

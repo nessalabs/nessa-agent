@@ -136,7 +136,6 @@ impl AgentProvider for NativeBindingProvider {
         self.inner.traces()
     }
     fn model_change_context(&self) -> Option<String> {
-        // This custom native contract accepts output changes without relaunching.
         Some(identity::model_change_context(self.inner.config(), None))
     }
     fn with_model_configuration(
@@ -252,7 +251,6 @@ async fn model_aware_native(timing: ModelChangeTiming, output: u32) {
         .await;
     if matches!(result, Ok(SteeringDelivery::Injected { .. })) {
         assert_eq!(active.wait().await, Ok(ExecutionOutcome::Completed));
-        // A fresh queued invocation uses B even when native steering retained A.
         assert_eq!(
             agent
                 .enqueue(
@@ -267,7 +265,6 @@ async fn model_aware_native(timing: ModelChangeTiming, output: u32) {
         );
         agent.close(close_action()).await.unwrap();
     } else {
-        // Explicit retirement still owns cleanup of the retained active turn.
         agent.close(close_action()).await.unwrap();
         let closed = AgentError::Transport("provider stdout closed".into());
         assert_eq!(
@@ -307,7 +304,6 @@ async fn model_aware_acp_subsequent_widening_and_queue_use_selected_output() {
     model_aware_native(ModelChangeTiming::SubsequentResponses, 200).await;
 }
 
-// Initial native dispatch must not be confused with entering the adapter future.
 async fn image_handoff(queued: bool, timing: ModelChangeTiming, output: u32, stop: bool) {
     let _slot = process_test_slot().await;
     let (root, mut config, model) = test_acp_configuration("image-handoff", 32);
@@ -413,8 +409,6 @@ async fn image_handoff(queued: bool, timing: ModelChangeTiming, output: u32, sto
     source.release.add_permits(1);
     let completion;
     if control.is_ok() && output != 100 {
-        // The old implementation rejects A against B; preserve that typed witness
-        // and explicitly close the still-owned attachment before asserting.
         completion = invocation.await.unwrap();
         agent.close(close_action()).await.unwrap();
     } else {
@@ -423,7 +417,6 @@ async fn image_handoff(queued: bool, timing: ModelChangeTiming, output: u32, sto
                 if matches!(event.update(), ExecutionUpdate::Message(chunk) if chunk.as_str() == "native turn running") { break; }
             }
         }).await.unwrap();
-        // A supported native-live control remains available after the handoff.
         let next = if control.is_ok() { prior } else { target };
         let live_control = agent.set_model(next, close_action()).await;
         if live_control.is_err() {

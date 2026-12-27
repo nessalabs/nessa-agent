@@ -8,8 +8,8 @@ use std::{io::Write, sync::Arc};
 #[test]
 fn weak_new_passphrases_are_refused_without_creating_a_file() {
     for input in [
-        "123456789012345",     // Public common-password list.
-        "qwertyuiopasdfghjkl", // Public common-password list.
+        "123456789012345",
+        "qwertyuiopasdfghjkl",
         "repeatablerepeatablerepeatable",
         "               a",
     ] {

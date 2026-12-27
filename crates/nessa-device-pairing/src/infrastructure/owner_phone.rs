@@ -1,4 +1,3 @@
-//! Signed original commands keep the same blocking lease through activation.
 use super::{GatewayPairing, PairingRuntimeError};
 use crate::application::{
     claimed_status, ActivationError, DeviceStatusError, FreshOwnerPhone, FreshStage, OwnerError,
@@ -16,13 +15,9 @@ use nessa_auth::{
     },
 };
 
-/// Complete historical original with the independently known activation stop.
 pub struct PhoneAuthorization {
-    /// Same-entry signed input and its restored enrollment history.
     pub original: OwnerPhoneOriginalReceipt,
-    /// Actual activation stop; independent of whether the approval committed.
     pub stopped: Option<ActivationError>,
-    /// Current epoch from the original receiver's actual holding, for Active only.
     pub access_epoch: Option<u64>,
 }
 
@@ -49,9 +44,6 @@ fn current(
     })
 }
 
-/// Invitation, consent, and stage identities for one new original. Called only
-/// after the store reports that original absent, or when activation still has
-/// no stage to resume.
 fn mint_phone_identities(
     entropy: &mut (impl RngCore + CryptoRng),
 ) -> Result<(FreshOwnerPhone, FreshStage), OwnerError> {
@@ -79,8 +71,6 @@ fn mint_phone_identities(
 }
 
 impl GatewayPairing {
-    /// Verify the exact signed request before any registry mutation, then own
-    /// approval, receiver settlement and final receipt independently of observers.
     pub async fn authorize_phone<R: RngCore + CryptoRng + Send + 'static>(
         &self,
         session: &AuthenticatedSession,
@@ -95,8 +85,6 @@ impl GatewayPairing {
         let session = session.clone();
         self.owner_command(move |owner, handle| {
             handle.block_on(async {
-                // Identities are drawn only once the store says this original
-                // is absent, or an approved record still has no stage.
                 let approval = owner
                     .authorize_and_activate_phone(
                         &session,
@@ -122,7 +110,6 @@ impl GatewayPairing {
         .map_err(PairingRuntimeError::Receiver)
     }
 
-    /// Same-original product observation requires fresh original bootstrap admission.
     pub async fn phone_status(
         &self,
         session: &AuthenticatedSession,

@@ -340,8 +340,6 @@ async fn a_session_is_opened_configured_and_prompted_through_the_shared_runtime(
 async fn a_session_is_in_the_configured_mode_before_it_can_be_prompted() {
     let _process_slot = process_test_slot().await;
     let (_root, binding) = test_opencode_binding("echo", 16);
-    // Opening is what applies the configuration: a session that reached the
-    // caller is a configured one, and the handler refuses the prompt otherwise.
     let opened = binding
         .open(ProviderOpenRequest::without_startup_control(None))
         .await
@@ -650,9 +648,6 @@ async fn an_edit_approval_reaches_the_host_with_what_it_would_change() {
     else {
         panic!("expected permission");
     };
-    // The kind, though the frame also carries a title. A decision recorded
-    // against a name with nothing under it is not a reviewed decision, and one
-    // recorded against a name the request chose the wording of is not either.
     assert_eq!(input.name, "edit");
     assert_eq!(
         serde_json::from_str::<serde_json::Value>(&input.arguments_json).unwrap(),
@@ -721,7 +716,6 @@ async fn a_session_offers_image_input_exactly_when_it_has_somewhere_to_read_byte
         features.input().image(),
         "a binding with a byte source withheld the model's image input"
     );
-    // Nothing Opencode serves sends an image back.
     assert!(!features.output().image());
     opened
         .session
@@ -799,10 +793,6 @@ async fn an_answered_permission_is_recorded_against_the_session_and_the_tool_tha
         .unwrap();
     assert_eq!(running.await.unwrap().unwrap(), ExecutionOutcome::Completed);
     let answers = audit.answers.lock().unwrap().clone();
-    // Two records, in this order: the decision as it was taken, then the write
-    // that carried it. The order is the claim — a binding that told Opencode
-    // first and filed the decision afterwards would record `Written` before
-    // anything said what was chosen.
     let [selected, written] = &answers[..] else {
         panic!(
             "expected a selected and a written record, got {}",
@@ -815,10 +805,6 @@ async fn an_answered_permission_is_recorded_against_the_session_and_the_tool_tha
         assert_eq!(answer.session_id(), &session_id);
         let resolution = answer.resolution();
         assert_eq!(resolution.session_id(), &session_id);
-        // The kind, and the arguments the request carried — the same pair the
-        // host was shown. A record naming `edit` over somebody else's
-        // arguments, or the request's own title over these, is not the
-        // decision that was taken.
         assert_eq!(resolution.input().name, "edit");
         assert_eq!(
             serde_json::from_str::<serde_json::Value>(&resolution.input().arguments_json).unwrap(),
@@ -885,9 +871,6 @@ async fn a_refused_permission_is_recorded_as_the_refusal_it_was() {
     assert_eq!(running.await.unwrap().unwrap(), ExecutionOutcome::Completed);
 
     let answers = audit.answers.lock().unwrap().clone();
-    // The same two records in the same order as an approval: what was decided,
-    // then that it was delivered. A binding that filed only the answers which
-    // let something happen would have one record here, or none.
     let [selected, written] = &answers[..] else {
         panic!(
             "expected a selected and a written record, got {}",
@@ -899,17 +882,12 @@ async fn a_refused_permission_is_recorded_as_the_refusal_it_was() {
     for answer in [selected, written] {
         assert_eq!(answer.session_id(), &session_id);
         let resolution = answer.resolution();
-        // Named by what it was about, exactly as the approval is: a refusal
-        // recorded against the wrong tool or the wrong arguments says nothing
-        // about what was refused.
         assert_eq!(resolution.input().name, "edit");
         assert_eq!(
             serde_json::from_str::<serde_json::Value>(&resolution.input().arguments_json).unwrap(),
             serde_json::json!({"filePath": "src/main.rs", "newText": "fn main() {}"})
         );
     }
-    // And Opencode was told the refusal, rather than the request being left to
-    // time out into one.
     assert_eq!(
         serde_json::from_str::<serde_json::Value>(
             &std::fs::read_to_string(root.path().join("permission-outcome")).unwrap()
@@ -971,8 +949,6 @@ async fn an_approval_the_audit_cannot_record_is_never_given_to_opencode() {
         .unwrap_err();
     assert_eq!(failure.error(), &AgentError::AuditFailure);
     assert_eq!(running.await.unwrap(), Err(rejected_audits(3)));
-    // Opencode is never told to proceed. If it is told anything, it is that the
-    // request was cancelled, which is the session being torn down around it.
     if let Ok(told) = std::fs::read_to_string(root.path().join("permission-outcome")) {
         assert_eq!(
             serde_json::from_str::<serde_json::Value>(&told).unwrap(),
@@ -1010,9 +986,6 @@ async fn opencode_close_cancels_the_exact_pending_review_and_audits_its_caller()
         .await
         .into_result()
         .unwrap();
-    // Closing cancels the outstanding review. Opencode answers that cancellation
-    // by completing the enclosing prompt, so its confirmed provider result stays
-    // distinct from the local review cancellation and session closure.
     assert_eq!(running.await.unwrap().unwrap(), ExecutionOutcome::Completed);
     let cancellations = audit.records.lock().unwrap();
     assert_eq!(cancellations.len(), 1);
@@ -1093,7 +1066,6 @@ async fn opencode_execution_deadline_retains_runtime_cause_and_correlation() {
         next(&mut opened).await,
         ExecutionUpdate::Message(MessageChunk::text("running"))
     );
-    // The agent is running the prompt: its bound passes.
     clock.advance(limit);
     assert_eq!(promptly(running).await.unwrap(), Err(AgentError::Deadline));
     opened
@@ -1244,8 +1216,6 @@ async fn the_command_list_opencode_volunteers_at_startup_does_not_stop_the_sessi
         .open(ProviderOpenRequest::without_startup_control(None))
         .await
         .unwrap();
-    // Configuration still completed underneath it: the session is prompted and
-    // answers, rather than merely having opened.
     let running = start(&opened, "first").await;
     let ExecutionUpdate::Message { .. } = next(&mut opened).await else {
         panic!("expected the echoed message");

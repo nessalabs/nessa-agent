@@ -142,8 +142,6 @@ async fn receive(State(state): State<Arc<Ingress>>, request: Request<Body>) -> R
         return failure(StatusCode::BAD_REQUEST, "invalid_event");
     };
     let text = json!({"eventId": event.as_str(), "payload": envelope.payload}).to_string();
-    // The command owner can outlive this HTTP response future. Transfer the
-    // slot before awaiting it, so caller loss does not create uncounted work.
     let admission = tokio::spawn(async move {
         let _slot = slot;
         state.binding.admit(&event, text).await

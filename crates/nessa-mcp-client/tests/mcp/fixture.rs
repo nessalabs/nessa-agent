@@ -239,7 +239,6 @@ async fn serve(
     }
     let _stopping = Stopping(control.stopped.clone());
     let mut lines = BufReader::new(input).lines();
-    // Handles this server has given out: its session's state.
     let mut handles: HashSet<String> = HashSet::new();
     loop {
         let line = tokio::select! {

@@ -85,10 +85,6 @@ async fn prompt_restores_and_prompts_again(binding: &impl AgentProvider) -> Exec
 
 #[tokio::test]
 async fn claude_startup_and_restoration_continue_when_native_hook_suppression_is_unknown() {
-    // The fixture accepts the launch only after `disableAllHooks` is true and
-    // setting sources are empty. That request is not proof of the effective
-    // setting, and this profile has no checked answer, so the negotiated fact
-    // stays unknown. The open still completes.
     let _process_slot = process_test_slot().await;
     let (root, binding) = test_acp_binding("echo", 16);
     prompt_restores_and_prompts_again(&binding).await;
@@ -98,10 +94,6 @@ async fn claude_startup_and_restoration_continue_when_native_hook_suppression_is
 
 #[tokio::test]
 async fn opencode_startup_and_restoration_continue_when_native_hook_suppression_is_unknown() {
-    // The fixture accepts the launch only after external plugins are off, project
-    // config is disabled, alternate config inputs are removed, and the home is
-    // not the caller's. Default plugins inside the binary are outside that
-    // request. The profile does not report the request as supported.
     let _process_slot = process_test_slot().await;
     let (root, binding) = test_opencode_binding("echo", 16);
     let id = prompt_restores_and_prompts_again(&binding).await;

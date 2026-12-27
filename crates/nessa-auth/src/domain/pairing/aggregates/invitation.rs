@@ -370,7 +370,6 @@ impl PairingRecord {
         }
         let approved = match self.phase {
             PairingPhase::Approved | PairingPhase::Staging | PairingPhase::Active => true,
-            // A terminal record keeps its stage only if it was approved first.
             PairingPhase::Terminal => self.stage.is_some(),
             PairingPhase::Available | PairingPhase::Claimed => false,
         };
@@ -562,7 +561,7 @@ impl PairingRecord {
                     return Err(PairingError::Ineligible);
                 }
                 if self.reservation_status(*id, *key, *input)?.is_some() {
-                    return Err(PairingError::Conflict); // Receipt replay is a read, not another transition.
+                    return Err(PairingError::Conflict);
                 }
                 self.available(at_ms)?;
                 if actor != PairingInitiator::Device(*key) {

@@ -1,5 +1,3 @@
-//! Read-only verification of supplied export bytes. No gateway or restore ports.
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
 
@@ -10,7 +8,6 @@ use crate::domain::{Fingerprint, ListedStore, ManifestListing, StoreKind, EXPORT
 
 use super::verification_format::{DeletionReadError, ManifestReadError, VerificationFormat};
 
-/// Reads are supplied by the caller; the verifier has no profile locator.
 pub trait VerificationSource {
     fn manifest(&self) -> Result<Box<dyn Read + '_>, VerificationFailure>;
     fn record(
@@ -19,20 +16,16 @@ pub trait VerificationSource {
         encoded_identity: &str,
     ) -> Result<Box<dyn Read + '_>, VerificationFailure>;
 
-    /// Enumerate only regular bodies in the fixed bundle layout. Stop when
-    /// the visitor refuses a name; do not collect an unbounded directory.
     fn visit_records(
         &self,
         visitor: &mut dyn FnMut(StoreKind, &str) -> Result<(), VerificationFailure>,
     ) -> Result<(), VerificationFailure>;
 }
 
-/// The trusted verification capability is injected, not recovered from a cut.
 pub trait ManifestMacVerifier {
     fn verify(&self, canonical: &str, mac: Fingerprint) -> Result<(), VerificationFailure>;
 }
 
-/// Work limits, independent of the format's compatibility and restore policy.
 #[derive(Clone, Copy)]
 pub struct VerificationLimits {
     pub manifest_bytes: usize,
@@ -104,14 +97,11 @@ pub struct VerifiedOmission {
     pub fingerprint: Option<String>,
 }
 
-/// The report and the listing whose mac was checked for that report.
 pub struct AuthenticatedBundle {
     pub report: VerificationReport,
     pub listing: ManifestListing,
 }
 
-/// Authenticate the manifest before any payload access, match its public
-/// layout, then stream each body and check the exported inventory (V1–V11).
 pub fn verify_bundle(
     format: &dyn VerificationFormat,
     source: &dyn VerificationSource,
@@ -121,7 +111,6 @@ pub fn verify_bundle(
     Ok(authenticated_bundle(format, source, verifier, limits)?.report)
 }
 
-/// Same checks as [`verify_bundle`], keeping the listing those checks used.
 pub fn authenticated_bundle(
     format: &dyn VerificationFormat,
     source: &dyn VerificationSource,

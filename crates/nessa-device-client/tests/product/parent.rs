@@ -1,4 +1,3 @@
-//! Parent admission and private-scope lifetime across escapable foreign children.
 use super::*;
 use nessa_local_storage::create_directory_beneath;
 
@@ -744,8 +743,6 @@ fn foreign_relative_event_timeout_uses_one_original_native_deadline_and_checks_o
     );
     let child = child(&parent);
     assert!(child.events(0).unwrap().frames_json().unwrap().is_empty());
-    // A prepared, non-running child isolates range refusal from the live pump's
-    // independent absolute deadlines; advancing its clock cannot corrupt the TLS fixture.
     let (observed, _) = mpsc::channel();
     let overflow_clock = Arc::new(ManualClock {
         value: AtomicU64::new(u64::MAX),
@@ -1087,8 +1084,6 @@ fn poisoned_parent_drain_preserves_distinct_faults_and_joins_before_private_rele
                 sent.send(Some((parent, result))).unwrap();
             }
         });
-        // Release before escaped handles/queued parent values unwind on a failed
-        // assertion, so the deliberately broken teardown probe cannot self-deadlock.
         let _release = Release(gate.clone());
         assert!(received.recv_timeout(Duration::from_millis(40)).is_err());
         assert!(matches!(
@@ -1426,9 +1421,6 @@ fn poisoned_gate_signal_stops_escaped_child_and_physical_close_retains_private_l
     );
     let _release = Release(gate.clone());
     let child = child(&parent);
-    // Gate poisoning itself has no public constructor. Exercise its recovery
-    // branch with an actual live child and actual private lease, rather than a
-    // fake joined flag; future public admission remains Damaged.
     assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let _owned = parent.gate.lock().unwrap();
         panic!("injected native gate fault");
@@ -1556,8 +1548,6 @@ fn closed_registration_gate_prevents_worker_start_and_native_connect() {
     };
     loading.entered();
     let mut registration = parent.gate.lock().unwrap();
-    // Hold the actual registration mutex at the final gate, after the earlier
-    // gate read. Closing this same gate simulates its request_close transition.
     registration.closed = true;
     loading.release();
     thread::sleep(Duration::from_millis(40));

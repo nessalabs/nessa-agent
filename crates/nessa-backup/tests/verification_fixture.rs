@@ -1,5 +1,3 @@
-//! An authentic bundle and explicit private key, containing synthetic bytes only.
-
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -16,7 +14,6 @@ use super::backup::infrastructure::DirectoryPublisher;
 pub const BODY: &[u8] = b"synthetic saved conversation bytes\n";
 
 pub struct Fixture {
-    // Owns cleanup even when a platform only reads the published paths.
     pub _parent: TempDir,
     pub bundle: PathBuf,
     pub key_file: PathBuf,

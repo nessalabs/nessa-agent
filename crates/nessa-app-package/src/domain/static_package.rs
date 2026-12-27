@@ -9,16 +9,12 @@ use super::command::{validate_commands, AppCommand, CommandDeclaration};
 use super::desktop::DesktopRequest;
 use super::view::{validate_views, AppView, ViewDeclaration, ViewPlace};
 
-/// Maximum JSON manifest size before decoding.
 pub const MAX_MANIFEST_BYTES: usize = 64 * 1024;
-/// Maximum number of declared static assets, including the entrypoint.
 pub const MAX_FILES: usize = 128;
-/// Maximum byte length of a relative asset path.
 pub const MAX_PATH_BYTES: usize = 240;
 const MAX_COMPONENT_BYTES: usize = 64;
 const MAX_COMPONENTS: usize = 8;
 
-/// Why a manifest and its held assets could not form a verified package.
 #[derive(Debug, Eq, PartialEq)]
 pub enum PackageError {
     ManifestTooLarge,
@@ -32,11 +28,7 @@ pub enum PackageError {
     ConflictingPaths,
     InvalidEntrypoint,
     InvalidIcon,
-    /// The server names no declared script, or a runtime Nessa does not run,
-    /// or the package asks for nothing in Nessa, so its server could never
-    /// sign in.
     InvalidServer,
-    /// A `desktop` request Nessa does not know, or one named twice.
     InvalidDesktopRequests,
     InvalidViews,
     InvalidTools,
@@ -48,7 +40,6 @@ pub enum PackageError {
     AssetIntegrity(AssetIntegrityError),
 }
 
-/// The program a dynamic app runs beside its window, as `node` or `bun`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ServerRuntime {
     Node,
@@ -64,7 +55,6 @@ impl ServerRuntime {
         }
     }
 
-    /// The runtime's name, as the manifest declares it and the program it runs.
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Node => "node",
@@ -73,8 +63,6 @@ impl ServerRuntime {
     }
 }
 
-/// A dynamic app's own program: one of its declared scripts, run by a
-/// JavaScript runtime on this computer while the app is open.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AppServer {
     entry: String,
@@ -82,12 +70,10 @@ pub struct AppServer {
 }
 
 impl AppServer {
-    /// The declared script the runtime starts.
     pub fn entry(&self) -> &str {
         &self.entry
     }
 
-    /// The runtime that runs it.
     pub fn runtime(&self) -> ServerRuntime {
         self.runtime
     }
@@ -99,7 +85,6 @@ pub(crate) struct AssetDeclaration {
     pub sha256: [u8; 32],
 }
 
-/// Validated declarations, ready to be bound to their held asset bytes.
 #[derive(Debug)]
 pub struct PackageManifest {
     app_id: ExtensionAppId,
@@ -123,32 +108,26 @@ struct AssetIntegrity {
 }
 
 impl PackageManifest {
-    /// The canonical extension app identity.
     pub fn app_id(&self) -> &ExtensionAppId {
         &self.app_id
     }
 
-    /// The version label declared by the package.
     pub fn package_version(&self) -> &str {
         &self.package_version
     }
 
-    /// The exact declared HTML entrypoint path.
     pub fn entrypoint(&self) -> &str {
         &self.entrypoint
     }
 
-    /// The exact declared icon asset path, if present.
     pub fn icon(&self) -> Option<&str> {
         self.icon.as_deref()
     }
 
-    /// The program the app runs beside its window, when it is a dynamic app.
     pub fn server(&self) -> Option<&AppServer> {
         self.server.as_ref()
     }
 
-    /// The capabilities the package declares it would like to use.
     pub fn requested_capabilities(&self) -> &BTreeSet<PluginRight> {
         &self.requested_capabilities
     }
@@ -157,9 +136,6 @@ impl PackageManifest {
         asks_to_change_sessions(&self.requested_capabilities)
     }
 
-    /// What the package asks for on this computer: notifications, a tray
-    /// item, and running its program when it has a server. Asking grants
-    /// nothing (`DesktopGrants`).
     pub fn desktop(&self) -> &BTreeSet<DesktopRequest> {
         &self.desktop
     }
@@ -193,7 +169,6 @@ impl PackageManifest {
         hex::encode(Sha256::digest(&self.json))
     }
 
-    /// The original validated JSON, preserved for later revalidation.
     pub fn json(&self) -> &[u8] {
         &self.json
     }
@@ -214,11 +189,6 @@ impl PackageManifest {
             .map_err(PackageError::AssetIntegrity)
     }
 
-    /// Bind the declarations to exactly the supplied held bytes.
-    ///
-    /// # Errors
-    ///
-    /// Rejects missing, undeclared or changed assets.
     pub fn verify_held(
         self,
         assets: BTreeMap<String, Vec<u8>>,
@@ -241,7 +211,6 @@ impl PackageManifest {
     }
 }
 
-/// One owned record of a manifest and the exact static bytes it describes.
 #[derive(Debug)]
 pub struct VerifiedPackage {
     manifest: PackageManifest,
@@ -249,25 +218,18 @@ pub struct VerifiedPackage {
 }
 
 impl VerifiedPackage {
-    /// The validated manifest associated with the checked bytes.
     pub fn manifest(&self) -> &PackageManifest {
         &self.manifest
     }
 
-    /// The lowercase hex SHA-256 of the exact manifest bytes. The manifest
-    /// declares every asset's size and digest, and verification held the
-    /// bytes to them, so this one value names the whole package: two
-    /// packages with the same digest hold the same bytes.
     pub fn digest(&self) -> String {
         self.manifest.digest()
     }
 
-    /// Look up verified bytes by their exact declared path.
     pub fn asset(&self, path: &str) -> Option<&[u8]> {
         self.assets.get(path).map(Vec::as_slice)
     }
 
-    /// Iterate in path order over the verified assets.
     pub fn assets(&self) -> impl Iterator<Item = (&str, &[u8])> {
         self.assets
             .iter()
@@ -280,7 +242,6 @@ pub(crate) struct ManifestDeclarations {
     pub package_version: String,
     pub entrypoint: String,
     pub icon: Option<String>,
-    /// `(entry, runtime)` as declared.
     pub server: Option<(String, String)>,
     pub requested_capabilities: Vec<String>,
     pub desktop: Vec<String>,
@@ -362,8 +323,6 @@ pub(crate) fn validate_declarations(
             let script = entry.ends_with(".js")
                 || entry.ends_with(".mjs")
                 || (runtime == ServerRuntime::Bun && entry.ends_with(".ts"));
-            // A server signs in with the app's credential, and an app that
-            // asks for nothing is issued none.
             if !script
                 || !assets.contains_key(&entry)
                 || entry == input.entrypoint

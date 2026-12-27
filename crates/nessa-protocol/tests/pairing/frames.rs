@@ -1,4 +1,3 @@
-//! The one length-prefixed frame reader: bound, refusal and partial progress.
 use super::{encode_frame, FrameReader, FrameTooLarge};
 
 fn feed(reader: &mut FrameReader, mut bytes: &[u8], step: usize) -> Vec<Vec<u8>> {
@@ -15,9 +14,6 @@ fn feed(reader: &mut FrameReader, mut bytes: &[u8], step: usize) -> Vec<Vec<u8>>
     frames
 }
 
-/// Row PR9 (bound): a prefix announcing one byte over the bound is refused
-/// before a body exists, and the refusal is kept; the exact bound and an empty
-/// frame are accepted, one byte at a time as readily as whole.
 #[test]
 fn frame_reader_refuses_oversize_before_body_and_keeps_partial_progress() {
     let limit = 8;

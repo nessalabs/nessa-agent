@@ -1,4 +1,3 @@
-//! Private registration facts and the credential lifecycle stop projection.
 use super::audit::{Record, RegistrationChange};
 use super::journal::{commit, finish, refuse_pending};
 use super::publication::append;
@@ -27,9 +26,6 @@ impl RegistrationLookup for SqlOutbox {
 }
 
 impl SqlOutbox {
-    /// Retain the actual first expiry reader in its own acknowledged commit.
-    /// Caller lifetime ownership and credential/grant admission are composed by
-    /// the runtime coordinator; this operation grants no delivery authority.
     pub async fn observe_expiry(
         &self,
         credential: CredentialId,
@@ -56,8 +52,6 @@ impl SqlOutbox {
         .await
     }
 
-    /// Retain the canonical stop fact. Expiry acknowledges its original reader
-    /// before stopping; a prior expiry fact wins over a later Auth event.
     pub async fn stop_credential(
         &self,
         credential: CredentialId,
@@ -130,9 +124,6 @@ impl SqlOutbox {
         .await
     }
 
-    /// Installation evidence includes stopped history. The ordinary registration
-    /// lookup below intentionally exposes active registrations only; this private
-    /// ownership check grants no read/send authority.
     pub async fn has_installed_intent(
         &self,
         id: Uuid,

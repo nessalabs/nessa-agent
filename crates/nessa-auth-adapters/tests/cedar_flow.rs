@@ -1,6 +1,3 @@
-//! Exercises the public authentication and authorization boundary with the real
-//! Cedar policy adapter. Test doubles provide only proof, storage, and time.
-
 use nessa_auth::{
     application::{
         authorization::AuthorizeAction,
@@ -215,7 +212,6 @@ fn snapshot(role: MembershipRole, status: MembershipStatus, grants: Vec<Grant>) 
             status,
         );
         let revision = 1;
-        // This fixture explicitly creates its own original product issuance.
         let original = nessa_auth::domain::CredentialTransition::new(
             credential.id().clone(),
             None,
@@ -405,10 +401,6 @@ fn authentication_rejects_wrong_secret_and_audience() {
     );
 }
 
-/// Row I1 (`docs/design/auth/peer-gateways.md`, "Environment peers"):
-/// `environment.serve` is allowed only to an active member whose credential
-/// holds it on that exact resource. An admin, a credential holding only the
-/// read, another gateway and another organization are each refused.
 #[test]
 fn cedar_allows_serving_only_to_a_member_holding_the_grant() {
     let fixture = Fixture::new(

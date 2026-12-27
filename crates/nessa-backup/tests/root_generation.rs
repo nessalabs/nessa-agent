@@ -1,5 +1,3 @@
-//! Durable acceptance intent, completion, and on-disk generation agreement.
-
 use super::{
     current_journal_is_trusted, current_staging_id, JournalFields, PromotionCause, SealFields,
 };
@@ -39,8 +37,6 @@ fn pending_acceptance_invalidates_an_older_live_generation() {
         "digest-old",
         Some("stage-old")
     ));
-    // The newer live completion was never stored. Restoring the old digest and
-    // marker cannot revive its historical receipt.
     let lines = [old_intent, old_live, new_intent];
     assert!(!trusted(&lines, "digest-old", Some("stage-old")));
     assert!(!trusted(&lines, "digest-new", Some("stage-new")));
@@ -86,7 +82,6 @@ fn live_authority_requires_intent_digest_and_marker_agreement() {
             Some("stage-current")
         ));
     }
-    // Repeating an already completed receipt preserves the same authority.
     assert!(trusted(
         &[intent, live, live],
         "digest-current",
@@ -111,7 +106,6 @@ fn malformed_or_same_digest_new_intent_does_not_restore_old_authority() {
             Some("stage-old")
         ));
     }
-    // A different root's intent cannot invalidate this root.
     let mut other = row("promoting", "accepting", "stage-other", "same-digest");
     other.seal.target = "/other";
     assert!(trusted(

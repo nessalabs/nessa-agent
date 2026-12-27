@@ -1,9 +1,3 @@
-//! Whether an enrollment failure will recur if the same step is tried again.
-//!
-//! The one classifier for it: approval's `activationStopped` (retryable or
-//! permanent) and startup's restart policy for an unfinished cleanup both
-//! derive from these functions, so the owner and the relaunch decision cannot
-//! disagree (design rows A11, S8, S16).
 use super::receivers::ReceiverError;
 use nessa_auth::{
     application::{

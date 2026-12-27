@@ -275,9 +275,6 @@ impl ExperimentalEventsPoll {
             return Err(ExperimentalEventsError::Limit);
         }
         let admission = servers.events_admit(admitted, &owner)?;
-        // Validate before discovery. A full-length control-character cursor
-        // expands to six JSON bytes per input byte; this covers every later
-        // admitted cursor as well as the widest possible request id.
         let largest_cursor = "\0".repeat(MAX_CURSOR);
         encode(
             u64::MAX,
@@ -349,9 +346,6 @@ impl ExperimentalEventsPoll {
         if !schema.is_object() || !item["payloadSchema"].is_object() {
             return Err(ExperimentalEventsError::InvalidReply);
         }
-        // Nested properties can carry routing rules, too. Exclude even
-        // annotations in unsupported schema positions rather than risk an
-        // unmirrored request. The upstream schema is already bounded JSON.
         if has_routing_annotation(schema) {
             return Err(ExperimentalEventsError::RoutingArgumentsUnsupported);
         }
@@ -456,8 +450,6 @@ impl ExperimentalEventsPoll {
         self.current_bearer(self.admission.authorization.as_ref())
             .await?;
         let response = response.map_err(|_| McpError::Unconfirmed)?;
-        // Match the existing RemoteAuthorization port contract on HTTP 403.
-        // Record the challenge once for this admitted response, never retry.
         if response.status == 403 {
             let challenge = response
                 .header("www-authenticate")

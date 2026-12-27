@@ -1,5 +1,3 @@
-//! When an image is handed back as it came, when it is not, and that memory is
-//! counted for the work actually done.
 mod support;
 
 use image::{codecs::gif::GifEncoder, Delay, Frame, ImageFormat, Rgb, RgbImage, Rgba, RgbaImage};
@@ -24,15 +22,12 @@ fn animation(frames: &[[u8; 4]]) -> Vec<u8> {
 #[test]
 fn an_animation_inside_every_limit_is_still_reduced_to_its_first_frame() {
     let moving = animation(&[[255, 0, 0, 255], [0, 255, 0, 255], [0, 0, 255, 255]]);
-    // GIF is accepted and the bytes are inside both limits: everything that
-    // would let a still image through untouched.
     let fitted = normalize_with(&moving, &limits(&ALL, 1 << 20, 4096), None).unwrap();
     assert!(fitted.changed);
     assert_eq!(fitted.encoding, Encoding::Png);
     let pixels = image::load_from_memory(&fitted.bytes).unwrap().to_rgb8();
     assert_eq!(pixels.get_pixel(16, 16).0, [255, 0, 0]);
 
-    // One frame is not an animation, and goes through as it came.
     let still = animation(&[[255, 0, 0, 255]]);
     let fitted = normalize_with(&still, &limits(&ALL, 1 << 20, 4096), None).unwrap();
     assert_eq!((fitted.changed, fitted.encoding), (false, Encoding::Gif));
@@ -41,9 +36,6 @@ fn an_animation_inside_every_limit_is_still_reduced_to_its_first_frame() {
 
 #[test]
 fn an_image_that_fits_at_its_own_size_is_not_charged_for_a_scaling_it_never_does() {
-    // 64 megapixels of one colour: a small PNG, and nothing about it needs
-    // scaling when the consumer takes an edge this long. Counting a smaller
-    // size it never makes would put it over the memory budget.
     let wide = encoded(
         RgbImage::from_pixel(8000, 8000, Rgb([9, 9, 9])),
         ImageFormat::Png,
@@ -54,8 +46,6 @@ fn an_image_that_fits_at_its_own_size_is_not_charged_for_a_scaling_it_never_does
         (8000, 8000, false)
     );
 
-    // Re-encoded at its own size, the same holds: QOI is not accepted, so it is
-    // decoded and written as PNG without being made smaller.
     let qoi = encoded(
         RgbImage::from_pixel(8000, 8000, Rgb([9, 9, 9])),
         ImageFormat::Qoi,
@@ -66,9 +56,6 @@ fn an_image_that_fits_at_its_own_size_is_not_charged_for_a_scaling_it_never_does
 
 #[test]
 fn a_smaller_size_is_counted_when_it_is_about_to_be_made() {
-    // The same image, but nothing this size fits 2 000 bytes, so it must be made
-    // smaller, and making 64 megapixels smaller is over the memory budget. That
-    // is a refusal to do the work, not a claim that nothing could ever fit.
     let qoi = encoded(
         RgbImage::from_pixel(8000, 8000, Rgb([9, 9, 9])),
         ImageFormat::Qoi,
@@ -79,12 +66,9 @@ fn a_smaller_size_is_counted_when_it_is_about_to_be_made() {
     );
 }
 
-/// A JPEG the strict reader refuses and every viewer shows: bytes after the end
-/// marker are fine, so this one carries a second, unfinished image after it.
 fn jpeg_a_strict_reader_refuses(pixels: RgbImage) -> Vec<u8> {
     let mut bytes = encoded(pixels, ImageFormat::Jpeg);
     let whole = bytes.len();
-    // Cut the scan short by a quarter: the top of the picture still decodes.
     bytes.truncate(whole - whole / 4);
     bytes
 }
@@ -94,8 +78,6 @@ fn a_jpeg_that_is_not_proved_whole_is_written_again_and_never_handed_back() {
     let pixels = RgbImage::from_fn(64, 64, |x, y| Rgb([x as u8 * 3, y as u8 * 3, 90]));
     let input = jpeg_a_strict_reader_refuses(pixels);
     let result = normalize_with(&input, &limits(&ALL, 1 << 20, 4096), None);
-    // Strictness decides only whether bytes go back untouched. What a forgiving
-    // decoder can still show is written again; what it cannot is refused.
     match result {
         Ok(fitted) => {
             assert!(fitted.changed);

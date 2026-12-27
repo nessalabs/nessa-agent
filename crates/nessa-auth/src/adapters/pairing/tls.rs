@@ -61,8 +61,6 @@ pub fn spki_of(key: &DeviceKey) -> [u8; 44] {
     spki[SPKI_PREFIX.len()..].copy_from_slice(key.bytes());
     spki
 }
-// Callers supply a locally constructed or already authenticated native SPKI.
-// `local_device_key_matches_independent_ed25519_public_bytes` checks the extraction.
 pub(super) fn device_key(spki: &[u8; 44]) -> DeviceKey {
     let mut key = [0; DeviceKey::LENGTH];
     key.copy_from_slice(&spki[SPKI_PREFIX.len()..]);
@@ -632,8 +630,6 @@ impl<S: Read + Write> NativeTransport<S> {
         self.tls.flush()
     }
 }
-// Complete-message framing belongs to the native server codec. These operations
-// preserve the original live TLS/proof owner and expose decrypted stream I/O.
 impl<S: Read + Write> Read for NativeTransport<S> {
     fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
         self.tls.read(bytes)

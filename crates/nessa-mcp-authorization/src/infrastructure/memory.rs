@@ -1,5 +1,3 @@
-//! In-memory records for tests, with a gate in front of each secret write
-//! and each audit so a test can order a lost reply against revoke.
 use std::collections::HashMap;
 
 use async_trait::async_trait;
@@ -13,7 +11,6 @@ use crate::application::{
 };
 use crate::domain::{Deletion, Publication, ServerAuth};
 
-/// `Proceed` runs the effect. `Refuse` is a definite refusal before a write.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum GateMode {
     Proceed,
@@ -34,8 +31,6 @@ impl Gate {
     }
 }
 
-/// Records, secrets, audit and scripted HTTPS answers. Nothing is written
-/// outside the process.
 pub struct MemoryAuthorization {
     records: Mutex<HashMap<Uuid, ServerAuth>>,
     secrets: Mutex<HashMap<Uuid, TokenMaterial>>,
@@ -81,7 +76,6 @@ impl MemoryAuthorization {
         self.routes.lock().await.push((url.to_owned(), response));
     }
 
-    /// Posts the owner sent: URL, whether the body was JSON, and the body.
     pub async fn posts(&self) -> Vec<(String, bool, String)> {
         self.posts.lock().await.clone()
     }
@@ -99,9 +93,6 @@ impl MemoryAuthorization {
     }
 
     pub fn set_now(&self, now: u64) {
-        // Tests set the clock before the owner reads it. The mutex is taken
-        // from the async methods; this synchronous setter is for arranging
-        // a deadline before the runtime polls the owner.
         if let Ok(mut clock) = self.now.try_lock() {
             *clock = now;
         }
@@ -243,7 +234,6 @@ impl ResourceLookup for MemoryAuthorization {
     }
 }
 
-/// A callback the test completes, or that never answers.
 pub struct ScriptedCallback {
     query: Mutex<Option<CallbackQuery>>,
 }

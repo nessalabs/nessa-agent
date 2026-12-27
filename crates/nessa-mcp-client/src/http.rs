@@ -421,8 +421,6 @@ impl HttpSession {
                 finished.send_replace(true);
                 return;
             };
-            // Drop runs on success, on a DELETE panic, and if this task is
-            // aborted. The payload is not logged.
             let _release = ReleaseClaimOnDrop {
                 claims,
                 url,
@@ -669,8 +667,6 @@ impl HttpSession {
         if self.closing.load(Ordering::SeqCst) {
             return SendOutcome::End(McpError::Closed);
         }
-        // Buffered bodies use the same correlation/EOF owner. Queue faults after
-        // preceding messages so an observed neighboring reply keeps its outcome.
         match consume_body(
             response,
             event_stream,
@@ -843,9 +839,6 @@ impl HttpSession {
         }
         let endpoint = match endpoint_rx.await {
             Ok(endpoint) => endpoint,
-            // The caught future drops the endpoint sender before the reader
-            // records. Wait for the settlement so a writer that observes that
-            // drop still ends ServerGone rather than Handshake.
             Err(_) => {
                 return if settled_as_panic(settled_rx).await {
                     SendOutcome::End(McpError::ServerGone)
@@ -1266,8 +1259,6 @@ impl HttpSession {
                         Err(error) => Startup::Done(Err(error)),
                         Ok(completion) => match completion.await {
                             Ok(result) => Startup::Done(result),
-                            // The writer owned this sender. Settlement is read
-                            // after the deadline, below.
                             Err(_) => Startup::WriterDropped,
                         },
                     }
@@ -1275,16 +1266,10 @@ impl HttpSession {
                 let result = match within(&*clock, deadline, startup).await {
                     None => Err(McpError::Timeout),
                     Some(Startup::Done(result)) => result,
-                    Some(Startup::WriterDropped) => {
-                        // Outside the deadline. A deadline that is already due
-                        // would otherwise win while this wait is still pending.
-                        // The wait stays bounded: the writer settles right after
-                        // catching the panic, and shutdown aborts this recovery.
-                        match weak.upgrade() {
-                            Some(session) => Err(session.dropped_writer_sender().await),
-                            None => Err(McpError::Closed),
-                        }
-                    }
+                    Some(Startup::WriterDropped) => match weak.upgrade() {
+                        Some(session) => Err(session.dropped_writer_sender().await),
+                        None => Err(McpError::Closed),
+                    },
                 };
                 if let Err(error) = result {
                     let result = weak

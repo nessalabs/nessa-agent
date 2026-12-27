@@ -1,25 +1,18 @@
-//! What the authorization owner asks of the clock, the store, the audit,
-//! and the HTTPS authorization server. The domain never sees these.
 use async_trait::async_trait;
 use uuid::Uuid;
 
 pub use super::super::domain::TokenMaterial;
 use super::super::domain::{Deletion, Publication, RemoteObservation, ServerAuth};
 
-/// Milliseconds since the Unix epoch, injected so a deadline does not read
-/// the machine clock.
 pub trait AuthClock: Send + Sync {
     fn now_ms(&self) -> u64;
 }
 
-/// Bytes for a PKCE verifier and a callback state. Failure is a refusal,
-/// not a guessed value.
 pub trait Entropy: Send + Sync {
     #[allow(clippy::result_unit_err)]
     fn bytes(&self, len: usize) -> Result<Vec<u8>, ()>;
 }
 
-/// A non-secret record and, separately, the secret material.
 #[async_trait]
 pub trait AuthorizationRecords: Send + Sync {
     async fn load(&self, server: Uuid) -> Result<Option<ServerAuth>, RecordFailure>;
@@ -33,14 +26,11 @@ pub trait AuthorizationRecords: Send + Sync {
     async fn delete_secret(&self, server: Uuid) -> Result<Deletion, RecordFailure>;
 }
 
-/// Why a record could not be read. A write that may have landed is
-/// [`Publication::Unknown`], not this.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RecordFailure {
     Unavailable,
 }
 
-/// The access token a session may send, without the refresh token.
 #[derive(Clone, PartialEq, Eq)]
 pub struct AdmittedToken {
     pub access_token: String,
@@ -55,8 +45,6 @@ impl std::fmt::Debug for AdmittedToken {
     }
 }
 
-/// Why a bearer cannot be sent. The transport adapter names these in the
-/// SDK session's error type. This enum does not carry a token.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AdmissionRefusal {
     Unauthorized,
@@ -64,7 +52,6 @@ pub enum AdmissionRefusal {
     Unreachable,
 }
 
-/// An authorization event with no secret in it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AuthAuditRecord {
     pub server: Uuid,
@@ -83,7 +70,6 @@ pub trait AuthorizationAudit: Send + Sync {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AuditFailure;
 
-/// One HTTPS call. A redirect is a status, not a followed `Location`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OAuthResponse {
     pub status: u16,
@@ -93,39 +79,29 @@ pub struct OAuthResponse {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OAuthCallFailure {
-    /// The request was not sent.
     NotSent,
-    /// The request was sent and the answer was not retained.
     Lost,
 }
 
 #[async_trait]
 pub trait OAuthHttp: Send + Sync {
     async fn get(&self, url: &str) -> Result<OAuthResponse, OAuthCallFailure>;
-    /// Opens an MCP session as a client would (an `initialize` POST), answers from its status and
-    /// headers without reading the body, and closes any session the server opened.
     async fn probe(&self, url: &str) -> Result<OAuthResponse, OAuthCallFailure> {
         self.get(url).await
     }
-    /// `application/x-www-form-urlencoded`, for the token and revocation endpoints.
     async fn post_form(&self, url: &str, body: &str) -> Result<OAuthResponse, OAuthCallFailure>;
-    /// `application/json`, for dynamic client registration (RFC 7591).
     async fn post_json(&self, url: &str, body: &str) -> Result<OAuthResponse, OAuthCallFailure>;
 }
 
-/// Closes local sessions of one server name. The owner does not wait for a
-/// remote process to exit.
 #[async_trait]
 pub trait SessionDrain: Send + Sync {
     async fn drain(&self, server_name: &str);
 }
 
-/// The configured resource a bearer would be sent to.
 pub trait ResourceLookup: Send + Sync {
     fn resource(&self, server: Uuid) -> Option<String>;
 }
 
-/// A URL change or a removal the settings owner is about to publish.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum BindingChange {
     ResourceChanged {
@@ -142,16 +118,11 @@ pub enum BindingChange {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FenceRefusal;
 
-/// Settings asks this before a changed remote URL, or a removed remote,
-/// enters the live set. `Err` means the old token is not yet fenced, so the
-/// new definition must not be admitted.
 #[async_trait]
 pub trait AuthorizationHandoff: Send + Sync {
     async fn fence(&self, changes: &[BindingChange]) -> Result<(), FenceRefusal>;
 }
 
-/// Tests and a gateway with no authorization owner. A production composition
-/// does not use this: it passes the authorization owner.
 pub struct PermissiveHandoff;
 
 #[async_trait]
@@ -161,7 +132,6 @@ impl AuthorizationHandoff for PermissiveHandoff {
     }
 }
 
-/// What `mcpServers.authorize` answers. No token is in it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AuthorizeAnswer {
     NotRequired,
@@ -181,7 +151,6 @@ pub enum AuthorizeAnswer {
     Busy,
 }
 
-/// What `mcpServers.revoke` answers. Pending work stays pending.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RevokeAnswer {
     pub settled: bool,
@@ -191,7 +160,6 @@ pub struct RevokeAnswer {
     pub evidence_acknowledged: bool,
 }
 
-/// Redacted facts `mcpServers.list` may show.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ListedAuthorization {
     pub phase: &'static str,
@@ -203,13 +171,8 @@ pub struct ListedAuthorization {
     pub domains_digest: Option<String>,
 }
 
-/// The loopback redirect the browser is sent back to.
 #[async_trait]
 pub trait ConsentCallback: Send + Sync {
-    /// Bind `http://127.0.0.1:<port>/mcp-oauth/callback` and deliver bounded,
-    /// completely framed candidates until `wait_for` elapses or the receiver
-    /// is dropped. The domain decides which candidate consumes consent.
-    /// Responses are fixed and omit the code and state.
     async fn listen(&self, wait_for: std::time::Duration) -> Result<CallbackBind, ()>;
 }
 

@@ -1,4 +1,3 @@
-//! Secret-free acknowledgement and actual retained issuance purpose.
 use super::*;
 use nessa_auth::application::{
     credential_admin::{CredentialAdmin, CredentialListing, RevokeCredentialOutcome},
@@ -52,7 +51,6 @@ async fn actual_webhook_origin_refuses_bearer_and_resumed_product_entry_after_re
         let policy = CedarPolicyEvaluator::new().unwrap();
         let audience = AudienceId::new("gateway").unwrap();
         let id = CredentialId::new(metadata.id).unwrap();
-        // Proof verification is deliberately separate from session permission.
         assert_eq!(
             auth.verify(&evidence, &audience)
                 .await
@@ -353,8 +351,6 @@ async fn historical_product_actor_and_absent_command_correlation_are_not_rewritt
         )
         .unwrap(),
     ));
-    // Product replay keeps its existing unavailable-evidence outcome. It must
-    // not acquire the webhook-only recovery classification or rewrite history.
     let bytes = std::fs::read(&path).unwrap();
     assert!(matches!(
         auth.issue(issue).await,

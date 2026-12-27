@@ -35,7 +35,6 @@ async fn the_handshake_declares_the_mcp_apps_extension_and_lists_the_tools() {
         })
     );
     assert_eq!(initialize["params"]["clientInfo"]["name"], "nessa");
-    // Initialized once, before anything else is asked.
     let methods: Vec<_> = server
         .received()
         .iter()
@@ -56,9 +55,7 @@ async fn the_handshake_declares_the_mcp_apps_extension_and_lists_the_tools() {
     );
     assert_eq!(tools[0].ui().resource_uri(), Some(&chart()));
     assert_eq!(tools[0].ui().visibility(), UiVisibility::BOTH);
-    // A tool without UI: for both, as one that says nothing is.
     assert_eq!(tools[1].ui(), &ToolUi::default());
-    // Kept for the view: the call names `show_chart`, which has a UI.
     let call = McpTool::new("fixture", "show_chart").unwrap();
     assert_eq!(
         servers
@@ -94,10 +91,8 @@ async fn an_unsupported_version_or_a_refused_initialize_is_a_handshake_failure()
             servers.open("fixture", super::owner()).await,
             Err(McpError::Handshake(_))
         ));
-        // Its process is stopped: the fixture sees its input close.
         launcher.server(0).stopped().await;
     }
-    // Each version this client accepts.
     for version in ["2026-07-28", "2025-06-18", "2025-03-26", "2024-11-05"] {
         let (servers, _, _) = servers(Behaviour {
             version: Some(version),
@@ -116,16 +111,12 @@ async fn tools_are_read_across_pages_and_unreadable_ones_are_handled_one_by_one(
         pages: vec![
             vec![
                 json!({ "name": "a", "_meta": { "ui": { "resourceUri": "ui://f/a", "visibility": ["app"] } } }),
-                // A name that cannot be one: left out.
                 json!({ "name": "has space" }),
                 json!({ "description": "no name" }),
             ],
             vec![
-                // A `resourceUri` that cannot be read: kept without a UI.
                 json!({ "name": "b", "_meta": { "ui": { "resourceUri": "https://not-ui" } } }),
-                // A `visibility` that cannot be read: no one's, UI or not.
                 json!({ "name": "c", "_meta": { "ui": { "resourceUri": "ui://f/c", "visibility": "app" } } }),
-                // No UI, and visibility all the same (#412).
                 json!({ "name": "d", "_meta": { "ui": { "visibility": ["model"] } } }),
                 json!({ "name": "e", "_meta": { "ui": { "resourceUri": "ui://f/e", "visibility": ["model", "other"] } } }),
                 json!({ "name": "f", "_meta": { "ui": { "resourceUri": 7, "visibility": ["app"] } } }),
@@ -167,9 +158,6 @@ fn a_listed_tools_visibility_is_the_one_the_model_is_hidden_by() {
             json!({ "name": "model_only", "_meta": { "ui": { "visibility": ["model"] } } }),
             json!({ "name": "app_only", "_meta": { "ui": { "visibility": ["app"] } } }),
             json!({ "name": "nobody", "_meta": { "ui": { "visibility": [] } } }),
-            // A `visibility` that cannot be read is no one's (#412): not one
-            // that names the model as a string, nor an array naming the app
-            // beside something that is not a string, nor `null`.
             json!({ "name": "unreadable", "_meta": { "ui": { "visibility": { "app": true } } } }),
             json!({ "name": "model_string", "_meta": { "ui": { "visibility": "model" } } }),
             json!({ "name": "app_string", "_meta": { "ui": { "visibility": "app" } } }),
@@ -257,8 +245,6 @@ async fn a_list_past_its_bounds_or_of_the_wrong_shape_is_refused_and_not_kept() 
         session.list_tools().await,
         Err(McpError::TooLarge("tools/list"))
     );
-    // Names no tool identity can take still count: they are remembered as
-    // the stand-in's visibility record, so past the bound the list is refused.
     let unnamed = (0..=MAX_TOOLS)
         .map(|n| json!({ "name": format!("t {n}") }))
         .collect::<Vec<_>>();
@@ -280,7 +266,6 @@ async fn a_list_past_its_bounds_or_of_the_wrong_shape_is_refused_and_not_kept() 
         session.list_tools().await,
         Err(McpError::TooLarge("tools/list"))
     );
-    // Exactly at the bounds is a list.
     let (session, _, _, _) = super::session(Behaviour {
         pages: vec![many(MAX_TOOLS / MAX_TOOL_PAGES); MAX_TOOL_PAGES],
         ..Behaviour::default()
@@ -314,7 +299,6 @@ async fn read(
 
 #[tokio::test]
 async fn a_resource_that_is_not_an_app_or_is_too_large_is_refused_by_type() {
-    // Not text/html;profile=mcp-app.
     assert_eq!(
         read(json!({ "uri": CHART, "mimeType": "text/html", "text": "<p>" })).await,
         Err(McpError::NotAnApp)
@@ -323,7 +307,6 @@ async fn a_resource_that_is_not_an_app_or_is_too_large_is_refused_by_type() {
         read(json!({ "uri": CHART, "text": "<p>" })).await,
         Err(McpError::NotAnApp)
     );
-    // Past the HTML bound, as text and as a blob.
     let large = "a".repeat(MAX_UI_HTML_BYTES + 1);
     assert_eq!(
         read(json!({ "uri": CHART, "mimeType": APP_MIME_TYPE, "text": large })).await,
@@ -334,13 +317,11 @@ async fn a_resource_that_is_not_an_app_or_is_too_large_is_refused_by_type() {
         read(json!({ "uri": CHART, "mimeType": APP_MIME_TYPE, "blob": blob })).await,
         Err(McpError::TooLarge("UI resource HTML"))
     );
-    // A UTF-8 blob is the same app.
     let blob = base64::engine::general_purpose::STANDARD.encode("<p>blob</p>");
     let app = read(json!({ "uri": CHART, "mimeType": APP_MIME_TYPE, "blob": blob }))
         .await
         .unwrap();
     assert_eq!(app.html(), "<p>blob</p>");
-    // Past a CSP bound.
     let many = vec!["a"; 65];
     assert_eq!(
         read(json!({ "uri": CHART, "mimeType": APP_MIME_TYPE, "text": "",
@@ -361,7 +342,6 @@ async fn a_resource_of_the_wrong_shape_is_malformed() {
         content
     };
     for content in [
-        // For another URI only.
         json!({ "uri": "ui://fixture/other", "mimeType": APP_MIME_TYPE, "text": "<p>" }),
         json!({ "uri": CHART, "mimeType": APP_MIME_TYPE }),
         json!({ "uri": CHART, "mimeType": APP_MIME_TYPE, "text": "a", "blob": "YQ==" }),
@@ -380,7 +360,6 @@ async fn a_resource_of_the_wrong_shape_is_malformed() {
             "{content}"
         );
     }
-    // Every optional field, present.
     let full = read(app(json!({ "_meta": { "ui": {
         "csp": { "connectDomains": [], "resourceDomains": ["https://cdn"], "frameDomains": ["https://f"],
                  "baseUriDomains": ["https://b"] },
@@ -433,7 +412,6 @@ async fn an_unanswered_request_times_out_is_cancelled_upstream_and_the_connectio
     let asked = &server.with_method("resources/read")[0];
     let cancelled = &server.with_method("notifications/cancelled")[0];
     assert_eq!(cancelled["params"]["requestId"], asked["id"]);
-    // A late answer to it is dropped, and the connection still serves.
     server.send(json!({ "jsonrpc": "2.0", "id": asked["id"], "result": { "contents": [] } }));
     assert_eq!(session.list_tools().await.unwrap().len(), 2);
     assert_eq!(launcher.launches(), 1);
@@ -452,12 +430,10 @@ async fn an_answer_with_neither_result_nor_error_is_malformed_for_that_request_o
     });
     server.arrived("resources/read", 1).await;
     let id = server.with_method("resources/read")[0]["id"].clone();
-    // Ids this client never used, and a string id, are ignored.
     server.send(json!({ "jsonrpc": "2.0", "id": 9999, "result": {} }));
     server.send(json!({ "jsonrpc": "2.0", "id": "x", "result": {} }));
     server.send(json!({ "jsonrpc": "2.0", "id": id }));
     assert!(matches!(read.await.unwrap(), Err(McpError::Malformed(_))));
-    // An error answer without an integer code is malformed too.
     let read = tokio::spawn({
         let session = session.clone();
         async move { session.read_ui_resource(&chart()).await }
@@ -492,7 +468,6 @@ async fn an_oversize_or_non_json_frame_ends_the_session_and_fails_what_waits() {
         launcher.server(0).arrived("resources/read", 1).await;
         launcher.server(0).send_raw(frame);
         assert_eq!(read.await.unwrap(), Err(cause.clone()));
-        // Gone: nothing restarts it, and later requests get its end cause.
         assert_eq!(session.list_tools().await, Err(cause));
         assert_eq!(launcher.launches(), 1);
     }
@@ -544,7 +519,6 @@ async fn a_changed_tool_list_is_read_again() {
             .as_str(),
         "ui://fixture/later"
     );
-    // A notice about another list is not a reason to list tools.
     let notice = |method: &str| json!({ "jsonrpc": "2.0", "method": method });
     assert!(crate::servers::tools_changed(&notice(
         "notifications/tools/list_changed"
@@ -575,7 +549,6 @@ async fn past_the_in_flight_bound_a_call_is_busy_and_nothing_is_sent() {
             async move { connection.call("slow", None).await },
         ));
     }
-    // Read every request off the wire, so all are admitted and sent.
     let mut sent = 0;
     let mut buffer = Vec::new();
     while sent < MAX_IN_FLIGHT {
@@ -585,7 +558,6 @@ async fn past_the_in_flight_bound_a_call_is_busy_and_nothing_is_sent() {
         buffer.extend_from_slice(&chunk[..read]);
         sent = buffer.iter().filter(|byte| **byte == b'\n').count();
     }
-    // Refused at once, not admitted to wait.
     let one_more = tokio::time::timeout(
         std::time::Duration::from_secs(5),
         connection.call("one-more", None),
@@ -598,13 +570,11 @@ async fn past_the_in_flight_bound_a_call_is_busy_and_nothing_is_sent() {
     for call in waiting {
         assert_eq!(call.await.unwrap(), Err(McpError::Stopped));
     }
-    // Admitted after the end: the end's cause, not a wait.
     assert_eq!(connection.call("late", None).await, Err(McpError::Stopped));
     assert_eq!(
         connection.notify("late", None).await,
         Err(McpError::Stopped)
     );
-    // A request past the frame bound is refused before it is sent.
     let huge = json!("a".repeat(super::super::framing::MAX_FRAME_BYTES));
     assert_eq!(
         connection.call("big", Some(huge)).await,

@@ -2,16 +2,10 @@ use url::Url;
 
 const MAX_BROWSER_SESSION_ORIGIN_BYTES: usize = 1024;
 
-/// The exact HTTP(S) origin text bound to a browser session.
-///
-/// Construction validates the origin structurally but retains the caller's
-/// original serialization. Whether a deployment currently trusts that origin
-/// is a separate admission decision.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BrowserSessionOrigin(Box<str>);
 
 impl BrowserSessionOrigin {
-    /// Validate and retain one browser-session origin.
     pub fn new(value: String) -> Option<Self> {
         if value.len() > MAX_BROWSER_SESSION_ORIGIN_BYTES
             || value
@@ -40,7 +34,6 @@ impl BrowserSessionOrigin {
         Some(Self(value.into_boxed_str()))
     }
 
-    /// Return the preserved origin serialization.
     pub fn as_str(&self) -> &str {
         &self.0
     }

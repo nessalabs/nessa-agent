@@ -1,12 +1,7 @@
-//! Fences a later restore must not undo: deleted conversations, revoked
-//! share grants, and revoked credentials. Secret bytes are not a field.
-
 use super::encoding::encode_identity as encode;
 
 use super::record::Fingerprint;
 
-/// The capabilities a revoked share grant held, the journal's `before`
-/// column as [`crate::conversation::domain::Capabilities::as_str`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GrantRole {
     Read,
@@ -33,11 +28,6 @@ impl GrantRole {
     }
 }
 
-/// Whose credential was revoked.
-///
-/// An environment peer and a hosted worker share `ConsentClass::PeerEnvironment`
-/// in the registry. That capture uses [`Self::EnvironmentPeer`]. [`Self::Worker`]
-/// is for a fence that already knows the enrollment is a worker.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CredentialKind {
     Device,
@@ -66,9 +56,6 @@ impl CredentialKind {
         }
     }
 
-    /// `environment.serve` is the grant both an environment peer and a
-    /// hosted worker hold. A reading `gateway:` principal is a peer.
-    /// Anything else revoked in the registry is a device.
     pub fn from_registry(principal_id: &str, actions: &[String]) -> Self {
         if actions.iter().any(|action| action == "environment.serve") {
             Self::EnvironmentPeer
@@ -80,7 +67,6 @@ impl CredentialKind {
     }
 }
 
-/// What was fenced.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FenceKind {
     Conversation {
@@ -102,7 +88,6 @@ pub enum FenceKind {
     },
 }
 
-/// One fence, keyed so capturing it again does not append a second row.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DeletionFence {
     key: String,
@@ -148,8 +133,6 @@ impl DeletionFence {
         })
     }
 
-    /// `fingerprint` is a hash. The credential's verifier and private key
-    /// are not parameters of this constructor.
     pub fn credential(
         kind: CredentialKind,
         credential_id: impl Into<String>,
@@ -175,7 +158,6 @@ impl DeletionFence {
     }
 }
 
-/// One appended fence, with the sequence it received.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DeletionEntry {
     sequence: u64,
@@ -183,8 +165,6 @@ pub struct DeletionEntry {
 }
 
 impl DeletionEntry {
-    /// `sequence` is the place `fence` already occupies in a log that
-    /// [`DeletionLog::new`] will check.
     pub fn from_persisted(sequence: u64, fence: DeletionFence) -> Result<Self, DeletionError> {
         if sequence == 0 {
             return Err(DeletionError::Sequence);
@@ -247,7 +227,6 @@ impl DeletionEntry {
     }
 }
 
-/// The inventory as a value: sequences start at 1 and only increase.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DeletionLog {
     entries: Vec<DeletionEntry>,
@@ -269,8 +248,6 @@ impl DeletionLog {
         &self.entries
     }
 
-    /// Append `fence` at the next sequence, or return the sequence it
-    /// already has. The returned log is a new value.
     pub fn append(&self, fence: DeletionFence) -> (Self, Append) {
         if let Some(existing) = self
             .entries
@@ -303,19 +280,15 @@ impl DeletionLog {
     }
 }
 
-/// What an append did.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Append {
     Recorded { sequence: u64 },
     AlreadyRecorded { sequence: u64 },
 }
 
-/// Why a fence or a log was refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DeletionError {
-    /// A name was empty, too long, or contained a control character.
     Name,
-    /// Sequences were not 1, 2, 3, … without gaps.
     Sequence,
 }
 

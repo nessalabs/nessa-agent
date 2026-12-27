@@ -10,8 +10,6 @@ use std::{
 use tokio::io::{duplex, AsyncReadExt, AsyncWriteExt, DuplexStream};
 use zeroize::Zeroizing;
 
-/// Fresh-looking bytes: every fill is a new counter value, so challenges
-/// and tokens never repeat.
 #[derive(Default)]
 struct Counting(AtomicU8);
 impl RelayEntropy for Counting {
@@ -52,14 +50,12 @@ fn identity(seed: u8) -> NativeIdentity {
 }
 
 impl Fixture {
-    /// A new connection to the relay, as a peer sees it.
     fn open(&self) -> DuplexStream {
         let (peer, relay_end) = duplex(64 * 1024);
         let permit = self.relay.admit().expect("under the connection limit");
         tokio::spawn(self.relay.clone().handle(relay_end, permit));
         peer
     }
-    /// A proved serve connection for `gateway`.
     async fn register(&self, gateway: &NativeIdentity) -> DuplexStream {
         let mut serve = self.open();
         send(
@@ -77,13 +73,11 @@ impl Fixture {
         assert_eq!(receive(&mut serve).await, RelayFrame::Registered);
         serve
     }
-    /// A reader asking for `key`.
     async fn connect(&self, key: GatewayKey) -> DuplexStream {
         let mut reader = self.open();
         send(&mut reader, RelayFrame::Connect { key }).await;
         reader
     }
-    /// The gateway's side of taking the reader it was told of on `serve`.
     async fn accept(&self, serve: &mut DuplexStream, key: GatewayKey) -> DuplexStream {
         let RelayFrame::Incoming { token } = receive(serve).await else {
             panic!("no incoming reader");
@@ -105,7 +99,6 @@ async fn receive(stream: &mut DuplexStream) -> RelayFrame {
         .expect("a frame")
 }
 
-/// The relay closed this connection: it reads to its end.
 async fn closed(stream: &mut DuplexStream) {
     let mut rest = Vec::new();
     tokio::time::timeout(Duration::from_secs(5), stream.read_to_end(&mut rest))
@@ -126,7 +119,6 @@ async fn rl1_rl6_a_reader_is_joined_to_its_registered_gateway_and_their_bytes_cr
     assert_eq!(receive(&mut reader).await, RelayFrame::Joined);
     assert_eq!(receive(&mut accepted).await, RelayFrame::Joined);
 
-    // Bytes that are not frames cross untouched, both ways.
     reader.write_all(b"\x16\x03\x01client hello").await.unwrap();
     let mut got = [0; 15];
     accepted.read_exact(&mut got).await.unwrap();
@@ -136,10 +128,8 @@ async fn rl1_rl6_a_reader_is_joined_to_its_registered_gateway_and_their_bytes_cr
     reader.read_exact(&mut got).await.unwrap();
     assert_eq!(&got, b"server hello");
 
-    // Either side going ends the pair: the other is closed.
     drop(reader);
     closed(&mut accepted).await;
-    // The registration outlives the pair.
     let _next = fixture.connect(key).await;
     assert!(matches!(
         receive(&mut serve).await,
@@ -161,13 +151,10 @@ async fn rl6_a_pair_ended_from_the_gateway_side_closes_the_reader_and_gives_back
     let mut accepted = fixture.accept(&mut serve, key).await;
     assert_eq!(receive(&mut reader).await, RelayFrame::Joined);
     assert_eq!(receive(&mut accepted).await, RelayFrame::Joined);
-    // Both legs of the pair hold a connection place, the gateway's too.
     assert!(fixture.relay.admit().is_none());
 
     drop(accepted);
     closed(&mut reader).await;
-    // Nothing kept: the joined slot and both connection places come back,
-    // so a second pair forms through the same small limits.
     let mut second = tokio::time::timeout(Duration::from_secs(5), async {
         loop {
             if fixture.relay.connections.available_permits() == 2
@@ -211,7 +198,6 @@ async fn rl4b_a_registered_gateway_that_does_not_accept_in_time_is_no_answer_nev
     fixture.timer.advance_to(join.deadline);
     assert_eq!(receive(&mut reader).await, RelayFrame::NoAnswer);
     closed(&mut reader).await;
-    // Still registered: the next reader reaches it.
     let _next = fixture.connect(key).await;
     assert!(matches!(
         receive(&mut serve).await,
@@ -239,13 +225,10 @@ async fn rl4b_a_reader_that_gave_up_leaves_nothing_waiting_and_its_token_takes_n
     fixture.timer.advance_to(join.deadline);
     assert_eq!(receive(&mut reader).await, RelayFrame::NoAnswer);
     closed(&mut reader).await;
-    // Its waiting place is free again for the next reader.
     let mut next = fixture.connect(key).await;
     let RelayFrame::Incoming { token: theirs } = receive(&mut serve).await else {
         panic!("no incoming reader");
     };
-    // A late accept for the first is closed and takes nobody, the next
-    // reader included.
     let mut late = fixture.open();
     send(&mut late, RelayFrame::Accept { key, token }).await;
     closed(&mut late).await;
@@ -261,7 +244,6 @@ async fn rl2_a_proof_for_another_key_or_another_challenge_registers_nothing() {
     let gateway = identity(1);
     let key = gateway.public_key();
 
-    // Signed by another key.
     let mut forged = fixture.open();
     send(&mut forged, RelayFrame::Serve { key }).await;
     let RelayFrame::Challenge { nonce } = receive(&mut forged).await else {
@@ -273,7 +255,6 @@ async fn rl2_a_proof_for_another_key_or_another_challenge_registers_nothing() {
     let mut reader = fixture.connect(key).await;
     assert_eq!(receive(&mut reader).await, RelayFrame::Offline);
 
-    // The right key, but last connection's challenge: a replayed proof.
     let mut replayed = fixture.open();
     send(&mut replayed, RelayFrame::Serve { key }).await;
     assert!(matches!(
@@ -284,7 +265,6 @@ async fn rl2_a_proof_for_another_key_or_another_challenge_registers_nothing() {
     send(&mut replayed, RelayFrame::Proof { signature }).await;
     closed(&mut replayed).await;
 
-    // A refused proof leaves the key's real registration as it was.
     let mut serve = fixture.register(&gateway).await;
     let mut bad = fixture.open();
     send(&mut bad, RelayFrame::Serve { key }).await;
@@ -314,7 +294,6 @@ async fn rl3_the_newest_proved_serve_connection_takes_the_key_and_the_first_is_c
         receive(&mut second).await,
         RelayFrame::Incoming { .. }
     ));
-    // The first going did not take the second's registration with it.
     let _another = fixture.connect(key).await;
     assert!(matches!(
         receive(&mut second).await,
@@ -322,9 +301,6 @@ async fn rl3_the_newest_proved_serve_connection_takes_the_key_and_the_first_is_c
     ));
 }
 
-/// A lookup queued for the registration that replaced another survives the
-/// old registration's cleanup. That cleanup can run after the new lookup is
-/// already in the table.
 #[tokio::test]
 async fn a_reconnected_gateway_keeps_a_lookup_queued_for_the_new_registration() {
     let fixture = fixture(small());
@@ -346,8 +322,6 @@ async fn a_reconnected_gateway_keeps_a_lookup_queued_for_the_new_registration() 
         matches!(receive(&mut phone).await, RelayFrame::Challenge { .. }),
         "the live registration took the lookup"
     );
-    // The first task has exited. Run its cleanup again, as it does when it
-    // loses the race and exits after this lookup was queued.
     drop(super::Registered {
         relay: &fixture.relay,
         key,
@@ -375,7 +349,6 @@ async fn rl5_an_accept_naming_no_waiting_reader_is_closed_and_the_reader_still_j
         panic!("no incoming reader");
     };
 
-    // A token the relay never sent.
     let mut guessed = fixture.open();
     send(
         &mut guessed,
@@ -386,7 +359,6 @@ async fn rl5_an_accept_naming_no_waiting_reader_is_closed_and_the_reader_still_j
     )
     .await;
     closed(&mut guessed).await;
-    // The right token for another key.
     let mut other = fixture.open();
     let other_key = identity(2).public_key();
     send(
@@ -404,7 +376,6 @@ async fn rl5_an_accept_naming_no_waiting_reader_is_closed_and_the_reader_still_j
     assert_eq!(receive(&mut reader).await, RelayFrame::Joined);
     assert_eq!(receive(&mut accepted).await, RelayFrame::Joined);
 
-    // Used once: the same token again is closed.
     let mut again = fixture.open();
     send(&mut again, RelayFrame::Accept { key, token }).await;
     closed(&mut again).await;
@@ -417,7 +388,6 @@ async fn rl7_a_serve_connection_that_stops_answering_pings_is_dropped_and_its_ke
     let key = gateway.public_key();
     let mut serve = fixture.register(&gateway).await;
 
-    // Answered pings keep it registered, however many.
     for round in 1..=4u32 {
         let due = Moment::from_origin(PING_INTERVAL * round);
         fixture.timer.started(|_, wait| wait.deadline == due).await;
@@ -425,8 +395,6 @@ async fn rl7_a_serve_connection_that_stops_answering_pings_is_dropped_and_its_ke
         assert_eq!(receive(&mut serve).await, RelayFrame::Ping);
         send(&mut serve, RelayFrame::Pong).await;
     }
-    // From here on, silence: three pings unanswered, then it is dropped at
-    // the fourth interval.
     let start = PING_INTERVAL * 4;
     for round in 1..=MISSED_PINGS {
         let due = Moment::from_origin(start + PING_INTERVAL * round);
@@ -478,7 +446,6 @@ async fn rl8_a_preamble_or_a_proof_slower_than_its_deadline_is_closed() {
     fixture.timer.advance_to(wait.deadline);
     closed(&mut silent).await;
 
-    // The proof is due by the same deadline the first frame was.
     let gateway = identity(1);
     let mut slow = fixture.open();
     send(
@@ -510,7 +477,6 @@ async fn rl8_past_the_connection_limit_a_connection_is_refused_and_the_others_ke
     let _one = fixture.open();
     assert!(fixture.relay.admit().is_none());
     drop(_one);
-    // Its permit comes back once that connection is gone.
     let admitted = tokio::time::timeout(Duration::from_secs(5), async {
         loop {
             if let Some(permit) = fixture.relay.admit() {
@@ -552,7 +518,6 @@ async fn rl8_past_the_registration_limit_a_new_key_is_closed_and_a_known_one_sti
     let signature = second.sign_relay_challenge(&nonce).unwrap();
     send(&mut refused, RelayFrame::Proof { signature }).await;
     closed(&mut refused).await;
-    // The registered key may still take its own place again.
     let mut replacing = fixture.register(&first).await;
     closed(&mut serve).await;
     let _reader = fixture.connect(first.public_key()).await;
@@ -578,12 +543,10 @@ async fn rl8_past_the_waiting_or_joined_limit_a_reader_is_no_answer_and_nothing_
     let mut second = fixture.connect(key).await;
     assert_eq!(receive(&mut second).await, RelayFrame::NoAnswer);
     closed(&mut second).await;
-    // The first still joins.
     let mut accepted = fixture.open();
     send(&mut accepted, RelayFrame::Accept { key, token }).await;
     assert_eq!(receive(&mut first).await, RelayFrame::Joined);
 
-    // With every joined slot taken, a reader is no answer too.
     let fixture = self::fixture(RelayLimits {
         joined: 1,
         ..small()

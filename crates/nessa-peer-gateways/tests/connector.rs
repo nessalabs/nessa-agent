@@ -9,14 +9,12 @@ use tokio::net::TcpListener;
 
 const KEY: GatewayKey = [5; 32];
 
-/// A connected stream that is not the relay's: what a direct connect gives.
 fn direct_stream() -> (TcpStream, std::net::TcpListener) {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let stream = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
     (stream, listener)
 }
 
-/// A relay that takes one `Connect{KEY}` and answers `answer`, then `after`.
 async fn scripted_relay(
     answer: RelayFrame,
     after: &'static [u8],
@@ -32,7 +30,6 @@ async fn scripted_relay(
         let mut bytes = answer.encode();
         bytes.extend_from_slice(after);
         stream.write_all(&bytes).await.unwrap();
-        // Hold the connection until the reader is done with it.
         let _ = tokio::io::AsyncReadExt::read(&mut stream, &mut [0; 1]).await;
     });
     (address, serving)
@@ -123,7 +120,6 @@ async fn a_relay_that_refuses_first_leaves_a_slow_direct_connect_to_connect() {
     let (stream, _listener) = direct_stream();
     let local = stream.local_addr().unwrap();
     let slow = async {
-        // Past the head start, and so past the relay's refusal.
         tokio::time::sleep(DIRECT_HEAD_START + Duration::from_millis(500)).await;
         Ok(stream)
     };

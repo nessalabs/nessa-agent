@@ -1,15 +1,3 @@
-//! Hosted people in the local registry: the external bindings a hosted
-//! gateway's identity provider decides, and the directory feed's position
-//! (`docs/state/services/auth/auth-directory-feed.md`).
-//!
-//! One row per (issuer, provider user id) holds what the provider last said
-//! about that person (admin, member or removed) and, once they signed in, the
-//! Nessa credential the row leads to. Both writers key on that pair: a feed
-//! fact writes the row even for a person who never signed in, so a sign-in
-//! finds it. Each write carries the writer's epoch and lands only if what it
-//! read still holds: a create only while no row exists, a feed write only
-//! while the stored cursor is the one it read (`DirectoryFeed.tla`,
-//! `WriteIfUnchanged`). No write here names the registry revision.
 use super::*;
 use nessa_auth::application::directory_feed::{
     ApplyOutcome, DirectoryFact, DirectorySnapshot, FeedCursor, FeedState, MembershipChange,
@@ -23,10 +11,7 @@ use nessa_auth::domain::{NormalizedEmail, PersonName};
 use nessa_types::permissions::owner;
 use sha2::{Digest, Sha256};
 
-/// Clock difference allowed between this gateway and the provider when a
-/// token's `iat` is compared with the last resync time.
 const RESYNC_SKEW_SECONDS: u64 = 60;
-/// How many standing changes the registry keeps, newest last.
 pub const KEPT_EXTERNAL_TRANSITIONS: usize = 4096;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -55,11 +40,8 @@ pub(super) struct ExternalPerson {
     issuer: String,
     subject: String,
     standing: Standing,
-    /// Set once the person signed in: the credential this row leads to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     credential_id: Option<String>,
-    /// Without a directory feed: the `iat` of the newest token seen, so an
-    /// older token handed in late never changes the role back.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     token_issued_at: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -147,34 +129,18 @@ struct ProviderRequestRecord {
     at: u64,
 }
 
-/// Why a hosted person's standing changed.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub(super) enum ExternalCause {
-    /// Their first sign-in created the membership with the token's role.
     SignIn,
-    /// No directory feed: a newer token carried another role.
-    Token {
-        issued_at: u64,
-    },
-    /// A directory fact, at this feed position.
-    Directory {
-        cursor: String,
-    },
-    /// The cursor was lost and the member list was read again.
-    Resync {
-        cursor: Option<String>,
-    },
-    Listing {
-        cursor: Option<String>,
-    },
-    Invite {
-        email: String,
-    },
+    Token { issued_at: u64 },
+    Directory { cursor: String },
+    Resync { cursor: Option<String> },
+    Listing { cursor: Option<String> },
+    Invite { email: String },
     AdminAction,
 }
 
-/// Who a change came from: the person signing in, or the provider.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub(super) enum ExternalInitiator {
@@ -183,7 +149,6 @@ pub(super) enum ExternalInitiator {
     Deployment,
 }
 
-/// One change of a hosted person's standing, committed with it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub(super) struct ExternalTransition {
@@ -191,7 +156,6 @@ pub(super) struct ExternalTransition {
     revision: u64,
     issuer: String,
     subject: String,
-    /// `None` when nothing was recorded for the person before.
     before: Option<Standing>,
     after: Standing,
     cause: ExternalCause,
@@ -199,7 +163,6 @@ pub(super) struct ExternalTransition {
     at: u64,
 }
 
-/// The cause, initiator and time a standing change is recorded with.
 struct Change {
     cause: ExternalCause,
     initiator: ExternalInitiator,
@@ -237,10 +200,8 @@ pub(super) struct ExternalState {
     cursor: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     resynced_at: Option<u64>,
-    /// The highest leader epoch that wrote here; a lower one is refused.
     #[serde(default)]
     fence: u64,
-    /// The newest standing changes, oldest first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     transitions: Vec<ExternalTransition>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -318,8 +279,6 @@ impl ExternalState {
             .find(|person| person.issuer == issuer && person.subject == subject)
     }
 
-    /// The credential a stored external proof names must be the one its row
-    /// leads to.
     pub(super) fn binds(&self, proof: &ExternalProof, credential_id: &str) -> bool {
         let ExternalProof::IdentityToken { issuer, subject } = proof;
         self.person(issuer, subject)
@@ -327,8 +286,6 @@ impl ExternalState {
     }
 }
 
-/// How a hosted person's credential is proved: by an identity token from
-/// this issuer for this subject, never by a stored secret.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub(super) enum ExternalProof {
@@ -354,8 +311,6 @@ pub(super) fn external_sign_ins(
         .collect()
 }
 
-/// Deterministic Nessa ids for one (issuer, subject): the same person always
-/// gets the same principal, membership and credential back.
 fn ids(issuer: &str, subject: &str) -> (String, String, String) {
     let mut hash = Sha256::new();
     hash.update(issuer.as_bytes());
@@ -405,9 +360,6 @@ impl Index {
     }
 }
 
-/// The one way a hosted person's standing changes: the row, their Nessa
-/// membership and the evidence of the change move together. Setting the
-/// standing it already has records nothing.
 fn set_standing(
     registry: &mut Registry,
     index: &mut Index,
@@ -514,8 +466,6 @@ fn person_mut<'a>(
         .find(|person| person.issuer == issuer && person.subject == subject)
 }
 
-/// Without a directory feed, a token newer than every one seen before says
-/// the person's role now.
 fn token_moves(
     source: MembershipSource,
     person: &ExternalPerson,
@@ -559,7 +509,6 @@ fn deposed(epoch: u64, fence: u64) -> bool {
     })
 }
 
-/// Raise the fence to `epoch`, or refuse a lower one.
 fn fenced(registry: &mut Registry, epoch: u64) -> bool {
     if deposed(epoch, registry.external.fence) {
         return false;
@@ -587,7 +536,6 @@ fn access(_: LocalStoreError) -> AccessError {
     AccessError::Unavailable
 }
 
-/// The registry this write will commit: a copy one revision on.
 fn next_of(current: &Registry) -> Result<Registry, LocalStoreError> {
     let mut next = current.clone();
     next.revision = next

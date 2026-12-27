@@ -30,7 +30,6 @@ fn main() {
     let delay = Duration::from_millis(rest.first().and_then(|v| v.parse().ok()).unwrap_or(0));
     let chunks: usize = rest.get(1).and_then(|v| v.parse().ok()).unwrap_or(1).max(1);
     let out = Arc::new(Mutex::new(std::io::stdout()));
-    // Option values by session id, as the claude harness reports them.
     let mut sessions: HashMap<String, Vec<(String, String)>> = HashMap::new();
     let mut next = 0u64;
     for line in std::io::stdin().lock().lines() {
@@ -46,8 +45,6 @@ fn main() {
             "initialize" => Ok(json!({
                 "protocolVersion": 1,
                 "agentInfo": { "name": name, "version": version },
-                // Resumable, so a parked conversation's agent can be started
-                // again on its session (docs/design/agent-parking.md).
                 "agentCapabilities": {
                     "loadSession": false,
                     "promptCapabilities": {},
@@ -60,8 +57,6 @@ fn main() {
                 let session = format!("scale-{}-{next}", std::process::id());
                 open(&mut sessions, params, session)
             }
-            // The session it names, opened again as if new: this agent keeps
-            // no history, so there is nothing else to restore.
             "session/resume" => match params["sessionId"].as_str() {
                 None | Some("") => Err("session/resume names no session".to_owned()),
                 Some(session) if sessions.contains_key(session) => {
@@ -91,7 +86,6 @@ fn main() {
                 let session = params["sessionId"].clone();
                 let id = id.clone();
                 let out = Arc::clone(&out);
-                // Off this thread, so a cancel or a second session is still read.
                 std::thread::spawn(move || {
                     std::thread::sleep(delay);
                     for index in 0..chunks {
@@ -171,7 +165,6 @@ fn config_options(values: &[(String, String)]) -> Value {
 
 fn write(out: &Mutex<std::io::Stdout>, message: &Value) {
     let mut out = out.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    // A gateway that stopped reading leaves this agent nothing to do.
     if writeln!(out, "{message}")
         .and_then(|()| out.flush())
         .is_err()

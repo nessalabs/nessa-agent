@@ -1,5 +1,3 @@
-//! Lease frames: their wire shape, the hello another build is recognised by,
-//! and the bounds on a frame and the bytes it carries.
 use super::{
     decode, encode, fingerprint, is_chatgpt_access_token, login_variable, login_variables,
     read_hello, ArtifactReadRefusal, Cleanup, Collection, CollectionRefusal, CommandEnd, Data,
@@ -249,8 +247,6 @@ fn every_frame_round_trips_and_names_its_lease() {
     }
 }
 
-/// A start carries the agent's saved login only when it has one, never a
-/// variable name, and the login is never printed.
 #[test]
 fn a_start_carries_a_login_by_value_and_never_prints_it() {
     let login = Login::new("sk-ant-oat01-abc".into()).unwrap();
@@ -288,8 +284,6 @@ fn a_start_carries_a_login_by_value_and_never_prints_it() {
         login_variables(nessa_types::agents::AgentId::CLAUDE).first(),
         Some(&"CLAUDE_CODE_OAUTH_TOKEN")
     );
-    // Claude Code refuses an API key as an OAuth token, so each goes where
-    // it reads that kind.
     let claude = |value: &str| {
         login_variable(
             nessa_types::agents::AgentId::CLAUDE,
@@ -305,8 +299,6 @@ fn a_start_carries_a_login_by_value_and_never_prints_it() {
         ),
         Some("CODEX_API_KEY")
     );
-    // A ChatGPT access token is a JWT, which no API key is; it goes in a
-    // file the lease keeps, never in a variable.
     let chatgpt = |value: &str| is_chatgpt_access_token(&Login::new(value.into()).unwrap());
     assert!(chatgpt("eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4In0.c2ln-_"));
     for key in [
@@ -323,8 +315,6 @@ fn a_start_carries_a_login_by_value_and_never_prints_it() {
     assert!(Login::new("e".repeat(MAX_LOGIN_BYTES)).is_ok());
 }
 
-/// A grant asks for its sandbox by name, and its answer says the terms
-/// granted: a harness's carries no timeout, a command's its narrowed one.
 #[test]
 fn a_grant_names_its_sandbox_and_its_answer_the_granted_terms() {
     let grant = serde_json::to_value(ToEnvironment::Grant {
@@ -365,8 +355,6 @@ fn a_grant_names_its_sandbox_and_its_answer_the_granted_terms() {
         command,
         serde_json::json!({"type": "granted", "lease": "l", "terms": {"sandbox": "none", "timeoutMs": 5000, "takesLogin": false}})
     );
-    // A harness's lease may be granted a duration, which the environment
-    // ends it past, and says so.
     let limited = serde_json::to_value(FromEnvironment::Granted {
         lease: "l".into(),
         terms: GrantedTerms {
@@ -389,7 +377,6 @@ fn a_grant_names_its_sandbox_and_its_answer_the_granted_terms() {
         .unwrap(),
         serde_json::json!({"type": "ending", "lease": "l", "cause": "expired"})
     );
-    // A grant without a sandbox is another build's: it is not read as one.
     assert!(decode::<ToEnvironment>(br#"{"type":"grant","lease":"l","agent":"claude"}"#).is_err());
     assert_eq!(
         serde_json::to_value(GrantRefusal::NotGranted).unwrap(),
@@ -407,8 +394,6 @@ fn staged() -> StagedArtifact {
     }
 }
 
-/// Gate: a publish says which file and where, never its bytes; the
-/// collection answers what became of it, by name.
 #[test]
 fn a_publish_carries_no_bytes_and_its_collection_is_named() {
     let text = String::from_utf8(
@@ -445,8 +430,6 @@ fn a_publish_carries_no_bytes_and_its_collection_is_named() {
     );
 }
 
-/// Gate: a publish the gateway asks for names its request and the path
-/// only; its refusal answers that request by name.
 #[test]
 fn a_gateway_asked_publish_names_its_request_and_its_refusal_answers_it() {
     let text = String::from_utf8(
@@ -478,9 +461,6 @@ fn a_gateway_asked_publish_names_its_request_and_its_refusal_answers_it() {
     );
 }
 
-/// Gate: a fetch names the file by digest, media type and size and where
-/// it goes; its answers name the request and carry no bytes of it, only
-/// where the bytes are to be written and what became of it.
 #[test]
 fn a_fetch_names_its_file_and_its_answers_carry_no_bytes() {
     let text = |frame: &dyn erased::Frame| frame.text();
@@ -550,7 +530,6 @@ fn a_fetch_names_its_file_and_its_answers_carry_no_bytes() {
     );
 }
 
-/// Serialises any frame to its JSON text.
 mod erased {
     pub(super) trait Frame {
         fn text(&self) -> String;
@@ -622,8 +601,6 @@ fn the_wire_names_are_camel_case() {
     );
 }
 
-/// The largest answer a command lease can have fits in one frame: both
-/// streams' kept bytes are bounded together by one frame's data.
 #[test]
 fn a_commands_whole_capture_fits_in_one_frame() {
     let half = MAX_DATA_BYTES / 2;
@@ -655,9 +632,6 @@ fn a_commands_whole_capture_fits_in_one_frame() {
     }
 }
 
-/// Gate 4: another protocol's hello is recognised by its type, build and
-/// protocol alone, whatever else it carries; one naming no protocol names
-/// none any gateway speaks; a first frame that is not a hello is no hello.
 #[test]
 fn a_hello_is_read_by_its_protocol_whatever_else_it_carries() {
     let hello = read_hello(
@@ -688,8 +662,6 @@ fn unknown_fields_and_frames_are_refused() {
     assert!(decode::<FromEnvironment>(br#"{"type":"output","channel":1,"data":""}"#).is_err());
 }
 
-/// A read over the lease stream names its artifact and range, and its
-/// answer carries the bytes base64, or why not, by name.
 #[test]
 fn an_artifact_read_names_its_range_and_its_answer_the_bytes_or_why_not() {
     assert_eq!(
@@ -740,7 +712,6 @@ fn an_artifact_read_names_its_range_and_its_answer_the_bytes_or_why_not() {
             })
         );
     }
-    // The largest range one answer carries fits in a frame.
     let largest = FromEnvironment::ArtifactRead {
         lease: "l".repeat(256),
         artifact: u32::MAX,
@@ -777,9 +748,6 @@ fn data_and_frames_are_bounded() {
     assert!(encode(&oversized).is_err());
 }
 
-/// The lease protocol is a fingerprint of the sources that define it: any
-/// byte of them, or where one file ends and the next begins, changes it;
-/// Windows line endings do not.
 #[test]
 fn a_protocols_fingerprint_follows_every_byte_of_its_sources_but_line_endings() {
     let named = fingerprint(&[b"frames", b"meaning"]);
@@ -791,8 +759,6 @@ fn a_protocols_fingerprint_follows_every_byte_of_its_sources_but_line_endings() 
     assert_eq!(fingerprint(&[b"a\r\nb\r\n"]), fingerprint(&[b"a\nb\n"]));
 }
 
-/// A machine report is sent outside any lease, and its text and figures are
-/// bounded: a report past them is not one to show.
 #[test]
 fn a_machine_report_names_no_lease_and_is_bounded() {
     let report = MachineReport {

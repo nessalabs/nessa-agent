@@ -106,13 +106,7 @@ pub(crate) async fn delete_session<P: AcpProfile + Clone>(
     cleanups: &DeletionCleanups,
 ) -> Result<AcpSessionDeletion, AgentError> {
     config.validate()?;
-    // Counted from before anything is admitted or launched, and handed to
-    // whichever cleanup owner ends up holding what the launch made: the count
-    // ends only once that is confirmed released (ADR 221).
     let outstanding = cleanups.begin();
-    // The executable is held in use for this launch exactly as an opening
-    // holds it, and let go only once what the launch made is confirmed gone;
-    // every cleanup owner below keeps retrying after it is dropped.
     let mut executable_use = match config.executable.admit() {
         Ok(guard) => guard,
         Err(failure) => {
@@ -135,7 +129,6 @@ pub(crate) async fn delete_session<P: AcpProfile + Clone>(
         Err(failure) => {
             let (cause, recovery) = failure.into_parts();
             let cleanup = match recovery {
-                // A private directory made for a launch that failed.
                 Some(directory) => Some(ProcessCleanup::retaining_directory(
                     config.clone(),
                     directory,
@@ -169,8 +162,6 @@ pub(crate) async fn delete_session<P: AcpProfile + Clone>(
         let mut reply = reply;
         let outcome = tokio::select! {
             outcome = exchange(&mut scope, &config, &profile, &session, admitted_version.as_ref()) => Some(outcome),
-            // Nobody is waiting any more: the exchange ends here, and the
-            // process is still stopped below.
             () = reply.closed() => None,
         };
         match scope
@@ -193,7 +184,6 @@ pub(crate) async fn delete_session<P: AcpProfile + Clone>(
             let _ = reply.send(outcome);
         }
     });
-    // A task that ended without answering had no answer to give.
     answer.await.unwrap_or(Err(AgentError::Closed))
 }
 
@@ -210,27 +200,13 @@ async fn exchange<P: AcpProfile>(
         .ok_or_else(|| AgentError::Transport("provider stdout is not available".into()))?;
     let mut connection = Connection {
         scope,
-        // Everything this connection reads is small but the list, which an
-        // agent may send whole in one frame. Its values are bounded as the
-        // protocol's everywhere else until the list, the last thing it reads,
-        // is read (`Connection::lists`). Its bytes cannot be: the framer's
-        // bound is fixed for the stream, so any frame here may be up to
-        // `MAX_LISTING_FRAME_BYTES` — the most `AcpConfig` allows any frame,
-        // so never less than the configured bound. The cost is that one
-        // frame's buffer, on a connection that exists only for a delete and
-        // lives at most `AcpConfig::session_deletion_limit`; the buffer grows
-        // only as bytes arrive, so an agent that sends small frames costs
-        // nothing more.
         reader: Reader::new(stdout, MAX_LISTING_FRAME_BYTES),
         config,
         sequence: 0,
     };
-    // The same two budgets an opening has: the launch's, which ends when the
-    // agent first answers, and the protocol's after it.
     let init = connection
         .request(
             "initialize",
-            // Deleting a session asks nothing of anybody.
             initialize_params(false, None),
             config.clock.now() + config.launch_timeout,
         )
@@ -254,8 +230,6 @@ async fn exchange<P: AcpProfile>(
         ) if advertises(&init, "list") => refusal,
         Err(error) => return Err(error),
     };
-    // Only a refusal is read against the list, and only a list read in full
-    // that does not name the session changes what it means.
     let deadline = config.clock.now() + config.startup_timeout;
     match connection
         .lists(session, json!(config.workspace), deadline)
@@ -405,7 +379,6 @@ impl Connection<'_> {
         cwd: Value,
         deadline: ClockInstant,
     ) -> Result<bool, AgentError> {
-        // Nothing is read after the list, so the bound is never lowered again.
         self.reader.allow_json_items(MAX_LISTING_ITEMS);
         self.pages(session, cwd, deadline).await
     }
@@ -420,8 +393,6 @@ impl Connection<'_> {
         deadline: ClockInstant,
     ) -> Result<bool, AgentError> {
         let mut cursor: Option<String> = None;
-        // Every cursor followed so far: a list that comes back to one is a
-        // loop, whatever came between (at most `MAX_LIST_PAGES` of them).
         let mut followed = std::collections::HashSet::new();
         for _ in 0..MAX_LIST_PAGES {
             let mut params = serde_json::Map::new();

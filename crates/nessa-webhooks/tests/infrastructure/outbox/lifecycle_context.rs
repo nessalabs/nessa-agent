@@ -1,4 +1,3 @@
-//! Phase/ack/work contradictions reject before publication, including after trim.
 use super::*;
 
 fn saved(f: &Fixture) -> Vec<String> {

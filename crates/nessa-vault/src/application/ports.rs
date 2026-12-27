@@ -2,13 +2,11 @@ use crate::domain::{
     ChangePublication, DeviceKey, EntryName, Failure, Passphrase, RecoveryChange, RecoveryCode,
     RecoveryLock, RecoveryPublicKey, RecoveryPublication, Secret, Status, VaultKey,
 };
-/// The authenticated initiator; fields contain identifiers, never credentials.
 #[derive(Clone, Debug)]
 pub struct Caller {
     pub principal: String,
     pub credential: String,
 }
-/// Every consequential attempt names the actual before/after state and cause.
 #[derive(Clone, Debug)]
 pub struct AuditRecord {
     pub target: Option<EntryName>,
@@ -21,14 +19,12 @@ pub struct AuditRecord {
     pub cause: &'static str,
     pub result: &'static str,
 }
-/// A bounded durable metadata journal that is writable while the vault is locked.
 pub trait Audit: Send + Sync {
     fn record(&self, record: &AuditRecord) -> Result<(), Failure>;
 }
 pub trait Clock: Send + Sync {
     fn seconds(&self) -> u64;
 }
-/// Injected cryptographic entropy; production uses the operating system source.
 pub trait Entropy: Send + Sync {
     fn fill(&self, bytes: &mut [u8]) -> Result<(), Failure>;
 }
@@ -47,7 +43,6 @@ pub enum TriesChange {
     GiveBack(Tries),
     Clear,
 }
-/// One encrypted repository; adapters own bounded IO and cryptographic formats.
 pub trait Repository: Send + Sync {
     fn configured(&self) -> Result<bool, Failure>;
     fn key_to_open(&self) -> Result<Option<DeviceKey>, Failure>;

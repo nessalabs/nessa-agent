@@ -19,7 +19,6 @@ impl Write for Bytes {
             return Err(Error::other("foreign JSON copy bound"));
         };
         if self.value.capacity() < length {
-            // Geometric growth stays within the same caller-published cap.
             let capacity = self
                 .value
                 .capacity()

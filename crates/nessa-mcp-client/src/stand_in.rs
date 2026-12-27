@@ -97,9 +97,6 @@ impl Visibility {
             }
         }
         if known.tools.len() > MAX_REMEMBERED_TOOLS {
-            // Keep what the list asked latest said — which may not be this
-            // one, if this one was answered late — forget the rest, and all
-            // of it if that is still too much.
             let latest = known.tools.values().map(|(said, _)| *said).max();
             known.tools.retain(|_, (said, _)| Some(*said) == latest);
             if known.tools.len() > MAX_REMEMBERED_TOOLS {
@@ -143,16 +140,12 @@ pub(crate) async fn serve(
     let ended = connection.ended();
     tokio::pin!(ended);
     let mut calls: JoinSet<Finished> = JoinSet::new();
-    // By the harness's id, as JSON text, so `1` and `"1"` stay distinct; with
-    // the task answering it, so an id reused after a cancellation is not
-    // answered with the cancelled call's reply.
     let mut waiting: HashMap<String, AbortHandle> = HashMap::new();
     loop {
         let frame = tokio::select! {
             _ = &mut ended => return,
             frame = frames.next() => frame,
             Some(done) = calls.join_next_with_id(), if !calls.is_empty() => {
-                // An aborted call has nothing to answer: its harness cancelled it.
                 if let Ok((task, (key, id, reply, listed, call))) = done {
                     if !answered_by(&waiting, &key, task) {
                         continue;
@@ -162,9 +155,6 @@ pub(crate) async fn serve(
                         visibility.listed(order, listed);
                     }
                     let answer = answer(&id, reply);
-                    // Kept before the harness has it, so the harness cannot
-                    // report the call before its result is here to take
-                    // (`s1_…_before_the_harness_is_answered`).
                     if let Some(call) = call {
                         keep_structured(&forwarded, call, server, &answer);
                     }
@@ -201,8 +191,6 @@ pub(crate) async fn serve(
             (Some("initialize"), Some(id)) => {
                 Some(json!({ "jsonrpc": "2.0", "id": id, "result": for_harness(&initialized) }))
             }
-            // One session's subscription would be every client's of it, and
-            // its updates are not routed back; the capability is not offered.
             (Some("resources/subscribe" | "resources/unsubscribe"), Some(id)) => Some(failure(
                 id,
                 -32601,
@@ -245,9 +233,6 @@ pub(crate) async fn serve(
                 } else {
                     None
                 };
-                // Kept as the request is accepted, so an update the harness
-                // reports while the call runs can carry them. A hidden tool
-                // was refused above and never reaches here.
                 if let Some(id) = call.clone() {
                     if let Some(arguments) = wire::call_arguments(
                         params.as_ref().and_then(|params| params.get("arguments")),
@@ -277,8 +262,6 @@ pub(crate) async fn serve(
                     call.abort();
                 }
             }
-            // `notifications/initialized` (the upstream was initialized once),
-            // other notifications, and answers to requests never sent.
             _ => {}
         }
     }

@@ -1,8 +1,3 @@
-//! Typed projections of the Cedar schema's entity attributes.
-//!
-//! These adapter-owned records preserve domain ID and role types until conversion
-//! to Cedar expressions. Only `into_cedar` methods know Cedar's attribute keys.
-
 use super::entities::cedar_uid;
 use cedar_policy::RestrictedExpression;
 use nessa_auth::{
@@ -14,9 +9,6 @@ use nessa_auth::{
 use nessa_types::app_rights::AppMethodRight;
 use std::collections::HashMap;
 
-/// Attributes of a Nessa::Actor, projected from its current membership and the
-/// grants its credential holds. The grants are facts; whether one covers a
-/// request is the policy's question, not this adapter's.
 pub(super) struct ActorAttributes<'a> {
     organization_id: &'a OrganizationId,
     role: MembershipRole,
@@ -92,7 +84,6 @@ impl ActorAttributes<'_> {
     }
 }
 
-/// One credential grant as the schema's `Grant` record.
 fn grant(grant: &Grant) -> Result<RestrictedExpression, AccessError> {
     let string = |value: &str| RestrictedExpression::new_string(value.to_owned());
     RestrictedExpression::new_record([
@@ -109,7 +100,6 @@ fn grant(grant: &Grant) -> Result<RestrictedExpression, AccessError> {
     .map_err(|_| AccessError::Unavailable)
 }
 
-/// Attributes of a Nessa::Resource, projected from the authoritative resource.
 pub(super) struct ResourceAttributes<'a> {
     resource: &'a Resource,
 }
@@ -121,7 +111,6 @@ impl<'a> From<&'a Resource> for ResourceAttributes<'a> {
 }
 
 impl ResourceAttributes<'_> {
-    /// Encode exactly the fields and value types declared for Resource in schema.json.
     pub(super) fn into_cedar(self) -> Result<HashMap<String, RestrictedExpression>, AccessError> {
         let mut attrs = HashMap::from([
             (
@@ -227,13 +216,10 @@ fn right(held: AppMethodRight) -> Result<RestrictedExpression, AccessError> {
     .map_err(|_| AccessError::Unavailable)
 }
 
-/// A count as a Cedar long: one past what a long holds is still past every
-/// limit a policy names.
 fn clamp_long(count: u64) -> i64 {
     i64::try_from(count).unwrap_or(i64::MAX)
 }
 
-/// A membership role as the policies spell it.
 pub(super) fn role(role: MembershipRole) -> &'static str {
     match role {
         MembershipRole::Admin => "admin",
@@ -241,7 +227,6 @@ pub(super) fn role(role: MembershipRole) -> &'static str {
     }
 }
 
-/// A principal kind as the policies spell it.
 pub(super) fn kind(kind: PrincipalKind) -> &'static str {
     match kind {
         PrincipalKind::Human => "human",
@@ -251,7 +236,6 @@ pub(super) fn kind(kind: PrincipalKind) -> &'static str {
     }
 }
 
-/// An issuing path as the policies spell it in `context.path`.
 pub(super) fn path(path: IssuePath) -> &'static str {
     match path {
         IssuePath::Bootstrap => "bootstrap",

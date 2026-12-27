@@ -37,20 +37,12 @@ pub(crate) fn question(params: &Value) -> Result<AgentQuestion, AgentError> {
         .and_then(Value::as_object)
         .ok_or_else(|| protocol("question has no fields"))?;
 
-    // A free-text companion belongs to the question it names, so the companions
-    // are collected first and then attached; field order in an object is not
-    // something to depend on. The companion's own field name is what travels:
-    // an answer written under a name the schema does not have is an answer the
-    // asker never receives.
     let mut free_text = HashMap::new();
     for (key, field) in properties {
         if let Some(owner) = custom_answer_for(field) {
             free_text.insert(owner.unwrap_or(key.as_str()).to_owned(), key.clone());
         }
     }
-    // A field the asker requires is one that may not be skipped. Reading it
-    // here is what lets an answer be checked against it later, rather than the
-    // agent rejecting what this sent.
     let required = params
         .pointer("/requestedSchema/required")
         .and_then(Value::as_array)
@@ -62,9 +54,6 @@ pub(crate) fn question(params: &Value) -> Result<AgentQuestion, AgentError> {
                 .collect::<HashSet<_>>()
         })
         .unwrap_or_default();
-    // A required prose field says the answerer must write something, whatever
-    // they choose. Nothing here can require that of a person, so the ask is
-    // refused now rather than answered with content the asker's schema refuses.
     if free_text.values().any(|field| required.contains(field)) {
         return Err(AgentError::Unsupported(
             "a question whose own-words field is required cannot be answered here".into(),
@@ -77,9 +66,6 @@ pub(crate) fn question(params: &Value) -> Result<AgentQuestion, AgentError> {
             continue;
         }
         let (shape, options) = shape_and_options(field)?;
-        // With one question the prompt is the ask's own message; with several,
-        // each field carries its own text. Falling back to the message keeps a
-        // question that describes itself either way.
         let prompt = field
             .get("description")
             .and_then(Value::as_str)

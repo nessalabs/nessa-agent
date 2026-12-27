@@ -1,23 +1,12 @@
-//! One terminal's OSC 7577 side, on its engine thread: which reports to
-//! take, whose the record is, and when its owner went.
-//!
-//! The terminal keeps one record (last write wins), with one preference
-//! from the spec: while the record's owner runs, a report from a process
-//! under it (an editor its agent opened, say) does not replace it.
 use super::resume_report::{verify, ReportAction, Verdict};
 use nessa_processes::{descends_from, Processes};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-/// How long a record's owner may be gone before the record goes. A program
-/// often ends a moment before the terminal that held it reports its end.
 pub const OWNER_GRACE_MS: u64 = 2_000;
-/// How often the record's owner is looked for.
 pub const OWNER_POLL_MS: u64 = 500;
-/// Pids whose last accepted time is remembered, to refuse older reports.
 const REMEMBERED_PIDS: usize = 64;
 
-/// A record the terminal took, as reported.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AcceptedRecord {
     pub pid: u32,
@@ -29,29 +18,21 @@ pub struct AcceptedRecord {
     pub time: u64,
 }
 
-/// What changed about the terminal's record.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ResumeChange {
     Saved(AcceptedRecord),
     Forget,
 }
 
-/// Who holds the record now.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Owner {
     None,
-    /// A program started by a restart that has not reported yet: its pid is
-    /// unknown, so any valid report from the terminal's processes is its.
     Resumed,
-    Process {
-        pid: u32,
-        started: Option<u64>,
-    },
+    Process { pid: u32, started: Option<u64> },
 }
 
 pub struct ResumeTracker {
     token: String,
-    /// The terminal's first process; every owner runs under it.
     root: u32,
     owner: Owner,
     gone_since_ms: Option<u64>,
@@ -60,8 +41,6 @@ pub struct ResumeTracker {
 }
 
 impl ResumeTracker {
-    /// For a terminal whose first process is `root`, given `token`.
-    /// `resumed` when a restart started the program the record is for.
     pub fn new(token: String, root: u32, resumed: bool) -> Self {
         Self {
             token,
@@ -73,12 +52,10 @@ impl ResumeTracker {
         }
     }
 
-    /// Whether `time` is older than the newest report taken from `pid`.
     fn older(&self, pid: u32, time: u64) -> bool {
         self.last_time.get(&pid).is_some_and(|last| time < *last)
     }
 
-    /// One OSC 7577 body from the terminal's output.
     pub fn report(
         &mut self,
         body: &str,
@@ -87,8 +64,6 @@ impl ResumeTracker {
     ) -> Option<ResumeChange> {
         let report = match verify(body, &self.token, now_ms / 1000) {
             Verdict::Ignored => return None,
-            // Older than what `pid` already sent: a replay, ignored like an
-            // accepted one would be, so it cannot forget the newer record.
             Verdict::Rejected {
                 pid: Some(pid),
                 time,
@@ -99,8 +74,6 @@ impl ResumeTracker {
         if self.older(report.pid, report.time) {
             return None;
         }
-        // The pid is checked for lifetime, not trust: it must be a process
-        // of this terminal's, running as this account.
         let facts = processes.facts(report.pid).filter(|facts| {
             facts.uid == processes.own_uid() && descends_from(processes, report.pid, self.root)
         });
@@ -152,7 +125,6 @@ impl ResumeTracker {
         }
     }
 
-    /// A rejected report forgets its owner's record.
     fn reject(&mut self, pid: Option<u32>) -> Option<ResumeChange> {
         let forget = match (self.owner, pid) {
             (Owner::None, _) => false,
@@ -166,8 +138,6 @@ impl ResumeTracker {
         })
     }
 
-    /// Look for the record's owner, at most every [`OWNER_POLL_MS`]: once
-    /// it has been gone [`OWNER_GRACE_MS`], its record goes.
     pub fn poll(&mut self, now_ms: u64, processes: &dyn Processes) -> Option<ResumeChange> {
         let Owner::Process { pid, started } = self.owner else {
             return None;
@@ -203,7 +173,6 @@ mod tests {
 
     const TOKEN: &str = "a-token-of-twenty-two-chars";
 
-    /// A process table: pid -> (parent, started, uid).
     #[derive(Default)]
     struct Table(Mutex<HashMap<u32, (u32, u64, u32)>>);
 
@@ -260,7 +229,6 @@ mod tests {
             .join(",")
     }
 
-    // root 10 (the terminal's first process) -> shell 11 -> claude 12 -> vim 13
     fn table() -> Table {
         Table::with(&[(10, 1), (11, 10), (12, 11), (13, 12), (99, 1)])
     }
@@ -278,8 +246,6 @@ mod tests {
             saved,
             Some(ResumeChange::Saved(AcceptedRecord { pid: 12, ref owner_cwd, .. })) if owner_cwd.as_deref() == Some("/work")
         ));
-        // A process outside the terminal is rejected: the record of 99 is
-        // not this terminal's, so nothing is forgotten.
         assert_eq!(
             tracker.report(
                 &report(99, 100, &format!("argv={}", argv(&["x"]))),
@@ -288,12 +254,10 @@ mod tests {
             ),
             None
         );
-        // An older report from the same pid is ignored.
         assert_eq!(
             tracker.report(&report(12, 99, "clear=1"), 100_000, &processes),
             None
         );
-        // The owner clears; a clear from another process changes nothing.
         assert_eq!(
             tracker.report(&report(11, 100, "clear=1"), 100_000, &processes),
             None
@@ -321,7 +285,6 @@ mod tests {
             ),
             None
         );
-        // Once the owner is gone, the next report takes the record.
         processes.end(12);
         processes.0.lock().unwrap().insert(13, (11, 1, 501));
         assert!(matches!(

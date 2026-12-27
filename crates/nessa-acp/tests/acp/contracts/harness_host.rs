@@ -122,7 +122,6 @@ impl HarnessHost for LocalHost {
 #[tokio::test]
 async fn spec_ttoken_006_a_session_on_a_host_names_the_hosts_credential_helper() {
     let _process_slot = process_test_slot().await;
-    // The binding's own workspace is not where the harness runs.
     let (_here, binding) = test_acp_binding("permission", 16);
     let there = tempfile::tempdir().unwrap();
     let host = Arc::new(LocalHost {
@@ -144,7 +143,6 @@ async fn spec_ttoken_006_a_session_on_a_host_names_the_hosts_credential_helper()
     else {
         panic!("expected permission");
     };
-    // The harness's own paths are the host's.
     assert_eq!(
         serde_json::from_str::<serde_json::Value>(&input.arguments_json).unwrap()["file_path"],
         serde_json::json!(host.workspace.join("fixture.txt"))
@@ -183,11 +181,8 @@ async fn spec_ttoken_006_a_session_on_a_host_names_the_hosts_credential_helper()
         std::fs::read_to_string(host.workspace.join("api-key-helper")).unwrap(),
         "\"\\\"$HOST_HELPER\\\" anthropic\""
     );
-    // Released through the host, and gone.
     assert_eq!(host.cleanups.load(Ordering::SeqCst), 1);
     assert_gone(&there, "pid");
-    // The launch carried the binding's own variables and nothing else: no
-    // credential and no path of this machine.
     let launches = host.launches.lock().unwrap();
     assert_eq!(launches.len(), 1);
     for key in launches[0].keys() {

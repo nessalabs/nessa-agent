@@ -1,16 +1,3 @@
-//! Tracked blocking reads and retained shutdown completion across source adapters.
-//!
-//! Record and catalogue infrastructure call this owner for admission, physical
-//! worker tracking, unexpected faults and join-all drain. Each admitted closure
-//! keeps its own source lease; this owner does not allocate socket capacity or
-//! decide authorization. Attachment range reads can consume the same lifecycle.
-//!
-//! ```text
-//! source adapter -> ReadWorkers::run -> owned OS thread + result
-//! source shutdown -> retained drain -> all actual thread joins
-//! ```
-//! Arrows are calls. Cancelled observers leave the original physical owners live.
-
 use std::panic;
 use std::panic::AssertUnwindSafe;
 use std::sync::{Arc, Mutex};
@@ -69,12 +56,9 @@ impl ReadWorkers {
     pub fn admit(&self) -> Result<(), ReadWorkerError> {
         self.state.lock().unwrap().admit()
     }
-    /// Whether shutdown has started or a worker fault has fenced new reads.
-    /// Running work may read this between its own bounded steps to stop early.
     pub fn is_closed(&self) -> bool {
         self.state.lock().unwrap().closed
     }
-    /// Preserve an inner source worker panic in the same lifecycle owner.
     pub fn worker_panicked(&self) {
         let mut state = self.state.lock().unwrap();
         state.failure = Some(ReadWorkerError::WorkerPanicked);
@@ -94,8 +78,6 @@ impl ReadWorkers {
             let join = Builder::new()
                 .name(name.into())
                 .spawn(move || {
-                    // A cancelled caller cannot observe sender loss, and dropping
-                    // an undeliverable result can also unwind. Keep both in the owner.
                     let result = panic::catch_unwind(AssertUnwindSafe(move || {
                         let _ = answer.send(read());
                     }));
@@ -108,7 +90,6 @@ impl ReadWorkers {
             state.joins.push(join);
         }
         received.await.map_err(|_| {
-            // Sender loss observes the panic before the OS handle must be finished.
             self.worker_panicked();
             ReadWorkerError::WorkerPanicked
         })

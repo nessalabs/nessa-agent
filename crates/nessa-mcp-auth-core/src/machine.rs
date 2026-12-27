@@ -1,20 +1,14 @@
-//! The authorization chart for one server. Values are replaced, not mutated.
 use std::borrow::Borrow;
 
-/// How long a browser attempt stays acceptable, from the moment it is bound.
 pub const CONSENT_DEADLINE_MS: u64 = 10 * 60 * 1000;
 
-/// Whether the current generation may be sent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(kani, derive(kani::Arbitrary))]
 pub enum TokenAvailability {
-    /// A stored token may be sent until it expires or is rejected.
     Usable,
-    /// No token of this generation may be sent.
     Unavailable,
 }
 
-/// Whether a refresh of the current generation is in flight.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(kani, derive(kani::Arbitrary))]
 pub enum RefreshActivity {
@@ -22,21 +16,15 @@ pub enum RefreshActivity {
     Refreshing,
 }
 
-/// What an incomplete authorization still owes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(kani, derive(kani::Arbitrary))]
 pub enum Obligation {
-    /// The token request was sent and its answer was not retained.
     ExchangeUnknown,
-    /// A candidate may have been written; the store did not say.
     StoreUnknown,
-    /// The secret is stored and the outcome record is not acknowledged.
     EvidencePending,
-    /// A refresh was sent and may have rotated the secret.
     RefreshUnknown,
 }
 
-/// Why admission was sealed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(kani, derive(kani::Arbitrary))]
 pub enum RevokeCause {
@@ -46,30 +34,22 @@ pub enum RevokeCause {
     InvalidGrant,
 }
 
-/// What the authorization server did with a revocation request.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(kani, derive(kani::Arbitrary))]
 pub enum RemoteObservation {
-    /// A 2xx from an advertised revocation endpoint.
     Acknowledged,
-    /// The metadata advertised no revocation endpoint.
     Unsupported,
-    /// The endpoint was missing its answer, or the call failed.
     Unconfirmed,
 }
 
-/// Whether a private write was confirmed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(kani, derive(kani::Arbitrary))]
 pub enum Publication {
     Acknowledged,
-    /// The store refused before a write.
     Refused,
-    /// The store did not say whether the write landed.
     Unknown,
 }
 
-/// Whether private material is gone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(kani, derive(kani::Arbitrary))]
 pub enum Deletion {
@@ -78,7 +58,6 @@ pub enum Deletion {
     Unknown,
 }
 
-/// What revoke still has to show before consent can start again.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(kani, derive(kani::Arbitrary))]
 pub struct Settlement {
@@ -103,7 +82,6 @@ impl Settlement {
     }
 }
 
-/// The browser attempt bound to one authorize.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[cfg_attr(kani, derive(kani::Arbitrary))]
 pub struct AttemptCore<Text = String> {
@@ -115,11 +93,9 @@ pub struct AttemptCore<Text = String> {
 
 pub type Attempt = AttemptCore<String>;
 
-/// Where this server's authorization is.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[cfg_attr(kani, derive(kani::Arbitrary))]
 pub enum Phase {
-    /// The probe found no authentication requirement.
     Unauthenticated,
     ConsentNeeded,
     Discovering {
@@ -149,7 +125,6 @@ pub enum Phase {
     },
 }
 
-/// One server's non-secret authorization facts.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ServerAuthCore<ServerId, Text = String, Scopes = Vec<Text>> {
     pub server: ServerId,
@@ -177,7 +152,6 @@ pub struct ServerAuthCore<ServerId, Text = String, Scopes = Vec<Text>> {
 }
 
 impl<ServerId, Text, Scopes: Default> ServerAuthCore<ServerId, Text, Scopes> {
-    /// A server with no authorization yet. Its resource is the stored URL.
     pub fn consent_needed(
         server: ServerId,
         name: impl Into<Text>,
@@ -211,7 +185,6 @@ impl<ServerId, Text, Scopes: Default> ServerAuthCore<ServerId, Text, Scopes> {
 }
 
 impl<ServerId, Text, Scopes> ServerAuthCore<ServerId, Text, Scopes> {
-    /// What a bearer call may do with this record against `resource` at `now_ms`.
     pub fn admission<R>(&self, now_ms: u64, resource: &R) -> Admission
     where
         Text: Borrow<R>,
@@ -240,7 +213,6 @@ impl<ServerId, Text, Scopes> ServerAuthCore<ServerId, Text, Scopes> {
         }
     }
 
-    /// The exchange that produced a token reply is still the one in this record.
     pub fn exchange_reply_current<R>(&self, attempt: u64, resource: &R) -> bool
     where
         Text: Borrow<R>,
@@ -250,7 +222,6 @@ impl<ServerId, Text, Scopes> ServerAuthCore<ServerId, Text, Scopes> {
             && self.resource.borrow() == resource
     }
 
-    /// The refresh that produced a token reply is still the one in this record.
     pub fn refresh_reply_current<R>(&self, generation: u64, resource: &R) -> bool
     where
         Text: Borrow<R>,
@@ -340,7 +311,6 @@ pub(crate) struct StepResult<ServerId, Text = String, Scopes = Vec<Text>> {
 impl<ServerId: Clone, Text: Clone + PartialEq, Scopes: Clone>
     ServerAuthCore<ServerId, Text, Scopes>
 {
-    /// The next value after `command`, and the effects that follow it.
     pub fn step(&self, command: CommandCore<Text, Scopes>) -> DecisionCore<ServerId, Text, Scopes> {
         let result = self.step_core(command);
         DecisionCore {
@@ -793,8 +763,6 @@ impl<ServerId: Clone, Text: Clone + PartialEq, Scopes: Clone>
         self.note_publication(publication, next_generation, expires_at_ms)
     }
 
-    /// A reply whose attempt or resource is no longer current. A live exchange
-    /// or refresh owns the secret; deleting it would drop that replacement.
     fn stale_publication(&self) -> StepResult<ServerId, Text, Scopes> {
         let replacement_owns_secret = matches!(
             self.phase,
@@ -1099,23 +1067,16 @@ pub(crate) fn expired(expires_at_ms: Option<u64>, now_ms: u64) -> bool {
     expires_at_ms.is_some_and(|expires| now_ms >= expires)
 }
 
-/// What `bearer` may do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(kani, derive(kani::Arbitrary))]
 pub enum Admission {
-    /// The server needs no token.
     NoneRequired,
-    /// Send the secret at this generation.
     Bearer { generation: u64 },
-    /// Consent is required, or the token must not be sent.
     Unauthorized,
-    /// A broader scope needs a new consent. Do not refresh or replay.
     InsufficientScope,
-    /// Join or start the one refresh of the current generation.
     NeedsRefresh,
 }
 
-/// A discovery the owner checked against the configured resource.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AcceptedDiscoveryCore<Text = String, Scopes = Vec<Text>> {
     pub issuer: Text,
@@ -1129,7 +1090,6 @@ pub struct AcceptedDiscoveryCore<Text = String, Scopes = Vec<Text>> {
 
 pub type AcceptedDiscovery = AcceptedDiscoveryCore<String>;
 
-/// What the owner asked the chart to do.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CommandCore<Text = String, Scopes = Vec<Text>> {
     Authorize {
@@ -1151,7 +1111,6 @@ pub enum CommandCore<Text = String, Scopes = Vec<Text>> {
         state: Text,
         now_ms: u64,
         denied: bool,
-        /// Resource URL of the attempt that issued this state.
         resource: Text,
     },
     ExchangeRefused,
@@ -1202,7 +1161,6 @@ pub enum CommandCore<Text = String, Scopes = Vec<Text>> {
 
 pub type Command = CommandCore<String>;
 
-/// Work the owner performs after a step. Order is the order to run them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Effect {
     RecordIntent { action: &'static str },
@@ -1219,7 +1177,6 @@ pub enum Effect {
     AbandonAttempt,
 }
 
-/// Why a command did not move the chart the way the caller hoped.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(kani, derive(kani::Arbitrary))]
 pub enum Refusal {
@@ -1242,7 +1199,6 @@ pub enum Refusal {
     JoinRevoke,
 }
 
-/// The chart's answer.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DecisionCore<ServerId, Text = String, Scopes = Vec<Text>> {
     pub auth: ServerAuthCore<ServerId, Text, Scopes>,

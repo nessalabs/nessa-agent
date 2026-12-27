@@ -659,7 +659,6 @@ fn encode_with_foreign_token(announcement: &[u8], token: &[u8; 32]) -> Vec<u8> {
 }
 
 fn low_order_public() -> [u8; 32] {
-    // A canonical low-order Curve25519 point. X25519 against it is 32 zero bytes.
     let mut public = [0u8; 32];
     public[0] = 1;
     assert!(
@@ -708,7 +707,6 @@ fn restarted_installed_dialer_delivers_the_missing_install_to_offered_grantor() 
         },
     );
     let (installed, _) = offered.receive(Inbound::Stored { generation }, &mut || key(24));
-    // Crash after the durable MAC write, before either outgoing acknowledgement.
     let mut dialer = Session::new(
         Role::Dialer,
         Phase::Active,

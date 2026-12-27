@@ -1,5 +1,3 @@
-//! The current persisted backup format shared by live storage and offline verification.
-
 use super::deletion_decode::decode_inventory;
 use super::manifest_decode::decode_manifest;
 use crate::application::{

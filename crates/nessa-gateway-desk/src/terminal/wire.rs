@@ -1,14 +1,3 @@
-//! pty-runtime's terminal client protocol, version 1
-//! (`client/PROTOCOL.md` in nessalabs/pty-runtime), and the
-//! projection-to-frame diff that makes it. Taken from that repository's
-//! reference server (`client/server/src/wire.rs`, same revision as the
-//! pinned crate) so the window paints exactly what its reference client
-//! paints. The changes: `Row` and `Cursor` are `Clone` (a large frame is
-//! cut into several), and `ClientMessage` is not needed here,
-//! because a view's input arrives as product methods.
-//!
-//! The server renders, so everything here turns a `TerminalView` into
-//! something a window can paint without knowing anything about terminals.
 use pty_runtime::terminal::{
     MouseEncoding, MouseTracking, TerminalCell, TerminalColor, TerminalCursor, TerminalModes,
     TerminalPalette, TerminalStyle, TerminalView, Underline,
@@ -28,7 +17,6 @@ pub struct Cursor {
 #[derive(Clone, Debug, Serialize)]
 pub struct Row {
     pub y: u16,
-    /// `[text, width, style_id]` per cell.
     pub cells: Vec<(String, u8, u32)>,
 }
 
@@ -57,7 +45,6 @@ pub struct WireStyle {
     pub underline: &'static str,
 }
 
-/// Style identity without the allocated id, so interning can reuse entries.
 #[derive(Debug, Default, PartialEq, Eq, Hash, Clone)]
 struct StyleKey {
     fg: Option<[u8; 3]>,
@@ -111,10 +98,7 @@ pub enum ServerMessage {
         alternate_screen: bool,
         bracketed_paste: bool,
         application_cursor: bool,
-        /// Which events the program wants: none, press, press_release,
-        /// button_motion or any_motion.
         mouse: &'static str,
-        /// How it expects them encoded: legacy or sgr.
         mouse_encoding: &'static str,
     },
     Frame {
@@ -122,18 +106,13 @@ pub enum ServerMessage {
         seq: u64,
         cursor: Cursor,
         rows: Vec<Row>,
-        /// The current window, so a client knows how far back it can scroll
-        /// without having to ask first.
         total: u64,
         scrollback: u64,
     },
     History {
         v: u32,
-        /// Where the read actually began after clamping into the window.
         start: u64,
         rows: Vec<Row>,
-        /// Rows the engine currently holds, and how many are scrollback. A
-        /// client re-anchors from these when eviction moves the window.
         total: u64,
         scrollback: u64,
     },
@@ -166,11 +145,6 @@ impl From<&TerminalPalette> for WirePalette {
     }
 }
 
-/// Resolve a color to literal sRGB, or leave it to the client's default.
-///
-/// Palette entries are resolved here rather than in the browser so a client
-/// never has to carry terminal color rules, and so an OSC palette override is
-/// applied by whoever actually knows about it.
 fn color(value: &TerminalColor, palette: &TerminalPalette) -> Option<[u8; 3]> {
     match value {
         TerminalColor::Default => None,
@@ -190,23 +164,13 @@ fn underline(value: Underline) -> &'static str {
     }
 }
 
-/// Interns styles so a frame carries small integers rather than repeating a
-/// full style on every cell. Terminals reuse a handful of styles across a whole
-/// screen, so this is most of the wire saving.
-///
-/// The table is finite: a truecolor animation that keeps inventing RGB pairs
-/// cannot grow it without bound. At capacity the table resets, identifiers
-/// restart at 1, and the next `ready` / `styles` exchange replaces the client's
-/// map before those ids are reused.
 const STYLE_CAP: usize = 512;
 
 #[derive(Default)]
 pub struct StyleTable {
     ids: HashMap<StyleKey, u32>,
     pending: Vec<WireStyle>,
-    /// Set when ids were discarded mid-encode; the caller must rebuild the frame.
     restarted: bool,
-    /// After one reset in an encode pass, further new styles map to default (0).
     capped: bool,
 }
 
@@ -243,8 +207,6 @@ impl StyleTable {
         }
         if self.ids.len() >= STYLE_CAP {
             if self.capped {
-                // One screen can still invent more distinct colours than the
-                // budget; refuse further growth rather than looping resets.
                 return 0;
             }
             self.ids.clear();
@@ -252,7 +214,6 @@ impl StyleTable {
             self.restarted = true;
             self.capped = true;
         }
-        // Zero is reserved for the default style, so identifiers start at one.
         let id = self.ids.len() as u32 + 1;
         let mut wire = wire;
         wire.id = id;
@@ -261,15 +222,10 @@ impl StyleTable {
         id
     }
 
-    /// Styles first seen since the previous call, to send before the frame
-    /// that references them.
     pub fn take_pending(&mut self) -> Vec<WireStyle> {
         std::mem::take(&mut self.pending)
     }
 
-    /// Drop every interned style. Required when the client is told to forget
-    /// its table (a new `ready`), or previously allocated ids would be reused
-    /// without retransmission.
     pub fn clear(&mut self) {
         self.ids.clear();
         self.pending.clear();
@@ -294,9 +250,6 @@ fn encode_row(cells: &[TerminalCell], styles: &mut StyleTable, palette: &Termina
     }
 }
 
-/// Encode retained rows for the wire, reusing the row encoding a frame uses.
-/// The bool is true when the shared style table had to reset; the caller must
-/// send `ready` before `styles` so the client drops stale identifiers.
 pub fn encode_history(
     history: &pty_runtime::terminal::TerminalHistory,
     styles: &mut StyleTable,
@@ -310,8 +263,6 @@ pub fn encode_history(
         if cols > 0 {
             for (index, chunk) in history.cells.chunks(cols).enumerate() {
                 let mut row = encode_row(chunk, styles, palette);
-                // Rows are numbered absolutely so a client can place them without
-                // tracking how many it has already received.
                 row.y = u16::try_from(history.start + index as u64).unwrap_or(u16::MAX);
                 rows.push(row);
             }
@@ -324,7 +275,6 @@ pub fn encode_history(
     }
 }
 
-/// What the client has already been shown, so only differences are sent.
 #[derive(Default)]
 pub struct Sent {
     rows: Vec<Vec<TerminalCell>>,
@@ -337,8 +287,6 @@ pub struct Sent {
 }
 
 impl Sent {
-    /// Messages that bring the client up to date, in the order they must be
-    /// sent: styles before the frame that uses them.
     pub fn diff(
         &mut self,
         view: &TerminalView,
@@ -350,10 +298,6 @@ impl Sent {
         let cols = usize::from(view.size.cols());
         let rows = usize::from(view.size.rows());
 
-        // `ready` carries the geometry as well as the palette, so it has to be
-        // re-sent when either changes. A resize that only moved the dimensions
-        // would otherwise leave the client rendering at the previous width,
-        // which is what a shrink followed by a grow used to look like.
         let palette = WirePalette::from(&view.palette);
         let size = (view.size.cols(), view.size.rows());
         let palette_changed = self.palette.as_ref() != Some(&palette);
@@ -367,10 +311,6 @@ impl Sent {
             });
             self.palette = Some(palette);
             self.size = Some(size);
-            // Geometry or palette changes force a full frame rewrite. Drop the
-            // style table too: the client clears its map on every `ready`, so
-            // ids must be retransmitted (and a long session cannot keep an
-            // unbounded interned set across resizes either).
             self.rows.clear();
             styles.clear();
         }
@@ -396,8 +336,6 @@ impl Sent {
             self.modes = Some(view.modes);
         }
 
-        // A resize changes what every row means, so nothing retained about the
-        // old geometry can be compared against the new one.
         if self.rows.len() != rows || self.rows.first().is_some_and(|r| r.len() != cols) {
             self.rows = vec![Vec::new(); rows];
         }
@@ -423,16 +361,12 @@ impl Sent {
             if !styles.take_restarted() {
                 break;
             }
-            // Ids were recycled mid-frame; rebuild from a clean table so no
-            // cell keeps a pre-reset identifier.
             style_reset = true;
             styles.clear();
             self.rows = vec![Vec::new(); rows];
         }
 
         if style_reset {
-            // Same geometry/palette, but the client must drop stale ids before
-            // the new `styles` message reuses them.
             if !messages
                 .iter()
                 .any(|message| matches!(message, ServerMessage::Ready { .. }))
@@ -454,16 +388,9 @@ impl Sent {
             });
         }
 
-        // The cursor moves without any cell changing: backspace at a prompt,
-        // arrow keys, a program repositioning. Diffing rows alone would leave
-        // the caret stranded where it last happened to be drawn.
         let cursor_moved = self.cursor != Some(view.cursor);
         self.cursor = Some(view.cursor);
 
-        // History can grow or evict while the visible cells and the cursor
-        // stay exactly as they were -- blank output at a pinned prompt does
-        // both. The client clamps its scroll requests against these counts, so
-        // leaving them unsent strands it at a position it can no longer leave.
         let totals_moved = self.totals != Some((total, scrollback));
         self.totals = Some((total, scrollback));
 

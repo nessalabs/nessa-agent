@@ -1,4 +1,3 @@
-//! Real loopback HTTP cancellation, with a synthetic token and no provider traffic.
 use super::*;
 use nessa_github::application::GithubApp;
 use nessa_github_https::GithubHttps;
@@ -62,8 +61,6 @@ async fn cancelled_http_read_and_queued_read_release_disconnect() {
     assert!(request
         .to_ascii_lowercase()
         .contains("authorization: bearer ghu_synthetic_http\r\n"));
-    // The server deliberately sends no response. Queue a second call and a
-    // Disconnect behind that real, already authenticated GET.
     let disconnect = connections.disconnect(caller("http-test"));
     tokio::pin!(disconnect);
     assert!(futures_util::poll!(&mut disconnect).is_pending());

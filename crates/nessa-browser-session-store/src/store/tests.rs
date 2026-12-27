@@ -54,9 +54,6 @@ impl Clock for Authority {
         100_000
     }
 }
-/// A clock reading later than any instant these tests journal, so reopening a
-/// store exercises replay rather than the implausible-state sweep. Tests about
-/// the sweep itself call `PersistentSessions::open` with their own reading.
 const REPLAY_NOW: u64 = 100 + 2 * IDLE_SECONDS;
 fn reopen(path: &std::path::Path) -> Result<PersistentSessions, JournalOpenError> {
     PersistentSessions::open(journal(path), REPLAY_NOW)
@@ -97,7 +94,6 @@ async fn session(expires_at: Option<u64>) -> BrowserSessionState {
                 MembershipStatus::Active,
             );
             let revision = 1;
-            // This fixture explicitly creates its own original product issuance.
             let original = nessa_auth::domain::CredentialTransition::new(
                 credential.id().clone(),
                 None,
@@ -186,7 +182,6 @@ async fn renewal_crosses_original_deadline_and_restart_then_logout_is_durable() 
     drop(store);
     let store = reopen(&path).unwrap();
     assert!(store.get(id).await.unwrap().is_none());
-    // Durable bytes are inspected only after releasing exclusive journal ownership.
     drop(store);
     let records = journal_text(path).unwrap();
     let last: StoredRecord = serde_json::from_str(records.lines().last().unwrap()).unwrap();
@@ -329,7 +324,6 @@ async fn abandoned_replacement_restores_prior_session_in_one_durable_audit_recor
     let store = reopen(&path).unwrap();
     assert!(store.get(prior_id).await.unwrap().is_some());
     assert!(store.get(replacement_id).await.unwrap().is_none());
-    // Durable bytes are inspected only after releasing exclusive journal ownership.
     drop(store);
     let records = journal_text(path).unwrap();
     let record: StoredRecord = serde_json::from_str(records.lines().last().unwrap()).unwrap();
@@ -387,9 +381,6 @@ async fn abandoned_replacement_restores_the_exact_prior_state_removed_by_insert(
 
 #[tokio::test]
 async fn abandoned_replacement_is_reclaimed_after_its_prior_expires() {
-    // A login that outlives the remainder of the prior's idle window: the prior
-    // is no longer restorable when cleanup runs, which must not keep the
-    // undisclosed replacement alive.
     let directory = private_directory();
     let path = directory.path().join("expired-prior.jsonl");
     let prior_id = "6".repeat(64);
@@ -442,7 +433,6 @@ async fn abandoned_replacement_is_reclaimed_after_its_prior_expires() {
 
 #[tokio::test]
 async fn abandoned_replacement_restores_a_prior_active_for_one_more_second() {
-    // The moment before the case above: still restorable, so it is restored.
     let directory = private_directory();
     let store = reopen(&directory.path().join("just-active-prior.jsonl")).unwrap();
     let prior_id = "8".repeat(64);
@@ -502,7 +492,6 @@ async fn abandoned_replacement_leaves_a_prior_id_a_later_login_now_owns() {
         .await
         .unwrap()
         .expect("active prior was replaced");
-    // The freed ID is taken again before the abandoned login is reclaimed.
     let competing = BrowserSessionState::new(
         credential_id(),
         session_origin("https://127.0.0.1:1443"),
@@ -525,8 +514,6 @@ async fn abandoned_replacement_leaves_a_prior_id_a_later_login_now_owns() {
 
 #[tokio::test]
 async fn abandoned_replacement_must_still_restore_a_prior_that_can_be_restored() {
-    // The caller's own check refuses a cleanup that does not name the prior it
-    // replaced, before any record is built.
     let directory = private_directory();
     let store = reopen(&directory.path().join("omitted-caller.jsonl")).unwrap();
     let prior_id = "c".repeat(64);
@@ -561,9 +548,6 @@ async fn abandoned_replacement_must_still_restore_a_prior_that_can_be_restored()
 
 #[tokio::test]
 async fn replay_rejects_dropping_a_prior_that_was_still_restorable() {
-    // The same omission written straight into the journal, which is the only way
-    // to reach the replay rule itself: the caller check above never gets there.
-    // A prior that was active at the record's own instant must be restored by it.
     let directory = private_directory();
     let path = directory.path().join("dropped-restorable-prior.jsonl");
     let store = reopen(&path).unwrap();
@@ -618,8 +602,6 @@ async fn replay_rejects_dropping_a_prior_that_was_still_restorable() {
 
 #[tokio::test]
 async fn replay_accepts_dropping_a_prior_that_had_expired_by_the_record() {
-    // The positive half of the same rule, also reached only through replay: the
-    // record that legitimately omits an expired prior must still reopen.
     let directory = private_directory();
     let path = directory.path().join("dropped-expired-prior.jsonl");
     let store = reopen(&path).unwrap();
@@ -892,7 +874,6 @@ async fn expiry_and_failed_audit_writes_never_report_success_or_resurrect_sessio
         .renew(id.clone(), 100 + IDLE_SECONDS, credential_id())
         .await
         .is_err());
-    // Durable bytes are inspected only after releasing exclusive journal ownership.
     drop(store);
     let record: StoredRecord =
         serde_json::from_str(journal_text(&path).unwrap().lines().last().unwrap()).unwrap();
@@ -1020,7 +1001,6 @@ async fn every_automatic_invalidation_retains_its_typed_cause_without_an_initiat
             .remove(id, 101, invalidation_reason(error).unwrap(), None)
             .await
             .unwrap();
-        // Durable bytes are inspected only after releasing exclusive journal ownership.
         drop(store);
         let record: StoredRecord =
             serde_json::from_str(journal_text(path).unwrap().lines().last().unwrap()).unwrap();
@@ -1030,7 +1010,6 @@ async fn every_automatic_invalidation_retains_its_typed_cause_without_an_initiat
         assert!(record.changes[0].after.is_none());
     }
     assert!(invalidation_reason(AccessError::Unavailable).is_none());
-    // This is the public invalidation mapping, not an enrollment HTTP pipeline.
     assert!(invalidation_reason(AccessError::Denied).is_none());
     let path = dir.path().join("policy-denial.jsonl");
     let store = reopen(&path).unwrap();
@@ -1217,10 +1196,6 @@ fn last_record(path: &std::path::Path) -> StoredRecord {
 
 #[tokio::test]
 async fn a_renewal_no_clock_can_vouch_for_is_retired_at_the_next_open() {
-    // The journal never constrains a record's own instant, so a renewal written
-    // with a forged `at` is indistinguishable from one written honestly. Passing
-    // that instant to `renew` produces the exact bytes the forgery would, and
-    // chaining it is what would otherwise keep a session alive indefinitely.
     let directory = private_directory();
     let path = directory.path().join("forged-renewal.jsonl");
     let store = reopen(&path).unwrap();
@@ -1248,17 +1223,12 @@ async fn a_renewal_no_clock_can_vouch_for_is_retired_at_the_next_open() {
     assert!(record.changes[0].before.is_some());
     assert!(record.changes[0].after.is_none());
 
-    // The retirement is a fact about the record, not about the clock that wrote
-    // it: replaying it under the forged reading reaches the same verdict.
     let store = PersistentSessions::open(journal(&path), forged_at + IDLE_SECONDS).unwrap();
     assert!(store.get(id).await.unwrap().is_none());
 }
 
 #[tokio::test]
 async fn a_forward_clock_excursion_costs_a_sign_in_and_never_wedges_the_store() {
-    // The failure the reverted ordering guard introduced: an instant the clock
-    // later disagrees with must not leave the store unable to write. Sign-out
-    // in particular has to keep working.
     let directory = private_directory();
     let path = directory.path().join("clock-excursion.jsonl");
     let excursion = 10_000_000;
@@ -1312,11 +1282,6 @@ async fn renewals_within_the_tolerance_survive_and_the_next_second_does_not() {
 
 #[tokio::test]
 async fn a_login_cannot_replace_a_prior_whose_renewal_the_record_precedes() {
-    // Why restoration needs no plausibility rule of its own. A prior can only
-    // be remembered by the record that replaced it, and that record carried it
-    // as a `before`, so it could not precede the prior's own renewal. Any later
-    // record restoring it cannot precede that one either. The sweep at `open`
-    // is therefore the only place a clock has to be consulted.
     let directory = private_directory();
     let path = directory.path().join("preceded-prior.jsonl");
     let store = reopen(&path).unwrap();
@@ -1339,7 +1304,6 @@ async fn a_login_cannot_replace_a_prior_whose_renewal_the_record_precedes() {
     );
     drop(store);
 
-    // And the prior itself does not survive a clock that disagrees with it.
     let store = PersistentSessions::open(journal(&path), 100).unwrap();
     assert!(store.get(prior_id).await.unwrap().is_none());
 }
@@ -1357,8 +1321,6 @@ async fn a_journal_at_its_bound_cannot_retire_implausible_state_and_fails_closed
     drop(store);
     let exact_bound = journal_len(&path);
 
-    // The same journal refuses the same sweep on every start, so this is
-    // not the retried `Unavailable`.
     let refused = PersistentSessions::open_bounded(journal(&path), exact_bound, 100).err();
     assert_eq!(
         refused,
@@ -1370,8 +1332,6 @@ async fn a_journal_at_its_bound_cannot_retire_implausible_state_and_fails_closed
     assert!(PersistentSessions::open_bounded(journal(&path), exact_bound, excursion).is_ok());
 }
 
-/// Each thing replay refuses says where, and is told apart from a journal
-/// that could not be opened (docs/adr/todo/202-versioned-local-datasets.md).
 #[tokio::test]
 async fn what_replay_refuses_is_unreadable_and_names_its_line() {
     let directory = private_directory();
@@ -1385,7 +1345,6 @@ async fn what_replay_refuses_is_unreadable_and_names_its_line() {
     let valid = journal_text(&path).unwrap();
     for (contents, line, problem) in [
         (format!("{valid}not json\n"), 2, "is not a journal record"),
-        // The same record twice: its sequence is not the next one.
         (format!("{valid}{valid}"), 2, "is not a legal next step"),
     ] {
         write_journal(&path, &contents).unwrap();
@@ -1397,7 +1356,6 @@ async fn what_replay_refuses_is_unreadable_and_names_its_line() {
             }),
             "{contents}"
         );
-        // Refused, never repaired.
         assert_eq!(journal_text(&path).unwrap(), contents);
     }
 }

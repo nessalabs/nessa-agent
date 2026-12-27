@@ -1,11 +1,3 @@
-//! Fit one image file to limits given on the command line.
-//!
-//! ```text
-//! cargo run -p nessa-images --example fit -- photo.heic fitted 3750000 2000
-//! ```
-//!
-//! writes `fitted.jpg` or `fitted.png`. The library itself reads no files; this
-//! example does the reading and writing around it.
 use nessa_images::{normalize, Encoding, Limits};
 use std::{env, error::Error, fs};
 

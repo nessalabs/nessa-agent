@@ -1,10 +1,3 @@
-//! The one GitHub sign-in this gateway holds, and every change to it.
-//!
-//! All state changes serialize within their captured vault generation. A new
-//! generation never waits for a departed generation's provider request. Cached state and storage work carry
-//! their immutable vault generation. One compare-and-publish boundary admits
-//! cache changes, and terminal operations take ownership before awaiting audit.
-//! The ordering tables are in `docs/design/github-connect.md` and ADR 1152.
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
@@ -31,28 +24,18 @@ use nessa_github::domain::{
 };
 use nessa_timer::{within, Moment, Timer};
 
-/// Why a change was not made as asked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GithubError {
-    /// GitHub could not be reached to ask for a code. Nothing changed.
     Unreachable,
-    /// GitHub refused the app. Nothing changed.
     Rejected,
-    /// The token could not be deleted; the sign-in is still kept.
     StoreUnavailable,
-    /// A record could not be kept. Before a change, nothing changed; after a
-    /// sign-out's token was deleted, it is deleted (read the status again).
     AuditUnavailable,
 }
 
-/// A repository read could not return a GitHub answer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GithubReadError {
-    /// Nessa holds no connected GitHub sign-in at this call.
     NotConnected,
-    /// The caller stopped the read or dropped its cancellation sender.
     Cancelled,
-    /// GitHub or its response refused the bounded read.
     Api(GithubReadFailure),
 }
 
@@ -62,7 +45,6 @@ pub struct GithubWriteOutcome {
     pub created: bool,
 }
 
-/// The sign-in, and what changes it.
 #[derive(Clone, Debug)]
 pub struct GithubLease {
     generation: u64,
@@ -117,12 +99,9 @@ struct Inner {
 enum State {
     SignedOut {
         last: Option<ConnectEnd>,
-        /// The end named in `last` is not in the audit.
         unrecorded: bool,
     },
     Connecting(Attempt),
-    /// Completion owns the terminal operation; this immutable projection keeps
-    /// status pending until both durable receipts arrive. It owns no poll task.
     Saving {
         generation: u64,
         user_code: String,
@@ -133,7 +112,6 @@ enum State {
         generation: u64,
         serial: u64,
         sign_in: GithubSignIn,
-        /// A failed sign-out of it is not in the audit.
         unrecorded: bool,
     },
 }
@@ -148,7 +126,6 @@ impl State {
             }
         }
     }
-    /// Signed out, with the end of the latest attempt (if any) on record.
     fn signed_out(last: Option<ConnectEnd>) -> Self {
         Self::SignedOut {
             last,
@@ -168,9 +145,6 @@ struct Attempt {
 }
 
 impl GithubConnections {
-    /// The sign-in kept from an earlier run, or none. A store that cannot be
-    /// read is signed out, and says so. Only the Unix composition runs
-    /// agents, so only it builds one.
     #[cfg(any(unix, test, feature = "test-support"))]
     pub async fn load(
         api: Arc<dyn GithubApi>,
@@ -181,9 +155,6 @@ impl GithubConnections {
         tasks: Arc<dyn Tasks>,
     ) -> Self {
         let generation = access.generation();
-        // The plaintext file is not the store. Remove it before asking whether
-        // the vault is unlocked, and do not read it. A failed delete is the
-        // startup result; it is not a clean signed-out.
         let saved = if store.discard_plaintext().await.is_err() {
             tracing::error!("the plaintext GitHub sign-in could not be removed");
             Err(StoreUnavailable)
@@ -224,9 +195,6 @@ impl GithubConnections {
         }
     }
 
-    /// Which sign-in is in use, new for every sign-in this run, and its
-    /// GitHub account; `None` when there is none. A read made under one is
-    /// not shown under another.
     pub fn signed_in(&self) -> Option<(u64, u64)> {
         match &*self.inner.state.lock().unwrap() {
             State::Connected {
@@ -241,14 +209,10 @@ impl GithubConnections {
         }
     }
 
-    /// Project current state, retiring a stale cache first. Retirement may perform
-    /// one blocking cleanup audit when a pending sign-in belongs to an old vault.
     pub fn status(&self) -> GithubStatus {
         self.inner.status()
     }
 
-    /// Project a token only from the current unlock generation. Like `status`,
-    /// this can perform one blocking stale-attempt cleanup audit.
     pub fn token(&self) -> Option<AccessToken> {
         self.account_token().map(|(_, token)| token)
     }
@@ -322,10 +286,6 @@ impl GithubConnections {
         }
     }
 
-    /// Read one resource within the vault generation that admitted this call.
-    /// The generation's change gate orders local reads before Disconnect.
-    /// Cancellation drops the lock wait or HTTP future; a sent GET may already
-    /// have reached GitHub.
     pub async fn read_repository(
         &self,
         repository: &GithubRepository,
@@ -355,8 +315,6 @@ impl GithubConnections {
                 read.map_err(|_| GithubReadError::NotConnected)?
             }
         });
-        // Cancellation can arrive as the gate opens. Inspect it before copying
-        // the token, and let it win over a simultaneously ready adapter below.
         if *stop.borrow() || stop.has_changed().is_err() {
             return Err(GithubReadError::Cancelled);
         }
@@ -431,8 +389,6 @@ impl GithubConnections {
         Err(GithubReadError::Api(GithubReadFailure::Unauthorized))
     }
 
-    /// Read the signed-in person's own installations within the vault
-    /// generation that admitted this call, as `read_repository` does.
     pub async fn read_user(&self, read: GithubUserRead) -> Result<Value, GithubReadError> {
         let generation = self
             .inner
@@ -570,7 +526,6 @@ impl GithubConnections {
         Err(GithubReadError::Api(GithubReadFailure::Unauthorized))
     }
 
-    /// Restore encrypted persistence after an explicit vault unlock. No provider call.
     pub async fn restore(&self) -> Result<(), GithubError> {
         if self.inner.store.discard_plaintext().await.is_err() {
             tracing::error!("the plaintext GitHub sign-in could not be removed");
@@ -617,13 +572,10 @@ impl GithubConnections {
             .ok_or(GithubError::StoreUnavailable)?;
         Ok(())
     }
-    /// Vault closure removes cached token/code ownership without deleting persistence.
     pub fn clear_locked(&self) -> Result<(), AuditUnavailable> {
         self.inner.retire_stale()
     }
 
-    /// Start a sign-in, or answer the one already waiting or held: asking
-    /// again is safe.
     pub async fn connect(&self, caller: GithubCaller) -> Result<GithubStatus, GithubError> {
         let inner = &self.inner;
         let generation = inner
@@ -663,9 +615,6 @@ impl GithubConnections {
                         GithubError::Unreachable,
                     ),
                 };
-                // Nothing started, whether or not the end is on record: the
-                // answer says why it did not, and the status that it is not
-                // on record.
                 let unrecorded = inner
                     .audit
                     .record(&record(GithubAuditEvent::ConnectEnded { end, cause }))
@@ -720,8 +669,6 @@ impl GithubConnections {
         Ok(inner.status())
     }
 
-    /// Stop the sign-in waiting, if one is. A sign-in already held is left
-    /// as it is: that is [`Self::disconnect`]'s.
     pub async fn cancel(&self, caller: GithubCaller) -> Result<GithubStatus, GithubError> {
         let generation = self
             .inner
@@ -735,9 +682,6 @@ impl GithubConnections {
         self.inner.cancel_held(caller).await
     }
 
-    /// Forget the sign-in held, or stop the one waiting. GitHub keeps the
-    /// authorization until the person revokes it there; this gateway no
-    /// longer holds or gives out its token.
     pub async fn disconnect(&self, caller: GithubCaller) -> Result<GithubStatus, GithubError> {
         let inner = &self.inner;
         let generation = inner
@@ -748,7 +692,6 @@ impl GithubConnections {
         inner
             .retire_stale()
             .map_err(|_| GithubError::AuditUnavailable)?;
-        // Read, then let go of the state before answering from it.
         let held = match &*inner.state.lock().unwrap() {
             State::Connected { sign_in, .. } => Held::SignedIn(sign_in.account.clone()),
             State::Connecting(_) | State::Saving { .. } => Held::Waiting,
@@ -757,9 +700,6 @@ impl GithubConnections {
         let account = match held {
             Held::SignedIn(account) => account,
             Held::Waiting => return inner.cancel_held(caller).await,
-            // Nothing is held, but a token whose save failed after it was
-            // written may still be on disk: it goes too, or the next start
-            // would hold it.
             Held::Nothing => {
                 inner
                     .store
@@ -781,8 +721,6 @@ impl GithubConnections {
             .await
             .map_err(|_| GithubError::AuditUnavailable)?;
         if inner.store.delete(generation).await.is_err() {
-            // Still signed in, and refused for that; a failure the audit
-            // will not keep either is said by the status too.
             if inner
                 .audit
                 .record(&record(GithubAuditEvent::DisconnectFailed))
@@ -805,7 +743,6 @@ impl GithubConnections {
             .await
             .is_err()
         {
-            // Signed out all the same: the token is gone.
             inner.publish(
                 generation,
                 State::SignedOut {
@@ -819,7 +756,6 @@ impl GithubConnections {
     }
 }
 
-/// What `disconnect` found held.
 enum Held {
     SignedIn(nessa_github::domain::GithubAccount),
     Waiting,
@@ -972,8 +908,6 @@ impl Inner {
         Ok(guard)
     }
 
-    /// Same-session IO and publication have one ordering owner. Replacing the
-    /// gate for a new vault generation never makes its unlock wait on old IO.
     async fn change_in(
         &self,
         generation: u64,
@@ -1001,7 +935,6 @@ impl Inner {
         }
     }
 
-    /// The held generation, not current availability, decides which cache is retired.
     fn retire_stale(&self) -> Result<(), AuditUnavailable> {
         let previous = {
             let mut state = self.state.lock().unwrap();
@@ -1074,7 +1007,6 @@ impl Inner {
         }
     }
 
-    /// Cancel the attempt waiting, with `changes` held.
     async fn cancel_held(&self, by: GithubCaller) -> Result<GithubStatus, GithubError> {
         let attempt = {
             let mut state = self.state.lock().unwrap();
@@ -1089,9 +1021,6 @@ impl Inner {
         };
         let generation = attempt.generation;
         attempt.poll.abort();
-        // The cancel stands whether or not its record can be kept: the
-        // attempt is not left polling for a code nobody is shown. A missing
-        // record is refused now and said by the status after.
         let recorded = self
             .audit
             .record(&GithubAuditRecord {
@@ -1113,7 +1042,6 @@ impl Inner {
         Ok(self.status())
     }
 
-    /// The attempt `operation_id`'s caller, while it is the one waiting.
     fn waiting(&self, operation_id: &str) -> Option<(GithubCaller, u64)> {
         if self.retire_stale().is_err() {
             tracing::error!("GitHub vault cleanup audit failed");
@@ -1141,8 +1069,6 @@ impl Inner {
         }
         match std::mem::replace(&mut *state, State::signed_out(None)) {
             State::Connecting(attempt) => {
-                // Taking terminal ownership and replacing the public projection
-                // are one transition; a status read cannot observe the temporary value.
                 *state = projection(&attempt);
                 Some(attempt)
             }
@@ -1150,8 +1076,6 @@ impl Inner {
         }
     }
 
-    /// End the attempt `operation_id` without a sign-in, if it is still the
-    /// one waiting.
     async fn end(&self, operation_id: &str, end: ConnectEnd, cause: EndCause) {
         let Some((_, generation)) = self.waiting(operation_id) else {
             return;
@@ -1164,7 +1088,6 @@ impl Inner {
         };
         let generation = attempt.generation;
         let caller = attempt.caller;
-        // The attempt ends either way; a missing record is said, not hidden.
         let unrecorded = self
             .audit
             .record(&GithubAuditRecord {
@@ -1186,8 +1109,6 @@ impl Inner {
         );
     }
 
-    /// Keep `sign_in` for the attempt `operation_id`, if it is still the one
-    /// waiting: recorded first, then stored, then given to agents.
     async fn complete(&self, operation_id: &str, sign_in: GithubSignIn) {
         let Some((_, generation)) = self.waiting(operation_id) else {
             return;
@@ -1220,7 +1141,6 @@ impl Inner {
             .is_err()
         {
             tracing::error!("a GitHub sign-in could not be recorded; its token is dropped");
-            // The end itself says the record is what failed.
             self.publish(
                 generation,
                 State::signed_out(Some(ConnectEnd::AuditUnavailable)),
@@ -1228,10 +1148,6 @@ impl Inner {
             return;
         }
         if self.store.save(generation, &sign_in).await.is_err() {
-            // A save can fail after the file was already written (its
-            // directory not synced): delete it, so a dropped token is never
-            // held again at the next start. A file that cannot be deleted
-            // either is said in the log; disconnecting deletes it later.
             if self.store.delete(generation).await.is_err() {
                 tracing::error!("a GitHub sign-in that could not be stored could not be deleted");
             }
@@ -1273,10 +1189,6 @@ impl Inner {
     }
 }
 
-/// Poll GitHub for the attempt `operation_id` every `interval` until it is
-/// approved, refused, or `expires_at` passes; then apply what was found. A
-/// lost answer is asked again at the next interval. Holds the owner only
-/// weakly, so a gateway that has let go of it is not kept polling.
 async fn poll(
     owner: Weak<Inner>,
     operation_id: String,
@@ -1298,7 +1210,6 @@ async fn poll(
         let next = timer.now() + interval;
         if next >= expires_at {
             timer.sleep_until(expires_at).await;
-            // Approved, but whose it is never came back: not the code's fault.
             let end = if granted.is_some() {
                 ConnectEnd::Unreachable
             } else {
@@ -1349,8 +1260,6 @@ async fn poll(
         {
             return;
         }
-        // Approved: whose it is. A lost answer is asked again until the code
-        // would have expired; a refused token is not GitHub's to give.
         match within(timer.as_ref(), expires_at, api.account(&token)).await {
             Ok(answer) => match account_step(answer) {
                 AccountStep::Signed(account) => {

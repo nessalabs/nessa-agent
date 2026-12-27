@@ -1,5 +1,3 @@
-//! Admission consumes current credential and principal-grant facts. Transport
-//! preparation and persistence are separate owners; a MAC never grants access.
 use nessa_auth::application::ports::{
     AccessAdmission, AccessError, AccessHold, AccessSnapshot, Clock,
 };
@@ -19,15 +17,12 @@ pub enum AdmissionFailure {
     Unavailable,
 }
 
-/// Both authorities remain fenced until the bounded attempt completes.
 pub struct DeliveryHold {
     _credential: AccessHold,
     _grant: RevisionHold,
 }
 
 impl DeliveryHold {
-    /// Recheck immediately before dispatch, after its durable Sending receipt.
-    /// A hold fences mutation; it does not suspend absolute credential expiry.
     pub fn is_valid_at(&self, now_seconds: u64) -> bool {
         self._credential
             .snapshot
@@ -36,9 +31,6 @@ impl DeliveryHold {
     }
 }
 
-/// One dispatch owns partial authority separately from its physical metadata
-/// future. Cancellation releases both fences permanently; the supervisor still
-/// joins that future. This value supplies no policy decision by itself.
 pub struct DispatchAdmission {
     state: Mutex<DispatchState>,
 }
@@ -98,7 +90,6 @@ impl DispatchAdmission {
             state.checked = false;
             (state.credential.take(), state.grant.take())
         };
-        // Reverse acquisition order, with no ownership mutex held while waking writers.
         drop(grant);
         drop(credential);
     }
@@ -124,8 +115,6 @@ pub struct AdmitDelivery<'a> {
 }
 
 impl AdmitDelivery<'_> {
-    /// Shared current-credential binding check for registered share and send.
-    /// No grant or physical-work lock is acquired before this original hold.
     pub(super) async fn hold_target(
         &self,
         target: &Target,
@@ -151,8 +140,6 @@ impl AdmitDelivery<'_> {
         Ok(credential)
     }
 
-    /// Lock order is credential, principal/resource grant, then short metadata
-    /// reads. Recheck the grant after locking; never use an enqueued decision.
     pub async fn execute(
         &self,
         target: &Target,
@@ -176,8 +163,6 @@ impl AdmitDelivery<'_> {
         })
     }
 
-    /// Native dispatch admission: the runtime's deadline can release partial
-    /// fences without dropping this future or detaching a physical metadata read.
     pub async fn execute_dispatch(
         &self,
         attempt: &DispatchAdmission,

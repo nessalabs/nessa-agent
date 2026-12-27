@@ -22,6 +22,5 @@ fn a_renewal_is_plausible_up_to_one_tolerance_ahead_of_the_clock() {
     assert!(lifetime.is_plausible_at(100_001));
     assert!(lifetime.is_plausible_at(100_000 - FUTURE_TOLERANCE_SECONDS));
     assert!(!lifetime.is_plausible_at(100_000 - FUTURE_TOLERANCE_SECONDS - 1));
-    // A clock reading near the end of the range must not wrap into acceptance.
     assert!(Lifetime::new(1).unwrap().is_plausible_at(u64::MAX));
 }

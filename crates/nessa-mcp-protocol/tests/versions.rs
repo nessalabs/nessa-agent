@@ -1,6 +1,3 @@
-//! Every pinned agent accepts the revision a Nessa MCP server answers its
-//! `initialize` with, as recorded from the pinned binaries by
-//! `scripts/agents/record-mcp-clients.mjs`.
 use nessa_mcp_protocol::{answered_protocol_version, NEWEST_INITIALIZE_VERSION, PROTOCOL_VERSIONS};
 use serde_json::Value;
 

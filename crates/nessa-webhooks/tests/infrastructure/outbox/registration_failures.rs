@@ -421,8 +421,6 @@ async fn substituted_reservation_is_rejected_before_auth_and_installation() {
     ];
     for (field, alter) in cases {
         for before in [false, true] {
-            // The real reserve owner refuses these malformed proposals. Test
-            // their substitution after its valid returned selection instead.
             if before && matches!(field, "purpose" | "malformed_selection" | "time_projection") {
                 continue;
             }
@@ -618,6 +616,5 @@ async fn matching_reply_cannot_turn_a_future_origin_into_current_committed_autho
     );
     assert_eq!(f.count("registrations"), 0);
     assert_eq!(f.count("registration_intents"), 1);
-    // The genuine committed proof is still recoverable without another issue.
     assert!(f.command(&f.store).execute(f.proposed()).await.is_ok());
 }

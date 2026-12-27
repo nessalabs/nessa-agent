@@ -1,4 +1,3 @@
-//! Actual saved private binding and an independently controlled pinned TLS peer.
 use crate::test_support::PrivateFixture;
 use nessa_auth::{
     adapters::pairing::{FilePairingState, NativeIdentity, NativeTransport},
@@ -233,7 +232,6 @@ impl ProductConnector for CleanupConnector {
     }
 }
 
-/// Shared actual protected handshake fixture after the canonical OpenProduct selector.
 pub(crate) fn protected_wire(transport: NativeTransport<TcpStream>) -> Wire {
     let mut wire = Wire {
         transport,

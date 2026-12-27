@@ -1,5 +1,3 @@
-//! Canonical bundle listings and the shared live inventory decoder.
-
 use crate::application::{DeletionReadError, ManifestReadError, VerificationFormat};
 use crate::infrastructure::ExportFormat;
 
@@ -325,8 +323,6 @@ fn duplicate_public_names_are_refused_before_a_later_entry_limit() {
         .lines()
         .find(|line| line.starts_with("record "))
         .unwrap();
-    // Two entries are allowed: the second is already invalid. A later third
-    // line must not change that refusal to EntryLimit.
     let repeated = raw.replacen(line, &format!("{line}\n{line}"), 1);
     assert_eq!(
         ExportFormat.manifest(&repeated, 2),

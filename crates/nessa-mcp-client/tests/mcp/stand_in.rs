@@ -21,7 +21,6 @@ async fn the_harness_initialize_is_answered_from_the_upstreams_and_not_forwarded
     assert_eq!(answer["id"], 0);
     assert_eq!(answer["result"]["protocolVersion"], "2025-06-18");
     assert_eq!(answer["result"]["serverInfo"]["name"], "fixture");
-    // Subscriptions are not offered; the rest of the capability stays.
     assert_eq!(
         answer["result"]["capabilities"]["resources"],
         json!({ "listChanged": true })
@@ -36,7 +35,6 @@ async fn the_harness_initialize_is_answered_from_the_upstreams_and_not_forwarded
         harness.next().await.unwrap(),
         json!({ "jsonrpc": "2.0", "id": 1, "result": {} })
     );
-    // The upstream was initialized once, by the client, and told so once.
     let server = launcher.server(0);
     assert_eq!(server.with_method("initialize").len(), 1);
     assert_eq!(server.with_method("notifications/initialized").len(), 1);
@@ -46,7 +44,6 @@ async fn the_harness_initialize_is_answered_from_the_upstreams_and_not_forwarded
 async fn requests_are_forwarded_under_the_connections_ids_and_answered_under_the_harness_ids() {
     let (session, _, launcher, _) = session(Behaviour::default()).await;
     let mut harness = Harness::attach(session);
-    // A number and a string spelling the same digit are two ids.
     harness
         .send(json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call",
                       "params": { "name": "echo", "arguments": { "from": "number" } } }))
@@ -57,7 +54,6 @@ async fn requests_are_forwarded_under_the_connections_ids_and_answered_under_the
     let mut answers = [harness.next().await.unwrap(), harness.next().await.unwrap()];
     answers.sort_by_key(|answer| answer["id"].to_string());
     assert_eq!(answers[0]["id"], "1");
-    // The server's error, verbatim.
     assert_eq!(
         answers[0]["error"],
         json!({ "code": -32602, "message": "unknown tool" })
@@ -67,7 +63,6 @@ async fn requests_are_forwarded_under_the_connections_ids_and_answered_under_the
         answers[1]["result"]["structuredContent"],
         json!({ "from": "number" })
     );
-    // Upstream, two distinct ids of the connection's own, neither a harness's.
     let ids: Vec<_> = launcher
         .server(0)
         .with_method("tools/call")
@@ -89,7 +84,6 @@ async fn a_cancelled_request_is_cancelled_upstream_and_never_answered() {
     let server = launcher.server(0);
     server.arrived("tools/call", 1).await;
     let upstream = server.with_method("tools/call")[0]["id"].clone();
-    // A cancellation naming another id cancels nothing.
     harness
         .send(json!({ "jsonrpc": "2.0", "method": "notifications/cancelled", "params": { "requestId": "b" } }))
         .await;
@@ -100,7 +94,6 @@ async fn a_cancelled_request_is_cancelled_upstream_and_never_answered() {
     let cancelled = server.with_method("notifications/cancelled");
     assert_eq!(cancelled.len(), 1);
     assert_eq!(cancelled[0]["params"]["requestId"], upstream);
-    // A late answer to it reaches nobody; the id is free again.
     server.send(json!({ "jsonrpc": "2.0", "id": upstream, "result": { "content": [] } }));
     harness
         .send(json!({ "jsonrpc": "2.0", "id": "a", "method": "ping" }))
@@ -125,10 +118,8 @@ fn an_answer_belongs_to_the_call_now_waiting_under_its_id() {
         let new_id = new.id();
         let mut waiting = HashMap::new();
         waiting.insert("1".to_owned(), new);
-        // The call reusing the id is answered; the old one's answer is not.
         assert!(answered_by(&waiting, "1", new_id));
         assert!(!answered_by(&waiting, "1", old));
-        // Nor one cancelled since.
         assert!(!answered_by(&waiting, "2", new_id));
         tasks.abort_all();
     });
@@ -143,8 +134,6 @@ async fn a_harness_that_closes_mid_call_closes_its_server() {
         .await;
     let server = launcher.server(0);
     server.arrived("tools/call", 1).await;
-    // The session closes: the server's stdin closes with the call unanswered,
-    // which ends it — there is nobody left to answer.
     drop(harness);
     server.stopped().await;
 }
@@ -171,7 +160,6 @@ async fn tools_the_model_may_not_see_are_left_out_of_its_lists_and_refused_if_ca
         pages: vec![vec![
             json!({ "name": "show_chart", "_meta": { "ui": { "resourceUri": "ui://f/c", "visibility": ["model", "app"] } } }),
             json!({ "name": "refresh", "_meta": { "ui": { "resourceUri": "ui://f/c", "visibility": ["app"] } } }),
-            // A `_meta.ui` that is not an object is hidden from the model (#424).
             json!({ "name": "ui_string", "_meta": { "ui": "app" } }),
             json!({ "name": "ui_array", "_meta": { "ui": ["model", "app"] } }),
             json!({ "name": "ui_number", "_meta": { "ui": 1 } }),
@@ -214,7 +202,6 @@ async fn tools_the_model_may_not_see_are_left_out_of_its_lists_and_refused_if_ca
         );
     }
     assert_eq!(server.with_method("tools/call").len(), 0);
-    // Listed again as the model's, it may be called again.
     server.set_pages(vec![vec![json!({ "name": "refresh" })]]);
     harness
         .send(json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/list" }))
@@ -223,7 +210,6 @@ async fn tools_the_model_may_not_see_are_left_out_of_its_lists_and_refused_if_ca
     harness
         .send(json!({ "jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": { "name": "refresh" } }))
         .await;
-    // Forwarded: the fixture has no such tool, and says so.
     assert_eq!(
         harness.next().await.unwrap()["error"]["message"],
         "unknown tool"
@@ -253,13 +239,11 @@ async fn resource_subscriptions_are_refused_and_not_forwarded() {
 async fn the_servers_change_notices_reach_its_stand_in() {
     let (session, _, launcher, _) = session(Behaviour::default()).await;
     let mut harness = Harness::attach(session);
-    // Serving once it answers a ping.
     harness
         .send(json!({ "jsonrpc": "2.0", "id": 1, "method": "ping" }))
         .await;
     harness.next().await.unwrap();
     let changed = json!({ "jsonrpc": "2.0", "method": "notifications/resources/list_changed" });
-    // Progress and logging are not passed on; only the change notice arrives.
     launcher
         .server(0)
         .send(json!({ "jsonrpc": "2.0", "method": "notifications/message", "params": {} }));
@@ -289,8 +273,6 @@ async fn an_answer_too_large_for_a_frame_is_an_error_for_its_id() {
     use crate::framing::MAX_FRAME_BYTES;
     let (session, _, _, _) = session(Behaviour::default()).await;
     let mut harness = Harness::attach(session);
-    // The upstream's answer fits a frame under its short id; under the
-    // harness's long one it would not.
     let id = "i".repeat(400);
     harness
         .send(json!({ "jsonrpc": "2.0", "id": id, "method": "tools/call",
@@ -305,12 +287,9 @@ async fn an_answer_too_large_for_a_frame_is_an_error_for_its_id() {
 async fn a_tool_the_sessions_list_hid_is_refused_before_the_harness_lists_any() {
     let behaviour = Behaviour {
         pages: vec![vec![
-            // An app's own tool with no UI resource of its own.
             json!({ "name": "helper", "_meta": { "ui": { "visibility": ["app"] } } }),
-            // A visibility that cannot be read: kept from the model.
             json!({ "name": "odd", "_meta": { "ui": { "visibility": "app" } } }),
             json!({ "name": "odder", "_meta": { "ui": { "visibility": ["app", 1] } } }),
-            // Unreadable even though it names the model.
             json!({ "name": "oddest", "_meta": { "ui": { "visibility": ["model", 1] } } }),
             json!({ "name": "echo" }),
         ]],
@@ -341,7 +320,6 @@ async fn a_tool_the_sessions_list_hid_is_refused_before_the_harness_lists_any() 
 async fn of_two_lists_answered_out_of_order_the_one_asked_later_decides() {
     let (session, _, launcher, _) = session(silent("tools/list")).await;
     let server = launcher.server(0);
-    // The session's own list stays unanswered: it hides nothing.
     server.arrived("tools/list", 1).await;
     let mut harness = Harness::attach(session);
     harness
@@ -357,16 +335,13 @@ async fn of_two_lists_answered_out_of_order_the_one_asked_later_decides() {
         json!({ "jsonrpc": "2.0", "id": id, "result": { "tools": [
             { "name": "refresh", "_meta": { "ui": { "visibility": [visibility] } } } ] } })
     };
-    // Asked later, answered first: the model may see it.
     server.send(answer(&asked[2]["id"], "model"));
     assert_eq!(harness.next().await.unwrap()["id"], 2);
-    // Asked earlier, answered later: it would hide it, and does not decide.
     server.send(answer(&asked[1]["id"], "app"));
     assert_eq!(harness.next().await.unwrap()["id"], 1);
     harness
         .send(json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": { "name": "refresh" } }))
         .await;
-    // Forwarded: the fixture has no such tool, and says so.
     assert_eq!(
         harness.next().await.unwrap()["error"]["message"],
         "unknown tool"
@@ -376,9 +351,7 @@ async fn of_two_lists_answered_out_of_order_the_one_asked_later_decides() {
 #[tokio::test]
 async fn a_stand_in_that_falls_behind_the_change_notices_gets_all_three() {
     let (session, _, launcher, _) = session(Behaviour::default()).await;
-    // Less room than one notice: the stand-in waits on the harness.
     let mut harness = Harness::attach_with_buffer(session, 16);
-    // Serving, and so listening for notices, once it answers a ping.
     harness
         .send(json!({ "jsonrpc": "2.0", "id": 1, "method": "ping" }))
         .await;
@@ -387,8 +360,6 @@ async fn a_stand_in_that_falls_behind_the_change_notices_gets_all_three() {
     for _ in 0..40 {
         server.send(json!({ "jsonrpc": "2.0", "method": "notifications/resources/list_changed" }));
     }
-    // Once the client has answered a request the server sent after them, its
-    // reader has passed every notice on: they have outrun the stand-in.
     server.send(json!({ "jsonrpc": "2.0", "id": "barrier", "method": "ping" }));
     server
         .arrived_where(|message| message["id"] == "barrier" && message.get("method").is_none())
@@ -447,7 +418,6 @@ async fn a_name_listed_twice_is_judged_the_same_for_the_model_and_the_app() {
             Some("ui://f/a"),
             "{index}"
         );
-        // Hints stay the first entry's: it only reads, the second does not.
         assert!(!listed.hints().destructive(), "{index}");
         assert_eq!(
             servers.tool_ui(
@@ -549,10 +519,8 @@ fn the_visibility_record_fails_closed_before_any_list_and_past_its_bound() {
             .map(|n| (format!("{prefix}{n}"), false))
             .collect()
     };
-    // Before a list has said anything, nothing is known: hidden.
     let fresh = Visibility::default();
     assert!(fresh.hidden("echo"));
-    // Within the bound, a name no list gave is the server's to decide.
     let within = Visibility::default();
     let order = within.ask();
     within.listed(
@@ -560,8 +528,6 @@ fn the_visibility_record_fails_closed_before_any_list_and_past_its_bound() {
         [("helper".to_owned(), true), ("echo".to_owned(), false)],
     );
     assert!(within.hidden("helper") && !within.hidden("echo") && !within.hidden("unlisted"));
-    // A name one list gives twice is folded before it is stored: hidden
-    // when either entry hides it, in either order (#425).
     let folded = |entries: [(bool, bool); 2]| {
         wire::one_visibility_per_name(
             entries
@@ -578,8 +544,6 @@ fn the_visibility_record_fails_closed_before_any_list_and_past_its_bound() {
     let order = within.ask();
     within.listed(order, folded([(true, true), (false, true)]));
     assert!(within.hidden("twice"));
-    // Lists past the bound together: the latest list's names stand, the
-    // earlier one's are forgotten, and anything not remembered is hidden.
     let past = Visibility::default();
     let earlier = past.ask();
     let later = past.ask();
@@ -588,8 +552,6 @@ fn the_visibility_record_fails_closed_before_any_list_and_past_its_bound() {
     assert!(!past.hidden("b1"));
     assert!(past.hidden("a1"), "forgotten past the bound, so hidden");
     assert!(past.hidden("unlisted"));
-    // The same lists, the earlier answered late: the later list's names
-    // still stand, and the late one's are what is forgotten.
     let late = Visibility::default();
     let earlier = late.ask();
     let later = late.ask();
@@ -597,7 +559,6 @@ fn the_visibility_record_fails_closed_before_any_list_and_past_its_bound() {
     late.listed(earlier, names("a", MAX_REMEMBERED_TOOLS - 100));
     assert!(!late.hidden("b1"), "a late answer undid a later list");
     assert!(late.hidden("a1") && late.hidden("unlisted"));
-    // One list past the bound alone: all is forgotten.
     let flood = Visibility::default();
     let order = flood.ask();
     flood.listed(order, names("c", MAX_REMEMBERED_TOOLS + 1));
@@ -617,12 +578,10 @@ async fn a_call_before_any_list_has_been_read_is_refused() {
         (json!(1), json!(-32602))
     );
     assert!(launcher.server(0).with_method("tools/call").is_empty());
-    // A list answered without a tools array says nothing: still refused.
     harness
         .send(json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" }))
         .await;
     let server = launcher.server(0);
-    // The session's own list, asked at open, and the harness's: both so.
     server.arrived("tools/list", 2).await;
     for asked in server.with_method("tools/list") {
         server.send(json!({ "jsonrpc": "2.0", "id": asked["id"], "result": {} }));

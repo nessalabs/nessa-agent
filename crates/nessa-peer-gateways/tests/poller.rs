@@ -1,7 +1,3 @@
-//! The poller's cadence: each wait after a cycle, from its pace, its
-//! failures in a row, and one draw of entropy. And the status answer a stop
-//! does not drop once the worker has committed an ending, which the audit
-//! then records instead of continuing into a read.
 use super::super::audit::DurablePeerAudit;
 use super::*;
 use crate::application::{
@@ -30,7 +26,6 @@ const POLICY: PollPolicy = PollPolicy {
     read_budget: Duration::from_secs(60),
     reads_at_once: 4,
 };
-/// The draws that give the shortest, the middle and the longest spread.
 const LOW: u32 = 0;
 const MIDDLE: u32 = 200;
 const HIGH: u32 = 400;
@@ -433,9 +428,6 @@ fn a_settled_or_waiting_peer_waits_the_interval_and_clears_its_failures() {
     );
 }
 
-/// A read in flight lists a new peer before its owner has approved it.
-/// That first pending status is read again soon, so the approval is not
-/// stuck behind the interval. A peer that is still pending then waits it.
 #[test]
 fn a_peer_seen_pending_is_read_again_soon_and_then_waits_the_interval() {
     assert_eq!(
@@ -471,7 +463,6 @@ fn failures_double_the_wait_up_to_the_cap() {
         waits.push(wait.as_secs());
     }
     assert_eq!(waits, [60, 120, 240, 480, 900, 900, 900, 900]);
-    // Failures saturate rather than overflow the shift.
     assert_eq!(
         next_wait(&POLICY, Pace::Failed, u32::MAX, MIDDLE, false),
         (POLICY.backoff_cap, u32::MAX)
@@ -484,7 +475,6 @@ fn jitter_spreads_a_wait_over_80_to_120_percent_and_the_cap_still_holds() {
     let high = next_wait(&POLICY, Pace::Settled, 0, HIGH, false).0;
     assert_eq!(low, Duration::from_secs(24));
     assert_eq!(high, Duration::from_secs(36));
-    // Draws wrap rather than leave the range.
     assert_eq!(
         next_wait(&POLICY, Pace::Settled, 0, HIGH + 401, false).0,
         high
@@ -495,7 +485,6 @@ fn jitter_spreads_a_wait_over_80_to_120_percent_and_the_cap_still_holds() {
             assert!(wait <= POLICY.backoff_cap, "{wait:?} after {failures}");
         }
     }
-    // At the cap, the longest spread is held to it.
     assert_eq!(
         next_wait(&POLICY, Pace::Failed, 10, HIGH, false).0,
         POLICY.backoff_cap
@@ -517,7 +506,6 @@ fn the_poller_wakes_for_the_soonest_peer_due_and_within_the_interval() {
         next_wake(true, std::iter::empty(), 1_000, POLICY.interval),
         1_000 + interval
     );
-    // A peer already past due is read at once.
     assert_eq!(
         next_wake(true, [500].into_iter(), 1_000, POLICY.interval),
         500
@@ -537,17 +525,12 @@ fn records_that_cannot_be_listed_wait_the_interval_not_a_due_already_past() {
 fn a_read_in_flight_wakes_within_a_tick_and_an_idle_poller_waits_its_schedule() {
     assert!(look_again_soon(true, true, 0));
     assert!(look_again_soon(true, true, 30_000));
-    // Due, and not started: look again, rather than spin on the same listing.
     assert!(look_again_soon(true, false, 0));
-    // Nothing running, and the next peer is in the future: wait that out.
     assert!(!look_again_soon(true, false, 30_000));
-    // A list that failed waits the interval, whether or not a read is in flight.
     assert!(!look_again_soon(false, true, 0));
     assert!(!look_again_soon(false, false, 30_000));
 }
 
-/// A wake while a read runs is every tick. The directory is scanned when the
-/// records change, or once an interval has passed.
 #[test]
 fn a_schedule_of_no_places_still_reads_one() {
     assert_eq!(read_places(0), 1);
@@ -555,8 +538,6 @@ fn a_schedule_of_no_places_still_reads_one() {
     assert_eq!(read_places(READS_AT_ONCE), READS_AT_ONCE);
 }
 
-/// One more cycle than the queue was sized for does not fit beside the
-/// owner headroom. A schedule that asks for it runs [`READS_AT_ONCE`].
 #[test]
 fn a_schedule_past_the_audit_bound_reads_only_that_many() {
     let asked = READS_AT_ONCE + 1;
@@ -610,17 +591,14 @@ fn a_status_change_is_named_by_the_transition_its_store_began() {
         Err(NativeClientError::Io(std::io::ErrorKind::BrokenPipe));
     let ended: Result<(Status, String), NativeClientError> =
         Ok((Status::Ended, "terminal: denied".to_owned()));
-    // The enrollment ended and its write then failed, whatever it left.
     assert_eq!(
         status_cause(Some(SlotTransition::Ended), Some(&failed)),
         Some(PollerCause::Ended { detail: None })
     );
-    // The credential's save failed: still the approval it was.
     assert_eq!(
         status_cause(Some(SlotTransition::Approved), Some(&failed)),
         Some(PollerCause::Approved)
     );
-    // No answer came back: an ending begun with nothing that names it.
     assert_eq!(
         status_cause(Some(SlotTransition::Ended), None),
         Some(PollerCause::Ended { detail: None })
@@ -631,7 +609,6 @@ fn a_status_change_is_named_by_the_transition_its_store_began() {
             detail: Some("terminal: denied".to_owned())
         })
     );
-    // A status that began no transition changed nothing.
     assert_eq!(status_cause(None, Some(&ended)), None);
     assert_eq!(status_cause(None, Some(&failed)), None);
 }
@@ -652,9 +629,6 @@ fn a_full_cache_is_listed_quota_and_a_read_that_saved_nothing_unreachable() {
     );
 }
 
-/// Issue #266, R3: a peer is `away` only when its relay said it is not
-/// registered there, on the status dial or on the read; a relay's
-/// `NoAnswer`, a busy peer, stays `unreachable`.
 #[test]
 fn a_peer_whose_relay_says_it_is_offline_is_listed_away() {
     assert_eq!(sync_state(&Unread::Away), SyncState::Away);
@@ -678,13 +652,6 @@ fn a_peer_whose_relay_says_it_is_offline_is_listed_away() {
     assert!(!AskedStatus::dial_failed(std::io::ErrorKind::TimedOut.into()).away);
 }
 
-/// A stop that wins after the status worker has passed its commit point, and
-/// before the reply is taken, still keeps that reply's cause on
-/// [`AskedStatus`]. The worker blocks until [`asked_status`] has chosen the
-/// stop and runs its settle, so the stop wins by the handshake, with no timer
-/// deciding the order. Both stops the wait races — the poller's own, and the
-/// cycle an owner command stops — take that path, for a denial, a revocation,
-/// and an unclaimed attempt.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_stop_after_an_ended_transition_commits_keeps_the_status_cause() {
     let cases = [
@@ -729,8 +696,6 @@ async fn a_stop_after_an_ended_transition_commits_keeps_the_status_cause() {
     }
 }
 
-/// The same handshake as the cause test: the stand-in is the status call
-/// [`asked_status`] waits on, and it returns only after the stop has won.
 async fn stop_during_status(pairing: NativePairingStatus, stop_via_poller: bool) -> AskedStatus {
     let (entered_tx, entered_rx) = tokio::sync::oneshot::channel();
     let (release_tx, release_rx) = std::sync::mpsc::channel();
@@ -738,8 +703,6 @@ async fn stop_during_status(pairing: NativePairingStatus, stop_via_poller: bool)
         entered_tx
             .send(())
             .expect("the wait is still observing the commit");
-        // Long enough that a missed settle fails the test instead of
-        // hanging the blocking pool. The success path is released at once.
         release_rx
             .recv_timeout(Duration::from_secs(5))
             .expect("settle releases the reply");
@@ -767,9 +730,6 @@ async fn stop_during_status(pairing: NativePairingStatus, stop_via_poller: bool)
     entered_rx
         .await
         .expect("the worker commits before it returns the reply");
-    // Hold the stop this iteration does not fire. Dropping the cycle's
-    // sender would complete that wait, and the two stops would no longer
-    // be distinct.
     let other_stop = if stop_via_poller {
         stop_tx.send(true).expect("the poller stop is signaled");
         Some(cycle_tx)
@@ -785,8 +745,6 @@ async fn stop_during_status(pairing: NativePairingStatus, stop_via_poller: bool)
     asked
 }
 
-/// A stop after an ending has landed still records that ending's cause, and
-/// the cycle's result is `None`, so it does not continue into a read.
 #[test]
 fn a_stopped_status_records_its_cause_and_does_not_read() {
     let address = "127.0.0.1:9".parse().unwrap();
@@ -853,9 +811,6 @@ fn disclosed() -> DisclosedConsent {
     .unwrap()
 }
 
-/// A status step's outcome is the record's store's: a transition whose write
-/// failed is refused whatever the status read said, and one that landed
-/// succeeded though the status then failed.
 #[test]
 fn a_status_change_outcome_is_what_its_store_did() {
     assert_eq!(status_outcome(Some(SlotOutcome::Landed)), Ok(()));
@@ -863,13 +818,9 @@ fn a_status_change_outcome_is_what_its_store_did() {
         status_outcome(Some(SlotOutcome::NotLanded)),
         Err("unavailable")
     );
-    // Begun and never returned: not confirmed.
     assert_eq!(status_outcome(None), Err("unavailable"));
 }
 
-/// A read whose worker panics after it withdrew a conversation still reports
-/// that conversation, so its withdrawal is audited; the read itself is a
-/// cache failure.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_read_that_panics_still_reports_what_it_withdrew() {
     let (work, withdrawn) = spawn_read(|withdrawn| {
@@ -884,10 +835,6 @@ async fn a_read_that_panics_still_reports_what_it_withdrew() {
     );
 }
 
-/// Two cycles on the reset path each hand over [`RECORDS_PER_CYCLE`] records.
-/// A queue of 64, the old depth, refuses that burst while the writer is
-/// stalled on the first record. The queue the gateway builds holds every
-/// cycle that can run at once plus the owner headroom, and keeps them.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_queue_of_64_refuses_two_full_cycles_and_the_sized_queue_keeps_every_cycle_and_an_owner_record(
 ) {
@@ -909,17 +856,8 @@ async fn a_queue_of_64_refuses_two_full_cycles_and_the_sized_queue_keeps_every_c
     );
 }
 
-/// The writer has kept the first record and is stalled on the second, so
-/// the rest of the cycle is still queued. Past [`AUDIT_DEADLINE`] the read
-/// slot stays held, so a replacement cycle cannot enqueue another wave, and
-/// the owner headroom still accepts a record. What is still queued plus
-/// that wave is more than the queue. The first record's answer was already
-/// taken, and waiting on it again would panic. A stop releases the slot
-/// while the writer is still stalled, so shutdown can drain it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_read_slot_stays_until_queued_records_leave() {
-    // The stalled record has been taken out of the queue, and the one
-    // before it has been written.
     let still_queued = RECORDS_PER_CYCLE - 2;
     assert!(
         still_queued + READS_AT_ONCE * RECORDS_PER_CYCLE + AUDIT_HEADROOM > AUDIT_QUEUE,
@@ -969,8 +907,6 @@ async fn a_read_slot_stays_until_queued_records_leave() {
         commands.poller_kept(records, &mut stopped, None).await;
         drop(permit);
     });
-    // The deadline is captured on the first poll, while the clock still
-    // stands. The sleep is only so that poll happens before the jump.
     tokio::select! {
         biased;
         _ = &mut held => panic!("the cycle finished before the audit deadline"),
@@ -1019,9 +955,6 @@ async fn a_read_slot_stays_until_queued_records_leave() {
     );
 }
 
-/// Past the audit deadline a stalled writer is still holding the queued
-/// records. Stopping this peer's cycle hands those records back at once,
-/// so the turn can be given up while the place stays reserved for them.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_peer_stop_hands_the_audit_wait_back() {
     let root = tempfile::tempdir().unwrap();
@@ -1093,10 +1026,6 @@ async fn a_peer_stop_hands_the_audit_wait_back() {
     );
 }
 
-/// The first record is refused before the deadline. The second never
-/// answers. The refusal has already completed its future; waiting on it
-/// again panics and the cycle is rescheduled as a failure. The slot stays
-/// for the record that is still unanswered, and a stop releases it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_audit_error_before_the_deadline_is_not_waited_on_again() {
     let root = tempfile::tempdir().unwrap();
@@ -1155,7 +1084,6 @@ async fn an_audit_error_before_the_deadline_is_not_waited_on_again() {
     );
 }
 
-/// The first poller record is refused at once. Later records never answer.
 #[derive(Default)]
 struct RefusedThenPending {
     calls: AtomicUsize,
@@ -1173,8 +1101,6 @@ impl PeerAudit for RefusedThenPending {
     }
 }
 
-/// How many of `count` records a stalled writer of `capacity` refuses.
-/// The writer blocks on the first record, so the queue cannot drain.
 async fn refused_while_stalled(capacity: usize, count: usize) -> usize {
     let root = tempfile::tempdir().unwrap();
     let directory = root.path().join("audit");
@@ -1215,7 +1141,6 @@ async fn refused_while_stalled(capacity: usize, count: usize) -> usize {
     refused
 }
 
-/// Blocks the writer on one record's sequence until dropped.
 struct Stall {
     at: u64,
     reached: AtomicBool,
@@ -1223,7 +1148,6 @@ struct Stall {
     opened: Condvar,
 }
 impl Stall {
-    /// Block on the first record.
     fn new() -> Arc<Self> {
         Self::at(1)
     }

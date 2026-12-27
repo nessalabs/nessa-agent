@@ -587,9 +587,6 @@ async fn c1_omitted_session_id_records_delete_not_applicable() {
 async fn c2_legacy_follows_only_400_404_405() {
     for status in [400_u16, 404, 405] {
         let peer = Peer::new(Behavior::Initial(status));
-        // The scripted legacy path is the dedicated behavior; an initial
-        // status alone has no endpoint stream, so the opening fails after
-        // the fallback GET — and that GET happened.
         let _ = open(peer.clone()).await;
         let methods: Vec<_> = peer.seen().into_iter().map(|seen| seen.method).collect();
         assert!(
@@ -921,7 +918,6 @@ async fn a_401_is_retried_once_with_the_replacement_bearer() {
     let auth = Arc::new(RetryAuth::default());
     let servers = McpServers::new(Vec::new(), Arc::new(RuntimeClock::new())).unwrap();
     servers.set_remote_transport(peer.clone(), auth.clone());
-    // The peer answers 200. Wrap it so the first POST is 401.
     let wrapped = Arc::new(UnauthorizedOnce(peer.clone()));
     servers.set_remote_transport(wrapped.clone(), auth.clone());
     servers

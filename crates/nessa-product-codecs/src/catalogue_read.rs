@@ -1,5 +1,3 @@
-//! Lossless catalogue DTO mapping; shared passive helpers own decimal and JSON bounds.
-
 use base64::{engine::general_purpose::STANDARD, Engine};
 use nessa_contract_sessions::shapes::{
     CatalogueDescriptor, CatalogueEntryKey, CatalogueManifestRequest, CataloguePass as WirePass,

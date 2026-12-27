@@ -780,9 +780,6 @@ impl ExecutionAudit for CloseAudit {
 #[tokio::test]
 async fn close_interrupts_ready_policy_backlog_without_dispatching_pending_prompt() {
     for reject_audit in [false, true] {
-        // The complete ready sequence fits one pipe write and reader buffer. The helper
-        // consumes only `ready`, leaving the policy frame readable before the
-        // command is admitted; no scheduler timing or sleep establishes the race.
         let frames = vec![
             notification(
                 json!({"sessionUpdate":"current_mode_update","currentModeId":"default"})
@@ -880,16 +877,12 @@ async fn exhausted_task_budget_does_not_hide_ready_policy_frames() {
 
 #[tokio::test]
 async fn selected_operation_deadline_includes_ready_policy_validation() {
-    // Repetition catches reactor-notification lag: every provider write is
-    // flushed before command admission, and none may be mistaken for quiescence.
     for dispatch in [Dispatch::Prompt, Dispatch::Steering]
         .into_iter()
         .cycle()
         .take(32)
     {
         let frames = Vec::new();
-        // The whitespace prefix starts an incomplete transport frame. Deadline
-        // advancement after the first poll deterministically wins before dispatch.
         let (mut worker, commands, _close, _events) =
             worker_with_flushed_ready_frames(&frames, &" ".repeat(500)).await;
         let clock = manual_clock(&mut worker.config);
@@ -1122,7 +1115,6 @@ async fn interrupted_dispatch_receipt_retains_deadline_and_consumer_failure() {
                 id: 99,
                 execution_id: ExecutionId::new("active").unwrap(),
                 reply,
-                // Already passed, on whatever clock the worker has.
                 deadline: Some(worker.config.clock.now()),
             });
         } else {

@@ -1,5 +1,3 @@
-//! The writer's bounded canonical v1 manifest grammar, mapped into validated metadata.
-
 use self::ManifestReadError::Malformed;
 use super::encoding::decode_bounded;
 use crate::application::{DecodedManifest, ManifestReadError};
@@ -9,7 +7,6 @@ use crate::domain::{
     WRITER_INVENTORY,
 };
 
-/// `max_entries` counts records, redactions, deferred entries and skips, checked before allocation.
 pub fn decode_manifest(
     text: &str,
     max_entries: usize,

@@ -1,53 +1,21 @@
-//! OSC 7501 (Program Status Protocol, rev 0.4) parser, record store, and
-//! streaming VT scanner for terminal output.
-//!
-//! A terminal program reports its state in-band over the PTY:
-//! `ESC ] 7501 ; state=<state>[:<key>=<value>]... ST`
-//! where `ST` is `ESC \` or `BEL`.
-//!
-//! Feature detection: `ESC ] 7501 ; ? ST` is answered with
-//! `ESC ] 7501 ; ?:states=idle,working,done,blocked,error:kinds=permission,question,auth ESC \`.
-//!
-//! Record lifetime (rev 0.4):
-//! - `working` and `blocked` drop on process exit or `OSC 133;A` (shell prompt,
-//!   excluding `redraw=0` prompt redraws).
-//! - `done`, `error`, and `idle` survive process exit and `OSC 133;A` until replaced or cleared.
-//! - `RIS` (`ESC c`) clears every record; `DECSTR` and alt-screen switches clear nothing.
-//! - Up to 256 records are retained per terminal with LRU eviction.
-//!
-//! The same scan hands OSC 7577 (program resume) bodies on, unchecked, in
-//! `ScanOutput::resume_reports`; `resume_tracker` decides what they mean.
-//!
-//! When no OSC 7501 records are active, OSC 0 / OSC 2 window titles are also
-//! inspected solely to recognize Claude Code or Codex while open.
-
 use base64::Engine;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-/// Maximum total byte length of a single OSC 7501 sequence (including `ESC ]` and `ST`).
 pub const MAX_SEQUENCE_BYTES: usize = 4096;
-/// Maximum byte length of a single key name.
 const MAX_KEY_BYTES: usize = 16;
-/// Maximum byte length of an `id` path.
 const MAX_ID_BYTES: usize = 128;
-/// Maximum byte length of a single `id` segment or `app` name.
 const MAX_SEGMENT_BYTES: usize = 32;
-/// Maximum depth (segment count) of an `id` path.
 const MAX_ID_DEPTH: usize = 8;
-/// Maximum encoded / decoded byte lengths for `title` and `msg`.
 const MAX_TITLE_ENCODED_BYTES: usize = 256;
 const MAX_TITLE_DECODED_BYTES: usize = 192;
 const MAX_MSG_ENCODED_BYTES: usize = 2732;
 const MAX_MSG_DECODED_BYTES: usize = 2048;
-/// Maximum number of concurrent records retained per terminal.
 pub const MAX_RECORDS: usize = 256;
 
-/// Fixed feature-detection reply sent to the PTY in response to `OSC 7501 ; ? ST`.
 pub const FEATURE_DETECTION_REPLY: &[u8] =
     b"\x1b]7501;?:states=idle,working,done,blocked,error:kinds=permission,question,auth\x1b\\";
 
-/// Program state reported via OSC 7501.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ProgramStatusState {
     Idle,
@@ -58,8 +26,6 @@ pub enum ProgramStatusState {
 }
 
 impl ProgramStatusState {
-    /// Urgency rank for selecting which active record to surface:
-    /// `blocked > error > working > done > idle`.
     fn priority(self) -> u8 {
         match self {
             Self::Blocked => 5,
@@ -85,7 +51,6 @@ impl ProgramStatusState {
     }
 }
 
-/// Reason a program is `blocked` waiting on the person.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ProgramBlockedKind {
     Permission,
@@ -103,7 +68,6 @@ impl ProgramBlockedKind {
     }
 }
 
-/// The single most urgent active program status for a terminal.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProgramStatus {
     pub state: ProgramStatusState,
@@ -114,7 +78,6 @@ pub struct ProgramStatus {
     pub msg: Option<String>,
 }
 
-/// One stored OSC 7501 record, keyed by its hierarchical `id` (`""` for root).
 #[derive(Clone, Debug)]
 struct Record {
     state: ProgramStatusState,
@@ -126,19 +89,13 @@ struct Record {
     seq: u64,
 }
 
-/// What a single `feed` call produced.
 #[derive(Debug, Default)]
 pub struct ScanOutput {
-    /// Reply bytes to write back to the PTY (at most one feature-detection reply per feed).
     pub replies: Vec<u8>,
-    /// `true` when the effective `ProgramStatus` changed.
     pub changed: bool,
-    /// The bodies of OSC 7577 (program resume) reports, in order, for the
-    /// terminal's resume tracker to check. At most [`MAX_RESUME_REPORTS`].
     pub resume_reports: Vec<String>,
 }
 
-/// The most OSC 7577 reports kept from one feed; more are dropped.
 pub const MAX_RESUME_REPORTS: usize = 16;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -149,17 +106,13 @@ enum ParseState {
     OscEsc,
 }
 
-/// Stateful VT stream scanner and OSC 7501 record store for one terminal.
 pub struct ProgramStatusTracker {
     parse: ParseState,
     buf: Vec<u8>,
     overflowed: bool,
     records: HashMap<String, Record>,
     next_seq: u64,
-    /// Fallback Claude/Codex detection from OSC 0 / OSC 2 window title when no
-    /// OSC 7501 records are active.
     title_app: Option<String>,
-    /// Last published effective status, used to detect real changes.
     current: Option<ProgramStatus>,
 }
 
@@ -182,12 +135,10 @@ impl ProgramStatusTracker {
         }
     }
 
-    /// Current effective status, if any.
     pub fn current(&self) -> Option<&ProgramStatus> {
         self.current.as_ref()
     }
 
-    /// Feed a chunk of raw PTY output bytes.
     pub fn feed(&mut self, bytes: &[u8]) -> ScanOutput {
         let mut out = ScanOutput::default();
         for &byte in bytes {
@@ -204,7 +155,6 @@ impl ProgramStatusTracker {
                         self.overflowed = false;
                     }
                     b'c' => {
-                        // RIS (Full Reset): clears every record.
                         self.parse = ParseState::Normal;
                         self.records.clear();
                         self.title_app = None;
@@ -218,7 +168,6 @@ impl ProgramStatusTracker {
                 },
                 ParseState::Osc => match byte {
                     0x07 => {
-                        // BEL terminates OSC (1-byte terminator).
                         self.finish_osc(1, &mut out);
                         self.parse = ParseState::Normal;
                     }
@@ -226,13 +175,11 @@ impl ProgramStatusTracker {
                         self.parse = ParseState::OscEsc;
                     }
                     0x18 | 0x1a => {
-                        // CAN / SUB aborts the current control string.
                         self.buf.clear();
                         self.overflowed = false;
                         self.parse = ParseState::Normal;
                     }
                     _ => {
-                        // Reserve 2 bytes for `ESC ]` and at least 1 byte for `ST` (BEL).
                         if !self.overflowed {
                             if self.buf.len() < MAX_SEQUENCE_BYTES - 3 {
                                 self.buf.push(byte);
@@ -245,18 +192,15 @@ impl ProgramStatusTracker {
                 },
                 ParseState::OscEsc => match byte {
                     b'\\' => {
-                        // ESC \ terminates OSC (2-byte terminator).
                         self.finish_osc(2, &mut out);
                         self.parse = ParseState::Normal;
                     }
                     b']' => {
-                        // Aborted previous OSC, new OSC begins.
                         self.buf.clear();
                         self.overflowed = false;
                         self.parse = ParseState::Osc;
                     }
                     b'c' => {
-                        // Aborted previous OSC, RIS full reset.
                         self.buf.clear();
                         self.overflowed = false;
                         self.records.clear();
@@ -280,8 +224,6 @@ impl ProgramStatusTracker {
         out
     }
 
-    /// Apply process-exit lifetime rules: drop `working` and `blocked`, keep `done`/`error`/`idle`.
-    /// Returns `true` if the effective status changed.
     pub fn on_exit(&mut self) -> bool {
         self.drop_live_states();
         self.title_app = None;
@@ -307,7 +249,6 @@ impl ProgramStatusTracker {
                     return;
                 }
                 if body == b"?" {
-                    // Emit at most one reply per feed chunk to prevent reply amplification.
                     if out.replies.is_empty() {
                         out.replies.extend_from_slice(FEATURE_DETECTION_REPLY);
                     }
@@ -324,8 +265,6 @@ impl ProgramStatusTracker {
                 }
             }
             b"133" => {
-                // OSC 133;A (shell prompt start) drops live working/blocked states and stale
-                // fallback title detection, except on prompt redraws (`redraw=0`).
                 if is_shell_prompt_start(body) {
                     self.drop_live_states();
                     self.title_app = None;
@@ -394,7 +333,6 @@ impl ProgramStatusTracker {
             .iter()
             .max_by_key(|(_, record)| (record.state.priority(), record.seq))
         {
-            // Inherit `app` strictly from OSC 7501 ancestors, never from stale title fallback.
             let app = best.app.clone().or_else(|| self.inherited_app(best_id));
             return Some(ProgramStatus {
                 state: best.state,
@@ -477,15 +415,12 @@ fn parse_osc7501_body(body: &str) -> Option<ParsedReport> {
 
     for pair in body.split(':') {
         let Some((key, value)) = pair.split_once('=') else {
-            // Malformed pair without `=` is skipped per spec.
             continue;
         };
         if key.len() > MAX_KEY_BYTES {
-            // Key limit violation discards the whole report.
             return None;
         }
         if key.is_empty() || !key.bytes().all(|b| b.is_ascii_lowercase()) {
-            // Malformed key is skipped.
             continue;
         }
         if !value.bytes().all(is_value_byte) {
@@ -494,8 +429,6 @@ fn parse_osc7501_body(body: &str) -> Option<ParsedReport> {
             }
             continue;
         }
-        // Validate every occurrence of a known key so a later duplicate cannot mask
-        // an earlier limit violation or invalid value.
         match key {
             "state" => {
                 state = Some(match value {
@@ -540,7 +473,6 @@ fn parse_osc7501_body(body: &str) -> Option<ParsedReport> {
             "msg" => {
                 msg = decode_b64_text(value, MAX_MSG_ENCODED_BYTES, MAX_MSG_DECODED_BYTES)?;
             }
-            // Unknown keys are ignored per spec.
             _ => {}
         }
     }
@@ -614,10 +546,6 @@ fn validate_id(id: &str) -> Option<&str> {
     Some(id)
 }
 
-/// Decode base64 UTF-8 text (padding optional), enforcing encoded/decoded byte
-/// limits, rejecting control characters and line separators, and stripping
-/// bidi/invisible controls. Returns `Some(None)` when the sanitized text is
-/// empty, or `None` when the input is invalid.
 fn decode_b64_text(
     encoded: &str,
     max_encoded: usize,
@@ -626,7 +554,6 @@ fn decode_b64_text(
     if encoded.len() > max_encoded {
         return None;
     }
-    // Accept standard base64 with or without `=` padding.
     let unpadded = encoded.trim_end_matches('=');
     let pad_len = encoded.len() - unpadded.len();
     if pad_len > 2 || unpadded.contains('=') {
@@ -659,24 +586,19 @@ fn decode_b64_text(
     }
 }
 
-/// Bidi overrides, isolates, and invisible formatting characters disarmed per spec.
 fn is_disarmed_format_char(ch: char) -> bool {
     matches!(
         ch,
-        '\u{00AD}' // SOFT HYPHEN
-        | '\u{061C}' // ARABIC LETTER MARK
-        | '\u{200B}'..='\u{200F}' // ZWSP, ZWNJ, ZWJ, LRM, RLM
-        | '\u{202A}'..='\u{202E}' // LRE, RLE, PDF, LRO, RLO
-        | '\u{2060}'..='\u{2064}' // WORD JOINER and invisible operators
-        | '\u{2066}'..='\u{2069}' // LRI, RLI, FSI, PDI
-        | '\u{FEFF}' // BOM / ZWNBSP
+        '\u{00AD}'
+        | '\u{061C}'
+        | '\u{200B}'..='\u{200F}'
+        | '\u{202A}'..='\u{202E}'
+        | '\u{2060}'..='\u{2064}'
+        | '\u{2066}'..='\u{2069}'
+        | '\u{FEFF}'
     )
 }
 
-/// Recognize an agent's interactive program from an OSC 0 / OSC 2 terminal
-/// title when no OSC 7501 records are active. Matches only the title forms its
-/// descriptor names (with optional leading spinner glyph), so ordinary shell
-/// paths or editor titles naming the agent do not false-positive.
 fn detect_title_app(title: &str) -> Option<String> {
     let trimmed = title.trim();
     if trimmed.is_empty() || trimmed.contains('/') || trimmed.contains('\\') {
@@ -721,7 +643,6 @@ mod tests {
         assert_eq!(out.replies, FEATURE_DETECTION_REPLY);
         assert!(!out.changed);
 
-        // Multiple probes in a single chunk produce at most one reply.
         let out = tracker.feed(b"\x1b]7501;?\x07\x1b]7501;?\x07\x1b]7501;?\x07");
         assert_eq!(out.replies, FEATURE_DETECTION_REPLY);
     }
@@ -783,7 +704,6 @@ mod tests {
         assert_eq!(s.progress, Some(40));
         assert_eq!(s.app.as_deref(), Some("claude-code"));
 
-        // Blocked outranks working, and inherits app from root.
         tracker.feed(
             format!(
                 "\x1b]7501;state=blocked:id=sub/approval:kind=question:msg={}\x1b\\",
@@ -797,14 +717,12 @@ mod tests {
         assert_eq!(s.app.as_deref(), Some("claude-code"));
         assert_eq!(s.msg.as_deref(), Some("Proceed?"));
 
-        // Clearing `sub` removes both `sub/task` and `sub/approval`, leaving root.
         tracker.feed(b"\x1b]7501;state=clear:id=sub\x1b\\");
         let s = tracker.current().unwrap();
         assert_eq!(s.state, ProgramStatusState::Working);
         assert_eq!(s.progress, None);
         assert_eq!(s.app.as_deref(), Some("claude-code"));
 
-        // Global clear removes everything.
         tracker.feed(b"\x1b]7501;state=clear\x1b\\");
         assert!(tracker.current().is_none());
     }
@@ -819,7 +737,6 @@ mod tests {
             ProgramStatusState::Working
         );
 
-        // OSC 133;A;redraw=0 is a prompt redraw and must NOT drop working/blocked.
         let out = tracker.feed(b"\x1b]133;A;redraw=0\x07");
         assert!(!out.changed);
         assert_eq!(
@@ -827,14 +744,12 @@ mod tests {
             ProgramStatusState::Working
         );
 
-        // Regular OSC 133;A drops working/blocked, keeps done.
         let out = tracker.feed(b"\x1b]133;A\x07");
         assert!(out.changed);
         let s = tracker.current().unwrap();
         assert_eq!(s.state, ProgramStatusState::Done);
         assert_eq!(s.msg.as_deref(), Some("done"));
 
-        // Process exit drops working/blocked, keeps done/error/idle.
         tracker.feed(b"\x1b]7501;state=blocked:id=ask:kind=auth\x1b\\");
         assert_eq!(
             tracker.current().unwrap().state,
@@ -843,12 +758,10 @@ mod tests {
         assert!(tracker.on_exit());
         assert_eq!(tracker.current().unwrap().state, ProgramStatusState::Done);
 
-        // Soft reset DECSTR keeps records.
         let out = tracker.feed(b"\x1b[!p");
         assert!(!out.changed);
         assert_eq!(tracker.current().unwrap().state, ProgramStatusState::Done);
 
-        // RIS full reset (even after aborted OSC) clears everything.
         let out = tracker.feed(b"\x1b]7501;state=working\x1bc");
         assert!(out.changed);
         assert!(tracker.current().is_none());
@@ -857,20 +770,16 @@ mod tests {
     #[test]
     fn rejects_invalid_reports_duplicates_limits_and_disarms_bidi() {
         let mut tracker = ProgramStatusTracker::new();
-        // Missing / unknown state.
         tracker.feed(b"\x1b]7501;app=codex\x1b\\");
         tracker.feed(b"\x1b]7501;state=bogus:app=codex\x1b\\");
-        // Duplicate key cannot mask an earlier invalid value or limit violation.
         tracker.feed(b"\x1b]7501;state=bogus:state=working\x1b\\");
         tracker.feed(b"\x1b]7501;state=working:progress=999:progress=50\x1b\\");
         tracker.feed(b"\x1b]7501;state=working:id=a//b:id=ok\x1b\\");
         tracker.feed(b"\x1b]7501;state=working:id=a/b/c/d/e/f/g/h/i:id=ok\x1b\\");
         tracker.feed(b"\x1b]7501;AAAAAAAAAAAAAAAAA=1:state=working\x1b\\");
-        // Exceeds MAX_SEQUENCE_BYTES (4096): 2 + 5 + 6 + 4082 + 2 = 4097 bytes.
         let oversized = format!("\x1b]7501;state=working:x={}\x1b\\", "a".repeat(4080));
         assert!(oversized.len() > MAX_SEQUENCE_BYTES);
         tracker.feed(oversized.as_bytes());
-        // Control char or Unicode line separator in decoded msg is rejected whole.
         tracker
             .feed(format!("\x1b]7501;state=working:msg={}\x1b\\", b64("line1\nline2")).as_bytes());
         tracker.feed(
@@ -880,11 +789,9 @@ mod tests {
             )
             .as_bytes(),
         );
-        // Invalid base64 padding.
         tracker.feed(b"\x1b]7501;state=working:msg=A=\x1b\\");
         assert!(tracker.current().is_none());
 
-        // Bidi-only text sanitizes to None rather than Some("").
         tracker.feed(
             format!(
                 "\x1b]7501;state=working:app=codex:msg={}\x1b\\",
@@ -894,7 +801,6 @@ mod tests {
         );
         assert_eq!(tracker.current().unwrap().msg, None);
 
-        // Bidi override is stripped while valid text is kept.
         tracker.feed(
             format!(
                 "\x1b]7501;state=working:app=codex:msg={}\x1b\\",
@@ -919,7 +825,6 @@ mod tests {
     #[test]
     fn title_fallback_clears_on_global_clear_osc133_and_avoids_false_positives() {
         let mut tracker = ProgramStatusTracker::new();
-        // Ordinary paths and editor titles must NOT false-positive.
         tracker.feed(b"\x1b]0;~/projects/claude\x07");
         assert!(tracker.current().is_none());
         tracker.feed(b"\x1b]0;vim codex.ts\x07");
@@ -927,7 +832,6 @@ mod tests {
         tracker.feed(b"\x1b]2;zsh (claude)\x1b\\");
         assert!(tracker.current().is_none());
 
-        // Real Claude Code / Codex titles are recognized.
         let out = tracker.feed(b"\x1b]0;\xe2\x9c\xb3 Claude Code\x07");
         assert!(out.changed);
         assert_eq!(
@@ -935,17 +839,14 @@ mod tests {
             Some("claude-code")
         );
 
-        // Global OSC 7501 clear also clears fallback title_app.
         let out = tracker.feed(b"\x1b]7501;state=clear\x1b\\");
         assert!(out.changed);
         assert!(tracker.current().is_none());
 
-        // Stale title_app is never merged onto an unrelated OSC 7501 record.
         tracker.feed(b"\x1b]0;\xe2\x9c\xb3 Claude Code\x07");
         tracker.feed(b"\x1b]7501;state=working\x1b\\");
         assert_eq!(tracker.current().unwrap().app, None);
 
-        // OSC 133;A clears fallback title_app too.
         tracker.feed(b"\x1b]2;Codex\x1b\\");
         tracker.feed(b"\x1b]7501;state=clear\x1b\\");
         tracker.feed(b"\x1b]2;Codex\x1b\\");

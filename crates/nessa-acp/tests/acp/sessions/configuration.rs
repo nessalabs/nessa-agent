@@ -53,8 +53,6 @@ fn duplicate_policy_selectors_fail_in_every_order_before_value_checks() {
 
 #[test]
 fn a_new_session_is_checked_for_a_model_codex_would_accept_not_one_it_has_selected() {
-    // Codex opens the session on its own model and takes this binding's model
-    // afterwards. Requiring the selection here would fail every healthy start.
     let offered = options(
         model_option("codex-default", &["codex-default", "exact"]),
         json!({}),
@@ -66,8 +64,6 @@ fn a_new_session_is_checked_for_a_model_codex_would_accept_not_one_it_has_select
             "provider does not offer the configured model".into()
         ))
     );
-    // A model served by a custom provider is not in the enumerated catalog. The
-    // session already being open on it is the provider accepting it.
     assert_eq!(
         verify_config(
             &options(model_option("exact", &["codex-default"]), json!({})),
@@ -125,7 +121,6 @@ fn a_response_without_readable_options_is_never_read_as_agreement() {
         json!({"configOptions":"none"}),
         json!({"configOptions":[]}),
         json!({"configOptions":[{"id":"mode","currentValue":MODE}]}),
-        // Present, but with nothing that says which models it would take.
         json!({"configOptions":[{"id":"model","currentValue":"codex-default"}]}),
     ] {
         assert!(verify_config(&result, "exact", None).is_err(), "{result}");

@@ -1,11 +1,8 @@
 use std::fmt;
 use url::{Host, Url};
 
-/// Upper bound before parsing or storing a registration URL.
 pub const MAX_DESTINATION_BYTES: usize = 2048;
 
-/// A syntactically valid webhook destination. DNS addresses must additionally
-/// pass the network adapter's address policy at each POST.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Destination(Url);
 
@@ -13,8 +10,6 @@ pub struct Destination(Url);
 pub struct InvalidDestination;
 
 impl Destination {
-    /// HTTPS on its default port, with a DNS hostname and no credentials,
-    /// query or fragment. The URL stays out of diagnostic representations.
     pub fn parse(value: &str) -> Result<Self, InvalidDestination> {
         if value.len() > MAX_DESTINATION_BYTES || value.bytes().any(|b| b.is_ascii_control()) {
             return Err(InvalidDestination);
@@ -33,7 +28,6 @@ impl Destination {
         Ok(Self(url))
     }
 
-    /// Only for the transport. This can contain an endpoint path secret.
     pub fn expose_url(&self) -> &Url {
         &self.0
     }
