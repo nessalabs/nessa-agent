@@ -1,4 +1,4 @@
-import { useContext, useState } from "react"
+import { useContext, useRef, useState } from "react"
 import { useClock } from "../../../clock"
 import { useOwnProjects } from "../../issues/ui/own-projects"
 import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
@@ -21,11 +21,13 @@ export default function ChooseFolder({
   asks,
   here = false,
   start,
+  leavesFocus = false,
   onDone,
 }: {
   asks?: string
   here?: boolean
   start?: { readonly machineId: string; readonly path?: string }
+  leavesFocus?: boolean
   onDone: (chosen: ChosenFolder | null) => void
 }) {
   const source = useContext(MachineFoldersContext)
@@ -34,6 +36,7 @@ export default function ChooseFolder({
   const projects = useOwnProjects()
   const clock = useClock()
   const [now] = useState(clock)
+  const chose = useRef(false)
   const machines = pickerMachines(
     readable.map(
       (gatewayId) =>
@@ -59,9 +62,13 @@ export default function ChooseFolder({
       }
       now={now}
       onCancel={() => onDone(null)}
-      onChoose={({ machine: { machineId, name }, path }) =>
+      onFocusReturn={(event) => {
+        if (leavesFocus && chose.current) event.preventDefault()
+      }}
+      onChoose={({ machine: { machineId, name }, path }) => {
+        chose.current = true
         onDone({ machineId, machineName: name, path })
-      }
+      }}
     />
   )
 }

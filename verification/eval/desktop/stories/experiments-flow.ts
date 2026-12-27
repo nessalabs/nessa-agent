@@ -5,6 +5,7 @@ import { AGENT, activity, appWorld } from "../apps.ts"
 import { answerSetup, pressAdd } from "../pages/apps.ts"
 
 const EXPERIMENTS = "experiments"
+const PLAN_FILE = "plan.md"
 const GOAL = "Answer more questions correctly."
 const PLAN = {
   metric: { name: "Answered correctly", unit: "%", better: "up" },
@@ -53,6 +54,10 @@ export default story(
     const opened = await people.owner.window("chromium", { host: "desktop" })
     const { page } = opened
     await page.setViewportSize({ width: 1440, height: 1000 })
+    await page.evaluate(() =>
+      window.localStorage.setItem("nessa.desktop.workspace-layout", "issues"),
+    )
+    await page.reload()
     await openSettings(page, abort, "Plugins")
     await pressAdd(page, EXPERIMENTS, shipped.digest)
     await answerSetup(page, abort, EXPERIMENTS, true)
@@ -64,18 +69,27 @@ export default story(
     )
     await closeSettings(page, abort)
 
-    await page.locator(".sidebar-mounted-app").filter({ hasText: "Experiments" }).click()
+    await page
+      .locator(".issues-side")
+      .getByText("Experiments", { exact: true })
+      .first()
+      .click()
+    const home = page
+      .locator(`[data-app-home="${EXPERIMENTS}"]`)
+      .frameLocator(`iframe[data-mounted-app-frame="${EXPERIMENTS}"]`)
+      .frameLocator("iframe")
+      .first()
     const app = page
+      .locator("[data-app-view]:not([hidden])")
       .frameLocator(`iframe[data-mounted-app-frame="${EXPERIMENTS}"]`)
       .frameLocator("iframe")
       .first()
     const press = (name: string) =>
       app.getByRole("button", { name, exact: true }).first().click()
 
-    await press("New experiment")
-    await app.locator(".big-ask").fill(GOAL)
-    await press("Continue")
-    await app.getByRole("heading", { name: "Who works on it?" }).waitFor()
+    await home.getByRole("textbox", { name: "The goal" }).fill(GOAL)
+    await agent.queueTurn({ steps: [end] })
+    await home.getByRole("button", { name: "Start", exact: true }).click()
     const { items: conversations } = await waitFor(
       () => owner.sessions.list(),
       (list) => list.items.length === 1,
@@ -89,23 +103,42 @@ export default story(
     assert.ok(first.userText.includes(GOAL))
     const at = `experiments/${id}`
 
-    await press("Continue")
+    const again = app.getByRole("button", { name: "Ask again", exact: true })
+    await again.waitFor()
     await agent.queueTurn({
       steps: [
+        { do: "write", path: PLAN_FILE, text: "# What we want\n\nMore right answers.\n" },
+        {
+          do: "tool",
+          title: "Show the plan",
+          call: {
+            server: "nessa-agents",
+            tool: "publish_file",
+            arguments: { path: PLAN_FILE },
+          },
+          save: "shown",
+        },
         write(`${at}/plan`, PLAN),
         write(`${at}/document`, {
-          parts: [{ title: "What we want", text: "More right answers." }],
+          artifact: "${shown.artifactId}",
+          about: "Clearer instructions first.",
         }),
         write(`${at}/questions/1`, { text: "Which set?", options: ["Both"] }),
         end,
       ],
     })
-    await press("Write the plan")
+    await again.click()
     await app.getByRole("combobox", { name: "Answer: Which set?" }).click()
     await app.getByRole("option", { name: "Both" }).click()
     await next([end])
     await press("Answer")
-    await app.getByText("More right answers.").waitFor()
+    await app.getByRole("button", { name: /^Plan: / }).click()
+    await page.getByText("More right answers.").first().waitFor()
+    assert.equal(await page.locator("[data-app-view]:not([hidden])").count(), 0)
+    await page
+      .getByRole("tab", { name: GOAL.replace(".", "") })
+      .first()
+      .click()
 
     const thread = "${thread.threadId}"
     await next([
@@ -157,7 +190,7 @@ export default story(
       }),
       { do: "wait-cancel" },
     ])
-    await press("Approve and start")
+    await press("Start experiment")
     await next([{ do: "wait-cancel" }])
     await app.getByText("Ask which order").first().waitFor()
     await app

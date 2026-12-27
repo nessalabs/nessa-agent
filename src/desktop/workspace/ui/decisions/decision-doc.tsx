@@ -36,12 +36,14 @@ export function optionId(askId: string, index: number): string {
 export function DecisionDoc({
   decision,
   picked,
+  note,
   fromCall,
   onNotTrue,
   onOpenChat,
 }: {
   decision: WaitingDecision
   picked: readonly number[]
+  note?: string
   fromCall: number | undefined
   onNotTrue?: (assumption: string) => void
   onOpenChat?: () => void
@@ -134,6 +136,7 @@ export function DecisionDoc({
                   : undefined
               }
               picked={picked.includes(at)}
+              note={picked.includes(at) ? note : undefined}
               fromCall={fromCall === at}
             />
           ))}
@@ -165,6 +168,7 @@ function Option({
   recommended,
   reason,
   picked,
+  note,
   fromCall,
 }: {
   askId: string
@@ -173,6 +177,7 @@ function Option({
   recommended: boolean
   reason: string | undefined
   picked: boolean
+  note: string | undefined
   fromCall: boolean
 }) {
   const gains = choice.pros ?? []
@@ -205,6 +210,11 @@ function Option({
         ) : null}
       </div>
       <p className="decision-doc-then">{choice.consequence}</p>
+      {note ? (
+        <p className="decision-doc-then decision-doc-note" data-decisions-note="">
+          {note}
+        </p>
+      ) : null}
       {reason ? (
         <p className="decision-doc-why" data-decisions-reason="">
           {reason}

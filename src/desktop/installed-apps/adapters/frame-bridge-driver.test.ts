@@ -728,6 +728,24 @@ describe("the app's own context", () => {
     ])
   })
 
+  it("[APPTAB-003|unit|own-page-is-the-apps-to-show] leaves it to the app where to show its page in a window without tabs", async () => {
+    const { bridge, told, posted } = pressedPage(async () => ({ opens: ["view"] }))
+    bridge.tabsDrawn(false)
+    const ask = (id: number, params: object) => {
+      bridge.pressed()
+      bridge.heard({ id, method: "window.openTab", params })
+    }
+    ask(1, { kind: "view", at: "run-1", title: "Run 1" })
+    await settle()
+    expect(told).toEqual([])
+    ask(2, askedPage)
+    await settle()
+    expect(told).toEqual(["app_tabs_not_drawn"])
+    expect(posted).toMatchObject(
+      [1, 2].map((id) => ({ id, error: { data: { code: "app_tabs_not_drawn" } } })),
+    )
+  })
+
   it("[APPTAB-003|unit|press-lapses] keeps a press only for its time, counted from the last one", async () => {
     const timers: { ms: number; run: () => void; stopped: boolean }[] = []
     const after: After = (ms, run) => {

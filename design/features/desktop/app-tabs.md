@@ -86,7 +86,8 @@ Sources:
   the app may no longer open pages opens as a loose tab, and a tab the person
   parked there can still come back.
 - Tabs are drawn only in the Issues layout. In the others an opening is
-  refused, and the person is told where tabs show.
+  refused, and the person is told where tabs show. For a page of its own the
+  answer goes to the app alone, which can show that page where it is.
 - A chat the app has just started may be allowed before the window has listed
   it. The opening waits up to ten seconds for it, for an artifact to be read
   and for a terminal to start, and stops waiting when the app's page goes or its session ends.
@@ -136,7 +137,7 @@ stateDiagram-v2
   Required scenarios: tab-allowed, tab-permission-off, tab-not-its-own, person-session-refused
 - **APPTAB-002** [property]: In every state reached by presses, asks, answers in any order, the page being replaced and the session ending, a press going unused for its time, a tab opens only on the gateway's yes to that ask, at most once per ask, for the page that asked and is still there; there are never more asks than presses; and every refused ask of a page still there is answered to the page, with its reason.
   Required scenarios: opens-only-on-yes, one-ask-per-press, press-lapses, replaced-page-opens-nothing, refusal-names-why
-- **APPTAB-003**: A refused opening the person pressed for shows them the app's name and the reason in words: tabs are off for this app and where to turn them on, it asked for something outside its project, Nessa couldn't check, or this window's layout has no tabs. A terminal that could not start says so in the words every terminal uses (APPTAB-007). An opening nobody pressed for shows nothing.
+- **APPTAB-003**: A refused opening the person pressed for shows them the app's name and the reason in words: tabs are off for this app and where to turn them on, it asked for something outside its project, Nessa couldn't check, or this window's layout has no tabs. A terminal that could not start says so in the words every terminal uses (APPTAB-007). An opening nobody pressed for shows nothing, and neither does a page of the app's own in a layout with no tabs: the app is told, and shows it in place.
   Required scenarios: person-told-why, unasked-is-quiet
 - **APPTAB-004**: An allowed tab opens in the app's own place: beside the app's page, in front only while that page is in front, and an open one is brought forward and not opened twice. From a pane it opens in a pane beside the app's page where one fits, when it is a web page, a chat or a terminal; a new chat takes the person to the app's place, and a project keeps the page in its pane, while panes that belong to no tab close as they do whenever the person goes elsewhere. An artifact opens only when the chat it was named with holds it. A chat has one tab in the whole window. The app's page keeps running while another tab is in front. Asking for a new task there starts one on the list of all tasks.
   Required scenarios: opens-in-the-apps-place, page-keeps-running, artifact-of-its-own, opened-behind, beside-the-pane, one-tab-per-chat, main-chat-stays, new-task

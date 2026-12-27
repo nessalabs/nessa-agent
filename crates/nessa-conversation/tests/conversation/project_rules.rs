@@ -398,6 +398,7 @@ fn sample_ask(
                 pros: Vec::new(),
                 cons: Vec::new(),
                 detail: None,
+                picks: None,
             },
             OwnerAskChoice {
                 label: "Fast path".into(),
@@ -407,6 +408,7 @@ fn sample_ask(
                 pros: Vec::new(),
                 cons: Vec::new(),
                 detail: None,
+                picks: None,
             },
         ],
         recommended: 0,

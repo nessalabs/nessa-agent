@@ -903,11 +903,12 @@ export const screens = [
     size: { width: 1280, height: 800 },
     open: async (page) => {
       await page.locator("[data-session-row]").first().click({ button: "right" })
-      await page.locator("[data-chat-commands]").waitFor()
+      await page.locator("[data-chat-commands]").first().waitFor()
     },
     sources: [
       "src/desktop/workspace/ui/chat-commands.tsx",
       "src/desktop/workspace/ui/session-actions.tsx",
+      "src/desktop/workspace/ui/copy-link.tsx",
     ],
   },
   {
@@ -1636,6 +1637,10 @@ export const screens = [
     "overview-gateway",
     "overview-own",
     "helper-change",
+    "folder",
+    "folder-chosen",
+    "folder-typed",
+    "folder-sending",
   ].map((state) => ({
     name: `decisions-preview-${state}`,
     page: `/decisions-preview.html?state=${state}`,
@@ -1653,6 +1658,7 @@ export const screens = [
       "src/desktop/workspace/ui/decisions/decisions-helper.tsx",
       "src/desktop/workspace/ui/decisions/decision-pill.tsx",
       "src/desktop/workspace/ui/decisions/decision-doc.tsx",
+      "src/desktop/workspace/ui/decisions/folder-answer.tsx",
       "src/desktop/workspace/ui/decisions/decision-ports.tsx",
       "src/desktop/workspace/ui/decisions/show-anyway.tsx",
     ],

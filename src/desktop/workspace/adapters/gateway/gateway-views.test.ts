@@ -15,20 +15,19 @@ import {
   approvalId,
   askFrom,
   handoffId,
-  inputId,
   modelFor,
   noteId,
   publishedAfterId,
   unreadableId,
   unreadableOverflowId,
   publishedBeforeId,
-  replyId,
   reviewOf,
   runningModel,
   sameSummary,
   summaryFrom,
   transcriptFrom,
 } from "./gateway-views"
+import { inputId, replyId } from "../../model/message-turn"
 import {
   GATEWAY_NOW_MS,
   note,
@@ -2762,6 +2761,14 @@ describe("an agent's ask", () => {
   it("reads as the workspace keeps it, with no part the agent left out", () => {
     const { askedAtMs: _, ...kept } = plain
     expect(askFrom(plain)).toStrictEqual(kept)
+  })
+
+  it("[REVIEW-010|unit|folder-goes-with-the-answer] keeps which choice picks a folder", () => {
+    const choices = [
+      { ...plain.choices[0]!, picks: "folder" as const },
+      plain.choices[1]!,
+    ]
+    expect(askFrom({ ...plain, choices }).choices).toStrictEqual(choices)
   })
 
   it("keeps the summary, the auto-pick and each choice's details the agent gave", () => {

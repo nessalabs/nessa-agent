@@ -20,7 +20,7 @@ use nessa_away::{
         AwaySettings, Aways, ChatCopies, ChatMoves, ChatRecords, FolderCalls, FolderRunSettings,
         FolderRuns, Handed, MoveSettings, ThreadStands, Threads,
     },
-    domain::{AwayError, ChatRuns},
+    domain::AwayError,
     infrastructure::{
         AwayThreads, Carrier, FileAwayAudit, FileAwayRecords, FileChatRecords, GitWorktrees,
         MovedChats,
@@ -212,7 +212,7 @@ impl Threads for SavedThreads {
             return Ok(ThreadStands::Deleted);
         }
         let moved = self.chats.read(thread)?;
-        if moved.is_some_and(|chat| matches!(chat.runs, ChatRuns::Ours { .. })) {
+        if moved.is_some_and(|chat| chat.began_here()) {
             return Ok(ThreadStands::Moves);
         }
         let closed = self

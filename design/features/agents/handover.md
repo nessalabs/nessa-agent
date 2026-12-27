@@ -1,0 +1,98 @@
+# Handing a chat to a person and back
+
+## User intent
+
+Saurav, 2026-12-27: two people, each on their own computer and subscription, pass a
+chat to each other and back. It has one owner at a time. The giver agrees and the
+receiver accepts. What was handed off can't be changed afterwards, and two histories
+are never merged.
+
+Issue: [#2985](https://github.com/nessalabs/nessa-agent/issues/2985).
+
+## The pieces
+
+| Piece | What it does alone |
+|---|---|
+| An invitation | One person asks another to take something. Nessa Cloud decides how it stands |
+| A parcel | A sealed bundle under an invitation that only one person can open |
+| Where a chat runs | The one saved record a chat has already, with two more kinds: handed off and received |
+| Taking a history in | The same file as for [a chat that moves](chat-move.md), under an ID of the receiver's own |
+
+A machine does at once what its owner's computer orders. A person answers later, or
+never. So the orders between machines and the invitation between people stay apart,
+and only the packing and the record are shared.
+
+## Requirements
+
+- **HANDOVER-001**: The giver and the receiver never both write, in any order of their steps, with late and repeated orders. The one exception is a receiver's computer that hasn't heard yet that the chat was taken back, or that is signed out for good because its account was deleted.
+  Required scenarios: never-both-in-any-order
+- **HANDOVER-002**: The receiver's chat opens only after they accepted, on one computer at a time.
+  Required scenarios: opens-only-once-accepted
+- **HANDOVER-003**: The giver can always get the chat back without the receiver doing anything, also when what came back can't be opened or never arrives whole.
+  Required scenarios: the-giver-gets-it-back-alone, also-when-what-came-back-never-opens
+- **HANDOVER-004**: An invitation that ended never changes. A late or repeated order does nothing.
+  Required scenarios: an-end-never-changes
+- **HANDOVER-005**: What was handed back arrives, or the giver chose to go on without it, or it is lost and the app says so.
+  Required scenarios: no-work-is-lost-without-a-word
+- **HANDOVER-006**: A step that was cut off goes on. A copy is opened or erased, never left, and what is handed back is not sent forever.
+  Required scenarios: no-copy-is-left
+- **HANDOVER-007** [provable]: From every saved state and every answer of the service, the giver's next step opens the chat only once it can't be the receiver's any more, and the receiver's opens it only once it is theirs.
+- **HANDOVER-014**: A received chat has an ID of its own, and its history is the sender's: only the ID it opens with changes. Taking it in again adds nothing, and what is new in a longer one is added. A chat that holds a history of its own is refused, and so is a damaged file. Nothing is added then.
+  Required scenarios: the-same-history-under-an-id-of-its-own, taking-it-in-again-adds-only-what-is-new, a-history-comes-back-under-its-first-id, a-chat-with-its-own-history-is-refused, a-damaged-file-adds-nothing, another-record-version-is-refused
+- **HANDOVER-015**: A chat that is handed off does not run here, and a received one runs only once it is open. Neither moves to another machine, no order from another machine changes or deletes it, and it isn't listed as a place. A chat that was on a box before keeps its trips and its boxes, so it can move again afterwards.
+  Required scenarios: only-an-open-one-runs, it-moves-to-no-machine, no-machine-orders-it, the-record-is-read-back-as-it-was, a-chat-that-was-on-a-box-moves-again-afterwards, a-step-from-before-is-still-noted
+
+## Rules of the later steps
+
+They move into the list above with the step that builds them.
+
+| Rule | Promise | Check |
+|---|---|---|
+| 008 | Only the owner hands off, takes back or hands back. Cedar decides | test |
+| 009 | A chat at work, on a cloud machine, received, or outside a project is refused, and nothing is made | test |
+| 010 | The receiver sees the whole history with names, and what did not travel | test |
+| 011 | Before it goes, the giver sees what goes | test |
+| 012 | Every step is recorded with who and why. Deleting a chat ends its hand-off first, and every box it was on forgets it | test |
+| 013 | A received chat moves to another computer of its owner, never runs on both, and goes on from the newest copy | model |
+
+## Plan
+
+- [x] `prepare` A history is taken in under a new ID, and the record of where a chat runs has the kinds handed off and received.
+- [x] `cloud` Invitations and their parcels in Nessa Cloud.
+- [x] `domain` The next step of the giver and of the receiver, tried in every order, and sealing a parcel for the other person.
+- [ ] `calls` The use cases, the adapters and the calls, tried with two computers and a stand-in cloud.
+- [ ] `window` Hand off, the list of invitations, the bar in place of the composer, Hand Back and Take Back. The chat alone travels.
+- [ ] `files` Files, pictures and artifacts go along and come back.
+- [ ] `own` A received chat moves to another computer of its owner.
+- [ ] `reading` The giver reads the receiver's chat live.
+
+```mermaid
+stateDiagram-v2
+  state "The giver's chat" as g {
+    [*] --> handed: hand off
+    handed --> open: declined, cancelled, expired or gone
+    handed --> takingIn: handed back
+    takingIn --> open: saved here
+    handed --> open: taken back
+  }
+  state "The receiver's copy" as r {
+    [*] --> held: accept
+    held --> openThere: the service says it is theirs
+    held --> erased: anything else
+    openThere --> returning: hand back
+    openThere --> shut: taken back
+    returning --> shut: arrived
+    returning --> openThere: the giver is gone
+  }
+```
+
+The next steps are `Giver::next` and `Seat::next` in `nessa-handover-core`.
+
+Taking a history in is O(n) in its length, and a step on the record is O(1).
+
+## Left out
+
+- The two computers keep chats in the same saved format. A history from a Nessa with
+  another format is refused.
+- A chat that was forked names the chat it came from by an ID that the receiver
+  doesn't have.

@@ -49,7 +49,7 @@ Sources:
 
 - **DSET-001**: Every writer that sends an answer to an agent's ask (a typed chat message, the decision page, a voice call, auto-pick) settles it through the one settle path under the chat's summary lock, asking the Cedar action `decision.settle`, and the ask has at most one confirmed outcome.
   Required scenarios: chat-reply-settles, pill-answer-settles, second-writer-finds-it-settled
-- **DSET-002**: Auto-pick is admitted by `decision.settle` only when the agent allowed it, the recommended choice is easy to undo, the owner's auto-pick setting is on, the ask is not paused, and the wait counted from `shownAtMs` has passed.
+- **DSET-002**: Auto-pick is admitted by `decision.settle` only when the agent allowed it, the recommended choice is easy to undo and picks no folder, the owner's auto-pick setting is on, the ask is not paused, and the wait counted from `shownAtMs` has passed.
   Required scenarios: auto-pick-when-due, auto-pick-refused-early, auto-pick-refused-hard-choice
 - **DSET-003**: An answer that the agent's chat refused before taking it is left undelivered and the ask waits again; one whose fate is unknown after a restart is settled from the saved turn before another answer or a withdrawal, and while the saved turn cannot say, those are refused and tried again. A chat reply is refused when the policy or the saved turn cannot settle its waiting ask, rather than sent beside it; only a summary that cannot be read at all leaves the reply to go, as before.
   Required scenarios: refused-send-waits-again, restart-repairs-from-turn

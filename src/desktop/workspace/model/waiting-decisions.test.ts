@@ -1,8 +1,12 @@
 import { expect, it } from "vitest"
 import { summary } from "../testing"
 import {
+  acceptable,
   acceptedByDefault,
   answerText,
+  folderWords,
+  maySendForPerson,
+  toPick,
   optionFacts,
   queueGroups,
   questionsWaitingIn,
@@ -46,6 +50,40 @@ it("sends a choice's label, with a note after it, or the person's own words", ()
   expect(answerText(held, { own: "  Neither, ask Dana " })).toBe("Neither, ask Dana")
   expect(answerText(held, { own: "   " })).toBeUndefined()
   expect(answerText(held, { choice: 5 })).toBeUndefined()
+})
+
+it("[REVIEW-010|unit|folder-goes-with-the-answer] sends a folder with the choice that asks for one, and never the choice alone", () => {
+  const [ship, later] = ask("a").choices
+  const held = ask("a", { choices: [{ ...ship!, picks: "folder" }, later!] })
+  const words = folderWords({
+    path: "/Users/sam/code",
+    machineId: "local",
+    machineName: "This Mac",
+  })
+  expect(answerText(held, { choice: 0 })).toBeUndefined()
+  expect(answerText(held, { choice: 0, note: "  " })).toBeUndefined()
+  expect(answerText(held, { choice: 0, note: words })).toBe(
+    "Ship. /Users/sam/code on my computer",
+  )
+  expect(
+    folderWords({ path: "/root/code", machineId: "box-1", machineName: "Boat" }),
+  ).toBe("/root/code on Boat")
+  expect(toPick(held, { choice: 0 })).toBe(0)
+  expect(toPick(held, { choice: 0, note: words })).toBeUndefined()
+  expect(toPick(held, { choice: 1 })).toBeUndefined()
+  expect(toPick(held, undefined)).toBeUndefined()
+})
+
+it("[REVIEW-010|unit|only-the-person-sends-it] leaves a suggested folder out of Accept all", () => {
+  const [ship, later] = ask("a").choices
+  const picks = { ...ship!, picks: "folder" as const }
+  const [waiting] = waitingDecisions([
+    summary("a", "c", 1, "needs-you", { ask: ask("a", { choices: [picks, later!] }) }),
+  ])
+  expect(maySendForPerson(ship)).toBe(true)
+  expect(maySendForPerson(picks)).toBe(false)
+  expect(acceptable(waiting!)).toBe(false)
+  expect(acceptedByDefault(waiting!)).toBe(false)
 })
 
 it("ticks a suggestion for Accept all only when it is easy to undo", () => {

@@ -1105,6 +1105,7 @@ impl ConversationService {
                     pros: Vec::new(),
                     cons: Vec::new(),
                     detail: None,
+                    picks: None,
                 },
                 OwnerAskChoice {
                     label: RULE_QUESTION_DECLINE_LABEL.to_owned(),
@@ -1114,6 +1115,7 @@ impl ConversationService {
                     pros: Vec::new(),
                     cons: Vec::new(),
                     detail: None,
+                    picks: None,
                 },
                 OwnerAskChoice {
                     label: RULE_QUESTION_ONCE_LABEL.to_owned(),
@@ -1123,6 +1125,7 @@ impl ConversationService {
                     pros: Vec::new(),
                     cons: Vec::new(),
                     detail: None,
+                    picks: None,
                 },
             ],
             recommended: 0,

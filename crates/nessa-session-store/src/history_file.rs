@@ -1,8 +1,9 @@
 use super::history_copy::{
     HistoryCopyError, HistoryMark, HistoryPiece, HistoryReader, HistoryWriter, PAGE_BYTES,
 };
-use nessa_agent_domain::agent_execution::sessions::SessionId;
-use nessa_agent_ports::agent_execution::sessions::storage::SessionStorage;
+use nessa_agent_domain::agent_execution::sessions::{ProviderContext, SessionId};
+use nessa_agent_ports::agent_execution::sessions::{storage::SessionStorage, SessionChange};
+use nessa_session_records::snapshot;
 use std::{
     fmt,
     fs::{self, File},
@@ -94,6 +95,33 @@ fn read_end(from: &mut impl Read) -> io::Result<HistoryMark> {
     })
 }
 
+fn opened_as(unit: &[u8], session: &SessionId) -> Result<Vec<u8>, HistoryCopyError> {
+    let mut changes = snapshot::decode_semantic_batch(unit, &ProviderContext::Absent)?;
+    if snapshot::encode_semantic_batch(&changes)? != unit {
+        return Err(HistoryCopyError::Unreadable);
+    }
+    let Some(SessionChange::Opened { id, .. }) = changes.first_mut() else {
+        return Err(HistoryCopyError::Unreadable);
+    };
+    *id = session.clone();
+    Ok(snapshot::encode_semantic_batch(&changes)?)
+}
+
+struct PackedUnits {
+    from: BufReader<File>,
+    opens_as: Option<SessionId>,
+}
+impl PackedUnits {
+    fn next(&mut self) -> Result<Option<Vec<u8>>, HistoryFileError> {
+        let unit = read_unit(&mut self.from)?;
+        let Some(session) = self.opens_as.take() else {
+            return Ok(unit);
+        };
+        let opened = unit.map(|unit| opened_as(&unit, &session)).transpose()?;
+        Ok(opened)
+    }
+}
+
 fn is_whole(at: &Path) -> io::Result<bool> {
     let mut from = BufReader::new(File::open(at)?);
     let mut mark = HistoryMark::default();
@@ -151,15 +179,46 @@ pub async fn unpack_history(
     session: SessionId,
     folder: &Path,
 ) -> Result<(), HistoryFileError> {
+    take_in(storage, session, folder, None).await
+}
+
+/// Like [`unpack_history`], for a history that another session packed: it goes
+/// on in `session`, and only the ID it opens with changes. The file is checked
+/// as its sender packed it. Doing it again adds nothing, and a longer history
+/// of the same beginning adds what is new. A long history is added in pieces,
+/// so one that fails or stops partway keeps the pieces before it: do it again
+/// or erase `session`.
+///
+/// # Errors
+/// As for [`unpack_history`], when the history was packed by another record
+/// version, and when `session` holds a history of its own.
+pub async fn unpack_history_as(
+    storage: &dyn SessionStorage,
+    session: SessionId,
+    folder: &Path,
+) -> Result<(), HistoryFileError> {
+    let opens_as = Some(session.clone());
+    take_in(storage, session, folder, opens_as).await
+}
+
+async fn take_in(
+    storage: &dyn SessionStorage,
+    session: SessionId,
+    folder: &Path,
+    opens_as: Option<SessionId>,
+) -> Result<(), HistoryFileError> {
     let at = folder.join(HISTORY);
     if !is_whole(&at)? {
         return Err(io::Error::from(io::ErrorKind::InvalidData).into());
     }
     let mut writer = HistoryWriter::open(storage, session).await?;
-    let mut from = BufReader::new(File::open(at)?);
+    let mut packed = PackedUnits {
+        from: BufReader::new(File::open(at)?),
+        opens_as,
+    };
     let mut mark = HistoryMark::default();
     while mark.units < writer.mark().units {
-        let Some(unit) = read_unit(&mut from)? else {
+        let Some(unit) = packed.next()? else {
             return Err(HistoryCopyError::DoesNotFollow.into());
         };
         mark = mark.and(&unit);
@@ -173,7 +232,7 @@ pub async fn unpack_history(
         };
         let mut bytes = 0;
         while bytes < PIECE && !last {
-            match read_unit(&mut from)? {
+            match packed.next()? {
                 None => last = true,
                 Some(unit) => {
                     bytes += unit.len();

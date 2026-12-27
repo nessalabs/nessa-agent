@@ -2672,7 +2672,7 @@ export interface OwnerAsk {
   access?: OwnerAskAccess
   /** One line under the question with what the card is about. */
   summary?: string
-  /** Whether the recommended choice may be picked for the person when nobody answers in time. Only allowed when that choice's undo is easy; absent is never. */
+  /** Whether the recommended choice may be picked for the person when nobody answers in time. Only allowed when that choice's undo is easy and it picks nothing; absent is never. */
   autoPick?: "allowed" | "never"
   /** What the person needs to know to decide, in Markdown (mermaid fences allowed): what the agent found and the evidence. A client shows it as the Context section of the decision page. */
   background?: string
@@ -2730,6 +2730,8 @@ export interface OwnerAskChoice {
   cons?: string[]
   /** The option written out, in Markdown (mermaid fences allowed): what it changes, how, and why or why not. A client shows it as the option's section of the decision page. */
   detail?: string
+  /** What the person picks to complete the choice. folder: a client opens its folder window and sends the label, then ". " and the folder's path with the computer it is on. Nothing may send such a choice for the person. A client without a folder window lets the person write the path, with or without the label. */
+  picks?: "folder"
 }
 /** One question an agent asked its session's owner with ask_owner, and what became of it: still waiting (no outcome), answered by the owner's next message, or replaced by a newer ask before anyone answered. */
 export interface OwnerDecision {
