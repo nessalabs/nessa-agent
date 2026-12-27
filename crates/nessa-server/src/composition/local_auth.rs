@@ -1740,6 +1740,7 @@ pub(super) async fn product_state(
     let run_restart = Some(super::machines_area::run_restart(restart.clone()));
     #[cfg(not(unix))]
     let run_restart = None;
+    let shown_agents = agents.shown.clone();
     let programs = super::machines_area::agent_programs(
         agents,
         standard_sign_ins,
@@ -1773,8 +1774,22 @@ pub(super) async fn product_state(
             .and("work", work.transfers)
             .and("documents", documents),
     );
-    product = product
-        .with_follow_openers(FollowOpeners::new().and(work.follows).and(Arc::new(session_follows)));
+    let grants_follow = product
+        .reads
+        .passive_read
+        .clone()
+        .map(|(receivers, _, grants)| (receivers, grants));
+    product = product.with_follow_openers(
+        FollowOpeners::new()
+            .and(work.follows)
+            .and(Arc::new(session_follows))
+            .and(Arc::new(nessa_gateway_machines::AgentsFollow::new(
+                shown_agents,
+            )))
+            .and(Arc::new(nessa_gateway_people::GrantsFollow::new(
+                grants_follow,
+            ))),
+    );
     Ok(LocalProduct {
         vault: kept_vault,
         routes: product,

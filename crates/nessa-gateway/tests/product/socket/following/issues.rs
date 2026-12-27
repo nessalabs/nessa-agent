@@ -593,6 +593,12 @@ pub(super) async fn phone_feed(policy: Arc<dyn OwnerPhonePolicyEvaluator>) -> Ph
         Arc::new(EveryConversationGranted),
         conversation_test_support::access_policy(),
     )
+    .with_follow_openers(nessa_gateway_frame::FollowOpeners::new().and(Arc::new(
+        nessa_gateway_people::GrantsFollow::new(Some((
+            phone.receivers.clone(),
+            Arc::new(EveryConversationGranted),
+        ))),
+    )))
     .with_issues(issues.clone());
     PhoneFeed {
         state,

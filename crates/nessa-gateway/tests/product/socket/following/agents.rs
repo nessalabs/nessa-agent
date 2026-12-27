@@ -1,12 +1,13 @@
 use super::*;
-use crate::product::following::Agents;
+use crate::product::following::MeteredFollowSource;
 use async_trait::async_trait;
 use nessa_catalog::application::CatalogSnapshot;
 use nessa_contract_desk::shapes::FollowsChanged;
 use nessa_contract_machines::shapes::AgentsListResult;
 use nessa_gateway_follows::contract_tests::{whole_contract, SourceHarness};
 use nessa_gateway_follows::{Followed, Limits, Place};
-use nessa_gateway_machines::agent_programs::{AgentsListing, ShownAgents};
+use nessa_gateway_frame::{ConnectionIds, FollowAsk, FollowCaller, FollowOpeners};
+use nessa_gateway_machines::agent_programs::{Agents, AgentsFollow, AgentsListing, ShownAgents};
 use nessa_gateway_machines::agents::{
     application::{NativeHooksAgent, NativeHooksChange},
     infrastructure::NativeHooksPreferences,
@@ -16,6 +17,7 @@ use std::sync::atomic::AtomicUsize;
 
 struct AgentsFixture {
     inner: SubscriptionFixture,
+    shown: ShownAgents,
     hooks: Arc<NativeHooksPreferences>,
     on: AtomicBool,
     changes: AtomicUsize,
@@ -33,9 +35,10 @@ impl AgentsFixture {
             listing: Some(Arc::new(composed_catalog())),
             ..choosing(hooks.clone())
         };
-        inner.state = answering_agents(inner.state.clone(), shown, Arc::new(APerson));
+        inner.state = answering_agents(inner.state.clone(), shown.clone(), Arc::new(APerson));
         let fixture = Self {
             inner,
+            shown,
             hooks,
             on: AtomicBool::new(false),
             changes: AtomicUsize::new(0),
@@ -75,7 +78,7 @@ impl SourceHarness for AgentsFixture {
     type Source = Agents;
 
     async fn follow(&self) -> Agents {
-        Agents::new(&self.inner.state)
+        Agents::new(self.shown.clone())
     }
 
     fn caller(&self) -> AuthenticatedSession {
@@ -225,14 +228,16 @@ impl AgentsListing for BrokenListing {
 #[tokio::test]
 async fn spec_follow_022_agents_that_can_not_be_listed_now_are_asked_for_again() {
     let mut fixture = AgentsFixture::new().await;
+    let shown = ShownAgents {
+        listing: Some(Arc::new(BrokenListing)),
+        ..Default::default()
+    };
     fixture.inner.state = fixture
         .inner
         .state
         .clone()
-        .with_shown_agents(Arc::new(MachinesAgents(ShownAgents {
-            listing: Some(Arc::new(BrokenListing)),
-            ..Default::default()
-        })));
+        .with_shown_agents(Arc::new(MachinesAgents(shown.clone())))
+        .with_follow_openers(FollowOpeners::new().and(Arc::new(AgentsFollow::new(shown))));
     let mut client = fixture.inner.connect();
     assert_eq!(client.follow_agents("agents").await["ok"], true);
     let told = client.told("agents").await;
@@ -244,8 +249,16 @@ async fn spec_follow_022_agents_that_can_not_be_listed_now_are_asked_for_again()
 #[tokio::test]
 async fn spec_follow_022_a_gateway_without_agents_says_so_for_good() {
     let mut fixture = AgentsFixture::new().await;
-    fixture.inner.state.agents =
-        Arc::new(crate::product::shown_agents::stand_in::ListedAgents::default());
+    fixture.inner.state = fixture
+        .inner
+        .state
+        .clone()
+        .with_shown_agents(Arc::new(
+            crate::product::shown_agents::stand_in::ListedAgents::default(),
+        ))
+        .with_follow_openers(
+            FollowOpeners::new().and(Arc::new(AgentsFollow::new(ShownAgents::default()))),
+        );
     let mut client = fixture.inner.connect();
     assert_eq!(client.follow_agents("agents").await["ok"], true);
     assert_eq!(refusal(&client.told("agents").await), "not_supported");
@@ -255,10 +268,28 @@ async fn spec_follow_022_a_gateway_without_agents_says_so_for_good() {
 async fn spec_follow_022_many_followers_read_the_agents_in_turn() {
     let fixture = AgentsFixture::new().await;
     let turns = fixture.inner.state.admission.requests().clone();
-    let mut source = Agents::new(&fixture.inner.state);
+    let ready = fixture
+        .inner
+        .state
+        .follow_openers
+        .open(FollowAsk {
+            connection: ConnectionIds::default().next(),
+            person: fixture.inner.session.context().principal_id().clone(),
+            session: fixture.inner.session.clone(),
+            app: None,
+            method: nessa_contract_machines::methods::names::AGENTS_FOLLOW,
+            params: json!({ "followId": "agents" }),
+        })
+        .unwrap()
+        .unwrap();
+    let mut source = MeteredFollowSource {
+        state: fixture.inner.state.clone(),
+        source: ready.source,
+    };
+    let caller = FollowCaller::unguarded(fixture.inner.session.clone());
     let all = u32::try_from(turns.available_permits()).unwrap();
     let taken = turns.acquire_many(all).await.unwrap();
-    let mut read = Box::pin(source.read(&fixture.inner.session, None));
+    let mut read = Box::pin(source.read(&caller, None));
     assert!(futures_util::poll!(read.as_mut()).is_pending());
     drop(taken);
     assert!(read.await.is_ok());

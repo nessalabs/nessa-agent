@@ -3457,7 +3457,22 @@ mod tests {
         use nessa_gateway_machines::agents::application::AgentReadinessCache;
         use nessa_gateway_machines::agents_test_support::StubAgentProbe;
 
-        let state = state.with_shown_agents(Arc::new(MachinesAgents(shown.clone())));
+        let grants_follow = state
+            .reads
+            .passive_read
+            .clone()
+            .map(|(receivers, _, grants)| (receivers, grants));
+        let state = state
+            .with_shown_agents(Arc::new(MachinesAgents(shown.clone())))
+            .with_follow_openers(
+                nessa_gateway_frame::FollowOpeners::new()
+                    .and(Arc::new(nessa_gateway_machines::AgentsFollow::new(
+                        shown.clone(),
+                    )))
+                    .and(Arc::new(nessa_gateway_people::GrantsFollow::new(
+                        grants_follow,
+                    ))),
+            );
         let probe = StubAgentProbe::answering(false, false);
         let parts = nessa_gateway_machines::AgentProgramsParts {
             shown,
