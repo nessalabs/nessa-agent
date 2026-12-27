@@ -5,7 +5,7 @@ mod connection;
 mod end;
 mod enter;
 mod fit;
-mod follows;
+pub mod follows;
 mod handle;
 mod lanes;
 mod ports;
@@ -23,7 +23,8 @@ pub use end::{End, How};
 pub use enter::{Admitted, Request, WayIn};
 pub use fit::{fit, page};
 pub use follows::{
-    FollowAsk, FollowCheck, FollowOpeners, FollowSource, OpensFollows, ReadyFollow,
+    none_is_null, FollowAsk, FollowCaller, FollowCheck, FollowGuard, FollowOpeners, FollowSource,
+    OpensFollows, ReadyFollow,
 };
 pub use handle::{Handle, Refused};
 pub use lanes::{LaneFull, LaneSizes, Lanes, Place};

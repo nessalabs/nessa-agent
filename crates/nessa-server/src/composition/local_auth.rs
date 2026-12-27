@@ -22,7 +22,7 @@ use crate::{
 #[cfg(unix)]
 use nessa_conversation_stores::infrastructure::{LocalChannelStore, ShepherdBackgroundTasks};
 use nessa_gateway::providers::Probe;
-use nessa_gateway_frame::OnConnections;
+use nessa_gateway_frame::{FollowOpeners, OnConnections};
 
 #[cfg(unix)]
 use super::current_agent::{CurrentAgentResolver, CurrentAgentResolverInput};
@@ -1759,6 +1759,7 @@ pub(super) async fn product_state(
             .and("work", work.transfers)
             .and("documents", documents),
     );
+    product = product.with_follow_openers(FollowOpeners::new());
     Ok(LocalProduct {
         vault: kept_vault,
         routes: product,
