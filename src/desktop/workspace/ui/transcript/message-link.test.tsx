@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { Provider } from "react-redux"
 import { ClipboardProvider } from "../../../../conversation"
+import { createToasts, Toaster, ToastsProvider } from "../../../toasts"
 import { inputId, replyId } from "../../model/message-turn"
 import type { TurnMessage } from "../../model/transcript"
 import { fakeSource, testStore } from "../../testing"
@@ -43,9 +44,12 @@ async function shown(
   await act(async () =>
     root.render(
       <Provider store={testStore(fakeSource())}>
-        <ClipboardProvider write={write}>
-          <Message sessionId="b" message={value} isNew={false} linkable={linkable} />
-        </ClipboardProvider>
+        <ToastsProvider toasts={createToasts({ now: () => 0, after: () => () => {} })}>
+          <ClipboardProvider write={write}>
+            <Message sessionId="b" message={value} isNew={false} linkable={linkable} />
+            <Toaster />
+          </ClipboardProvider>
+        </ToastsProvider>
       </Provider>,
     ),
   )
@@ -75,6 +79,7 @@ describe("[THREAD-020|test|copies-a-message-link] the copy icon beside a message
     })
     await act(async () => button?.click())
     expect(button?.getAttribute("aria-label")).toBe("Couldn’t Copy")
+    expect(document.body.textContent).toContain("Couldn’t copy the link")
   })
 
   it("is left out where there is no address to give yet, or no chat to read", async () => {

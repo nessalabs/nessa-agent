@@ -39,7 +39,7 @@
   flex-direction: column;
   gap: 24px;
   margin: 0 auto;
-  padding: 8px 0 32px;
+  padding: 8px 0 42px;
   overflow-wrap: anywhere;
   animation: workspace-fade-in var(--desktop-base) ease both;
 }

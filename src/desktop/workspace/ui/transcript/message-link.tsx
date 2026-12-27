@@ -1,7 +1,9 @@
+import { useEffect } from "react"
 import { chatAddress, type TurnPlace } from "../../../model/chat-address"
 import { IconButton } from "../../../ui/icon-button"
 import { copyIcon, useCopy } from "../../../ui/use-copy"
 import { parseQualifiedId } from "../../model/gateway-id"
+import { useLinkCopied } from "../copy-link"
 import "./message-link.css"
 
 export function MessageLink({
@@ -12,6 +14,11 @@ export function MessageLink({
   place: TurnPlace
 }) {
   const copying = useCopy(chatAddress(parseQualifiedId(sessionId).rawId, place))
+  const answered = useLinkCopied()
+  const outcome = copying?.said
+  useEffect(() => {
+    if (outcome) answered(outcome === "copied")
+  }, [outcome, answered])
   if (!copying) return null
   const { said, copy } = copying
   return (
@@ -30,7 +37,7 @@ export function MessageLink({
         onClick={copy}
       />
       <span className="sr-only" role="status">
-        {said === "copied" ? "Link copied" : said === "refused" ? "Couldn’t copy" : ""}
+        {said === "copied" ? "Link copied" : ""}
       </span>
     </span>
   )
