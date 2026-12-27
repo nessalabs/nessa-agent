@@ -30,6 +30,7 @@ impl IntroductionEvidence for Evidence {
 struct Introductions {
     directory: TempDir,
     store: Arc<LocalCredentialStore>,
+    devices: Arc<DeviceStore>,
     session: AuthenticatedSession,
     gateway: Resource,
     evidence: Evidence,
@@ -38,6 +39,7 @@ struct Introductions {
 fn introductions() -> Introductions {
     let directory = tempfile::tempdir().unwrap();
     let store = Arc::new(open_store(directory.path().join("native/credentials.v1.json")).unwrap());
+    let devices = Arc::new(DeviceStore::new(Arc::clone(store.file())));
     let mut request = bootstrap();
     for action in nessa_types::permissions::person_and(&[]) {
         request.grants.push(grant("org-1", action));
@@ -56,6 +58,7 @@ fn introductions() -> Introductions {
     Introductions {
         directory,
         store,
+        devices,
         session,
         gateway: Resource::new(
             OrganizationId::new("org-1").unwrap(),
@@ -84,8 +87,8 @@ fn introduce_at(
 ) -> Result<Introduced, IntroductionFailure> {
     ready(
         AccountIntroductions {
-            introductions: f.store.as_ref(),
-            enrollments: f.store.as_ref(),
+            introductions: f.devices.as_ref(),
+            enrollments: f.devices.as_ref(),
             evidence: &f.evidence,
             gateway: &f.gateway,
             clock,
@@ -123,7 +126,7 @@ fn admission(f: &Introductions, record: &PairingRecord) -> PairingAdmission {
 fn decide(f: &Introductions, record: &PairingRecord, decision: OwnerDecision) -> PairingRecord {
     let admission = admission(f, record);
     ready(
-        f.store
+        f.devices
             .decide_pairing(record.id(), decision, &admission, &Time),
     )
     .unwrap()
@@ -136,7 +139,7 @@ fn path(f: &Introductions) -> PathBuf {
 #[test]
 fn spec_ndev_021_an_introduction_commits_one_claimed_record_for_the_owner() {
     let f = introductions();
-    let before = f.store.read_pairing(InvitationId::new([1; 16]));
+    let before = f.devices.read_pairing(InvitationId::new([1; 16]));
     assert!(matches!(before, Err(PairingStoreError::NotFound)));
     let Introduced::Created(record) = introduce(&f, 0x44, &verified(0x17, 0x55), 1).unwrap() else {
         panic!("a new introduction creates its record");
@@ -160,15 +163,16 @@ fn spec_ndev_021_an_introduction_commits_one_claimed_record_for_the_owner() {
     assert_eq!(entry["history"][0]["event"]["kind"], "introduce");
     assert_eq!(entry["history"][0]["actor"]["kind"], "device");
     let path = path(&f);
+    drop(f.devices);
     drop(f.store);
     let reopened = open_store(path).unwrap();
-    assert_eq!(reopened.read_pairing(record.id()).unwrap(), record);
+    assert_eq!(DeviceStore::new(Arc::clone(reopened.file())).read_pairing(record.id()).unwrap(), record);
     assert!(matches!(
-        reopened.pending_pairings().unwrap().as_ref(),
+        DeviceStore::new(Arc::clone(reopened.file())).pending_pairings().unwrap().as_ref(),
         [pending] if pending == &record
     ));
     assert_eq!(
-        reopened
+        DeviceStore::new(Arc::clone(reopened.file()))
             .read_pairing(record.id())
             .unwrap()
             .terminal()
@@ -205,7 +209,7 @@ fn spec_ndev_023_another_key_for_a_waiting_phone_is_busy() {
         Err(IntroductionFailure::Refused(IntroductionRefusal::Busy))
     );
     assert!(matches!(
-        f.store.read_pairing(InvitationId::new([2; 16])),
+        f.devices.read_pairing(InvitationId::new([2; 16])),
         Err(PairingStoreError::NotFound)
     ));
 }
@@ -220,7 +224,7 @@ fn spec_ndev_024_more_than_the_open_cap_is_busy() {
         introduce(&f, 0x4f, &verified(0x1f, 0x0f), 0x0f),
         Err(IntroductionFailure::Refused(IntroductionRefusal::Busy))
     );
-    let pending = f.store.pending_pairings().unwrap();
+    let pending = f.devices.pending_pairings().unwrap();
     let first = pending
         .iter()
         .find(|record| record.id() == InvitationId::new([1; 16]))
@@ -278,7 +282,7 @@ fn spec_ndev_026_a_gateway_serving_two_people_refuses_introductions() {
             IntroductionRefusal::Unavailable
         ))
     );
-    assert!(f.store.pending_pairings().unwrap().is_empty());
+    assert!(f.devices.pending_pairings().unwrap().is_empty());
 }
 
 #[test]
@@ -287,7 +291,7 @@ fn spec_ndev_027_an_introduced_record_expires_unanswered() {
     let created = introduce(&f, 0x44, &verified(0x17, 0x55), 1).unwrap();
     let late = At(created.record().expires_at_ms());
     let expired = f
-        .store
+        .devices
         .expire_pairing_if_due(created.record().id(), &late)
         .unwrap();
     assert_eq!(
@@ -306,7 +310,7 @@ fn spec_ndev_028_an_approved_introduction_names_the_introduced_key() {
     let created = introduce(&f, 0x44, &verified(0x17, 0x55), 1).unwrap();
     let admission = admission(&f, created.record());
     assert!(matches!(
-        ready(f.store.decide_pairing(
+        ready(f.devices.decide_pairing(
             created.record().id(),
             OwnerDecision::Approve(DeviceKey::new([0x45; 32])),
             &admission,
@@ -331,6 +335,7 @@ fn spec_ndev_029_restore_refuses_an_introduced_marker_without_its_introduction()
     let f = introductions();
     introduce(&f, 0x44, &verified(0x17, 0x55), 1).unwrap();
     let path = path(&f);
+    drop(f.devices);
     drop(f.store);
     let original = std::fs::read(&path).unwrap();
     let value: serde_json::Value = serde_json::from_slice(&original).unwrap();
@@ -368,7 +373,7 @@ fn spec_ndev_031_a_lapsed_record_ends_expired_before_the_next_introduction() {
         Ok(Introduced::Created(_))
     ));
     assert_eq!(
-        f.store
+        f.devices
             .read_pairing(created.record().id())
             .unwrap()
             .terminal()
@@ -387,7 +392,7 @@ fn spec_ndev_056_an_introduction_whose_evidence_fails_commits_nothing() {
         Err(IntroductionFailure::Unaudited)
     );
     assert_eq!(f.store.revision().unwrap(), revision);
-    assert!(f.store.pending_pairings().unwrap().is_empty());
+    assert!(f.devices.pending_pairings().unwrap().is_empty());
     f.evidence.fail.store(false, Ordering::SeqCst);
     let created = introduce(&f, 0x44, &verified(0x17, 0x55), 2).unwrap();
     assert!(matches!(created, Introduced::Created(_)));
@@ -426,8 +431,8 @@ fn spec_ndev_059_two_identical_asks_at_once_share_one_record() {
     };
     let answer = ready(
         AccountIntroductions {
-            introductions: f.store.as_ref(),
-            enrollments: f.store.as_ref(),
+            introductions: f.devices.as_ref(),
+            enrollments: f.devices.as_ref(),
             evidence: &racing,
             gateway: &f.gateway,
             clock: &Time,
@@ -445,7 +450,7 @@ fn spec_ndev_059_two_identical_asks_at_once_share_one_record() {
         panic!("the losing ask is answered with the committed record, got {answer:?}");
     };
     assert_eq!(existing.id(), winner);
-    let pending = f.store.pending_pairings().unwrap();
+    let pending = f.devices.pending_pairings().unwrap();
     assert_eq!(pending.len(), 1);
     assert_eq!(pending[0].id(), winner);
     assert_eq!(f.evidence.introduced.lock().unwrap().as_slice(), &[winner]);

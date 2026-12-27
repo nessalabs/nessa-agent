@@ -1,4 +1,5 @@
 //! Bridge the registry's one serialized history to the grant owner's effect.
+use super::DeviceStore;
 use super::super::{
     domain_credential, principal_kind, revocation_of, LocalCredentialStore, LocalStoreError,
     Registry, RegistryFile,
@@ -75,12 +76,12 @@ pub(super) fn evidence(registry: &Registry) -> Result<Vec<PairingLinkEvidence>, 
     Ok(facts)
 }
 
-impl PairingLinkSource for LocalCredentialStore {
+impl PairingLinkSource for DeviceStore {
     fn with_current_links(
         &self,
         effect: &mut dyn FnMut(&[PairingLinkEvidence]) -> Result<(), PersonLinkError>,
     ) -> Result<(), PersonLinkError> {
-        let slot = self.registry().map_err(|_| PersonLinkError::Unavailable)?;
+        let slot = self.file.registry().map_err(|_| PersonLinkError::Unavailable)?;
         let registry = slot.as_ref().ok_or(PersonLinkError::Unavailable)?;
         effect(&evidence(registry)?)
     }
@@ -143,7 +144,7 @@ impl RegistryFile {
     }
 }
 
-impl LocalCredentialStore {
+impl DeviceStore {
     /// Bind the existing grant owner once at composition and reconcile before
     /// serving. A failed effect remains owed by durable credential history.
     pub fn bind_person_links(
@@ -152,19 +153,14 @@ impl LocalCredentialStore {
     ) -> Result<(), PersonLinkError> {
         self.file.bind_person_links(links)
     }
+}
+
+impl LocalCredentialStore {
 
     pub(in crate::local::registry) fn reconcile_person_links(
         &self,
         registry: &Registry,
     ) -> Result<(), LocalStoreError> {
         self.file.reconcile_person_links(registry)
-    }
-
-    pub(super) fn require_person_link_absent(
-        &self,
-        registry: &Registry,
-        record: &PairingRecord,
-    ) -> Result<(), PersonLinkError> {
-        self.file.require_person_link_absent(registry, record)
     }
 }

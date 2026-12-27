@@ -1,5 +1,6 @@
+use super::DeviceStore;
 use super::super::{
-    DeviceProofBinding, LocalCredentialStore, Registry, StoredCredential, StoredProof,
+    DeviceProofBinding,  Registry, StoredCredential, StoredProof,
 };
 use nessa_auth::{
     application::{
@@ -13,10 +14,10 @@ use nessa_auth::{
 /// Credential verifier borrowing possession evidence from one live native TLS transport.
 /// Raw credential IDs are accepted only with the transport's private proof and exact key binding.
 pub struct DeviceCredentialVerifier<'a> {
-    store: &'a LocalCredentialStore,
+    store: &'a DeviceStore,
     proof: &'a DeviceConnectionProof,
 }
-impl LocalCredentialStore {
+impl DeviceStore {
     /// Scope the current authentication contract to this live native device connection.
     /// The browser bearer verifier remains the other current proof mechanism.
     pub fn device_verifier<'a>(
@@ -26,14 +27,14 @@ impl LocalCredentialStore {
         DeviceCredentialVerifier { store: self, proof }
     }
 }
-impl LocalCredentialStore {
+impl DeviceStore {
     /// Every active device credential id for `audience`. The tunnel secret
     /// store admits a secret only while its credential is in this list.
     pub fn active_device_credential_ids(
         &self,
         audience: &AudienceId,
     ) -> Result<Vec<CredentialId>, AccessError> {
-        self.with_published_registry(|registry| {
+        self.file.with_published_registry(|registry| {
             let mut ids = Vec::new();
             for credential in &registry.credentials {
                 if bound_key(registry, credential, audience).is_err() {
@@ -66,7 +67,7 @@ impl DeviceCredentialVerifier<'_> {
         &self,
         audience: &AudienceId,
     ) -> Result<Vec<CredentialId>, AccessError> {
-        self.store.with_published_registry(|registry| {
+        self.store.file.with_published_registry(|registry| {
             let mut bound = Vec::new();
             for credential in &registry.credentials {
                 match bound_to_proof(registry, credential, audience, self.proof) {
@@ -91,7 +92,7 @@ impl CredentialVerifier for DeviceCredentialVerifier<'_> {
         Box::pin(async move {
             let id = std::str::from_utf8(evidence.expose_bytes())
                 .map_err(|_| AccessError::InvalidCredential)?;
-            self.store.with_published_registry(|registry| {
+            self.store.file.with_published_registry(|registry| {
                 let credential = registry
                     .credentials
                     .iter()

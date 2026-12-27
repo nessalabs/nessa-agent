@@ -84,8 +84,8 @@ use nessa_auth::{
 use nessa_auth_adapters::{
     cedar::CedarPolicyEvaluator,
     local::{
-        AppStore, GroupStore, HostedBootstrapRequest, LocalCredentialStore, OrganizationStore,
-        PeopleStore, RegistryFile,
+        AppStore, DeviceStore, GroupStore, HostedBootstrapRequest, LocalCredentialStore,
+        OrganizationStore, PeopleStore, RegistryFile,
     },
 };
 use nessa_browser_session_store::PersistentSessions;
@@ -290,6 +290,7 @@ pub(super) async fn product_state(
         &leader.registry_source(),
     )?);
     let app_store = Arc::new(AppStore::new(Arc::clone(store.file())));
+    let device_store = Arc::new(DeviceStore::new(Arc::clone(store.file())));
     let group_store = Arc::new(GroupStore::new(Arc::clone(store.file())));
     let people_store = Arc::new(PeopleStore::new(Arc::clone(store.file())));
     let org_registry = Arc::new(OrganizationStore::new(Arc::clone(store.file())));
@@ -512,11 +513,11 @@ pub(super) async fn product_state(
         let path = prepare_access_grants_path(namespace)?;
         let links = nessa_conversation_stores::infrastructure::LocalPersonLinks::open(
             &path,
-            store.clone(),
+            device_store.clone(),
             Arc::new(SystemClock),
         )
         .map_err(|cause| RunError::opening(crate::core::Dataset::AccessGrants, &path, cause))?;
-        store.bind_person_links(links).map_err(|error| {
+        device_store.bind_person_links(links).map_err(|error| {
             RunError::Authentication(format!("person attribution reconciliation: {error:?}"))
         })?;
     }
@@ -530,6 +531,7 @@ pub(super) async fn product_state(
                 native,
                 super::native_pairing::NativeInputs {
                     namespace: namespace.to_path_buf(),
+                    devices: device_store.clone(),
                     registry: store.clone(),
                     policy: policy.clone(),
                     receivers: receivers.clone(),
@@ -848,11 +850,11 @@ pub(super) async fn product_state(
                 .await?;
                 let links = built
                     .metadata
-                    .bind_person_link_source(store.clone(), Arc::new(SystemClock))
+                    .bind_person_link_source(device_store.clone(), Arc::new(SystemClock))
                     .map_err(|error| {
                         RunError::Authentication(format!("person attribution store: {error}"))
                     })?;
-                store.bind_person_links(links).map_err(|error| {
+                device_store.bind_person_links(links).map_err(|error| {
                     RunError::Authentication(format!(
                         "person attribution reconciliation: {error:?}"
                     ))
@@ -885,7 +887,7 @@ pub(super) async fn product_state(
                 built
                     .service
                     .bind_fence_capture(inventory.clone() as Arc<dyn FenceCapture>);
-                built.service.bind_credential_devices(store.clone());
+                built.service.bind_credential_devices(device_store.clone());
                 built.service.bind_group_closure(closures.clone());
                 built.service.bind_app_reaches(app_store.clone());
                 built.service.bind_team_profiles(profiles.team.clone());
@@ -1061,7 +1063,7 @@ pub(super) async fn product_state(
         audience,
         ProductDependencies {
             verifier,
-            owner_phone_purpose: store.clone(),
+            owner_phone_purpose: device_store.clone(),
             owner_phone_policy,
             owner_phone_receivers: receivers.as_ref().map(|authority| {
                 authority.clone()
@@ -1295,7 +1297,8 @@ pub(super) async fn product_state(
             None => {
                 super::native_pairing::restore_statement_signer(
                     namespace,
-                    org_registry.clone(),
+                    device_store.clone(),
+                    store.clone(),
                     Arc::new(SystemClock),
                 )
                 .await?

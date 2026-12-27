@@ -12,7 +12,6 @@
 
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use fs2::FileExt;
-use nessa_auth::for_stores::StageGate;
 use nessa_auth::{
     application::{
         credential_admin::{
@@ -87,9 +86,7 @@ pub use people::PeopleStore;
 use app_credentials::{
     approved_app_binding, check_app_registration, AppIssueCommit, AppProof, StoredAppScope,
 };
-pub use pairing::GrantorPeer;
-
-pub use pairing::DeviceCredentialVerifier;
+pub use pairing::{DeviceCredentialVerifier, DeviceStore, GrantorPeer};
 use pairing::StoredPairing;
 
 const ISSUES_CREDENTIALS: &str = "organization.manage";
@@ -331,7 +328,6 @@ pub struct RegistryFile {
 
 pub struct LocalCredentialStore {
     pub(super) file: Arc<RegistryFile>,
-    stage_gates: Mutex<HashMap<InvitationId, Arc<StageGate>>>,
 }
 
 const WRITE_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
@@ -656,10 +652,7 @@ impl LocalCredentialStore {
     }
 
     fn from_file(file: Arc<RegistryFile>) -> Result<Self, LocalStoreError> {
-        Ok(Self {
-            file,
-            stage_gates: Mutex::new(HashMap::new()),
-        })
+        Ok(Self { file })
     }
 
     pub fn file(&self) -> &Arc<RegistryFile> {
@@ -1552,14 +1545,6 @@ impl LocalCredentialStore {
 
     fn unfenced_slot(&self) -> Result<MutexGuard<'_, Option<Registry>>, LocalStoreError> {
         self.file.unfenced_slot()
-    }
-
-    fn mutation_registry(&self) -> Result<RegistrySlot<'_>, LocalStoreError> {
-        self.file.mutation_registry()
-    }
-
-    async fn waited_mutation_registry(&self) -> Result<RegistrySlot<'_>, LocalStoreError> {
-        self.file.waited_mutation_registry().await
     }
 
     fn registry(&self) -> Result<MutexGuard<'_, Option<Registry>>, LocalStoreError> {
@@ -3541,6 +3526,7 @@ mod tests {
             clock: &clock,
         };
         let admission = ready(authorize.execute(&session, &intent, &gateway)).unwrap();
+        let devices = DeviceStore::new(Arc::clone(store.file()));
         let record = PairingRecord::new(
             InvitationId::new([1; 16]),
             intent.clone(),
@@ -3549,23 +3535,25 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            ready(store.create_pairing(&record, &admission, &clock)).unwrap(),
+            ready(devices.create_pairing(&record, &admission, &clock)).unwrap(),
             record
         );
         assert_eq!(
-            ready(store.decide_pairing(record.id(), OwnerDecision::Cancel, &admission, &clock))
+            ready(devices.decide_pairing(record.id(), OwnerDecision::Cancel, &admission, &clock))
                 .unwrap_err(),
             PairingStoreError::StaleRevision
         );
         let admission = ready(authorize.execute(&session, &intent, &gateway)).unwrap();
         let terminal =
-            ready(store.decide_pairing(record.id(), OwnerDecision::Cancel, &admission, &clock))
+            ready(devices.decide_pairing(record.id(), OwnerDecision::Cancel, &admission, &clock))
                 .unwrap();
         assert_eq!(terminal.phase(), PairingPhase::Terminal);
         assert!(ready(store.verify(&bootstrap.evidence, &audience)).is_ok());
+        drop(devices);
         drop(store);
         let reopened = open_store(&path).unwrap();
-        assert_eq!(reopened.read_pairing(record.id()).unwrap(), terminal);
+        let reopened_devices = DeviceStore::new(Arc::clone(reopened.file()));
+        assert_eq!(reopened_devices.read_pairing(record.id()).unwrap(), terminal);
         assert!(ready(reopened.verify(&bootstrap.evidence, &audience)).is_ok());
         let bytes: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
         assert!(bytes["credentials"][0]["verifier"].is_string());

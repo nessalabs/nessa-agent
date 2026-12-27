@@ -1,5 +1,26 @@
 //! Registry-owned pairing persistence, conditional publication, and key authentication.
 //! Restored history asks the domain transition to correlate cancellation and revocation.
+use super::RegistryFile;
+use nessa_auth::{domain::pairing::InvitationId, for_stores::StageGate};
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex},
+};
+
+pub struct DeviceStore {
+    pub(super) file: Arc<RegistryFile>,
+    pub(super) stage_gates: Mutex<HashMap<InvitationId, Arc<StageGate>>>,
+}
+
+impl DeviceStore {
+    pub fn new(file: Arc<RegistryFile>) -> Self {
+        Self {
+            file,
+            stage_gates: Mutex::new(HashMap::new()),
+        }
+    }
+}
+
 mod credential_device;
 mod device_verifier;
 mod discovery;

@@ -1,3 +1,4 @@
+use super::DeviceStore;
 use super::super::{
     tests::{bootstrap, grant, open_store, ready},
     BootstrapRequest, DeviceProofBinding, LocalCredentialStore, LocalStoreError, Registry,
@@ -70,6 +71,7 @@ impl Clock for Time {
 struct Fixture {
     directory: TempDir,
     store: Arc<LocalCredentialStore>,
+    devices: Arc<DeviceStore>,
     session: AuthenticatedSession,
     record: PairingRecord,
     gateway: Resource,
@@ -108,6 +110,7 @@ fn claim_fixture_with_invitation(
 ) -> Fixture {
     let directory = tempfile::tempdir().unwrap();
     let store = Arc::new(open_store(directory.path().join("native/credentials.v1.json")).unwrap());
+    let devices = Arc::new(DeviceStore::new(Arc::clone(store.file())));
     let mut request = bootstrap();
     request
         .grants
@@ -148,7 +151,7 @@ fn claim_fixture_with_invitation(
     )
     .unwrap();
     let record = PairingRecord::new(invitation, intent, 110_001, PairingPolicy::initial()).unwrap();
-    ready(store.create_pairing(&record, &admission, &Time)).unwrap();
+    ready(devices.create_pairing(&record, &admission, &Time)).unwrap();
     let public = public_for(
         PublicIntent::new(
             record.id(),
@@ -178,7 +181,7 @@ fn claim_fixture_with_invitation(
             .set_write_timeout(Some(Duration::from_secs(30)))
             .unwrap();
     }
-    let server_store = store.clone();
+    let server_store = devices.clone();
     let server_path = directory.path().join("native/credentials.v1.json");
     let refused = refusal.is_some();
     let server = thread::spawn(move || {
@@ -271,6 +274,7 @@ fn claim_fixture_with_invitation(
     Fixture {
         directory,
         store,
+        devices,
         session,
         record,
         gateway,
@@ -280,22 +284,26 @@ fn claim_fixture_with_invitation(
 }
 fn confirmation_refuses_mismatched_public(public_for: impl FnOnce(PublicIntent) -> PublicIntent) {
     let fixture = claim_fixture(public_for, Some(PairingError::Conflict));
-    let prior = fixture.store.read_pairing(fixture.record.id()).unwrap();
+    let prior = fixture.devices.read_pairing(fixture.record.id()).unwrap();
     assert_eq!(prior.phase(), PairingPhase::Available);
     assert_eq!(prior.charged_attempts(), 1);
     let path = fixture.directory.path().join("native/credentials.v1.json");
     let id = fixture.record.id();
     let Fixture {
-        directory, store, ..
+        directory,
+        store,
+        devices,
+        ..
     } = fixture;
+    drop(devices);
     drop(store);
     let reopened = open_store(path).unwrap();
-    assert_eq!(reopened.read_pairing(id).unwrap(), prior);
+    assert_eq!(DeviceStore::new(Arc::clone(reopened.file())).read_pairing(id).unwrap(), prior);
     drop(reopened);
     drop(directory);
 
     let canonical = enrolled_claim();
-    let claimed = canonical.store.read_pairing(canonical.record.id()).unwrap();
+    let claimed = canonical.devices.read_pairing(canonical.record.id()).unwrap();
     assert_eq!(claimed.phase(), PairingPhase::Claimed);
     assert_eq!(claimed.charged_attempts(), 1);
     assert_eq!(claimed.intent(), canonical.record.intent());
@@ -353,7 +361,7 @@ fn stage(fixture: &Fixture) {
         ready(authorize.execute(&fixture.session, fixture.record.intent(), &fixture.gateway))
             .unwrap();
     let key = fixture.channel.device_proof().key();
-    ready(fixture.store.decide_pairing(
+    ready(fixture.devices.decide_pairing(
         fixture.record.id(),
         OwnerDecision::Approve(key),
         &admission,
@@ -366,7 +374,7 @@ fn stage(fixture: &Fixture) {
     let credential = CredentialId::new("native-device").unwrap();
     let request = AttemptId::new([9; 16]);
     fixture
-        .store
+        .devices
         .stage_pairing(
             fixture.record.id(),
             credential.clone(),
@@ -400,14 +408,14 @@ fn complete_stage(fixture: &Fixture) -> PairingRecord {
     )
     .unwrap();
     fixture
-        .store
+        .devices
         .remember_receiver(fixture.record.id(), &outcome, &Time)
         .unwrap();
     let admission =
         ready(authorize.execute(&fixture.session, fixture.record.intent(), &fixture.gateway))
             .unwrap();
     fixture
-        .store
+        .devices
         .publish_pairing(fixture.record.id(), &admission, &Time)
         .unwrap()
 }
@@ -444,7 +452,7 @@ fn device_admission_reads_committed_snapshot_during_pairing_mutation() {
     let evidence = CredentialEvidence::new(b"native-device".to_vec()).unwrap();
     let expected = ready(
         fixture
-            .store
+            .devices
             .device_verifier(fixture.channel.device_proof())
             .verify(&evidence, &audience),
     )
@@ -481,7 +489,7 @@ fn device_admission_reads_committed_snapshot_during_pairing_mutation() {
         .execute(&fixture.session, neighbor.intent(), &fixture.gateway),
     )
     .unwrap();
-    ready(fixture.store.create_pairing(&neighbor, &admission, &Time)).unwrap();
+    ready(fixture.devices.create_pairing(&neighbor, &admission, &Time)).unwrap();
     let revision = fixture.store.revision().unwrap();
     let (entered_tx, entered_rx) = mpsc::channel();
     let (release_tx, release_rx) = mpsc::channel();
@@ -496,12 +504,12 @@ fn device_admission_reads_committed_snapshot_during_pairing_mutation() {
     let proof = fixture.channel.device_proof();
     let (entered, early, mutation, verification) = thread::scope(|threads| {
         let release = ReleasePairingMutation(Some(release_tx));
-        let mutation = threads.spawn(|| fixture.store.expire_pairing_if_due(neighbor.id(), &clock));
+        let mutation = threads.spawn(|| fixture.devices.expire_pairing_if_due(neighbor.id(), &clock));
         let entered = entered_rx.recv_timeout(Duration::from_secs(2));
         let verification = threads.spawn(|| {
             let result = ready(
                 fixture
-                    .store
+                    .devices
                     .device_verifier(proof)
                     .verify(&evidence, &audience),
             );
@@ -529,7 +537,7 @@ fn device_admission_reads_committed_snapshot_during_pairing_mutation() {
     assert_eq!(
         ready(
             fixture
-                .store
+                .devices
                 .device_verifier(fixture.channel.device_proof())
                 .verify(&evidence, &audience)
         ),
@@ -547,7 +555,7 @@ fn device_admission_reads_committed_snapshot_during_pairing_mutation() {
     assert_eq!(
         ready(
             fixture
-                .store
+                .devices
                 .device_verifier(fixture.channel.device_proof())
                 .verify(&evidence, &audience)
         ),
@@ -560,7 +568,7 @@ fn native_key_publication_and_canonical_explicit_revoke_agree() {
     let active = publish(&fixture);
     assert_eq!(active.phase(), PairingPhase::Active);
     let verifier = fixture
-        .store
+        .devices
         .device_verifier(fixture.channel.device_proof());
     let evidence = CredentialEvidence::new(b"native-device".to_vec()).unwrap();
     let audience = AudienceId::new("gateway-1").unwrap();
@@ -619,12 +627,12 @@ fn native_key_publication_and_canonical_explicit_revoke_agree() {
     assert_eq!(fixture.store.revoke_sync(revoke).unwrap(), first);
     assert_eq!(
         fixture
-            .store
+            .devices
             .publish_pairing(fixture.record.id(), &stale, &Time)
             .unwrap_err(),
         PairingStoreError::StaleRevision
     );
-    let terminal = fixture.store.read_pairing(fixture.record.id()).unwrap();
+    let terminal = fixture.devices.read_pairing(fixture.record.id()).unwrap();
     assert_eq!(terminal.phase(), PairingPhase::Terminal);
     assert_eq!(
         terminal.terminal().unwrap().0,
@@ -650,9 +658,10 @@ fn native_key_publication_and_canonical_explicit_revoke_agree() {
     );
     let id = fixture.record.id();
     let path = fixture.directory.path().join("native/credentials.v1.json");
+    drop(fixture.devices);
     drop(fixture.store);
     let reopened = open_store(path).unwrap();
-    assert_eq!(reopened.read_pairing(id).unwrap(), terminal);
+    assert_eq!(DeviceStore::new(Arc::clone(reopened.file())).read_pairing(id).unwrap(), terminal);
 }
 #[test]
 fn owner_recovery_preserves_read_only_key_binding() {
@@ -667,14 +676,14 @@ fn owner_recovery_preserves_read_only_key_binding() {
             None,
         )
         .unwrap();
-    let active = fixture.store.read_pairing(fixture.record.id()).unwrap();
+    let active = fixture.devices.read_pairing(fixture.record.id()).unwrap();
     assert_eq!(active.phase(), PairingPhase::Active);
     assert!(outcome
         .transitions
         .iter()
         .all(|event| event.credential_id != "native-device"));
     let verifier = fixture
-        .store
+        .devices
         .device_verifier(fixture.channel.device_proof());
     let evidence = CredentialEvidence::new(b"native-device".to_vec()).unwrap();
     let device = ready(
@@ -702,9 +711,10 @@ fn owner_recovery_preserves_read_only_key_binding() {
     );
     let id = fixture.record.id();
     let path = fixture.directory.path().join("native/credentials.v1.json");
+    drop(fixture.devices);
     drop(fixture.store);
     let reopened = open_store(path).unwrap();
-    assert_eq!(reopened.read_pairing(id).unwrap(), active);
+    assert_eq!(DeviceStore::new(Arc::clone(reopened.file())).read_pairing(id).unwrap(), active);
 }
 
 #[test]
@@ -718,18 +728,18 @@ fn runtime_restart_and_expiry_preserve_first_cause_and_active_credentials() {
     let fixture = enrolled_claim();
     assert!(matches!(
         fixture
-            .store
+            .devices
             .end_pairing(fixture.record.id(), RuntimeEnd::Restarted, &Time),
         Err(PairingStoreError::Domain(_))
     ));
     let active = publish(&fixture);
     assert!(matches!(
         fixture
-            .store
+            .devices
             .end_pairing(active.id(), RuntimeEnd::Expired, &Expiry),
         Err(PairingStoreError::Domain(_))
     ));
-    assert_eq!(fixture.store.read_pairing(active.id()).unwrap(), active);
+    assert_eq!(fixture.devices.read_pairing(active.id()).unwrap(), active);
     let intent = ConsentIntent::new(
         ConsentIntentId::new([80; 16]),
         1,
@@ -757,9 +767,9 @@ fn runtime_restart_and_expiry_preserve_first_cause_and_active_credentials() {
         PairingPolicy::initial(),
     )
     .unwrap();
-    ready(fixture.store.create_pairing(&available, &admission, &Time)).unwrap();
+    ready(fixture.devices.create_pairing(&available, &admission, &Time)).unwrap();
     fixture
-        .store
+        .devices
         .reserve_attempt(
             available.id(),
             AttemptId::new([82; 16]),
@@ -768,9 +778,9 @@ fn runtime_restart_and_expiry_preserve_first_cause_and_active_credentials() {
             &Time,
         )
         .unwrap();
-    assert_eq!(fixture.store.pending_pairings().unwrap().len(), 1);
+    assert_eq!(fixture.devices.pending_pairings().unwrap().len(), 1);
     let ended = fixture
-        .store
+        .devices
         .end_pairing(available.id(), RuntimeEnd::Restarted, &Time)
         .unwrap();
     assert_eq!(ended.terminal().unwrap().0, TerminalCause::Restarted);
@@ -785,12 +795,12 @@ fn runtime_restart_and_expiry_preserve_first_cause_and_active_credentials() {
     );
     assert_eq!(
         fixture
-            .store
+            .devices
             .end_pairing(available.id(), RuntimeEnd::Expired, &Expiry)
             .unwrap(),
         ended
     );
-    assert!(fixture.store.pending_pairings().unwrap().is_empty());
+    assert!(fixture.devices.pending_pairings().unwrap().is_empty());
     let expiry_intent = ConsentIntent::new(
         ConsentIntentId::new([84; 16]),
         1,
@@ -817,21 +827,21 @@ fn runtime_restart_and_expiry_preserve_first_cause_and_active_credentials() {
         PairingPolicy::initial(),
     )
     .unwrap();
-    ready(fixture.store.create_pairing(&expiring, &admission, &Time)).unwrap();
+    ready(fixture.devices.create_pairing(&expiring, &admission, &Time)).unwrap();
     assert!(matches!(
         fixture
-            .store
+            .devices
             .end_pairing(expiring.id(), RuntimeEnd::Expired, &Time),
         Err(PairingStoreError::Domain(_))
     ));
     let expired = fixture
-        .store
+        .devices
         .end_pairing(expiring.id(), RuntimeEnd::Expired, &Expiry)
         .unwrap();
     assert_eq!(expired.terminal().unwrap().0, TerminalCause::Expired);
     assert_eq!(
         fixture
-            .store
+            .devices
             .end_pairing(expired.id(), RuntimeEnd::Restarted, &Expiry)
             .unwrap(),
         expired
@@ -841,14 +851,16 @@ fn runtime_restart_and_expiry_preserve_first_cause_and_active_credentials() {
     let Fixture {
         directory: _directory,
         store,
+        devices,
         ..
     } = fixture;
+    drop(devices);
     drop(store);
     let reopened = open_store(path).unwrap();
-    assert_eq!(reopened.read_pairing(ended.id()).unwrap(), ended);
-    assert_eq!(reopened.read_pairing(active.id()).unwrap(), active);
-    assert_eq!(reopened.read_pairing(expired.id()).unwrap(), expired);
-    assert!(reopened.pending_pairings().unwrap().is_empty());
+    assert_eq!(DeviceStore::new(Arc::clone(reopened.file())).read_pairing(ended.id()).unwrap(), ended);
+    assert_eq!(DeviceStore::new(Arc::clone(reopened.file())).read_pairing(active.id()).unwrap(), active);
+    assert_eq!(DeviceStore::new(Arc::clone(reopened.file())).read_pairing(expired.id()).unwrap(), expired);
+    assert!(DeviceStore::new(Arc::clone(reopened.file())).pending_pairings().unwrap().is_empty());
 }
 
 #[test]
@@ -883,13 +895,13 @@ fn admission_requires_exact_gateway_resource_before_any_enrollment_effect() {
     );
     assert_eq!(
         fixture
-            .store
+            .devices
             .read_pairing(fixture.record.id())
             .unwrap()
             .phase(),
         PairingPhase::Claimed
     );
-    assert_eq!(fixture.store.pending_pairings().unwrap().len(), 1);
+    assert_eq!(fixture.devices.pending_pairings().unwrap().len(), 1);
 }
 
 fn private_keys(directory: &TempDir) -> FilePairingState {
@@ -912,7 +924,7 @@ fn missing_key_with_terminal_history_refuses() {
         .execute(&fixture.session, fixture.record.intent(), &fixture.gateway),
     )
     .unwrap();
-    let terminal = ready(fixture.store.decide_pairing(
+    let terminal = ready(fixture.devices.decide_pairing(
         fixture.record.id(),
         OwnerDecision::Cancel,
         &admission,
@@ -920,10 +932,10 @@ fn missing_key_with_terminal_history_refuses() {
     ))
     .unwrap();
     assert_eq!(terminal.phase(), PairingPhase::Terminal);
-    assert!(fixture.store.pending_pairings().unwrap().is_empty());
+    assert!(fixture.devices.pending_pairings().unwrap().is_empty());
     let key = PrivateKeyMaterial::new(Zeroizing::new([10; 32]));
     assert_eq!(
-        fixture.store.publish_first_gateway_key(&keys, &key, &Time),
+        fixture.devices.publish_first_gateway_key(&keys, &key, &Time),
         Err(PairingStoreError::GatewayKeyHistoryExists)
     );
     assert!(keys
@@ -931,13 +943,14 @@ fn missing_key_with_terminal_history_refuses() {
         .unwrap()
         .is_none());
     let path = fixture.directory.path().join("native/credentials.v1.json");
+    drop(fixture.devices);
     drop(fixture.store);
     let reopened = open_store(path).unwrap();
     assert_eq!(
-        reopened.publish_first_gateway_key(&keys, &key, &Time),
+        DeviceStore::new(Arc::clone(reopened.file())).publish_first_gateway_key(&keys, &key, &Time),
         Err(PairingStoreError::GatewayKeyHistoryExists)
     );
-    assert_eq!(reopened.read_pairing(terminal.id()).unwrap(), terminal);
+    assert_eq!(DeviceStore::new(Arc::clone(reopened.file())).read_pairing(terminal.id()).unwrap(), terminal);
 }
 #[test]
 fn first_key_publication_holds_current_history_admission() {
@@ -1022,7 +1035,8 @@ fn first_key_publication_holds_current_history_admission() {
         entered: entered_tx,
         release: Mutex::new(release_rx),
     };
-    let publisher_store = store.clone();
+    let devices = Arc::new(DeviceStore::new(Arc::clone(store.file())));
+    let publisher_store = devices.clone();
     let publisher = thread::spawn(move || {
         publisher_store.publish_first_gateway_key(
             &held,
@@ -1033,7 +1047,7 @@ fn first_key_publication_holds_current_history_admission() {
     entered_rx.recv_timeout(Duration::from_secs(5)).unwrap();
     // The canonical owner, not a separate publication flag, excludes create.
     let (second_started_tx, second_started_rx) = mpsc::channel();
-    let second_store = store.clone();
+    let second_store = devices.clone();
     let second_keys = keys.clone();
     let second = thread::spawn(move || {
         second_started_tx.send(()).unwrap();
@@ -1047,7 +1061,7 @@ fn first_key_publication_holds_current_history_admission() {
         .recv_timeout(Duration::from_secs(5))
         .unwrap();
     let (create_started_tx, create_started_rx) = mpsc::channel();
-    let creator_store = store.clone();
+    let creator_store = devices.clone();
     let creator = thread::spawn(move || {
         create_started_tx.send(()).unwrap();
         ready(creator_store.create_pairing(&record, &admission, &Time))
@@ -1070,7 +1084,7 @@ fn first_key_publication_holds_current_history_admission() {
     let saved = keys.restore_gateway_key(&audience, &Time).unwrap().unwrap();
     assert_eq!(saved.expose_bytes(), &[10; 32]);
     assert_eq!(
-        store.publish_first_gateway_key(keys.as_ref(), &saved, &Time),
+        devices.publish_first_gateway_key(keys.as_ref(), &saved, &Time),
         Err(PairingStoreError::GatewayKeyHistoryExists)
     );
     // Restore of an existing key is allowed with history; it issues no new key.
@@ -1143,6 +1157,7 @@ fn staged_identity_refuses_all_unrelated_issuance_and_exact_pairing_completes() 
         .issue_sync(ordinary_issue("distinct-reader"))
         .unwrap();
     assert_eq!(complete_stage(&fixture).phase(), PairingPhase::Active);
+    drop(fixture.devices);
     drop(fixture.store);
     assert!(open_store(path).is_ok());
 }
@@ -1160,7 +1175,7 @@ fn cancelled_stage_keeps_identity_reserved_after_restart() {
         .execute(&fixture.session, fixture.record.intent(), &fixture.gateway),
     )
     .unwrap();
-    ready(fixture.store.decide_pairing(
+    ready(fixture.devices.decide_pairing(
         fixture.record.id(),
         OwnerDecision::Cancel,
         &admission,
@@ -1168,6 +1183,7 @@ fn cancelled_stage_keeps_identity_reserved_after_restart() {
     ))
     .unwrap();
     let path = fixture.directory.path().join("native/credentials.v1.json");
+    drop(fixture.devices);
     drop(fixture.store);
     let store = open_store(&path).unwrap();
     let before = std::fs::read(&path).unwrap();
@@ -1184,6 +1200,7 @@ fn restored_activation_requires_original_credential_proof_cause_actor_and_time()
     publish(&fixture);
     let path = fixture.directory.path().join("native/credentials.v1.json");
     let original: Registry = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    drop(fixture.devices);
     drop(fixture.store);
     for tamper in 0..7 {
         let mut changed = original.clone();
@@ -1327,7 +1344,7 @@ fn cancel_stage(fixture: &Fixture) {
         .execute(&fixture.session, fixture.record.intent(), &fixture.gateway),
     )
     .unwrap();
-    ready(fixture.store.decide_pairing(
+    ready(fixture.devices.decide_pairing(
         fixture.record.id(),
         OwnerDecision::Cancel,
         &admission,
@@ -1344,9 +1361,9 @@ fn expired_stages_keep_reserved_identity_and_published_activation_is_not_expired
         } else {
             stage(&fixture);
         }
-        let original = fixture.store.read_pairing(fixture.record.id()).unwrap();
+        let original = fixture.devices.read_pairing(fixture.record.id()).unwrap();
         let expired = fixture
-            .store
+            .devices
             .expire_pairing_if_due(fixture.record.id(), &At(710_001))
             .unwrap();
         if published {
@@ -1355,7 +1372,7 @@ fn expired_stages_keep_reserved_identity_and_published_activation_is_not_expired
         } else {
             assert_eq!(expired.terminal().unwrap().0, TerminalCause::Expired);
             let lease = fixture
-                .store
+                .devices
                 .clone()
                 .acquire_stage(fixture.record.id())
                 .unwrap();
@@ -1366,7 +1383,7 @@ fn expired_stages_keep_reserved_identity_and_published_activation_is_not_expired
                 panic!("absent lookup cannot invent receiver evidence")
             };
             let cleaned = fixture
-                .store
+                .devices
                 .finish_no_receiver(&proof, &At(710_001))
                 .unwrap();
             assert!(!cleaned.cleanup_pending());
@@ -1375,11 +1392,12 @@ fn expired_stages_keep_reserved_identity_and_published_activation_is_not_expired
             drop(proof);
         }
         let path = fixture.directory.path().join("native/credentials.v1.json");
-        let final_record = fixture.store.read_pairing(fixture.record.id()).unwrap();
-        drop(fixture.store);
+        let final_record = fixture.devices.read_pairing(fixture.record.id()).unwrap();
+        drop(fixture.devices);
+    drop(fixture.store);
         let reopened = open_store(&path).unwrap();
         assert_eq!(
-            reopened.read_pairing(final_record.id()).unwrap(),
+            DeviceStore::new(Arc::clone(reopened.file())).read_pairing(final_record.id()).unwrap(),
             final_record
         );
         let before = std::fs::read(&path).unwrap();
@@ -1418,7 +1436,7 @@ fn returned_stage_ownership_and_receipts_must_match_original_registry() {
     let fixture = enrolled_claim();
     stage(&fixture);
     let original = fixture
-        .store
+        .devices
         .clone()
         .acquire_stage(fixture.record.id())
         .unwrap();
@@ -1427,7 +1445,7 @@ fn returned_stage_ownership_and_receipts_must_match_original_registry() {
     stage(&foreign);
     cancel_stage(&foreign);
     let returned = foreign
-        .store
+        .devices
         .clone()
         .acquire_stage(foreign.record.id())
         .unwrap();
@@ -1451,7 +1469,7 @@ fn returned_stage_ownership_and_receipts_must_match_original_registry() {
     ));
     assert_eq!(std::fs::read(&path).unwrap(), before);
     assert!(matches!(
-        fixture.store.clone().acquire_stage(fixture.record.id()),
+        fixture.devices.clone().acquire_stage(fixture.record.id()),
         Err(PairingStoreError::StageOccupied)
     ));
     drop(lookup.held.lock().unwrap().take());
@@ -1473,7 +1491,7 @@ fn returned_stage_ownership_and_receipts_must_match_original_registry() {
             .unwrap(),
         );
         let lease = fixture
-            .store
+            .devices
             .clone()
             .acquire_stage(fixture.record.id())
             .unwrap();
@@ -1489,7 +1507,7 @@ fn returned_stage_ownership_and_receipts_must_match_original_registry() {
             };
             assert_eq!(outcome, lookup.receipt.unwrap());
             assert!(matches!(
-                fixture.store.clone().acquire_stage(fixture.record.id()),
+                fixture.devices.clone().acquire_stage(fixture.record.id()),
                 Err(PairingStoreError::StageOccupied)
             ));
             drop(ownership);
@@ -1506,7 +1524,7 @@ fn terminal_stage_refuses_recorded_receiver_before_lookup() {
     let fixture = enrolled_claim();
     stage(&fixture);
     let lease = fixture
-        .store
+        .devices
         .clone()
         .acquire_stage(fixture.record.id())
         .unwrap();
@@ -1520,7 +1538,7 @@ fn terminal_stage_refuses_recorded_receiver_before_lookup() {
     )
     .unwrap();
     let terminal = fixture
-        .store
+        .devices
         .remember_receiver(fixture.record.id(), &outcome, &Time)
         .unwrap();
     assert_eq!(terminal.phase(), PairingPhase::Terminal);
@@ -1540,7 +1558,7 @@ fn terminal_stage_refuses_recorded_receiver_before_lookup() {
     stage(&absent);
     cancel_stage(&absent);
     let lease = absent
-        .store
+        .devices
         .clone()
         .acquire_stage(absent.record.id())
         .unwrap();
@@ -1551,7 +1569,7 @@ fn terminal_stage_refuses_recorded_receiver_before_lookup() {
     ));
     assert_eq!(lookup.calls.load(Ordering::SeqCst), 1);
     assert!(absent
-        .store
+        .devices
         .read_pairing(absent.record.id())
         .unwrap()
         .cleanup_pending());
@@ -1563,7 +1581,7 @@ fn no_receiver_proof_refuses_other_registry_and_retains_original_completion() {
     stage(&original);
     cancel_stage(&original);
     let lease = original
-        .store
+        .devices
         .clone()
         .acquire_stage(original.record.id())
         .unwrap();
@@ -1571,7 +1589,7 @@ fn no_receiver_proof_refuses_other_registry_and_retains_original_completion() {
     stage(&foreign);
     cancel_stage(&foreign);
     let foreign_lease = foreign
-        .store
+        .devices
         .clone()
         .acquire_stage(foreign.record.id())
         .unwrap();
@@ -1596,18 +1614,18 @@ fn no_receiver_proof_refuses_other_registry_and_retains_original_completion() {
     let original_before = std::fs::read(&original_path).unwrap();
     let foreign_before = std::fs::read(&foreign_path).unwrap();
     assert!(matches!(
-        original.store.finish_no_receiver(&foreign_proof, &Time),
+        original.devices.finish_no_receiver(&foreign_proof, &Time),
         Err(PairingStoreError::Domain(PairingError::Conflict))
     ));
     assert_eq!(std::fs::read(&original_path).unwrap(), original_before);
     assert_eq!(std::fs::read(&foreign_path).unwrap(), foreign_before);
     assert!(matches!(
-        foreign.store.clone().acquire_stage(foreign.record.id()),
+        foreign.devices.clone().acquire_stage(foreign.record.id()),
         Err(PairingStoreError::StageOccupied)
     ));
     drop(lease);
     let lease = original
-        .store
+        .devices
         .clone()
         .acquire_stage(original.record.id())
         .unwrap();
@@ -1615,15 +1633,16 @@ fn no_receiver_proof_refuses_other_registry_and_retains_original_completion() {
     else {
         panic!("original absent proof expected")
     };
-    let cleaned = original.store.finish_no_receiver(&proof, &Time).unwrap();
+    let cleaned = original.devices.finish_no_receiver(&proof, &Time).unwrap();
     assert!(!cleaned.cleanup_pending());
     assert_eq!(cleaned.terminal().unwrap().0, TerminalCause::Cancelled);
     let completed_bytes = std::fs::read(&original_path).unwrap();
     assert_eq!(
-        original.store.finish_no_receiver(&proof, &Time).unwrap(),
+        original.devices.finish_no_receiver(&proof, &Time).unwrap(),
         cleaned
     );
     assert_eq!(std::fs::read(&original_path).unwrap(), completed_bytes);
+    drop(original.devices);
     drop(original.store);
     assert!(matches!(
         open_store(&original_path),
@@ -1632,7 +1651,7 @@ fn no_receiver_proof_refuses_other_registry_and_retains_original_completion() {
     drop(proof);
     let reopened = open_store(&original_path).unwrap();
     assert_eq!(
-        reopened.read_pairing(original.record.id()).unwrap(),
+        DeviceStore::new(Arc::clone(reopened.file())).read_pairing(original.record.id()).unwrap(),
         cleaned
     );
     assert_eq!(std::fs::read(&foreign_path).unwrap(), foreign_before);
@@ -1644,9 +1663,9 @@ fn no_receiver_completion_refuses_receiver_arriving_after_absent_proof() {
     let fixture = enrolled_claim();
     stage(&fixture);
     cancel_stage(&fixture);
-    let prior = fixture.store.read_pairing(fixture.record.id()).unwrap();
+    let prior = fixture.devices.read_pairing(fixture.record.id()).unwrap();
     let lease = fixture
-        .store
+        .devices
         .clone()
         .acquire_stage(fixture.record.id())
         .unwrap();
@@ -1665,20 +1684,20 @@ fn no_receiver_completion_refuses_receiver_arriving_after_absent_proof() {
     )
     .unwrap();
     let remembered = fixture
-        .store
+        .devices
         .remember_receiver(fixture.record.id(), &outcome, &Time)
         .unwrap();
     assert_eq!(remembered.terminal(), prior.terminal());
     assert!(remembered.cleanup_pending());
     assert_eq!(remembered.receiver_binding(), Some((outcome.receiver(), 1)));
     assert!(matches!(
-        fixture.store.clone().acquire_stage(fixture.record.id()),
+        fixture.devices.clone().acquire_stage(fixture.record.id()),
         Err(PairingStoreError::StageOccupied)
     ));
     let path = fixture.directory.path().join("native/credentials.v1.json");
     let before = std::fs::read(&path).unwrap();
     assert_eq!(
-        fixture.store.finish_no_receiver(&proof, &Time),
+        fixture.devices.finish_no_receiver(&proof, &Time),
         Err(PairingStoreError::Domain(PairingError::Conflict))
     );
     assert_eq!(std::fs::read(&path).unwrap(), before);
@@ -1692,7 +1711,7 @@ fn no_receiver_completion_refuses_receiver_arriving_after_absent_proof() {
     )
     .unwrap();
     let cleaned = fixture
-        .store
+        .devices
         .finish_cleanup(fixture.record.id(), &fenced, &Time)
         .unwrap();
     assert_eq!(cleaned.terminal(), prior.terminal());
@@ -1700,14 +1719,18 @@ fn no_receiver_completion_refuses_receiver_arriving_after_absent_proof() {
     assert_eq!(cleaned.receiver_binding(), Some((fenced.receiver(), 2)));
     let cleaned_bytes = std::fs::read(&path).unwrap();
     assert_eq!(
-        fixture.store.finish_no_receiver(&proof, &Time),
+        fixture.devices.finish_no_receiver(&proof, &Time),
         Err(PairingStoreError::Domain(PairingError::Conflict))
     );
     assert_eq!(std::fs::read(&path).unwrap(), cleaned_bytes);
     let id = fixture.record.id();
     let Fixture {
-        directory, store, ..
+        directory,
+        store,
+        devices,
+        ..
     } = fixture;
+    drop(devices);
     drop(store);
     assert!(matches!(
         open_store(path.clone()),
@@ -1715,16 +1738,16 @@ fn no_receiver_completion_refuses_receiver_arriving_after_absent_proof() {
     ));
     drop(proof);
     let reopened = open_store(path).unwrap();
-    assert_eq!(reopened.read_pairing(id).unwrap(), cleaned);
+    assert_eq!(DeviceStore::new(Arc::clone(reopened.file())).read_pairing(id).unwrap(), cleaned);
     drop(reopened);
     drop(directory);
 
     let absent = enrolled_claim();
     stage(&absent);
     cancel_stage(&absent);
-    let original = absent.store.read_pairing(absent.record.id()).unwrap();
+    let original = absent.devices.read_pairing(absent.record.id()).unwrap();
     let lease = absent
-        .store
+        .devices
         .clone()
         .acquire_stage(absent.record.id())
         .unwrap();
@@ -1733,7 +1756,7 @@ fn no_receiver_completion_refuses_receiver_arriving_after_absent_proof() {
     else {
         panic!("original absent proof expected")
     };
-    let completed = absent.store.finish_no_receiver(&proof, &Time).unwrap();
+    let completed = absent.devices.finish_no_receiver(&proof, &Time).unwrap();
     assert!(!completed.cleanup_pending());
     assert!(completed.receiver_binding().is_none());
     assert_eq!(completed.terminal(), original.terminal());
@@ -1747,7 +1770,7 @@ fn absent_lookup_and_caller_loss_retain_original_stage_without_invented_effect()
     let staged_bytes = std::fs::read(&path).unwrap();
     let premature = ReceiptLookup::absent();
     let lease = fixture
-        .store
+        .devices
         .clone()
         .acquire_stage(fixture.record.id())
         .unwrap();
@@ -1762,7 +1785,7 @@ fn absent_lookup_and_caller_loss_retain_original_stage_without_invented_effect()
     let mut unavailable = ReceiptLookup::absent();
     unavailable.unavailable = true;
     let lease = fixture
-        .store
+        .devices
         .clone()
         .acquire_stage(fixture.record.id())
         .unwrap();
@@ -1774,7 +1797,7 @@ fn absent_lookup_and_caller_loss_retain_original_stage_without_invented_effect()
     let mut pending = ReceiptLookup::absent();
     pending.pending = true;
     let lease = fixture
-        .store
+        .devices
         .clone()
         .acquire_stage(fixture.record.id())
         .unwrap();
@@ -1787,11 +1810,12 @@ fn absent_lookup_and_caller_loss_retain_original_stage_without_invented_effect()
     drop(caller);
     assert_eq!(std::fs::read(&path).unwrap(), before);
     assert!(matches!(
-        fixture.store.clone().acquire_stage(fixture.record.id()),
+        fixture.devices.clone().acquire_stage(fixture.record.id()),
         Err(PairingStoreError::StageOccupied)
     ));
     assert!(matches!(open_store(&path), Err(LocalStoreError::Locked)));
     let id = fixture.record.id();
+    drop(fixture.devices);
     drop(fixture.store);
     assert!(
         matches!(open_store(&path), Err(LocalStoreError::Locked)),
@@ -1799,19 +1823,20 @@ fn absent_lookup_and_caller_loss_retain_original_stage_without_invented_effect()
     );
     drop(pending.held.lock().unwrap().take());
     let reopened = Arc::new(open_store(&path).unwrap());
-    assert!(reopened.read_pairing(id).unwrap().cleanup_pending());
+    let reopened_devices = Arc::new(DeviceStore::new(Arc::clone(reopened.file())));
+    assert!(reopened_devices.read_pairing(id).unwrap().cleanup_pending());
     let absent = ReceiptLookup::absent();
-    let lease = reopened.clone().acquire_stage(id).unwrap();
+    let lease = reopened_devices.clone().acquire_stage(id).unwrap();
     let StageResolution::NoReceiver(proof) = ready(resolve_terminal_stage(lease, &absent)).unwrap()
     else {
         panic!("exact absence expected")
     };
-    let cleaned = reopened.finish_no_receiver(&proof, &Time).unwrap();
+    let cleaned = reopened_devices.finish_no_receiver(&proof, &Time).unwrap();
     assert!(!cleaned.cleanup_pending());
     assert_eq!(cleaned.terminal().unwrap().0, TerminalCause::Cancelled);
     assert_eq!(cleaned.stage_binding().unwrap().0.as_str(), "native-device");
     assert!(matches!(
-        reopened.clone().acquire_stage(id),
+        reopened_devices.clone().acquire_stage(id),
         Err(PairingStoreError::Domain(_))
     ));
 }
@@ -2070,7 +2095,7 @@ fn pairing_admission_current_access_policy_revision_and_deadline_neighbors() {
         .unwrap();
     let changed = std::fs::read(&path).unwrap();
     assert!(matches!(
-        ready(fixture.store.create_pairing(&record, &stale, &Time)),
+        ready(fixture.devices.create_pairing(&record, &stale, &Time)),
         Err(PairingStoreError::StaleRevision)
     ));
     assert_eq!(std::fs::read(&path).unwrap(), changed);
@@ -2098,14 +2123,14 @@ fn pairing_admission_current_access_policy_revision_and_deadline_neighbors() {
     assert!(matches!(
         ready(
             fixture
-                .store
+                .devices
                 .create_pairing(&record, &admission, &At(111_000))
         ),
         Err(PairingStoreError::Domain(PairingError::Expired))
     ));
     assert_eq!(std::fs::read(&path).unwrap(), changed);
     assert_eq!(
-        ready(fixture.store.create_pairing(&record, &admission, &Time)).unwrap(),
+        ready(fixture.devices.create_pairing(&record, &admission, &Time)).unwrap(),
         record
     );
 }
@@ -2120,6 +2145,7 @@ fn reopen_refuses_duplicate_staged_identity_and_unactivated_ordinary_issuance() 
         .unwrap();
     let path = fixture.directory.path().join("native/credentials.v1.json");
     let original: Registry = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    drop(fixture.devices);
     drop(fixture.store);
     for duplicate in [false, true] {
         let mut changed = original.clone();
@@ -2165,7 +2191,7 @@ fn reopen_refuses_duplicate_staged_identity_and_unactivated_ordinary_issuance() 
     std::fs::write(&path, serde_json::to_vec(&original).unwrap()).unwrap();
     let reopened = open_store(&path).unwrap();
     assert_eq!(
-        reopened.read_pairing(fixture.record.id()).unwrap().phase(),
+        DeviceStore::new(Arc::clone(reopened.file())).read_pairing(fixture.record.id()).unwrap().phase(),
         PairingPhase::Staging
     );
 }
@@ -2177,6 +2203,7 @@ fn public_reopen_refuses_conflicting_credential_metadata() {
     let path = fixture.directory.path().join("native/credentials.v1.json");
     let original_bytes = std::fs::read(&path).unwrap();
     let original: Registry = serde_json::from_slice(&original_bytes).unwrap();
+    drop(fixture.devices);
     drop(fixture.store);
     for field in 0..11 {
         let mut changed = original.clone();
@@ -2212,7 +2239,8 @@ fn public_reopen_refuses_conflicting_credential_metadata() {
         if [5, 8].contains(&field) {
             std::fs::write(&path, serde_json::to_vec(&changed).unwrap()).unwrap();
             let opened = open_store(&path).unwrap();
-            let verifier = opened.device_verifier(fixture.channel.device_proof());
+            let opened_devices = DeviceStore::new(Arc::clone(opened.file()));
+            let verifier = opened_devices.device_verifier(fixture.channel.device_proof());
             assert_eq!(
                 ready(verifier.verify(
                     &CredentialEvidence::new(b"native-device".to_vec()).unwrap(),
@@ -2228,7 +2256,7 @@ fn public_reopen_refuses_conflicting_credential_metadata() {
     std::fs::write(&path, &original_bytes).unwrap();
     let reopened = open_store(&path).unwrap();
     assert_eq!(
-        reopened.read_pairing(fixture.record.id()).unwrap().phase(),
+        DeviceStore::new(Arc::clone(reopened.file())).read_pairing(fixture.record.id()).unwrap().phase(),
         PairingPhase::Active
     );
 }
@@ -2250,7 +2278,7 @@ fn real_device_verifier_refuses_other_tls_key_audience_and_ordinary_bearer() {
     let evidence = CredentialEvidence::new(b"native-device".to_vec()).unwrap();
     let audience = AudienceId::new("gateway-1").unwrap();
     let verifier = fixture
-        .store
+        .devices
         .device_verifier(fixture.channel.device_proof());
     assert!(ready(verifier.verify(&evidence, &audience)).is_ok());
     assert_eq!(
@@ -2284,7 +2312,7 @@ fn real_device_verifier_refuses_other_tls_key_audience_and_ordinary_bearer() {
         channel.device_proof().key(),
         fixture.channel.device_proof().key()
     );
-    let other_verifier = fixture.store.device_verifier(channel.device_proof());
+    let other_verifier = fixture.devices.device_verifier(channel.device_proof());
     assert_eq!(
         ready(other_verifier.verify(&evidence, &audience)).unwrap_err(),
         AccessError::InvalidCredential
@@ -2299,6 +2327,7 @@ fn public_reopen_refuses_malformed_original_issuance() {
     let path = fixture.directory.path().join("native/credentials.v1.json");
     let original_bytes = std::fs::read(&path).unwrap();
     let original: Registry = serde_json::from_slice(&original_bytes).unwrap();
+    drop(fixture.devices);
     drop(fixture.store);
     for shape in 0..3 {
         let mut changed = original.clone();
@@ -2318,7 +2347,7 @@ fn public_reopen_refuses_malformed_original_issuance() {
     std::fs::write(&path, &original_bytes).unwrap();
     let reopened = open_store(&path).unwrap();
     assert_eq!(
-        reopened.read_pairing(fixture.record.id()).unwrap().phase(),
+        DeviceStore::new(Arc::clone(reopened.file())).read_pairing(fixture.record.id()).unwrap().phase(),
         PairingPhase::Active
     );
 }
@@ -2378,7 +2407,7 @@ fn authorized_pairing_commands_refuse_otherwise_valid_foreign_intent() {
     let admitted = admission_for(&foreign);
     assert_eq!(admitted.intent(), &foreign);
     assert_eq!(
-        ready(fixture.store.decide_pairing(
+        ready(fixture.devices.decide_pairing(
             fixture.record.id(),
             OwnerDecision::Approve(key),
             &admitted,
@@ -2387,7 +2416,7 @@ fn authorized_pairing_commands_refuse_otherwise_valid_foreign_intent() {
         Err(PairingStoreError::Domain(PairingError::Conflict))
     );
     assert_eq!(std::fs::read(&path).unwrap(), before);
-    let approved = ready(fixture.store.decide_pairing(
+    let approved = ready(fixture.devices.decide_pairing(
         fixture.record.id(),
         OwnerDecision::Approve(key),
         &admission_for(original),
@@ -2401,7 +2430,7 @@ fn authorized_pairing_commands_refuse_otherwise_valid_foreign_intent() {
     let request = AttemptId::new([9; 16]);
     let before = std::fs::read(&path).unwrap();
     assert_eq!(
-        fixture.store.stage_pairing(
+        fixture.devices.stage_pairing(
             fixture.record.id(),
             credential.clone(),
             request,
@@ -2412,7 +2441,7 @@ fn authorized_pairing_commands_refuse_otherwise_valid_foreign_intent() {
     );
     assert_eq!(std::fs::read(&path).unwrap(), before);
     let staged = fixture
-        .store
+        .devices
         .stage_pairing(
             fixture.record.id(),
             credential.clone(),
@@ -2432,19 +2461,19 @@ fn authorized_pairing_commands_refuse_otherwise_valid_foreign_intent() {
     )
     .unwrap();
     fixture
-        .store
+        .devices
         .remember_receiver(fixture.record.id(), &outcome, &Time)
         .unwrap();
     let before = std::fs::read(&path).unwrap();
     assert_eq!(
         fixture
-            .store
+            .devices
             .publish_pairing(fixture.record.id(), &admission_for(&foreign), &Time),
         Err(PairingStoreError::Domain(PairingError::Conflict))
     );
     assert_eq!(std::fs::read(&path).unwrap(), before);
     let active = fixture
-        .store
+        .devices
         .publish_pairing(fixture.record.id(), &admission_for(original), &Time)
         .unwrap();
     assert_eq!(active.phase(), PairingPhase::Active);
@@ -2456,11 +2485,15 @@ fn authorized_pairing_commands_refuse_otherwise_valid_foreign_intent() {
     );
     let id = fixture.record.id();
     let Fixture {
-        directory, store, ..
+        directory,
+        store,
+        devices,
+        ..
     } = fixture;
+    drop(devices);
     drop(store);
     let reopened = open_store(path).unwrap();
-    assert_eq!(reopened.read_pairing(id).unwrap(), active);
+    assert_eq!(DeviceStore::new(Arc::clone(reopened.file())).read_pairing(id).unwrap(), active);
     drop(reopened);
     drop(directory);
 }
@@ -2481,10 +2514,10 @@ fn stage_retry_checks_current_issuer_time_before_existing_result() {
     .unwrap();
     let path = fixture.directory.path().join("native/credentials.v1.json");
     let before = std::fs::read(&path).unwrap();
-    let prior = fixture.store.read_pairing(fixture.record.id()).unwrap();
+    let prior = fixture.devices.read_pairing(fixture.record.id()).unwrap();
     let (credential, request) = prior.stage_binding().unwrap();
     assert_eq!(
-        fixture.store.stage_pairing(
+        fixture.devices.stage_pairing(
             prior.id(),
             credential.clone(),
             request,
@@ -2496,7 +2529,7 @@ fn stage_retry_checks_current_issuer_time_before_existing_result() {
     assert_eq!(std::fs::read(&path).unwrap(), before);
     assert_eq!(
         fixture
-            .store
+            .devices
             .stage_pairing(prior.id(), credential.clone(), request, &admission, &Time)
             .unwrap(),
         prior
@@ -2524,7 +2557,7 @@ fn alternate_store_requires_original_issuer(original_has_issuer: bool) {
         .execute(&fixture.session, fixture.record.intent(), &fixture.gateway),
     )
     .unwrap();
-    let approved = ready(fixture.store.decide_pairing(
+    let approved = ready(fixture.devices.decide_pairing(
         fixture.record.id(),
         OwnerDecision::Approve(fixture.channel.device_proof().key()),
         &original_admission,
@@ -2623,7 +2656,7 @@ fn alternate_store_requires_original_issuer(original_has_issuer: bool) {
     let credential = CredentialId::new("native-device").unwrap();
     let correlation = AttemptId::new([9; 16]);
     assert_eq!(
-        fixture.store.stage_pairing(
+        fixture.devices.stage_pairing(
             fixture.record.id(),
             credential.clone(),
             correlation,
@@ -2648,7 +2681,7 @@ fn alternate_store_requires_original_issuer(original_has_issuer: bool) {
     )
     .unwrap();
     let staged = fixture
-        .store
+        .devices
         .stage_pairing(
             fixture.record.id(),
             credential.clone(),
@@ -2663,11 +2696,15 @@ fn alternate_store_requires_original_issuer(original_has_issuer: bool) {
     assert_eq!(std::fs::read(&alternate_path).unwrap(), alternate_bytes);
     let id = fixture.record.id();
     let Fixture {
-        directory, store, ..
+        directory,
+        store,
+        devices,
+        ..
     } = fixture;
+    drop(devices);
     drop(store);
     let reopened = open_store(path).unwrap();
-    assert_eq!(reopened.read_pairing(id).unwrap(), staged);
+    assert_eq!(DeviceStore::new(Arc::clone(reopened.file())).read_pairing(id).unwrap(), staged);
     drop(reopened);
     drop(directory);
 }
@@ -2771,7 +2808,7 @@ fn equal_revision_alternate_gateway_admission_requires_current_issuer_audience()
         .join("native/credentials.v1.json");
     let alternate_bytes = std::fs::read(&alternate_path).unwrap();
     assert_eq!(
-        ready(fixture.store.create_pairing(&record, &admission, &Time)),
+        ready(fixture.devices.create_pairing(&record, &admission, &Time)),
         Err(PairingStoreError::Domain(PairingError::Invalid))
     );
     assert_eq!(std::fs::read(&path).unwrap(), before);
@@ -2805,7 +2842,7 @@ fn equal_revision_alternate_gateway_admission_requires_current_issuer_audience()
     assert_eq!(
         ready(
             fixture
-                .store
+                .devices
                 .create_pairing(&original_record, &original_admission, &Time)
         )
         .unwrap(),
@@ -2813,12 +2850,16 @@ fn equal_revision_alternate_gateway_admission_requires_current_issuer_audience()
     );
     assert_eq!(std::fs::read(&alternate_path).unwrap(), alternate_bytes);
     let Fixture {
-        directory, store, ..
+        directory,
+        store,
+        devices,
+        ..
     } = fixture;
+    drop(devices);
     drop(store);
     let reopened = open_store(path).unwrap();
     assert_eq!(
-        reopened.read_pairing(original_record.id()).unwrap(),
+        DeviceStore::new(Arc::clone(reopened.file())).read_pairing(original_record.id()).unwrap(),
         original_record
     );
     drop(reopened);
@@ -2828,6 +2869,7 @@ fn equal_revision_alternate_gateway_admission_requires_current_issuer_audience()
 struct AdmissionAuthority {
     directory: TempDir,
     store: Arc<LocalCredentialStore>,
+    devices: Arc<DeviceStore>,
     evidence: CredentialEvidence,
 }
 impl AdmissionAuthority {
@@ -2838,10 +2880,12 @@ impl AdmissionAuthority {
 fn admission_authority(request: BootstrapRequest) -> AdmissionAuthority {
     let directory = tempfile::tempdir().unwrap();
     let store = Arc::new(open_store(directory.path().join("native/credentials.v1.json")).unwrap());
+    let devices = Arc::new(DeviceStore::new(Arc::clone(store.file())));
     let evidence = store.bootstrap(request).unwrap().evidence;
     AdmissionAuthority {
         directory,
         store,
+        devices,
         evidence,
     }
 }
@@ -2867,9 +2911,11 @@ fn restore_admission_authority(
     let AdmissionAuthority {
         directory,
         store,
+        devices,
         evidence,
     } = authority;
     let original = std::fs::read(&path).unwrap();
+    drop(devices);
     drop(store);
     let mut bytes: serde_json::Value = serde_json::from_slice(&original).unwrap();
     change(&mut bytes);
@@ -2877,9 +2923,11 @@ fn restore_admission_authority(
     // without manufacturing or publishing a private in-memory Registry.
     std::fs::write(&path, serde_json::to_vec(&bytes).unwrap()).unwrap();
     let store = Arc::new(open_store(&path).unwrap());
+    let devices = Arc::new(DeviceStore::new(Arc::clone(store.file())));
     AdmissionAuthority {
         directory,
         store,
+        devices,
         evidence,
     }
 }
@@ -2996,16 +3044,20 @@ fn create_and_reopen_admission(
     admission: &PairingAdmission,
 ) {
     assert_eq!(
-        ready(authority.store.create_pairing(record, admission, &Time)).unwrap(),
+        ready(authority.devices.create_pairing(record, admission, &Time)).unwrap(),
         *record
     );
     let path = authority.path();
     let AdmissionAuthority {
-        directory, store, ..
+        directory,
+        store,
+        devices,
+        ..
     } = authority;
+    drop(devices);
     drop(store);
     let reopened = open_store(path).unwrap();
-    assert_eq!(reopened.read_pairing(record.id()).unwrap(), *record);
+    assert_eq!(DeviceStore::new(Arc::clone(reopened.file())).read_pairing(record.id()).unwrap(), *record);
     drop(reopened);
     drop(directory);
 }
@@ -3077,7 +3129,7 @@ fn check_current_membership(selector: MembershipSelector) {
     let target_bytes = std::fs::read(target.path()).unwrap();
     let authorizer_bytes = std::fs::read(authorizer.path()).unwrap();
     assert_eq!(
-        ready(target.store.create_pairing(&record, &admission, &Time)),
+        ready(target.devices.create_pairing(&record, &admission, &Time)),
         Err(PairingStoreError::Domain(PairingError::Invalid))
     );
     assert_eq!(std::fs::read(target.path()).unwrap(), target_bytes);
@@ -3151,7 +3203,7 @@ fn equal_revision_alternate_admission_requires_active_membership() {
     let target_bytes = std::fs::read(target.path()).unwrap();
     let authorizer_bytes = std::fs::read(authorizer.path()).unwrap();
     assert_eq!(
-        ready(target.store.create_pairing(&record, &admission, &Time)),
+        ready(target.devices.create_pairing(&record, &admission, &Time)),
         Err(PairingStoreError::Domain(PairingError::Invalid))
     );
     assert_eq!(std::fs::read(target.path()).unwrap(), target_bytes);
@@ -3212,7 +3264,7 @@ fn equal_revision_alternate_admission_requires_current_issuer_organization() {
     let target_bytes = std::fs::read(target.path()).unwrap();
     let authorizer_bytes = std::fs::read(authorizer.path()).unwrap();
     assert_eq!(
-        ready(target.store.create_pairing(&record, &admission, &Time)),
+        ready(target.devices.create_pairing(&record, &admission, &Time)),
         Err(PairingStoreError::Domain(PairingError::Invalid))
     );
     assert_eq!(std::fs::read(target.path()).unwrap(), target_bytes);
@@ -3230,6 +3282,7 @@ fn public_reopen_refuses_invalid_and_foreign_organization() {
     let path = fixture.directory.path().join("native/credentials.v1.json");
     let original_bytes = std::fs::read(&path).unwrap();
     let original: Registry = serde_json::from_slice(&original_bytes).unwrap();
+    drop(fixture.devices);
     drop(fixture.store);
     for foreign in [false, true] {
         let mut changed = original.clone();
@@ -3248,7 +3301,7 @@ fn public_reopen_refuses_invalid_and_foreign_organization() {
     std::fs::write(&path, &original_bytes).unwrap();
     let reopened = open_store(&path).unwrap();
     assert_eq!(
-        reopened.read_pairing(fixture.record.id()).unwrap().phase(),
+        DeviceStore::new(Arc::clone(reopened.file())).read_pairing(fixture.record.id()).unwrap().phase(),
         PairingPhase::Active
     );
 }
@@ -3266,7 +3319,7 @@ fn pairing_binding_requires_original_identity_even_with_another_real_issuance() 
     };
     let admission =
         ready(authorize.execute(&other.session, other.record.intent(), &other.gateway)).unwrap();
-    ready(other.store.decide_pairing(
+    ready(other.devices.decide_pairing(
         other.record.id(),
         OwnerDecision::Approve(other.channel.device_proof().key()),
         &admission,
@@ -3276,7 +3329,7 @@ fn pairing_binding_requires_original_identity_even_with_another_real_issuance() 
     let admission =
         ready(authorize.execute(&other.session, other.record.intent(), &other.gateway)).unwrap();
     other
-        .store
+        .devices
         .stage_pairing(
             other.record.id(),
             CredentialId::new("other-native-device").unwrap(),
@@ -3294,13 +3347,13 @@ fn pairing_binding_requires_original_identity_even_with_another_real_issuance() 
     )
     .unwrap();
     other
-        .store
+        .devices
         .remember_receiver(other.record.id(), &outcome, &Time)
         .unwrap();
     let admission =
         ready(authorize.execute(&other.session, other.record.intent(), &other.gateway)).unwrap();
     other
-        .store
+        .devices
         .publish_pairing(other.record.id(), &admission, &Time)
         .unwrap();
 
@@ -3322,12 +3375,13 @@ fn pairing_binding_requires_original_identity_even_with_another_real_issuance() 
         .find(|entry| entry.metadata.id == "native-device")
         .unwrap();
     *original_credential = other_credential;
+    drop(original.devices);
     drop(original.store);
     assert_public_registry_refusal(&original_path, &first);
     std::fs::write(&original_path, &original_bytes).unwrap();
     let reopened = open_store(&original_path).unwrap();
     assert_eq!(
-        reopened.read_pairing(original.record.id()).unwrap().phase(),
+        DeviceStore::new(Arc::clone(reopened.file())).read_pairing(original.record.id()).unwrap().phase(),
         PairingPhase::Active
     );
     assert_eq!(std::fs::read(&other_path).unwrap(), other_bytes);
@@ -3349,6 +3403,7 @@ fn public_reopen_refuses_revocation_before_original_issuance() {
         .unwrap();
     let retired_bytes = std::fs::read(&path).unwrap();
     let retired: Registry = serde_json::from_slice(&retired_bytes).unwrap();
+    drop(fixture.devices);
     drop(fixture.store);
     let mut malformed = retired.clone();
     malformed
@@ -3362,7 +3417,7 @@ fn public_reopen_refuses_revocation_before_original_issuance() {
     std::fs::write(&path, &retired_bytes).unwrap();
     let reopened = open_store(&path).unwrap();
     assert!(matches!(
-        reopened.read_pairing(fixture.record.id()).unwrap().phase(),
+        DeviceStore::new(Arc::clone(reopened.file())).read_pairing(fixture.record.id()).unwrap().phase(),
         PairingPhase::Terminal
     ));
     assert_eq!(std::fs::read(&path).unwrap(), retired_bytes);
@@ -3391,7 +3446,7 @@ fn public_reopen_validates_original_consent_and_history_bound() {
         .execute(&fixture.session, fixture.record.intent(), &fixture.gateway),
     )
     .unwrap();
-    ready(fixture.store.decide_pairing(
+    ready(fixture.devices.decide_pairing(
         fixture.record.id(),
         OwnerDecision::Approve(fixture.channel.device_proof().key()),
         &admission,
@@ -3401,6 +3456,7 @@ fn public_reopen_validates_original_consent_and_history_bound() {
     let path = fixture.directory.path().join("native/credentials.v1.json");
     let original_bytes = std::fs::read(&path).unwrap();
     let original: serde_json::Value = serde_json::from_slice(&original_bytes).unwrap();
+    drop(fixture.devices);
     drop(fixture.store);
     for field in 0..3 {
         let mut changed = original.clone();
@@ -3430,7 +3486,7 @@ fn public_reopen_validates_original_consent_and_history_bound() {
     std::fs::write(&path, &original_bytes).unwrap();
     let reopened = open_store(&path).unwrap();
     assert_eq!(
-        reopened.read_pairing(fixture.record.id()).unwrap().phase(),
+        DeviceStore::new(Arc::clone(reopened.file())).read_pairing(fixture.record.id()).unwrap().phase(),
         PairingPhase::Approved
     );
 }
@@ -3440,7 +3496,7 @@ fn active_cancellation_preserves_original_revocation_and_retry() {
     let fixture = enrolled_claim();
     publish(&fixture);
     cancel_stage(&fixture);
-    let original = fixture.store.read_pairing(fixture.record.id()).unwrap();
+    let original = fixture.devices.read_pairing(fixture.record.id()).unwrap();
     assert_eq!(original.terminal().unwrap().0, TerminalCause::Cancelled);
     let path = fixture.directory.path().join("native/credentials.v1.json");
     let bytes = std::fs::read(&path).unwrap();
@@ -3462,14 +3518,15 @@ fn active_cancellation_preserves_original_revocation_and_retry() {
     // A fresh admission covers the now-current revision; retry is not another write.
     cancel_stage(&fixture);
     assert_eq!(
-        fixture.store.read_pairing(fixture.record.id()).unwrap(),
+        fixture.devices.read_pairing(fixture.record.id()).unwrap(),
         original
     );
     assert_eq!(std::fs::read(&path).unwrap(), bytes);
+    drop(fixture.devices);
     drop(fixture.store);
     let reopened = open_store(&path).unwrap();
     assert_eq!(
-        reopened.read_pairing(fixture.record.id()).unwrap(),
+        DeviceStore::new(Arc::clone(reopened.file())).read_pairing(fixture.record.id()).unwrap(),
         original
     );
     assert_eq!(std::fs::read(&path).unwrap(), bytes);
@@ -3484,15 +3541,16 @@ fn cancelled_registry_refuses_contradictions(changes: &[fn(&mut serde_json::Valu
         .store
         .issue_sync(ordinary_issue("distinct-reader"))
         .unwrap();
-    let terminal = fixture.store.read_pairing(fixture.record.id()).unwrap();
+    let terminal = fixture.devices.read_pairing(fixture.record.id()).unwrap();
     let path = fixture.directory.path().join("native/credentials.v1.json");
     let original = std::fs::read(&path).unwrap();
+    drop(fixture.devices);
     drop(fixture.store);
     // Establish the complete untampered boundary input is accepted before each mutation.
     for change in changes {
         let reopened = open_store(&path).unwrap();
         assert_eq!(
-            reopened.read_pairing(fixture.record.id()).unwrap(),
+            DeviceStore::new(Arc::clone(reopened.file())).read_pairing(fixture.record.id()).unwrap(),
             terminal
         );
         drop(reopened);
@@ -3508,7 +3566,7 @@ fn cancelled_registry_refuses_contradictions(changes: &[fn(&mut serde_json::Valu
         std::fs::write(&path, &original).unwrap();
         let restored = open_store(&path).unwrap();
         assert_eq!(
-            restored.read_pairing(fixture.record.id()).unwrap(),
+            DeviceStore::new(Arc::clone(restored.file())).read_pairing(fixture.record.id()).unwrap(),
             terminal
         );
         drop(restored);
@@ -3637,10 +3695,11 @@ fn a_peer_enrollment_issues_a_gateway_principal_bound_to_its_key() {
     );
     assert!(matches!(credential.verifier, StoredProof::Device(_)));
     // The registry reopens with it: every invariant below holds.
+    drop(fixture.devices);
     drop(fixture.store);
     let reopened = open_store(&path).unwrap();
     assert_eq!(
-        reopened.read_pairing(fixture.record.id()).unwrap().phase(),
+        DeviceStore::new(Arc::clone(reopened.file())).read_pairing(fixture.record.id()).unwrap().phase(),
         PairingPhase::Active
     );
 }
@@ -3667,6 +3726,7 @@ fn a_gateway_principal_holds_only_what_pairing_issued_it() {
     assert_eq!(std::fs::read(&path).unwrap(), before);
     let original_bytes = std::fs::read(&path).unwrap();
     let original: Registry = serde_json::from_slice(&original_bytes).unwrap();
+    drop(fixture.devices);
     drop(fixture.store);
     for change in 0..5 {
         let mut changed = original.clone();
@@ -3773,6 +3833,7 @@ fn an_environment_enrollment_issues_the_peer_principal_holding_only_serve() {
         issued.err()
     );
     assert_eq!(std::fs::read(&path).unwrap(), before);
+    drop(fixture.devices);
     drop(fixture.store);
     for grants in [
         vec!["environment.serve", "sessions.history"],
@@ -3796,7 +3857,8 @@ fn an_environment_enrollment_issues_the_peer_principal_holding_only_serve() {
             .collect();
         std::fs::write(&path, serde_json::to_vec(&changed).unwrap()).unwrap();
         let store = open_store(&path).unwrap();
-        assert!(!store
+        let devices = DeviceStore::new(Arc::clone(store.file()));
+        assert!(!devices
             .device_verifier(fixture.channel.device_proof())
             .holds_credential(&AudienceId::new("gateway-1").unwrap())
             .unwrap());
@@ -3831,6 +3893,7 @@ fn the_kind_alone_refuses_a_gateway_any_conversation_authority() {
     let path = fixture.directory.path().join("native/credentials.v1.json");
     let original: Registry = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
     assert!(super::super::validate_principal_kind(&original, peer_credential(&original)).is_ok());
+    drop(fixture.devices);
     drop(fixture.store);
     // Only the grants change, so the credential's verifier, membership and
     // binding to its pairing stay valid: the kind's allowance, asked by
@@ -3901,6 +3964,7 @@ fn a_registry_whose_owner_is_not_an_active_admin_does_not_open() {
     let path = fixture.directory.path().join("native/credentials.v1.json");
     let original_bytes = std::fs::read(&path).unwrap();
     let original: Registry = serde_json::from_slice(&original_bytes).unwrap();
+    drop(fixture.devices);
     drop(fixture.store);
     for disabled in [true, false] {
         let mut changed = original.clone();
@@ -3947,6 +4011,7 @@ fn the_gateway_id_prefix_belongs_to_gateway_principals_alone() {
         .store
         .issue_sync(ordinary_issue("distinct-reader"))
         .unwrap();
+    drop(fixture.devices);
     drop(fixture.store);
     let original_bytes = std::fs::read(&path).unwrap();
     // The same agent, renamed into the prefix everywhere it is named, is
@@ -4000,11 +4065,11 @@ fn ordinary_pairing_expiry_and_cancellation_serialize_with_a_held_noop_writer() 
     let (done_tx, done_rx) = mpsc::channel();
     let (entered, started, was_held, early, holder, expiry, decision) = thread::scope(|threads| {
         let release = ReleasePairingMutation(Some(release_tx));
-        let holder = threads.spawn(|| fixture.store.expire_pairing_if_due(id, &clock));
+        let holder = threads.spawn(|| fixture.devices.expire_pairing_if_due(id, &clock));
         let entered = entered_rx.recv_timeout(Duration::from_secs(2));
         let expiry = threads.spawn(|| {
             started_tx.send("expiry").unwrap();
-            let result = fixture.store.expire_pairing_if_due(id, &Time);
+            let result = fixture.devices.expire_pairing_if_due(id, &Time);
             done_tx.send(("expiry", result.clone())).unwrap();
             result
         });
@@ -4014,7 +4079,7 @@ fn ordinary_pairing_expiry_and_cancellation_serialize_with_a_held_noop_writer() 
                 .enable_time()
                 .build()
                 .unwrap()
-                .block_on(fixture.store.decide_pairing(
+                .block_on(fixture.devices.decide_pairing(
                     id,
                     OwnerDecision::Cancel,
                     &admission,
@@ -4074,11 +4139,11 @@ fn ordinary_pairing_expiry_and_cancellation_serialize_with_a_held_noop_writer() 
 fn discovery_on_an_active_peer_does_not_change_phase_or_enroll() {
     let fixture = peer_claim();
     let key = fixture.channel.device_proof().key();
-    let before = fixture.store.peer_discoveries(110).unwrap();
+    let before = fixture.devices.peer_discoveries(110).unwrap();
     assert_eq!(before.len(), 1);
     assert!(!before[0].phase_active);
     assert!(fixture
-        .store
+        .devices
         .write_peer_discovery(
             &before[0].invitation,
             &key,
@@ -4095,18 +4160,18 @@ fn discovery_on_an_active_peer_does_not_change_phase_or_enroll() {
     );
     let json = r#"{"field":"installed","generation":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=","mac":"AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA="}"#;
     fixture
-        .store
+        .devices
         .write_peer_discovery(&before[0].invitation, &key, 110, None, Some(json))
         .unwrap();
-    let listed = fixture.store.peer_discoveries(110).unwrap();
+    let listed = fixture.devices.peer_discoveries(110).unwrap();
     assert_eq!(listed.len(), 1, "discovery does not add an enrollment");
     assert!(listed[0].phase_active);
     assert!(listed[0].credential_current);
     assert_eq!(listed[0].discovery_json.as_deref(), Some(json));
-    let expired = fixture.store.peer_discoveries(0).unwrap();
+    let expired = fixture.devices.peer_discoveries(0).unwrap();
     assert!(expired[0].phase_active, "expiry does not revoke the phase");
     assert!(!expired[0].credential_current);
-    assert!(fixture.store.peer_discoveries(110).unwrap()[0].phase_active);
+    assert!(fixture.devices.peer_discoveries(110).unwrap()[0].phase_active);
 }
 
 #[test]
@@ -4124,28 +4189,28 @@ fn discovery_selects_current_enrollment_and_binds_writes_to_its_invitation() {
     let credential = active.credential().unwrap();
     let historical = old.store.registry().unwrap().as_ref().unwrap().pairings[0].clone();
     {
-        let mut guard = current.store.mutation_registry().unwrap();
+        let mut guard = current.store.file.mutation_registry().unwrap();
         guard.as_mut().unwrap().pairings.insert(0, historical);
     }
     let key = current.channel.device_proof().key();
     let selected = current
-        .store
+        .devices
         .peer_discovery(&key, &intent, credential, 110)
         .unwrap()
         .unwrap();
     assert_eq!(selected.invitation, current.record.id());
     assert!(matches!(
         current
-            .store
+            .devices
             .write_peer_discovery(&old.record.id(), &key, 110, None, Some("historical")),
         Err(LocalStoreError::Conflict)
     ));
     current
-        .store
+        .devices
         .write_peer_discovery(&selected.invitation, &key, 110, None, Some("current"))
         .unwrap();
     assert!(matches!(
-        current.store.write_peer_discovery(
+        current.devices.write_peer_discovery(
             &selected.invitation,
             &key,
             110,
@@ -4154,11 +4219,11 @@ fn discovery_selects_current_enrollment_and_binds_writes_to_its_invitation() {
         ),
         Err(LocalStoreError::Conflict)
     ));
-    let rows = current.store.peer_discoveries(110).unwrap();
+    let rows = current.devices.peer_discoveries(110).unwrap();
     assert_eq!(rows[0].discovery_json, None);
     assert_eq!(rows[1].discovery_json.as_deref(), Some("current"));
     assert!(matches!(
-        current.store.write_peer_discovery(
+        current.devices.write_peer_discovery(
             &selected.invitation,
             &key,
             0,
@@ -4169,7 +4234,7 @@ fn discovery_selects_current_enrollment_and_binds_writes_to_its_invitation() {
     ));
     assert_eq!(
         current
-            .store
+            .devices
             .peer_discovery(&key, &intent, credential, 110)
             .unwrap()
             .unwrap()
@@ -4179,14 +4244,14 @@ fn discovery_selects_current_enrollment_and_binds_writes_to_its_invitation() {
     );
     assert!(
         !current
-            .store
+            .devices
             .peer_discovery(&key, &intent, credential, 0)
             .unwrap()
             .unwrap()
             .credential_current
     );
     assert!(current
-        .store
+        .devices
         .peer_discovery(
             &key,
             &intent.with_attempt(AttemptId::new([71; 16])),
@@ -4196,7 +4261,7 @@ fn discovery_selects_current_enrollment_and_binds_writes_to_its_invitation() {
         .unwrap()
         .is_none());
     assert!(current
-        .store
+        .devices
         .peer_discovery(
             &key,
             &intent,
@@ -4216,7 +4281,7 @@ fn discovery_revocation_evidence_is_scoped_to_the_exact_issued_enrollment() {
     let credential = active.credential().unwrap();
     assert!(
         fixture
-            .store
+            .devices
             .peer_discovery(&key, &intent, credential, 110)
             .unwrap()
             .unwrap()
@@ -4224,14 +4289,14 @@ fn discovery_revocation_evidence_is_scoped_to_the_exact_issued_enrollment() {
     );
     cancel_stage(&fixture);
     let ended = fixture
-        .store
+        .devices
         .peer_discovery(&key, &intent, credential, 110)
         .unwrap()
         .unwrap();
     assert!(!ended.credential_current);
     assert!(!ended.phase_active);
     assert!(fixture
-        .store
+        .devices
         .peer_discovery(
             &key,
             &intent.with_attempt(AttemptId::new([99; 16])),
@@ -4241,7 +4306,7 @@ fn discovery_revocation_evidence_is_scoped_to_the_exact_issued_enrollment() {
         .unwrap()
         .is_none());
     assert!(fixture
-        .store
+        .devices
         .peer_discovery(
             &key,
             &intent,

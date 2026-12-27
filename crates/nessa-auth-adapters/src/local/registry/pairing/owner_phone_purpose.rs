@@ -1,5 +1,6 @@
 //! Purpose comes from actual issued DevicePairing proof, never coarse action grants.
-use super::super::{DeviceProofBinding, LocalCredentialStore, StoredProof};
+use super::DeviceStore;
+use super::super::{DeviceProofBinding,  StoredProof};
 use nessa_auth::{
     application::{
         pairing::{OwnerPhonePurpose, OwnerPhonePurposeSource},
@@ -11,7 +12,7 @@ use nessa_auth::{
     },
     domain::pairing::ConsentClass,
 };
-impl OwnerPhonePurposeSource for LocalCredentialStore {
+impl OwnerPhonePurposeSource for DeviceStore {
     fn owner_phone_purpose<'a>(
         &'a self,
         session: &'a AuthenticatedSession,
@@ -24,13 +25,14 @@ impl OwnerPhonePurposeSource for LocalCredentialStore {
             {
                 return Ok(None);
             }
+            let access = self.file.access_reader();
             let snapshot = ReadCurrentSession {
-                access: self,
+                access: &access,
                 clock,
             }
             .execute(session)
             .await?;
-            self.with_published_registry(|registry| {
+            self.file.with_published_registry(|registry| {
                 if registry.revision != snapshot.revision {
                     return Err(AccessError::StaleRevision);
                 }

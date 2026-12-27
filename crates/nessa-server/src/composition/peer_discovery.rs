@@ -7,7 +7,7 @@ use nessa_auth::{
         CredentialId,
     },
 };
-use nessa_auth_adapters::local::{GrantorPeer, LocalCredentialStore};
+use nessa_auth_adapters::local::{GrantorPeer, DeviceStore};
 use nessa_client_core::pairing::NativeClientError;
 use nessa_peer_gateways::{
     application::{
@@ -32,7 +32,7 @@ use tokio::{sync::watch, task::JoinHandle};
 
 /// The granting side of discovery, stored on the peer's pairing record.
 pub(super) struct RegistryDiscovery {
-    pub store: Arc<LocalCredentialStore>,
+    pub store: Arc<DeviceStore>,
     pub clock: Arc<dyn Clock>,
 }
 
@@ -107,7 +107,7 @@ pub(super) struct LanTask {
 impl LanTask {
     pub(super) fn start(
         peers: Arc<PeerCommands>,
-        store: Arc<LocalCredentialStore>,
+        store: Arc<DeviceStore>,
         clock: Arc<dyn Clock>,
         address: Option<SocketAddr>,
     ) -> Self {
@@ -312,7 +312,7 @@ fn refresh_interval() -> Duration {
 
 fn announce_payload(
     peers: &PeerCommands,
-    store: &LocalCredentialStore,
+    store: &DeviceStore,
     clock: &dyn Clock,
     address: SocketAddr,
 ) -> Option<Vec<u8>> {

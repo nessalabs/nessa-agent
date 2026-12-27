@@ -782,7 +782,7 @@ mod tests {
             panic!("app identity has one marker, not Product grants");
         };
         assert_eq!(marker.action().as_str(), "app.identity");
-        assert!(!store
+        assert!(!crate::local::DeviceStore::new(Arc::clone(store.file()))
             .active_device_credential_ids(&audience)
             .unwrap()
             .contains(&app_a));
