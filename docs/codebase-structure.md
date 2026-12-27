@@ -3419,10 +3419,11 @@ to the gateway's native key (`tests/pairing/introduce.rs`), and
   tests every such thing passes. Rules: [following.md](../design/features/gateway/following.md).
 - `crates/nessa-gateway/src/product/following`: what puts the engine on a socket. `access.rs`
   asks for permission and meters reads (`AreaFollowAccess`, `MeteredFollowSource`), `outlet.rs`
-  writes, `connection.rs` answers `*.follow` (dispatching area-owned openers registered in
-  `FollowOpeners` — such as `AgentsFollow` in `nessa-gateway-machines` and `GrantsFollow` in
-  `nessa-gateway-people` — alongside remaining gateway-local sources) and `follows.stop`.
-  `asker.rs` says who asks: a person's connection or one with a plugin's key.
+  writes, and `connection.rs` handles `follows.stop` and dispatches every `*.follow` method
+  through registered `FollowOpeners` (`WorkFollows` in `nessa-gateway-work`, `SessionFollows`
+  in `nessa-gateway-sessions`, `AgentsFollow` in `nessa-gateway-machines`, and `GrantsFollow`
+  in `nessa-gateway-people`). `asker.rs` says who asks: a person's connection or one with a
+  plugin's key.
 - `crates/nessa-gateway/src/product/app_session/`: a connection with a plugin's key.
   `serving.rs` runs its calls one at a time beside its follows, `following.rs` asks its
   rights for them, and `socket/app_writer.rs` writes both. `missing.rs` works out which

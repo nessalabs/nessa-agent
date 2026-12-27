@@ -1,8 +1,7 @@
 use super::{
-    access::{Also, AreaFollowAccess, MeteredFollowSource, SessionAccess},
+    access::{AreaFollowAccess, MeteredFollowSource},
     asker::Asker,
     delivery::Deliveries,
-    issues::Issues,
     outlet::{SocketWriter, WRITE_TIMEOUT},
 };
 use crate::product::{
@@ -13,9 +12,8 @@ use crate::product::{
     state::{note_limit, ProductRouteState},
 };
 use nessa_contract_desk::shapes::FollowsStopParams;
-use nessa_contract_work::shapes::IssuesFollowParams;
 use nessa_gateway_follows::{Access, Followed, Follows, GatewayName, Limits, NotOpened, Opening};
-use nessa_gateway_frame::{none_is_null, ConnectionId, FollowAsk};
+use nessa_gateway_frame::{ConnectionId, FollowAsk};
 use nessa_product_values::{
     limits::{FOLLOW_ASK_AGAIN_MS, MAX_CONNECTION_FOLLOWS, MAX_CONNECTION_FOLLOW_READS},
     shapes::{EmptyResult, FollowErrorCode},
@@ -62,27 +60,8 @@ impl ConnectionFollows {
         self.deliveries.clone()
     }
 
-    pub fn method(method: &str) -> bool {
-        matches!(
-            method,
-            nessa_contract_machines::methods::names::AGENTS_FOLLOW
-                | nessa_contract_work::methods::names::ARTIFACTS_FOLLOW
-                | nessa_contract_sessions::methods::names::SESSIONS_FOLLOW
-                | nessa_contract_sessions::methods::names::SESSIONS_FOLLOW_LIST
-                | nessa_contract_sessions::methods::names::SESSIONS_FOLLOW_VIEW
-                | nessa_contract_sessions::methods::names::TURNS_FOLLOW_VIEW
-                | nessa_contract_people::methods::names::GRANTS_FOLLOW
-                | nessa_contract_work::methods::names::ISSUES_FOLLOW
-                | nessa_contract_work::methods::names::RECORDS_FOLLOW
-                | nessa_contract_work::methods::names::WORKFLOWS_FOLLOW_LIST
-                | nessa_contract_work::methods::names::WORKFLOW_RUNS_FOLLOW_LIST
-                | nessa_contract_work::methods::names::WORKFLOW_RUNS_FOLLOW_VIEW
-                | nessa_contract_desk::methods::names::FOLLOWS_STOP
-        )
-    }
-
     pub fn handles(openers: &nessa_gateway_frame::FollowOpeners, method: &str) -> bool {
-        Self::method(method) || openers.answers(method)
+        method == nessa_contract_desk::methods::names::FOLLOWS_STOP || openers.answers(method)
     }
 
     pub fn answer(
@@ -177,23 +156,6 @@ impl ConnectionFollows {
                 source: ready.source,
             };
             return self.open(ready.follow_id, ready.after, source, access);
-        }
-        let access = |method, also| SessionAccess {
-            state: state.clone(),
-            asker: asker.clone(),
-            method,
-            also,
-        };
-        if frame.method == nessa_contract_work::methods::names::ISSUES_FOLLOW {
-            none_is_null(&frame.params, &["projectId", "owner", "after", "closedSince"])?;
-            let follow: IssuesFollowParams = params(frame)?;
-            let source = Issues::new(state, asker, &follow)
-                .ok_or_else(|| SharedRefusal::InvalidRequest.code())?;
-            let access = access(
-                nessa_contract_work::methods::names::ISSUES_FOLLOW,
-                Also::Board(Box::new(source.board())),
-            );
-            return self.open(follow.follow_id, follow.after, source, access);
         }
         Err(SharedRefusal::NotSupported.code())
     }
@@ -711,7 +673,10 @@ mod tests {
         let session = authenticate("cred-1", snapshot.clone()).await;
         let state = route_state("cred-1", snapshot, events);
         let opened = Arc::new(Notify::new());
-        assert!(!ConnectionFollows::method("custom.follow"));
+        assert!(ConnectionFollows::handles(
+            &state.follow_openers,
+            nessa_contract_desk::methods::names::FOLLOWS_STOP
+        ));
         assert!(!ConnectionFollows::handles(
             &state.follow_openers,
             "custom.follow"

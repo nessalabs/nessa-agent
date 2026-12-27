@@ -324,6 +324,15 @@ pub(crate) fn with_sessions_area(state: &ProductRouteState) -> ProductRouteState
     } else {
         state
     };
+    let state = if state.follow_openers.answers("issues.follow") {
+        state
+    } else {
+        let openers = state
+            .follow_openers
+            .clone()
+            .and(crate::product::library_door::tests::work_follows(&state, None));
+        state.with_follow_openers(openers)
+    };
     if state.follow_openers.answers("sessions.followView") {
         return state;
     }

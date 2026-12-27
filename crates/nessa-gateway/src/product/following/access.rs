@@ -1,42 +1,12 @@
-use super::{asker::Asker, issues::Board};
+use super::asker::Asker;
 use crate::product::state::ProductRouteState;
 use async_trait::async_trait;
-use nessa_auth::application::session::AuthenticatedSession;
 use nessa_gateway_follows::{Access, Followed, NotRead, Place, Read, Woken};
 use nessa_gateway_frame::{FollowCaller, FollowGuard, FollowSource};
 use nessa_product_values::SharedRefusal;
 use serde_json::Value;
 use std::time::Duration;
 use tokio::sync::SemaphorePermit;
-
-pub(super) enum Also {
-    Nothing,
-    Board(Box<Board>),
-}
-
-pub(super) struct SessionAccess {
-    pub state: ProductRouteState,
-    pub asker: Asker,
-    pub method: &'static str,
-    pub also: Also,
-}
-
-#[async_trait]
-impl Access for SessionAccess {
-    type Caller = AuthenticatedSession;
-
-    async fn admit(&self) -> Result<AuthenticatedSession, NotRead> {
-        let _turn = request_turn(&self.state).await?;
-        let session = self.asker.admit(&self.state, self.method).await?;
-        match &self.also {
-            Also::Nothing => {}
-            Also::Board(board) => {
-                board.access(&session).await?;
-            }
-        }
-        Ok(session)
-    }
-}
 
 pub(super) struct AreaFollowAccess {
     pub state: ProductRouteState,

@@ -1,33 +1,30 @@
-use super::{access::request_turn, asker::Asker};
-use crate::product::{
-    issue_access::{board_access, plugin_reads, project_allowed, requested_owner, BoardAccess},
-    provider_probe,
-    socket::admit_now,
-    state::ProductRouteState,
+use std::{
+    collections::{BTreeSet, HashMap},
+    sync::Arc,
+    time::Duration,
 };
+
 use async_trait::async_trait;
 use nessa_auth::{application::session::AuthenticatedSession, domain::Owner};
 use nessa_contract_work::{
     limits::MAX_ISSUE_COUNTS_PROJECTS,
+    methods::names::{ISSUES_FOLLOW, ISSUES_GET_GITHUB, ISSUES_GET_SOURCE},
     shapes::{
         IssueCard, IssueCounts, IssueErrorCode, IssueGithubMark, IssueGithubReads,
         IssueProjectCount, IssueSourceState, IssuesFollowParams, IssuesFollowed,
     },
 };
 use nessa_gateway_follows::{Followed, NotRead, Place, Read, Refusal, Row, Then, Woken};
+use nessa_gateway_frame::{follows::Admitted, FollowCheck};
 use nessa_issues::{
-    application::{IssueError, IssuesService, OldClosed, ProjectCount, SourceView},
+    application::{IssueError, IssuesService, OldClosed, ProjectCount, SharedAction, SourceView},
     domain::{Issue, ProjectId},
 };
 use nessa_issues_wire::{source_view, sync_status, wire_card};
-use nessa_product_values::{limits::FOLLOW_ASK_AGAIN_MS, shapes::FollowErrorCode};
-use nessa_product_values::{ErrorCode, SharedRefusal};
-use sha2::{Digest, Sha256};
-use std::{
-    collections::{BTreeSet, HashMap},
-    sync::Arc,
-    time::Duration,
+use nessa_product_values::{
+    limits::FOLLOW_ASK_AGAIN_MS, shapes::FollowErrorCode, SharedRefusal,
 };
+use sha2::{Digest, Sha256};
 use tokio::sync::watch;
 
 const ASKS_AGAIN: Duration = Duration::from_millis(FOLLOW_ASK_AGAIN_MS);
@@ -37,31 +34,90 @@ const GATHERS: Duration = Duration::from_millis(250);
 const _: () =
     assert!(nessa_conversation::domain::MAX_CHANNELS_PER_OWNER < MAX_ISSUE_COUNTS_PROJECTS);
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IssueBoardAccess {
+    Owner,
+    Shared(SharedAction),
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct IssueFollowUnavailable;
+
+#[derive(Clone, Copy, Debug)]
+pub struct ProviderNotKnown;
+
+#[async_trait]
+pub trait IssuesFollowDoor: Send + Sync {
+    fn requested_owner(
+        &self,
+        session: &AuthenticatedSession,
+        named: Option<&(String, String)>,
+    ) -> Option<Owner>;
+
+    fn board_access(
+        &self,
+        service: &IssuesService,
+        session: &AuthenticatedSession,
+        owner: &Owner,
+        method: &'static str,
+    ) -> Result<Option<IssueBoardAccess>, IssueFollowUnavailable>;
+
+    async fn plugin_reads(
+        &self,
+        owner: &Owner,
+        project: &ProjectId,
+    ) -> Result<(), IssueErrorCode>;
+
+    async fn project_allowed(
+        &self,
+        session: &AuthenticatedSession,
+        follow_id: &str,
+        owner: &Owner,
+        access: IssueBoardAccess,
+        project: &ProjectId,
+    ) -> Result<bool, IssueErrorCode>;
+
+    async fn available_provider(
+        &self,
+        session: &AuthenticatedSession,
+        follow_id: &str,
+        project: &ProjectId,
+        view: &SourceView,
+    ) -> Result<Option<String>, ProviderNotKnown>;
+
+    async fn admit_method(
+        &self,
+        session: &AuthenticatedSession,
+        method: &'static str,
+    ) -> Result<bool, IssueFollowUnavailable>;
+}
+
 struct Kept {
     service: Arc<IssuesService>,
     changes: watch::Receiver<u64>,
 }
 
 #[derive(Clone)]
-pub(super) struct Board {
-    state: ProductRouteState,
+pub struct IssuesFollowBoard {
+    door: Arc<dyn IssuesFollowDoor>,
+    issues: Option<Arc<IssuesService>>,
     follow_id: String,
     owner: Owner,
     project: Option<ProjectId>,
     plugin: bool,
 }
 
-pub(in crate::product) struct Issues {
-    board: Board,
+pub struct Issues {
+    board: IssuesFollowBoard,
     kept: Option<Kept>,
     closed_since: Option<i64>,
 }
 
 struct Reader<'a> {
-    board: &'a Board,
+    board: &'a IssuesFollowBoard,
     service: &'a IssuesService,
     session: &'a AuthenticatedSession,
-    access: BoardAccess,
+    access: IssueBoardAccess,
 }
 
 struct Facts {
@@ -74,36 +130,33 @@ struct Reach {
     counts: Option<Vec<ProjectCount>>,
 }
 
-impl Board {
+impl IssuesFollowBoard {
     pub async fn access(
         &self,
         session: &AuthenticatedSession,
-    ) -> Result<Option<BoardAccess>, NotRead> {
-        let Some(service) = &self.state.issues else {
+    ) -> Result<Option<IssueBoardAccess>, NotRead> {
+        let Some(service) = &self.issues else {
             return Ok(None);
         };
         if self.plugin {
             return self.plugin_access().await.map(Some);
         }
-        let access = board_access(
-            service,
-            session,
-            &self.owner,
-            nessa_contract_work::methods::names::ISSUES_FOLLOW,
-        )
-        .map_err(|_| unavailable())?
-        .ok_or_else(not_permitted)?;
+        let access = self
+            .door
+            .board_access(service, session, &self.owner, ISSUES_FOLLOW)
+            .map_err(|_| unavailable())?
+            .ok_or_else(not_permitted)?;
         let permitted = match &self.project {
             Some(project) => self.may_read(session, access, project).await?,
-            None => access == BoardAccess::Owner,
+            None => access == IssueBoardAccess::Owner,
         };
         permitted.then_some(Some(access)).ok_or_else(not_permitted)
     }
 
-    async fn plugin_access(&self) -> Result<BoardAccess, NotRead> {
+    async fn plugin_access(&self) -> Result<IssueBoardAccess, NotRead> {
         let project = self.project.as_ref().ok_or_else(not_permitted)?;
-        match plugin_reads(&self.state, &self.owner, project).await {
-            Ok(()) => Ok(BoardAccess::Owner),
+        match self.door.plugin_reads(&self.owner, project).await {
+            Ok(()) => Ok(IssueBoardAccess::Owner),
             Err(IssueErrorCode::Unavailable) => Err(unavailable()),
             Err(_) => Err(not_permitted()),
         }
@@ -112,49 +165,64 @@ impl Board {
     async fn may_read(
         &self,
         session: &AuthenticatedSession,
-        access: BoardAccess,
+        access: IssueBoardAccess,
         project: &ProjectId,
     ) -> Result<bool, NotRead> {
-        let (state, owner) = (&self.state, &self.owner);
-        project_allowed(state, session, &self.follow_id, owner, access, project)
+        self.door
+            .project_allowed(session, &self.follow_id, &self.owner, access, project)
             .await
             .map_err(|_| unavailable())
     }
 }
 
+#[async_trait]
+impl FollowCheck for IssuesFollowBoard {
+    type Proof = Option<IssueBoardAccess>;
+
+    async fn check(
+        &self,
+        session: &AuthenticatedSession,
+    ) -> Result<Option<IssueBoardAccess>, NotRead> {
+        self.access(session).await
+    }
+}
+
 impl Issues {
-    pub(in crate::product) fn new(
-        state: &ProductRouteState,
-        asker: &Asker,
+    pub fn open(
+        door: Arc<dyn IssuesFollowDoor>,
+        issues: Option<Arc<IssuesService>>,
+        session: &AuthenticatedSession,
+        plugin: bool,
         follow: &IssuesFollowParams,
-    ) -> Option<Self> {
+    ) -> Option<(Self, IssuesFollowBoard)> {
         let named = follow
             .owner
             .as_ref()
             .map(|owner| (owner.kind.clone(), owner.id.clone()));
-        let owner = requested_owner(asker.session(), named.as_ref())?;
+        let owner = door.requested_owner(session, named.as_ref())?;
         let project = follow.project_id.as_deref().map(ProjectId::new);
         let project = project.transpose().ok()?;
-        let closed_since = follow.closed_since.map(i64::try_from);
-        let kept = state.issues.clone().map(|service| Kept {
+        let closed_since = follow.closed_since.map(i64::try_from).transpose().ok()?;
+        let kept = issues.clone().map(|service| Kept {
             changes: service.watch(&owner, project.as_ref()),
             service,
         });
-        Some(Self {
-            board: Board {
-                state: state.clone(),
-                follow_id: follow.follow_id.clone(),
-                owner,
-                project,
-                plugin: matches!(asker, Asker::App(_)),
+        let board = IssuesFollowBoard {
+            door,
+            issues,
+            follow_id: follow.follow_id.clone(),
+            owner,
+            project,
+            plugin,
+        };
+        Some((
+            Self {
+                board: board.clone(),
+                kept,
+                closed_since,
             },
-            kept,
-            closed_since: closed_since.transpose().ok()?,
-        })
-    }
-
-    pub(super) fn board(&self) -> Board {
-        self.board.clone()
+            board,
+        ))
     }
 
     fn hidden(&self, reach: &Reach) -> String {
@@ -181,7 +249,7 @@ impl Issues {
 
 #[async_trait]
 impl Followed for Issues {
-    type Caller = AuthenticatedSession;
+    type Caller = Admitted<Option<IssueBoardAccess>>;
     type Change = IssuesFollowed;
 
     async fn changed(&mut self) -> Woken {
@@ -196,17 +264,16 @@ impl Followed for Issues {
 
     async fn read(
         &mut self,
-        session: &AuthenticatedSession,
+        caller: &Admitted<Option<IssueBoardAccess>>,
         after: Option<&Place>,
     ) -> Result<Read<IssuesFollowed>, NotRead> {
         let never = || NotRead::Refused(SharedRefusal::NotSupported.into());
         let service = &self.kept.as_ref().ok_or_else(never)?.service;
-        let _turn = request_turn(&self.board.state).await?;
-        let access = self.board.access(session).await?.ok_or_else(never)?;
+        let access = caller.proof.ok_or_else(never)?;
         let reader = Reader {
             board: &self.board,
             service,
-            session,
+            session: &caller.session,
             access,
         };
         let reach = reader.reach().await?;
@@ -230,7 +297,8 @@ impl Followed for Issues {
             until,
             since: self.closed_since,
         };
-        let Board { owner, project, .. } = self.board.clone();
+        let owner = self.board.owner.clone();
+        let project = self.board.project.clone();
         let changed = service
             .changed_since(owner, project, seq, closed, READ_AT_ONCE)
             .await
@@ -343,10 +411,7 @@ impl Reader<'_> {
         let Some(sources) = self.service.sources() else {
             return Ok(());
         };
-        if !self
-            .also_may(nessa_contract_work::methods::names::ISSUES_GET_SOURCE)
-            .await?
-        {
+        if !self.also_may(ISSUES_GET_SOURCE).await? {
             return Ok(());
         }
         let owner = self.board.owner.clone();
@@ -377,28 +442,22 @@ impl Reader<'_> {
         &self,
         project: &ProjectId,
         view: &SourceView,
-    ) -> Result<Option<String>, provider_probe::NotKnown> {
-        let Board {
-            state,
-            follow_id,
-            owner,
-            ..
-        } = self.board;
-        let own = requested_owner(self.session, None);
-        if own.as_ref() != Some(owner) {
+    ) -> Result<Option<String>, ProviderNotKnown> {
+        let own = self.board.door.requested_owner(self.session, None);
+        if own.as_ref() != Some(&self.board.owner) {
             return Ok(None);
         }
-        provider_probe::available(state, self.session, follow_id, project, view).await
+        self.board
+            .door
+            .available_provider(self.session, &self.board.follow_id, project, view)
+            .await
     }
 
     async fn github(&self, project: &ProjectId, facts: &mut Facts) -> Result<(), NotRead> {
         let Some(linked) = self.service.linked() else {
             return Ok(());
         };
-        if !self
-            .also_may(nessa_contract_work::methods::names::ISSUES_GET_GITHUB)
-            .await?
-        {
+        if !self.also_may(ISSUES_GET_GITHUB).await? {
             return Ok(());
         }
         let reads = linked
@@ -416,20 +475,22 @@ impl Reader<'_> {
         Ok(())
     }
 
-    async fn also_may(&self, method: &str) -> Result<bool, NotRead> {
+    async fn also_may(&self, method: &'static str) -> Result<bool, NotRead> {
         if self.board.plugin {
             return Ok(false);
         }
-        let Board { state, owner, .. } = self.board;
-        let access = board_access(self.service, self.session, owner, method);
+        let access =
+            self.board
+                .door
+                .board_access(self.service, self.session, &self.board.owner, method);
         if access.map_err(|_| unavailable())? != Some(self.access) {
             return Ok(false);
         }
-        match admit_now(state, self.session, method).await {
-            Ok(_) => Ok(true),
-            Err(code) if code == SharedRefusal::NotAllowed.code() => Ok(false),
-            Err(_) => Err(unavailable()),
-        }
+        self.board
+            .door
+            .admit_method(self.session, method)
+            .await
+            .map_err(|_| unavailable())
     }
 }
 

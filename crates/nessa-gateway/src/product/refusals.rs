@@ -36,21 +36,25 @@ pub(super) const fn on_the_wire(happened: Happened) -> Applied {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::product::following::ConnectionFollows;
     use crate::product::socket::failure;
     use nessa_product_values::ProductLane;
 
     #[test]
     fn spec_contract_020_reads_answered_outside_the_router_change_nothing() {
         let mut found = 0;
+        let mut follows = 0;
         for method in ProductMethod::ALL {
-            if method.lane() == ProductLane::RecordReads
-                || ConnectionFollows::method(method.as_str())
-            {
+            let is_follow = method.as_str() == nessa_contract_desk::methods::names::FOLLOWS_STOP
+                || method.as_str().contains(".follow");
+            if is_follow {
+                follows += 1;
+            }
+            if method.lane() == ProductLane::RecordReads || is_follow {
                 found += 1;
                 assert!(!method.changes(), "{}", method.as_str());
             }
         }
+        assert!(follows >= 13, "{follows}");
         assert!(found > 12, "{found}");
     }
 

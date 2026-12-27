@@ -32,7 +32,7 @@ pub use conversation::wire_summary;
 pub(crate) use following::{MOST_ANSWERS_WAITING, MOST_EVENT_READERS};
 pub use guest::follow_guests;
 pub use guest_bridge_route::{bridge_path, serve_bridge};
-pub use issue_access::{IssueAccess, IssueBoard, LeadRefused};
+pub use issue_access::{BoardAccess, IssueAccess, IssueBoard, LeadRefused};
 pub use operational_limits::ConfiguredLimits;
 pub use operational_limits::{InvalidOperationalLimits, OperationalLimits};
 pub use org_link::ServiceLinks;

@@ -2,7 +2,6 @@ mod access;
 mod asker;
 mod connection;
 mod delivery;
-mod issues;
 mod outlet;
 mod writing;
 
@@ -16,5 +15,3 @@ pub(super) use connection::{ConnectionFollows, NoRoom};
 #[cfg(test)]
 pub(in crate::product) use delivery::{Deadline, Outgoing};
 pub(super) use delivery::{Deliveries, FollowFrame};
-#[cfg(test)]
-pub(in crate::product) use issues::Issues;
