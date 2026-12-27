@@ -246,6 +246,8 @@ impl Handle<SimulatorsPress> for SimulatorsArea {
         let button = match params.button {
             SimulatorButton::Home => Button::Home,
             SimulatorButton::Side => Button::Side,
+            SimulatorButton::Delete => Button::Delete,
+            SimulatorButton::Return => Button::Return,
         };
         let request = request(caller, params.request_id)?;
         self.input(request, &params.simulator_id, Ask::Press(button))

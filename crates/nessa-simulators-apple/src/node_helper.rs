@@ -213,6 +213,8 @@ fn asked(ask: &Ask) -> Value {
             "button": match button {
                 Button::Home => "home",
                 Button::Side => "side",
+                Button::Delete => "delete",
+                Button::Return => "return",
             },
         }),
     }

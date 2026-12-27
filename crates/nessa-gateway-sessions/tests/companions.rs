@@ -102,6 +102,14 @@ async fn spec_companion_001_set_is_the_calling_plugins_own() {
 }
 
 #[tokio::test]
+async fn spec_companion_001_a_person_sets_nessas_own() {
+    let setup = setup(StandInDoor::default());
+    let person = owner(person("person", "org"));
+    assert!(set(&setup, &person, params()).await.unwrap().applied);
+    assert_eq!(setup.kept.all()[0].key.owner, CompanionOwner::Nessa);
+}
+
+#[tokio::test]
 async fn spec_companion_001_refused_by_the_policy_and_in_a_chat_it_may_not_change() {
     let open = keeping(StandInDoor::default(), KeptCompanions::refusing());
     let not_allowed = Some(Refused::Shared(SharedRefusal::NotAllowed));

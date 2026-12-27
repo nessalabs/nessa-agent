@@ -3604,12 +3604,18 @@ pub enum SimulatorButton {
     Home,
     #[serde(rename = "side")]
     Side,
+    #[serde(rename = "delete")]
+    Delete,
+    #[serde(rename = "return")]
+    Return,
 }
 impl SimulatorButton {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Home => "home",
             Self::Side => "side",
+            Self::Delete => "delete",
+            Self::Return => "return",
         }
     }
 }

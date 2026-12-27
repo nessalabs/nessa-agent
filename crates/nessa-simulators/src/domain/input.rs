@@ -28,6 +28,8 @@ impl Spot {
 pub enum Button {
     Home,
     Side,
+    Delete,
+    Return,
 }
 
 #[derive(Clone, Debug, PartialEq)]

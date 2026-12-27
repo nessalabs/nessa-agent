@@ -3601,7 +3601,7 @@ export interface SessionsArchiveParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
 }
-/** Put one of the calling plugin's views beside a session, or change what is said of the one there. From a plugin's own connection only; a person's is refused not_allowed. The view must name the place focus in the plugin's manifest, or the answer is not_supported. A session has at most 8, and one more is refused plugin_limit_reached. applied is false when it already said the same. Kept in memory: a gateway that starts again has none. */
+/** Put a view beside a session, or change what is said of the one there. A plugin puts one of its own there, which must name the place focus in its manifest. A person puts one of Nessa's own there: simulator, with the simulator's id as at. Any other view is answered not_supported. A session has at most 8, and one more is refused plugin_limit_reached. applied is false when it already said the same. Kept in memory: a gateway that starts again has none. */
 export interface SessionsSetCompanionParams {
   /** Canonical lowercase hyphenated UUID identifying the session within the authenticated organization. */
   sessionId: string
@@ -13809,8 +13809,13 @@ export interface SimulatorTypeParams {
   /** The text. It is kept in no log and no record. */
   text: string
 }
-/** A button of the phone. side locks and wakes it. */
-export const SimulatorButton = { Home: "home", Side: "side" } as const
+/** A button of the phone, or a key of its keyboard. side locks and wakes it. delete takes away what is before the cursor. */
+export const SimulatorButton = {
+  Home: "home",
+  Side: "side",
+  Delete: "delete",
+  Return: "return",
+} as const
 export type SimulatorButton = (typeof SimulatorButton)[keyof typeof SimulatorButton]
 /** Press a button of a simulator (simulators.press). */
 export interface SimulatorPressParams {

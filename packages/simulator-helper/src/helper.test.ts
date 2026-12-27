@@ -276,6 +276,18 @@ it("[SIM-007|test|buttons] presses the home and the side button", async () => {
   ])
 })
 
+it("[SIM-007|test|keys] presses the delete and the return key", async () => {
+  const { ask, done } = await helper()
+  await ask({ ask: "press", button: "delete" })
+  await ask({ ask: "press", button: "return" })
+  expect(done()).toEqual([
+    { input: 6, type: "down", usage: 0x2a },
+    { input: 6, type: "up", usage: 0x2a },
+    { input: 6, type: "down", usage: 0x28 },
+    { input: 6, type: "up", usage: 0x28 },
+  ])
+})
+
 it("[SIM-010|test|no-secret-refused] serves nobody without the run's secret, on a socket of this person's only", async () => {
   const { folder } = await helper()
   const made = readdirSync(folder).find((name) => name.startsWith("nessa-sim-"))!

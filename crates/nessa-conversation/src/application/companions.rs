@@ -10,6 +10,8 @@ use std::{
 
 pub const MAX_COMPANIONS: usize = 8;
 
+const NESSAS_VIEWS: [&str; 1] = ["simulator"];
+
 pub trait CompanionViews: Send + Sync {
     fn declared<'a>(
         &'a self,
@@ -53,6 +55,12 @@ pub struct KeptCompanion {
     pub set_by: PrincipalId,
     pub set_for: PrincipalId,
     pub organization: OrganizationId,
+}
+
+impl CompanionKey {
+    pub fn is_nessas_own(&self) -> bool {
+        self.owner == CompanionOwner::Nessa && NESSAS_VIEWS.contains(&self.view.as_str())
+    }
 }
 
 impl KeptCompanion {

@@ -428,6 +428,37 @@ async fn spec_companion_003_kept_while_its_chat_is_archived() {
 }
 
 #[tokio::test]
+async fn spec_companion_001_a_person_puts_only_nessas_own_views_there() {
+    let beside = Beside::a_chat().await;
+    let of_nessa = |view: &str| Companion {
+        key: CompanionKey {
+            owner: CompanionOwner::Nessa,
+            view: view.to_owned(),
+        },
+        words: companion(view, "iPhone 17").words,
+    };
+    let sets = |who: &str, view: &str| {
+        let who = caller(who, "set");
+        beside
+            .fixture
+            .service
+            .set_companion(beside.chat.clone(), who, of_nessa(view))
+    };
+    assert!(matches!(
+        sets("person", "teapot").await,
+        Err(CompanionError::Chat(ConversationError::MethodUnavailable))
+    ));
+    assert!(matches!(
+        sets(PHONES, "simulator").await,
+        Err(CompanionError::NotAllowed)
+    ));
+    assert!(beside.shown().await.is_empty());
+    assert!(sets("person", "simulator").await.unwrap());
+    assert!(!sets("person", "simulator").await.unwrap());
+    assert_eq!(beside.shown().await, ["iPhone 17"]);
+}
+
+#[tokio::test]
 async fn spec_companion_001_002_another_plugins_and_a_persons_are_refused_by_the_policy() {
     let beside = Beside::a_chat().await;
     let not_allowed = |answer| matches!(answer, Err(CompanionError::NotAllowed));

@@ -67,8 +67,8 @@ set last is never left on a chat that is gone.
 
 ## Requirements
 
-- **COMPANION-001**: `sessions.setCompanion` puts a view of the calling plugin beside a chat, with a title and, if given, a status and what the page should show (`at`). It needs `sessions.change` for that chat. The view must be declared by the plugin for the place `focus`, else `not_supported`. Setting it again replaces its words and moves nothing. A person's session is refused `not_allowed`.
-  Required scenarios: set, set-again, undeclared-view, other-chat, person-refused
+- **COMPANION-001**: `sessions.setCompanion` puts a view of the calling plugin beside a chat, with a title and, if given, a status and what the page should show (`at`). It needs `sessions.change` for that chat. The view must be declared by the plugin for the place `focus`, else `not_supported`. Setting it again replaces its words and moves nothing. A person puts only Nessa's own views there, today `simulator` with the simulator's id as `at`; another view of Nessa's is `not_supported`, and a plugin can't put one of Nessa's there.
+  Required scenarios: set, set-again, undeclared-view, other-chat, person-sets-nessas, plugin-cannot-set-nessas
 - **COMPANION-002**: `sessions.removeCompanion` takes one away, and answers whether there was one. A plugin takes away its own; a person takes away any in a chat they may change.
   Required scenarios: plugin-removes-its-own, plugin-cannot-remove-anothers, person-lets-go, nothing-there
 - **COMPANION-003**: A chat's view lists its companions, the one set first first. A change is told to everyone who follows the chat. One whose plugin is not installed, no longer declares the view, or may not change that chat is left out, and followers hear that too. So is one set for a person whose chat it no longer is, unless the chat is the plugin's own. What needs waiting for, such as the installed plugins, is looked up first. Then whose chat it is, who may read it and what stands beside it are decided from one read of the chat, and so is setting one.

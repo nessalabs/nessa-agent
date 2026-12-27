@@ -1,4 +1,4 @@
-import { NotDone, type Asked, type Element, type Spot } from "./asked"
+import { NotDone, type Asked, type Element, type PhoneButton, type Spot } from "./asked"
 import { turnIsKnown, uprightSpot, type Screen, type Shown } from "./turned"
 import type { Input, Reply } from "./wire"
 
@@ -7,6 +7,7 @@ const buttonKind = 0x04
 const keyKind = 0x06
 const command = 0xe3
 const letterV = 0x19
+const keys = { delete: 0x2a, return: 0x28 } as const
 const tapMs = 40
 const stepMs = 16
 
@@ -106,9 +107,7 @@ export class Simulator {
       case "type":
         return this.#type(asked.text)
       case "press":
-        return this.parts.input
-          .send(buttonKind, { button: asked.button === "side" ? "lock" : "home" })
-          .then(() => undefined)
+        return this.#press(asked.button)
     }
   }
 
@@ -169,6 +168,17 @@ export class Simulator {
       throw new NotDone("perhapsDone", wordsOf(error))
     }
     await begun(() => input.send(touchKind, { type: "end", ...at }))
+  }
+
+  async #press(button: PhoneButton): Promise<undefined> {
+    const { input } = this.parts
+    if (button === "home" || button === "side") {
+      await input.send(buttonKind, { button: button === "side" ? "lock" : "home" })
+      return
+    }
+    const usage = keys[button]
+    await input.send(keyKind, { type: "down", usage })
+    await begun(() => input.send(keyKind, { type: "up", usage }))
   }
 
   async #type(text: string): Promise<undefined> {

@@ -130,7 +130,7 @@ impl ConversationService {
         let mut standing = Vec::with_capacity(kept.len());
         for (one, declared) in kept.iter().zip(&facts.declared) {
             if one.companion.key.owner == CompanionOwner::Nessa {
-                standing.push(true);
+                standing.push(one.companion.key.is_nessas_own());
                 continue;
             }
             let holds = facts.holds.get(&one.set_by).filter(|_| *declared);
