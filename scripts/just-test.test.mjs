@@ -23,6 +23,7 @@ test("parseArgs defaults to changed and parses flags", () => {
     all: false,
     json: false,
     files: null,
+    features: [],
   })
   assert.deepEqual(parseArgs(["plan", "--json", "--base", "main"]), {
     command: "plan",
@@ -30,6 +31,7 @@ test("parseArgs defaults to changed and parses flags", () => {
     all: false,
     json: true,
     files: null,
+    features: [],
   })
   assert.deepEqual(parseArgs(["unit", "--files", "a.rs", "b.ts"]), {
     command: "unit",
@@ -37,9 +39,22 @@ test("parseArgs defaults to changed and parses flags", () => {
     all: false,
     json: false,
     files: ["a.rs", "b.ts"],
+    features: [],
   })
+  assert.deepEqual(
+    parseArgs(["spec", "--feature", "design/features/agents/handover.md"]),
+    {
+      command: "spec",
+      base: null,
+      all: false,
+      json: false,
+      files: null,
+      features: ["design/features/agents/handover.md"],
+    },
+  )
   assert.throws(() => parseArgs(["bogus"]), /unknown subcommand/)
   assert.throws(() => parseArgs(["plan", "--base"]), /--base requires/)
+  assert.throws(() => parseArgs(["spec", "--feature"]), /--feature requires/)
 })
 
 test("buildTestPlan marks markdown-only diffs as docsOnly", () => {

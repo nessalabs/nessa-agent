@@ -4,33 +4,37 @@ import { readFileSync, readdirSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 
+import { parseFeatureRules } from "./architecture/feature-rules.mjs"
 import { REPLAY_SOURCES } from "./state-docs/replays/manifest.mjs"
 
 const MODELS = /^(docs\/state\/|scripts\/state-docs\/)/
 const EVIDENCE =
   /^(design\/features\/|scripts\/spec-evidence\.sh$|scripts\/spec-scope\.mjs$|\.config\/nextest\.toml$)|_proofs\.rs$/
 const CHECK = "fn (spec|prop|proof)_[a-z][a-z0-9]*_[0-9]+"
+export const CHECK_FN_PATTERN =
+  /\bfn\s+(spec|prop|proof)_([a-z][a-z0-9]*)_([0-9]+)[a-z0-9_]*/g
 const KANI_PROOF = "#\\[kani::proof\\]"
-const BINDING = /^\s*Model rules:\s*(.+)$/
+export const KANI_PROOF_PATTERN = /#\[kani::proof\]/
+
+export function crateFromPath(file) {
+  if (file.startsWith("src-tauri/")) return "nessa-app"
+  const parts = file.split("/")
+  return parts[0] === "crates" && parts.length > 2 ? parts[1] : null
+}
 
 function grepCrates(root, pattern) {
   let listed = ""
   try {
     listed = execFileSync(
       "git",
-      ["-C", root, "grep", "-lE", pattern, "--", "crates/*.rs"],
+      ["-C", root, "grep", "-lE", pattern, "--", "crates/*.rs", "src-tauri/*.rs"],
       { encoding: "utf8" },
     )
   } catch (error) {
     if (error.status !== 1) throw error
   }
   return [
-    ...new Set(
-      listed
-        .split("\n")
-        .filter(Boolean)
-        .map((file) => file.split("/")[1]),
-    ),
+    ...new Set(listed.split("\n").filter(Boolean).map(crateFromPath).filter(Boolean)),
   ].sort()
 }
 
@@ -53,18 +57,28 @@ function featureFiles(directory) {
 export function boundPages(root) {
   const pages = new Set()
   for (const file of featureFiles(join(root, "design/features"))) {
-    for (const line of readFileSync(file, "utf8").split("\n")) {
-      const found = line.match(BINDING)
-      if (!found) continue
-      for (const binding of found[1].split(",")) pages.add(binding.trim().split("#")[0])
+    for (const page of parseFeatureRules(readFileSync(file, "utf8")).modelPages) {
+      pages.add(page)
     }
   }
-  return [...pages].filter(Boolean).sort()
+  return [...pages].sort()
 }
 
 const KANI_TOOLING = /^(scripts\/spec-evidence\.sh$|scripts\/spec-scope\.mjs$)/
 
-export function scope(changed, crates, pages, replayFiles = REPLAY_SOURCES, kani = []) {
+function matchesCrateFile(file, crate) {
+  if (crate === "nessa-app") return file.startsWith("src-tauri/")
+  return file.startsWith(`crates/${crate}/`)
+}
+
+export function scope(
+  changed,
+  crates,
+  pages,
+  replayFiles = REPLAY_SOURCES,
+  kani = [],
+  affectedCrates = null,
+) {
   const models = changed.some((file) => MODELS.test(file))
   const evidence =
     models ||
@@ -72,15 +86,20 @@ export function scope(changed, crates, pages, replayFiles = REPLAY_SOURCES, kani
       (file) =>
         EVIDENCE.test(file) ||
         replayFiles.includes(file) ||
-        crates.some((crate) => file.startsWith(`crates/${crate}/`)),
+        crates.some((crate) => matchesCrateFile(file, crate)),
     )
   const probes =
     models || pages.length === 0
       ? "--registered"
       : pages.map((page) => `--page=${page}`).join(" ")
+  const affectedSet = affectedCrates ? new Set(affectedCrates) : null
   const kaniCrates = changed.some((file) => KANI_TOOLING.test(file))
     ? [...kani]
-    : kani.filter((crate) => changed.some((file) => file.startsWith(`crates/${crate}/`)))
+    : kani.filter(
+        (crate) =>
+          changed.some((file) => matchesCrateFile(file, crate)) ||
+          Boolean(affectedSet?.has(crate)),
+      )
   return { models, evidence, probes, kaniCrates }
 }
 

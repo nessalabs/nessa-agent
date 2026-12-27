@@ -30,7 +30,7 @@ const REQUIRED = [
   "windows-compile",
   "workflows",
 ]
-const AGGREGATES = ["required-checks", "every-check"]
+const AGGREGATES = ["pr-fast-checks", "required-checks", "every-check"]
 
 const compileJobs = {
   workflows: "success",
