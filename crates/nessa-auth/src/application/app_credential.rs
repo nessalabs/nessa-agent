@@ -128,8 +128,6 @@ pub trait AppCredentials: Send + Sync {
         credential: &'a CredentialId,
     ) -> PortFuture<'a, AppCredentialSnapshot>;
 
-    /// The credential the app principal holds that is good at `now`, for a call
-    /// the gateway makes as the app while the app is not connected.
     fn live_app<'a>(
         &'a self,
         _organization: &'a OrganizationId,

@@ -1,8 +1,8 @@
 use super::*;
 use crate::application::{
     AppHoldings, Companion, CompanionError, CompanionKey, CompanionOwner, CompanionViews,
-    CompanionWords, ConversationFuture, ConversationRepository, OwnerTransfer, ReadOpening,
-    MAX_COMPANIONS,
+    CompanionWords, ConversationFuture, ConversationRepository, KeptCompanion, LentToolNames,
+    OwnerTransfer, ReadOpening, MAX_COMPANIONS,
 };
 use nessa_auth::application::app_credential::{AppReach, AppReaches, AppRights};
 use nessa_auth::application::group_admin::{GroupClosure, GroupClosureReader};
@@ -468,4 +468,70 @@ async fn spec_lent_002_what_stands_beside_a_chat_is_that_chats_alone_and_only_wh
     beside.removes("person", "phone").await.unwrap();
     let gone = service.standing_companions(&beside.chat).await.unwrap();
     assert!(gone.is_empty());
+}
+
+struct Names(Mutex<Vec<String>>);
+
+impl LentToolNames for Names {
+    fn command(&self) -> &str {
+        "/opt/nessa"
+    }
+
+    fn names<'a>(&'a self, standing: &'a [KeptCompanion]) -> ConversationFuture<'a, Vec<String>> {
+        assert!(!standing.is_empty());
+        let names = self.0.lock().unwrap().clone();
+        Box::pin(async move { Ok(names) })
+    }
+}
+
+async fn lending(tools: &[&str]) -> (Beside, Arc<Names>) {
+    let beside = Beside::a_chat().await;
+    let tools = tools.iter().map(|&tool| tool.to_owned()).collect();
+    let names = Arc::new(Names(Mutex::new(tools)));
+    beside.fixture.service.bind_lent_tools(names.clone());
+    (beside, names)
+}
+
+#[tokio::test]
+async fn spec_lent_007_an_agent_is_told_once_and_again_when_it_changes() {
+    let (beside, names) = lending(&["phones/tap"]).await;
+    let (fixture, chat) = (&beside.fixture, &beside.chat);
+    beside.sets(PHONES, "phone", "iPhone").await.unwrap();
+    let told = fixture.says(chat, "first").await;
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(told[0].contains("phones/tap."), "{told:?}");
+    assert!(told[0].contains("`/opt/nessa tool`"), "{told:?}");
+    assert!(fixture.says(chat, "second").await.is_empty());
+    names.0.lock().unwrap().push("phones/home".to_owned());
+    let told = fixture.says(chat, "third").await;
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(told[0].contains("phones/tap, phones/home."), "{told:?}");
+}
+
+#[tokio::test]
+async fn spec_lent_007_an_agent_is_told_once_when_the_tools_are_gone() {
+    let (beside, _names) = lending(&["phones/tap"]).await;
+    let (fixture, chat) = (&beside.fixture, &beside.chat);
+    beside.sets(PHONES, "phone", "iPhone").await.unwrap();
+    assert_eq!(fixture.says(chat, "first").await.len(), 1);
+    fixture
+        .service
+        .remove_companion(chat.clone(), caller("person", "remove"), key("phone"))
+        .await
+        .unwrap();
+    assert_eq!(
+        fixture.says(chat, "second").await,
+        [crate::domain::NOTHING_LENT]
+    );
+    assert!(fixture.says(chat, "third").await.is_empty());
+}
+
+#[tokio::test]
+async fn spec_lent_007_a_chat_nothing_was_lent_to_is_told_nothing() {
+    let (bare, _names) = lending(&["phones/tap"]).await;
+    assert!(bare.fixture.says(&bare.chat, "first").await.is_empty());
+    let (toolless, _names) = lending(&[]).await;
+    toolless.sets(PHONES, "phone", "iPhone").await.unwrap();
+    let told = toolless.fixture.says(&toolless.chat, "first").await;
+    assert!(told.is_empty(), "{told:?}");
 }

@@ -1,20 +1,14 @@
 use super::*;
 use crate::application::environment::AgentEnd;
 use crate::application::mcp_apps::McpAppInitiator;
-use crate::application::{
-    SettingsChange, SettingsOutcome, StartableAgents, StepAgentStore, SubmissionMode,
-    SubmittedMessage,
-};
+use crate::application::{SettingsChange, SettingsOutcome, StartableAgents, StepAgentStore};
 use crate::domain::{StartableAgent, StartableModel, StepAgents, StepPick, StepPicks};
-use nessa_agent_domain::agent_execution::executions::ExecutionId;
 use nessa_agent_domain::agent_execution::leases::LeaseEndCause;
 use nessa_agent_domain::model_metadata::value_objects::EffortLevel;
 use nessa_agent_ports::agent_execution::agents::AgentError;
-use nessa_agent_ports::agent_execution::sessions::NoteState;
 use nessa_conversation_core::step_agents::Step;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
 
 struct Found(Mutex<Option<Vec<StartableAgent>>>);
 
@@ -160,48 +154,7 @@ impl Setup {
     }
 
     async fn say(&self, id: &ConversationId, action: &str) -> Vec<String> {
-        self.fixture
-            .service
-            .submit(
-                id.clone(),
-                caller("person", action),
-                action.to_owned(),
-                SubmittedMessage {
-                    text: action.to_owned(),
-                    ..Default::default()
-                },
-                SubmissionMode::Queue,
-            )
-            .await
-            .unwrap();
-        let turn = ExecutionId::new(action).unwrap();
-        let live = self
-            .fixture
-            .service
-            .resolve(id, &caller("person", action))
-            .await
-            .unwrap();
-        tokio::time::timeout(Duration::from_secs(20), async {
-            loop {
-                let snapshot = live.agent.session().snapshot().await.unwrap();
-                if snapshot
-                    .invocations
-                    .iter()
-                    .any(|turned| turned.request.execution_id == turn && turned.result.is_some())
-                {
-                    return snapshot
-                        .notes
-                        .iter()
-                        .zip(snapshot.note_states())
-                        .filter(|(_, state)| *state == NoteState::Assigned(turn.clone()))
-                        .map(|(note, _)| note.text.as_str().to_owned())
-                        .collect();
-                }
-                tokio::time::sleep(Duration::from_millis(5)).await;
-            }
-        })
-        .await
-        .expect("the turn ends")
+        self.fixture.says(id, action).await
     }
 
     async fn told_now(&self) -> String {

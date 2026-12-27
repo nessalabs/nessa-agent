@@ -116,7 +116,11 @@ impl From<Tool> for ToolDeclaration {
                 })
                 .collect(),
             method: call.method,
-            params: call.params,
+            fixed: call
+                .params
+                .into_iter()
+                .map(|(name, value)| (name, value.to_string()))
+                .collect(),
             at: call.at,
         }
     }

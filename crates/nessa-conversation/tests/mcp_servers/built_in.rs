@@ -3,13 +3,15 @@
 //! and the conversation's grant, answering MCP, and stopping its calls when
 //! a call is cancelled, its stand-in goes, or its grant is revoked.
 use super::super::{
-    built_in_digest, read_line, write_line, Answer, ConversationGrants, Hello, OsTokens, Refusal,
-    Relay,
+    ask_lent_tools, built_in_digest, read_line, write_line, Answer, ConversationGrants, Hello,
+    OsTokens, Refusal, Relay, LENT_TOOLS_PASS_VARIABLE, LENT_TOOLS_SOCKET_VARIABLE,
 };
 use super::MAX_BUILT_IN_LINE_BYTES;
-use crate::mcp_servers::application::{BuiltInAnswer, BuiltInFuture, BuiltInServer};
+use crate::mcp_servers::application::{
+    BuiltInAnswer, BuiltInFuture, BuiltInServer, LentToolsFailure, LENT_TOOLS_SERVER,
+};
 use crate::mcp_servers::domain::ConfigurationKey;
-use nessa_acp::sessions::StandInGrants;
+use nessa_acp::sessions::{StandInGrants, StandInSessions};
 use nessa_agent_domain::agent_execution::sessions::SessionId;
 use nessa_agent_ports::clock::RuntimeClock;
 use nessa_mcp_client::McpServers;
@@ -494,4 +496,170 @@ async fn a_built_in_server_with_skills_serves_sep2640_and_binds_its_digest() {
         .expect("served to its end")
         .unwrap();
     let _ = grant;
+}
+
+struct Lending {
+    grants: ConversationGrants,
+    opened: StandInSessions,
+    grant: Option<nessa_acp::sessions::StandInGrant>,
+    fake: Arc<Beside>,
+    relay: Arc<Relay>,
+}
+
+#[derive(Default)]
+struct Beside(Mutex<Vec<(String, String, Value)>>);
+
+impl BuiltInServer for Beside {
+    fn name(&self) -> &str {
+        LENT_TOOLS_SERVER
+    }
+    fn configuration(&self) -> Vec<String> {
+        Vec::new()
+    }
+    fn tools(&self) -> Vec<Value> {
+        Vec::new()
+    }
+    fn call(
+        &self,
+        session: &SessionId,
+        _call: String,
+        operation: String,
+        arguments: Value,
+        _stop: watch::Receiver<bool>,
+    ) -> BuiltInFuture {
+        let refused = arguments["refuse"] == true;
+        let asked = (session.as_str().to_owned(), operation, arguments);
+        self.0.lock().unwrap().push(asked);
+        let content = if refused {
+            json!({"code": "not_lent", "message": "gone"})
+        } else {
+            json!({"tools": []})
+        };
+        Box::pin(async move { json!({"isError": refused, "structuredContent": content}).into() })
+    }
+}
+
+fn lending() -> Lending {
+    let servers = McpServers::new(Vec::new(), Arc::new(RuntimeClock::new())).unwrap();
+    let grants = ConversationGrants::lending(Arc::new(OsTokens), "/run/relay.sock".into());
+    let (opened, grant) = StandInSessions::granted_by(Arc::new(grants.clone()))
+        .opened(Some(&SessionId::new("conversation").unwrap()));
+    let fake = Arc::new(Beside::default());
+    let relay = Relay::new(Arc::new(servers), grants.clone(), key())
+        .with_built_in(Arc::new(Fake::default()))
+        .with_lent_tools(fake.clone());
+    Lending {
+        grants,
+        opened,
+        grant,
+        fake,
+        relay: Arc::new(relay),
+    }
+}
+
+impl Lending {
+    fn pass(&self) -> String {
+        let environment = self.opened.agent_environment();
+        assert_eq!(
+            environment[0],
+            (LENT_TOOLS_SOCKET_VARIABLE.into(), "/run/relay.sock".into())
+        );
+        assert_eq!(environment[1].0, LENT_TOOLS_PASS_VARIABLE);
+        environment[1].1.clone()
+    }
+    async fn ask(&self, pass: &str, arguments: Value) -> Result<Value, LentToolsFailure> {
+        let (client, server) = tokio::io::duplex(1 << 20);
+        let relay = self.relay.clone();
+        tokio::spawn(async move { relay.serve(server).await });
+        ask_lent_tools(client, pass, "list", arguments).await
+    }
+    async fn hello(&self, server: &str, configuration: String, token: &str) -> Answer {
+        let (client, end) = tokio::io::duplex(1 << 20);
+        let relay = self.relay.clone();
+        tokio::spawn(async move { relay.serve(end).await });
+        let (from, mut to) = tokio::io::split(client);
+        let hello = Hello {
+            server: server.into(),
+            configuration,
+            session: token.into(),
+        };
+        write_line(&mut to, &hello).await.unwrap();
+        read_line(&mut BufReader::new(from)).await.unwrap()
+    }
+}
+
+#[tokio::test]
+async fn spec_lent_005_an_agents_pass_opens_the_lent_tools_of_its_chat_and_nothing_else() {
+    let lending = lending();
+    let pass = lending.pass();
+    assert_eq!(
+        lending.ask(&pass, json!({})).await,
+        Ok(json!({"tools": []}))
+    );
+    assert_eq!(
+        *lending.fake.0.lock().unwrap(),
+        [("conversation".to_owned(), "list".to_owned(), json!({}))]
+    );
+    let refusal = lending.ask(&pass, json!({"refuse": true})).await;
+    assert_eq!(refusal.unwrap_err().to_string(), "not_lent: gone");
+
+    let fake = Fake::default();
+    let digest = built_in_digest(&key(), &fake);
+    let refused = lending.hello(fake.name(), digest.clone(), &pass).await;
+    assert!(
+        matches!(
+            &refused,
+            Answer::Refused {
+                reason: Refusal::UnknownServer,
+                ..
+            }
+        ),
+        "{refused:?}"
+    );
+    let servers = lending.grant.as_ref().unwrap().environment()[0].1.clone();
+    assert_ne!(servers, pass);
+    assert_eq!(
+        lending.hello(fake.name(), digest, &servers).await,
+        Answer::Accepted
+    );
+    let refused = lending
+        .hello(LENT_TOOLS_SERVER, String::new(), &servers)
+        .await;
+    assert!(matches!(refused, Answer::Refused { .. }), "{refused:?}");
+    assert_eq!(
+        lending.ask("forged", json!({})).await,
+        Err(LentToolsFailure::PassEnded)
+    );
+}
+
+#[tokio::test]
+async fn spec_lent_005_a_pass_ends_with_its_own_session_and_outlives_anothers() {
+    let mut lending = lending();
+    let pass = lending.pass();
+    let other = lending.grants.grant(&SessionId::new("another").unwrap());
+    let (mut client, server) = tokio::io::duplex(1 << 20);
+    let relay = lending.relay.clone();
+    let served = tokio::spawn(async move { relay.serve(server).await });
+    let hello = Hello {
+        server: LENT_TOOLS_SERVER.into(),
+        configuration: String::new(),
+        session: pass.clone(),
+    };
+    write_line(&mut client, &hello).await.unwrap();
+    let mut client = BufReader::new(client);
+    assert_eq!(read_line(&mut client).await, Some(Answer::Accepted));
+    drop(other);
+    let ping = json!({"jsonrpc": "2.0", "id": 1, "method": "ping"});
+    write_line(client.get_mut(), &ping).await.unwrap();
+    let answer: Value = read_line(&mut client).await.expect("still served");
+    assert_eq!(answer["result"], json!({}));
+    drop(lending.grant.take());
+    tokio::time::timeout(Duration::from_secs(5), served)
+        .await
+        .expect("the connection ends with its session")
+        .unwrap();
+    assert_eq!(
+        lending.ask(&pass, json!({})).await,
+        Err(LentToolsFailure::PassEnded)
+    );
 }

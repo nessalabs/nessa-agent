@@ -66,8 +66,6 @@ impl AuthenticateAppSession<'_> {
         self.enter(snapshot, audience)
     }
 
-    /// The session of an app that is not connected, for one call the gateway
-    /// makes as the app: `Denied` when it holds no credential good now.
     pub async fn of_principal(
         &self,
         organization: &OrganizationId,

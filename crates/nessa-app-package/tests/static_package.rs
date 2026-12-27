@@ -1,9 +1,10 @@
 use std::collections::BTreeMap;
 
 use nessa_app_package::{
-    parse_manifest, verify_package, AssetIntegrityError, CommandSubject, DesktopRequest,
-    InputRefused, InputType, PackageError, PackageManifest, ServerRuntime, ViewOpens, ViewPlace,
-    MAX_COMMANDS, MAX_FILES, MAX_MANIFEST_BYTES, MAX_TOOLS, MAX_VIEWS, MAX_VIEW_TITLE_CHARS,
+    lent_call_params, parse_manifest, verify_package, AssetIntegrityError, CommandSubject,
+    DesktopRequest, InputRefused, InputType, PackageError, PackageManifest, ServerRuntime,
+    ViewOpens, ViewPlace, MAX_COMMANDS, MAX_FILES, MAX_MANIFEST_BYTES, MAX_TOOLS, MAX_VIEWS,
+    MAX_VIEW_TITLE_CHARS,
 };
 use nessa_types::app_identity::ExtensionAppIdError;
 use nessa_types::app_rights::PluginRight;
@@ -614,7 +615,7 @@ fn spec_lent_003_what_a_tool_sends_is_its_own_then_the_agents() {
     let tool = &parsed.views()[0].tools()[0];
     let sends = |place, added: Value| {
         let added = added.as_object().unwrap().clone();
-        tool.params(place, added).map(Value::Object)
+        lent_call_params(tool, place, added).map(Value::Object)
     };
     assert_eq!(
         sends(Some("udid-1"), json!({"x": 0.5, "hold": true})),

@@ -692,3 +692,36 @@ fn issue_provider_takes_github_and_an_optional_sign_in_or_out() {
         assert!(parse(&args(&words)).is_err(), "{words:?}");
     }
 }
+
+#[test]
+fn spec_lent_006_tool_lists_names_and_uses() {
+    use crate::cli::application::LentToolCommand;
+    let command = |words: &[&str]| match parse(&args(words)) {
+        Ok(Command::LentTool(command)) => command,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(command(&["tool"]), LentToolCommand::List);
+    assert_eq!(command(&["tool", "--help"]), LentToolCommand::Help);
+    assert_eq!(
+        command(&["tool", "phones/tap"]),
+        LentToolCommand::Named("phones/tap".into())
+    );
+    let serde_json::Value::Object(input) = serde_json::json!({"x": 1}) else {
+        unreachable!()
+    };
+    assert_eq!(
+        command(&["tool", "phones/tap", r#"{"x":1}"#]),
+        LentToolCommand::Use {
+            name: "phones/tap".into(),
+            input
+        }
+    );
+    for refused in [
+        vec!["tool", "phones/tap", "x=1"],
+        vec!["tool", "phones/tap", "[1]"],
+        vec!["tool", "phones/tap", "{}", "{}"],
+        vec!["tool", "--all"],
+    ] {
+        assert!(parse(&args(&refused)).is_err(), "{refused:?}");
+    }
+}

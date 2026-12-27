@@ -17,6 +17,11 @@ pub trait CompanionViews: Send + Sync {
     ) -> ConversationFuture<'a, Vec<bool>>;
 }
 
+pub trait LentToolNames: Send + Sync {
+    fn command(&self) -> &str;
+    fn names<'a>(&'a self, standing: &'a [KeptCompanion]) -> ConversationFuture<'a, Vec<String>>;
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum CompanionOwner {
     Nessa,
@@ -87,6 +92,7 @@ pub struct Companions {
     by_chat: Mutex<ByChat>,
     order: tokio::sync::Mutex<()>,
     views: OnceLock<Arc<dyn CompanionViews>>,
+    pub(super) lent_tools: OnceLock<Arc<dyn LentToolNames>>,
 }
 
 impl Companions {

@@ -6,6 +6,7 @@ pub(super) mod folder;
 pub(super) mod grants;
 pub(super) mod inline;
 pub(super) mod launcher;
+pub(super) mod lent_call;
 pub(super) mod manifest;
 pub(crate) mod record_json;
 pub(super) mod server;

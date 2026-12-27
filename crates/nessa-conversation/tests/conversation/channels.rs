@@ -308,6 +308,50 @@ impl Fixture {
         )
     }
 
+    async fn says(&self, id: &ConversationId, action: &str) -> Vec<String> {
+        self.service
+            .submit(
+                id.clone(),
+                caller("person", action),
+                action.to_owned(),
+                crate::application::SubmittedMessage {
+                    text: action.to_owned(),
+                    ..Default::default()
+                },
+                crate::application::SubmissionMode::Queue,
+            )
+            .await
+            .unwrap();
+        let turn =
+            nessa_agent_domain::agent_execution::executions::ExecutionId::new(action).unwrap();
+        let live = self
+            .service
+            .resolve(id, &caller("person", action))
+            .await
+            .unwrap();
+        tokio::time::timeout(std::time::Duration::from_secs(20), async {
+            loop {
+                let snapshot = live.agent.session().snapshot().await.unwrap();
+                if snapshot
+                    .invocations
+                    .iter()
+                    .any(|turned| turned.request.execution_id == turn && turned.result.is_some())
+                {
+                    return snapshot
+                        .notes
+                        .iter()
+                        .zip(snapshot.note_states())
+                        .filter(|(_, state)| *state == nessa_agent_ports::agent_execution::sessions::NoteState::Assigned(turn.clone()))
+                        .map(|(note, _)| note.text.as_str().to_owned())
+                        .collect();
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .expect("the turn ends")
+    }
+
     fn knowing_apps<T>(apps: Arc<T>) -> Self
     where
         T: nessa_auth::application::app_credential::AppReaches

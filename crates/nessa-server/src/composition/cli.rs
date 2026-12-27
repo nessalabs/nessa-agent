@@ -2,7 +2,9 @@
 use super::local_auth::SystemClock;
 use crate::{
     cli::{
-        application::{invoke, issue_token, refusal_body, web_link, Gateway},
+        application::{
+            invoke, issue_token, refusal_body, web_link, Gateway, LentToolCommand, LentToolsPort,
+        },
         infrastructure::{
             hosted::{token_store, LoopbackReturn},
             serve_mcp, LocalGateway,
@@ -10,6 +12,7 @@ use crate::{
     },
     core::{local_timings, RunError},
     env::Environment,
+    mcp_servers::application::LentToolsFailure,
 };
 use nessa_auth::application::ports::Clock;
 use nessa_client_core::hosted::{self, HostedError, ReturnAddress};
@@ -156,6 +159,47 @@ pub(super) fn announce_sign_in(
             "Nessa serves its window at this address. Run `nessa web link` for a sign-in link ({error})."
         ),
     });
+}
+
+#[cfg(unix)]
+struct ShellTools(nessa_conversation_local::mcp_servers::lent_tools::ShellPass);
+
+#[cfg(unix)]
+#[async_trait::async_trait]
+impl LentToolsPort for ShellTools {
+    async fn ask(
+        &self,
+        operation: &str,
+        arguments: serde_json::Value,
+    ) -> Result<serde_json::Value, LentToolsFailure> {
+        self.0.ask(operation, arguments).await
+    }
+}
+
+pub(super) async fn lent_tool(command: LentToolCommand) -> Result<(), RunError> {
+    #[cfg(unix)]
+    let shell = nessa_conversation_local::mcp_servers::lent_tools::ShellPass::read(|name| {
+        std::env::var(name).ok()
+    })
+    .map(ShellTools);
+    #[cfg(unix)]
+    let chat = shell.as_ref().map(|shell| shell as &dyn LentToolsPort);
+    #[cfg(not(unix))]
+    let chat = None;
+    match crate::cli::application::lent_tool(chat, command).await {
+        Ok(printed) => {
+            if let Some(note) = printed.note {
+                Stderr.show(&note);
+            }
+            io::stdout()
+                .write_all(printed.output.as_bytes())
+                .map_err(|_| failure("tool output failed"))
+        }
+        Err(refusal) => {
+            Stderr.show(&refusal);
+            std::process::exit(1)
+        }
+    }
 }
 
 /// Serve the catalog as MCP tools on stdin and stdout, as the nessa-mcp credential.

@@ -15,6 +15,7 @@ pub(super) mod settled_turns;
 pub(super) mod sign_in;
 pub(super) mod submission_settlement;
 pub(super) mod submit;
+pub(super) mod telling;
 pub(super) mod thread_report_admission;
 pub(super) mod thread_reports;
 pub(super) mod turn_origins;

@@ -131,7 +131,6 @@ pub struct AppRecordFacts {
     pub asked_by: Option<AgentAsk>,
 }
 
-/// The chat whose agent asked for the app's call, and the tool it used.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AgentAsk {
     pub chat: String,

@@ -11559,6 +11559,7 @@
         },
         "tools": {
           "type": "array",
+          "x-whole": "crates/nessa-app-package/src/domain/lent_tool.rs#MAX_PACKAGE_TOOLS",
           "items": { "$ref": "#/$defs/PluginTool" },
           "maxItems": 64,
           "description": "What the agent of a chat can use while the app's view stands beside that chat, each a call the app makes with its own rights. Empty for an app that lends none."

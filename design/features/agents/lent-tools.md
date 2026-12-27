@@ -39,6 +39,8 @@ Issue: [#2978](https://github.com/nessalabs/nessa-agent/issues/2978).
   hold opens much more, so it is not used here.
 - **Left out:** a switch in a chat that offers the same two operations as MCP, for
   an agent without a shell or whose shell can't reach the socket.
+- **Left out:** agents that run on another machine or in an organization's sandbox.
+  The socket is on this one, so they get no pass and are told nothing.
 - What a tool takes is a short list of plain params, not a JSON Schema. The call
   checks its own params in full, so this only has to tell the agent what to send
   and refuse what the tool does not name.
@@ -53,7 +55,7 @@ Issue: [#2978](https://github.com/nessalabs/nessa-agent/issues/2978).
 | Two companions lend a tool of one name | Each is used by its full name, `plugin/tool` |
 | The chat is handed to another person | The companion is not theirs, so nothing is lent |
 | The agent's session ends | Its pass opens nothing |
-| Tools change during a turn | The command shows it at once. The line comes with the next turn |
+| Tools change during a turn | The command shows it at once. The line comes with the next turn a person starts |
 
 ## Requirements
 
@@ -69,7 +71,7 @@ Issue: [#2978](https://github.com/nessalabs/nessa-agent/issues/2978).
   Required scenarios: opens-only-this, ends-with-the-session, not-in-the-fingerprint
 - **LENT-006**: `nessa tool` lists what is lent, a line each. `nessa tool NAME` shows what it takes, or uses it when it takes nothing. `nessa tool NAME JSON` uses it. The answer is JSON on stdout. A refusal is one line on stderr and a failing exit. Outside an agent's shell it says that it only works there.
   Required scenarios: list, help, use, refused, outside
-- **LENT-007**: When what is lent to a chat differs from what its agent was last told, its next turn carries one line that names the command and the tools, or says that none are lent any more. A chat nothing was ever lent to is told nothing.
+- **LENT-007**: When what is lent to a chat differs from what its agent was last told, the next turn a person starts carries one line that names the command and the tools, or says that none are lent any more. A chat nothing was ever lent to is told nothing.
   Required scenarios: told-once, told-when-changed, told-when-gone, never-told
 - **LENT-008**: A plugin puts its view beside a chat, and that chat's agent uses its tool from the shell with the page closed.
   Required scenarios: agent-uses-a-lent-tool
@@ -82,7 +84,7 @@ Issue: [#2978](https://github.com/nessalabs/nessa-agent/issues/2978).
 | Which tools a view has | the installed package |
 | Whether they are lent now | the companion, by the rule that shows it |
 | Whether the call may be made | Cedar, as for the plugin's own call |
-| What the agent was last told | the open chat, in memory |
+| What the agent was last told | the notes saved with its session |
 | The pass | `ConversationGrants`, with what each pass opens |
 
 ## Plan
@@ -90,8 +92,8 @@ Issue: [#2978](https://github.com/nessalabs/nessa-agent/issues/2978).
 - [x] `declare` Tools in a manifest, and in the review a person reads.
 - [x] `lend` What is lent to a chat, from its companions.
 - [x] `use` The call as the plugin, its record and its refusals.
-- [ ] `shell` The pass, the environment, and `nessa tool`.
-- [ ] `tell` The line in the next turn.
-- [ ] `story` LENT-008.
+- [x] `shell` The pass, the environment, and `nessa tool`.
+- [x] `tell` The line in the next turn.
+- [x] `story` LENT-008.
 
 Listing is O(companions × tools), at most 8 × 16. A use reads the companions once.

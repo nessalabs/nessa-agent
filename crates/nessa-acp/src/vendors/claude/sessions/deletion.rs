@@ -72,7 +72,7 @@ mod tests {
         let factory = {
             let cleanups = cleanups.clone();
             let counted_at_launch = counted_at_launch.clone();
-            Arc::new(move || {
+            Arc::new(move |_: &[(String, String)]| {
                 counted_at_launch.store(cleanups.outstanding(), Ordering::SeqCst);
                 Err(AgentError::Transport("no process in this test".into()).into())
             }) as crate::sessions::binding::ProcessFactory

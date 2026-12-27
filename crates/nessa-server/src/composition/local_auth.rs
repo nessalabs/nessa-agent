@@ -691,6 +691,7 @@ pub(super) async fn product_state(
     let remote_gateways = super::remote_gateways::compose(namespace, vault.vault.clone());
     let apps = super::installed_apps::compose(namespace);
     let record_tools = super::record_tools::RecordTools::new();
+    let lent_tools = super::lent_tools::LentToolsServer::new();
     let machine_tools = super::machine_tools::MachineTools::new(compute.clone());
     let secret_tools = super::secret_tools::SecretTools::new(named_secrets.clone());
     let workflow_tools = nessa_gateway_work::workflows::WorkflowTools::new();
@@ -824,6 +825,7 @@ pub(super) async fn product_state(
                         telemetry: telemetry.clone(),
                         issues: issues.clone(),
                         record_tools: record_tools.clone(),
+                        lent_tools: lent_tools.clone(),
                         machine_tools: machine_tools.clone(),
                         secret_tools: secret_tools.clone(),
                         thread_machine: config.thread_machine(),
@@ -1557,6 +1559,16 @@ pub(super) async fn product_state(
             shared_service.bind_companion_views(Arc::new(super::companion_views::DeclaredViews {
                 apps: by_principal.apps.clone(),
             }));
+            #[cfg(unix)]
+            if let Some(command) = child_program()
+                .ok()
+                .and_then(|program| program.to_str().map(str::to_owned))
+            {
+                shared_service.bind_lent_tools(Arc::new(super::lent_tools::LentNames {
+                    apps: by_principal.apps.clone(),
+                    command,
+                }));
+            }
             leader.scheduler().spawn(
                 "companion_views",
                 Box::pin(super::companion_views::keep_told(
@@ -1767,6 +1779,9 @@ pub(super) async fn product_state(
             .and("work", work.transfers)
             .and("documents", documents),
     );
+    lent_tools.attach(nessa_gateway::product::lent_tools::LentTools::new(
+        product.clone(),
+    ));
     Ok(LocalProduct {
         vault: kept_vault,
         routes: product,
@@ -2006,6 +2021,7 @@ struct ConversationSettings {
     /// The issues a thread works, when their store opened.
     issues: Option<super::issues::ComposedIssues>,
     record_tools: Arc<super::record_tools::RecordTools>,
+    lent_tools: Arc<super::lent_tools::LentToolsServer>,
     machine_tools: Arc<super::machine_tools::MachineTools>,
     secret_tools: Arc<super::secret_tools::SecretTools>,
     thread_machine: bool,
@@ -2375,6 +2391,7 @@ async fn conversations(
         telemetry,
         issues,
         record_tools,
+        lent_tools,
         machine_tools,
         secret_tools,
         thread_machine,
@@ -2439,7 +2456,10 @@ async fn conversations(
                     std::env::var_os(key)
                 }),
                 packaged_agents,
-                built_in,
+                super::mcp_servers::GatewayServers {
+                    offered: built_in,
+                    lent_tools: Some(lent_tools),
+                },
                 Runs::new(telemetry.clone()),
             )
             .await?

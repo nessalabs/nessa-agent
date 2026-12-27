@@ -21,8 +21,8 @@ pub use domain::desktop::{
     MAX_TOOLTIP_CHARS, MAX_TRAY_ITEMS, NOTICES_PER_WINDOW, RATE_WINDOW, TRAY_CHANGES_PER_WINDOW,
 };
 pub use domain::lent_tool::{
-    InputRefused, InputType, LentTool, ToolInput, MAX_TOOLS, MAX_TOOL_DESCRIPTION_CHARS,
-    MAX_TOOL_INPUTS, MAX_TOOL_NAME_BYTES,
+    InputRefused, InputType, LentTool, ToolInput, MAX_PACKAGE_TOOLS, MAX_TOOLS,
+    MAX_TOOL_DESCRIPTION_CHARS, MAX_TOOL_INPUTS, MAX_TOOL_NAME_BYTES,
 };
 pub use domain::record::{
     AppRecord, RecordInputError, RecordKey, RecordPage, RecordPrefix, RecordValue, RecordWriter,
@@ -50,6 +50,7 @@ pub use infrastructure::launcher::{
     APP_CONTENT_SECURITY_POLICY, LAUNCHER_RECORD, MAX_LAUNCHER_RECORD_BYTES, RUNNING_LOCK,
     RUNNING_PID,
 };
+pub use infrastructure::lent_call::lent_call_params;
 pub use infrastructure::manifest::{
     parse_manifest, scaffold_package, scaffold_page_package, verify_package,
 };

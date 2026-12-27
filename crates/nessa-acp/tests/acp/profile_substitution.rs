@@ -396,7 +396,7 @@ pub(crate) async fn open_proven_stop(
 async fn a_non_claude_profile_uses_shared_sessions_permissions_and_transport() {
     let (_root, config, capabilities) = profile_setup();
     let process_config = config.clone();
-    let process = Arc::new(move || {
+    let process = Arc::new(move |_: &[(String, String)]| {
         let mut command = tokio::process::Command::new(process_config.executable.executable());
         command
             .args(&process_config.arguments)
@@ -544,6 +544,67 @@ impl super::super::sessions::StandInGrants for CountedGrants {
     }
 }
 
+struct LendingGrants;
+impl super::super::sessions::StandInGrants for LendingGrants {
+    fn grant(
+        &self,
+        session: &nessa_agent_domain::agent_execution::sessions::SessionId,
+    ) -> super::super::sessions::StandInGrant {
+        let servers = vec![("NESSA_MCP_SESSION".into(), "servers".into())];
+        super::super::sessions::StandInGrant::new(servers, Box::new(()))
+            .with_agent_environment(vec![("NESSA_TOOL_PASS".into(), session.as_str().into())])
+    }
+}
+
+#[tokio::test]
+async fn spec_lent_005_the_agents_process_is_given_its_sessions_pass_and_no_other() {
+    use nessa_agent_domain::agent_execution::sessions::SessionId;
+    let (_root, mut config, capabilities) = profile_setup();
+    let without = crate::sessions::identity::launch_fingerprint(&config);
+    config.stand_ins = super::super::sessions::StandInSessions::granted_by(Arc::new(LendingGrants))
+        .opened(Some(&SessionId::new("conversation").unwrap()))
+        .0;
+    assert_eq!(
+        crate::sessions::identity::launch_fingerprint(&config),
+        without
+    );
+    config.stand_ins = super::super::sessions::StandInSessions::granted_by(Arc::new(LendingGrants));
+    let given = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let (process_config, seen) = (config.clone(), given.clone());
+    let process = Arc::new(move |opened_with: &[(String, String)]| {
+        seen.lock().unwrap().push(opened_with.to_vec());
+        let mut command = tokio::process::Command::new(process_config.executable.executable());
+        command
+            .args(&process_config.arguments)
+            .env_clear()
+            .envs(&process_config.environment)
+            .envs(&process_config.runtime_environment)
+            .envs(&process_config.credential_environment)
+            .current_dir(&process_config.workspace);
+        ProcessScope::spawn(command).map_err(Into::into)
+    });
+    let session = SessionId::new("conversation").unwrap();
+    let opened = binding::open(
+        process,
+        config,
+        capabilities,
+        TestAcpProfile {
+            reject_startup: false,
+            reject_session: false,
+        },
+        Arc::new(RecordingAudit::default()),
+        ProviderOpenRequest::new(session, None, no_startup_control()),
+        LocalTraceStore::new(),
+    )
+    .await
+    .unwrap();
+    drop(opened);
+    assert_eq!(
+        *given.lock().unwrap(),
+        [[("NESSA_TOOL_PASS".to_owned(), "conversation".to_owned())]]
+    );
+}
+
 #[tokio::test]
 async fn an_open_holds_its_sessions_grant_until_the_provider_session_ends() {
     use nessa_agent_domain::agent_execution::sessions::SessionId;
@@ -552,7 +613,7 @@ async fn an_open_holds_its_sessions_grant_until_the_provider_session_ends() {
     config.stand_ins = super::super::sessions::StandInSessions::granted_by(grants.clone());
     let open = |session: Option<SessionId>, reject_startup: bool| {
         let process_config = config.clone();
-        let process = Arc::new(move || {
+        let process = Arc::new(move |_: &[(String, String)]| {
             let mut command = tokio::process::Command::new(process_config.executable.executable());
             command
                 .args(&process_config.arguments)
@@ -747,7 +808,7 @@ async fn failed_pre_spawn_admission_transfers_exact_release_retry_ownership() {
     .unwrap();
     let process_calls = Arc::new(AtomicUsize::new(0));
     let observed_calls = process_calls.clone();
-    let process = Arc::new(move || {
+    let process = Arc::new(move |_: &[(String, String)]| {
         observed_calls.fetch_add(1, Ordering::SeqCst);
         panic!("spawn must not follow failed executable-use admission")
     });
@@ -797,7 +858,7 @@ async fn pre_generation_admission_failure_never_fabricates_cleanup_ownership() {
     .unwrap();
     let process_calls = Arc::new(AtomicUsize::new(0));
     let observed_calls = process_calls.clone();
-    let process = Arc::new(move || {
+    let process = Arc::new(move |_: &[(String, String)]| {
         observed_calls.fetch_add(1, Ordering::SeqCst);
         panic!("spawn must not follow failed executable-use admission")
     });
@@ -918,7 +979,7 @@ impl ExecutionAudit for RejectAudit {
 }
 fn cleanup_fault_process(config: &AcpConfig) -> binding::ProcessFactory {
     let config = config.clone();
-    Arc::new(move || {
+    Arc::new(move |_: &[(String, String)]| {
         let mut command = tokio::process::Command::new(config.executable.executable());
         command
             .args(&config.arguments)
@@ -948,7 +1009,7 @@ fn one_failed_restoration(
     let observed_calls = calls.clone();
     let cleanup_confirmation = Mutex::new(cleanup_confirmation);
     let cleanup_steps = Mutex::new(cleanup_steps);
-    let process = Arc::new(move || {
+    let process = Arc::new(move |_: &[(String, String)]| {
         if observed_calls.fetch_add(1, Ordering::SeqCst) == 1 {
             let mut failure = match ProcessScope::spawn_with_private_directory(|path| {
                 *observed_directory.lock().unwrap() = Some(path.to_path_buf());
@@ -1243,7 +1304,8 @@ async fn failed_spawn_with_a_retained_resource_returns_retryable_cleanup() {
     };
     let directory = directory.into_inner().unwrap().unwrap();
     let failure = Mutex::new(Some(failure));
-    let process = Arc::new(move || Err(failure.lock().unwrap().take().unwrap()));
+    let process =
+        Arc::new(move |_: &[(String, String)]| Err(failure.lock().unwrap().take().unwrap()));
 
     let failure = match binding::open(
         process,
@@ -1494,7 +1556,7 @@ async fn losing_open_wait_before_readiness_preserves_handle_loss_cause_and_clean
             let process_config = config.clone();
             let (confirmed, confirmation) = oneshot::channel();
             let confirmed = Arc::new(Mutex::new(Some(confirmed)));
-            let process = Arc::new(move || {
+            let process = Arc::new(move |_: &[(String, String)]| {
                 let mut command =
                     tokio::process::Command::new(process_config.executable.executable());
                 command
@@ -1591,8 +1653,8 @@ async fn dropping_failed_open_recovery_still_confirms_process_cleanup() {
     let failing_process = cleanup_fault_process(&config);
     let (confirmed, confirmation) = oneshot::channel();
     let confirmed = Arc::new(Mutex::new(Some(confirmed)));
-    let process = Arc::new(move || {
-        let mut scope = failing_process()?;
+    let process = Arc::new(move |_: &[(String, String)]| {
+        let mut scope = failing_process(&[])?;
         scope.observe_confirmed_cleanup(confirmed.lock().unwrap().take().unwrap());
         Ok(scope)
     });
@@ -1645,7 +1707,7 @@ async fn a_profile_with_nothing_to_configure_still_has_its_session_held_to_the_f
     // session result is that profile's final state, and it is held to it.
     let (_root, config, capabilities) = profile_setup();
     let process_config = config.clone();
-    let process = Arc::new(move || {
+    let process = Arc::new(move |_: &[(String, String)]| {
         let mut command = tokio::process::Command::new(process_config.executable.executable());
         command
             .args(&process_config.arguments)

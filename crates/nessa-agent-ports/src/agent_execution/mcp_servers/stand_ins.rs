@@ -28,6 +28,7 @@ pub trait StandInGrants: Send + Sync {
 /// last handle, so `held`'s `Drop` must not block either.
 pub struct StandInGrant {
     environment: Arc<[(String, String)]>,
+    agent_environment: Arc<[(String, String)]>,
     forwarded: Option<ForwardedResults>,
     _held: Box<dyn Send + Sync>,
 }
@@ -37,8 +38,18 @@ impl StandInGrant {
     pub fn new(environment: Vec<(String, String)>, held: Box<dyn Send + Sync>) -> Self {
         Self {
             environment: environment.into(),
+            agent_environment: Arc::new([]),
             forwarded: None,
             _held: held,
+        }
+    }
+    /// This grant, also giving the agent's own process `environment`, which
+    /// everything the agent starts can read.
+    #[must_use]
+    pub fn with_agent_environment(self, environment: Vec<(String, String)>) -> Self {
+        Self {
+            agent_environment: environment.into(),
+            ..self
         }
     }
     /// This grant, with the results its stand-ins forward to their harness:
@@ -84,6 +95,7 @@ impl fmt::Debug for StandInGrant {
 pub struct StandInSessions {
     grants: Option<Arc<dyn StandInGrants>>,
     environment: Arc<[(String, String)]>,
+    agent_environment: Arc<[(String, String)]>,
     forwarded: Option<ForwardedResults>,
 }
 impl StandInSessions {
@@ -96,6 +108,7 @@ impl StandInSessions {
         Self {
             grants: Some(grants),
             environment: Arc::new([]),
+            agent_environment: Arc::new([]),
             forwarded: None,
         }
     }
@@ -118,11 +131,15 @@ impl StandInSessions {
         let environment = grant
             .as_ref()
             .map_or_else(|| Arc::from([]), |grant| grant.environment.clone());
+        let agent_environment = grant
+            .as_ref()
+            .map_or_else(|| Arc::from([]), |grant| grant.agent_environment.clone());
         let forwarded = grant.as_ref().and_then(|grant| grant.forwarded.clone());
         (
             Self {
                 grants: self.grants.clone(),
                 environment,
+                agent_environment,
                 forwarded,
             },
             grant,
@@ -131,6 +148,10 @@ impl StandInSessions {
     /// What every MCP server process of this open is given.
     pub fn environment(&self) -> &[(String, String)] {
         &self.environment
+    }
+    /// What the agent's own process is given for this open.
+    pub fn agent_environment(&self) -> &[(String, String)] {
+        &self.agent_environment
     }
     /// The results this open's stand-ins forwarded, when its grant has them.
     #[doc(hidden)]

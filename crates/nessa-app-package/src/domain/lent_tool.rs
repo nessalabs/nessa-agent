@@ -1,11 +1,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use nessa_types::hidden_text::hidden_character;
-use serde_json::{Map, Value};
 
 use super::static_package::PackageError;
+use super::view::MAX_VIEWS;
 
 pub const MAX_TOOLS: usize = 16;
+pub const MAX_PACKAGE_TOOLS: usize = 64;
+const _: () = assert!(MAX_PACKAGE_TOOLS == MAX_TOOLS * MAX_VIEWS);
 pub const MAX_TOOL_INPUTS: usize = 16;
 pub const MAX_TOOL_NAME_BYTES: usize = 32;
 pub const MAX_TOOL_DESCRIPTION_CHARS: usize = 400;
@@ -36,14 +38,23 @@ impl InputType {
             .find(|kind| kind.as_str() == value)
     }
 
-    fn takes(self, value: &Value) -> bool {
+    fn takes(self, given: Given) -> bool {
         match self {
-            Self::String => value.is_string(),
-            Self::Number => value.is_number(),
-            Self::Integer => value.is_i64() || value.is_u64(),
-            Self::Boolean => value.is_boolean(),
+            Self::String => given == Given::Text,
+            Self::Number => matches!(given, Given::Whole | Given::Fraction),
+            Self::Integer => given == Given::Whole,
+            Self::Boolean => given == Given::Truth,
         }
     }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Given {
+    Text,
+    Whole,
+    Fraction,
+    Truth,
+    Other,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -59,7 +70,7 @@ pub struct LentTool {
     description: String,
     input: BTreeMap<String, ToolInput>,
     method: String,
-    params: Map<String, Value>,
+    fixed: BTreeMap<String, String>,
     at: Option<String>,
 }
 
@@ -69,6 +80,17 @@ pub enum InputRefused {
     Missing(String),
     WrongType(String, InputType),
     NoPlace,
+}
+
+impl std::fmt::Display for InputRefused {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NotTaken(name) => write!(f, "the tool takes no `{name}`"),
+            Self::Missing(name) => write!(f, "`{name}` is missing"),
+            Self::WrongType(name, kind) => write!(f, "`{name}` must be of type {}", kind.as_str()),
+            Self::NoPlace => f.write_str("the tool has no place to act on now"),
+        }
+    }
 }
 
 impl LentTool {
@@ -92,33 +114,35 @@ impl LentTool {
         self.at.is_some()
     }
 
-    pub fn params(
-        &self,
-        place: Option<&str>,
-        added: Map<String, Value>,
-    ) -> Result<Map<String, Value>, InputRefused> {
-        for (name, value) in &added {
-            let Some(input) = self.input.get(name) else {
-                return Err(InputRefused::NotTaken(name.clone()));
+    pub(crate) fn fixed(&self) -> &BTreeMap<String, String> {
+        &self.fixed
+    }
+
+    pub(crate) fn placed<'a>(
+        &'a self,
+        place: Option<&'a str>,
+        given: &BTreeMap<&str, Given>,
+    ) -> Result<Option<(&'a str, &'a str)>, InputRefused> {
+        for (name, value) in given {
+            let Some(input) = self.input.get(*name) else {
+                return Err(InputRefused::NotTaken((*name).to_owned()));
             };
-            if !input.kind.takes(value) {
-                return Err(InputRefused::WrongType(name.clone(), input.kind));
+            if !input.kind.takes(*value) {
+                return Err(InputRefused::WrongType((*name).to_owned(), input.kind));
             }
         }
         if let Some((name, _)) = self
             .input
             .iter()
-            .find(|(name, input)| !input.optional && !added.contains_key(*name))
+            .find(|(name, input)| !input.optional && !given.contains_key(name.as_str()))
         {
             return Err(InputRefused::Missing(name.clone()));
         }
-        let mut params = added;
-        params.extend(self.params.clone());
-        if let Some(at) = &self.at {
-            let place = place.ok_or(InputRefused::NoPlace)?;
-            params.insert(at.clone(), Value::String(place.to_owned()));
+        match (&self.at, place) {
+            (None, _) => Ok(None),
+            (Some(_), None) => Err(InputRefused::NoPlace),
+            (Some(at), Some(place)) => Ok(Some((at, place))),
         }
-        Ok(params)
     }
 }
 
@@ -133,7 +157,7 @@ pub(crate) struct ToolDeclaration {
     pub description: String,
     pub input: BTreeMap<String, InputDeclaration>,
     pub method: String,
-    pub params: Map<String, Value>,
+    pub fixed: BTreeMap<String, String>,
     pub at: Option<String>,
 }
 
@@ -158,7 +182,7 @@ pub(super) fn validate_tools(
 }
 
 fn validated(tool: ToolDeclaration) -> Option<LentTool> {
-    let sent = tool.params.keys().chain(&tool.at).chain(tool.input.keys());
+    let sent = tool.fixed.keys().chain(&tool.at).chain(tool.input.keys());
     let mut seen = BTreeSet::new();
     let each_once = sent
         .into_iter()
@@ -191,7 +215,7 @@ fn validated(tool: ToolDeclaration) -> Option<LentTool> {
         description: tool.description,
         input,
         method: tool.method,
-        params: tool.params,
+        fixed: tool.fixed,
         at: tool.at,
     })
 }

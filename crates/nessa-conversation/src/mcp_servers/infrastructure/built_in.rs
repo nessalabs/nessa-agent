@@ -58,7 +58,7 @@ pub(super) async fn serve(
 ) {
     let mut revocations = grants.revocations();
     // Revoked between its admission and this watch: served nothing.
-    if grants.owner(&token).is_none() {
+    if !grants.lives(&token) {
         return;
     }
     let (answers, mut answered) = mpsc::channel::<(String, BuiltInAnswer)>(MAX_BUILT_IN_CALLS);
@@ -92,7 +92,7 @@ pub(super) async fn serve(
                 }
             }
             changed = revocations.changed() => {
-                if changed.is_err() || grants.owner(&token).is_none() {
+                if changed.is_err() || !grants.lives(&token) {
                     break;
                 }
             }

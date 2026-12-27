@@ -23,5 +23,8 @@ mod gateway_tests;
 #[path = "../../tests/cli/hosted.rs"]
 mod hosted_tests;
 #[cfg(test)]
+#[path = "../../tests/cli/lent_tool.rs"]
+mod lent_tool_tests;
+#[cfg(test)]
 #[path = "../../tests/cli/surface.rs"]
 mod surface_tests;
