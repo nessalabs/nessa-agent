@@ -453,12 +453,12 @@ impl Harness {
             grants.clone(),
             access,
         )
-        .with_webhooks(runtime.clone());
+        .with_admin(runtime.clone());
         let credential_routes = super::areas::credentials(&state);
         let host = Arc::new(crate::terminal::SystemTerminalHost);
-        let desk = super::desk_area::desk(&state, None, host);
-        let chats = super::areas::chat_grants(&state);
-        let sessions = super::sessions_area::sessions(&state, None);
+        let desk = super::desk_area::desk(&state, None, host, Some(runtime.clone()));
+        let chats = super::areas::chat_grants(&state, Some(runtime.clone()));
+        let sessions = super::sessions_area::sessions(&state, None, Some(runtime.clone()));
         let state = state.with_areas(
             credential_routes
                 .join(chats)
@@ -660,6 +660,7 @@ async fn first_issue_worker_panic_seals_admission_and_does_not_confirm_cleanup()
     crate::composition::cleanup_product(
         &report,
         &f.state,
+        Some(f.runtime.as_ref()),
         async { Ok(()) },
         async { Ok(()) },
         None::<Ready<Result<(), ConversationError>>>,
@@ -860,6 +861,7 @@ async fn production_cleanup_joins_the_retained_issue_and_seals_before_reader_dra
     let mut cleanup = Box::pin(crate::composition::cleanup_product(
         &report,
         &f.state,
+        Some(f.runtime.as_ref()),
         async {
             reader_polled.store(true, Ordering::SeqCst);
             Ok(())
@@ -972,6 +974,7 @@ async fn production_cleanup_waits_for_physical_share_and_unshare_mutations() {
         let mut cleanup = Box::pin(crate::composition::cleanup_product(
             &report,
             &f.state,
+            Some(f.runtime.as_ref()),
             async { Ok(()) },
             async { Ok(()) },
             None::<Ready<Result<(), ConversationError>>>,

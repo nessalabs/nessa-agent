@@ -164,7 +164,7 @@ pub(in crate::product) async fn admit_action(
     admit_grant(state, session, action_name).await
 }
 
-pub(in crate::product) async fn admit_grant(
+pub async fn admit_grant(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
     action_name: &str,
@@ -178,7 +178,7 @@ pub(in crate::product) async fn admit_grant(
     }
 }
 
-pub(in crate::product) async fn admit_now(
+pub async fn admit_now(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
     method: &str,
@@ -384,7 +384,7 @@ pub(in crate::product) fn close_reason(error: AccessError) -> ConnectionCloseRea
     }
 }
 
-pub(in crate::product) const fn admission_code(error: AccessError) -> &'static str {
+pub const fn admission_code(error: AccessError) -> &'static str {
     if error.is_momentary() {
         "busy"
     } else {

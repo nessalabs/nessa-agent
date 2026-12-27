@@ -23,8 +23,6 @@ mod socket;
 mod state;
 pub mod turn_timing;
 pub mod visitor;
-mod webhook_places;
-pub use webhook_places::WebhookRefused;
 pub mod wire;
 
 pub(crate) use app_session::MOST_CALLS_WAITING;
@@ -40,7 +38,7 @@ pub use operational_limits::ConfiguredLimits;
 pub use operational_limits::{InvalidOperationalLimits, OperationalLimits};
 pub use org_link::ServiceLinks;
 pub use socket::handle_socket;
-pub use socket::{RECORD_LANE, RECORD_SLOT, REFUSAL_LANE};
+pub use socket::{admission_code, admit_grant, admit_now, RECORD_LANE, RECORD_SLOT, REFUSAL_LANE};
 pub use state::{
     GuestRoutes, InvalidSessionSettings, ProductDependencies, ProductRouteState, SessionSettings,
 };

@@ -82,6 +82,7 @@ nessa-shared-docs = { path = "../nessa-shared-docs" }
 nessa-peer-gateways = { path = "../nessa-peer-gateways" }
 nessa-mcp-authorization = { path = "../nessa-mcp-authorization" }
 nessa-mcp-servers = { workspace = true }
+nessa-webhook-delivery = { workspace = true }
 nessa-webhooks = { path = "../nessa-webhooks" }
 nessa-device-pairing = { path = "../nessa-device-pairing" }
 nessa-backup = { path = "../nessa-backup" }
@@ -192,6 +193,7 @@ nessa-attachments = { path = "../nessa-attachments", features = ["test-support"]
 nessa-device-client = { path = "../nessa-device-client", features = ["joined-record-app"] }
 # Lets composition tests watch a peer's read cycles and slow its audit writer.
 nessa-peer-gateways = { path = "../nessa-peer-gateways", features = ["test-support"] }
+nessa-webhook-delivery = { workspace = true, features = ["test-support"] }
 nessa-webhooks = { path = "../nessa-webhooks", features = ["test-support"] }
 nessa-device-pairing = { path = "../nessa-device-pairing", features = ["test-support"] }
 nessa-backup = { path = "../nessa-backup", features = ["test-support"] }

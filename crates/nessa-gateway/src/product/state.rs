@@ -8,11 +8,9 @@ use crate::conversation::application::{
     OwnerPhoneReceiverAuthority, ReceiverAuthority, RecordReadSource, RememberedRules,
     ResourceTicketRedeemer, ReviewNoticeAuditor, ShareGrants, WatchCatalogue, WatchRecords,
 };
-pub use nessa_conversation::limit_log::note_limit;
 use crate::mcp_servers::{application::McpServerSettings, entrypoint::http::ResourceRoute};
 use crate::providers::Probe;
 use crate::timer::clock;
-use crate::webhooks::infrastructure::WebhookRuntime;
 use axum::extract::FromRef;
 use nessa_attachments::application::{AttachmentService, HeldReads};
 use nessa_auth::application::owner_moves::OwnerMoves;
@@ -25,6 +23,7 @@ use nessa_auth::{
     },
     domain::{AudienceId, OrganizationId, Owner, Resource, ResourceId},
 };
+pub use nessa_conversation::limit_log::note_limit;
 use nessa_device_pairing::infrastructure::PairingOwnerCommands;
 use nessa_mcp_authorization::application::team_owner::TeamConnectorOwner;
 use nessa_mcp_authorization::infrastructure::central_callback::ConsentCallbackHost;
@@ -230,7 +229,6 @@ pub struct AccountRoutes {
     /// The registry's admission fence: held while work is given to a group,
     /// so no membership change, disable or group delete lands in between.
     pub group_admission: Option<Arc<dyn nessa_auth::application::ports::AccessAdmission>>,
-    pub webhooks: Option<Arc<WebhookRuntime>>,
     pub github: Option<Arc<nessa_github_access::GithubConnections>>,
     pub apps: Option<Arc<nessa_installed_apps::application::InstalledApps>>,
     pub held_transfers: Arc<
@@ -469,7 +467,10 @@ impl ProductRouteState {
         self
     }
 
-    pub fn with_served_origin(mut self, served: nessa_browser_sessions::served_origin::ServedOrigin) -> Self {
+    pub fn with_served_origin(
+        mut self,
+        served: nessa_browser_sessions::served_origin::ServedOrigin,
+    ) -> Self {
         self.browser.served = served;
         self
     }
@@ -503,13 +504,6 @@ impl ProductRouteState {
     pub fn with_limits(mut self, limits: OperationalLimits) -> Self {
         self.admission = Admission::new(limits);
         self.limits = limits;
-        self
-    }
-
-    /// Bind the concrete retained webhook/ordinary credential command owner.
-    pub fn with_webhooks(mut self, runtime: Arc<WebhookRuntime>) -> Self {
-        self.accounts.admin = Some(runtime.clone());
-        self.accounts.webhooks = Some(runtime);
         self
     }
 

@@ -74,6 +74,7 @@ async fn ordinary_host_joins_a_held_record_read_before_later_cleanup() {
         cleanup_product(
             &output,
             &state,
+            None,
             async {
                 // Every authenticated socket is already closing
                 // (`host_cleanup_closes_every_authenticated_socket_retryably`).
@@ -161,6 +162,7 @@ async fn ordinary_host_retains_a_reader_fault_after_loss_of_its_observer() {
         cleanup_product(
             &output,
             &state,
+            None,
             async { source.shutdown().await },
             async { Ok(()) },
             Some(async {

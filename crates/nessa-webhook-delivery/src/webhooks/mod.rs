@@ -6,3 +6,4 @@
 //! facts, the canonical record source, and the runtime that drives them.
 pub mod application;
 pub mod infrastructure;
+pub mod places;

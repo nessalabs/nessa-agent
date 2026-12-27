@@ -21,7 +21,7 @@ pub use registration_stop::{
     ObserveRegistrationStop, RegistrationStop, RegistrationStops, StopFailure,
     StopObservationResult,
 };
-pub use target::Target;
+pub use target::{validate_target_snapshot, Target, TargetInvalid};
 
 pub use message::{InvalidMessage, MacKey, Message, MAX_BODY_BYTES};
 pub use ports::{
@@ -32,5 +32,8 @@ pub use ports::{
 #[cfg(test)]
 #[path = "../../tests/application/message.rs"]
 mod message_tests;
+#[cfg(test)]
+#[path = "../../tests/application/target.rs"]
+mod target_tests;
 
 pub use crate::domain::{ExpiryObserver, StopReason};

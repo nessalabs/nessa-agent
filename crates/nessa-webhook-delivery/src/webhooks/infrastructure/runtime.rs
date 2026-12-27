@@ -1,7 +1,6 @@
 //! Concrete product command owner. Caller loss does not cancel admitted work.
 #[path = "runtime/delivery.rs"]
 mod delivery;
-use crate::conversation::application::ConversationError;
 pub use delivery::DeliveryDependencies;
 use delivery::PendingSettlement;
 use futures_util::FutureExt;
@@ -17,6 +16,7 @@ use nessa_auth::domain::{CredentialId, IssuanceCause, PrincipalId};
 use nessa_contract_desk::shapes::{
     WebhookNativeMutations, WebhookPendingOutcome, WebhookRefusal, WebhookStatus,
 };
+use nessa_conversation::application::ConversationError;
 use nessa_webhooks::application::{
     ExpiryObserver, ObserveRegistrationStop, OutboxError, RegisterWebhook, RegistrationConfig,
     RegistrationFailure, RegistrationIntent, StopObservationResult, MAX_OUTBOX_WORKERS,
@@ -189,10 +189,10 @@ impl WebhookRuntime {
     /// supplies current owner authority, not a webhook or paired-reader grant.
     pub async fn owner_head(
         &self,
-        selected: crate::conversation::application::PrincipalRecordScope,
-        lease: crate::conversation::application::RecordReadLease,
-    ) -> Result<crate::conversation::application::RecordReadResponse, ConversationError> {
-        use crate::conversation::application::{
+        selected: nessa_conversation::application::PrincipalRecordScope,
+        lease: nessa_conversation::application::RecordReadLease,
+    ) -> Result<nessa_conversation::application::RecordReadResponse, ConversationError> {
+        use nessa_conversation::application::{
             RecordReadLease, RecordReadOperation, RecordReadValue,
         };
         let dependencies = self.owner.source.get().ok_or(ConversationError::Metadata)?;

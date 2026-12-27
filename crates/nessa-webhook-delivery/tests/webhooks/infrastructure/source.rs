@@ -1,10 +1,6 @@
 //! Source-only integration: actual Auth/Cedar, grants, registration and SDK reads.
 //! No sender or HTTP effect is mounted; this is not recipient delivery E2E.
 use super::*;
-use crate::conversation::application::{
-    PrincipalRecordReadSource, PrincipalRecordScope, RecordReadError, RecordReadFuture,
-    RecordReadLease, RecordReadOperation, RecordReadResponse, RecordReadValue,
-};
 use crate::webhooks::application::{ReadWebhookRecords, WebhookReadFailure};
 use nessa_agent_domain::agent_execution::sessions::SessionId;
 use nessa_agent_ports::agent_execution::{
@@ -13,6 +9,10 @@ use nessa_agent_ports::agent_execution::{
 };
 use nessa_auth::application::credential_admin::CredentialAdmin;
 use nessa_contract_sessions::limits::{MAX_RECORD_PAGE_PAYLOAD_BYTES, MAX_RECORD_PAGE_RECORDS};
+use nessa_conversation::application::{
+    PrincipalRecordReadSource, PrincipalRecordScope, RecordReadError, RecordReadFuture,
+    RecordReadLease, RecordReadOperation, RecordReadResponse, RecordReadValue,
+};
 use nessa_conversation_stores::infrastructure::{NessaRecordReadSource, TestReadGate};
 use nessa_product_values::limits::MAX_PHYSICAL_RECORD_PAYLOAD_BYTES;
 use nessa_session_store::RecordStorage;

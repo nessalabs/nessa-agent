@@ -617,6 +617,9 @@
         "nessa-timer"
       ]
     },
+    "nessa-webhook-delivery": {
+      "layer": "adapters"
+    },
     "nessa-sdk": {
       "layer": "front",
       "only": [
@@ -813,11 +816,6 @@
     {
       "from": "nessa-gateway",
       "to": "nessa-agent-ports",
-      "piece": "P"
-    },
-    {
-      "from": "nessa-gateway",
-      "to": "nessa-webhooks",
       "piece": "P"
     },
     {

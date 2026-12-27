@@ -1,38 +1,31 @@
 use std::future::Future;
 use std::sync::{Arc, Mutex};
 
-use super::{
-    chat_access::ChatAccess,
-    socket::{admission_code, admit_grant, admit_now},
-    state::ProductRouteState,
-};
-use crate::conversation::application::{
-    binding_of, load_conversation, paired_owner_may, AccessAction, AccessAsk, AccessDecision,
-    AccessDenial, AccessResource, AccessSubject, OwnerAccess, PrincipalRecordScope,
-    RecordReadLease, RecordReadValue, RequestShape, ShareTarget,
-};
-use crate::conversation::domain::Conversation;
-use crate::webhooks::application::validate_target_snapshot;
 use crate::webhooks::infrastructure::WebhookRuntime;
 use nessa_auth::{
     application::{
         authorization::AuthorizeAction,
-        ports::{AccessHold, Decision},
+        ports::{AccessError, AccessHold, Clock, Decision, PolicyEvaluator},
         session::AuthenticatedSession,
     },
-    domain::{Action, CredentialId, IssuanceCause, OwnerRef},
+    domain::{Action, CredentialId, IssuanceCause, OwnerRef, Resource},
 };
-use nessa_contract_sessions::methods::names;
 use nessa_contract_sessions::shapes::{
     SessionsGetRecordsHeadResult, SessionsGetWebhookCursorResult, SessionsResetWebhookCursorResult,
 };
-use nessa_gateway_frame::Caller;
+use nessa_conversation::application::{
+    binding_of, load_conversation, paired_owner_may, AccessAction, AccessAsk, AccessDecision,
+    AccessDenial, AccessResource, AccessSubject, ConversationAccessPolicyEvaluator,
+    ConversationRepository, OwnerAccess, PrincipalRecordScope, ReceiverAuthority, RecordReadLease,
+    RecordReadValue, RequestShape, ShareGrants, ShareTarget,
+};
+use nessa_conversation::domain::Conversation;
 use nessa_product_values::shapes::{RecordScope, SessionErrorCode};
 use nessa_product_values::Applied;
 use nessa_session_view::domain::ConversationId;
 use nessa_sync::replication::domain::Scope;
 use nessa_webhooks::{
-    application::OutboxError,
+    application::{validate_target_snapshot, OutboxError},
     infrastructure::{ResetCommand, ResetReceipt, ResetSnapshot},
 };
 use uuid::Uuid;
@@ -57,69 +50,36 @@ const UNKNOWN: WebhookRefused = WebhookRefused {
     applied: Applied::Unknown,
 };
 
-impl ChatAccess {
-    fn webhooks(&self) -> Result<Arc<WebhookRuntime>, WebhookRefused> {
-        let runtime = self.state().accounts.webhooks.clone();
-        Ok(runtime.ok_or(SessionErrorCode::NotSupported.as_str())?)
-    }
+pub async fn retained<T, F>(
+    webhooks: Option<&Arc<WebhookRuntime>>,
+    run: impl FnOnce(Arc<WebhookRuntime>) -> F,
+) -> Result<T, WebhookRefused>
+where
+    T: Send + 'static,
+    F: Future<Output = Result<T, WebhookRefused>> + Send + 'static,
+{
+    let runtime = webhooks
+        .cloned()
+        .ok_or(SessionErrorCode::NotSupported.as_str())?;
+    let work = run(runtime.clone());
+    let kept = runtime.retain_grant(false, async move { Ok(work.await) });
+    kept.await.unwrap_or(Err(UNKNOWN))
+}
 
-    async fn retained<T, F>(
-        &self,
-        run: impl FnOnce(ProductRouteState, Arc<WebhookRuntime>) -> F,
-    ) -> Result<T, WebhookRefused>
-    where
-        T: Send + 'static,
-        F: Future<Output = Result<T, WebhookRefused>> + Send + 'static,
-    {
-        let runtime = self.webhooks()?;
-        let work = run(self.state().clone(), runtime.clone());
-        let kept = runtime.retain_grant(false, async move { Ok(work.await) });
-        kept.await.unwrap_or(Err(UNKNOWN))
-    }
-
-    pub async fn webhook_place(
-        &self,
-        caller: &Caller,
-        credential: CredentialId,
-        chat: ConversationId,
-        with_source_head: bool,
-    ) -> Result<SessionsGetWebhookCursorResult, WebhookRefused> {
-        let session = caller.session().clone();
-        self.retained(move |state, runtime| async move {
-            let asked = Asked {
-                method: names::SESSIONS_GET_WEBHOOK_CURSOR,
-                canonical: with_source_head,
-                action: AccessAction::Shares,
-            };
-            let admitted = admit(&state, &runtime, &session, asked, credential, chat).await?;
-            place(&state, &runtime, admitted, with_source_head).await
-        })
-        .await
-    }
-
-    pub async fn restart_webhook(
-        &self,
-        caller: &Caller,
-        credential: CredentialId,
-        chat: ConversationId,
-        request: Uuid,
-    ) -> Result<SessionsResetWebhookCursorResult, WebhookRefused> {
-        let session = caller.session().clone();
-        self.retained(move |state, runtime| async move {
-            let asked = Asked {
-                method: names::SESSIONS_RESET_WEBHOOK_CURSOR,
-                canonical: true,
-                action: AccessAction::Share,
-            };
-            let admitted = admit(&state, &runtime, &session, asked, credential, chat).await?;
-            restart(&state, &runtime, admitted, request).await
-        })
-        .await
-    }
+pub struct PlaceContext<'a> {
+    pub clock: &'a dyn Clock,
+    pub policy: &'a dyn PolicyEvaluator,
+    pub gateway: &'a Resource,
+    pub passive_read: Option<(
+        &'a dyn ReceiverAuthority,
+        &'a dyn ConversationRepository,
+        &'a dyn ShareGrants,
+    )>,
+    pub conversation_access: Option<&'a dyn ConversationAccessPolicyEvaluator>,
+    pub admission_code: fn(AccessError) -> &'static str,
 }
 
 struct Asked {
-    method: &'static str,
     canonical: bool,
     action: AccessAction,
 }
@@ -133,23 +93,49 @@ struct Admitted {
     expires_at_ms: Option<u64>,
 }
 
-async fn admit(
-    state: &ProductRouteState,
+pub async fn complete_place(
+    ctx: &PlaceContext<'_>,
     runtime: &WebhookRuntime,
-    session: &AuthenticatedSession,
+    session: AuthenticatedSession,
+    hold: AccessHold,
+    credential: CredentialId,
+    chat: ConversationId,
+    with_source_head: bool,
+) -> Result<SessionsGetWebhookCursorResult, WebhookRefused> {
+    let asked = Asked {
+        canonical: with_source_head,
+        action: AccessAction::Shares,
+    };
+    let admitted = admit(ctx, runtime, session, hold, asked, credential, chat).await?;
+    place(ctx.clock, runtime, admitted, with_source_head).await
+}
+
+pub async fn complete_restart(
+    ctx: &PlaceContext<'_>,
+    runtime: &WebhookRuntime,
+    session: AuthenticatedSession,
+    hold: AccessHold,
+    credential: CredentialId,
+    chat: ConversationId,
+    request: Uuid,
+) -> Result<SessionsResetWebhookCursorResult, WebhookRefused> {
+    let asked = Asked {
+        canonical: true,
+        action: AccessAction::Share,
+    };
+    let admitted = admit(ctx, runtime, session, hold, asked, credential, chat).await?;
+    restart(ctx.clock, runtime, admitted, request).await
+}
+
+async fn admit(
+    ctx: &PlaceContext<'_>,
+    runtime: &WebhookRuntime,
+    session: AuthenticatedSession,
+    hold: AccessHold,
     asked: Asked,
     credential: CredentialId,
     conversation: ConversationId,
 ) -> Result<Admitted, &'static str> {
-    let hold = runtime
-        .credentials()
-        .hold(session.context().credential_id())
-        .await
-        .map_err(admission_code)?;
-    let session = admit_now(state, session, asked.method).await?;
-    if asked.canonical {
-        admit_grant(state, &session, "sessions.history").await?;
-    }
     for &action in if asked.canonical {
         &["sessions.manage", "sessions.history"][..]
     } else {
@@ -157,32 +143,27 @@ async fn admit(
     } {
         let decision = AuthorizeAction {
             access: runtime.credentials(),
-            clock: state.clock.as_ref(),
-            policy: state.policy.as_ref(),
+            clock: ctx.clock,
+            policy: ctx.policy,
         }
         .execute(
             &session,
             &Action::new(action).map_err(|_| "invalid_request")?,
-            &state.gateway,
+            ctx.gateway,
         )
         .await
-        .map_err(admission_code)?;
+        .map_err(ctx.admission_code)?;
         if decision != Decision::Allow {
             return Err("not_allowed");
         }
     }
-    let (receivers, conversations, grants) =
-        state.reads.passive_read.as_ref().ok_or("not_supported")?;
-    let policy = state
-        .reads
-        .conversation_access
-        .as_deref()
-        .ok_or("unavailable")?;
-    let binding = binding_of(receivers.as_ref(), session.context()).await;
+    let (receivers, conversations, grants) = ctx.passive_read.ok_or("not_supported")?;
+    let policy = ctx.conversation_access.ok_or("unavailable")?;
+    let binding = binding_of(receivers, session.context()).await;
     if let Some(binding) = binding.map_err(|_| "not_allowed")? {
         let may = paired_owner_may(
-            conversations.as_ref(),
-            grants.as_ref(),
+            conversations,
+            grants,
             policy,
             &binding,
             session.context().principal_id(),
@@ -193,7 +174,7 @@ async fn admit(
             return Err("not_allowed");
         }
     }
-    let record = load_conversation(conversations.as_ref(), &conversation)
+    let record = load_conversation(conversations, &conversation)
         .await
         .map_err(|_| "busy")?
         .ok_or("session_not_found")?;
@@ -227,8 +208,8 @@ async fn admit(
         .read(&credential)
         .await
         .map_err(|_| "busy")?;
-    let now = state.clock.unix_seconds();
-    validate_target_snapshot(&target, followed, &state.gateway, now).map_err(|_| "not_allowed")?;
+    let now = ctx.clock.unix_seconds();
+    validate_target_snapshot(&target, followed, ctx.gateway, now).map_err(|_| "not_allowed")?;
     if target.origin.cause() != IssuanceCause::WebhookIssue
         || target.credential.issued_at() != snapshot.issued_at_ms / 1000
     {
@@ -249,7 +230,7 @@ async fn admit(
                 organization: &followed.organization,
                 binding_owner: &followed.owner,
                 grants: target.credential.grants(),
-                gateway: &state.gateway,
+                gateway: ctx.gateway,
             }),
         };
         match policy.evaluate(&ask) {
@@ -259,7 +240,7 @@ async fn admit(
         }
     }
     let held = &hold.snapshot.credential;
-    if !held.is_valid_at(state.clock.unix_seconds()) {
+    if !held.is_valid_at(ctx.clock.unix_seconds()) {
         return Err("not_signed_in");
     }
     let expires_at_ms = held
@@ -280,7 +261,7 @@ async fn admit(
 }
 
 async fn place(
-    state: &ProductRouteState,
+    clock: &dyn Clock,
     runtime: &WebhookRuntime,
     admitted: Admitted,
     with_source_head: bool,
@@ -296,7 +277,7 @@ async fn place(
     } else {
         None
     };
-    let expired = |expiry| state.clock.unix_milliseconds() >= expiry;
+    let expired = |expiry| clock.unix_milliseconds() >= expiry;
     if newest.is_some() && admitted.expires_at_ms.is_some_and(expired) {
         return Err("not_signed_in".into());
     }
@@ -319,7 +300,7 @@ async fn place(
 }
 
 async fn restart(
-    state: &ProductRouteState,
+    clock: &dyn Clock,
     runtime: &WebhookRuntime,
     admitted: Admitted,
     request: Uuid,
@@ -374,7 +355,7 @@ async fn restart(
             conversation: record.id().clone(),
             expected: snapshot.cursor,
             observed,
-            at_ms: state.clock.unix_milliseconds(),
+            at_ms: clock.unix_milliseconds(),
             authority_expires_at_ms: expires_at_ms,
         })
         .await
@@ -402,6 +383,7 @@ fn store_error(error: OutboxError) -> &'static str {
         _ => "busy",
     }
 }
+
 fn scope(value: &Scope) -> RecordScope {
     RecordScope {
         receiver: value.receiver().as_str().to_owned(),
@@ -412,6 +394,7 @@ fn scope(value: &Scope) -> RecordScope {
         access_epoch: value.access_epoch().as_str().to_owned(),
     }
 }
+
 fn restarted(receipt: ResetReceipt) -> SessionsResetWebhookCursorResult {
     SessionsResetWebhookCursorResult {
         request_id: receipt.request.to_string(),

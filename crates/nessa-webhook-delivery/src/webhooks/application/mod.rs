@@ -9,5 +9,4 @@ mod source;
 pub use share::ShareWebhookConversation;
 pub use source::{ReadWebhookRecords, WebhookReadFailure, WebhookRecords};
 
-pub use admission::{validate_target_snapshot, DispatchAdmission};
-pub use admission::{AdmissionFailure, AdmitDelivery, DeliveryHold};
+pub use admission::{AdmissionFailure, AdmitDelivery, DeliveryHold, DispatchAdmission};

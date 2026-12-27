@@ -35,7 +35,6 @@ nessa-attachments = { path = "../nessa-attachments" }
 nessa-peer-gateways = { path = "../nessa-peer-gateways" }
 nessa-mcp-authorization = { path = "../nessa-mcp-authorization" }
 nessa-mcp-servers = { workspace = true }
-nessa-webhooks = { path = "../nessa-webhooks" }
 nessa-device-pairing = { path = "../nessa-device-pairing" }
 nessa-browser-contracts = { path = "../nessa-browser-contracts" }
 nessa-conversation = { path = "../nessa-conversation" }
@@ -118,7 +117,6 @@ nessa-client-core = { path = "../nessa-client-core", features = ["cli"] }
 nessa-attachments = { path = "../nessa-attachments", features = ["test-support"] }
 # Lets the gateway's tests watch a peer's read cycles and slow its audit writer.
 nessa-peer-gateways = { path = "../nessa-peer-gateways", features = ["test-support"] }
-nessa-webhooks = { path = "../nessa-webhooks", features = ["test-support"] }
 nessa-model-egress = { path = "../nessa-model-egress", features = ["contract-tests"] }
 nessa-device-pairing = { path = "../nessa-device-pairing", features = ["test-support"] }
 nessa-backup = { path = "../nessa-backup", features = ["test-support"] }

@@ -601,6 +601,7 @@ async fn actual_post_holds_revocation_and_production_cleanup_joins_it_before_con
     let mut cleanup = Box::pin(crate::composition::cleanup_product(
         &report,
         &f.state,
+        Some(f.runtime.as_ref()),
         async { Ok(()) },
         async { Ok(()) },
         None::<Ready<Result<(), ConversationError>>>,

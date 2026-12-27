@@ -1,12 +1,3 @@
-use crate::conversation::domain::Creation;
-use crate::conversation::{
-    application::{
-        AccessAction, AccessAsk, AccessDecision, AccessResource, AccessSubject,
-        ConversationAccessPolicyEvaluator, ConversationCaller, ConversationRepository,
-        RequestShape, ShareGrantChange, ShareGrantTransition, ShareGrants, ShareTarget,
-    },
-    domain::{Conversation, ShareAccess},
-};
 use crate::webhooks::application::{AdmissionFailure, AdmitDelivery};
 use nessa_auth::{
     application::{
@@ -24,6 +15,15 @@ use nessa_auth::{
 use nessa_auth_adapters::{
     cedar::CedarPolicyEvaluator,
     local::{BootstrapRequest, LocalCredentialStore},
+};
+use nessa_conversation::domain::Creation;
+use nessa_conversation::{
+    application::{
+        AccessAction, AccessAsk, AccessDecision, AccessResource, AccessSubject,
+        ConversationAccessPolicyEvaluator, ConversationCaller, ConversationRepository,
+        RequestShape, ShareGrantChange, ShareGrantTransition, ShareGrants, ShareTarget,
+    },
+    domain::{Conversation, ShareAccess},
 };
 use nessa_conversation_stores::infrastructure::{
     CedarConversationAccessPolicy, LocalConversationStore,
