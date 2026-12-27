@@ -796,23 +796,6 @@ impl ConversationService {
             .map(Some)
     }
 
-    pub(in crate::application::service) async fn project_of_app(
-        &self,
-        caller: &ConversationCaller,
-        app: &PrincipalId,
-    ) -> Result<Option<Channel>, ConversationError> {
-        if !is_app_principal(app) {
-            return Ok(None);
-        }
-        let holdings = self.inner.tools.app_holdings.get();
-        let holdings = holdings.ok_or(ConversationError::Unavailable)?;
-        let project = holdings.project_of(app).await?;
-        match self.channel_for_creation(caller, project.as_ref()).await {
-            Err(ConversationError::ChannelNotFound) => Ok(None),
-            found => found,
-        }
-    }
-
     /// Who owns the channel `caller` may use, read now: `None` for the
     /// default channel, which every person has their own of.
     pub async fn channel_use_owner(

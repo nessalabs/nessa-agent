@@ -12,8 +12,10 @@ use crate::application::{
     CHANGE_WORKFLOWS_TOOL, LIST_RECORDS_TOOL, READ_MACHINES_TOOL, READ_RECORD_TOOL,
     READ_WORKFLOWS_TOOL, USE_MACHINES_TOOL, WRITE_RECORD_TOOL,
 };
+use crate::domain::Channel;
 use nessa_agent_domain::agent_execution::executions::Initiator;
 use nessa_agent_ports::agent_execution::sessions::SubmissionEffect;
+use nessa_auth::application::app_credential::is_app_principal;
 use nessa_auth::domain::{AppNamespace, Owner, OwnerRef, PrincipalId};
 use nessa_conversation_core::ConversationId;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationSummary};
@@ -237,6 +239,23 @@ impl ConversationService {
             .ok_or(ConversationError::Unavailable)?
             .holds(app)
             .await
+    }
+
+    pub(in crate::application::service) async fn project_of_app(
+        &self,
+        caller: &ConversationCaller,
+        app: &PrincipalId,
+    ) -> Result<Option<Channel>, ConversationError> {
+        if !is_app_principal(app) {
+            return Ok(None);
+        }
+        let holdings = self.inner.tools.app_holdings.get();
+        let holdings = holdings.ok_or(ConversationError::Unavailable)?;
+        let project = holdings.project_of(app).await?;
+        match self.channel_for_creation(caller, project.as_ref()).await {
+            Err(ConversationError::ChannelNotFound) => Ok(None),
+            found => found,
+        }
     }
 
     pub(in crate::application::service) async fn recover_answer(
