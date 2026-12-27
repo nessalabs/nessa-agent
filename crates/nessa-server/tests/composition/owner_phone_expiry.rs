@@ -1,4 +1,3 @@
-//! Canonical expiry on signed resume, including actual remembered receiver effects.
 use super::*;
 use nessa_auth::{
     application::ports::{AccessError, AccessSnapshot, Clock, Decision, PolicyEvaluator},

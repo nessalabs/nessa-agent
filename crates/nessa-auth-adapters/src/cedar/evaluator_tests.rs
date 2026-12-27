@@ -43,7 +43,6 @@ fn request_values() -> (AuthContext, Action, Resource, AccessSnapshot) {
     );
     (context, action, resource, {
         let revision = 1;
-        // This fixture explicitly creates its own original product issuance.
         let original = nessa_auth::domain::CredentialTransition::new(
             credential.id().clone(),
             None,
@@ -133,8 +132,6 @@ fn malformed_or_invalid_policy_is_rejected() {
     .is_err());
 }
 
-/// Every decision names the policies that made it, so a policy without an
-/// `@id`, or with an empty one, refuses the whole bundle.
 #[test]
 fn a_policy_without_an_id_is_rejected() {
     let permit = r#"permit(
@@ -185,11 +182,6 @@ fn gateway_grant(action: &str) -> Grant {
     )
 }
 
-/// Rows H4 and I1 of `docs/design/auth/peer-gateways.md`: a peer gateway may
-/// hold the read grant and `environment.serve` and none of the conversation
-/// authority's actions; the other kinds may hold anything but
-/// `environment.serve`, which only a peer serves. Unknown actions are held by
-/// no one.
 #[test]
 fn which_grants_each_kind_may_hold() {
     let evaluator = CedarPolicyEvaluator::new().unwrap();
@@ -247,9 +239,6 @@ const PATHS: [IssuePath; 8] = [
     IssuePath::StoredOnLoad,
 ];
 
-/// `hold.administration`: administration is refused only on the product
-/// path. Webhook issuance further restricts the principal and read grant;
-/// other paths retain the kind's own answer.
 #[test]
 fn administration_and_server_read_respect_product_and_webhook_paths() {
     let evaluator = CedarPolicyEvaluator::new().unwrap();
@@ -278,10 +267,6 @@ fn administration_and_server_read_respect_product_and_webhook_paths() {
     }
 }
 
-/// `issue.member` and `issue.admin`: a member may be issued a credential on
-/// ordinary paths; the webhook path requires an integration member. An admin
-/// requires bootstrap, provisioning, recovery or a window's claim; only pairing
-/// enrolls a peer.
 #[test]
 fn who_may_be_issued_a_credential_on_each_path() {
     let evaluator = CedarPolicyEvaluator::new().unwrap();
@@ -337,7 +322,6 @@ fn a_role_without_the_grant_is_denied_and_the_grant_without_the_role_too() {
     let (context, _, resource, mut snapshot) = request_values();
     let evaluator = CedarPolicyEvaluator::new().unwrap();
     let manage = Action::new("organization.manage").unwrap();
-    // A member holding the grant: the role refuses it.
     snapshot.credential = Credential::new(
         context.credential_id().clone(),
         context.principal_id().clone(),
@@ -352,7 +336,6 @@ fn a_role_without_the_grant_is_denied_and_the_grant_without_the_role_too() {
         evaluator.evaluate(&context, &manage, &resource, &snapshot),
         Ok(Decision::Deny)
     );
-    // An admin without the grant: the missing grant refuses it.
     snapshot.membership = Membership::new(
         context.membership_id().clone(),
         context.principal_id().clone(),

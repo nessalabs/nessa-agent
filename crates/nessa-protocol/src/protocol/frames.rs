@@ -1,5 +1,3 @@
-//! Wire frame envelopes from `protocol/schemas/v1/frames.json`.
-
 use super::generated_types::{
     wire_shape_event_frame, wire_shape_res_frame, GatewayError, RESPONSE_PRESENCE,
 };
@@ -9,7 +7,6 @@ use serde::de::Error;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Error as JsonError, Value};
 
-/// Client → server RPC (`type: "req"`).
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct RequestFrame {
@@ -21,7 +18,6 @@ pub struct RequestFrame {
 }
 
 impl RequestFrame {
-    /// Construct a typed request envelope; the method owns its parameter DTO.
     pub fn new<T: Serialize>(id: &str, method: &str, params: &T) -> Result<Self, JsonError> {
         Ok(Self {
             kind: "req".into(),
@@ -31,19 +27,11 @@ impl RequestFrame {
         })
     }
 
-    /// Decode one client frame from its wire text.
-    ///
-    /// `params` stays an untyped value until the method that owns it decodes it,
-    /// so a policy-bearing name repeated in the original JSON would otherwise be
-    /// collapsed to one value before anything could object. Decoding rejects
-    /// repeated names at every depth, which is why no client text reaches
-    /// dispatch — or error correlation — through `serde_json::from_str`.
     pub fn decode(text: &str) -> Result<Self, JsonError> {
         serde_json::from_value(unique_value(text)?)
     }
 }
 
-/// Server → client RPC reply (`type: "res"`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ResponseFrame {
@@ -65,7 +53,6 @@ fn present<'de, T: Deserialize<'de>, D: Deserializer<'de>>(
     T::deserialize(decoder).map(Some)
 }
 
-/// Server → client push (`type: "event"`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct EventFrame {
@@ -77,7 +64,6 @@ pub struct EventFrame {
     pub state_version: u64,
 }
 
-/// Anything the server may send on the WebSocket.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum OutgoingMessage {
@@ -86,7 +72,6 @@ pub enum OutgoingMessage {
 }
 
 impl ResponseFrame {
-    /// Successful RPC reply with a typed payload.
     pub fn success<T: Serialize>(request_id: &str, payload: &T) -> Result<Self, JsonError> {
         Ok(Self {
             kind: "res".into(),
@@ -97,12 +82,10 @@ impl ResponseFrame {
         })
     }
 
-    /// Failed RPC reply with a gateway error code and message.
     pub fn failure(request_id: &str, code: &str, message: &str) -> Self {
         Self::failure_with_details(request_id, code, message, None)
     }
 
-    /// Failed RPC reply with optional typed method-specific details.
     pub fn failure_with_details(
         request_id: &str,
         code: &str,
@@ -133,7 +116,6 @@ impl ResponseFrame {
 }
 
 impl EventFrame {
-    /// Push event with a typed payload.
     pub fn push<T: Serialize>(
         event: &str,
         payload: &T,
@@ -151,7 +133,6 @@ impl EventFrame {
 }
 
 impl OutgoingMessage {
-    /// Decode trusted server envelopes through the same unique-key budget owner.
     pub fn decode(text: &str) -> Result<Self, JsonError> {
         let value = unique_value(text)?;
         if !wire_shape_res_frame(&value) && !wire_shape_event_frame(&value) {
@@ -173,12 +154,10 @@ impl OutgoingMessage {
         Ok(frame)
     }
 
-    /// Serialize to the JSON text sent on the WebSocket.
     pub fn to_wire_text(&self) -> Result<String, JsonError> {
         serde_json::to_string(self)
     }
 
-    /// True when this is a successful RPC response frame.
     pub fn is_success(&self) -> bool {
         matches!(self, Self::Response(frame) if frame.ok)
     }

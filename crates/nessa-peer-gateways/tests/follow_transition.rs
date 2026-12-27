@@ -1,4 +1,3 @@
-//! Failure evidence follows the last completed effect, not a later reload.
 use super::*;
 use std::cell::Cell;
 

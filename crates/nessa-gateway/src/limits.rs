@@ -1,10 +1,3 @@
-//! Every operational limit the gateway can hit, named once.
-//!
-//! This module states no number of its own. A count, a duration, or a byte
-//! bound is read from the owner that already enforces it: the tier-3 value
-//! [`OperationalLimits`], a fixed socket constant, or a bound the protocol
-//! schema publishes. `docs/limits.md` is that catalogue rendered, and the
-//! test beside this module refuses a copy that has drifted.
 use crate::conversation::application::DISCOVERY_STEPS_PER_READ;
 use crate::conversation::application::{
     MAX_ADMITTED_POLICIES, MAX_DRIVE_GRANTS_PER_CONVERSATION, MAX_SHARE_GRANTS_PER_CONVERSATION,
@@ -55,7 +48,6 @@ use nessa_protocol::protocol::MAX_PAYLOAD_BYTES;
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-/// One named limit: where it is enforced, and what hitting it means.
 #[cfg(test)]
 struct Limit {
     id: &'static str,
@@ -64,7 +56,6 @@ struct Limit {
     meaning: &'static str,
 }
 
-/// The catalogue, in the order the rendered document lists it.
 #[cfg(test)]
 fn catalogue() -> &'static [Limit] {
     &[
@@ -757,7 +748,6 @@ impl Default for ThreadLimits {
     }
 }
 
-/// Effective server values, keyed by limit id, in sorted order.
 pub fn effective_json(
     limits: &OperationalLimits,
     session: &SessionSettings,
@@ -995,13 +985,8 @@ fn value_of(id: &str, values: &serde_json::Map<String, serde_json::Value>) -> St
         .unwrap_or_else(|| "missing".to_owned())
 }
 
-/// How long a review other than a confined read waits for a person before
-/// the deadline denies it, unless `agents.reviewWaitSeconds` says otherwise.
-/// Long enough to take the phone out and answer there; the SDK's own thirty
-/// seconds is for a person at the desk.
 pub const REVIEW_WAIT: std::time::Duration = std::time::Duration::from_secs(5 * 60);
 
-/// The catalogue rendered as the committed `docs/limits.md`.
 #[cfg(test)]
 fn render(limits: &OperationalLimits, session: &SessionSettings) -> String {
     let values = match effective_json(limits, session, REVIEW_WAIT, ThreadLimits::default()) {
@@ -1051,9 +1036,6 @@ fn render(limits: &OperationalLimits, session: &SessionSettings) -> String {
 mod tests {
     use super::*;
 
-    /// Turn CRLF into LF. A Windows checkout may do the reverse to the
-    /// committed file; the rendering, and what `UPDATE_LIMITS_DOC=1` writes,
-    /// stay LF.
     fn lf_newlines(text: &str) -> String {
         text.replace("\r\n", "\n")
     }

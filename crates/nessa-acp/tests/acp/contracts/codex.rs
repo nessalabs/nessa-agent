@@ -194,8 +194,6 @@ async fn instructions_reach_codex_through_its_own_configuration() {
     assert!(binding.system_prompt().is_none());
     let binding = binding.with_system_prompt(prompt_text.clone()).unwrap();
     assert_eq!(binding.system_prompt(), Some(&prompt_text));
-    // The launch configuration is asserted inside the handler; reaching a
-    // completed prompt is how this side learns it was accepted.
     let opened = binding
         .open(ProviderOpenRequest::without_startup_control(None))
         .await
@@ -326,9 +324,6 @@ async fn a_shell_command_arrives_with_its_output_and_without_its_terminal_pointe
     };
     assert_eq!(started.title().as_deref(), Some("npm test"));
     assert_eq!(started.content().as_deref(), None);
-    // Each frame replaces the tool's content rather than adding to it, so every
-    // frame has to carry the whole transcript so far. Carrying the delta alone
-    // put one chunk of a command's output on screen and dropped the rest.
     for expected in ["compiling\n", "compiling\n2 passed\n"] {
         let ExecutionUpdate::Tool(streamed) = next(&mut opened).await else {
             panic!("expected streamed output");
@@ -341,8 +336,6 @@ async fn a_shell_command_arrives_with_its_output_and_without_its_terminal_pointe
     let ExecutionUpdate::Tool(completed) = next(&mut opened).await else {
         panic!("expected the completion");
     };
-    // The completion repeats the whole output, and replaces the accumulated
-    // snapshot with it — the same text, shown once.
     assert_eq!(
         completed.content().as_deref(),
         Some(&vec![ToolContent::text(String::from("compiling\n2 passed\n"))][..])
@@ -370,8 +363,6 @@ async fn an_approval_with_no_arguments_still_reaches_the_host_with_what_codex_sa
         serde_json::from_str::<serde_json::Value>(&input.arguments_json).unwrap(),
         serde_json::json!({"toolCall":{"toolCallId":"file-change-1","kind":"edit","status":"pending","locations":[{"path":"/workspace/config.txt"}]},"metadata":{"permission":{"version":1,"title":"Make edits?"}}})
     );
-    // Codex's own always-allow is passed through with its option id. Nessa
-    // does not replace it, and does not treat it as a project rule.
     assert_eq!(options.choices().len(), 3);
     assert!(options
         .choices()
@@ -448,8 +439,6 @@ async fn a_session_is_refused_rather_than_run_half_configured() {
 #[tokio::test]
 async fn a_refused_model_stops_before_the_approval_mode_is_touched() {
     let _process_slot = process_test_slot().await;
-    // The handler asserts the ordering itself: reaching the mode step without
-    // having settled the model fails the fixture rather than this assertion.
     let (root, binding) = test_codex_binding("model-refused", 16);
     assert_eq!(
         binding
@@ -469,16 +458,6 @@ async fn a_refused_model_stops_before_the_approval_mode_is_touched() {
 #[tokio::test]
 async fn a_codex_nothing_has_signed_in_refuses_its_session_and_is_reported_as_codex_said() {
     let _process_slot = process_test_slot().await;
-    // Where the one live run against a real Codex ended. Its adapter refuses
-    // `session/new` outright when nothing has signed it in: the client sent no
-    // ACP `authenticate` — this runtime is shared across vendors and signing in
-    // is not something it does — and the launch named no default sign-in
-    // request either.
-    //
-    // The binding's job on that path is to report what Codex said rather than
-    // to dress it as a transport or configuration fault, and to leave nothing
-    // running behind it. Covered here so it is a contract instead of something
-    // only an authenticated machine could ever discover.
     for restore in [
         None,
         Some(ExecutionSessionId::new("previous-session").unwrap()),
@@ -537,7 +516,6 @@ async fn a_binding_codex_cannot_honour_is_refused_before_a_process_starts() {
             "Codex requires an OpenAI model".into()
         ))
     );
-    // Codex brings its own tools and cannot be asked to run without them.
     let text_only = AcpConfig {
         tools_enabled: false,
         mcp_servers: crate::sessions::McpServerList::none(),
@@ -555,11 +533,6 @@ async fn a_binding_codex_cannot_honour_is_refused_before_a_process_starts() {
 
 #[tokio::test]
 async fn codex_reporting_its_configuration_while_it_is_being_configured_is_not_a_failure() {
-    // This profile applies its selections in order — model, then mode — and a
-    // provider is free to report its options between the two. Held to the
-    // finished state, that notification says the model is not the configured
-    // one, because the request that selects it is the one still in flight, and
-    // the session dies during startup over a provider telling the truth.
     let _process_slot = process_test_slot().await;
     let (root, binding) = test_codex_binding("startup-update-configuring", 16);
     let opened = binding
@@ -592,7 +565,6 @@ async fn codex_steers_natively_like_every_agent_that_offers_the_extension() {
         .open(ProviderOpenRequest::without_startup_control(None))
         .await
         .unwrap();
-    // The fixture advertises `_meta.steering.supported` because the pinned
     let capabilities = opened.session.operation_capabilities();
     assert!(capabilities.negotiated());
     assert_eq!(
@@ -601,17 +573,10 @@ async fn codex_steers_natively_like_every_agent_that_offers_the_extension() {
     );
     assert!(capabilities.native_steering());
     assert!(capabilities.session_resume());
-    // The fixture saw `features.hooks: false` and `notify: []` in `CODEX_CONFIG`
-    // before it wrote its pid. That request is a session override. Legacy
-    // managed configuration can restore either setting, and ACP exposes no
-    // effective value, so a negotiated session reports suppression as
-    // unsupported.
     assert_eq!(
         capabilities.native_hook_suppression(),
         NativeHookSuppressionCapability::Unsupported
     );
-    // The fixture binding is given no image source, so this connection carries
-    // none whatever the agent advertised.
     assert!(!capabilities.image_input());
     opened
         .session
@@ -624,10 +589,6 @@ async fn codex_steers_natively_like_every_agent_that_offers_the_extension() {
 
 #[tokio::test]
 async fn codex_startup_and_restoration_continue_when_native_hook_suppression_is_unsupported() {
-    // The fixture accepts the launch only after it has seen `features.hooks:
-    // false` and `notify: []`. That request is not the effective setting.
-    // The negotiated fact stays unsupported, and both the first open and the
-    // restored open still run a prompt.
     let _process_slot = process_test_slot().await;
     let (root, binding) = test_codex_binding("echo", 16);
     let opened = binding
@@ -711,9 +672,6 @@ async fn a_restored_codex_session_is_configured_again_before_it_is_used() {
         .into_result()
         .unwrap();
 
-    // The path every Codex conversation takes on every gateway restart, and the
-    // one place the two-step configuration is applied over a provider state
-    // this runtime did not just create.
     let restored = binding
         .open(ProviderOpenRequest::without_startup_control(Some(id)))
         .await
@@ -735,12 +693,7 @@ async fn a_restored_codex_session_is_configured_again_before_it_is_used() {
         .unwrap();
     assert_gone(&root, "pid");
 
-    // Resumed rather than opened again: both answer a prompt, and only one of
-    // them is the path a gateway restart takes.
     assert!(root.path().join("resumed").is_file());
-    // Twice: once for the session that was opened, once for the one that was
-    // resumed. The fixture itself holds the order — a model settled before the
-    // approval mode — and writes a line only after both have arrived.
     let configured = std::fs::read_to_string(root.path().join("configured")).unwrap();
     assert_eq!(
         configured.lines().collect::<Vec<_>>(),
@@ -760,9 +713,6 @@ async fn a_refused_codex_approval_is_the_answer_codex_is_given() {
     let ExecutionUpdate::PermissionRequested { id, options, .. } = next(&mut opened).await else {
         panic!("expected permission");
     };
-    // The refusal Codex itself offered, chosen by what it means rather than by
-    // the name Codex gave it: `reject_once` is Codex's spelling, and what this
-    // binding answers with has to be the option Codex sent.
     let refuse = options
         .choices()
         .iter()
@@ -785,7 +735,6 @@ async fn a_refused_codex_approval_is_the_answer_codex_is_given() {
         .await
         .map_err(|failure| failure.into_error())
         .unwrap();
-    // A refusal is an answer, so the turn finishes rather than failing.
     assert_eq!(running.await.unwrap().unwrap(), ExecutionOutcome::Completed);
     assert_eq!(
         serde_json::from_str::<serde_json::Value>(
@@ -800,8 +749,6 @@ async fn a_refused_codex_approval_is_the_answer_codex_is_given() {
 async fn a_codex_approval_the_audit_cannot_record_is_never_given_to_codex() {
     let _process_slot = process_test_slot().await;
     let (root, config, model) = codex_configuration("file-change-permission", 16);
-    // Every record refused, which for this run is the answer itself: nothing
-    // else is written before it.
     let audit = Arc::new(RecordingAudit {
         reject: true,
         ..Default::default()
@@ -840,10 +787,6 @@ async fn a_codex_approval_the_audit_cannot_record_is_never_given_to_codex() {
         .unwrap_err();
     assert_eq!(failure.error(), &AgentError::AuditFailure);
     assert_eq!(running.await.unwrap(), Err(rejected_audits(3)));
-    // The point of refusing: Codex is never told to proceed on a decision
-    // nothing could record. What it is told, if anything, is that the request
-    // was cancelled — which is the session being torn down around it, not an
-    // approval.
     if let Ok(told) = std::fs::read_to_string(root.path().join("permission-outcome")) {
         assert_eq!(
             serde_json::from_str::<serde_json::Value>(&told).unwrap(),

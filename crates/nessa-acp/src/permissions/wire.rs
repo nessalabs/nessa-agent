@@ -76,8 +76,6 @@ pub(crate) fn admit(
     for option in options {
         let id = PermissionOptionId::new(identifier(option, "optionId")?)
             .map_err(|error| protocol(&error.to_string()))?;
-        // These ids are Nessa's project choices. A provider that sends them
-        // is not offering that choice, and selecting it must not store a rule.
         if remember_effect(id.as_str()).is_some() {
             return Err(protocol("permission option id is reserved"));
         }
@@ -88,14 +86,9 @@ pub(crate) fn admit(
         if label.trim().is_empty() {
             return Err(protocol("empty permission option label"));
         }
-        // A choice no surface could show is refused with the request, so the
-        // review is declined at once rather than left waiting unseen.
         if label.len() > MAX_REVIEW_OPTION_LABEL_BYTES {
             return Err(protocol("permission option label too long"));
         }
-        // A persistent kind is the harness's own memory. Keeping it does not
-        // invent a session or application scope; the option stays one request,
-        // and its id is what the harness is sent.
         let (effect, harness_persistent) = match string(option, "kind")? {
             "allow_once" => (PermissionEffect::Allow, false),
             "reject_once" => (PermissionEffect::Deny, false),
@@ -185,7 +178,6 @@ mod tests {
         assert_eq!(admitted.choices().len(), 1);
         assert_eq!(admitted.choices()[0].id().as_str(), "deny");
         assert_eq!(admitted.choices()[0].decision(), &deny);
-        // Transport validates identities even for persistent choices it cannot expose.
         for rejected in [
             json!({"options":[{"optionId":"same","kind":"allow_always","name":"Always"},{"optionId":"same","kind":"reject_once","name":"Deny"}]}),
             json!({"options":[{"optionId":"persistent","kind":"allow_always","name":"Always"}]}),
@@ -246,9 +238,6 @@ mod tests {
                 .as_str(),
             "allow"
         );
-        // A review that offers only the harness's persistent choice is that
-        // choice, not a decline, and it does not grow a project rule: there
-        // is no once option to answer the current review with.
         let only_persistent = json!({"options":[
             {"optionId":"always", "kind":"allow_always", "name":"Always"}
         ]});
@@ -272,9 +261,6 @@ mod tests {
         ]});
         assert!(admit(&deny, &once, PersistentKinds::Keep, false).is_err());
     }
-    // A choice past what a review may carry is refused with the request, which
-    // the worker declines at once; a surface is never left holding a review
-    // it cannot show while its deadline runs.
     #[test]
     fn choices_a_review_cannot_carry_are_refused_with_the_request() {
         let once = PermissionOfferPolicy::once_only();

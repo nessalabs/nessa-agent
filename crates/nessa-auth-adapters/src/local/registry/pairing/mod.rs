@@ -1,5 +1,3 @@
-//! Registry-owned pairing persistence, conditional publication, and key authentication.
-//! Restored history asks the domain transition to correlate cancellation and revocation.
 use super::RegistryFile;
 use std::sync::Arc;
 

@@ -1,5 +1,3 @@
-//! Real offline CLI: authentic synthetic bytes are inspected, never activated.
-
 use std::ffi::OsString;
 use std::fs;
 use std::io::{ErrorKind, Result, Write};

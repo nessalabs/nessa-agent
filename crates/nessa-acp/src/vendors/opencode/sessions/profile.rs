@@ -96,18 +96,11 @@ impl AcpProfile for OpencodeProfile {
     }
 
     fn new_session_params(&self, config: &AcpConfig, _: &EffectiveCapabilities) -> Value {
-        // Opencode takes no model, instructions or tool policy here: it opens
-        // the session from its own configuration and offers the rest as config
-        // options, which is what `session_configuration` below then selects.
-        // Only the workspace and the trusted MCP servers belong in the request.
         let servers = config.mcp_server_entries();
         json!({"cwd":config.workspace,"mcpServers":servers})
     }
 
     fn session_configuration(&self, session_id: &str) -> Vec<Value> {
-        // Model first, for the reason the Codex binding gives: the model is a
-        // selection the provider can refuse, and refusing it after the mode was
-        // set would leave a session configured half the way this binding asked.
         vec![
             json!({"sessionId":session_id,"configId":"model","value":self.model}),
             json!({"sessionId":session_id,"configId":"mode","value":MODE}),
@@ -134,20 +127,6 @@ impl AcpProfile for OpencodeProfile {
             "config_option_update" => {
                 configuration::verify_config(update, &self.model, configured.then_some(MODE))
             }
-            // A mode this binding has already put the session into, changing
-            // afterwards, is the session leaving the policy it was opened under
-            // — whoever changed it.
-            //
-            // Gated on `configured` for the same reason the arm above is, and
-            // it is easy to get wrong here because the Codex profile this was
-            // written against does not need the gate: Codex is launched in its
-            // least permissive mode and is never in another one. Opencode is
-            // the opposite — it opens in `START_MODE` and offers no way to
-            // start in `MODE` — so before this binding has selected anything,
-            // `build` is the honest answer to what mode the session is in, and
-            // refusing it would be refusing Opencode for telling the truth.
-            // Before configuration either of the two modes it offers is
-            // accepted; after it, only the one this binding chose.
             "current_mode_update" => {
                 let reported = string(update, "currentModeId")?;
                 let permitted = if configured {
@@ -170,10 +149,6 @@ impl AcpProfile for OpencodeProfile {
         input: &ExecutionRequest,
         capabilities: &EffectiveCapabilities,
     ) -> Result<(), AgentError> {
-        // Nessa's own budget for this binding, not a ceiling handed to Opencode:
-        // ACP carries no per-turn output limit, and OpenCode Zen reports nothing
-        // about the windows of the models it serves. So this bounds what Nessa
-        // admits, and nothing here claims to bound what Opencode generates.
         if input.reserved_output_tokens != capabilities.limits().max_output() {
             return Err(AgentError::InvalidInput(
                 "output reservation must equal this binding's configured output ceiling".into(),

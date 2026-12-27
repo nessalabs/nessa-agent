@@ -1,5 +1,3 @@
-//! Immutable validated destinations and replacement delivery states.
-//! Delivery transitions do not mutate stored state or perform network effects.
 mod delivery;
 mod destination;
 mod registration_lifecycle;

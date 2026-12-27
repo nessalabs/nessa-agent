@@ -1,5 +1,3 @@
-//! Observable offline-planning contract shared by application and CLI tests.
-
 use serde_json::{json, Value};
 
 pub fn assert_unavailable(value: &Value) {

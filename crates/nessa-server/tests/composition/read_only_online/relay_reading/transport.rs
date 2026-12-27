@@ -1,5 +1,3 @@
-//! Absolute fixture deadlines cover proxy accept and both directions of copying.
-//! These streams carry ciphertext only; the real retained client owns its clocks.
 use std::io::{self, Read, Write};
 use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::time::{Duration, Instant};
@@ -87,8 +85,6 @@ mod tests {
     fn a_connected_silent_proxy_read_ends_at_its_original_deadline() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let _silent = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
-        // Establish the connection before starting the read deadline. Scheduling
-        // during setup must not turn the expected read timeout into accept failure.
         let (socket, _) = listener.accept().unwrap();
         let mut stream = Stream {
             socket,

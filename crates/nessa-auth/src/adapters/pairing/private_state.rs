@@ -251,7 +251,6 @@ impl FilePairingState {
         if published.name() != OsStr::new(name) {
             return Err(PrivateStorageFailure::UnsafeStorage);
         }
-        // The original storage-owned object remains alive through acknowledgement.
         self.acknowledge(name, expected, published.as_file())
     }
     fn acknowledge(
@@ -293,8 +292,6 @@ impl FilePairingState {
     fn reconcile(&self, name: &str, expected: &[u8]) -> Result<(), PrivateStateError> {
         self.verify_lock()
             .map_err(|_| PrivateStateError::Uncertain)?;
-        // Restart has no original Published object; this acquires only current
-        // writable existing-file evidence and never creates the canonical name.
         let file = self.reopen_for_acknowledgement(name)?;
         self.acknowledge(name, expected, &file)
             .map_err(|_| PrivateStateError::Uncertain)
@@ -307,8 +304,6 @@ impl FilePairingState {
 }
 impl Drop for FilePairingState {
     fn drop(&mut self) {
-        // Explicit unlock releases our authority even if a fork inherited the
-        // open description. Failure still closes the owner's handle on drop.
         let _ = self.lock.unlock();
     }
 }
@@ -337,7 +332,6 @@ impl FilePairingState {
         }
         Ok(saved)
     }
-    // Raw data for same-lock validation, not a pending/issued selection getter.
     fn read_client_record(&self) -> Result<Option<SavedClient>, PrivateStateError> {
         self.read_bounded(ENROLLMENT_FILE, CREDENTIAL_MAX_BYTES)?
             .map(|bytes| {
@@ -431,7 +425,6 @@ impl ClientPendingStore for FilePairingState {
         if !bool::from(bytes.as_slice().ct_eq(saved.bytes.as_slice())) {
             return Err(PrivateStateError::Conflict);
         }
-        // The open handle names the file read: a replacement is refused.
         self.directory
             .remove_file(name, &file)
             .map_err(storage_error)?;
@@ -500,11 +493,9 @@ impl ClientPendingStore for FilePairingState {
                 record: ClientRecord::Credential(_),
                 ..
             }) => {
-                // An issued credential is never replaced by a new enrollment.
                 return Err(PrivateStateError::Conflict);
             }
             Some(SavedClient { signed: true, .. }) => {
-                // A signed enrollment changes only through its original's adoption.
                 return Err(PrivateStateError::Conflict);
             }
             Some(SavedClient {
@@ -552,7 +543,6 @@ impl ClientPendingStore for FilePairingState {
                     credential.clone(),
                     receiver.clone(),
                 ));
-                // One rename replaces the pending record: no state holds both.
                 self.publish(ENROLLMENT_FILE, &bytes, true)
             }
             Some(SavedClient {
@@ -604,7 +594,6 @@ fn encode_credential(credential: &DeviceCredential) -> Zeroizing<Vec<u8>> {
         credential.credential().as_str(),
         credential.receiver().as_str(),
     ] {
-        // The identifier owner bounds each value to MAX_IDENTIFIER_BYTES.
         bytes.extend_from_slice(&(identifier.len() as u16).to_be_bytes());
         bytes.extend_from_slice(identifier.as_bytes());
     }

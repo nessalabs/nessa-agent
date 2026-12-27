@@ -1,4 +1,3 @@
-//! One owner of an unlock lease, persistence admission and secret-free evidence.
 mod evidence;
 mod named_secret;
 mod ports;

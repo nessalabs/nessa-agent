@@ -11,8 +11,6 @@ async fn streams_two_prompts_with_one_immutable_session_and_repeated_close() {
         opened.session.capabilities().model().model_id(),
         "exact-fixture-model"
     );
-    // Resolve both calls before reading any events: old output must retain its
-    // execution identity and terminal boundary even while a new prompt runs.
     for input in ["first", "second"] {
         assert_eq!(
             opened

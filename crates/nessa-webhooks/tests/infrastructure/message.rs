@@ -20,7 +20,6 @@ fn wire_bytes_and_mac_match_an_independent_golden_vector() {
         message.body(),
         br#"{"sessionId":"00000000-0000-0000-0000-00000000000a","incarnation":"i","position":1,"record":{"text":"hello"}}"#
     );
-    // Python stdlib hmac/sha256, three length-prefixed fields, key 00..1f.
     assert_eq!(
         signature(&key, &message),
         "v1=a72c3186ae369222caf0a3e2b13be5acea8a96b9dba238b7ff72eaad4786c2f7"
@@ -133,8 +132,6 @@ fn compact_encoding_preserves_quoted_whitespace_and_rejects_invalid_identity() {
 
 #[test]
 fn record_envelope_preserves_the_records_page_owner_representation() {
-    // Use the actual owner DTO, including decimal position and base64 payload.
-    // The other golden's {text:...} is only a framing fixture, not a wire schema.
     let record = RecordWireRecord {
         position: "1".into(),
         id: "test-record".into(),

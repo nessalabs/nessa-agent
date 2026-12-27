@@ -179,8 +179,6 @@ fn rejects_relabelled_public(original: PublicIntent, relabelled: PublicIntent) {
         },
     );
     server.join().unwrap();
-    // Check the authentication result first: a transcript mutant must fail
-    // here, rather than stop at a byte-comparison assertion before the exchange.
     assert!(finished.is_err());
     assert!(!saved.load(Ordering::SeqCst));
     assert_ne!(

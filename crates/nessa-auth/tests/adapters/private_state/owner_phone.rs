@@ -1,4 +1,3 @@
-//! Actual private original publication, restoration and reciprocal exclusion.
 use super::*;
 use crate::{
     adapters::pairing::{FilePairingState, NativeIdentity},
@@ -23,9 +22,6 @@ struct Fixture {
 impl Fixture {
     fn new() -> Self {
         let root = tempfile::tempdir().unwrap();
-        // Windows validates an ordinary drive path and creates the protected
-        // DACL. A canonicalized temp path is a reparse point there, which the
-        // private-directory check refuses. Unix resolves the temp alias first.
         #[cfg(windows)]
         let path = root.path().join("root");
         #[cfg(not(windows))]
@@ -360,7 +356,6 @@ fn largest_valid_original_fits_private_bound_and_round_trips_all_fields() {
 #[cfg(unix)]
 #[test]
 fn readable_prepared_bytes_do_not_replace_failed_durability_acknowledgement() {
-    // This permission fault fixture runs as the ordinary unprivileged CI/host user.
     let fixture = Fixture::new();
     let expected = reservation("127.0.0.1:1234".parse().unwrap());
     fixture

@@ -60,7 +60,6 @@ use tracing::Instrument;
 /// before it settles, so a refill cannot postpone the deadline.
 pub(crate) const COMMAND_QUEUE_CAPACITY: usize = 16;
 
-// Diagnostic correlation only; never used for admission or lifecycle decisions.
 static NEXT_LAUNCH_ID: AtomicU64 = AtomicU64::new(1);
 
 pub(crate) type ProcessFactory =
@@ -77,27 +76,15 @@ pub(crate) async fn open<P: AcpProfile + Clone + Sync>(
     traces: Arc<LocalTraceStore>,
 ) -> Result<OpenedProviderSession, ProviderOpenError> {
     let session_key = request.session_key().map(str::to_owned);
-    // The session manager's clock when it opened this attachment. A direct
-    // open names none and keeps the process timeline.
     let arrival_clock = request
         .arrival_clock()
         .unwrap_or_else(|| Arc::new(RuntimeMessageCommitClock::new()));
     let (session, restore, mut open_control) = request.into_parts();
-    // This open's MCP servers, read once and kept for as long as the provider
-    // session lives — through every restart of its process — so a harness
-    // keeps the servers it was given while a later open gets the host's
-    // current ones.
     let config = AcpConfig {
         mcp_servers: config.mcp_servers.opened_for(session.as_ref()).await,
         ..config
     };
-    config.validate().map_err(|cause| {
-        // Validation runs before allocation and returns only Configuration/Unsupported.
-        ProviderOpenError::no_resources(cause)
-    })?;
-    // This open's grant, held by the factory for as long as the provider
-    // session lives — through every restart of its process — so each of its
-    // MCP server processes gets the same environment, revoked once it ends.
+    config.validate().map_err(ProviderOpenError::no_resources)?;
     let (stand_ins, stand_in_grant) = config.stand_ins.opened(session.as_ref());
     let config = AcpConfig {
         stand_ins,
@@ -122,7 +109,6 @@ pub(crate) async fn open<P: AcpProfile + Clone + Sync>(
         traces,
         _stand_in_grant: stand_in_grant,
     };
-    // Only an open for a named session belongs to an attachment.
     let cause = if factory.session_key.is_some() {
         NativeHooksLaunchCause::Open
     } else {
@@ -226,14 +212,6 @@ impl<P: AcpProfile + Clone> WorkerFactory<P> {
         let _entered = span.enter();
         let started = self.config.clock.now();
         tracing::info!(target: "nessa_sdk::timing", phase = "process_start", "agent startup started");
-        // Negotiated facts reset until this process answers. This start reads
-        // the switch once, onto the profile. The process factory reads the
-        // same bool. The worker gets the profile cloned under the same lock,
-        // so a start racing this one cannot hand it a different capture.
-        // The hooks choice is published once the process exists and before
-        // its worker runs: a reader during startup stamps tool rows from that
-        // value, and those rows are not rewritten. A start that fails before
-        // then keeps the choice the last process ran with.
         let (native_hooks_allowed, launched_profile) = {
             let mut profile = self
                 .profile
@@ -376,11 +354,7 @@ enum FailureDelivery {
 }
 #[derive(Default)]
 struct GenerationObservations {
-    // A retired reader still drains its observations; its failure must not be
-    // attached to a new invocation after already reaching an operation or reader.
     delivery: FailureDelivery,
-    // Execution acknowledgement can precede Completion on another thread.
-    // Compare the returned error once completion becomes available.
     operation_failure: Option<AgentError>,
 }
 
@@ -391,9 +365,6 @@ struct Generation {
     close_requested: watch::Sender<Option<SessionCloseRequest>>,
     completion: watch::Receiver<Option<Completion>>,
     startup: Option<oneshot::Receiver<Result<ExecutionSessionId, AgentError>>>,
-    // A cancelled preparation keeps both the worker and its reserved reader slot.
-    // Only a ready generation joins the public stream; failed startup has no
-    // invocation observations, and its failure/cleanup travels in the operation report.
     pending_events: Option<(mpsc::OwnedPermit<EventStream>, EventStream)>,
     observations: Arc<ControlMutex<GenerationObservations>>,
 }
@@ -605,12 +576,9 @@ struct AcpSession<P> {
     id: ExecutionSessionId,
     factory: WorkerFactory<P>,
     generation: Mutex<Generation>,
-    // Only synchronous signal/installation operations hold this lock. Close never
-    // waits for the generation lock that serializes asynchronous restoration.
     control: ControlMutex<Control>,
     close_activity: watch::Sender<()>,
     event_generations: mpsc::Sender<EventStream>,
-    // Retained by the blocks of every message read but not yet written.
     image_budget: Arc<Semaphore>,
     /// A refusal closed this binding. A later prompt must not restore it.
     policy_closed: AtomicBool,
@@ -655,8 +623,6 @@ impl<P: AcpProfile + Clone> AcpSession<P> {
                     || observations.operation_failure.as_ref() == Some(&error);
                 observations.delivery = FailureDelivery::Reported;
                 if !reported {
-                    // Preparation must surface an idle failure before a restored
-                    // worker can accept the caller's next prompt.
                     return Err(error.into());
                 }
             }
@@ -670,8 +636,6 @@ impl<P: AcpProfile + Clone> AcpSession<P> {
             if self.policy_closed.load(Ordering::Acquire) {
                 return Err(AgentError::Closed.into());
             }
-            // Reserve the reader before starting another process. A dropped consumer
-            // or an undrained sequence of generations cannot create hidden workers.
             let permit =
                 self.event_generations.clone().try_reserve_owned().map_err(
                     |error| match error {
@@ -729,8 +693,6 @@ impl<P: AcpProfile + Clone> AcpSession<P> {
                 *generation = next;
                 generation.pending_events = Some((permit, events));
             }
-            // Store the generation before awaiting startup: cancelling execute leaves
-            // its worker tracked, so the next attempt waits for that same startup.
             let restored = generation.ready().await?;
             if restored != self.id {
                 generation.pending_events.take();
@@ -925,8 +887,6 @@ impl<P: AcpProfile + Clone + Sync> ProviderSessionBackend for AcpSession<P> {
                 .await
                 .unwrap_or(Err(AgentError::Closed))
                 .map_err(|error| {
-                    // Refused while a turn or a permission is open: nothing
-                    // was sent, and the session is as it was.
                     let state = if matches!(error, AgentError::Busy) {
                         ProviderSessionState::Usable
                     } else {
@@ -934,7 +894,6 @@ impl<P: AcpProfile + Clone + Sync> ProviderSessionBackend for AcpSession<P> {
                     };
                     ProviderOperationFailure::new(error, state)
                 });
-            // Verified: a restored connection selects the same level again.
             if outcome.is_ok() {
                 self.factory
                     .profile
@@ -955,8 +914,6 @@ impl<P: AcpProfile + Clone + Sync> ProviderSessionBackend for AcpSession<P> {
         Box::pin(async move {
             let (sender, receiver) = oneshot::channel();
             let commands = {
-                // A stopped generation has no active turn. Starting another
-                // provider here would cancel nothing and admit a new process.
                 let generation = self.generation.lock().await;
                 if generation.stopped() {
                     return Err(ProviderOperationFailure::new(
@@ -1016,8 +973,6 @@ impl<P: AcpProfile + Clone + Sync> ProviderSessionBackend for AcpSession<P> {
     ) -> ProviderExecutionFuture<'_> {
         Box::pin(async move {
             let (sender, receiver) = oneshot::channel();
-            // Subscribed before the context is made live, so a close at any
-            // later moment is seen by the image read below.
             let closing = self.close_activity.subscribe();
             let (commands, observations) = {
                 let generation = match self.live_generation().await {
@@ -1034,10 +989,6 @@ impl<P: AcpProfile + Clone + Sync> ProviderSessionBackend for AcpSession<P> {
                 };
                 (generation.commands.clone(), generation.observations.clone())
             };
-            // The generation lock is released: a stalled source must not hold
-            // up steering, permission answers, or the next restoration. The
-            // execution's deadline starts before file preparation; placement,
-            // image reads and dispatch all spend the same budget.
             let execution_timeout = self.factory.config.execution_timeout;
             let clock = &*self.factory.config.clock;
             let deadline = execution_timeout.map(|limit| clock.now() + limit);
@@ -1065,8 +1016,6 @@ impl<P: AcpProfile + Clone + Sync> ProviderSessionBackend for AcpSession<P> {
                 images,
                 deadline,
             };
-            // A generation that stopped meanwhile has closed this queue, so the
-            // request is refused rather than handed to a different process.
             if let Err(error) = enqueue(
                 &commands,
                 Command::ExecutionRequest(prompt, handoff, sender),
@@ -1080,8 +1029,6 @@ impl<P: AcpProfile + Clone + Sync> ProviderSessionBackend for AcpSession<P> {
                     ProviderSessionState::CleanupRequired,
                 ))
             });
-            // The turn is already finished. Remember that a policy close must
-            // not be restored. The agent owns the close, and names the refusal.
             if matches!(
                 &result,
                 ProviderExecutionReply::Finished(report)
@@ -1122,10 +1069,6 @@ impl<P: AcpProfile + Clone + Sync> ProviderSessionBackend for AcpSession<P> {
                 }
                 generation.commands.clone()
             };
-            // Read with the lock released and off the worker's task: the
-            // active execution keeps being driven, and can finish, meanwhile.
-            // The steering deadline starts here, before the read, so the whole
-            // call is answered within it rather than within it twice over.
             let deadline = self.factory.config.clock.now() + RESPONSE_TIMEOUT;
             let input = self
                 .prepared_input(input, &commands, closing.clone(), Some(deadline))
@@ -1158,8 +1101,6 @@ impl<P: AcpProfile + Clone + Sync> ProviderSessionBackend for AcpSession<P> {
                 started();
                 ProviderOperationFailure::before_effect(error)
             })?;
-            // The harness has the steer. The host may release what it held
-            // until this handoff, before the response wait below.
             started();
             receiver.await.unwrap_or_else(|_| {
                 Err(ProviderOperationFailure::new(
@@ -1317,8 +1258,6 @@ impl<P: AcpProfile + Clone> AcpSession<P> {
     ) -> Result<ExecutionRequest, ProviderOperationFailure> {
         let clock = &*self.factory.config.clock;
         let refused = ProviderOperationFailure::before_effect;
-        // A resolver's diagnostic says nothing about the native connection.
-        // Only this backend's close or channel observation can retire it.
         let context_closed =
             || ProviderOperationFailure::before_effect(AgentError::Closed).fenced();
         if closing.has_changed().unwrap_or(true) || commands.is_closed() {
@@ -1342,12 +1281,9 @@ impl<P: AcpProfile + Clone> AcpSession<P> {
         };
         let context_lost = closing.has_changed().unwrap_or(true) || commands.is_closed();
         match answer {
-            // Keep a known source failure as the cause, even when independent
-            // close evidence now requires cleanup. Diagnostics never retire it.
             Err(failure) if context_lost => Err(failure.fenced()),
             Err(failure) => Err(failure),
             Ok(_) if context_lost => Err(context_closed()),
-            // A ready success cannot authorize dispatch after its budget.
             Ok(_) if deadline.is_some_and(|deadline| clock.now() >= deadline) => {
                 Err(refused(AgentError::Deadline))
             }

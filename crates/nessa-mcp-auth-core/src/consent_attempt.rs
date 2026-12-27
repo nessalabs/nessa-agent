@@ -8,7 +8,6 @@ pub const MAX_ATTEMPTS_PER_ORGANIZATION: usize = 32;
 
 const ALPHABET: &[u8; 32] = b"abcdefghijklmnopqrstuvwxyz234567";
 
-/// Constant-time comparison over 32-byte secrets without external crates.
 fn constant_time_eq_32(left: &[u8; 32], right: &[u8; 32]) -> bool {
     let mut diff = 0u8;
     let mut index = 0;
@@ -67,9 +66,6 @@ impl std::fmt::Debug for Secret32 {
     }
 }
 
-/// Pure single-attempt lifecycle stage parameterized over secret and exchange
-/// payload types so Kani can verify single-use and browser-binding transitions
-/// on small copy types.
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[cfg_attr(kani, derive(kani::Arbitrary))]
 pub(crate) enum StageCore<Secret, Result> {

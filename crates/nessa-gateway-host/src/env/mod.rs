@@ -1,22 +1,3 @@
-//! Runtime configuration — sole gateway for process env and stage policy.
-//!
-//! Nothing else in the crate reads `std::env` or `env!` for config. Stage drives
-//! runtime behavior. Serving requires the local auth registry in every stage;
-//! Tests inject config via `MockEnv` instead of mutating the real environment.
-//!
-//! The listen port comes from the stage unless `NESSA_PORT` names one; the
-//! stage → port table lives in `protocol/defaults/gateway-ports.json` and is
-//! read by [`stage_port`].
-//!
-//! ```text
-//! NESSA_STAGE / NESSA_HOST / NESSA_PORT
-//!        │
-//!        ▼
-//!   Environment::load(source)
-//!        │
-//!        ├──► composition (bind addr, stage log)
-//! ```
-
 mod cell;
 mod config;
 mod environment;
@@ -37,9 +18,6 @@ pub use error::EnvironmentError;
 pub use hosted_identity::{
     CognitoPool, HostedIdentity, HostedMembership, WorkosDirectorySettings, COGNITO_ROLE_CLAIM,
 };
-/// This build's release version: the one `src-tauri/tauri.conf.json` names
-/// and the updater carries (`build.rs`), so a gateway and the app built
-/// beside it report the same.
 pub const VERSION: &str = env!("NESSA_BUILD_VERSION");
 pub use source::MockEnv;
 pub use stage::Stage;

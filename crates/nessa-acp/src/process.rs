@@ -1,5 +1,3 @@
-// A process adapter: it starts and holds subprocesses for a port its caller
-// owns (scripts/workspace-lints.test.mjs lists it).
 #![allow(clippy::disallowed_types)]
 use nessa_agent_ports::agent_execution::agents::AgentError;
 use nessa_agent_ports::agent_execution::caller_wake::contain_caller_wake;
@@ -397,8 +395,6 @@ impl ProcessScope {
                 (child, Some(lease))
             }
         };
-        // Tokio only clears this ID after the Child is polled to completion.
-        // This freshly spawned child has not been polled or exposed to another task.
         let group = child.id().expect("newly spawned, unpolled child has an ID");
         let stdin = child.stdin.take();
         let stdout = child.stdout.take().expect("piped stdout");
@@ -591,9 +587,8 @@ impl ProcessScope {
         if std::mem::take(&mut self.fail_next_cleanup) {
             return Err(AgentError::CleanupUncertain);
         }
-        self.stdin.take(); // EOF asks the adapter to tear down every owned query.
+        self.stdin.take();
         let outcome = match &mut self.process {
-            // The host stops its own process tree and says what that took.
             Process::Remote(control) => control.cleanup(grace, kill_timeout).await?,
             Process::Local(_) => self.cleanup_local(grace, kill_timeout).await?,
         };
@@ -617,8 +612,6 @@ impl ProcessScope {
         let group = local.key();
         let mut gone = self.wait_scope(grace).await;
         if !gone {
-            // Forced only if a signal reached the group; a group that already
-            // left on EOF exited by itself.
             if signal_group(group, false)? == SignalDelivery::Delivered {
                 self.forced = true;
             }
@@ -637,7 +630,6 @@ impl ProcessScope {
         if !gone {
             return Err(AgentError::CleanupUncertain);
         }
-        // Reap the direct child, even if the process group disappeared first.
         timeout(kill_timeout, child.wait())
             .await
             .map_err(|_| AgentError::CleanupUncertain)?
@@ -664,8 +656,6 @@ impl ProcessScope {
         let child = &mut local.child;
         let end = nessa_timer::clock::now() + budget;
         loop {
-            // try_wait reaps the parent; unreaped descendants still count as live.
-            // An interrupted wait is not a liveness fact: keep the same budget.
             let watched = match child.try_wait() {
                 Ok(_) => watch_scope(Ok(()), group_exists(group)),
                 Err(error) => watch_scope(Err(error), Ok(true)),
@@ -783,8 +773,6 @@ pub fn spawn_held_std(
 
 impl Drop for ProcessScope {
     fn drop(&mut self) {
-        // A remote scope's control asks its host for a forced stop when it is
-        // dropped unconfirmed (`HarnessControl`).
         if let Process::Local(local) = &self.process {
             if self.outcome.is_none() {
                 let _ = signal_group(local.key(), true);
@@ -908,8 +896,6 @@ fn group_exists(group: u32) -> Result<bool, AgentError> {
     match kill_group(group, 0, libc_group_kill)? {
         GroupSignal::Reached => Ok(true),
         GroupSignal::Empty => Ok(false),
-        // Refused or still interrupted: not `ESRCH`. `wait_scope` keeps polling
-        // until the budget. A real refusal never becomes `ESRCH`.
         GroupSignal::Refused | GroupSignal::Interrupted => Err(AgentError::CleanupUncertain),
     }
 }

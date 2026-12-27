@@ -1,5 +1,3 @@
-//! `DeadlineStream` against a recording socket double: reads are ticked and
-//! retried, sends are made once and a timed-out send is terminal.
 use super::{DeadlineStream, NativeSocket, TLS_DEADLINE};
 use crate::clock::Clock;
 use crate::pairing::socket::{WakeEndpoint, WakeEndpoints, WAKE_TICK};
@@ -28,7 +26,6 @@ struct Calls {
     read_timeouts: Vec<Duration>,
     write_timeouts: Vec<Duration>,
 }
-/// Answers reads and writes from scripts and records every call.
 struct RecordingSocket {
     calls: Arc<Mutex<Calls>>,
     reads: VecDeque<IoResult<Vec<u8>>>,
@@ -100,20 +97,16 @@ fn stream(
     (stream, calls, clock, wake)
 }
 
-/// The OS reports a timed-out send as WouldBlock on Unix and TimedOut on
-/// Windows; both are terminal.
 #[test]
 fn timed_out_send_is_terminal_and_never_retried() {
     for elapsed in [ErrorKind::WouldBlock, ErrorKind::TimedOut] {
         let (mut stream, calls, clock, _wake) =
             stream(Vec::new(), vec![Err(Error::from(elapsed))], 0);
-        // Four seconds into the ten-second TLS phase.
         clock.0.store(4_000, Ordering::SeqCst);
         assert_eq!(
             stream.write(b"frame").unwrap_err().kind(),
             ErrorKind::TimedOut
         );
-        // One send, given the rest of the phase deadline, not the wake tick.
         {
             let calls = calls.lock().unwrap();
             assert_eq!(calls.writes, 1);
@@ -122,7 +115,6 @@ fn timed_out_send_is_terminal_and_never_retried() {
                 [TLS_DEADLINE - Duration::from_secs(4)]
             );
         }
-        // The stream is finished: nothing touches the socket again.
         assert_eq!(
             stream.write(b"frame").unwrap_err().kind(),
             ErrorKind::TimedOut
@@ -148,7 +140,6 @@ fn completed_send_passes_through_once() {
     assert_eq!(calls.write_timeouts, [TLS_DEADLINE, TLS_DEADLINE]);
 }
 
-/// A timed-out read consumed nothing, so it is retried at the wake tick.
 #[test]
 fn elapsed_read_waits_are_retried_at_the_tick() {
     let (mut stream, calls, _clock, _wake) = stream(

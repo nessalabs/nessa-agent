@@ -46,7 +46,6 @@ impl Runner for ShepherdRunner {
                 output_errors: Vec::new(),
                 audit_error: None,
             };
-            // A preexisting stop is authoritative before any process is admitted.
             if let Some(cause) = *stop.borrow() {
                 result.cause = RunCause::Stopped(cause);
                 result.cleanup_verified = true;
@@ -99,7 +98,6 @@ impl Runner for ShepherdRunner {
                 Ok(_) => None,
                 Err(error) => Some(error.to_string()),
             };
-            // Preserve the physical exit independently of the local stop/timeout cause.
             if let Some(pid) = result.process_id.filter(|_| result.cleanup_verified) {
                 if let Ok(exit) = supervisor.wait(ProcessId::new(pid)).await {
                     result.exit_code = exit.code;
@@ -119,8 +117,6 @@ impl Runner for ShepherdRunner {
     }
 }
 
-/// How long a result waits for both pipes to close after the scope ends.
-/// Each pipe is read on its own task, so the last bytes can arrive after exit.
 const OUTPUT_CLOSE_WAIT: Duration = Duration::from_secs(1);
 const OUTPUT_POLL: Duration = Duration::from_millis(5);
 
@@ -131,10 +127,6 @@ struct Collected {
     errors: Vec<String>,
 }
 
-/// Drains the output until both streams have closed, or `wait` has passed.
-/// Each read consumes its chunks; dropped bytes and errors are cumulative, so
-/// the last snapshot's are the totals. A stream still open at the deadline is
-/// reported as an output error rather than passed off as complete.
 async fn collect(mut read: impl FnMut() -> OutputSnapshot, wait: Duration) -> Collected {
     let deadline = clock::now() + wait;
     let mut collected = Collected {

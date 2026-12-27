@@ -1,4 +1,3 @@
-//! Pure pairing decisions: no crypto, network, filesystem or async runtime.
 #[path = "domain/pairing/invitation.rs"]
 mod invitation;
 

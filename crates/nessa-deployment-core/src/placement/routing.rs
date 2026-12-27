@@ -101,12 +101,10 @@ pub enum RouteDecisionCore<C, S> {
 
 pub type RouteDecision = RouteDecisionCore<CellId, SlotId>;
 
-/// Returns `true` iff `incoming` strictly advances past `known`.
 pub fn should_apply_epoch(known: Option<PlacementEpoch>, incoming: PlacementEpoch) -> bool {
     known < Some(incoming)
 }
 
-/// Pure single-deployment fencing state modeling the disjoint `deployments`/`removed` invariant.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum DeploymentFencing<C> {
     #[default]
@@ -145,7 +143,6 @@ impl<C> DeploymentFencing<C> {
     }
 }
 
-/// Selects an index in `items` proportional to each item's `u16` weight, or `None` if total weight is 0.
 pub fn select_weighted_by<T>(
     items: &[T],
     weight_of: impl Fn(&T) -> u16,
@@ -168,7 +165,6 @@ pub fn select_weighted_by<T>(
     None
 }
 
-/// Selects an index in `weights` proportional to its weight, or `None` if total weight is 0.
 pub fn select_weighted_index(weights: &[u16], pick: u64) -> Option<usize> {
     select_weighted_by(weights, |&weight| weight, pick)
 }

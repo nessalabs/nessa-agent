@@ -1,4 +1,3 @@
-//! One accounting check serves restored files and each state commit.
 use super::unavailable;
 use crate::application::{
     OutboxError, MAX_CURSORS, MAX_REGISTRATIONS, PENDING_LIMIT, RETAINED_LIMIT,

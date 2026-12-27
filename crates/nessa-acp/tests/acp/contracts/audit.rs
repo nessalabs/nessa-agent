@@ -64,7 +64,6 @@ async fn idle_close_audit_failure_is_visible_after_process_cleanup() {
             stall,
             ..Default::default()
         });
-        // A stalled audit is bounded by the grace, which passes here.
         let (root, binding, clock) = test_acp_binding_on_clock("echo", audit, None);
         let opened = binding
             .open(ProviderOpenRequest::without_startup_control(None))
@@ -103,7 +102,6 @@ async fn execution_deadline_audits_context_and_execution_cause() {
         .open(ProviderOpenRequest::without_startup_control(None))
         .await
         .unwrap();
-    // Once the agent has the prompt, the execution's bound passes.
     let (answer, ()) = promptly(async {
         tokio::join!(
             opened
@@ -224,7 +222,6 @@ async fn decline_publication_consumer_loss_keeps_its_cause_after_wire_delivery()
         gate: Mutex::new(Some((entered, released))),
     });
     let (root, mut config, model) = test_acp_configuration("declined-tool", 16);
-    // The gated audit's own bound never passes while the test holds it.
     let _clock = manual_clock(&mut config);
     let binding = AcpBinding::<Claude>::new(
         config,
@@ -417,8 +414,6 @@ async fn every_permission_free_outcome_has_once_only_execution_evidence() {
         ),
     ] {
         let audit = Arc::new(RecordingAudit::default());
-        // Audit semantics for completed provider outcomes: no execution bound,
-        // so no deadline outcome however loaded the machine.
         let (root, config, model) = test_acp_configuration(mode, 16);
         let binding = AcpBinding::<Claude>::new(
             config,
@@ -635,8 +630,6 @@ impl ExecutionAudit for FirstCancellationStalls {
                         .unwrap();
                     return std::future::pending().await;
                 }
-                // Durable delivery needs another timer poll; an already-expired
-                // shared deadline cannot complete it even though this is prompt.
                 tokio::time::sleep(Duration::from_millis(1)).await;
                 self.delivered.lock().unwrap().push(record);
             }
@@ -688,7 +681,6 @@ async fn each_bulk_cancellation_gets_its_own_audit_deadline() {
         }
     });
     first_started.await.unwrap();
-    // Only the stalled audit call's bound passes.
     clock.advance(audit_deadline);
     assert_eq!(
         promptly(closing).await.unwrap(),
@@ -726,8 +718,6 @@ async fn malformed_startup_permission_closes_the_known_idle_context() {
     ] {
         let audit = Arc::new(RecordingAudit::default());
         let (root, mut config, model) = test_acp_configuration(mode, 16);
-        // The malformed frame is the behavior under test. Nothing moves this
-        // clock, so no startup budget passes however slow the fixture is.
         let _clock = manual_clock(&mut config);
         let binding = AcpBinding::<Claude>::new(
             config,

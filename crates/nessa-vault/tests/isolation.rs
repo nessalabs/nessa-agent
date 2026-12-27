@@ -30,7 +30,6 @@ fn independent_namespaces_have_separate_keys_entries_and_session_lifetimes() {
         root.path().join("gateway-b"),
         Arc::new(OsEntropy),
     ));
-    // The same chosen phrase does not make independently salted files share keys.
     let key_a = a.create(&phrase(), None, None, &[]).unwrap();
     let key_b = b.create(&phrase(), None, None, &[]).unwrap();
     let entry = EntryName::new("synthetic-entry").unwrap();

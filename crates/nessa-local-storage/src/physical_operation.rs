@@ -134,8 +134,6 @@ impl Admission {
     }
 }
 
-// Capture destruction precedes automatic permit-field destruction, including
-// queued jobs that never start. Both boundaries have unit mutation witnesses.
 struct Job<F> {
     operation: Option<F>,
     _permit: OwnedSemaphorePermit,

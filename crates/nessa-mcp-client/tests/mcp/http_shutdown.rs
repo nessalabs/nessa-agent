@@ -41,8 +41,6 @@ fn session(peer: Arc<Peer>) -> Arc<HttpSession> {
 async fn j19_duplicate_shutdown_fences_effects_after_cleanup_claim() {
     let peer = Arc::new(Peer::default());
     let session = session(peer.clone());
-    // The first caller has claimed cleanup but is paused before the readers
-    // fence: the interleaving permitted by the old shutdown ordering.
     session.delete_started.store(true, Ordering::SeqCst);
     session.shutdown();
     let initialized = json!({

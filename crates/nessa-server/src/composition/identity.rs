@@ -1,10 +1,3 @@
-//! Hosted sign-in composition (ADR 1705, contract 11): the identity verifier
-//! a hosted organization gateway accepts tokens with, the credential verifier
-//! that tries this gateway's own credentials first, and the directory feed
-//! the leader follows (`docs/state/services/auth/auth-hosted-sign-in.md`).
-//!
-//! Only composition opens sockets: nessa-auth's adapters take the two HTTP
-//! ports implemented here.
 use nessa_auth::adapters::listing::{ListingFeed, MemberList};
 use nessa_auth::adapters::oidc::{
     default_name_claims, EmailTrust, JsonFetch, OidcSettings, OidcVerifier, Tenancy,
@@ -32,7 +25,6 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::Notify;
 
-/// The leader reads the feed this often (the event-path bound's poll term).
 const POLL_INTERVAL: Duration = Duration::from_secs(1);
 const LISTING_INTERVAL: Duration = Duration::from_secs(5);
 const CALL_TIMEOUT: Duration = Duration::from_secs(10);
@@ -82,8 +74,6 @@ pub(super) struct HostedSignIn {
     caught_up: Arc<AtomicBool>,
 }
 
-/// One HTTPS client; loopback HTTP is allowed so a test provider can run
-/// beside the gateway.
 #[derive(Clone)]
 pub(super) struct Https(reqwest::Client);
 
@@ -116,8 +106,6 @@ impl Https {
     }
 }
 
-/// The body of `response`, refused once it passes `limit` bytes: read a chunk
-/// at a time, so an oversized answer never sits in memory whole.
 async fn bounded_body(
     mut response: reqwest::Response,
     limit: usize,

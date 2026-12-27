@@ -1,5 +1,3 @@
-//! Current original-purpose facts and Cedar admission for product requests.
-//! Classification is mandatory even without a native listener or read source.
 use super::state::ProductRouteState;
 use crate::conversation::application::{
     AdmitOwnerPhoneReader, OwnerPhoneOperation, OwnerPhoneReader,
@@ -9,7 +7,6 @@ use nessa_auth::application::session::AuthenticatedSession;
 use nessa_product_values::SharedRefusal;
 use nessa_session_view::read_scope::ReadRefusal;
 
-/// One shared application factory owns classification and current original holding.
 pub(super) async fn current(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
@@ -43,8 +40,6 @@ pub(super) fn refusal_of_code(code: &'static str) -> ReadRefusal {
     }
 }
 
-/// Cedar receives the published method classification and canonical facts.
-/// This decision does not replace coarse grants or authoritative target checks.
 pub(super) async fn admit_method(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
@@ -79,9 +74,6 @@ pub(super) async fn admit_creation(
     .map(|_| ())
 }
 
-/// Whether this purpose may remember a permission rule. A session that is
-/// not an owner phone is `Ok`: the permission-rule catalog remains its owner.
-/// A phone is admitted only when `conversation.remember` permits it.
 pub(super) async fn admit_remember(
     state: &ProductRouteState,
     session: &AuthenticatedSession,

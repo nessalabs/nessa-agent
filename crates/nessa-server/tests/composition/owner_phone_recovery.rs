@@ -1,4 +1,3 @@
-//! Actual pinned TLS recovery of a signed original, without registry or receiver effects.
 use super::*;
 use nessa_auth::adapters::pairing::{GatewayTrust, NativeTransport};
 use nessa_auth::domain::CredentialId;

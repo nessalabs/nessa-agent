@@ -29,12 +29,6 @@ use nessa_session_view::view::{
 use nessa_types::agents::AgentId;
 use serde_json::{json, Value};
 
-/// A refused conversation command — any method, reads included — as one
-/// warning in the gateway log, at the socket's answer to every request,
-/// passive record reads included: admission, share commands, a check answering its own code, and an error
-/// alike. Only the method and the wire code; the causes a code keeps only
-/// one of are the line `trace_refusal_causes` writes beside it. A read's own
-/// span may also have warned.
 pub(super) fn trace_refused_command(method: &str, response: &OutgoingMessage) {
     if let OutgoingMessage::Response(ResponseFrame {
         ok: false,
@@ -89,15 +83,9 @@ pub(super) async fn read_view(
         state
             .local_timings
             .observe(&opened.view, state.clock.unix_milliseconds());
-        // A replica with no transcript cursor is not a view. An empty
-        // incarnation is not one the client will accept.
         if opened.cursor.incarnation.is_empty() {
             return Err(ConversationError::Unavailable);
         }
-        // The grantor's model may not be installed here. The transcript still
-        // renders; this gateway is not going to run that agent. A replica
-        // with no selection is not given a passive view: there is no saved
-        // agent to keep.
         let mut view = wire_view(state, opened.view, WithoutListing::Passive).await?;
         name_note_authors(state, session, &mut view).await;
         return Ok(ReadView {
@@ -115,9 +103,6 @@ pub(super) async fn read_view(
                 .await
         }
     };
-    // After the service answers, so a refusal keeps the error it returned.
-    // The subscriber is the gateway log; nothing here changes the frame the
-    // caller is sent.
     trace_conversation_read(id, read.as_ref().err());
     let (view, cursor) = read?;
     state
@@ -139,10 +124,6 @@ pub(super) async fn read_view(
     })
 }
 
-/// Each comment's author named from the reader's own organization registry,
-/// as it holds them now. The registry is the one owner of a name; a person
-/// it does not hold, or a registry that cannot be read, leaves the name off
-/// and the window shows its fallback.
 async fn name_note_authors(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
@@ -180,9 +161,6 @@ async fn person_names<'a>(
     }
 }
 
-/// Each note's `personName` from `names`, by its author's principal, and
-/// `you` on the notes `reader` left; a note whose author `names` does not
-/// hold carries no name.
 fn name_notes(
     notes: &mut [nessa_contract_sessions::shapes::SessionNote],
     names: &std::collections::BTreeMap<PrincipalId, nessa_auth::domain::PersonName>,
@@ -334,8 +312,6 @@ pub(super) async fn read_list(
     {
         listed.shared_session_ids = appended.shared_ids;
     }
-    // The frame keeps the newest rows. A granted chat appended after the
-    // local page would otherwise be the first row cut when the frame fills.
     listed.items.sort_by(|left, right| {
         right
             .updated_at_ms
@@ -345,26 +321,14 @@ pub(super) async fn read_list(
     Ok((listed, head))
 }
 
-/// One catalogue page shared chats may be appended to.
 struct SharedPage<'a> {
     rows: &'a mut Vec<SessionSummary>,
     complete: &'a mut bool,
     limit: usize,
-    /// How many replicas an earlier page of this walk already returned.
     skip: usize,
-    /// The replica-list fingerprint that `skip` was counted in. `None` on the
-    /// first page of a walk.
     expected: Option<u32>,
 }
 
-/// The owner's list also names chats a peer granted, from the peer cache,
-/// when Cedar's `owner.list` allows this caller that catalogue. Rows are
-/// appended only when the local page is already complete. The shared ids are
-/// still returned then, so an incomplete local page can drop a revoked grant.
-/// Replicas that do not fit keep the page incomplete. The `Some` offset is
-/// where the next page starts, and only when this page could not hold them.
-/// A cache that cannot be read leaves the local rows in place and names no
-/// shared ids.
 async fn append_shared(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
@@ -424,9 +388,6 @@ async fn append_shared(
     }
 }
 
-/// Who sends a conversation command: the credential's verified identity.
-/// The caller's optional client metadata is deliberately not used to
-/// attribute SDK commands.
 pub(super) fn caller(session: &AuthenticatedSession, request_id: String) -> ConversationCaller {
     ConversationCaller::signed_in(session, request_id)
 }
@@ -441,13 +402,6 @@ enum WithoutListing {
     Unavailable,
 }
 
-/// The authenticated catalog owns display facts and preset descriptions. The
-/// application view owns the committed selection; the wire joins them once.
-///
-/// It is stamped with the gateway's own time as `serverNowMs`, read from the
-/// view clock as the view is made: the timeline each deadline's `dueAtMs` was
-/// promised on, so a client measures the deadline against that rather than
-/// its own clock (`a_view_carries_the_gateways_time_from_its_clock`).
 async fn wire_view(
     state: &ProductRouteState,
     view: ApplicationConversationView,
@@ -553,10 +507,6 @@ async fn publish_service_facts(
     Ok(())
 }
 
-/// Says a failure waits for a retry only while the retry loop will send it
-/// (`failure_retry`), on the turn the history says is owed: the newest one,
-/// since only the newest chain waits. Any other owed mark is the history's
-/// eligibility alone, which promises nothing, so it is taken off.
 fn publish_retry(fields: &mut serde_json::Map<String, Value>, retry: Option<FailureRetry>) {
     let Some(messages) = fields.get_mut("messages").and_then(Value::as_array_mut) else {
         return;
@@ -615,13 +565,10 @@ fn passive_view_fields(
     fields.insert("agent".into(), json!(selection.agent.name()));
     fields.insert("model".into(), json!(selection.model));
     fields.insert("approvalModes".into(), passive_approval_modes()?);
-    // The catalog's context window and display name are not known here.
     fields.remove("runtime");
     Ok(fields)
 }
 
-/// Every persisted approval mode, so a saved selection stays a choice the
-/// client accepts. The set is [`ConversationApprovalMode::ALL`].
 fn passive_approval_modes() -> Result<Value, ConversationError> {
     let choices = ConversationApprovalMode::ALL
         .iter()
@@ -649,16 +596,6 @@ fn passive_approval_modes() -> Result<Value, ConversationError> {
     serde_json::to_value(choices).map_err(|_| ConversationError::Unavailable)
 }
 
-/// The agent a creation names, if it names one.
-///
-/// A name no adapter exists for is carried inward rather than refused here. It
-/// is still refused — a misspelling is not the installation fact the service's
-/// "not configured for that agent" states, so it keeps its own code — but only
-/// at the point the name would be used, which is never for a conversation that
-/// already exists. The wire says as much: `agent` is "Ignored when the
-/// conversation already exists". Refusing it here made one stale remembered
-/// name fail every send, close, reorder and permission answer in every
-/// conversation on the machine, because the panel sends it on all of them.
 pub(super) fn requested_agent(value: Option<&str>) -> Option<RequestedAgent> {
     value.map(|name| AgentId::parse(name).map_or(RequestedAgent::Unknown, RequestedAgent::Known))
 }
@@ -693,7 +630,6 @@ fn rows_within_frame<T: serde::Serialize>(
         let Ok(row) = serde_json::to_string(row) else {
             break;
         };
-        // A comma before every row but the first.
         size += row.len() + usize::from(index > 0);
         if size > budget {
             break;
@@ -720,8 +656,6 @@ fn observe_room(room: usize, rows: usize, fitting: usize) -> ObserveRoom {
     }
 }
 
-/// A list as the wire carries it, saying whether the bound left any out
-/// (`a_cut_list_says_so_on_the_wire`).
 fn list_result(listed: ConversationList, server_now_ms: u64) -> SessionsListResult {
     SessionsListResult {
         items: listed.conversations.into_iter().map(wire_summary).collect(),

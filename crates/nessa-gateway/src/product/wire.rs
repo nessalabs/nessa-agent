@@ -5,8 +5,6 @@ use nessa_product_values::{
     shapes::{ConnectionReady, ProductGrant},
 };
 
-/// The ready frame for an authenticated session: what the gateway tells a
-/// client about who it is, what it may do, and until when.
 pub fn ready_frame(
     gateway_id: &str,
     build_version: &str,

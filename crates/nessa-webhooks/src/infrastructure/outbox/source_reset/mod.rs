@@ -1,4 +1,3 @@
-//! One immutable reset owns original source provenance and capture membership.
 mod fact;
 mod owner;
 mod retention;

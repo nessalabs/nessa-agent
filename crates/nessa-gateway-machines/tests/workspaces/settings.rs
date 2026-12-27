@@ -1,4 +1,3 @@
-//! Boat's adapter uses the real vault's encryption and unlock-generation fence.
 use crate::workspaces::{
     application::Settings,
     domain::{BoatConnection, CloudConnection, Failure},
@@ -126,7 +125,6 @@ async fn a_sign_in_grant_is_saved_encrypted_and_read_back_whole() {
     assert_eq!(grant.refresh.as_slice(), b"boatrt_fixture-refresh");
     assert_eq!(grant.expires_at_ms, 1_234_567);
     assert_eq!(grant.login, "octo");
-    // A pasted token saved over it leaves no grant behind.
     settings
         .save(generation, CloudConnection::Boat(connection()))
         .await

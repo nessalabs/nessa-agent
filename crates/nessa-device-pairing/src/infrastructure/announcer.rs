@@ -1,16 +1,3 @@
-//! The local-network announcement, made with multicast DNS-SD (Bonjour).
-//!
-//! One responder thread per announcement, started when the native listener
-//! starts and shut down when it stops. Only addresses the listener answers on
-//! are announced: a listener on `0.0.0.0` names each interface's IPv4
-//! addresses as they come and go (never IPv6, which it does not serve, and
-//! never loopback), `[::]` names both families, and one named address is
-//! announced alone. A failure to start is reported, not fatal: the gateway
-//! still pairs by address.
-//!
-//! The host record is the gateway's own (`nessa-<id>.local.`), never the
-//! machine's `.local` name: the operating system's responder owns that one,
-//! and a second answer for it with other addresses reads as a name conflict.
 use super::HostMachineName;
 use crate::application::{
     Announced, AnnouncementUnavailable, LinkingAnnouncement, LinkingAnnouncer, MachineName,
@@ -18,13 +5,9 @@ use crate::application::{
 use mdns_sd::{IfKind, ServiceDaemon, ServiceInfo};
 use std::net::IpAddr;
 
-/// The DNS-SD service type a phone browses for. The iOS app lists the same
-/// name in its `NSBonjourServices`.
 pub const LINKING_SERVICE: &str = "_nessa-link._tcp.local.";
-/// The TXT key holding the gateway's public id.
 pub const GATEWAY_KEY: &str = "gw";
 
-/// Announces over multicast DNS-SD.
 #[derive(Default)]
 pub struct MulticastAnnouncer;
 
@@ -62,7 +45,6 @@ impl LinkingAnnouncer for MulticastAnnouncer {
     }
 }
 
-/// Keep the responder to the interfaces the listener serves on `ip`.
 fn served_interfaces(daemon: &ServiceDaemon, ip: IpAddr) -> Result<(), mdns_sd::Error> {
     daemon.disable_interface(vec![IfKind::LoopbackV4, IfKind::LoopbackV6])?;
     match ip {
@@ -81,8 +63,6 @@ struct Multicast {
 }
 
 impl Multicast {
-    /// Say goodbye on the network, then stop the responder. Neither waits:
-    /// a phone that misses the goodbye drops the entry when its TTL runs out.
     fn stop(&mut self) {
         if let Some(daemon) = self.daemon.take() {
             let _ = daemon.unregister(&self.fullname);
@@ -103,8 +83,6 @@ impl Drop for Multicast {
     }
 }
 
-/// The gateway's own DNS host label, `nessa-` and the first 16 letters and
-/// digits of its id, lower-cased: no other responder answers for it.
 fn host_label(gateway: &str) -> String {
     let id: String = gateway
         .chars()
@@ -123,11 +101,6 @@ fn host_label(gateway: &str) -> String {
 mod tests {
     use super::host_label;
 
-    /// The real responder, browsed from this process: the service resolves
-    /// to its port and gateway id. It needs multicast on a network interface
-    /// (loopback is never announced), which hosted CI runners do not all
-    /// give, so it runs on request: `cargo test -- --ignored`. The stress
-    /// check's `linking` step browses for the running gateway the same way.
     #[test]
     #[ignore = "needs multicast on a network interface"]
     fn an_announcement_is_found_by_a_browser_on_this_machine() {

@@ -1,4 +1,3 @@
-//! Same-entry original facts through real registry and permanent-key TLS fixtures.
 use super::*;
 fn assert_original(f: &SignedFixture, record: &PairingRecord) {
     let receipt = f
@@ -68,7 +67,6 @@ fn original_projection_cold_reopen_preserves_historical_endpoint_and_pin() {
     let path = f.directory.path().join("native/credentials.v1.json");
     let original = f.request.clone();
     let digest = *f.proof.digest();
-    // A later discovery is a different factual input and must never rewrite history.
     let changed = OwnerPhoneRequest::new(
         original.id(),
         original.source().clone(),
@@ -179,7 +177,6 @@ fn original_projection_corrupt_stored_endpoint_is_refused_at_sign_in() {
         .unwrap()
         .get_mut("ownerPhoneOriginal")
         .expect("stored canonical original exists");
-    // Mutation must alter an EXISTING field, not add an ignored alias.
     assert!(original.get("endpoint").is_some());
     original["endpoint"] = serde_json::json!("127.0.0.1:29744");
     std::fs::write(&path, serde_json::to_vec(&value).unwrap()).unwrap();

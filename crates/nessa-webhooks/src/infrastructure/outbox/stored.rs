@@ -1,4 +1,3 @@
-//! One decoder correlates durable delivery identity with its enclosing SQL row.
 use super::{capacity, codec, cursor, invalid, unavailable, uuid};
 use crate::application::OutboxError;
 use crate::domain::{Delivery, Phase};
@@ -36,8 +35,6 @@ pub(super) struct CheckedDelivery {
 }
 
 impl StoredDelivery {
-    /// The first ten columns follow SELECT; a joined row may append payload
-    /// and registration facts after those columns.
     pub fn row(row: &Row<'_>) -> SqlResult<Self> {
         Ok(Self {
             id: row.get(0)?,
@@ -113,9 +110,6 @@ pub(super) fn by_id(
         .transpose()
 }
 
-/// Startup precedes any filtered scan, audit publication or retirement. The
-/// lifetime owner lock then excludes another store writer; generated phase/due
-/// columns and checked mutations preserve these relationships.
 pub(super) fn validate(connection: &Connection) -> Result<(), OutboxError> {
     let projections = {
         let mut statement=connection.prepare("SELECT name,hidden FROM pragma_table_xinfo('deliveries') WHERE name IN ('phase','due_at') ORDER BY name").map_err(unavailable)?;

@@ -3,13 +3,10 @@ use nessa_auth::application::ports::PortFuture;
 use nessa_browser_sessions::served_origin::ServedOrigin;
 use std::collections::{HashMap, HashSet};
 
-/// Reads one of the bundle's assets by a name the bundle listed when it was
-/// opened.
 pub trait AssetFiles: Send + Sync {
     fn read<'a>(&'a self, name: &'a str) -> PortFuture<'a, Vec<u8>>;
 }
 
-/// The page the gateway's own address opens: the desktop window.
 pub const WINDOW_PAGE: &str = "desktop.html";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,12 +39,6 @@ pub struct Asset {
     pub encoding: Option<Encoding>,
 }
 
-/// The bundle the gateway serves: every page the build made, by file name,
-/// and the names of its assets, fixed when the gateway started. A name not
-/// listed then is never read. It always holds the desktop window. A listed
-/// name that is another listed name plus an `Encoding` suffix is that asset's
-/// precompressed copy (`scripts/web/precompress.mjs`), sent only in place of
-/// its asset and never by its own name.
 pub struct WebApp {
     pages: HashMap<String, Page>,
     assets: HashMap<String, Vec<Encoding>>,
@@ -114,8 +105,6 @@ impl WebApp {
         self.pages.get(name)
     }
 
-    /// The asset in the first `Encoding::PREFERRED` coding that the browser
-    /// accepts and the bundle holds a readable copy in, else the plain file.
     pub async fn asset(&self, name: &str, accepted: &[Encoding]) -> Option<Asset> {
         let held = self.assets.get(name)?;
         for encoding in Encoding::PREFERRED {

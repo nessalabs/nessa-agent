@@ -1,4 +1,3 @@
-//! The public no-CLI retained API reads an actual paired owner's canonical data.
 use super::fixtures::{Gateway, Setup};
 use nessa_auth::{
     adapters::pairing::{FilePairingState, NativeIdentity},
@@ -307,12 +306,6 @@ fn verify_paired_lifecycle(removal_mode: usize) {
     runtime.block_on(device.shutdown());
 }
 
-/// The subscription feed and the retained records fold report the same activity
-/// for one granted conversation. The corpus is the semantic gateway's settled
-/// suffix: while a permission is still open, the live agent and the retained
-/// fold disagree on message status, which that fixture already records.
-/// Revision, gateway time, title, approval mode and capabilities stay out of
-/// the comparison.
 #[test]
 fn paired_owner_subscription_feed_matches_the_retained_records_view() {
     let directory = tempfile::tempdir().unwrap();

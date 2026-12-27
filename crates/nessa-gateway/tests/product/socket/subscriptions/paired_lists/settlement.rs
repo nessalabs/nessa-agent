@@ -1,4 +1,3 @@
-//! L13a: transcript settlement precedes the final list summary.
 use super::*;
 use crate::conversation::application::{AnswerAttempt, ConversationSummaries};
 

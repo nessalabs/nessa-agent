@@ -1,9 +1,6 @@
 use base64::{engine::general_purpose::STANDARD, Engine};
 use sha2::{Digest, Sha256};
 
-/// The window's page and the content policy it is served under. Its inline
-/// scripts are allowed by their SHA-256 hashes, read from the page itself,
-/// so the policy names exactly the scripts the build put there.
 pub struct Page {
     html: Vec<u8>,
     script_hashes: Vec<String>,

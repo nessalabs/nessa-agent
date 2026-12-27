@@ -1,14 +1,3 @@
-//! What a change is, with no git, files or JSON in it.
-//!
-//! ```text
-//! blob ── ObjectId, blob_id ──┐
-//!                             ├──> listing ── Listing, ChangeVersion ──> guide ── GuideOutline checks
-//! path ── RepoPath ───────────┘
-//! ```
-//!
-//! An arrow means "is built from". `listing` owns the version: nothing else
-//! hashes rows. `guide` owns every check of a guide that needs no file, and
-//! `check_range` for the one that needs a file's line count.
 mod blob;
 mod guide;
 mod listing;

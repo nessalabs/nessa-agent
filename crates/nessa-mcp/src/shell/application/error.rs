@@ -1,4 +1,3 @@
-//! Command admission failure before a runner is allowed to start.
 use std::{error::Error, fmt};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ShellError {

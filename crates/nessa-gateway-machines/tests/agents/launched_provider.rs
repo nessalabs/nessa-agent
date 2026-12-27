@@ -274,10 +274,6 @@ fn an_invalid_configuration_is_refused_before_any_credential_read() {
     assert_eq!(credentials.reads.load(Ordering::SeqCst), 0);
 }
 
-/// Reuse the SDK's local Claude ACP contract fixture rather than defining a
-/// second native protocol. Its system-prompt mode checks this wrapper's
-/// instructions; removing its empty record models Claude not persisting an
-/// unused context. No credential or real Claude process is needed.
 #[cfg(unix)]
 #[tokio::test]
 async fn an_unused_kept_credential_context_reopens_without_native_history() {
@@ -608,9 +604,6 @@ fn gated_fixture(root: &Path, gate: Arc<RecordingGate>) -> Arc<LaunchedProvider>
     .provider
 }
 
-/// docs/state/services/gateway/agent-accounts.md (`OneAdmission`): every
-/// process a launch starts is admitted by the gate, held until its lease
-/// recorded its group, and gives its lease back when it ends.
 #[tokio::test]
 async fn each_harness_process_is_admitted_and_holds_its_lease_while_it_runs() {
     use nessa_agent_ports::agent_execution::providers::ProviderOpenRequest;

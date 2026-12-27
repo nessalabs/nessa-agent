@@ -205,9 +205,6 @@ impl AcpProfile for ClaudeProfile {
     }
 
     fn supports_questions(&self) -> bool {
-        // Verified against the pinned harness: with `elicitation.form`
-        // advertised it offers `AskUserQuestion` and bridges it to a form
-        // elicitation. Without it the tool is withheld from the model entirely.
         true
     }
 
@@ -238,8 +235,6 @@ impl AcpProfile for ClaudeProfile {
                 "permissions":{"defaultMode":native_mode(self.approval_mode),"deny":wire::DISALLOWED_TOOLS}}
         }}}});
         if self.native_hooks_allowed {
-            // Empty settingSources is itself suppression. Send the sources the
-            // Claude CLI loads, and omit disableAllHooks. The other settings stay.
             let options = params
                 .pointer_mut("/_meta/claudeCode/options")
                 .and_then(Value::as_object_mut)
@@ -270,9 +265,6 @@ impl AcpProfile for ClaudeProfile {
         params
     }
     fn session_configuration(&self, session_id: &str) -> Vec<Value> {
-        // The model is pinned in the session parameters and verified with the
-        // session itself, so the effort level, where one is selected, and the
-        // permission mode are the selections left.
         self.effort_level
             .iter()
             .map(|level| thought_level::selection(session_id, EFFORT, level))
@@ -370,10 +362,6 @@ impl AcpProfile for ClaudeProfile {
         configured: bool,
     ) -> Result<(), AgentError> {
         match kind {
-            // Checked against whatever this runtime has actually applied. A
-            // provider is entitled to report its options before the selection
-            // this binding asked for has been answered, and failing the session
-            // over that would be failing it for being early.
             "config_option_update" => {
                 configuration::verify_config(
                     update,

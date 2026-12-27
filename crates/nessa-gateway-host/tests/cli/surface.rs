@@ -1,4 +1,3 @@
-//! `nessa call` and `nessa mcp` send one catalog method through one gateway port.
 use crate::cli::application::{
     invoke, tools, BrowserToken, CliError, Gateway, GatewayCallError, GatewayIdentity, TokenRequest,
 };
@@ -147,8 +146,6 @@ fn mcp_lists_each_exposed_method_and_not_an_excluded_one() {
         .is_some());
 }
 
-/// The MCP tool definition, as the 2025-06-18 contract requires `inputSchema.type`
-/// to be the string `object` on the schema itself.
 fn mcp_tools_contract() -> Value {
     json!({
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -262,7 +259,6 @@ fn nessa_mcp_serves_drive_nessa_skill_with_verified_manifest() {
         .collect();
     assert_eq!(replies.len(), 6);
 
-    // 1. initialize advertises 2026-07-28, resources, and io.modelcontextprotocol/skills.
     assert_eq!(replies[0]["result"]["protocolVersion"], "2026-07-28");
     assert_eq!(
         replies[0]["result"]["capabilities"]["extensions"][EXTENSION]["directoryRead"],
@@ -273,20 +269,17 @@ fn nessa_mcp_serves_drive_nessa_skill_with_verified_manifest() {
         .unwrap()
         .contains("skill://drive-nessa/SKILL.md"));
 
-    // 2. skills/list returns drive-nessa with complete manifest.
     assert_eq!(
         replies[1]["result"]["skills"][0]["uri"],
         "skill://drive-nessa/SKILL.md"
     );
     assert_eq!(replies[1]["result"]["resultType"], "complete");
 
-    // 3. skills/get matches skills/list.
     assert_eq!(
         replies[2]["result"]["skill"],
         replies[1]["result"]["skills"][0]
     );
 
-    // 4. resources/read returns SKILL.md bytes that verify against the catalog entry.
     let skill_text = replies[3]["result"]["contents"][0]["text"]
         .as_str()
         .unwrap();
@@ -297,11 +290,9 @@ fn nessa_mcp_serves_drive_nessa_skill_with_verified_manifest() {
         .verify_file(&SkillFileUri::from(entry.uri()), skill_text.as_bytes())
         .expect("served SKILL.md matches its manifest digest and frontmatter");
 
-    // 5. resources/directory/read lists the supporting references.
     let refs = replies[4]["result"]["resources"].as_array().unwrap();
     assert_eq!(refs.len(), 2);
 
-    // 6. Unknown skill URI returns JSON-RPC -32602.
     assert_eq!(replies[5]["error"]["code"], -32602);
     assert!(gateway.calls.is_empty());
 }

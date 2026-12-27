@@ -1,6 +1,5 @@
 use std::{error::Error, fmt};
 
-/// Redacted command failures; protocol/provider text never becomes diagnostics.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CliError {
     NonLocal,

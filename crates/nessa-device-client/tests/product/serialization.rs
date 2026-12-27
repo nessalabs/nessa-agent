@@ -1,4 +1,3 @@
-//! Capped copies preserve normalized JSON and stop before output growth.
 use super::*;
 use serde_json::Value;
 

@@ -1,5 +1,3 @@
-//! Offline local owner provisioning. OS access and the exclusive registry lock
-//! establish authority; these commands are never available through the gateway.
 use super::credential_registry::{self, RegistryOpenContext, RegistrySource};
 use super::local_auth::SystemClock;
 use crate::{core::RunError, env::Environment};
@@ -25,7 +23,6 @@ use std::{
 };
 use uuid::Uuid;
 
-/// Parse the explicit offline command; credential material never appears in argv.
 pub(super) fn execute(args: &[String], source: &RegistrySource) -> Result<(), RunError> {
     execute_with_leader(args, RegistryOpenContext::LocalAuthCommand, source, None)
 }
@@ -53,9 +50,6 @@ pub(super) fn execute_with_leader(
     let chat_grants = option_value(&args[args.len().min(4)..], "--chat-grants")?
         .map_or_else(owner_grants, str::to_owned);
     let policy = grant_policy()?;
-    // Before anything is written: `init` commits the owner and only then
-    // provisions the panel, so a grant the panel may not hold must be refused
-    // here, or it would leave an initialized registry with no panel.
     validate_grants(policy.as_ref(), &chat_grants)?;
     let directory = Environment::auth_directory_from_system()?;
     prepare_auth_directory(&directory)?;
@@ -223,7 +217,6 @@ pub(super) fn execute_with_leader(
     Ok(())
 }
 
-/// The Cedar bundle the registry asks which grants a credential may carry.
 fn grant_policy() -> Result<Arc<CedarPolicyEvaluator>, RunError> {
     CedarPolicyEvaluator::new()
         .map(Arc::new)
@@ -247,10 +240,6 @@ fn owner_grants() -> String {
     owner().join(",")
 }
 
-/// Each grant named once, and each one a surface may hold. Which actions that
-/// is belongs to the policy bundle (`credential.hold`), asked here for the
-/// surface's kind and path, the same question the registry asks when it
-/// issues. The resource is a stand-in: holding depends on the action alone.
 fn validate_grants(policy: &dyn GrantPolicyEvaluator, grants: &str) -> Result<(), RunError> {
     let mut seen = std::collections::HashSet::new();
     let resource = Resource::new(
@@ -492,9 +481,6 @@ mod tests {
         }
     }
 
-    /// `init` commits the owner before it provisions the panel, so the
-    /// panel's grants are asked of the policy first: a grant it may not hold
-    /// is refused while nothing has been written.
     #[test]
     fn a_surface_grant_the_policy_refuses_is_refused_before_anything_is_written() {
         let policy = grant_policy().unwrap();

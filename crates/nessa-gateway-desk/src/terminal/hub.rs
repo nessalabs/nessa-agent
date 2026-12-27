@@ -1,5 +1,3 @@
-//! The person's terminals and the rules for several views of one: who owns
-//! the size, which views are attached, and who hears the list.
 use super::*;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -10,8 +8,6 @@ use tokio::sync::watch;
 mod apply;
 mod resume;
 
-/// The engine side of a terminal: reserved while its program starts, with
-/// what it was asked meanwhile, then running.
 enum Process {
     Starting(Vec<EngineCommand>),
     Started(Box<dyn RunningTerminal>),
@@ -32,12 +28,9 @@ impl Process {
 struct Live {
     owner: TerminalOwner,
     entry: TerminalEntry,
-    /// The OSC 7577 record kept for it, while one is.
     saved: Option<SavedRecord>,
     running: Process,
-    /// Each attached view's fit.
     views: HashMap<ViewKey, GridSize>,
-    /// The view whose fit the terminal has; `None` once it went.
     size_owner: Option<ViewKey>,
     size: GridSize,
 }
@@ -45,16 +38,10 @@ struct Live {
 #[derive(Default)]
 struct Hub {
     terminals: Vec<Live>,
-    /// Connections that asked for the list, by connection id, with the
-    /// counter that tells each one the list changed.
     links: HashMap<u64, (TerminalOwner, Arc<watch::Sender<u64>>)>,
-    /// Set while the box service puts this gateway to sleep: no terminal
-    /// opens until it is reopened.
     closed: bool,
     omitted: HashSet<String>,
     unresolved_resume_clears: HashSet<String>,
-    /// Restores whose open has not committed. Lane callbacks for these ids
-    /// wait here instead of taking the resume lock the open no longer holds.
     restoring: HashSet<String>,
     deferred: Vec<(String, DeferredDuringRestore)>,
 }
@@ -79,8 +66,6 @@ enum RestoreOpen {
     Failed,
 }
 
-/// Clears a restoration if the open unwinds before its lane job runs, and
-/// wakes a settings change that is waiting for that open to finish.
 struct Restoration<'a> {
     hub: &'a TerminalHub,
     id: String,
@@ -102,8 +87,6 @@ struct QueuedOutput {
     saturated: HashSet<ViewKey>,
 }
 
-/// What keeps programs across restarts (OSC 7577): where records and
-/// settings are kept, and what reads the processes a report names.
 pub struct ResumeParts {
     pub store: Arc<dyn ResumeStore>,
     pub processes: Arc<dyn Processes>,
@@ -113,9 +96,6 @@ struct ResumeBody {
     settings: ResumeSettings,
     phase: ResumePhase,
     pending: HashMap<String, ResumePending>,
-    /// Set as the gateway stops. It is not a phase: stopping does not turn
-    /// resume off and does not delete files. A transition that has not
-    /// entered yet does not forget a record because the process is exiting.
     frozen: bool,
     owner: Option<std::thread::ThreadId>,
     depth: u32,
@@ -124,21 +104,14 @@ struct ResumeBody {
 struct Resume {
     store: Arc<dyn ResumeStore>,
     processes: Arc<dyn Processes>,
-    /// One lock for the resume record. A second transition waits until this
-    /// one commits. The same thread can re-enter.
     body: Mutex<ResumeBody>,
     wake: Condvar,
-    /// Runs once after a restore has listed the saved ids and before it
-    /// takes the lock, so a test can forget or disable in that gap.
     #[cfg(test)]
     resume_window: Mutex<Option<Box<dyn FnOnce() + Send>>>,
-    /// Runs once after a restore has re-read a record and before that
-    /// record's command is launched, while the admission still holds the lock.
     #[cfg(test)]
     admission_window: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
 
-/// Held for one resume transition, including a re-entry on the same thread.
 pub(crate) struct ResumeHold<'a> {
     resume: &'a Resume,
 }
@@ -165,7 +138,6 @@ impl Resume {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    /// The one resume lock. A caller that does not already hold it waits.
     fn hold(&self) -> ResumeHold<'_> {
         let id = std::thread::current().id();
         let mut body = self.body();
@@ -230,8 +202,6 @@ impl Resume {
         entries
     }
 
-    /// Phase, pending, files, and audits move together. A failed commit
-    /// leaves the in-memory record where it was; the store rolls the files back.
     fn commit(&self, write: ResumeWrite) -> Result<(), String> {
         let result = self.store.commit(&write);
         if result.is_ok() {
@@ -253,8 +223,6 @@ impl Resume {
     }
 }
 
-/// One terminal's transactions. The same thread may re-enter: a start can
-/// observe a close on its own stack. Every other thread waits.
 struct TerminalGate {
     state: Mutex<GateState>,
     wake: Condvar,
@@ -263,9 +231,6 @@ struct TerminalGate {
 struct GateState {
     owner: Option<std::thread::ThreadId>,
     depth: u32,
-    /// Lookups that have not released the gate. A waiter counts from the
-    /// moment it finds the gate, so a finished transaction cannot remove it
-    /// out from under someone about to enter.
     users: u32,
 }
 
@@ -353,25 +318,19 @@ impl Drop for GateGuard<'_> {
     }
 }
 
-/// One kept program, as Settings lists it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SavedProgram {
     pub terminal_id: String,
     pub title: String,
-    /// The command, escaped for display.
     pub command: String,
     pub folder: Option<String>,
     pub saved_at_ms: u64,
-    /// Whether the next restart starts it, under the settings as they are.
     pub comes_back: bool,
-    /// Whether its terminal is open now.
     pub open: bool,
 }
 
-/// Why resume settings were not kept.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ResumeSettingsError {
-    /// This gateway keeps no records.
     Unavailable,
     Invalid(RuleError),
     Storage(String),
@@ -379,32 +338,23 @@ pub enum ResumeSettingsError {
 
 const FIRST_OWN_LINK: u64 = 1 << 63;
 
-/// The person's terminals on this gateway.
 pub struct TerminalHub {
     engine: Option<Arc<dyn TerminalEngine>>,
     clock: Arc<dyn TerminalClock>,
     resume: Option<Resume>,
     hub: Mutex<Hub>,
-    /// Ticks whenever any list changes, for tests and diagnostics.
     changes: watch::Sender<u64>,
     own_links: AtomicU64,
     snapshot_applied: AtomicBool,
-    /// Inventory adoption. Held for the whole adopt, which does not wait on the helper.
     adopt_tx: Mutex<()>,
-    /// One transaction at a time for each terminal's helper-facing changes.
     terminal_gates: Mutex<HashMap<String, Arc<TerminalGate>>>,
-    /// Inputs for the one writer. The helper reader only enqueues.
     lane_tx: std::sync::mpsc::Sender<super::lane::Job>,
-    /// What a lane job may call. It cannot open, close, or rename.
     facts: Option<super::lane::LaneEngine>,
-    /// Output bytes queued on the lane, per session.
     queued_output: Mutex<HashMap<String, QueuedOutput>>,
     #[cfg(test)]
     before_saved_write: Mutex<Option<Box<dyn FnOnce() + Send>>>,
-    /// A test pause before a dirty title is read inside its transaction.
     #[cfg(test)]
     before_title_reconcile: Mutex<Option<Box<dyn FnOnce() + Send>>>,
-    /// The title tell started from the lane, so a test can wait for it.
     #[cfg(test)]
     title_reconcile: Mutex<Option<std::thread::JoinHandle<()>>>,
     me: std::sync::Weak<TerminalHub>,
@@ -461,7 +411,6 @@ impl EngineEvents for HubEvents {
     }
 }
 
-/// What `open` is asked for, once the caller's place is resolved.
 #[derive(Clone, Debug)]
 pub struct OpenRequest {
     pub owner: TerminalOwner,
@@ -472,7 +421,6 @@ pub struct OpenRequest {
     pub runs_on: String,
     pub kind: TerminalKind,
     pub size: GridSize,
-    /// Set when a restart opens a kept terminal again.
     pub reopen: Option<Reopened>,
 }
 
@@ -485,7 +433,6 @@ enum Reserved {
 }
 
 impl TerminalHub {
-    /// A hub that starts terminals with `engine`; `None` refuses every open.
     pub fn new(
         engine: Option<Arc<dyn TerminalEngine>>,
         clock: Arc<dyn TerminalClock>,
@@ -493,7 +440,6 @@ impl TerminalHub {
         Self::with_resume(engine, clock, None)
     }
 
-    /// A hub that also keeps programs across restarts, in `resume`.
     pub fn with_resume(
         engine: Option<Arc<dyn TerminalEngine>>,
         clock: Arc<dyn TerminalClock>,
@@ -577,9 +523,6 @@ impl TerminalHub {
         hub
     }
 
-    /// Run `job` on the lane and wait until it, and anything it deferred, has
-    /// finished. A call from the lane itself runs inline, as part of the
-    /// current input.
     fn on_lane<T: Send + 'static>(&self, job: impl FnOnce(&Self) -> T + Send + 'static) -> T {
         if super::lane::on_this_thread() {
             return job(self);
@@ -601,10 +544,6 @@ impl TerminalHub {
         }
     }
 
-    /// One forwarded frame. Output beyond [`super::lane::QUEUED_OUTPUT_CAP`]
-    /// for its session is dropped, and each view that lost output is marked
-    /// once until those bytes drain. Every other frame is queued, in arrival
-    /// order.
     fn enqueue_frame(&self, epoch: u64, message: HelperMessage) {
         let HelperMessage::Output {
             id,
@@ -680,8 +619,6 @@ impl TerminalHub {
         }
     }
 
-    /// One input. The reader enqueues it and keeps reading. The lane defers it
-    /// until the current input returns. Any other caller waits for it.
     fn post(&self, job: impl FnOnce(&Self) + Send + 'static) {
         if super::lane::on_this_thread() {
             super::lane::defer(Box::new(job));
@@ -733,17 +670,14 @@ impl TerminalHub {
         }
     }
 
-    /// Whether this build can start a terminal at all.
     pub fn available(&self) -> bool {
         self.engine.is_some()
     }
 
-    /// A change counter, bumped on every list change.
     pub fn changes(&self) -> watch::Receiver<u64> {
         self.changes.subscribe()
     }
 
-    /// A place for one connection: what its views are sent through.
     pub fn connect(
         &self,
         owner: TerminalOwner,
@@ -835,9 +769,6 @@ impl TerminalHub {
         }
     }
 
-    /// Runs `body` only after every other transaction on `id` has committed.
-    /// The thread that holds it may enter again. The gate goes away once
-    /// nobody is using it.
     fn with_terminal_tx<T>(&self, id: &str, body: impl FnOnce() -> T) -> T {
         let lease = self.terminal_gate(id);
         let _held = lease.gate.lock();
@@ -872,8 +803,6 @@ impl TerminalHub {
             .len()
     }
 
-    /// The owner's terminals, oldest first; one still starting is not one
-    /// yet.
     pub fn list(&self, owner: &TerminalOwner) -> Vec<TerminalEntry> {
         self.lock()
             .terminals
@@ -968,8 +897,6 @@ impl TerminalHub {
         hub.terminals.push(Live {
             owner: request.owner.clone(),
             entry: entry.clone(),
-            // Installed before the engine starts, so a report the program
-            // makes at once is never overwritten by this older record.
             saved: request.reopen.as_ref().map(|reopen| reopen.saved.clone()),
             running: Process::Starting(Vec::new()),
             views: HashMap::new(),
@@ -990,8 +917,6 @@ impl TerminalHub {
         let running = match started {
             Ok(running) => running,
             Err(error) => {
-                // A retry may have been answered with this reservation; it
-                // goes, and that retry's terminal is not found from now on.
                 if let Some(index) = index {
                     hub.terminals.remove(index);
                 }
@@ -999,7 +924,6 @@ impl TerminalHub {
             }
         };
         let Some(index) = index else {
-            // Closed while it started: it is not one of theirs any more.
             let _ = running.send(EngineCommand::Close);
             return Err(TerminalError::NotFound);
         };
@@ -1024,14 +948,6 @@ impl TerminalHub {
         Ok(entry)
     }
 
-    /// Start a local terminal, or answer the one `request.request_id` started.
-    ///
-    /// The request is reserved, under the lock, before its program starts:
-    /// a retry that races it answers the same terminal and starts nothing,
-    /// and the limit counts it. What its views ask, and an exit the engine
-    /// reports, while it starts are kept on the reservation. A close of this
-    /// id waits until the start has committed, unless it is the start's own
-    /// thread observing that close.
     pub fn open(
         &self,
         request: OpenRequest,
@@ -1129,7 +1045,6 @@ impl TerminalHub {
             }),
         };
         let events: Arc<dyn EngineEvents> = Arc::new(HubEvents(self.me.clone()));
-        // A start that fails or panics takes its reservation with it.
         let reservation = Reservation {
             hub: self,
             id: &entry.id,
@@ -1139,11 +1054,6 @@ impl TerminalHub {
         self.commit(&request.owner, &entry.id, started)
     }
 
-    /// Rows the helper still had when this server connected. A running row is
-    /// the same shell. An exited row drops its resume record on the next
-    /// `resume_saved` and is not started again. `false` when the helper has
-    /// not answered yet: that is not an empty list. A snapshot the inventory
-    /// hook already applied is not read again.
     pub fn restore(&self) -> bool {
         if !super::lane::on_this_thread() {
             return self.on_lane(|hub| hub.restore());
@@ -1355,10 +1265,6 @@ impl TerminalHub {
         }
     }
 
-    /// `true` once the helper has answered, or `false` if it has not within
-    /// `limit`. The inventory hook has already adopted that answer. This
-    /// does not adopt it again. An engine that never calls the hook is
-    /// adopted here, once.
     pub fn restore_when_ready(&self, limit: std::time::Duration) -> bool {
         let Some(engine) = &self.engine else {
             return false;
@@ -1426,7 +1332,6 @@ impl TerminalHub {
         else {
             return;
         };
-        // An exited terminal can never take a live (working/blocked) status.
         if live.entry.ended.is_some() && status.as_ref().is_some_and(|s| s.state.is_live()) {
             return;
         }
@@ -1444,12 +1349,10 @@ impl TerminalHub {
         }
     }
 
-    /// Tell each listening connection of `owner` that the list changed.
     fn announce(&self, hub: &mut Hub, owner: &TerminalOwner) {
         self.changes.send_modify(|tick| *tick += 1);
         for (listener, listed) in hub.links.values() {
             if listener == owner {
-                // A counter, not a queue: busy output never crowds it out.
                 listed.send_modify(|tick| *tick = tick.wrapping_add(1));
             }
         }
@@ -1490,9 +1393,6 @@ impl TerminalHub {
         let key = link.key(view);
         self.with_terminal(&link.owner, id, |live| {
             Self::show(live, link, id, view, fit)?;
-            // Nobody sizes it (its owner closed, or it was never focused):
-            // this view does, so a pane that comes back after its old view
-            // went is not left showing a grid sized for a box that is gone.
             if live.size_owner.is_none() {
                 Self::take_size(live, key, fit)?;
             }
@@ -1533,7 +1433,6 @@ impl TerminalHub {
         })
     }
 
-    /// The view becomes the size owner; the terminal takes its fit.
     fn focus(
         &self,
         link: &TerminalLink,
@@ -1562,7 +1461,6 @@ impl TerminalHub {
         })
     }
 
-    /// `key` owns the size from now on; the terminal takes its fit.
     fn take_size(live: &mut Live, key: ViewKey, fit: GridSize) -> Result<(), TerminalError> {
         if live.size != fit {
             live.running.send(EngineCommand::Resize(fit))?;
@@ -1572,8 +1470,6 @@ impl TerminalHub {
         Ok(())
     }
 
-    /// The view's box changed. The size owner's change resizes; an unowned
-    /// terminal is taken by the view whose box changed.
     fn fit(
         &self,
         link: &TerminalLink,
@@ -1656,12 +1552,6 @@ impl TerminalHub {
         })
     }
 
-    /// End `id` and take it off the list.
-    ///
-    /// The helper acknowledgement is a lane input, so this wait never runs
-    /// on the lane. A caller that is already the lane hands the close to
-    /// `terminal-close` and returns. That thread writes the forget, drops
-    /// the resume lock, and posts the result back here.
     pub fn close(&self, owner: &TerminalOwner, id: &str) -> Result<(), TerminalError> {
         self.close_as(owner, owner, id)
     }
@@ -1694,8 +1584,6 @@ impl TerminalHub {
         self.with_terminal_tx(&key, || self.close_in(&owner, &by, &id))
     }
 
-    /// The close intent, before the shell is killed. The file stays until
-    /// termination.
     fn arm_close(
         &self,
         owner: &TerminalOwner,
@@ -1771,9 +1659,6 @@ impl TerminalHub {
         Ok(())
     }
 
-    /// Write the forget under the resume lock, drop that lock, ask the
-    /// helper to end the session, then remove the row on the lane. The
-    /// helper call is not a lane job: its acknowledgement is a lane input.
     fn close_in(
         &self,
         owner: &TerminalOwner,
@@ -1849,13 +1734,6 @@ impl TerminalHub {
         })
     }
 
-    /// The person's own name for `id`; every list shows it from now on.
-    ///
-    /// A saved title is committed, with its audit and its intent, before the
-    /// helper is told. The helper answer is applied on the lane. An unknown
-    /// answer leaves the intent; the next inventory tells the helper the
-    /// committed title. An unsaved title is shown only after the helper
-    /// accepts it. A refusal leaves the title the row already has.
     pub fn rename(
         &self,
         owner: &TerminalOwner,
@@ -1926,9 +1804,6 @@ impl TerminalHub {
         })
     }
 
-    /// Commit the target title before any helper effect. `None` means the
-    /// row already has it, or the committed file already does. A failed
-    /// commit names no helper.
     fn write_rename_intent(
         &self,
         owner: &TerminalOwner,
@@ -2020,8 +1895,6 @@ impl TerminalHub {
         }
     }
 
-    /// The resume lock, once no restoration open is in flight. The lock is
-    /// not held while this waits, so the open can finish and release it.
     fn hold_outside_restoration<'a>(&self, resume: &'a Resume) -> ResumeHold<'a> {
         let caller = std::thread::current().id();
         loop {
@@ -2045,7 +1918,6 @@ impl TerminalHub {
         }
     }
 
-    /// A connection went: every view it had goes with it.
     fn disconnect(&self, connection: u64) {
         let mut hub = self.lock();
         hub.links.remove(&connection);
@@ -2105,15 +1977,12 @@ impl TerminalHub {
         })
     }
 
-    /// The size owner and size of `id`, for tests and diagnostics.
     pub fn size_of(&self, owner: &TerminalOwner, id: &str) -> Option<(Option<ViewKey>, GridSize)> {
         self.with_terminal(owner, id, |live| Ok((live.size_owner.clone(), live.size)))
             .ok()
     }
 }
 
-/// One connection's place in the hub. Dropped with the socket, it takes
-/// every view of that connection with it.
 pub struct TerminalLink {
     hub: std::sync::Weak<TerminalHub>,
     connection: u64,
@@ -2140,7 +2009,6 @@ impl TerminalLink {
         &self.owner
     }
 
-    /// The owner's terminals; from now on this connection is told of changes.
     pub fn list(&self) -> Result<Vec<TerminalEntry>, TerminalError> {
         let hub = self.hub()?;
         if !self.listening.swap(true, Ordering::AcqRel) {
@@ -2211,9 +2079,6 @@ impl Drop for TerminalLink {
     }
 }
 
-/// A reservation `open` holds while the engine starts its program. Dropped
-/// by a panicking start, it removes the reservation so it neither counts
-/// toward the limit nor answers a retry forever.
 struct Reservation<'a> {
     hub: &'a TerminalHub,
     id: &'a str,
@@ -2228,16 +2093,12 @@ impl Drop for Reservation<'_> {
     }
 }
 
-/// What one connection is sent: its views' output, in order, and word that
-/// the owner's list changed. Several changes while nobody reads are one.
 pub struct TerminalSignals {
     output: super::ViewReceiver,
-    /// `None` once the link went.
     listed: Option<watch::Receiver<u64>>,
 }
 
 impl TerminalSignals {
-    /// The next signal; `None` once the connection's link went.
     pub async fn recv(&mut self) -> Option<TerminalSignal> {
         loop {
             let Some(listed) = self.listed.as_mut() else {
@@ -2254,7 +2115,6 @@ impl TerminalSignals {
         }
     }
 
-    /// The next signal waiting now, if any.
     pub fn try_recv(&mut self) -> Option<TerminalSignal> {
         if let Some(listed) = self.listed.as_mut() {
             if listed.has_changed().unwrap_or(false) {

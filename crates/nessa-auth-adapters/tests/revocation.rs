@@ -1,4 +1,3 @@
-//! Original revocation facts share the current access snapshot, not a new history.
 use nessa_auth::{
     application::{
         credential_admin::{
@@ -489,9 +488,6 @@ fn historical_revocation_actor_and_absent_correlation_are_not_inferred_from_rece
         let path = f.private.join("auth.json");
         let original: serde_json::Value =
             serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
-        // A receipt can record a later request for an already-revoked key. It
-        // does not prove who caused that original revocation. Preserve accepted
-        // historical facts instead of substituting that receipt's owner.
         for (actor, expected) in [
             (
                 serde_json::json!({"kind":"local_operator"}),

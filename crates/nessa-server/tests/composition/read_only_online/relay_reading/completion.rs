@@ -1,11 +1,3 @@
-//! Positive relay controls resume the same retained cache, not a new cold read.
-//!
-//! The fixture seeds two conversations and 301 facts. Six passes allow one
-//! catalogue pass, two record passes per conversation, then a settled-walk
-//! confirmation. This is a finite fixture allowance, not a network guarantee.
-//! Each call keeps its five-second ceiling; all calls and relay joins share a
-//! thirty-second wall ceiling. No public failure is retried or turned into
-//! progress. `tests` covers partial, stalled, refused and late completion.
 use nessa_client_core::retained::{ReadFailure, ReadReport};
 use std::time::{Duration, Instant};
 

@@ -9,9 +9,7 @@ pub trait TrustedOrigins: Send + Sync {
     fn admits_session_origin(&self, origin: &BrowserSessionOrigin) -> bool;
 }
 
-/// Bounded session persistence selected by server composition.
 pub trait SessionStore: Send + Sync {
-    /// Insert one session and return the exact active `prior` atomically replaced.
     fn insert<'a>(
         &'a self,
         id: String,
@@ -20,9 +18,6 @@ pub trait SessionStore: Send + Sync {
         now: u64,
     ) -> PortFuture<'a, Option<(String, BrowserSessionState)>>;
     fn get<'a>(&'a self, id: String) -> PortFuture<'a, Option<BrowserSessionState>>;
-    /// Remove a session with its typed cause and verified explicit initiator.
-    /// Automatic causes carry `None`; explicit sign-out carries the credential
-    /// verified by the application immediately before this command.
     fn remove<'a>(
         &'a self,
         id: String,
@@ -30,14 +25,12 @@ pub trait SessionStore: Send + Sync {
         reason: RemovalReason,
         initiator: Option<CredentialId>,
     ) -> PortFuture<'a, ()>;
-    /// Reclaim an undisclosed login and atomically restore the session it replaced.
     fn abandon_login<'a>(
         &'a self,
         id: String,
         prior: Option<(String, BrowserSessionState)>,
         now: u64,
     ) -> PortFuture<'a, ()>;
-    /// Renew activity attributed to the credential just verified by the application.
     fn renew<'a>(
         &'a self,
         id: String,
@@ -57,7 +50,6 @@ pub fn invalidation_reason(error: AccessError) -> Option<RemovalReason> {
     }
 }
 
-/// Read through an injected store and enforce domain expiry independently of the adapter.
 pub struct ReadBrowserSession<'a> {
     pub store: &'a dyn SessionStore,
 }
@@ -78,8 +70,6 @@ impl ReadBrowserSession<'_> {
     }
 }
 
-/// Verify an opaque cookie session against the current server-side session store.
-/// The adapter binds the proof to the request origin and samples one injected time.
 #[derive(Clone, Copy)]
 pub struct BrowserSessionVerifier<'a> {
     pub store: &'a dyn SessionStore,
@@ -113,7 +103,6 @@ impl SessionVerifier for BrowserSessionVerifier<'_> {
     }
 }
 
-/// Establish a bounded browser session using the same identity verification as native clients.
 pub struct SignIn<'a> {
     pub authentication: nessa_auth::application::session::AuthenticateSession<'a>,
     pub store: &'a dyn SessionStore,

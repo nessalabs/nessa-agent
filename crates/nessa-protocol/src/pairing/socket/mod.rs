@@ -1,13 +1,3 @@
-//! The blocking socket a native pairing connection runs on, at either end.
-//!
-//! ```text
-//! deadline_stream --> wake (stop flag per socket, WAKE_TICK)
-//!                 --> Clock (monotonic; injected)
-//! worker (JoinError -> PairingWorkerFault)
-//! ```
-//! Arrows are compile-time dependencies. This is the one part of
-//! `nessa-protocol` that touches a socket: blocking std socket mechanics both
-//! ends need, which a copy at each end would let drift.
 mod deadline_stream;
 mod wake;
 mod worker;

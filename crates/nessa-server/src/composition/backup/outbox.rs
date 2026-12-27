@@ -1,29 +1,3 @@
-//! The device outbox and the environment outbox, read while admission is held.
-//!
-//! ```text
-//! pin (admission still held)
-//!   create the lock parent if absent, then outbox.lock shared for the whole read
-//!   directory absent ──▶ watermark absent, no rows
-//!   not a directory, a symlink, a short read, a file past the artifact
-//!   bound, more files or bytes than one lease may keep, or a name this
-//!   cut cannot keep ──▶ fail the source
-//!   each regular file ──▶ open without following a link, read the
-//!   length just recorded, keep those bytes
-//!   watermark = outbox_watermark(identity, length)
-//!   outbox.lock released
-//! ```
-//!
-//! Arrows are the pin's steps. A failure here aborts the cut before deletion
-//! fences are appended and before anything is published. The lock is the
-//! sibling `outbox.lock` (`environment/outbox` → `environment/outbox.lock`).
-//! `FileOutbox` holds that same file exclusively across a stage, a discard,
-//! a lease close, and the sweep when serving starts, so this read does not
-//! observe a copy in progress or a row removed halfway through.
-//! `an_environment_outbox_cut_waits_for_the_writer_lock`.
-//! The files and bytes kept are at most what one lease may keep
-//! ([`OUTBOX_FILES`], [`OUTBOX_BYTES`]); past that the source fails before those
-//! bodies are read. `an_outbox_past_the_lease_budget_aborts_the_cut`.
-
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read};
 use std::path::{Component, Path, PathBuf};
@@ -40,7 +14,6 @@ use nessa_backup::domain::{outbox_watermark, CapturedRecord, Sensitivity, Source
 #[path = "../../../tests/backup/outbox_lock.rs"]
 mod lock_tests;
 
-/// One outbox directory. `kind` is the device outbox or the environment outbox.
 pub struct OutboxDirectory {
     kind: StoreKind,
     root: PathBuf,
@@ -115,8 +88,6 @@ fn collect(root: &Path, directory: &Path, rows: &mut Vec<Row>) -> Result<(), ()>
     Ok(())
 }
 
-/// Names and lengths only. A directory past the lease budget fails here,
-/// before any body is read.
 fn list_rows(directory: &Path, pending: &mut Vec<PathBuf>, total: &mut u64) -> Result<(), ()> {
     let entries = fs::read_dir(directory).map_err(|_| ())?;
     for entry in entries {
@@ -139,16 +110,9 @@ fn list_rows(directory: &Path, pending: &mut Vec<PathBuf>, total: &mut u64) -> R
     Ok(())
 }
 
-/// The most files one outbox read keeps: what one lease could keep when
-/// older builds wrote environment outboxes.
 pub(crate) const OUTBOX_FILES: usize = 64;
-/// The most bytes one outbox read keeps, all files together.
 pub(crate) const OUTBOX_BYTES: u64 = 1024 * 1024 * 1024;
 
-/// Count one more file toward the snapshot copied while admission is held.
-///
-/// The ceiling is the files and bytes one lease may keep. Past either, the
-/// body is not read. `an_outbox_past_the_lease_budget_aborts_the_cut`.
 fn count_toward_budget(counted: usize, total: &mut u64, len: u64) -> Result<(), ()> {
     if counted >= OUTBOX_FILES {
         return Err(());
@@ -161,10 +125,6 @@ fn count_toward_budget(counted: usize, total: &mut u64, len: u64) -> Result<(), 
     Ok(())
 }
 
-/// `outbox.lock` beside `root`, shared for as long as the returned file lives.
-///
-/// Establish the lock even before the first writer creates the outbox.
-/// `absent_parent_outbox_cut_excludes_first_writer` covers both orderings.
 fn shared_outbox_lock(root: &Path) -> Result<File, ()> {
     let Some(parent) = root
         .parent()
@@ -184,10 +144,6 @@ fn shared_outbox_lock(root: &Path) -> Result<File, ()> {
     Ok(file)
 }
 
-/// Open `path` without following a final link.
-///
-/// Unix uses `O_NOFOLLOW`. Windows opens the reparse point, so a symlink is
-/// not a regular file and [`read_row`] refuses it.
 fn open_nofollow(path: &Path) -> io::Result<File> {
     let mut options = OpenOptions::new();
     options.read(true);
@@ -199,7 +155,6 @@ fn open_nofollow(path: &Path) -> io::Result<File> {
     #[cfg(windows)]
     {
         use std::os::windows::fs::OpenOptionsExt;
-        // FILE_FLAG_OPEN_REPARSE_POINT. The open names the link, not its target.
         const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
         options.custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
     }
@@ -214,8 +169,6 @@ fn open_nofollow(path: &Path) -> io::Result<File> {
     options.open(path)
 }
 
-/// Open `path` without following a final link and read exactly the length
-/// of that open file.
 fn read_row(root: &Path, path: &Path) -> Result<Row, ()> {
     let identity = relative_identity(root, path)?;
     let file = open_nofollow(path).map_err(|_| ())?;

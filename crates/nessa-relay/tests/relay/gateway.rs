@@ -1,6 +1,3 @@
-//! A gateway serving through a relay, on in-memory streams and a manual
-//! timer: against the real relay where the relay behaves, and against a
-//! scripted one where it does not.
 use super::*;
 use crate::relay::{
     application::{Relay, RelayEntropy, RelayLimits, RelayProofs},
@@ -16,14 +13,12 @@ use tokio::{
 };
 use zeroize::Zeroizing;
 
-/// How long, in real time, a test waits for something that should happen.
 const REAL: Duration = Duration::from_secs(5);
 
 fn identity(seed: u8) -> Arc<NativeIdentity> {
     Arc::new(NativeIdentity::restore(PrivateKeyMaterial::new(Zeroizing::new([seed; 32]))).unwrap())
 }
 
-/// The gateway's key, or one that cannot make its proof.
 struct Key {
     identity: Arc<NativeIdentity>,
     proves: bool,
@@ -42,7 +37,6 @@ impl RelayKey for Key {
     }
 }
 
-/// Relay permits from a pool of `size`.
 struct Permits(Arc<Semaphore>);
 impl RelayAdmission<OwnedSemaphorePermit> for Permits {
     fn admit(&self) -> Option<OwnedSemaphorePermit> {
@@ -50,7 +44,6 @@ impl RelayAdmission<OwnedSemaphorePermit> for Permits {
     }
 }
 
-/// Dials the real relay, in memory.
 struct ToRelay(Arc<Relay<DuplexStream>>);
 impl RelayDial<DuplexStream> for ToRelay {
     fn dial(&self) -> PortFuture<'_, io::Result<DuplexStream>> {
@@ -61,9 +54,6 @@ impl RelayDial<DuplexStream> for ToRelay {
     }
 }
 
-/// Hands the test the relay's end of every connection the gateway dials,
-/// after failing the first `failing` dials with `InvalidInput`, as a host
-/// name that resolves to nothing does.
 struct Scripted {
     opened: mpsc::UnboundedSender<DuplexStream>,
     dials: Arc<AtomicUsize>,
@@ -117,7 +107,6 @@ fn serve(
         secrets: Arc::new(nessa_device_pairing::tunnel::application::MemoryDeviceSecrets::new()),
         org: None,
     };
-    // The sender stays so the registration does not see the watch close.
     std::mem::forget(origin);
     let task = tokio::spawn(through.serve(Backoff::default(), stopped));
     Serving {
@@ -129,8 +118,6 @@ fn serve(
     }
 }
 
-/// What a scripted serving hands the test: the serving, the relay's end of
-/// each dial, and how many dials there were.
 type ScriptedServing = (
     Serving,
     mpsc::UnboundedReceiver<DuplexStream>,
@@ -174,7 +161,6 @@ async fn receive(stream: &mut DuplexStream) -> RelayFrame {
         .expect("a frame")
 }
 
-/// The next connection the gateway dialed, from the relay's side.
 async fn opened(relay: &mut mpsc::UnboundedReceiver<DuplexStream>) -> DuplexStream {
     tokio::time::timeout(REAL, relay.recv())
         .await
@@ -182,8 +168,6 @@ async fn opened(relay: &mut mpsc::UnboundedReceiver<DuplexStream>) -> DuplexStre
         .expect("the gateway still dials")
 }
 
-/// Play the relay's side of a registration on `stream`, with the real
-/// proof checked.
 async fn registered(stream: &mut DuplexStream, identity: &NativeIdentity) {
     assert_eq!(
         receive(stream).await,
@@ -200,7 +184,6 @@ async fn registered(stream: &mut DuplexStream, identity: &NativeIdentity) {
     send(stream, RelayFrame::Registered).await;
 }
 
-/// The gateway closed this connection: it reads to its end.
 async fn closed(stream: &mut DuplexStream) {
     let mut rest = Vec::new();
     tokio::time::timeout(REAL, stream.read_to_end(&mut rest))
@@ -210,9 +193,6 @@ async fn closed(stream: &mut DuplexStream) {
     assert!(rest.is_empty(), "nothing more was sent: {rest:?}");
 }
 
-/// A gateway registered with the real relay is joined to a reader asking
-/// for its key; the joined connection reaches the listener with a relay
-/// permit, and bytes cross both ways.
 #[tokio::test]
 async fn a_reader_the_relay_announces_reaches_the_listener_on_a_relay_permit() {
     let timer = Arc::new(ManualTimer::default());
@@ -232,8 +212,6 @@ async fn a_reader_the_relay_announces_reaches_the_listener_on_a_relay_permit() {
         timer,
         4,
     );
-    // A reader asking before the registration lands is told Offline; ask
-    // until it is joined.
     let mut reader = loop {
         let mut reader = ToRelay(relay.clone()).dial().await.unwrap();
         send(
@@ -275,8 +253,6 @@ async fn a_reader_the_relay_announces_reaches_the_listener_on_a_relay_permit() {
         .unwrap();
 }
 
-/// RL16: pings are answered, and an announced reader with no relay permit
-/// free is not dialed for: the registration goes on.
 #[tokio::test]
 async fn pings_are_answered_and_a_reader_past_the_pool_is_not_accepted() {
     let (serving, mut relay, dials) = scripted(key(true), 0);
@@ -294,9 +270,6 @@ async fn pings_are_answered_and_a_reader_past_the_pool_is_not_accepted() {
     closed(&mut registration).await;
 }
 
-/// An accept leg sends `Accept` with its token on a new connection, and
-/// hands the stream on only after `Joined`; bytes after it are the
-/// reader's, untouched.
 #[tokio::test]
 async fn an_accept_leg_hands_on_its_stream_only_after_joined() {
     let (mut serving, mut relay, _) = scripted(key(true), 1);
@@ -328,8 +301,6 @@ async fn an_accept_leg_hands_on_its_stream_only_after_joined() {
         .unwrap();
 }
 
-/// An accept leg the relay never joins gives its permit back at the join
-/// deadline.
 #[tokio::test]
 async fn an_accept_leg_never_joined_gives_its_permit_back_at_the_deadline() {
     let (serving, mut relay, _) = scripted(key(true), 1);
@@ -353,8 +324,6 @@ async fn an_accept_leg_never_joined_gives_its_permit_back_at_the_deadline() {
         .unwrap();
 }
 
-/// RL15: a registration that hears nothing for two ping intervals is
-/// dropped and made again after the first backoff wait.
 #[tokio::test]
 async fn a_silent_registration_is_dropped_and_made_again() {
     let (serving, mut relay, dials) = scripted(key(true), 1);
@@ -383,8 +352,6 @@ async fn a_silent_registration_is_dropped_and_made_again() {
         .unwrap();
 }
 
-/// RL15: a relay answering the registration with anything but its preamble
-/// is dialed again after a wait that doubles each time.
 #[tokio::test]
 async fn a_refused_registration_is_tried_again_after_a_doubling_wait() {
     let (serving, mut relay, _) = scripted(key(true), 1);
@@ -408,8 +375,6 @@ async fn a_refused_registration_is_tried_again_after_a_doubling_wait() {
         .unwrap();
 }
 
-/// RL17: a key that cannot make its proof stops serving through the relay
-/// at once: nothing is dialed again.
 #[tokio::test]
 async fn a_key_that_cannot_prove_stops_registering() {
     let (serving, mut relay, dials) = scripted(key(false), 1);
@@ -424,8 +389,6 @@ async fn a_key_that_cannot_prove_stops_registering() {
     assert_eq!(dials.load(Ordering::SeqCst), 1);
 }
 
-/// Stop ends serving mid-registration, and with it every accept leg and the
-/// relay permit it holds.
 #[tokio::test]
 async fn stop_ends_the_registration_and_its_accept_legs() {
     let (serving, mut relay, _) = scripted(key(true), 1);
@@ -445,9 +408,6 @@ async fn stop_ends_the_registration_and_its_accept_legs() {
     assert_eq!(serving.pool.available_permits(), 1);
 }
 
-/// RL15: a dial that fails with `InvalidInput`, as a host name resolving to
-/// nothing does, is a failure like any other and is tried again; only the
-/// key's own proof stops registering.
 #[tokio::test]
 async fn a_dial_refused_as_invalid_input_is_tried_again() {
     let (serving, mut relay, dials) = scripted_failing(key(true), 1, 1);
@@ -466,15 +426,12 @@ async fn a_dial_refused_as_invalid_input_is_tried_again() {
         .unwrap();
 }
 
-/// RL15: registrations dropped at once wait 1 s, then 2 s; one that lasted
-/// the longest wait starts the waits over at 1 s.
 #[tokio::test]
 async fn a_lasting_registration_starts_the_waits_over() {
     let (serving, mut relay, _) = scripted(key(true), 1);
     let timer = serving.timer.clone();
     let first = Backoff::default().first;
     let most = Backoff::default().most;
-    // Waits begun at `at` for `limit`: the backoff, never a deadline.
     let pause_from = |at: nessa_timer::Moment, limit: Duration| {
         let timer = timer.clone();
         async move {
@@ -493,11 +450,8 @@ async fn a_lasting_registration_starts_the_waits_over() {
     }
     let mut registration = opened(&mut relay).await;
     registered(&mut registration, &identity(1)).await;
-    // A first ping answered: the gateway has taken the registration, so
-    // the time it lasts is counted from here.
     send(&mut registration, RelayFrame::Ping).await;
     assert_eq!(receive(&mut registration).await, RelayFrame::Pong);
-    // Kept alive with a ping every interval, until it has lasted `most`.
     let since = timer.now();
     while timer.now().since(since) < most {
         timer.advance_to(timer.now() + PING_INTERVAL);
@@ -515,9 +469,6 @@ async fn a_lasting_registration_starts_the_waits_over() {
         .unwrap();
 }
 
-/// An away phone, whose saved tunnel address no longer answers, asks the
-/// relay the gateway is registered on and is told the address it publishes
-/// now. A stranger who does not hold a paired device's secret is not.
 #[tokio::test]
 async fn an_away_phone_is_told_the_new_tunnel_address_through_the_relay() {
     use crate::relay::gateway::infrastructure::TcpRelayDial;

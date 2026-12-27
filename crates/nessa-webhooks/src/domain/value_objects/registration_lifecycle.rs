@@ -1,9 +1,6 @@
-//! Original credential-stop observations and immutable registration lifecycle.
-//! Callers supply facts and times; this owner performs no policy or I/O.
 use nessa_auth::domain::{Initiator, PrincipalId, RevocationCause};
 use uuid::Uuid;
 
-/// The canonical cause retained by a registration's first stop observation.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum StopReason {
     Revoked {
@@ -15,7 +12,6 @@ pub enum StopReason {
     },
 }
 
-/// The reader that first observed expiry, without inventing a human initiator.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ExpiryObserver {
     Owner(PrincipalId),
@@ -24,7 +20,6 @@ pub enum ExpiryObserver {
     Restart,
 }
 
-/// One original cause/read time, identified durably by its registration.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StopObservation {
     reason: StopReason,
@@ -45,15 +40,11 @@ impl StopObservation {
 use nessa_routing_core::webhooks::{LifecycleChangeCore, RegistrationLifecycleCore};
 pub use nessa_routing_core::webhooks::{LifecycleError, RegistrationPhase};
 
-/// Validated replacement value. An observed expiry and a completed stop retain
-/// the same original fact; neither a later reader nor cleanup changes it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RegistrationLifecycle {
     inner: RegistrationLifecycleCore<StopObservation>,
 }
 
-/// Application maps this returned evidence into its registration audit before
-/// acknowledging the replacement. It is not itself persistence acknowledgement.
 #[must_use]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LifecycleChange {
@@ -76,7 +67,6 @@ impl RegistrationLifecycle {
             inner: RegistrationLifecycleCore::active(),
         }
     }
-    /// Restore the closed relationship, not independent nullable columns.
     pub fn restore(
         phase: RegistrationPhase,
         observation: Option<StopObservation>,
@@ -92,16 +82,12 @@ impl RegistrationLifecycle {
     pub fn observation(&self) -> Option<&StopObservation> {
         self.inner.observation()
     }
-    /// A queued delivery has not begun. Stopping refuses it atomically; a late
-    /// Sending outcome may still retain Retry and is a different relationship.
-    /// This is lifecycle consistency, not permission to capture or send.
     pub fn retains_queued(&self) -> bool {
         self.inner.retains_queued()
     }
     pub fn stopped(&self) -> Option<&StopObservation> {
         self.inner.stopped()
     }
-    /// Only the first read contributes a fact. A repeated read is a no-op.
     pub fn observe_expiry(
         &self,
         reader: ExpiryObserver,
@@ -120,9 +106,6 @@ impl RegistrationLifecycle {
             change.map(|inner| LifecycleChange { inner }),
         )
     }
-    /// Revocation supplies its actual actor/cause and local observation time.
-    /// The original Auth command times remain in the retained record. A prior expiry fact wins
-    /// registration cleanup; the auth revocation remains its own journal event.
     pub fn stop_revoked(
         &self,
         initiator: Initiator,
@@ -137,7 +120,6 @@ impl RegistrationLifecycle {
             change.map(|inner| LifecycleChange { inner }),
         )
     }
-    /// Expiry must first have an acknowledged original observation.
     pub fn stop_observed(&self) -> Result<(Self, Option<LifecycleChange>), LifecycleError> {
         let (inner, change) = self.inner.stop_observed()?;
         Ok((

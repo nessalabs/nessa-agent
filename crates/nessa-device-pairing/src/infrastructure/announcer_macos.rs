@@ -1,18 +1,3 @@
-//! The local-network announcement on macOS, made by the system's Bonjour
-//! responder (`mDNSResponder`) through `dns_sd`.
-//!
-//! The gateway runs as a background launch agent, and macOS's Local Network
-//! privacy silently drops multicast a process sends on its own sockets unless
-//! that exact signed binary was allowed; a background process cannot ask. A
-//! registration handed to the system responder is sent by the responder, so
-//! it reaches the network with no permission and no prompt.
-//!
-//! The service carries the same type and TXT as [`super::MulticastAnnouncer`]'s.
-//! The name is the computer's own (the responder picks it, and renames on a
-//! clash), and the host is the machine's `.local` name, which the responder
-//! owns. A listener on an unspecified address is announced on every
-//! interface; one named address is announced on its interface only. The
-//! registration ends when its reference is deallocated.
 use super::announcer::{GATEWAY_KEY, LINKING_SERVICE};
 use crate::application::{
     Announced, AnnouncementUnavailable, LinkingAnnouncement, LinkingAnnouncer,
@@ -23,11 +8,9 @@ use std::ptr;
 
 type DnsServiceRef = *mut c_void;
 
-/// `kDNSServiceInterfaceIndexAny`.
 const ANY_INTERFACE: u32 = 0;
 
 extern "C" {
-    // libSystem's dns_sd.h; linked into every macOS binary.
     fn DNSServiceRegister(
         sd_ref: *mut DnsServiceRef,
         flags: u32,
@@ -45,7 +28,6 @@ extern "C" {
     fn DNSServiceRefDeallocate(sd_ref: DnsServiceRef);
 }
 
-/// Announces through the system's Bonjour responder.
 #[derive(Default)]
 pub struct SystemAnnouncer;
 
@@ -63,7 +45,6 @@ impl LinkingAnnouncer for SystemAnnouncer {
             })?
         };
         let txt = txt_record(&announcement.gateway)?;
-        // dns_sd takes the type without the trailing `local.` domain.
         let regtype = CString::new(
             LINKING_SERVICE
                 .trim_end_matches("local.")
@@ -72,9 +53,6 @@ impl LinkingAnnouncer for SystemAnnouncer {
         .map_err(|error| AnnouncementUnavailable(error.to_string()))?;
         let mut reference: DnsServiceRef = ptr::null_mut();
         // SAFETY: every pointer is valid for the call; a null name, domain,
-        // host and callback are documented defaults (computer name, default
-        // domain, this machine, no notification). The responder copies what
-        // it keeps.
         let status = unsafe {
             DNSServiceRegister(
                 &mut reference,
@@ -100,7 +78,6 @@ impl LinkingAnnouncer for SystemAnnouncer {
     }
 }
 
-/// One TXT string, `gw=<id>`, length-prefixed as DNS-SD requires.
 fn txt_record(gateway: &str) -> Result<Vec<u8>, AnnouncementUnavailable> {
     let entry = format!("{GATEWAY_KEY}={gateway}");
     let length = u8::try_from(entry.len())
@@ -111,7 +88,6 @@ fn txt_record(gateway: &str) -> Result<Vec<u8>, AnnouncementUnavailable> {
     Ok(record)
 }
 
-/// The index of the interface that holds `ip`.
 fn interface_of(ip: IpAddr) -> Option<u32> {
     let mut list: *mut libc::ifaddrs = ptr::null_mut();
     // SAFETY: getifaddrs fills `list`, released by freeifaddrs below.
@@ -150,9 +126,6 @@ fn address(socket: *const libc::sockaddr) -> Option<IpAddr> {
             libc::AF_INET6 => {
                 let v6 = &*(socket as *const libc::sockaddr_in6);
                 let mut octets = v6.sin6_addr.s6_addr;
-                // The kernel writes a link-local address's interface index
-                // into bytes 2 and 3 (`fe80:4::…`); the configured address
-                // has none there.
                 if octets[0] == 0xfe && octets[1] & 0xc0 == 0x80 {
                     octets[2] = 0;
                     octets[3] = 0;
@@ -164,11 +137,9 @@ fn address(socket: *const libc::sockaddr) -> Option<IpAddr> {
     }
 }
 
-/// A live registration; deallocating its reference withdraws it.
 struct Registration(DnsServiceRef);
 
 // SAFETY: the reference is only ever deallocated, once, by its owner; dns_sd
-// allows that from any thread when no other call is using it.
 unsafe impl Send for Registration {}
 unsafe impl Sync for Registration {}
 
@@ -179,7 +150,6 @@ impl Announced for Registration {
 impl Drop for Registration {
     fn drop(&mut self) {
         // SAFETY: the reference came from a successful DNSServiceRegister and
-        // is deallocated only here.
         unsafe { DNSServiceRefDeallocate(self.0) };
     }
 }
@@ -197,12 +167,6 @@ mod tests {
         assert!(txt_record(&"x".repeat(300)).is_err());
     }
 
-    /// The real responder: the registration resolves through `dns-sd` to its
-    /// port and gateway id while it lives, and is gone once withdrawn. It
-    /// looks for its own port and id, not a count of browse results: one
-    /// service is listed once per interface, and a gateway already announcing
-    /// on the network is listed too. It talks to mDNSResponder, so it runs on
-    /// request on a Mac: `cargo test -- --ignored`.
     #[test]
     #[ignore = "registers with this Mac's Bonjour responder"]
     fn a_registration_is_browsable_until_withdrawn() {

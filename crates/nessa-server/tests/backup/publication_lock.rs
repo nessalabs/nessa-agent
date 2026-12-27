@@ -1,5 +1,3 @@
-//! First-use ordering of the export reader and paired publication.
-
 use std::fs::TryLockError;
 
 use nessa_data::local::rusqlite::Connection;

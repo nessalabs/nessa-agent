@@ -1,4 +1,3 @@
-//! One serial, retained canonical-source/queue/signed-send worker.
 use super::WebhookRuntime;
 use crate::webhooks::application::{
     AdmissionFailure, AdmitDelivery, DispatchAdmission, ReadWebhookRecords, WebhookReadFailure,
@@ -48,8 +47,6 @@ pub struct DeliveryDependencies {
     pub gateway: Resource,
     pub http: Arc<dyn WebhookHttp>,
 }
-/// Captured before clocks or persistence are called after transport returns.
-/// This is not a durable receipt and is never used to infer a missing ACK.
 #[derive(Clone)]
 pub(super) struct PendingSettlement {
     attempt: DeliveryAttempt,
@@ -156,7 +153,6 @@ impl WebhookRuntime {
         dependencies: &DeliveryDependencies,
         initiator: QueueInitiator,
     ) -> Result<(), CycleFailure> {
-        // Drop the synchronous guard before any settlement await.
         let pending = self
             .owner
             .known
@@ -166,8 +162,6 @@ impl WebhookRuntime {
         if pending && self.settle_known().await.is_err() {
             return Ok(());
         }
-        // This worker is serial: prior physical SQL/POST has joined, and a
-        // retained actual outcome was settled above. Unowned Sending is Unknown.
         self.owner
             .store
             .recover_live(self.owner.clock.unix_milliseconds())
@@ -207,9 +201,6 @@ impl WebhookRuntime {
             {
                 Ok(conversations) => conversations,
                 Err(ConversationError::Capacity) => {
-                    // A valid grant set can exceed this registration's bounded
-                    // discovery pass. Preserve command admission and siblings;
-                    // the next paced cycle freshly discovers it again.
                     *self
                         .owner
                         .last_refusal
@@ -232,8 +223,6 @@ impl WebhookRuntime {
             if !self.accepting_delivery() {
                 break;
             }
-            // A prior attempt can retire an entire registration and its queue.
-            // Re-read bounded current work instead of reusing the old batch.
             let after = *self
                 .owner
                 .next_registration
@@ -318,7 +307,7 @@ impl WebhookRuntime {
                 self.owner.clock.unix_milliseconds(),
             )
             .await;
-        drop(head); // Never acquire a second Auth/grant hold while retaining this one.
+        drop(head);
         let after = match after {
             Ok(after) => after,
             Err(OutboxError::ResetRequired) => return Ok(()),
@@ -480,8 +469,6 @@ impl WebhookRuntime {
                         self.owner.clock.unix_milliseconds(),
                     )
                     .await;
-                // No dispatch began. A concurrent stop can already have retired
-                // this queued snapshot; a conflict is not an acknowledgement.
                 match refused {
                     Ok(()) | Err(OutboxError::Conflict) => {}
                     Err(error) => return Err(store_failure(error)),
@@ -500,7 +487,7 @@ impl WebhookRuntime {
             Ok(RecordReadValue::Head(value)) => (value.scope.clone(), value.head),
             _ => return Err(CycleFailure::Fatal),
         };
-        drop(head); // Physical SDK read joined; private I/O owns no send permit.
+        drop(head);
         match self
             .owner
             .store
@@ -522,8 +509,6 @@ impl WebhookRuntime {
         if scope != pending.scope || source_head < pending.position {
             return Err(CycleFailure::Fatal);
         }
-        // Canonical physical read and cursor work ended. Re-admit against the
-        // actual current credential/grant; the prior read is not dispatch authority.
         let deadline = clock::now() + POST_DEADLINE;
         let hold = match self
             .admit_dispatch_before(
@@ -588,8 +573,6 @@ impl WebhookRuntime {
             _ = clock::sleep_until(deadline) => None,
         };
         if receipt.is_none() {
-            // The future stays pinned/alive: any real spawn_blocking SQL remains
-            // owned until joined. No expired attempt retains a POST reservation.
             drop(prepared);
             hold.cancel();
             #[cfg(any(test, feature = "test-support"))]
@@ -600,8 +583,6 @@ impl WebhookRuntime {
         }
         if let Some(Err(error)) = receipt {
             drop(prepared);
-            // Try W-audit-fail under the original authority before releasing it.
-            // If that write is also pending at deadline, join it without authority.
             let settlement = self.settle_known();
             tokio::pin!(settlement);
             let settled = tokio::select! {
@@ -660,7 +641,7 @@ impl WebhookRuntime {
                 actual = &mut post => observation(actual),
                 _ = clock::sleep_until(deadline) => Observation::TimedOut,
             }
-        }; // The POST future is gone before authority can be released.
+        };
         *self
             .owner
             .known
@@ -671,15 +652,13 @@ impl WebhookRuntime {
             outcome: PendingOutcome::Response(observed),
             at_ms: None,
         });
-        hold.cancel(); // Actual response captured; settlement needs no authority.
+        hold.cancel();
         let settled = self.settle_known().await;
         if settled.is_err() {
             tracing::warn!("webhook response retained for local settlement; no repeat POST");
         }
         Ok(())
     }
-    /// Caller retains this future through cancellation/deadline until the actual
-    /// native read/acquisition joins. Partial fences have an independent owner.
     pub async fn admit_dispatch_before(
         &self,
         admission: &AdmitDelivery<'_>,
@@ -706,7 +685,7 @@ impl WebhookRuntime {
                 }
                 Some(result) => result,
             }
-        }; // The borrowed admission future is joined and destroyed here.
+        };
         match admitted {
             Err(error) => {
                 hold.cancel();
@@ -751,7 +730,6 @@ impl WebhookRuntime {
             .at_ms
             .unwrap_or_else(|| self.owner.clock.unix_milliseconds());
         selected.at_ms = Some(at);
-        // The timestamp is retained even if publication fails again.
         *self
             .owner
             .known
@@ -789,7 +767,6 @@ impl WebhookRuntime {
     }
 }
 
-// Canonical discovery reports bounded progress, not a failed supervisor.
 impl WebhookRuntime {
     fn transient_source(&self, error: WebhookReadFailure) -> bool {
         let reason = match error {

@@ -1,35 +1,20 @@
-//! Which GitHub App this gateway signs in through, and where GitHub is.
-//!
-//! The released app is `protocol/defaults/github-app.json`: its client id
-//! and slug are public, and no client secret exists anywhere, because the
-//! device flow needs none and the app's user tokens do not expire.
-//! Composition may read another file in its place (`NESSA_GITHUB_APP`) to
-//! point a test at a fake GitHub; what such a file may say is decided here.
 use serde::Deserialize;
 use url::Url;
 
 const RELEASED: &str = include_str!("../../../../protocol/defaults/github-app.json");
 
-/// A GitHub App's public facts.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GithubApp {
     pub client_id: String,
     pub slug: String,
-    /// github.com, where codes are asked for and approved.
     pub web_url: Url,
-    /// api.github.com, where the signed-in account is read.
     pub api_url: Url,
 }
 
-/// Why a description of the app was refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GithubAppProblem {
-    /// Not the JSON shape, or a field missing.
     Malformed,
-    /// An empty or unusable client id or slug.
     Identity,
-    /// A URL that is not https, or http to this machine, or that carries a
-    /// user, a query or a fragment.
     Url,
 }
 
@@ -43,12 +28,10 @@ struct Described {
 }
 
 impl GithubApp {
-    /// The app the release signs in through.
     pub fn released() -> Self {
         Self::parse(RELEASED.as_bytes()).expect("protocol/defaults/github-app.json is valid")
     }
 
-    /// The app `bytes` describe.
     pub fn parse(bytes: &[u8]) -> Result<Self, GithubAppProblem> {
         let described: Described =
             serde_json::from_slice(bytes).map_err(|_| GithubAppProblem::Malformed)?;
@@ -58,7 +41,6 @@ impl GithubApp {
                     byte.is_ascii_alphanumeric() || byte == b'-' || also.contains(&byte)
                 })
         };
-        // Older apps' client ids read `Iv1.0123abcd`; a slug is a URL segment.
         if !plain(&described.client_id, b"._") || !plain(&described.slug, b"_") {
             return Err(GithubAppProblem::Identity);
         }
@@ -70,7 +52,6 @@ impl GithubApp {
         })
     }
 
-    /// Where the person picks the repositories the app may use.
     pub fn install_url(&self) -> String {
         self.at(
             &self.web_url,
@@ -78,13 +59,11 @@ impl GithubApp {
         )
     }
 
-    /// `path` beneath `base`, which always ends in `/`.
     pub fn at(&self, base: &Url, path: &str) -> String {
         format!("{}{path}", base.as_str())
     }
 }
 
-/// A base URL, ending in `/`: https anywhere, or http only to this machine.
 fn base(value: &str) -> Result<Url, GithubAppProblem> {
     let mut url = Url::parse(value).map_err(|_| GithubAppProblem::Url)?;
     let loopback = match url.host() {

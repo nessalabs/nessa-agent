@@ -1,18 +1,3 @@
-//! Sign in with Boat (`docs/design/boat-sign-in.md`): the browser sign-in
-//! that saves a Boat connection without a pasted token, and the one place
-//! its short-lived access token is renewed.
-//!
-//! ```text
-//! start:  open a loopback callback ─► authorize URL (PKCE S256, state)
-//! wait:   callback ─► state and issuer checked ─► code exchanged
-//!         ─► account read ─► Workspaces::save_signed_in (validate, vault)
-//! renew:  every read of the Boat settings whose access token is due
-//!         ─► one refresh at a time ─► rotated grant saved ─► fresh token
-//! ```
-//!
-//! Boat rotates the refresh token on every renewal and disconnects the app
-//! when an old one is used again, so renewals never run side by side, and
-//! the newest grant is kept in memory until the vault has it.
 use super::workspaces::{Settings, Workspaces};
 use crate::workspaces::domain::{BoatConnection, BoatGrant, Cloud, CloudConnection, Failure};
 use async_trait::async_trait;
@@ -24,39 +9,25 @@ use std::time::Duration;
 use tokio::sync::oneshot;
 use zeroize::Zeroizing;
 
-/// How long a sign-in waits for the browser to come back.
 pub const SIGN_IN_DEADLINE: Duration = Duration::from_secs(10 * 60);
-/// An access token is renewed once it has less than this left, so a call
-/// that starts with it never meets its end.
 pub const RENEW_MARGIN_MS: u64 = 5 * 60 * 1000;
 
-/// What Boat's token endpoint answered.
 pub struct BoatTokens {
     pub access: Zeroizing<String>,
     pub refresh: Zeroizing<String>,
-    /// Seconds the access token lasts.
     pub expires_in: u64,
 }
 
-/// Why Boat's token endpoint gave no tokens.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GrantFailure {
-    /// `invalid_grant`: the code or refresh token is used, expired or
-    /// revoked. A refused refresh token never works again.
     Refused,
-    /// Boat refused the app itself, or answered something this does not read.
     Rejected,
-    /// Boat could not be reached, or did not answer in time.
     Unreachable,
 }
 
-/// Boat's OAuth endpoints, as one public (secretless) app uses them.
 #[async_trait]
 pub trait BoatAuthorization: Send + Sync {
-    /// Where the person approves Nessa, or `None` when this build names no
-    /// Boat app to sign in through.
     fn authorize_url(&self, redirect_uri: &str, state: &str, challenge: &str) -> Option<String>;
-    /// The `iss` Boat's redirect must carry.
     fn issuer(&self) -> String;
     async fn exchange(
         &self,
@@ -65,13 +36,10 @@ pub trait BoatAuthorization: Send + Sync {
         verifier: &str,
     ) -> Result<BoatTokens, GrantFailure>;
     async fn refresh(&self, refresh: &str) -> Result<BoatTokens, GrantFailure>;
-    /// Best effort: tell Boat a refresh token is no longer wanted.
     async fn revoke(&self, refresh: &str);
-    /// The login of the account `access` belongs to.
     async fn login(&self, access: &str) -> Result<String, GrantFailure>;
 }
 
-/// What the browser brought back to the callback.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CallbackQuery {
     pub code: Option<String>,
@@ -80,44 +48,31 @@ pub struct CallbackQuery {
     pub error: Option<String>,
 }
 
-/// The page the browser is answered with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CallbackPage {
     Connected,
     Failed,
 }
 
-/// Where the browser comes back to: a listener on this machine.
 #[async_trait]
 pub trait SignInCallbacks: Send + Sync {
     async fn open(&self) -> std::io::Result<Box<dyn PendingCallback>>;
 }
 #[async_trait]
 pub trait PendingCallback: Send {
-    /// The `redirect_uri` that reaches this listener.
     fn redirect_uri(&self) -> String;
-    /// The next visit to the callback path, and where to send its page.
-    /// `None` once the listener can take no more.
     async fn arrived(&mut self) -> Option<(CallbackQuery, oneshot::Sender<CallbackPage>)>;
 }
 
-/// Why a sign-in ended without a connection.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SignInFailure {
-    /// The person chose Cancel on Boat's page.
     Denied,
-    /// Nobody came back before [`SIGN_IN_DEADLINE`].
     Expired,
-    /// The redirect named another issuer, or an error Boat documents
-    /// otherwise.
     Rejected,
-    /// Boat refused the code, or could not be reached for it.
     Unreachable,
-    /// The account signed in, but its connection could not be saved.
     Saving(Failure),
 }
 
-/// Where the gateway's sign-in stands.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SignInState {
     Idle,
@@ -128,13 +83,10 @@ pub enum SignInState {
 struct Attempt {
     id: u64,
     state: SignInState,
-    /// Absent once the attempt is saving: past that point it is never
-    /// aborted, so a save that started always finishes and is reported.
     task: Option<tokio::task::AbortHandle>,
     saving: bool,
 }
 
-/// The one sign-in at a time this gateway runs.
 pub struct BoatSignIn {
     oauth: Arc<dyn BoatAuthorization>,
     callbacks: Arc<dyn SignInCallbacks>,
@@ -162,12 +114,10 @@ impl BoatSignIn {
             })),
         }
     }
-    /// The same sign-in, waiting `deadline` for the browser instead.
     pub fn with_deadline(mut self, deadline: Duration) -> Self {
         self.deadline = deadline;
         self
     }
-    /// Whether this build names a Boat app to sign in through.
     pub fn available(&self) -> bool {
         self.oauth
             .authorize_url("http://localhost/", "s", "c")
@@ -176,9 +126,6 @@ impl BoatSignIn {
     pub fn state(&self) -> SignInState {
         lock(&self.attempt).state.clone()
     }
-    /// Stop waiting for the browser. A sign-in already exchanging its code
-    /// is stopped too; nothing is saved. One already saving is past
-    /// stopping: it finishes, and its outcome is what the state says.
     pub fn cancel(&self) {
         let mut attempt = lock(&self.attempt);
         if attempt.saving {
@@ -191,13 +138,6 @@ impl BoatSignIn {
         attempt.state = SignInState::Idle;
     }
 
-    /// Begin a sign-in, ending any earlier one, and answer the URL to open.
-    ///
-    /// # Errors
-    /// [`Failure::NotConfigured`] when no Boat app is named;
-    /// [`Failure::Locked`] while the vault cannot be written, since a
-    /// sign-in that could not be saved would only spend the person's time;
-    /// [`Failure::Provider`] when no callback listener can be opened.
     pub async fn start(&self) -> Result<String, Failure> {
         if !self.available() {
             return Err(Failure::NotConfigured);
@@ -267,12 +207,6 @@ impl BoatSignIn {
     }
 }
 
-/// Wait for the browser until `until`, then exchange and save. A visit
-/// that carries another attempt's state is answered Failed and waited
-/// past: it is a stale tab, or someone else's page, never this sign-in.
-/// The deadline bounds only the wait for the browser: once this sign-in's
-/// visit arrives, the exchange runs to its end, so a grant Boat issued is
-/// either saved or revoked, and a save that started is never cut short.
 #[allow(clippy::too_many_arguments)]
 async fn wait(
     pending: &mut dyn PendingCallback,
@@ -313,7 +247,6 @@ async fn finish(
     verifier: &str,
     commit: &(dyn Fn() -> bool + Send + Sync),
 ) -> Result<(), SignInFailure> {
-    // RFC 9207: a redirect that names another issuer is not this sign-in.
     if query.iss.as_deref() != Some(oauth.issuer().as_str()) {
         return Err(SignInFailure::Rejected);
     }
@@ -329,8 +262,6 @@ async fn finish(
                     .login(&tokens.access)
                     .await
                     .map_err(|_| SignInFailure::Unreachable)?;
-                // The point of no return: cancelled or replaced before it,
-                // nothing is saved; past it, the save always finishes.
                 if !commit() {
                     return Err(SignInFailure::Expired);
                 }
@@ -341,7 +272,6 @@ async fn finish(
             }
             .await;
             if saved.is_err() {
-                // Nothing keeps this grant: tell Boat so.
                 oauth.revoke(&tokens.refresh).await;
             }
             saved
@@ -350,15 +280,10 @@ async fn finish(
     }
 }
 
-/// The Boat settings, with the access token a grant renews kept current.
-/// Every reader of Boat's connection reads through this, so it is the only
-/// place a refresh token is ever spent.
 pub struct RenewedBoatSettings {
     inner: Arc<dyn Settings>,
     oauth: Arc<dyn BoatAuthorization>,
     now_ms: Arc<dyn Fn() -> u64 + Send + Sync>,
-    /// Held across a renewal; holds a renewed connection the vault did not
-    /// take yet, with the refresh token it replaced.
     renewing: tokio::sync::Mutex<Option<Unsaved>>,
 }
 struct Unsaved {
@@ -383,9 +308,6 @@ impl RenewedBoatSettings {
         }
     }
 
-    /// The saved connection, renewed first when its access token is due.
-    /// Readers wait for a renewal in progress: Boat ends the old access
-    /// token the moment it issues the new one.
     async fn current(&self) -> Result<CloudConnection, Failure> {
         let mut unsaved = self.renewing.lock().await;
         let mut generation = self.inner.generation()?;
@@ -397,9 +319,7 @@ impl RenewedBoatSettings {
             *unsaved = None;
             return Ok(CloudConnection::Boat(stored));
         };
-        // The refresh token the vault holds: an unsaved renewal answers it.
         let mut in_vault = Zeroizing::new(grant.refresh.as_slice().to_vec());
-        // A renewal the vault did not take is the newest grant there is.
         let mut current = stored;
         if let Some(held) = unsaved.take() {
             if held.replaced.as_slice() == grant.refresh.as_slice() {
@@ -409,8 +329,6 @@ impl RenewedBoatSettings {
                     .save(generation, CloudConnection::Boat(current.clone()))
                     .await
                 {
-                    // The vault now holds the held grant: a renewal of it
-                    // below replaces that one, at the vault's new generation.
                     Ok(()) => {
                         generation = self.inner.generation()?;
                         if let Some(saved) = current.grant.as_ref() {
@@ -437,7 +355,6 @@ impl RenewedBoatSettings {
                     .await
                 {
                     Ok(()) => None,
-                    // Keep it: the refresh token it replaced is spent.
                     Err(_) => Some(Unsaved {
                         replaced: in_vault,
                         connection: renewed.clone(),
@@ -446,8 +363,6 @@ impl RenewedBoatSettings {
                 Ok(CloudConnection::Boat(renewed))
             }
             Err(GrantFailure::Refused) => {
-                // Revoked in Boat, or disconnected there: this sign-in is
-                // over, and Settings offers it again.
                 tracing::warn!(
                     target: "nessa_server::workspaces::boat",
                     "Boat refused the saved sign-in; it was removed"
@@ -485,8 +400,6 @@ impl Settings for RenewedBoatSettings {
         self.inner.clear().await?;
         *unsaved = None;
         if let Some(grant) = grant {
-            // Disconnecting ends the sign-in in Boat too, as far as Boat
-            // can be told; the vault no longer holds it either way.
             if let Ok(refresh) = std::str::from_utf8(grant.refresh.as_slice()) {
                 self.oauth.revoke(refresh).await;
             }
@@ -495,7 +408,6 @@ impl Settings for RenewedBoatSettings {
     }
 }
 
-/// `base`'s connection, signed in with `tokens` at `now`.
 pub(crate) fn signed_in(
     base: &BoatConnection,
     tokens: &BoatTokens,
@@ -516,8 +428,6 @@ pub(crate) fn signed_in(
 }
 
 impl Workspaces {
-    /// Save the connection Sign in with Boat made, once it validates the way
-    /// a pasted token does.
     pub async fn save_signed_in(
         &self,
         tokens: &BoatTokens,
@@ -531,7 +441,6 @@ impl Workspaces {
     }
 }
 
-/// `bytes` random bytes as URL-safe text: PKCE's verifier alphabet.
 fn random_text(bytes: usize) -> Result<String, Failure> {
     let mut buffer = Zeroizing::new(vec![0u8; bytes]);
     getrandom::fill(&mut buffer).map_err(|_| Failure::Provider)?;

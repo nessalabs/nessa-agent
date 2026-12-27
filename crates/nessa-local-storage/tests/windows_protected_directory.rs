@@ -54,14 +54,10 @@ fn writer(path: &Path, access: u32) -> std::io::Result<File> {
         .open(path)
 }
 
-// Releasing a private ACL first verifies its descriptor and native attributes.
-// This is trusted owner authority, separate from competing write/DELETE probes.
 fn acl_authority(path: &Path) -> std::io::Result<File> {
     writer(path, GENERIC_READ | WRITE_DAC)
 }
 
-// Directory transitions use original maximum-access handles, matching verified
-// production reopening. Regular-file metadata cleanup retains its narrower mask.
 fn directory_acl_authority(path: &Path) -> std::io::Result<File> {
     writer(
         path,
@@ -104,8 +100,6 @@ fn read_only_parent_acl_refuses_child_create_despite_initial_add_handle() {
     let authority = parent(root.path());
     let directory = create_protected_directory_at(&authority, OsStr::new("sealed")).unwrap();
     seal_directory_writes(&directory).unwrap();
-    // Exact original N03 failure at native CI 39701307415 / 5f8d: retaining
-    // ADD_FILE in the original handle does not delegate it through a read-only ACL.
     let error = create_protected_file_at(&directory, OsStr::new("payload"))
         .expect_err("original N03 child creation remains refused after read-only sealing");
     assert_eq!(
@@ -220,8 +214,6 @@ fn protected_root_blocks_competing_delete_but_renames_through_its_own_handle() {
     let root = tempfile::tempdir().unwrap();
     let authority = parent(root.path());
     let directory = create_protected_directory_at(&authority, OsStr::new("sealed")).unwrap();
-    // The ordinary test parent grants DELETE_CHILD. The retained root's lack
-    // of delete sharing must still block a second DELETE opener and path move.
     let error = writer(&root.path().join("sealed"), DELETE)
         .expect_err("N02: parent DELETE_CHILD must not bypass initial directory handle sharing");
     refused_namespace_writer(&error);
@@ -274,8 +266,6 @@ fn protected_child_refuses_delete_and_write_until_post_publication_release() {
     assert_leaf_mutation_refused(&root.path().join("sealed/payload"));
     drop(file);
     assert_leaf_mutation_refused(&root.path().join("sealed/payload"));
-    // The owner retains ACL control, explicitly outside the competing namespace
-    // writer threat boundary. Reopen ACL control only after protected publication.
     seal_directory_writes(&directory).unwrap();
     rename_handle_at(&directory, &authority, OsStr::new("live")).unwrap();
     let acl = acl_authority(&root.path().join("live/payload")).unwrap();
@@ -372,8 +362,6 @@ fn original_privilege_profile_explains_directory_creation_counterexample() {
             .expect_err("privilege-only restriction refuses actual directory addition under either original profile");
         refused_namespace_writer(&error);
     }
-    // Guard restoration also applies when the original token was itself an
-    // impersonation token, rather than assuming every test begins unimpersonated.
     {
         let _outer = token::OrdinaryToken::enter();
         {

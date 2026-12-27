@@ -1,13 +1,3 @@
-//! Test-only owners for the one-thread responsiveness probe. Cancellation drops
-//! only the operation's borrow; initialization, sockets and join handles stay
-//! with `Owners` until physical drain, before the runtime is retired.
-//!
-//! ```text
-//! timed operation --borrows--> Owners --owns--> fixture initialization
-//!                              Owners --owns--> fixture / stop / listener
-//!                              Owners --owns--> connections / device thread
-//! completed or cancelled operation --> original owners' drain --> outcome
-//! ```
 use super::support::{pending, Fixture, WAIT};
 use futures_util::FutureExt;
 use nessa_auth::{
@@ -96,19 +86,11 @@ impl Owners {
         let _phase = Phase::enter("retained-cleanup");
         let initialization = if self.fixture.is_none() {
             if panicked {
-                // A constructor panic has unwound its original future; polling
-                // it again is invalid. Startup's physical worker returns before
-                // Fixture unwraps its result. No listener/device exists yet.
                 self.initializing.take();
                 None
             } else {
-                // A timeout is cancellation of the observer, not initialization.
-                // Finish the same future, retaining its private directory and
-                // startup worker until their real acknowledgement arrives.
                 let result = AssertUnwindSafe(self.initialize()).catch_unwind().await;
                 if result.is_err() {
-                    // Preserve the earlier timeout and this distinct cleanup
-                    // failure; the unwound constructor cannot be polled again.
                     self.initializing.take();
                 }
                 Some(result)
@@ -130,9 +112,6 @@ impl Owners {
         if let Some(fixture) = &self.fixture {
             fixture.gateway.shutdown().await;
         }
-        // The server has physically drained, closing the device socket. Keep
-        // its actual OS-thread handle through join, even if it panicked. This
-        // does not queue another job onto the one-thread blocking pool.
         let device = self.device.take().map(|device| device.join());
         let cleanup = Cleanup {
             initialization,
@@ -175,8 +154,6 @@ impl Cleanup {
 pub struct Attempt {
     pub completion: Result<Completion, Panic>,
     pub cleanup: Cleanup,
-    // Retain the private fixture through outcome inspection as well as drain.
-    // Tests reopen its actual private store after device join.
     pub owners: Owners,
 }
 
@@ -207,8 +184,6 @@ async fn run_owned(
     deadline: TokioInstant,
     work: impl for<'a> FnOnce(&'a mut Owners) -> Work<'a>,
 ) -> Attempt {
-    // Keep Tokio's original timeout implementation, including its work-first
-    // polling and cooperative scheduling. Only ownership moves out of it.
     let completion =
         AssertUnwindSafe(async { tokio::time::timeout_at(deadline, work(&mut owners)).await })
             .catch_unwind()
@@ -247,7 +222,6 @@ async fn blocked_peer(
     let (connected, connection) = oneshot::channel();
     let (reply, replied) = oneshot::channel();
     owners.device = Some(std::thread::spawn(move || {
-        // Hold actual private-state ownership until this thread is joined.
         let _store = store;
         let _reply = reply;
         let identity = NativeIdentity::generate(&mut OsEntropy).unwrap();
@@ -265,7 +239,6 @@ async fn blocked_peer(
             Err(NativeFrameError::Io(_))
         ));
     }));
-    // Completed TLS is the admission evidence, not a sleep or socket connect.
     connection.await.unwrap();
     ready.send(()).unwrap();
     replied
@@ -343,8 +316,6 @@ fn device_panic_still_drains_original_gateway() {
         let attempt = run(WAIT, |owners| {
             Box::pin(async move {
                 let reply = blocked_peer(owners, ready, true).await;
-                // Match the original caller's failure when the device panics
-                // before sending its reply. The cleanup keeps both facts.
                 reply.await.expect("device reply");
             })
         })
@@ -386,8 +357,6 @@ fn timeout_before_fixture_completion_retains_initialization() {
         tokio::pin!(attempt);
         assert!(futures_util::poll!(attempt.as_mut()).is_pending());
         assert_eq!(starts.load(Ordering::SeqCst), 1);
-        // One poll by the operation, then another by retained cleanup after
-        // the genuinely expired Tokio timer: the same initialization survives.
         assert!(polls.load(Ordering::SeqCst) >= 2);
         release.send(()).unwrap();
         let attempt = attempt.await;
@@ -400,8 +369,6 @@ fn timeout_before_fixture_completion_retains_initialization() {
 #[test]
 fn finished_work_wins_a_ready_deadline_and_still_drains() {
     runtime().block_on(async {
-        // Both futures are ready before select polls either one. Constructing
-        // the real fixture here makes initialization ready in that first poll.
         let fixture = Fixture::new().await;
         let attempt = run_initializing(
             Box::pin(std::future::ready(fixture)),

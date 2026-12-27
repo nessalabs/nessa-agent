@@ -13,8 +13,6 @@ mod opaque;
 mod owner_phone;
 mod private_state;
 mod tls;
-pub use owner_phone::verify_owner_phone_request;
-// The adapter's existing generic RNG inputs use this exact upstream interface.
 pub use code::ManualCode;
 pub use context::PairingContext;
 pub use opaque::{
@@ -23,6 +21,7 @@ pub use opaque::{
 };
 pub use opaque_ke::rand;
 pub use opaque_ke::rand::{CryptoRng, RngCore};
+pub use owner_phone::verify_owner_phone_request;
 #[cfg(test)]
 pub(crate) use tls::org_statement_message;
 pub use tls::{

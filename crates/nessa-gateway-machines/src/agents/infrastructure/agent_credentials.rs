@@ -1,10 +1,3 @@
-//! Nessa-owned credentials supplied to local agent launches.
-//!
-//! This source captures standalone Claude environment credentials. Standalone
-//! OpenCode captures `OPENCODE_API_KEY` in its static composition profile and
-//! never asks this source; packaged agents read stage-scoped Nessa keychain
-//! items once composition injects this source into their consumers.
-
 #[cfg(unix)]
 use std::os::unix::ffi::OsStrExt;
 use std::{
@@ -36,9 +29,6 @@ static ITEMS: LazyLock<CredentialItems> = LazyLock::new(|| {
         .expect("bundled agent-credentials.json must describe keychain items")
 });
 
-/// The keychain item of `agent`'s account `id`'s key: the agent's own item
-/// name with the id after it, in `namespace`. None for an agent Nessa keeps
-/// no key for.
 pub(in crate::agents) fn account_key_item(
     namespace: &CredentialNamespace,
     agent: AgentId,
@@ -55,7 +45,6 @@ trait KeychainReader: Send + Sync {
         -> Result<Option<Vec<u8>>, AgentCredentialFailure>;
 }
 
-/// A credential source available for server composition to select.
 pub struct LocalAgentCredentials {
     environment: HashMap<CredentialAgent, (AgentCredentialKind, OsString)>,
     keychain: Box<dyn KeychainReader>,
@@ -63,7 +52,6 @@ pub struct LocalAgentCredentials {
 }
 
 impl LocalAgentCredentials {
-    /// Capture standalone environment credentials and the durable keychain namespace.
     pub fn from_environment(namespace: CredentialNamespace) -> Self {
         let mut environment = HashMap::new();
         for agent in CredentialAgent::all() {
@@ -216,8 +204,6 @@ mod tests {
         );
     }
 
-    /// This exercises the packaged source's exact canonical account in the
-    /// real login keychain. The unique instance is deleted before assertions.
     #[cfg(target_os = "macos")]
     #[test]
     #[ignore = "writes a disposable item to the current macOS login keychain"]

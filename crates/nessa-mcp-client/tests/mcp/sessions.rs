@@ -79,11 +79,9 @@ async fn each_opening_is_a_server_process_and_a_session_of_its_own() {
     let second = servers.open("fixture", super::owner()).await.unwrap();
     assert_eq!(launcher.launches(), 2);
     assert_eq!((first.server(), second.server()), ("fixture", "fixture"));
-    // Each initialized its own server, once.
     for index in 0..2 {
         assert_eq!(launcher.server(index).with_method("initialize").len(), 1);
     }
-    // One ending leaves the other.
     launcher.server(0).exit();
     assert!(first.list_tools().await.is_err());
     assert_eq!(second.list_tools().await.unwrap().len(), 2);
@@ -128,7 +126,6 @@ async fn a_session_ends_with_its_stand_in_and_closes_its_server() {
     launcher.server(0).arrived("resources/read", 1).await;
     let harness = Harness::attach(session.clone());
     drop(harness);
-    // The server's stdin closes, and what waited ends `Closed`.
     launcher.server(0).stopped().await;
     assert_eq!(waiting.await.unwrap(), Err(McpError::Closed));
     assert_eq!(session.list_tools().await, Err(McpError::Closed));
@@ -303,7 +300,6 @@ async fn a_replaced_set_is_read_by_the_next_opening_and_leaves_open_sessions_alo
         Err(McpError::NotConfigured)
     ));
     servers.open("other", super::owner()).await.unwrap();
-    // The open session still answers, on the process it was opened with.
     assert!(open.list_tools().await.is_ok());
     assert_eq!(launcher.launches(), 2);
     servers
@@ -411,7 +407,6 @@ fn the_sets_count_and_each_servers_environment_are_checked_by_one_owner() {
             .map(|index| launch(&format!("s{index}")))
             .collect()
     };
-    // The published bound (#391's design), which the gateway will refuse by.
     assert_eq!(MAX_MCP_SERVERS, 16);
     assert_eq!(problem(&many(MAX_MCP_SERVERS)), None);
     assert_eq!(
@@ -455,7 +450,6 @@ fn the_sets_count_and_each_servers_environment_are_checked_by_one_owner() {
             name: "KEY".into()
         })
     );
-    // A server's own rules come first, and a set's rules see every launch's.
     assert_eq!(
         with_environment("a__b", &[("", b"")]).problem(),
         Some(McpServerProblem::Name {
@@ -479,11 +473,8 @@ fn chart_call() -> McpTool {
 async fn the_view_finds_a_tools_ui_once_a_session_has_listed_it() {
     let (servers, launcher, _) = servers(silent("tools/list"));
     let session = servers.open("fixture", super::owner()).await.unwrap();
-    // Not listed yet: no UI.
     launcher.server(0).arrived("tools/list", 1).await;
     assert_eq!(servers.tool_ui(&super::conversation(), &chart_call()), None);
-    // Listed: the UI, for the call that names it; a named tool with none
-    // declared is no UI, for both; another server's call names nothing.
     let asked = launcher.server(0).with_method("tools/list")[0]["id"].clone();
     launcher.server(0).send(
         json!({ "jsonrpc": "2.0", "id": asked, "result": { "tools": [
@@ -519,7 +510,6 @@ async fn the_view_finds_a_tools_ui_once_a_session_has_listed_it() {
         ),
         None
     );
-    // A closed session's list no longer counts.
     session.close().await;
     assert_eq!(servers.tool_ui(&super::conversation(), &chart_call()), None);
 }
@@ -535,7 +525,6 @@ async fn each_conversation_sees_its_own_newest_sessions_ui() {
         .open("fixture", McpOwner::new(a.clone()))
         .await
         .unwrap();
-    // Another conversation's session of the same server declares another UI.
     let other = servers
         .open("fixture", McpOwner::new(b.clone()))
         .await
@@ -553,9 +542,7 @@ async fn each_conversation_sees_its_own_newest_sessions_ui() {
     };
     assert_eq!(uri(&a).as_deref(), Some(CHART));
     assert_eq!(uri(&b).as_deref(), Some("ui://fixture/other.html"));
-    // A conversation with no session of its own sees none.
     assert_eq!(uri(&SessionId::new("c").unwrap()), None);
-    // Resumed: its newest session is the one its harness talks to now.
     let resumed = servers
         .open("fixture", McpOwner::new(a.clone()))
         .await
@@ -566,7 +553,6 @@ async fn each_conversation_sees_its_own_newest_sessions_ui() {
         "_meta": { "ui": { "resourceUri": "ui://fixture/resumed.html" } } })]]);
     resumed.list_tools().await.unwrap();
     assert_eq!(uri(&a).as_deref(), Some("ui://fixture/resumed.html"));
-    // Ended, the older one is its own again.
     resumed.close().await;
     assert_eq!(uri(&a).as_deref(), Some(CHART));
 }
@@ -575,8 +561,6 @@ async fn each_conversation_sees_its_own_newest_sessions_ui() {
 async fn a_revoked_grant_closes_its_sessions_and_no_others() {
     use crate::McpOwner;
     use nessa_agent_domain::agent_execution::sessions::SessionId;
-    // Its connection is closed before `revoke` returns: the view stops
-    // reading it at once, with nothing awaited in between.
     {
         let (servers, _, _) = servers(Behaviour::default());
         let only = SessionId::new("only").unwrap();
@@ -599,14 +583,10 @@ async fn a_revoked_grant_closes_its_sessions_and_no_others() {
         .await
         .unwrap();
     revoked_owner.revoke();
-    // Calls on it end at once; its server is closed as a stand-in ending
-    // would close it.
     assert_eq!(revoked.list_tools().await, Err(McpError::Closed));
     launcher.server(0).stopped().await;
-    // Closing it again returns once it is stopped.
     revoked.close().await;
     assert!(kept.list_tools().await.is_ok());
-    // No session opens under it after.
     assert!(matches!(
         servers.open("fixture", revoked_owner).await,
         Err(McpError::Closed)
@@ -615,10 +595,6 @@ async fn a_revoked_grant_closes_its_sessions_and_no_others() {
 
 #[test]
 fn reading_the_view_while_sessions_end_never_deadlocks() {
-    // A session whose last reference is dropped while the view's lookup holds
-    // it takes the open sessions' lock in its `Drop`; the lookup must not
-    // hold that lock then. Readers on threads of their own, sessions opening
-    // and ending on a runtime: all of it within the watchdog's bound.
     let (done, finished) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -663,9 +639,6 @@ fn reading_the_view_while_sessions_end_never_deadlocks() {
 async fn no_session_outlives_a_revocation_racing_its_opening() {
     use crate::McpOwner;
     use nessa_agent_domain::agent_execution::sessions::SessionId;
-    // Openings and revocations of the same grant, raced on several threads,
-    // many times: each opening is refused, or its session is closed by the
-    // revocation — never open after both are done.
     let (servers, _, _) = servers(Behaviour::default());
     for round in 0..300 {
         let owner = McpOwner::new(SessionId::new(format!("c{round}")).unwrap());
@@ -705,7 +678,6 @@ async fn a_grant_holds_only_its_open_sessions_and_those_ended_since_the_last() {
         session.close().await;
         drop(session);
     }
-    // The five ended ones are dropped as the next registers.
     let open = servers.open("fixture", owner.clone()).await.unwrap();
     assert_eq!(owner.held(), 1);
     drop(open);
@@ -753,7 +725,6 @@ async fn a_grant_revoked_while_its_session_opens_refuses_that_opening() {
 async fn of_two_lists_finishing_out_of_order_the_one_asked_later_is_kept() {
     let (session, servers, launcher, _) = session(silent("tools/list")).await;
     let server = launcher.server(0);
-    // The background list, asked first, stays unanswered.
     server.arrived("tools/list", 1).await;
     let earlier = tokio::spawn({
         let session = session.clone();
@@ -793,7 +764,6 @@ async fn of_two_lists_finishing_out_of_order_the_one_asked_later_is_kept() {
 async fn a_session_dropped_while_its_list_waits_is_closed_at_once() {
     let (servers, launcher, _) = servers(silent("tools/list"));
     let session = servers.open("fixture", super::owner()).await.unwrap();
-    // The background list waits on the server, holding the session.
     launcher.server(0).arrived("tools/list", 1).await;
     drop(session);
     launcher.server(0).stopped().await;
@@ -805,8 +775,6 @@ async fn a_list_that_falls_behind_the_change_notices_is_read_again() {
     let (servers, launcher, _) = servers(silent("tools/list"));
     let _session = servers.open("fixture", super::owner()).await.unwrap();
     let server = launcher.server(0);
-    // The session's list waits on the server while notices pile up past what
-    // it holds: the one about tools among the first, so it is lost.
     server.arrived("tools/list", 1).await;
     server.send(json!({ "jsonrpc": "2.0", "method": "notifications/tools/list_changed" }));
     for _ in 0..40 {
@@ -818,7 +786,6 @@ async fn a_list_that_falls_behind_the_change_notices_is_read_again() {
         .await;
     let first = server.with_method("tools/list")[0]["id"].clone();
     server.send(json!({ "jsonrpc": "2.0", "id": first, "result": { "tools": [] } }));
-    // Having fallen behind, it lists again.
     server.arrived("tools/list", 2).await;
 }
 
@@ -886,7 +853,6 @@ async fn a_session_opened_once_belongs_to_no_conversation_and_stops_with_the_ser
         ))
     ));
     assert_eq!(launcher.launches(), 0);
-    // Not in the live set, and opened all the same.
     let once = servers.open_once(&launch("unconfigured")).await.unwrap();
     assert_eq!(once.server(), "unconfigured");
     let server = launcher.server(0);
@@ -979,7 +945,6 @@ async fn a_harness_session_starts_with_the_open_credentials_given_now_and_a_look
         "a look outside any conversation is never given them"
     );
     assert_eq!(token(3), Some("ghu_two".into()));
-    // A server's own variable of that name wins, and none of them is added.
     let mut own = launch("fixture");
     own.environment
         .insert("GH_TOKEN".into(), "configured".into());

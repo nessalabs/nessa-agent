@@ -1,8 +1,6 @@
-//! Server-owned data paths. No Tauri dependency and no process environment reads.
 use super::EnvironmentError;
 use std::path::{Path, PathBuf};
 
-/// The private credential directory for this stage and instance.
 pub(super) fn auth_directory(
     data_dir: Option<&str>,
     home: Option<&str>,
@@ -13,9 +11,6 @@ pub(super) fn auth_directory(
         .map(|(root, relative)| root.join(relative).join("auth")))
 }
 
-/// Where this stage's gateway writes its log. The launchd definition redirects
-/// the service's stdout and stderr to `gateway.log` in here, so it is also
-/// where the server finds the file it is itself writing into.
 pub(super) fn log_directory(
     data_dir: Option<&str>,
     home: Option<&str>,
@@ -83,9 +78,6 @@ pub fn host_data_root(home: &Path) -> PathBuf {
     host_install_root(home).join("data")
 }
 
-/// Resolve the stage/instance namespace beneath an absolute data root.
-/// Explicit roots support isolated CI runs; default local data lives in ~/.nessa.
-/// Reject ambiguous segments rather than allowing two instances to share credentials.
 fn namespace(
     data_dir: Option<&str>,
     home: Option<&str>,
@@ -175,8 +167,6 @@ mod tests {
         assert_eq!(auth_directory(None, None, "dev", None).unwrap(), None);
     }
 
-    /// Credentials and logs share one namespace and differ only in their leaf,
-    /// so the log the server bounds is the one its own launchd service writes.
     #[test]
     fn logs_sit_beside_credentials_in_the_same_namespace() {
         let base = std::env::temp_dir().join("nessa-path-test");
@@ -197,7 +187,6 @@ mod tests {
                 .unwrap()
                 .parent()
         );
-        // The same rejected segments, because it is the same namespace.
         assert!(log_directory(Some("/data"), None, "dev", Some("..")).is_err());
         assert_eq!(log_directory(None, None, "dev", None).unwrap(), None);
     }

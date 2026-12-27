@@ -129,10 +129,6 @@ async fn review_class_on(
             paths.resolve(path)
         })
     };
-    // A detached thread, not `spawn_blocking`: dropping a runtime waits for
-    // its blocking tasks, so a read stuck on a hung mount would hold the
-    // gateway's shutdown after the wait gave up
-    // (`a_stuck_read_does_not_hold_runtime_shutdown`).
     let (sender, receiver) = tokio::sync::oneshot::channel();
     let spawned = std::thread::Builder::new()
         .name("nessa-review-class".into())
@@ -280,7 +276,6 @@ mod tests {
 
     #[tokio::test]
     async fn classification_reads_paths_only_through_the_injected_resolver() {
-        // Neither path exists on disk; only the resolver says where they are.
         let root = tempfile::tempdir().unwrap();
         let workspace = root.path().join("absent-workspace");
         let elsewhere = root.path().join("elsewhere");
@@ -456,7 +451,6 @@ mod tests {
         })
         .await
         .expect("the stuck read never took its thread");
-        // Another worker, with its own permit, starts no read of its own.
         let read = Arc::new(AtomicBool::new(false));
         let read_for_resolver = Arc::clone(&read);
         let other = super::review_class_on(
@@ -526,9 +520,6 @@ mod tests {
         );
     }
 
-    // The bound is measured on the worker's clock, not the runtime's: a read
-    // still stuck after the runtime's own 250 ms has not timed out until the
-    // injected clock passes the bound, and then gives up at once.
     #[cfg(unix)]
     #[tokio::test]
     async fn a_stuck_filesystem_gives_up_on_the_injected_clock() {
@@ -540,8 +531,6 @@ mod tests {
         let budget = Arc::new(Semaphore::new(1));
         let stop = Arc::new(AtomicBool::new(false));
         let stop_for_read = Arc::clone(&stop);
-        // Ends the stuck read even when an assertion fails, so the runtime
-        // is not left waiting on it as the test unwinds.
         struct Release(Arc<AtomicBool>);
         impl Drop for Release {
             fn drop(&mut self) {

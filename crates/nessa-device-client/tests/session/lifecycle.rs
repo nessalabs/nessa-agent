@@ -1,4 +1,3 @@
-//! Admission and scope lifetime use actual private state and held connector effects.
 use super::*;
 use crate::test_support::PrivateFixture;
 use nessa_local_storage::create_directory_beneath;
@@ -211,7 +210,6 @@ fn concurrent_calls_refuse_and_close_waits_for_physical_connector_before_reuse()
     connector.entered();
     assert!(matches!(session.status(), Err(SessionFailure::Busy)));
     session.request_close().unwrap();
-    // Signalling does not release the private lock while a physical call remains.
     assert!(matches!(
         FilePairingState::open(root.path(), Path::new("private")),
         Err(PrivateStateError::Locked)

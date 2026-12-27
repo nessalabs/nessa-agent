@@ -112,9 +112,6 @@ fn spec_kirosi_001_signed_out_through_the_launch() {
     assert_eq!(sign_in(&files), Ok(false));
 }
 
-/// A helper Kiro leaves running in a session of its own keeps its output
-/// open: once the grace runs out the probe's cleanup is unconfirmed, and it is
-/// not waited on.
 #[cfg(unix)]
 #[test]
 fn spec_kirosi_001_held_output() {

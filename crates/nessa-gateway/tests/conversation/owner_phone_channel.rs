@@ -1,6 +1,3 @@
-//! An owner phone may start a conversation only in Ask, and a channel's
-//! preset counts: naming a channel whose new conversations start in Auto,
-//! with no preset of its own, is refused before anything is created.
 use super::{fixture, ActualHolding};
 use crate::conversation::application::ConversationLimits;
 use crate::conversation::domain::{
@@ -65,7 +62,6 @@ async fn call(
     )
 }
 
-/// Accepts any folder as named and makes one under `/data/channels`.
 pub(super) struct AnyFolder;
 impl crate::conversation::application::ChannelFolders for AnyFolder {
     fn accept_folder(
@@ -190,9 +186,6 @@ async fn owner_phone_creation_in_a_channel_is_judged_by_the_channels_preset() {
         refused.error.map(|error| error.code).as_deref(),
         Some("not_allowed")
     );
-    // Naming Ask itself, or a channel that starts in Ask, is admitted. This
-    // fixture's agents are fixed, so none can be built in a channel's folder
-    // and the creation stops there: past the phone's check, not at it.
     for (id, params) in [
         (
             "00000000-0000-4000-8000-0000000000c2",

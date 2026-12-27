@@ -1,4 +1,3 @@
-//! Actual TLS control records preserve permanent possession and application bytes.
 use nessa_auth::{
     adapters::pairing::{GatewayTrust, NativeIdentity, NativeTransport},
     application::pairing::PrivateKeyMaterial,

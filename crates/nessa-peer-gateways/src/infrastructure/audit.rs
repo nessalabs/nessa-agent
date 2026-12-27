@@ -1,40 +1,3 @@
-//! Durable peer command evidence: one private file per record, named by the
-//! record's own id, published only if that name is unused, then synced with
-//! its directory before the record is acknowledged. Separate files cannot
-//! tear each other, and a record is never replaced.
-//!
-//! ```text
-//! record() --(sequence, recordId, observedAtMs under one lock; try_send)--> queue (AUDIT_QUEUE)
-//!   queue --> one writer thread: temp file, sync, publish, sync directory --> ack
-//! close() --> nothing more is taken; drained(limit) waits for the writer on the
-//!             injected monotonic clock, and past it abandons what is left
-//! ```
-//! Arrows are handoffs, in order. This adapter is the one authority over the
-//! order of peer evidence: each record is given its `sequence` the moment
-//! `record` is called, in the caller's own order, under the same lock that
-//! puts it on the queue, and one writer thread writes the queue in that
-//! order. The future `record` returns only reports whether the record was
-//! kept: a caller that drops it, or never polls it, has still handed the
-//! record over. The poller relies on that to order its records by its turn
-//! (design row R18).
-//!
-//! The record id, `sequence` and `observedAtMs` are assigned here: the id
-//! fresh, the sequence counting from 1 in each process, the time from the
-//! injected wall clock when this adapter took the record. That is not claimed
-//! as the time of the peer's own effect. A full queue refuses the record at
-//! once, without waiting. The queue holds every poller cycle that can be
-//! enqueueing at once, plus one owner command's record; the poller asserts
-//! that fit, and keeps a read's slot until the cycle's answers come back.
-//! A full queue means more than that was handed over before the writer
-//! drained it, and an answer that waited would only hold its caller. A
-//! refused record uses up
-//! its sequence, and the log names it, so a gap in the files' sequences is a
-//! refused record, never a lost one (`a_full_queue_refuses_the_owner_and_drops_the_poller_record`).
-//! Only after `close` is nothing numbered. A process that stops between a
-//! command's effect and its outcome record leaves the intent alone: the
-//! intent says what was asked, and the peer record on disk says what it came
-//! to. A record still queued when shutdown's drain runs out is not written
-//! (logged by sequence); one the writer had begun may still land.
 use crate::application::{
     CacheState, PeerAudit, PeerAuditFuture, PeerAuditRecord, PeerAuditUnavailable, PeerHolding,
     PeerState, PollerCause,
@@ -64,32 +27,14 @@ use std::{
 use tokio::sync::{oneshot, watch};
 use uuid::Uuid;
 
-/// How many owner-command records may be handed to the queue at once.
-/// Enroll and forget both hand an intent over before either is written, so
-/// two fit behind the poller cycles. The peer commands admit this many; a
-/// further command waits, inside its own audit deadline. A command's
-/// outcome is handed over only after its intent has been written.
 pub const AUDIT_HEADROOM: usize = 2;
-/// The most records waiting to be written. Every read running at once may
-/// hand its cycle's records over before the writer drains them, and the
-/// owner headroom ([`AUDIT_HEADROOM`]) still fits behind that; the poller
-/// asserts the fit. Each record waits for the ones before it, so an owner
-/// command's record can wait behind this many: at about 20 ms a synced
-/// write, about 2.9 s, inside the command's own [`super::AUDIT_DEADLINE`]
-/// (5 s).
 pub const AUDIT_QUEUE: usize = 146;
 
-/// Called by the writer with each record's sequence before it writes it; a
-/// test stalls the store with it.
 pub type BeforeWrite = Arc<dyn Fn(u64) + Send + Sync>;
 
-/// Peer command evidence in one private directory, written in the order it
-/// was handed over.
 pub struct DurablePeerAudit {
     wall: Arc<dyn Clock>,
     clock: Arc<dyn MonotonicClock>,
-    /// The next sequence and the queue's sending end, under one lock, so the
-    /// order of sequences is the order of the queue. No sender: closed.
     queue: Mutex<Queue>,
     writer: Mutex<Option<JoinHandle<()>>>,
     shared: Arc<Shared>,
@@ -98,7 +43,6 @@ struct Queue {
     next: u64,
     sender: Option<SyncSender<Queued>>,
 }
-/// One record on its way to the writer.
 struct Queued {
     sequence: u64,
     id: String,
@@ -107,33 +51,21 @@ struct Queued {
     run: Run,
     kept: oneshot::Sender<Result<(), PeerAuditUnavailable>>,
 }
-/// What the adapter and its writer thread both see.
 struct Shared {
-    /// The last sequence the writer finished with, written or not.
     handled: AtomicU64,
-    /// Shutdown's drain ran out: write nothing more.
     abandoned: AtomicBool,
-    /// Set by the writer thread as the last thing it does.
     finished: watch::Sender<bool>,
 }
 impl DurablePeerAudit {
-    /// Last sequence handled, kept or refused; observing it leaves the queue open.
     #[cfg(any(test, feature = "test-support"))]
     pub fn handled_sequence(&self) -> u64 {
         self.shared.handled.load(Ordering::SeqCst)
     }
 
-    /// Records go in `directory`, which composition has already created
-    /// private; an unsafe or missing one fails each write, never repaired.
-    /// `wall` stamps each record's observation time; `clock` bounds
-    /// shutdown's drain, the same monotonic clock the peer commands' own
-    /// deadlines use.
     pub fn new(directory: PathBuf, wall: Arc<dyn Clock>, clock: Arc<dyn MonotonicClock>) -> Self {
         Self::start(directory, wall, clock, AUDIT_QUEUE, None)
     }
 
-    /// The same adapter with a queue of `capacity`, whose writer calls
-    /// `before_write` with each record's sequence before writing it.
     #[cfg(any(test, feature = "test-support"))]
     pub fn with_writer_hook(
         directory: PathBuf,
@@ -167,7 +99,6 @@ impl DurablePeerAudit {
         let (sender, writer) = match spawned {
             Ok(writer) => (Some(sender), Some(writer)),
             Err(error) => {
-                // Every record is refused: no evidence, so no owner effect.
                 tracing::error!(%error, "peer gateway audit writer could not start");
                 shared.finished.send_replace(true);
                 (None, None)
@@ -182,18 +113,10 @@ impl DurablePeerAudit {
         }
     }
 
-    /// Take nothing more: every later record is refused at once. What is
-    /// queued is still written, in order.
     pub fn close(&self) {
         drop(self.lock_queue().sender.take());
     }
 
-    /// Close, and wait for the writer to write what was queued, until the
-    /// injected clock has moved `limit` past now. `true` once the writer
-    /// thread has ended normally; `false` when it panicked (the records it
-    /// had not handled are logged by sequence). Past the limit the records still queued are not
-    /// written (logged by sequence), the writer is left to finish the write
-    /// it is in or end with the process, and this answers `false`.
     pub async fn drained(&self, limit: Duration) -> bool {
         self.close();
         let deadline = self
@@ -207,8 +130,6 @@ impl DurablePeerAudit {
                 let Some(writer) = writer else {
                     return true;
                 };
-                // It has left its loop; the join reaps it and says whether
-                // it ended by panicking, leaving what was queued unwritten.
                 let joined = nessa_telemetry::blocking(move || writer.join()).await;
                 if matches!(joined, Ok(Ok(()))) {
                     return true;
@@ -229,21 +150,17 @@ impl DurablePeerAudit {
         }
     }
 
-    /// Log the records numbered but not handled by the writer.
     fn unwritten(&self, message: &'static str) {
         let last = self.lock_queue().next.saturating_sub(1);
         let handled = self.shared.handled.load(Ordering::SeqCst);
         tracing::error!(first = handled.saturating_add(1), last, "{message}");
     }
 
-    /// Whether the writer thread has ended.
     #[cfg(test)]
     pub(crate) fn writer_finished(&self) -> bool {
         *self.shared.finished.borrow()
     }
 
-    /// Give `record` its sequence, id and observation time and queue it, all
-    /// under the queue's lock. The sequence it is given, or why not.
     fn enqueue(
         &self,
         record: &PeerAuditRecord,
@@ -263,7 +180,6 @@ impl DurablePeerAudit {
         value["recordId"] = json!(id);
         value["sequence"] = json!(sequence);
         value["observedAtMs"] = json!(self.wall.unix_milliseconds());
-        // Used up whether or not it is queued: a refusal is a visible gap.
         queue.next = sequence.saturating_add(1);
         match sender.try_send(Queued {
             sequence,
@@ -296,8 +212,6 @@ impl DurablePeerAudit {
     }
 }
 impl PeerAudit for DurablePeerAudit {
-    /// Queued now, before the future is polled: dropping the future never
-    /// drops the record.
     fn record(&self, record: PeerAuditRecord) -> PeerAuditFuture<'static> {
         let (kept, answer) = oneshot::channel();
         let queued = self.enqueue(&record, kept);
@@ -308,16 +222,12 @@ impl PeerAudit for DurablePeerAudit {
     }
 }
 
-/// The writer thread: each queued record in turn, until the queue is closed
-/// and empty.
 fn write_in_order(
     directory: &Path,
     queue: &Receiver<Queued>,
     shared: &Shared,
     before_write: Option<&BeforeWrite>,
 ) {
-    // Set however the loop ends, a panic included, so a drain never waits
-    // on a writer that is gone.
     struct Finished<'a>(&'a Shared);
     impl Drop for Finished<'_> {
         fn drop(&mut self) {
@@ -346,7 +256,6 @@ fn write_in_order(
             queued.run.raise(queued.fact);
         }
         shared.handled.store(queued.sequence, Ordering::SeqCst);
-        // The caller may have stopped listening; the record stands either way.
         let _ = queued.kept.send(written);
     }
 }
@@ -375,8 +284,6 @@ fn state(of: &PeerState) -> Value {
     phase(of)
 }
 
-/// `value` with `relay` added, when one is set: a record without a relay
-/// reads as it did before relays.
 fn with_relay(mut value: Value, relay: &Option<RelayAddress>) -> Value {
     if let Some(relay) = relay {
         value["relay"] = json!(relay.as_str());
@@ -496,7 +403,6 @@ const fn phase_word(state: &PeerState) -> &'static str {
     }
 }
 
-/// The cause's name, and what it names: the status's own cause or outcome.
 fn cause(cause: &PollerCause) -> (&'static str, Option<&str>) {
     match cause {
         PollerCause::Approved => ("peer_approved", None),
@@ -515,7 +421,6 @@ fn outcome(outcome: &Result<(), &'static str>) -> Value {
     }
 }
 
-/// Everything except the record's id, sequence and observation time.
 pub(super) fn record_value(record: &PeerAuditRecord) -> Value {
     match record {
         PeerAuditRecord::EnrollRequested {

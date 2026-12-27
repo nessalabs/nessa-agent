@@ -2,12 +2,10 @@ use super::error::ReadError;
 use std::collections::HashMap;
 use std::env::VarError;
 
-/// Reads a single configuration value by env key.
 pub trait EnvSource {
     fn get(&self, key: &str) -> Result<Option<String>, ReadError>;
 }
 
-/// Production source: reads from the process environment.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct SystemEnv;
 
@@ -23,7 +21,6 @@ impl EnvSource for SystemEnv {
     }
 }
 
-/// Test source: in-memory map, safe for parallel tests.
 #[derive(Debug, Default, Clone)]
 pub struct MockEnv {
     values: HashMap<String, String>,

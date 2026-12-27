@@ -37,10 +37,6 @@ impl AssetFiles for AssetDirectory {
     }
 }
 
-/// Open the bundle at `root` (`<runtime>/web`): every `.html` page directly
-/// in it, which must include the desktop window, and the plain files directly
-/// under `assets/`, resolved once so a later swap of the directory a symlink
-/// names does not change what this gateway serves.
 pub fn open_web_app(root: &Path) -> Result<WebApp, OpenWebAppError> {
     let root = root.canonicalize().map_err(OpenWebAppError::Read)?;
     let mut pages = HashMap::new();

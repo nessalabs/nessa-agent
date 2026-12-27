@@ -9,8 +9,6 @@ use axum::{
 use nessa_browser_sessions::served_origin::ServedOrigin;
 use std::sync::Arc;
 
-/// The query that makes the served window use this gateway's browser
-/// sign-in (`src/desktop/model/workspace-backend.ts`).
 const WINDOW: &str = "/?gateway";
 
 pub fn router(app: Arc<WebApp>) -> Router {
@@ -49,8 +47,6 @@ async fn window(
     serve_page(&app, app.window(), host)
 }
 
-/// Another page the build made, such as a published file's own window
-/// (`output.html`), by its file name.
 async fn named_page(
     State(app): State<Arc<WebApp>>,
     Path(name): Path<String>,
@@ -111,8 +107,6 @@ async fn asset(
     )
 }
 
-/// The codings `Accept-Encoding` allows (RFC 9110 §12.5.3): a coding named
-/// with a weight above zero, or not named while `*` has one.
 fn accepted_encodings(headers: &HeaderMap) -> Vec<Encoding> {
     let weights: Vec<(String, bool)> = headers
         .get_all(header::ACCEPT_ENCODING)

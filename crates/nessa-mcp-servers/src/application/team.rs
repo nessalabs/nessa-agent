@@ -1,12 +1,3 @@
-//! The connectors a chat owned by a team reaches: its profile's, through the
-//! relay, each call checked again.
-//!
-//! ```text
-//! StandIns::servers_for ──session──▶ TeamRelay ──▶ Personal: the configured servers
-//!                                               └▶ Team: the profile's connectors only
-//! Relay::serve (team chat) ──admit──▶ TeamRelay ──▶ opened under the team's credential
-//! stand-in, each request ──CallGate──▶ TeamRelay::admit again
-//! ```
 use nessa_auth::domain::OrganizationId;
 use nessa_mcp_authorization::application::team_connectors::ConnectorId;
 use url::Url;
@@ -23,7 +14,5 @@ pub struct TeamStandIn {
 pub enum TeamSession {
     Personal,
     Team(Vec<TeamStandIn>),
-    /// Not known now: the chat or its profile could not be read. It reaches
-    /// nothing, and a session it holds is refused until it is known again.
     Unknown,
 }

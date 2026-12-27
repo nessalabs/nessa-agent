@@ -1,17 +1,3 @@
-//! Which Boat OAuth app this gateway signs in through, and Boat's OAuth
-//! endpoints over HTTPS (or HTTP to a fake on this machine, which
-//! [`BoatApp`] alone admits).
-//!
-//! The released app is `protocol/defaults/boat-app.json`. Its client id is
-//! public: the app is registered without a secret (`boat app create
-//! --no-secret`), as Boat asks of desktop apps, and every exchange proves
-//! itself with PKCE instead. An empty client id means this build offers no
-//! Sign in with Boat. Composition may read another
-//! file in its place (`NESSA_BOAT_APP`) to point a check at a fake Boat.
-//!
-//! What Boat's answers mean is decided by the pure functions below
-//! ([`tokens`], [`refusal`], [`login`]); the client only carries bytes. A
-//! redirect is a status, never followed.
 use crate::workspaces::application::{BoatAuthorization, BoatTokens, GrantFailure};
 use async_trait::async_trait;
 use serde::Deserialize;
@@ -22,27 +8,17 @@ use zeroize::Zeroizing;
 const RELEASED: &str = include_str!("../../../../../protocol/defaults/boat-app.json");
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const CALL_TIMEOUT: Duration = Duration::from_secs(30);
-/// Every answer here is well under this; a larger one is not Boat's.
 const BODY_LIMIT: usize = 65_536;
-/// What Nessa does with a Boat account (`docs/design/boat-sign-in.md`):
-/// read it, keep its `nessa` environment in the one posture Nessa admits,
-/// make, wake, stop and roll back its own VMs, and reach them.
 pub const SCOPES: &str = "account.read environment.read environment.write snapshot.read \
 sandbox.read sandbox.create sandbox.resume sandbox.stop sandbox.delete-own exec ssh";
 
-/// A Boat OAuth app's public facts.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BoatApp {
-    /// `boatapp_…`, or empty when this build names no app.
     pub client_id: String,
-    /// boat.dev: where the person approves the app, and Boat's issuer.
     pub web_url: Url,
-    /// boat.dev/api/v1: where the signed-in account is read, and where
-    /// every VM call goes.
     pub api_url: Url,
 }
 
-/// Why a description of the app was refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BoatAppProblem {
     Malformed,
@@ -79,8 +55,6 @@ impl BoatApp {
             api_url: base(&described.api_url)?,
         })
     }
-    /// The base every Boat API call goes to, without its trailing `/`, as
-    /// the Boat client takes it.
     pub fn api_base(&self) -> String {
         self.api_url.as_str().trim_end_matches('/').to_owned()
     }
@@ -89,7 +63,6 @@ impl BoatApp {
     }
 }
 
-/// A base URL, ending in `/`: https anywhere, or http only to this machine.
 fn base(value: &str) -> Result<Url, BoatAppProblem> {
     let mut url = Url::parse(value).map_err(|_| BoatAppProblem::Url)?;
     let loopback = match url.host() {
@@ -119,14 +92,12 @@ fn base(value: &str) -> Result<Url, BoatAppProblem> {
     Ok(url)
 }
 
-/// Boat's OAuth endpoints for one app.
 pub struct BoatOAuthHttps {
     app: BoatApp,
     client: reqwest::Client,
 }
 
 impl BoatOAuthHttps {
-    /// `None` when no HTTP client can be built on this machine.
     pub fn new(app: BoatApp) -> Option<Self> {
         let _ = rustls::crypto::ring::default_provider().install_default();
         reqwest::Client::builder()
@@ -209,7 +180,6 @@ impl BoatAuthorization for BoatOAuthHttps {
         redirect_uri: &str,
         verifier: &str,
     ) -> Result<BoatTokens, GrantFailure> {
-        // A code works once: never asked for twice.
         self.token(&[
             ("grant_type", "authorization_code"),
             ("code", code),
@@ -226,9 +196,6 @@ impl BoatAuthorization for BoatOAuthHttps {
             ("client_id", self.app.client_id.as_str()),
         ];
         match self.token(&fields).await {
-            // Boat answers the same request again within a minute, so an
-            // answer lost on the way back is asked for once more rather
-            // than lost with the refresh token it spent.
             Err(GrantFailure::Unreachable) => self.token(&fields).await,
             answered => answered,
         }
@@ -262,7 +229,6 @@ struct TokenAnswer {
     refresh_token: String,
 }
 
-/// What a token endpoint answer means.
 pub fn tokens(status: u16, body: &[u8]) -> Result<BoatTokens, GrantFailure> {
     if status != 200 {
         return Err(refusal(status, body));
@@ -285,8 +251,6 @@ pub fn tokens(status: u16, body: &[u8]) -> Result<BoatTokens, GrantFailure> {
     })
 }
 
-/// A refusal: `invalid_grant` means the code or refresh token is spent
-/// for good; a server failure may pass; anything else is the app's.
 pub fn refusal(status: u16, body: &[u8]) -> GrantFailure {
     #[derive(Deserialize)]
     struct Refusal {
@@ -301,8 +265,6 @@ pub fn refusal(status: u16, body: &[u8]) -> GrantFailure {
     }
 }
 
-/// The login `GET /me` names: the account's login, or its email when it
-/// has no login.
 pub fn login(status: u16, body: &[u8]) -> Result<String, GrantFailure> {
     #[derive(Deserialize)]
     struct Me {

@@ -8,8 +8,6 @@ use crate::agents::domain::{SignInEvidence, SignInVersion};
 use nessa_conversation::application::{AgentSignInReports, TurnSignIn};
 use nessa_types::agents::AgentId;
 
-/// The newest settled turn's sign-in evidence for each agent. It is the one
-/// owner of that fact; nothing is kept across a restart.
 pub struct SignInEvidenceStore {
     kept: Mutex<HashMap<AgentId, SignInEvidence>>,
     changes: watch::Sender<()>,
@@ -25,7 +23,6 @@ impl Default for SignInEvidenceStore {
 }
 
 impl SignInEvidenceStore {
-    /// Keep `evidence` for `agent` when it settled later than what is kept.
     pub fn observe(&self, agent: AgentId, evidence: SignInEvidence) {
         let mut kept = lock(&self.kept);
         if !evidence.replaces(kept.get(&agent)) {
@@ -40,21 +37,17 @@ impl SignInEvidenceStore {
         self.changes.subscribe()
     }
 
-    /// What is kept for `agent`.
     pub fn get(&self, agent: AgentId) -> Option<SignInEvidence> {
         lock(&self.kept).get(&agent).cloned()
     }
 }
 
-/// The machine's probe, with a credential that a settled turn was refused
-/// with reported as not signed in until it changes.
 pub struct RefusedSignIns {
     probe: Arc<dyn AgentProbe>,
     store: Arc<SignInEvidenceStore>,
 }
 
 impl RefusedSignIns {
-    /// Report `probe`'s answers, corrected by what `store` kept.
     pub fn new(probe: Arc<dyn AgentProbe>, store: Arc<SignInEvidenceStore>) -> Self {
         Self { probe, store }
     }
@@ -82,20 +75,16 @@ impl AgentProbe for RefusedSignIns {
     }
 }
 
-/// Turns each settled turn's report into kept evidence. A refusal reads the
-/// credential's version when it is observed, on a blocking thread.
 pub struct SignInObserver {
     probe: Arc<dyn AgentProbe>,
     store: Arc<SignInEvidenceStore>,
 }
 
 impl SignInObserver {
-    /// Observe into `store`, reading versions from `probe`.
     pub fn new(probe: Arc<dyn AgentProbe>, store: Arc<SignInEvidenceStore>) -> Self {
         Self { probe, store }
     }
 
-    /// Observe one report now, on the calling thread.
     pub fn observe_now(&self, agent: AgentId, settled_at_ms: u64, outcome: TurnSignIn) {
         observe(
             self.probe.as_ref(),

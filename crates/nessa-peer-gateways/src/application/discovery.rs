@@ -1,13 +1,3 @@
-//! Discovery key agreement and the LAN announcement of a paired gateway.
-//!
-//! Pairing phases stay `Pending`, `Active`, and `Revoked`. The discovery
-//! field on that same record moves `none → keyed → offered → installed`
-//! after `Active`, over the pinned session. The announcement carries a dial
-//! address, a port, and one rotating token per installed peer. It does not
-//! carry a key, a fingerprint, or any other stable gateway id, and it cannot
-//! enroll a listener.
-//!
-//! The contract is the pairing table in `docs/design/access-grants.md`.
 use base64::Engine;
 use hkdf::Hkdf;
 use hmac::{Hmac, Mac};
@@ -25,8 +15,6 @@ use tokio::sync::watch;
 use x25519_dalek::{PublicKey, StaticSecret};
 use zeroize::Zeroize;
 
-/// How long one announcement token stays the token for its window.
-/// A listener also accepts the window on either side.
 pub const DISCOVERY_WINDOW: Duration = Duration::from_millis(300_000);
 
 const LABEL: &[u8] = b"nessa-discovery-mac-v1";
@@ -34,16 +22,12 @@ const _: () = assert!(LABEL.len() == 22);
 
 const INITIATOR: &str = "gateway";
 
-/// Which side of the enrollment this record is. Dialer and grantor are those
-/// roles, not which generation id won a cross.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Role {
     Dialer,
     Grantor,
 }
 
-/// The enrollment phase this discovery step is allowed to see. Discovery
-/// does not write it.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Phase {
     Pending,
@@ -51,8 +35,6 @@ pub enum Phase {
     Revoked,
 }
 
-/// The discovery field. `None` is a record with no key. Alpha does not
-/// invent one.
 #[derive(Clone, Eq, PartialEq)]
 pub enum Discovery {
     None,
@@ -112,7 +94,6 @@ impl std::fmt::Debug for Discovery {
 }
 
 impl Discovery {
-    /// The field name the announcement and the audit use.
     pub fn name(&self) -> &'static str {
         match self {
             Self::None => "none",
@@ -139,9 +120,6 @@ impl Discovery {
     }
 }
 
-/// One step of an exchange. `durable` is true when the discovery field
-/// changes. A refusal whose field stays put still carries an audit, and
-/// [`Commit::persists`] is the write. A resend has neither.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Commit {
     pub discovery: Discovery,
@@ -151,15 +129,11 @@ pub struct Commit {
 }
 
 impl Commit {
-    /// Whether this step is written. The field change and a refusal audit
-    /// are both writes. `a_rejected_public_key_keeps_its_audit_when_the_field_stays`
-    /// is the regression for a refusal whose field does not change.
     pub fn persists(&self) -> bool {
         self.durable || self.audit.is_some()
     }
 }
 
-/// The audit kept with the discovery write.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Audit {
     pub before: &'static str,
@@ -177,8 +151,6 @@ fn audit(before: &'static str, after: &'static str, cause: &'static str) -> Audi
     }
 }
 
-/// A message on the pinned session. `Publish`'s public half is this side's
-/// X25519 public key, never the stored peer public.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Outbound {
     Publish {
@@ -196,13 +168,10 @@ pub enum Outbound {
     },
 }
 
-/// A message read from the peer.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Inbound {
     Publish {
         generation: [u8; 32],
-        /// `None` when the frame's public half is not 32 bytes. That is
-        /// P-reject, not an undecodable frame.
         public_key: Option<[u8; 32]>,
     },
     Stored {
@@ -216,8 +185,6 @@ pub enum Inbound {
     },
 }
 
-/// In-memory view of one side. `peer_stored` is this session only: a restart
-/// learns it again when the peer resends `stored`.
 #[derive(Clone)]
 pub struct Session {
     pub role: Role,
@@ -236,7 +203,6 @@ impl Session {
         }
     }
 
-    /// What a reconnect sends for the stored field. Nothing is minted here.
     pub fn reconnect(&self) -> Vec<Outbound> {
         if self.phase != Phase::Active {
             return Vec::new();
@@ -271,9 +237,6 @@ impl Session {
         }
     }
 
-    /// The dialer mints one generation from `none`. The private key is
-    /// durable before its public half is sent: the commit carries no send
-    /// until the caller has stored it and calls [`Self::reconnect`].
     pub fn mint(&self, generation: [u8; 32], private_key: [u8; 32]) -> Option<Commit> {
         if self.phase != Phase::Active || self.role != Role::Dialer {
             return None;
@@ -298,9 +261,6 @@ impl Session {
         })
     }
 
-    /// Apply one inbound message. The returned session is the state after
-    /// every commit. A caller that crashes stores only the commits it
-    /// persisted and starts the next session with `peer_stored` false.
     pub fn receive(
         &self,
         incoming: Inbound,
@@ -450,11 +410,6 @@ impl Session {
         public_key: [u8; 32],
         entropy: &mut dyn FnMut() -> [u8; 32],
     ) -> Vec<Commit> {
-        // The enrollment dialer's generation wins. A grantor that already
-        // minted replaces its private key for that generation and does not
-        // mint a new id. The public half in this message is for the winning
-        // generation, so the offer is the next commit, after the new private
-        // key is the one that would be stored.
         if self.role == Role::Dialer {
             return vec![self.resend()];
         }
@@ -647,13 +602,11 @@ impl Session {
     }
 }
 
-/// X25519(private, basepoint 9): the 32-byte little-endian u-coordinate.
 pub fn public_half(private_key: &[u8; 32]) -> [u8; 32] {
     let secret = StaticSecret::from(*private_key);
     PublicKey::from(&secret).to_bytes()
 }
 
-/// RFC 7748 shared secret. `None` when it is 32 zero bytes, which is not installed.
 pub fn shared_secret(private_key: &[u8; 32], peer_public: &[u8; 32]) -> Option<[u8; 32]> {
     let secret = StaticSecret::from(*private_key);
     let public = PublicKey::from(*peer_public);
@@ -665,8 +618,6 @@ pub fn shared_secret(private_key: &[u8; 32], peer_public: &[u8; 32]) -> Option<[
     }
 }
 
-/// HKDF-SHA256 of the shared secret. Salt is the generation id. Info is the
-/// label, then the dialer's public key, then the grantor's, with no length prefix.
 pub fn mac_key(
     generation: &[u8; 32],
     shared: &[u8; 32],
@@ -684,7 +635,6 @@ pub fn mac_key(
     out
 }
 
-/// One peer the announcement may name, already reduced to the facts P-announce reads.
 #[derive(Clone, Copy, Debug)]
 pub struct TokenPeer<'a> {
     pub mac: &'a [u8; 32],
@@ -692,15 +642,12 @@ pub struct TokenPeer<'a> {
     pub credential_current: bool,
 }
 
-/// Parsed announcement. The address and port are the bytes the tokens were
-/// computed over.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Announcement {
     pub address: SocketAddr,
     pub tokens: Vec<[u8; 32]>,
 }
 
-/// Bytes to send, or nothing when no peer may be announced.
 pub fn announcement_bytes(
     peers: &[TokenPeer<'_>],
     address: SocketAddr,
@@ -722,8 +669,6 @@ pub fn announcement_bytes(
     Some(encode_announcement(address, &tokens))
 }
 
-/// Match `bytes` to a pinned MAC. The window on either side of `now_ms` counts.
-/// The index is into `peers`. A MAC that is not installed here does not match.
 pub fn match_announcement(
     bytes: &[u8],
     peers: &[PinnedMac<'_>],
@@ -755,7 +700,6 @@ pub fn match_announcement(
     None
 }
 
-/// A pinned MAC the listener can recompute. It is not in the announcement.
 #[derive(Clone, Copy)]
 pub struct PinnedMac<'a> {
     pub mac: &'a [u8; 32],
@@ -781,8 +725,6 @@ fn token(mac: &[u8; 32], window_index: u64, address: SocketAddr) -> [u8; 32] {
     out
 }
 
-/// Family 4 or 6, and the address bytes the MAC covers. An IPv4-mapped IPv6
-/// address is family 4 and those four IPv4 bytes.
 pub fn canonical_address(ip: IpAddr) -> (u8, Vec<u8>) {
     match ip {
         IpAddr::V4(v4) => (4, v4.octets().to_vec()),
@@ -811,8 +753,6 @@ fn encode_announcement(address: SocketAddr, tokens: &[[u8; 32]]) -> Vec<u8> {
     bytes
 }
 
-/// `None` when the bytes are not an announcement. Trailing bytes are refused,
-/// so a fingerprint cannot be appended.
 pub fn decode_announcement(bytes: &[u8]) -> Option<Announcement> {
     if bytes.first().copied() != Some(1) || bytes.len() < 1 + 1 + 4 + 2 + 2 {
         return None;
@@ -856,8 +796,6 @@ pub fn decode_announcement(bytes: &[u8]) -> Option<Announcement> {
     })
 }
 
-/// Encode one discovery message. The tag is the first byte, never `{`, so a
-/// refusal envelope cannot be read as a public half.
 pub fn encode_message(message: &Outbound) -> Vec<u8> {
     let (tag, generation, public_key) = match message {
         Outbound::Publish {
@@ -901,8 +839,6 @@ pub fn decode_message(bytes: &[u8]) -> Option<Inbound> {
     }
 }
 
-/// TXT properties for one announcement payload. Keys are `p0`, `p1`, … and
-/// the values are base64 of successive slices. No other key is written.
 pub fn announcement_txt(payload: &[u8]) -> Vec<(String, String)> {
     let text = base64::engine::general_purpose::STANDARD.encode(payload);
     text.as_bytes()
@@ -937,7 +873,6 @@ pub fn payload_from_txt(properties: &[(impl AsRef<str>, impl AsRef<str>)]) -> Op
         .ok()
 }
 
-/// Instance label for the DNS-SD name. It is not derived from a gateway id.
 pub fn instance_label(random: &[u8; 8]) -> String {
     let mut label = String::from("n");
     for byte in random {
@@ -982,9 +917,6 @@ enum StoredDiscovery {
     },
 }
 
-/// The discovery field and the audit of the write that stored it, as one JSON
-/// object. `None` with no audit stays absent. A refusal whose field stays
-/// `none` stores the audit and no key.
 pub fn discovery_to_json(discovery: &Discovery, audit: Option<&Audit>) -> Option<String> {
     let stored_audit = audit.map(|audit| StoredAudit {
         before: audit.before.to_owned(),
@@ -1054,18 +986,13 @@ pub fn discovery_from_json(text: &str) -> Option<Discovery> {
     })
 }
 
-/// Why the granting side will not run discovery. None of these enroll a listener.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum DiscoveryRefusal {
-    /// The proved key is not an Active paired gateway.
     NotPaired,
-    /// The peer credential is revoked or expired. The phase is left as it was.
     NotCurrent,
-    /// The discovery record could not be read or written.
     Unavailable,
 }
 
-/// The granting side of one discovery session, on an already pinned TLS connection.
 pub trait GrantorDiscovery: Send + Sync {
     fn serve(
         &self,
@@ -1076,29 +1003,21 @@ pub trait GrantorDiscovery: Send + Sync {
     ) -> Result<(), DiscoveryRefusal>;
 }
 
-/// One framed discovery message on the pinned session, after `openDiscovery`.
 pub trait DiscoveryPipe {
     fn send_frame(&mut self, bytes: &[u8]) -> std::io::Result<()>;
     fn recv_frame(&mut self) -> std::io::Result<Vec<u8>>;
 }
 
-/// Why a discovery exchange stopped. `Refused` is a diagnostic refusal,
-/// not evidence that the exact enrollment credential is no longer current.
 #[derive(Debug)]
 pub enum ExchangeError {
     Io(std::io::Error),
     Refused,
-    /// The grantor proved the exact enrollment credential is not current.
     NotCurrent,
-    /// Discovery is temporarily unavailable; credential state is unknown.
     Unavailable,
     BadMessage,
-    /// No key material was generated; no derived transition was committed.
     Entropy,
 }
 
-/// Generations of the terminal `Installed` frame this attempt has exchanged.
-/// A commit that already sent one is the send; `reconnect` does not emit it again.
 #[derive(Default)]
 struct Terminal {
     sent: Option<[u8; 32]>,
@@ -1118,9 +1037,6 @@ impl Terminal {
         }
     }
 
-    /// `restarted_installed_dialer_delivers_the_missing_install_to_offered_grantor`
-    /// is the regression: both sides hold the installed generation, each has
-    /// sent `Installed` for it once, and each has received the peer's.
     fn agreed(&self, session: &Session) -> bool {
         let Some(generation) = session.discovery.generation() else {
             return false;
@@ -1131,13 +1047,6 @@ impl Terminal {
     }
 }
 
-/// Run one side of the exchange. `sends_first` is the dialer: it writes the
-/// resume messages before it reads. Each durable commit is handed to
-/// `persist` before its messages are sent. A `{` frame is the enrollment
-/// refusal envelope, not current-credential evidence. The attempt completes
-/// when the installed generation's `Installed` frame has been sent once and
-/// received once. A resume does not send that frame again after a commit
-/// already did. Transport loss before that agreement remains an error.
 pub fn exchange(
     session: &mut Session,
     pipe: &mut dyn DiscoveryPipe,
@@ -1182,8 +1091,6 @@ fn send_frame(pipe: &mut dyn DiscoveryPipe, bytes: &[u8]) -> Result<(), Exchange
     pipe.send_frame(bytes).map_err(ExchangeError::Io)
 }
 
-/// A discovery refusal is distinct from generic enrollment or transport failure.
-/// Only NotCurrent carries a definitive result for the exact request identity.
 pub fn encode_discovery_refusal(reason: DiscoveryRefusal) -> Vec<u8> {
     vec![
         0,
@@ -1195,7 +1102,6 @@ pub fn encode_discovery_refusal(reason: DiscoveryRefusal) -> Vec<u8> {
     ]
 }
 
-/// `Ok(true)` when the field changed and the resume messages should be sent.
 fn read_one(
     session: &mut Session,
     pipe: &mut dyn DiscoveryPipe,
@@ -1258,15 +1164,12 @@ fn unb64(text: &str) -> Option<[u8; 32]> {
     <[u8; 32]>::try_from(bytes).ok()
 }
 
-/// A publication effect, independent of the pinned discovery exchange.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum AnnouncementStep {
     Refresh,
     Withdraw,
 }
 
-/// Refresh tokens while discovery runs. On stop, withdraw first, then join
-/// the owned discovery future so its physical worker is not detached.
 pub async fn maintain_announcement(
     mut stopped: watch::Receiver<bool>,
     discovery: impl Future<Output = ()>,

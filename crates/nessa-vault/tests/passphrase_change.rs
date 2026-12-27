@@ -413,7 +413,6 @@ fn explicit_lock_during_intent_prevents_admission_after_audit_resumes() {
         std::thread::spawn(move || answer.send(vault.lock(&lease)).unwrap())
     };
     let before_resume = answered.recv_timeout(std::time::Duration::from_secs(5));
-    // Always release the audit and join both threads, including in the revert probe.
     resume.send(()).unwrap();
     let change = worker.join().unwrap();
     locking.join().unwrap();
@@ -938,7 +937,6 @@ fn global_derivation_permit_remains_owned_until_terminal_audit_settles() {
         .recv_timeout(std::time::Duration::from_secs(10))
         .unwrap();
     let before_settlement = answered.recv_timeout(std::time::Duration::from_secs(5));
-    // Release and join even when probing a removed derivation permit.
     resume.send(()).unwrap();
     assert_eq!(
         worker.join().unwrap().unwrap().publication(),

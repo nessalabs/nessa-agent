@@ -75,18 +75,12 @@ pub(in crate::vendors::opencode) fn tool_call(
     let update = acp_tool_call(value)?;
     let id = identifier(value, "toolCallId")?;
     let kind = accepted_kind(value);
-    // A tool call is announced once and then updated, and an update carries only
-    // what changed. A kind that is absent now is one the announcement already
-    // gave, so it is kept rather than forgotten.
     if let Some(observed) = tools.get_mut(id) {
         if kind.is_some() {
             observed.kind = kind;
         }
         return Ok(update);
     }
-    // Bounded, and by refusing rather than by evicting: a review that named the
-    // wrong tool call would be worse than one saying it cannot name it, and this
-    // many tool calls in one execution is not a real one.
     if tools.len() >= MAX_TOOLS {
         return Err(protocol("too many tool calls in one execution"));
     }
@@ -149,10 +143,6 @@ pub(in crate::vendors::opencode) fn permission_input(
                 .is_some_and(|fields| !fields.is_empty())
         })
         .ok_or_else(|| protocol("permission request carries no reviewable input"))?;
-    // Validated by the same rule as a kind arriving on a tool call frame, and
-    // by the same code: a kind is not more trustworthy for having arrived on a
-    // permission request. `acp_tool_call` refuses anything outside the
-    // protocol's ten, which is what makes reading the string back safe.
     acp_tool_call(tool)?;
     let name = accepted_kind(tool)
         .or_else(|| tools.get(id).and_then(|observed| observed.kind.clone()))

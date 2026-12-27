@@ -1,5 +1,3 @@
-//! Proposed input fixtures for isolated outbox mechanics. This test-only helper
-//! creates no auth receipt or permission; composed tests use RegisterWebhook.
 use super::*;
 use crate::application::{RegistrationConfig, RegistrationIntent, RegistrationIntents};
 use nessa_auth::application::{
@@ -60,8 +58,6 @@ impl SqlOutbox {
 }
 
 impl SqlOutbox {
-    /// Mechanics-only stop input. Like install above, this creates no Auth
-    /// journal or permission. Actual composed tests use held Auth facts.
     pub async fn stop(
         &self,
         credential: CredentialId,
@@ -88,7 +84,6 @@ impl SqlOutbox {
     }
 }
 
-/// A mechanics input, not a claim that an Auth journal committed this event.
 pub(in super::super) fn revocation(
     credential: CredentialId,
     issued_at: u64,

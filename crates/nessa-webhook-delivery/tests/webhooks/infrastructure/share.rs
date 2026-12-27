@@ -1,4 +1,3 @@
-//! Actual Auth/Cedar/private registration/grant composition; no receiver or send.
 use super::source_tests::{physical, read_limits, registered};
 use super::*;
 use crate::webhooks::application::{ReadWebhookRecords, ShareWebhookConversation};
@@ -534,7 +533,6 @@ async fn a_receiver_bearing_row_is_not_a_principal_share_or_principal_replay() {
     let original = ordinary_share(&f, Some("retained-receiver"), "retained-row").await;
     let before = stored_target_grant(&f).await.unwrap();
     assert_eq!(before.receiver_id.as_deref(), Some("retained-receiver"));
-    // The ordinary paired contract remains None-means-keep/lost-reply.
     assert!(!ordinary_share(&f, None, "paired-keep").await.applied);
     assert_eq!(ordinary_share(&f, None, "retained-row").await, original);
     let rows = grant_journal_rows(&f);

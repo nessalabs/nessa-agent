@@ -3,15 +3,11 @@ use nessa_auth::domain::CredentialId;
 
 const RENEWAL_INTERVAL_SECONDS: u64 = 60 * 60;
 
-/// Immutable authoritative state stored under one opaque browser-session ID.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BrowserSessionState {
     credential_id: CredentialId,
     lifetime: Lifetime,
     origin: BrowserSessionOrigin,
-    /// A hard end the sign-in carried: the identity token's expiry on a
-    /// hosted gateway. Activity never moves it; a new sign-in replaces the
-    /// session (`TokenPathBound`, `docs/state/tla/services/auth/HostedSignIn.tla`).
     ends_at: Option<u64>,
 }
 
@@ -44,7 +40,6 @@ impl BrowserSessionState {
         })
     }
 
-    /// This session, ending at `ends_at` whatever its activity.
     pub fn ending_at(self, ends_at: Option<u64>) -> Self {
         Self { ends_at, ..self }
     }
@@ -73,7 +68,6 @@ impl BrowserSessionState {
         self.lifetime.is_active_at(now) && self.ends_at.is_none_or(|end| now < end)
     }
 
-    /// Whether this session's renewal instant is one a clock at `now` can vouch for.
     pub fn is_plausible_at(&self, now: u64) -> bool {
         self.lifetime.is_plausible_at(now)
     }
@@ -108,7 +102,6 @@ impl BrowserSessionState {
         self.lifetime.idle_expires_at()
     }
 
-    /// When the cookie should stop: the idle deadline or the hard end.
     pub fn cookie_expires_at(&self) -> u64 {
         self.ends_at.map_or(self.idle_expires_at(), |end| {
             end.min(self.idle_expires_at())

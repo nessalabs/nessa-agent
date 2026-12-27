@@ -1,6 +1,3 @@
-//! The hub's rules for several views of one terminal, against a fake engine
-//! that records what it is asked. The same rules as the TLA+ model in
-//! `docs/state/tla/services/desktop/workspace/share-a-terminal-between-views.tla`.
 use super::*;
 use std::sync::{Arc, Mutex};
 
@@ -41,7 +38,6 @@ impl RunningTerminal for FakeRunning {
     }
 }
 
-/// Run while a terminal starts, with its id and where it reports.
 type DuringStart = Box<dyn FnOnce(&str, Arc<dyn EngineEvents>) + Send>;
 type FrameHook = std::sync::Arc<dyn Fn(u64, HelperMessage) + Send + Sync>;
 
@@ -280,8 +276,6 @@ fn a_build_without_an_engine_refuses_every_open() {
     );
 }
 
-/// A drain closes the hub only when nothing is open, in the same step that
-/// counts, and a closed hub opens nothing until it is reopened.
 #[test]
 fn a_hub_closes_only_when_idle_and_opens_nothing_until_reopened() {
     let (hub, _engine) = setup();
@@ -327,36 +321,26 @@ fn the_focused_view_sets_the_size_and_an_unowned_terminal_is_taken_by_the_next_v
         .open(request(&owner("p"), "r1"), "/bin/sh".into())
         .unwrap()
         .id;
-    // Nobody owns a new terminal: the first view to open takes it.
     link.attach(&id, "a", size(120, 40)).unwrap();
     link.attach(&id, "b", size(60, 20)).unwrap();
     assert_eq!(log(&engine), ["attach a", "resize 120x40", "attach b"]);
     assert_eq!(hub.size_of(&owner("p"), &id).unwrap().1, size(120, 40));
 
-    // Another view's box changing only rescales that view.
     link.fit(&id, "b", size(70, 20)).unwrap();
     assert!(log(&engine).is_empty());
-    // The owner's box changing resizes.
     link.fit(&id, "a", size(100, 40)).unwrap();
     assert_eq!(log(&engine), ["resize 100x40"]);
-    // Focus moves the size to the other view's fit.
     link.focus(&id, "b", size(70, 20)).unwrap();
     assert_eq!(log(&engine), ["resize 70x20"]);
-    // Focus again at the same fit changes nothing.
     link.focus(&id, "b", size(70, 20)).unwrap();
     assert!(log(&engine).is_empty());
-    // The owner goes: the size stays, and nobody owns it.
     link.detach(&id, "b").unwrap();
     assert_eq!(log(&engine), ["detach b"]);
     assert_eq!(hub.size_of(&owner("p"), &id), Some((None, size(70, 20))));
-    // The next box change takes it, as a pane laid out again does.
     link.fit(&id, "a", size(90, 30)).unwrap();
     assert_eq!(log(&engine), ["resize 90x30"]);
-    // A view that comes back while another owns it does not take it.
     link.attach(&id, "c", size(40, 10)).unwrap();
     assert_eq!(log(&engine), ["attach c"]);
-    // A pane laid out again (its old view gone, a new one opened) takes the
-    // size on open, though another view is still open.
     link.detach(&id, "a").unwrap();
     link.attach(&id, "d", size(50, 25)).unwrap();
     assert_eq!(log(&engine), ["detach a", "attach d", "resize 50x25"]);
@@ -474,11 +458,9 @@ fn a_terminal_takes_the_name_its_person_gives_it() {
         .id;
     link.rename(&id, "build watcher".into()).unwrap();
     assert_eq!(hub.list(&owner("p"))[0].title, "build watcher");
-    // Another person cannot name it.
     let (other, _o) = connect(&hub, owner("q"));
     assert!(other.rename(&id, "mine".into()).is_err());
     assert_eq!(hub.list(&owner("p"))[0].title, "build watcher");
-    // A name is trimmed, 1 to 80 characters, with no control characters.
     assert_eq!(super::named("  logs  ").as_deref(), Some("logs"));
     assert_eq!(super::named("   "), None);
     assert_eq!(super::named("a\u{7}b"), None);
@@ -703,7 +685,6 @@ fn a_full_output_queue_never_loses_a_list_change() {
     {}
     link.rename(&id, "build".into()).unwrap();
     link.close(&id).unwrap();
-    // Two changes while the queue was full: one word that the list changed.
     assert_eq!(out.try_recv(), Some(TerminalSignal::Listed));
     assert!(matches!(
         out.try_recv(),
@@ -821,16 +802,13 @@ fn program_status_updates_entry_and_announces_list() {
     assert_eq!(stamped.status, status);
     assert_eq!(stamped.updated_at_ms, 1_000);
 
-    // Repeating the exact same status does not re-announce.
     events.program_status(&entry.id, Some(status));
     assert_eq!(out.try_recv(), None);
 
-    // Clearing removes it and announces.
     events.program_status(&entry.id, None);
     assert_eq!(out.try_recv(), Some(TerminalSignal::Listed));
     assert_eq!(hub.list(&owner("p"))[0].program_status, None);
 
-    // Exiting drops any live status atomically and preserves settled `done`.
     let done = ProgramStatus {
         state: ProgramStatusState::Done,
         kind: None,
@@ -849,7 +827,6 @@ fn program_status_updates_entry_and_announces_list() {
         Some(&done)
     );
 
-    // Post-exit live (working/blocked) status is ignored.
     events.program_status(
         &entry.id,
         Some(ProgramStatus {
@@ -880,7 +857,6 @@ fn open_clears_reservation_on_spawn_failure() {
     assert_eq!(failed, Err(TerminalError::Spawn("shell missing".into())));
     assert!(hub.list(&owner("p")).is_empty());
 
-    // A later retry with the same request_id can now succeed.
     let retry = hub.open(req, "/bin/sh".into()).unwrap();
     assert_eq!(retry.request_id, "spawn-fail");
     assert_eq!(hub.list(&owner("p")).len(), 1);
@@ -906,7 +882,6 @@ impl TerminalHost for Here {
     }
 }
 
-/// A store whose files cannot be removed.
 #[derive(Default)]
 struct Unremovable(MemoryResumeStore);
 impl ResumeStore for Unremovable {
@@ -1157,7 +1132,6 @@ fn a_report_made_as_a_resumed_program_starts_is_kept_over_the_old_record() {
         );
     }));
     assert_eq!(hub.resume_saved(&Here), 1);
-    // A rename saves what the terminal holds; that is the fresh report.
     hub.rename(&owner("ana"), "t_kept", "renamed".into())
         .unwrap();
     let saved = store.saved();
@@ -1194,7 +1168,6 @@ fn a_terminal_started_by_run_comes_back_as_a_run() {
         command: "nvim".into(),
     };
     let (hub, _engine) = resuming(store.clone());
-    // Over the shell record `resuming` keeps.
     store.save(&kept).unwrap();
     assert_eq!(hub.resume_saved(&Here), 1);
     let listed = hub.list(&owner("ana"));
@@ -1207,7 +1180,6 @@ fn a_terminal_started_by_run_comes_back_as_a_run() {
             command: "nvim".into()
         })
     );
-    // Saved again as it was: a Run.
     hub.rename(&owner("ana"), "t_kept", "renamed".into())
         .unwrap();
     assert_eq!(
@@ -1218,8 +1190,6 @@ fn a_terminal_started_by_run_comes_back_as_a_run() {
     );
 }
 
-/// Opens `t_kept` and has its program report, so the store and the terminal
-/// both hold a record. Answers the hub and where the engine reports.
 fn kept_and_reported(store: Arc<MemoryResumeStore>) -> (Arc<TerminalHub>, Arc<dyn EngineEvents>) {
     let (hub, engine) = resuming(store.clone());
     assert_eq!(hub.resume_saved(&Here), 1);
@@ -1240,9 +1210,6 @@ fn kept_and_reported(store: Arc<MemoryResumeStore>) -> (Arc<TerminalHub>, Arc<dy
     (hub, events)
 }
 
-/// Runs `change` on another thread while the write lock is held, lets it
-/// reach the lock, then freezes and lets it go: a change that looked at the
-/// freeze before waiting for the lock would act on a stale answer.
 fn across_a_freeze(hub: &Arc<TerminalHub>, change: impl FnOnce() + Send + 'static) {
     let held = hub.hold_resume_writes();
     let waiting = std::thread::spawn(change);

@@ -1,6 +1,3 @@
-//! A window is what it published, checked: its panes' places read in the
-//! words a person uses, and a window no screen could draw is refused.
-
 use super::*;
 
 fn widget(plugin: &str, id: &str) -> WidgetRef {
@@ -60,7 +57,6 @@ fn a_pane_is_placed_in_the_words_a_person_uses() {
         [(1, "left".to_owned()), (2, "right".to_owned())]
     );
 
-    // Reading order: down each column, then across.
     let stacked = window(vec![
         WindowColumn::new(34, vec![pane(false, conversation(1))]).unwrap(),
         WindowColumn::new(33, vec![pane(false, PaneContent::Draft)]).unwrap(),

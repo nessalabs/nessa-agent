@@ -1,8 +1,3 @@
-//! The product schema, the stored credential accounts and the recorded MCP
-//! clients name agents by hand; each list must be the descriptor list, or
-//! the part of it a descriptor fact selects, so a new agent cannot be missed
-//! in one of them (design/features/agents/agent-descriptors.md, AGENT-001).
-
 use std::collections::BTreeSet;
 
 use nessa_types::agents::{self, AgentDescriptor, Credential};

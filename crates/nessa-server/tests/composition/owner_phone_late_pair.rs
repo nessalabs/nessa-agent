@@ -1,5 +1,3 @@
-//! Actual signed owner approval with a late physical Pair outcome.
-//! Actual signed socket request loses its observer while its real Pair is held.
 use super::*;
 use crate::composition::conversation_receivers::ConversationReceivers;
 use nessa_auth::{
@@ -123,8 +121,6 @@ async fn signed_owner_phone_lost_observer_retains_late_pair_and_first_expiry_unt
     let devices = Arc::new(DeviceStore::new(Arc::clone(&registry)));
     let token = credential(&registry);
     let clock = Arc::new(Time(AtomicU64::new(SystemClock.unix_milliseconds())));
-    // A canonicalized temp path is a reparse point on Windows, which the
-    // private-directory check refuses. Unix resolves the temp alias first.
     #[cfg(windows)]
     let parent = namespace.root();
     #[cfg(not(windows))]
@@ -225,7 +221,6 @@ async fn signed_owner_phone_lost_observer_retains_late_pair_and_first_expiry_unt
         ),
         "physical Pair owns the stage before observer loss"
     );
-    // Close the actual observing socket; its lack of a result cannot release a physical stage.
     match observed_socket.get_ref() {
         tungstenite::stream::MaybeTlsStream::Plain(socket) => {
             socket.shutdown(Shutdown::Both).unwrap()
@@ -293,7 +288,6 @@ async fn signed_owner_phone_lost_observer_retains_late_pair_and_first_expiry_unt
     assert!(!binding.active);
     assert_eq!(binding.receiver_id, paired.receiver().as_str());
     assert_eq!(binding.access_epoch, fenced.epoch());
-    // No canonical delegated publication occurred; the stopped stage is historical evidence.
     assert!(matches!(
         sign_in.read(paired.credential()).await,
         Err(AccessError::InvalidCredential)

@@ -1,7 +1,3 @@
-//! The one way auth adapters read JSON an identity provider sent: objects
-//! with unique keys at every depth, within an item budget. A repeated key is
-//! contradictory evidence (a token naming two roles), so the whole answer is
-//! refused rather than one copy chosen.
 use serde::de::{
     DeserializeOwned, DeserializeSeed, Deserializer, Error, MapAccess, SeqAccess, Visitor,
 };
@@ -10,8 +6,6 @@ use std::fmt;
 
 const MAX_ITEMS: usize = 65_536;
 
-/// Decode `bytes`; `None` for malformed JSON, trailing content, a repeated
-/// object key at any depth, or more items than the budget.
 pub fn decode(bytes: &[u8]) -> Option<Value> {
     let mut decoder = serde_json::Deserializer::from_slice(bytes);
     let mut budget = MAX_ITEMS;
@@ -20,7 +14,6 @@ pub fn decode(bytes: &[u8]) -> Option<Value> {
     Some(value)
 }
 
-/// [`decode`], then read the value as `T`.
 pub fn decode_as<T: DeserializeOwned>(bytes: &[u8]) -> Option<T> {
     serde_json::from_value(decode(bytes)?).ok()
 }

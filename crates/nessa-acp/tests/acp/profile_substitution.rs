@@ -422,7 +422,6 @@ async fn a_non_claude_profile_uses_shared_sessions_permissions_and_transport() {
     .await
     .unwrap();
     assert_eq!(opened.session.id().as_str(), "fixture-context");
-    // The fixture uses a different tool schema and permits a smaller reservation.
     for id in ["first", "second"] {
         let session = opened.session.clone();
         let user_message = UserMessage::text_only(PromptText::new("read").unwrap());
@@ -643,7 +642,6 @@ async fn an_open_holds_its_sessions_grant_until_the_provider_session_ends() {
     let opened = open(Some(SessionId::new("conversation").unwrap()), false)
         .await
         .unwrap();
-    // One grant, for the session opened, held while it lives.
     assert_eq!(
         *grants.asked.lock().unwrap(),
         [SessionId::new("conversation").unwrap()]
@@ -657,7 +655,6 @@ async fn an_open_holds_its_sessions_grant_until_the_provider_session_ends() {
         .await
         .into_result()
         .unwrap();
-    // Shut down, but still held by its handles: not revoked early.
     assert_eq!(grants.held.load(Ordering::SeqCst), 1);
     drop(opened);
     assert_eq!(
@@ -665,13 +662,11 @@ async fn an_open_holds_its_sessions_grant_until_the_provider_session_ends() {
         0,
         "revoked once it ends"
     );
-    // An open that fails is revoked with it.
     assert!(open(Some(SessionId::new("failed").unwrap()), true)
         .await
         .is_err());
     assert_eq!(grants.asked.lock().unwrap().len(), 2);
     assert_eq!(grants.held.load(Ordering::SeqCst), 0);
-    // An open naming no SDK session is granted nothing.
     let unnamed = open(None, false).await.unwrap();
     assert_eq!(grants.asked.lock().unwrap().len(), 2);
     assert_eq!(grants.held.load(Ordering::SeqCst), 0);
@@ -694,7 +689,6 @@ fn every_mcp_server_entry_carries_the_opens_environment() {
             })
             .collect(),
     );
-    // No grants: an empty environment.
     assert!(config
         .mcp_server_entries()
         .iter()
@@ -986,8 +980,6 @@ fn cleanup_fault_process(config: &AcpConfig) -> binding::ProcessFactory {
             .env_clear()
             .current_dir(&config.workspace);
         let mut scope = ProcessScope::spawn(command)?;
-        // Test-only seam refuses the first cleanup before making any effects.
-        // Subsequent retry still has to terminate and reap this real process.
         scope.fail_next_cleanup();
         Ok(scope)
     })
@@ -1349,9 +1341,6 @@ async fn confirmed_process_scope_cleanup_is_idempotent_before_any_more_effects()
         .env_clear()
         .current_dir(&config.workspace);
     let mut scope = ProcessScope::spawn(command).unwrap();
-    // This test checks repeated cleanup of a running scope. Wait for the handler
-    // to start before applying the short shutdown budget; startup under CI load
-    // has its own deadline and is covered by separate startup/teardown tests.
     tokio::time::timeout(Duration::from_secs(10), async {
         loop {
             if std::fs::read_to_string(root.path().join("pid"))
@@ -1503,8 +1492,6 @@ impl AcpProfile for GatedReadyProfile {
     ) -> Result<(), AgentError> {
         self.inner
             .verify_session(result, capabilities, configured)?;
-        // Startup has retained the provider context before invoking this profile.
-        // Hold only this worker thread until the open waiter is definitely gone.
         self.gate
             .entered
             .lock()
@@ -1611,8 +1598,6 @@ async fn losing_open_wait_before_readiness_preserves_handle_loss_cause_and_clean
                 Err(error) => assert!(error.is_cancelled()),
                 Ok(_) => panic!("gated open must be cancelled before readiness"),
             }
-            // Awaiting the aborted task proves Generation and its readiness receiver
-            // were dropped before startup is allowed to attempt the readiness send.
             release_tx.send(()).unwrap();
             timeout(Duration::from_secs(10), confirmation)
                 .await
@@ -1694,17 +1679,6 @@ async fn dropping_failed_open_recovery_still_confirms_process_cleanup() {
 
 #[tokio::test]
 async fn a_profile_with_nothing_to_configure_still_has_its_session_held_to_the_final_state() {
-    // The trait allows a profile to pin everything in its session parameters
-    // and return no configuration requests. For such a profile the loop that
-    // applies them never runs, so the only mode `verify_session` was ever
-    // called in was the lenient one — the mode where a profile deliberately
-    // checks less because its own requests have not landed yet — and readiness
-    // was published anyway.
-    //
-    // Claude returns one request and Codex two, so neither shows this. A third
-    // profile written to the documented shape would get a session whose model
-    // and permission policy were never read back, with every test green. The
-    // session result is that profile's final state, and it is held to it.
     let (_root, config, capabilities) = profile_setup();
     let process_config = config.clone();
     let process = Arc::new(move |_: &[(String, String)]| {

@@ -226,7 +226,6 @@ fn limits_prints_json_and_takes_nothing_else() {
     assert!(crate::cli::entrypoint::HELP.contains("nessa limits"));
 }
 
-// A Unix socket's path: absolute as Unix spells it, which Windows does not.
 #[cfg(unix)]
 #[test]
 fn a_stand_in_names_an_absolute_socket_a_server_and_its_configuration() {

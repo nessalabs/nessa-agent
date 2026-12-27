@@ -1,6 +1,3 @@
-//! Who may write the deletion inventory, and the fences a committed
-//! command records there. Restore and quarantine are not this capture.
-
 use crate::conversation::domain::Creation;
 use std::path::Path;
 use std::pin::Pin;
@@ -357,8 +354,6 @@ async fn an_unshare_reconciles_the_revoked_grant() {
     assert!(log.contains("read-party"), "{log}");
 }
 
-/// A committed regrant survives capture failure; an equivalent new request repairs the
-/// inventory from persisted grants rather than retaining the old revoke.
 #[tokio::test]
 async fn a_retried_share_reconciles_after_a_failed_capture() {
     let namespace = tempfile::tempdir().unwrap();
@@ -445,7 +440,6 @@ async fn a_retried_share_reconciles_after_a_failed_capture() {
     assert!(!reconciled.contains(" grant "), "{reconciled}");
     assert_eq!(store.grants(&id).await.unwrap().grants.len(), 1);
 
-    // Ownership denial and a failed conditional write cannot trigger capture.
     let mut denied = caller("denied");
     denied.principal_id = PrincipalId::new("other").unwrap();
     assert!(matches!(
@@ -547,7 +541,6 @@ impl AccessReader for ShareTarget {
                     MembershipStatus::Active,
                 );
                 let revision = 1;
-                // This fixture explicitly creates its own original product issuance.
                 let original = nessa_auth::domain::CredentialTransition::new(
                     credential.id().clone(),
                     None,
@@ -594,8 +587,6 @@ impl FenceCapture for FailingCapture {
     }
 }
 
-/// A capture that cannot store the log does not undo the revoke. The grant
-/// stays gone and `unshare` still answers that it applied.
 #[tokio::test]
 async fn a_failed_inventory_capture_leaves_the_revoke() {
     use crate::conversation::application::ShareGrants;
@@ -927,12 +918,10 @@ fn resource() -> Resource {
     )
 }
 
-// These adapters are used by single-capture tests only.
 struct UncontendedReconciliation;
 
 impl nessa_backup::application::InventoryReconciliationLease for UncontendedReconciliation {}
 
-/// The same independent grant dataset production backup reads.
 fn namespace_grants(root: &std::path::Path) -> std::path::PathBuf {
     let path = nessa_conversation_stores::infrastructure::access_grants_path(root);
     nessa_local_storage::create_directory(path.parent().unwrap()).unwrap();

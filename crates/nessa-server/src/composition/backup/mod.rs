@@ -1,6 +1,3 @@
-//! The export sources over the conversation context's stores, its
-//! admission lock, and the committed-fence capture.
-
 mod admission;
 mod committed;
 mod gateway;

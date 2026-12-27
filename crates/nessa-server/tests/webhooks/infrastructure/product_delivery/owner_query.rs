@@ -1,4 +1,3 @@
-//! Requested canonical diagnostics remain distinct from native progress/effects.
 use super::*;
 use std::sync::atomic::AtomicU8;
 
@@ -157,7 +156,6 @@ async fn start(f: &Harness) -> (String, Client, Client, Arc<OwnerProbe>, Release
 async fn default_and_false_cursor_skip_head_admission_and_capacity_while_requested_head_refuses_exhaustion(
 ) {
     let f = Harness::new().await;
-    // Native registration observes milliseconds; canonical Auth issues seconds.
     f.clock.0.store(2_345, Ordering::SeqCst);
     let (credential, mut owner, unprivileged, probe, release) = start(&f).await;
     assert_eq!(
@@ -378,8 +376,6 @@ async fn requested_head_deadline_returns_explicit_refusal_but_shutdown_retains_p
     tokio::time::timeout(WAIT, probe.entered.notified())
         .await
         .unwrap();
-    // The receive bound is the published source plus response-delivery phases,
-    // rather than Client::call's shorter generic ten-second fixture deadline.
     let value = tokio::time::timeout(PASSIVE_READ_TIMEOUT + RECORD_SEND_TIMEOUT, async {
         loop {
             if let Message::Text(text) = owner.socket.next().await.unwrap().unwrap() {

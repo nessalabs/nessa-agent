@@ -75,10 +75,6 @@ async fn a_context_only_mismatch_opens_a_fresh_session_and_credentials_rotate_wi
     agent.close(close_action()).await.unwrap();
     drop(agent);
 
-    // A different account directory or tools turned off selects another
-    // context. Neither is launched: the fixture asserts the original account
-    // directory, and tools off is a different binding. A moved executable is
-    // the same restoration identity and is not launched either.
     let launches = std::fs::read(root.path().join("launches")).unwrap();
     let mut account = config.clone();
     account
@@ -100,8 +96,6 @@ async fn a_context_only_mismatch_opens_a_fresh_session_and_credentials_rotate_wi
         launches
     );
 
-    // PATH and the other runtime keys keep the identity. The saved native
-    // session is resumed. An endpoint selector is not one of those keys.
     let mut plumbing = config.clone();
     for (key, value) in [
         ("PATH", "/opt/homebrew/bin:/usr/bin"),
@@ -156,9 +150,6 @@ async fn a_context_only_mismatch_opens_a_fresh_session_and_credentials_rotate_wi
     restored.close(close_action()).await.unwrap();
     drop(restored);
 
-    // A path composition recorded as the staged runtime is not an argument.
-    // The saved identity is unchanged. The fixture is not relaunched with it
-    // prepended: that path is not this handler's argv.
     let endpoint_config = config.clone();
     let mut bundled = config;
     bundled
@@ -168,8 +159,6 @@ async fn a_context_only_mismatch_opens_a_fresh_session_and_credentials_rotate_wi
     assert_eq!(bundled.identity(), identity);
     assert_ne!(bundled.launch_fingerprint(), launch);
 
-    // A changed endpoint selects another backend. The saved native session
-    // is not resumed; a new one is opened.
     let mut endpoint = endpoint_config.clone();
     endpoint.environment.insert(
         "ANTHROPIC_BASE_URL".into(),
@@ -204,8 +193,6 @@ async fn a_context_only_mismatch_opens_a_fresh_session_and_credentials_rotate_wi
         "2"
     );
 
-    // A profile argument selects another context. The saved native session
-    // is not resumed; a new one is opened.
     let mut profile = endpoint_config;
     profile.arguments.push("--profile".into());
     profile.arguments.push("staging".into());
@@ -276,7 +263,6 @@ async fn mcp_server_change_keeps_the_identity_and_restores(
     current: Vec<StdioMcpServer>,
 ) {
     let _slot = process_test_slot().await;
-    // `stand-ins` mode records the MCP entries each session request carried.
     let (root, mut config, model) = test_acp_configuration("stand-ins", 16);
     config.mcp_servers = McpServerList::fixed(saved);
     let original = provider(config.clone(), &model);
@@ -315,7 +301,6 @@ async fn mcp_server_change_keeps_the_identity_and_restores(
         .await
         .unwrap();
     restored.close(close_action()).await.unwrap();
-    // Resumed, not refused, with the current set.
     let resumed: Vec<serde_json::Value> = serde_json::from_str(
         &std::fs::read_to_string(root.path().join("mcp-servers-resume")).unwrap(),
     )
@@ -429,8 +414,6 @@ fn plumbing_environment_does_not_change_the_fingerprint() {
     let plumbing = provider(plumbing, &model);
     assert_eq!(plumbing.identity(), original);
     assert_ne!(plumbing.launch_fingerprint(), launch);
-    // An endpoint or profile selector left in the identity environment
-    // selects a saved context. It is not launch plumbing.
     let mut endpoint = config.clone();
     endpoint.environment.insert(
         "ANTHROPIC_BASE_URL".into(),
@@ -514,8 +497,6 @@ fn fingerprint_tracks_workspace_policy_prompt_and_limits() {
         .identity(),
         original
     );
-    // A host's grants for its MCP stand-ins are not context: a fresh token
-    // each open never changes what a session resumes as.
     for token in ["first", "second"] {
         let (opened, _grant) = crate::sessions::StandInSessions::granted_by(Arc::new(TokenGrants(
             token,
@@ -528,7 +509,6 @@ fn fingerprint_tracks_workspace_policy_prompt_and_limits() {
         granted.stand_ins = opened;
         assert_eq!(provider(granted, &model).identity(), original);
     }
-    // Nor is the MCP server list (ADR 344, #391).
     let mut served = config.clone();
     served.mcp_servers = McpServerList::fixed(vec![StdioMcpServer {
         name: "nessa".into(),

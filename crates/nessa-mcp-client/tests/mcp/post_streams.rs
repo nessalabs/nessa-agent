@@ -149,7 +149,6 @@ async fn post_error_releases_held_body() {
 #[tokio::test]
 async fn post_ping_before_result_remains_live() {
     let (probe, body) = Probe::body();
-    // A server request can reuse the caller's numeric id. It is not a result.
     probe.event(json!({"jsonrpc":"2.0","id":1,"method":"ping"}));
     let peer = Peer::new(vec![body]);
     let (session, incoming) = session(peer.clone());
@@ -233,7 +232,6 @@ async fn post_eof_and_failure_settle_deadline_less_call() {
         let (session, incoming) = session(Peer::new(vec![body]));
         let connection =
             Connection::open_http(session.clone(), incoming, Arc::new(RuntimeClock::new()));
-        // call has no caller deadline: the watchdog only catches a missing EOF outcome.
         assert_eq!(
             bounded(connection.call("tools/list", None))
                 .await
@@ -278,7 +276,6 @@ async fn post_uncorrelated_eof_releases_normally() {
         SendOutcome::Done
     ));
     probe.released().await;
-    // Join the reader before checking that EOF published no failure.
     finish(&session).await;
     assert!(matches!(
         incoming.try_recv(),
@@ -289,7 +286,6 @@ async fn post_uncorrelated_eof_releases_normally() {
 #[tokio::test]
 async fn post_caller_cancellation_releases_body() {
     let (probe, body) = Probe::body();
-    // Observe a notice to establish reader admission before caller loss.
     probe.event(json!({"method":"notifications/tools/list_changed"}));
     let (session, incoming) = session(Peer::new(vec![body]));
     let connection =
@@ -312,7 +308,6 @@ async fn post_caller_cancellation_releases_body() {
 async fn post_close_joins_held_and_blocked_readers() {
     let (held, held_body) = Probe::body();
     let (blocked, blocked_body) = Probe::body();
-    // Saturate inbound delivery without relying on a reader polling handshake.
     for _ in 0..65 {
         blocked.event(json!({"method":"notifications/tools/list_changed"}));
     }
@@ -460,7 +455,6 @@ async fn post_cancellation_with_full_outgoing_queue_releases_active_body() {
         }
     })
     .await;
-    // Fill until the next notification is demonstrably waiting for queue space.
     tokio::task::yield_now().await;
     let mut queued = Box::pin(async {
         for _ in 0..65 {
@@ -522,8 +516,6 @@ async fn post_finished_waits_for_reader_destruction() {
     let mut finished = session.finished();
     session.shutdown();
     bounded(gate.entered.notified()).await;
-    // The controlled destructor keeps the reader physically live. Give the
-    // close worker a bounded opportunity to publish premature completion.
     let early = tokio::time::timeout(Duration::from_millis(50), finished.wait_for(|done| *done))
         .await
         .is_err();
@@ -776,8 +768,6 @@ async fn initialize_prefix_owns_one_matching_phase(unrelated: bool) {
         Arc::new(SessionClaims::default()),
     );
     let initialize = serde_json::to_vec(&json!({"id":1,"method":"initialize"})).unwrap();
-    // The scripted exchange is ready. Disable cooperative budget yielding so
-    // spawned GET workers remain unpolled while their captured owners are counted.
     assert!(matches!(
         tokio::task::unconstrained(session.dispatch(&initialize)).await,
         SendOutcome::Done

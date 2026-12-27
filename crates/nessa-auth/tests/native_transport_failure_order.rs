@@ -1,4 +1,3 @@
-//! Canonical TLS failure is visible while its original physical cleanup is held.
 use nessa_auth::{
     adapters::pairing::{GatewayTrust, NativeIdentity, NativeTransport, PairingCryptoError},
     application::pairing::PrivateKeyMaterial,
@@ -41,7 +40,6 @@ impl Write for HeldDrop {
 impl Drop for HeldDrop {
     fn drop(&mut self) {
         self.dropping.send(()).unwrap();
-        // Disconnection releases on assertion unwind as well as normal cleanup.
         let _ = self.release.recv_timeout(WAIT);
     }
 }

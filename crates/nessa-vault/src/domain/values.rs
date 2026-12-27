@@ -1,17 +1,13 @@
 use zeroize::Zeroizing;
-/// Secret bytes erase their allocation on drop and redact diagnostic formatting.
 #[derive(Clone)]
 pub struct Secret(Zeroizing<Vec<u8>>);
 impl Secret {
-    /// Take ownership of an allocation that will be erased on drop.
     pub fn new(value: Vec<u8>) -> Self {
         Self(Zeroizing::new(value))
     }
-    /// Borrow secret bytes for their intended consumer; keep them out of logs.
     pub fn as_slice(&self) -> &[u8] {
         self.0.as_slice()
     }
-    /// Transfer the erasing allocation into an existing internal byte-store port.
     pub fn into_zeroizing(self) -> Zeroizing<Vec<u8>> {
         self.0
     }
@@ -32,11 +28,9 @@ impl std::fmt::Debug for Secret {
         f.write_str("[REDACTED]")
     }
 }
-/// Internal, application-chosen entry identity, never a caller-selected wire path.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct EntryName(String);
 impl EntryName {
-    /// Admit a bounded lowercase ASCII entry identity, not a filesystem path.
     pub fn new(name: impl Into<String>) -> Result<Self, Failure> {
         let name = name.into();
         if name.is_empty()
@@ -49,7 +43,6 @@ impl EntryName {
         }
         Ok(Self(name))
     }
-    /// Borrow the validated application entry identity.
     pub fn as_str(&self) -> &str {
         &self.0
     }
@@ -63,7 +56,6 @@ impl VaultKey {
         self.password.is_some()
     }
 }
-/// State without any secret or stored entry metadata.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Status {
     Unconfigured,
@@ -79,7 +71,6 @@ impl Status {
         }
     }
 }
-/// Redacted failures are typed; wrong input and damaged ciphertext do not reset data.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Failure {
     Locked,

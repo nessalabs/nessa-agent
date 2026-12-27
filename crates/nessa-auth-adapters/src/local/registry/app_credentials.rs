@@ -1,6 +1,3 @@
-//! Durable app consent, owned by the same transaction as credential issuance.
-//! Ordinary Product proof and session entry do not admit this issuance.
-
 use super::{
     access_snapshot, check_secret, issue_fingerprint, parse_token, windows::catalogue_membership,
     LocalStoreError, Registry, RegistryFile, StoredCredential, StoredProof,
@@ -69,11 +66,6 @@ pub(super) struct AppIssueCommit<'a> {
 }
 
 impl AppStore {
-    /// The principal `app` has under this registry's owner, in
-    /// `organization` at `audience`: the one its credentials sign in as, and
-    /// the owner of every conversation it starts. The same whether or not
-    /// it holds a credential now, so the owner can still find and stop what
-    /// it started after a revoke.
     pub fn app_principal_for(
         &self,
         organization: &OrganizationId,
@@ -87,9 +79,6 @@ impl AppStore {
         app_principal(&owner, organization, audience, app).map_err(|_| LocalStoreError::Corrupt)
     }
 
-    /// Commit the app and exact operations selected by an authenticated owner.
-    /// This is a local auth operation, not a Product method. The approved
-    /// credential is not accepted by the ordinary Product verifier.
     pub async fn issue_app(
         &self,
         session: &AuthenticatedSession,
@@ -145,8 +134,6 @@ impl AppStore {
         if now >= approval.expires_at {
             return Err(LocalStoreError::Conflict);
         }
-        // The app is the owner's, whichever of the owner's surfaces approved
-        // it, so its conversations stay its own across a re-issue.
         let principal = app_principal(
             &owner_principal,
             context.organization_id(),
@@ -179,8 +166,6 @@ impl AppStore {
                 audience_id: audience.into(),
                 issued_at: now,
                 expires_at: Some(approval.expires_at),
-                // Only identity is provisioned in this slice; scoped operations
-                // are the consent record, not generic conversation grants.
                 grants: vec![CredentialGrantDto {
                     action: "app.identity".into(),
                     resource: ResourceDto {
@@ -210,8 +195,6 @@ impl AppStore {
         )
     }
 
-    /// Read a current app binding from the same snapshot as its issued scope and
-    /// receipt. This is secret-free registry inspection, not session admission.
     pub fn app_binding(
         &self,
         id: &CredentialId,
@@ -379,7 +362,6 @@ fn scoped_snapshot(
     ))
 }
 
-/// The owner's own principal.
 fn owner_principal(registry: &Registry) -> Result<PrincipalId, AccessError> {
     let owner_membership_id = registry
         .owner_membership_id
@@ -398,8 +380,6 @@ fn catalogue_person(registry: &Registry) -> Result<PrincipalId, AccessError> {
     PrincipalId::new(&member.principal_id).map_err(|_| AccessError::Unavailable)
 }
 
-/// The owner's desktop window membership: the active panel surface in the
-/// owner's organization, when one is provisioned.
 fn owner_panel(registry: &Registry) -> Option<&MembershipInputDto> {
     let owner_membership_id = registry.owner_membership_id.as_deref()?;
     let owner = registry
@@ -413,9 +393,6 @@ fn owner_panel(registry: &Registry) -> Option<&MembershipInputDto> {
     })
 }
 
-/// Registration is stable across credentials and scoped to this owner and
-/// deployment. A length-prefixed tuple keeps the derived ID bounded and
-/// separates its fields without imposing syntax on the opaque IDs.
 fn app_principal(
     owner: &PrincipalId,
     organization: &OrganizationId,
@@ -440,8 +417,6 @@ fn app_principal(
     ))
 }
 
-/// An existing subject must have retained approvals from this same
-/// registration. Its name alone does not make a legacy subject an app.
 pub(super) fn check_app_registration(
     registry: &Registry,
     request: &IssueCredentialRequest,
@@ -508,8 +483,6 @@ pub(super) fn approved_app_binding(
         .iter()
         .filter(|r| r.credential_id == credential.id().as_str());
     let receipt = receipts.next().ok_or(AccessError::Unavailable)?;
-    // The owner approved it, at their own credential or at their desktop
-    // window (the panel surface in the owner's organization); nobody else.
     let approved_by_owner = receipt.issuer_principal_id == owner.principal_id
         || owner_panel(registry)
             .is_some_and(|panel| receipt.issuer_principal_id == panel.principal_id);
@@ -654,9 +627,6 @@ mod tests {
         }
     }
 
-    /// The desktop window is the owner's own surface: Settings issues an
-    /// installed app its credential from there. Another admin surface may
-    /// not, and the binding names who approved it.
     #[test]
     fn the_owners_desktop_window_issues_and_no_other_surface_does() {
         let root = tempfile::tempdir().unwrap();
@@ -734,9 +704,6 @@ mod tests {
             panel.context().principal_id(),
             "APPCHATS-002: it reaches the chats of the window that opened it"
         );
-        // The app is the owner's whichever of the owner's surfaces approved
-        // it: issued again from the owner's own credential, it is the same
-        // app, so its conversations stay its own.
         let owner = ready(
             AuthenticateSession {
                 policy: &policy,
@@ -1152,9 +1119,6 @@ mod tests {
                 "{ask:?}"
             );
         }
-        // How much it already has is policy's too, asked by the credential
-        // alone where the work takes effect: a 33rd at work waits for one of
-        // 32 to settle, and a call that starts none is not held back.
         let usage = AdmitAppUsage {
             credentials: &app_store(&store),
             clock: &clock,
@@ -1190,10 +1154,8 @@ mod tests {
                 "{busy} at work, starts work: {starts_work}"
             );
         }
-        // It keeps at most 10000 conversations: the 10001st is refused.
         assert!(admits(9_999, 0, true, false));
         assert!(!admits(10_000, 0, true, false));
-        // Its credential speaks only for its own principal.
         assert!(matches!(
             ready(usage.execute(
                 &PrincipalId::new("owner").unwrap(),
@@ -1225,7 +1187,6 @@ mod tests {
             ),
             Err(AccessError::CredentialRevoked)
         ));
-        // A revoked credential is not asked about at all.
         assert!(matches!(
             ready(usage.execute(
                 &principal,
@@ -1411,7 +1372,6 @@ mod tests {
             assert_eq!(metadata.id, id);
             if let Some(first) = &first_subject {
                 assert_eq!(&metadata.principal_id, first);
-                // The same commit ends the earlier credential: an app holds one.
                 assert!(transitions.iter().any(|transition| {
                     transition.credential_id == "app-a"
                         && transition.cause
@@ -1432,7 +1392,6 @@ mod tests {
             ready(app_store(&store).issue_app(&owner, ambiguous_retry, &clock, &policy)),
             Err(LocalStoreError::Conflict)
         ));
-        // It stays ended after a restart, and the new one stays good.
         drop(store);
         let store = open_store(&path).unwrap();
         let first = CredentialId::new("app-a").unwrap();
@@ -1772,8 +1731,6 @@ mod tests {
                 advance: &advance,
             };
             let mut approval = request("app-late", "notes", PluginRight::RecordsRead);
-            // It is the approving session, not the proposed app credential,
-            // that expires during this second case.
             approval.expires_at = 250;
             assert!(matches!(
                 ready(app_store(&store).issue_app(&owner, approval, &clock, &policy)),

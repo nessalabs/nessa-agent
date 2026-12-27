@@ -1,4 +1,3 @@
-//! Bounded reads and transactional writes of original reset facts and captures.
 use super::{
     super::{
         audit::Record, codec, cursor, integer, invalid, journal, publication,
@@ -162,8 +161,6 @@ pub(in super::super) fn delivery(
         .transpose()
 }
 
-/// One owner of original source-change capture, whether discovered from a
-/// bounded head or from the first record of a replacement source.
 pub(in super::super) fn observe(
     transaction: &Transaction<'_>,
     registration: Uuid,

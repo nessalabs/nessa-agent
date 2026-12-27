@@ -1123,7 +1123,6 @@ impl NativeDeviceSession {
     }
     /// Pair using the existing code decoder and physical enrollment worker.
     pub fn enroll(&self, code: String) -> Result<Arc<NativeEnrollmentReceipt>, NativeCallError> {
-        // Erase the Rust-owned argument copy. Swift may retain its own input.
         let input = Zeroizing::new(code);
         let code = ManualCode::parse(input.as_bytes()).map_err(|value| {
             NativeCallError::from(SessionFailure::Enrollment(NativeClientError::Crypto(value)))

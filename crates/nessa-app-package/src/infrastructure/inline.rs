@@ -1,7 +1,3 @@
-//! The package profile: how large an app package may be, and the smaller cut
-//! that travels inline in one socket frame. The package verifier still owns
-//! the bytes.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use base64::{engine::general_purpose::STANDARD, Engine};
@@ -11,41 +7,26 @@ use crate::{
     ServerRuntime, VerifiedPackage, MAX_PATH_BYTES,
 };
 
-/// The most decoded bytes one app package holds, manifest and files
-/// together: the one owner of how large an app may be. A package past one
-/// socket frame travels in parts.
 pub const MAX_PACKAGE_BYTES: usize = 2 * 1024 * 1024;
 pub const MAX_PACKAGE_VERSION_BYTES: usize = 128;
-/// The most files one package holds.
 pub const MAX_PACKAGE_ASSETS: usize = 8;
-/// The most decoded bytes of a package that travels inline, in one 64 KiB
-/// socket frame with the rest of its request. Larger ones travel in parts.
 pub const MAX_INLINE_BYTES: usize = 44 * 1024;
-/// The largest page [`scaffold_inline_page_package`] takes under any app id
-/// of up to 64 bytes and a version of up to 16: the profile less what the
-/// starter adds around the page. A client offers to install a page only up
-/// to this size.
 pub const MAX_PAGE_BYTES: usize = MAX_PACKAGE_BYTES - 4 * 1024;
-/// The longest base64 field of a package in the profile.
 pub const MAX_ENCODED_BYTES: usize = MAX_PACKAGE_BYTES.div_ceil(3) * 4;
 const MAX_INLINE_ENCODED_BYTES: usize = MAX_INLINE_BYTES.div_ceil(3) * 4;
 
-/// One held asset in the inline authoring profile.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct InlineAsset {
     pub path: String,
     pub bytes_base64: String,
 }
 
-/// Held bytes for an app, base64 as the wire carries them. This is not an
-/// installed app or a grant.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct InlinePackage {
     pub manifest_base64: String,
     pub assets: Vec<InlineAsset>,
 }
 
-/// Stable authoring input refusals; none retain caller-provided bytes.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum InlineRefusal {
     InvalidEncoding,
@@ -85,11 +66,6 @@ impl From<PackageError> for InlineRefusal {
     }
 }
 
-/// Build and encode the same verified starter as the package owner: static,
-/// or a dynamic app whose server `server` runs.
-///
-/// # Errors
-/// Rejects invalid declarations or content outside the small inline profile.
 pub fn scaffold_inline_package(
     app_id: String,
     package_version: String,
@@ -99,11 +75,6 @@ pub fn scaffold_inline_package(
     encode_inline_package(&scaffold_package(app_id, package_version, server)?)
 }
 
-/// The inline starter whose page is `page` ([`scaffold_page_package`]).
-///
-/// # Errors
-/// Rejects a page that leaves the package outside the inline profile, and
-/// whatever the starter itself refuses.
 pub fn scaffold_inline_page_package(
     app_id: String,
     package_version: String,
@@ -138,11 +109,6 @@ pub fn encode_inline_package(package: &VerifiedPackage) -> Result<InlinePackage,
     })
 }
 
-/// Decode and verify the exact held bytes, keeping them for a caller that
-/// installs or renders what it checked.
-///
-/// # Errors
-/// Rejects invalid encoding, oversize input, and nonverifying packages.
 pub fn verify_inline_package(input: &InlinePackage) -> Result<VerifiedPackage, InlineRefusal> {
     verify_inline(input)
 }
@@ -176,8 +142,6 @@ fn verify_inline(input: &InlinePackage) -> Result<VerifiedPackage, InlineRefusal
     Ok(verify_package(manifest, held)?)
 }
 
-/// Whether `package`, already in the profile, travels inline: its decoded
-/// bytes fit one socket frame with the rest of a request.
 pub fn fits_inline(package: &InlinePackage) -> bool {
     package
         .assets
@@ -210,7 +174,6 @@ fn decoded_size(text: &str) -> Result<usize, InlineRefusal> {
 }
 
 fn decode(text: &str) -> Result<Vec<u8>, InlineRefusal> {
-    // STANDARD requires canonical padding and rejects nonzero trailing bits.
     STANDARD
         .decode(text)
         .map_err(|_| InlineRefusal::InvalidEncoding)

@@ -1,5 +1,3 @@
-//! The stored list's edits as pure rules: which entry an edit names, the
-//! reserved name, and a kept value.
 use super::{
     ConfiguredMcpServer, EditRefusal, EnvironmentNameRepeated, RemoteConfigured, RemoteServerSave,
     ServerEdit, ServerSave, StdioServer, StoredMcpServer, MANAGED_SERVER_NAME,
@@ -144,9 +142,6 @@ fn a_configured_server_prints_its_variable_names_never_their_values() {
     }
 }
 
-/// A server's variables are named once: given twice — whatever the values,
-/// in either order — the server is refused, naming the variable, rather than
-/// keeping one value silently.
 #[test]
 fn a_configured_server_refuses_a_repeated_variable_name() {
     for env in [
@@ -176,8 +171,6 @@ fn a_configured_server_refuses_a_repeated_variable_name() {
     assert_eq!(kept.env_names(), ["A", "B"]);
 }
 
-/// A variable given twice is said before a value missing for it: both are
-/// wrong here, and the repetition is the one reported.
 #[test]
 fn a_repeated_name_is_said_before_a_missing_value() {
     let list = vec![stored("a", &[])];
@@ -189,13 +182,6 @@ fn a_repeated_name_is_said_before_a_missing_value() {
     );
 }
 
-/// A kept value stays with its launch: a save that changes anything the
-/// process is started with, apart from the kept values themselves — the
-/// command, the arguments, a variable added, another variable's value, a
-/// variable left out — renamed or not, must give every value again.
-/// Otherwise a new command, or a variable such as `LD_PRELOAD` that loads
-/// code into the old one, could be pointed at a secret it was never given,
-/// and read it back through an inspection (#480 adversarial review).
 #[test]
 fn a_kept_value_is_refused_when_anything_else_in_the_launch_changes() {
     let list = vec![stored("a", &[("TOKEN", "secret"), ("URL", "https://a")])];
@@ -273,8 +259,6 @@ fn a_kept_value_is_refused_when_anything_else_in_the_launch_changes() {
             "{why}"
         );
     }
-    // The same launch keeps it, every other variable kept or given its
-    // stored value, renamed or not.
     for (previous, env) in [
         (None, same),
         (None, &[("TOKEN", None), ("URL", None)][..]),
@@ -286,7 +270,6 @@ fn a_kept_value_is_refused_when_anything_else_in_the_launch_changes() {
         assert_eq!(kept[0].stdio().unwrap().env()["TOKEN"], "secret");
         assert_eq!(kept[0].stdio().unwrap().env()["URL"], "https://a");
     }
-    // With nothing kept, anything may change.
     let given = relaunched(
         None,
         "/usr/bin/python3",

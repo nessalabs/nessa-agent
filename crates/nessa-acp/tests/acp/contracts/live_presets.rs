@@ -30,8 +30,6 @@ async fn turn(opened: &mut OpenedProviderSession, text: String, id: &str) -> Val
     let mut permissions = Vec::new();
     let (result, outcome_consumed) = loop {
         tokio::select! {
-            // Drain ready observations before completion so the evidence includes
-            // final tool output queued alongside the execution's result.
             biased;
             event = opened.events.next() => {
                 match event {
@@ -39,8 +37,6 @@ async fn turn(opened: &mut OpenedProviderSession, text: String, id: &str) -> Val
                         let update = event.into_update();
                         observations.push(format!("{update:?}"));
                         if let ExecutionUpdate::PermissionRequested { id, input, options, .. } = update {
-                            // Schema discovery has no action effects. Reject action
-                            // requests to distinguish native review from user consent.
                             let effect = if input.name == "ToolSearch" {
                                 PermissionEffect::Allow
                             } else {
@@ -203,8 +199,6 @@ async fn probe_presets(downgrade_boundaries: bool) {
         }
         return;
     }
-    // Candidate probing uses the real session mode RPC without publishing the
-    // mode in the catalog or weakening construction's availability check.
     for candidate in [ApprovalMode::Auto, ApprovalMode::Full] {
         let mut opened = provider
             .open(ProviderOpenRequest::without_startup_control(None))

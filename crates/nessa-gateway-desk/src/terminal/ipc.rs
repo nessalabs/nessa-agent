@@ -101,7 +101,6 @@ pub enum HelperMessage {
         id: String,
         status: Option<ProgramStatus>,
     },
-    /// A command the shell reported. The helper does not store it.
     Resume {
         id: String,
         change: ResumeChange,
@@ -119,10 +118,6 @@ pub enum HelperMessage {
     },
 }
 
-/// Whether a session the helper still knows is running.
-///
-/// An exit with no status (`Exited { status: None }`) is still an exit.
-/// `Running` is the only state `resume_saved` may leave in place.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum SessionLife {

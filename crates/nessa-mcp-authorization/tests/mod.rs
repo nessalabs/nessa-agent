@@ -1,4 +1,3 @@
-//! Row tests for remote MCP authorization.
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -615,7 +614,6 @@ async fn assert_refresh_token_survives_two_expiries(
             }),
         )
         .await;
-    // The injected clock starts at 1,000 ms. Each token lives for 60 seconds.
     let first = if rejected {
         owner.rejected(server(), Some(1), "Bearer").await
     } else {
@@ -644,7 +642,6 @@ async fn assert_refresh_token_survives_two_expiries(
             }),
         )
         .await;
-    // A new owner loads the acknowledged credential and authorization record.
     let restored = Arc::new(self::owner(memory.clone()));
     memory.advance_to(121_000).await;
     let second = restored.bearer(server()).await;
@@ -684,9 +681,6 @@ async fn a_rejected_bearer_refresh_without_a_new_refresh_token_preserves_the_old
     assert_refresh_token_survives_two_expiries(None, "refresh", true).await;
 }
 
-/// Holds `load` until two callers have entered it, then holds the later
-/// `load_secret` calls until the test releases them. The first two secret
-/// loads are the presence checks inside `existing`.
 struct GatedRecords {
     inner: Arc<MemoryAuthorization>,
     loads: AtomicUsize,
@@ -847,7 +841,6 @@ async fn two_callers_share_one_slot_so_revoke_refuses_both_bearers() {
     revoking.await.unwrap();
 }
 
-/// Blocks `store_secret` while `hold` is set, after counting the waiter.
 struct HoldStore {
     inner: Arc<MemoryAuthorization>,
     hold: AtomicBool,
@@ -897,7 +890,6 @@ impl AuthorizationRecords for HoldStore {
     }
 }
 
-/// Blocks a token-endpoint form post until released.
 struct GatedHttp {
     inner: Arc<MemoryAuthorization>,
     entered: AtomicUsize,
@@ -1447,8 +1439,6 @@ fn consent_state(consent_url: &str) -> String {
         .to_owned()
 }
 
-/// The first token POST waits until `released` passes its index. Later token
-/// posts wait the same way, then use the inner client.
 struct HoldTokenPosts {
     inner: Arc<MemoryAuthorization>,
     started: AtomicUsize,
@@ -1666,7 +1656,6 @@ impl AuthorizationRecords for FailingStore {
     }
 }
 
-/// Holds the revocation POST until `release` is set.
 struct HangRevoke {
     inner: Arc<MemoryAuthorization>,
     entered: AtomicBool,

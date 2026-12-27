@@ -1,13 +1,9 @@
-//! The deletion inventory decoder shared by live storage and verification.
-
 use super::encoding::decode;
 use crate::application::DeletionReadError;
 use crate::domain::{
     CredentialKind, DeletionEntry, DeletionFence, DeletionLog, Fingerprint, GrantRole,
 };
 
-/// Keeps the live grammar's accepted blank lines and noncanonical spellings.
-/// Verification separately compares the canonical representation.
 pub fn decode_inventory(text: &str) -> Result<DeletionLog, DeletionReadError> {
     match text.lines().next() {
         Some("nessa-deletion-inventory/1") => {}
@@ -21,7 +17,6 @@ pub fn decode_inventory(text: &str) -> Result<DeletionLog, DeletionReadError> {
 
 fn parse_entries(canonical: &str) -> Result<DeletionLog, ()> {
     let mut lines = canonical.lines();
-    // `decode_inventory` owns header/version validation before entering this helper.
     lines.next();
     let mut entries = Vec::new();
     for (index, line) in lines.enumerate() {

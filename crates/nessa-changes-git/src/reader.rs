@@ -35,24 +35,16 @@ const SCRUBBED_ENV: [&str; 8] = [
     "GIT_NAMESPACE",
 ];
 
-/// Read-only git, run as a process, and plain file reads. Every call runs
-/// with optional locks off, no lazy fetch, attributes from the empty tree
-/// and no attributes file but the repository's own, every filter driver
-/// configured anywhere emptied, no fsmonitor, no external diff and no
-/// textconv, so it writes nothing into the repository and runs no program
-/// any configuration names.
 #[derive(Clone)]
 pub struct GitRepositoryReader(Arc<Git>);
 
 struct Git {
     program: PathBuf,
     version: OnceLock<Result<(), SourceError>>,
-    /// The filter drivers configured for each root when it was last opened.
     filters: Mutex<HashMap<PathBuf, Vec<String>>>,
 }
 
 impl GitRepositoryReader {
-    /// `program` is the git to run, `git` from `PATH` in production.
     pub fn new(program: impl Into<PathBuf>) -> Self {
         Self(Arc::new(Git {
             program: program.into(),
@@ -519,8 +511,6 @@ struct Ran {
     stderr: Vec<u8>,
 }
 
-/// `path` under the repository's root, with every folder on the way a real
-/// folder (never a symlink out of the repository), and what is at its end.
 fn inside(repository: &RepositoryRoot, path: &RepoPath) -> Option<(PathBuf, std::fs::Metadata)> {
     let mut full = repository.root.clone();
     let parts: Vec<&str> = path.parts().collect();
@@ -537,9 +527,6 @@ fn inside(repository: &RepositoryRoot, path: &RepoPath) -> Option<(PathBuf, std:
     Some((full, metadata))
 }
 
-/// Opens the regular file at `full` for reading without following a
-/// symlink and without waiting on a pipe; `None` when nothing regular is
-/// there now. A file that is there and cannot be read fails.
 fn open_file(full: &Path) -> Result<Option<std::fs::File>, SourceError> {
     let mut options = std::fs::OpenOptions::new();
     options.read(true);
@@ -566,7 +553,6 @@ fn open_file(full: &Path) -> Result<Option<std::fs::File>, SourceError> {
     Ok(regular.then_some(file))
 }
 
-/// A symlink put where a file was, under `O_NOFOLLOW`.
 fn is_not_a_file(error: &std::io::Error) -> bool {
     #[cfg(unix)]
     {
@@ -579,9 +565,6 @@ fn is_not_a_file(error: &std::io::Error) -> bool {
     }
 }
 
-/// A git that `checked` found and that then cannot start: the folder it runs
-/// in went away, or something else failed. Never `GitUnavailable`, which only
-/// `checked` decides.
 fn spawn_failure(error: std::io::Error) -> SourceError {
     if error.kind() == ErrorKind::NotFound {
         SourceError::GitFailed("git or the repository's folder is gone".into())
@@ -639,7 +622,6 @@ fn modified_nanos(metadata: &std::fs::Metadata) -> u64 {
         })
 }
 
-/// The driver names in `git config --name-only --get-regexp ^filter\.`.
 fn filter_drivers(output: &[u8]) -> Vec<String> {
     let mut drivers: Vec<String> = String::from_utf8_lossy(output)
         .lines()
@@ -652,7 +634,6 @@ fn filter_drivers(output: &[u8]) -> Vec<String> {
     drivers
 }
 
-/// The mode git would give an untracked file at `path`.
 fn untracked_mode(path: &Path) -> u32 {
     let Ok(metadata) = std::fs::symlink_metadata(path) else {
         return 0o100_644;
@@ -670,9 +651,6 @@ fn untracked_mode(path: &Path) -> u32 {
     0o100_644
 }
 
-/// The rows of `git diff --raw --numstat -z --no-abbrev`: every raw record
-/// first, then every numstat record in the same order. A path `RepoPath`
-/// cannot name is left out and said so.
 fn parse_diff(output: &[u8]) -> Option<Tracked> {
     let mut tokens = output.split(|byte| *byte == 0).peekable();
     struct Raw {

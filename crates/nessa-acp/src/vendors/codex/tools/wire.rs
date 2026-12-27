@@ -87,8 +87,6 @@ impl ObservedTools {
     }
 }
 
-// This bounds the adapter's original-input cache, independently of the
-// controller's permission and tool-observation retention budgets.
 const MAX_RETAINED_INPUT_BYTES: usize = 1024 * 1024;
 
 fn same_input(retained: &str, incoming: &Value) -> Result<(), AgentError> {
@@ -174,8 +172,6 @@ fn observed_input(value: &Value, retained: Option<&str>, used: usize) -> Result<
             Err(_) => Input::Changed,
         });
     }
-    // Count encoded bytes before allocating the retained copy. Box<str> keeps
-    // capacity equal to its charged length rather than retaining spare capacity.
     if !json_fits(input, MAX_RETAINED_INPUT_BYTES - used) {
         return Err(protocol("tool input retention limit exceeded"));
     }
@@ -223,8 +219,6 @@ fn declared_name(value: &Value) -> Result<Option<&str>, AgentError> {
     match value.get("name") {
         None | Some(Value::Null) => Ok(None),
         Some(Value::String(name)) if bounded_name(name) => Ok(Some(name)),
-        // A rejected name can occupy the entire frame. Do not copy it into an
-        // error that teardown will retain and clone.
         Some(Value::String(_)) => Err(AgentError::Unsupported(
             "tool name is not a reviewable identity".into(),
         )),
@@ -310,8 +304,6 @@ fn normalize<'a>(
     for item in existing {
         match item.get("type").and_then(Value::as_str) {
             Some("terminal") => {
-                // Validated even though it is dropped: a malformed frame is a
-                // malformed frame whether or not this adapter can use the field.
                 identifier(item, "terminalId")?;
                 rewritten = true;
             }
@@ -339,11 +331,6 @@ fn normalize<'a>(
         accumulated = Some(whole);
         rewritten = true;
     } else if let Some(text) = optional_text(value, "rawOutput", "formatted_output")? {
-        // Codex's own aggregate, which is the whole of what the command printed
-        // and supersedes everything streamed before it. Carried as it stands
-        // rather than truncated: an oversized tool payload is the execution
-        // controller's to refuse, out loud, and not this adapter's to silently
-        // cut down.
         content.push(text_content(text));
         accumulated = Some(String::new());
         rewritten = true;
@@ -356,9 +343,6 @@ fn normalize<'a>(
         .as_object_mut()
         .ok_or_else(|| protocol("invalid tool call"))?;
     if content.is_empty() {
-        // Every entry this frame carried was a pointer this adapter cannot
-        // follow. Absent content leaves the observation's content unchanged;
-        // an empty list would read as content deliberately cleared.
         object.remove("content");
     } else {
         object.insert("content".into(), Value::Array(content));
@@ -458,7 +442,6 @@ fn mcp_result(value: &Value, mcp: bool) -> Result<Option<Vec<ToolContent>>, Agen
             }
             match result.get("structuredContent") {
                 None | Some(Value::Null) => {}
-                // Past the domain's bound it is said, not kept.
                 Some(structured) => content.push(
                     structured_result(structured).map_err(|error| protocol(&error.to_string()))?,
                 ),
@@ -496,12 +479,9 @@ pub(in crate::vendors::codex) fn tool_call(
         .get(&id)
         .map_or("", |tool| tool.output.as_str());
     let (frame, accumulated) = normalize(value, streamed)?;
-    // Validate the complete representation before retaining provider identity.
     let mut update = acp_tool_call(frame.as_ref())?;
     let mcp = is_mcp_call(value) || tools.entries.get(&id).is_some_and(|tool| tool.mcp);
     if let Some(result) = mcp_result(value, mcp)? {
-        // After whatever ACP content the frame carried, which Codex leaves empty
-        // for an MCP call today.
         let mut content = update.content().clone().unwrap_or_default();
         content.extend(result);
         update = update.with_content(content);
@@ -600,9 +580,6 @@ pub(in crate::vendors::codex) fn permission_input(
         .ok_or_else(|| protocol("missing permission tool"))?;
     let id = identifier(tool, "toolCallId")?;
     let name = review_name(tool, tools.entries.get(id))?;
-    // File-edit approvals in the pinned adapter carry locations on toolCall,
-    // not rawInput. Preserve that request as evidence; the execution's existing
-    // observation retains the previously streamed diff for the same tool ID.
     let observed = tools.entries.get(id);
     let retained = observed.and_then(|tool| tool.input.as_deref());
     let arguments_json = match tool.get("rawInput") {

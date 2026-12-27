@@ -16,10 +16,6 @@ use url::{Host, Url};
 
 pub const ENDPOINT_FILE: &str = "gateway-endpoint.json";
 
-/// Atomically replaces the endpoint record in this stage and instance's log directory.
-///
-/// `root` must already be a private directory owned by the current OS user;
-/// `directory` is a relative namespace resolved by the caller.
 pub struct FileEndpointPublication {
     root: PathBuf,
     directory: PathBuf,
@@ -88,10 +84,6 @@ fn publication_failed(operation: &'static str, error: io::Error) -> io::Error {
     error
 }
 
-/// Private endpoint record plus bounded unauthenticated health correlation.
-///
-/// `root` must already be a private directory owned by the current OS user;
-/// `directory` is a relative namespace resolved by the caller.
 pub struct FileEndpointDiscovery {
     root: PathBuf,
     directory: PathBuf,
@@ -102,11 +94,6 @@ impl FileEndpointDiscovery {
         Self { root, directory }
     }
 
-    /// Read and health-check the complete managed endpoint advertisement.
-    ///
-    /// Native service adapters use the managed identity to correlate the OS
-    /// process with the portable runtime. Ordinary clients consume the narrower
-    /// [`EndpointDiscovery`] result below.
     pub fn discover_advertisement(&self) -> io::Result<Option<GatewayEndpointAdvertisement>> {
         let path = self.directory.join(ENDPOINT_FILE);
         let mut file = match nessa_local_storage::open_beneath(

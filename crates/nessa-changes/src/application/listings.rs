@@ -6,9 +6,6 @@ use tokio::sync::oneshot;
 
 type Waiting<T> = Vec<oneshot::Sender<T>>;
 
-/// One run per key at a time, shared by everyone waiting when it starts
-/// (`docs/state/services/gateway/change-listing.md`). A key present in the
-/// map has a run going; its list is who waits for the next run.
 pub struct Listings<K, T> {
     roots: Arc<Mutex<HashMap<K, Waiting<T>>>>,
 }
@@ -26,8 +23,6 @@ where
     K: Clone + Eq + Hash + Send + 'static,
     T: Clone + Send + 'static,
 {
-    /// The answer of the first run of `key` that starts after this call.
-    /// `None` when that run ended without an answer (it panicked).
     pub async fn join<F, Fut>(&self, key: K, run: F) -> Option<T>
     where
         F: Fn() -> Fut + Send + 'static,
@@ -54,9 +49,6 @@ where
     }
 }
 
-/// Takes the key's entry out of the map when its driver ends any way other
-/// than finding nobody waiting, so a panic never leaves a key that looks
-/// busy forever.
 struct Running<K: Eq + Hash, T> {
     roots: Arc<Mutex<HashMap<K, Waiting<T>>>>,
     key: K,

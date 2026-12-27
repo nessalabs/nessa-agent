@@ -194,8 +194,6 @@ async fn an_unanswered_read_is_allowed_when_its_shorter_deadline_passes() {
     }
 }
 
-// `permission-read-sparse` names only the tool on the permission frame; the
-// read is judged on what the earlier tool_call said about it.
 async fn a_read_is_allowed_at_its_deadline(mode: &str) {
     let mut review = pending(mode).await;
     assert_eq!(
@@ -335,7 +333,6 @@ async fn a_human_answer_before_the_deadline_is_the_one_that_stands() {
         "reviewer"
     );
 
-    // The deadline later passing must not replace the answer already given.
     review.clock.advance(Duration::from_secs(30));
     let late = timeout(Duration::from_millis(400), review.opened.events.next()).await;
     assert!(
@@ -375,9 +372,6 @@ async fn an_answer_already_waiting_at_the_deadline_beats_the_deadline() {
     .await
     .expect("the review's deadline was never armed");
 
-    // Admit the person's answer without letting the worker run, then reach
-    // the deadline. Both are ready in the same wait; the answer was already
-    // queued, so it is the one taken.
     let mut answering = review
         .opened
         .session
@@ -415,10 +409,6 @@ async fn an_answer_already_waiting_at_the_deadline_beats_the_deadline() {
 #[tokio::test(flavor = "current_thread")]
 async fn an_unrelated_command_already_queued_does_not_hold_a_due_deadline() {
     let _slot = process_test_slot().await;
-    // The provider has left a frame unfinished. Dispatching another prompt
-    // drains that output before it returns, so it cannot return until the
-    // review is answered. Queuing the prompt and reaching the deadline in
-    // one wait must still settle the deadline.
     let mut review = pending("permission-unfinished-frame").await;
     timeout(Duration::from_secs(5), async {
         loop {
@@ -436,9 +426,6 @@ async fn an_unrelated_command_already_queued_does_not_hold_a_due_deadline() {
     .await
     .expect("the review's deadline was never armed");
 
-    // Queue another prompt without letting the worker run, then reach the
-    // deadline. The prompt is not an answer to the due review. Taking it
-    // first waits on the unfinished frame and never settles the deadline.
     let mut second = review
         .opened
         .session
@@ -563,10 +550,6 @@ impl ExecutionAudit for AnswerAuditThatFails {
     }
 }
 
-// Two answers to the due review are queued as the deadline passes. The
-// first fails its audit, which ends the drive loop. The second was admitted
-// too, so teardown still answers it: it is told the review is already
-// decided, not that the session went away.
 #[tokio::test(flavor = "current_thread")]
 async fn an_admitted_command_outlives_a_deadline_batch_that_stops() {
     let _slot = process_test_slot().await;
@@ -669,7 +652,6 @@ async fn a_failed_answer_audit_still_denies_and_the_turn_continues() {
         promptly(active).await.unwrap(),
         Ok(ExecutionOutcome::Completed)
     );
-    // The two dropped answer records are retained, and shutdown says so.
     let closing = opened
         .session
         .shutdown(SessionCloseRequest::Explicit(close_action()));
@@ -822,8 +804,6 @@ async fn a_turn_that_ends_with_a_request_pending_does_not_answer_it_later() {
         update,
         ExecutionUpdate::DeadlineAnswered { id, .. } if id == &first_id
     )));
-    // Turn 2 starts at once, while turn 1's deadline is still in the future,
-    // and stays open. Advancing past that deadline must not answer turn 1.
     let second = start(&review.opened, "second").await;
     match next(&mut review.opened).await {
         ExecutionUpdate::Message(chunk) if chunk.as_str() == "turn-2-open" => {}
@@ -864,8 +844,6 @@ async fn a_provider_cancelled_turn_forgets_the_armed_deadline() {
     let (root, mut config, model) =
         test_acp_configuration("permission-deadline-provider-cancel", 16);
     config.execution_timeout = None;
-    // Longer than the review's 30 second wait, so the grace outlasts it and
-    // the provider is still alive when that wait runs out.
     config.shutdown_grace = Duration::from_secs(60);
     let clock = manual_clock(&mut config);
     let binding = AcpBinding::<Claude>::new(
@@ -893,8 +871,6 @@ async fn a_provider_cancelled_turn_forgets_the_armed_deadline() {
     };
     std::fs::write(root.path().join("release-provider-cancel"), "yes").unwrap();
     appeared(&root.path().join("provider-cancel-sent")).await;
-    // Teardown has sent session/cancel and is inside the grace. The provider
-    // is held there. Finished(Cancelled) is published when that hold ends.
     appeared(&root.path().join("cancel-observed")).await;
     clock.advance(Duration::from_secs(30));
     assert_no_deadline_for(&id, &mut opened).await;
@@ -930,8 +906,6 @@ async fn close_during_a_pending_request_forgets_the_deadline() {
     let audit = Arc::new(RecordingAudit::default());
     let (root, mut config, model) = test_acp_configuration("permission-deadline-close-hold", 16);
     config.execution_timeout = None;
-    // Longer than the review's 30 second wait, so the grace outlasts it and
-    // the provider is still alive when that wait runs out.
     config.shutdown_grace = Duration::from_secs(60);
     let clock = manual_clock(&mut config);
     let binding = AcpBinding::<Claude>::new(
@@ -1004,8 +978,6 @@ async fn stopping_a_turn_during_a_pending_request_holds_the_next_prompt() {
     let audit = Arc::new(RecordingAudit::default());
     let (root, mut config, model) = test_acp_configuration("permission-deadline-stop", 16);
     config.execution_timeout = None;
-    // Longer than the pending review's wait, so running that wait out does not
-    // also expire the stopped prompt's grace.
     config.shutdown_grace = Duration::from_secs(60);
     config.refusal = ConfiguredRefusal::stopping(StopKind::EndTurn, super::stopping_rule());
     let clock = manual_clock(&mut config);
@@ -1215,10 +1187,6 @@ impl ExecutionAudit for SlowFirstAnswer {
     }
 }
 
-// The read (8 s) falls due with answers to it and to the write (30 s)
-// already queued. Recording the read's answer takes until the write is due
-// too. The write's answer was admitted before its deadline, so it decides
-// the write, not the deadline.
 #[tokio::test(flavor = "current_thread")]
 async fn a_review_due_during_another_settlement_keeps_its_queued_answer() {
     let _slot = process_test_slot().await;
@@ -1615,8 +1583,6 @@ async fn a_person_choosing_codex_decline_then_an_unasked_cancel_ends_the_session
     assert_gone(&root, "pid");
 }
 
-// Only a refusal stops the turn. An allow that carries Codex's stopping id
-// is still an allow, so the cancel after it was not asked for.
 #[tokio::test]
 async fn an_allow_named_cancel_then_an_unasked_cancel_ends_the_session() {
     let _slot = process_test_slot().await;

@@ -1,27 +1,3 @@
-//! The Cloudflare provider: `cloudflared`, pinned and checked, run as a
-//! shepherd service whose public address is read from its own metrics
-//! (`docs/design/auth/tunnel.md`, "Running cloudflared"). This file is the
-//! only one that knows Cloudflare exists.
-//!
-//! ```text
-//! launch ──▶ a refusal's reason recorded in LaunchRefusal (emptied when it goes ahead)
-//!        ──▶ <tunnel>/cloudflared-<version>/cloudflared, digest checked
-//!            (downloaded from the pinned URL, size and digest checked, when missing)
-//!        ──▶ quick: cloudflared tunnel --url http://<ingress>
-//!            named: cloudflared tunnel run --token-file <tunnel>/token (written by Settings, `files`),
-//!                   revision "token <fingerprint>"
-//!            both:  --no-autoupdate --loglevel warn --metrics 127.0.0.1:<port>, HOME=<tunnel>,
-//!                   nothing else inherited, output to <tunnel>/cloudflared.log
-//!            (<port>: the kept program's, read through KeptTunnel, when the launch on it is exactly
-//!             the one recorded and no launch of this run has run yet, so shepherd takes it back;
-//!             else one free now)
-//! ready  ──▶ asked on the metrics port the running program's own record names:
-//!            GET /ready is 200, and for quick GET /quicktunnel names its hostname
-//! ```
-//!
-//! Arrows are steps in order. The token is passed in a file only the gateway
-//! can read, never on the command line where other users see it; this file
-//! only points at it.
 use super::files::TunnelFiles;
 use crate::tunnel::application::{CloudflareTunnel, LaunchRefusal, TunnelFailure};
 use async_trait::async_trait;
@@ -48,20 +24,13 @@ use std::{
 };
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-/// The pinned release, compiled in: a gateway cannot be pointed at another.
 const PINS: &str = include_str!("../../../data/tunnel-releases.json");
-/// How long a started `cloudflared` has to connect and name its address.
 pub const READY_WITHIN: Duration = Duration::from_secs(60);
-/// Its log, beside it: what it writes goes here, for as long as it runs.
 const LOG: &str = "cloudflared.log";
-/// How long one metrics request may take.
 const PROBE_DEADLINE: Duration = Duration::from_secs(2);
-/// The most of a metrics answer that is read.
 const MAX_PROBE_BYTES: usize = 8 * 1024;
-/// The program's name inside its archive and in its directory.
 const PROGRAM: &str = "cloudflared";
 
-/// The pin file.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Pins {
@@ -71,7 +40,6 @@ struct Pins {
     builds: Vec<PinnedBuild>,
 }
 
-/// One platform's pinned build.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PinnedBuild {
@@ -87,8 +55,6 @@ pub struct PinnedBuild {
     version: String,
 }
 
-/// What the pinned URL serves: the program itself, or a gzipped tar
-/// holding it.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 enum Packaging {
@@ -97,7 +63,6 @@ enum Packaging {
 }
 
 impl PinnedBuild {
-    /// This machine's pinned build, or `None` when there is none.
     pub fn for_this_machine() -> Option<Self> {
         let operating_system = match std::env::consts::OS {
             "macos" => "macos",
@@ -121,20 +86,13 @@ impl PinnedBuild {
     }
 }
 
-/// Which program runs.
 pub enum Program {
-    /// The pinned build, downloaded and checked into the tunnel directory.
     Pinned(PinnedBuild),
-    /// A program named by `NESSA_TUNNEL_PROGRAM` in a debug build: how the
-    /// stress check stands in for Cloudflare. A release build never reads it.
     Given(PathBuf),
-    /// No pinned build for this machine.
     Unsupported,
 }
 
 impl Program {
-    /// The pinned build, or in a debug build the stand-in named in the
-    /// environment.
     pub fn chosen() -> Self {
         if cfg!(debug_assertions) {
             if let Some(given) = std::env::var_os("NESSA_TUNNEL_PROGRAM") {
@@ -145,27 +103,17 @@ impl Program {
     }
 }
 
-/// Makes the source a pinned build is downloaded from. Called, and its
-/// source dropped, only on a blocking thread: the HTTPS source holds a
-/// blocking client, whose own runtime must never be dropped inside the
-/// gateway's.
 pub type MakeArchives = Arc<dyn Fn() -> Option<Box<dyn ArchiveSource>> + Send + Sync>;
 
-/// `cloudflared` as a shepherd service reporting the tunnel's address.
 pub struct CloudflareService {
-    /// `<namespace>/tunnel`, private to the gateway.
     files: TunnelFiles,
     directory: PathBuf,
     program: Program,
     archives: MakeArchives,
     tunnel: CloudflareTunnel,
     ingress: SocketAddr,
-    /// The program a last run left running: a run's first launch asks it.
     kept: Arc<dyn KeptTunnel>,
-    /// Whether a launch of this run has started or been taken back: until
-    /// one has, a launch reuses the kept program's metrics port.
     ran: AtomicBool,
-    /// Why the last launch was refused, which the status is read from.
     refused: LaunchRefusal,
 }
 
@@ -200,7 +148,6 @@ impl CloudflareService {
         }
     }
 
-    /// Make its program ready to start: downloaded and checked, once.
     async fn prepare(&self) -> Result<(), TunnelFailure> {
         private_directory(&self.directory).map_err(|_| TunnelFailure::Unavailable("storage"))?;
         match &self.program {
@@ -224,11 +171,6 @@ impl CloudflareService {
         }
     }
 
-    /// The launch on the port the program a last run left running was
-    /// started with, as its kept record says, when that launch is exactly
-    /// the one recorded: shepherd then takes the program back. Asked only
-    /// until a launch of this run has started or been taken back. A record
-    /// that cannot be read takes back nothing.
     async fn kept_launch(&self) -> Result<Option<ServiceLaunch>, TunnelFailure> {
         if self.ran.load(Ordering::SeqCst) {
             return Ok(None);
@@ -236,7 +178,6 @@ impl CloudflareService {
         let left = match self.kept.left_running().await {
             Ok(Some(left)) => left,
             Ok(None) => return Ok(None),
-            // The lookup logged why; the program is started anew.
             Err(KeptLookupFailed) => return Ok(None),
         };
         let Some(port) = metrics_port_in(&left.args) else {
@@ -246,10 +187,6 @@ impl CloudflareService {
         Ok((StartedAs::of(&launch) == left.started_as).then_some(launch))
     }
 
-    /// What to run this time: the kept program's own launch when it is
-    /// still this one, else one reporting on a port free now. A port is
-    /// never reused for a different launch, which would start it on a port
-    /// another program could take while the old one is ended.
     async fn launch_spec(&self) -> Result<ServiceLaunch, TunnelFailure> {
         if let Some(launch) = self.kept_launch().await? {
             return Ok(launch);
@@ -258,16 +195,11 @@ impl CloudflareService {
         self.launch_on(port)
     }
 
-    /// The launch reporting on `port`. Everything that makes it a different
-    /// program is in the spec, and the token, which is only named there by
-    /// its file, is in the revision, so shepherd takes back a program a last
-    /// run left running only when it is still this one.
     fn launch_on(&self, port: u16) -> Result<ServiceLaunch, TunnelFailure> {
         let program = self.program_path()?;
         let mut args: Vec<OsString> = vec![
             "tunnel".into(),
             "--no-autoupdate".into(),
-            // What it logs goes to a file that lives as long as it does.
             "--loglevel".into(),
             "warn".into(),
             "--metrics".into(),
@@ -288,9 +220,6 @@ impl CloudflareService {
         }
         let spec = ProcessSpec::new(program)
             .args(args)
-            // HOME is the tunnel directory, so a person's own
-            // `~/.cloudflared` setup is never read: a config file there
-            // would turn a quick tunnel off.
             .env(EnvPolicy::Clear(vec![(
                 "HOME".into(),
                 self.directory.clone().into(),
@@ -303,8 +232,6 @@ impl CloudflareService {
         })
     }
 
-    /// The address a running program reports once it is ready, asked on
-    /// the metrics port its own launch named.
     async fn address(&self, args: &[String]) -> Option<TunnelAddress> {
         let port = metrics_port_in(args)?;
         let (status, _) = probe(port, "/ready").await.ok()?;
@@ -328,8 +255,6 @@ impl CloudflareService {
 impl Service for CloudflareService {
     type Ready = TunnelAddress;
 
-    /// A refusal's reason is recorded for the status; its words are only
-    /// logged.
     async fn launch(&self) -> Result<ServiceLaunch, ServiceFailure> {
         let launched = match self.prepare().await {
             Ok(()) => self.launch_spec().await,
@@ -344,7 +269,6 @@ impl Service for CloudflareService {
         &self,
         instance: &ServiceInstance,
     ) -> Result<Option<TunnelAddress>, ServiceFailure> {
-        // Only a started or taken-back run is asked whether it is ready.
         self.ran.store(true, Ordering::SeqCst);
         let args = instance
             .record
@@ -355,20 +279,16 @@ impl Service for CloudflareService {
     }
 }
 
-/// The program a last run left running for the tunnel, as its record says.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LeftRunning {
-    /// The arguments it was started with.
     pub args: Vec<String>,
     pub started_as: StartedAs,
 }
 
-/// What a kept program was started as: compared with a launch, never read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StartedAs(SpecFingerprint);
 
 impl StartedAs {
-    /// What `launch` starts a program as.
     pub fn of(launch: &ServiceLaunch) -> Self {
         Self(SpecFingerprint::of(
             &launch.spec,
@@ -377,20 +297,14 @@ impl StartedAs {
     }
 }
 
-/// The program left running could not be looked up.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct KeptLookupFailed;
 
-/// Where the program a last run left running is recorded, outside this
-/// process. Composition injects shepherd's records ([`ShepherdKept`]);
-/// tests substitute their own.
 #[async_trait]
 pub trait KeptTunnel: Send + Sync {
-    /// The live program kept for the tunnel that no other owner holds.
     async fn left_running(&self) -> Result<Option<LeftRunning>, KeptLookupFailed>;
 }
 
-/// The tunnel's program as shepherd keeps it, under one name.
 pub struct ShepherdKept {
     kept: KeptProcesses,
     name: KeptName,
@@ -419,7 +333,6 @@ impl KeptTunnel for ShepherdKept {
     }
 }
 
-/// The loopback port a launch's `--metrics` names.
 fn metrics_port_in(args: &[String]) -> Option<u16> {
     args.iter()
         .skip_while(|arg| *arg != "--metrics")
@@ -430,13 +343,6 @@ fn metrics_port_in(args: &[String]) -> Option<u16> {
         .map(|metrics| metrics.port())
 }
 
-/// The address a quick tunnel's `/quicktunnel` answer names: a bare
-/// `trycloudflare.com` hostname, served over HTTPS. Whatever answers on the
-/// metrics port is believed only that far, since a local program could
-/// answer there first. A `stand_in` (`NESSA_TUNNEL_PROGRAM`, debug builds
-/// only) may name a whole origin, which is how the stress check's names its
-/// loopback edge; the address type still refuses plain HTTP to anything but
-/// loopback.
 fn quick_address(body: &[u8], stand_in: bool) -> Option<TunnelAddress> {
     #[derive(Deserialize)]
     struct Quick {
@@ -461,10 +367,8 @@ fn quick_address(body: &[u8], stand_in: bool) -> Option<TunnelAddress> {
     TunnelAddress::try_from(origin).ok()
 }
 
-/// Where every quick tunnel's hostname is.
 const QUICK_DOMAIN: &str = ".trycloudflare.com";
 
-/// One `GET` to the metrics server on loopback: its status and body.
 async fn probe(port: u16, path: &str) -> io::Result<(u16, Vec<u8>)> {
     nessa_timer::clock::timeout(PROBE_DEADLINE, async {
         let mut stream =
@@ -486,7 +390,6 @@ async fn probe(port: u16, path: &str) -> io::Result<(u16, Vec<u8>)> {
     .map_err(|_| io::Error::from(io::ErrorKind::TimedOut))?
 }
 
-/// An HTTP/1.1 answer's status and body.
 fn parse_answer(answer: &[u8]) -> Option<(u16, Vec<u8>)> {
     let head_end = answer.windows(4).position(|window| window == b"\r\n\r\n")?;
     let head = std::str::from_utf8(&answer[..head_end]).ok()?;
@@ -500,7 +403,6 @@ fn parse_answer(answer: &[u8]) -> Option<(u16, Vec<u8>)> {
     Some((status, answer[head_end + 4..].to_vec()))
 }
 
-/// A loopback port free now, for the metrics server.
 fn free_loopback_port() -> io::Result<u16> {
     std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).map(|listener| {
         listener
@@ -510,16 +412,12 @@ fn free_loopback_port() -> io::Result<u16> {
     })
 }
 
-/// Where the pinned build's program is kept.
 fn installed(directory: &Path, build: &PinnedBuild) -> PathBuf {
     directory
         .join(format!("cloudflared-{}", build.version))
         .join(PROGRAM)
 }
 
-/// Make the pinned build's program ready: keep it when it is already there
-/// and matches its digest, else download, check and unpack it. Nothing that
-/// does not match its pinned size and digest is ever made runnable (row T12).
 pub fn install(
     directory: &Path,
     build: &PinnedBuild,
@@ -564,7 +462,6 @@ pub fn install(
     result.map(|()| program)
 }
 
-/// Unpack the program from the checked download into place, checked again.
 fn unpack(file: &mut File, build: &PinnedBuild, release: &Path) -> Result<(), TunnelFailure> {
     let storage = |_| TunnelFailure::Unavailable("storage");
     let partial = release.join(format!("{PROGRAM}.part"));
@@ -574,8 +471,6 @@ fn unpack(file: &mut File, build: &PinnedBuild, release: &Path) -> Result<(), Tu
         .truncate(true)
         .open(&partial)
         .map_err(storage)?;
-    // At most one byte more than pinned is copied, so a longer program is
-    // seen without writing all of it.
     let limit = build.program_bytes + 1;
     match build.packaging {
         Packaging::Program => {
@@ -618,7 +513,6 @@ fn unpack(file: &mut File, build: &PinnedBuild, release: &Path) -> Result<(), Tu
     .map_err(storage)
 }
 
-/// A directory only the gateway's user can enter.
 fn private_directory(path: &Path) -> io::Result<()> {
     fs::create_dir_all(path)?;
     #[cfg(unix)]

@@ -1,4 +1,3 @@
-//! The native session uses the real paired gateway, physical cache and private scope.
 #[path = "native_session/clock.rs"]
 mod clock;
 use super::fixtures::{Gateway, Setup};
@@ -15,8 +14,6 @@ use serde_json::Value;
 use std::{ffi::OsStr, net::SocketAddr, path::Path, process::Command, sync::Arc};
 use uuid::Uuid;
 
-/// Opt-in generated Swift executable, linked against the same shared library.
-/// No executable configured means this explicit host probe is ignored by default.
 #[test]
 #[ignore = "set NESSA_NATIVE_SWIFT_CHECK to the compiled generated-Swift harness"]
 fn generated_swift_runs_paired_native_lifecycle() {
@@ -38,8 +35,6 @@ fn generated_swift_runs_paired_native_lifecycle() {
     let _revoked = Gateway::start_mode(&root, "revoke");
     run_swift(&binary, "terminal", &profile, &setup);
 
-    // A separate paired scope changes its receiver epoch after a confirmed page.
-    // This exercises the native driver's refusal recheck, not the CLI's owner.
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("gateway");
     let _epoch = Gateway::start_mode(&root, "epoch");
@@ -151,8 +146,6 @@ fn native_refusal_rechecks_pinned_status_without_purging_confirmed_partial_histo
         panic!("offline reopen lost confirmed partial history");
     };
     assert_eq!(saved.progress(), partial.progress());
-    // Startup retires the previous read owner: retained facts stay unchanged,
-    // while the passive projection reports that it has not been refreshed.
     let mut expected = serde_json::to_value(partial.view()).unwrap();
     assert_eq!(expected["transcriptState"], "unknown");
     expected["transcriptState"] = Value::from("stale");
@@ -228,8 +221,6 @@ fn native_session_keeps_paired_records_offline_reopens_and_purges_on_terminal() 
     let address: SocketAddr = profile["gatewayAddress"].as_str().unwrap().parse().unwrap();
     let state_root = Path::new(profile["stateRoot"].as_str().unwrap());
     let state_directory = Path::new(profile["stateDirectory"].as_str().unwrap());
-    // This lifecycle assertion requires a completed pass, not wall-clock expiry.
-    // The separate budget regression advances this same clock explicitly.
     let open = || {
         NativeSession::open_with_clock(
             state_root,
@@ -334,7 +325,6 @@ fn native_session_keeps_paired_records_offline_reopens_and_purges_on_terminal() 
         resumed.bind_saved_receiver(),
         Err(SessionFailure::NoCredential)
     ));
-    // Escaped snapshots remain historical owned evidence after terminal purge.
     assert_eq!(serde_json::to_value(original.view()).unwrap(), view);
     resumed.close().unwrap();
     let recovered = open();

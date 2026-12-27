@@ -26,28 +26,14 @@ use std::sync::{
 use tokio::sync::watch;
 use uuid::Uuid;
 
-/// Surface recorded as the initiator of a warm-up. The gateway acts as its own
-/// principal here; no human asked for this and none is claimed.
 const WARM_UP_SURFACE: &str = "runtime_warm_up";
 const GATEWAY_PRINCIPAL: &str = "gateway";
 
-/// Session ports used by the warm-up's disposable SDK conversation.
 pub struct WarmUpSessionPorts {
     pub storage: Arc<dyn SessionStorage>,
     pub message_commit_clock: Arc<dyn MessageCommitClock>,
 }
 
-/// Runs the configured runtime through a full open and close, once, so the
-/// operating system's first-execution scan is paid before anyone is waiting.
-///
-/// Cloning shares the single run. Whoever asks first starts it, everyone else
-/// waits for that one — a first message arriving mid-warm-up must not start a
-/// second cold launch.
-///
-/// The run belongs to a task of its own rather than to whoever triggered it,
-/// because the conversation that waits here is cancellable by design: a caller
-/// giving up must not abandon a launch half-finished, nor let the next caller
-/// start a second one.
 #[derive(Clone)]
 pub struct AgentWarmUp {
     inner: Arc<Inner>,
@@ -83,8 +69,6 @@ struct PreparationAttempt {
 }
 
 impl AgentWarmUp {
-    /// Prepare a warm-up for one configured runtime. Nothing runs until
-    /// [`Self::start`] or a waiting caller asks for it.
     pub fn new(
         provider: Arc<dyn AgentProvider>,
         execution_audit: Arc<dyn ExecutionAudit>,
@@ -114,9 +98,6 @@ impl AgentWarmUp {
         }
     }
 
-    /// Whether this warm-up may still hold a provider process or its use: it
-    /// is running, or it settled keeping ownership it could not confirm
-    /// released (ADR 221). One that never started holds nothing.
     pub fn may_hold_resources(&self) -> bool {
         if !self.inner.started.load(Ordering::SeqCst) {
             return false;
@@ -127,24 +108,16 @@ impl AgentWarmUp {
         }
     }
 
-    /// Begin the warm-up in the background and return immediately.
-    ///
-    /// Called once the gateway is listening, so the scan happens while the user
-    /// is still looking at the window rather than inside their first request.
     pub fn start(&self) {
         self.begin();
     }
 
-    /// Start the one run, if nobody has. Returns without waiting for it.
     fn begin(&self) {
         if self.inner.started.swap(true, Ordering::SeqCst) {
             return;
         }
         let warm_up = self.clone();
         tokio::spawn(nessa_telemetry::background("agent_warm_up", async move {
-            // Supervised, so a panic in an adapter is this task's problem and
-            // not a waiter's: a waiter is promised a wait, not an unwind from
-            // work it did not start, and must not be parked forever either.
             let running = nessa_telemetry::spawn({
                 let warm_up = warm_up.clone();
                 async move { warm_up.run().await }
@@ -183,27 +156,13 @@ impl AgentWarmUp {
         }
     }
 
-    /// Wait for the single run to finish, starting it if nobody has yet.
-    ///
-    /// Every caller joins the same run, which is the point: a first message
-    /// arriving mid-warm-up must not start a second cold launch. Returns when
-    /// the run has settled, successfully or not. Cancelling this wait abandons
-    /// only the wait — the run keeps going and the next caller joins it.
     pub async fn wait_until_settled(&self) {
         let _ = self.wait_for_terminal().await;
     }
 
-    /// Wait for this run's immutable terminal projection.
-    ///
-    /// The projection keeps preparation, launch ownership, audit delivery and
-    /// completion-record delivery separate. A retained launch owner is kept by
-    /// this warm-up for the process lifetime; callers must not infer release
-    /// from the fact that the run settled.
     pub async fn wait_for_terminal(&self) -> Arc<WarmUpTerminal> {
         self.begin();
         let mut settled = self.inner.settled.subscribe();
-        // The sender lives in the shared `Inner` this clone holds, so the
-        // channel cannot close while anyone is still waiting on it.
         loop {
             if let Some(terminal) = settled.borrow_and_update().as_ref() {
                 return terminal.projection.clone();
@@ -379,9 +338,6 @@ impl AgentWarmUp {
         }
     }
 
-    /// One real session: the provider is launched, asked to establish a
-    /// session, and closed again. Resource-owning failures remain owned here
-    /// until the terminal projection has captured their release meaning.
     async fn open_and_close(&self, actor: &ActionContext) -> PreparationAttempt {
         let agent = match self.open(actor).await {
             Ok(agent) => agent,

@@ -1,20 +1,3 @@
-//! Durations kept on this machine, and nowhere else.
-//!
-//! Two files in the stage log directory, beside `host.log` and `gateway.log`:
-//! `launch-to-gateway-ready-ms` (the desktop host, process start to gateway
-//! ready) and `message-to-first-token-ms` (this gateway, a send accepted to
-//! the first reply text in a view). Each line is one duration in
-//! milliseconds. `nessa doctor` reads the last [`SHOWN`] of each and prints
-//! the latest and the median. Nothing in here is sent off the machine.
-//!
-//! ```text
-//! desktop host ──append──▶ launch-to-gateway-ready-ms ──read──▶ nessa doctor
-//! gateway      ──append──▶ message-to-first-token-ms  ──read──▶ nessa doctor
-//! ```
-//!
-//! Arrows are local file writes and the doctor's local read. There is no
-//! network hop.
-
 use serde_json::{json, Value};
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
@@ -22,16 +5,11 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 
-/// File the desktop host appends. Doctor reads the same name.
 pub const LAUNCH_TO_GATEWAY_READY_FILE: &str = "launch-to-gateway-ready-ms";
-/// File this gateway appends when a followed turn first shows reply text.
 pub const MESSAGE_TO_FIRST_TOKEN_FILE: &str = "message-to-first-token-ms";
-/// How many of the most recent samples doctor reports.
 pub const SHOWN: usize = 8;
-/// How many samples a file keeps, so it does not grow without a bound.
 const STORED: usize = 32;
 
-/// The last samples that parsed, oldest first.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TimingSamples {
     values: Vec<u64>,
@@ -53,8 +31,6 @@ impl TimingSamples {
         self.values.last().copied()
     }
 
-    /// Middle value, or the average of the two middle values when the count
-    /// is even. The input order is left as it was.
     pub fn median_ms(&self) -> Option<f64> {
         if self.values.is_empty() {
             return None;
@@ -74,9 +50,6 @@ impl TimingSamples {
     }
 }
 
-/// One timing file. The mutex covers the whole read, rewrite and rename, so
-/// two conversations finishing a first token at once cannot drop a sample
-/// or share a temporary file.
 pub struct FileTimingJournal {
     path: PathBuf,
     gate: Mutex<()>,
@@ -99,10 +72,6 @@ impl FileTimingJournal {
     }
 }
 
-/// Append `ms` and keep the last [`STORED`] integer lines.
-///
-/// Callers serialize this. The temporary name is still unique, so a crash
-/// cannot leave the next write truncating a file another write still holds.
 fn append_sample(path: &Path, ms: u64) -> io::Result<()> {
     if path
         .symlink_metadata()
@@ -123,8 +92,6 @@ fn append_sample(path: &Path, ms: u64) -> io::Result<()> {
     write_private(path, &samples.values)
 }
 
-/// What `nessa doctor` adds under `timings`. Missing files are "none yet".
-/// A file that cannot be read is "unreadable" and does not fail the command.
 pub fn doctor_timings(log_directory: Option<&Path>) -> Value {
     json!({
         "staysOnThisMachine": true,
