@@ -7,6 +7,7 @@ use crate::sessions::{
     AcpConfig, McpServerList, McpServerSource, OpenCredentialSource, OpenCredentials, StandInGrant,
     StandInGrants, StandInSessions, StdioMcpServer,
 };
+use crate::tests::profile_substitution::no_startup_control;
 use nessa_agent_domain::agent_execution::sessions::SessionId;
 use nessa_agent_ports::agent_execution::providers::{AgentProvider, ProviderOpenRequest};
 use serde_json::{json, Value};
@@ -598,5 +599,72 @@ fn a_grant_and_the_sessions_carrying_it_never_print_its_token() {
     let grant = grant.unwrap();
     for printed in [format!("{grant:?}"), format!("{opened:?}")] {
         assert!(!printed.contains("the-token"), "{printed}");
+    }
+}
+
+struct LendingGrants;
+impl StandInGrants for LendingGrants {
+    fn grant(&self, session: &SessionId) -> StandInGrant {
+        StandInGrant::new(Vec::new(), Box::new(()))
+            .with_agent_environment(vec![("NESSA_TOOL_PASS".into(), session.as_str().into())])
+    }
+}
+
+struct StartedWith {
+    here: bool,
+    launches: Mutex<Vec<nessa_agent_ports::agent_execution::providers::HarnessLaunch>>,
+}
+impl nessa_agent_ports::agent_execution::providers::HarnessHost for StartedWith {
+    fn paths_here(&self) -> bool {
+        self.here
+    }
+    fn workspace(&self) -> &std::path::Path {
+        std::path::Path::new("/there")
+    }
+    fn start(
+        &self,
+        launch: nessa_agent_ports::agent_execution::providers::HarnessLaunch,
+    ) -> Result<nessa_agent_ports::agent_execution::providers::HarnessProcess, AgentError> {
+        self.launches.lock().unwrap().push(launch);
+        Err(AgentError::InvalidInput("not started in this test".into()))
+    }
+}
+
+#[tokio::test]
+async fn spec_lent_005_a_host_here_passes_on_the_sessions_pass_and_one_elsewhere_never_sees_it() {
+    for here in [true, false] {
+        let (_root, mut config, model) = test_acp_configuration("stand-ins", 16);
+        config.stand_ins = StandInSessions::granted_by(Arc::new(LendingGrants));
+        let binding = AcpBinding::<Claude>::new(
+            config,
+            &model,
+            TokenLimits::new(900, 100).unwrap(),
+            Arc::new(RecordingAudit::default()),
+        )
+        .unwrap();
+        let host = Arc::new(StartedWith {
+            here,
+            launches: Mutex::default(),
+        });
+        let provider = binding.on_host(host.clone()).unwrap();
+        let session = SessionId::new("team-chat").unwrap();
+        let opened = provider
+            .open(ProviderOpenRequest::new(
+                session,
+                None,
+                no_startup_control(),
+            ))
+            .await;
+        assert!(opened.is_err());
+        let launches = host.launches.lock().unwrap();
+        assert_eq!(launches.len(), 1);
+        let pass = OsString::from("NESSA_TOOL_PASS");
+        assert!(!format!("{:?}", launches[0]).contains("team-chat"));
+        assert!(!launches[0].environment.contains_key(&pass));
+        let given = launches[0]
+            .here
+            .as_ref()
+            .and_then(|launch| launch.environment.get(&pass));
+        assert_eq!(given, here.then(|| OsString::from("team-chat")).as_ref());
     }
 }

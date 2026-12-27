@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use axum::extract::ws::Message;
 use axum::Error;
-use futures_util::{Sink, Stream, StreamExt};
+use futures_util::{FutureExt, Sink, Stream, StreamExt};
 use nessa_auth::application::session::ScopedAppSession;
 use nessa_contract_desk::methods::names::{CONNECTION_GET, FOLLOWS_STOP};
 use nessa_product_values::shapes::{ConnectionCloseReason, ConnectionReady};
@@ -131,6 +131,34 @@ pub(in crate::product) async fn serve<S>(
     let writer = AppWriter::start(sink, write_timeout, sequence, follows.deliveries());
     app.serve(incoming, follows, writer).await;
     drop(event_readers_guard);
+}
+
+pub(in crate::product) async fn call_once(
+    state: &ProductRouteState,
+    session: ScopedAppSession,
+    journal: SocketJournal,
+    client: &str,
+    frame: RequestFrame,
+) -> Result<OutgoingMessage, &'static str> {
+    if state.closed().now_or_never().is_some() {
+        return Err("unavailable");
+    }
+    if !valid_product_request(&frame)
+        || ConnectionFollows::handles(&state.follow_openers, &frame.method)
+    {
+        journal.denied_to_app(&session, &frame.method, target(&frame));
+        return Err("not_allowed");
+    }
+    let app = App {
+        state: state.clone(),
+        session,
+        client: client.into(),
+        journal: Arc::new(journal),
+    };
+    app.call(frame).await.map_err(|reason| match reason {
+        ConnectionCloseReason::TemporaryUnavailable => "unavailable",
+        _ => "not_allowed",
+    })
 }
 
 impl App {
@@ -294,6 +322,7 @@ impl App {
         } = &self;
         let method = frame.method.clone();
         let Some(right) = right_of(&method) else {
+            journal.denied_to_app(session, &method, target(&frame));
             return Ok(nothing_done(&frame.id, "not_allowed"));
         };
         let asking = Asking::read(state, session, &mut frame, right).await;

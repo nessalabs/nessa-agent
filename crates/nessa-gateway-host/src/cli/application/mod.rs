@@ -9,12 +9,16 @@
 //! gateway, and Cedar there is the only authorization.
 mod call;
 mod commands;
+mod lent_tool;
 mod skills;
 mod surface;
 mod web_link;
 pub use call::{invoke, refusal_body, CallFailure};
 pub use commands::{
     issue_token, BrowserToken, Gateway, GatewayCallError, GatewayIdentity, TokenRequest,
+};
+pub use lent_tool::{
+    lent_tool, LentToolCommand, LentToolsPort, Printed, LENT_TOOL_HELP, OUTSIDE_A_CHAT,
 };
 pub use skills::skills;
 pub use surface::{prepare, tools, Prepared};

@@ -187,7 +187,7 @@ fn published_when_start_fails(allowed: bool) -> ProviderOperationCapabilities {
         ..ProviderOperationCapabilities::default()
     });
     let process: ProcessFactory =
-        Arc::new(|| Err(AgentError::Configuration("stopped before launch".into()).into()));
+        Arc::new(|_| Err(AgentError::Configuration("stopped before launch".into()).into()));
     let factory = WorkerFactory {
         event_budget: EventQueueBudget::new(),
         operation_capabilities,

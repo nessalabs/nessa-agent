@@ -1303,6 +1303,9 @@ mod tests {
     mod compute_tests {
         include!("../../tests/product/socket/compute.rs");
     }
+    mod simulator_tests {
+        include!("../../tests/product/socket/simulators.rs");
+    }
 
     mod voice_tests {
         include!("../../tests/product/socket/voice.rs");

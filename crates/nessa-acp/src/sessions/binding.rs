@@ -64,7 +64,7 @@ pub(crate) const COMMAND_QUEUE_CAPACITY: usize = 16;
 static NEXT_LAUNCH_ID: AtomicU64 = AtomicU64::new(1);
 
 pub(crate) type ProcessFactory =
-    Arc<dyn Fn() -> Result<ProcessScope, ProcessStartFailure> + Send + Sync>;
+    Arc<dyn Fn(&[(String, String)]) -> Result<ProcessScope, ProcessStartFailure> + Send + Sync>;
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn open<P: AcpProfile + Clone + Sync>(
@@ -269,7 +269,7 @@ impl<P: AcpProfile + Clone> WorkerFactory<P> {
             }
         };
         let admitted_version = executable_use.reported_version();
-        let spawned = (self.process)();
+        let spawned = (self.process)(self.config.stand_ins.agent_environment());
         executable_use.spawned();
         let mut scope = match spawned {
             Ok(scope) => scope,

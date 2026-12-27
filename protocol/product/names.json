@@ -1,7 +1,7 @@
 {
   "areas": {
     "people": ["organization", "sharing"],
-    "machines": ["machines", "agents", "account"],
+    "machines": ["machines", "agents", "account", "simulators"],
     "sessions": ["sessions", "projects", "voice"],
     "work": ["artifacts", "issues", "plugins", "records", "workflows"],
     "cloud": ["cloud"],
@@ -222,6 +222,12 @@
       "area": "machines",
       "client": "machines",
       "permission": "compute"
+    },
+    "simulators": {
+      "one": "simulator",
+      "many": "simulators",
+      "area": "machines",
+      "client": "simulators"
     },
     "agents": {
       "one": "agent",
@@ -540,6 +546,7 @@
     "detach": "Stop showing it in a view.",
     "dial": "Connect to another gateway.",
     "disconnect": "Undo connect.",
+    "drag": "Move a finger from one place to another.",
     "drain": "Take no new work and finish the rest.",
     "end": "Finish a call.",
     "ensure": "Create it unless it is there, then answer it.",
@@ -568,6 +575,7 @@
     "pack": "Bundle a folder to send it.",
     "plan": "Work out what a change would do.",
     "prepare": "Read what a change needs before making it.",
+    "press": "Push a button of a device.",
     "prove": "Show that this gateway is who it says.",
     "publish": "Make the current state visible to others.",
     "read": "Read a range of the bytes of something too large for one answer.",
@@ -603,6 +611,8 @@
     "suspend": "Shut out for now.",
     "sync": "Fetch what is new now.",
     "take": "Get the next piece of work. Nobody else gets it.",
+    "tap": "Touch something on a screen once.",
+    "type": "Put text where the cursor is.",
     "unarchive": "Bring back from the archive.",
     "uninstall": "Take a plugin and all it holds away.",
     "unlink": "Undo a link.",
@@ -3684,6 +3694,54 @@
       "permission": "compute.manage",
       "right": "compute.change.everywhere"
     },
+    "simulators.list": {
+      "area": "machines",
+      "client": "simulators.list",
+      "permission": "simulators.manage",
+      "right": "simulators.read.everywhere"
+    },
+    "simulators.getScreen": {
+      "area": "machines",
+      "client": "simulators.getScreen",
+      "permission": "simulators.manage",
+      "right": "simulators.read.everywhere"
+    },
+    "simulators.start": {
+      "area": "machines",
+      "client": "simulators.start",
+      "permission": "simulators.manage",
+      "right": "simulators.change.everywhere"
+    },
+    "simulators.stop": {
+      "area": "machines",
+      "client": "simulators.stop",
+      "permission": "simulators.manage",
+      "right": "simulators.change.everywhere"
+    },
+    "simulators.tap": {
+      "area": "machines",
+      "client": "simulators.tap",
+      "permission": "simulators.manage",
+      "right": "simulators.change.everywhere"
+    },
+    "simulators.drag": {
+      "area": "machines",
+      "client": "simulators.drag",
+      "permission": "simulators.manage",
+      "right": "simulators.change.everywhere"
+    },
+    "simulators.type": {
+      "area": "machines",
+      "client": "simulators.type",
+      "permission": "simulators.manage",
+      "right": "simulators.change.everywhere"
+    },
+    "simulators.press": {
+      "area": "machines",
+      "client": "simulators.press",
+      "permission": "simulators.manage",
+      "right": "simulators.change.everywhere"
+    },
     "workflows.list": {
       "area": "work",
       "client": "workflows.list",
@@ -3999,6 +4057,10 @@
     "sharing.read": {
       "means": "Read shares, offers and guests.",
       "holder": "work"
+    },
+    "simulators.manage": {
+      "means": "Use the simulators of this computer.",
+      "holder": "manage"
     },
     "terminals.manage": {
       "means": "Administer terminals.",

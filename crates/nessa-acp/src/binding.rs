@@ -478,6 +478,7 @@ impl<V: VendorWire> AcpBinding<V> {
         &self,
         allowed: bool,
         private_home: Option<&Path>,
+        opened_with: &[(String, String)],
     ) -> Result<Command, AgentError> {
         let mut command = Command::new(self.config.executable.executable());
         command
@@ -488,6 +489,7 @@ impl<V: VendorWire> AcpBinding<V> {
             .envs(&self.config.runtime_environment)
             .envs(&self.config.credential_environment);
         V::finish_command(self, &mut command, allowed, private_home)?;
+        command.envs(opened_with.iter().map(|(name, value)| (name, value)));
         Ok(command)
     }
 
@@ -520,14 +522,24 @@ impl<V: VendorWire> AcpBinding<V> {
         match &self.host {
             Some(host) => {
                 let host = host.clone();
-                Arc::new(move || {
-                    let launch = V::host_launch(&factory, &host, allowed.load(Ordering::Relaxed));
+                Arc::new(move |opened_with| {
+                    let mut launch =
+                        V::host_launch(&factory, &host, allowed.load(Ordering::Relaxed));
+                    if let Some(here) = &mut launch.here {
+                        let given = opened_with.iter();
+                        here.environment
+                            .extend(given.map(|(name, value)| (name.into(), value.into())));
+                    }
                     Ok(ProcessScope::remote(host.start(launch)?))
                 })
             }
-            None if V::PRIVATE_HOME => Arc::new(move || {
+            None if V::PRIVATE_HOME => Arc::new(move |opened_with| {
                 let build = |private_home: &Path| {
-                    factory.launch_command(allowed.load(Ordering::Relaxed), Some(private_home))
+                    factory.launch_command(
+                        allowed.load(Ordering::Relaxed),
+                        Some(private_home),
+                        opened_with,
+                    )
                 };
                 match admit(&factory.admission)? {
                     Some(lease) => {
@@ -537,8 +549,9 @@ impl<V: VendorWire> AcpBinding<V> {
                 }
                 .map(|(scope, _)| scope)
             }),
-            None => Arc::new(move || {
-                let command = factory.launch_command(allowed.load(Ordering::Relaxed), None)?;
+            None => Arc::new(move |opened_with| {
+                let command =
+                    factory.launch_command(allowed.load(Ordering::Relaxed), None, opened_with)?;
                 match admit(&factory.admission)? {
                     Some(lease) => ProcessScope::spawn_admitted(command, lease),
                     None => ProcessScope::spawn(command),

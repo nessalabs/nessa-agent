@@ -28,6 +28,7 @@ import { listedApps, placesEnded } from "../../model/app-places"
 import { appSpaceOf } from "../../model/space"
 import {
   answerAppOpenings,
+  isAppInFront,
   openAppTab,
   openAppTabOnceReady,
   type ReadyTab,
@@ -310,6 +311,9 @@ describe("[APPTAB-006|unit|own-page-once-more] the app's own page in a tab", () 
       openAppTab(ask({ tab: view("two"), inView: { kind: "tab", at: "other" } })),
     )
     expect(tabs().front).toBe(one)
+    const inFront = (at: string) =>
+      store.dispatch(isAppInFront({ appId: "notes", inView: { kind: "tab", at } }))
+    expect([inFront("one"), inFront("other")]).toEqual([true, false])
     store.dispatch(openAppTab(ask({ inView: { kind: "tab", at: "one" } })))
     expect(tabs().front).toBe(tabs().tabs[2]?.id)
   })

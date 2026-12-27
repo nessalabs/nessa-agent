@@ -1,12 +1,15 @@
 use super::state::{GuestRoutes, ProductRouteState};
 use crate::guest_bridge::application::BridgeEnd;
 use nessa_auth::adapters::guest_roster::GuestSlot;
+use nessa_auth::application::owner_moves::OwnersSteady;
 use nessa_auth::application::ports::{AccessError, AccessRefusal};
 use nessa_auth::application::session::{
-    AppRecordFacts, AuthenticatedSession, RefusedSignIn, ScopedAppSession, SessionEnd,
+    AgentAsk, AppRecordFacts, AuthenticatedSession, RefusedSignIn, ScopedAppSession, SessionEnd,
     SessionEvent, SessionJournal, SessionKind, SessionRecord,
 };
 use nessa_auth::domain::{pairing::DeviceKey, PrincipalId};
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::{Arc, OnceLock};
 use tokio::sync::watch;
 
@@ -18,7 +21,16 @@ pub(super) struct SocketJournal {
     guest: Option<(Arc<GuestRoutes>, GuestSlot)>,
     bridge: OnceLock<DeviceKey>,
     lease: OnceLock<watch::Receiver<Option<BridgeEnd>>>,
+    asked_by: Option<AgentsUse>,
 }
+
+pub(super) struct AgentsUse {
+    pub(super) ask: AgentAsk,
+    pub(super) may_go_on: Box<dyn Fn() -> MayGoOn + Send + Sync>,
+}
+
+pub(super) type MayGoOn =
+    Pin<Box<dyn Future<Output = Result<Option<OwnersSteady>, &'static str>> + Send>>;
 
 impl SocketJournal {
     pub(super) fn guest(
@@ -35,6 +47,35 @@ impl SocketJournal {
             guest: Some((guests, slot)),
             bridge: OnceLock::new(),
             lease: OnceLock::new(),
+            asked_by: None,
+        }
+    }
+
+    pub(super) fn lent(
+        state: &ProductRouteState,
+        app: &ScopedAppSession,
+        asked_by: AgentsUse,
+    ) -> Self {
+        Self {
+            journal: state.accounts.sessions.clone(),
+            kind: SessionKind::App,
+            session: uuid::Uuid::new_v4().to_string(),
+            identity: app.app_identity().clone(),
+            guest: None,
+            bridge: OnceLock::new(),
+            lease: OnceLock::new(),
+            asked_by: Some(asked_by),
+        }
+    }
+
+    pub(super) fn for_an_agent(&self) -> bool {
+        self.asked_by.is_some()
+    }
+
+    pub(super) async fn may_go_on(&self) -> Result<Option<OwnersSteady>, &'static str> {
+        match &self.asked_by {
+            Some(used) => (used.may_go_on)().await,
+            None => Ok(None),
         }
     }
 
@@ -51,6 +92,7 @@ impl SocketJournal {
             guest: None,
             bridge: OnceLock::new(),
             lease: OnceLock::new(),
+            asked_by: None,
         };
         let Some(journal) = state.accounts.sessions.clone() else {
             return Ok(entered);
@@ -124,6 +166,7 @@ impl SocketJournal {
             app: Some(AppRecordFacts {
                 acts_for: app.binding().person().clone(),
                 target,
+                asked_by: self.asked_by.as_ref().map(|used| used.ask.clone()),
             }),
             ..SessionRecord::of(event, self.kind, &self.session, app.app_identity())
         }

@@ -65,6 +65,12 @@ impl ProductMethod {
         }
     }
 
+    pub const fn takes_a_request_id(self) -> bool {
+        match self {
+            ${entries.map(([method]) => `ProductMethod::${methodTypeName(method)} => ${facts[method].requestId},`).join("\n            ")}
+        }
+    }
+
     pub const fn lane(self) -> ProductLane {
         match self {
             ${entries.map(([method, spec]) => `ProductMethod::${methodTypeName(method)} => ProductLane::${methodTypeName(spec.lane)},`).join("\n            ")}

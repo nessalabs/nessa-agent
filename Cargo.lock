@@ -5631,6 +5631,7 @@ dependencies = [
  "nessa-host-core",
  "nessa-local-storage",
  "nessa-mcp-protocol",
+ "nessa-mcp-servers",
  "nessa-product-codecs",
  "nessa-product-values",
  "nessa-protocol",
@@ -5709,6 +5710,7 @@ dependencies = [
  "nessa-protocol",
  "nessa-session-store",
  "nessa-session-view",
+ "nessa-simulators",
  "nessa-ssh-forward",
  "nessa-telemetry",
  "nessa-timer",
@@ -6231,6 +6233,7 @@ dependencies = [
  "nessa-product-values",
  "nessa-telemetry",
  "nessa-timer",
+ "serde",
  "serde_json",
  "sha2 0.10.9",
  "tokio",
@@ -6721,6 +6724,8 @@ dependencies = [
  "nessa-secrets",
  "nessa-session-view",
  "nessa-shared-docs",
+ "nessa-simulators",
+ "nessa-simulators-apple",
  "nessa-ssh-forward",
  "nessa-sync",
  "nessa-telemetry",
@@ -6846,6 +6851,31 @@ dependencies = [
 [[package]]
 name = "nessa-shared-docs-core"
 version = "0.1.0"
+
+[[package]]
+name = "nessa-simulators"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "futures-util",
+ "nessa-timer",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "nessa-simulators-apple"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "nessa-local-storage",
+ "nessa-simulators",
+ "nessa-timer",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+]
 
 [[package]]
 name = "nessa-ssh-forward"

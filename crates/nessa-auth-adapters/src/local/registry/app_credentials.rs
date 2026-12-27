@@ -288,6 +288,20 @@ impl AppCredentials for AppStore {
             })
         })
     }
+
+    fn live_app<'a>(
+        &'a self,
+        organization: &'a OrganizationId,
+        principal: &'a PrincipalId,
+        now: u64,
+    ) -> PortFuture<'a, Option<AppCredentialSnapshot>> {
+        Box::pin(async move {
+            let standings = self.file.current_standings();
+            self.file.with_published_registry(|registry| {
+                live_snapshot(registry, organization, principal, now, standings.as_deref())
+            })
+        })
+    }
 }
 
 impl AppReaches for AppStore {
@@ -299,25 +313,11 @@ impl AppReaches for AppStore {
     ) -> Result<Option<AppReach>, AccessError> {
         let standings = self.file.current_standings();
         self.file.with_published_registry(|registry| {
-            let live = registry.credentials.iter().rev().find(|entry| {
-                let held = &entry.metadata;
-                held.principal_id == principal.as_str()
-                    && held.revoked_at.is_none()
-                    && held.expires_at.is_none_or(|expires| now < expires)
-                    && matches!(entry.verifier, StoredProof::App(_))
-            });
-            let Some(stored) = live else {
+            let Some((_, binding)) =
+                live_parts(registry, organization, principal, now, standings.as_deref())?
+            else {
                 return Ok(None);
             };
-            let snapshot = access_snapshot(registry, stored, standings.as_deref())?;
-            let binding = approved_app_binding(registry, stored, &snapshot)?;
-            if snapshot.credential.organization_id() != organization
-                || !snapshot.credential.is_valid_at(now)
-                || !snapshot.membership.is_active()
-                || snapshot.standing != nessa_auth::application::ports::PersonStanding::Active
-            {
-                return Ok(None);
-            }
             Ok(Some(AppReach {
                 app: binding.app().clone(),
                 acts_for: binding.person().clone(),
@@ -325,6 +325,46 @@ impl AppReaches for AppStore {
             }))
         })
     }
+}
+
+fn live_parts(
+    registry: &Registry,
+    organization: &OrganizationId,
+    principal: &PrincipalId,
+    now: u64,
+    standings: Option<&dyn nessa_auth::application::ports::PersonStandings>,
+) -> Result<Option<(AccessSnapshot, AppCredentialBinding)>, AccessError> {
+    let live = registry.credentials.iter().rev().find(|entry| {
+        let held = &entry.metadata;
+        held.principal_id == principal.as_str()
+            && held.revoked_at.is_none()
+            && held.expires_at.is_none_or(|expires| now < expires)
+            && matches!(entry.verifier, StoredProof::App(_))
+    });
+    let Some(stored) = live else {
+        return Ok(None);
+    };
+    let access = access_snapshot(registry, stored, standings)?;
+    let binding = approved_app_binding(registry, stored, &access)?;
+    let current = access.credential.organization_id() == organization
+        && access.credential.is_valid_at(now)
+        && access.membership.is_active()
+        && access.standing == nessa_auth::application::ports::PersonStanding::Active;
+    Ok(current.then_some((access, binding)))
+}
+
+fn live_snapshot(
+    registry: &Registry,
+    organization: &OrganizationId,
+    principal: &PrincipalId,
+    now: u64,
+    standings: Option<&dyn nessa_auth::application::ports::PersonStandings>,
+) -> Result<Option<AppCredentialSnapshot>, AccessError> {
+    Ok(
+        live_parts(registry, organization, principal, now, standings)?.map(|(access, binding)| {
+            nessa_auth::for_stores::app_credential_snapshot(access, binding)
+        }),
+    )
 }
 
 fn scoped_snapshot(

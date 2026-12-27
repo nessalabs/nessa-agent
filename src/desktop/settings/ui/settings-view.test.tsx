@@ -636,6 +636,7 @@ describe("the app setup sheet", () => {
       desktop: [],
       views: [wholeAppView],
       trust: "local",
+      tools: [],
     },
   }
   let context: InstalledAppsContextValue | undefined

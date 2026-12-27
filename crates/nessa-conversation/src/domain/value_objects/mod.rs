@@ -3,6 +3,7 @@ mod channel_place;
 mod cloud;
 pub use cloud::Cloud;
 mod conversation_deletion;
+mod lent_tools;
 mod project_icon;
 mod reply_style;
 mod setting_level;
@@ -22,6 +23,7 @@ pub use channel_place::{ChannelPlace, ChannelTwin, PlaceBox, TwinOf, MAX_PLACE_V
 pub use conversation_deletion::{
     ConversationDeletion, DeletionContradiction, ProviderSessionErasure, ProviderSessionLink,
 };
+pub use lent_tools::{told_lent_tools, MAX_LENT_TOOLS_TOLD, NOTHING_LENT};
 pub use share_access::{
     Capabilities, Capability, ShareAccess, ShareAccessError, ToolChoice, ToolPolicy,
     ToolPolicyError, ToolPreset, ToolRules,

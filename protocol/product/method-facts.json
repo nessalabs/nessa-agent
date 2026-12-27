@@ -67,6 +67,14 @@
       "shape": "ComputeReasonDetails",
       "always": true
     },
+    "simulators_not_ready": {
+      "shape": "SimulatorsNotReadyDetails",
+      "always": true
+    },
+    "simulator_failed": {
+      "shape": "SimulatorFailedDetails",
+      "always": true
+    },
     "agent_exited": {
       "shape": "SessionAgentExit",
       "always": false
@@ -4701,6 +4709,108 @@
       "changes": false,
       "repeat": "safe",
       "errors": []
+    },
+    "simulators.list": {
+      "errors": ["simulator_failed"],
+      "changes": false,
+      "repeat": "safe",
+      "answeredWithin": 65
+    },
+    "simulators.getScreen": {
+      "errors": [
+        "simulator_failed",
+        "simulator_not_found",
+        "simulator_off",
+        "simulator_stopped",
+        "simulators_not_ready"
+      ],
+      "changes": false,
+      "repeat": "safe",
+      "answeredWithin": 400
+    },
+    "simulators.start": {
+      "errors": [
+        "simulator_failed",
+        "simulator_not_found",
+        "simulator_stopped",
+        "simulators_not_ready"
+      ],
+      "changes": true,
+      "repeat": "remembered",
+      "proofs": [
+        "crates/nessa-simulators-apple/tests/simulators.rs::spec_sim_014_only_what_may_have_been_done_is_remembered"
+      ],
+      "answeredWithin": 500
+    },
+    "simulators.stop": {
+      "errors": ["simulator_failed", "simulator_not_found", "simulators_not_ready"],
+      "changes": true,
+      "repeat": "remembered",
+      "proofs": [
+        "crates/nessa-simulators-apple/tests/simulators.rs::spec_sim_014_an_input_asked_again_is_done_once"
+      ],
+      "answeredWithin": 500
+    },
+    "simulators.tap": {
+      "errors": [
+        "simulator_element_gone",
+        "simulator_failed",
+        "simulator_not_found",
+        "simulator_off",
+        "simulator_stopped",
+        "simulators_not_ready"
+      ],
+      "changes": true,
+      "repeat": "remembered",
+      "proofs": [
+        "crates/nessa-simulators-apple/tests/simulators.rs::spec_sim_014_an_input_asked_again_is_done_once"
+      ],
+      "answeredWithin": 400
+    },
+    "simulators.drag": {
+      "errors": [
+        "simulator_failed",
+        "simulator_not_found",
+        "simulator_off",
+        "simulator_stopped",
+        "simulators_not_ready"
+      ],
+      "changes": true,
+      "repeat": "remembered",
+      "proofs": [
+        "crates/nessa-simulators-apple/tests/simulators.rs::spec_sim_014_an_input_asked_again_is_done_once"
+      ],
+      "answeredWithin": 400
+    },
+    "simulators.type": {
+      "errors": [
+        "simulator_failed",
+        "simulator_not_found",
+        "simulator_off",
+        "simulator_stopped",
+        "simulators_not_ready"
+      ],
+      "changes": true,
+      "repeat": "remembered",
+      "proofs": [
+        "crates/nessa-simulators-apple/tests/simulators.rs::spec_sim_014_an_input_asked_again_is_done_once"
+      ],
+      "answeredWithin": 400
+    },
+    "simulators.press": {
+      "errors": [
+        "simulator_failed",
+        "simulator_not_found",
+        "simulator_off",
+        "simulator_stopped",
+        "simulators_not_ready"
+      ],
+      "changes": true,
+      "repeat": "remembered",
+      "proofs": [
+        "crates/nessa-simulators-apple/tests/simulators.rs::spec_sim_014_an_input_asked_again_is_done_once"
+      ],
+      "answeredWithin": 400
     },
     "computeAccounts.list": {
       "errors": ["compute_storage_unavailable", "vault_locked"],

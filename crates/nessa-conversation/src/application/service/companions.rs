@@ -7,7 +7,7 @@ use crate::application::{
     KeptCompanion,
 };
 use crate::domain::Conversation;
-use nessa_auth::domain::PrincipalId;
+use nessa_auth::{application::owner_moves::OwnersSteady, domain::PrincipalId};
 use nessa_conversation_core::ConversationId;
 use nessa_projection::bound_view;
 use nessa_session_view::view::{ConversationCompanion, ConversationView};
@@ -201,6 +201,42 @@ impl ConversationService {
             .collect()
     }
 
+    pub async fn standing_companions(
+        &self,
+        id: &ConversationId,
+    ) -> Result<Vec<KeptCompanion>, ConversationError> {
+        let kept = self.inner.companions.kept(id);
+        if kept.is_empty() {
+            return Ok(kept);
+        }
+        let facts = self.companion_facts(&kept).await?;
+        let Some(record) = load_conversation(self.inner.metadata.as_ref(), id).await? else {
+            return Ok(Vec::new());
+        };
+        let standing = self.standing(&record, &kept, &facts)?;
+        Ok(kept
+            .into_iter()
+            .zip(standing)
+            .filter_map(|(one, stands)| stands.then_some(one))
+            .collect())
+    }
+
+    pub async fn companion_lends_steady(
+        &self,
+        id: &ConversationId,
+        read: &KeptCompanion,
+    ) -> Result<Option<OwnersSteady>, ConversationError> {
+        let one = slice::from_ref(read);
+        let facts = self.companion_facts(one).await?;
+        let steady = self.inner.owner_moves.steady().await;
+        let Some(record) = load_conversation(self.inner.metadata.as_ref(), id).await? else {
+            return Ok(None);
+        };
+        let lends = self.standing(&record, one, &facts)? == [true]
+            && self.inner.companions.still_lends(id, read);
+        Ok(lends.then_some(steady))
+    }
+
     pub async fn set_companion(
         &self,
         id: ConversationId,
@@ -219,6 +255,7 @@ impl ConversationService {
             let kept = KeptCompanion {
                 companion,
                 set_for: service.catalogue_person(&caller)?,
+                organization: caller.organization_id.clone(),
                 set_by: caller.principal_id.clone(),
             };
             let facts = service.companion_facts(slice::from_ref(&kept)).await?;

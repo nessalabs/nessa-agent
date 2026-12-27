@@ -99,6 +99,7 @@ mod issues;
 #[cfg(unix)]
 mod keyed_profile;
 mod leader;
+mod lent_tools;
 mod local_auth;
 mod machine_tools;
 mod model_offer_audit;
@@ -136,6 +137,7 @@ mod runtime_config;
 mod sandbox_audit;
 mod sandbox_meter;
 mod sandboxes;
+mod simulators;
 mod stores;
 mod team_connectors;
 mod team_models;

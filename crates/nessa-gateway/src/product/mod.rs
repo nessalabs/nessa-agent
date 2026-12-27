@@ -96,6 +96,7 @@ mod artifacts;
 mod file_access;
 pub use file_access::FileAccess;
 mod follow_access;
+pub mod lent_tools;
 mod library_door;
 pub use library_door::WhoseLibrary;
 mod following;

@@ -526,6 +526,16 @@ export const productGroups = {
     listAccountKeyUnlocks: "accountKey.listUnlocks",
     getUsage: "cloud.getUsage",
   },
+  simulators: {
+    list: "simulators.list",
+    getScreen: "simulators.getScreen",
+    start: "simulators.start",
+    stop: "simulators.stop",
+    tap: "simulators.tap",
+    drag: "simulators.drag",
+    type: "simulators.type",
+    press: "simulators.press",
+  },
   workflows: {
     list: "workflows.list",
     get: "workflows.get",
@@ -686,6 +696,16 @@ export const pluginGroups = {
     deleteBudget: "budgets.delete",
     listUsageModelRequests: "usage.listModelRequests",
     getUsageSummary: "usage.getSummary",
+  },
+  simulators: {
+    list: "simulators.list",
+    getScreen: "simulators.getScreen",
+    start: "simulators.start",
+    stop: "simulators.stop",
+    tap: "simulators.tap",
+    drag: "simulators.drag",
+    type: "simulators.type",
+    press: "simulators.press",
   },
   workflows: {
     list: "workflows.list",

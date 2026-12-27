@@ -261,6 +261,16 @@ jobs:
         if: ${{ !cancelled() }}
       - run: cargo clippy -p nessa-compute -p nessa-lambda-client --all-targets -- -D warnings
         if: ${{ !cancelled() }}
+      - name: Install what the serve-sim stand-in imports
+        if: ${{ !cancelled() }}
+        run: |
+          version="$(node -p 'require("./packages/simulator-helper/package.json").dependencies.ws')"
+          npm install --ignore-scripts --no-save --no-package-lock \
+            --prefix crates/nessa-simulators-apple/tests/stand-in "ws@$version"
+      - run: cargo test -p nessa-simulators -p nessa-simulators-apple
+        if: ${{ !cancelled() }}
+      - run: cargo clippy -p nessa-simulators -p nessa-simulators-apple --all-targets -- -D warnings
+        if: ${{ !cancelled() }}
       - run: cargo test -p nessa-aws-setup
         if: ${{ !cancelled() }}
       - run: cargo clippy -p nessa-aws-setup --all-targets -- -D warnings

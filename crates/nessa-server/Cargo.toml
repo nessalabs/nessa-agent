@@ -107,6 +107,8 @@ nessa-github-access = { path = "../nessa-github-access" }
 nessa-github-https = { path = "../nessa-github-https" }
 nessa-github-provider = { path = "../nessa-github-provider" }
 # Turn and decision spans, sent only where config.json turns a sink on.
+nessa-simulators = { path = "../nessa-simulators" }
+nessa-simulators-apple = { path = "../nessa-simulators-apple" }
 nessa-telemetry = { path = "../nessa-telemetry", features = ["otel"] }
 base64 = "0.22"
 nessa-protocol = { path = "../nessa-protocol" }

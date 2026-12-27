@@ -13,8 +13,8 @@ pub use guest::{
     HeldGuests, GUEST_CREDENTIAL_PREFIX,
 };
 pub use journal::{
-    AppRecordFacts, GuestRecordFacts, SessionEnd, SessionEvent, SessionJournal, SessionKind,
-    SessionRecord, VisitorRecordFacts,
+    AgentAsk, AppRecordFacts, GuestRecordFacts, SessionEnd, SessionEvent, SessionJournal,
+    SessionKind, SessionRecord, VisitorRecordFacts,
 };
 
 pub const VISITOR_CREDENTIAL_PREFIX: &str = "visitor:";

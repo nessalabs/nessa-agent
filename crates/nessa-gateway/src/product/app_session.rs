@@ -7,7 +7,10 @@ use nessa_auth::application::session::{
     AdmitAppCall, AppCallAsk, AppCallFacts, AuthenticateAppSession, ReadCurrentAppSession,
     ScopedAppSession,
 };
-use nessa_contract_machines::shapes::{AgentRuntimeCommandErrorCode, ComputeErrorCode};
+use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_contract_machines::shapes::{
+    AgentRuntimeCommandErrorCode, ComputeErrorCode, SimulatorErrorCode,
+};
 use nessa_contract_people::shapes::ShareErrorCode;
 use nessa_contract_sessions::shapes::{SessionsCreateParams, VoiceErrorCode};
 use nessa_contract_work::shapes::{PluginErrorCode, WorkflowErrorCode};
@@ -32,7 +35,7 @@ mod serving;
 mod way_in;
 
 pub(super) use self::following::AppAsk;
-pub(super) use self::serving::serve;
+pub(super) use self::serving::{call_once, serve};
 pub(super) use self::way_in::AppCall;
 pub(crate) use serving::MOST_CALLS_WAITING;
 
@@ -72,6 +75,23 @@ pub(super) async fn authenticate(
         },
         Err(error) => Err(SignInRefused::Credential(error)),
     })
+}
+
+pub(super) async fn session_of_app(
+    state: &ProductRouteState,
+    organization: &OrganizationId,
+    principal: &PrincipalId,
+) -> Result<ScopedAppSession, AccessError> {
+    let (apps, credentials) = authority(state).ok_or(AccessError::Denied)?;
+    let session = AuthenticateAppSession {
+        credentials: credentials.sessions(),
+        clock: state.clock.as_ref(),
+        policy: state.policy.as_ref(),
+    }
+    .of_principal(organization, principal, &state.audience)
+    .await?;
+    still_admitted(apps, session.binding().app()).await?;
+    Ok(session)
 }
 
 pub(super) enum SignInRefused {
@@ -296,7 +316,14 @@ async fn keep_call(
     method: &str,
     target: Option<String>,
 ) -> Result<(), &'static str> {
-    if !keeps_each_call(method) {
+    let _steady = match journal.may_go_on().await {
+        Ok(steady) => steady,
+        Err(code) => {
+            journal.denied_to_app(session, method, target);
+            return Err(code);
+        }
+    };
+    if !keeps_each_call(method) && !journal.for_an_agent() {
         return Ok(());
     }
     journal
@@ -381,6 +408,7 @@ fn target(frame: &RequestFrame) -> Option<String> {
             .or_else(|| frame.params.get("projectId")),
         method if method.starts_with("terminals.") => frame.params.get("terminalId"),
         "window.arrange" => frame.params.pointer("/action/sessionId"),
+        method if method.starts_with("simulators.") => frame.params.get("simulatorId"),
         method if method.starts_with("agents.") => frame.params.get("agent"),
         "projects.create" => frame
             .params
@@ -485,6 +513,16 @@ fn refuses_a_change(method: &str, refused: &str) -> bool {
             ComputeErrorCode::VaultLocked.as_str(),
         ],
         Some(AppMethodRight {
+            group: AppRightGroup::Simulators,
+            access: AppRightAccess::Change,
+            ..
+        }) => &[
+            SimulatorErrorCode::SimulatorsNotReady.as_str(),
+            SimulatorErrorCode::SimulatorNotFound.as_str(),
+            SimulatorErrorCode::SimulatorOff.as_str(),
+            SimulatorErrorCode::SimulatorElementGone.as_str(),
+        ],
+        Some(AppMethodRight {
             group: AppRightGroup::Voice,
             access: AppRightAccess::Change,
             ..
@@ -542,6 +580,7 @@ async fn dispatch(
         | AppRightGroup::Issues
         | AppRightGroup::Records
         | AppRightGroup::Sharing
+        | AppRightGroup::Simulators
         | AppRightGroup::Voice
         | AppRightGroup::Workflows => nothing_done(&frame.id, "not_allowed"),
     }

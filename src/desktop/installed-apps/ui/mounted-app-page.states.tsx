@@ -56,6 +56,7 @@ function makeFakeDynamicPackage(): CheckedAppPackage {
       desktop: [],
       views: [wholeAppView],
       trust: "local",
+      tools: [],
       server: { entry: "server.mjs", runtime: "node" },
     },
   }
@@ -84,6 +85,7 @@ function makeTamperedPackage(): CheckedAppPackage {
       desktop: [],
       views: [wholeAppView],
       trust: "local",
+      tools: [],
     },
   }
 }

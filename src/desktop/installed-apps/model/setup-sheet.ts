@@ -38,6 +38,8 @@ export type GatewayAsk =
   | "projects.change.everywhere"
   | "compute.read.everywhere"
   | "compute.change.everywhere"
+  | "simulators.read.everywhere"
+  | "simulators.change.everywhere"
   | "workflows.read.everywhere"
   | "workflows.change.everywhere"
   | "everything"
@@ -215,6 +217,14 @@ const GATEWAY_ASKS: Readonly<Record<GatewayAsk, AskFacts>> = {
     "Rent machines with your money",
     "It can rent machines on your Boat, Modal and Lambda accounts, which costs you money until they stop, run any program on every one of them, and stop them",
   ),
+  "simulators.read.everywhere": everywhere(
+    "See your iOS simulators",
+    "It can see which simulators this Mac has and read what is on the screen of one that is on",
+  ),
+  "simulators.change.everywhere": everywhere(
+    "Use your iOS simulators",
+    "It can start and stop any simulator on this Mac, read its screen, and tap, type and press buttons in any app there, also one you are signed in to",
+  ),
   "workflows.read.everywhere": everywhere(
     "See your workflows",
     "It can see every workflow you have, each run of it, and what every step gave",
@@ -340,6 +350,11 @@ const GIVEN_IN_PART: Readonly<
   ],
   "compute.read.everywhere": ["compute.read.everywhere"],
   "compute.change.everywhere": ["compute.read.everywhere", "compute.change.everywhere"],
+  "simulators.read.everywhere": ["simulators.read.everywhere"],
+  "simulators.change.everywhere": [
+    "simulators.read.everywhere",
+    "simulators.change.everywhere",
+  ],
   "workflows.read.everywhere": ["workflows.read.everywhere"],
   "workflows.change.everywhere": [
     "workflows.read.everywhere",
@@ -469,6 +484,11 @@ export function sheetLayout(
   return { critical, normal: { kind: "groups", groups } }
 }
 
+export interface ToolLine {
+  readonly name: string
+  readonly description: string
+}
+
 export type SheetPurpose = "setup" | "update"
 
 export type SheetState =
@@ -486,6 +506,7 @@ export type SheetState =
       readonly place: "sidebar" | undefined
       readonly placeOn: boolean
       readonly trust: Trust
+      readonly tools: readonly ToolLine[]
     }
 
 export type SheetEvent =
@@ -498,6 +519,7 @@ export type SheetEvent =
       readonly desktop: readonly string[]
       readonly place: "sidebar" | undefined
       readonly trust: Trust
+      readonly tools: readonly ToolLine[]
     }
   | {
       readonly type: "openUpdate"
@@ -508,6 +530,7 @@ export type SheetEvent =
       readonly desktop: readonly string[]
       readonly off: readonly string[]
       readonly trust: Trust
+      readonly tools: readonly ToolLine[]
     }
   | { readonly type: "turn"; readonly name: AskName; readonly on: boolean }
   | {
@@ -587,6 +610,7 @@ export function sheetReducer(state: SheetState, event: SheetEvent): SheetState {
         place: event.place,
         placeOn: event.place !== undefined,
         trust: event.trust,
+        tools: event.tools,
       }
     }
     case "openUpdate": {

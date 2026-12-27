@@ -3369,6 +3369,193 @@ pub struct UsageGetSummaryResult {
     pub next: Option<String>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum SimulatorPower {
+    #[serde(rename = "off")]
+    Off,
+    #[serde(rename = "starting")]
+    Starting,
+    #[serde(rename = "on")]
+    On,
+    #[serde(rename = "stopping")]
+    Stopping,
+}
+impl SimulatorPower {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::Starting => "starting",
+            Self::On => "on",
+            Self::Stopping => "stopping",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum SimulatorsMissing {
+    #[serde(rename = "mac")]
+    Mac,
+    #[serde(rename = "xcode")]
+    Xcode,
+    #[serde(rename = "system")]
+    System,
+    #[serde(rename = "helper")]
+    Helper,
+}
+impl SimulatorsMissing {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Mac => "mac",
+            Self::Xcode => "xcode",
+            Self::System => "system",
+            Self::Helper => "helper",
+        }
+    }
+}
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SimulatorsNotReadyDetails {
+    pub missing: SimulatorsMissing,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SimulatorFailedDetails {
+    pub reason: String,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum SimulatorErrorCode {
+    #[serde(rename = "simulators_not_ready")]
+    SimulatorsNotReady,
+    #[serde(rename = "simulator_not_found")]
+    SimulatorNotFound,
+    #[serde(rename = "simulator_off")]
+    SimulatorOff,
+    #[serde(rename = "simulator_stopped")]
+    SimulatorStopped,
+    #[serde(rename = "simulator_element_gone")]
+    SimulatorElementGone,
+    #[serde(rename = "simulator_failed")]
+    SimulatorFailed,
+}
+impl SimulatorErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::SimulatorsNotReady => "simulators_not_ready",
+            Self::SimulatorNotFound => "simulator_not_found",
+            Self::SimulatorOff => "simulator_off",
+            Self::SimulatorStopped => "simulator_stopped",
+            Self::SimulatorElementGone => "simulator_element_gone",
+            Self::SimulatorFailed => "simulator_failed",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for SimulatorErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Simulator {
+    pub simulator_id: String,
+    pub name: String,
+    pub system: String,
+    pub power: SimulatorPower,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Simulators {
+    pub items: Vec<Simulator>,
+    pub complete: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub missing: Option<SimulatorsMissing>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SimulatorParams {
+    pub simulator_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SimulatorPowerParams {
+    pub request_id: String,
+    pub simulator_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SimulatorSpot {
+    pub x: u64,
+    pub y: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SimulatorElement {
+    pub element_id: String,
+    pub role: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value: Option<String>,
+    pub enabled: bool,
+    pub x: u64,
+    pub y: u64,
+    pub width: u64,
+    pub height: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SimulatorScreen {
+    pub items: Vec<SimulatorElement>,
+    pub complete: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SimulatorTapParams {
+    pub request_id: String,
+    pub simulator_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub element_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spot: Option<SimulatorSpot>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SimulatorDragParams {
+    pub request_id: String,
+    pub simulator_id: String,
+    pub from: SimulatorSpot,
+    pub to: SimulatorSpot,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub milliseconds: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SimulatorTypeParams {
+    pub request_id: String,
+    pub simulator_id: String,
+    pub text: String,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum SimulatorButton {
+    #[serde(rename = "home")]
+    Home,
+    #[serde(rename = "side")]
+    Side,
+}
+impl SimulatorButton {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Home => "home",
+            Self::Side => "side",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SimulatorPressParams {
+    pub request_id: String,
+    pub simulator_id: String,
+    pub button: SimulatorButton,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum ComputeCloud {
     #[serde(rename = "boat")]
     Boat,

@@ -3,6 +3,7 @@ mod built_in;
 mod config_store;
 mod grants;
 mod inspector;
+mod lent_tools_client;
 mod live_set;
 mod relay;
 mod relay_command;
@@ -24,8 +25,11 @@ pub use apps::SessionApps;
 pub use config_store::{
     ConfigCheck, ConfigFiles, ConfigJson, ConfigJsonStore, ConfigParse, Published, LOCK_WAIT,
 };
-pub use grants::{ConversationGrants, OsTokens, TokenSource};
+pub use grants::{
+    ConversationGrants, OsTokens, TokenSource, LENT_TOOLS_PASS_VARIABLE, LENT_TOOLS_SOCKET_VARIABLE,
+};
 pub use inspector::McpServerInspector;
+pub use lent_tools_client::ask_lent_tools;
 pub use live_set::{sdk_server, LaunchSettings, LiveMcpServers};
 pub use relay::{
     built_in_digest, launch_digest, read_line, team_digest, write_line, Answer, Hello, Refusal,

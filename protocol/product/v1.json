@@ -11460,6 +11460,28 @@
       },
       "required": ["id", "title", "on", "view"]
     },
+    "PluginTool": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Something an app lends to the agent of a chat its view stands beside.",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "x-utf8MaxBytes": 32,
+          "pattern": "^[a-z][a-z0-9-]*$",
+          "description": "The tool's name within its app, by which the agent uses it."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400,
+          "description": "What the tool does, as the app says it to the person and the agent."
+        }
+      },
+      "required": ["name", "description"]
+    },
     "PluginReview": {
       "type": "object",
       "additionalProperties": false,
@@ -11504,7 +11526,7 @@
           "x-whole": "crates/nessa-types/src/app_rights.rs#PluginRight",
           "type": "array",
           "items": { "$ref": "#/$defs/PluginRight" },
-          "maxItems": 40,
+          "maxItems": 42,
           "uniqueItems": true,
           "description": "What the app asks to do in Nessa, in a fixed order. Empty for an app that asks for nothing. Installing the app approves exactly these: plugins.issueCredential issues a credential that holds them and nothing else."
         },
@@ -11534,6 +11556,13 @@
           "items": { "$ref": "#/$defs/PluginView" },
           "maxItems": 4,
           "description": "The pages the app shows inside Nessa and where it asks for each. At most one asks for the sidebar; the setup sheet shows that and accepting pins the app. Empty for a dynamic app, which opens in a window of its own."
+        },
+        "tools": {
+          "type": "array",
+          "x-whole": "crates/nessa-app-package/src/domain/lent_tool.rs#MAX_PACKAGE_TOOLS",
+          "items": { "$ref": "#/$defs/PluginTool" },
+          "maxItems": 64,
+          "description": "What the agent of a chat can use while the app's view stands beside that chat, each a call the app makes with its own rights. Empty for an app that lends none."
         }
       },
       "required": [
@@ -11545,6 +11574,7 @@
         "requestedCapabilities",
         "desktop",
         "views",
+        "tools",
         "trust"
       ]
     },
@@ -11622,6 +11652,8 @@
         "projects.change.everywhere",
         "compute.read.everywhere",
         "compute.change.everywhere",
+        "simulators.read.everywhere",
+        "simulators.change.everywhere",
         "workflows.read.everywhere",
         "workflows.change.everywhere",
         "everything"
@@ -11999,7 +12031,7 @@
         "turnedOff": {
           "x-whole": "crates/nessa-types/src/app_rights.rs#PluginRight",
           "type": "array",
-          "maxItems": 40,
+          "maxItems": 42,
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/PluginRight" },
           "description": "What the person turned off on the setup sheet, kept with the installed row in the same write. Only what the package requests counts, and what is not listed is on. Absent leaves off everything it requests that reaches everywhere."
@@ -12153,7 +12185,7 @@
         "requested": {
           "x-whole": "crates/nessa-types/src/app_rights.rs#PluginRight",
           "type": "array",
-          "maxItems": 40,
+          "maxItems": 42,
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/PluginRight" },
           "description": "What the installed package asks for, in a fixed order. Empty for an app that asks for nothing."
@@ -12161,7 +12193,7 @@
         "turnedOff": {
           "x-whole": "crates/nessa-types/src/app_rights.rs#PluginRight",
           "type": "array",
-          "maxItems": 40,
+          "maxItems": 42,
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/PluginRight" },
           "description": "Which of those the person turned off."
@@ -12215,7 +12247,7 @@
         "turnedOff": {
           "x-whole": "crates/nessa-types/src/app_rights.rs#PluginRight",
           "type": "array",
-          "maxItems": 40,
+          "maxItems": 42,
           "items": { "$ref": "#/$defs/PluginRight" },
           "description": "Every permission now turned off."
         }
@@ -12284,7 +12316,7 @@
         "turnedOff": {
           "x-whole": "crates/nessa-types/src/app_rights.rs#PluginRight",
           "type": "array",
-          "maxItems": 40,
+          "maxItems": 42,
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/PluginRight" },
           "description": "With reviewedDigest, what the person left off on the setup sheet. Only what the version requests counts, and what is not listed is on. Absent keeps what was off, and leaves off what the version newly requests that reaches everywhere, unless a right that stays on already gives it. Without reviewedDigest it is refused as invalid_request: what was off stays off."
@@ -12309,7 +12341,7 @@
         "turnedOff": {
           "x-whole": "crates/nessa-types/src/app_rights.rs#PluginRight",
           "type": "array",
-          "maxItems": 40,
+          "maxItems": 42,
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/PluginRight" },
           "description": "When the version asks again, what is off unless the person says otherwise: what they turned off that it still requests, and what it newly requests that reaches everywhere, unless a right that stays on already gives it."
@@ -12317,7 +12349,7 @@
         "added": {
           "x-whole": "crates/nessa-types/src/app_rights.rs#PluginRight",
           "type": "array",
-          "maxItems": 40,
+          "maxItems": 42,
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/PluginRight" },
           "description": "When the version asks again, what it requests that the installed version did not."
@@ -12402,7 +12434,7 @@
           "x-whole": "crates/nessa-types/src/app_rights.rs#PluginRight",
           "type": "array",
           "items": { "$ref": "#/$defs/PluginRight" },
-          "maxItems": 40,
+          "maxItems": 42,
           "uniqueItems": true,
           "description": "What the version asks to do in Nessa, in a fixed order."
         },
@@ -12712,7 +12744,7 @@
           "type": "array",
           "items": { "$ref": "#/$defs/PluginRight" },
           "minItems": 1,
-          "maxItems": 40,
+          "maxItems": 42,
           "uniqueItems": true,
           "description": "What the credential lets the app do, in a fixed order."
         }
@@ -34205,6 +34237,346 @@
         "busy"
       ],
       "description": "Why an installed app's tab was refused. plugin_tabs_off: the app may not open tabs; the person turns that on in Settings. plugin_tab_not_its_own: the chat is not in the app's own project or does not exist, which are not told apart so an app cannot look for others. not_allowed: policy refuses this kind of tab to the app. busy: it could not be decided now."
+    },
+    "SimulatorPower": {
+      "type": "string",
+      "enum": ["off", "starting", "on", "stopping"],
+      "description": "Whether a simulator is on, as Apple's Simulator says."
+    },
+    "SimulatorsMissing": {
+      "type": "string",
+      "enum": ["mac", "xcode", "system", "helper"],
+      "description": "What this computer lacks for simulators. mac: simulators run only on a Mac. xcode: Xcode is not installed or not chosen. system: Xcode has no iOS to run. helper: serve-sim, which reads the screen and does input, is not installed."
+    },
+    "SimulatorsNotReadyDetails": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Attached to a refusal coded simulators_not_ready.",
+      "properties": {
+        "missing": {
+          "$ref": "#/$defs/SimulatorsMissing",
+          "description": "The first thing missing."
+        }
+      },
+      "required": ["missing"]
+    },
+    "SimulatorFailedDetails": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Attached to a refusal coded simulator_failed.",
+      "properties": {
+        "reason": {
+          "type": "string",
+          "maxLength": 2400,
+          "description": "Why, in the words of Apple's Simulator or of the helper. At most 600 characters."
+        }
+      },
+      "required": ["reason"]
+    },
+    "SimulatorErrorCode": {
+      "type": "string",
+      "enum": [
+        "simulators_not_ready",
+        "simulator_not_found",
+        "simulator_off",
+        "simulator_stopped",
+        "simulator_element_gone",
+        "simulator_failed"
+      ],
+      "description": "Why a simulator method did not do what was asked. simulators_not_ready: this computer lacks something; details say what. simulator_not_found: no such simulator. simulator_off: start it first. simulator_stopped: it was stopped while this was waiting or running. simulator_element_gone: the element is no longer on the screen, so nothing was touched; read the screen again. simulator_failed: Apple's Simulator or the helper failed; details say why."
+    },
+    "Simulator": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One iPhone or iPad that Apple's Simulator has on this computer.",
+      "properties": {
+        "simulatorId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+          "description": "Its id, as Apple's Simulator gives it."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 1024,
+          "description": "Its name, such as iPhone 17."
+        },
+        "system": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "The system it runs, such as iOS 26.2."
+        },
+        "power": { "$ref": "#/$defs/SimulatorPower", "description": "Whether it is on." }
+      },
+      "required": ["simulatorId", "name", "system", "power"]
+    },
+    "Simulators": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The iOS simulators on this computer (simulators.list): those that are on first, then the newest system.",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/Simulator" },
+          "maxItems": 200,
+          "description": "The simulators. At most 200."
+        },
+        "complete": { "type": "boolean", "description": "False when some did not fit." },
+        "missing": {
+          "$ref": "#/$defs/SimulatorsMissing",
+          "description": "The first thing this computer lacks. Absent when simulators can be used."
+        }
+      },
+      "required": ["items", "complete"]
+    },
+    "SimulatorParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One simulator (simulators.getScreen).",
+      "properties": {
+        "simulatorId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+          "description": "The simulator, from simulators.list."
+        }
+      },
+      "required": ["simulatorId"]
+    },
+    "SimulatorPowerParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Turn one simulator on or off (simulators.start, simulators.stop).",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "simulatorId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+          "description": "The simulator, from simulators.list."
+        }
+      },
+      "required": ["requestId", "simulatorId"]
+    },
+    "SimulatorSpot": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A place on a simulator's screen, in ten-thousandths of its width and height the way it is turned now. The middle is 5000, 5000.",
+      "properties": {
+        "x": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000,
+          "description": "From the left edge, 0, to the right edge, 10000."
+        },
+        "y": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000,
+          "description": "From the top edge, 0, to the bottom edge, 10000."
+        }
+      },
+      "required": ["x", "y"]
+    },
+    "SimulatorElement": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One thing on a simulator's screen.",
+      "properties": {
+        "elementId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Its name for simulators.tap. It holds until the screen is read again."
+        },
+        "role": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "What it is, such as button."
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 2048,
+          "description": "Its words. Absent when it has none."
+        },
+        "value": {
+          "type": "string",
+          "maxLength": 2048,
+          "description": "What it holds, such as the text in a field. Absent when it holds nothing."
+        },
+        "enabled": { "type": "boolean", "description": "Whether it can be used." },
+        "x": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000,
+          "description": "Its left edge, in ten-thousandths of the screen's width."
+        },
+        "y": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000,
+          "description": "Its top edge, in ten-thousandths of the screen's height."
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000,
+          "description": "Its width, in ten-thousandths of the screen's."
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000,
+          "description": "Its height, in ten-thousandths of the screen's."
+        }
+      },
+      "required": ["elementId", "role", "enabled", "x", "y", "width", "height"]
+    },
+    "SimulatorScreen": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What is on a simulator's screen (simulators.getScreen).",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/SimulatorElement" },
+          "maxItems": 2000,
+          "description": "Its elements, in the order a screen reader goes through them."
+        },
+        "complete": { "type": "boolean", "description": "False when some did not fit." }
+      },
+      "required": ["items", "complete"]
+    },
+    "SimulatorTapParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Touch a simulator's screen (simulators.tap). Exactly one of elementId and spot is given; anything else is refused invalid_request. An element is looked up again right before the touch.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "simulatorId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+          "description": "The simulator, from simulators.list."
+        },
+        "elementId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "An element from the last simulators.getScreen."
+        },
+        "spot": {
+          "$ref": "#/$defs/SimulatorSpot",
+          "description": "A place on the screen."
+        }
+      },
+      "required": ["requestId", "simulatorId"]
+    },
+    "SimulatorDragParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Move a finger over a simulator's screen (simulators.drag).",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "simulatorId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+          "description": "The simulator, from simulators.list."
+        },
+        "from": {
+          "$ref": "#/$defs/SimulatorSpot",
+          "description": "Where the finger goes down."
+        },
+        "to": { "$ref": "#/$defs/SimulatorSpot", "description": "Where it is lifted." },
+        "milliseconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5000,
+          "description": "How long it takes. Left out, 300."
+        }
+      },
+      "required": ["requestId", "simulatorId", "from", "to"]
+    },
+    "SimulatorTypeParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Paste text into the field in use on a simulator (simulators.type). It replaces what the simulator's clipboard held.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "simulatorId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+          "description": "The simulator, from simulators.list."
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16384,
+          "x-utf8MaxBytes": 16384,
+          "description": "The text. It is kept in no log and no record."
+        }
+      },
+      "required": ["requestId", "simulatorId", "text"]
+    },
+    "SimulatorButton": {
+      "type": "string",
+      "enum": ["home", "side"],
+      "description": "A button of the phone. side locks and wakes it."
+    },
+    "SimulatorPressParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Press a button of a simulator (simulators.press).",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "simulatorId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+          "description": "The simulator, from simulators.list."
+        },
+        "button": { "$ref": "#/$defs/SimulatorButton", "description": "The button." }
+      },
+      "required": ["requestId", "simulatorId", "button"]
     },
     "ComputeCloud": {
       "type": "string",

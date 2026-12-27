@@ -25,6 +25,7 @@ it("spec_plugin_004 shows every critical permission in a card of its own", () =>
     desktop: ["localCode"],
     place: undefined,
     trust: "local",
+    tools: [],
   })
   const host = document.createElement("div")
   document.body.append(host)
@@ -37,4 +38,37 @@ it("spec_plugin_004 shows every critical permission in a card of its own", () =>
   for (const card of cards) {
     expect(card.querySelectorAll("[data-setup-critical]")).toHaveLength(1)
   }
+})
+
+it("[LENT-001|test|shown-in-the-review] says what each tool does, however many there are", () => {
+  const shows = (tools: readonly { name: string; description: string }[]) => {
+    act(() => root?.unmount())
+    document.body.replaceChildren()
+    const host = document.createElement("div")
+    document.body.append(host)
+    root = createRoot(host)
+    const state = sheetReducer(closedSheet, {
+      type: "open",
+      seq: 1,
+      appId: "phones",
+      digest: "d".repeat(64),
+      capabilities: [],
+      desktop: [],
+      place: undefined,
+      trust: "local",
+      tools,
+    })
+    act(() => root?.render(<SetupSheet state={state} dispatch={() => {}} />))
+    return [...document.querySelectorAll("[data-setup-tool]")].map(
+      (row) => row.textContent ?? "",
+    )
+  }
+  expect(shows([])).toEqual([])
+  const one = shows([{ name: "tap", description: "Tap the screen" }])
+  expect(one).toHaveLength(1)
+  expect(one[0]).toContain("Tap the screen")
+  const names = ["tap", "type", "home", "swipe", "shake", "lock"]
+  const many = shows(names.map((name) => ({ name, description: `Do ${name}` })))
+  expect(many).toHaveLength(names.length)
+  for (const [at, name] of names.entries()) expect(many[at]).toContain(`Do ${name}`)
 })

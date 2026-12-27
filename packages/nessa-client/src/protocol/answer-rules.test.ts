@@ -134,6 +134,7 @@ const review = {
   desktop: [],
   trust: "local",
   views: [],
+  tools: [],
 }
 const transfer = { transferId: chat, size: 1, digest }
 const page = { uri: "ui://a/b", html: "<p>", inputJson: "{}" }

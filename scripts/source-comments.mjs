@@ -28,6 +28,8 @@ export const cleanRust = [
   "crates/nessa-server/src/composition/host_registry.rs",
   "crates/nessa-catalog/",
   "crates/nessa-compute/",
+  "crates/nessa-simulators/",
+  "crates/nessa-simulators-apple/",
   "crates/nessa-workflows/",
   "crates/nessa-workflows-core/",
   "crates/nessa-workflows-keel/",
@@ -88,6 +90,7 @@ export const cleanCss = [
 
 export const cleanScripts = [
   "packages/modal-client/",
+  "packages/simulator-helper/",
   "src/desktop/issues/",
   "src/desktop/toasts/",
   "src/desktop/teams/",

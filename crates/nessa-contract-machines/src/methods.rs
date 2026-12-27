@@ -138,6 +138,14 @@ pub mod names {
     pub const COMPUTE_JOBS_START: &str = "computeJobs.start";
     pub const COMPUTE_JOBS_GET: &str = "computeJobs.get";
     pub const COMPUTE_JOBS_STOP: &str = "computeJobs.stop";
+    pub const SIMULATORS_LIST: &str = "simulators.list";
+    pub const SIMULATORS_GET_SCREEN: &str = "simulators.getScreen";
+    pub const SIMULATORS_START: &str = "simulators.start";
+    pub const SIMULATORS_STOP: &str = "simulators.stop";
+    pub const SIMULATORS_TAP: &str = "simulators.tap";
+    pub const SIMULATORS_DRAG: &str = "simulators.drag";
+    pub const SIMULATORS_TYPE: &str = "simulators.type";
+    pub const SIMULATORS_PRESS: &str = "simulators.press";
     pub const ALL: &[&str] = &[
         AGENT_ACCOUNTS_LIST,
         AGENT_ACCOUNTS_ADD,
@@ -270,6 +278,14 @@ pub mod names {
         COMPUTE_JOBS_START,
         COMPUTE_JOBS_GET,
         COMPUTE_JOBS_STOP,
+        SIMULATORS_LIST,
+        SIMULATORS_GET_SCREEN,
+        SIMULATORS_START,
+        SIMULATORS_STOP,
+        SIMULATORS_TAP,
+        SIMULATORS_DRAG,
+        SIMULATORS_TYPE,
+        SIMULATORS_PRESS,
     ];
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -2724,6 +2740,208 @@ impl ErrorCode for ComputeJobsStopError {
         }
     }
 }
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SimulatorsListError {
+    SimulatorFailed(shapes::SimulatorFailedDetails),
+}
+impl ErrorCode for SimulatorsListError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::SimulatorFailed(_) => "simulator_failed",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::SimulatorFailed(details) => Some(json!(details)),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SimulatorsGetScreenError {
+    SimulatorFailed(shapes::SimulatorFailedDetails),
+    SimulatorNotFound,
+    SimulatorOff,
+    SimulatorStopped,
+    SimulatorsNotReady(shapes::SimulatorsNotReadyDetails),
+}
+impl ErrorCode for SimulatorsGetScreenError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::SimulatorFailed(_) => "simulator_failed",
+            Self::SimulatorNotFound => "simulator_not_found",
+            Self::SimulatorOff => "simulator_off",
+            Self::SimulatorStopped => "simulator_stopped",
+            Self::SimulatorsNotReady(_) => "simulators_not_ready",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::SimulatorFailed(details) => Some(json!(details)),
+            Self::SimulatorsNotReady(details) => Some(json!(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SimulatorsStartError {
+    SimulatorFailed(shapes::SimulatorFailedDetails),
+    SimulatorNotFound,
+    SimulatorStopped,
+    SimulatorsNotReady(shapes::SimulatorsNotReadyDetails),
+}
+impl ErrorCode for SimulatorsStartError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::SimulatorFailed(_) => "simulator_failed",
+            Self::SimulatorNotFound => "simulator_not_found",
+            Self::SimulatorStopped => "simulator_stopped",
+            Self::SimulatorsNotReady(_) => "simulators_not_ready",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::SimulatorFailed(details) => Some(json!(details)),
+            Self::SimulatorsNotReady(details) => Some(json!(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SimulatorsStopError {
+    SimulatorFailed(shapes::SimulatorFailedDetails),
+    SimulatorNotFound,
+    SimulatorsNotReady(shapes::SimulatorsNotReadyDetails),
+}
+impl ErrorCode for SimulatorsStopError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::SimulatorFailed(_) => "simulator_failed",
+            Self::SimulatorNotFound => "simulator_not_found",
+            Self::SimulatorsNotReady(_) => "simulators_not_ready",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::SimulatorFailed(details) => Some(json!(details)),
+            Self::SimulatorsNotReady(details) => Some(json!(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SimulatorsTapError {
+    SimulatorElementGone,
+    SimulatorFailed(shapes::SimulatorFailedDetails),
+    SimulatorNotFound,
+    SimulatorOff,
+    SimulatorStopped,
+    SimulatorsNotReady(shapes::SimulatorsNotReadyDetails),
+}
+impl ErrorCode for SimulatorsTapError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::SimulatorElementGone => "simulator_element_gone",
+            Self::SimulatorFailed(_) => "simulator_failed",
+            Self::SimulatorNotFound => "simulator_not_found",
+            Self::SimulatorOff => "simulator_off",
+            Self::SimulatorStopped => "simulator_stopped",
+            Self::SimulatorsNotReady(_) => "simulators_not_ready",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::SimulatorFailed(details) => Some(json!(details)),
+            Self::SimulatorsNotReady(details) => Some(json!(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SimulatorsDragError {
+    SimulatorFailed(shapes::SimulatorFailedDetails),
+    SimulatorNotFound,
+    SimulatorOff,
+    SimulatorStopped,
+    SimulatorsNotReady(shapes::SimulatorsNotReadyDetails),
+}
+impl ErrorCode for SimulatorsDragError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::SimulatorFailed(_) => "simulator_failed",
+            Self::SimulatorNotFound => "simulator_not_found",
+            Self::SimulatorOff => "simulator_off",
+            Self::SimulatorStopped => "simulator_stopped",
+            Self::SimulatorsNotReady(_) => "simulators_not_ready",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::SimulatorFailed(details) => Some(json!(details)),
+            Self::SimulatorsNotReady(details) => Some(json!(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SimulatorsTypeError {
+    SimulatorFailed(shapes::SimulatorFailedDetails),
+    SimulatorNotFound,
+    SimulatorOff,
+    SimulatorStopped,
+    SimulatorsNotReady(shapes::SimulatorsNotReadyDetails),
+}
+impl ErrorCode for SimulatorsTypeError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::SimulatorFailed(_) => "simulator_failed",
+            Self::SimulatorNotFound => "simulator_not_found",
+            Self::SimulatorOff => "simulator_off",
+            Self::SimulatorStopped => "simulator_stopped",
+            Self::SimulatorsNotReady(_) => "simulators_not_ready",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::SimulatorFailed(details) => Some(json!(details)),
+            Self::SimulatorsNotReady(details) => Some(json!(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SimulatorsPressError {
+    SimulatorFailed(shapes::SimulatorFailedDetails),
+    SimulatorNotFound,
+    SimulatorOff,
+    SimulatorStopped,
+    SimulatorsNotReady(shapes::SimulatorsNotReadyDetails),
+}
+impl ErrorCode for SimulatorsPressError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::SimulatorFailed(_) => "simulator_failed",
+            Self::SimulatorNotFound => "simulator_not_found",
+            Self::SimulatorOff => "simulator_off",
+            Self::SimulatorStopped => "simulator_stopped",
+            Self::SimulatorsNotReady(_) => "simulators_not_ready",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::SimulatorFailed(details) => Some(json!(details)),
+            Self::SimulatorsNotReady(details) => Some(json!(details)),
+            _ => None,
+        }
+    }
+}
 pub struct AgentAccountsList;
 impl Method for AgentAccountsList {
     const NAME: &'static str = names::AGENT_ACCOUNTS_LIST;
@@ -4164,4 +4382,92 @@ impl Method for ComputeJobsStop {
     type Params = shapes::ComputeJobParams;
     type Answer = nessa_product_values::shapes::EmptyResult;
     type Error = ComputeJobsStopError;
+}
+pub struct SimulatorsList;
+impl Method for SimulatorsList {
+    const NAME: &'static str = names::SIMULATORS_LIST;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("simulators.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(65000));
+    type Params = NoParams;
+    type Answer = shapes::Simulators;
+    type Error = SimulatorsListError;
+}
+pub struct SimulatorsGetScreen;
+impl Method for SimulatorsGetScreen {
+    const NAME: &'static str = names::SIMULATORS_GET_SCREEN;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("simulators.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(400000));
+    type Params = shapes::SimulatorParams;
+    type Answer = shapes::SimulatorScreen;
+    type Error = SimulatorsGetScreenError;
+}
+pub struct SimulatorsStart;
+impl Method for SimulatorsStart {
+    const NAME: &'static str = names::SIMULATORS_START;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("simulators.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(500000));
+    type Params = shapes::SimulatorPowerParams;
+    type Answer = nessa_product_values::shapes::EmptyResult;
+    type Error = SimulatorsStartError;
+}
+pub struct SimulatorsStop;
+impl Method for SimulatorsStop {
+    const NAME: &'static str = names::SIMULATORS_STOP;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("simulators.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(500000));
+    type Params = shapes::SimulatorPowerParams;
+    type Answer = nessa_product_values::shapes::EmptyResult;
+    type Error = SimulatorsStopError;
+}
+pub struct SimulatorsTap;
+impl Method for SimulatorsTap {
+    const NAME: &'static str = names::SIMULATORS_TAP;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("simulators.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(400000));
+    type Params = shapes::SimulatorTapParams;
+    type Answer = nessa_product_values::shapes::EmptyResult;
+    type Error = SimulatorsTapError;
+}
+pub struct SimulatorsDrag;
+impl Method for SimulatorsDrag {
+    const NAME: &'static str = names::SIMULATORS_DRAG;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("simulators.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(400000));
+    type Params = shapes::SimulatorDragParams;
+    type Answer = nessa_product_values::shapes::EmptyResult;
+    type Error = SimulatorsDragError;
+}
+pub struct SimulatorsType;
+impl Method for SimulatorsType {
+    const NAME: &'static str = names::SIMULATORS_TYPE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("simulators.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(400000));
+    type Params = shapes::SimulatorTypeParams;
+    type Answer = nessa_product_values::shapes::EmptyResult;
+    type Error = SimulatorsTypeError;
+}
+pub struct SimulatorsPress;
+impl Method for SimulatorsPress {
+    const NAME: &'static str = names::SIMULATORS_PRESS;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("simulators.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(400000));
+    type Params = shapes::SimulatorPressParams;
+    type Answer = nessa_product_values::shapes::EmptyResult;
+    type Error = SimulatorsPressError;
 }

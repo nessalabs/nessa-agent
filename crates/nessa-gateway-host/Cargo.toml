@@ -23,6 +23,7 @@ nessa-gateway-endpoint = { path = "../nessa-gateway-endpoint" }
 nessa-host-core = { path = "../nessa-host-core" }
 nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
 nessa-mcp-protocol = { path = "../nessa-mcp-protocol" }
+nessa-mcp-servers = { path = "../nessa-mcp-servers" }
 nessa-product-codecs = { path = "../nessa-product-codecs" }
 nessa-product-values = { path = "../nessa-product-values" }
 nessa-protocol = { path = "../nessa-protocol" }

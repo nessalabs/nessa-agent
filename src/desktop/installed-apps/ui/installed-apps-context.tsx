@@ -299,6 +299,7 @@ export function InstalledAppsProvider({
           capabilities: review.requestedCapabilities,
           desktop: review.desktop,
           trust: review.trust,
+          tools: review.tools,
         }
         dispatchSheet(
           off === undefined

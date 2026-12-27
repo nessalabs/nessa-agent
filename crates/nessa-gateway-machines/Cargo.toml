@@ -25,6 +25,7 @@ nessa-data = { path = "../nessa-data", features = ["encryption"] }
 nessa-host-core = { path = "../nessa-host-core" }
 nessa-login-shell = { path = "../nessa-login-shell" }
 nessa-processes = { path = "../nessa-processes" }
+nessa-simulators = { path = "../nessa-simulators" }
 nessa-ssh-forward = { path = "../nessa-ssh-forward" }
 nessa-types = { path = "../nessa-types" }
 nessa-conversation = { path = "../nessa-conversation" }

@@ -83,6 +83,10 @@
       "read": ["everywhere"],
       "change": ["everywhere"]
     },
+    "simulators": {
+      "read": ["everywhere"],
+      "change": ["everywhere"]
+    },
     "workflows": {
       "read": ["everywhere"],
       "change": ["everywhere"]
@@ -3292,6 +3296,62 @@
       "grant": "compute.manage",
       "right": "compute.change.everywhere",
       "lane": "controls",
+      "result": "EmptyResult"
+    },
+    "simulators.list": {
+      "params": null,
+      "grant": "simulators.manage",
+      "right": "simulators.read.everywhere",
+      "lane": "requests",
+      "result": "Simulators"
+    },
+    "simulators.getScreen": {
+      "params": "SimulatorParams",
+      "grant": "simulators.manage",
+      "right": "simulators.read.everywhere",
+      "lane": "requests",
+      "result": "SimulatorScreen"
+    },
+    "simulators.start": {
+      "params": "SimulatorPowerParams",
+      "grant": "simulators.manage",
+      "right": "simulators.change.everywhere",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "simulators.stop": {
+      "params": "SimulatorPowerParams",
+      "grant": "simulators.manage",
+      "right": "simulators.change.everywhere",
+      "lane": "controls",
+      "result": "EmptyResult"
+    },
+    "simulators.tap": {
+      "params": "SimulatorTapParams",
+      "grant": "simulators.manage",
+      "right": "simulators.change.everywhere",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "simulators.drag": {
+      "params": "SimulatorDragParams",
+      "grant": "simulators.manage",
+      "right": "simulators.change.everywhere",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "simulators.type": {
+      "params": "SimulatorTypeParams",
+      "grant": "simulators.manage",
+      "right": "simulators.change.everywhere",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "simulators.press": {
+      "params": "SimulatorPressParams",
+      "grant": "simulators.manage",
+      "right": "simulators.change.everywhere",
+      "lane": "requests",
       "result": "EmptyResult"
     },
     "workflows.list": {

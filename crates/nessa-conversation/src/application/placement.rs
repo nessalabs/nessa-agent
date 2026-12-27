@@ -173,6 +173,20 @@ impl Environments {
         }
     }
 
+    pub fn starts_agents_here(
+        &self,
+        conversation: &ConversationId,
+    ) -> Result<bool, ConversationError> {
+        if self.sandboxes.is_some() {
+            return Ok(false);
+        }
+        let placed = match &self.other_machines {
+            Some(machines) => machines.placed(conversation)?,
+            None => None,
+        };
+        Ok(placed.is_none())
+    }
+
     pub fn other_machines(&self) -> Option<&Arc<dyn OtherMachines>> {
         self.other_machines.as_ref()
     }

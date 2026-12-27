@@ -677,6 +677,14 @@ import type {
   SharesListSessionsResult,
   SharesRevokeParams,
   SharesSetParams,
+  SimulatorDragParams,
+  SimulatorParams,
+  SimulatorPowerParams,
+  SimulatorPressParams,
+  SimulatorScreen,
+  SimulatorTapParams,
+  SimulatorTypeParams,
+  Simulators,
   StepAgents,
   StepAgentsGetParams,
   StepAgentsSetParams,
@@ -5673,6 +5681,82 @@ export interface ProductMethods {
       | "compute_uncertain"
       | "compute_unrecorded"
       | "vault_locked"
+  }
+  "simulators.list": {
+    params: Record<string, never>
+    result: Simulators
+    errors: "simulator_failed"
+  }
+  "simulators.getScreen": {
+    params: SimulatorParams
+    result: SimulatorScreen
+    errors:
+      | "simulator_failed"
+      | "simulator_not_found"
+      | "simulator_off"
+      | "simulator_stopped"
+      | "simulators_not_ready"
+  }
+  "simulators.start": {
+    params: Omit<SimulatorPowerParams, "requestId">
+    result: EmptyResult
+    requestId: true
+    errors:
+      | "simulator_failed"
+      | "simulator_not_found"
+      | "simulator_stopped"
+      | "simulators_not_ready"
+  }
+  "simulators.stop": {
+    params: Omit<SimulatorPowerParams, "requestId">
+    result: EmptyResult
+    requestId: true
+    errors: "simulator_failed" | "simulator_not_found" | "simulators_not_ready"
+  }
+  "simulators.tap": {
+    params: Omit<SimulatorTapParams, "requestId">
+    result: EmptyResult
+    requestId: true
+    errors:
+      | "simulator_element_gone"
+      | "simulator_failed"
+      | "simulator_not_found"
+      | "simulator_off"
+      | "simulator_stopped"
+      | "simulators_not_ready"
+  }
+  "simulators.drag": {
+    params: Omit<SimulatorDragParams, "requestId">
+    result: EmptyResult
+    requestId: true
+    errors:
+      | "simulator_failed"
+      | "simulator_not_found"
+      | "simulator_off"
+      | "simulator_stopped"
+      | "simulators_not_ready"
+  }
+  "simulators.type": {
+    params: Omit<SimulatorTypeParams, "requestId">
+    result: EmptyResult
+    requestId: true
+    errors:
+      | "simulator_failed"
+      | "simulator_not_found"
+      | "simulator_off"
+      | "simulator_stopped"
+      | "simulators_not_ready"
+  }
+  "simulators.press": {
+    params: Omit<SimulatorPressParams, "requestId">
+    result: EmptyResult
+    requestId: true
+    errors:
+      | "simulator_failed"
+      | "simulator_not_found"
+      | "simulator_off"
+      | "simulator_stopped"
+      | "simulators_not_ready"
   }
   "workflows.list": {
     params: Record<string, never>

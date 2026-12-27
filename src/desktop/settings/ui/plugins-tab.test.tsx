@@ -634,6 +634,7 @@ const packageOf = (entry: PluginCatalogueEntry): CheckedAppPackage => ({
     desktop: entry.desktop,
     views: [wholeAppView],
     trust: entry.trust,
+    tools: [],
   },
 })
 

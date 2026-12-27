@@ -4,7 +4,7 @@
 //! a relay socket that cannot be bound leaving MCP off rather than handing
 //! agents the servers themselves.
 use super::super::agent::AgentsConfig;
-use super::{compose, relay_socket, server_environment, stand_ins, StandIns};
+use super::{compose, relay_socket, server_environment, stand_ins, GatewayServers, StandIns};
 use crate::core::RunError;
 use crate::mcp_servers::application::BuiltInServer;
 use crate::mcp_servers::domain::{
@@ -278,7 +278,7 @@ async fn the_agents_get_stand_ins_and_the_relay_is_bound_privately() {
         Path::new("/nessa"),
         BTreeMap::new(),
         false,
-        Vec::new(),
+        GatewayServers::default(),
         Default::default(),
     )
     .await
@@ -312,7 +312,7 @@ async fn the_agents_get_stand_ins_and_the_relay_is_bound_privately() {
             Path::new("/nessa"),
             BTreeMap::new(),
             false,
-            Vec::new(),
+            GatewayServers::default(),
             Default::default(),
         )
         .await
@@ -376,7 +376,7 @@ async fn the_agents_grants_are_the_ones_the_composed_relay_lets_through() {
         Path::new("/nessa"),
         BTreeMap::new(),
         false,
-        Vec::new(),
+        GatewayServers::default(),
         Default::default(),
     )
     .await
@@ -441,7 +441,7 @@ async fn a_relay_that_cannot_be_bound_leaves_mcp_servers_off() {
         Path::new("/nessa"),
         BTreeMap::new(),
         false,
-        Vec::new(),
+        GatewayServers::default(),
         Default::default(),
     )
     .await
@@ -459,7 +459,7 @@ async fn a_relay_that_cannot_be_bound_leaves_mcp_servers_off() {
         Path::new("/nessa"),
         BTreeMap::new(),
         false,
-        Vec::new(),
+        GatewayServers::default(),
         Default::default(),
     )
     .await
@@ -494,7 +494,7 @@ async fn servers_that_cannot_be_launched_as_configured_are_an_agent_error_naming
             Path::new("/nessa"),
             BTreeMap::new(),
             false,
-            Vec::new(),
+            GatewayServers::default(),
             Default::default(),
         )
         .await;
@@ -583,7 +583,7 @@ async fn s18_with_no_server_configured_the_relay_exists_and_a_server_added_reach
         Path::new("/nessa"),
         BTreeMap::new(),
         false,
-        Vec::new(),
+        GatewayServers::default(),
         Default::default(),
     )
     .await
@@ -623,7 +623,7 @@ async fn s11_to_s13_a_replaced_set_reaches_the_next_open_and_old_stand_ins_are_r
         Path::new("/nessa"),
         BTreeMap::new(),
         false,
-        Vec::new(),
+        GatewayServers::default(),
         Default::default(),
     )
     .await
@@ -733,7 +733,7 @@ async fn stored_entries_parse_with_their_defaults_and_a_disabled_one_is_not_laun
         Path::new("/nessa"),
         BTreeMap::new(),
         false,
-        Vec::new(),
+        GatewayServers::default(),
         Default::default(),
     )
     .await
@@ -780,7 +780,7 @@ async fn composed_settings_publish_privately_under_the_lock_and_audit_without_va
         Path::new("/nessa"),
         BTreeMap::new(),
         true,
-        Vec::new(),
+        GatewayServers::default(),
         Default::default(),
     )
     .await
@@ -973,7 +973,7 @@ async fn composed_in(
         Path::new("/nessa"),
         BTreeMap::new(),
         false,
-        Vec::new(),
+        GatewayServers::default(),
         Default::default(),
     )
     .await
@@ -1801,7 +1801,7 @@ async fn a_composed_gateways_apps_drops_are_written_to_its_audit_before_it_exits
         Path::new("/nessa"),
         BTreeMap::new(),
         false,
-        Vec::new(),
+        GatewayServers::default(),
         Default::default(),
     )
     .await
@@ -1935,7 +1935,7 @@ async fn a_composed_gateways_dropped_context_is_written_by_its_recorder() {
         Path::new("/nessa"),
         BTreeMap::new(),
         false,
-        Vec::new(),
+        GatewayServers::default(),
         Default::default(),
     )
     .await
@@ -2005,7 +2005,10 @@ async fn duplicate_built_in_names_are_refused_before_configured_servers_are_take
         Path::new("/nessa"),
         BTreeMap::new(),
         false,
-        vec![tools.clone(), tools],
+        GatewayServers {
+            offered: vec![tools.clone(), tools],
+            lent_tools: None,
+        },
         Default::default(),
     )
     .await;

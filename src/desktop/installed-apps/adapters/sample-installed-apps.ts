@@ -118,6 +118,7 @@ async function buildPackage(manifest: string, html: string): Promise<CheckedAppP
       desktop: [],
       views: parsed.views ?? [wholeAppView],
       trust: "local",
+      tools: [],
     },
   }
 }

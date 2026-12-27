@@ -441,6 +441,11 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   views by `nessa-server/src/composition/companion_views.rs`. The window draws its
   button in `workspace/ui/panes/composer-companions.tsx` and the big view in
   `workspace/ui/chat-views/chat-companion.tsx`.
+  The tools it lends the chat's agent (LENT) are declared in
+  `nessa-app-package/src/domain/lent_tool.rs` and called as the plugin by
+  `nessa-gateway/src/product/lent_tools.rs`. The agent's shell reaches them with
+  `nessa tool` (`nessa-gateway/src/cli/application/lent_tool.rs`) over the relay
+  socket, by the pass `ConversationGrants` gives it.
   An installed app's page turns what it asked for in Nessa on or off
   (PLUGIN-019) through `installed-apps/ui/app-permissions.tsx`, over the states
   in `installed-apps/model/app-permissions.ts`; the cards it shares with the
@@ -999,6 +1004,21 @@ the plugin in `packages/nessa-client/examples/workflows`: `app/desk.ts` holds it
 `app/follows.ts` keeps it up to date by following the list, the runs and one run
 (`crates/nessa-gateway-work/src/following/workflows.rs` tells them),
 `app/writers.ts` asks an agent to write and follows its chat, `app/model` is pure and `app/screen` draws.
+
+`crates/nessa-simulators` uses the iOS simulators of this Mac
+([rules](../design/features/gateway/simulators.md), #2978). `domain/` holds the
+values and the order of a list; `application/simulators.rs` lets one thing
+happen at a time on one simulator, and a stop cut in. The programs it needs are
+behind the ports in `application/ports.rs`, and `crates/nessa-simulators-apple`
+runs them: `xcrun.rs` asks Apple's Simulator which there are and turns them on
+and off, and `node_helper.rs` runs one Node program for each simulator in use.
+That program is `packages/simulator-helper`, built into `helper.mjs` there by
+`pnpm --dir packages/simulator-helper build`; it
+reads the screen and does input through serve-sim, which it loads from a folder.
+`crates/nessa-gateway-machines/src/simulators` answers the `simulators.*` calls
+and keeps the record of each turn on and off, and
+`crates/nessa-server/src/composition/simulators.rs` wires it. `crates/nessa-simulators-apple/tests/stand-in`
+has an `xcrun` and a serve-sim for a machine with no Xcode.
 
 `crates/nessa-compute` rents machines from Boat, Modal and Lambda
 ([rules](../design/features/gateway/compute.md), #2595). `domain/` holds the

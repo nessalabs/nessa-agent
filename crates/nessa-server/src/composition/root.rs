@@ -182,6 +182,7 @@ impl CompositionRoot {
             Command::McpRelay { .. } => {
                 Err(RunError::Agent("MCP stand-ins require Unix sockets".into()))
             }
+            Command::LentTool(command) => super::cli::lent_tool(command).await,
             Command::EgressServe { help } => super::egress::execute(help).await,
             Command::Enterprise(command) => super::enterprise_command::execute(command).await,
             #[cfg(unix)]

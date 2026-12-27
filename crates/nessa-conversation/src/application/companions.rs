@@ -1,5 +1,5 @@
 use super::{ConversationError, ConversationFuture, LiveChanges};
-use nessa_auth::domain::PrincipalId;
+use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
 use nessa_session_view::view::ConversationCompanion;
 use nessa_types::app_identity::ExtensionAppId;
@@ -15,6 +15,11 @@ pub trait CompanionViews: Send + Sync {
         &'a self,
         views: &'a [(ExtensionAppId, String)],
     ) -> ConversationFuture<'a, Vec<bool>>;
+}
+
+pub trait LentToolNames: Send + Sync {
+    fn command(&self) -> &str;
+    fn names<'a>(&'a self, standing: &'a [KeptCompanion]) -> ConversationFuture<'a, Vec<String>>;
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -47,6 +52,17 @@ pub struct KeptCompanion {
     pub companion: Companion,
     pub set_by: PrincipalId,
     pub set_for: PrincipalId,
+    pub organization: OrganizationId,
+}
+
+impl KeptCompanion {
+    fn lends_as(&self, other: &Self) -> bool {
+        self.companion.key == other.companion.key
+            && self.companion.words.at == other.companion.words.at
+            && self.set_by == other.set_by
+            && self.set_for == other.set_for
+            && self.organization == other.organization
+    }
 }
 
 impl Companion {
@@ -86,6 +102,7 @@ pub struct Companions {
     by_chat: Mutex<ByChat>,
     order: tokio::sync::Mutex<()>,
     views: OnceLock<Arc<dyn CompanionViews>>,
+    pub(super) lent_tools: OnceLock<Arc<dyn LentToolNames>>,
 }
 
 impl Companions {
@@ -103,6 +120,14 @@ impl Companions {
 
     pub fn kept(&self, chat: &ConversationId) -> Vec<KeptCompanion> {
         self.with(|chats| chats.get(chat).cloned().unwrap_or_default())
+    }
+
+    pub fn still_lends(&self, chat: &ConversationId, read: &KeptCompanion) -> bool {
+        self.with(|chats| {
+            chats
+                .get(chat)
+                .is_some_and(|kept| kept.iter().any(|one| one.lends_as(read)))
+        })
     }
 
     pub async fn in_order(&self) -> tokio::sync::MutexGuard<'_, ()> {
