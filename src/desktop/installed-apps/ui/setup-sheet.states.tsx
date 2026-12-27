@@ -53,9 +53,17 @@ export const LendsTools = sheet({
 
 export const LendsManyTools = sheet({
   ...opened(["sessions.change"], []),
-  tools: ["tap", "type", "home", "swipe", "screenshot", "shake"].map((name) =>
-    tool(name, `Use ${name}`),
-  ),
+  tools: [
+    tool("tap", "Tap the screen"),
+    tool("type", "Type into the field that is selected"),
+    tool("home", "Go to the home screen"),
+    tool(
+      "swipe",
+      "Swipe from one point of the screen to another, as fast as a finger would",
+    ),
+    tool("open", `Open https://example.com/${"workspaces/student/projects/".repeat(4)}`),
+    tool("shake", "Shake the phone"),
+  ],
 })
 
 export const SmallApp = sheet(opened(["sessions.change", "records.change"], []))
