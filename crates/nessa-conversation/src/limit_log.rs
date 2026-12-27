@@ -1,16 +1,3 @@
-//! One callsite for every operational limit a refusal or a silent close hits.
-//! The wire response and close code stay what they were.
-//!
-//! This is not `tracing::warn!`. That macro puts every limit on one callsite,
-//! and the first thread to record it — a test with no subscriber — disables
-//! the callsite for the process. A later test then sees an empty log. Dispatch
-//! asks the subscriber that is current on this thread.
-//!
-//! The function lives here, under process infrastructure, so a conversation
-//! read and a product socket can both name a limit without either module
-//! importing the other.
-
-/// Name the operational limit a refusal or a silent close hit.
 pub fn note_limit(limit: &'static str) {
     static CALLSITE: tracing::callsite::DefaultCallsite =
         tracing::callsite::DefaultCallsite::new(&META);

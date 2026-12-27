@@ -66,9 +66,6 @@ impl ConversationService {
         })
     }
 
-    /// Recovery may retry a retained stop; publication may not read it.
-    /// Capture the stopped slot before awaiting so cleanup cannot retarget a
-    /// replacement owner. Healthy attached owners are not retired here.
     pub(in crate::application::service) async fn finish_stopped_selection(
         &self,
         id: &ConversationId,
@@ -93,16 +90,11 @@ impl ConversationService {
         self.retire_selection_slot(id, slot, &actor).await
     }
 
-    /// Whether `id` has an opening that has ended, opened or failed: one a
-    /// read would not wait for.
-    /// Whether a send or change holds `id`'s selection lock now.
     #[cfg(test)]
     pub(crate) fn selection_held(&self, id: &ConversationId) -> bool {
         self.inner.records.mode_changes().try_lock(id).is_none()
     }
 
-    /// Both journals exclude each other; this is the one pending-view lookup
-    /// used before waiting for a control and after explicit recovery.
     pub(in crate::application::service) async fn pending_change_view(
         &self,
         id: &ConversationId,

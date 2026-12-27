@@ -1,6 +1,3 @@
-//! Substitutes for what the resource ticket store reads from outside — the
-//! clock and the random source — a recorder of the ends it reports, and an
-//! audit that can be made to fail.
 use super::{ResourceTicketStore, TicketEvent, TicketEvents, TokenSource};
 use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
@@ -21,7 +18,6 @@ pub fn conversation(id: &str) -> ConversationId {
     ConversationId::new(id).unwrap()
 }
 
-/// One mount of the app of tool call `execution`.
 pub fn app(execution: &str, instance: &str) -> McpAppRef {
     McpAppRef {
         execution_id: execution.into(),
@@ -30,7 +26,6 @@ pub fn app(execution: &str, instance: &str) -> McpAppRef {
     }
 }
 
-/// The app, on behalf of the person whose credential it runs under.
 pub fn app_initiator() -> McpAppInitiator {
     McpAppInitiator::App {
         principal_id: PrincipalId::new("owner").unwrap(),
@@ -57,7 +52,6 @@ pub fn held(conversation_id: &str, app: McpAppRef, bytes: &[u8]) -> HeldResource
     }
 }
 
-/// Every record committed, in order; or, while failing, none.
 #[derive(Default)]
 pub struct RecordingAudit {
     records: Mutex<Vec<McpAppAuditRecord>>,
@@ -83,7 +77,6 @@ impl McpAppAudit for RecordingAudit {
     }
 }
 
-/// Time that moves only when a test says so.
 #[derive(Default)]
 pub struct ManualClock(AtomicU64);
 impl ManualClock {
@@ -100,8 +93,6 @@ impl Clock for ManualClock {
     }
 }
 
-/// Distinct bytes each time, until told to fail; or the same bytes every
-/// time, as a broken source would give.
 pub struct ScriptedRandom {
     next: AtomicU64,
     repeat: bool,
@@ -142,7 +133,6 @@ impl TokenSource for ScriptedRandom {
     }
 }
 
-/// Every end the store reports, in order.
 #[derive(Default)]
 pub struct RecordedEnds(Mutex<Vec<TicketEvent>>);
 impl RecordedEnds {
@@ -156,10 +146,6 @@ impl TicketEvents for RecordedEnds {
     }
 }
 
-/// A store over a manual clock at `start`, counting random bytes, and a
-/// recorder.
-/// Issue `resource` on `store` and make its ticket redeemable at once, as
-/// the conversation service does once the issue is on record.
 pub fn issued(
     store: &ResourceTicketStore,
     resource: HeldResource,
@@ -174,7 +160,6 @@ pub struct Fixture {
     pub random: Arc<ScriptedRandom>,
     pub ends: Arc<RecordedEnds>,
     pub store: Arc<ResourceTicketStore>,
-    /// What the route records redemptions in.
     pub audit: Arc<RecordingAudit>,
 }
 impl Default for Fixture {

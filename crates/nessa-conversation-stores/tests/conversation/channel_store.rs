@@ -1,6 +1,3 @@
-//! Channels and their conversations survive a reopen; a retried creation
-//! answers the kept channel; a conversation is in one channel for its life;
-//! and a folder is checked, resolved, before agents may work in it.
 use super::*;
 use crate::application::PinnedStart;
 use crate::conversation_test_support::absolute;
@@ -117,8 +114,6 @@ async fn a_retried_creation_answers_the_channel_already_kept() {
     let store = store(directory.path());
     let kept = made("request-1", "design", 1);
     store.create(kept.clone()).await.unwrap();
-    // Same request id, so the same id, but asked later with another name:
-    // the kept one is answered, for the service to compare.
     assert_eq!(
         store.create(made("request-1", "other", 9)).await.unwrap(),
         kept
@@ -197,8 +192,6 @@ fn a_chosen_folder_must_exist_be_a_directory_and_not_be_refused() {
         folders.accept_folder(&chosen(&home.join("notes.md"))),
         Err(FolderRefusal::NotADirectory)
     );
-    // A folder beside the home folder is a place to work; one that holds it
-    // or Nessa's data is not, nor is the root.
     let parent = dunce::canonicalize(directory.path()).unwrap();
     assert_eq!(
         folders
@@ -207,7 +200,6 @@ fn a_chosen_folder_must_exist_be_a_directory_and_not_be_refused() {
         chosen(&parent.join("elsewhere"))
     );
     let root = parent.ancestors().last().unwrap().to_path_buf();
-    // `outer` holds a system folder, as `/private` holds `/etc`.
     let outer = parent.join("outer");
     let system = outer.join("system");
     for refused in [
@@ -238,7 +230,6 @@ fn a_folder_reached_through_a_link_is_kept_as_where_it_leads() {
         folders.accept_folder(&chosen(&home.join("link"))).unwrap(),
         chosen(&home.join("repo"))
     );
-    // A link into Nessa's own data is refused as the data itself is.
     std::os::unix::fs::symlink(&data, home.join("into-data")).unwrap();
     assert_eq!(
         folders.accept_folder(&chosen(&home.join("into-data"))),
@@ -259,7 +250,6 @@ fn a_made_folder_is_under_the_channels_folder_and_may_be_chosen_again() {
         made,
         "making it again is no error"
     );
-    // Another channel may share a made folder, but not the channels folder.
     assert_eq!(folders.accept_folder(&made).unwrap(), made);
     assert_eq!(
         folders.accept_folder(&chosen(&data.join("channels"))),
@@ -324,7 +314,6 @@ async fn erasing_a_coordinator_rotates_once_and_survives_reopen() {
         .coordinator_id();
     assert_ne!(next, first);
     assert_eq!(store.channel_of(&first).await.unwrap(), None);
-    // A retry of creation must answer the current generation, too.
     assert_eq!(
         store
             .create(original.clone())
@@ -413,7 +402,6 @@ async fn reply_styles_are_kept_per_level_and_role_and_a_pin_is_fixed_once() {
         )
         .await
         .unwrap();
-    // A second save of the same role replaces the first.
     store
         .set_style(
             &organization,
@@ -442,13 +430,11 @@ async fn reply_styles_are_kept_per_level_and_role_and_a_pin_is_fixed_once() {
             .unwrap(),
         RoleStyles::default().with(StyleRole::Coordinator, Some(ReplyStyle::Off))
     );
-    // Another owner sees none of it.
     let other = PrincipalId::new("someone-else").unwrap();
     assert_eq!(
         reopened.styles(&organization, &other, None).await.unwrap(),
         RoleStyles::default()
     );
-    // Clearing inherits again.
     reopened
         .set_style(
             &organization,
@@ -466,7 +452,6 @@ async fn reply_styles_are_kept_per_level_and_role_and_a_pin_is_fixed_once() {
             .unwrap(),
         RoleStyles::default()
     );
-    // The first pin stays; a deleted conversation's pin goes.
     let started = conversation();
     let first = PinnedStart {
         role: StyleRole::Coordinator,

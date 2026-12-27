@@ -1,6 +1,3 @@
-//! Each connection's window is held while the connection is open, the
-//! newest revision wins however the publications arrive, and nobody reads
-//! another person's windows.
 use super::*;
 use nessa_workspace_windows::{
     PaneContent, WindowAction, WindowArrangement, WindowColumn, WindowPane, WindowPanel,
@@ -52,7 +49,6 @@ fn a_window_is_held_from_its_publication_until_its_connection_closes() {
     let windows = WorkspaceWindows::new();
     let (org, principal) = owner("owner");
     let first = windows.open(org.clone(), principal.clone(), 1).0;
-    // Connected, nothing said yet: no window to read.
     assert!(sidebars(&windows, "owner").is_empty());
     assert_eq!(
         first.publish(A, 1, Some(window(true))),
@@ -63,9 +59,7 @@ fn a_window_is_held_from_its_publication_until_its_connection_closes() {
     );
     let second = windows.open(org, principal, 2).0;
     second.publish(B, 1, Some(window(false)));
-    // The most recently published first.
     assert_eq!(sidebars(&windows, "owner"), [(1, false), (1, true)]);
-    // A publication with no window withdraws it, and the place stays.
     second.publish(B, 2, None);
     assert_eq!(sidebars(&windows, "owner"), [(1, true)]);
     second.publish(B, 3, Some(window(true)));
@@ -93,7 +87,6 @@ fn the_newest_revision_wins_whichever_arrives_last() {
         }
     );
     assert_eq!(sidebars(&windows, "owner"), [(5, true)]);
-    // The same revision again is the same word, and applies.
     assert!(slot.publish(A, 5, Some(window(false))).applied);
     assert_eq!(sidebars(&windows, "owner"), [(5, false)]);
 }
@@ -102,13 +95,11 @@ fn the_newest_revision_wins_whichever_arrives_last() {
 fn a_window_that_reconnects_is_one_window_not_two() {
     let windows = WorkspaceWindows::new();
     let (org, principal) = owner("owner");
-    // The connection a window left behind, not yet seen to close.
     let stale = windows.open(org.clone(), principal.clone(), 4).0;
     stale.publish(A, 4, Some(window(true)));
     let fresh = windows.open(org, principal, 5).0;
     fresh.publish(A, 5, Some(window(false)));
     assert_eq!(sidebars(&windows, "owner"), [(5, false)]);
-    // A late answer on the old connection says less than the window's newest.
     assert_eq!(
         stale.publish(A, 4, Some(window(true))),
         WindowPublished {
@@ -117,11 +108,9 @@ fn a_window_that_reconnects_is_one_window_not_two() {
         }
     );
     assert_eq!(sidebars(&windows, "owner"), [(5, false)]);
-    // Withdrawn on its new connection, it is withdrawn, whatever the old one held.
     fresh.publish(A, 6, None);
     assert!(sidebars(&windows, "owner").is_empty());
     fresh.publish(A, 7, Some(window(false)));
-    // The window closes on its new connection: the old one says nothing for it.
     drop(fresh);
     assert!(sidebars(&windows, "owner").is_empty());
     drop(stale);
@@ -290,7 +279,6 @@ async fn a_command_goes_to_the_connection_holding_the_window_and_its_answer_come
     let (stale, mut stale_commands) = windows.open(org.clone(), principal.clone(), 13);
     let (fresh, mut fresh_commands) = windows.open(org.clone(), principal.clone(), 14);
     stale.publish(A, 1, Some(window(true)));
-    // The window came back on another connection: that one holds it now.
     fresh.publish(A, 2, Some(window(true)));
     let answered = windows
         .command(&org, &principal, A, sidebar(false))
@@ -299,7 +287,6 @@ async fn a_command_goes_to_the_connection_holding_the_window_and_its_answer_come
     assert_eq!(command.window_id, A);
     assert_eq!(command.action, sidebar(false));
     assert!(stale_commands.try_recv().is_err());
-    // Only the connection that was asked settles it, and only for its window.
     assert!(!stale.answer(A, command.id, WindowAnswer::Applied { revision: 3 }));
     assert!(!fresh.answer(B, command.id, WindowAnswer::Applied { revision: 3 }));
     assert!(fresh.answer(A, command.id, WindowAnswer::Applied { revision: 3 }));
@@ -307,7 +294,6 @@ async fn a_command_goes_to_the_connection_holding_the_window_and_its_answer_come
         answered.await.unwrap(),
         WindowAnswer::Applied { revision: 3 }
     );
-    // Answered once.
     assert!(!fresh.answer(A, command.id, WindowAnswer::Applied { revision: 3 }));
 }
 
@@ -323,7 +309,6 @@ fn a_command_for_a_window_nobody_holds_is_refused() {
     );
     let (slot, _commands) = windows.open(org.clone(), principal.clone(), 15);
     slot.publish(A, 1, Some(window(true)));
-    // Another person's window is not theirs to change.
     let (_, stranger) = owner("stranger");
     assert_eq!(
         windows
@@ -331,7 +316,6 @@ fn a_command_for_a_window_nobody_holds_is_refused() {
             .unwrap_err(),
         CommandRefusal::Gone
     );
-    // Withdrawn, it shows nothing to change.
     slot.publish(A, 2, None);
     assert_eq!(
         windows
@@ -383,9 +367,7 @@ async fn a_wait_for_a_revision_ends_once_it_is_published() {
             .unwrap()
             .unwrap()
     );
-    // Already held: no wait at all.
     assert!(windows.published(&org, &principal, A, 1).await);
-    // Its connection closes while a wait is on: the wait hears it is gone.
     let waiting = {
         let windows = windows.clone();
         let (org, principal) = (org.clone(), principal.clone());

@@ -1,9 +1,3 @@
-//! The inspector against real server processes (`fixtures/server.py` of the
-//! SDK's MCP tests), rows I1–I4 of the #391 PR 2 state table: a command that
-//! is not there, a server that never answers (on a manual clock, its process
-//! group killed), one that exits while listed, and the caps on pages and UI
-//! reads; and shutdown's stop (rows I8 and I9) and the close within the
-//! deadline (I10). Every inspection stops its server before it answers.
 use super::McpServerInspector;
 use crate::mcp_servers::infrastructure::settings_test_support::ManualClock;
 use crate::mcp_servers::infrastructure::LaunchSettings;
@@ -23,8 +17,6 @@ const BOUNDS: InspectBounds = InspectBounds {
     max_ui_reads: 2,
 };
 
-/// The fixture server with `args`, stored as `fixture`, turned off: an
-/// inspection does not ask.
 fn fixture(args: &[&str]) -> StoredMcpServer {
     let mut arguments = vec![format!(
         "{}/../nessa-mcp-client/tests/mcp/fixtures/server.py",
@@ -41,18 +33,15 @@ fn fixture(args: &[&str]) -> StoredMcpServer {
     )
 }
 
-/// A stop nothing gives: its sender is gone.
 fn unstopped() -> InspectStop {
     InspectStop::new(tokio::sync::watch::channel(false).1)
 }
 
-/// A stop, and what gives it.
 fn stop() -> (tokio::sync::watch::Sender<bool>, InspectStop) {
     let (give, given) = tokio::sync::watch::channel(false);
     (give, InspectStop::new(given))
 }
 
-/// Wait, a few real seconds at most, until `file` exists.
 async fn written(file: &std::path::Path) {
     let started = std::time::Instant::now();
     while !file.exists() {
@@ -65,14 +54,12 @@ async fn written(file: &std::path::Path) {
     }
 }
 
-/// An inspector on an empty live set, on `clock`.
 fn inspector(clock: Arc<dyn nessa_agent_ports::clock::Clock>) -> McpServerInspector {
     let servers = McpServers::new(Vec::new(), Arc::new(RuntimeClock::new())).unwrap();
     let launches = LaunchSettings::new(&[], false, std::env::temp_dir(), BTreeMap::new());
     McpServerInspector::new(Arc::new(servers), launches, clock)
 }
 
-/// Whether `pid` is still running: a zombie is not.
 fn alive(pid: i64) -> bool {
     // SAFETY: signal 0 only asks whether the process exists.
     if unsafe { libc::kill(pid as libc::pid_t, 0) } != 0 {
@@ -86,7 +73,6 @@ fn alive(pid: i64) -> bool {
     !state.trim().is_empty() && !state.trim_start().starts_with('Z')
 }
 
-/// Wait, a few real seconds at most, until `pid` has stopped.
 async fn gone(pid: i64) {
     let started = std::time::Instant::now();
     while alive(pid) {
@@ -98,7 +84,6 @@ async fn gone(pid: i64) {
     }
 }
 
-/// The process id a fixture started with `--pid-file` wrote, once written.
 async fn pid_in(file: &std::path::Path) -> i64 {
     let started = std::time::Instant::now();
     loop {
@@ -113,8 +98,6 @@ async fn pid_in(file: &std::path::Path) -> i64 {
     }
 }
 
-/// Decision 8: a server that answers is listed with its hints and its
-/// apps' CSP and permissions, then stopped before the answer.
 #[tokio::test]
 async fn an_inspection_lists_hints_and_apps_then_stops_the_server() {
     let directory = tempfile::tempdir().unwrap();
@@ -150,11 +133,9 @@ async fn an_inspection_lists_hints_and_apps_then_stops_the_server() {
             },
         })
     );
-    // Stopped before the answer: the process is not running now.
     assert!(!alive(pid_in(&pid_file).await));
 }
 
-/// I1: a command that is not there fails to start.
 #[tokio::test]
 async fn i1_a_missing_command_fails_to_start() {
     let fixture = fixture(&[]);
@@ -178,9 +159,6 @@ async fn i1_a_missing_command_fails_to_start() {
     );
 }
 
-/// Round 2, item 1: once the servers are stopping, the SDK refuses to start
-/// the server: `stopping`, not started — never `gone` — and nothing is
-/// launched.
 #[tokio::test]
 async fn an_inspection_once_the_servers_stop_is_refused_as_stopping_and_starts_nothing() {
     let directory = tempfile::tempdir().unwrap();
@@ -207,9 +185,6 @@ async fn an_inspection_once_the_servers_stop_is_refused_as_stopping_and_starts_n
     assert!(!pid_file.exists(), "a server was launched");
 }
 
-/// I2: a server that never answers `initialize` is timed out at the
-/// deadline on the injected clock, and its process group is killed: the
-/// server and the child it started.
 #[tokio::test]
 async fn i2_a_server_that_never_initializes_times_out_and_its_group_is_killed() {
     let directory = tempfile::tempdir().unwrap();
@@ -233,13 +208,10 @@ async fn i2_a_server_that_never_initializes_times_out_and_its_group_is_killed() 
     let pid = pid_in(&pid_file).await;
     let child = pid_in(&child_pid_file).await;
     assert!(alive(pid) && alive(child));
-    // Not before the deadline.
     clock.advance(BOUNDS.deadline - Duration::from_millis(1));
     tokio::time::sleep(Duration::from_millis(100)).await;
     assert!(!inspecting.is_finished());
     clock.advance(Duration::from_millis(1));
-    // Promptly, on the injected clock: not by the SDK's own real-time
-    // initialize budget, which would also answer `TimedOut`.
     let answered = tokio::time::timeout(Duration::from_secs(5), inspecting)
         .await
         .expect("timed out at the injected deadline");
@@ -248,10 +220,6 @@ async fn i2_a_server_that_never_initializes_times_out_and_its_group_is_killed() 
     gone(child).await;
 }
 
-/// A server that answers `initialize`, then never answers `tools/list` and
-/// ignores its stdin closing, is killed with its group at the deadline: the
-/// inspection answers — and its slot frees — within a small real margin of
-/// the deadline, not after the SDK's grace for a server asked to exit.
 #[tokio::test]
 async fn a_server_that_hangs_after_initialize_is_killed_at_the_deadline() {
     let directory = tempfile::tempdir().unwrap();
@@ -278,7 +246,6 @@ async fn a_server_that_hangs_after_initialize_is_killed_at_the_deadline() {
     });
     let pid = pid_in(&pid_file).await;
     let child = pid_in(&child_pid_file).await;
-    // Past the handshake: the list has been asked, and is not answered.
     let started = std::time::Instant::now();
     while !listed_file.exists() {
         assert!(started.elapsed() < Duration::from_secs(5), "never listed");
@@ -291,15 +258,12 @@ async fn a_server_that_hangs_after_initialize_is_killed_at_the_deadline() {
         .await
         .expect("answered after the deadline");
     assert_eq!(answered.unwrap(), Err(InspectFailure::TimedOut));
-    // Well inside the SDK's two-second grace for a server whose stdin closed.
     let margin = at_deadline.elapsed();
     assert!(margin < Duration::from_millis(1000), "{margin:?}");
-    // Killed, not asked: the server ignores its stdin closing.
     gone(pid).await;
     gone(child).await;
 }
 
-/// I3: a server that exits while its tools are listed is gone.
 #[tokio::test]
 async fn i3_a_server_that_exits_mid_list_is_gone() {
     assert_eq!(
@@ -315,9 +279,6 @@ async fn i3_a_server_that_exits_mid_list_is_gone() {
     );
 }
 
-/// I4: past the page cap, the pages read are listed and the cut is
-/// `tools`; past the UI read cap, tools past it carry no UI and the cut is
-/// `ui`. Within both, the inspection is complete.
 #[tokio::test]
 async fn i4_tools_or_apps_past_their_caps_are_cut_and_named() {
     let inspector = inspector(Arc::new(RuntimeClock::new()));
@@ -358,12 +319,6 @@ async fn i4_tools_or_apps_past_their_caps_are_cut_and_named() {
     assert_eq!(apps.cut, Some(InspectCut::Ui));
 }
 
-/// I8: shutdown's stop, given while the server is being opened — it never
-/// answers `initialize` — or while it is being read — it answered
-/// `initialize`, is asked for its tools, never answers and ignores its stdin
-/// closing — cuts the inspection at once: `cut: stopping` with no tools, the
-/// server and its child killed with their group, well before the deadline
-/// and the SDK's grace.
 #[tokio::test]
 async fn a_stop_mid_read_cuts_the_inspection_and_kills_its_group() {
     for while_reading in [false, true] {
@@ -386,7 +341,6 @@ async fn a_stop_mid_read_cuts_the_inspection_and_kills_its_group() {
             "--listed-file",
             listed_file.to_str().unwrap(),
         ]);
-        // The deadline never passes: only the stop ends it.
         let inspector = inspector(Arc::new(ManualClock::default()));
         let (give, stop) = stop();
         let inspecting = tokio::spawn(async move {
@@ -423,8 +377,6 @@ async fn a_stop_mid_read_cuts_the_inspection_and_kills_its_group() {
     }
 }
 
-/// I9: a stop given before the inspection begins launches nothing: the
-/// server is not started (`stopping`).
 #[tokio::test]
 async fn a_stop_given_before_the_launch_starts_nothing() {
     let directory = tempfile::tempdir().unwrap();
@@ -443,17 +395,11 @@ async fn a_stop_given_before_the_launch_starts_nothing() {
         .unwrap_err();
     assert_eq!(failure, InspectFailure::Stopping);
     assert!(!failure.started());
-    // No launch begun: a fault here would be answered as nothing run.
     assert!(!begun.marked());
     tokio::time::sleep(Duration::from_millis(200)).await;
     assert!(!pid_file.exists(), "a server was launched");
 }
 
-/// I10: the close after a complete reading is within the deadline and
-/// ends at the stop: a server that ignores its stdin closing would hold the
-/// answer for the SDK's two-second grace, but reaching the deadline, or the
-/// stop, while it is being closed kills its group at once. The reading
-/// stands.
 #[tokio::test]
 async fn the_close_ends_at_the_deadline_or_the_stop() {
     for by_stop in [false, true] {
@@ -476,7 +422,6 @@ async fn the_close_ends_at_the_deadline_or_the_stop() {
                 .await
         });
         let pid = pid_in(&pid_file).await;
-        // Read, and being closed: its stdin has closed, and it runs on.
         written(&closed_file).await;
         assert!(!inspecting.is_finished());
         if by_stop {
@@ -501,10 +446,6 @@ async fn the_close_ends_at_the_deadline_or_the_stop() {
     }
 }
 
-/// I-invalid: a stored server the SDK's rules refuse to start — a variable
-/// name added to the file by hand that no process may be given — is
-/// `Invalid` with the problem, naming the server and the variable, and
-/// nothing is launched: not `start_failed`.
 #[tokio::test]
 async fn i_invalid_a_stored_server_that_breaks_a_rule_is_invalid_and_not_started() {
     let directory = tempfile::tempdir().unwrap();
@@ -534,8 +475,6 @@ async fn i_invalid_a_stored_server_that_breaks_a_rule_is_invalid_and_not_started
     assert!(!pid_file.exists(), "a server was launched");
 }
 
-/// A clock that gives shutdown's stop the first time it is read: after the
-/// inspector has seen the stop not given, before it opens the session.
 struct StopOnRead(std::sync::Mutex<Option<tokio::sync::watch::Sender<bool>>>);
 impl nessa_agent_ports::clock::Clock for StopOnRead {
     fn now(&self) -> nessa_agent_ports::clock::ClockInstant {
@@ -555,11 +494,6 @@ impl nessa_agent_ports::clock::Clock for StopOnRead {
     }
 }
 
-/// m2: a stop that lands as the opening begins is not taken for one that
-/// cut a started server. The opening is polled first, so a server the SDK
-/// refuses before launching answers that refusal — here `Invalid` — and is
-/// never recorded `cut: stopping`. Polled in either order, about half of
-/// these would be.
 #[tokio::test]
 async fn a_stop_landing_as_the_opening_begins_never_cuts_a_server_never_started() {
     let fixture = fixture(&[]);

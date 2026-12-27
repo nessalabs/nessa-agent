@@ -1,9 +1,3 @@
-//! Gateway ownership composition; ordinary turn Stop never ends these lifetimes.
-//!
-//! Ordering: thread admission -> verify exact source -> coordinator reservation
-//! -> prepare ordinary conversation -> install existing gate -> Ready. Stop uses
-//! the same admission boundary when capturing its exact execution selection.
-
 use super::super::super::environment::AgentEnd;
 use super::super::super::AgentToolSource;
 use super::super::sending::mutation::SubmittedCommand;
@@ -49,11 +43,7 @@ use tokio::sync::OwnedMutexGuard;
 pub(in crate::application::service) struct Ownership {
     pub coordinator: OwnershipCoordinator,
     pub cascade: bool,
-    /// How many threads one agent may have at work at once; `None` bounds
-    /// none (`subagents.maxLiveThreads`, 0 or absent).
     pub live_threads: Option<usize>,
-    /// Threads an agent made in this run and has not yet sent a message:
-    /// at work for the bound, though their agent is not open yet.
     pub unstarted: std::sync::Mutex<std::collections::HashSet<ConversationId>>,
 }
 
@@ -67,8 +57,6 @@ impl Ownership {
     }
 }
 
-/// The factory's existing transfer slot retains the actual cleanup capability
-/// acquired by creation, separately from its not-yet-installed lifetime gate.
 pub(in crate::application::service) struct PendingPreparation {
     gate: Arc<dyn OwnedLifetime>,
     resources: Option<PreparationResources>,
@@ -140,16 +128,12 @@ impl Preparation {
 }
 
 impl ConversationService {
-    /// Prepare-only ordinary creation adapter for the existing SDK coordinator.
-    /// It holds no strong service reference, and dispatches no model turn.
     pub fn owned_thread_factory(&self) -> Arc<dyn ChildFactory> {
         Arc::new(Factory {
             service: self.downgrade(),
         })
     }
 
-    /// Install the namespace's acknowledged graph and immutable Stop policy.
-    /// Composition restores the coordinator before admitting conversation tools.
     pub fn bind_owned_threads(
         &self,
         coordinator: OwnershipCoordinator,
@@ -158,8 +142,6 @@ impl ConversationService {
         self.bind_owned_threads_bounded(coordinator, cascade, None)
     }
 
-    /// As [`Self::bind_owned_threads`], letting one agent have at most
-    /// `live_threads` of its threads at work at once (`None`: no bound).
     pub fn bind_owned_threads_bounded(
         &self,
         coordinator: OwnershipCoordinator,
@@ -377,8 +359,6 @@ impl ConversationService {
             .coordinator
             .active_lifetime_for_session(&session)
             .ok_or(CreationFailure::Target(ConversationError::Unavailable))?;
-        // Counted under the thread admission lock, so two creations at once
-        // cannot both take the last place.
         let replay = self.creation_spawned(
             caller.principal_id.as_str(),
             &caller.surface_id,
@@ -396,7 +376,6 @@ impl ConversationService {
             &caller.surface_id,
             &caller.action_id,
         );
-        // This is the ordinary creation policy, not inherited authority.
         let policy = creation_policy(approval_mode);
         let prepared = ownership
             .coordinator
@@ -443,9 +422,6 @@ impl ConversationService {
         Ok((receipt, replay))
     }
 
-    /// Rebind acknowledged cleanup adapters, then retry retained close owners.
-    /// Resume may have completed an empty-adapter generation before this bind.
-    /// Every retry joins the saved operation, cause and initiator.
     pub async fn recover_owned_threads(
         &self,
         snapshot: &OwnershipSnapshot,
@@ -463,8 +439,6 @@ impl ConversationService {
                         .coordinator
                         .spawn_binding_for_lifetime(&row.lifetime_id)
                     {
-                        // A completed absence already belongs to the graph.
-                        // Only an unsettled reservation needs command discovery.
                         if !matches!(
                             ownership.coordinator.spawn_progress(&binding.request_id),
                             Some(
@@ -491,9 +465,6 @@ impl ConversationService {
                     continue;
                 }
                 Err(ConversationError::Unavailable) => {
-                    // Attempted does not prove acquisition. Keep the original
-                    // lifetime unsettled without binding an inferred owner or
-                    // preventing unrelated conversations from starting.
                     tracing::warn!(conversation_id = %id, "restored child creation remains unconfirmed; cleanup owner was not rebound");
                     continue;
                 }
@@ -613,8 +584,6 @@ impl ConversationService {
             return unknown;
         };
         let Some((committed, _)) = committed else {
-            // No persisted attachment history exists. Only this exact completed
-            // opening can establish non-acquisition; a missing Slot cannot.
             return if match acquisition {
                 Some(owner) => owner.released(self.inner.deletion_budgets.stop).await,
                 None => false,
@@ -668,15 +637,11 @@ impl ConversationService {
             }
         };
         if matches!(known, Some(LeaseCleanup::Confirmed { .. })) {
-            // The existing environment/lease owner confirms this exact process
-            // tree. The coordinator durably records the resource observation.
             ResourceReport {
                 physical: PhysicalFact::Released,
                 evidence: EvidenceFact::Acknowledged,
             }
         } else {
-            // NotHeld only says the environment currently holds nothing; it is
-            // not proof that a process from an earlier connection was reaped.
             unknown
         }
     }
@@ -692,8 +657,6 @@ impl ConversationService {
         };
         let session = conversation_session(id);
         let coordinator = &ownership.coordinator;
-        // A pending gate belongs to the creation's original metadata, not to
-        // another opener that happens to name the same reserved session.
         if let Some(lifetime) = coordinator
             .active_lifetime_for_session(&session)
             .or_else(|| coordinator.child_lifetime_for_session(&session))
@@ -726,12 +689,7 @@ impl ConversationService {
                 .await
                 .map_err(|_| ConversationError::Unavailable)?,
         };
-        // A restored lifetime's cleanup adapter must be rebound before attachment.
-        // Reopening does not replay its child factory or initial submission.
         if coordinator.spawn_binding_for_lifetime(&lifetime).is_some() {
-            // Factory success or composition recovery supplied this adapter
-            // from the original child receipt. A cold submit may already hold
-            // the principal command lease, so consume that prior transfer.
             if !coordinator.has_bound_resources(&lifetime) {
                 return Err(ConversationError::Unavailable);
             }
@@ -758,11 +716,6 @@ impl ConversationService {
             .ok_or(ConversationError::Unavailable)
     }
 
-    /// Called only by the strict new-target creation owner after acknowledged
-    /// Created, audit and capacity checks, while inserting its vacant live slot.
-    /// Reads only the existing graph and pending transfer, without repository
-    /// or audit I/O. The factory retains the actual acquisition through its
-    /// existing PrepareFailure/PreparedChild resource transfer.
     pub(in crate::application::service) async fn claim_owned_preparation(
         &self,
         id: &ConversationId,
@@ -843,8 +796,6 @@ impl ConversationService {
         .map(Some)
     }
 
-    /// Resource adapters are bound only from the original child command and
-    /// immutable metadata origin. A cached slot alone belongs to no new attempt.
     async fn confirm_child_creation(
         &self,
         id: &ConversationId,
@@ -854,7 +805,7 @@ impl ConversationService {
             return Ok(false);
         };
         let Some(binding) = ownership.coordinator.spawn_binding_for_lifetime(lifetime) else {
-            return Ok(true); // An existing root has no child creation command.
+            return Ok(true);
         };
         let Some(caller) = self.child_creation_caller(id, &binding).await? else {
             return Ok(false);
@@ -904,9 +855,6 @@ impl ChildFactory for Factory {
             .spawn_binding_for_lifetime(&request.child)
             .filter(|binding| binding.request_id == request.request)
             .ok_or_else(refused)?;
-        // The coordinator owns the admission snapshot. A retry can arrive after
-        // the parent's current preset changes; restoring this preparation must
-        // use that original binding, not recapture the current preset.
         let approval_mode =
             ConversationApprovalMode::parse(binding.policy.mode()).ok_or_else(refused)?;
         if request.policy != binding.policy
@@ -981,7 +929,6 @@ struct Resources {
     service: super::super::WeakService,
     id: ConversationId,
     acquisition: Option<Arc<super::super::OpeningResources>>,
-    // The existing resource adapter retains the SDK writer across failed receipts.
     history: tokio::sync::Mutex<Option<Agent>>,
     lifetime: AgentLifetimeId,
 }
@@ -995,9 +942,6 @@ impl ChildResources for Resources {
         let Some(service) = self.service.upgrade() else {
             return failed;
         };
-        // Erasure is an independent acknowledged owner. Its intent can hand
-        // the writer over, but only its completed tombstone acknowledges that
-        // obligation; ordinary SDK/lease cleanup must still run meanwhile.
         let awaiting_erasure = match super::super::load_conversation(
             service.inner.metadata.as_ref(),
             &self.id,
@@ -1182,9 +1126,6 @@ impl Resources {
         }
         recovery.settle().await?;
         agent.session().save_retained_lease_records().await?;
-        // Startup may not have loaded the live retry index yet. Join the durable mark owner.
-        // This writer has acknowledged its own history. The existing Resources
-        // adapter, not a redundant storage lease, retains the other obligations.
         *history = None;
         service.turns_ended(&self.id);
         if !self.sdk_cleanup_acknowledged(service, acquisition).await? {
@@ -1226,8 +1167,6 @@ impl Resources {
                 .close_cold(service, self.acquisition.as_deref(), &actor)
                 .await;
         };
-        // A pending or failed opening may retain a newer physical hold before
-        // its lease is published. Historical cleanup cannot release that owner.
         let Some(live) = slot.value.get().and_then(|live| live.as_ref().ok()) else {
             if slot
                 .value
@@ -1259,9 +1198,6 @@ impl Resources {
             }
             return failed;
         };
-        // Use the same stop owner as conversation Close: it declines historical
-        // owed work and retires the unfinished mark only after acknowledgement.
-        // Hold this exact Slot for the resource report's retirement below.
         let ended_by = initiator_of(&actor);
         let close = service
             .stopping(
@@ -1295,9 +1231,6 @@ impl Resources {
 }
 
 impl ConversationService {
-    /// Source-directed admission and submission share Stop's capture boundary.
-    /// The supervisor retains admission through command/queue acknowledgement
-    /// even when the tool's response waiter disappears.
     pub async fn submit_agent_command(
         &self,
         storage: Arc<dyn CreationStorage>,
@@ -1419,10 +1352,6 @@ impl ConversationService {
         }
     }
 
-    /// How many of `parent`'s open threads are at work now, counting no
-    /// further than `limit`: a thread whose agent is open and is running or
-    /// owes a turn, or has had none yet. A thread parked, closed, or done
-    /// with its work is not at work.
     async fn threads_at_work(
         &self,
         ownership: &Ownership,
@@ -1436,8 +1365,6 @@ impl ConversationService {
                 .coordinator
                 .children(parent, cursor.as_ref(), MAX_READ_PAGE)
             else {
-                // An unreadable family is counted full: refusing one
-                // creation is safer than going past the bound.
                 return limit;
             };
             for child in &page.children {
@@ -1447,11 +1374,6 @@ impl ConversationService {
                 let Ok(id) = ConversationId::new(child.session.as_str()) else {
                     continue;
                 };
-                // Made and not yet given its first task counts too: an agent
-                // that makes threads first and sends to them after is
-                // bounded the same.
-                // One whose agent is open with a turn saved has started,
-                // however its first message came.
                 let working = match self.live(&id).await {
                     Some(live) => {
                         let started = live

@@ -3,7 +3,6 @@ use nessa_data::local::{OpenError, Schema};
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
-/// The metadata and channels files inside `root`, the conversations folder.
 pub const METADATA_FILE: &str = "metadata.sqlite3";
 pub const CHANNELS_FILE: &str = "channels.sqlite3";
 
@@ -52,8 +51,6 @@ fn found(path: &Path, schema: Result<Schema, OpenError>) -> io::Result<Found> {
     }
     let schema = schema.map_err(io::Error::other)?;
     let expected = i64::from(schema.version());
-    // Read only the version, opening nothing for writing: anything this
-    // cannot read is for the store's own open to answer.
     let version = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).and_then(
         |connection| {
             connection.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))

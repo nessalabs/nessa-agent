@@ -37,8 +37,6 @@ use std::sync::{Arc, OnceLock};
 use tokio::sync::{oneshot, Mutex};
 use uuid::Uuid;
 
-/// Ends an opening of a conversation's machine as `end` when dropped, so a
-/// task that stops early still ends it (`SetupSteps::end`).
 struct SetupEnding {
     steps: Arc<crate::application::SetupSteps>,
     id: ConversationId,
@@ -53,8 +51,6 @@ impl Drop for SetupEnding {
 }
 
 impl ConversationService {
-    /// Install the fetch that runs before a serving session is opened.
-    /// A second call is ignored; startup installs it once.
     pub fn set_open_preparation(&self, preparation: Arc<dyn OpenPreparation>) {
         let _ = self.inner.creating.before_open.set(preparation);
     }
@@ -65,7 +61,6 @@ impl ConversationService {
         slot: Arc<Slot>,
         actor: ActionContext,
         owned_preparation: Option<Arc<dyn OwnedLifetime>>,
-        // Opened by a chat's creation, for no message yet.
         for_creation: bool,
         switch: Option<super::super::moving::handoffs::SwitchOpening>,
     ) {
@@ -75,16 +70,11 @@ impl ConversationService {
             self.inner.live_changes.publish(&id);
             nessa_telemetry::spawn(async move {
                 let owes = service.marked(&id).is_some();
-                // Getting its machine ready, if it has one, is this
-                // opening's; ended with it, below and in the attachment
-                // owner.
                 let setup_opening = service
                     .inner
                     .setup
                     .get()
                     .map(|steps| (steps.clone(), steps.begin(&id, for_creation)));
-                // The pending switch this opening carries on, if it does:
-                // settled once the opening has ended (`handoffs`).
                 let carried = std::sync::Mutex::new(None);
                 let result = owner
                     .value
@@ -102,11 +92,6 @@ impl ConversationService {
                                     cause: ConversationError::NotFound,
                                     holds: false,
                                 })?;
-                            // Asked again here, after this slot was published:
-                            // a delete writes its tombstone before it looks for
-                            // slots to stop, so a slot it did not see reads the
-                            // tombstone now and opens nothing
-                            // (`a_create_racing_a_delete_cannot_republish_it`).
                             if record.deletion().is_some() {
                                 return Err(OpeningFailure {
                                     pending_diagnostic: None,
@@ -121,10 +106,6 @@ impl ConversationService {
                                     holds: false,
                                 }
                             })?;
-                            // A thread its agent closed stays closed whatever
-                            // opens it, a read or a restart's resumption, until
-                            // a new message opens it again: this agent is
-                            // parked once idle, as the one that closed it was.
                             service.refresh_closing(&id, &owner).await.map_err(|cause| {
                                 OpeningFailure {
                                     pending_diagnostic: None,
@@ -132,10 +113,6 @@ impl ConversationService {
                                     holds: false,
                                 }
                             })?;
-                            // A record naming an agent this build has no
-                            // adapter for is read, listed, and deletable,
-                            // and never opened on some other agent. A
-                            // pending switch opens the agent it asked for.
                             let plan = service.opening_plan(&record, switch).await.map_err(|cause| {
                                 OpeningFailure {
                                     pending_diagnostic: None,
@@ -187,12 +164,6 @@ impl ConversationService {
                                     cause,
                                     holds: false,
                                 })?;
-                            // The stopped agent's last handles may still hold
-                            // this history. Wait them out, within the lease
-                            // bound, instead of answering Busy once. A stop
-                            // ends that wait: the opening must not sit out the
-                            // lease and then launch a provider
-                            // (`an_opening_waiting_on_a_history_lease_stops_with_the_service`).
                             let opened = tokio::select! {
                                 opened = service.while_history_busy(|| {
                                     let storage = storage.clone();
@@ -219,9 +190,6 @@ impl ConversationService {
                                 }
                             })?;
                             service.bind_shown_artifacts(&id, &manager);
-                            // The Agent is given the lease's fence and never
-                            // the binding's provider itself: nothing reaches
-                            // the agent except under this lease.
                             let identity = configured.provider.identity();
                             let work = AgentWork::new(agent.name(), identity.model_id())
                                 .map_err(|_| OpeningFailure {
@@ -229,9 +197,6 @@ impl ConversationService {
                                     cause: ConversationError::InvalidInput,
                                     holds: false,
                                 })?;
-                            // Every conversation runs here; one an earlier
-                            // build placed on another machine, or whose
-                            // placement cannot be read, opens nowhere.
                             let ownership = match owned_preparation {
                                 Some(ref gate) => Some(gate.clone()),
                                 None => service.ownership_gate(&id, &actor, Some(owner.acquisition.clone())).await
@@ -245,8 +210,6 @@ impl ConversationService {
                                 .for_lease(&id, Some(actor.principal_id()))
                                 .await
                                 .map_err(|cause| OpeningFailure { pending_diagnostic: None, cause, holds: false })?;
-                            // Check the same lifetime before the lease is
-                            // acquired.
                             if ownership.as_ref().is_some_and(|gate| gate.is_sealed()) {
                                 return Err(OpeningFailure { pending_diagnostic: None, cause: ConversationError::Unavailable, holds: false });
                             }
@@ -261,8 +224,6 @@ impl ConversationService {
                                 service.inner.clock.as_ref(),
                             )
                             .await;
-                            // Its machine reached, the agent is started there
-                            // next: a setup step where a machine was made ready.
                             if opening.refusal.is_none() {
                                 if let Some(steps) = service.inner.setup.get() {
                                     steps.starting(&id);
@@ -292,10 +253,6 @@ impl ConversationService {
                                 }
                             }
                             let mut hooks: Vec<Arc<dyn InvocationHook>> = Vec::new();
-                            // Before anything can run: every call a Drive
-                            // grant's turn asks about is checked against its
-                            // policy. An agent that does not ask about every
-                            // call admits no Drive turn, so it needs no hook.
                             let admitted_policies = Arc::new(AdmittedPolicies::default());
                             if let Some(source) = tool_source {
                                 hooks.push(Arc::new(DriveToolHook {
@@ -394,8 +351,6 @@ impl ConversationService {
                                 steer: true,
                                 resume: operation_capabilities.session_resume(),
                                 permissions: agent.about().model_limits().features().tool_use(),
-                                // Until the agent answers, the view admits what a
-                                // send admits: unknown is not no.
                                 image_input: service
                                     .takes_images(&agent, opened_agent, operation_capabilities)
                                     != Some(false),
@@ -410,7 +365,6 @@ impl ConversationService {
                                 approval_mode: plan.approval_mode,
                             });
                             projection.lifecycle(lifecycle_view(&agent));
-                            // Where its agent works, said in its view.
                             if let Some(workspace) = super::super::moving::channels::working_folder(
                                 opening.workspace.as_ref(),
                                 configured.workspace.as_ref(),
@@ -425,13 +379,6 @@ impl ConversationService {
                                 });
                             }
                             let app_reviews = service.apps_of(&id);
-                            // Every opening is ended before the next begins,
-                            // so this drops nothing (a close then a reopening
-                            // records the close's drop alone:
-                            // `c15_the_openings_end_drops_every_context_unsent`);
-                            // should one not be, what it held is dropped by
-                            // the system, and reported
-                            // (`c14_c15_contexts_are_dropped_with_their_mount_the_openings_end_a_new_opening_and_a_delete`).
                             let app_epoch = app_reviews.begin();
                             let attachment = agent.clone();
                             let attachment_id = id.clone();
@@ -447,9 +394,6 @@ impl ConversationService {
                                 end: crate::application::SetupEnd::Failed,
                             });
                             let owner = nessa_telemetry::spawn(async move {
-                                // However this task ends, an opening of the
-                                // machine under way ends with it: ready only
-                                // once the agent attached.
                                 let mut setup_ending = setup_ending;
                                 tokio::pin!(starting);
                                 let ready = async {
@@ -491,8 +435,6 @@ impl ConversationService {
                                     }
                                 }
                                 drop(setup_ending);
-                                // Attached or failed: the view's lifecycle
-                                // and capabilities follow the agent's.
                                 attachment_service
                                     .inner
                                     .live_changes
@@ -541,8 +483,6 @@ impl ConversationService {
                         match &result {
                             Ok(_) => { owner.acquisition.transferred(); owner.acquisition.complete(true, service.inner.deletion_budgets.stop).await; }
                             Err(failure) => {
-                                // Nothing was started: an opening of its
-                                // machine under way ends with it.
                                 if let Some((steps, opening)) = &setup_opening {
                                     steps.end(&id, *opening, crate::application::SetupEnd::Failed);
                                 }
@@ -552,8 +492,6 @@ impl ConversationService {
                         result
                     })
                     .await;
-                // A switch this opening carried is settled once it has
-                // ended: attached, or failed, its history decides.
                 let switch = carried.lock().expect("carried switch").take();
                 if let Some(switch) = switch {
                     let persisted = match result {
@@ -569,8 +507,6 @@ impl ConversationService {
                             tracing::warn!(conversation_id=%id,"switch diagnostic could not be persisted");
                         }
                         Ok(None) => {
-                            // Not saved: settled once the requested agent is
-                            // stopped, which waits for this opening to be ready.
                             let service = service.clone();
                             let id = id.clone();
                             let actor = actor.clone();
@@ -598,7 +534,6 @@ impl ConversationService {
                         owners.remove(&id);
                     }
                 }
-                // Opened or not, a view's lifecycle says so now.
                 service.inner.live_changes.publish(&id);
                 if let Ok(live) = result {
                     if let Some(ends) = live.lease.ends() {
@@ -608,13 +543,6 @@ impl ConversationService {
                             ends,
                         );
                     }
-                    // A conversation a restart left with unfinished turns
-                    // carries them on as soon as it is open again. The slot
-                    // is let go first: the resume waits for the submission
-                    // lock, and a close and a reopening ahead of it there
-                    // must find this agent's history free, not held by a
-                    // slot only this task still keeps
-                    // (`a_read_behind_a_close_of_an_opening_agent_opens_it_again`).
                     let live = live.clone();
                     drop(owner);
                     if owes {
@@ -627,17 +555,6 @@ impl ConversationService {
         }
     }
 
-    /// Stop the opening `slot` holds once its environment can no longer run
-    /// anything for its lease: its SSH connection lost (row L10), the
-    /// environment ending it past the duration it granted (row I7), or a
-    /// paired environment's credential revoked while it runs (row I8). The
-    /// lease ends for that cause, the system's stop and never a person's,
-    /// recorded first like any other end; its End is still asked, and the
-    /// environment answers it with what its own end took. There is no
-    /// reconnect budget: a connection lost is the lease lost. Nothing is
-    /// stopped once the slot is let go, stopping, or holds another opening;
-    /// `ends` also resolves when the lease ends, so this never outlives the
-    /// opening.
     fn stop_when_environment_ends(
         &self,
         id: ConversationId,
@@ -713,10 +630,6 @@ impl ConversationService {
         }
     }
 
-    /// Fetch a deferred restored conversation without starting an agent.
-    ///
-    /// A missing catalogue row and a tombstone are left alone. Importing after
-    /// a finished delete would keep history nothing erases again.
     pub(in crate::application::service) async fn prepare_restored_history(
         &self,
         id: &ConversationId,
@@ -747,11 +660,6 @@ impl ConversationService {
             .map_err(|_| ConversationError::Unavailable)?
     }
 
-    /// Whether a message to this agent may carry images, or `None` while that
-    /// is not known. Three facts must agree: this gateway keeps uploads, the
-    /// selected model is offered images, which it is only with recorded image
-    /// limits, and the connected agent agreed to receive them. An agent that
-    /// advertises images in front of a model that is offered none takes none.
     pub(in crate::application::service) fn takes_images(
         &self,
         agent: &Agent,

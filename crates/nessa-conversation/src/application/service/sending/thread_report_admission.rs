@@ -1,13 +1,3 @@
-//! Report provenance, exact Stop receipts, and person admission delivery fences.
-//!
-//! ```text
-//! durable row + validated delivery -> SDK canonical successor -> capture/delivery
-//! captured Stop receipt -> withdrawal or uncertainty -> retained obligation
-//! later person command -> release report pause -> new delivery identity
-//! ```
-//!
-//! Arrows mean facts consumed here, not another execution-state authority.
-//! Provider results remain distinct from withdrawal and report acknowledgement.
 use super::super::super::{SubmittedFile, SubmittedImage, SubmittedMessage, SubmittedUpload};
 use super::super::{
     conversation_session, ConversationCaller, ConversationError, ConversationId,
@@ -26,15 +16,10 @@ use nessa_auth::domain::PrincipalId;
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 
-/// A new delivery after withdrawal belongs to the next explicit person turn.
-/// The withdrawn turn stays final. The existing waiting report row owns the
-/// obligation; the parent transcript owns each exact delivery identity.
 fn delivery_id(original: &str, person: &str) -> String {
     let bytes = serde_json::to_vec(&(original, person)).expect("strings serialize");
     format!("thread-report-{:x}", Sha256::digest(bytes))
 }
-/// One delivery and the successors admitted by the SDK. Keeping the original
-/// separately makes the current identity available before any successor exists.
 pub(in crate::application::service) struct ReportDelivery {
     original: ExecutionId,
     successors: Vec<ExecutionId>,
@@ -59,7 +44,6 @@ impl ReportDelivery {
     }
 }
 
-/// Iterate continuations established by the SDK's canonical admission owner.
 fn resumed_executions<'history>(
     original: &ExecutionId,
     history: &'history [InvocationRecord],
@@ -69,8 +53,6 @@ fn resumed_executions<'history>(
     })
 }
 
-/// Missing source or selected Stop admissions cannot establish an unstopped
-/// source chain. History is observed after the Stop receipts it must cover.
 pub(in crate::application::service) fn source_chain_is_unstopped(
     source: &str,
     history: Option<&[InvocationRecord]>,
@@ -100,9 +82,6 @@ pub(in crate::application::service) fn source_chain_is_unstopped(
             .all(|execution| !stopped.contains(execution.as_str()))
 }
 
-/// Admitted execution chains descended from validated report deliveries.
-/// The SDK alone validates each canonical successor; continuation notice text
-/// and caller-chosen ID prefixes cannot confer report provenance.
 pub(in crate::application::service) fn report_deliveries(
     original: &str,
     history: &[InvocationRecord],
@@ -128,9 +107,6 @@ pub(in crate::application::service) fn report_deliveries(
     }
     deliveries
 }
-/// Candidate source and payload identity. Before capture or acknowledgement,
-/// exclude canonical person-command chains with `contains_person_command`.
-/// A caller-chosen execution ID alone cannot confer report ownership.
 pub(in crate::application::service) fn is_report_record(
     pending: &super::thread_reports::PendingReport,
     record: &InvocationRecord,
@@ -144,8 +120,6 @@ pub(in crate::application::service) fn is_report_record(
             source.conversation() == pending.child.to_string()
                 && source.execution().as_str() == pending.execution.as_str()
         }
-        // Retain reports persisted before typed agent authorship. Canonical
-        // person-command receipts are excluded separately during Stop capture.
         MessageSender::Person => true,
         _ => false,
     };
@@ -161,9 +135,6 @@ pub(in crate::application::service) fn is_report_record(
 }
 
 impl ConversationService {
-    /// Consume exact mutation receipts, not a provider result's spelling.
-    /// Declining owed work preserves its known failed result. That result
-    /// does not pay the report obligation. Unconfirmed effects retain it too.
     pub(in crate::application::service) async fn stopped_report_executions(
         &self,
         id: &ConversationId,

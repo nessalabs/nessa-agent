@@ -1,5 +1,3 @@
-//! A chat shared with a person (phase 8A): they read it as a follower, so
-//! the read never opens its agent, and every command stays the owner's.
 use super::super::*;
 use super::shared_use::SharedToolCall;
 use crate::application::{
@@ -35,7 +33,6 @@ impl ShareRows for SharedWithKai {
     }
 }
 
-/// Everyone asked about is an active member in no group.
 struct Members;
 
 impl nessa_auth::application::group_admin::GroupClosureReader for Members {
@@ -243,8 +240,6 @@ impl ResourceShares for CountedShares {
     }
 }
 
-/// A share is admitted and written while no owner moves, so the owner it
-/// was checked against is still the owner when it lands.
 #[tokio::test]
 async fn a_share_change_waits_for_an_owner_move_to_finish() {
     let (service, _) = fixture_with_policy(crate::conversation_test_support::access_policy());
@@ -336,8 +331,6 @@ fn read_grant() -> ResourceShareTransition {
     }
 }
 
-/// A retry answers its stored receipt before anything that holds only for
-/// a new change is checked: the subject may have left since.
 #[tokio::test]
 async fn a_retried_grant_answers_its_receipt_before_its_subject_is_checked() {
     let (service, shares, id) = shared_chat(83).await;
@@ -380,9 +373,6 @@ async fn a_retried_grant_answers_its_receipt_before_its_subject_is_checked() {
     service.shutdown().await.unwrap();
 }
 
-/// Cedar refuses an owner a share to themselves (`owner.share_grant`
-/// reads the grant's subject), but they may stop one that names them: it
-/// was made before the work moved to them.
 #[tokio::test]
 async fn an_owner_stops_a_share_that_names_them_but_never_grants_one() {
     let (service, shares, id) = shared_chat(84).await;
@@ -413,8 +403,6 @@ async fn an_owner_stops_a_share_that_names_them_but_never_grants_one() {
     service.shutdown().await.unwrap();
 }
 
-/// The role a share names kai in, changed while the test runs; `None` is no
-/// share at all.
 struct KaiShare(std::sync::Mutex<Option<ShareRole>>);
 
 impl ShareRows for KaiShare {
@@ -456,9 +444,6 @@ async fn kai_notes(
         .map(|(note, _)| note.delivery)
 }
 
-/// A sharee's note is checked and written under the share guard: a comment
-/// share leaves one that the agent never reads, a revoke waited out refuses
-/// the next, and none is written while a share write holds the guard.
 #[tokio::test]
 async fn a_sharees_note_is_checked_and_written_under_the_share_guard() {
     let rows = Arc::new(KaiShare(std::sync::Mutex::new(Some(ShareRole::Comment))));
@@ -505,11 +490,6 @@ async fn a_sharees_note_is_checked_and_written_under_the_share_guard() {
     service.shutdown().await.unwrap();
 }
 
-/// A retry of a sharee's note answers the note it first saved, across a
-/// change of share: a comment note retried after an upgrade to use is still
-/// the saved comment, and a use note retried after a downgrade to comment is
-/// still the note waiting for a turn. A new request is decided by the share
-/// as it is now, and a revoke refuses even a retry.
 #[tokio::test]
 async fn a_sharees_retried_note_answers_its_first_note_across_a_share_change() {
     let rows = Arc::new(KaiShare(std::sync::Mutex::new(Some(ShareRole::Comment))));
@@ -571,10 +551,6 @@ impl crate::application::AgentBillings for OnApiKey {
     }
 }
 
-/// Every command a share admitted (stop, answer, cancel, pause) applies its
-/// effect under one hold, asked again there: a use share lets it, a share
-/// write waits for it to finish, and after a revoke the next one is refused.
-/// The owner's own commands take no hold.
 #[tokio::test]
 async fn a_shared_commands_effect_is_asked_again_and_applied_under_the_share_guard() {
     let rows = Arc::new(KaiShare(std::sync::Mutex::new(Some(ShareRole::Use))));
@@ -633,7 +609,6 @@ impl nessa_auth::application::ports::RegistryFence for StillRegistry {
     }
 }
 
-/// A registry whose change notice outlives every service that follows it.
 #[derive(Default)]
 struct LastingNotices(std::sync::Mutex<Vec<std::sync::mpsc::Sender<u64>>>);
 
@@ -649,9 +624,6 @@ impl nessa_auth::application::credential_admin::AuthRevisionSource for LastingNo
     }
 }
 
-/// Following the registry's change notice never keeps the runtime from
-/// shutting down, even while the registry lives on: a blocking-pool task
-/// waiting on it would hold the gateway past its shutdown deadline.
 #[test]
 fn following_the_registry_never_holds_the_runtime_open() {
     let registry = Arc::new(LastingNotices::default());
@@ -679,7 +651,6 @@ fn following_the_registry_never_holds_the_runtime_open() {
     assert_eq!(registry.0.lock().unwrap().len(), 1);
 }
 
-/// Keeps each Drive tool decision it is handed, or refuses every one.
 #[derive(Default)]
 struct KeptDecisions {
     kept: std::sync::Mutex<Vec<crate::application::DriveToolAuditRecord>>,
@@ -745,10 +716,6 @@ impl crate::application::ShareGrants for NoGrants {
     }
 }
 
-/// Each tool call of a shared turn is decided by Cedar and committed to the
-/// Drive tool audit, with the share as its authority and the policies that
-/// decided it, before it is answered. A decision that cannot be recorded
-/// refuses the call.
 #[tokio::test]
 async fn a_shared_calls_decision_is_recorded_with_its_policies_before_it_answers() {
     let rows = Arc::new(KaiShare(std::sync::Mutex::new(Some(ShareRole::Use))));
@@ -800,9 +767,6 @@ async fn a_shared_calls_decision_is_recorded_with_its_policies_before_it_answers
     service.shutdown().await.unwrap();
 }
 
-/// A command a share admitted opens the chat in a name that may no longer
-/// act on it (a team chat's creator who left the team): the share, asked
-/// for its person, is what lets it in, and it is refused once no share does.
 #[tokio::test]
 async fn a_shared_command_opens_the_chat_on_its_share_whoever_it_is_opened_as() {
     let rows = Arc::new(KaiShare(std::sync::Mutex::new(Some(ShareRole::Comment))));

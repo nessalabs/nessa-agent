@@ -1,11 +1,3 @@
-//! Conversation access as Cedar decides it: the checked-in bundle
-//! validates, every rule allows what it names and nothing past it, a
-//! refusal says which rule made it, anything the adapter cannot decide is
-//! refused, and each rule answers as its truth table below says, across
-//! every combination of who asks, whose conversation it is, whether it was
-//! deleted, the role held and what a request carries. The tables were
-//! written from the Rust the rules replaced (ADR 803 step 3) and pin that
-//! behaviour now that the Rust is gone.
 use super::*;
 use crate::application::{
     AccessAction, AgentBilling, AgentBillings, CompanionOf, OwnerAccess, PairedAccess, PairedParty,
@@ -134,7 +126,6 @@ fn principal(name: &str) -> PrincipalId {
     PrincipalId::new(name).unwrap()
 }
 
-/// `owner`'s conversation in `org`, deleted or not.
 fn conversation(org: &str, owner: &str, deleted: bool) -> Conversation {
     let live = Conversation::new(
         ConversationId::new("00000000-0000-4000-8000-000000000001").unwrap(),
@@ -178,7 +169,6 @@ fn allowed(decision: &AccessDecision) -> bool {
     allowed_by(decision).is_some()
 }
 
-/// A person's `action` on `conversation`.
 fn person(
     policy: &CedarConversationAccessPolicy,
     action: AccessAction,
@@ -190,7 +180,6 @@ fn person(
     policy.evaluate(&AccessAsk::person(action, conversation, &org, &who))
 }
 
-/// A paired reader's question, with every fact a test may vary.
 struct Paired<'a> {
     org: &'a str,
     signed_in_as: &'a str,
@@ -200,7 +189,6 @@ struct Paired<'a> {
 }
 
 impl Default for Paired<'_> {
-    /// A device of `owner` in `org` holding a Read grant, sending text.
     fn default() -> Self {
         Self {
             org: "org",
@@ -250,8 +238,6 @@ fn grant(action: &str, resource: Resource) -> Grant {
     Grant::new(Action::new(action).unwrap(), resource)
 }
 
-/// The owner's share of `conversation` with a target bound in `target_org`
-/// to `target_owner`, holding `grants`.
 fn share(
     policy: &CedarConversationAccessPolicy,
     conversation: &Conversation,
@@ -277,8 +263,6 @@ fn share(
 #[test]
 fn the_checked_in_bundle_validates_and_names_every_action() {
     let policy = policy();
-    // Every action the port names is one the schema declares: a request for
-    // it is decided, never refused as unavailable.
     let live = conversation("org", "owner", false);
     let (org, owner) = (organization("org"), principal("owner"));
     let team =
@@ -457,13 +441,11 @@ fn a_setting_changes_as_far_as_its_level_lets_who_asks() {
     };
     for setting in Setting::ALL {
         let name = setting.as_str();
-        // The owner, on their own surface, changes every level.
         assert_eq!(
             allowed_by(&change(person(&org, &owner), setting)),
             Some(&["owner.setting_change".to_owned()][..]),
             "{name}"
         );
-        // A turn the owner started changes only what an agent may.
         let agent = change(turn(&org, &owner, true), setting);
         if setting.level() == SettingLevel::AgentChanges {
             assert_eq!(
@@ -478,7 +460,6 @@ fn a_setting_changes_as_far_as_its_level_lets_who_asks() {
                 "{name}"
             );
         }
-        // Nobody else, and no turn the owner did not start.
         for refused in [
             person(&org, &other),
             person(&elsewhere, &owner),
@@ -488,7 +469,6 @@ fn a_setting_changes_as_far_as_its_level_lets_who_asks() {
         ] {
             assert!(!allowed(&change(refused, setting)), "{name} {refused:?}");
         }
-        // The helper callers use answers the same, rule and all.
         assert_eq!(
             crate::application::setting_change(
                 &policy,
@@ -501,7 +481,6 @@ fn a_setting_changes_as_far_as_its_level_lets_who_asks() {
             "{name}"
         );
     }
-    // Every level has a setting, and raising access is never an agent's.
     for level in SettingLevel::ALL {
         assert!(
             Setting::ALL.iter().any(|setting| setting.level() == level),
@@ -515,9 +494,6 @@ fn a_setting_changes_as_far_as_its_level_lets_who_asks() {
     assert_eq!(Setting::McpServers.level(), SettingLevel::AgentFills);
 }
 
-/// `ALL` lists each setting and level once, in order. The matches below
-/// have no default arm, so a new variant does not compile until it is given
-/// a place here, and a place past the end of `ALL` fails the length check.
 #[test]
 fn every_setting_and_level_is_listed_once() {
     let place = |setting: Setting| match setting {
@@ -559,8 +535,6 @@ fn every_setting_and_level_is_listed_once() {
         SettingLevel::ALL.len()
     );
 }
-
-// One allow and one deny for each rule, by its @id.
 
 #[test]
 fn owner_locate_tells_the_owner_about_a_deleted_conversation_and_nobody_else() {
@@ -813,8 +787,6 @@ fn owner_workspace_read_is_the_owners_own_windows_and_nobody_elses() {
     );
     assert!(!allowed(&read(&org, &other)));
     assert!(!allowed(&read(&elsewhere, &owner)));
-    // A paired device signs in as its owner and still reads no window: only
-    // a person's own turn does.
     assert!(!allowed(&paired(
         &policy,
         AccessAction::WorkspaceRead,
@@ -858,7 +830,6 @@ fn owner_workspace_control_is_the_owners_own_windows_and_nobody_elses() {
     );
     assert!(!allowed(&control(&org, &other)));
     assert!(!allowed(&control(&elsewhere, &owner)));
-    // A paired device signs in as its owner and still moves no window.
     assert!(!allowed(&paired(
         &policy,
         AccessAction::WorkspaceControl,
@@ -946,8 +917,6 @@ fn owner_channels_are_the_owners_own_and_nobody_elses() {
         );
         assert!(!allowed(&ask(&org, &other)), "{id}");
         assert!(!allowed(&ask(&elsewhere, &owner)), "{id}");
-        // A paired device makes, lists, and uses no channel: a channel can
-        // name a folder on this machine.
         assert!(
             !allowed(&paired(&policy, action, resource, &Paired::default())),
             "{id}"
@@ -1733,7 +1702,6 @@ fn owner_share_needs_a_reader_paired_by_the_owner() {
         "owner",
         &[grant("environment.serve", gateway())]
     )));
-    // No target at all is never a share.
     assert!(!allowed(&person(
         &policy,
         AccessAction::Share,
@@ -1822,9 +1790,6 @@ fn grant_catalogue_entry_shows_a_granted_tombstone() {
     )));
 }
 
-/// A device signed in as the binding owner, holding only read, is denied
-/// comment and drive. Removing `capabilities.contains` from those permits
-/// would allow them: the other conditions of the permit already hold.
 #[test]
 fn grant_comment_and_drive_need_their_capability() {
     let policy = policy();
@@ -1856,9 +1821,6 @@ fn grant_comment_and_drive_need_their_capability() {
     }
 }
 
-/// A peer holding drive comments and drives. Holding only read, it does
-/// neither. Removing `capabilities.contains` from the permit would let the
-/// read-only peer through: the other conditions already hold.
 #[test]
 fn a_peer_comments_and_drives_when_the_grant_names_the_capability() {
     let policy = policy();
@@ -1977,10 +1939,6 @@ fn a_paired_reader_writes_nothing_else() {
     );
 }
 
-// The bundle as built.
-
-/// A bundle that does not parse, does not validate strictly, holds a
-/// policy without an `@id`, or repeats an `@id` is refused when it is built.
 #[test]
 fn a_malformed_bundle_fails_construction() {
     let policies = POLICIES.join("\n");
@@ -2002,12 +1960,8 @@ fn a_malformed_bundle_fails_construction() {
     assert!(duplicate.is_err_and(|error| error.contains("not unique")));
 }
 
-/// Entities the schema does not accept are refused as unavailable, never
-/// taken for a policy's no.
 #[test]
 fn an_entity_the_schema_refuses_fails_closed() {
-    // A schema whose `Person.organization` is a number: every person the
-    // adapter builds is refused by it, while the policy still validates.
     let mut schema: serde_json::Value = serde_json::from_str(SCHEMA).unwrap();
     schema["NessaConversation"]["entityTypes"]["Person"]["shape"]["attributes"]["organization"]
         ["type"] = "Long".into();
@@ -2026,8 +1980,6 @@ fn an_entity_the_schema_refuses_fails_closed() {
     );
 }
 
-/// A rule that errors while it is evaluated refuses as unavailable, even
-/// where Cedar would skip it and allow.
 #[test]
 fn an_evaluation_error_fails_closed() {
     let bundle = r#"
@@ -2050,9 +2002,6 @@ fn an_evaluation_error_fails_closed() {
     );
 }
 
-// Truth tables: each answer written out, as the Rust each rule replaced
-// gave it.
-
 const PEOPLE: [(&str, &str); 3] = [("org", "owner"), ("org", "other"), ("elsewhere", "owner")];
 const ROLES: [Option<Capabilities>; 4] = [
     None,
@@ -2061,9 +2010,6 @@ const ROLES: [Option<Capabilities>; 4] = [
     Some(Capabilities::drive()),
 ];
 
-/// `OwnerAccess::admit_to` (act, then locate on a refusal) for every caller
-/// and deletion: the owner acts on a live conversation and is told a
-/// deleted one was deleted; anybody else is told it does not exist.
 #[test]
 fn owner_access_tells_only_the_owner_of_a_deletion() {
     use ConversationRefusal::{Deleted, NotFound};
@@ -2076,7 +2022,6 @@ fn owner_access_tells_only_the_owner_of_a_deletion() {
         bool,
     );
     let table: [Row<'_>; 6] = [
-        // (caller, deleted, act, locates)
         (("org", "owner"), false, Ok(()), true),
         (("org", "owner"), true, Err(Deleted), true),
         (("org", "other"), false, Err(NotFound), false),
@@ -2096,7 +2041,6 @@ fn owner_access_tells_only_the_owner_of_a_deletion() {
     }
 }
 
-/// An evaluator that cannot decide makes every owner admission unavailable.
 #[test]
 fn owner_access_the_policy_cannot_decide_is_unavailable() {
     struct Undecided;
@@ -2118,11 +2062,6 @@ fn owner_access_the_policy_cannot_decide_is_unavailable() {
     );
 }
 
-/// What a paired reader may do, for every binding, signer, deletion and
-/// role: it reads its grantor's live conversation with any role; comments
-/// with Comment or Drive and drives with Drive, a device and a peer gateway
-/// alike; sees a granted tombstone in its catalogue; and never writes,
-/// shares or takes owner write commands. A device lists its grant scope.
 #[test]
 fn paired_access_answers_its_truth_table() {
     let policy = policy();
@@ -2139,8 +2078,6 @@ fn paired_access_answers_its_truth_table() {
                         request: RequestShape::default(),
                     };
                     let (borg, bowner) = (organization(org), principal(binding_owner));
-                    // The binding's owner's conversation, in its
-                    // organization.
                     let grantors = (org, binding_owner) == ("org", "owner");
                     let owned = grantors && !deleted;
                     assert_eq!(
@@ -2148,9 +2085,6 @@ fn paired_access_answers_its_truth_table() {
                         owned && held.is_some(),
                         "read {org} {binding_owner} {signed_in_as} {held:?} deleted={deleted}"
                     );
-                    // Comment and drive follow the capability, for a device
-                    // and for a peer. Removing `capabilities.contains` from
-                    // the permit would allow a read-only grant.
                     for (action, roles) in [
                         (
                             AccessAction::Comment,
@@ -2165,8 +2099,6 @@ fn paired_access_answers_its_truth_table() {
                             action.name()
                         );
                     }
-                    // The catalogue's grant predicate: granted, and the
-                    // binding owner's rows, tombstones included.
                     assert_eq!(
                         allowed(&paired(
                             &policy,
@@ -2176,7 +2108,6 @@ fn paired_access_answers_its_truth_table() {
                         )),
                         grantors && held.is_some(),
                     );
-                    // The share commands refuse a paired device by what it is.
                     for action in [
                         AccessAction::Share,
                         AccessAction::Unshare,
@@ -2184,8 +2115,6 @@ fn paired_access_answers_its_truth_table() {
                     ] {
                         assert!(!allowed(&paired(&policy, action, on(&record), &facts)));
                     }
-                    // No owner command no grant role names is ever a paired
-                    // reader's.
                     let catalogue = AccessResource::Catalogue {
                         owner: &nessa_auth::domain::Owner::person(borg.clone(), bowner.clone()),
                         app_namespace: &nessa_auth::domain::AppNamespace::DEFAULT,
@@ -2202,9 +2131,6 @@ fn paired_access_answers_its_truth_table() {
     }
 }
 
-/// A driver sends text, as its truth table: a Drive command naming
-/// attachments or files, or a receipt lookup for `create`, is refused, and
-/// anything else is let through (row J14).
 #[test]
 fn drive_text_only_answers_its_truth_table() {
     fn drives_only_text(attachments: bool, files: bool, receipt: Option<&str>) -> bool {
@@ -2236,7 +2162,6 @@ fn drive_text_only_answers_its_truth_table() {
                     drives_only_text(attachments, files, receipt_operation),
                     "{attachments} {files} {receipt_operation:?}"
                 );
-                // A note carries no attachments rule: Comment ignores them.
                 let comment = paired(
                     &policy,
                     AccessAction::Comment,
@@ -2309,14 +2234,6 @@ fn owner_share_answers_its_truth_table() {
     }
 }
 
-/// What a paired party is told, for every signer, role held, deletion and
-/// request: allowed; a party that may read the conversation, a peer gateway
-/// included, forbidden what its capability or request does not allow; a
-/// granted tombstone told it was deleted when the party signed in as its
-/// owner, as the socket's owner check told it; and anything else told it
-/// does not exist, as an ungranted id is (rows G1, J11 to J14). A peer
-/// without a grant, or with one on a deleted conversation, learns no more
-/// than from a missing id.
 #[test]
 fn paired_access_tells_each_refusal_as_its_table_says() {
     use PairedRefusal::{Deleted, Forbidden, NotFound};
@@ -2339,7 +2256,6 @@ fn paired_access_tells_each_refusal_as_its_table_says() {
         RequestShape<'a>,
         Result<(), PairedRefusal>,
     );
-    // (peer, action, held, deleted, request, told)
     let table: [Row<'_>; 32] = [
         (false, AccessAction::Read, None, false, text, Err(NotFound)),
         (
@@ -2472,8 +2388,6 @@ fn paired_access_tells_each_refusal_as_its_table_says() {
             text,
             Err(Deleted),
         ),
-        // A role below the action's on a deleted conversation is told it
-        // was deleted: the policy says nothing of a role on a tombstone.
         (
             false,
             AccessAction::Drive,
@@ -2492,8 +2406,6 @@ fn paired_access_tells_each_refusal_as_its_table_says() {
             Ok(()),
         ),
         (true, AccessAction::Read, None, false, text, Err(NotFound)),
-        // A peer's own principal owns nothing, so it is never told of a
-        // deletion.
         (
             true,
             AccessAction::Read,
@@ -2573,9 +2485,6 @@ fn paired_access_tells_each_refusal_as_its_table_says() {
     }
 }
 
-/// A paired party lists its granted scope, sends no other owner
-/// command and shares nothing, and an
-/// evaluator that cannot decide makes every paired question unavailable.
 #[test]
 fn paired_access_lists_its_scope_but_shares_nothing_and_fails_closed() {
     struct Undecided;
@@ -2627,8 +2536,6 @@ fn paired_access_lists_its_scope_but_shares_nothing_and_fails_closed() {
     }
 }
 
-/// Role, organization, owner and deletion remain separate policy facts.
-/// Paired readers have their grant-specific read path instead of this action.
 #[test]
 fn review_notices_use_current_membership_and_live_organization_ownership() {
     let policy = policy();
@@ -2662,8 +2569,6 @@ fn review_notices_use_current_membership_and_live_organization_ownership() {
     }
 }
 
-/// Agent delegation is its own Cedar question; a grant origin cannot inherit
-/// the metadata owner's cross-thread authority, even on a matching account.
 #[test]
 fn agent_tools_require_an_owner_origin_and_matching_live_source_owner() {
     let policy = policy();
@@ -2702,9 +2607,6 @@ fn agent_tools_require_an_owner_origin_and_matching_live_source_owner() {
     }
 }
 
-/// A turn another agent started reads where the owner's turns came from, and
-/// still holds none of the owner's other agent tools. Another owner's
-/// conversation, and a deleted one, it cannot read.
 #[test]
 fn an_agent_started_turn_reads_turns_but_holds_no_other_agent_tool() {
     let policy = policy();
@@ -2750,9 +2652,6 @@ fn an_agent_started_turn_reads_turns_but_holds_no_other_agent_tool() {
     ));
 }
 
-/// Any turn of the owner's agents asks the owner a question, one another
-/// agent started included (a coordinator woken by a thread's report), and
-/// only in the owner's own conversation that is not deleted.
 #[test]
 fn any_turn_of_the_owners_asks_the_owner() {
     let policy = policy();
@@ -2791,9 +2690,6 @@ fn any_turn_of_the_owners_asks_the_owner() {
     assert!(!allowed(&ask(&conversation("org", "owner", true), true)));
 }
 
-/// Only a turn the owner started asks to raise the owner's access, and only
-/// in the owner's own conversation that is not deleted: a turn another agent
-/// started may ask a question, never put the red card in front of the owner.
 #[test]
 fn only_a_turn_the_owner_started_asks_to_raise_access() {
     let policy = policy();
@@ -2831,9 +2727,6 @@ fn only_a_turn_the_owner_started_asks_to_raise_access() {
     assert!(!allowed(&ask(&conversation("org", "owner", true), true)));
 }
 
-/// A turn the owner started closes only a thread its own thread created, as
-/// the spawn's record says: not one another thread created, not one no agent
-/// created, and not from a turn another agent started.
 #[test]
 fn a_turn_closes_only_a_thread_its_own_thread_created() {
     let policy = policy();
@@ -3126,7 +3019,6 @@ fn app_namespace_isolation_denies_cross_namespace_owner_actions() {
         AccessAction::ArtifactRead,
         AccessAction::TerminalUse,
     ] {
-        // Matching namespaces are permitted (both built-in Nessa and extensions).
         assert!(
             allowed(&policy.evaluate(&AccessAsk::person_in(
                 action,
@@ -3147,7 +3039,6 @@ fn app_namespace_isolation_denies_cross_namespace_owner_actions() {
             ))),
             "same extension namespace allows {action:?}"
         );
-        // Cross-namespace access is denied in all directions.
         assert!(
             !allowed(&policy.evaluate(&AccessAsk::person_in(
                 action,
@@ -3180,7 +3071,6 @@ fn app_namespace_isolation_denies_cross_namespace_owner_actions() {
         );
     }
 
-    // Deleted conversation erase also requires matching namespace.
     assert!(allowed(&policy.evaluate(&AccessAsk::person_in(
         AccessAction::Erase,
         &deleted_ext_a,
@@ -3196,7 +3086,6 @@ fn app_namespace_isolation_denies_cross_namespace_owner_actions() {
         &default_ns,
     ))));
 
-    // Catalogue actions require matching namespace.
     for action in [
         AccessAction::List,
         AccessAction::ChannelCreate,
@@ -3227,7 +3116,6 @@ fn app_namespace_isolation_denies_cross_namespace_owner_actions() {
         assert!(!ask(&ext_b, &ext_a));
     }
 
-    // Owner share management (Unshare, Shares) requires matching namespace.
     for action in [AccessAction::Unshare, AccessAction::Shares] {
         assert!(allowed(&policy.evaluate(&AccessAsk::person_in(
             action,
@@ -3252,7 +3140,6 @@ fn app_namespace_isolation_denies_cross_namespace_owner_actions() {
         ))));
     }
 
-    // Review notices (both owner and admin) require matching namespace.
     for membership in [MembershipRole::Member, MembershipRole::Admin] {
         let review = |recipient_ns: &AppNamespace, target: &Conversation| {
             allowed(&policy.evaluate(&AccessAsk {
@@ -3277,9 +3164,6 @@ fn app_namespace_isolation_denies_cross_namespace_owner_actions() {
     }
 }
 
-/// Changes read the owner's disk, untracked files included: the owner and
-/// any turn of the owner's agent, never a paired reader or a peer, and
-/// never in a deleted conversation.
 #[test]
 fn changes_are_the_owners_and_the_owners_agents_and_nobody_elses() {
     let policy = policy();
@@ -3348,8 +3232,6 @@ fn changes_are_the_owners_and_the_owners_agents_and_nobody_elses() {
     }
 }
 
-/// conversation, and by nobody else: not a person, not a paired reader, not
-/// another owner's turn, not in a deleted conversation.
 #[test]
 fn only_the_owners_agent_writes_the_plan() {
     only_the_owners_agent_may(AccessAction::PlanWrite);
@@ -3443,12 +3325,6 @@ fn a_turn_publishes_a_file_only_to_its_owners_live_conversation() {
     assert!(matches!(ask(&org, &deleted, true), AccessDecision::Deny(_)));
 }
 
-/// Enterprise piece 1, phase 2: content is keyed by an owner, a person or a
-/// group. Every content action, for every subject a person or a paired
-/// reader can be, on every resource shape, in every combination of whose
-/// it is: a yes only ever reaches a person's own content in their own
-/// organization (or a paired reader of that person), and a group's content
-/// is refused to everyone, because no person is a member of a group yet.
 #[test]
 fn content_is_allowed_only_to_its_person_owner_and_never_to_a_group_yet() {
     use nessa_auth::domain::{AppNamespace, GroupId, Owner, OwnerRef};
@@ -3545,9 +3421,6 @@ fn content_is_allowed_only_to_its_person_owner_and_never_to_a_group_yet() {
     assert_eq!(asked, owners.len() * 4 * AccessAction::ALL.len() * 2 * 2);
 }
 
-/// One person's closure, as the auth registry answers it: `owner` is in
-/// `team` (and the root), everyone else in no group, and `broken` cannot be
-/// read.
 struct Closures;
 
 impl nessa_auth::application::group_admin::GroupClosureReader for Closures {
@@ -3579,11 +3452,6 @@ impl nessa_auth::application::group_admin::GroupClosureReader for Closures {
     }
 }
 
-/// Enterprise piece 1, phase 4: with the closure read, a person reaches
-/// work a group in their closure owns, and only through what content
-/// allows: a terminal or the disk's changes are a person's own machine, so a
-/// group's are refused even to its members. Someone outside the group is
-/// refused, and a closure that cannot be read decides nothing.
 #[test]
 fn a_groups_work_is_reached_through_its_members_closure_read_now() {
     use nessa_auth::domain::{AppNamespace, GroupId, Owner, OwnerRef};
@@ -3632,10 +3500,8 @@ fn a_groups_work_is_reached_through_its_members_closure_read_now() {
         ask("broken", AccessAction::Read, &team),
         AccessDecision::Deny(AccessDenial::Unavailable)
     ));
-    // A person's own work is decided without reading any closure.
     let mine = Owner::person(home.clone(), principal("broken"));
     assert!(allowed(&ask("broken", AccessAction::Read, &mine)));
-    // Moving work needs the mover in the owner it goes to as well.
     let target = |who: &str, owner: &Owner| {
         let who = principal(who);
         policy.evaluate(&AccessAsk {
@@ -3660,8 +3526,6 @@ fn a_groups_work_is_reached_through_its_members_closure_read_now() {
         "owner",
         &Owner::person(home.clone(), principal("other"))
     )));
-    // A member who is no admin still gets the permission reviews of the
-    // group's work, and only while the group is in their closure.
     let review = |who: &str, owner: &Owner| {
         let who = principal(who);
         policy.evaluate(&AccessAsk {
@@ -3693,8 +3557,6 @@ fn a_groups_work_is_reached_through_its_members_closure_read_now() {
     assert!(allowed(&review("owner", &team)));
     assert!(!allowed(&review("owner", &other)));
     assert!(!allowed(&review("stranger", &team)));
-    // A question on a group's work is for the member whose turn asked it;
-    // on a person's own work, for that person whoever it names.
     let answer = |who: &str, owner: &Owner, asked_of: Option<&str>| {
         let who = principal(who);
         policy.evaluate(&AccessAsk {
@@ -3730,8 +3592,6 @@ fn a_groups_work_is_reached_through_its_members_closure_read_now() {
     assert!(!allowed(&answer("owner", &mine, Some("owner"))));
 }
 
-/// The share rows that reach a resource, as the grants store answers them,
-/// or a store that cannot be read.
 struct Rows(Result<Vec<ShareRow>, nessa_auth::application::ports::AccessError>);
 
 impl ShareRows for Rows {
@@ -3764,9 +3624,6 @@ fn shared(rows: Vec<ShareRow>) -> CedarConversationAccessPolicy {
 
 const LATER: u64 = 32_503_680_000_000;
 
-/// Enterprise phase 8: a share lets the person or team it names read the
-/// conversation and its outputs, until it ends or the conversation is
-/// deleted, and nothing past reading. The rule is `share.read`.
 #[test]
 fn a_share_lets_its_subject_read_until_it_ends_and_nothing_more() {
     use nessa_auth::domain::{GroupId, OwnerRef};
@@ -3853,10 +3710,6 @@ fn a_share_lets_its_subject_read_until_it_ends_and_nothing_more() {
     )));
 }
 
-/// The rows are read only after the owner rules refuse a person's read of
-/// one resource named by its id: an owner, an action no share gives, and an
-/// ask with no id never read them, so a store that cannot be read refuses
-/// only the reads it would have decided.
 #[test]
 fn share_rows_are_read_only_for_a_persons_read_of_one_resource() {
     use nessa_auth::domain::AppNamespace;
@@ -3908,9 +3761,6 @@ fn share_rows_are_read_only_for_a_persons_read_of_one_resource() {
     assert_eq!(decision, AccessDecision::Deny(AccessDenial::NotPermitted));
 }
 
-/// Only who owns a chat or project shares it or manages its shares; a
-/// person it is shared with does neither. A deleted chat takes no new
-/// share.
 #[test]
 fn only_the_owner_grants_and_manages_shares() {
     use nessa_auth::domain::OwnerRef;
@@ -3969,7 +3819,6 @@ fn only_the_owner_grants_and_manages_shares() {
     );
 }
 
-/// Kai's closure: in `team` or in no group.
 struct KaiInTeam(bool);
 
 impl nessa_auth::application::group_admin::GroupClosureReader for KaiInTeam {
@@ -3993,13 +3842,6 @@ impl nessa_auth::application::group_admin::GroupClosureReader for KaiInTeam {
     }
 }
 
-/// `ResourceShare.tla`'s `Truth`, asked of the checked-in Cedar policy in
-/// every state of the two rows the model follows (one naming Kai, one naming
-/// a team), whether Kai is in the team, whether the chat is deleted, whether
-/// the chat's agent runs on an API key, and what is asked: Kai reads while a
-/// row naming Kai, or a team Kai is in, has not ended; comments while such a
-/// row gives comment or use; drives while such a row gives use and the agent
-/// runs on an API key; and nothing a share gives lets Kai act as the owner.
 #[test]
 fn every_share_state_answers_as_resource_share_tla_says() {
     use nessa_auth::domain::{GroupId, OwnerRef};
@@ -4101,8 +3943,6 @@ fn every_share_state_answers_as_resource_share_tla_says() {
     assert_eq!(asked, 12 * 12 * 2 * 2 * 2 * 8);
 }
 
-/// A use share drives nothing when what the agent runs on cannot be read,
-/// or when no reader of it is bound.
 #[test]
 fn a_use_share_drives_nothing_when_the_agent_billing_is_unknown() {
     let rows = vec![row(
@@ -4168,10 +4008,6 @@ impl AgentBillings for BillingUnreadable {
     }
 }
 
-/// A shared turn's question is answered by the person it was asked of, and
-/// only while a use share on an API key still lets them use the chat; the
-/// owner does not answer it, and the person answers no question asked of
-/// someone else.
 #[test]
 fn a_shared_turns_question_is_answered_only_by_its_person() {
     let rows = vec![row(
@@ -4199,9 +4035,6 @@ fn a_shared_turns_question_is_answered_only_by_its_person() {
     assert!(answers(&shared(true), "boss", "boss"));
 }
 
-/// A caller that opens a chat as its owner for the person a share admitted
-/// answers as that person: every ask routed through [`OwnerAccess::asked_of`]
-/// (lists, the question card, answers) sees their questions and not the owner's.
 #[test]
 fn an_owner_opened_caller_for_a_shared_person_answers_as_that_person() {
     let rows = vec![row(
@@ -4240,9 +4073,6 @@ fn an_owner_opened_caller_for_a_shared_person_answers_as_that_person() {
         .is_some());
 }
 
-/// A share reaches only an active member: someone whose membership ended
-/// holds no share, not even one naming them directly, so the per-call check
-/// and the settle pass both refuse them.
 #[test]
 fn a_share_reaches_no_one_whose_membership_ended() {
     use nessa_auth::domain::OwnerRef;
@@ -4261,10 +4091,6 @@ fn a_share_reaches_no_one_whose_membership_ended() {
     }
 }
 
-/// A turn a share started calls Nessa's own turn tools on its person's
-/// share (`share.turn_tools`), never on the name the chat was opened in: a
-/// use share on an API key lets it, a read share, a subscription or an owner
-/// turn's flag does not, and the tools only an owner's turn may call stay so.
 #[test]
 fn a_shared_turns_tools_are_decided_by_its_persons_share() {
     let chat = conversation("org", "boss", false);

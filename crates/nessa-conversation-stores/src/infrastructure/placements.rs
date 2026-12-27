@@ -1,16 +1,3 @@
-//! Where earlier builds placed each conversation, read so that one placed
-//! away from this machine is refused rather than run here (ADR 1417).
-//!
-//! Earlier builds kept `places/<conversation id>.json` under the
-//! conversations directory (`{"schemaVersion":1,"placed":"…"}`, `"here"` for
-//! this machine), and before that `placements/<id>.json`
-//! (`{"schemaVersion":1,"host":"…"}`, absent for here) and
-//! `bindings/<id>.json` for a pool conversation's worker. This build writes
-//! none of them; it reads them, and removes them with the conversation's
-//! history.
-//!
-//! A record-scope dataset (ADR 202): a file this build cannot read refuses
-//! that conversation's opening alone.
 use crate::application::{ConversationPlaces, EnvironmentFuture, PlacementError};
 use nessa_conversation_core::ConversationId;
 use nessa_local_storage::{is_replaced_file, is_unsafe_file, open, sync_directory, OpenMode};
@@ -20,15 +7,10 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// The only shape earlier builds wrote.
 const SCHEMA_VERSION: u32 = 1;
-/// Most bytes a placement file may have.
 const MAX_BYTES: u64 = 1024;
-/// How a record names this machine.
 const HERE: &str = "here";
 
-/// A `places/` record. Its pool fields, when present, are read and ignored:
-/// any record they appear in places the conversation elsewhere.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Record {
@@ -42,7 +24,6 @@ struct Record {
     context: Option<String>,
 }
 
-/// A `placements/` file.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Placement {
@@ -50,7 +31,6 @@ struct Placement {
     host: String,
 }
 
-/// Earlier builds' place records.
 pub struct FilePlaces {
     places: PathBuf,
     placements: PathBuf,
@@ -58,8 +38,6 @@ pub struct FilePlaces {
 }
 
 impl FilePlaces {
-    /// The records kept under `conversations`, the conversations directory.
-    /// Nothing is created: a directory that is not there holds no record.
     pub fn new(conversations: &Path) -> Self {
         Self {
             places: conversations.join("places"),
@@ -81,8 +59,6 @@ fn remove(directory: PathBuf, path: PathBuf) -> Result<(), PlacementError> {
     }
 }
 
-/// The bytes of the file at `path`, at most [`MAX_BYTES`]; `None` when there
-/// is none.
 fn read_bytes(path: PathBuf) -> Result<Option<Vec<u8>>, PlacementError> {
     let file = loop {
         match open(&path, OpenMode::Read) {
@@ -103,8 +79,6 @@ fn read_bytes(path: PathBuf) -> Result<Option<Vec<u8>>, PlacementError> {
     Ok(Some(bytes))
 }
 
-/// `Ok` for a record that says here, [`PlacementError::Elsewhere`] for one
-/// that names anywhere else.
 fn record(bytes: &[u8]) -> Result<(), PlacementError> {
     let record: Record = serde_json::from_slice(bytes).map_err(|_| PlacementError::Unreadable)?;
     if record.schema_version != SCHEMA_VERSION || record.placed.is_empty() {
@@ -117,8 +91,6 @@ fn record(bytes: &[u8]) -> Result<(), PlacementError> {
     }
 }
 
-/// An earlier build's placement file: it was written only for a
-/// conversation placed away from here.
 fn earlier(placement: PathBuf) -> Result<(), PlacementError> {
     let Some(bytes) = read_bytes(placement)? else {
         return Ok(());

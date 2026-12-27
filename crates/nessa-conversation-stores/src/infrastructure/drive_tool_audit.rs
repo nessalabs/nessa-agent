@@ -1,6 +1,3 @@
-//! Durable evidence of each decision on a tool call of a turn a Drive grant
-//! or a share started: one immutable file per conversation, call, tool and
-//! outcome.
 use super::evidence_record::told_id;
 use super::mode_audit::write_telling;
 use crate::application::{
@@ -62,7 +59,6 @@ impl DriveToolAudit for DurableDriveToolAudit {
                     "surfaceId": record.initiator_surface_id,
                 }),
             },
-            // When the adapter observed the decision for durable delivery.
             "observedAtMs": self.clock.unix_milliseconds(),
         });
         Box::pin(write_telling(self.directory.clone(), id, value, fact))

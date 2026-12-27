@@ -1,6 +1,3 @@
-//! Immutable, acknowledged `connector.use` decisions, one record a decision.
-//! Durability is `write_once`'s: synced file, then synced directory, before
-//! the decision is answered.
 use super::evidence_record::told_id;
 use super::mode_audit::write_telling;
 use crate::application::{

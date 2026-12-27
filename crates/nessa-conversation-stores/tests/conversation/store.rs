@@ -1,6 +1,3 @@
-//! Ownership, tombstones and summaries in one database: create-once
-//! ownership, tombstones and summaries that cannot stand without their record,
-//! rows refused rather than repaired, and a list that reads only its owner's.
 use super::store::{list_query, LocalConversationStore, StoredConversation, UNFINISHED};
 use super::ConversationStoreOpenError;
 use crate::domain::Creation;
@@ -62,7 +59,6 @@ fn opened() -> Opened {
         store,
     }
 }
-/// A second connection, for what the store would never write itself.
 fn raw(path: &Path) -> Connection {
     let connection = Connection::open(path).unwrap();
     let grants = path.with_extension("grants.sqlite3");
@@ -428,14 +424,11 @@ async fn spec_agent_034_a_record_naming_an_agent_this_build_cannot_start_keeps_i
             [id.to_string()],
         )
         .unwrap();
-    // Read, with no agent: never taken for another agent's conversation, and
-    // never "storage is unavailable" — the row was read without trouble.
     let loaded = ConversationRepository::load(&store, &id)
         .await
         .unwrap()
         .unwrap();
     assert_eq!(loaded.agent(), AgentId::parse("gemini"));
-    // Listed, and deletable: neither needs the agent.
     ConversationSummaries::record(&store, &id, said("hello", 5), "default", None)
         .await
         .unwrap();
@@ -455,7 +448,6 @@ async fn spec_agent_034_a_record_naming_an_agent_this_build_cannot_start_keeps_i
             .unwrap(),
         deleted
     );
-    // Creating it again finds it; it is never written as some agent's record.
     assert!(matches!(
         store.create(owned(&id)).await,
         Ok(created) if created.conversation == deleted
@@ -500,7 +492,6 @@ async fn an_owner_holds_every_record_of_its_without_a_tombstone_summarized_or_no
         _directory, store, ..
     } = opened();
     let (kept, gone, theirs) = (new_id(), new_id(), new_id());
-    // None of them has a summary: the catalogue lists none of them.
     store.create(owned(&kept)).await.unwrap();
     store.create(owned(&gone)).await.unwrap();
     store
@@ -539,7 +530,6 @@ async fn a_tombstone_outlives_reopening_and_its_identity_is_never_created_again(
     } = opened();
     let id = new_id();
     store.create(owned(&id)).await.unwrap();
-    // Nothing to delete without a record.
     assert!(matches!(
         store.record_deletion(&new_id(), deletion("delete-0")).await,
         Err(ConversationError::NotFound)
@@ -549,8 +539,6 @@ async fn a_tombstone_outlives_reopening_and_its_identity_is_never_created_again(
         .await
         .unwrap();
     assert_eq!(first.deletion(), Some(&deletion("delete-1")));
-    // A later request's delete does not replace the decision; the same
-    // decision fills in what it read of the history, once.
     let later = store
         .record_deletion(&id, deletion("delete-2"))
         .await
@@ -559,7 +547,6 @@ async fn a_tombstone_outlives_reopening_and_its_identity_is_never_created_again(
     let session = ExecutionSessionId::new("provider-session").unwrap();
     let read = deletion("delete-1").after_reading(Some(session.clone()));
     store.record_deletion(&id, read.clone()).await.unwrap();
-    // Settled, then finished: every step of a deletion reads back as written.
     let settled = read.after_provider_erasure(ProviderSessionErasure::NotListed);
     store.record_deletion(&id, settled.clone()).await.unwrap();
 
@@ -597,7 +584,6 @@ async fn a_tombstone_outlives_reopening_and_its_identity_is_never_created_again(
         .unwrap()
         .conversations
         .is_empty());
-    // Creating the identity again finds it, deleted, rather than making it.
     let created = store.create(owned(&id)).await.unwrap();
     assert_eq!(
         created.disposition,
@@ -614,7 +600,6 @@ async fn nothing_stands_without_its_record() {
         store,
     } = opened();
     let id = new_id();
-    // A summary for a conversation nobody created is refused, not kept.
     assert!(matches!(
         ConversationSummaries::record(&store, &id, said("hello", 5), "default", None).await,
         Err(ConversationError::Metadata)
@@ -623,8 +608,6 @@ async fn nothing_stands_without_its_record() {
         ConversationSummaries::load(&store, &id).await.unwrap(),
         None
     );
-    // And a record with a tombstone or summary beside it cannot be removed
-    // from under them.
     store.create(owned(&id)).await.unwrap();
     ConversationSummaries::record(&store, &id, said("hello", 5), "default", None)
         .await
@@ -649,7 +632,6 @@ async fn a_row_that_cannot_be_read_is_refused_and_never_read_as_absent() {
     } = opened();
     let id = new_id();
     store.create(owned(&id)).await.unwrap();
-    // A tombstone that could not stand beside its record is not written.
     let mallory = ConversationDeletion::new(
         org(),
         PrincipalId::new("mallory").unwrap(),
@@ -673,10 +655,7 @@ async fn a_row_that_cannot_be_read_is_refused_and_never_read_as_absent() {
         .await
         .unwrap();
     let raw = raw(&path);
-    // This test deliberately writes impossible rows to exercise restoration.
     raw.execute_batch("PRAGMA foreign_keys = OFF;").unwrap();
-    // Each change is committed, so the store's own connection reads it, and
-    // then put back as the store wrote it.
     let change_deletion = |change: &str| {
         raw.execute(
             &format!("UPDATE deletions SET {change} WHERE conversation_id = ?1"),
@@ -688,26 +667,18 @@ async fn a_row_that_cannot_be_read_is_refused_and_never_read_as_absent() {
                       request = 'delete', requested_at_ms = 50, provider_session = 'unread', \
                       provider_session_id = NULL, provider_erasure = NULL, erased = 0";
     for change in [
-        // A provider session that is not one, or read and not read at once.
         "provider_session = 'recorded', provider_session_id = ''",
         "provider_session = 'recorded', provider_session_id = NULL",
         "provider_session_id = 'x'",
         "provider_session = 'misread'",
-        // A request that could not have been written down.
         "request = 'line' || char(10) || 'break'",
-        // Deleted by somebody who is not the owner, or not in its
-        // organization, or before the conversation existed.
         "initiator = 'mallory'",
         "organization = 'elsewhere'",
         "requested_at_ms = 0",
         "requested_at_ms = -1",
-        // Progress no deletion reaches: the agent's record settled before the
-        // history was read, erased before it was settled, or an erasure this
-        // build has no name for.
         "provider_erasure = 'deleted'",
         "provider_session = 'recorded', provider_session_id = 's', erased = 1",
         "provider_session = 'absent'",
-        // Settled as naming none, and naming one all the same.
         "provider_session = 'absent', provider_session_id = 'x', \
          provider_erasure = 'no_provider_session'",
         "provider_session = 'recorded', provider_session_id = 's', provider_erasure = 'shredded'",
@@ -723,8 +694,6 @@ async fn a_row_that_cannot_be_read_is_refused_and_never_read_as_absent() {
         change_deletion(as_written);
         assert!(ConversationRepository::load(&store, &id).await.is_ok());
     }
-    // The same for the record itself: never read as absent, and so never
-    // created again.
     for change in [
         "creator_surface = ''",
         "owner_id = ' alice'",
@@ -790,7 +759,6 @@ async fn a_summary_is_replaced_whole_archived_and_erased() {
         Some(archived)
     );
     ConversationSummaries::erase(&store, &id).await.unwrap();
-    // Erasing what is gone succeeds.
     ConversationSummaries::erase(&store, &id).await.unwrap();
     assert_eq!(
         ConversationSummaries::load(&store, &id).await.unwrap(),
@@ -815,7 +783,6 @@ async fn a_summary_that_is_not_what_the_rules_produce_is_refused() {
         format!("title = '{}'", "x".repeat(200)),
         "title = ''".to_owned(),
         format!("preview = '{}'", "x".repeat(4096)),
-        // Past the latest time a list can carry, or before any.
         "updated_at_ms = 9007199254740992".to_owned(),
         "updated_at_ms = -1".to_owned(),
     ] {
@@ -835,7 +802,6 @@ async fn a_summary_that_is_not_what_the_rules_produce_is_refused() {
             .await
             .unwrap();
     }
-    // A flag is 0 or 1, and the file refuses anything else outright.
     assert!(raw
         .execute(
             "UPDATE summaries SET archived = 2 WHERE conversation_id = ?1",
@@ -868,10 +834,8 @@ async fn the_list_is_the_owners_undeleted_said_in_conversations_newest_first() {
             .await
             .unwrap();
     }
-    // Nothing said: no summary, not listed.
     let silent = new_id();
     store.create(owned(&silent)).await.unwrap();
-    // Archived: only in the archived list.
     let archived = new_id();
     store.create(owned(&archived)).await.unwrap();
     ConversationSummaries::record(
@@ -883,7 +847,6 @@ async fn the_list_is_the_owners_undeleted_said_in_conversations_newest_first() {
     )
     .await
     .unwrap();
-    // Deleted, with its summary not yet erased: in neither.
     let deleted = new_id();
     store.create(owned(&deleted)).await.unwrap();
     ConversationSummaries::record(&store, &deleted, said("hello", 50), "default", None)
@@ -893,8 +856,6 @@ async fn the_list_is_the_owners_undeleted_said_in_conversations_newest_first() {
         .record_deletion(&deleted, deletion("delete"))
         .await
         .unwrap();
-    // Somebody else's — another organization, and an owner who differs only
-    // in case — and one of theirs damaged: none of it is read.
     for (organization, owner) in [("elsewhere", "alice"), ("org", "Alice")] {
         let theirs = new_id();
         store
@@ -925,13 +886,10 @@ async fn the_list_is_the_owners_undeleted_said_in_conversations_newest_first() {
         listed(&store, &alice(), true, 10).await,
         (vec![archived.clone()], 0)
     );
-    // The limit keeps the newest.
     assert_eq!(
         listed(&store, &alice(), false, 2).await,
         (ordered[..2].to_vec(), 0)
     );
-    // A row of the owner's that cannot be read is counted, in the list its
-    // flag files it under, and nowhere else.
     raw(&path)
         .execute(
             "UPDATE summaries SET title = '' WHERE conversation_id = ?1",
@@ -946,9 +904,6 @@ async fn the_list_is_the_owners_undeleted_said_in_conversations_newest_first() {
         listed(&store, &alice(), true, 10).await,
         (vec![archived.clone()], 0)
     );
-    // A row naming its conversation other than the one way the server writes
-    // it is not read as that conversation: counted, not listed. Renamed on
-    // both sides at once, which only a hand edit with the keys off could do.
     let raw = raw(&path);
     raw.pragma_update(None, "foreign_keys", false).unwrap();
     for statement in [
@@ -968,9 +923,6 @@ async fn the_list_asks_whose_a_conversation_is_as_the_domain_answers_it() {
     let Opened {
         _directory, store, ..
     } = opened();
-    // Owner text chosen to separate an exact comparison from any looser one:
-    // case, composed and decomposed accents, an invisible character, a
-    // lookalike letter from another script, and another organization.
     let organizations = ["org", "Org"];
     let owners = [
         "alice",
@@ -1058,8 +1010,6 @@ async fn a_tombstone_that_cannot_be_read_still_keeps_its_conversation_out_of_eve
             [id.to_string()],
         )
         .unwrap();
-    // Deleted whatever its tombstone says: in neither list, and neither list
-    // is short of anything the caller could be shown.
     for archived in [false, true] {
         assert_eq!(listed(&store, &alice(), archived, 10).await, (vec![], 0));
     }
@@ -1079,7 +1029,6 @@ async fn a_row_whose_text_is_not_utf8_costs_its_list_that_row_alone() {
             .await
             .unwrap();
     }
-    // `STRICT` takes any bytes as text; only reading them back finds out.
     let raw = raw(&path);
     raw.execute(
         "UPDATE summaries SET title = CAST(x'ff' AS TEXT) WHERE conversation_id = ?1",
@@ -1090,8 +1039,6 @@ async fn a_row_whose_text_is_not_utf8_costs_its_list_that_row_alone() {
         listed(&store, &alice(), false, 10).await,
         (vec![kept.clone()], 1)
     );
-    // And a tombstone whose conversation is named in such bytes costs the
-    // startup finish that deletion alone.
     let unfinished = new_id();
     store.create(owned(&unfinished)).await.unwrap();
     store
@@ -1232,7 +1179,6 @@ fn a_file_that_is_not_a_database_is_refused_as_unreadable() {
     let private = directory.path().join("conversations");
     nessa_local_storage::create_directory(&private).unwrap();
     let path = private.join("metadata.sqlite3");
-    // Private, so it is SQLite, not the privacy check, that refuses it.
     let mut file =
         nessa_local_storage::open(&path, nessa_local_storage::OpenMode::CreateNew).unwrap();
     std::io::Write::write_all(&mut file, &[7; 4096]).unwrap();
@@ -1245,8 +1191,6 @@ fn a_file_that_is_not_a_database_is_refused_as_unreadable() {
     ));
 }
 
-/// Rows of `count` conversations owned by `owner`, each with a summary,
-/// written in one transaction.
 fn many(path: &Path, owner: &str, count: usize) {
     let mut raw = raw(path);
     let transaction = raw.transaction().unwrap();
@@ -1276,8 +1220,6 @@ fn many(path: &Path, owner: &str, count: usize) {
     transaction.commit().unwrap();
 }
 
-/// How many virtual-machine steps, and full-scan steps, `LIST` takes for
-/// `owner`, run as the store runs it.
 fn list_cost(path: &Path, owner: &str, limit: i64) -> (usize, i32, i32) {
     let raw = raw(path);
     let mut statement = raw.prepare(&list_query()).unwrap();
@@ -1306,16 +1248,12 @@ async fn the_list_query_reads_only_its_owners_rows_however_many_others_there_are
     many(&path, "someone", 1_000);
     let (rows, few_others, scanned) = list_cost(&path, "alice", 501);
     assert_eq!((rows, scanned), (3, 0));
-    // Fifty times as many conversations that are somebody else's cost the
-    // owner's list nothing more.
     many(&path, "someone", 49_000);
     let (rows, many_others, scanned) = list_cost(&path, "alice", 501);
     assert_eq!((rows, scanned), (3, 0));
     assert_eq!(few_others, many_others);
-    // And the store's own list of them, through the port, is theirs alone.
     let (ids, unreadable) = listed(&store, &alice(), false, 501).await;
     assert_eq!((ids.len(), unreadable), (3, 0));
-    // An owner with more than the bound gets the bound and one more.
     let (rows, _, scanned) = list_cost(&path, "someone", 501);
     assert_eq!((rows, scanned), (501, 0));
 }
@@ -1356,7 +1294,6 @@ async fn extension_namespace_conversations_round_trip_and_stay_out_of_default_li
         .await
         .unwrap();
 
-    // Direct lookup preserves the persisted app namespace.
     let loaded_default = ConversationRepository::load(&store, &default_id)
         .await
         .unwrap()
@@ -1368,12 +1305,10 @@ async fn extension_namespace_conversations_round_trip_and_stay_out_of_default_li
         .unwrap();
     assert_eq!(loaded_ext.app_namespace(), &ext_ns);
 
-    // Default Nessa list only shows Nessa-owned conversations, never extension ones.
     let (ids, unreadable) = listed(&store, &alice(), false, 10).await;
     assert_eq!(ids, vec![default_id.clone()]);
     assert_eq!(unreadable, 0);
 
-    // Corrupted or overlong app_namespace values fail closed as `Metadata` rather than coercing to default.
     let connection = raw(&path);
     connection
         .execute(
@@ -1411,8 +1346,6 @@ async fn unfinished_turn_marks_are_kept_until_cleared_and_outlive_reopening() {
         store.create(owned(id)).await.unwrap();
         store.mark(id).await.unwrap();
     }
-    // Marking a marked conversation again is not an error, and keeps a
-    // retry it waits for.
     store.mark(&busy).await.unwrap();
     store.defer(&failed, 1, 5_000).await.unwrap();
     store.defer(&failed, 2, 1_700_000_010_000).await.unwrap();
@@ -1435,7 +1368,6 @@ async fn unfinished_turn_marks_are_kept_until_cleared_and_outlive_reopening() {
     ];
     expected.sort_by_key(|mark| mark.conversation_id.to_string());
     assert_eq!(reopened.marked().await.unwrap(), expected);
-    // A retry time past what the table keeps is refused, not wrapped.
     assert!(reopened.defer(&new_id(), 1, u64::MAX).await.is_err());
 }
 
@@ -1481,7 +1413,6 @@ async fn unfinished_deletions_are_read_by_their_index_and_an_unnamed_one_is_coun
             .any(|step| step.contains("unfinished_deletions")),
         "{plan:?}"
     );
-    // One whose conversation cannot even be named: counted, not guessed at.
     let unnamed = "not-a-conversation";
     let raw = raw(&path);
     raw.execute(
@@ -2397,7 +2328,6 @@ async fn catalogue_acquisition_refuses_corruption_atomically_and_preserves_unkno
                 params!["x".repeat(1_000_000), second.to_string()],
             )
             .unwrap();
-        // First row remains valid: a later corrupt row must refuse the whole page.
         assert!(opened.store.page(request.clone()).await.is_err());
         assert!(opened
             .store
@@ -2741,7 +2671,6 @@ async fn catalogue_watch_tracks_only_committed_owner_revisions_and_tombstone_fen
         CatalogueWatchState::Dirty
     );
     catalogue_watch_pending(&mut other);
-    // Already-created identity does not advance head or notify.
     opened.store.create(owned(&id)).await.unwrap();
     catalogue_watch_pending(&mut watch);
     let mut late = opened.store.watch(&nessa_auth::domain::Owner::person(
@@ -2777,7 +2706,6 @@ async fn catalogue_watch_tracks_only_committed_owner_revisions_and_tombstone_fen
         CatalogueWatchState::Dirty
     );
     assert_eq!(catalogue_watch_ready(&mut late), CatalogueWatchState::Dirty);
-    // First tombstone notifies before any provider/upload/history cleanup.
     opened
         .store
         .record_deletion(&id, deletion("delete-watch"))
@@ -2831,8 +2759,6 @@ async fn catalogue_watch_refuses_to_publish_a_rolled_back_revision() {
     ));
     {
         let connection = opened.store.hold_mutation();
-        // All writes succeed inside the transaction; the deferred foreign key
-        // refuses COMMIT. This detects notification moved just before commit.
         connection.execute_batch("CREATE TRIGGER refuse_creation AFTER INSERT ON conversations BEGIN INSERT INTO summaries (conversation_id, updated_at_ms, archived) VALUES ('missing-watch-target', 1, 0); END; PRAGMA defer_foreign_keys = ON;").unwrap();
     }
     assert!(matches!(
@@ -2870,8 +2796,6 @@ async fn cancelled_catalogue_receipt_keeps_commit_publication_alive() {
         org().clone(),
         alice().clone(),
     ));
-    // Hold the actual connection so the blocking mutation cannot complete
-    // during its first poll; drop the receipt, then release physical work.
     {
         let gate = opened.store.hold_mutation();
         let mut creation = opened.store.create(owned(&id));
@@ -3004,9 +2928,6 @@ async fn catalogue_watch_callback_panic_cannot_replace_a_durable_create_result()
     );
 }
 
-// Read grants (issue 704): rows G2, G5, G6, G7, G9 and G10 of
-// docs/design/read-grants.md.
-
 fn grant_change(
     transition: crate::application::ShareGrantTransition,
     id: &ConversationId,
@@ -3064,14 +2985,11 @@ fn device(receiver: &str) -> Reader {
         receiver_id: receiver.into(),
     }
 }
-/// The ids a reader's full pass from `completed` sends, in catalogue order.
 async fn device_pass(
     store: &LocalConversationStore,
     reader: Reader,
     completed: u64,
 ) -> Vec<(ConversationId, u64)> {
-    // A pass reaches the head this reader is shown, as a device's does; a
-    // reader whose head is not past what it completed has nothing to page.
     let head = store
         .head(
             &nessa_auth::domain::Owner::person(org().clone(), alice().clone()),
@@ -3101,7 +3019,6 @@ async fn device_pass(
         .collect()
 }
 
-/// Row G2.
 #[tokio::test]
 async fn a_device_pages_only_the_conversations_granted_to_it() {
     let opened = opened();
@@ -3143,7 +3060,6 @@ async fn a_device_pages_only_the_conversations_granted_to_it() {
         .is_empty());
 }
 
-/// Row G5.
 #[tokio::test]
 async fn a_grant_moves_the_row_past_what_a_device_completed() {
     let opened = opened();
@@ -3176,7 +3092,6 @@ async fn a_grant_moves_the_row_past_what_a_device_completed() {
     );
 }
 
-/// Row G6.
 #[tokio::test]
 async fn a_revoke_takes_the_row_out_of_the_devices_catalogue() {
     let opened = opened();
@@ -3220,9 +3135,6 @@ async fn a_revoke_takes_the_row_out_of_the_devices_catalogue() {
     assert!(!opened.store.is_granted(&id, "phone").await.unwrap());
 }
 
-/// A version 4 file, whose grants hold no capability set but read and no
-/// policy, is refused rather than read into the current shape, and keeps
-/// its rows (docs/adr/todo/202-versioned-local-datasets.md).
 #[test]
 fn a_version_4_database_is_refused_without_erasing_its_grants() {
     let directory = tempfile::tempdir().unwrap();
@@ -3248,7 +3160,6 @@ fn a_version_4_database_is_refused_without_erasing_its_grants() {
     assert_eq!(kept, "phone");
 }
 
-/// A version 5 file, whose grants name a role, is refused and left untouched.
 #[test]
 fn a_version_5_database_is_refused_without_erasing_its_grants() {
     let directory = tempfile::tempdir().unwrap();
@@ -3335,8 +3246,6 @@ async fn a_hand_built_comment_grant_lets_a_gateway_comment_and_not_drive() {
     );
 }
 
-/// Receiver subjects of one principal keep independent grants; principal
-/// subjects name no receiver. Repeating either subject cannot add a row.
 #[tokio::test]
 async fn grants_are_keyed_by_receiver_or_principal_subject() {
     use crate::application::{ResourceKind, ShareGrantChange, ShareGrantTransition, ShareGrants};
@@ -3535,11 +3444,6 @@ async fn grants_are_keyed_by_receiver_or_principal_subject() {
     );
 }
 
-/// Row H9 (`docs/design/auth/peer-gateways.md`): a paired reader's head
-/// moves only with what it was granted. An owner change to a row it was not
-/// granted, or a grant to another receiver, leaves it where it was; a grant,
-/// a change to a granted row and a revoke each move it, and a revoke moves it
-/// forward, never back to an older granted row.
 #[tokio::test]
 async fn a_paired_readers_head_moves_only_with_what_it_was_granted() {
     let opened = opened();
@@ -3564,7 +3468,6 @@ async fn a_paired_readers_head_moves_only_with_what_it_was_granted() {
     assert!(grant(store, &first, "phone").await);
     let (owner, granted) = heads().await;
     assert_eq!(granted, owner, "a grant moves it");
-    // Owner work it was not granted, and a grant to another receiver.
     let third = new_id();
     store.create(owned(&third)).await.unwrap();
     assert!(grant(store, &second, "tablet").await);
@@ -3579,8 +3482,6 @@ async fn a_paired_readers_head_moves_only_with_what_it_was_granted() {
     let (owner, changed) = heads().await;
     assert!(changed > unmoved);
     assert_eq!(changed, owner, "a change to a granted row moves it");
-    // Revoking the row that holds the highest revision must not drop the
-    // head back to the other granted row's.
     assert!(revoke(store, &second, "phone").await);
     let (owner, revoked) = heads().await;
     assert!(revoked > changed, "a revoke moves it forward");
@@ -3593,7 +3494,6 @@ async fn a_paired_readers_head_moves_only_with_what_it_was_granted() {
     );
 }
 
-/// Row G7.
 #[tokio::test]
 async fn a_grant_names_one_conversation_and_nothing_else() {
     use crate::application::ShareGrants;
@@ -3614,7 +3514,6 @@ async fn a_grant_names_one_conversation_and_nothing_else() {
     assert!(opened.store.is_granted(&shared, "phone").await.unwrap());
 }
 
-/// Row G9.
 #[tokio::test]
 async fn a_repeated_share_or_unshare_changes_nothing() {
     let opened = opened();
@@ -3654,9 +3553,6 @@ async fn a_repeated_share_or_unshare_changes_nothing() {
     assert_eq!(unchanged, 2);
 }
 
-/// Row G16, for a request that changed nothing: a share of a conversation
-/// already shared, its reply lost and retried after an unshare, still answers
-/// `applied: false` and does not grant again.
 #[tokio::test]
 async fn a_retried_share_that_changed_nothing_never_undoes_a_later_unshare() {
     use crate::application::{ShareGrantTransition, ShareGrants};
@@ -3700,9 +3596,6 @@ async fn a_retried_share_that_changed_nothing_never_undoes_a_later_unshare() {
     );
 }
 
-/// Row G16: a retried request answers what it answered the first time. A
-/// share whose reply was lost, retried after a later unshare, does not grant
-/// again; the same request naming another device or change is refused.
 #[tokio::test]
 async fn a_retried_share_replays_its_answer_and_never_undoes_a_later_unshare() {
     use crate::application::{ConversationError, ShareGrantTransition, ShareGrants};
@@ -3777,9 +3670,6 @@ async fn a_retried_unshare_replays_its_answer_and_never_undoes_a_later_share() {
     assert!(opened.store.is_granted(&id, "phone").await.unwrap());
 }
 
-/// Row G17: a conversation holds at most
-/// `MAX_SHARE_GRANTS_PER_CONVERSATION` grants, so its shares answer fits one
-/// frame; one more is refused and writes nothing.
 #[tokio::test]
 async fn a_conversation_holds_a_bounded_number_of_grants() {
     use crate::application::{
@@ -3809,9 +3699,6 @@ async fn a_conversation_holds_a_bounded_number_of_grants() {
     );
 }
 
-/// Row G8, in the store: a grant or revoke on another owner's conversation
-/// is refused as not found inside the transaction that would write it, and
-/// writes nothing.
 #[tokio::test]
 async fn a_grant_on_another_owners_conversation_writes_nothing() {
     use crate::application::{ConversationError, ShareGrantTransition, ShareGrants};
@@ -3852,7 +3739,6 @@ async fn a_grant_on_another_owners_conversation_writes_nothing() {
     assert_eq!(written, 0);
 }
 
-/// One `grants.share_grant_changes` row, in column order.
 type JournalRow = (
     String,
     String,
@@ -3866,7 +3752,6 @@ type JournalRow = (
     i64,
 );
 
-/// Row G10.
 #[tokio::test]
 async fn every_grant_change_is_journaled_with_its_initiator() {
     let opened = opened();
@@ -3956,9 +3841,6 @@ async fn every_grant_change_is_journaled_with_its_initiator() {
     );
 }
 
-// Roles and tool policies (issue 707): rows J1, J4, J5, J6, J8 and J9 of
-// docs/design/read-grants.md.
-
 fn drive_with(policy: ToolPolicy) -> ShareAccess {
     ShareAccess::new(Capabilities::drive(), Some(policy)).unwrap()
 }
@@ -3970,7 +3852,6 @@ fn rules() -> ShareAccess {
         ToolRules::new(vec!["Read".into()], vec!["Bash(rm -rf:*)".into()]).unwrap(),
     ))
 }
-/// Share `receiver` `access` on `id` under request `request`.
 async fn share_as(
     store: &LocalConversationStore,
     id: &ConversationId,
@@ -3990,7 +3871,6 @@ async fn share_as(
         .await
         .map(|receipt| receipt.applied)
 }
-/// The one grant on `id`.
 async fn only_grant(
     store: &LocalConversationStore,
     id: &ConversationId,
@@ -4000,8 +3880,6 @@ async fn only_grant(
     assert_eq!(grants.len(), 1);
     grants.remove(0)
 }
-/// Each journal row: role and policy before and after, its revision and its
-/// sequence.
 type RoleRow = (String, String, Option<String>, Option<String>, i64, i64);
 fn role_journal(path: &Path) -> Vec<RoleRow> {
     raw(path)
@@ -4035,8 +3913,6 @@ async fn owner_head(store: &LocalConversationStore) -> u64 {
         .revision
 }
 
-/// Row J1, in the catalogue: a Comment or a Drive grant pages, resolves and
-/// moves the device's head exactly as a Read grant does.
 #[tokio::test]
 async fn a_comment_or_drive_grant_pages_and_resolves_as_read_does() {
     use crate::application::ShareGrants;
@@ -4090,11 +3966,6 @@ async fn a_comment_or_drive_grant_pages_and_resolves_as_read_does() {
     }
 }
 
-/// Row J4: sharing again with another role or policy replaces them. It is
-/// applied and journaled with the role and policy before and after; the
-/// grant's policy revision moves to that journal row; the catalogue revision
-/// and the device's head stay where they were, because what it reads did
-/// not change.
 #[tokio::test]
 async fn a_change_of_role_or_policy_is_applied_journaled_and_moves_the_policy_revision() {
     use crate::application::ShareGrants;
@@ -4207,8 +4078,6 @@ async fn a_change_of_role_or_policy_is_applied_journaled_and_moves_the_policy_re
     );
 }
 
-/// Row J5: sharing the role and policy already held changes nothing: not
-/// applied, journaled with before equal to after, the policy revision kept.
 #[tokio::test]
 async fn an_identical_share_changes_nothing_and_keeps_the_policy_revision() {
     let opened = opened();
@@ -4232,8 +4101,6 @@ async fn an_identical_share_changes_nothing_and_keeps_the_policy_revision() {
     assert_eq!(after, "read+comment+drive");
 }
 
-/// Two receivers of one principal keep two grants and independent epochs.
-/// Both remain visible after the second share; retry replays that receipt.
 #[tokio::test]
 async fn a_second_receiver_keeps_the_first_grant_and_takes_its_own_epoch() {
     use crate::application::{ShareGrantTransition, ShareGrants};
@@ -4314,7 +4181,6 @@ async fn a_second_receiver_keeps_the_first_grant_and_takes_its_own_epoch() {
     assert_eq!(journal[1].1, "read");
 }
 
-/// L9: an external connection commits after the head and before the rows.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_paired_list_reads_its_head_and_rows_from_one_snapshot() {
     let Opened {
@@ -4393,8 +4259,6 @@ async fn a_paired_list_reads_its_head_and_rows_from_one_snapshot() {
     assert_eq!(next.conversations[0].summary.updated_at_ms(), 2);
 }
 
-/// A second connection's tombstone, committed after the row is read and
-/// before the revision, stays out of that admission snapshot.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_admission_read_keeps_the_row_and_revision_from_one_snapshot() {
     let Opened {
@@ -4453,8 +4317,6 @@ async fn review_claim_ignores_summary_changes_but_not_resource_identity_or_delet
         assert_eq!(now.review_claim(), Some(claim.clone()));
     }
 
-    // Change only the stored creation identity in this disposable fixture.
-    // No public mutator changes it and normal deletion retains its tombstone.
     let connection = raw(&opened.path);
     let creation: i64 = connection
         .query_row(
@@ -4495,8 +4357,6 @@ async fn review_claim_ignores_summary_changes_but_not_resource_identity_or_delet
     assert_ne!(deleted.review_claim(), other_catalogue.review_claim());
 }
 
-/// Once a receiver loses a grant, subsequent replacements for that principal
-/// do not reveal later catalogue activity to it (row J35).
 #[tokio::test]
 async fn a_revoked_receivers_head_stays_private_among_same_principal_subjects() {
     let opened = opened();
@@ -4532,7 +4392,6 @@ async fn a_revoked_receivers_head_stays_private_among_same_principal_subjects() 
         .await
         .unwrap()
         .revision;
-    // An intervening request with no effects is still a journal row for tablet.
     assert!(
         !store
             .change(share("tablet", "unchanged"))
@@ -4584,8 +4443,6 @@ async fn a_revoked_receivers_head_stays_private_among_same_principal_subjects() 
     );
 }
 
-/// A revoke terminates the receiver's visibility even if the same principal is
-/// granted the resource again through another receiver (row J35).
 #[tokio::test]
 async fn a_revoked_receivers_head_does_not_follow_a_later_grant() {
     let opened = opened();
@@ -4636,7 +4493,6 @@ async fn a_revoked_receivers_head_does_not_follow_a_later_grant() {
     assert!(device_pass(store, device("phone"), revoked)
         .await
         .is_empty());
-    // Returning to phone is new visibility and must move its head again.
     assert!(
         store
             .change(share("phone", "return"))
@@ -4659,8 +4515,6 @@ async fn a_revoked_receivers_head_does_not_follow_a_later_grant() {
     );
 }
 
-/// A change that names a principal resolves that principal's row only. Naming
-/// another principal's credential does not rewrite that grant.
 #[tokio::test]
 async fn a_named_principal_does_not_take_another_principals_grant() {
     use crate::application::{ConversationError, ShareGrantTransition, ShareGrants};
@@ -4685,9 +4539,6 @@ async fn a_named_principal_does_not_take_another_principals_grant() {
     assert_eq!(only_grant(store, &id).await, held);
 }
 
-/// A retry is the first request. Naming another principal, or another
-/// receiver, under that request id is refused and leaves the grant and the
-/// journal as the first write left them. The same refusal holds for a revoke.
 #[tokio::test]
 async fn a_retried_share_that_names_another_principal_is_refused() {
     use crate::application::{ConversationError, ShareGrantTransition, ShareGrants};
@@ -4774,8 +4625,6 @@ async fn a_retried_share_that_names_another_principal_is_refused() {
     assert_eq!(role_journal(&opened.path).len(), journaled);
 }
 
-/// Two receivers of one principal hold independent drive grants and epochs.
-/// Revoking one fences only that subject and leaves its historical policy.
 #[tokio::test]
 async fn same_principal_receivers_keep_independent_drive_epochs_and_revocations() {
     use crate::application::{ShareGrantTransition, ShareGrants};
@@ -4824,9 +4673,6 @@ async fn same_principal_receivers_keep_independent_drive_epochs_and_revocations(
     assert_eq!(revocation.capabilities, "read+comment+drive");
 }
 
-/// Row J6: a share retried with its request id answers what it answered the
-/// first time and changes nothing, even after a later change of role; the
-/// same request naming another role or another policy is refused.
 #[tokio::test]
 async fn a_retried_share_replays_its_role_and_policy_or_is_refused() {
     use crate::application::ConversationError;
@@ -4859,8 +4705,6 @@ async fn a_retried_share_replays_its_role_and_policy_or_is_refused() {
     assert_eq!(only_grant(store, &id).await.access, ShareAccess::read());
 }
 
-/// Apply `transition` to `receiver`'s grant on `id` under request
-/// `request`, built on the grant at `expected` when it names one.
 async fn change_from(
     store: &LocalConversationStore,
     id: &ConversationId,
@@ -4888,11 +4732,6 @@ async fn change_from(
         .await
 }
 
-/// Row J29: a share answers the policy revision the grant holds once it is
-/// made — the new one when applied, the one kept when not — and a revoke
-/// names none. A retried request answers what its first answer did, after
-/// later changes too, and a grant made after a revoke takes a revision past
-/// every one before it.
 #[tokio::test]
 async fn a_share_answers_the_policy_revision_it_left_and_a_retry_answers_the_same() {
     use crate::application::{ShareGrantReceipt, ShareGrantTransition};
@@ -4928,7 +4767,6 @@ async fn a_share_answers_the_policy_revision_it_left_and_a_retry_answers_the_sam
     let second = only_grant(store, &id).await.policy_revision;
     assert!(second > first);
     assert_eq!(driving.policy_revision, Some(second));
-    // Each retry answers its first answer, not what the grant holds now.
     for (request, access, answered) in [
         ("s1", ShareAccess::read(), read),
         ("s2", ShareAccess::read(), again),
@@ -4981,7 +4819,6 @@ async fn a_share_answers_the_policy_revision_it_left_and_a_retry_answers_the_sam
     assert!(store_granted(store, &id, "phone").await);
 }
 
-/// Whether `receiver` holds a grant on `id`.
 async fn store_granted(
     store: &LocalConversationStore,
     id: &ConversationId,
@@ -4991,14 +4828,6 @@ async fn store_granted(
     store.is_granted(id, receiver).await.unwrap()
 }
 
-/// Row J30: a share or revoke naming the policy revision the grant holds is
-/// made, and the share answers the new revision; naming any other — the
-/// grant changed or revoked since, or none held — is refused
-/// `ShareGrantChanged`, and nothing is written: not the grant, the journal,
-/// or the catalogue. Naming none makes the change whatever is held, as
-/// before. A retry is answered before the comparison, so a change whose
-/// answer was lost — a share's or a revoke's — is not refused by the
-/// revision it moved itself.
 #[tokio::test]
 async fn a_change_naming_a_revision_the_grant_no_longer_holds_is_refused_and_writes_nothing() {
     use crate::application::{ConversationError, ShareGrantTransition};
@@ -5011,7 +4840,6 @@ async fn a_change_naming_a_revision_the_grant_no_longer_holds_is_refused_and_wri
         .await
         .unwrap()
         .policy_revision;
-    // Built on what it read: made, and answers the revision it left.
     let driving = change_from(store, &id, "phone", grant(no_shell()), "s2", read)
         .await
         .unwrap();
@@ -5019,7 +4847,6 @@ async fn a_change_naming_a_revision_the_grant_no_longer_holds_is_refused_and_wri
     let held = only_grant(store, &id).await;
     assert_eq!(driving.policy_revision, Some(held.policy_revision));
     assert!(held.policy_revision > read.unwrap());
-    // Another window's read, now stale: refused, whatever it asks.
     let journal = role_journal(&opened.path).len();
     let head = owner_head(store).await;
     for (transition, request) in [
@@ -5037,14 +4864,12 @@ async fn a_change_naming_a_revision_the_grant_no_longer_holds_is_refused_and_wri
     }
     assert_eq!(role_journal(&opened.path).len(), journal);
     assert_eq!(owner_head(store).await, head);
-    // A retry of the change that moved the grant is answered, not refused.
     assert_eq!(
         change_from(store, &id, "phone", grant(no_shell()), "s2", read)
             .await
             .unwrap(),
         driving
     );
-    // A revoke built on what is held is made.
     let revoked = change_from(
         store,
         &id,
@@ -5057,8 +4882,6 @@ async fn a_change_naming_a_revision_the_grant_no_longer_holds_is_refused_and_wri
     .unwrap();
     assert!(revoked.applied);
     assert!(!store_granted(store, &id, "phone").await);
-    // Its retry names the revision it took away, which no grant holds now:
-    // answered from its journal row, not refused.
     assert_eq!(
         change_from(
             store,
@@ -5072,7 +4895,6 @@ async fn a_change_naming_a_revision_the_grant_no_longer_holds_is_refused_and_wri
         .unwrap(),
         revoked
     );
-    // None held: any expected revision but 0 is stale.
     let journal = role_journal(&opened.path).len();
     for (transition, request) in [
         (grant(ShareAccess::read()), "gone-share"),
@@ -5095,7 +4917,6 @@ async fn a_change_naming_a_revision_the_grant_no_longer_holds_is_refused_and_wri
     }
     assert!(!store_granted(store, &id, "phone").await);
     assert_eq!(role_journal(&opened.path).len(), journal);
-    // Naming none: made whatever is held, as before.
     assert!(
         change_from(store, &id, "phone", grant(rules()), "s3", None)
             .await
@@ -5111,11 +4932,6 @@ async fn a_change_naming_a_revision_the_grant_no_longer_holds_is_refused_and_wri
     assert_eq!(only_grant(store, &id).await.access, ShareAccess::read());
 }
 
-/// Row J30: revision 0 names no grant held — a revision is a journal
-/// sequence, which starts at 1. A first grant naming it is made; a second
-/// first grant naming it, built on the same list, is refused
-/// `ShareGrantChanged` and writes nothing, so neither window overwrites a
-/// grant it never saw.
 #[tokio::test]
 async fn a_first_grant_naming_no_revision_is_refused_once_another_landed() {
     use crate::application::{ConversationError, ShareGrantTransition};
@@ -5155,7 +4971,6 @@ async fn a_first_grant_naming_no_revision_is_refused_once_another_landed() {
     assert_eq!(only_grant(store, &id).await, held);
     assert_eq!(role_journal(&opened.path).len(), journal);
     assert_eq!(owner_head(store).await, head);
-    // A revoke naming 0 meets a grant, so it is refused too.
     assert!(matches!(
         change_from(
             store,
@@ -5171,8 +4986,6 @@ async fn a_first_grant_naming_no_revision_is_refused_once_another_landed() {
     assert_eq!(only_grant(store, &id).await, held);
 }
 
-/// Row J8: a revoke ends a grant of any role, journaled with the role and
-/// policy it took away.
 #[tokio::test]
 async fn a_revoke_ends_a_grant_of_any_role() {
     use crate::application::ShareGrants;
@@ -5206,9 +5019,6 @@ async fn a_revoke_ends_a_grant_of_any_role() {
     }
 }
 
-/// Row J9: a conversation holds at most `MAX_DRIVE_GRANTS_PER_CONVERSATION`
-/// Drive grants; one more, new or a change from another role, is refused and
-/// writes nothing.
 #[tokio::test]
 async fn a_conversation_holds_a_bounded_number_of_drive_grants() {
     use crate::application::{ConversationError, ShareGrants, MAX_DRIVE_GRANTS_PER_CONVERSATION};
@@ -5254,8 +5064,6 @@ async fn a_conversation_holds_a_bounded_number_of_drive_grants() {
         .filter(|grant| grant.access.capabilities() == Capabilities::drive())
         .count();
     assert_eq!(driving as i64, MAX_DRIVE_GRANTS_PER_CONVERSATION);
-    // A driver's own policy can still change: it takes no new Drive grant,
-    // and the revision a shares page is bound to stays.
     let before_policy = store.grants(&id).await.unwrap().change_revision;
     assert!(share_as(store, &id, "driver-0", rules(), "driver-0-rules")
         .await
@@ -5266,11 +5074,6 @@ async fn a_conversation_holds_a_bounded_number_of_drive_grants() {
     );
 }
 
-/// A share change is admitted by the access policy inside its transaction:
-/// a store given none, or a policy that cannot decide, refuses every change
-/// as storage trouble and writes nothing; a policy that refuses ownership
-/// is told as a conversation not found, and a grant on a deleted one as
-/// deleted, while its owner may still revoke there.
 #[tokio::test]
 async fn a_share_change_is_admitted_by_the_access_policy_in_its_transaction() {
     use crate::application::{
@@ -5335,10 +5138,6 @@ async fn a_share_change_is_admitted_by_the_access_policy_in_its_transaction() {
     assert!(revoke(&opened.store, &id, "phone").await);
 }
 
-/// A Drive grant an older build stored with command hosts (the machines its
-/// turns could run commands on before every gateway ran only its own agents,
-/// ADR 1417) is still read: its live row and its journal entry give the same
-/// tools on no host, and the journal keeps the text as the owner granted it.
 #[tokio::test]
 async fn a_grant_stored_with_command_hosts_reads_without_them() {
     use crate::application::ShareGrants;
@@ -5384,10 +5183,6 @@ async fn a_grant_stored_with_command_hosts_reads_without_them() {
     assert_eq!(kept, older);
 }
 
-/// Row J26: the policy a Drive grant held at a revision is read from that
-/// revision's journal entry, so a later change does not change it. A
-/// revision that is no Drive grant of that party on that conversation, or
-/// none at all, names no policy.
 #[tokio::test]
 async fn a_revisions_policy_is_read_from_its_journal_entry() {
     use crate::application::{ShareGrantTransition, ShareGrants};
@@ -5443,9 +5238,6 @@ async fn a_revisions_policy_is_read_from_its_journal_entry() {
     );
 }
 
-/// Row J31: a Drive turn's save keeps the admitted revision, and a grant
-/// change waits until that hold is dropped. A missing grant, another
-/// revision, or a revision cell that is not a journal sequence is `revoked`.
 #[tokio::test]
 async fn a_turn_is_saved_only_while_its_grant_stays_at_the_admitted_revision() {
     use crate::application::{ShareGrantTransition, ShareGrants};
@@ -5498,8 +5290,6 @@ async fn a_turn_is_saved_only_while_its_grant_stays_at_the_admitted_revision() {
             .is_err(),
         "a revoke committed while the revision was held"
     );
-    // Another conversation's grant is not this permit. Its revoke finishes
-    // while the first conversation's revision is still held.
     let other = new_id();
     store.create(owned(&other)).await.unwrap();
     assert!(share_as(&store, &other, "phone", no_shell(), "other-share")
@@ -5563,7 +5353,6 @@ async fn a_turn_is_saved_only_while_its_grant_stays_at_the_admitted_revision() {
     ));
 }
 
-/// Releases a paused grant write when the test future is dropped.
 struct ReleaseOnDrop(Arc<super::store::GrantWritePause>);
 
 impl Drop for ReleaseOnDrop {
@@ -5572,9 +5361,6 @@ impl Drop for ReleaseOnDrop {
     }
 }
 
-/// Row J31: cancelling a grant change while its write is in flight does not
-/// drop the permit. A hold of the revision that write is about to replace
-/// waits until the write finishes, then sees the grant gone.
 #[tokio::test]
 async fn a_cancelled_grant_change_keeps_its_permit_until_the_write_finishes() {
     use crate::application::{ShareGrantTransition, ShareGrants};
@@ -5587,8 +5373,6 @@ async fn a_cancelled_grant_change_keeps_its_permit_until_the_write_finishes() {
         .unwrap());
     let revision = only_grant(&store, &id).await.policy_revision;
     let pause = super::store::GrantWritePause::new();
-    // A failed assertion still lets the blocked write finish, so the runtime
-    // is not left waiting on that task.
     let _release = ReleaseOnDrop(Arc::clone(&pause));
     store.pause_grant_writes(Arc::clone(&pause));
     let revoking = Arc::clone(&store);
@@ -5734,12 +5518,6 @@ async fn head_of(store: &LocalConversationStore, owner: &nessa_auth::domain::Own
     store.head(owner, &Reader::Owner).await.unwrap().revision
 }
 
-/// Enterprise piece 1, phase 4: an owner transfer moves a conversation from
-/// one owner's catalogue to another's in one write. It enters the new
-/// owner's catalogue as new, both heads move, the move is recorded with who
-/// asked, and the old owner's head stays the latest change it has though the
-/// conversation left it, across reopening. A transfer from an owner it does
-/// not have, or of a deleted conversation, writes nothing.
 #[tokio::test]
 async fn an_owner_transfer_moves_one_conversation_between_catalogues_and_both_heads() {
     use crate::application::OwnerTransfer;
@@ -5774,12 +5552,9 @@ async fn an_owner_transfer_moves_one_conversation_between_catalogues_and_both_he
         .unwrap();
     assert_eq!(moved.owner(), &team);
     assert_eq!(moved.creation().creator(), &alice());
-    // The owner it was made under is a creation fact a move keeps, so its
-    // creation audit still reconciles.
     assert_eq!(moved.creation().owner(), &mine);
     assert_eq!(head_of(&opened.store, &team).await, 1);
     assert_eq!(head_of(&opened.store, &mine).await, 3);
-    // Moved already: the same transfer again writes nothing.
     assert!(!opened
         .store
         .transfer(&id, &transfer, &moving)
@@ -5794,7 +5569,6 @@ async fn an_owner_transfer_moves_one_conversation_between_catalogues_and_both_he
         .unwrap();
     assert_eq!(departures, 1);
 
-    // The head is the latest change, a departure included, after reopening.
     let path = opened.path.clone();
     drop(opened.store);
     let reopened = LocalConversationStore::open(&path)
@@ -5802,8 +5576,6 @@ async fn an_owner_transfer_moves_one_conversation_between_catalogues_and_both_he
         .with_access_policy(crate::conversation_test_support::access_policy());
     assert_eq!(head_of(&reopened, &mine).await, 3);
     assert_eq!(head_of(&reopened, &team).await, 1);
-    // A later change of the conversation left behind moves the old head on,
-    // and a deleted conversation does not move.
     reopened
         .record_deletion(&kept, deletion("delete-kept"))
         .await
@@ -5811,8 +5583,6 @@ async fn an_owner_transfer_moves_one_conversation_between_catalogues_and_both_he
     assert_eq!(head_of(&reopened, &mine).await, 4);
     assert!(!reopened.transfer(&kept, &transfer, &moving).await.unwrap());
 
-    // The newest conversation moves too, and so does an owner's only one:
-    // the departure is counted before the row leaves.
     let newest = new_id();
     reopened.create(owned(&newest)).await.unwrap();
     assert_eq!(head_of(&reopened, &mine).await, 5);

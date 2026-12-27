@@ -1,4 +1,3 @@
-//! Shepherd owns each command scope, independent of the provider's lease.
 use crate::{
     application::background_tasks::{
         BackgroundRun, BackgroundRunner, BackgroundTarget, BackgroundTaskError,

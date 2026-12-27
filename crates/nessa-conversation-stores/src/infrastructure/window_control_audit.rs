@@ -1,7 +1,3 @@
-//! Durable evidence of each window change an agent or a person's CLI asked
-//! for, in `<namespace>/conversations/audit/window-control`: one private JSON
-//! file per record, named by its operation and step, written once and
-//! synced, as the settings audit beside it is.
 use super::evidence_record::told_id;
 use super::mode_audit::write_telling;
 use crate::application::{
@@ -27,7 +23,6 @@ impl DurableWindowControlAudit {
     }
 }
 
-/// The action as kept: its name and what it names.
 pub fn action(action: &WindowAction) -> Value {
     let mut value = json!({ "kind": action.name() });
     match action {
@@ -50,7 +45,6 @@ pub fn action(action: &WindowAction) -> Value {
     value
 }
 
-/// The record as kept, without its id and observation time.
 pub fn stored(record: &WindowControlAuditRecord) -> Value {
     let (step, outcome) = match &record.outcome {
         WindowControlOutcome::Requested => ("requested", Value::Null),

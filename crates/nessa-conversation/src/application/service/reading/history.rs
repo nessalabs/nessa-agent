@@ -10,7 +10,6 @@ use nessa_projection::{IntoView, Projection};
 use nessa_session_view::view::ConversationCapabilities;
 
 impl ConversationService {
-    /// The committed history of `id`, and its pending order.
     pub(in crate::application::service) async fn committed_with_order(
         &self,
         id: &ConversationId,
@@ -20,8 +19,6 @@ impl ConversationService {
             .ok_or(ConversationError::NotFound)
     }
 
-    /// Metadata-only creation and an admitted cold preset may precede the
-    /// first SDK record. Missing history is distinct from unreadable history.
     pub(in crate::application::service) async fn has_submission(
         &self,
         id: &ConversationId,
@@ -115,8 +112,6 @@ impl ConversationService {
         Ok(Some(committed))
     }
 
-    /// The one fold of committed records with no agent: a fresh read-only
-    /// projection, no execution active.
     pub(in crate::application::service) fn detached(
         &self,
         id: &ConversationId,

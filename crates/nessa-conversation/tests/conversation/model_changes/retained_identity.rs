@@ -1,4 +1,3 @@
-//! Retries and restored model effects use their retained authoritative records.
 use super::*;
 use crate::application::SubmittedMessage;
 use nessa_session_view::domain::ConversationModelId;

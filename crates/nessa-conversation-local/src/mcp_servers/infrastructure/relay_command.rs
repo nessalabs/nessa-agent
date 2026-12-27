@@ -1,21 +1,11 @@
-//! `nessa mcp-relay SOCKET SERVER CONFIGURATION`: the stand-in a harness
-//! runs in place of a configured MCP server. It says hello on the relay
-//! socket — with the session token its harness gave it in its environment
-//! ([`MCP_SESSION_VARIABLE`]) — and then copies bytes: its stdin to the gateway, the gateway's
-//! answers to its stdout. Its stdout is the MCP stream and nothing else;
-//! diagnostics go to stderr.
 use super::relay::{read_line, write_line, Answer, Hello, Refusal, ANSWER_TIMEOUT};
 use std::fmt;
 use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
 
-/// Why a stand-in ended without serving.
 #[derive(Debug, PartialEq, Eq)]
 pub enum RelayFailure {
-    /// The relay socket could not be reached: no gateway is serving it.
     Unreachable,
-    /// The gateway did not answer the hello in time, or not in one line.
     NoAnswer,
-    /// The gateway turned the stand-in away.
     Refused { reason: Refusal, message: String },
 }
 impl fmt::Display for RelayFailure {
@@ -33,9 +23,6 @@ impl fmt::Display for RelayFailure {
     }
 }
 
-/// The stand-in over any `connection`, copying `input` to it and its answers
-/// to `output`. Ends when the gateway closes; the harness closing its input
-/// is passed on, and then the gateway closes.
 pub async fn relay(
     connection: impl AsyncRead + AsyncWrite + Unpin,
     server: &str,
@@ -66,7 +53,6 @@ pub async fn relay(
     let upstream = async {
         let _ = tokio::io::copy(&mut input, &mut to_gateway).await;
         let _ = to_gateway.shutdown().await;
-        // The harness is done; the gateway's close ends the stand-in.
         std::future::pending::<()>().await;
     };
     let downstream = async {

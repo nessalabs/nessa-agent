@@ -1,7 +1,3 @@
-//! Private task records and transition audit in one SQLite transaction.
-//! `BackgroundStore -> tasks (current output) + transitions (minimal evidence)`.
-//! The runner executes tasks on this machine; the conversation remains the
-//! lifecycle owner.
 mod encoding;
 mod rows;
 #[cfg(unix)]
@@ -32,8 +28,6 @@ pub struct LocalBackgroundTasks {
 impl LocalBackgroundTasks {
     pub fn open(path: &Path) -> Result<Self, OpenError> {
         let connection = nessa_data::local::open(path, &Schema::new(include_str!("schema.sql"))?)?;
-        // Validate all current rows once before indexed recovery can omit a
-        // corrupted retained flag. Stream history rather than collecting it.
         {
             let mut statement = connection.prepare(rows::SELECT)?;
             let stored = statement.query_map([], rows::StoredRow::read)?;

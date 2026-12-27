@@ -1,10 +1,3 @@
-//! Conversation identity and access ownership; execution state belongs to the SDK.
-//! A conversation's summary — its title, last thing said, and when — is a
-//! separate value derived from what was said, never part of ownership.
-//! A deleted conversation keeps its ownership record and a tombstone, its
-//! `ConversationDeletion`, by which the access policy refuses everyone but
-//! the owner from then on. The tombstone also carries how far the deletion got, and
-//! the domain decides which progress is possible and which request decided it.
 mod background_task;
 mod browser_bridge;
 pub use background_task::{

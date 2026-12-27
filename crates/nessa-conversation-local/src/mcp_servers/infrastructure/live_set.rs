@@ -8,7 +8,6 @@ use nessa_mcp_servers::domain::{
 };
 use std::{collections::BTreeMap, ffi::OsString, path::PathBuf, sync::Arc};
 
-/// `server` as the SDK holds it.
 pub fn sdk_server(server: &StdioServer) -> StdioMcpServer {
     StdioMcpServer {
         name: server.name().to_owned(),
@@ -17,22 +16,11 @@ pub fn sdk_server(server: &StdioServer) -> StdioMcpServer {
     }
 }
 
-/// How this gateway launches a configured server, and the server Nessa
-/// manages, as composition settled them.
-///
-/// `Debug` names the managed server and the base environment's variables,
-/// never a value (`launch_settings_print_names_never_values`).
 #[derive(Clone)]
 pub struct LaunchSettings {
-    /// The managed server ([`MANAGED_SERVER_NAME`]) as the gateway started
-    /// with it, on or off, when it has one. It is not stored by any edit,
-    /// and a stored entry under its name is left out in its favour.
     managed: Option<ConfiguredMcpServer>,
-    /// Whether the managed server is the desktop's bundled one rather than
-    /// the one stored under its name.
     bundled: bool,
     working_directory: PathBuf,
-    /// The gateway's base environment for every server (`server_environment`).
     environment: BTreeMap<OsString, OsString>,
 }
 
@@ -51,11 +39,6 @@ impl std::fmt::Debug for LaunchSettings {
 }
 
 impl LaunchSettings {
-    /// Settings that start each server in `working_directory` with
-    /// `environment` beneath its own variables, and take the managed server
-    /// from `configured` (the servers configured at startup) — the desktop's
-    /// bundled one when `bundled`, which composition put there in place of
-    /// any stored under its name (`composition::desktop::configure`).
     pub fn new(
         configured: &[StoredMcpServer],
         bundled: bool,
@@ -72,9 +55,6 @@ impl LaunchSettings {
         }
     }
 
-    /// `server` as launched: in the working directory, with the base
-    /// environment and its own variables over it — its value wins. What the
-    /// live set and an inspection both start.
     pub(super) fn launch(&self, server: &ConfiguredMcpServer) -> McpServerLaunch {
         let mut environment = self.environment.clone();
         for (name, value) in server.env() {
@@ -87,20 +67,6 @@ impl LaunchSettings {
         }
     }
 
-    /// The live set for `stored`: the managed server, then each stored server
-    /// not under the managed name — those that are on.
-    ///
-    /// # Errors
-    ///
-    /// The first [`McpServerProblem`] of every stored server — on or off —
-    /// with the managed one, on or off, as one set
-    /// ([`McpServerLaunch::problem_in`]): a server turned off is still
-    /// checked, and still counts.
-    /// The live stdio launches and remote servers for `stored`.
-    ///
-    /// # Errors
-    ///
-    /// The first problem of the combined set, including servers that are off.
     pub fn launch_set(
         &self,
         stored: &[StoredMcpServer],
@@ -150,8 +116,6 @@ impl LaunchSettings {
     }
 }
 
-/// The SDK's live set, replaced with what [`LaunchSettings`] makes of the
-/// stored servers.
 pub struct LiveMcpServers {
     servers: Arc<dyn McpServerSet>,
     launches: LaunchSettings,
@@ -183,10 +147,6 @@ impl LiveServerSet for LiveMcpServers {
             .map_err(|_| LiveSetKept)
     }
 
-    /// The live set now, less `name`: a subset of a set the SDK took, so
-    /// only a stop refuses it. The store's lock is held, so nothing
-    /// replaces the set between the read and the replacement. A name not
-    /// in it replaces nothing.
     fn withdraw(&self, name: &str) -> Result<bool, LiveSetKept> {
         let launches = self.servers.configured();
         let remotes = self.servers.configured_remotes();
@@ -210,7 +170,6 @@ impl LiveServerSet for LiveMcpServers {
     }
 }
 
-/// The SDK's problem as the application names it.
 pub(super) fn problem(problem: McpServerProblem) -> ServerProblem {
     match problem {
         McpServerProblem::TooMany => ServerProblem::TooMany,

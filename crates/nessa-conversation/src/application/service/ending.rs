@@ -14,15 +14,9 @@ use tokio::sync::Semaphore;
 
 pub(super) struct EndingState {
     deletion_audit: Arc<dyn ConversationDeletionAudit>,
-    /// Who is asked to delete an agent's own record of a provider session.
     provider_sessions: ProviderSessionErasers,
-    /// Deletions this run left unfinished for a reason that can change while
-    /// it runs, carried on by it.
     retries: Arc<DeletionRetries>,
-    /// Permits for asking agents about their own record of a session.
     agents_asked: Arc<Semaphore>,
-    /// The deletion inventory, asked after a tombstone commits. Unbound, a
-    /// delete still fences and finishes; the inventory is unchanged.
     fence_capture: Arc<OnceLock<Arc<dyn FenceCapture>>>,
 }
 

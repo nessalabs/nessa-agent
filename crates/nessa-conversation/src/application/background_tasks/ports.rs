@@ -20,7 +20,6 @@ pub enum BackgroundTaskError {
     CleanupIncomplete(Vec<BackgroundCleanupFailure>),
 }
 
-/// Each failed cleanup attempt retains its original target and typed cause.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BackgroundCleanupFailure {
     pub conversation: Option<ConversationId>,
@@ -28,15 +27,12 @@ pub struct BackgroundCleanupFailure {
     pub cause: Box<BackgroundTaskError>,
 }
 
-/// Execution placement resolved by the conversation, never by command text.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum BackgroundTarget {
-    /// This gateway's machine, in the agent's working folder.
     Local(String),
     Sandbox(String),
 }
 
-/// Process effects, supplied at composition; independent of provider lifetimes.
 pub trait BackgroundRunner: Send + Sync {
     fn run(
         &self,
@@ -47,8 +43,6 @@ pub trait BackgroundRunner: Send + Sync {
     fn shutdown(&self) -> BackgroundRun<'_, Result<(), BackgroundTaskError>>;
 }
 
-/// Current facts and transition audit commit atomically. A replacement must
-/// advance the expected revision; retries cannot change the original source.
 pub trait BackgroundStore: Send + Sync {
     fn read(
         &self,
@@ -73,7 +67,6 @@ pub trait BackgroundStore: Send + Sync {
     ) -> BackgroundRun<'_, Result<Vec<BackgroundRecord>, BackgroundTaskError>>;
 }
 
-/// Decode a retained provider argument object at its representation boundary.
 pub trait BackgroundCallMatcher: Send + Sync {
     fn matches(
         &self,

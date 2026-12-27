@@ -1,4 +1,3 @@
-//! A startup resume settles retained model evidence before any successor runs, as an Open would.
 use super::*;
 use crate::application::session_key::conversation_session;
 use crate::application::SubmittedMessage;
@@ -127,8 +126,6 @@ async fn startup_model_evidence(reconcile_before_start: bool) {
         .unwrap();
     drop(live);
     drop(first);
-    // The process ended after this valid durable intent, before native effect.
-    // The authoritative SDK history still names A and one suspended owed turn.
     assert_eq!(
         metadata.begin_model_change(intent.clone()).await.unwrap(),
         intent
@@ -147,16 +144,10 @@ async fn startup_model_evidence(reconcile_before_start: bool) {
     let (second, resumed_provider) =
         start_model_run(metadata.clone(), storage.clone(), marks.clone());
     if reconcile_before_start {
-        // Normal Open owns reconciliation; resumption must not acquire another
-        // recovery lock or prevent its verified prior-context opening.
         second.read(id.clone(), caller("reconcile")).await.unwrap();
         assert!(metadata.pending_model_change(&id).await.unwrap().is_none());
     }
     assert_eq!(second.resume_unfinished().await.unwrap(), 1);
-    // Either way the evidence is settled before any successor runs: an Open
-    // settles it, or resumption does as a read would (a change its caller
-    // gave up on is asked about by no one else), and the owed turn's retry
-    // then runs on the model the conversation was left on.
     until(|| !marks.holds(&id)).await;
     let live = second
         .live_now(&id, &caller("inspect-result"))

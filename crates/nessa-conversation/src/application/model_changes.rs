@@ -1,5 +1,3 @@
-//! Correlated native model choices. The SDK owns native application evidence;
-//! this journal owns the matching committed conversation selection.
 use nessa_agent_ports::agent_execution::providers::ProviderIdentity;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::selection::Cause;
@@ -37,7 +35,6 @@ pub enum ModelRecovery {
     RequestedCommitted,
 }
 
-/// The exact admitted intent and its independently observed native outcome.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ConversationModelRequest {
     pub conversation_id: ConversationId,

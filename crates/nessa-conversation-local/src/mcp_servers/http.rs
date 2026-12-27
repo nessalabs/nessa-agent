@@ -1,9 +1,3 @@
-//! The gateway's HTTP calls for a remote MCP server.
-//!
-//! ```text
-//! HttpSession ──exchange──▶ ReqwestExchange ──▶ peer
-//!                         ◀── status, headers, body stream
-//! ```
 use async_trait::async_trait;
 use futures_util::StreamExt;
 use nessa_agent_ports::agent_execution::mcp_servers::{
@@ -13,22 +7,15 @@ use nessa_agent_ports::agent_execution::mcp_servers::{
 use nessa_https_archives::infrastructure::https_archives::install_tls_backend;
 use std::{pin::Pin, time::Duration};
 
-/// How long a connect may take before the exchange is unreachable. A request
-/// already connected is bounded by the SDK, not here.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
 const RESPONSE_HEADERS_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// Remote MCP calls for one gateway process.
 pub struct ReqwestExchange {
     client: reqwest::Client,
     header_timeout: Duration,
 }
 
 impl ReqwestExchange {
-    /// A client that does not follow redirects.
-    ///
-    /// `None` when the client cannot be built. Remote openings then fail as
-    /// unreachable rather than as a successful call.
     pub fn new() -> Option<Self> {
         Self::bounded(RESPONSE_HEADERS_TIMEOUT)
     }

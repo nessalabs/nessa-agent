@@ -1,4 +1,3 @@
-//! An injected execution place changes binding identity without opening another native session.
 use super::*;
 use crate::application::{
     Environment, EnvironmentDeclaration, EnvironmentFuture, EnvironmentLease, GrantedTerms,

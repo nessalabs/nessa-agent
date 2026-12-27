@@ -1,10 +1,3 @@
-//! Nessa's directory tools (#1461): a remote subject's list, read and write
-//! in the one folder this computer granted it. The folder is walked from a
-//! held handle first, so whether the path stays inside is a fact the
-//! decision is given. One [`DirectoryAccess::decide_and_audit`] decides and
-//! records each call, and the effect runs through the walked handle while
-//! that decision is held, only under the grant revision the walk used. A
-//! write first asks this computer's owner; only the owner's allow counts.
 use super::super::sending::running::running_turn;
 use super::super::ConversationService;
 use crate::application::app_reviews::{
@@ -26,13 +19,8 @@ use nessa_conversation_core::ConversationId;
 use std::sync::Arc;
 use tokio::sync::watch;
 
-/// The most entries one list answers.
 pub const MAX_DIRECTORY_LIST_ENTRIES: usize = 1000;
-/// The largest file one read answers.
 pub const MAX_DIRECTORY_READ_BYTES: u64 = 1024 * 1024;
-/// The most content one write takes. Smaller than a read: the whole write
-/// arrives as one built-in MCP message, which has to fit
-/// `MAX_BUILT_IN_LINE_BYTES` however the harness escapes it.
 pub const MAX_DIRECTORY_WRITE_BYTES: usize = 256 * 1024;
 const _: () = assert!(
     nessa_mcp_servers::application::MAX_BUILT_IN_LINE_BYTES
@@ -60,7 +48,6 @@ pub enum DirectoryToolAnswer {
     Written,
 }
 
-/// The environment a folder on this computer is named in.
 pub(super) const LOCAL_ENVIRONMENT: &str = "local";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -89,8 +76,6 @@ pub(super) fn call_of(change: &DirectoryChange) -> DirectoryCall {
     }
 }
 
-/// Ask the folder policy whether `change`'s caller may `action` the grant
-/// of `subject`, and record the answer.
 pub(super) fn manage(
     directory: &DirectoryAccess,
     subject: &DirectorySubject,
@@ -124,13 +109,8 @@ impl From<DirectoryStoreError> for FolderGrantError {
     }
 }
 
-/// How much of a write the owner's review shows.
 const MAX_SHOWN_WRITE_BYTES: usize = 4096;
 
-/// What the owner's review of a write shows: its path, its size and the
-/// longest start of `content`, cut on a character boundary and at most
-/// [`MAX_SHOWN_WRITE_BYTES`], whose review fits once encoded. `None` when
-/// not even the path fits.
 fn shown_write(review: &str, app: &McpAppRef, path: &str, content: &str) -> Option<String> {
     let shown = |end: usize| {
         serde_json::json!({"path": path, "bytes": content.len(), "content": &content[..end]})
@@ -178,8 +158,6 @@ impl ConversationService {
         self.inner.tools.directory_files.get().cloned()
     }
 
-    /// Bind this computer's directory grants and the folder they open:
-    /// every call of a constrained subject's turn is then decided by them.
     pub fn bind_directory_access(
         &self,
         directory: Arc<DirectoryAccess>,
@@ -201,12 +179,6 @@ impl ConversationService {
         }
     }
 
-    /// Share the folder at `path` with the paired `receiver`, replacing the
-    /// one it held, when the folder policy allows `change`'s caller to:
-    /// `paired` is whether that caller is a paired session, `target` what
-    /// the pairing it named is. Then every open conversation of `receiver`
-    /// whose agent cannot keep the grant is stopped. The answer is the
-    /// grant's revision.
     pub async fn share_folder(
         &self,
         receiver: &str,
@@ -242,11 +214,6 @@ impl ConversationService {
         Ok(revision)
     }
 
-    /// Stop each open conversation `receiver` holds a grant on whose agent
-    /// cannot keep a folder grant: a turn admitted there before the share
-    /// would run unbounded. Each closes under its submission lock, so a
-    /// message admitted on its way lands first and goes with it; one after
-    /// the share is refused at admission.
     async fn stop_unkept_turns(&self, receiver: &str, actor: &ActionContext) {
         let Some(drive) = self.inner.drive.get() else {
             return;
@@ -277,8 +244,6 @@ impl ConversationService {
         }
     }
 
-    /// Revoke the folder `receiver` holds, when the folder policy allows
-    /// `change`'s caller to; `None` when it held none.
     pub async fn revoke_folder(
         &self,
         receiver: &str,
@@ -302,8 +267,6 @@ impl ConversationService {
         .map_err(|_| FolderGrantError::Unavailable)?
     }
 
-    /// Every receiver that holds or held a folder, when the folder policy
-    /// allows `change`'s caller to list them.
     pub async fn folder_grants(
         &self,
         change: DirectoryChange,
@@ -329,8 +292,6 @@ impl ConversationService {
         .map_err(|_| FolderGrantError::Unavailable)?
     }
 
-    /// Run `request` for the subject whose running turn in `source` made
-    /// `call`. The answer is an error code the agent is shown.
     pub async fn directory_tool(
         &self,
         source: &ConversationId,
@@ -368,8 +329,6 @@ impl ConversationService {
             .map_err(|_| unavailable())??
         };
         let approval = match &request {
-            // Nothing to ask the owner about without a live grant or a path
-            // inside it; the decision refuses it.
             DirectoryToolRequest::Write { path, content } if walk.may_ask() => {
                 self.review_write(&live, execution.as_str(), call, path, content, &mut stop)
                     .await
@@ -389,8 +348,6 @@ impl ConversationService {
         .map_err(|_| unavailable())?
     }
 
-    /// Ask this computer's owner to allow the write, and wait for the
-    /// answer. Whose answer allows it is the folder policy's to decide.
     async fn review_write(
         &self,
         live: &super::super::LiveConversation,
@@ -443,7 +400,6 @@ impl ConversationService {
     }
 }
 
-/// The folder walked under the grant revision it was read at.
 pub(crate) struct Walk {
     revision: Option<i64>,
     walked: Result<Box<dyn WalkedPath>, WalkRefusal>,
@@ -479,8 +435,6 @@ impl Walk {
         self.revision.is_some() && self.within()
     }
 
-    /// Decide and record the call, then run it through the walked handle
-    /// while the decision is held, only under the revision walked.
     pub(crate) fn finish(
         self,
         directory: &DirectoryAccess,
@@ -537,8 +491,6 @@ impl Walk {
         let ran = self.walked.and_then(|walked| effect(walked.as_ref()));
         drop(decided);
         match ran {
-            // The final name led outside only when it was opened: that is
-            // decided and recorded as the outside path it was.
             Err(WalkRefusal::Leaves) => {
                 let decided = directory.decide_and_audit(
                     subject,

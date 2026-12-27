@@ -1,6 +1,3 @@
-//! Two independent process-local receiver files exercise the real sync core.
-//! This fixture uses Nessa's SQLite version, avoiding a second rusqlite in the
-//! Cargo graph. It is receiver test data, never a production metadata mirror.
 use super::*;
 use crate::domain::Creation;
 use crate::{
@@ -266,7 +263,6 @@ async fn two_receiver_processes_reopen_independent_durable_progress() {
         .is_some());
 }
 
-/// Both receivers read what they were granted (read grants, issue 704).
 async fn share_with_both(store: &super::super::store::LocalConversationStore, id: &ConversationId) {
     for receiver in ["receiver-left", "receiver-right"] {
         crate::conversation_test_support::grant_read(store, id, receiver).await;

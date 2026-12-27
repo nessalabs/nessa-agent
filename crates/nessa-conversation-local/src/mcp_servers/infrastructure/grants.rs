@@ -1,9 +1,3 @@
-//! The tokens the gateway issues to open conversations' harnesses: one for
-//! each provider open of an SDK session (a conversation's), revoked when that
-//! provider session ends. A stand-in's hello names one, and the session it
-//! opens is that conversation's. The grant handed to the binding is the
-//! owner's own (`McpOwner::stand_in_grant`), so it also carries the results
-//! that open's stand-ins forward (#435).
 use nessa_agent_domain::agent_execution::sessions::SessionId;
 use nessa_agent_ports::agent_execution::mcp_servers::{
     McpOwner, StandInGrant, StandInGrants, MCP_SESSION_VARIABLE,
@@ -18,13 +12,10 @@ use std::{
 pub const LENT_TOOLS_SOCKET_VARIABLE: &str = "NESSA_TOOL_SOCKET";
 pub const LENT_TOOLS_PASS_VARIABLE: &str = "NESSA_TOOL_PASS";
 
-/// Where tokens' random bytes come from.
 pub trait TokenSource: Send + Sync {
-    /// Fill `bytes` with fresh random bytes, or say why not.
     fn fill(&self, bytes: &mut [u8; 32]) -> Result<(), String>;
 }
 
-/// The operating system's random source.
 pub struct OsTokens;
 impl TokenSource for OsTokens {
     fn fill(&self, bytes: &mut [u8; 32]) -> Result<(), String> {
@@ -32,7 +23,6 @@ impl TokenSource for OsTokens {
     }
 }
 
-/// The grants live now, by the digest of each one's token.
 #[derive(Clone)]
 pub struct ConversationGrants {
     inner: Arc<Grants>,
@@ -75,8 +65,6 @@ impl ConversationGrants {
         }
     }
 
-    /// Whose a stand-in naming `token` is: the open it was issued for, while
-    /// that grant lives. `None` for a token never issued, or revoked.
     pub fn owner(&self, token: &str) -> Option<McpOwner> {
         self.opened_by(token, Opens::Servers)
     }
@@ -91,7 +79,6 @@ impl ConversationGrants {
         (pass.opens == opens).then(|| pass.owner.clone())
     }
 
-    /// How many grants are live now.
     #[cfg(all(any(test, feature = "test-support"), unix))]
     pub fn live(&self) -> usize {
         let live = self.inner.live.lock().expect("grants");
@@ -117,8 +104,6 @@ impl StandInGrants for ConversationGrants {
     fn grant(&self, session: &SessionId) -> StandInGrant {
         let mut bytes = [0; 32];
         if let Err(error) = self.inner.tokens.fill(&mut bytes) {
-            // Without a token, this open's stand-ins are refused: its MCP
-            // servers fail to start, and nothing else does.
             tracing::error!(%error, "no MCP session token could be made; this session's MCP servers are off");
             return StandInGrant::new(Vec::new(), Box::new(()));
         }
@@ -143,8 +128,6 @@ impl StandInGrants for ConversationGrants {
             ];
         }
         drop(live);
-        // The owner's own grant: it carries what this open's stand-ins
-        // forward, for the binding to attach to the calls they answer.
         let grant = owner.stand_in_grant(
             vec![(MCP_SESSION_VARIABLE.to_owned(), token)],
             Box::new(Revoke {
@@ -157,8 +140,6 @@ impl StandInGrants for ConversationGrants {
     }
 }
 
-/// Revokes one grant when dropped: its token is no longer let through, no
-/// session opens under it, and the sessions opened with it are closed.
 struct Revoke {
     grants: Arc<Grants>,
     digests: Vec<TokenDigest>,

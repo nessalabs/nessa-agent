@@ -1,4 +1,3 @@
-//! Current caller and gateway facts, checked against the preference bundle.
 use crate::application::{
     UsageLimitPreferenceDecision, UsageLimitPreferenceFacts, UsageLimitPreferencePolicyEvaluator,
 };
@@ -12,7 +11,6 @@ use std::str::FromStr;
 const SCHEMA: &str = include_str!("schema.json");
 const POLICIES: &str = include_str!("policies.cedar");
 
-/// The gateway usage-limit preference. A member is forbidden even with the grant.
 pub struct CedarUsageLimitPreferencePolicy {
     schema: Schema,
     policies: PolicySet,
@@ -20,7 +18,6 @@ pub struct CedarUsageLimitPreferencePolicy {
 }
 
 impl CedarUsageLimitPreferencePolicy {
-    /// Strictly validate the checked-in bundle before composing any route.
     pub fn new() -> Result<Self, AccessError> {
         let schema = Schema::from_json_str(SCHEMA).map_err(|_| AccessError::Unavailable)?;
         let parsed = PolicySet::from_str(POLICIES).map_err(|_| AccessError::Unavailable)?;

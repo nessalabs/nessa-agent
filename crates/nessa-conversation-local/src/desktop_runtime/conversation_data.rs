@@ -1,9 +1,6 @@
-//! Whether the gateway's conversation data is still on disk, for a refused
-//! retirement to say why (ADR 221).
 use nessa_conversation::desktop_runtime::application::ConversationData;
 use std::{io::ErrorKind, path::PathBuf};
 
-/// The conversation root this gateway opened at startup.
 pub struct ConversationDirectory(PathBuf);
 
 impl ConversationDirectory {
@@ -13,8 +10,6 @@ impl ConversationDirectory {
 }
 
 impl ConversationData for ConversationDirectory {
-    /// Missing only when the filesystem says the root is not there. Any other
-    /// answer, including one it cannot give, is not proof that the data is gone.
     fn missing(&self) -> bool {
         matches!(
             std::fs::symlink_metadata(&self.0),

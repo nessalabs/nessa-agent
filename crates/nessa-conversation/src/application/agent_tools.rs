@@ -1,4 +1,3 @@
-//! Attribution and durable admission evidence for source-bound agent tools.
 use super::{ConversationCaller, ConversationFuture};
 use nessa_agent_domain::agent_execution::executions::{AgentSource, ExecutionId};
 use nessa_agent_domain::agent_execution::leases::LeaseId;
@@ -6,15 +5,9 @@ use nessa_auth::domain::PrincipalId;
 use nessa_conversation_core::ConversationId;
 use sha2::{Digest, Sha256};
 
-/// Detached admissions one source conversation retains at once, across all its
-/// tools. A cancelled response does not free this place; other sources are not
-/// bounded by it, so the gateway's total grows with its agents.
 pub const MAX_AGENT_TOOL_ADMISSIONS: usize = 8;
-/// Waiting `subscribe` reads one source runs at once: half of its
-/// connection's eight calls, so it keeps room for command and control calls.
 pub const MAX_EVENT_READERS: usize = 4;
 
-/// One gateway-verified source turn. Tool arguments cannot construct this value.
 pub struct AgentToolSource {
     pub(super) caller: ConversationCaller,
     pub(super) source: ConversationId,
@@ -42,7 +35,6 @@ impl AgentToolSource {
     pub fn lease_id(&self) -> &LeaseId {
         &self.lease
     }
-    /// Source origin verified by this admission, for a target message or note.
     pub fn author(&self) -> Result<AgentSource, super::ConversationError> {
         AgentSource::new(self.source.to_string(), self.execution.clone())
             .map_err(|_| super::ConversationError::InvalidInput)
@@ -50,8 +42,6 @@ impl AgentToolSource {
     pub fn caller(&self) -> ConversationCaller {
         self.caller.clone()
     }
-    /// Who this turn's questions are for: the person a share let start it,
-    /// or the principal the turn acts as.
     pub fn asked_of(&self) -> &PrincipalId {
         &self.asked_of
     }
@@ -92,14 +82,11 @@ pub fn derived_id(parts: &impl serde::Serialize) -> String {
     uuid::Uuid::from_bytes(bytes).to_string()
 }
 
-/// Logical caller identity and the scoped identity used by command/note owners.
-/// Keeping both preserves attribution without changing existing retry namespaces.
 pub struct AgentToolRequest {
     pub logical: String,
     pub command: String,
 }
 
-/// A decision before an agent tool reaches a target command or read.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AgentToolAuditRecord {
     pub source: ConversationId,
@@ -118,7 +105,6 @@ pub struct AgentToolAuditRecord {
     pub reason: Option<String>,
 }
 
-/// Persist admission before effects, independently of response delivery.
 pub trait AgentToolAudit: Send + Sync {
     fn record(&self, record: AgentToolAuditRecord) -> ConversationFuture<'_, ()>;
 }

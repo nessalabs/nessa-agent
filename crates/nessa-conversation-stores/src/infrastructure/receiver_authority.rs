@@ -1,5 +1,3 @@
-//! Durable local authority for paired receiver identity and access epochs.
-
 use crate::application::{ReceiverAuthority, ReceiverBinding};
 use crate::domain::{
     PairedReceiver, ReceiverInitiator, ReceiverIntent, ReceiverTransition, ReceiverTransitionError,
@@ -27,9 +25,6 @@ const DEFINITION: &str = include_str!("receiver_authority.sql");
 pub struct LocalReceiverAuthority {
     connection: Arc<Mutex<Connection>>,
     clock: Arc<dyn Clock>,
-    /// `publication.lock` beside the database. Device pairing holds it from
-    /// the receiver write through the credential publish. Export holds it
-    /// while it snapshots both.
     publication_lock: std::path::PathBuf,
 }
 
@@ -55,7 +50,6 @@ impl LocalReceiverAuthority {
         )
     }
 
-    /// Open a journal that is already on disk. A missing file is not created.
     pub fn open_existing(
         path: &Path,
         policy_revision: &str,
@@ -87,9 +81,6 @@ impl LocalReceiverAuthority {
         })
     }
 
-    /// Exclusive hold of [`Self`]'s publication lock. The caller keeps the
-    /// file until the credential that belongs with this receiver write is
-    /// published. Closing the file releases the lock.
     pub fn lock_publication(&self) -> std::io::Result<std::fs::File> {
         let file = nessa_local_storage::open(
             &self.publication_lock,
@@ -99,8 +90,6 @@ impl LocalReceiverAuthority {
         Ok(file)
     }
 
-    /// Pair a server-minted receiver with a verified credential. The caller of
-    /// this transition must be the trusted pairing use case, not a socket DTO.
     pub async fn pair(
         &self,
         credential_id: CredentialId,
@@ -123,11 +112,6 @@ impl LocalReceiverAuthority {
         .map_err(|_| ReceiverChangeError::Unavailable)?
     }
 
-    /// `pair` on the calling thread, for a caller already on a blocking worker.
-    /// An exact repeat of the same initiator and request returns the original
-    /// receipt, without a second receiver or epoch; the same request naming
-    /// another credential, organization or owner is a conflict (design row P38,
-    /// `pair_retry_returns_the_original_receipt_and_fence_is_exact`).
     pub fn pair_now(
         &self,
         credential_id: CredentialId,
@@ -181,10 +165,6 @@ impl LocalReceiverAuthority {
         Ok(transition.after)
     }
 
-    /// Look up the original pair receipt for this initiator and request,
-    /// without pairing anything: `None` is a coherent absence, never a failure.
-    /// Device pairing's terminal cleanup asks this instead of pairing again
-    /// (design row P48).
     pub fn paired(
         &self,
         initiator_id: &PrincipalId,
@@ -202,13 +182,11 @@ impl LocalReceiverAuthority {
             Some(original) if matches!(original.cause, ReceiverIntent::Pair { .. }) => {
                 Ok(Some(original.after))
             }
-            // Another transition under this request is not a pair receipt.
             Some(_) => Err(ReceiverChangeError::Conflict),
             None => Ok(None),
         }
     }
 
-    /// The current binding of a credential, on the calling thread.
     pub fn binding(
         &self,
         credential_id: &CredentialId,
@@ -220,9 +198,6 @@ impl LocalReceiverAuthority {
         load_by_credential(&connection, credential_id.as_str())
     }
 
-    /// The current binding of `paired`'s receiver, if it still holds that
-    /// pairing (`PairedReceiver::admits`, with this journal saying whether the
-    /// credential was revoked on it since the pair). `None` otherwise.
     pub fn holding(
         &self,
         paired: &PairedReceiver,
@@ -238,12 +213,6 @@ impl LocalReceiverAuthority {
         Ok(paired.admits(&current, revoked_since).then_some(current))
     }
 
-    /// Fence the exact receiver a device enrollment paired, as the system, once
-    /// that enrollment has ended (design rows P39, P41, P42). A repeat of
-    /// `request_id` returns the original fence. A revocation of the paired
-    /// credential on that receiver since the pair is the fence, with its own
-    /// initiator kept, even if the receiver was regranted since; it is never
-    /// fenced again. Otherwise the domain's `PairedReceiver::fence` decides.
     pub fn fence(
         &self,
         paired: &PairedReceiver,
@@ -281,8 +250,6 @@ impl LocalReceiverAuthority {
         Ok(transition.after)
     }
 
-    /// Revoke or regrant a known receiver. Each committed transition increments
-    /// its epoch; a retry with the same request ID cannot increment it twice.
     pub async fn change(
         &self,
         receiver_id: String,
@@ -327,8 +294,6 @@ fn map_transition_error(error: ReceiverTransitionError) -> ReceiverChangeError {
     }
 }
 
-/// Only expected identity and receipt key collisions are conflicts. A full,
-/// interrupted, or otherwise unusable SQLite write cannot blame the request.
 fn map_write_error(error: nessa_data::local::rusqlite::Error) -> ReceiverChangeError {
     use nessa_data::local::rusqlite::{ffi, Error};
     match error {
@@ -344,7 +309,6 @@ fn map_write_error(error: nessa_data::local::rusqlite::Error) -> ReceiverChangeE
     }
 }
 
-/// SQLite owns atomicity and sequence; the domain transition owns the state.
 fn persist_transition(
     transaction: &Transaction<'_>,
     transition: &ReceiverTransition,
@@ -390,7 +354,6 @@ fn persist_transition(
     Ok(())
 }
 
-/// Reconstruct every receiver with the same domain operation used by writes.
 fn validate_history(connection: &Connection) -> nessa_data::local::rusqlite::Result<()> {
     let invalid = || nessa_data::local::rusqlite::Error::InvalidQuery;
     let mut states: HashMap<String, ReceiverBinding> = HashMap::new();
@@ -586,7 +549,6 @@ fn load_by_receiver(
     ).optional().map_err(|_| ReceiverChangeError::Unavailable)
 }
 
-/// One persisted transition, as replay reads it back.
 struct Receipt {
     before: Option<ReceiverBinding>,
     after: ReceiverBinding,
@@ -633,8 +595,6 @@ fn receipt_row(
     })
 }
 
-/// The transition recorded under this initiator and request, if any. The
-/// unique receipt index makes it at most one.
 fn load_receipt(
     connection: &Connection,
     initiator: &ReceiverInitiator,
@@ -651,8 +611,6 @@ fn load_receipt(
         .map_err(|_| ReceiverChangeError::Unavailable)
 }
 
-/// The first revocation of `paired`'s credential on its receiver since the
-/// pair, as the domain's `PairedReceiver::revoked_by` reads the journal.
 fn load_revocation(
     connection: &Connection,
     paired: &PairedReceiver,
@@ -702,7 +660,6 @@ impl ReceiverAuthority for LocalReceiverAuthority {
     }
 }
 
-/// One receiver the export cut may keep. No secret is a field.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ExportedReceiver {
     pub receiver_id: String,
@@ -711,27 +668,17 @@ pub struct ExportedReceiver {
     pub active: bool,
 }
 
-/// The receiver-access file could not be snapshotted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ReceiverSnapshotError {
-    /// The file could not be opened, or the read transaction failed.
     Unavailable,
 }
 
-/// A read transaction on the receiver-access database.
-///
-/// [`Self::open`] records the transition head. [`Self::read`] lists receivers
-/// from that snapshot after admission has been released. Opening this does
-/// not go through [`LocalReceiverAuthority::open`], which would advance the
-/// policy row.
 pub struct ReceiverSnapshot {
     connection: Connection,
     watermark: String,
 }
 
 impl ReceiverSnapshot {
-    /// Begin a read transaction. A missing or unreadable file is
-    /// [`ReceiverSnapshotError::Unavailable`]. The file is not created.
     pub fn open(path: &std::path::Path) -> Result<Self, ReceiverSnapshotError> {
         let connection = Connection::open_with_flags(
             path,
@@ -752,8 +699,6 @@ impl ReceiverSnapshot {
         })
     }
 
-    /// Receivers visible to this snapshot. The watermark is the one [`Self::open`]
-    /// recorded. A row that cannot be named is skipped.
     pub fn read(
         &self,
     ) -> Result<(String, Vec<ExportedReceiver>, Vec<String>), ReceiverSnapshotError> {
@@ -1413,9 +1358,6 @@ mod tests {
         assert!(open(&path, "policy-one").is_ok());
     }
 
-    /// Design rows P38, P39, P42, P48: a device pairing's pair is retried by its
-    /// request, looked up without pairing, and fenced by the system only while
-    /// the receiver still holds the paired credential.
     #[test]
     fn pair_retry_returns_the_original_receipt_and_fence_is_exact() {
         let directory = tempfile::tempdir().unwrap();
@@ -1437,10 +1379,8 @@ mod tests {
         };
         assert_eq!(store.paired(&owner, "stage"), Ok(None));
         let paired = pair(&credential, &organization).unwrap();
-        // Exact retry: the original receiver and epoch, no second receiver.
         assert_eq!(pair(&credential, &organization), Ok(paired.clone()));
         assert_eq!(store.paired(&owner, "stage"), Ok(Some(paired.clone())));
-        // The same request naming another credential or organization conflicts.
         assert_eq!(
             pair(&CredentialId::new("other").unwrap(), &organization),
             Err(ReceiverChangeError::Conflict)
@@ -1449,7 +1389,6 @@ mod tests {
             pair(&credential, &OrganizationId::new("org-2").unwrap()),
             Err(ReceiverChangeError::Conflict)
         );
-        // Another transition under a request is not a pair receipt.
         let other = store
             .pair_now(
                 CredentialId::new("unrelated").unwrap(),
@@ -1475,8 +1414,6 @@ mod tests {
             store.paired(&owner, "not-a-pair"),
             Err(ReceiverChangeError::Conflict)
         );
-        // A fence naming a newer epoch than the receiver has, or another
-        // owner, refuses without a write.
         for expected in [
             ReceiverBinding {
                 access_epoch: 2,
@@ -1506,12 +1443,10 @@ mod tests {
         assert!(!fenced.active);
         assert_eq!(fenced.access_epoch, 2);
         assert_eq!(store.binding(&credential), Ok(Some(fenced.clone())));
-        // Retried fence: the original, with no further epoch.
         assert_eq!(
             store.fence(&pairing(&paired), "fence".into()),
             Ok(fenced.clone())
         );
-        // Another fence request finds the same revocation rather than a new one.
         assert_eq!(
             store.fence(&pairing(&paired), "fence-2".into()),
             Ok(fenced.clone())
@@ -1536,13 +1471,10 @@ mod tests {
             ]
         );
         drop(store);
-        // Replay accepts the system fence on reopen.
         let reopened = open(&path, "policy-one").unwrap();
         assert_eq!(reopened.binding(&credential), Ok(Some(fenced)));
     }
 
-    /// Design row P42: a receiver its owner already revoked and regranted to
-    /// another credential is not fenced again; the owner's revocation stands.
     #[tokio::test]
     async fn fence_keeps_an_earlier_revocation_and_never_fences_a_replacement() {
         let directory = tempfile::tempdir().unwrap();
@@ -1590,8 +1522,6 @@ mod tests {
         );
     }
 
-    /// Row P46: a receiver holds its pairing until its credential is revoked on
-    /// it, even if that same credential is regranted back afterwards.
     #[tokio::test]
     async fn holding_ends_at_an_intervening_revocation_even_when_regranted_back() {
         let directory = tempfile::tempdir().unwrap();

@@ -1,7 +1,3 @@
-//! Switching a conversation to another agent, and forking one into a new
-//! conversation (issue #1080, `docs/design/conversation-handoffs.md`). Both
-//! are one SDK record, a handoff, after which the agent runs in a native
-//! session that has not seen the turns before it and is given them as text.
 use super::super::{
     contain_mode_terminal, load_conversation, supervised, ActionContext, AgentEnd,
     ConversationCaller, ConversationError, ConversationId, ConversationService, McpAppInitiator,
@@ -28,7 +24,6 @@ use nessa_types::agents::AgentId;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
-/// Tells one fork seeding from another of the same request.
 static NEXT_SEED: AtomicU64 = AtomicU64::new(0);
 
 pub(in crate::application::service) struct SwitchOpening(ConversationAgentSwitch);
@@ -41,30 +36,21 @@ impl SwitchOpening {
     }
 }
 
-/// What one opening of a conversation runs, and what its history is told to
-/// expect besides opening.
 pub(in crate::application::service) struct OpeningPlan {
     pub(in crate::application::service) agent: AgentId,
     pub(in crate::application::service) model: ConversationModelId,
     pub(in crate::application::service) approval_mode: ConversationApprovalMode,
     pub(in crate::application::service) handoff: Option<HandoffIntent>,
-    /// The pending switch this opening carries on, settled once it ends.
     pub(in crate::application::service) switch: Option<ConversationAgentSwitch>,
 }
 
-/// A fork waiting for the opening its creation runs: the request that
-/// asked for it, so only that request's creation takes it and only that
-/// request lets it go.
 pub(in crate::application::service) struct ForkSeed {
-    /// This seeding's own, so only the call that placed it lets it go.
     token: u64,
     request: String,
     surface: String,
     intent: HandoffIntent,
 }
 
-/// Whether `caller`'s request made `record`: the only conversation a fork
-/// may open again, after a stop or as a retry.
 pub(in crate::application::service) fn created_by(
     record: &Conversation,
     caller: &ConversationCaller,
@@ -515,9 +501,6 @@ impl ConversationService {
         Ok(false)
     }
 
-    /// Open the conversation on `pending`'s agent, wait for it to attach, and
-    /// settle the switch as its history decided. One that was not made
-    /// leaves no agent of the requested provider behind.
     pub(in crate::application::service) async fn carry_switch(
         &self,
         held: SelectionHeld<'_>,
@@ -618,20 +601,6 @@ impl ConversationService {
         self.settle_switch(id, pending, actor, None).await
     }
 
-    /// Settle `pending` once the opening that carried it has ended. Every
-    /// settling of a switch comes here, and any number may run at once.
-    ///
-    /// A history holding the switch settles it applied: a saved switch is
-    /// never taken back. One that does not is settled not made only while no
-    /// agent of the requested provider runs and none can start: under the
-    /// lock an opening takes to place its slot, with no such slot there. Until
-    /// then an attach of the requested agent could still save the switch, and
-    /// a switch settled not made but saved after would leave the history on
-    /// one agent and the conversation on another. So each such slot found is
-    /// stopped first, and the question asked again. `prior` is the slot of
-    /// the agent being left, when it could not be stopped: while it is still
-    /// in place no opening of the requested agent can have run. A switch
-    /// another settling already decided answers as it was decided.
     pub(in crate::application::service) async fn settle_switch(
         &self,
         id: &ConversationId,
@@ -640,8 +609,6 @@ impl ConversationService {
         prior: Option<&Arc<Slot>>,
     ) -> Result<ConversationAgentSwitch, ConversationError> {
         loop {
-            // Read before the lock, which every conversation's opening
-            // needs: a saved switch stays saved, so this answer holds.
             if self.holds_switch(id, pending).await? {
                 return self.finish_switch(id, pending, true).await;
             }
@@ -661,20 +628,12 @@ impl ConversationService {
                 .filter(|slot| !prior.is_some_and(|prior| Arc::ptr_eq(prior, slot)))
                 .cloned();
             let Some(slot) = slot else {
-                // Nothing runs that could save it, and nothing starts while
-                // the lock is held; asked once more for a save that landed
-                // since the read above, by a slot gone since. Settled before
-                // the lock goes, so an opening after it reads a settled
-                // journal and runs the agent it decided.
                 let held = self.holds_switch(id, pending).await?;
                 let settled = self.finish_switch(id, &journal, held).await;
                 drop(slots);
                 return settled;
             };
             drop(slots);
-            // While the switch is pending every opening runs the requested
-            // agent, so this slot is one. Stopped by this slot alone: one
-            // placed after it is not touched.
             if let Err(stop) = self
                 .stop_and_release(
                     id,
@@ -692,8 +651,6 @@ impl ConversationService {
         }
     }
 
-    /// Settle `pending` applied when the committed history already holds it;
-    /// `None`, leaving it pending, when it does not yet.
     pub(in crate::application::service) async fn settle_if_saved(
         &self,
         id: &ConversationId,
@@ -705,7 +662,6 @@ impl ConversationService {
         self.finish_switch(id, pending, true).await.map(Some)
     }
 
-    /// Whether the committed history holds `pending`'s handoff.
     async fn holds_switch(
         &self,
         id: &ConversationId,
@@ -747,9 +703,6 @@ impl ConversationService {
         }
     }
 
-    /// Settle `pending` as the committed history decided: applied when it
-    /// holds the switch's handoff, not applied when it does not. Asked only
-    /// once nothing running can save it any more.
     async fn finish_switch(
         &self,
         id: &ConversationId,
@@ -797,9 +750,6 @@ impl ConversationService {
         Ok(settled)
     }
 
-    /// The caller holds the submission lock. Opening can leave a saved switch
-    /// pending when its durable selection invalidation failed; no new turn may
-    /// become that old request's causal limit during its later recovery.
     pub(in crate::application::service) async fn finish_agent_switch_before_submission(
         &self,
         id: &ConversationId,
@@ -812,10 +762,6 @@ impl ConversationService {
         Ok(())
     }
 
-    /// What the next opening of `record` runs: a pending switch's agent and
-    /// model, with the switch for its history to record; otherwise the
-    /// record's own, with the fork this conversation was created as, when
-    /// one is waiting for it.
     pub(in crate::application::service) async fn opening_plan(
         &self,
         record: &Conversation,
@@ -856,8 +802,6 @@ impl ConversationService {
                 switch: None,
             });
         }
-        // Only the creation that asked for the fork takes its seed: another
-        // request's creation of the same id records no copy it never asked for.
         let handoff = self.inner.records.with(record.id(), |kept| {
             let asked = kept.fork.as_ref().is_some_and(|seed| {
                 seed.request == record.creation().action()
@@ -878,9 +822,6 @@ impl ConversationService {
         })
     }
 
-    /// Create `id` as a fork of `source`: a copy of its turns, on its agent,
-    /// model, approval preset and environment, listed as it is. Through the
-    /// creation command, so a retry of this request answers as the first did.
     pub async fn fork(
         &self,
         storage: Arc<dyn CreationStorage>,
@@ -913,19 +854,11 @@ impl ConversationService {
         if id == source {
             return Err(target(ConversationError::InvalidInput));
         }
-        // A fork's target is a conversation this request creates: a new one,
-        // or this request's own after a stop. Any other conversation is
-        // refused, never reopened as if it were the fork. This request's own
-        // is seeded again only while it has said nothing, so an opening after
-        // its fork was saved is never given a second one.
         match load_conversation(self.inner.metadata.as_ref(), &id)
             .await
             .map_err(target)?
         {
             None => {}
-            // Refused early, before the source's history is copied. A fork
-            // that makes this id after this read is refused by the creation
-            // that would reopen it, which holds the creation gate.
             Some(existing) if !created_by(&existing, &caller) => {
                 return Err(CreationFailure::Conflict);
             }
@@ -941,10 +874,6 @@ impl ConversationService {
                     })
                     .unwrap_or(false);
                 if said {
-                    // Its fork is saved: a retry is answered by the creation
-                    // it made, asked for as it was then. The source is not
-                    // read again, so a source deleted, closed to the caller
-                    // or moved to another model since cannot change it.
                     let channel = self.channel_id_of(&id).await.map_err(target)?;
                     let created = self
                         .create_command(
@@ -976,9 +905,6 @@ impl ConversationService {
         self.access()
             .admit(&record, &caller)
             .map_err(|error| target(error.into()))?;
-        // A deferred source has no serving history until it is fetched.
-        // Copying before that fetch records an empty fork, and fetching the
-        // source later does not put those turns into the fork.
         self.prepare_restored_history(&source)
             .await
             .map_err(target)?;
@@ -1003,8 +929,6 @@ impl ConversationService {
                     super::super::conversation_session(&source),
                 )
             });
-        // A source an earlier build placed on another machine has its
-        // agent's session there: no fork of it can run here.
         if self
             .inner
             .environment
@@ -1014,17 +938,11 @@ impl ConversationService {
         {
             return Err(target(ConversationError::EnvironmentNotConfigured));
         }
-        // A fork stays in its source's channel.
         let channel = self.channel_id_of(&source).await.map_err(target)?;
         let actor = caller.actor().map_err(target)?;
         let at_ms = self.inner.clock.unix_milliseconds();
         let request = caller.action_id.clone();
-        // The seed this call places: only it is let go below.
         let seeded = NEXT_SEED.fetch_add(1, Ordering::Relaxed);
-        // One fork into an id at a time: another request's seed is never
-        // replaced, so an opening records the fork its creation asked for.
-        // Made, and let go of when it is not placed, outside the records'
-        // lock: it holds the source's whole copied history.
         let mut seed = Some(ForkSeed {
             token: seeded,
             request: request.clone(),
@@ -1039,10 +957,6 @@ impl ConversationService {
             },
         });
         let placed = self.inner.records.with(&id, |kept| match &kept.fork {
-            // This request's own, still waiting, is a retry while the
-            // first runs: answered as a request still running is, never
-            // a creation of its own that could open the target without
-            // the seed once the first has let it go.
             Some(waiting) => {
                 let own = waiting.request == request && waiting.surface == caller.surface_id;
                 Err(if own {
@@ -1075,11 +989,6 @@ impl ConversationService {
                 },
             )
             .await;
-        // An opening that did not take it, refused or another's, leaves no
-        // seed for a later one: a retry of this fork seeds it again.
-        // Only this call's own: once an opening took it, a retry may have
-        // placed another, which is that retry's to let go.
-        // Taken out and let go of after the records' lock, like the seed above.
         let unused = self.inner.records.with(&id, |kept| {
             if kept.fork.as_ref().is_some_and(|seed| seed.token == seeded) {
                 kept.fork.take()

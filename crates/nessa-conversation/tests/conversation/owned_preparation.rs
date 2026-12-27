@@ -1,4 +1,3 @@
-//! Pending completion and provider uncertainty cannot establish physical release.
 use super::*;
 #[tokio::test]
 async fn an_unacquired_preparation_requires_a_completed_opening_without_holds() {

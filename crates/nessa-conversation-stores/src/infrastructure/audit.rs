@@ -1,5 +1,3 @@
-//! Durable execution evidence. Each call commits one private record before acknowledgement.
-//! One instance worker bounds physical I/O through observer loss and captured cleanup.
 use super::{
     audit_diagnostics::{observe_io, unavailable},
     audit_mapping::record_value,
@@ -24,18 +22,9 @@ use std::{
 };
 use uuid::Uuid;
 
-/// Synchronous private-file persistence boundary for execution audit evidence.
-///
-/// Called on the adapter's admitted physical worker. Success acknowledges durable
-/// publication of `bytes` at `path`, including the containing directory. Caller
-/// loss does not stop a call already submitted to the worker.
 pub trait ExecutionAuditFileWriter: Send + Sync {
-    /// Publish one record. Failure may follow a physical effect; it is not rollback.
     fn write(&self, path: &Path, bytes: &[u8]) -> Result<(), AgentError>;
 
-    /// Publish a stable prepared decision identity exactly once, or acknowledge its exact
-    /// existing semantic payload after syncing the winner. Never replace an
-    /// existing record. Unsupported injected writers fail conservatively.
     fn write_once(&self, _path: &Path, _bytes: &[u8]) -> Result<(), AgentError> {
         Err(AgentError::AuditFailure)
     }
@@ -73,15 +62,12 @@ impl ExecutionAuditFileWriter for PrivateExecutionAuditFileWriter {
                 .map_err(|_| AgentError::AuditFailure)?;
             let value: PreparedDecisionReceipt =
                 serde_json::from_slice(&stored).map_err(|_| AgentError::AuditFailure)?;
-            // Our writer uses one canonical encoding for semantic payloads.
-            // Comparing its raw payload also rejects duplicate nested keys.
             if value.record.get() != expected.record.get()
                 || value.record_id != expected.record_id
                 || Uuid::parse_str(&value.writer_id).is_err()
             {
                 return Err(AgentError::AuditFailure);
             }
-            // Visible matching bytes alone cannot acknowledge a lost sync reply.
             file.sync_all().map_err(|_| AgentError::AuditFailure)?;
             sync_directory(directory).map_err(|_| AgentError::AuditFailure)
         };
@@ -132,14 +118,6 @@ impl ExecutionAuditFileWriter for PrivateExecutionAuditFileWriter {
     }
 }
 
-/// Private host audit storage, separate from SDK conversation records and UI views.
-/// Successful acknowledgement means the record file and directory were synced.
-///
-/// One instance admits one queued/executing physical write. Later observers wait
-/// asynchronously and can drop before admission without submitting a write
-/// (`dropped_audit_observers_do_not_grow_physical_work`). Started writes keep
-/// admission through captured cleanup, even after observer loss. This is not a
-/// path-wide lock or a shutdown drain; the originating runtime must remain alive.
 pub struct DurableExecutionAudit {
     state: Arc<AuditState>,
     worker: Worker,
@@ -154,16 +132,10 @@ struct AuditState {
 }
 
 impl DurableExecutionAudit {
-    /// Use a private `directory` and the injected absolute `clock` for observations.
-    /// Existing unsafe paths fail initialization; they are never silently repaired.
     pub fn new(directory: PathBuf, clock: Arc<dyn Clock>) -> Result<Self, AgentError> {
         Self::with_writer(directory, clock, Arc::new(PrivateExecutionAuditFileWriter))
     }
 
-    /// Inject the physical private-file boundary, retaining this adapter's admission.
-    /// The writer is called after admission, on a blocking worker, with a complete
-    /// encoded record. Metadata is sampled when the physical job starts. Waiting
-    /// observers own their input but allocate no encoded copy before admission.
     pub fn with_writer(
         directory: PathBuf,
         clock: Arc<dyn Clock>,

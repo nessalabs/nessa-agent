@@ -1,9 +1,5 @@
-//! A Drive grant's stored policy text (`store::share_grants`): one spelling
-//! per policy, read back through the domain, within the bound it is read under.
 use super::*;
 
-/// A policy reads back as itself, and the stored text of the longest one
-/// fits the bound its read is acquired under.
 #[test]
 fn a_policy_reads_back_as_itself_within_its_bound() {
     let longest = "\"".repeat(ToolRules::MAX_RULE_BYTES);
@@ -45,10 +41,6 @@ fn a_policy_reads_back_as_itself_within_its_bound() {
     }
 }
 
-/// A policy an older build stored with command hosts, the machines its turns
-/// could run commands on before every gateway ran only its own agents
-/// (ADR 1417), reads as the same tools on no host, at the longest such a
-/// build wrote; written again, it is spelled without them.
 #[test]
 fn a_policy_stored_with_command_hosts_reads_without_them() {
     let host = |i: usize| format!("{i:x}{}", "h".repeat(252));

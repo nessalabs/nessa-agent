@@ -1,13 +1,3 @@
-//! Private immutable review-policy selections, acknowledged after file sync and
-//! create-only publication, with directory sync where the platform supports it.
-//! Windows provides no directory-entry or arbitrary power-loss durability here.
-//! Each adapter has one shared physical worker: loss of an async observer leaves
-//! a submitted write and its admission with that worker.
-//!
-//! Composition supplies the directory, writer namespace and observation clock.
-//! A failed/uncertain write is not retried or removed. Records describe audited
-//! selection, not actual socket delivery. Runtime shutdown and process crashes
-//! may interrupt unacknowledged work; there is no replay claim for it.
 use crate::application::{
     AccessDecision, AccessDenial, ReviewNoticeAudit, ReviewNoticeAuditCause,
     ReviewNoticeAuditFailure, ReviewNoticeAuditRecord, ReviewNoticeClock, ReviewNoticeSleep,
@@ -31,12 +21,10 @@ use std::{
 };
 use uuid::Uuid;
 
-/// Runtime adapter for the application-owned review deadline clock.
 #[derive(Default)]
 pub struct MonotonicReviewNoticeClock(RuntimeClock);
 
 impl MonotonicReviewNoticeClock {
-    /// Start one monotonic timeline for the gateway's audit attempts.
     pub fn new() -> Self {
         Self(RuntimeClock::new())
     }
@@ -52,7 +40,6 @@ impl ReviewNoticeClock for MonotonicReviewNoticeClock {
     }
 }
 
-/// Durable local storage independent of the response/UI queue.
 pub struct DurableReviewNoticeAudit {
     directory: PathBuf,
     clock: Arc<dyn Clock>,
@@ -62,8 +49,6 @@ pub struct DurableReviewNoticeAudit {
 }
 
 impl DurableReviewNoticeAudit {
-    /// Prepare private storage. The injected namespace belongs to this writer
-    /// lifetime; sequence allocation refuses exhaustion instead of overwriting.
     pub fn new(
         directory: PathBuf,
         clock: Arc<dyn Clock>,

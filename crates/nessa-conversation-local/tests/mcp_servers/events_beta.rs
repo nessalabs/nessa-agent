@@ -1,4 +1,3 @@
-//! MCP Events Beta through the gateway's actual HTTP exchange, against a local synthetic peer.
 use super::ReqwestExchange;
 use nessa_agent_domain::agent_execution::sessions::SessionId;
 use nessa_agent_ports::clock::RuntimeClock;
@@ -153,8 +152,6 @@ fn readiness_requires_the_selected_fixture_and_a_valid_port() {
 
 fn gateway_exchange(remote: &RemoteMcpServer) -> McpServers {
     let servers = McpServers::new(vec![], Arc::new(RuntimeClock::new())).unwrap();
-    // The synthetic endpoint needs no token. This matches the existing gateway
-    // composition before OAuth is attached; no product authorization is changed.
     servers.set_remote_transport(
         Arc::new(ReqwestExchange::new().expect("gateway HTTP exchange")),
         Arc::new(NoAuthorization),

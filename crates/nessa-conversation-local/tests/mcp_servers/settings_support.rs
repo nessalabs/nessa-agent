@@ -1,10 +1,3 @@
-//! Substitutes for what managing the stored servers reads from outside — the
-//! configuration file and its lock, the audit, the clock, and the server an
-//! inspection starts — each able to fail, and the settings built over them.
-//!
-//! Most tests that use these run on Unix only, as the live set does; a
-//! helper only those tests use is compiled only there, so no other target
-//! sees dead code (`clippy --all-targets -D warnings` on Windows).
 use crate::mcp_servers::infrastructure::{
     ConfigCheck, ConfigFiles, ConfigJsonStore, LaunchSettings, LiveMcpServers, Published,
 };
@@ -36,29 +29,18 @@ use std::{
 use tokio::sync::watch;
 use tokio::sync::Semaphore;
 
-/// What the check refuses: a configuration holding this is not one the
-/// gateway starts with.
 pub const UNPARSEABLE: &str = "refused-by-the-runtime-configuration";
 
-/// `config.json` in memory, with its lock, publishing that can be made to
-/// fail, to publish without its directory synced, or held, reads counted,
-/// and an edit made outside the lock once the next read has been answered.
 #[derive(Default)]
 pub struct MemoryFiles {
     pub bytes: Mutex<Option<Vec<u8>>>,
     pub held: Arc<AtomicBool>,
     pub fail_publish: AtomicBool,
-    /// The file is replaced, then its directory sync fails.
     pub fail_sync: AtomicBool,
     pub publishes: AtomicUsize,
     pub locks: AtomicUsize,
-    /// How many reads have been made.
     pub reads: AtomicUsize,
-    /// The file another writer, ignoring the lock, leaves just after the
-    /// next read: taken by that read.
     pub after_next_read: Mutex<Option<Vec<u8>>>,
-    /// Set as a publish starts; a publish then waits for a message on
-    /// `publish_gate`, when one is given.
     pub publishing: AtomicBool,
     pub publish_gate: Mutex<Option<std::sync::mpsc::Receiver<()>>>,
 }
@@ -129,7 +111,6 @@ impl ConfigFiles for MemoryFiles {
     }
 }
 
-/// Every record, and either phase made to fail.
 #[derive(Default)]
 pub struct RecordingAudit {
     pub records: Mutex<Vec<McpServerAuditRecord>>,
@@ -155,8 +136,6 @@ impl McpServerAudit for RecordingAudit {
     }
 }
 
-/// A clock that is wherever the last wait asked it to be: every wait ends at
-/// once, so a bound is reached without waiting for it.
 #[derive(Default)]
 pub struct LeapingClock(Mutex<Duration>);
 impl Clock for LeapingClock {
@@ -173,8 +152,6 @@ impl Clock for LeapingClock {
     }
 }
 
-/// A clock that moves only when told to, and whose sleeps end once it has
-/// moved past them.
 #[cfg(unix)]
 pub struct ManualClock(watch::Sender<Duration>);
 #[cfg(unix)]
@@ -205,11 +182,6 @@ impl Clock for ManualClock {
     }
 }
 
-/// An inspector that answers what it is given, records the servers and
-/// bounds it was asked with, and — while `gate` holds no permit — waits for
-/// one before answering. It observes the stop as the real one does: given
-/// before it starts, `stopping`, with no launch begun; while it waits, cut
-/// `stopping`.
 pub struct ScriptedInspector {
     pub answer: Mutex<Result<Inspection, InspectFailure>>,
     pub asked: Mutex<Vec<(StoredMcpServer, InspectBounds)>>,
@@ -255,12 +227,6 @@ impl ServerInspector for ScriptedInspector {
     }
 }
 
-/// `unix`, a path written from the root, as an absolute path on the
-/// platform the tests run on: unchanged on Unix, and on drive `C:` on
-/// Windows, where a path naming no drive is not absolute and the SDK refuses
-/// it as a server's command (`StdioMcpServer::problem`). Every fixture
-/// command that reaches that rule is written through this; the tests that
-/// read a command back compare it with this too, so they hold on both.
 pub fn absolute(unix: &str) -> String {
     if cfg!(windows) {
         format!("C:{unix}")
@@ -287,13 +253,11 @@ pub fn managed() -> ConfiguredMcpServer {
     ConfiguredMcpServer::new(server, true, []).unwrap()
 }
 
-/// A stored entry as `config.json` has it.
 pub fn entry(name: &str) -> Value {
     json!({"name": name, "command": absolute("/usr/bin/python3"),
         "args": [format!("/{name}.py")]})
 }
 
-/// A configuration whose `agents.mcpServers` is `servers`.
 pub fn config(servers: Vec<Value>) -> Value {
     json!({
         "session": {"writeTimeoutMs": 75},
@@ -310,13 +274,10 @@ pub fn initiator() -> McpServerInitiator {
     }
 }
 
-/// The key the test settings' revisions are keyed with.
 pub fn key() -> ConfigurationKey {
     ConfigurationKey::new([7; 32])
 }
 
-/// The settings over `files` and `audit`, with the managed server, and the
-/// live set they replace (holding what `files` stores at the start).
 pub fn settings_over(
     files: Arc<MemoryFiles>,
     audit: Arc<RecordingAudit>,
@@ -325,7 +286,6 @@ pub fn settings_over(
     inspected_over(files, audit, clock, Arc::new(ScriptedInspector::default()))
 }
 
-/// [`settings_over`], inspecting with `inspector`.
 pub fn inspected_over(
     files: Arc<MemoryFiles>,
     audit: Arc<RecordingAudit>,
@@ -335,9 +295,6 @@ pub fn inspected_over(
     started_with(files, audit, clock, inspector, &[managed()])
 }
 
-/// The settings of a gateway that started with `startup` configured — the
-/// managed server among them, or not; the desktop's bundled one when
-/// `bundled` — over `files`, on a leaping clock.
 #[cfg(unix)]
 pub fn settings_started_with(
     files: Arc<MemoryFiles>,
@@ -356,7 +313,6 @@ pub fn settings_started_with(
     )
 }
 
-/// A desktop gateway's: started with its bundled [`managed`] server.
 fn started_with(
     files: Arc<MemoryFiles>,
     audit: Arc<RecordingAudit>,
@@ -375,9 +331,6 @@ fn started_with(
     )
 }
 
-/// [`settings_over`] on `clock`, inspecting with `inspector`, and with the
-/// live set seen through `live` — wrapped, so it can be made to fail or
-/// held.
 #[cfg(unix)]
 pub fn settings_through(
     files: Arc<MemoryFiles>,
@@ -397,8 +350,6 @@ pub fn settings_through(
     )
 }
 
-/// The bound the test store holds `config.json` to: small, so a result
-/// past it is cheap to build.
 const CONFIG_LIMIT: usize = 4096;
 
 #[cfg(unix)]
@@ -491,7 +442,6 @@ fn live_through_fitting(
     (settings, servers)
 }
 
-/// [`settings_over`] on a clock that leaps to each wait's end.
 pub fn settings_for(
     files: Arc<MemoryFiles>,
     audit: Arc<RecordingAudit>,
@@ -499,7 +449,6 @@ pub fn settings_for(
     settings_over(files, audit, Arc::new(LeapingClock::default()))
 }
 
-/// The names in the live set, in order.
 #[cfg(unix)]
 pub fn live(servers: &McpServers) -> Vec<String> {
     servers

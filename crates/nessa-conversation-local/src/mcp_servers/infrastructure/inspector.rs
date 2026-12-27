@@ -11,10 +11,6 @@ use nessa_mcp_servers::application::{
 use nessa_mcp_servers::domain::StoredMcpServer;
 use std::{collections::BTreeMap, sync::Arc};
 
-/// Inspections on the live set's SDK client — registered there, so the
-/// client stopping ends one under way, though the gateway stops and drains
-/// them first — launched as the live set launches a server, with deadlines
-/// on `clock`.
 pub struct McpServerInspector {
     servers: Arc<dyn McpOnceOpener>,
     launches: LaunchSettings,
@@ -57,14 +53,11 @@ impl ServerInspector for McpServerInspector {
             }
         };
         Box::pin(async move {
-            // Stopped already: nothing is launched.
             if stop.given() {
                 return Err(InspectFailure::Stopping);
             }
             begun.mark();
             let deadline = self.clock.now() + bounds.deadline;
-            // Dropped at the deadline or the stop, the opening kills what it
-            // launched. Polled first: its first poll refuses or launches.
             let session = tokio::select! {
                 biased;
                 opened = open_target(self.servers.as_ref(), &opening_target) => opened.map_err(opening)?,
@@ -82,24 +75,18 @@ impl ServerInspector for McpServerInspector {
                 Err(_) => false,
             };
             if !killed {
-                // Asked to exit, within what is left of the deadline and
-                // until the stop: either one first drops the close, which
-                // kills the group at once.
                 tokio::select! {
                     () = session.close() => {}
                     () = self.clock.sleep_until(deadline) => {}
                     () = stop.wait() => {}
                 }
             }
-            // Otherwise, or after a dropped close: the last clone dropped
-            // kills the group now.
             drop(session);
             read
         })
     }
 }
 
-/// What an inspection opens: a local process, or a remote endpoint.
 enum OpenTarget {
     Stdio(McpServerLaunch),
     Remote(RemoteMcpServer),
@@ -115,7 +102,6 @@ async fn open_target(
     }
 }
 
-/// An inspection the stop cut after the server was started: no tools.
 fn stopped() -> Inspection {
     Inspection {
         tools: Vec::new(),
@@ -123,9 +109,6 @@ fn stopped() -> Inspection {
     }
 }
 
-/// The session's tools on at most `bounds.max_tool_pages` pages, and the
-/// first `bounds.max_ui_reads` distinct UI resources they declare, each read
-/// once.
 async fn read(
     session: &dyn OpenMcpSession,
     bounds: InspectBounds,
@@ -152,8 +135,6 @@ async fn read(
     Ok(Inspection { tools, cut })
 }
 
-/// The UI at `uri`: read before, read now within the cap, or — past it —
-/// none, with the cut said (the first cut found is the one said).
 async fn ui(
     session: &dyn OpenMcpSession,
     uri: &UiResourceUri,
@@ -178,14 +159,6 @@ async fn ui(
     Ok(Some(inspected))
 }
 
-/// The SDK's error from opening the session as an inspection's failure:
-/// stopped there is the SDK refusing to start the server because the
-/// gateway is stopping — not started, and not the server gone
-/// (`an_inspection_once_the_servers_stop_is_refused_as_stopping_and_starts_nothing`).
-/// The SDK answers stopped too for a stop that lands mid-handshake, after
-/// the launch; this gateway stops and drains its inspections before the
-/// servers stop (`composition::mcp_servers::stop`), so that is reached only
-/// by one still running past the drain's bound.
 fn opening(error: McpError) -> InspectFailure {
     match error {
         McpError::Stopped => InspectFailure::Stopping,
@@ -193,7 +166,6 @@ fn opening(error: McpError) -> InspectFailure {
     }
 }
 
-/// The SDK's error as an inspection's failure, once the session is open.
 fn failure(error: McpError) -> InspectFailure {
     match error {
         McpError::InvalidConfiguration(refused) => InspectFailure::Invalid(problem(refused)),
@@ -204,9 +176,6 @@ fn failure(error: McpError) -> InspectFailure {
         | McpError::Malformed(_)
         | McpError::TooLarge(_)
         | McpError::NotAnApp => InspectFailure::Malformed,
-        // The server or its session ended — on its own, or, once open, with
-        // the gateway stopping — or the SDK refused what an inspection never
-        // asks.
         McpError::ServerGone
         | McpError::Closed
         | McpError::Stopped

@@ -1,4 +1,3 @@
-//! Storage boundaries for receiver-keyed grants, separate from metadata.
 use super::*;
 
 #[test]
