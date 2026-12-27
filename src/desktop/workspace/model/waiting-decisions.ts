@@ -13,6 +13,7 @@
  * An access request is not here: it is answered on its red card in the chat,
  * where Approve raises the chat's access first.
  */
+import { LOCAL_GATEWAY_ID } from "./gateway-id"
 import { isScreeningAsk, screeningLabel } from "../../../conversation"
 import type { TranscriptAsked, TranscriptQuestion } from "./transcript"
 import {
@@ -195,11 +196,34 @@ export function answerText(
   const choice = ask.choices[answer.choice]
   if (!choice) return undefined
   const note = answer.note?.trim()
+  if (!note && choice.picks) return undefined
   return note ? `${choice.label}. ${note}` : choice.label
 }
 
-export function easyToUndo(choice: OwnerAskChoice | undefined): boolean {
-  return choice?.undo === "easy"
+export function toPick(
+  ask: OwnerAsk,
+  answer: { readonly choice: number; readonly note?: string } | undefined,
+): number | undefined {
+  if (!answer || answer.note?.trim()) return undefined
+  return ask.choices[answer.choice]?.picks ? answer.choice : undefined
+}
+
+export function folderWords(folder: {
+  readonly path: string
+  readonly machineId: string
+  readonly machineName: string
+}): string {
+  const computer =
+    folder.machineId === LOCAL_GATEWAY_ID ? "my computer" : folder.machineName
+  return `${folder.path} on ${computer}`
+}
+
+export function maySendForPerson(choice: OwnerAskChoice | undefined): boolean {
+  return choice?.undo === "easy" && choice.picks === undefined
+}
+
+export function acceptable(decision: WaitingDecision): boolean {
+  return decision.page === undefined && suggested(decision.ask)?.picks === undefined
 }
 
 /**
@@ -210,7 +234,7 @@ export function easyToUndo(choice: OwnerAskChoice | undefined): boolean {
  */
 export function acceptedByDefault(decision: WaitingDecision): boolean {
   if (decision.ask.kind === "rule") return false
-  return easyToUndo(suggested(decision.ask))
+  return maySendForPerson(suggested(decision.ask))
 }
 
 /**

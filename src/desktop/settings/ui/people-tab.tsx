@@ -6,6 +6,7 @@ import {
   ReadFailure,
   listRefusalText,
   teamTree,
+  useAnsweredTeamRead,
   useInvites,
   useTeamRead,
   type InviteSent,
@@ -36,14 +37,14 @@ function useOrganizationPeople(gateway: TeamsGateway) {
   const listed = list.kind === "read" ? list.value : undefined
   const tree = useMemo(() => (listed ? teamTree(listed.teams) : undefined), [listed])
   const rootId = tree?.root.groupId
-  const [people] = useTeamRead(
+  const [people, , peopleAnswered] = useAnsweredTeamRead(
     useCallback(
       () => (rootId ? gateway.people(rootId) : Promise.resolve([])),
       [gateway, rootId],
     ),
     rootId ?? "",
   )
-  return { list, tree, people }
+  return { list, tree, people, peopleAnswered }
 }
 
 function OnlyYou({ gateway }: { gateway: TeamsGateway }) {
@@ -103,7 +104,7 @@ export function PeopleTab() {
 }
 
 function People({ gateway }: { gateway: TeamsGateway }) {
-  const { list, tree, people } = useOrganizationPeople(gateway)
+  const { list, tree, people, peopleAnswered } = useOrganizationPeople(gateway)
   const readInvites = useCallback((after?: string) => gateway.invited(after), [gateway])
   const sendInvite = useCallback(
     (sent: InviteSent) => gateway.sendInvite(sent),
@@ -129,13 +130,22 @@ function People({ gateway }: { gateway: TeamsGateway }) {
 
   if (list.kind === "failed")
     return <ReadFailure text={listRefusalText(list.error)} retry={list.retry} />
-  if (!tree) return <p className="settings-empty-line" role="status" />
+  if (list.kind !== "read" || !tree)
+    return <p className="settings-empty-line" role="status" />
 
   return (
     <div className="settings-teams" data-settings-people="">
       <PeoplePage
         people={people}
         invites={invites}
+        placeAction={(action) => <SettingsHeaderAction>{action}</SettingsHeaderAction>}
+        onChange={async (change) => {
+          try {
+            await gateway.change(list.value.revision, tree.root.groupId, change)
+          } finally {
+            await peopleAnswered()
+          }
+        }}
         {...(limits.known
           ? {
               onPersonLimit: (person, anchor) =>

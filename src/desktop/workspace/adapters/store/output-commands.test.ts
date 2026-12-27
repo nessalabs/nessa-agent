@@ -1,16 +1,21 @@
-import { artifactIn } from "../../model/artifacts"
 import { expect, it, vi } from "vitest"
 import { makeDesktopStore } from "../../../store"
 import { createQuestionFlights } from "../../application/question-flights"
 import type { PublishedOutputs, RememberedPins } from "../../application/ports"
 import type { OutputPin } from "../../model/output-pins"
-import { fakeSource, keptFilter, roomyGrid, settle, type FakeSource } from "../../testing"
+import {
+  artifactIn,
+  fakeSource,
+  keptFilter,
+  roomyGrid,
+  settle,
+  type FakeSource,
+} from "../../testing"
 import {
   deleteOutput,
   followWorkspace,
   loadWorkspace,
   openSession,
-  openView,
   pinOutput,
   refreshOutputs,
 } from "./commands"
@@ -147,32 +152,31 @@ it("reads pins kept from the last launch into the first state", async () => {
   expect(store.getState().workspace.outputPins).toEqual([pin])
 })
 
-it("CHATMOVE-009: keeps a pin with its file when the chat moves, and still opens it", async () => {
+it("CHATMOVE-009: keeps a pin with its file when the chat moves, and pins the copy it comes back to", async () => {
   const { store, fake } = await shown()
   publish(fake, [file])
   store.dispatch(pinOutput({ sessionId: "a", file }))
   await settle()
   const pins = store.getState().workspace.outputPins
-  const there = "box-1:a"
-  const kept = fake.transcripts.get("a")!
-  fake.transcripts.set(there, {
-    ...kept,
-    sessionId: there,
-    published: [],
-    publishedTotal: 0,
-  })
-  fake.emit({
-    kind: "chat-places",
-    places: [
-      { sessionId: "a", work: "there", boxId: "box-1", trouble: null, told: null },
-    ],
-    listedAs: { a: there },
-  })
+  const held = store.getState().workspace.transcripts["a"]!
+  const words = (gatewayId: string, published: (typeof file)[], later: number) =>
+    fake.emit({
+      kind: "transcript",
+      transcript: {
+        ...held,
+        gatewayId,
+        published,
+        publishedTotal: published.length,
+        revision: held.revision + later,
+      },
+    })
+  words("gw-box", [], 1)
   await settle()
-  expect(store.getState().workspace.transcripts[there]?.published).toEqual([])
   expect(store.getState().workspace.outputPins).toBe(pins)
-  store.dispatch(openView({ kind: "outputs", sessionId: "a", file: file.artifactId }))
+  words("gw-box", [file], 2)
   await settle()
-  expect(store.getState().workspace.transcripts.a?.published).toEqual([file])
-  expect(store.getState().workspace.outputPins).toBe(pins)
+  expect(store.getState().workspace.outputPins).toMatchObject([{ gatewayId: "gw-box" }])
+  words("local", [], 3)
+  await settle()
+  expect(store.getState().workspace.outputPins).toMatchObject([{ gatewayId: "gw-box" }])
 })

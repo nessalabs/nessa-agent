@@ -97,7 +97,8 @@ the child's agent goes idle, which can follow the turn's end by a moment, so a
 refusal right after the wait is tried again. The agent cannot end its turn and
 create the next thread from the report's turn instead: only a turn the person
 started may use the thread tools (`owner.agent_tools`), so a report's turn can
-read the report but cannot create, send or `subscribe`. A person's own
+read the report but cannot create or `subscribe`, and only a project's lead
+can send, to the project's chats. A person's own
 creations are never counted. An unreadable family is
 counted full, so a creation is refused rather than going past the bound.
 

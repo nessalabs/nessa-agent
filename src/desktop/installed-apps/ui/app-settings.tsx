@@ -6,6 +6,7 @@ import { installedAppGrants, type InstalledAppGrants } from "../../../host"
 import { Group, ItemRow, RowAction, Toggle } from "../../settings/ui/settings-controls"
 import { chatsLine, runningChange, type AppChange } from "../model/app-changes"
 import { namedAsk, setupIsLive, unfinishedSetup } from "../model/setup-sheet"
+import { mayHaveSidebarRow } from "../model/app-views"
 import type { AppChangesHeld } from "./use-app-changes"
 
 export function AppRunButton({
@@ -79,7 +80,7 @@ export function AppSettings({
       data-installed-app-running={changes.isRunning(app) ? "" : undefined}
       data-installed-app-changing={changes.state.running?.change}
     >
-      {live ? (
+      {live && (mayHaveSidebarRow(app) || app.mountedSidebar === true) ? (
         <Group>
           <ItemRow
             label="Show in the sidebar"

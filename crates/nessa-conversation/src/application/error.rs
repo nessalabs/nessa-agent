@@ -201,6 +201,8 @@ pub enum ConversationError {
     ThreadLimit,
     PlaceRefused(super::PlaceRefused),
     AccessAboveCaller,
+    WaitsForPerson,
+    OwnWordsOnly,
     /// A governed principal (an installed app) already keeps or runs as
     /// much as it may (`PrincipalAdmission`): nothing was created or sent.
     PrincipalLimitReached,

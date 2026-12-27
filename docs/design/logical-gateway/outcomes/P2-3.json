@@ -75,10 +75,12 @@
   },
   {
     "id": "S6",
-    "item": "`conversations/thread-reports.sqlite3`",
+    "item": "`conversations/thread-reports.sqlite3`, `conversations/project-notices.sqlite3`",
     "sites": [
       "crates/nessa-conversation-stores/src/infrastructure/thread_reports.rs",
-      "crates/nessa-conversation/src/application/service/sending/thread_reports.rs"
+      "crates/nessa-conversation/src/application/service/sending/thread_reports.rs",
+      "crates/nessa-conversation-stores/src/infrastructure/project_notices.rs",
+      "crates/nessa-conversation/src/application/service/sending/project_notices.rs"
     ],
     "parts": [
       {

@@ -32,7 +32,7 @@ modelCheck:
 ---
 # Stop the captured parent turn and descendants
 
-Stop captures the requested parent execution and eligible owned queued or active descendant executions while admission is held. It does not select every later execution on those conversations, close their lifetimes, or make the threads unusable. Report-created inputs on the parent are withdrawn before its active root turn is cancelled; a failed withdrawal prevents root cancellation from advancing the queue past the intended Stop.
+Stop captures the requested parent execution and eligible owned queued or active descendant executions while admission is held. It does not select every later execution on those conversations, close their lifetimes, or make the threads unusable. Inputs on the parent made by a report or a [project notice](project-notices.md) are withdrawn before its active root turn is cancelled; a failed withdrawal prevents root cancellation from advancing the queue past the intended Stop.
 
 Accepted child Stop bindings are saved before the aggregate root binding. The root digest binds their ordered exact identities, actor, request, target and turn. A prefix locates candidates but supplies no authority. Partial children without a root marker cannot authorize effects. Restart verifies the complete selection and reuses those targets, even if cascade settings or current work changed. Each physical target still passes its ordinary current authorization.
 

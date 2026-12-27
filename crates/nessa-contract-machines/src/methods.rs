@@ -24,8 +24,16 @@ pub mod names {
     pub const SESSION_COPIES_CLOSE: &str = "sessionCopies.close";
     pub const SESSION_COPIES_PACK: &str = "sessionCopies.pack";
     pub const SESSION_COPIES_DELETE: &str = "sessionCopies.delete";
+    pub const FOLDER_CALLS_TAKE: &str = "folderCalls.take";
+    pub const FOLDER_CALLS_ANSWER: &str = "folderCalls.answer";
     pub const SESSION_PLACES_LIST: &str = "sessionPlaces.list";
     pub const SESSION_PLACES_MOVE: &str = "sessionPlaces.move";
+    pub const HANDOVERS_LIST: &str = "handovers.list";
+    pub const HANDOVERS_LIST_ASKS: &str = "handovers.listAsks";
+    pub const HANDOVERS_START: &str = "handovers.start";
+    pub const HANDOVERS_ACCEPT: &str = "handovers.accept";
+    pub const HANDOVERS_DECLINE: &str = "handovers.decline";
+    pub const HANDOVERS_END: &str = "handovers.end";
     pub const AGENTS_LIST: &str = "agents.list";
     pub const AGENTS_LIST_DETAILS: &str = "agents.listDetails";
     pub const AGENTS_APPLY_LAUNCH_SOURCES: &str = "agents.applyLaunchSources";
@@ -80,6 +88,10 @@ pub mod names {
     pub const AGENT37_DISCONNECT: &str = "agent37.disconnect";
     pub const BOXES_GET_PROVIDER: &str = "boxes.getProvider";
     pub const BOXES_SET_PROVIDER: &str = "boxes.setProvider";
+    pub const MACHINE_FOLDERS_LIST_PLACES: &str = "machineFolders.listPlaces";
+    pub const MACHINE_FOLDERS_LIST: &str = "machineFolders.list";
+    pub const MACHINE_FOLDERS_SEARCH: &str = "machineFolders.search";
+    pub const MACHINE_FOLDERS_CREATE: &str = "machineFolders.create";
     pub const AWS_SETUP_LIST_PROFILES: &str = "awsSetup.listProfiles";
     pub const AWS_SETUP_BEGIN: &str = "awsSetup.begin";
     pub const AWS_SETUP_GET: &str = "awsSetup.get";
@@ -144,8 +156,16 @@ pub mod names {
         SESSION_COPIES_CLOSE,
         SESSION_COPIES_PACK,
         SESSION_COPIES_DELETE,
+        FOLDER_CALLS_TAKE,
+        FOLDER_CALLS_ANSWER,
         SESSION_PLACES_LIST,
         SESSION_PLACES_MOVE,
+        HANDOVERS_LIST,
+        HANDOVERS_LIST_ASKS,
+        HANDOVERS_START,
+        HANDOVERS_ACCEPT,
+        HANDOVERS_DECLINE,
+        HANDOVERS_END,
         AGENTS_LIST,
         AGENTS_LIST_DETAILS,
         AGENTS_APPLY_LAUNCH_SOURCES,
@@ -200,6 +220,10 @@ pub mod names {
         AGENT37_DISCONNECT,
         BOXES_GET_PROVIDER,
         BOXES_SET_PROVIDER,
+        MACHINE_FOLDERS_LIST_PLACES,
+        MACHINE_FOLDERS_LIST,
+        MACHINE_FOLDERS_SEARCH,
+        MACHINE_FOLDERS_CREATE,
         AWS_SETUP_LIST_PROFILES,
         AWS_SETUP_BEGIN,
         AWS_SETUP_GET,
@@ -491,6 +515,22 @@ impl ErrorCode for SessionCopiesDeleteError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FolderCallsTakeError {}
+impl ErrorCode for FolderCallsTakeError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FolderCallsAnswerError {}
+impl ErrorCode for FolderCallsAnswerError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SessionPlacesListError {}
 impl ErrorCode for SessionPlacesListError {
     fn code(&self) -> &'static str {
@@ -504,6 +544,74 @@ pub enum SessionPlacesMoveError {
     SessionNotFound,
 }
 impl ErrorCode for SessionPlacesMoveError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AuditUnavailable => "audit_unavailable",
+            Self::SessionNotFound => "session_not_found",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HandoversListError {}
+impl ErrorCode for HandoversListError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HandoversListAsksError {}
+impl ErrorCode for HandoversListAsksError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HandoversStartError {
+    AuditUnavailable,
+    SessionNotFound,
+}
+impl ErrorCode for HandoversStartError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AuditUnavailable => "audit_unavailable",
+            Self::SessionNotFound => "session_not_found",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HandoversAcceptError {
+    AuditUnavailable,
+}
+impl ErrorCode for HandoversAcceptError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AuditUnavailable => "audit_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HandoversDeclineError {
+    AuditUnavailable,
+}
+impl ErrorCode for HandoversDeclineError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AuditUnavailable => "audit_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HandoversEndError {
+    AuditUnavailable,
+    SessionNotFound,
+}
+impl ErrorCode for HandoversEndError {
     fn code(&self) -> &'static str {
         match *self {
             Self::AuditUnavailable => "audit_unavailable",
@@ -1362,6 +1470,66 @@ impl ErrorCode for BoxesSetProviderError {
         match *self {
             Self::VaultLocked => "vault_locked",
             Self::BoxProviderNotConnected => "box_provider_not_connected",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MachineFoldersListPlacesError {}
+impl ErrorCode for MachineFoldersListPlacesError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MachineFoldersListError {
+    PathNotFound,
+    NotAFolder,
+    FolderDenied,
+}
+impl ErrorCode for MachineFoldersListError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::PathNotFound => "path_not_found",
+            Self::NotAFolder => "not_a_folder",
+            Self::FolderDenied => "folder_denied",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MachineFoldersSearchError {
+    PathNotFound,
+    NotAFolder,
+    FolderDenied,
+}
+impl ErrorCode for MachineFoldersSearchError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::PathNotFound => "path_not_found",
+            Self::NotAFolder => "not_a_folder",
+            Self::FolderDenied => "folder_denied",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MachineFoldersCreateError {
+    PathNotFound,
+    NotAFolder,
+    FolderDenied,
+    FolderExists,
+    FolderNameRefused,
+}
+impl ErrorCode for MachineFoldersCreateError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::PathNotFound => "path_not_found",
+            Self::NotAFolder => "not_a_folder",
+            Self::FolderDenied => "folder_denied",
+            Self::FolderExists => "folder_exists",
+            Self::FolderNameRefused => "folder_name_refused",
         }
     }
 }
@@ -2743,6 +2911,28 @@ impl Method for SessionCopiesDelete {
     type Answer = nessa_product_values::shapes::EmptyResult;
     type Error = SessionCopiesDeleteError;
 }
+pub struct FolderCallsTake;
+impl Method for FolderCallsTake {
+    const NAME: &'static str = names::FOLDER_CALLS_TAKE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(60000));
+    type Params = shapes::FolderCallsTakeParams;
+    type Answer = shapes::FolderCallsTakeResult;
+    type Error = FolderCallsTakeError;
+}
+pub struct FolderCallsAnswer;
+impl Method for FolderCallsAnswer {
+    const NAME: &'static str = names::FOLDER_CALLS_ANSWER;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::FolderCallsAnswerParams;
+    type Answer = nessa_product_values::shapes::EmptyResult;
+    type Error = FolderCallsAnswerError;
+}
 pub struct SessionPlacesList;
 impl Method for SessionPlacesList {
     const NAME: &'static str = names::SESSION_PLACES_LIST;
@@ -2764,6 +2954,72 @@ impl Method for SessionPlacesMove {
     type Params = shapes::SessionPlacesMoveParams;
     type Answer = shapes::SessionPlacesMoveResult;
     type Error = SessionPlacesMoveError;
+}
+pub struct HandoversList;
+impl Method for HandoversList {
+    const NAME: &'static str = names::HANDOVERS_LIST;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = NoParams;
+    type Answer = shapes::HandoverList;
+    type Error = HandoversListError;
+}
+pub struct HandoversListAsks;
+impl Method for HandoversListAsks {
+    const NAME: &'static str = names::HANDOVERS_LIST_ASKS;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
+    type Params = NoParams;
+    type Answer = shapes::HandoverAskList;
+    type Error = HandoversListAsksError;
+}
+pub struct HandoversStart;
+impl Method for HandoversStart {
+    const NAME: &'static str = names::HANDOVERS_START;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
+    type Params = shapes::HandoversStartParams;
+    type Answer = shapes::HandoverResult;
+    type Error = HandoversStartError;
+}
+pub struct HandoversAccept;
+impl Method for HandoversAccept {
+    const NAME: &'static str = names::HANDOVERS_ACCEPT;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
+    type Params = shapes::HandoversAcceptParams;
+    type Answer = shapes::HandoverResult;
+    type Error = HandoversAcceptError;
+}
+pub struct HandoversDecline;
+impl Method for HandoversDecline {
+    const NAME: &'static str = names::HANDOVERS_DECLINE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
+    type Params = shapes::HandoversDeclineParams;
+    type Answer = shapes::HandoverResult;
+    type Error = HandoversDeclineError;
+}
+pub struct HandoversEnd;
+impl Method for HandoversEnd {
+    const NAME: &'static str = names::HANDOVERS_END;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
+    type Params = shapes::HandoversEndParams;
+    type Answer = shapes::HandoverResult;
+    type Error = HandoversEndError;
 }
 pub struct AgentsList;
 impl Method for AgentsList {
@@ -3358,6 +3614,50 @@ impl Method for BoxesSetProvider {
     type Params = shapes::BoxesSetProviderParams;
     type Answer = shapes::CloudChoice;
     type Error = BoxesSetProviderError;
+}
+pub struct MachineFoldersListPlaces;
+impl Method for MachineFoldersListPlaces {
+    const NAME: &'static str = names::MACHINE_FOLDERS_LIST_PLACES;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = NoParams;
+    type Answer = shapes::MachineFoldersListPlacesResult;
+    type Error = MachineFoldersListPlacesError;
+}
+pub struct MachineFoldersList;
+impl Method for MachineFoldersList {
+    const NAME: &'static str = names::MACHINE_FOLDERS_LIST;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::MachineFoldersListParams;
+    type Answer = shapes::MachineFoldersListResult;
+    type Error = MachineFoldersListError;
+}
+pub struct MachineFoldersSearch;
+impl Method for MachineFoldersSearch {
+    const NAME: &'static str = names::MACHINE_FOLDERS_SEARCH;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::MachineFoldersSearchParams;
+    type Answer = shapes::MachineFoldersSearchResult;
+    type Error = MachineFoldersSearchError;
+}
+pub struct MachineFoldersCreate;
+impl Method for MachineFoldersCreate {
+    const NAME: &'static str = names::MACHINE_FOLDERS_CREATE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::MachineFoldersCreateParams;
+    type Answer = shapes::MachineEntry;
+    type Error = MachineFoldersCreateError;
 }
 pub struct AwsSetupListProfiles;
 impl Method for AwsSetupListProfiles {

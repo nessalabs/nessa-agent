@@ -1,4 +1,4 @@
-import { homeOf, spaceOf } from "../../model/space"
+import { homeOf, placeOfProject, projectOfPlace } from "../../model/space"
 import { createSelector, isAnyOf, type Action } from "@reduxjs/toolkit"
 import { workspaceActions } from "../../../workspace/adapters/store/slice"
 import {
@@ -31,13 +31,7 @@ import {
   type HeldPages,
   type PaneHomes,
 } from "../../model/page-panes"
-import {
-  chatSessions,
-  hasNewChat,
-  leadTab,
-  sessionsNamed,
-  terminalTabs,
-} from "../../model/project-tabs"
+import { chatSessions, hasNewChat, leadTab, terminalTabs } from "../../model/project-tabs"
 import type { ArtifactAsk } from "../../../workspace/model/artifacts"
 import {
   paneCount,
@@ -53,7 +47,6 @@ import {
   qualifyEntityId,
 } from "../../../workspace/model/gateway-id"
 import { draftShown } from "../../../workspace/application/usecases/panes"
-import { listedNow } from "../../../workspace/model/chat-place"
 import type { IssuesState } from "./issues-store"
 import {
   chatPlace,
@@ -170,20 +163,25 @@ function channelOfItem(workspace: WorkspaceState, item: string): string | undefi
   return undefined
 }
 
-export function channelOfPlace(workspace: WorkspaceState, place: string): string {
-  return spaceOf(place).kind === "project" ? place : defaultChannelOf(workspace)
+export function channelOfPlace({ workspace, issues }: Root, place: string): string {
+  return projectOfPlace(place, issues.places.appProjects) ?? defaultChannelOf(workspace)
 }
 
-export function shownChannel({ workspace, issues }: Root): string | undefined {
-  const { shown } = issues.places
+export function shownChannel(root: Root): string | undefined {
+  const { shown } = root.issues.places
   if (shown.kind === "page") return shown.project
-  return shown.kind === "project" ? channelOfPlace(workspace, shown.project) : undefined
+  return shown.kind === "project" ? channelOfPlace(root, shown.project) : undefined
 }
 
-export function channelOfDraft(place: string, sessionId: string): string {
-  return spaceOf(place).kind === "project"
-    ? place
-    : qualifyEntityId(parseQualifiedId(sessionId).gatewayId, DEFAULT_CHANNEL_ID)
+export function channelOfDraft(
+  { appProjects }: PlacesState,
+  place: string,
+  sessionId: string,
+): string {
+  return (
+    projectOfPlace(place, appProjects) ??
+    qualifyEntityId(parseQualifiedId(sessionId).gatewayId, DEFAULT_CHANNEL_ID)
+  )
 }
 
 export function leadOf(workspace: WorkspaceState, project: string): string | undefined {
@@ -230,10 +228,11 @@ function whereIs({ workspace, issues }: Root, item: PaneItem): FollowedTarget | 
       !workspace.channels.some((each) => each.id === project)
     )
       return null
+    const home = placeOfProject(project, issues.places.appProjects)
     return {
       kind: "chat",
-      project,
-      lead,
+      project: home,
+      lead: lead && home === project,
       sessionId: item.sessionId,
     }
   }
@@ -247,7 +246,11 @@ function whereIs({ workspace, issues }: Root, item: PaneItem): FollowedTarget | 
       !workspace.channels.some((each) => each.id === project)
     )
       return null
-    return { kind: "terminal", project, terminalId: item.terminalId }
+    return {
+      kind: "terminal",
+      project: placeOfProject(project, issues.places.appProjects),
+      terminalId: item.terminalId,
+    }
   }
   return null
 }
@@ -323,7 +326,7 @@ function openDrawn(
       ? workspaceActions.openSession({ sessionId: drawn.sessionId })
       : workspaceActions.draftCreated({
           draftId: drawn.sessionId,
-          channelId: channelOfDraft(drawn.project, drawn.sessionId),
+          channelId: channelOfDraft(root.issues.places, drawn.project, drawn.sessionId),
           restore: false,
           ...(drawn.about ? { about: drawn.about } : {}),
         }),
@@ -344,11 +347,6 @@ function movedDrafts(before: WorkspaceState, after: WorkspaceState): Map<string,
   return moved
 }
 
-const chatsIn = (places: PlacesState) => [
-  ...Object.values(places.projects).flatMap(chatSessions),
-  ...parkedSessions(places),
-]
-
 function forgetGone(before: Root, after: Root): Root {
   let places = after.issues.places
   const workspace = after.workspace
@@ -358,18 +356,12 @@ function forgetGone(before: Root, after: Root): Root {
     const renamed = movedDrafts(before.workspace, workspace)
     if (renamed.size > 0) places = sessionsRenamed(places, renamed)
   }
-  if (workspace.listedAs !== before.workspace.listedAs) {
-    const moved = [
-      ...Object.values(places.projects).flatMap(sessionsNamed),
-      ...parkedSessions(places),
-    ]
-      .map((id) => [id, listedNow(workspace.listedAs, id)] as const)
-      .filter(([from, to]) => from !== to)
-    if (moved.length > 0) places = sessionsRenamed(places, new Map(moved))
-  }
   if (workspace.sessions !== before.workspace.sessions) {
     const gone = new Set(
-      chatsIn(places).filter(
+      [
+        ...Object.values(places.projects).flatMap(chatSessions),
+        ...parkedSessions(places),
+      ].filter(
         (id) =>
           Object.hasOwn(before.workspace.sessions, id) &&
           !Object.hasOwn(workspace.sessions, id) &&
@@ -523,13 +515,15 @@ function splitOf(action: Action): PaneItem | null {
 }
 
 function newDraftBeside(
-  workspace: WorkspaceState,
+  { workspace, issues }: Root,
   action: Action,
   project: string,
 ): FollowedTarget | null {
   if (!workspaceActions.draftCreated.match(action)) return null
   const { beside, channelId, draftId, model, restore } = action.payload
-  if (beside === undefined || (channelId ?? project) !== project) return null
+  if (beside === undefined) return null
+  const home = placeOfProject(channelId ?? project, issues.places.appProjects)
+  if (home !== project) return null
   const sessionId = draftShown(workspace, { draftId, channelId, model, restore })
   return sessionId === null ? null : { kind: "chat", project, lead: false, sessionId }
 }
@@ -542,7 +536,7 @@ function besidePage(state: Root, action: Action, project: string): Action {
     return at?.project === project ? [at.kind === "chat" && at.lead] : []
   })
   if (beside.length === 0) return action
-  const draft = newDraftBeside(state.workspace, action, project)
+  const draft = newDraftBeside(state, action, project)
   const item = splitOf(action)
   const target = draft ?? (item ? whereIs(state, item) : null)
   if (target === null || target.project !== project) return action
@@ -555,7 +549,7 @@ function coordinatorAlone(state: Root, action: Action): Action {
   if (drawn === null) return action
   if (drawn.kind === "page") return besidePage(state, action, drawn.project)
   const draft =
-    drawn.kind === "lead" ? newDraftBeside(state.workspace, action, drawn.project) : null
+    drawn.kind === "lead" ? newDraftBeside(state, action, drawn.project) : null
   if (draft !== null) return placesActions.splitToTab(draft)
   const item = splitOf(action)
   if (item === null) return action
@@ -823,6 +817,48 @@ function followPanes(
   )
 }
 
+const namesPlace = isAnyOf(
+  placesActions.projectShown,
+  placesActions.leadShown,
+  placesActions.tabSelected,
+  placesActions.tabClosed,
+  placesActions.newTabAdded,
+  placesActions.newTabChosen,
+  placesActions.chatPicked,
+  placesActions.chatPeeked,
+  placesActions.browserOpened,
+  placesActions.pageAdded,
+  placesActions.artifactOpened,
+)
+
+function inAppPlace(places: PlacesState, action: Action): Action {
+  if (places.appProjects.length === 0) return action
+  if (
+    placesActions.taskOpened.match(action) ||
+    placesActions.taskTabOpened.match(action)
+  ) {
+    const { project } = action.payload
+    return placeOfProject(project, places.appProjects) === project
+      ? action
+      : placesActions.allPageShown(action.payload)
+  }
+  if (!namesPlace(action)) return action
+  const project = placeOfProject(action.payload.project, places.appProjects)
+  return project === action.payload.project
+    ? action
+    : Object.assign({}, action, { payload: { ...action.payload, project } })
+}
+
+function placingApps(reducer: RootReducer): RootReducer {
+  return (state, action) =>
+    reducer(
+      state,
+      state?.issues === undefined ? action : inAppPlace(state.issues.places, action),
+    )
+}
+
 export function withProjectTabs<R>(reducer: R): R {
-  return keepingPages(projectTabs(reducer as unknown as RootReducer)) as unknown as R
+  return placingApps(
+    keepingPages(projectTabs(reducer as unknown as RootReducer)),
+  ) as unknown as R
 }

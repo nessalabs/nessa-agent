@@ -1021,6 +1021,7 @@ mod tests {
                     pros: Vec::new(),
                     cons: Vec::new(),
                     detail: None,
+                    picks: None,
                 },
                 OwnerAskChoice {
                     label: "Plan B".into(),
@@ -1030,6 +1031,7 @@ mod tests {
                     pros: Vec::new(),
                     cons: Vec::new(),
                     detail: None,
+                    picks: None,
                 },
             ],
             recommended,

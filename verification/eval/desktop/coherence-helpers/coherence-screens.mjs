@@ -183,6 +183,42 @@ const chatPlaceSources = [
   "src/desktop/workspace/adapters/in-memory/sample-chat-places.",
 ]
 
+const linkedFolderSources = [
+  "src/desktop/workspace/ui/transcript/folder-ask-card.",
+  "src/desktop/workspace/ui/transcript/folder-question.",
+  "src/desktop/workspace/ui/transcript/publish-ask-card.",
+  "src/desktop/workspace/ui/channel-settings/linked-folders.",
+  "src/desktop/workspace/ui/linked-folder-failure.",
+  "src/desktop/workspace/adapters/in-memory/sample-chat-places.",
+]
+
+const linkedFolder = (name, open) => ({
+  name: `linked-folder-${name}`,
+  page: "/desktop.html?chat-place=asks",
+  ready: css.workspace,
+  size: { width: 1280, height: 860 },
+  open: async (page) => {
+    await page
+      .locator(".workspace-session", { hasText: "Split panes for the chat" })
+      .first()
+      .click()
+    await page.mouse.move(0, 0)
+    await open(page)
+    await page.waitForTimeout(300)
+  },
+  sources: linkedFolderSources,
+})
+
+const linkedFolderScreens = [
+  linkedFolder("asked", (page) =>
+    page.locator("[data-folder-ask]").scrollIntoViewIfNeeded(),
+  ),
+  linkedFolder("settings", async (page) => {
+    await page.locator("[data-channel-settings-open]").first().press("Enter")
+    await page.locator("[data-linked-folder]").first().scrollIntoViewIfNeeded()
+  }),
+]
+
 const chatPlace = (name, scene, then = async () => {}) => ({
   name: `chat-place-${name}`,
   page: `/desktop.html?chat-place=${scene}`,
@@ -200,6 +236,67 @@ const chatPlace = (name, scene, then = async () => {}) => ({
   },
   sources: chatPlaceSources,
 })
+
+const handover = (name, scene, open) => ({
+  name: `handover-${name}`,
+  page: `/desktop.html?handover=${scene}`,
+  ready: css.workspace,
+  size: { width: 1280, height: 860 },
+  open: async (page) => {
+    await open(page)
+    await page.mouse.move(0, 0)
+    await page.waitForTimeout(300)
+  },
+  sources: [
+    "src/desktop/handovers/ui/",
+    "src/desktop/workspace/ui/handover/",
+    "src/desktop/workspace/adapters/in-memory/sample-handovers.ts",
+    "src/desktop/workspace/model/handover.ts",
+  ],
+})
+
+const handedChat = (page) =>
+  page.locator(".workspace-session", { hasText: "Frost" }).first().click()
+
+const handedInTheMenu = async (page) => {
+  await handedChat(page)
+  await page.getByRole("button", { name: "Pane Actions" }).first().click()
+}
+
+const inTheProject = async (page) => {
+  await issuesLayout(page)
+  await page.locator(".issues-side").getByText("desktop-app", { exact: true }).click()
+  await page.locator(".issues-add").first().click()
+}
+
+const handoffsTab = async (page) => {
+  await inTheProject(page)
+  await page.locator(".project-new-tab-tiles button", { hasText: "Handoffs" }).click()
+  await page.locator("[data-handoffs]").waitFor()
+}
+
+const handoverScreens = [
+  handover("asked", "asked", handedChat),
+  handover("theirs", "theirs", handedChat),
+  handover("stuck", "stuck", handedChat),
+  handover("menu", "ready", handedInTheMenu),
+  handover("dialog", "ready", async (page) => {
+    await handedInTheMenu(page)
+    await page.getByRole("menuitem", { name: "Hand Off…" }).click()
+    await page.locator("[data-handover-dialog]").waitFor()
+  }),
+  handover("take-back", "theirs", async (page) => {
+    await handedChat(page)
+    await page.locator("[data-handover-bar] button").click()
+    await page.locator("[data-take-back]").waitFor()
+  }),
+  handover("new-tab", "invitations", inTheProject),
+  { ...handover("tab", "invitations", handoffsTab), scope: "[data-handoffs]" },
+  handover("place", "invitations", async (page) => {
+    await page.getByRole("button", { name: /^Handoffs/ }).click()
+    await page.locator("[data-handoffs]").waitFor()
+  }),
+]
 
 const openPlaces = (page) => page.locator("[data-chat-place-open]").click()
 
@@ -384,6 +481,23 @@ async function openAppPane(page, query) {
   await page.waitForTimeout(400)
 }
 
+const appPickSources = [
+  "src/desktop/installed-apps/ui/app-pick.tsx",
+  "src/desktop/installed-apps/ui/use-frame-bridge.ts",
+]
+
+async function openAppPick(page, asks, picker) {
+  await openAppPane(page, "Results of the spring")
+  await page
+    .locator(".workspace-app-pane")
+    .frameLocator("iframe[data-mounted-app-frame]")
+    .frameLocator("iframe")
+    .getByRole("button", { name: asks })
+    .click()
+  await page.locator(picker).first().waitFor()
+  await page.waitForTimeout(400)
+}
+
 const appHomeSources = [
   "src/desktop/issues/ui/app-homes.",
   "src/desktop/issues/ui/project-page.",
@@ -400,6 +514,125 @@ async function appHome(page) {
   await page.locator(".app-home:not([hidden]) [data-mounted-app-frame]").waitFor()
   await page.waitForTimeout(400)
 }
+
+const appChatsSources = [
+  ...appHomeSources,
+  "src/desktop/issues/ui/new-tab.",
+  "src/desktop/issues/ui/own-chats.",
+  "src/desktop/issues/ui/project-chats.",
+  "src/desktop/issues/ui/projects-page.",
+  "src/desktop/issues/ui/tab-strip.",
+  "src/desktop/issues/ui/tab-faces.",
+  "src/desktop/workspace/adapters/in-memory/sample-app-project.ts",
+]
+
+const appChats = (name, chats, open) => ({
+  name: `app-with-chats-${name}`,
+  page: `/desktop.html?appChats=${chats}`,
+  ready: css.workspace,
+  size: { width: 1280, height: 860 },
+  open,
+  sources: appChatsSources,
+})
+
+async function appNewTab(page) {
+  await appHome(page)
+  await page.getByRole("button", { name: "Add", exact: true }).click()
+  await page.locator(".project-new-tab-tile").first().waitFor()
+}
+
+async function appOwnNewTab(page) {
+  await appHome(page)
+  await page.getByRole("button", { name: "Add", exact: true }).click()
+  await page.locator("[data-app-view]:not([hidden]) [data-mounted-app-frame]").waitFor()
+  await page.waitForTimeout(400)
+}
+
+async function appChatsTab(page) {
+  await appNewTab(page)
+  await page.locator(".project-new-tab-tile", { hasText: "Chats" }).click()
+  await page.getByRole("heading", { name: "Chats", exact: true }).waitFor()
+}
+
+async function chatWithCompanions(page) {
+  await appChatsTab(page)
+  await page
+    .getByText("Plan the week before the biology exam", { exact: true })
+    .first()
+    .click()
+  await page.locator("[data-companion], [data-companions]").first().waitFor()
+}
+
+async function companionBig(page) {
+  await chatWithCompanions(page)
+  await page.locator('[data-companion="lab-notes/bench"]').click()
+  await page.locator("[data-companion-view] [data-mounted-app-frame]").waitFor()
+  await page.waitForTimeout(400)
+}
+
+async function companionList(page) {
+  await page.locator("[data-companions]").last().click()
+  await page.locator('[role="menuitem"][data-companion]').first().waitFor()
+}
+
+async function companionsListed(page) {
+  await chatWithCompanions(page)
+  await companionList(page)
+  await page.waitForTimeout(400)
+}
+
+async function companionInAdvanced(page) {
+  await advancedMode(page)
+  await chatWithCompanions(page)
+  await companionList(page)
+  await page.locator('[role="menuitem"][data-companion="lab-notes/bench"]').click()
+  await page.locator("[data-companion-view] [data-companions]").waitFor()
+  await page.waitForTimeout(400)
+}
+
+const companionSources = [
+  "src/desktop/workspace/ui/chat-views/chat-companion.",
+  "src/desktop/workspace/ui/panes/composer-companions.tsx",
+  "src/desktop/ui/composer.",
+  "src/desktop/workspace/adapters/in-memory/sample-app-project.ts",
+]
+
+const companionScreens = [
+  appChats("companion-button", "few&beside=one", chatWithCompanions),
+  appChats("companions-several", "few&beside=several", companionsListed),
+  appChats("companion-big", "few&beside=one", companionBig),
+  {
+    ...appChats("companion-narrow", "few&beside=several", companionInAdvanced),
+    size: { width: 800, height: 760 },
+  },
+].map((screen) => ({ ...screen, sources: companionSources }))
+
+const appChatsScreens = [
+  appChats("page", "few", appHome),
+  appChats("new-tab", "few", appNewTab),
+  appChats("new-tab-own", "few&appNewTab=own", appOwnNewTab),
+  appChats("new-tab-many", "many", appNewTab),
+  appChats("list", "few", appChatsTab),
+  appChats("list-empty", "none", appChatsTab),
+  appChats("projects", "few", async (page) => {
+    await appHome(page)
+    await page
+      .locator(".issues-side")
+      .getByText("Projects", { exact: true })
+      .first()
+      .click()
+    await page.locator(".projects-page").waitFor()
+  }),
+  appChats("unpinned", "few&appPinned=no", async (page) => {
+    await issuesLayout(page)
+    await page
+      .locator(".issues-side")
+      .getByText("Projects", { exact: true })
+      .first()
+      .click()
+    await page.locator(".projects-page").getByText("Student workspace").waitFor()
+  }),
+]
 
 async function reloadedInTheme(page, ready = css.workspace) {
   const dark = await page.evaluate(() =>
@@ -536,6 +769,29 @@ export const screens = [
       ...appPaneSources,
       "src/desktop/installed-apps/ui/mounted-app-rows.tsx",
       "src/desktop/installed-apps/ui/mounted-app-menu.tsx",
+    ],
+  },
+  {
+    name: "app-folder-pick",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1280, height: 800 },
+    open: (page) =>
+      openAppPick(page, "Choose a folder", '[data-folder-window] [role="option"]'),
+    sources: [...appPickSources, "src/desktop/folder-picker/"],
+  },
+  {
+    name: "app-model-pick",
+    page: "/desktop.html",
+    ready: css.workspace,
+    scope: '[data-slot="model-level-picker-list"]',
+    size: { width: 1280, height: 800 },
+    open: (page) =>
+      openAppPick(page, "Choose a model", '[data-slot="model-level-picker-row"]'),
+    sources: [
+      ...appPickSources,
+      "src/desktop/installed-apps/ui/choose-model.tsx",
+      "src/desktop/ui/catalogue-model-picker.tsx",
     ],
   },
   {
@@ -761,11 +1017,12 @@ export const screens = [
     size: { width: 1280, height: 800 },
     open: async (page) => {
       await page.locator("[data-session-row]").first().click({ button: "right" })
-      await page.locator("[data-chat-commands]").waitFor()
+      await page.locator("[data-chat-commands]").first().waitFor()
     },
     sources: [
       "src/desktop/workspace/ui/chat-commands.tsx",
       "src/desktop/workspace/ui/session-actions.tsx",
+      "src/desktop/workspace/ui/copy-link.tsx",
     ],
   },
   {
@@ -832,7 +1089,11 @@ export const screens = [
       "src/desktop/issues/ui/general-tabs.tsx",
     ],
   },
+  ...handoverScreens,
   ...chatPlaceScreens,
+  ...appChatsScreens,
+  ...companionScreens,
+  ...linkedFolderScreens,
   {
     name: "chat-image-tile",
     page: "/desktop.html",
@@ -981,6 +1242,38 @@ export const screens = [
       await page.waitForTimeout(600)
     },
     sources: ["src/desktop/workspace/ui/transcript/thread-ask-row.tsx"],
+  },
+  {
+    name: "chat-linked-words",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openArtifactChat(page)
+      const link = page.locator("[data-chat-link]").first()
+      await link.scrollIntoViewIfNeeded()
+      await link.hover()
+      await page.waitForTimeout(300)
+    },
+    sources: ["src/desktop/workspace/ui/transcript/chat-pill."],
+  },
+  {
+    name: "chat-message-link",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openArtifactChat(page)
+      const link = page
+        .locator('.workspace-message[data-role="agent"] [data-copy-message-link]')
+        .last()
+      await link.hover()
+      await page.waitForTimeout(300)
+    },
+    sources: [
+      "src/desktop/workspace/ui/transcript/message-link.",
+      "src/desktop/ui/use-copy.ts",
+    ],
   },
   {
     name: "artifact-title-selection",
@@ -1478,6 +1771,10 @@ export const screens = [
     "overview-gateway",
     "overview-own",
     "helper-change",
+    "folder",
+    "folder-chosen",
+    "folder-typed",
+    "folder-sending",
   ].map((state) => ({
     name: `decisions-preview-${state}`,
     page: `/decisions-preview.html?state=${state}`,
@@ -1495,6 +1792,7 @@ export const screens = [
       "src/desktop/workspace/ui/decisions/decisions-helper.tsx",
       "src/desktop/workspace/ui/decisions/decision-pill.tsx",
       "src/desktop/workspace/ui/decisions/decision-doc.tsx",
+      "src/desktop/workspace/ui/decisions/folder-answer.tsx",
       "src/desktop/workspace/ui/decisions/decision-ports.tsx",
       "src/desktop/workspace/ui/decisions/show-anyway.tsx",
     ],
@@ -3001,6 +3299,53 @@ export const screens = [
     ],
   },
   {
+    name: "settings-people-rename",
+    page: "/settings-preview.html?view=people",
+    ready: "[data-people-page]",
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page
+        .getByRole("button", { name: /^Actions for / })
+        .nth(1)
+        .click()
+      await page.getByRole("menuitem", { name: "Rename" }).click()
+      await page.getByRole("textbox", { name: "Person's name" }).waitFor()
+    },
+    sources: [
+      "src/desktop/teams/ui/people-page.tsx",
+      "src/desktop/teams/ui/person-actions.tsx",
+    ],
+  },
+  {
+    name: "settings-teams",
+    page: "/settings-preview.html?view=people",
+    ready: "[data-people-page]",
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator(".settings-nav-item", { hasText: "Teams" }).click()
+      await page.locator(".teams-list").waitFor()
+    },
+    sources: [
+      "src/desktop/settings/ui/teams-tab.tsx",
+      "src/desktop/teams/ui/teams-list.tsx",
+    ],
+  },
+  {
+    name: "settings-organization",
+    page: "/settings-preview.html?view=people",
+    ready: "[data-people-page]",
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator(".settings-nav-item", { hasText: "Organization" }).click()
+      await page.locator("[data-model-keys] [data-model-key]").first().waitFor()
+    },
+    sources: [
+      "src/desktop/settings/ui/organization-tab.tsx",
+      "src/desktop/settings/ui/use-team-accounts.tsx",
+      "src/desktop/teams/ui/owns-section.tsx",
+    ],
+  },
+  {
     name: "settings-teams-add-people",
     page: "/settings-preview.html?view=people",
     ready: "[data-people-page]",
@@ -3577,6 +3922,27 @@ export const screens = [
       "src/desktop/issues/ui/new-tab.",
       "src/desktop/issues/ui/project-page.",
       "src/desktop/issues/ui/tab-keys.ts",
+    ],
+  },
+  {
+    name: "project-app-page",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openProjectNewTab(page)
+      await page
+        .locator(".project-new-tab-tile", { hasText: "Student workspace" })
+        .click()
+      await page
+        .locator("[data-app-view]:not([hidden]) [data-mounted-app-frame]")
+        .waitFor()
+      await page.waitForTimeout(400)
+    },
+    sources: [
+      "src/desktop/issues/ui/app-homes.",
+      "src/desktop/issues/ui/new-tab.",
+      "src/desktop/issues/ui/project-page.",
     ],
   },
   {
@@ -4821,14 +5187,18 @@ export const screens = [
     },
   },
   {
-    ...teams("invites", ["team-page.tsx", "invites-section.tsx"]),
-    page: `${teamsPreview.page}?view=team&team=org&invites=waiting`,
+    ...teams("invites", ["people-page.tsx", "invites-section.tsx"]),
+    page: `${teamsPreview.page}?view=people&invites=waiting`,
+    open: async (page) => {
+      await page.getByText("Invited", { exact: false }).first().click()
+      await page.locator("[data-invite-row]").first().waitFor()
+    },
   },
   {
     ...teams("invite-dialog", ["invites-section.tsx"]),
-    page: `${teamsPreview.page}?view=team&team=org&invites=waiting`,
+    page: `${teamsPreview.page}?view=people&invites=waiting`,
     open: async (page) => {
-      await page.getByRole("button", { name: "Invite someone" }).click()
+      await page.getByRole("button", { name: "Invite…" }).click()
       await page.getByRole("dialog", { name: "Invite someone" }).waitFor()
     },
   },
@@ -5149,7 +5519,7 @@ async function usageTableFindings(page) {
 
 async function openTeamsTab(page, tab) {
   await page.keyboard.press(keys.settings)
-  await page.locator(".settings-scope", { hasText: names.teams }).click()
+  await page.locator('.settings-scope[data-scope="teams"]').click()
   const pageName = tab === "All teams" ? names.teams : tab
   await page
     .locator(".settings-nav-item:not(.settings-result)", { hasText: pageName })

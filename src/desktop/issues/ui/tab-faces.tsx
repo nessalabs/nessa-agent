@@ -11,7 +11,7 @@ import { type PaneLayout, panesOf } from "../../split-panes/model/pane-layout"
 import { appName } from "../../installed-apps/model/app-name"
 import { paneItemOf } from "../../workspace/model/pane-item"
 import { terminalAgentOf } from "../../workspace/model/terminal"
-import { spaceOf } from "../model/space"
+import { placeOfProject, spaceOf } from "../model/space"
 import { type WithIssues, useIssuesSelector } from "./issues-selector"
 
 export function useTabLayout(
@@ -53,11 +53,16 @@ function faceOf(
     : undefined
   if (!session) return { kind: "draft" }
   if (leadOf(workspace, session.channelId) === parsed.sessionId)
-    return projectFaceOf(workspace, session.channelId)
+    return placeFaceOf(root, session.channelId)
   return { kind: "agent", agent: agentOf(session.model) }
 }
 
-function projectFaceOf(workspace: WorkspaceState, project: string): FaceKind {
+function placeFaceOf(
+  { workspace, issues }: WithIssues & { workspace: WorkspaceState },
+  project: string,
+): FaceKind {
+  const place = spaceOf(placeOfProject(project, issues.places.appProjects))
+  if (place.kind === "app") return { kind: "app", name: appName(place.appId ?? "") }
   return projectFace(
     project,
     workspace.channels.find((each) => each.id === project)?.name ?? project,

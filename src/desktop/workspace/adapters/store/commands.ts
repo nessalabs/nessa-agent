@@ -21,6 +21,7 @@ import { workspaceActions } from "./slice"
 export const {
   focusPane,
   openSession,
+  turnShown,
   openTerminal,
   terminalsListed,
   resizePanes,
@@ -52,6 +53,8 @@ export const {
   renameEnded,
   deleteAsked,
   deleteClosed,
+  handoverAsked: askToHandOff,
+  handoverDialogClosed: closeHandoverDialog,
   arrangementShown,
   panelShown,
   panelTabShown: showPanelTab,
@@ -79,6 +82,15 @@ export type WorkspaceCommand<Result = void> = ThunkAction<
 >
 
 export { followWorkspace, loadWorkspace } from "./index-commands"
+export {
+  acceptHandover,
+  askOrEnd,
+  declineHandover,
+  endHandover,
+  followHandovers,
+  handOff,
+  lookForAsks,
+} from "./handover-commands"
 export { deleteOutput } from "./output-commands"
 export { openAppView } from "./app-commands"
 export { artifactPorts, openArtifact } from "./artifact-commands"
@@ -123,6 +135,7 @@ export {
   providerLoginAvailable,
   removeComposerImage,
   renameSession,
+  removeCompanion,
   forkSession,
   loadEarlier,
   observeAnswerDelivery,

@@ -2500,6 +2500,309 @@
       ]
     ]
   },
+  "invitations": {
+    "valid": [
+      {
+        "type": "ParcelLabel",
+        "value": {
+          "title": "Launch plan",
+          "bytes": 24
+        }
+      },
+      {
+        "type": "OfferInvitationRequest",
+        "value": {
+          "kind": "chat",
+          "to": "user_bo",
+          "parcel": {
+            "key": "key_77777777777777777777777777777777",
+            "lockedFor": 1,
+            "locked": "GSwzsYuPolBz2OjdJi9V7jDL79XkVOQPFaBFdmj8AjXh0hO2alphUEarzwxYmfCkF2i0alQr2ewkRv91KGLNVgG2upLeR7SbA1zKcCrOOVo",
+            "label": "RLqIUfkpLKUXO4YmIFZ2gAbcvWPQZyEvF02ZDBmx0XKcMflJNWCSKMsP6j1nqmfduF4BNrwhnAt_dl-txYY",
+            "signedWith": 1,
+            "signature": "8CVc7wlVsXRGMbA_fYTzokNiNtLN7mmrKmfzD1aCZvu-BR6se5gKUvbh2s_5d_dnjDw6Cf71ZesnTbbV1_qNAA",
+            "parts": [
+              {
+                "digest": "sha256:564a3f76ef7fdd29e12badbfcaa31e7ca8a3ef167270c5b9843c152280e6d9ba",
+                "bytes": 43
+              },
+              {
+                "digest": "sha256:d424a99ff695032b658347f3d569c53aaeade4cedd3ab525de610a7d62d03ac9",
+                "bytes": 36
+              }
+            ]
+          }
+        }
+      },
+      {
+        "type": "Invitation",
+        "value": {
+          "invitation": "invitation_11111111111111111111111111111111",
+          "kind": "chat",
+          "from": "user_ana",
+          "to": "user_bo",
+          "fromDevice": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "state": "packing",
+          "revision": 1,
+          "madeAtMs": 1798300000000,
+          "sinceMs": 1798300000001,
+          "out": {
+            "key": "key_77777777777777777777777777777777",
+            "lockedFor": 1,
+            "locked": "GSwzsYuPolBz2OjdJi9V7jDL79XkVOQPFaBFdmj8AjXh0hO2alphUEarzwxYmfCkF2i0alQr2ewkRv91KGLNVgG2upLeR7SbA1zKcCrOOVo",
+            "label": "RLqIUfkpLKUXO4YmIFZ2gAbcvWPQZyEvF02ZDBmx0XKcMflJNWCSKMsP6j1nqmfduF4BNrwhnAt_dl-txYY",
+            "signedWith": 1,
+            "signature": "8CVc7wlVsXRGMbA_fYTzokNiNtLN7mmrKmfzD1aCZvu-BR6se5gKUvbh2s_5d_dnjDw6Cf71ZesnTbbV1_qNAA",
+            "state": "packing",
+            "contents": "sha256:221ababe3c03e270ed8f74bf6934ae8c9657a62ca796908538b14217711576e3",
+            "bytes": 79,
+            "goesAtMs": 1798559200000,
+            "parts": [
+              {
+                "digest": "sha256:564a3f76ef7fdd29e12badbfcaa31e7ca8a3ef167270c5b9843c152280e6d9ba",
+                "bytes": 43
+              },
+              {
+                "digest": "sha256:d424a99ff695032b658347f3d569c53aaeade4cedd3ab525de610a7d62d03ac9",
+                "bytes": 36
+              }
+            ]
+          }
+        }
+      },
+      {
+        "type": "Invitation",
+        "value": {
+          "invitation": "invitation_11111111111111111111111111111111",
+          "kind": "chat",
+          "from": "user_ana",
+          "to": "user_bo",
+          "fromDevice": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "state": "returned",
+          "revision": 8,
+          "madeAtMs": 1798300000000,
+          "sinceMs": 1798300000008,
+          "toDevice": "device_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "out": {
+            "key": "key_77777777777777777777777777777777",
+            "lockedFor": 1,
+            "locked": "GSwzsYuPolBz2OjdJi9V7jDL79XkVOQPFaBFdmj8AjXh0hO2alphUEarzwxYmfCkF2i0alQr2ewkRv91KGLNVgG2upLeR7SbA1zKcCrOOVo",
+            "label": "RLqIUfkpLKUXO4YmIFZ2gAbcvWPQZyEvF02ZDBmx0XKcMflJNWCSKMsP6j1nqmfduF4BNrwhnAt_dl-txYY",
+            "signedWith": 1,
+            "signature": "8CVc7wlVsXRGMbA_fYTzokNiNtLN7mmrKmfzD1aCZvu-BR6se5gKUvbh2s_5d_dnjDw6Cf71ZesnTbbV1_qNAA",
+            "state": "taken",
+            "contents": "sha256:221ababe3c03e270ed8f74bf6934ae8c9657a62ca796908538b14217711576e3",
+            "bytes": 79,
+            "parts": [
+              {
+                "digest": "sha256:564a3f76ef7fdd29e12badbfcaa31e7ca8a3ef167270c5b9843c152280e6d9ba",
+                "bytes": 43
+              },
+              {
+                "digest": "sha256:d424a99ff695032b658347f3d569c53aaeade4cedd3ab525de610a7d62d03ac9",
+                "bytes": 36
+              }
+            ]
+          },
+          "back": {
+            "key": "key_77777777777777777777777777777777",
+            "lockedFor": 1,
+            "locked": "GSwzsYuPolBz2OjdJi9V7jDL79XkVOQPFaBFdmj8AjXh0hO2alphUEarzwxYmfCkF2i0alQr2ewkRv91KGLNVgG2upLeR7SbA1zKcCrOOVo",
+            "label": "RLqIUfkpLKUXO4YmIFZ2gAbcvWPQZyEvF02ZDBmx0XKcMflJNWCSKMsP6j1nqmfduF4BNrwhnAt_dl-txYY",
+            "signedWith": 1,
+            "signature": "8CVc7wlVsXRGMbA_fYTzokNiNtLN7mmrKmfzD1aCZvu-BR6se5gKUvbh2s_5d_dnjDw6Cf71ZesnTbbV1_qNAA",
+            "state": "ready",
+            "contents": "sha256:221ababe3c03e270ed8f74bf6934ae8c9657a62ca796908538b14217711576e3",
+            "bytes": 79,
+            "goesAtMs": 1798559200008,
+            "parts": [
+              {
+                "digest": "sha256:564a3f76ef7fdd29e12badbfcaa31e7ca8a3ef167270c5b9843c152280e6d9ba",
+                "bytes": 43
+              },
+              {
+                "digest": "sha256:d424a99ff695032b658347f3d569c53aaeade4cedd3ab525de610a7d62d03ac9",
+                "bytes": 36
+              }
+            ]
+          }
+        }
+      },
+      {
+        "type": "Invitation",
+        "value": {
+          "invitation": "invitation_11111111111111111111111111111111",
+          "kind": "chat",
+          "from": "user_ana",
+          "to": "user_bo",
+          "fromDevice": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "state": "cancelled",
+          "revision": 1,
+          "madeAtMs": 1798300000000,
+          "sinceMs": 1798300000001
+        }
+      },
+      {
+        "type": "InvitationEntry",
+        "value": {
+          "invitation": "invitation_11111111111111111111111111111111",
+          "kind": "chat",
+          "from": "user_ana",
+          "to": "user_bo",
+          "fromDevice": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "state": "waiting",
+          "revision": 4,
+          "madeAtMs": 1798300000000,
+          "sinceMs": 1798300000004,
+          "out": {
+            "key": "key_77777777777777777777777777777777",
+            "lockedFor": 1,
+            "locked": "GSwzsYuPolBz2OjdJi9V7jDL79XkVOQPFaBFdmj8AjXh0hO2alphUEarzwxYmfCkF2i0alQr2ewkRv91KGLNVgG2upLeR7SbA1zKcCrOOVo",
+            "label": "RLqIUfkpLKUXO4YmIFZ2gAbcvWPQZyEvF02ZDBmx0XKcMflJNWCSKMsP6j1nqmfduF4BNrwhnAt_dl-txYY",
+            "signedWith": 1,
+            "signature": "8CVc7wlVsXRGMbA_fYTzokNiNtLN7mmrKmfzD1aCZvu-BR6se5gKUvbh2s_5d_dnjDw6Cf71ZesnTbbV1_qNAA",
+            "state": "ready",
+            "contents": "sha256:221ababe3c03e270ed8f74bf6934ae8c9657a62ca796908538b14217711576e3",
+            "bytes": 79,
+            "goesAtMs": 1798559200004
+          }
+        }
+      }
+    ],
+    "invalid": [
+      {
+        "type": "OfferInvitationRequest",
+        "why": "nothing in it",
+        "value": {
+          "kind": "chat",
+          "to": "user_bo",
+          "parcel": {
+            "key": "key_77777777777777777777777777777777",
+            "lockedFor": 1,
+            "locked": "GSwzsYuPolBz2OjdJi9V7jDL79XkVOQPFaBFdmj8AjXh0hO2alphUEarzwxYmfCkF2i0alQr2ewkRv91KGLNVgG2upLeR7SbA1zKcCrOOVo",
+            "label": "RLqIUfkpLKUXO4YmIFZ2gAbcvWPQZyEvF02ZDBmx0XKcMflJNWCSKMsP6j1nqmfduF4BNrwhnAt_dl-txYY",
+            "signedWith": 1,
+            "signature": "8CVc7wlVsXRGMbA_fYTzokNiNtLN7mmrKmfzD1aCZvu-BR6se5gKUvbh2s_5d_dnjDw6Cf71ZesnTbbV1_qNAA",
+            "parts": []
+          }
+        }
+      },
+      {
+        "type": "OfferInvitationRequest",
+        "why": "nobody names the sender but the service",
+        "value": {
+          "kind": "chat",
+          "to": "user_bo",
+          "parcel": {
+            "key": "key_77777777777777777777777777777777",
+            "lockedFor": 1,
+            "locked": "GSwzsYuPolBz2OjdJi9V7jDL79XkVOQPFaBFdmj8AjXh0hO2alphUEarzwxYmfCkF2i0alQr2ewkRv91KGLNVgG2upLeR7SbA1zKcCrOOVo",
+            "label": "RLqIUfkpLKUXO4YmIFZ2gAbcvWPQZyEvF02ZDBmx0XKcMflJNWCSKMsP6j1nqmfduF4BNrwhnAt_dl-txYY",
+            "signedWith": 1,
+            "signature": "8CVc7wlVsXRGMbA_fYTzokNiNtLN7mmrKmfzD1aCZvu-BR6se5gKUvbh2s_5d_dnjDw6Cf71ZesnTbbV1_qNAA",
+            "parts": [
+              {
+                "digest": "sha256:564a3f76ef7fdd29e12badbfcaa31e7ca8a3ef167270c5b9843c152280e6d9ba",
+                "bytes": 43
+              },
+              {
+                "digest": "sha256:d424a99ff695032b658347f3d569c53aaeade4cedd3ab525de610a7d62d03ac9",
+                "bytes": 36
+              }
+            ]
+          },
+          "from": "user_ana"
+        }
+      },
+      {
+        "type": "OfferInvitationRequest",
+        "why": "a kind there is not",
+        "value": {
+          "kind": "page",
+          "to": "user_bo",
+          "parcel": {
+            "key": "key_77777777777777777777777777777777",
+            "lockedFor": 1,
+            "locked": "GSwzsYuPolBz2OjdJi9V7jDL79XkVOQPFaBFdmj8AjXh0hO2alphUEarzwxYmfCkF2i0alQr2ewkRv91KGLNVgG2upLeR7SbA1zKcCrOOVo",
+            "label": "RLqIUfkpLKUXO4YmIFZ2gAbcvWPQZyEvF02ZDBmx0XKcMflJNWCSKMsP6j1nqmfduF4BNrwhnAt_dl-txYY",
+            "signedWith": 1,
+            "signature": "8CVc7wlVsXRGMbA_fYTzokNiNtLN7mmrKmfzD1aCZvu-BR6se5gKUvbh2s_5d_dnjDw6Cf71ZesnTbbV1_qNAA",
+            "parts": [
+              {
+                "digest": "sha256:564a3f76ef7fdd29e12badbfcaa31e7ca8a3ef167270c5b9843c152280e6d9ba",
+                "bytes": 43
+              },
+              {
+                "digest": "sha256:d424a99ff695032b658347f3d569c53aaeade4cedd3ab525de610a7d62d03ac9",
+                "bytes": 36
+              }
+            ]
+          }
+        }
+      },
+      {
+        "type": "InvitationId",
+        "why": "too short",
+        "value": "invitation_1"
+      },
+      {
+        "type": "TakeReturnRequest",
+        "why": "it says which",
+        "value": {}
+      }
+    ],
+    "parcel": {
+      "place": {
+        "invitation": "invitation_11111111111111111111111111111111",
+        "from": "user_ana",
+        "to": "user_bo",
+        "way": "out"
+      },
+      "sender": {
+        "account": "user_ana",
+        "secret": "SBFRm0ffBxCqBg_x_MJuxgqpxcbSTQA8jIk47DnTsao",
+        "signing": "M_yayAO5WcTl2T_FPquy4ThFY6Nu2sAvhKBshz1R4BU"
+      },
+      "receiver": {
+        "account": "user_bo",
+        "secret": "RThEpCNLaLaAHZbZMJicKDzzmcEggX_QqIRy4UieDsc",
+        "sealing": "Rsv7EC1LdtiuB4HW6e9OffiNxfVLlmAlEgCK_p0FFgk"
+      },
+      "key": "O-QICHbPeS0WMTmETR79ToyUbHKD9w5B4yvwglV9KkM",
+      "oneTimeSecret": "xPT70S_zFJUlvKXv3DpkkWGlK2wObx_fB8lZ-hsS0vQ",
+      "label": {
+        "title": "Launch plan",
+        "bytes": 24
+      },
+      "plain": [
+        "the first piece",
+        "the rest"
+      ],
+      "sealed": [
+        "fkevFY6dtU_F5JApX45Y5bhtV95YLfi7H5wJP13I9N_bRBZQvFNQnb1Zcg",
+        "ZU4sh9eCDL6xtbVQVp_yReVDnmHv0B_EsYX3AF9O8dvQ20KC"
+      ],
+      "statement": "AAAAAAAAAA9uZXNzYS1wYXJjZWwvdjEAAAAAAAAAK2ludml0YXRpb25fMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTEAAAAAAAAAA291dAAAAAAAAAAIdXNlcl9hbmEAAAAAAAAAB3VzZXJfYm8AAAAAAAAAJGtleV83Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3NwAAAAAAAAABMQAAAAAAAABQGSwzsYuPolBz2OjdJi9V7jDL79XkVOQPFaBFdmj8AjXh0hO2alphUEarzwxYmfCkF2i0alQr2ewkRv91KGLNVgG2upLeR7SbA1zKcCrOOVoAAAAAAAAAPkS6iFH5KSylFzuGJiBWdoAG3L1j0GchLxdNmQwZsdFynDH5STVgkijLD-o9Z6pn3bheATa8IZwLf3ZfrcWGAAAAAAAAAAExAAAAAAAAACAiGrq-PAPicO2PdL9pNK6MllemLKeWkIU4sUIXcRV24w",
+      "parcel": {
+        "key": "key_77777777777777777777777777777777",
+        "lockedFor": 1,
+        "locked": "GSwzsYuPolBz2OjdJi9V7jDL79XkVOQPFaBFdmj8AjXh0hO2alphUEarzwxYmfCkF2i0alQr2ewkRv91KGLNVgG2upLeR7SbA1zKcCrOOVo",
+        "label": "RLqIUfkpLKUXO4YmIFZ2gAbcvWPQZyEvF02ZDBmx0XKcMflJNWCSKMsP6j1nqmfduF4BNrwhnAt_dl-txYY",
+        "signedWith": 1,
+        "signature": "8CVc7wlVsXRGMbA_fYTzokNiNtLN7mmrKmfzD1aCZvu-BR6se5gKUvbh2s_5d_dnjDw6Cf71ZesnTbbV1_qNAA",
+        "parts": [
+          {
+            "digest": "sha256:564a3f76ef7fdd29e12badbfcaa31e7ca8a3ef167270c5b9843c152280e6d9ba",
+            "bytes": 43
+          },
+          {
+            "digest": "sha256:d424a99ff695032b658347f3d569c53aaeade4cedd3ab525de610a7d62d03ac9",
+            "bytes": 36
+          }
+        ]
+      }
+    }
+  },
   "keys": {
     "valid": [
       {

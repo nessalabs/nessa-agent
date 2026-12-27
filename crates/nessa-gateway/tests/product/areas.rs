@@ -1,7 +1,8 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use crate::product::method_list::ProductMethod;
+use crate::product::app_session::right_of;
+use crate::product::method_list::{action_for_method, ProductMethod};
 use async_trait::async_trait;
 use nessa_agent_domain::agent_execution::executions::{GrantInitiator, SharedInitiator};
 use nessa_contract_people::methods::{
@@ -168,6 +169,39 @@ async fn spec_gwcall_003_not_set_up_at_the_gateway() {
         let answer = call(&state, &session, "groups.list", json!({})).await;
         assert_eq!(code(answer), refused);
         drop(std::fs::remove_dir_all(directory.path().join("auth")));
+    }
+}
+
+#[tokio::test]
+async fn spec_machfolder_006_only_the_owner() {
+    let methods = [
+        ("machineFolders.listPlaces", json!({})),
+        ("machineFolders.list", json!({"path": "/"})),
+        ("machineFolders.search", json!({"path": "/", "words": "a"})),
+        (
+            "machineFolders.create",
+            json!({"requestId": "r", "path": "/", "name": "a"}),
+        ),
+    ];
+    let directory = tempfile::tempdir().unwrap();
+    for (role, refused) in [
+        (MembershipRole::Admin, "not_supported"),
+        (MembershipRole::Member, "not_allowed"),
+    ] {
+        let (state, session) = session_without_areas(role, registry(&directory)).await;
+        for (method, params) in &methods {
+            let answer = call(&state, &session, method, params.clone()).await;
+            assert_eq!(code(answer), refused, "{method}");
+        }
+        drop(std::fs::remove_dir_all(directory.path().join("auth")));
+    }
+    for (method, _) in &methods {
+        let grant = action_for_method(method).unwrap();
+        assert_eq!(right_of(method), None, "{method}: an app");
+        assert!(
+            !nessa_types::permissions::OWNER_PHONE.contains(&grant),
+            "{method}: a phone"
+        );
     }
 }
 

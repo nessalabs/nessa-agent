@@ -58,6 +58,7 @@ body {
   --desktop-row-gap: 8px;
   --desktop-text-caption: 11px;
   --desktop-text-footnote: 12px;
+  --desktop-text-callout: 14px;
   --desktop-text-body: 13px;
   --desktop-notice-width: 400px;
   --desktop-radius: 14px;
@@ -202,8 +203,6 @@ body {
   --workspace-dock-gutter: 16px;
 
   /* Type. */
-  /* A sidebar's rows: a step above the body, as a list read at a glance is. */
-  --desktop-text-callout: 14px;
   --desktop-text-read: 14.5px;
   --desktop-text-title: 17px;
   --desktop-text-display: 20px;
@@ -1239,6 +1238,31 @@ html:not(.dark) [data-surface] {
   gap: 6px;
 }
 
+.desktop-composer-attach {
+  flex: none;
+}
+
+.desktop-composer-companion-list {
+  max-width: 340px;
+}
+
+.desktop-composer-companion-list [data-companion] > * {
+  flex: none;
+}
+
+.desktop-composer-companion-list .desktop-composer-companion-title,
+.desktop-composer-companion-list [data-slot="dropdown-menu-shortcut"] {
+  overflow: hidden;
+  flex: 0 1 auto;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.desktop-composer-companion-list .desktop-composer-companion-title {
+  max-width: 190px;
+  flex-shrink: 0;
+}
+
 /*
  * The composer's choices read as quiet text until touched: no fill, no rim,
  * just a label that brightens on hover and holds a soft wash while its menu is
@@ -1301,6 +1325,7 @@ html:not(.dark) [data-surface] {
 
 /* Attach files, and Simple's + (`MoreMenu`): an icon-only chip, as square as the chip is tall. */
 .desktop-composer-attach,
+.desktop-composer-companion,
 .desktop-composer-more {
   width: 30px;
   justify-content: center;

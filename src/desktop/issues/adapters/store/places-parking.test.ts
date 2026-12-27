@@ -199,8 +199,14 @@ describe("general spaces with parked tabs", () => {
 describe("channelOfPlace", () => {
   it("sends a general space's work to the gateway's default channel", () => {
     const workspace = { ...initialWorkspace, activeGatewayId: "gw" }
-    expect(channelOfPlace(workspace, "~general/one")).toBe(defaultChannelOf(workspace))
-    expect(channelOfPlace(workspace, "gw:desktop")).toBe("gw:desktop")
+    const root = {
+      workspace,
+      issues: { places: placesReducer(undefined, { type: "@@init" }) },
+    }
+    expect(channelOfPlace(root as never, "~general/one")).toBe(
+      defaultChannelOf(workspace),
+    )
+    expect(channelOfPlace(root as never, "gw:desktop")).toBe("gw:desktop")
   })
 })
 

@@ -883,6 +883,8 @@ pub(super) async fn product_state(
                         "moved_chats",
                         Box::pin(moves.keep_looking(moving.copies.clone())),
                     );
+                    let folders = moving.folders.clone();
+                    scheduler.spawn("linked_folders", Box::pin(folders.keep_serving()));
                     moving_chats = Some(moving);
                 }
                 built
@@ -1181,6 +1183,12 @@ pub(super) async fn product_state(
     );
     #[cfg(unix)]
     {
+        if let (Some(moving), Some(cloud)) = (&mut moving_chats, &nessa_cloud) {
+            let handovers = moving.hands_over(&cloud.account_key);
+            leader
+                .scheduler()
+                .spawn("handed_chats", Box::pin(handovers.keep_looking()));
+        }
         product = product.with_areas(super::away::routes(moving_chats));
     }
     product = product.with_areas(away_key_routes).with_areas(
@@ -1565,6 +1573,16 @@ pub(super) async fn product_state(
         let shared_service = Arc::new(service);
         if let Some(by_principal) = apps_by_principal {
             shared_service.bind_app_holdings(by_principal.clone());
+            shared_service.bind_companion_views(Arc::new(super::companion_views::DeclaredViews {
+                apps: by_principal.apps.clone(),
+            }));
+            leader.scheduler().spawn(
+                "companion_views",
+                Box::pin(super::companion_views::keep_told(
+                    by_principal.apps.changes(),
+                    (*shared_service).clone(),
+                )),
+            );
             record_tools.attach((*shared_service).clone(), by_principal);
             machine_tools.attach((*shared_service).clone());
         }
@@ -2971,6 +2989,17 @@ async fn conversations(
                 cause,
             )
         })?,
+    ));
+    let project_notices_path = root.join("project-notices.sqlite3");
+    service.bind_project_notices(Arc::new(
+        nessa_conversation_stores::infrastructure::LocalProjectNotices::open(&project_notices_path)
+            .map_err(|cause| {
+                RunError::opening(
+                    crate::core::Dataset::ProjectNotices,
+                    &project_notices_path,
+                    cause,
+                )
+            })?,
     ));
     service.bind_changes(Arc::new(nessa_changes::application::ChangesService::new(
         Arc::new(nessa_changes_git::GitRepositoryReader::new("git")),

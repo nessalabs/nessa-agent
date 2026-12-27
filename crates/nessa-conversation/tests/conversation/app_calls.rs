@@ -8,7 +8,9 @@ use super::*;
 use crate::app_call_test_support::{caller, Fixture, Hold, INSTANCE, OTHER_INSTANCE, SERVER, URI};
 use crate::application::app_reviews::{ALLOW, DENY, MAX_APP_REVIEW_BYTES, MAX_OPEN_APP_REVIEWS};
 use crate::application::mcp_apps::TicketEnd;
+use crate::application::service::companions::with_companions;
 use crate::application::DeletionFailures;
+use crate::application::MAX_COMPANIONS;
 use nessa_mcp_servers::domain::MAX_APP_ARGUMENTS_BYTES;
 use nessa_agent_domain::agent_execution::permissions::MAX_OPEN_REVIEWS;
 use nessa_agent_domain::agent_execution::questions::MAX_OPEN_QUESTIONS;
@@ -22,8 +24,8 @@ use nessa_projection::{
     MAX_REVIEW_ENTRY_TOOL_NAME_BYTES, MAX_VIEW_BYTES,
 };
 use nessa_session_view::view::{
-    ConversationMessage, ConversationPermissionOrigin, ConversationReviewEntry,
-    ConversationReviewKind, ConversationTranscriptState,
+    ConversationCompanion, ConversationMessage, ConversationPermissionOrigin,
+    ConversationReviewEntry, ConversationReviewKind, ConversationTranscriptState,
 };
 use serde_json::json;
 use std::sync::atomic::Ordering;
@@ -1637,6 +1639,37 @@ async fn overfull(fixture: &Fixture) -> ConversationView {
     view.messages.push(message);
     view.title = Some("t".repeat(512));
     view
+}
+
+#[tokio::test]
+async fn spec_companion_004_the_most_a_chat_has_fit_its_view_however_full_it_is() {
+    let fixture = Fixture::new().await;
+    let (_task, _) = fixture.held(fixture.call("delete_rows", None)).await;
+    let companions: Vec<_> = (0..MAX_COMPANIONS)
+        .map(|index| ConversationCompanion {
+            plugin_id: Some("p".repeat(64)),
+            view: format!("{index}{}", "v".repeat(31)),
+            at: Some("\"".repeat(512)),
+            title: "🦀".repeat(80),
+            status: Some("🦀".repeat(120)),
+        })
+        .collect();
+    let largest = |count, kind| {
+        (0..count)
+            .map(|index| largest_entry(index, kind))
+            .collect::<Vec<_>>()
+    };
+    let agent = largest(MAX_OPEN_REVIEWS, ConversationReviewKind::Harness);
+    let full = overfull(&fixture).await;
+    let full = with_reviews(full, agent.clone(), Vec::new(), Vec::new());
+    let shown = with_companions(full, companions.clone());
+    assert!(serde_json::to_vec(&shown).unwrap().len() <= MAX_VIEW_BYTES);
+    assert_eq!(
+        serde_json::to_value(&shown.companions).unwrap(),
+        serde_json::to_value(&companions).unwrap()
+    );
+    assert_eq!(shown.permissions, agent);
+    assert!(shown.earlier);
 }
 
 #[tokio::test]

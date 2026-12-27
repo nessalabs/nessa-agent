@@ -1,21 +1,30 @@
+import { useWorkspaceSelector } from "../../adapters/store/hooks"
+import { chatGateway } from "../../application/workspace-state"
 import { useMemo } from "react"
 import { acquireForward } from "../../../../host/browser-forward"
 import type { BrowserForwardSource } from "../../../browser/browser-forwards"
 import { useGatewayRegistry } from "../../../settings/ui/settings-wiring"
-import { parseRemoteQualifiedId } from "../../model/gateway-id"
+import { LOCAL_GATEWAY_ID, parseQualifiedId } from "../../model/gateway-id"
 
 /** Bind the portable browser to this conversation's authenticated gateway. */
 export function useCloudBrowserSource(sessionId: string | null) {
   const registry = useGatewayRegistry()
+  const gatewayId = useWorkspaceSelector((state) =>
+    sessionId === null ? LOCAL_GATEWAY_ID : chatGateway(state.workspace, sessionId),
+  )
   return useMemo((): BrowserForwardSource | undefined => {
-    const remote = sessionId && parseRemoteQualifiedId(sessionId)
-    if (!remote) return undefined
+    if (sessionId === null || gatewayId === LOCAL_GATEWAY_ID) return undefined
+    const { rawId } = parseQualifiedId(sessionId)
     return {
       async acquire(port) {
-        const lease = acquireForward(JSON.stringify([sessionId, port]), port, () => {
-          if (!registry?.openPreview) throw Error("Cloud gateway is unavailable")
-          return registry.openPreview(remote.gatewayId, remote.rawId, port)
-        })
+        const lease = acquireForward(
+          JSON.stringify([gatewayId, sessionId, port]),
+          port,
+          () => {
+            if (!registry?.openPreview) throw Error("Cloud gateway is unavailable")
+            return registry.openPreview(gatewayId, rawId, port)
+          },
+        )
         try {
           return {
             localPort: await lease.local,
@@ -45,5 +54,5 @@ export function useCloudBrowserSource(sessionId: string | null) {
         }
       },
     }
-  }, [sessionId, registry])
+  }, [sessionId, gatewayId, registry])
 }

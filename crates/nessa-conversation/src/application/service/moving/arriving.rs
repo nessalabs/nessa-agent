@@ -4,6 +4,7 @@ use super::super::{
 use crate::application::{ConversationCreationDisposition, SettledChoice};
 use crate::domain::{ChannelId, Conversation, Creation};
 use nessa_conversation_core::ConversationId;
+use nessa_session_view::domain::ConversationTitle;
 
 #[derive(Clone, Debug)]
 pub struct Arrival {
@@ -20,6 +21,21 @@ impl ConversationService {
     ) -> Result<(), ConversationError> {
         let service = self.clone();
         supervised(async move { service.arrives_now(&id, &caller, arrival).await }).await
+    }
+
+    pub async fn arrives_titled(
+        &self,
+        id: &ConversationId,
+        title: &str,
+    ) -> Result<(), ConversationError> {
+        let title = ConversationTitle::new(title).map_err(|_| ConversationError::InvalidInput)?;
+        let at_ms = self.inner.clock.unix_milliseconds();
+        self.list_fork(id, None, Some(title), false, at_ms).await;
+        if self.inner.summaries.load(id).await?.is_none() {
+            return Err(ConversationError::Unavailable);
+        }
+        self.inner.live_changes.publish(id);
+        Ok(())
     }
 
     async fn arrives_now(

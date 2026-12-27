@@ -1,3 +1,4 @@
+import type { Companion } from "./companion"
 import type { ArtifactAsk } from "./artifacts"
 import type { PublishAsk } from "./publish-ask"
 import type { BrowserAnswered, BrowserAsk, BrowserTool } from "./browser-ask"
@@ -246,6 +247,7 @@ export interface TurnMessage {
   readonly role: "user" | "agent"
   readonly at: number
   readonly turn?: number
+  readonly retriedAs?: readonly string[]
   readonly parts: readonly Part[]
   /** Latest published execution observed when this local message began. */
   readonly observedInput?: string | null
@@ -589,6 +591,7 @@ export interface Transcript {
   readonly plan?: AgentPlan
   readonly plans?: readonly AgentPlan[]
   readonly sessionId: string
+  readonly gatewayId?: string
   readonly messages: readonly Message[]
   readonly activity: Activity | null
   /**
@@ -639,6 +642,7 @@ export interface Transcript {
    * the last that finished, as the source reported them. Absent where none.
    */
   readonly setups?: readonly MachineSetup[]
+  readonly companions?: readonly Companion[]
   /**
    * What it runs on, as the source configured it: the catalog's model name
    * and context window, and the working directory on the gateway's machine.

@@ -728,6 +728,8 @@ export interface GroupMemberView {
   membershipId: string
   /** The principal the membership belongs to. */
   principalId: string
+  /** Their role in the organization, the same in every group. */
+  role: MembershipRole
   /** Absent for a person registered before people had names, until an admin names them. */
   displayName?: PersonName
 }
@@ -2292,6 +2294,19 @@ export interface SessionMcpTool {
   /** The call's arguments, one JSON object encoded, as the gateway's MCP connection saw them. The same bound as a review and an app's own call (maxMcpArgumentsBytes). Absent when the call did not go through that connection, the harness named no call id it could match, or the arguments did not fit — never cut. */
   argumentsJson?: string
 }
+/** One view that stands beside a session now. The window shows a button for it and opens it large, with the session at its side. */
+export interface SessionCompanion {
+  /** The plugin whose view it is. Absent for a view of Nessa's own. */
+  pluginId?: string
+  /** Which of its views. */
+  view: string
+  /** What the page shows, in the plugin's own words. The page is told it in nessa/app-context. */
+  at?: string
+  /** What it is called, such as a phone's name. */
+  title: string
+  /** How it is doing now, in a few words. Absent when there is nothing to say. */
+  status?: string
+}
 /** One opening of a session's cloud machine: each step it took, while it runs and once it ended. */
 export interface SessionSetup {
   /** running: a step is under way. ready: the agent started. failed: the machine or the agent did not start; the send or turn that waited says why. */
@@ -2347,6 +2362,8 @@ export interface SessionView {
   runtime?: SessionRuntime
   /** Getting a cloud machine ready for this session's agent, as this gateway saw it since it started, oldest first: the opening under way, if any, and the last one that finished. Held in memory only, so absent after a restart and for a session that runs on no cloud machine. */
   setup?: SessionSetup[]
+  /** What stands beside this session now, the one put there first first. Held in memory only, so absent after a restart and while there is none. */
+  companions?: SessionCompanion[]
   /** The session's latest lease: where its agent runs and under what limits, or why it could not. Absent before any lease was recorded. */
   lease?: SessionLease
   /** The newest version of each artifact the session records, whether its agent published it under a lease the session held or a person wrote it, the newest 64 in the order they were recorded; empty before any was. A record is history and stays when the hold is let go, as closing the session does; whether the bytes are still held is asked when they are fetched. An older one is left out of the list, not out of the session, and the list may give up its oldest entries to bound the response. */
@@ -2670,7 +2687,7 @@ export interface OwnerAsk {
   access?: OwnerAskAccess
   /** One line under the question with what the card is about. */
   summary?: string
-  /** Whether the recommended choice may be picked for the person when nobody answers in time. Only allowed when that choice's undo is easy; absent is never. */
+  /** Whether the recommended choice may be picked for the person when nobody answers in time. Only allowed when that choice's undo is easy and it picks nothing; absent is never. */
   autoPick?: "allowed" | "never"
   /** What the person needs to know to decide, in Markdown (mermaid fences allowed): what the agent found and the evidence. A client shows it as the Context section of the decision page. */
   background?: string
@@ -2728,6 +2745,8 @@ export interface OwnerAskChoice {
   cons?: string[]
   /** The option written out, in Markdown (mermaid fences allowed): what it changes, how, and why or why not. A client shows it as the option's section of the decision page. */
   detail?: string
+  /** What the person picks to complete the choice. folder: a client opens its folder window and sends the label, then ". " and the folder's path with the computer it is on. Nothing may send such a choice for the person. A client without a folder window lets the person write the path, with or without the label. */
+  picks?: "folder"
 }
 /** One question an agent asked its session's owner with ask_owner, and what became of it: still waiting (no outcome), answered by the owner's next message, or replaced by a newer ask before anyone answered. */
 export interface OwnerDecision {
@@ -3566,6 +3585,32 @@ export interface SessionsArchiveParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
 }
+/** Put one of the calling plugin's views beside a session, or change what is said of the one there. From a plugin's own connection only; a person's is refused not_allowed. The view must name the place focus in the plugin's manifest, or the answer is not_supported. A session has at most 8, and one more is refused plugin_limit_reached. applied is false when it already said the same. Kept in memory: a gateway that starts again has none. */
+export interface SessionsSetCompanionParams {
+  /** Canonical lowercase hyphenated UUID identifying the session within the authenticated organization. */
+  sessionId: string
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** Which of the plugin's views. */
+  view: string
+  /** What the page shows, in the plugin's own words. The page is told it in nessa/app-context. */
+  at?: string
+  /** What it is called, such as a phone's name. */
+  title: string
+  /** How it is doing now, in a few words. Absent when there is nothing to say. */
+  status?: string
+}
+/** Take a view away from beside a session. applied is false when it was not there. A plugin takes away only its own. */
+export interface SessionsRemoveCompanionParams {
+  /** Canonical lowercase hyphenated UUID identifying the session within the authenticated organization. */
+  sessionId: string
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The plugin whose view it is. A plugin leaves it out, since it can name only itself. A person leaves it out for a view of Nessa's own. */
+  pluginId?: string
+  /** Which view. */
+  view: string
+}
 /** Rename a session: the title sessions.list and a read show from now on. A later message does not rename it back. applied is false when it already has that title, and for a session nothing was said in, which has no title to change. */
 export interface SessionsRenameParams {
   /** Canonical lowercase hyphenated UUID identifying the session within the authenticated organization. */
@@ -4154,8 +4199,13 @@ export interface PluginPackage {
   /** Every file the manifest declares, each once. */
   assets: PluginPackageAsset[]
 }
-/** A place inside Nessa a view can be shown: the sidebar's top row, or a pane beside chats and terminals. */
-export const PluginViewPlace = { Sidebar: "sidebar", Pane: "pane" } as const
+/** A place inside Nessa a view can be shown: the sidebar's top row, a pane beside chats and terminals, a new tab in the app's own place, instead of Nessa's, or large, with the session it stands beside at its side (sessions.setCompanion). */
+export const PluginViewPlace = {
+  Sidebar: "sidebar",
+  Pane: "pane",
+  NewTab: "newTab",
+  Focus: "focus",
+} as const
 export type PluginViewPlace = (typeof PluginViewPlace)[keyof typeof PluginViewPlace]
 /** Where a view asks to open among the panes: in the focused pane's place, or beside it where there is room. */
 export const PluginViewOpens = { Here: "here", Beside: "beside" } as const
@@ -4452,6 +4502,8 @@ export interface InstalledPlugin {
   sessions?: number
   /** How many of the app's sessions are running a turn now. Absent when they could not be counted. */
   running?: number
+  /** Whether the app's package asks to start or change chats, so the app keeps chats of its own in its project. Absent when it does not. */
+  keepsSessions?: boolean
   /** Whether this app is pinned into the desktop sidebar. */
   mountedSidebar?: boolean
   /** Where its setup stands. Absent when it could not be read. */
@@ -5718,6 +5770,80 @@ export const SessionWork = {
   Returning: "returning",
 } as const
 export type SessionWork = (typeof SessionWork)[keyof typeof SessionWork]
+/** What a chat wants of a folder. ask: that the person links it. list: what is in it. read: a file's text. write: a new file, or new text for one it read. edit: one passage of a file it read. */
+export const FolderCallAction = {
+  Ask: "ask",
+  List: "list",
+  Read: "read",
+  Write: "write",
+  Edit: "edit",
+} as const
+export type FolderCallAction = (typeof FolderCallAction)[keyof typeof FolderCallAction]
+/** One thing a chat that runs on this machine wants from a folder on the computer it came from. That computer decides whether it may. */
+export interface FolderCall {
+  /** The call, for folderCalls.answer. */
+  callId: string
+  /** The chat that asks. */
+  sessionId: string
+  /** What it wants. */
+  action: FolderCallAction
+  /** The file or folder on that computer. */
+  path: string
+  /** What the chat needs the folder for. Only with ask. */
+  why?: string
+  /** The last name of the part listed before. Only with list. */
+  after?: string
+  /** The byte to read from. Only with read. */
+  offset?: number
+  /** What the chat read, so that a file changed since then is left alone. With edit, and with write onto a file that is there. */
+  version?: string
+  /** The file's new text. Only with write. */
+  content?: string
+  /** The passage to replace. Only with edit. */
+  oldText?: string
+  /** What takes its place. Only with edit. */
+  newText?: string
+}
+/** Fetch the next thing that chats on this machine want from folders on the caller's computer (folderCalls.take). It waits for one as long as waitSeconds says. Each call is handed over once: when the answer is lost, its chat is told that the outcome isn't known. */
+export interface FolderCallsTakeParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The chats that came from the caller's computer. Others are left out. */
+  sessionIds: string[]
+  /** The calls fetched before that the caller still works on. One that isn't named for a minute counts as lost. */
+  workingCallIds: string[]
+  /** How long to wait for one, in seconds. 0 answers at once. */
+  waitSeconds: number
+}
+/** The next call, when there is one. */
+export interface FolderCallsTakeResult {
+  /** The call. Null when none came. */
+  call: FolderCall | null
+  /** The calls named in workingCallIds that no chat waits for any more, because its turn was stopped or it gave up. */
+  endedCallIds: string[]
+  /** Whether any of the chats is at work, so that more may come. */
+  atWork: boolean
+}
+/** Say what came of a call (folderCalls.answer). A call nobody waits for any more is passed over. */
+export interface FolderCallsAnswerParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The call, as folderCalls.take gave it. */
+  callId: string
+  /** Whether it was done. */
+  done: boolean
+  /** What the chat's agent reads: the answer, or why there is none. */
+  said: string
+}
+/** A folder on this computer that a chat elsewhere waits for. */
+export interface SessionFolderAsk {
+  /** The question, for folderAsks.answer. */
+  askId: string
+  /** The folder. */
+  path: string
+  /** What the chat needs it for, in its agent's words. */
+  why: string
+}
 /** Where one chat runs that was moved to a box at least once (sessionPlaces.list). */
 export interface SessionPlace {
   /** The chat. It keeps its id wherever it runs. */
@@ -5730,6 +5856,8 @@ export interface SessionPlace {
   trouble: string | null
   /** What the person should know of its last move, for example that its files couldn't be joined. Null when there is nothing to tell. */
   told: string | null
+  /** The folder on this computer that the chat waits for. Null when it waits for none. */
+  folderAsk: SessionFolderAsk | null
 }
 /** Every chat of this gateway that was moved to a box at least once. A chat that isn't listed runs here. */
 export interface SessionPlaceList {
@@ -5762,6 +5890,118 @@ export const SessionPlaceErrorCode = {
 } as const
 export type SessionPlaceErrorCode =
   (typeof SessionPlaceErrorCode)[keyof typeof SessionPlaceErrorCode]
+/** Which side of a handover this gateway is on. given: a chat from here was handed to someone. received: someone's chat was accepted here. */
+export const HandoverSide = { Given: "given", Received: "received" } as const
+export type HandoverSide = (typeof HandoverSide)[keyof typeof HandoverSide]
+/** How far a handover is. asked: the other person hasn't accepted yet. theirs: the other person has the chat. returning: it is on its way back to the one who handed it off. arriving: an accepted chat is being taken in. here: a received chat is open here. over: a received chat went back, and stays here to read. A chat takes messages only when it is here. */
+export const HandoverStage = {
+  Asked: "asked",
+  Theirs: "theirs",
+  Returning: "returning",
+  Arriving: "arriving",
+  Here: "here",
+  Over: "over",
+} as const
+export type HandoverStage = (typeof HandoverStage)[keyof typeof HandoverStage]
+/** One chat that is handed off, or that someone handed to this gateway (handovers.list). A chat that is back with its owner isn't listed. */
+export interface Handover {
+  /** The chat on this gateway. */
+  sessionId: string
+  /** Which side this gateway is on. */
+  side: HandoverSide
+  /** How far it is. */
+  stage: HandoverStage
+  /** The username of the other person. */
+  username: string
+  /** Why the step it is on failed last, in words for the person. The step is tried again by itself. Null when nothing failed. */
+  trouble: string | null
+  /** What the person should know of it, for example that the other person took it back. Null when there is nothing to tell. */
+  told: string | null
+}
+/** The chats of this gateway that are handed off or were received. */
+export interface HandoverList {
+  /** The handovers, in the order of their chats' ids. */
+  items: Handover[]
+  /** False when there are more than are listed, or one could not be read. */
+  complete: boolean
+}
+/** A chat that someone asks the person signed in here to take (handovers.listAsks). */
+export interface HandoverAsk {
+  /** The invitation. */
+  invitationId: string
+  /** The username of the person who asks. */
+  username: string
+  /** The chat's title. Null when it has none, or can't be opened with this gateway's account key. */
+  title: string | null
+  /** How much there is to fetch. */
+  bytes: number
+  /** When it was asked, in Unix milliseconds. */
+  askedAtMs: number
+}
+/** The invitations that wait for an answer of the person signed in here. They are read from Nessa Cloud. */
+export interface HandoverAskList {
+  /** The invitations, the oldest first. */
+  items: HandoverAsk[]
+  /** False when more wait than are listed. */
+  complete: boolean
+  /** Why they can't be read now, in words for the person. Null when they were read. The list is empty when it is set. */
+  trouble: string | null
+}
+/** Hand a chat off to a person (handovers.start). The chat stops taking messages here at once. The rest goes on by itself, also after a restart, and handovers.list shows it. */
+export interface HandoversStartParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The chat. */
+  sessionId: string
+  /** The username of the person who gets it. */
+  username: string
+}
+/** Take the chat of an invitation (handovers.accept). It answers once the chat is open here, or with why it isn't yet. */
+export interface HandoversAcceptParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The invitation. */
+  invitationId: string
+  /** The project here that the chat goes in, one projects.list returns. Null puts it in none. */
+  projectId: string | null
+}
+/** Say no to an invitation (handovers.decline). */
+export interface HandoversDeclineParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The invitation. */
+  invitationId: string
+}
+/** How a handover should end. cancel: only if the other person hasn't accepted yet. take_back: also when they have, without what they wrote. hand_back: the receiver returns the chat with what was written. */
+export const HandoverWish = {
+  Cancel: "cancel",
+  TakeBack: "take_back",
+  HandBack: "hand_back",
+} as const
+export type HandoverWish = (typeof HandoverWish)[keyof typeof HandoverWish]
+/** End a handover (handovers.end). It goes on by itself, and handovers.list shows it. */
+export interface HandoversEndParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The chat. */
+  sessionId: string
+  /** How it should end. */
+  wish: HandoverWish
+}
+/** What became of what was asked of a handover. */
+export interface HandoverResult {
+  /** The handover as it stands, or null when there is none. */
+  handover: Handover | null
+  /** Why it isn't done, in words for the person, for example that nobody has this username. When handover is set too, it is tried again by itself. Null when it was done or goes on. */
+  stays: string | null
+}
+/** Why a handover could not be read or changed. session_not_found: there is no such chat for the caller to hand over. unavailable: something here could not be read or written. audit_unavailable: it could not be recorded. */
+export const HandoverErrorCode = {
+  SessionNotFound: "session_not_found",
+  Unavailable: "unavailable",
+  AuditUnavailable: "audit_unavailable",
+} as const
+export type HandoverErrorCode = (typeof HandoverErrorCode)[keyof typeof HandoverErrorCode]
 /** Why a key for threads on machines of their own was refused. away_key_not_taken: this agent can't run on a key. unavailable: the vault could not be read or written. audit_unavailable: it could not be recorded. Nothing was done, unless the answer says that the outcome is unknown: then list the keys. vault_locked: unlock the vault first. */
 export const AwayKeyErrorCode = {
   AwayKeyNotTaken: "away_key_not_taken",
@@ -8313,6 +8553,93 @@ export interface CloudChoice {
   /** The cloud chosen for new thread VMs. */
   cloud: Cloud
 }
+/** A usual place on a computer. */
+export const MachinePlaceKind = {
+  Home: "home",
+  Desktop: "desktop",
+  Documents: "documents",
+  Downloads: "downloads",
+} as const
+export type MachinePlaceKind = (typeof MachinePlaceKind)[keyof typeof MachinePlaceKind]
+/** A usual place on this computer. */
+export interface MachinePlace {
+  /** Which one it is. */
+  kind: MachinePlaceKind
+  /** The folder's name. */
+  name: string
+  /** The folder, as a whole path. */
+  path: string
+}
+/** The usual places of this computer. */
+export interface MachineFoldersListPlacesResult {
+  /** The home folder first, then the ones that are there. */
+  items: MachinePlace[]
+}
+/** What a name in a folder is. */
+export const MachineEntryKind = { Folder: "folder", File: "file" } as const
+export type MachineEntryKind = (typeof MachineEntryKind)[keyof typeof MachineEntryKind]
+/** One name in a folder of this computer. */
+export interface MachineEntry {
+  /** The name. */
+  name: string
+  /** Where it is, as a whole path. */
+  path: string
+  /** What it is. A link is what it leads to. */
+  kind: MachineEntryKind
+  /** True for a folder that git keeps. */
+  repository: boolean
+  /** When it was last changed, in milliseconds since 1970. Absent when the computer doesn't say. */
+  changedAtMs?: number
+}
+/** List what is in a folder of this computer (machineFolders.list). Only for who may administer it. */
+export interface MachineFoldersListParams {
+  /** The folder, as a whole path. */
+  path: string
+  /** The previous page's next. Omit for the first page. */
+  after?: string
+}
+/** One page of what is in a folder. */
+export interface MachineFoldersListResult {
+  /** The folder, as a whole path. */
+  path: string
+  /** Its folders and files by name, without those that begin with a dot. */
+  items: MachineEntry[]
+  /** Send as after to read the next page. Absent at the end. */
+  next?: string
+}
+/** Look for a name below a folder of this computer (machineFolders.search). Only for who may administer it. */
+export interface MachineFoldersSearchParams {
+  /** Where to look, as a whole path. */
+  path: string
+  /** Part of the name, in any case. */
+  words: string
+}
+/** The names found below a folder, the nearest first. */
+export interface MachineFoldersSearchResult {
+  /** The folders and files found. */
+  items: MachineEntry[]
+  /** True when there may be more than was found in time. */
+  truncated: boolean
+}
+/** Make a folder on this computer (machineFolders.create). Only for who may administer it. */
+export interface MachineFoldersCreateParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The folder to make it in, as a whole path. */
+  path: string
+  /** The new folder's name. */
+  name: string
+}
+/** Why a folder of this computer could not be listed or made. path_not_found: there is no such folder. not_a_folder: the path is a file. folder_denied: the computer doesn't let Nessa in. folder_exists: something there has the name. folder_name_refused: a folder can't have the name. */
+export const MachineFolderErrorCode = {
+  PathNotFound: "path_not_found",
+  NotAFolder: "not_a_folder",
+  FolderDenied: "folder_denied",
+  FolderExists: "folder_exists",
+  FolderNameRefused: "folder_name_refused",
+} as const
+export type MachineFolderErrorCode =
+  (typeof MachineFolderErrorCode)[keyof typeof MachineFolderErrorCode]
 /** Typed refusals of the AWS setup and sign-in methods. Unavailable: this gateway does not offer the setup. Not open: no setup is open. Moved on: the press named a setup or an attempt that is over. Signed out: the profile signs in with the browser and has to be signed in again. Denied, unavailable and stuck say why opening the profile's AWS clients or reading the release failed. Region unknown: Nessa cannot sign in through that region. No browser sign-in: the profile gets its keys another way. Sign-in not open and moved on: no sign-in was started, or the press named one that is over or something that was not shown. Audit unavailable: the record of who asked could not be kept, so nothing was asked for or its record is missing. */
 export const AwsSetupErrorCode = {
   InvalidRequest: "invalid_request",
@@ -11609,6 +11936,59 @@ export const DeviceGrantErrorCode = {
 } as const
 export type DeviceGrantErrorCode =
   (typeof DeviceGrantErrorCode)[keyof typeof DeviceGrantErrorCode]
+/** A folder on this computer that every chat of a project may read and change, also from another machine. */
+export interface LinkedFolder {
+  /** The folder's canonical path. */
+  path: string
+}
+/** The folders linked to one project. */
+export interface LinkedFolderList {
+  /** The folders, in the order of their paths. */
+  items: LinkedFolder[]
+}
+/** List the folders linked to a project (linkedFolders.list). */
+export interface LinkedFoldersListParams {
+  /** The project. */
+  projectId: string
+}
+/** Let every chat of a project read and change a folder on this computer, also from another machine (linkedFolders.add). Every use is decided by Cedar and recorded. Only who may change the project's settings links, and not from a paired device. */
+export interface LinkedFoldersAddParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The project. */
+  projectId: string
+  /** The folder, as a whole path. */
+  path: string
+}
+/** Take a linked folder back from a project (linkedFolders.remove). A folder that isn't linked is passed over. */
+export interface LinkedFoldersRemoveParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The project. */
+  projectId: string
+  /** The folder, as a whole path. */
+  path: string
+}
+/** Say yes or no to a chat that waits for a folder (folderAsks.answer). Yes links the folder to the chat's project. */
+export interface FolderAsksAnswerParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The question, as sessionPlaces.list shows it. */
+  askId: string
+  /** Whether the project's chats may use the folder. */
+  allow: boolean
+}
+/** Why a project's linked folders could not be read or changed. folder_ask_gone: the chat no longer waits for an answer. too_many_folders: the project's linked folders no longer fit in one list. path_not_found: there is no such folder. not_a_folder: the path is not a folder. folder_not_supported: the folder's path is not text. unavailable: they could not be read or saved, or the decision could not be recorded. */
+export const LinkedFolderErrorCode = {
+  FolderAskGone: "folder_ask_gone",
+  TooManyFolders: "too_many_folders",
+  NotAFolder: "not_a_folder",
+  PathNotFound: "path_not_found",
+  FolderNotSupported: "folder_not_supported",
+  Unavailable: "unavailable",
+} as const
+export type LinkedFolderErrorCode =
+  (typeof LinkedFolderErrorCode)[keyof typeof LinkedFolderErrorCode]
 /** Why the gateway refused folderGrants.set, folderGrants.revoke or folderGrants.list. unavailable: the grants or the pairing could not be read or saved, or the decision could not be recorded; when the answer says so, a change may have been saved. path_not_found: there is no such folder. not_a_folder: the path is not a folder. folder_not_supported: the folder's path is not text. request_reused: the request id was used for something else. device_not_paired: no device is paired with that credential. */
 export const FolderGrantErrorCode = {
   Unavailable: "unavailable",
@@ -13167,8 +13547,18 @@ export interface CloudUsage {
   /** When Nessa Cloud was asked, in milliseconds since the Unix epoch. */
   readAtMs: number
 }
-/** A kind of tab an installed app may ask for. page: a web page. session: a session in the app's own project. */
-export const TabKind = { Page: "page", Session: "session" } as const
+/** A kind of tab an installed app may ask for. page: a web page. session: a session in the app's own project. artifact: one artifact of such a session. view: the app's own page once more, showing one thing of its own. browser: an empty browser tab. terminal: a new terminal of the person's. artifacts: the list of artifacts in the app's own project. sessions: the list of its sessions. newSession: an unsent message to a new one. The last two need the right to change sessions. */
+export const TabKind = {
+  Page: "page",
+  Session: "session",
+  Artifact: "artifact",
+  View: "view",
+  Browser: "browser",
+  Terminal: "terminal",
+  Artifacts: "artifacts",
+  Sessions: "sessions",
+  NewSession: "newSession",
+} as const
 export type TabKind = (typeof TabKind)[keyof typeof TabKind]
 /** Ask to open one tab beside the app, from an installed app's own connection only. The gateway decides and opens nothing itself; the window opens the tab on a yes. Admitted when the person left window.change on, and what it names by app_call.shape. Exactly the field its kind needs is given, or the ask is invalid_request. A person's connection is refused not_allowed. */
 export interface WindowOpenTabParams {
@@ -13176,8 +13566,14 @@ export interface WindowOpenTabParams {
   kind: TabKind
   /** For a page: an http or https address with no user name or password in it. */
   url?: string
-  /** For a chat: the chat, in the app's own project. */
+  /** For a chat: the chat, in the app's own project. For an artifact: the chat that holds it, in the app's own project. */
   sessionId?: string
+  /** For an artifact: which one. The gateway decides by the chat alone; the window reads the artifact through that chat, so an artifact of another chat is not found. */
+  artifactId?: ArtifactId
+  /** For a view: what that page shows, in the app's own words. The page is told it in nessa/app-context. The app has one tab for each. */
+  at?: string
+  /** For a view: what the tab is called. Asked for again with another title, the open tab takes the new one. */
+  title?: string
 }
 /** The app may open the tab it asked for. */
 export interface WindowOpenTabResult {
@@ -14238,6 +14634,8 @@ export const ProductMethod = {
   SessionsClose: "sessions.close",
   SessionsArchive: "sessions.archive",
   SessionsUnarchive: "sessions.unarchive",
+  SessionsSetCompanion: "sessions.setCompanion",
+  SessionsRemoveCompanion: "sessions.removeCompanion",
   SessionsRename: "sessions.rename",
   SessionsListDecisions: "sessions.listDecisions",
   DecisionsSetAutoPick: "decisions.setAutoPick",
@@ -14291,8 +14689,16 @@ export const ProductMethod = {
   SessionCopiesClose: "sessionCopies.close",
   SessionCopiesPack: "sessionCopies.pack",
   SessionCopiesDelete: "sessionCopies.delete",
+  FolderCallsTake: "folderCalls.take",
+  FolderCallsAnswer: "folderCalls.answer",
   SessionPlacesList: "sessionPlaces.list",
   SessionPlacesMove: "sessionPlaces.move",
+  HandoversList: "handovers.list",
+  HandoversListAsks: "handovers.listAsks",
+  HandoversStart: "handovers.start",
+  HandoversAccept: "handovers.accept",
+  HandoversDecline: "handovers.decline",
+  HandoversEnd: "handovers.end",
   AgentsList: "agents.list",
   AgentsListDetails: "agents.listDetails",
   AgentsApplyLaunchSources: "agents.applyLaunchSources",
@@ -14384,6 +14790,10 @@ export const ProductMethod = {
   GrantsSet: "grants.set",
   GrantsRevoke: "grants.revoke",
   GrantsList: "grants.list",
+  LinkedFoldersAdd: "linkedFolders.add",
+  LinkedFoldersRemove: "linkedFolders.remove",
+  LinkedFoldersList: "linkedFolders.list",
+  FolderAsksAnswer: "folderAsks.answer",
   FolderGrantsSet: "folderGrants.set",
   FolderGrantsRevoke: "folderGrants.revoke",
   FolderGrantsList: "folderGrants.list",
@@ -14444,6 +14854,10 @@ export const ProductMethod = {
   BoxesGetProvider: "boxes.getProvider",
   BoxesSetProvider: "boxes.setProvider",
   PreviewsOpen: "previews.open",
+  MachineFoldersListPlaces: "machineFolders.listPlaces",
+  MachineFoldersList: "machineFolders.list",
+  MachineFoldersSearch: "machineFolders.search",
+  MachineFoldersCreate: "machineFolders.create",
   AwsSetupListProfiles: "awsSetup.listProfiles",
   AwsSetupBegin: "awsSetup.begin",
   AwsSetupGet: "awsSetup.get",
@@ -14985,6 +15399,8 @@ export const productReadyMethods = [
   "sessions.close",
   "sessions.archive",
   "sessions.unarchive",
+  "sessions.setCompanion",
+  "sessions.removeCompanion",
   "sessions.rename",
   "sessions.listDecisions",
   "decisions.setAutoPick",
@@ -15038,8 +15454,16 @@ export const productReadyMethods = [
   "sessionCopies.close",
   "sessionCopies.pack",
   "sessionCopies.delete",
+  "folderCalls.take",
+  "folderCalls.answer",
   "sessionPlaces.list",
   "sessionPlaces.move",
+  "handovers.list",
+  "handovers.listAsks",
+  "handovers.start",
+  "handovers.accept",
+  "handovers.decline",
+  "handovers.end",
   "agents.list",
   "agents.listDetails",
   "agents.applyLaunchSources",
@@ -15131,6 +15555,10 @@ export const productReadyMethods = [
   "grants.set",
   "grants.revoke",
   "grants.list",
+  "linkedFolders.add",
+  "linkedFolders.remove",
+  "linkedFolders.list",
+  "folderAsks.answer",
   "folderGrants.set",
   "folderGrants.revoke",
   "folderGrants.list",
@@ -15191,6 +15619,10 @@ export const productReadyMethods = [
   "boxes.getProvider",
   "boxes.setProvider",
   "previews.open",
+  "machineFolders.listPlaces",
+  "machineFolders.list",
+  "machineFolders.search",
+  "machineFolders.create",
   "awsSetup.listProfiles",
   "awsSetup.begin",
   "awsSetup.get",
@@ -15490,6 +15922,8 @@ export const productMethodGrants = {
   "sessions.close": "sessions.change",
   "sessions.archive": "sessions.change",
   "sessions.unarchive": "sessions.change",
+  "sessions.setCompanion": "sessions.change",
+  "sessions.removeCompanion": "sessions.change",
   "sessions.rename": "sessions.change",
   "sessions.listDecisions": "sessions.read",
   "decisions.setAutoPick": "sessions.change",
@@ -15543,8 +15977,16 @@ export const productMethodGrants = {
   "sessionCopies.close": "machines.manage",
   "sessionCopies.pack": "machines.manage",
   "sessionCopies.delete": "machines.manage",
+  "folderCalls.take": "machines.manage",
+  "folderCalls.answer": "machines.manage",
   "sessionPlaces.list": "machines.manage",
   "sessionPlaces.move": "machines.manage",
+  "handovers.list": "machines.manage",
+  "handovers.listAsks": "machines.manage",
+  "handovers.start": "machines.manage",
+  "handovers.accept": "machines.manage",
+  "handovers.decline": "machines.manage",
+  "handovers.end": "machines.manage",
   "agents.list": "agents.read",
   "agents.listDetails": "agents.read",
   "agents.applyLaunchSources": "agents.manage",
@@ -15636,6 +16078,10 @@ export const productMethodGrants = {
   "grants.set": "sharing.manage",
   "grants.revoke": "sharing.manage",
   "grants.list": "sharing.manage",
+  "linkedFolders.add": "sharing.manage",
+  "linkedFolders.remove": "sharing.manage",
+  "linkedFolders.list": "sharing.manage",
+  "folderAsks.answer": "sharing.manage",
   "folderGrants.set": "sharing.manage",
   "folderGrants.revoke": "sharing.manage",
   "folderGrants.list": "sharing.manage",
@@ -15696,6 +16142,10 @@ export const productMethodGrants = {
   "boxes.getProvider": "machines.manage",
   "boxes.setProvider": "machines.manage",
   "previews.open": "window.manage",
+  "machineFolders.listPlaces": "machines.manage",
+  "machineFolders.list": "machines.manage",
+  "machineFolders.search": "machines.manage",
+  "machineFolders.create": "machines.manage",
   "awsSetup.listProfiles": "machines.manage",
   "awsSetup.begin": "machines.manage",
   "awsSetup.get": "machines.manage",

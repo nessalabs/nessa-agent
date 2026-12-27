@@ -1,0 +1,37 @@
+.handover-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 10px 12px 10px 16px;
+  border-radius: var(--desktop-radius-xl);
+  background: color-mix(in oklab, var(--foreground) 4%, transparent);
+  color: var(--foreground);
+  font-size: var(--desktop-text-body);
+}
+
+.handover-person {
+  flex: none;
+  width: 24px;
+  height: 24px;
+}
+
+.handover-words {
+  flex: 1;
+  min-width: 0;
+}
+
+.handover-words p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.handover-words .handover-note {
+  margin-top: 2px;
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-footnote);
+}
+
+.handover-bar > button {
+  flex: none;
+}

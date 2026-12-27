@@ -186,7 +186,7 @@ trust tag, and the app then shows under Installed.
   puts in it ([plugin client](plugin-client.md)). `nessa/forget` `{id}` gives a call or
   a `nessa/open` up. The window drops it without an answer if it was not sent yet, and
   answers one that was. The window tells each document the app's
-  own project, from `plugins.list`, as `nessa/app-context` `{projectId, view, place}`,
+  own project, from `plugins.list`, as `nessa/app-context` `{projectId, view, place, at}`,
   since an issue call names its project. It tells a document only after that
   document says it listens, `{jsonrpc: "2.0", method: "nessa/ready"}` posted
   once its listener is in place, and again whenever the project changes: the
@@ -439,7 +439,7 @@ trust tag, and the app then shows under Installed.
   Required scenarios: team-approves-version, team-blocks-domain, block-ends-live-app, registry-lists-source, blocked-app-admitted-nothing, half-removed-stays-refused, retried-block-answered, removal-outcome-kept, approval-needs-source
 - **PLUGIN-007**: An app may ask for the sidebar top row (a view whose `places` lists `sidebar`, APPPANE-001); the sheet shows it, accepting sets the existing mount, and the person can move it later.
   Required scenarios: slot-top-row, slot-none-project-only, place-accepted
-- **PLUGIN-008**: Setting an app up makes one project for that install, its view the first tab, and starts no conversation; a retried setup finds the same project; a reinstall makes a new one.
+- **PLUGIN-008**: Setting an app up makes one project for that install, shown only as the app itself ([SPACE-006](../issues/spaces.md)), and starts no conversation; a retried setup finds the same project; a reinstall makes a new one.
   Required scenarios: one-project-per-install, retried-setup-same-project, reinstall-new-project
 - **PLUGIN-009**: An app reaches only its own project unless it was granted reading all chats (`sessions.read.everywhere`) or using all chats (`sessions.change.everywhere`), which [full chat access](plugin-chat-access.md) defines. Its issue calls stay in its own project, where a missing issue or parent is refused just as one in another project is and a list's head counts only the issues it was shown, unless the person granted it issues everywhere (`issues.read.everywhere`, `issues.change.everywhere`) and Cedar admits that reach; an organization policy can forbid it.
   Required scenarios: own-project-only, granted-read-others, issues-own-project-only, granted-all-issues
@@ -447,7 +447,7 @@ trust tag, and the app then shows under Installed.
   Required scenarios: artifact-by-app, issue-by-app, library-filters-by-app, library-app-menu-offers-apps-that-exist
 - **PLUGIN-011**: Uninstall ends the app through AppPrincipalTeardown and also removes its project and the conversations started in it, under the app's gate, so a reinstall starts with a new project and none of the old chats. A placement left by a create that never wrote its chat is let go, with every create held off, before the project goes. A folder Nessa made for the project is let go once the project is gone; if that fails, a retry of the uninstall lets it go even though the project row is already removed.
   Required scenarios: uninstall-leaves-nothing, reinstall-starts-clean
-- **PLUGIN-016**: An app starts chats in the project made for its install and lists and acts on them (send, steer, read) because the chat's project was made for it; the person owns every such chat, so it is listed and controlled like the rest of the project. Each such chat, whoever started it, still counts as the app's own work: its kept count, its running limit (across a restart too) and a stop of its work include it; only uninstall's removal of the project deletes it, never the app's own delete. An app reaches no chat in any other project this way, and drives one with full access only with `sessions.change.everywhere`.
+- **PLUGIN-016**: An app starts chats in the project made for its install and lists and acts on them (send, steer, read) because the chat's project was made for it; the person owns every such chat, so it is listed and controlled like the rest of the project. Each such chat, whoever started it, still counts as the app's own work: its kept count, its running limit (across a restart too) and a stop of its work include it, the chat of a workflow's step it began too ([WORKFLOW-036](workflows.md)); only uninstall's removal of the project deletes it, never the app's own delete. An app reaches no chat in any other project this way, and drives one with full access only with `sessions.change.everywhere`.
   Required scenarios: app-starts-chat-in-own-project, app-lists-own-project-chats, app-acts-on-own-project-chat, app-refused-other-project-chat, project-chats-count-toward-app-limits, restored-project-chat-work-counted-and-stopped
 - **PLUGIN-012**: An app's methods are reachable only from its own session (its own credential); agents and other apps can't call as it.
   Required scenarios: agent-cannot-call, other-app-cannot-call
@@ -473,6 +473,8 @@ trust tag, and the app then shows under Installed.
   Required scenarios: folder-through-setup-sheet, folder-updates-installed, folder-refusal-said, folder-unfinished-said, replaced-gateway-changes-nothing
 - **PLUGIN-024**: A person who has never written a plugin gets from an empty folder to a page that works in Nessa by following [Your first plugin](../../../docs/guides/your-first-plugin.md), and to a changed version of it. The story takes every file and command of its three steps from that page, and presses the buttons it names.
   Required scenarios: guide-from-an-empty-folder
+- **PLUGIN-025**: An app's page in Nessa's window looks like the page of the window it stands in: Nessa hands it its own font files, as data that needs no network, as `--background` the color of what the page stands on, and as `--nessa-page-ground` a see-through one, for a page that lets the window's light through. All follow the theme that is on. A page uses them by naming them; one that brings its own font or color keeps it.
+  Required scenarios: same-font, same-ground
 
 ## Model rules
 

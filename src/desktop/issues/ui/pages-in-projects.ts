@@ -13,8 +13,9 @@ export function usePagesInProjects(projectsShown: boolean): void {
     (root) =>
       !projectsShown &&
       (pagesOf(root.workspace.panes).length > 0 ||
-        shownTab((root as unknown as WithIssues).issues.places)?.tab?.kind ===
-          "artifact"),
+        ["artifact", "view"].includes(
+          shownTab((root as unknown as WithIssues).issues.places)?.tab?.kind ?? "",
+        )),
   )
   useLayoutEffect(() => {
     if (stranded) dispatch(issuesActions.allShown())

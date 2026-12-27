@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { folderName, publishedKeys, tokens } from "./chat-context"
+import { folderName } from "../../model/folder-name"
+import { publishedKeys, tokens } from "./chat-context"
 
 describe("Chat context's words", () => {
   it("names a folder by the last part of its path", () => {

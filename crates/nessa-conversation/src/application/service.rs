@@ -1,4 +1,5 @@
 mod chat_ports;
+mod companions;
 mod creating;
 mod ending;
 mod moving;
@@ -117,6 +118,7 @@ pub use reviewing::voice_reads::{DecisionForCall, VoiceRead, VoiceReadAnswer, Vo
 pub use sending::host_notes::{HostNoteError, HostNoteGate, HostNoteVerdicts};
 pub use sending::mutation::SubmittedCommand;
 pub use sending::plans::PlanWriteError;
+pub use sending::project_notices::{PersonMessage, ProjectNoticeStore, WaitingNotice};
 pub use sending::scheduled_messages::FENCE_LEASE_MS;
 pub use sending::scheduled_messages::{
     Continuation, HistoryGeneration, PlanToken, PreferenceCommandOutcome, PreferenceCommandReceipt,
@@ -166,6 +168,8 @@ pub use tools::directory_tools::{
     DirectoryToolAnswer, DirectoryToolRequest, FolderGrantError, MAX_DIRECTORY_LIST_ENTRIES,
     MAX_DIRECTORY_READ_BYTES, MAX_DIRECTORY_WRITE_BYTES,
 };
+pub use tools::linked_folders::FolderUser;
+pub use tools::project_messages::{MOST_TURNS_WITHOUT_PERSON, OWN_WORDS_ONLY, WAITS_FOR_PERSON};
 pub use tools::terminals::{ConversationFolder, TerminalOrigin, TerminalPlace};
 pub use tools::workspace_windows::{
     PaneConversation, WindowControlError, WindowControlled, WindowReading, WindowTarget,
@@ -346,6 +350,7 @@ pub struct RequestedConversation {
     pub environment: Option<String>,
     /// The channel it is in for its whole life; `None` is the default one.
     pub channel: Option<crate::domain::ChannelId>,
+    pub begun_by: Option<PrincipalId>,
     /// Whether it is a fork. A fork runs here, as its source does, and
     /// names no `environment`; it asks for its source's `channel` too.
     pub fork: bool,
@@ -870,7 +875,7 @@ pub(super) enum Writer {
     /// A message from another turn's agent, with gateway-verified origin.
     Agent(AgentSource),
     /// Retain report admission through its supervised queue write.
-    ThreadReport {
+    Relayed {
         source: AgentSource,
         _admission: Arc<OwnedMutexGuard<()>>,
     },
@@ -903,9 +908,7 @@ impl Writer {
     fn initiation(&self) -> Initiation {
         match self {
             Self::Person(initiation, _) => initiation.clone(),
-            Self::Agent(source) | Self::ThreadReport { source, .. } => {
-                Initiation::agent(source.clone())
-            }
+            Self::Agent(source) | Self::Relayed { source, .. } => Initiation::agent(source.clone()),
             Self::App { .. } | Self::Internal | Self::Plugin(_) => Initiation::owner(),
             Self::Nudge(initiation) => initiation.clone(),
         }
@@ -919,13 +922,13 @@ impl Writer {
             Self::Agent(_) | Self::Plugin(_) => false,
             Self::Internal | Self::Nudge(_) => false,
             Self::App { .. } => true,
-            Self::ThreadReport { .. } => false,
+            Self::Relayed { .. } => false,
         }
     }
     fn sender(&self) -> MessageSender {
         match self {
             Self::Person(_, _) => MessageSender::Person,
-            Self::Agent(source) | Self::ThreadReport { source, .. } => {
+            Self::Agent(source) | Self::Relayed { source, .. } => {
                 MessageSender::Agent(source.clone())
             }
             Self::Internal | Self::Nudge(_) => MessageSender::Internal,
@@ -951,9 +954,7 @@ impl Writer {
     fn opening_ended(&self) -> bool {
         match self {
             Self::Agent(_) | Self::Plugin(_) => false,
-            Self::Person(_, _) | Self::ThreadReport { .. } | Self::Internal | Self::Nudge(_) => {
-                false
-            }
+            Self::Person(_, _) | Self::Relayed { .. } | Self::Internal | Self::Nudge(_) => false,
             Self::App {
                 apps, epoch, mount, ..
             } => apps.admit(*epoch, mount).is_err(),
@@ -1223,6 +1224,7 @@ struct Inner {
     /// What getting each conversation's cloud machine ready is doing
     /// (`bind_setup_steps`); unbound, no view lists any.
     setup: OnceLock<Arc<super::SetupSteps>>,
+    companions: super::Companions,
     /// Remembered permission rules. Unbound, no turn is offered a remember
     /// choice and no review is answered by a rule.
     permission_rules: Arc<OnceLock<Arc<dyn PermissionRules>>>,
@@ -1739,6 +1741,7 @@ impl ConversationService {
                 drive: Arc::new(OnceLock::new()),
                 directory: Arc::new(OnceLock::new()),
                 setup: OnceLock::new(),
+                companions: super::Companions::default(),
                 permission_rules: Arc::new(OnceLock::new()),
                 creating: creating::CreatingState::new(message_commit_clock, creation_audit),
                 sending: sending::SendingState::new(turn_origin_audit),
@@ -1778,11 +1781,19 @@ impl ConversationService {
         id: &ConversationId,
         caller: &ConversationCaller,
     ) -> Result<(), ConversationError> {
+        self.viewed(id, caller).await.map(drop)
+    }
+
+    async fn viewed(
+        &self,
+        id: &ConversationId,
+        caller: &ConversationCaller,
+    ) -> Result<Conversation, ConversationError> {
         let record = load_conversation(self.inner.metadata.as_ref(), id)
             .await?
             .ok_or(ConversationError::NotFound)?;
         self.access().admit_reader(&record, caller)?;
-        Ok(())
+        Ok(record)
     }
 
     /// Bind what tells each conversation's view how its cloud machine is
@@ -2490,11 +2501,24 @@ pub use tools::app_calls::{
 };
 
 #[cfg(any(test, feature = "test-support"))]
+pub fn project_notice_delivery_id_for_test(
+    watcher: &ConversationId,
+    chat: &str,
+    execution: &str,
+) -> String {
+    sending::project_notices::delivery_id(watcher, chat, execution)
+}
+
+#[cfg(any(test, feature = "test-support"))]
 #[derive(Clone)]
 pub enum TestWriter {
     Person(Initiation, bool),
     Plugin(ExtensionAppId),
     Agent(AgentSource),
+    Relayed {
+        source: AgentSource,
+        _admission: Arc<OwnedMutexGuard<()>>,
+    },
     Internal,
 }
 
@@ -2544,6 +2568,7 @@ impl ConversationService {
             TestWriter::Person(initiation, remember) => Writer::Person(initiation, remember),
             TestWriter::Plugin(plugin) => Writer::Plugin(plugin),
             TestWriter::Agent(source) => Writer::Agent(source),
+            TestWriter::Relayed { source, _admission } => Writer::Relayed { source, _admission },
             TestWriter::Internal => Writer::Internal,
         };
         self.submit_as(id, caller, execution_id, message, mode, writer)
@@ -2561,6 +2586,18 @@ impl ConversationService {
 
     pub async fn test_live_agent(&self, id: &ConversationId) -> Option<Agent> {
         self.live(id).await.map(|live| live.agent.clone())
+    }
+
+    pub async fn test_check_project_message(
+        &self,
+        source: &super::AgentToolSource,
+        chat: &ConversationId,
+    ) -> Result<(), ConversationError> {
+        self.check_project_message(source, chat).await
+    }
+
+    pub async fn test_person_writes(&self, message: PersonMessage) -> Option<impl Drop> {
+        self.person_writes(message).await
     }
 
     pub async fn test_live_app_reviews(

@@ -47,6 +47,10 @@ export class PretendKeyService {
     this.account = account
   }
 
+  get shared(): PublicKey | undefined {
+    return this.approved?.publicKey
+  }
+
   get artifactKeys(): readonly StoredArtifactKey[] {
     return [...this.artifacts.values()]
   }

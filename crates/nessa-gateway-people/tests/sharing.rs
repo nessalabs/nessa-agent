@@ -226,6 +226,7 @@ impl GroupAdmin for Teams {
             membership: nessa_auth::domain::MembershipId::new(membership).unwrap(),
             principal: PrincipalId::new(principal).unwrap(),
             name: None,
+            role: MembershipRole::Member,
         };
         let active = GroupStatus::Active;
         let view = GroupsView {

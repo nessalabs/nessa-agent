@@ -14,6 +14,7 @@
  * bridge is one mount: it mints its `instanceId` when it is made, and releases
  * that mount once, the first time the view fails or ends (#384, M1–M7).
  */
+import { chatAt } from "../../../model/chat-address"
 import { appDocument, approvedDomains, cspPolicy } from "../model/csp"
 import { sandboxMethods } from "../model/sandbox-methods"
 import { appHostContext, changedContext, inlineMaxHeight } from "../model/host-context"
@@ -464,7 +465,7 @@ export function createAppBridge(options: BridgeOptions): AppBridge {
       case "ui/open-link": {
         // A link to one of the person's conversations opens it in the window,
         // never a browser: the app names it, the host shows it.
-        const session = sessionLink(message.url)
+        const session = chatAt(message.url)
         if (session !== undefined) {
           const openSession = options.host.openSession
           if (!openSession) return unsupported(id)
@@ -625,15 +626,6 @@ export function createAppBridge(options: BridgeOptions): AppBridge {
     },
     view: () => view,
   }
-}
-
-/**
- * The conversation id in a `nessa:session/<id>` link, or `undefined` for any
- * other URL. An id is the gateway's: letters, digits, `-` and `_`.
- */
-export function sessionLink(url: string): string | undefined {
-  const match = /^nessa:(?:\/\/)?session\/([A-Za-z0-9_-]{1,128})$/.exec(url)
-  return match?.[1]
 }
 
 /** `url` when it is an absolute `http` or `https` URL, as the URL parser spells it. */

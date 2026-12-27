@@ -1,6 +1,5 @@
+import { outputsAt } from "../../application/workspace-state"
 import { useCallback, useEffect, useMemo, useRef, type ReactNode } from "react"
-import { artifactIn } from "../../model/artifacts"
-import { parseQualifiedId } from "../../model/gateway-id"
 import { ArtifactDocument } from "../artifacts/artifact-document"
 import { ArtifactGlyph } from "../artifacts/artifact-glyph"
 import "../artifacts/artifacts.css"
@@ -80,12 +79,14 @@ export function ChatOutputs({
   }
   const active = shown.active ? byId.get(shown.active) : undefined
   const activeId = active?.artifactId
+  const gatewayId = useWorkspaceSelector((state) => outputsAt(state.workspace, sessionId))
   const artifact = useMemo(
-    () => (activeId === undefined ? undefined : artifactIn(sessionId, activeId)),
-    [sessionId, activeId],
+    () =>
+      activeId === undefined ? undefined : { gatewayId, artifactId: activeId, sessionId },
+    [gatewayId, sessionId, activeId],
   )
   const { menu, dialogs } = useOutputsMenu({
-    gatewayId: parseQualifiedId(sessionId).gatewayId,
+    gatewayId,
     sessionId,
     file: active,
   })

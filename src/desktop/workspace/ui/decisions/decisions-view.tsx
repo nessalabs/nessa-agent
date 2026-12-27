@@ -37,10 +37,12 @@ import {
 import { waitingForTurn } from "../failure-copy"
 import { failureWords, useDecisionAnswers, useWaitingAnswer } from "./decision-answers"
 import {
+  acceptable,
   acceptedByDefault,
   answerText,
   queueGroups,
   suggested,
+  toPick,
   type WaitingDecision,
 } from "../../model/waiting-decisions"
 import { hasStaleRuleBasis } from "../../model/decision-insights"
@@ -48,6 +50,7 @@ import "./decisions-accent.css"
 import "./decisions-view.css"
 import "./decisions-v2.css"
 import { DecisionDoc, optionId } from "./decision-doc"
+import { useFolderAnswer, type FolderQuestion } from "./folder-answer"
 import { DecisionPill, HeldPill, optionLetter, type PillMode } from "./decision-pill"
 import {
   selectActiveGatewayId,
@@ -265,270 +268,291 @@ export default function DecisionsSurface({
     close()
     link.open()
   }
-  const suggestible = shown.filter((each) => each.page === undefined).length
+  const suggestible = shown.filter(acceptable).length
+  const folder = useFolderAnswer((askId) =>
+    listed.some((each) => each.ask.askId === askId),
+  )
 
   return (
-    <Dialog
-      open
-      onOpenChange={(next) => {
-        if (!next) close()
-      }}
-      onEscapeKeyDown={(event) => {
-        if (
-          event.target instanceof Element &&
-          event.target.closest(
-            '[data-decision-pill] input, [data-decisions-project-filter="open"], .decisions-overview-edit',
+    <>
+      <Dialog
+        open
+        onOpenChange={(next) => {
+          if (!next) close()
+        }}
+        onEscapeKeyDown={(event) => {
+          if (
+            event.target instanceof Element &&
+            event.target.closest(
+              '[data-decision-pill] input, [data-decisions-project-filter="open"], .decisions-overview-edit',
+            )
           )
-        )
-          event.preventDefault()
-      }}
-      size="full"
-      title={title}
-      showCloseButton={false}
-      className="decisions-view"
-      overlayClassName={
-        modal
-          ? "decisions-view-overlay decisions-view-overlay-modal"
-          : "decisions-view-overlay"
-      }
-      data-decisions-view=""
-      data-place={modal ? "modal" : "page"}
-      onKeyDown={onKeyDown}
-    >
-      <div className="decisions-view-frame" data-side={side ? "open" : "closed"}>
-        <aside className="decisions-view-side" aria-label="Waiting on you" inert={!side}>
-          <div className="decisions-view-side-in">
-            <div className="decisions-view-side-top">
-              <Button
-                variant="plain"
-                size="icon-sm"
-                aria-label="Hide the list (⌘\)"
-                data-decisions-side="hide"
-                onClick={toggleSide}
-              >
-                <DesktopIcon name="sidebar" />
-              </Button>
-            </div>
-            {insights && !modal ? (
-              <SegmentedControl
-                className="decisions-view-places"
-                aria-label="Decisions"
-                value={place}
-                onValueChange={(next) => {
-                  if (next === "queue" || next === "overview") setPlace(next)
-                }}
-              >
-                <SegmentedControlOption value="queue" data-decisions-place="queue">
-                  Queue
-                </SegmentedControlOption>
-                <SegmentedControlOption value="overview" data-decisions-place="overview">
-                  Overview
-                </SegmentedControlOption>
-              </SegmentedControl>
-            ) : null}
-            <div className="decisions-view-head">
-              <span>{title}</span>
-              <span className="decisions-view-head-count">{waitingCount || ""}</span>
-              {modal ? null : <TalkThroughButton />}
-            </div>
-            <ScreeningLine />
-            <div className="decisions-view-lists">
-              <Queue
-                shown={shown}
-                answered={viewer.answered}
-                viewer={viewer}
-                front={overview ? undefined : decision?.ask.askId}
-                onGo={goTo}
-              />
-              <HelperRows />
-            </div>
-          </div>
-        </aside>
-        <section
-          className="decisions-view-sheet"
-          data-transcript={transcriptShown ? "open" : undefined}
-        >
-          <header className="decisions-view-bar">
-            {side || modal ? null : (
-              <Button
-                variant="plain"
-                size="icon-sm"
-                aria-label="Show the list (⌘\)"
-                data-decisions-side="show"
-                onClick={toggleSide}
-              >
-                <DesktopIcon name="sidebar" />
-              </Button>
-            )}
-            {modal ? null : (
-              <Button
-                variant="plain"
-                size="icon-sm"
-                aria-label="Back to the chat"
-                onClick={close}
-              >
-                <DesktopIcon name="chevronLeft" />
-              </Button>
-            )}
-            <p className="decisions-view-crumb" data-decisions-count="" hidden={modal}>
-              <span className="decisions-view-crumb-up">{title}</span>
-              <span className="decisions-view-crumb-sep" aria-hidden="true">
-                /
-              </span>
-              <span className="decisions-view-crumb-here">
-                {overview
-                  ? "Overview"
-                  : accepting
-                    ? "Accept all"
-                    : decision
-                      ? decision.title
-                      : shown.length
-                        ? ""
-                        : viewer.answered.length
-                          ? "All done"
-                          : "Nothing waiting"}
-              </span>
-            </p>
-            <div className="decisions-view-step">
-              {!modal && !overview && (suggestible > 1 || accepting) ? (
+            event.preventDefault()
+        }}
+        size="full"
+        title={title}
+        showCloseButton={false}
+        className="decisions-view"
+        overlayClassName={
+          modal
+            ? "decisions-view-overlay decisions-view-overlay-modal"
+            : "decisions-view-overlay"
+        }
+        data-decisions-view=""
+        data-place={modal ? "modal" : "page"}
+        onKeyDown={onKeyDown}
+      >
+        <div className="decisions-view-frame" data-side={side ? "open" : "closed"}>
+          <aside
+            className="decisions-view-side"
+            aria-label="Waiting on you"
+            inert={!side}
+          >
+            <div className="decisions-view-side-in">
+              <div className="decisions-view-side-top">
                 <Button
                   variant="plain"
-                  size="28"
-                  className="decisions-view-text-button"
-                  aria-pressed={accepting}
-                  data-decisions-accept-all=""
-                  onClick={() => setAccepting(!accepting)}
+                  size="icon-sm"
+                  aria-label="Hide the list (⌘\)"
+                  data-decisions-side="hide"
+                  onClick={toggleSide}
                 >
-                  Accept all
+                  <DesktopIcon name="sidebar" />
                 </Button>
+              </div>
+              {insights && !modal ? (
+                <SegmentedControl
+                  className="decisions-view-places"
+                  aria-label="Decisions"
+                  value={place}
+                  onValueChange={(next) => {
+                    if (next === "queue" || next === "overview") setPlace(next)
+                  }}
+                >
+                  <SegmentedControlOption value="queue" data-decisions-place="queue">
+                    Queue
+                  </SegmentedControlOption>
+                  <SegmentedControlOption
+                    value="overview"
+                    data-decisions-place="overview"
+                  >
+                    Overview
+                  </SegmentedControlOption>
+                </SegmentedControl>
               ) : null}
-              {linkLabel && !accepting && !overview ? (
+              <div className="decisions-view-head">
+                <span>{title}</span>
+                <span className="decisions-view-head-count">{waitingCount || ""}</span>
+                {modal ? null : <TalkThroughButton />}
+              </div>
+              <ScreeningLine />
+              <div className="decisions-view-lists">
+                <Queue
+                  shown={shown}
+                  answered={viewer.answered}
+                  viewer={viewer}
+                  front={overview ? undefined : decision?.ask.askId}
+                  onGo={goTo}
+                />
+                <HelperRows />
+              </div>
+            </div>
+          </aside>
+          <section
+            className="decisions-view-sheet"
+            data-transcript={transcriptShown ? "open" : undefined}
+          >
+            <header className="decisions-view-bar">
+              {side || modal ? null : (
                 <Button
                   variant="plain"
-                  size="28"
-                  className="decisions-view-text-button"
-                  data-decisions-issue=""
-                  onClick={openLink}
+                  size="icon-sm"
+                  aria-label="Show the list (⌘\)"
+                  data-decisions-side="show"
+                  onClick={toggleSide}
                 >
-                  {linkLabel}
+                  <DesktopIcon name="sidebar" />
                 </Button>
-              ) : null}
-              {shown.length && !accepting && !modal && !overview ? (
-                <span className="decisions-view-of" data-decisions-of="">
-                  {index + 1} / {shown.length}
-                </span>
-              ) : null}
-              {modal || overview ? null : (
-                <>
-                  <Button
-                    variant="plain"
-                    size="icon-sm"
-                    aria-label="Previous (K)"
-                    disabled={index <= 0 || accepting}
-                    data-decisions-step="previous"
-                    onClick={() => change({ type: "step", by: -1, listed })}
-                  >
-                    <DesktopIcon name="chevronUp" />
-                  </Button>
-                  <Button
-                    variant="plain"
-                    size="icon-sm"
-                    aria-label="Next (J)"
-                    disabled={index < 0 || index >= shown.length - 1 || accepting}
-                    data-decisions-step="next"
-                    onClick={() => change({ type: "step", by: 1, listed })}
-                  >
-                    <DesktopIcon name="chevronDown" />
-                  </Button>
-                </>
               )}
-              <Button variant="plain" size="icon-sm" aria-label="Close" onClick={close}>
-                <DesktopIcon name="close" />
-              </Button>
-            </div>
-          </header>
-          <div className="decisions-view-scroll">
-            {insights && !modal ? (
-              <SegmentedControl
-                className="decisions-view-places decisions-view-places-narrow"
-                aria-label="Decisions"
-                value={place}
-                onValueChange={(next) => {
-                  if (next === "queue" || next === "overview") setPlace(next)
-                }}
-              >
-                <SegmentedControlOption value="queue" data-decisions-place-narrow="queue">
-                  Queue
-                </SegmentedControlOption>
-                <SegmentedControlOption
-                  value="overview"
-                  data-decisions-place-narrow="overview"
+              {modal ? null : (
+                <Button
+                  variant="plain"
+                  size="icon-sm"
+                  aria-label="Back to the chat"
+                  onClick={close}
                 >
-                  Overview
-                </SegmentedControlOption>
-              </SegmentedControl>
-            ) : null}
-            {overview ? (
-              <DecisionsOverview
-                projectId={project}
-                onProject={chooseProject}
-                onAnswer={goTo}
-              />
-            ) : accepting ? (
-              <AcceptAll
-                decisions={shown.filter((each) => each.page === undefined)}
-                answerable={(each) => canSend(viewer, listed, each.sessionId, each.item)}
-                sending={viewer.flights}
-                onSend={(chosen) => {
-                  void Promise.all(
-                    chosen.map((each) => {
-                      const choice = suggested(each.ask)
-                      return choice
-                        ? send(each, choice.label, { choice: each.ask.recommended })
-                        : Promise.resolve(false)
-                    }),
-                  ).then((sent) => {
-                    if (sent.every(Boolean)) setAccepting(false)
-                  })
-                }}
-              />
-            ) : decision ? (
-              <DecisionPage
-                key={decision.ask.askId}
-                decision={decision}
-                listed={listed}
-                onLater={() => later(decision.ask.askId)}
-                keys={pageKeys}
-                reasonDock={reasonDock}
-                transcriptOpen={transcriptShown}
-                onTranscript={() => setTranscript(!transcriptShown)}
-                onOpenChat={() => {
-                  close()
-                  void store.dispatch(openSession({ sessionId: decision.sessionId }))
-                }}
-              />
-            ) : (
-              <AllDone
-                answered={viewer.answered}
-                onClose={close}
-                reasonDock={reasonDock}
-              />
-            )}
-            {viewer.held &&
-            (overview || accepting || decision?.item !== viewer.held.item) ? (
-              <HeldPill
-                words={viewer.held.text}
-                back={viewer.held.returning === true}
-                onUndo={() => {
-                  if (viewer.held) unhold(viewer.held.item)
-                }}
-              />
-            ) : null}
-          </div>
-        </section>
-        {transcriptShown ? <CallTranscript onClose={() => setTranscript(false)} /> : null}
-      </div>
-    </Dialog>
+                  <DesktopIcon name="chevronLeft" />
+                </Button>
+              )}
+              <p className="decisions-view-crumb" data-decisions-count="" hidden={modal}>
+                <span className="decisions-view-crumb-up">{title}</span>
+                <span className="decisions-view-crumb-sep" aria-hidden="true">
+                  /
+                </span>
+                <span className="decisions-view-crumb-here">
+                  {overview
+                    ? "Overview"
+                    : accepting
+                      ? "Accept all"
+                      : decision
+                        ? decision.title
+                        : shown.length
+                          ? ""
+                          : viewer.answered.length
+                            ? "All done"
+                            : "Nothing waiting"}
+                </span>
+              </p>
+              <div className="decisions-view-step">
+                {!modal && !overview && (suggestible > 1 || accepting) ? (
+                  <Button
+                    variant="plain"
+                    size="28"
+                    className="decisions-view-text-button"
+                    aria-pressed={accepting}
+                    data-decisions-accept-all=""
+                    onClick={() => setAccepting(!accepting)}
+                  >
+                    Accept all
+                  </Button>
+                ) : null}
+                {linkLabel && !accepting && !overview ? (
+                  <Button
+                    variant="plain"
+                    size="28"
+                    className="decisions-view-text-button"
+                    data-decisions-issue=""
+                    onClick={openLink}
+                  >
+                    {linkLabel}
+                  </Button>
+                ) : null}
+                {shown.length && !accepting && !modal && !overview ? (
+                  <span className="decisions-view-of" data-decisions-of="">
+                    {index + 1} / {shown.length}
+                  </span>
+                ) : null}
+                {modal || overview ? null : (
+                  <>
+                    <Button
+                      variant="plain"
+                      size="icon-sm"
+                      aria-label="Previous (K)"
+                      disabled={index <= 0 || accepting}
+                      data-decisions-step="previous"
+                      onClick={() => change({ type: "step", by: -1, listed })}
+                    >
+                      <DesktopIcon name="chevronUp" />
+                    </Button>
+                    <Button
+                      variant="plain"
+                      size="icon-sm"
+                      aria-label="Next (J)"
+                      disabled={index < 0 || index >= shown.length - 1 || accepting}
+                      data-decisions-step="next"
+                      onClick={() => change({ type: "step", by: 1, listed })}
+                    >
+                      <DesktopIcon name="chevronDown" />
+                    </Button>
+                  </>
+                )}
+                <Button variant="plain" size="icon-sm" aria-label="Close" onClick={close}>
+                  <DesktopIcon name="close" />
+                </Button>
+              </div>
+            </header>
+            <div className="decisions-view-scroll">
+              {insights && !modal ? (
+                <SegmentedControl
+                  className="decisions-view-places decisions-view-places-narrow"
+                  aria-label="Decisions"
+                  value={place}
+                  onValueChange={(next) => {
+                    if (next === "queue" || next === "overview") setPlace(next)
+                  }}
+                >
+                  <SegmentedControlOption
+                    value="queue"
+                    data-decisions-place-narrow="queue"
+                  >
+                    Queue
+                  </SegmentedControlOption>
+                  <SegmentedControlOption
+                    value="overview"
+                    data-decisions-place-narrow="overview"
+                  >
+                    Overview
+                  </SegmentedControlOption>
+                </SegmentedControl>
+              ) : null}
+              {overview ? (
+                <DecisionsOverview
+                  projectId={project}
+                  onProject={chooseProject}
+                  onAnswer={goTo}
+                />
+              ) : accepting ? (
+                <AcceptAll
+                  decisions={shown.filter(acceptable)}
+                  answerable={(each) =>
+                    canSend(viewer, listed, each.sessionId, each.item)
+                  }
+                  sending={viewer.flights}
+                  onSend={(chosen) => {
+                    void Promise.all(
+                      chosen.map((each) => {
+                        const choice = suggested(each.ask)
+                        return choice
+                          ? send(each, choice.label, { choice: each.ask.recommended })
+                          : Promise.resolve(false)
+                      }),
+                    ).then((sent) => {
+                      if (sent.every(Boolean)) setAccepting(false)
+                    })
+                  }}
+                />
+              ) : decision ? (
+                <DecisionPage
+                  key={decision.ask.askId}
+                  decision={decision}
+                  listed={listed}
+                  onLater={() => later(decision.ask.askId)}
+                  keys={pageKeys}
+                  onAskFolder={folder.ask}
+                  reasonDock={reasonDock}
+                  transcriptOpen={transcriptShown}
+                  onTranscript={() => setTranscript(!transcriptShown)}
+                  onOpenChat={() => {
+                    close()
+                    void store.dispatch(openSession({ sessionId: decision.sessionId }))
+                  }}
+                />
+              ) : (
+                <AllDone
+                  answered={viewer.answered}
+                  onClose={close}
+                  reasonDock={reasonDock}
+                />
+              )}
+              {viewer.held &&
+              (overview || accepting || decision?.item !== viewer.held.item) ? (
+                <HeldPill
+                  words={viewer.held.text}
+                  back={viewer.held.returning === true}
+                  onUndo={() => {
+                    if (viewer.held) unhold(viewer.held.item)
+                  }}
+                />
+              ) : null}
+            </div>
+          </section>
+          {transcriptShown ? (
+            <CallTranscript onClose={() => setTranscript(false)} />
+          ) : null}
+        </div>
+      </Dialog>
+      {folder.surface}
+    </>
   )
 }
 
@@ -629,6 +653,7 @@ function DecisionPage({
   listed,
   onLater,
   keys,
+  onAskFolder,
   onOpenChat,
   reasonDock,
   transcriptOpen,
@@ -638,6 +663,7 @@ function DecisionPage({
   listed: readonly WaitingDecision[]
   onLater: () => void
   keys: { current: ((event: KeyboardEvent) => void) | null }
+  onAskFolder: ((question: FolderQuestion) => void) | undefined
   onOpenChat: () => void
   reasonDock: ReactNode
   transcriptOpen: boolean
@@ -680,7 +706,11 @@ function DecisionPage({
   const ready = page
     ? canLock(viewer, listed, askId) && !answering
     : text !== undefined && canSend(viewer, listed, decision.sessionId, decision.item)
+  const unpicked =
+    !page && !answering && chosen && "choice" in chosen ? toPick(ask, chosen) : undefined
+  const goes = ready || (unpicked !== undefined && (onAskFolder !== undefined || !noting))
   const decide = () => {
+    if (unpicked !== undefined) return pick(unpicked)
     if (!ready) return
     if (!page) {
       if (!text) return
@@ -717,6 +747,14 @@ function DecisionPage({
           : [...picked, index].sort((a, b) => a - b),
       })
     else if (page) setDraft({ choice: index })
+    else if (ask.choices[index]?.picks && onAskFolder)
+      onAskFolder({
+        askId,
+        focuses: true,
+        sessionId: decision.sessionId,
+        question: ask.question,
+        onChosen: (note) => setDraft({ choice: index, note, noting: true }),
+      })
     else
       setDraft({
         choice: index,
@@ -836,6 +874,7 @@ function DecisionPage({
               letter: optionLetter(draft.choice),
               label: ask.choices[draft.choice]?.label ?? "",
               text: draft.note ?? "",
+              ...(ask.choices[draft.choice]?.picks ? { needs: "folder" as const } : {}),
             }
           : { kind: "choose" }
   const foldable = screensV2 && mode.kind === "choose" && !talking && !reasonDock
@@ -907,15 +946,15 @@ function DecisionPage({
       <DecisionDoc
         decision={decision}
         picked={picked}
+        note={
+          draft && "choice" in draft && !draft.noting && !held && !answering
+            ? draft.note
+            : undefined
+        }
         fromCall={fromCall}
         onNotTrue={page ? undefined : rethink}
         onOpenChat={onOpenChat}
       />
-      {draft && "choice" in draft && draft.note && !draft.noting ? (
-        <p className="decision-doc-then" data-decisions-note="">
-          {draft.note}
-        </p>
-      ) : null}
       {page && page.of > 1 && whole(viewer, listed, decision.item) && !answering ? (
         <div className="decision-doc-lede" data-decisions-whole="">
           Every part is decided.{" "}
@@ -943,7 +982,7 @@ function DecisionPage({
             <TalkPill
               view={talkView}
               transcriptOpen={transcriptOpen}
-              sendDisabled={!ready}
+              sendDisabled={!goes}
               onSend={decide}
               onUndo={() => unhold(decision.item)}
               onTranscript={onTranscript}
@@ -956,7 +995,7 @@ function DecisionPage({
             onUnfold={() => setFolded(false)}
             mode={mode}
             go={go}
-            goDisabled={!ready}
+            goDisabled={!goes}
             picked={picked}
             multiple={multiple}
             ownAllowed={ownAllowed}

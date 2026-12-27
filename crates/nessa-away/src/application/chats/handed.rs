@@ -22,6 +22,10 @@ impl Handed {
         format!("{chat}-{trip}")
     }
 
+    pub(super) fn back(chat: &str) -> String {
+        format!("{chat}-arrived")
+    }
+
     pub(super) fn key(name: &str) -> String {
         format!("history-{name}")
     }

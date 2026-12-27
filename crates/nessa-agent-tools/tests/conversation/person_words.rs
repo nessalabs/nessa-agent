@@ -5,7 +5,7 @@ use nessa_agent_domain::agent_execution::{
     executions::{Initiation, Initiator},
     prompts::{MessageSender, UserMessage},
 };
-use nessa_session_view::view::{AUTO_PICK_SURFACE, HELPER_SURFACE};
+use nessa_session_view::view::{AUTO_PICK_SURFACE, HELPER_SURFACE, ISSUES_SURFACE};
 use serde_json::{json, Value};
 
 type Sent = (UserMessage, Initiator);
@@ -131,6 +131,7 @@ async fn spec_words_002_what_the_person_did_not_write_in_this_chat_is_refused_an
         "workflow:nightly",
         AUTO_PICK_SURFACE,
         HELPER_SURFACE,
+        ISSUES_SURFACE,
     ] {
         project
             .fixture

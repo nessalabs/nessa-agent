@@ -1,0 +1,132 @@
+.handoffs-page {
+  flex: 1;
+  min-height: 0;
+  padding: 56px 24px 32px;
+  overflow-y: auto;
+  color: var(--foreground);
+  font-size: var(--desktop-text-body);
+}
+
+.handoffs-in {
+  width: min(640px, 100%);
+  margin: 0 auto;
+}
+
+.handoffs-title {
+  outline: none;
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.handoffs-page .desktop-quiet-note {
+  text-align: start;
+}
+
+.handoffs-empty {
+  margin: 16px 0 0;
+  color: var(--desktop-muted);
+}
+
+.handoffs-head {
+  margin: 24px 0 4px;
+  padding-inline: 10px;
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-footnote);
+  font-weight: 500;
+}
+
+.handoffs-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.handoffs-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: var(--desktop-radius-sm);
+}
+
+.handoffs-person {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin-block-start: -1px;
+}
+
+.handoffs-said {
+  flex: 1;
+  min-width: 0;
+}
+
+.handoffs-said p {
+  margin: 0;
+}
+
+.handoffs-words {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+
+button.handoffs-words {
+  cursor: pointer;
+}
+
+button.handoffs-words:focus-visible {
+  border-radius: var(--desktop-radius-xs);
+  outline: var(--desktop-focus-outline);
+  outline-offset: 2px;
+}
+
+.handoffs-name {
+  line-height: 20px;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.handoffs-detail {
+  overflow-wrap: anywhere;
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-footnote);
+}
+
+.handoffs-actions {
+  display: flex;
+  flex: none;
+  align-self: center;
+  align-items: center;
+  gap: 4px;
+}
+
+.handoffs-actions [aria-disabled="true"] {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.handoffs-projects {
+  max-height: min(440px, var(--radix-dropdown-menu-content-available-height));
+  overflow-y: auto;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .handoffs-row:has(button.handoffs-words:hover) {
+    background: var(--desktop-hover);
+  }
+}

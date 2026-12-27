@@ -24,6 +24,13 @@ enum Word<'a> {
     OfTheService,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Signed {
+    Yes,
+    No,
+    WithAnOlderKey,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct UnsignedCopy<'a> {
     pub gateway: &'a str,
@@ -272,30 +279,49 @@ impl AccountKeys {
     ) -> Result<bool, AccountKeyProblem> {
         let here = self.here(&self.holds().await?).await?;
         let version = signed.account_key_version;
-        let signing = if owner == here.line.session().account {
+        let statement = copy.statement(owner, version)?;
+        let signature = from_text(&signed.signature)?;
+        match self
+            .has_signed(&here, owner, version, &statement, &signature)
+            .await?
+        {
+            Signed::Yes => Ok(true),
+            Signed::No => Ok(false),
+            Signed::WithAnOlderKey => Err(KeyServiceProblem::Unavailable.into()),
+        }
+    }
+
+    pub(super) async fn has_signed(
+        &self,
+        here: &Here,
+        account: &str,
+        version: u32,
+        statement: &[u8],
+        signature: &[u8],
+    ) -> Result<Signed, AccountKeyProblem> {
+        let signing = if account == here.line.session().account {
             if version > here.now.version() {
-                return Ok(false);
+                return Ok(Signed::No);
             }
             if version < here.oldest_that_counts {
                 return Err(AccountKeyProblem::KeyChanging);
             }
             here.now.keys_of(version)?.halves().signing
         } else {
-            let person = self.person_key(&here, owner).await?;
+            let person = self.person_key(here, account).await?;
             if version < person.version {
-                return Err(KeyServiceProblem::Unavailable.into());
+                return Ok(Signed::WithAnOlderKey);
             }
             if version > person.version {
-                return Ok(false);
+                return Ok(Signed::No);
             }
             person.halves.signing
         };
-        let signature = from_text(&signed.signature)?;
-        Ok(signed_by(
-            &signing,
-            &copy.statement(owner, version)?,
-            &signature,
-        ))
+        Ok(if signed_by(&signing, statement, signature) {
+            Signed::Yes
+        } else {
+            Signed::No
+        })
     }
 
     pub(super) async fn person_key(

@@ -15,20 +15,19 @@ import {
   approvalId,
   askFrom,
   handoffId,
-  inputId,
   modelFor,
   noteId,
   publishedAfterId,
   unreadableId,
   unreadableOverflowId,
   publishedBeforeId,
-  replyId,
   reviewOf,
   runningModel,
   sameSummary,
   summaryFrom,
   transcriptFrom,
 } from "./gateway-views"
+import { inputId, replyId } from "../../model/message-turn"
 import {
   GATEWAY_NOW_MS,
   note,
@@ -304,6 +303,20 @@ describe("a conversation view as a transcript", () => {
       inputId("e2"),
       replyId("e2"),
     ])
+  })
+
+  it("[COMPANION-003|test|listed-in-order] keeps what stands beside a chat in the order the gateway lists it", () => {
+    const companions = [
+      { pluginId: "phones", view: "phone", at: "udid-1", title: "iPhone 17e" },
+      { view: "simulator", title: "iPhone Air", status: "Running" },
+    ]
+    const shown = (listed: typeof companions | undefined) =>
+      transcriptFrom(view("c", { companions: listed }), 1, at, GATEWAY_NOW_MS).companions
+    expect(shown(companions)).toEqual([
+      { appId: "phones", view: "phone", at: "udid-1", title: "iPhone 17e" },
+      { appId: null, view: "simulator", title: "iPhone Air", status: "Running" },
+    ])
+    expect(shown(undefined)).toBeUndefined()
   })
 
   it("names the step its cloud machine is on instead of Thinking, and puts a finished one on the reply it waited for", () => {
@@ -2762,6 +2775,14 @@ describe("an agent's ask", () => {
   it("reads as the workspace keeps it, with no part the agent left out", () => {
     const { askedAtMs: _, ...kept } = plain
     expect(askFrom(plain)).toStrictEqual(kept)
+  })
+
+  it("[REVIEW-010|unit|folder-goes-with-the-answer] keeps which choice picks a folder", () => {
+    const choices = [
+      { ...plain.choices[0]!, picks: "folder" as const },
+      plain.choices[1]!,
+    ]
+    expect(askFrom({ ...plain, choices }).choices).toStrictEqual(choices)
   })
 
   it("keeps the summary, the auto-pick and each choice's details the agent gave", () => {

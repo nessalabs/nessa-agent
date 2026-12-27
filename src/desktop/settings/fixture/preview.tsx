@@ -802,7 +802,7 @@ const pluginsAppsFixture = pluginsPreview
   : undefined
 if (pluginsAppsFixture && params.get("apps") === "unread")
   pluginsAppsFixture.permissions = async () => Promise.reject(new Error("unread"))
-if (pluginsPreview || view?.startsWith("accounts"))
+if (pluginsPreview || view === "people" || view?.startsWith("accounts"))
   learnAgents(describedAgents as AgentsListDetailsResult)
 const pluginsMcpFixture: McpServersGateway = {
   ...mcpLoadedFixture,
@@ -928,7 +928,10 @@ if (showPeoplePreview || view === "terminal-overflow") {
 }
 
 const workspacesFixture =
-  pluginsPreview && params.get("workspaces") === "two" ? environmentsFixture() : undefined
+  view === "people" || (pluginsPreview && params.get("workspaces") === "two")
+    ? environmentsFixture()
+    : undefined
+if (view === "people") workspacesFixture?.workspace.switchWorkspace("org:acme")
 const environments = view?.startsWith("environments")
   ? environmentsFixture(() => ({ nessaCloud: nessaCloudFixture }))
   : undefined

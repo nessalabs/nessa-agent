@@ -410,7 +410,7 @@ async fn unavailable_stop_receipts_cannot_acknowledge_a_declined_failed_report()
             "failed-report".into(),
             input(text),
             SubmissionMode::Queue,
-            Writer::ThreadReport {
+            Writer::Relayed {
                 source: AgentSource::new(
                     child.to_string(),
                     ExecutionId::new("child-work").unwrap(),

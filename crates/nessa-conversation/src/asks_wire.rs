@@ -18,6 +18,7 @@ pub fn told_ask(ask: view::OwnerAsk) -> OwnerAsk {
                 pros: (!choice.pros.is_empty()).then_some(choice.pros),
                 cons: (!choice.cons.is_empty()).then_some(choice.cons),
                 detail: choice.detail,
+                picks: choice.picks.map(|word| word.as_str().to_owned()),
             })
             .collect(),
         recommended: u64::from(ask.recommended),

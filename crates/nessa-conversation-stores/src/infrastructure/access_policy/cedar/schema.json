@@ -142,6 +142,25 @@
             },
             "required": false
           },
+          "companion": {
+            "type": "Record",
+            "attributes": {
+              "askedByApp": {
+                "type": "Boolean",
+                "required": true
+              },
+              "app": {
+                "type": "String",
+                "required": false
+              }
+            },
+            "required": false
+          },
+          "appActsFor": {
+            "type": "Entity",
+            "name": "Owner",
+            "required": false
+          },
           "appNeedsOneOf": {
             "type": "Set",
             "element": {
@@ -287,6 +306,10 @@
             "type": "Boolean",
             "required": false
           },
+          "personWords": {
+            "type": "Boolean",
+            "required": false
+          },
           "profile": {
             "type": "Record",
             "required": false,
@@ -386,6 +409,10 @@
             "app": {
               "type": "Record",
               "attributes": {
+                "id": {
+                  "type": "String",
+                  "required": true
+                },
                 "actsFor": {
                   "type": "Entity",
                   "name": "Owner",
@@ -1324,6 +1351,15 @@
           }
         }
       },
+      "conversation.message_project": {
+        "appliesTo": {
+          "principalTypes": ["AgentTurn"],
+          "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
       "conversation.post": {
         "appliesTo": {
           "principalTypes": ["AgentTurn"],
@@ -1372,6 +1408,33 @@
       "workflows.change": {
         "appliesTo": {
           "principalTypes": ["AgentTurn"],
+          "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "companion.show": {
+        "appliesTo": {
+          "principalTypes": ["Person"],
+          "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "companion.set": {
+        "appliesTo": {
+          "principalTypes": ["Person"],
+          "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "companion.remove": {
+        "appliesTo": {
+          "principalTypes": ["Person"],
           "resourceTypes": ["Conversation"],
           "context": {
             "type": "Ask"

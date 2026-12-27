@@ -16,9 +16,11 @@ sources:
   - crates/nessa-conversation/src/application/service/moving/leaving.rs
   - crates/nessa-conversation/src/application/service/moving/arriving.rs
   - src/desktop/workspace/model/chat-place.ts
+  - src/desktop/workspace/model/chat-rows.ts
+  - src/desktop/workspace/adapters/gateway/multi-gateway-source.ts
   - src/desktop/workspace/adapters/gateway/chat-places.ts
   - src/desktop/workspace/adapters/store/chat-move-commands.ts
-sourceRevision: "2733cce965cb37b5381ad1b7bcd7db1b095c6bf8"
+sourceRevision: "ba89f2e8545e63c701945584709ad44e785ed8df"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/ChatMove.tla
@@ -46,6 +48,11 @@ while this computer sleeps, and come back.
 
 This computer keeps one record per moved chat: where it runs, and a number that
 goes up with every trip. That record is the decision, and nothing else decides.
+
+The same record can say that the chat is handed off to a person, or came from one.
+Such a chat is outside this chart: no step here starts from it, and no order from
+another machine changes it. See
+[handing a chat to a person and back](../../../../design/features/agents/handover.md).
 
 ```mermaid
 stateDiagram-v2
@@ -135,7 +142,8 @@ histories would part.
 | A step that is saved and not noted yet | the chat's record, in `untold` |
 | Which boxes may hold a copy | the chat's record on this computer |
 | What the window shows as the chat's place | the chat's record, read through `sessionPlaces.list`; the window decides nothing about it |
-| Which id the window lists the chat under | `listedAs` in the window's `chat-place.ts`, from that place and the box's gateway |
+| Which gateway runs a chat, for every call the window makes | `runsOn` in the window's `chat-place.ts`, from that place and the box's gateway. The chat keeps the id it began with |
+| The chat's one row and conversation, and their numbers | `chat-rows.ts` in the window, from what this computer and the box say. The store only takes the newest |
 | The chat's name, pin and project | the conversation on this computer |
 | That a project on a box was made for one chat | that project's own `twinOf`, which names the chat |
 | The steps before the order to move: sign in, find the box, reach it | the window's switch, the same one as [a project's](../desktop/workspace/project-place.md) |

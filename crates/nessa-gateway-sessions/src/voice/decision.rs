@@ -113,6 +113,9 @@ fn decisions_brief(decisions: &[DecisionForCall]) -> String {
             if usize::from(ask.recommended) == at {
                 line.push_str(" (the agent suggests this one)");
             }
+            if choice.picks.is_some() {
+                line.push_str(" (the person picks the folder on screen and sends it there)");
+            }
             brief.push(line);
             for pro in &choice.pros {
                 brief.push(format!("   + {pro}"));
@@ -347,6 +350,7 @@ mod tests {
             pros: vec!["cheap".into()],
             cons: vec![],
             detail: None,
+            picks: None,
         };
         DecisionForCall {
             conversation_id: ConversationId::new("33333333-4444-4555-8666-777777777772").unwrap(),
@@ -399,6 +403,15 @@ mod tests {
         assert!(brief.contains("- Read webhook.rs"));
         assert!(brief.contains("- The database stays up (guess)"));
         assert!(brief.ends_with("Person: hi"));
+    }
+
+    #[test]
+    fn the_brief_says_the_person_picks_a_folder_on_screen() {
+        let mut decision = ask();
+        decision.ask.choices[1].picks = Some(nessa_session_view::view::AskPick::Folder);
+        assert!(CallSetup::decisions(&[decision])
+            .instructions
+            .contains("(the person picks the folder on screen and sends it there)"));
     }
 
     #[test]

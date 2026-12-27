@@ -7,7 +7,7 @@ summary: "The owner grants a paired peer one folder. This computer checks and
   records calls the harness submits before they run. Writes require the owner’s
   approval. Commands require an enforced sandbox."
 parent: "gateway"
-sourceRevision: "d08355c4134a0ca6699330f4c6f3c519e6d651e1"
+sourceRevision: "1acfece9c01b5939d8b3d67bcf916680d7fb8a4c"
 sources:
   - "crates/nessa-conversation/src/domain/directory_grants.rs"
   - "crates/nessa-conversation/src/application/directory_grants.rs"
@@ -67,6 +67,8 @@ modelCheck:
 A paired peer that drives a chat on this computer can be given one folder here: a directory grant. The grant is a row in this computer's grant store, keyed by the peer's receiver, naming the folder's environment and canonical path, its capabilities (`read`, `write`, `exec`) and an ordered list of command rules. Through `folderGrants.set`, the owner can grant read and write. The gateway stores an empty command-rule list for these shares. Cedar decides each operation that reaches the folder gate, which requires a recorded allow before it acts.
 
 A subject is one of three things: it never held a directory grant, it holds a live one, or it held one that was revoked. A revoked subject keeps its row, so it never goes back to being unconstrained.
+
+A project can hold folders too: [linked folders](linked-folder.md), which its chats use from a box. Those are subjects of the kind `project`, one for each folder, with `read` and `write`. A write there needs no review of its own (`directory.write.linked`), since the person allowed the folder for the project. The rest of this page is about paired peers.
 
 ## Current behavior
 

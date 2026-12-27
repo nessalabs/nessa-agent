@@ -531,12 +531,18 @@ pub enum PluginViewPlace {
     Sidebar,
     #[serde(rename = "pane")]
     Pane,
+    #[serde(rename = "newTab")]
+    NewTab,
+    #[serde(rename = "focus")]
+    Focus,
 }
 impl PluginViewPlace {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Sidebar => "sidebar",
             Self::Pane => "pane",
+            Self::NewTab => "newTab",
+            Self::Focus => "focus",
         }
     }
 }
@@ -939,6 +945,8 @@ pub struct InstalledPlugin {
     pub sessions: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub running: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keeps_sessions: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mounted_sidebar: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

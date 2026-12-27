@@ -239,6 +239,10 @@ import type {
   EnterpriseSetIdentityParams,
   EnterpriseSetPolicyParams,
   EnterpriseTokenParams,
+  FolderAsksAnswerParams,
+  FolderCallsAnswerParams,
+  FolderCallsTakeParams,
+  FolderCallsTakeResult,
   FolderChangeResult,
   FolderGrantsListParams,
   FolderGrantsListResult,
@@ -301,6 +305,13 @@ import type {
   GuestsHangUpParams,
   GuestsRefreshParams,
   GuestsRefreshResult,
+  HandoverAskList,
+  HandoverList,
+  HandoverResult,
+  HandoversAcceptParams,
+  HandoversDeclineParams,
+  HandoversEndParams,
+  HandoversStartParams,
   InvitesCreateParams,
   InvitesCreateResult,
   InvitesListParams,
@@ -348,6 +359,18 @@ import type {
   IssuesUpdateParams,
   IssuesUpdateResult,
   LibraryChangeResult,
+  LinkedFolder,
+  LinkedFolderList,
+  LinkedFoldersAddParams,
+  LinkedFoldersListParams,
+  LinkedFoldersRemoveParams,
+  MachineEntry,
+  MachineFoldersCreateParams,
+  MachineFoldersListParams,
+  MachineFoldersListPlacesResult,
+  MachineFoldersListResult,
+  MachineFoldersSearchParams,
+  MachineFoldersSearchResult,
   MachinesGetOverviewResult,
   McpAppsCallToolParams,
   McpAppsCallToolResult,
@@ -620,6 +643,7 @@ import type {
   SessionsListRecordsParams,
   SessionsListRecordsResult,
   SessionsListResult,
+  SessionsRemoveCompanionParams,
   SessionsRenameParams,
   SessionsReorderTurnsParams,
   SessionsReorderTurnsResult,
@@ -632,6 +656,7 @@ import type {
   SessionsSetAgentResult,
   SessionsSetApprovalModeParams,
   SessionsSetApprovalModeResult,
+  SessionsSetCompanionParams,
   SessionsSetModelParams,
   SessionsSetModelResult,
   SessionsSetProfileParams,
@@ -1515,6 +1540,31 @@ export interface ProductMethods {
     result: SessionMutationResult
     requestId: true
   }
+  "sessions.setCompanion": {
+    params: Omit<SessionsSetCompanionParams, "requestId">
+    result: SessionMutationResult
+    requestId: true
+    errors:
+      | "session_not_found"
+      | "session_deleted"
+      | "capabilities_refused"
+      | "session_unreadable"
+      | "deferred_source_unavailable"
+      | "deferred_source_changed"
+      | "plugin_limit_reached"
+  }
+  "sessions.removeCompanion": {
+    params: Omit<SessionsRemoveCompanionParams, "requestId">
+    result: SessionMutationResult
+    requestId: true
+    errors:
+      | "session_not_found"
+      | "session_deleted"
+      | "capabilities_refused"
+      | "session_unreadable"
+      | "deferred_source_unavailable"
+      | "deferred_source_changed"
+  }
   "sessions.rename": {
     params: Omit<SessionsRenameParams, "requestId">
     result: SessionMutationResult
@@ -1882,6 +1932,18 @@ export interface ProductMethods {
     requestId: true
     errors: "audit_unavailable" | "copy_not_now"
   }
+  "folderCalls.take": {
+    params: Omit<FolderCallsTakeParams, "requestId">
+    result: FolderCallsTakeResult
+    requestId: true
+    errors: never
+  }
+  "folderCalls.answer": {
+    params: Omit<FolderCallsAnswerParams, "requestId">
+    result: EmptyResult
+    requestId: true
+    errors: never
+  }
   "sessionPlaces.list": {
     params: Record<string, never>
     result: SessionPlaceList
@@ -1890,6 +1952,36 @@ export interface ProductMethods {
   "sessionPlaces.move": {
     params: Omit<SessionPlacesMoveParams, "requestId">
     result: SessionPlacesMoveResult
+    requestId: true
+    errors: "audit_unavailable" | "session_not_found"
+  }
+  "handovers.list": { params: Record<string, never>; result: HandoverList; errors: never }
+  "handovers.listAsks": {
+    params: Record<string, never>
+    result: HandoverAskList
+    errors: never
+  }
+  "handovers.start": {
+    params: Omit<HandoversStartParams, "requestId">
+    result: HandoverResult
+    requestId: true
+    errors: "audit_unavailable" | "session_not_found"
+  }
+  "handovers.accept": {
+    params: Omit<HandoversAcceptParams, "requestId">
+    result: HandoverResult
+    requestId: true
+    errors: "audit_unavailable"
+  }
+  "handovers.decline": {
+    params: Omit<HandoversDeclineParams, "requestId">
+    result: HandoverResult
+    requestId: true
+    errors: "audit_unavailable"
+  }
+  "handovers.end": {
+    params: Omit<HandoversEndParams, "requestId">
+    result: HandoverResult
     requestId: true
     errors: "audit_unavailable" | "session_not_found"
   }
@@ -2695,6 +2787,35 @@ export interface ProductMethods {
     result: GrantsListResult
     errors: "session_deleted" | "session_not_found"
   }
+  "linkedFolders.add": {
+    params: Omit<LinkedFoldersAddParams, "requestId">
+    result: LinkedFolder
+    requestId: true
+    errors:
+      "too_many_folders" | "not_a_folder" | "path_not_found" | "folder_not_supported"
+  }
+  "linkedFolders.remove": {
+    params: Omit<LinkedFoldersRemoveParams, "requestId">
+    result: EmptyResult
+    requestId: true
+    errors: never
+  }
+  "linkedFolders.list": {
+    params: LinkedFoldersListParams
+    result: LinkedFolderList
+    errors: never
+  }
+  "folderAsks.answer": {
+    params: Omit<FolderAsksAnswerParams, "requestId">
+    result: EmptyResult
+    requestId: true
+    errors:
+      | "too_many_folders"
+      | "folder_ask_gone"
+      | "not_a_folder"
+      | "path_not_found"
+      | "folder_not_supported"
+  }
   "folderGrants.set": {
     params: Omit<FolderGrantsSetParams, "requestId">
     result: FolderGrantsSetResult
@@ -3309,6 +3430,32 @@ export interface ProductMethods {
     params: PreviewsOpenParams
     result: PreviewOpenResult
     errors: "preview_unavailable" | "preview_service_unavailable" | "preview_limit"
+  }
+  "machineFolders.listPlaces": {
+    params: Record<string, never>
+    result: MachineFoldersListPlacesResult
+    errors: never
+  }
+  "machineFolders.list": {
+    params: MachineFoldersListParams
+    result: MachineFoldersListResult
+    errors: "path_not_found" | "not_a_folder" | "folder_denied"
+  }
+  "machineFolders.search": {
+    params: MachineFoldersSearchParams
+    result: MachineFoldersSearchResult
+    errors: "path_not_found" | "not_a_folder" | "folder_denied"
+  }
+  "machineFolders.create": {
+    params: Omit<MachineFoldersCreateParams, "requestId">
+    result: MachineEntry
+    requestId: true
+    errors:
+      | "path_not_found"
+      | "not_a_folder"
+      | "folder_denied"
+      | "folder_exists"
+      | "folder_name_refused"
   }
   "awsSetup.listProfiles": {
     params: Record<string, never>

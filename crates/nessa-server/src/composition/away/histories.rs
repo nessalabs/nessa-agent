@@ -2,7 +2,8 @@ use async_trait::async_trait;
 use nessa_away::{application::Histories, domain::AwayError};
 use nessa_sdk::{
     session_storage::{
-        pack_history, unpack_history, HistoryCopyError, HistoryFileError, RecordStorage,
+        pack_history, unpack_history, unpack_history_as, HistoryCopyError, HistoryFileError,
+        RecordStorage,
     },
     sessions::{SessionId, SessionStorage},
 };
@@ -48,6 +49,11 @@ impl Histories for StoredHistories {
     async fn unpack(&self, chat: &str, folder: &Path) -> Result<(), AwayError> {
         let (storage, chat, folder) = (self.0.clone(), session(chat)?, folder.to_owned());
         aside(async move { unpack_history(storage.as_ref(), chat, &folder).await }).await
+    }
+
+    async fn unpack_as(&self, chat: &str, folder: &Path) -> Result<(), AwayError> {
+        let (storage, chat, folder) = (self.0.clone(), session(chat)?, folder.to_owned());
+        aside(async move { unpack_history_as(storage.as_ref(), chat, &folder).await }).await
     }
 
     async fn erase(&self, chat: &str) -> Result<(), AwayError> {

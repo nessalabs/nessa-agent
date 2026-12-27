@@ -4,7 +4,9 @@ use nessa_conversation::application::{
 };
 use nessa_conversation::domain::{DirectoryCapability, DirectoryConstraint, DirectorySubject};
 
-use super::{FolderAsk, FolderGrants};
+use super::{FolderAsk, FolderGrants, LinkedFolders};
+use nessa_conversation::{application::ConversationCaller, domain::ChannelId};
+use nessa_gateway_frame::Caller;
 
 fn change(ask: FolderAsk<'_>) -> DirectoryChange {
     DirectoryChange {
@@ -51,5 +53,65 @@ impl FolderGrants for ConversationService {
     ) -> Result<Vec<(DirectorySubject, DirectoryConstraint)>, FolderGrantError> {
         let paired = ask.paired;
         self.folder_grants(change(ask), paired).await
+    }
+}
+
+const SURFACE: &str = "folders";
+const LINKS: &str = "folders.link";
+
+fn by(caller: &Caller) -> ConversationCaller {
+    ConversationCaller {
+        organization_id: caller.organization().clone(),
+        principal_id: caller.principal().clone(),
+        surface_id: SURFACE.into(),
+        action_id: LINKS.into(),
+        person: None,
+    }
+}
+
+#[async_trait]
+impl LinkedFolders for ConversationService {
+    async fn link(
+        &self,
+        ask: FolderAsk<'_>,
+        project: &ChannelId,
+        path: String,
+    ) -> Result<String, FolderGrantError> {
+        let (caller, paired) = (by(ask.caller), ask.paired);
+        let linked = self.link_folder(&caller, project, path, change(ask), paired);
+        Ok(linked.await?.path)
+    }
+
+    async fn unlink(
+        &self,
+        ask: FolderAsk<'_>,
+        project: &ChannelId,
+        path: &str,
+    ) -> Result<(), FolderGrantError> {
+        let (caller, paired) = (by(ask.caller), ask.paired);
+        let unlinked = self.unlink_folder(&caller, project, path, change(ask), paired);
+        unlinked.await.map(drop)
+    }
+
+    async fn links(
+        &self,
+        ask: FolderAsk<'_>,
+        project: &ChannelId,
+    ) -> Result<Vec<String>, FolderGrantError> {
+        let (caller, paired) = (by(ask.caller), ask.paired);
+        let links = self.linked_folders(&caller, project, change(ask), paired);
+        let links = links.await?;
+        Ok(links.into_iter().map(|link| link.path).collect())
+    }
+
+    async fn answer(
+        &self,
+        ask: FolderAsk<'_>,
+        id: &str,
+        allow: bool,
+    ) -> Result<(), FolderGrantError> {
+        let (caller, paired) = (by(ask.caller), ask.paired);
+        let answered = self.answer_folder_ask(&caller, id, allow, change(ask), paired);
+        answered.await
     }
 }

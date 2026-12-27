@@ -4,8 +4,11 @@ import { approve, deny } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { useRememberedValue } from "../../adapters/store/remembered-session"
 import { selectAnswer } from "../../adapters/store/selectors"
-import { answeredElsewhere, answering } from "../../application/workspace-state"
-import { parseQualifiedId } from "../../model/gateway-id"
+import {
+  answeredElsewhere,
+  answering,
+  outputsAt,
+} from "../../application/workspace-state"
 import { publishAskWords, type PublishAsk } from "../../model/publish-ask"
 import { shownWhole, type Approval, type ApprovalOption } from "../../model/transcript"
 import { failureCopy } from "../failure-copy"
@@ -38,6 +41,7 @@ export function PublishAskCard({
     selectAnswer(state, sessionId, approval.id),
   )
   const answer = useRememberedValue(sessionId, answerLive)
+  const gatewayId = useWorkspaceSelector((state) => outputsAt(state.workspace, sessionId))
   if (answeredElsewhere(answer, approval.id)) return null
   const off = answering(answer, approval.id) || !shownWhole(approval)
   const title = publishAskTitle(ask)
@@ -49,7 +53,7 @@ export function PublishAskCard({
     if ((await no(option)) !== "sent") return
     openShareBox({
       artifact: {
-        gatewayId: parseQualifiedId(sessionId).gatewayId,
+        gatewayId,
         artifactId: ask.artifactId,
       },
       name: ask.title,

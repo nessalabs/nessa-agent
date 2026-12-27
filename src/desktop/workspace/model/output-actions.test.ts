@@ -116,9 +116,9 @@ describe("pins", () => {
         expect(isPinned(pins, sessionId, target)).toBe(false)
         expect(unpinOutput(pins, sessionId, target)).toBe(pins)
       } else {
-        pins = pinOutput(pins, sessionId, target)
+        pins = pinOutput(pins, sessionId, "local", target)
         expect(isPinned(pins, sessionId, target)).toBe(true)
-        expect(pinOutput(pins, sessionId, target)).toBe(pins)
+        expect(pinOutput(pins, sessionId, "local", target)).toBe(pins)
       }
       expect(pins.length).toBeLessThanOrEqual(MAX_OUTPUT_PINS)
       const keys = pins.map((pin) => `${pin.sessionId}|${pin.artifactId}`)
@@ -129,9 +129,9 @@ describe("pins", () => {
 
   it("drops a pin only on evidence: its session removed, or a complete listing without its artifact", () => {
     const pins = [
-      pinOutput([], "a", file(0))[0],
-      pinOutput([], "b", file(1))[0],
-      pinOutput([], "c", file(2))[0],
+      pinOutput([], "a", "local", file(0))[0],
+      pinOutput([], "b", "local", file(1))[0],
+      pinOutput([], "c", "local", file(2))[0],
     ]
     for (const removedA of flags)
       for (const listed of [
@@ -153,6 +153,7 @@ describe("pins", () => {
                   ? [file(1)]
                   : []
             return {
+              gatewayId: "local",
               published,
               publishedTotal: listed.startsWith("partial") ? 5 : published.length,
             }
@@ -169,17 +170,17 @@ describe("pins", () => {
 
   it("[LIBRARY-029|test|a-pin-follows-its-title] calls a pin what its chat calls the file now", () => {
     const doc = { ...file(0), name: "doc.md" }
-    const pins = pinOutput([], "a", { ...doc, title: "Q3 plan" })
+    const pins = pinOutput([], "a", "local", { ...doc, title: "Q3 plan" })
     const listing = (published: (typeof doc & { title?: string })[]) =>
       keptPins(
         pins,
         () => false,
-        () => ({ published, publishedTotal: published.length }),
+        () => ({ gatewayId: "local", published, publishedTotal: published.length }),
       )
     expect(listing([{ ...doc, title: "Q3 plan" }])).toBe(pins)
     expect(listing([{ ...doc, title: "Q4 plan" }])[0]?.title).toBe("Q4 plan")
     const [given] = listing([{ ...doc, name: "Lisbon.md" }])
-    expect(given).toEqual({ ...pinOutput([], "a", doc)[0], name: "Lisbon.md" })
+    expect(given).toEqual({ ...pinOutput([], "a", "local", doc)[0], name: "Lisbon.md" })
     expect(parsePins(serializePins(pins))).toEqual(pins)
   })
 

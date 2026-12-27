@@ -30,6 +30,7 @@ export const pageKey = "ui/key"
 export const keyboardReturned = "nessa/keyboard-returned"
 export const hostContextNotification = pageMessages.hostContext
 export const pageCall = pageMessages.call
+export const pagePick = pageMessages.pick
 export const pageForget = pageMessages.forget
 export const pageListening = pageMessages.ready
 export const pageFollowHeard = pageMessages.followHeard
@@ -60,6 +61,7 @@ export interface FrameBridgeLink {
   followHeard(): void
   attended(): void
   open(id: unknown, reference: unknown, show: () => string | undefined): void
+  pick(id: unknown, params: unknown): void
   left(): void
 }
 
@@ -142,6 +144,7 @@ const NESSA_HOST_TOKENS = [
   "--desktop-hover",
   "--desktop-selected",
   "--nessa-font-sans",
+  "--nessa-font-mono",
   "--font-sans",
   "--font-mono",
 ] as const
@@ -219,7 +222,18 @@ function sanitizeCssValue(value: string): string {
   return value.replace(/[<>};]/g, "").trim()
 }
 
-export function readNessaHostTheme(doc: Document): PageHostContext {
+const seeThrough = /^$|^transparent$|^rgba\(|\//
+
+function standsOn(element: Element): string | undefined {
+  const view = element.ownerDocument.defaultView
+  for (let at: Element | null = element; at && view; at = at.parentElement) {
+    const color = view.getComputedStyle(at).backgroundColor
+    if (!seeThrough.test(color)) return color
+  }
+  return undefined
+}
+
+export function readNessaHostTheme(doc: Document, frame?: Element): PageHostContext {
   const root = doc.documentElement
   const surface = doc.querySelector("[data-surface]")
   const surfaceTheme = surface?.getAttribute("data-desktop-theme")
@@ -239,6 +253,9 @@ export function readNessaHostTheme(doc: Document): PageHostContext {
     const value = sanitizeCssValue(raw)
     if (value) tokens[name] = value
   }
+  const ground = frame && standsOn(frame)
+  if (ground) tokens["--background"] = sanitizeCssValue(ground)
+  if (frame) tokens["--nessa-page-ground"] = "transparent"
   return { theme, tokens }
 }
 
@@ -251,14 +268,19 @@ export function sandboxedDocument(
   hostTheme?: PageHostContext,
   host?: { readonly proof: string; readonly key?: ChordEvent },
   client?: string,
+  fonts?: string,
 ): string {
   const tokens = hostTheme
     ? `<style id="${pageTokensStyleId}">${pageTokensCss(hostTheme)}</style>`
     : ""
+  const faces = fonts === undefined ? "" : `<style>${fonts}</style>`
   const presses = host ? pressScript(host.proof) : ""
   const keys = host?.key ? keyScript(host.key, host.proof) : ""
   const nessa = client === undefined ? "" : clientScript(client)
-  return appDocument(tokens + linkScript + presses + keys + nessa + html, noNetwork)
+  return appDocument(
+    tokens + faces + linkScript + presses + keys + nessa + html,
+    noNetwork,
+  )
 }
 
 export function openableLink(url: unknown): string | undefined {
@@ -333,6 +355,7 @@ export function SandboxedDocumentFrame({
   onCrashed,
   bridge,
   client,
+  fonts,
   dataAttributes,
 }: {
   html: string
@@ -353,6 +376,7 @@ export function SandboxedDocumentFrame({
   onCrashed?: () => void
   bridge?: FrameBridgeLink
   client?: string
+  fonts?: string
   dataAttributes?: Readonly<Record<string, string>>
 }) {
   const frame = useRef<HTMLIFrameElement>(null)
@@ -364,6 +388,8 @@ export function SandboxedDocumentFrame({
   hostKeyRef.current = hostKey
   const clientRef = useRef(client)
   clientRef.current = client
+  const fontsRef = useRef(fonts)
+  fontsRef.current = fonts
   const callbacks = useRef({
     onOpenLink,
     onOpen,
@@ -456,8 +482,9 @@ export function SandboxedDocumentFrame({
         ready.current = true
         proof = crypto.randomUUID()
         const hostTheme = injectRef.current
-          ? readNessaHostTheme(element.ownerDocument)
+          ? readNessaHostTheme(element.ownerDocument, element)
           : undefined
+        if (hostTheme) element.style.colorScheme = hostTheme.theme
         element.contentWindow?.postMessage(
           {
             jsonrpc: "2.0",
@@ -468,6 +495,7 @@ export function SandboxedDocumentFrame({
                 hostTheme,
                 { proof, key: hostKeyRef.current },
                 clientRef.current,
+                fontsRef.current,
               ),
               policy: cspPolicy(noNetwork),
               allow: "",
@@ -546,6 +574,14 @@ export function SandboxedDocumentFrame({
         callbacks.current.bridge?.listening()
       } else if (message.method === pageCall && poster.current) {
         callbacks.current.bridge?.heard(heardCall(event.data))
+      } else if (message.method === pagePick && poster.current) {
+        const { id } = event.data as { id?: unknown }
+        const { bridge: link } = callbacks.current
+        if (link && hasKeyboard()) link.pick(id, copyJson(message.params))
+        else if (typeof id === "string" || typeof id === "number")
+          poster.current(
+            refuseFor(id, link ? "not_focused" : "unavailable", { applied: "no" }),
+          )
       } else if (message.method === pageFollowHeard && poster.current) {
         callbacks.current.bridge?.followHeard()
       } else if (message.method === pageForget && poster.current) {
@@ -571,7 +607,8 @@ export function SandboxedDocumentFrame({
     const doc = element.ownerDocument
     const sendHostContext = () => {
       if (!ready.current) return
-      const next = readNessaHostTheme(doc)
+      const next = readNessaHostTheme(doc, element)
+      element.style.colorScheme = next.theme
       element.contentWindow?.postMessage(
         {
           jsonrpc: "2.0",

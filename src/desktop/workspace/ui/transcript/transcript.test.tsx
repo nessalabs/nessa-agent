@@ -204,6 +204,32 @@ async function failedRead(reason: "unavailable" | "signed-out") {
 }
 
 describe("a conversation that cannot be read", () => {
+  it("[CHATMOVE-009] says so under the older words of a chat that moved", async () => {
+    const here = { ...conversation, gatewayId: "local" }
+    const { store, source } = await shown(fakeSource(), here)
+    source.refuse("transcript", "unavailable")
+    const held = store.getState().workspace.sessions["b"]
+    if (!held) throw new Error("The chat is not listed")
+    const session = { ...held, gatewayId: "gw-box", revision: held.revision + 1 }
+    await act(async () => {
+      store.dispatch(
+        workspaceActions.updateReceived({ update: { kind: "session", session } }),
+      )
+      await settle()
+    })
+    const note = host.querySelector(".workspace-transcript-note[role=status]")
+    expect(note?.querySelector("p")?.textContent).toBe(unreadConversation)
+    expect(host.querySelector("[data-message-id], [data-role]")).not.toBeNull()
+    const reads = () => source.calls.filter(([call]) => call === "transcript").length
+    const before = reads()
+    source.transcripts.set("b", { ...conversation, gatewayId: "gw-box", revision: 90 })
+    await act(async () => {
+      note?.querySelector("button")?.click()
+      await settle()
+    })
+    expect(reads()).toBe(before + 1)
+  })
+
   it("says what it could not read, not that a call is unconfirmed, and reads it again", async () => {
     const source = await failedRead("unavailable")
     const note = host.querySelector(".workspace-transcript-note")
@@ -519,22 +545,25 @@ describe("a transcript", () => {
   it("[USAGE-007|test|chat-line-in-transcript] a chat on another gateway shows the line without Change limit", async () => {
     await act(async () =>
       root.render(
-        <LimitsContext.Provider value={noLimits}>
-          <Message
-            sessionId={qualifyEntityId("box-1", "b")}
-            isNew={false}
-            message={{
-              id: "m2",
-              role: "agent",
-              at: 2,
-              parts: [],
-              terminal: {
-                status: "failed",
-                costLimit: { scope: "team", period: "month" },
-              },
-            }}
-          />
-        </LimitsContext.Provider>,
+        <Provider store={testStore()}>
+          {" "}
+          <LimitsContext.Provider value={noLimits}>
+            <Message
+              sessionId={qualifyEntityId("box-1", "b")}
+              isNew={false}
+              message={{
+                id: "m2",
+                role: "agent",
+                at: 2,
+                parts: [],
+                terminal: {
+                  status: "failed",
+                  costLimit: { scope: "team", period: "month" },
+                },
+              }}
+            />
+          </LimitsContext.Provider>
+        </Provider>,
       ),
     )
     expect(host.querySelector("[data-usage-stop] span")?.textContent).toBe(

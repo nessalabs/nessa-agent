@@ -4,9 +4,8 @@ import { createRoot, type Root } from "react-dom/client"
 import { NessaRpcError } from "@nessa/client/internal"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { Invited, WaitingInvite } from "../model/team-invites"
-import { teamTree } from "../model/team-tree"
 import { useInvites, type InviteSent } from "./invites-section"
-import { TeamPage } from "./team-page"
+import { PeoplePage } from "./people-page"
 
 const NOW = 1_800_000_000
 const kofi: WaitingInvite = {
@@ -43,14 +42,21 @@ function Harness({
   read: () => Promise<Invited>
   send: (sent: InviteSent) => Promise<void>
 }) {
-  const { action, section } = useInvites({ read, send, now: NOW })
+  const invites = useInvites({ read, send, now: NOW })
   return (
-    <div>
-      <div data-action="">{action}</div>
-      {section}
-    </div>
+    <PeoplePage
+      people={{ kind: "read", value: [] }}
+      invites={invites}
+      onChange={() => Promise.resolve()}
+      placeAction={(action) => action}
+    />
   )
 }
+
+const invitedFilter = () =>
+  [...document.querySelectorAll<HTMLElement>('[role="radio"], button')].find((each) =>
+    each.textContent?.startsWith("Invited"),
+  )
 
 const managed = (invites: readonly WaitingInvite[], whole = true): Invited => ({
   managed: true,
@@ -64,6 +70,7 @@ async function shown(
 ) {
   act(() => root.render(<Harness read={read} send={send} />))
   await flush()
+  act(() => invitedFilter()?.click())
 }
 
 function held<T>() {
@@ -117,50 +124,19 @@ const rows = () =>
     (row) => row.querySelector(".teams-row-text")?.textContent,
   )
 
-describe("inviting from the organization's team page", () => {
+describe("inviting from the People page", () => {
   it("[IDP-012|test|the-window-offers-inviting-only-where-people-are-managed] offers nothing until the gateway says admins manage people here", async () => {
     await shown(() => new Promise<Invited>(() => {}))
-    expect(button("Invite someone")).toBeUndefined()
+    expect(button("Invite…")).toBeUndefined()
     await shown(() => Promise.resolve({ managed: false }))
-    expect(button("Invite someone")).toBeUndefined()
-    expect(document.querySelector("[data-team-invites]")).toBeNull()
-  })
-
-  it("[IDP-012|test|the-window-offers-inviting-only-where-people-are-managed] shows inviting on the organization's page and on no team inside it", () => {
-    const tree = teamTree([
-      { groupId: "org", parentId: null, name: "Org", memberCount: 1 },
-      { groupId: "in", parentId: "org", name: "Inside", memberCount: 0 },
-    ])
-    if (!tree) throw new Error("no tree")
-    const page = (teamId: string) =>
-      act(() =>
-        root.render(
-          <TeamPage
-            tree={tree}
-            teamId={teamId}
-            people={{ kind: "read", value: { people: [], complete: true } }}
-            everyone={{ kind: "read", value: [] }}
-            owned={[]}
-            onOpenTeam={() => {}}
-            onChange={() => Promise.resolve()}
-            inviteAction={<button type="button">Invite someone</button>}
-            invites={<div data-team-invites="" />}
-          />,
-        ),
-      )
-    page("org")
-    expect(button("Invite someone")).toBeDefined()
-    expect(document.querySelector("[data-team-invites]")).not.toBeNull()
-    page("in")
-    expect(button("Invite someone")).toBeUndefined()
-    expect(button("Add people")).toBeDefined()
-    expect(document.querySelector("[data-team-invites]")).toBeNull()
+    expect(button("Invite…")).toBeUndefined()
+    expect(invitedFilter()).toBeUndefined()
   })
 
   it("[IDP-012|test|unread-invites-are-said-not-shown-as-none] says so when invites could not be read, and reads again", async () => {
     const read = vi.fn(() => Promise.reject<Invited>(new Error("no")))
     await shown(read)
-    expect(button("Invite someone")).toBeUndefined()
+    expect(button("Invite…")).toBeUndefined()
     expect(document.body.textContent).toContain("Invites couldn’t be read.")
     press("Try again")
     await flush()
@@ -177,7 +153,7 @@ describe("inviting from the organization's team page", () => {
     press("Withdraw the invite for kofi@nessa.dev")
     await flush()
     expect(document.body.textContent).toContain("Invites couldn’t be read again.")
-    expect(document.body.textContent).not.toContain("waiting")
+    expect(invitedFilter()?.textContent).toBe("Invited")
     expect(rows()).toHaveLength(1)
     press("Try again")
     await flush()
@@ -192,13 +168,12 @@ describe("inviting from the organization's team page", () => {
       ),
     )
     expect(rows()).toEqual(["kofi@nessa.devMember · 4 days left", "ines@nessa.devAdmin"])
-    expect(document.body.textContent).toContain("2 waiting")
+    expect(invitedFilter()?.textContent).toBe("Invited 2")
   })
 
   it("[IDP-012|test|a-cut-short-invite-list-is-not-called-whole] does not call a cut-short list the whole list", async () => {
     await shown(() => Promise.resolve(managed([kofi], false)))
-    expect(document.body.textContent).toContain("First 1")
-    expect(document.body.textContent).not.toContain("1 waiting")
+    expect(invitedFilter()?.textContent).toBe("Invited 1+")
   })
 
   it("[IDP-012|test|one-press-sends-one-invite-and-a-refusal-keeps-the-draft] sends the invite once and closes when the list has been read again", async () => {
@@ -211,8 +186,7 @@ describe("inviting from the organization's team page", () => {
     const going = held<void>()
     const send = vi.fn((_: InviteSent) => going.promise)
     await shown(read, send)
-    expect(document.querySelector("[data-team-invites] h3")).toBeNull()
-    press("Invite someone")
+    press("Invite…")
     expect(button("Invite")?.disabled).toBe(true)
     type("Email", " priya@nessa.dev ")
     type("Name", "Priya")
@@ -244,7 +218,7 @@ describe("inviting from the organization's team page", () => {
   it("[IDP-012|test|one-press-sends-one-invite-and-a-refusal-keeps-the-draft] holds back only what the gateway's published limits rule out", async () => {
     const send = vi.fn((_: InviteSent) => Promise.resolve())
     await shown(() => Promise.resolve(managed([])), send)
-    press("Invite someone")
+    press("Invite…")
     type("Email", "a@b@c")
     expect(button("Invite")?.disabled).toBe(false)
     const email = document.querySelector<HTMLInputElement>('input[aria-label="Email"]')
@@ -267,7 +241,7 @@ describe("inviting from the organization's team page", () => {
       () => Promise.resolve(managed([])),
       () => Promise.reject(new NessaRpcError("person_standing_conflict", "here")),
     )
-    press("Invite someone")
+    press("Invite…")
     type("Email", "mira@nessa.dev")
     press("Invite")
     await flush()
@@ -284,7 +258,7 @@ describe("inviting from the organization's team page", () => {
       () => Promise.resolve(managed([])),
       () => Promise.reject(new NessaRpcError("not_allowed", "not an admin")),
     )
-    press("Invite someone")
+    press("Invite…")
     type("Email", "a@nessa.dev")
     press("Invite")
     await flush()
@@ -305,12 +279,12 @@ describe("inviting from the organization's team page", () => {
     await flush()
     expect(send.mock.calls).toEqual([[{ kind: "withdraw", id: "inv_1" }]])
     expect(rows()).toEqual([])
-    expect(button("Invite someone")?.disabled).toBe(true)
+    expect(button("Invite…")?.disabled).toBe(true)
     again.resolve(managed([]))
     await flush()
     expect(rows()).toEqual([])
-    expect(button("Invite someone")?.disabled).toBe(false)
-    expect(document.activeElement).toBe(button("Invite someone"))
+    expect(button("Invite…")?.disabled).toBe(false)
+    expect(document.activeElement).toBe(button("Invite…"))
   })
 
   it("[IDP-012|test|a-withdrawal-names-one-invite] shows the row again and says why when a withdrawal is refused", async () => {

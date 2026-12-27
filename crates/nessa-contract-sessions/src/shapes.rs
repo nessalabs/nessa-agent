@@ -960,6 +960,18 @@ pub struct SessionMcpTool {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionCompanion {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plugin_id: Option<String>,
+    pub view: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<String>,
+    pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SessionSetup {
     pub state: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -998,6 +1010,8 @@ pub struct SessionView {
     pub runtime: Option<SessionRuntime>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub setup: Option<Vec<SessionSetup>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub companions: Option<Vec<SessionCompanion>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lease: Option<SessionLease>,
     pub artifacts: Vec<SessionArtifact>,
@@ -2022,6 +2036,27 @@ pub struct SessionsCloseParams {
 pub struct SessionsArchiveParams {
     pub session_id: String,
     pub request_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionsSetCompanionParams {
+    pub session_id: String,
+    pub request_id: String,
+    pub view: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<String>,
+    pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionsRemoveCompanionParams {
+    pub session_id: String,
+    pub request_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plugin_id: Option<String>,
+    pub view: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

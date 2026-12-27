@@ -1,14 +1,20 @@
 import { selectHeldPages } from "../adapters/store/project-tabs-root"
 import { type HeldPages, stripIds, stripTabs } from "../model/page-panes"
 import { selectProjectTabs } from "../adapters/store/issues-store"
+import { selectKeepsChats } from "../adapters/store/places-slice"
 import { hasHome } from "../model/space"
 import type { ProjectTab } from "../model/project-tabs"
 import { type WithIssues, useIssuesSelector } from "./issues-selector"
 
 type HeldRoot = Parameters<typeof selectHeldPages>[0]
 
-export function isStripless(project: string, tabs: number, parked: number): boolean {
-  return tabs <= (hasHome(project) ? 0 : 1) && parked === 0
+export function isStripless(
+  project: string,
+  tabs: number,
+  parked: number,
+  keepsChats: boolean,
+): boolean {
+  return !keepsChats && tabs <= (hasHome(project) ? 0 : 1) && parked === 0
 }
 
 function drawnStrip(root: WithIssues, project: string): readonly ProjectTab[] | null {
@@ -17,7 +23,8 @@ function drawnStrip(root: WithIssues, project: string): readonly ProjectTab[] | 
   const parked = root.issues.places.parking.parked.filter(
     (each) => each.project === project,
   ).length
-  return isStripless(project, drawn.length, parked) ? null : drawn
+  const keepsChats = selectKeepsChats(root, project)
+  return isStripless(project, drawn.length, parked, keepsChats) ? null : drawn
 }
 
 export function useStripShown(project: string | null): boolean {

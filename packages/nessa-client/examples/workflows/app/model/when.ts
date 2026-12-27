@@ -221,6 +221,9 @@ export function aheadWords({ starts, nextAtMs, off }: Ahead): string {
   return starts?.atMs === undefined ? "" : "This time has passed."
 }
 
+export const aheadShort = (ahead: Ahead): string =>
+  ahead.off === undefined ? aheadWords(ahead) : "No longer starts by itself"
+
 const two = (value: number) => String(value).padStart(2, "0")
 
 export const timeText = ({ hour, minute }: AtTime) => `${two(hour)}:${two(minute)}`

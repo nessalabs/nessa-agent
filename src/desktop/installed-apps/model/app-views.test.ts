@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import {
   asksForSidebar,
   paneViews,
+  mayHaveSidebarRow,
   sidebarView,
   wholeAppView,
   type DeclaredView,
@@ -27,6 +28,22 @@ describe("an app's views", () => {
     expect(sidebarView({ pluginId: "notes", views: [aside, home] })).toBe(home)
     expect(sidebarView({ pluginId: "notes", views: [aside] })).toBe(aside)
     expect(sidebarView({ pluginId: "notes", views: [] })).toBeUndefined()
+  })
+
+  it("[COMPANION-005|test|focus-is-not-a-pane] never offers a view that only stands beside a chat", () => {
+    const phone: DeclaredView = { id: "phone", places: ["focus"], opens: "here" }
+    const only = { pluginId: "phones", views: [phone] }
+    const both = { pluginId: "phones", views: [phone, aside] }
+    expect(sidebarView(only)).toBeUndefined()
+    expect(sidebarView(both)).toBe(aside)
+    expect([only, both, { ...only, views: [] }].map(mayHaveSidebarRow)).toEqual([
+      false,
+      true,
+      true,
+    ])
+    expect(paneViews([only])).toEqual([])
+    expect(paneViews([both]).map(({ view }) => view)).toEqual(["aside"])
+    expect(asksForSidebar([phone])).toBe(false)
   })
 
   it("[APPPANE-002|unit|view-in-switcher] offers only what a pane can show, named by the app when untitled", () => {

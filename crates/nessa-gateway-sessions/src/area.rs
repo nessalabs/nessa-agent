@@ -10,10 +10,11 @@ use nessa_issues::application::IssueSources;
 use crate::answering::{AnsweringArea, Questions, Reviews};
 use crate::attachments::{AttachmentsArea, ServiceUploads, UploadDoor, Uploads};
 use crate::changes::{ChangesArea, ChatChanges};
+use crate::companions::{ChatCompanions, CompanionsArea};
 use crate::conversation_service::{
-    CatalogRules, ServiceAnswers, ServiceChanges, ServiceDecisions, ServiceHistory,
-    ServiceProjectRules, ServiceProjects, ServiceReplyStyles, ServiceRunning, ServiceSending,
-    ServiceStepAgents, ServiceUpkeep, SourcesOfIssues,
+    CatalogRules, ServiceAnswers, ServiceChanges, ServiceCompanions, ServiceDecisions,
+    ServiceHistory, ServiceProjectRules, ServiceProjects, ServiceReplyStyles, ServiceRunning,
+    ServiceSending, ServiceStepAgents, ServiceUpkeep, SourcesOfIssues,
 };
 use crate::decisions::DecisionsArea;
 use crate::door::ChatDoor;
@@ -59,6 +60,17 @@ impl SessionsArea {
         UpkeepArea {
             door: self.door.clone(),
             upkeep,
+        }
+    }
+
+    pub fn companions(&self) -> CompanionsArea {
+        let companions: Arc<dyn ChatCompanions> = match &self.service {
+            Some(service) => Arc::new(ServiceCompanions(service.clone())),
+            None => Arc::new(NoConversations),
+        };
+        CompanionsArea {
+            door: self.door.clone(),
+            companions,
         }
     }
 
@@ -275,6 +287,7 @@ impl SessionsArea {
     pub fn routes(&self) -> Routes {
         self.upkeep()
             .routes()
+            .join(self.companions().routes())
             .join(self.reply_styles().routes())
             .join(self.step_agents().routes())
             .join(self.permission_rules().routes())

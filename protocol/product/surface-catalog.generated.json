@@ -764,6 +764,20 @@
       "destructive": false
     },
     {
+      "name": "sessions.setCompanion",
+      "params": "SessionsSetCompanionParams",
+      "grant": "sessions.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "sessions.removeCompanion",
+      "params": "SessionsRemoveCompanionParams",
+      "grant": "sessions.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
       "name": "sessions.rename",
       "params": "SessionsRenameParams",
       "grant": "sessions.change",
@@ -1072,6 +1086,20 @@
       "destructive": true
     },
     {
+      "name": "folderCalls.take",
+      "params": "FolderCallsTakeParams",
+      "grant": "machines.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "folderCalls.answer",
+      "params": "FolderCallsAnswerParams",
+      "grant": "machines.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
       "name": "sessionPlaces.list",
       "params": null,
       "grant": "machines.manage",
@@ -1081,6 +1109,48 @@
     {
       "name": "sessionPlaces.move",
       "params": "SessionPlacesMoveParams",
+      "grant": "machines.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "handovers.list",
+      "params": null,
+      "grant": "machines.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "handovers.listAsks",
+      "params": null,
+      "grant": "machines.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "handovers.start",
+      "params": "HandoversStartParams",
+      "grant": "machines.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "handovers.accept",
+      "params": "HandoversAcceptParams",
+      "grant": "machines.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "handovers.decline",
+      "params": "HandoversDeclineParams",
+      "grant": "machines.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "handovers.end",
+      "params": "HandoversEndParams",
       "grant": "machines.manage",
       "readOnly": false,
       "destructive": false
@@ -1604,6 +1674,34 @@
       "destructive": false
     },
     {
+      "name": "linkedFolders.add",
+      "params": "LinkedFoldersAddParams",
+      "grant": "sharing.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "linkedFolders.remove",
+      "params": "LinkedFoldersRemoveParams",
+      "grant": "sharing.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "linkedFolders.list",
+      "params": "LinkedFoldersListParams",
+      "grant": "sharing.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "folderAsks.answer",
+      "params": "FolderAsksAnswerParams",
+      "grant": "sharing.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
       "name": "folderGrants.set",
       "params": "FolderGrantsSetParams",
       "grant": "sharing.manage",
@@ -1963,6 +2061,34 @@
     {
       "name": "boxes.setProvider",
       "params": "BoxesSetProviderParams",
+      "grant": "machines.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "machineFolders.listPlaces",
+      "params": null,
+      "grant": "machines.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "machineFolders.list",
+      "params": "MachineFoldersListParams",
+      "grant": "machines.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "machineFolders.search",
+      "params": "MachineFoldersSearchParams",
+      "grant": "machines.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "machineFolders.create",
+      "params": "MachineFoldersCreateParams",
       "grant": "machines.manage",
       "readOnly": false,
       "destructive": false

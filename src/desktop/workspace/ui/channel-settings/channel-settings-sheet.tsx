@@ -11,7 +11,9 @@ import { gatewayChannelId } from "../../adapters/gateway/gateway-views"
 import { useWorkspaceSelector } from "../../adapters/store/hooks"
 import { teamProject } from "../../adapters/store/profile-commands"
 import { selectChannel } from "../../adapters/store/selectors"
+import { LOCAL_GATEWAY_ID } from "../../model/gateway-id"
 import { ProjectAccessPage } from "./project-access-page"
+import { LinkedFoldersSetting } from "./linked-folders"
 import { ChannelModelControl } from "./project-model"
 import { useStepAgents } from "./use-step-agents"
 import { WhereItRuns } from "./where-it-runs"
@@ -56,6 +58,12 @@ export default function ChannelSettingsSheet({
   const steps = useFeature("step-agents") && !followsProfiles
   const owned = useWorkspaceSelector(
     (state) => selectChannel(state, channelId)?.owner !== undefined,
+  )
+  const foldersLink = useWorkspaceSelector(
+    (state) =>
+      state.workspace.foldersLink &&
+      (selectChannel(state, channelId)?.gatewayId ?? LOCAL_GATEWAY_ID) ===
+        LOCAL_GATEWAY_ID,
   )
   const pages: ChannelSettingsPage[] = [
     "general",
@@ -146,6 +154,7 @@ export default function ChannelSettingsSheet({
                   <WhereItRuns channelId={channelId} />
                 </Group>
               </SettingsGroupSurface.Provider>
+              {foldersLink ? <LinkedFoldersSetting channelId={channelId} /> : null}
             </>
           ) : page === "steps" ? (
             <WhoDoesWhatPage channelId={channelId} steps={stepAgents} />

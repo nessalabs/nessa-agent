@@ -46,9 +46,10 @@ use nessa_auth::domain::{
 use nessa_conversation_core::ConversationId;
 use nessa_session_view::domain::ConversationApprovalMode;
 use nessa_session_view::view::{
-    AskUndo, AutoPick, DecisionActor, DecisionSettings, OwnerAsk, OwnerAskKind, SettleKind,
+    AutoPick, DecisionActor, DecisionSettings, OwnerAsk, OwnerAskChoice, OwnerAskKind, SettleKind,
 };
 use nessa_types::agents::AgentId;
+use nessa_types::app_identity::ExtensionAppId;
 use nessa_types::app_rights::PluginRight;
 use std::collections::HashMap;
 
@@ -206,6 +207,9 @@ pub enum AccessAction {
     WorkflowsRead,
     WorkflowsChange,
     WorkflowsStartDue,
+    CompanionShow,
+    CompanionSet,
+    CompanionRemove,
     /// Move a conversation or channel to another owner: asked on the work
     /// itself and on the catalogue of the owner it goes to.
     OwnerTransfer,
@@ -238,12 +242,13 @@ pub enum AccessAction {
     HelperContextRead,
     HelperNotesWrite,
     ReadProject,
+    MessageProject,
     Move,
 }
 
 impl AccessAction {
     /// Every action, in declaration order.
-    pub const ALL: [Self; 78] = [
+    pub const ALL: [Self; 82] = [
         Self::AgentTools,
         Self::ReadTurns,
         Self::CloseCreated,
@@ -296,6 +301,9 @@ impl AccessAction {
         Self::WorkflowsRead,
         Self::WorkflowsChange,
         Self::WorkflowsStartDue,
+        Self::CompanionShow,
+        Self::CompanionSet,
+        Self::CompanionRemove,
         Self::OwnerTransfer,
         Self::Settle,
         Self::Explain,
@@ -321,6 +329,7 @@ impl AccessAction {
         Self::HelperContextRead,
         Self::HelperNotesWrite,
         Self::ReadProject,
+        Self::MessageProject,
         Self::Move,
     ];
 
@@ -379,6 +388,9 @@ impl AccessAction {
             Self::WorkflowsRead => "workflows.read",
             Self::WorkflowsChange => "workflows.change",
             Self::WorkflowsStartDue => "workflows.start_due",
+            Self::CompanionShow => "companion.show",
+            Self::CompanionSet => "companion.set",
+            Self::CompanionRemove => "companion.remove",
             Self::OwnerTransfer => "owner.transfer",
             Self::Settle => "decision.settle",
             Self::Explain => "decision.explain",
@@ -404,6 +416,7 @@ impl AccessAction {
             Self::HelperContextRead => "helper.context_read",
             Self::HelperNotesWrite => "helper.notes_write",
             Self::ReadProject => "conversation.read_project",
+            Self::MessageProject => "conversation.message_project",
             Self::Move => "conversation.move",
         }
     }
@@ -636,12 +649,21 @@ pub struct RequestShape<'a> {
     /// The gateway binds team chats to team profiles.
     pub team_profiles: bool,
     pub thread_access: Option<ThreadAccess>,
+    pub person_words: bool,
     pub settle: Option<SettleFact>,
     pub explain: Option<ExplainFact<'a>>,
     pub follow_up: Option<&'a Initiator>,
     pub rule_change: Option<RuleChangeFact>,
     pub app_holds: Option<&'a [PluginRight]>,
     pub app_needs: Option<PluginRight>,
+    pub app_acts_for: Option<&'a PrincipalId>,
+    pub companion_of: Option<CompanionOf<'a>>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CompanionOf<'a> {
+    Nessa,
+    App(&'a ExtensionAppId),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -752,7 +774,7 @@ pub struct VoiceSettleFact {
 pub fn easy_choice(ask: &OwnerAsk, text: &str) -> bool {
     ask.named_choice(text)
         .and_then(|index| ask.choices.get(index))
-        .is_some_and(|picked| picked.undo == Some(AskUndo::Easy))
+        .is_some_and(OwnerAskChoice::may_be_sent_for_the_person)
 }
 
 impl VoiceSettleFact {
@@ -781,7 +803,7 @@ impl AutoPickFact {
     pub fn of(ask: &OwnerAsk, settings: DecisionSettings, paused: bool, now_ms: u64) -> Self {
         Self {
             agent_allowed: ask.auto_pick == Some(AutoPick::Allowed),
-            recommended_easy: ask.recommended_undo() == Some(AskUndo::Easy),
+            recommended_easy: ask.recommended_may_be_sent(),
             access: ask.access.is_some(),
             setting_on: settings.auto_pick,
             paused,

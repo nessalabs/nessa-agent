@@ -3,8 +3,9 @@ id: desktop-workspace-enterprise-settings
 title: See the enterprise in Settings
 kind: statechart
 status: implemented
+sourceRevision: "8fdac35e690cf63bc83772c8fbde3631352d3a63"
 parent: desktop-workspace
-summary: Settings › Teams › Enterprise reads enterprise.get from the active
+summary: Settings › Enterprise reads enterprise.get from the active
   gateway when it opens and again a minute after each read settles, and shows
   what the gateway answered. An answer to an older ask, or to another gateway,
   moves nothing; a failed read again keeps what was shown and says so.
@@ -27,7 +28,7 @@ diagramLinks: {}
 
 # See the enterprise in Settings
 
-A person opens Settings › Teams › Enterprise. The page shows the enterprise
+A person opens Settings › Enterprise. The page shows the enterprise
 the active gateway's organization is in, from the signed view that gateway
 holds: its name, the caller's role where the gateway names one, how old the
 view is, and the organizations it lists. An organization alone in its

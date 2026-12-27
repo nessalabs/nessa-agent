@@ -1,5 +1,6 @@
+import { chatNamed, chatSpokenOf } from "../workspace-state"
+import type { SessionSummary } from "../../model/workspace-index"
 import { describe, expect, it } from "vitest"
-import { firstArtifactChoices } from "../../model/chat-details"
 import { qualifyEntityId } from "../../model/gateway-id"
 import { retention } from "../../model/retention"
 import { emptyTranscript, type Transcript } from "../../model/transcript"
@@ -15,7 +16,6 @@ import {
   modelForNextTurn,
   paneShowingSession,
   type WorkspaceState,
-  isReadable,
 } from "../workspace-state"
 import { closePane, createDraft, openBeside, openSession } from "./panes"
 import { chooseModel, messageSent } from "./sessions"
@@ -1128,30 +1128,74 @@ describe("what is kept of sessions no pane shows", () => {
   })
 })
 
-describe("CHATMOVE-009: a chat listed under a new id", () => {
-  const there = qualifyEntityId("gw-box", "a")
-  const moved = () => {
-    const index = testIndex()
-    return {
-      ...index,
-      sessions: index.sessions.map((each) =>
-        each.id === "a" ? { ...each, id: there, revision: each.revision + 1 } : each,
-      ),
-      listedAs: { a: there },
-      chatPlaces: [
-        {
-          sessionId: "a",
-          work: "there" as const,
-          boxId: "box-1",
-          trouble: null,
-          told: null,
-        },
-      ],
-    }
-  }
+describe("FOLDERLINK-004: a chat on a box that asks for a folder", () => {
+  const asking = (askId: string | null) => ({
+    places: [
+      {
+        sessionId: "a",
+        work: "there" as const,
+        boxId: "box-1",
+        trouble: null,
+        told: null,
+        folderAsk: askId === null ? null : { askId, path: "/figures", why: "to compare" },
+      },
+    ],
+  })
+  const statusOf = (state: WorkspaceState) => state.sessions.a?.status
 
-  it("takes its open view along and leaves its pins with their files", () => {
-    const pin = { sessionId: "a", artifactId: "f", name: "f", mimeType: "t", size: 1 }
+  it("needs the person while it asks, without a newer summary, and then stands as before", () => {
+    const before = loaded()
+    const own = statusOf(before)
+    expect(own).not.toBe("needs-you")
+    const asked = chatPlacesHeard(before, asking("q1"))
+    expect(statusOf(asked)).toBe("needs-you")
+    const replaced = chatPlacesHeard(asked, asking("q2"))
+    expect(statusOf(replaced)).toBe("needs-you")
+    const answered = chatPlacesHeard(replaced, asking(null))
+    expect(answered.sessions.a).toEqual(before.sessions.a)
+  })
+
+  it("keeps what the source says of it meanwhile for after the answer", () => {
+    const asked = chatPlacesHeard(loaded(), asking("q1"))
+    const session = { ...summary("a", "gateway", 900, "idle"), revision: 90 }
+    const heard = updateReceived(asked, { update: { kind: "session", session } })
+    expect(statusOf(heard)).toBe("needs-you")
+    expect(statusOf(chatPlacesHeard(heard, asking(null)))).toBe("idle")
+  })
+
+  it("still needs the person when the source says so itself", () => {
+    const session = { ...summary("a", "gateway", 900, "needs-you"), revision: 90 }
+    const own = updateReceived(loaded(), { update: { kind: "session", session } })
+    const asked = chatPlacesHeard(own, asking("q1"))
+    expect(statusOf(chatPlacesHeard(asked, asking(null)))).toBe("needs-you")
+  })
+
+  it("is marked by a first list that brings the question, and unmarked by the next", () => {
+    const list = (askId: string | null) => {
+      return { ...testIndex(), chatPlaces: asking(askId).places }
+    }
+    const read = (state: WorkspaceState, askId: string | null) =>
+      indexLoaded(indexRequested(state, { read: "again" }), {
+        index: list(askId),
+        draftId: "x",
+        read: "again",
+      })
+    const asked = read(loaded(), "q1")
+    expect(statusOf(asked)).toBe("needs-you")
+    expect(statusOf(read(asked, null))).toBe(statusOf(loaded()))
+  })
+})
+
+describe("CHATMOVE-009: a chat that runs somewhere else now", () => {
+  const elsewhere = (id: string, revision: number) => ({
+    ...summary(id, "gateway", 900),
+    gatewayId: "gw-box",
+    revision,
+  })
+  const hear = (state: WorkspaceState, session: SessionSummary) =>
+    updateReceived(state, { update: { kind: "session", session } })
+
+  it("keeps its pane, what is typed, its open view and its words until new ones come", () => {
     const view = {
       kind: "decisions",
       sessionId: "a",
@@ -1159,94 +1203,83 @@ describe("CHATMOVE-009: a chat listed under a new id", () => {
       sideChat: false,
       sidebarHidden: false,
     } as const
-    const open = loaded()
-    const held = {
+    const open = transcriptLoaded(loaded(), { transcript: transcript("a", 1) })
+    const typed = {
       ...open,
-      outputPins: [pin],
+      composerText: { a: { text: "half a thought", revision: 1 } },
       chatDetails: { ...open.chatDetails, view },
     }
-    const { chatPlaces: places, listedAs } = moved()
-    const state = chatPlacesHeard(held, { places, listedAs })
-    expect(state.chatDetails.view?.sessionId).toBe(there)
-    expect(state.outputPins).toEqual([pin])
+    const state = hear(typed, elsewhere("a", 90))
+    expect(state.sessions["a"]?.gatewayId).toBe("gw-box")
+    expect(shown(state)).toEqual(shown(typed))
+    expect(state.composerText).toBe(typed.composerText)
+    expect(state.chatDetails).toBe(typed.chatDetails)
+    expect(state.transcripts["a"]).toBe(typed.transcripts["a"])
   })
 
-  it("leaves an open file with the computer that holds it, and opens it after the chat is back", () => {
-    const artifact = {
-      kind: "artifact",
-      sessionId: "a",
-      artifactId: "f",
-      artifact: firstArtifactChoices,
-      sideChat: false,
-      sidebarHidden: false,
-    } as const
-    const open = loaded()
-    const held = { ...open, chatDetails: { ...open.chatDetails, view: artifact } }
-    const { chatPlaces: places, listedAs } = moved()
-    const away = chatPlacesHeard(held, { places, listedAs })
-    expect(away.chatDetails.view?.sessionId).toBe("a")
-    expect(isReadable(away, "a")).toBe(true)
-    const home = chatPlacesHeard(away, { places: [], listedAs: { a: "a" } })
-    expect(isReadable(home, there)).toBe(true)
-    const gone = sessionRemoved(home, { sessionId: "a", revision: 90, draftId: "x" })
-    expect(isReadable(gone, "a")).toBe(false)
-    expect(isReadable(gone, there)).toBe(false)
+  it("forgets the words of a chat nobody looks at, so they are read where it is", () => {
+    const base = transcriptLoaded(loaded(), { transcript: transcript("b", 1) })
+    expect(shown(base)).not.toContain("b")
+    expect(base.transcripts["b"]).toBeDefined()
+    const state = hear(base, elsewhere("b", 90))
+    expect(state.transcripts["b"]).toBeUndefined()
   })
 
-  it("keeps a new chat that moves while an older list is still being read", () => {
-    const asked = indexRequested(loaded(), { read: "old" })
-    const brought = updateReceived(asked, {
-      update: { kind: "session", session: summary("z", "gateway", 900) },
-    })
-    const { chatPlaces: places } = moved()
-    const now = "box-1:z"
-    const listedAs = { z: now }
-    const away = chatPlacesHeard(brought, {
-      places: places.map((place) => ({ ...place, sessionId: "z" })),
-      listedAs,
-    })
-    const index = { ...testIndex(), listedAs }
-    const read = indexLoaded(away, { index, draftId: "x", read: "old" })
-    expect(read.sessions[now]).toBeDefined()
+  it("says a read failed where it runs now, though older words are held", () => {
+    const open = transcriptLoaded(loaded(), { transcript: transcript("a", 1) })
+    const fail = { sessionId: "a", reason: "unavailable" } as const
+    expect(transcriptFailed(open, fail)).toBe(open)
+    const moved = hear(
+      { ...open, transcripts: { a: { ...transcript("a", 1), gatewayId: "local" } } },
+      elsewhere("a", 90),
+    )
+    expect(transcriptFailed(moved, fail).transcriptFailures["a"]).toBe("unavailable")
   })
 
-  it("keeps them when the place is heard and the box speaks before the list is read", () => {
-    const typed = {
+  it("tries again to read a chat that could not be read where it was", () => {
+    const failed = transcriptFailed(loaded(), { sessionId: "a", reason: "unavailable" })
+    expect(failed.transcriptFailures["a"]).toBe("unavailable")
+    expect(hear(failed, elsewhere("a", 90)).transcriptFailures["a"]).toBeUndefined()
+  })
+
+  it("opens the one chat when its box names it", () => {
+    const cloudBox = { boxId: "box-1", cloud: "boat" as const }
+    const known = {
       ...loaded(),
-      composerText: { a: { text: "half a thought", revision: 1 } },
-    }
-    const { chatPlaces: places, listedAs, sessions } = moved()
-    const placed = chatPlacesHeard(typed, { places, listedAs })
-    expect(shown(placed)).toEqual([there])
-    const session = sessions.find((each) => each.id === there)
-    if (!session) throw new Error("no moved chat")
-    const spoken = updateReceived(placed, {
-      update: { kind: "session", session: { ...session, preview: "from the box" } },
+      gateways: { "gw-box": { gatewayId: "gw-box", cloudBox } },
+    } as unknown as WorkspaceState
+    const placed = chatPlacesHeard(known, {
+      places: [{ sessionId: "b", work: "here", boxId: null, trouble: null, told: null }],
     })
-    const state = indexLoaded(spoken, { index: moved(), draftId: "unused", read: "r2" })
-    expect(shown(state)).toEqual([there])
-    expect(state.composerText[there]).toMatchObject({ text: "half a thought" })
-    expect(state.sessions[there]?.preview).toBe("from the box")
-    const home = chatPlacesHeard(state, { places: [], listedAs: { a: "a" } })
-    expect(shown(home)).toEqual(["a"])
-    expect(home.composerText["a"]).toMatchObject({ text: "half a thought" })
+    const there = qualifyEntityId("gw-box", "b")
+    expect(shown(openSession(placed, { sessionId: there }))).toContain("b")
+    expect(chatNamed(placed, qualifyEntityId("gw-box", "c"))).toBe(
+      qualifyEntityId("gw-box", "c"),
+    )
   })
-
-  it("keeps its pane and what is typed, and reads its words again where it is now", () => {
-    const typed = {
-      ...transcriptLoaded(loaded(), { transcript: transcript("a", 1) }),
-      composerText: { a: { text: "half a thought", revision: 1 } },
-    }
-    const state = indexLoaded(typed, { index: moved(), draftId: "unused", read: "r2" })
-    expect(shown(state)).toEqual([there])
-    expect(state.composerText[there]).toMatchObject({ text: "half a thought" })
-    expect(Object.keys(state.sessions)).not.toContain("a")
-    expect(Object.keys(state.transcripts)).not.toContain("a")
-    expect(state.chatPlaces["a"]?.work).toBe("there")
-  })
-
-  it("opens where it is listed when asked for by its old id", () => {
-    const state = indexLoaded(loaded(), { index: moved(), draftId: "unused", read: "r2" })
-    expect(shown(openSession(state, { sessionId: "a" }))).toEqual([there])
+  it("[THREAD-016|test|own-words-open-the-chat] finds the chat a reply names from where its own chat runs or began", () => {
+    const there = qualifyEntityId("gw-box", "x")
+    const state = loaded()
+    const row = state.sessions["b"]!
+    const known = {
+      ...state,
+      gateways: {
+        "gw-box": { gatewayId: "gw-box", cloudBox: { boxId: "box-1", cloud: "boat" } },
+      },
+      sessions: {
+        ...state.sessions,
+        a: { ...state.sessions["a"]!, gatewayId: "gw-box" },
+        [there]: { ...row, id: there, gatewayId: "gw-box" },
+      },
+    } as unknown as WorkspaceState
+    const moved = chatPlacesHeard(known, {
+      places: [{ sessionId: "a", work: "here", boxId: null, trouble: null, told: null }],
+    })
+    expect(chatSpokenOf(moved, "a", "x")?.id).toBe(there)
+    expect(chatSpokenOf(moved, "a", "b")?.id).toBe("b")
+    expect(chatSpokenOf(moved, there, "a")?.id).toBe("a")
+    expect(chatSpokenOf(moved, "b", "x")).toBeUndefined()
+    expect(chatSpokenOf(moved, there, "b")).toBeUndefined()
+    expect(chatSpokenOf(moved, "a", "constructor")).toBeUndefined()
   })
 })

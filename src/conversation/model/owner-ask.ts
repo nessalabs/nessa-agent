@@ -10,6 +10,7 @@ export interface OwnerAskChoiceView {
   pros?: string[]
   cons?: string[]
   detail?: string
+  picks?: "folder"
 }
 
 /**

@@ -41,9 +41,11 @@ Sources:
   keeps what leading other threads takes (start one, tell it, close it, read its
   turns, keep a plan) and acts as the plugin, never as the person. Each of these
   needs the permission the plugin itself would need for it, read when the agent
-  asks: what a person turned off for a plugin is off for its agent. It does not
-  publish a file, ask for more access, or ask through `ask_owner`, whose answer
-  would be the plugin's to give. A turn of the person's that a plugin
+  asks: what a person turned off for a plugin is off for its agent. With
+  `artifacts.change` it publishes and edits documents there too, as the plugin
+  may, and what it makes belongs to the plugin's place. It does not ask for more
+  access, or ask through `ask_owner`, whose answer would be the plugin's to
+  give. A turn of the person's that a plugin
   steers keeps the tools any turn has, and loses those only a turn the person
   alone asked for has: starting a thread, changing a setting, asking for more
   access. That stays so when the turn is cut off and resumed, or continued
@@ -73,12 +75,19 @@ Sources:
   Required scenarios: turned-off-mid-session, followed-chat-stops
 - **APPCHATS-005**: Each start, message, stop and fork records the plugin, the person it acts for (a chat's owner, when it was reached), the chat, and the outcome, refusals included. The chat shows the plugin as the sender.
   Required scenarios: change-is-audited, refusal-is-audited, sender-is-the-plugin
+- **APPCHATS-006**: The agent of a chat in a plugin's project publishes a file, edits a document and answers a comment in a turn of the plugin's only while the plugin holds `artifacts.change` or `artifacts.change.everywhere`. It is refused in any other chat of the person's, in one that was deleted and in one of another organization. A turn the person started there publishes whatever the plugin may do. In a chat the plugin itself owns, outside any project, its agent keeps the tool as every owner's does.
+  Required scenarios: with-the-right, without-the-right, another-chat, the-persons-own-turn
 
 ## Verification
 
 - APPCHATS-001: `setup-sheet.test.ts` (`critical-cards`: one unfolded card,
   with the full-access sentence; `off-until-allowed`: off when the sheet opens
   and when an update asks for it the first time).
+- APPCHATS-006: `spec_appchats_006_*` in
+  `crates/nessa-conversation-stores/tests/conversation/access_policy.rs` (the
+  rule) and `app_chats.rs` (the three tools, over the real policy), and
+  `verification/eval/desktop/stories/experiments-flow.ts`, where the lead's plan
+  is a document it publishes.
 - APPCHATS-002, 003, 004: `spec_appchats_*` in
   `crates/nessa-conversation/tests/conversation/app_chats.rs`, over the real
   Cedar policy and a credential the test turns off:

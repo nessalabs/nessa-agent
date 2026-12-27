@@ -466,25 +466,26 @@ impl GroupStore {
         let slot = self.file.registry().map_err(|_| GroupAdminError::Unavailable)?;
         let registry = slot.as_ref().ok_or(GroupAdminError::Unavailable)?;
         let tree = tree(registry, organization).map_err(|_| GroupAdminError::Unavailable)?;
-        let members = tree
+        let member = |group: &GroupId, membership: &MembershipId| {
+            let held = registry
+                .memberships
+                .iter()
+                .find(|candidate| candidate.id == membership.as_str())
+                .ok_or(GroupAdminError::Unavailable)?;
+            Ok(GroupMember {
+                group: group.clone(),
+                membership: membership.clone(),
+                principal: PrincipalId::new(held.principal_id.clone())
+                    .map_err(|_| GroupAdminError::Unavailable)?,
+                name: super::people::name_of(registry, &held.principal_id),
+                role: held.role.clone().into(),
+            })
+        };
+        let mut members = tree
             .members()
             .iter()
-            .map(|(group, membership)| {
-                let principal = registry
-                    .memberships
-                    .iter()
-                    .find(|candidate| candidate.id == membership.as_str())
-                    .and_then(|candidate| PrincipalId::new(candidate.principal_id.clone()).ok())
-                    .ok_or(GroupAdminError::Unavailable)?;
-                Ok(GroupMember {
-                    group: group.clone(),
-                    membership: membership.clone(),
-                    name: super::people::name_of(registry, principal.as_str()),
-                    principal,
-                })
-            })
+            .map(|(group, membership)| member(group, membership))
             .collect::<Result<Vec<GroupMember>, _>>()?;
-        let mut members = members;
         let root = tree.root().clone();
         for person in
             people_of(registry, organization, &tree).map_err(|()| GroupAdminError::Unavailable)?
@@ -493,12 +494,7 @@ impl GroupStore {
                 .iter()
                 .any(|member| member.group == root && member.principal == person.principal);
             if !listed {
-                members.push(GroupMember {
-                    group: root.clone(),
-                    membership: person.membership,
-                    name: super::people::name_of(registry, person.principal.as_str()),
-                    principal: person.principal,
-                });
+                members.push(member(&root, &person.membership)?);
             }
         }
         Ok(GroupsView {

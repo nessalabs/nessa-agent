@@ -546,6 +546,35 @@ when {
     !resource.deleted
 };
 
+@id("owner.message_project")
+permit (
+    principal is NessaConversation::AgentTurn,
+    action == NessaConversation::Action::"conversation.message_project",
+    resource is NessaConversation::Conversation
+)
+when {
+    principal in resource.owner &&
+    principal.organization == resource.organization &&
+    resource has projectLead &&
+    resource.projectLead == principal.conversation &&
+    resource has decisionHelper &&
+    !resource.decisionHelper &&
+    !resource.deleted
+};
+
+@id("agent.message_project_own_words")
+forbid (
+    principal is NessaConversation::AgentTurn,
+    action == NessaConversation::Action::"conversation.message_project",
+    resource is NessaConversation::Conversation
+)
+when {
+    resource has projectLead &&
+    resource.projectLead == principal.conversation &&
+    context has personWords &&
+    context.personWords
+};
+
 // Any turn of the owner's agents may ask the owner a question (`ask_owner`),
 // one another agent started included: a coordinator woken by a thread's
 // report is who most needs to. It only asks; the owner's own next message is
@@ -1077,6 +1106,22 @@ when {
     !resource.deleted
 };
 
+@id("app.agent_publishes")
+permit (
+    principal is NessaConversation::AgentTurn,
+    action == NessaConversation::Action::"conversation.publish_file",
+    resource is NessaConversation::Conversation
+)
+when {
+    resource has madeFor &&
+    resource.madeFor == principal.id &&
+    principal.organization == resource.organization &&
+    !resource.deleted &&
+    context has appHolds &&
+    context has appNeedsOneOf &&
+    context.appHolds.containsAny(context.appNeedsOneOf)
+};
+
 @id("agent.app_records_read")
 permit (
     principal is NessaConversation::AgentTurn,
@@ -1202,6 +1247,56 @@ when {
     context has memberNow &&
     context.memberNow &&
     (if context has appHolds then context.appHolds.contains("workflows.change.everywhere") else true)
+};
+
+@id("app.companion_show")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"companion.show",
+    resource is NessaConversation::Conversation
+)
+when {
+    context has appHolds &&
+    ((context.appHolds.contains("sessions.change.everywhere") && context has appActsFor &&
+      resource.owner == context.appActsFor) ||
+     (context.appHolds.contains("sessions.change") &&
+      resource has madeFor &&
+      resource.madeFor == principal.id &&
+      !(resource has fullAccess && resource.fullAccess))) &&
+    principal.organization == resource.organization &&
+    principal.appNamespace == resource.appNamespace &&
+    !resource.deleted
+};
+
+@id("app.companion_own")
+permit (
+    principal is NessaConversation::Person,
+    action in [
+        NessaConversation::Action::"companion.set",
+        NessaConversation::Action::"companion.remove"
+    ],
+    resource is NessaConversation::Conversation
+)
+when {
+    principal has app &&
+    context has companion &&
+    context.companion has app &&
+    context.companion.app == principal.app.id &&
+    principal.organization == resource.organization &&
+    !resource.deleted
+};
+
+@id("person.companion_remove")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"companion.remove",
+    resource is NessaConversation::Conversation
+)
+when {
+    context has companion &&
+    !context.companion.askedByApp &&
+    principal.organization == resource.organization &&
+    !resource.deleted
 };
 
 @id("app.projects_create")

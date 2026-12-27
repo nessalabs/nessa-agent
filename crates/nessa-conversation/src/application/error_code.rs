@@ -129,7 +129,9 @@ pub fn error_code(error: &ConversationError) -> SessionErrorCode {
         ConversationError::ModelChangeUncertain => SessionErrorCode::ModelChangeUncertain,
         ConversationError::ApprovalModeNotApplied => SessionErrorCode::ApprovalModeNotApplied,
         ConversationError::ApprovalModeUncertain => SessionErrorCode::ApprovalModeUncertain,
-        ConversationError::AccessAboveCaller => SessionErrorCode::CapabilitiesRefused,
+        ConversationError::AccessAboveCaller
+        | ConversationError::WaitsForPerson
+        | ConversationError::OwnWordsOnly => SessionErrorCode::CapabilitiesRefused,
         ConversationError::Capacity | ConversationError::ThreadLimit => {
             SessionErrorCode::SessionLimitReached
         }

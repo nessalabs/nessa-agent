@@ -1,7 +1,13 @@
-import { parseQualifiedId, qualifyEntityId } from "./gateway-id"
+import { parseQualifiedId, qualifyEntityId, type QualifiedEntityId } from "./gateway-id"
 import type { SessionSummary } from "./workspace-index"
 
 export type ChatWork = "here" | "going" | "there" | "returning"
+
+export interface FolderAsk {
+  readonly askId: string
+  readonly path: string
+  readonly why: string
+}
 
 export interface ChatPlace {
   readonly sessionId: string
@@ -9,84 +15,90 @@ export interface ChatPlace {
   readonly boxId: string | null
   readonly trouble: string | null
   readonly told: string | null
+  readonly folderAsk?: FolderAsk | null
 }
 
 export function isMoving({ work }: Pick<ChatPlace, "work">): boolean {
   return work === "going" || work === "returning"
 }
 
-export function listedAs(
-  { sessionId, work, boxId }: ChatPlace,
-  boxGateways: ReadonlyMap<string, string>,
-): string {
-  const gatewayId =
-    boxId !== null && (work === "there" || work === "returning")
-      ? boxGateways.get(boxId)
-      : undefined
-  return gatewayId === undefined ? sessionId : qualifyEntityId(gatewayId, sessionId)
+export interface ChatRoutes {
+  readonly placed: ReadonlySet<string>
+  readonly away: ReadonlyMap<string, string>
+  readonly boxes: ReadonlySet<string>
 }
 
-export function listedNow(listed: Readonly<Record<string, string>>, id: string): string {
-  const { rawId } = parseQualifiedId(id)
-  return Object.hasOwn(listed, rawId) ? listed[rawId] : id
-}
-
-export function listedPlaces(
+export function chatRoutes(
   places: readonly ChatPlace[],
   boxGateways: ReadonlyMap<string, string>,
-): Readonly<Record<string, string>> {
-  return Object.fromEntries(
-    places.map((place) => [place.sessionId, listedAs(place, boxGateways)]),
-  )
-}
-
-export function inItsProject(
-  id: string,
-  home: SessionSummary,
-  there: SessionSummary | undefined,
-): SessionSummary {
+): ChatRoutes {
+  const away = new Map<string, string>()
+  for (const { sessionId, work, boxId } of places) {
+    if (boxId === null || (work !== "there" && work !== "returning")) continue
+    const gatewayId = boxGateways.get(boxId)
+    if (gatewayId !== undefined) away.set(sessionId, gatewayId)
+  }
   return {
-    ...(there ?? home),
-    id,
-    gatewayId: parseQualifiedId(id).gatewayId,
-    channelId: home.channelId,
-    title: home.title,
-    pinned: home.pinned,
-    startedAt: home.startedAt,
-    revision: home.revision + (there?.revision ?? 0),
+    placed: new Set(places.map((place) => place.sessionId)),
+    away,
+    boxes: new Set(boxGateways.values()),
   }
 }
 
-export interface JoinedChats {
-  readonly sessions: readonly SessionSummary[]
-  readonly listed: Readonly<Record<string, string>>
+export function askedStatus(
+  session: SessionSummary,
+  place: Pick<ChatPlace, "folderAsk"> | undefined,
+): SessionSummary {
+  const { statusWithoutAsk, ...rest } = session
+  const own =
+    session.status === "needs-you" ? (statusWithoutAsk ?? session.status) : session.status
+  if (place?.folderAsk)
+    return session.status === "needs-you" && statusWithoutAsk !== undefined
+      ? session
+      : { ...rest, status: "needs-you", statusWithoutAsk: own }
+  return statusWithoutAsk === undefined ? session : { ...rest, status: own }
 }
 
-export function joinChats(
-  sessions: readonly SessionSummary[],
-  places: readonly ChatPlace[],
-  boxGateways: ReadonlyMap<string, string>,
-  held: ReadonlySet<string>,
-): JoinedChats {
-  const byId = new Map(sessions.map((session) => [session.id, session]))
-  const left = new Map(byId)
-  for (const id of held) left.delete(id)
-  const listed = listedPlaces(places, boxGateways)
-  for (const { sessionId } of places) {
-    const shown = listed[sessionId]
-    for (const gateway of boxGateways.values())
-      left.delete(qualifyEntityId(gateway, sessionId))
-    const home = byId.get(sessionId)
-    if (home && shown !== sessionId)
-      left.set(sessionId, inItsProject(shown, home, byId.get(shown)))
-  }
-  return { sessions: [...left.values()], listed }
+export function runsOn(routes: ChatRoutes, sessionId: string): QualifiedEntityId {
+  const gatewayId = routes.away.get(sessionId)
+  return gatewayId === undefined
+    ? parseQualifiedId(sessionId)
+    : { gatewayId, rawId: sessionId }
 }
+
+export interface MovedChats {
+  readonly boxes: Pick<ReadonlySet<string>, "has">
+  readonly placed: Pick<ReadonlySet<string>, "has">
+}
+
+export function knownAs(routes: MovedChats, gatewayId: string, rawId: string): string {
+  return routes.boxes.has(gatewayId) && routes.placed.has(rawId)
+    ? rawId
+    : qualifyEntityId(gatewayId, rawId)
+}
+
+export interface ChatIds {
+  runsOn(sessionId: string): QualifiedEntityId
+  knownAs(gatewayId: string, rawId: string): string
+  onMoved(listener: () => void): () => void
+}
+
+export function chatIds(routes: () => ChatRoutes, onMoved: ChatIds["onMoved"]): ChatIds {
+  return {
+    runsOn: (sessionId) => runsOn(routes(), sessionId),
+    knownAs: (gatewayId, rawId) => knownAs(routes(), gatewayId, rawId),
+    onMoved,
+  }
+}
+
+export const chatsStay: ChatIds = chatIds(
+  () => chatRoutes([], new Map()),
+  () => () => {},
+)
 
 export function placeOfChat(
   places: Readonly<Record<string, ChatPlace>>,
   sessionId: string,
 ): ChatPlace | undefined {
-  const { rawId } = parseQualifiedId(sessionId)
-  return Object.hasOwn(places, rawId) ? places[rawId] : undefined
+  return Object.hasOwn(places, sessionId) ? places[sessionId] : undefined
 }

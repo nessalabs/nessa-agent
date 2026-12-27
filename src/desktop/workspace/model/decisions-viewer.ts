@@ -719,6 +719,7 @@ export function fitsInline(ask: WaitingDecision["ask"]): boolean {
     facts.length === 1 &&
     ask.choices.every(
       (choice) =>
+        choice.picks === undefined &&
         bytes.encode(choice.label).length <= 40 &&
         bytes.encode(choice.consequence).length <= 120,
     )

@@ -9,6 +9,17 @@ when {
     context.within && context.write && context.operation == "write" &&
     context.approval == "allowed" && context.approver == "owner"
 };
+@id("directory.write.linked")
+permit(principal, action, resource)
+when {
+    context.subject == "project" &&
+    context.within && context.write && context.operation == "write"
+};
+@id("directory.ask")
+permit(principal, action, resource)
+when {
+    context.subject == "project" && context.manage == "ask"
+};
 @id("directory.exec.requires_boundary")
 forbid(principal, action, resource)
 when { context.operation == "exec" }

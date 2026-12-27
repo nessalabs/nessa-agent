@@ -183,7 +183,13 @@ mod connector_use_audit;
 pub use connector_use_audit::{ConnectorUseAudit, ConnectorUseAuditRecord};
 mod catalogue_read;
 mod changes_audit;
+mod companions;
 pub use changes_audit::{ChangesAudit, ChangesAuditRecord};
+pub use companions::{
+    Companion, CompanionError, CompanionKey, CompanionOwner, CompanionViews, CompanionWords,
+    CompanionsFull, MAX_COMPANIONS,
+};
+pub(crate) use companions::{Companions, KeptCompanion};
 mod drive_tools;
 mod environment;
 mod error;
@@ -241,7 +247,9 @@ mod review_notice_selection;
 pub use review_notice_selection::{AuditedReviewSelection, SelectReviewNotice};
 mod service;
 #[cfg(any(test, feature = "test-support"))]
-pub use service::{report_outcomes_for_test, report_text_for_test, TestWriter};
+pub use service::{
+    project_notice_delivery_id_for_test, report_outcomes_for_test, report_text_for_test, TestWriter,
+};
 #[cfg(unix)]
 pub use service::reading::transcript;
 mod settings_audit;
@@ -264,11 +272,12 @@ mod workspace_windows;
 pub use crate::domain::ReceiverBinding;
 pub use access_policy::{
     setting_change, AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource,
-    AccessSubject, AskedOf, AutoPickFact, ConnectorFact, ConversationAccessPolicyEvaluator,
-    EgressAsk, ExplainAdmission, ExplainFact, GrantedConversationRead, HelperSettleFact,
-    OwnerAccess, PairedAccess, PairedParty, PairedRefusal, ProfileFact, RequestShape,
-    RuleChangeActor, RuleChangeFact, RuleChangeOp, SandboxEgressPolicyEvaluator, SettleFact,
-    ShareTarget, ThreadAccess, VoiceSettleFact, EXPLAIN_WINDOW_MS,
+    AccessSubject, AskedOf, AutoPickFact, CompanionOf, ConnectorFact,
+    ConversationAccessPolicyEvaluator, EgressAsk, ExplainAdmission, ExplainFact,
+    GrantedConversationRead, HelperSettleFact, OwnerAccess, PairedAccess, PairedParty,
+    PairedRefusal, ProfileFact, RequestShape, RuleChangeActor, RuleChangeFact, RuleChangeOp,
+    SandboxEgressPolicyEvaluator, SettleFact, ShareTarget, ThreadAccess, VoiceSettleFact,
+    EXPLAIN_WINDOW_MS,
 };
 pub use catalogue::{
     CatalogueDescriptor, CatalogueEntryAccess, CatalogueEntryAdmission, CatalogueEntryAnswer,
@@ -427,9 +436,10 @@ pub use service::{
     AccessRequestOutcome, ChainEnd, Device, ProjectThread, ProjectThreads, ProjectThreadsAsked,
     ThreadStart, TurnChain, TurnOrigin, TurnReading, ACCESS_ABOVE_CALLER, ASK_OWNER_TOOL,
     EDIT_ARTIFACT_TOOL, EVENT_SURFACE_PREFIX, LIST_ARTIFACTS_TOOL, LIST_ARTIFACT_COMMENTS_TOOL,
-    LIST_THREADS_TOOL, MAX_EARLIER_TURNS, MAX_PROJECT_THREADS, MAX_TURN_HOPS, PLACE_REFUSED,
-    POST_MESSAGE_TOOL, PUBLISH_FILE_TOOL, READ_ARTIFACT_TOOL, READ_CHANGES_TOOL, READ_TURN_TOOL,
-    REPLY_TO_ARTIFACT_COMMENT_TOOL, REQUEST_ACCESS_TOOL, SET_CHANGE_GUIDE_TOOL, UPDATE_PLAN_TOOL,
+    LIST_THREADS_TOOL, MAX_EARLIER_TURNS, MAX_PROJECT_THREADS, MAX_TURN_HOPS,
+    MOST_TURNS_WITHOUT_PERSON, OWN_WORDS_ONLY, PLACE_REFUSED, POST_MESSAGE_TOOL, PUBLISH_FILE_TOOL,
+    READ_ARTIFACT_TOOL, READ_CHANGES_TOOL, READ_TURN_TOOL, REPLY_TO_ARTIFACT_COMMENT_TOOL,
+    REQUEST_ACCESS_TOOL, SET_CHANGE_GUIDE_TOOL, UPDATE_PLAN_TOOL, WAITS_FOR_PERSON,
     WORKFLOW_SURFACE_PREFIX,
 };
 pub use service::{
@@ -440,16 +450,16 @@ pub use service::{
     ConversationService, CopyRefusal, DeletionsLeft, Drain, FailureBackoff, FailureRetry,
     FolderPack, FolderRefusal, GatewayActivity, HistoryGeneration, HomeBoxHold, HomeBoxes,
     HostNoteError, HostNoteGate, HostNoteVerdicts, McpAppCall, McpAppContextUpdate, McpAppMessage,
-    McpAppRead, McpAppResource, NotLeft, OwnerTransferred, PendingReport, PinnedStart, PlaceWrite,
-    PlacedChannel, PlanToken, PreferenceCommandOutcome, PreferenceCommandReceipt,
-    PreferenceReading, PreferenceUpdate, QuestionChoiceInput, ReadOpening, ReconcileRetry,
-    RecordedPreference, ReplyStyleStore, ReportRegistration, RequestedAgent, RequestedConversation,
-    ScheduleActor, ScheduleDraft, ScheduleSettlement, ScheduledCommandEvidence, ScheduledMessage,
-    ScheduledMessageStore, SeedChunk, SeedState, SelectionChange, SelectionRequest,
-    StartableAgents, StepAgentStore, SubmissionMode, ThreadReport, ThreadReportStore, ThreadTurn,
-    TransferredWork, TurnStanding, UnsettledEnable, UsageLimitSnapshot, MAX_APP_CALLS,
-    APP_ARTIFACT_READS, MAX_LISTED_CONVERSATIONS, MAX_RESOURCE_META_BYTES, OWNER_ARTIFACT_READ,
-    SHARE_READ,
+    McpAppRead, McpAppResource, NotLeft, OwnerTransferred, PendingReport, PersonMessage,
+    PinnedStart, PlaceWrite, PlacedChannel, PlanToken, PreferenceCommandOutcome,
+    PreferenceCommandReceipt, PreferenceReading, PreferenceUpdate, ProjectNoticeStore,
+    QuestionChoiceInput, ReadOpening, ReconcileRetry, RecordedPreference, ReplyStyleStore,
+    ReportRegistration, RequestedAgent, RequestedConversation, ScheduleActor, ScheduleDraft,
+    ScheduleSettlement, ScheduledCommandEvidence, ScheduledMessage, ScheduledMessageStore,
+    SeedChunk, SeedState, SelectionChange, SelectionRequest, StartableAgents, StepAgentStore,
+    SubmissionMode, ThreadReport, ThreadReportStore, ThreadTurn, TransferredWork, TurnStanding,
+    UnsettledEnable, UsageLimitSnapshot, WaitingNotice, APP_ARTIFACT_READS, MAX_APP_CALLS,
+    MAX_LISTED_CONVERSATIONS, MAX_RESOURCE_META_BYTES, OWNER_ARTIFACT_READ, SHARE_READ,
 };
 pub use service::{ChangePage, ListChange, ListChanges, ListScope};
 pub use service::{ChangesFailure, ConversationChanges};
@@ -461,8 +471,8 @@ pub use service::{
 };
 pub use service::{DecisionForCall, VoiceRead, VoiceReadAnswer, VoiceReadFailure};
 pub use service::{
-    DirectoryToolAnswer, DirectoryToolRequest, FolderGrantError, MAX_DIRECTORY_LIST_ENTRIES,
-    MAX_DIRECTORY_READ_BYTES, MAX_DIRECTORY_WRITE_BYTES,
+    DirectoryToolAnswer, DirectoryToolRequest, FolderGrantError, FolderUser,
+    MAX_DIRECTORY_LIST_ENTRIES, MAX_DIRECTORY_READ_BYTES, MAX_DIRECTORY_WRITE_BYTES,
 };
 pub use service::{ExportAdmission, ExportHoldFailure, OpenPreparation, FENCE_LEASE_MS};
 pub use service::{
@@ -533,6 +543,14 @@ pub use input_files::{InputFileAudit, InputFileStage};
 pub use input_files::{LocalInputFile, LocalInputFilePlacement};
 pub mod background_tasks;
 
+pub mod answer_pages;
+mod linked_folders;
+pub(crate) use linked_folders::{carry_out, fit_one_list};
+pub use linked_folders::{
+    inside, is_link_of, link_of, Asked, FarFolders, FolderAsk, FolderAskEnd, FolderAsks,
+    FolderRequest, LinkedFolder, FOLDER_ASK_WAIT, LINKED_FOLDER_TOOL, MAX_FOLDER_ANSWER_BYTES,
+    MAX_FOLDER_REQUEST_BYTES, MAX_FOLDER_WHY_CHARS, NOT_AWAY,
+};
 mod directory_grants;
 pub use directory_grants::{
     Decided, DirectoryAccess, DirectoryAnswerer, DirectoryApproval, DirectoryCall, DirectoryChange,

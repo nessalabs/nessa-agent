@@ -16,6 +16,7 @@ use serde::{de::DeserializeOwned, Serialize};
 use serde_json::{json, Value};
 use std::{
     collections::HashSet,
+    future::Future,
     sync::{Arc, Mutex, PoisonError},
     time::Duration,
 };
@@ -32,24 +33,24 @@ pub struct MoveSettings {
 }
 
 pub struct ChatMoves {
-    aways: Arc<Aways>,
-    here: Arc<dyn ChatsHere>,
-    histories: Arc<dyn Histories>,
-    handed: Handed,
-    ledger: Ledger,
-    settings: MoveSettings,
-    locks: Locks,
-    called_off: CalledOff,
-    wakes: Notify,
+    pub(super) aways: Arc<Aways>,
+    pub(super) here: Arc<dyn ChatsHere>,
+    pub(super) histories: Arc<dyn Histories>,
+    pub(super) handed: Handed,
+    pub(super) ledger: Ledger,
+    pub(super) settings: MoveSettings,
+    pub(super) locks: Locks,
+    pub(super) called_off: CalledOff,
+    pub(super) wakes: Notify,
 }
 
 #[derive(Default)]
-struct CalledOff {
+pub(super) struct CalledOff {
     chats: Mutex<Vec<String>>,
     changed: Notify,
 }
 
-struct Asked<'a> {
+pub(super) struct Asked<'a> {
     of: &'a CalledOff,
     chat: &'a str,
 }
@@ -59,7 +60,7 @@ impl CalledOff {
         self.chats.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn ask<'a>(&'a self, chat: &'a str) -> Asked<'a> {
+    pub(super) fn ask<'a>(&'a self, chat: &'a str) -> Asked<'a> {
         self.list().push(chat.to_owned());
         self.changed.notify_waiters();
         Asked { of: self, chat }
@@ -74,11 +75,11 @@ impl CalledOff {
         self.list().retain(|asked| asked != chat);
     }
 
-    fn has(&self, chat: &str) -> bool {
+    pub(super) fn has(&self, chat: &str) -> bool {
         self.list().iter().any(|asked| asked == chat)
     }
 
-    async fn asked(&self, chat: &str) {
+    pub(super) async fn asked(&self, chat: &str) {
         loop {
             let changed = self.changed.notified();
             if self.has(chat) {
@@ -98,6 +99,37 @@ impl Drop for Asked<'_> {
     }
 }
 
+pub(super) async fn keep_looking<Look: Future<Output = String>>(
+    records: impl Fn() -> Vec<ChatRecord>,
+    look_at: impl Fn(ChatRecord) -> Look,
+    wakes: &Notify,
+    every: Duration,
+) {
+    let slots = Semaphore::new(AT_ONCE);
+    let mut busy = HashSet::new();
+    let mut running = FuturesUnordered::new();
+    let mut looks = true;
+    loop {
+        for record in looks.then(&records).into_iter().flatten() {
+            if busy.insert(record.chat.clone()) {
+                let look = look_at(record);
+                running.push(async {
+                    let _slot = slots.acquire().await;
+                    look.await
+                });
+            }
+        }
+        tokio::select! {
+            Some(chat) = running.next() => {
+                busy.remove(&chat);
+                looks = false;
+            }
+            () = wakes.notified() => looks = true,
+            () = clock::sleep(every) => looks = true,
+        }
+    }
+}
+
 const OPENED: &str = "the box runs the chat now";
 const DELETED: &str = "the chat was deleted, and its copy on the box is gone";
 
@@ -109,10 +141,16 @@ struct Journey {
 
 impl Journey {
     fn of(record: ChatRecord) -> Result<Self, AwayError> {
-        let ChatRuns::Ours { place, machine } = &record.runs else {
-            return Err(AwayError::Stays(
-                "this chat began on another computer, so it is moved from there".into(),
-            ));
+        let stays = |why: &str| Err(AwayError::Stays(why.into()));
+        let (place, machine) = match &record.runs {
+            ChatRuns::Ours { place, machine } => (place, machine),
+            ChatRuns::Visits(_) => {
+                return stays("this chat began on another computer, so it is moved from there");
+            }
+            ChatRuns::HandedTo(_) => return stays("this chat is handed off to someone"),
+            ChatRuns::Received(_) => {
+                return stays("this chat came from someone else, so it stays on this computer");
+            }
         };
         Ok(Self {
             place: *place,
@@ -240,10 +278,10 @@ impl ChatMoves {
 
     async fn is_ready(&self, chat: &str, machine: &str, who: &str) -> Result<(), AwayError> {
         let agent = self.here.card(chat).await?.agent;
-        let far = self.aways.machines.reach(machine, who).await?;
-        let there = self
-            .copy_there(far.as_ref(), chat)
-            .await
+        let gone = || AwayError::MachineGone;
+        let there = self.seen(chat, machine, who).await;
+        let (there, _far) = there
+            .and_then(|seen| seen.ok_or_else(gone))
             .map_err(|error| match error {
                 AwayError::Refused(_) => {
                     AwayError::Machine("its Nessa can't take a chat yet. Update Nessa there".into())
@@ -331,7 +369,7 @@ impl ChatMoves {
     async fn never_left(&self, chat: &str) {
         let undone = async {
             let kept = self.ledger.read(chat)?;
-            if kept.is_none_or(|kept| kept.has_left_before()) {
+            if !kept.is_some_and(|kept| kept.has_only_a_place()) {
                 return Ok(());
             }
             self.aways.withdraw(chat).await?;
@@ -477,14 +515,35 @@ impl ChatMoves {
         }
     }
 
+    async fn seen(
+        &self,
+        chat: &str,
+        machine: &str,
+        who: &str,
+    ) -> Result<Option<(shapes::SessionCopy, Arc<dyn FarMachine>)>, AwayError> {
+        let Some(far) = self.far(machine, who).await? else {
+            return Ok(None);
+        };
+        match self.copy_there(far.as_ref(), chat).await {
+            Err(AwayError::Lost(_)) => {}
+            copy => return Ok(Some((copy?, far))),
+        }
+        let Some(far) = self.far(machine, who).await? else {
+            return Ok(None);
+        };
+        let copy = self.copy_there(far.as_ref(), chat).await?;
+        Ok(Some((copy, far)))
+    }
+
     async fn there(
         &self,
         journey: &Journey,
     ) -> Result<(OnTheBox, Option<Arc<dyn FarMachine>>), AwayError> {
-        let Some(far) = self.far(&journey.machine, &journey.record.who).await? else {
+        let record = &journey.record;
+        let seen = self.seen(&record.chat, &journey.machine, &record.who);
+        let Some((copy, far)) = seen.await? else {
             return Ok((OnTheBox::BoxIsGone, None));
         };
-        let copy = self.copy_there(far.as_ref(), &journey.record.chat).await?;
         let copy = match wire::heard(&copy)? {
             None => OnTheBox::NoCopy,
             Some(copy) => OnTheBox::Copy(copy),
@@ -550,6 +609,7 @@ impl ChatMoves {
     pub async fn go_on(&self, chat: &str) -> Result<ChatRecord, AwayError> {
         let _held = self.locks.of(chat).lock_owned().await;
         let mut journey = self.journey(chat)?;
+        let mut _in_use = None;
         for _ in 0..STEPS {
             if journey.place.may_run_here() {
                 break;
@@ -572,6 +632,7 @@ impl ChatMoves {
                 () = self.called_off.asked(chat), if is_going => break,
             };
             let Err(error) = performed else {
+                _in_use = far;
                 continue;
             };
             if journey.place.work() == Work::Going && !may_pass(&error) {
@@ -815,29 +876,12 @@ impl ChatMoves {
     }
 
     async fn keep_moving(&self) {
-        let slots = Semaphore::new(AT_ONCE);
-        let mut busy = HashSet::new();
-        let mut running = FuturesUnordered::new();
-        let mut looks = true;
-        loop {
-            for record in looks.then(|| self.records()).into_iter().flatten() {
-                if busy.insert(record.chat.clone()) {
-                    running.push(async {
-                        let _slot = slots.acquire().await;
-                        self.looks_at(&record).await;
-                        record.chat
-                    });
-                }
-            }
-            tokio::select! {
-                Some(chat) = running.next() => {
-                    busy.remove(&chat);
-                    looks = false;
-                }
-                () = self.wakes.notified() => looks = true,
-                () = clock::sleep(self.settings.look_every) => looks = true,
-            }
-        }
+        let look_at = |record: ChatRecord| async move {
+            self.looks_at(&record).await;
+            record.chat
+        };
+        let every = self.settings.look_every;
+        keep_looking(|| self.records(), look_at, &self.wakes, every).await;
     }
 
     fn records(&self) -> Vec<ChatRecord> {
@@ -877,7 +921,7 @@ impl ChatMoves {
     async fn look_at(&self, record: &ChatRecord) -> Result<(), AwayError> {
         let waits = now_ms() < record.waits_until_ms;
         let is_first = self.called_off.has(&record.chat);
-        if matches!(record.runs, ChatRuns::Visits(_)) || (waits && !is_first) {
+        if !matches!(record.runs, ChatRuns::Ours { .. }) || (waits && !is_first) {
             return Ok(());
         }
         if !record.untold.is_empty() {

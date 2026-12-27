@@ -1,5 +1,5 @@
 #![allow(clippy::enum_variant_names)]
-use nessa_product_values::shapes::{FollowId, FollowPlace, ReferenceKind};
+use nessa_product_values::shapes::{ArtifactId, FollowId, FollowPlace, ReferenceKind};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -890,12 +890,33 @@ pub enum TabKind {
     Page,
     #[serde(rename = "session")]
     Session,
+    #[serde(rename = "artifact")]
+    Artifact,
+    #[serde(rename = "view")]
+    View,
+    #[serde(rename = "browser")]
+    Browser,
+    #[serde(rename = "terminal")]
+    Terminal,
+    #[serde(rename = "artifacts")]
+    Artifacts,
+    #[serde(rename = "sessions")]
+    Sessions,
+    #[serde(rename = "newSession")]
+    NewSession,
 }
 impl TabKind {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Page => "page",
             Self::Session => "session",
+            Self::Artifact => "artifact",
+            Self::View => "view",
+            Self::Browser => "browser",
+            Self::Terminal => "terminal",
+            Self::Artifacts => "artifacts",
+            Self::Sessions => "sessions",
+            Self::NewSession => "newSession",
         }
     }
 }
@@ -907,6 +928,12 @@ pub struct WindowOpenTabParams {
     pub url: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artifact_id: Option<ArtifactId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

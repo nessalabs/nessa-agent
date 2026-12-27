@@ -30,6 +30,9 @@ pub trait ChatsHere: Send + Sync {
     async fn card(&self, chat: &str) -> Result<ChatCard, AwayError>;
     async fn root(&self, chat: &str) -> Result<ChatRoot, AwayError>;
     async fn folder(&self, chat: &str) -> Result<Option<PathBuf>, AwayError>;
+    async fn is_in_a_project(&self, chat: &str) -> Result<bool, AwayError>;
+    async fn title(&self, chat: &str) -> Result<Option<String>, AwayError>;
+    async fn entitle(&self, chat: &str, title: &str) -> Result<(), AwayError>;
     async fn is_known(&self, chat: &str) -> Result<bool, AwayError>;
     async fn stands(&self, chat: &str) -> Result<ChatStands, AwayError>;
     async fn delete(&self, chat: &str, who: &str) -> Result<(), AwayError>;
@@ -40,8 +43,10 @@ pub trait ChatsHere: Send + Sync {
         sender: &str,
         who: &Asker<'_>,
     ) -> Result<bool, AwayError>;
+    async fn is_at_work(&self, chat: &str) -> Result<bool, AwayError>;
     async fn may_leave(&self, chat: &str) -> Result<(), AwayError>;
     async fn leave(&self, chat: &str, saved: SaveLeaving<'_>) -> Result<(), AwayError>;
+    async fn halt(&self, chat: &str, who: &str) -> Result<(), AwayError>;
     async fn settle(
         &self,
         chat: &str,
@@ -55,5 +60,6 @@ pub trait ChatsHere: Send + Sync {
 pub trait Histories: Send + Sync {
     async fn pack(&self, chat: &str, folder: &Path) -> Result<(), AwayError>;
     async fn unpack(&self, chat: &str, folder: &Path) -> Result<(), AwayError>;
+    async fn unpack_as(&self, chat: &str, folder: &Path) -> Result<(), AwayError>;
     async fn erase(&self, chat: &str) -> Result<(), AwayError>;
 }

@@ -6,9 +6,9 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { makeDesktopStore } from "../../../store"
 import { createQuestionFlights } from "../../application/question-flights"
 import type { ArtifactSource } from "../../application/ports"
-import { artifactIn, type ArtifactKey } from "../../model/artifacts"
+import { type ArtifactKey } from "../../model/artifacts"
 import type { FilePart } from "../../model/transcript"
-import { fakeSource, keptFilter, roomyGrid } from "../../testing"
+import { artifactIn, fakeSource, keptFilter, roomyGrid } from "../../testing"
 import {
   useArtifact,
   useArtifactKey,

@@ -18,7 +18,7 @@ import {
 import { paneCount, removePane, singlePane } from "../../../split-panes/model/pane-layout"
 import { paneItemKey, sessionItem } from "../../model/pane-item"
 import { forgotten, remembered, removedAt } from "../../model/retention"
-import { listedNow, type ChatPlace } from "../../model/chat-place"
+import type { ChatPlace } from "../../model/chat-place"
 import { homeGateway, rooted, rootsOf } from "../../model/project-join"
 import { belongsToActiveWorkspace } from "../../model/active-workspace"
 import { parseQualifiedId, qualifyEntityId } from "../../model/gateway-id"
@@ -35,9 +35,8 @@ import {
   paneIds,
   paneShowingSession,
   rehomeDraft,
-  rehomeSession,
-  isHeldSomewhere,
   isReadable,
+  isReadWhereItRuns,
   sessionOf,
   shownIds,
   withPanes,
@@ -91,16 +90,29 @@ function summaryHeard(state: WorkspaceState, heard: SessionSummary): WorkspaceSt
   // when the index says (`indexLoaded`), with no new revision needed.
   const session = rooted(heard, rootsOf(state.channels))
   if (!fromSource(session) || removedSince(state, session)) return state
-  if (!supersedes(session, sessionOf(state, session.id))) return state
+  const held = sessionOf(state, session.id)
+  if (!supersedes(session, held)) return state
   return withSession(
     {
-      ...state,
+      ...(held && held.gatewayId !== session.gatewayId
+        ? movedElsewhere(state, held.id)
+        : state),
       removed: forgotten(state.removed, session.id),
       drafts: without(state.drafts, session.id),
       chosenModels: without(state.chosenModels, session.id),
     },
     session,
   )
+}
+
+function movedElsewhere(state: WorkspaceState, sessionId: string): WorkspaceState {
+  return {
+    ...state,
+    transcriptFailures: without(state.transcriptFailures, sessionId),
+    transcripts: shownIds(state).has(sessionId)
+      ? state.transcripts
+      : without(state.transcripts, sessionId),
+  }
 }
 
 /**
@@ -170,13 +182,14 @@ export function indexLoaded(
   const heard = inChannel.reduce(
     summaryHeard,
     draftsFollowHome(
-      refiled({
-        ...movedWithTheirChats(state, index.listedAs ?? {}),
-        sections: index.sections,
-        channels: index.channels,
-        chatPlaces: byChat(index.chatPlaces ?? []),
-        listedAs: index.listedAs ?? {},
-      }),
+      withAsks(
+        refiled({
+          ...state,
+          sections: index.sections,
+          channels: index.channels,
+          chatPlaces: byChat(index.chatPlaces ?? []),
+        }),
+      ),
     ),
   )
   const reconciled = listedSessions(heard)
@@ -280,14 +293,8 @@ function refiled(state: WorkspaceState): WorkspaceState {
   return sessions === state.sessions ? state : { ...state, sessions }
 }
 
-function movedWithTheirChats(
-  state: WorkspaceState,
-  listedAs: Readonly<Record<string, string>>,
-): WorkspaceState {
-  return Object.keys(state.sessions).reduce(
-    (current, id) => rehomeSession(current, id, listedNow(listedAs, id)),
-    state,
-  )
+function withAsks(state: WorkspaceState): WorkspaceState {
+  return listedSessions(state).reduce(withSession, state)
 }
 
 function byChat(places: readonly ChatPlace[]): Readonly<Record<string, ChatPlace>> {
@@ -296,19 +303,9 @@ function byChat(places: readonly ChatPlace[]): Readonly<Record<string, ChatPlace
 
 export function chatPlacesHeard(
   state: WorkspaceState,
-  {
-    places,
-    listedAs,
-  }: {
-    places: readonly ChatPlace[]
-    listedAs: Readonly<Record<string, string>>
-  },
+  { places }: { places: readonly ChatPlace[] },
 ): WorkspaceState {
-  return {
-    ...movedWithTheirChats(state, listedAs),
-    chatPlaces: byChat(places),
-    listedAs,
-  }
+  return withAsks({ ...state, chatPlaces: byChat(places) })
 }
 
 function draftsFollowHome(state: WorkspaceState): WorkspaceState {
@@ -488,8 +485,8 @@ export function transcriptFailed(
   // nothing on screen shows the session, changes nothing: shown again, it is
   // read afresh.
   if (
-    !isHeldSomewhere(state, sessionId) ||
-    entry(state.transcripts, sessionId) ||
+    !sessionOf(state, sessionId) ||
+    isReadWhereItRuns(state, sessionId) ||
     !shownIds(state).has(sessionId)
   )
     return state

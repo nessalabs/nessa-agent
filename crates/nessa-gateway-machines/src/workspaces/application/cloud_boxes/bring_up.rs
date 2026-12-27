@@ -134,30 +134,19 @@ impl CloudBoxes {
         box_id: &CloudBoxId,
         who: &str,
     ) -> Result<CloudBoxEndpoint, CloudBoxError> {
-        self.woken(box_id, "client_wake", who)
+        let lock = self.box_lock(box_id).await;
+        let _held = lock.lock().await;
+        self.woken(self.known(box_id)?, "client_wake", who)
             .await
             .map(|(endpoint, _)| endpoint)
     }
 
-    pub async fn reach(
+    pub(super) async fn woken(
         &self,
-        box_id: &CloudBoxId,
-        who: &str,
-    ) -> Result<Arc<dyn IConnection>, CloudBoxError> {
-        self.woken(box_id, "thread_needs_it", who)
-            .await
-            .map(|(_, connection)| connection)
-    }
-
-    async fn woken(
-        &self,
-        box_id: &CloudBoxId,
+        record: CloudBoxRecord,
         cause: &str,
         who: &str,
     ) -> Result<(CloudBoxEndpoint, Arc<dyn IConnection>), CloudBoxError> {
-        let lock = self.box_lock(box_id).await;
-        let _held = lock.lock().await;
-        let record = self.known(box_id)?;
         if !record.stays() {
             return Err(CloudBoxError::BeingRemoved);
         }

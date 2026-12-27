@@ -12,6 +12,8 @@ pub mod conversation_tools;
 mod decision_helper_tools;
 #[cfg(unix)]
 mod helper_answers;
+#[cfg(unix)]
+mod linked_folder_tool;
 pub mod owner_ask;
 #[cfg(unix)]
 mod page_tools;

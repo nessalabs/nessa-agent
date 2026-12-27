@@ -328,10 +328,6 @@ export default story(
           viewport: ownerWindow.page.viewportSize() ?? undefined,
         })
         try {
-          const root = (await admin.client.organization.listGroups()).items.find(
-            (group) => group.parentId === null,
-          )
-          assert.ok(root, "organization root team exists")
           const typed = `Window.Invited.${tag.toUpperCase()}@Roster.Example`
           const stored = typed.toLowerCase()
           idp.signInAs(ADMIN)
@@ -364,14 +360,13 @@ export default story(
           )
 
           await advancedMode(page, abort)
-          await openSettings(page, abort, "Teams")
-          await page
-            .locator(".settings-teams .teams-list")
-            .getByText(root.name, { exact: true })
-            .first()
-            .click({ timeout: 15_000 })
+          await openSettings(page, abort, "People")
+          const adminRow = page.locator("[data-people-page] .teams-item", {
+            hasText: "(you)",
+          })
+          await adminRow.getByText("Admin", { exact: true }).waitFor({ timeout: 15_000 })
 
-          const inviteButton = page.getByRole("button", { name: "Invite someone" })
+          const inviteButton = page.getByRole("button", { name: "Invite…" })
           await inviteButton.waitFor({ timeout: 15_000 })
           await inviteButton.click({ timeout: 15_000 })
 
@@ -398,6 +393,11 @@ export default story(
             .click({ timeout: 15_000 })
           await sendButton.click({ timeout: 15_000 })
 
+          await page
+            .locator("[data-people-page]")
+            .getByText(/^Invited/)
+            .first()
+            .click({ timeout: 15_000 })
           const row = page.locator("[data-invite-row]", { hasText: stored })
           await row.waitFor({ timeout: 15_000 })
           assert.ok(((await row.textContent()) ?? "").includes("Admin · 14 days left"))
@@ -424,7 +424,7 @@ export default story(
             async () => inviteButton.isEnabled(),
             (enabled) => enabled,
             AbortSignal.any([abort, AbortSignal.timeout(15_000)]),
-            "Invite someone button to return to rest after withdrawal",
+            "Invite button to return to rest after withdrawal",
           )
         } finally {
           await context.close()

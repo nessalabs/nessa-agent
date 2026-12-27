@@ -2015,7 +2015,7 @@
     "GroupMemberView": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["membershipId", "principalId"],
+      "required": ["membershipId", "principalId", "role"],
       "properties": {
         "membershipId": {
           "type": "string",
@@ -2030,6 +2030,10 @@
           "maxLength": 256,
           "x-utf8MaxBytes": 256,
           "description": "The principal the membership belongs to."
+        },
+        "role": {
+          "$ref": "#/$defs/MembershipRole",
+          "description": "Their role in the organization, the same in every group."
         },
         "displayName": {
           "$ref": "#/$defs/PersonName",
@@ -6025,6 +6029,51 @@
       },
       "required": ["server", "tool"]
     },
+    "SessionCompanion": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One view that stands beside a session now. The window shows a button for it and opens it large, with the session at its side.",
+      "properties": {
+        "pluginId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "description": "The plugin whose view it is. Absent for a view of Nessa's own."
+        },
+        "view": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "x-utf8MaxBytes": 32,
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "description": "Which of its views."
+        },
+        "at": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "x-utf8MaxBytes": 512,
+          "description": "What the page shows, in the plugin's own words. The page is told it in nessa/app-context."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "x-utf8MaxBytes": 320,
+          "description": "What it is called, such as a phone's name."
+        },
+        "status": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "x-utf8MaxBytes": 480,
+          "description": "How it is doing now, in a few words. Absent when there is nothing to say."
+        }
+      },
+      "required": ["view", "title"]
+    },
     "SessionSetup": {
       "type": "object",
       "additionalProperties": false,
@@ -6183,6 +6232,13 @@
           "maxItems": 2,
           "items": { "$ref": "#/$defs/SessionSetup" },
           "description": "Getting a cloud machine ready for this session's agent, as this gateway saw it since it started, oldest first: the opening under way, if any, and the last one that finished. Held in memory only, so absent after a restart and for a session that runs on no cloud machine."
+        },
+        "companions": {
+          "x-whole": "crates/nessa-conversation/src/application/companions.rs#MAX_COMPANIONS",
+          "type": "array",
+          "maxItems": 8,
+          "items": { "$ref": "#/$defs/SessionCompanion" },
+          "description": "What stands beside this session now, the one put there first first. Held in memory only, so absent after a restart and while there is none."
         },
         "lease": {
           "$ref": "#/$defs/SessionLease",
@@ -7146,7 +7202,7 @@
         "autoPick": {
           "type": "string",
           "enum": ["allowed", "never"],
-          "description": "Whether the recommended choice may be picked for the person when nobody answers in time. Only allowed when that choice's undo is easy; absent is never."
+          "description": "Whether the recommended choice may be picked for the person when nobody answers in time. Only allowed when that choice's undo is easy and it picks nothing; absent is never."
         },
         "background": {
           "type": "string",
@@ -7332,6 +7388,11 @@
           "maxLength": 2000,
           "x-utf8MaxBytes": 2000,
           "description": "The option written out, in Markdown (mermaid fences allowed): what it changes, how, and why or why not. A client shows it as the option's section of the decision page."
+        },
+        "picks": {
+          "type": "string",
+          "enum": ["folder"],
+          "description": "What the person picks to complete the choice. folder: a client opens its folder window and sends the label, then \". \" and the folder's path with the computer it is on. Nothing may send such a choice for the person. A client without a folder window lets the person write the path, with or without the label."
         }
       },
       "required": ["label", "consequence"]
@@ -9691,6 +9752,95 @@
       },
       "required": ["sessionId", "requestId"]
     },
+    "SessionsSetCompanionParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Put one of the calling plugin's views beside a session, or change what is said of the one there. From a plugin's own connection only; a person's is refused not_allowed. The view must name the place focus in the plugin's manifest, or the answer is not_supported. A session has at most 8, and one more is refused plugin_limit_reached. applied is false when it already said the same. Kept in memory: a gateway that starts again has none.",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "Canonical lowercase hyphenated UUID identifying the session within the authenticated organization."
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "view": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "x-utf8MaxBytes": 32,
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "description": "Which of the plugin's views."
+        },
+        "at": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "x-utf8MaxBytes": 512,
+          "description": "What the page shows, in the plugin's own words. The page is told it in nessa/app-context."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "x-utf8MaxBytes": 320,
+          "description": "What it is called, such as a phone's name."
+        },
+        "status": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "x-utf8MaxBytes": 480,
+          "description": "How it is doing now, in a few words. Absent when there is nothing to say."
+        }
+      },
+      "required": ["sessionId", "requestId", "view", "title"]
+    },
+    "SessionsRemoveCompanionParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Take a view away from beside a session. applied is false when it was not there. A plugin takes away only its own.",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "Canonical lowercase hyphenated UUID identifying the session within the authenticated organization."
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "pluginId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "description": "The plugin whose view it is. A plugin leaves it out, since it can name only itself. A person leaves it out for a view of Nessa's own."
+        },
+        "view": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "x-utf8MaxBytes": 32,
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "description": "Which view."
+        }
+      },
+      "required": ["sessionId", "requestId", "view"]
+    },
     "SessionsRenameParams": {
       "type": "object",
       "additionalProperties": false,
@@ -11228,8 +11378,8 @@
     },
     "PluginViewPlace": {
       "type": "string",
-      "enum": ["sidebar", "pane"],
-      "description": "A place inside Nessa a view can be shown: the sidebar's top row, or a pane beside chats and terminals."
+      "enum": ["sidebar", "pane", "newTab", "focus"],
+      "description": "A place inside Nessa a view can be shown: the sidebar's top row, a pane beside chats and terminals, a new tab in the app's own place, instead of Nessa's, or large, with the session it stands beside at its side (sessions.setCompanion)."
     },
     "PluginViewOpens": {
       "type": "string",
@@ -11260,7 +11410,7 @@
           "x-whole": "crates/nessa-app-package/src/domain/view.rs#ViewPlace",
           "items": { "$ref": "#/$defs/PluginViewPlace" },
           "minItems": 1,
-          "maxItems": 2,
+          "maxItems": 4,
           "uniqueItems": true,
           "description": "Where the view can be shown, the preferred place first."
         },
@@ -11936,6 +12086,10 @@
           "type": "integer",
           "minimum": 0,
           "description": "How many of the app's sessions are running a turn now. Absent when they could not be counted."
+        },
+        "keepsSessions": {
+          "type": "boolean",
+          "description": "Whether the app's package asks to start or change chats, so the app keeps chats of its own in its project. Absent when it does not."
         },
         "mountedSidebar": {
           "type": "boolean",
@@ -15064,6 +15218,226 @@
       "enum": ["here", "going", "there", "returning"],
       "description": "Where a chat runs. here: on this gateway. going: it is on its way to a box, and takes no messages. there: on the box. returning: it is on its way back, and takes no messages."
     },
+    "FolderCallAction": {
+      "type": "string",
+      "enum": ["ask", "list", "read", "write", "edit"],
+      "description": "What a chat wants of a folder. ask: that the person links it. list: what is in it. read: a file's text. write: a new file, or new text for one it read. edit: one passage of a file it read."
+    },
+    "FolderCall": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One thing a chat that runs on this machine wants from a folder on the computer it came from. That computer decides whether it may.",
+      "properties": {
+        "callId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The call, for folderCalls.answer."
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The chat that asks."
+        },
+        "action": {
+          "$ref": "#/$defs/FolderCallAction",
+          "description": "What it wants."
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "x-utf8MaxBytes": 4096,
+          "description": "The file or folder on that computer."
+        },
+        "why": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "x-utf8MaxBytes": 2000,
+          "description": "What the chat needs the folder for. Only with ask."
+        },
+        "after": {
+          "type": "string",
+          "maxLength": 4096,
+          "x-utf8MaxBytes": 4096,
+          "description": "The last name of the part listed before. Only with list."
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The byte to read from. Only with read."
+        },
+        "version": {
+          "type": "string",
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "What the chat read, so that a file changed since then is left alone. With edit, and with write onto a file that is there."
+        },
+        "content": {
+          "type": "string",
+          "maxLength": 49152,
+          "x-utf8MaxBytes": 49152,
+          "description": "The file's new text. Only with write."
+        },
+        "oldText": {
+          "type": "string",
+          "maxLength": 49152,
+          "x-utf8MaxBytes": 49152,
+          "description": "The passage to replace. Only with edit."
+        },
+        "newText": {
+          "type": "string",
+          "maxLength": 49152,
+          "x-utf8MaxBytes": 49152,
+          "description": "What takes its place. Only with edit."
+        }
+      },
+      "required": ["callId", "sessionId", "action", "path"]
+    },
+    "FolderCallsTakeParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Fetch the next thing that chats on this machine want from folders on the caller's computer (folderCalls.take). It waits for one as long as waitSeconds says. Each call is handed over once: when the answer is lost, its chat is told that the outcome isn't known.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "sessionIds": {
+          "type": "array",
+          "maxItems": 500,
+          "items": {
+            "type": "string",
+            "minLength": 36,
+            "maxLength": 36,
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "description": "The chats that came from the caller's computer. Others are left out."
+        },
+        "workingCallIds": {
+          "type": "array",
+          "maxItems": 500,
+          "items": {
+            "type": "string",
+            "minLength": 36,
+            "maxLength": 36,
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "description": "The calls fetched before that the caller still works on. One that isn't named for a minute counts as lost."
+        },
+        "waitSeconds": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 25,
+          "description": "How long to wait for one, in seconds. 0 answers at once."
+        }
+      },
+      "required": ["requestId", "sessionIds", "workingCallIds", "waitSeconds"]
+    },
+    "FolderCallsTakeResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The next call, when there is one.",
+      "properties": {
+        "call": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FolderCall"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The call. Null when none came."
+        },
+        "endedCallIds": {
+          "type": "array",
+          "maxItems": 500,
+          "x-whole": "crates/nessa-away/src/presentation/folder_calls.rs#NAMED",
+          "items": {
+            "type": "string",
+            "minLength": 36,
+            "maxLength": 36,
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "description": "The calls named in workingCallIds that no chat waits for any more, because its turn was stopped or it gave up."
+        },
+        "atWork": {
+          "type": "boolean",
+          "description": "Whether any of the chats is at work, so that more may come."
+        }
+      },
+      "required": ["call", "endedCallIds", "atWork"]
+    },
+    "FolderCallsAnswerParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Say what came of a call (folderCalls.answer). A call nobody waits for any more is passed over.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "callId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The call, as folderCalls.take gave it."
+        },
+        "done": {
+          "type": "boolean",
+          "description": "Whether it was done."
+        },
+        "said": {
+          "type": "string",
+          "maxLength": 49152,
+          "x-utf8MaxBytes": 49152,
+          "description": "What the chat's agent reads: the answer, or why there is none."
+        }
+      },
+      "required": ["requestId", "callId", "done", "said"]
+    },
+    "SessionFolderAsk": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A folder on this computer that a chat elsewhere waits for.",
+      "properties": {
+        "askId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The question, for folderAsks.answer."
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "x-utf8MaxBytes": 4096,
+          "description": "The folder."
+        },
+        "why": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "x-utf8MaxBytes": 2000,
+          "description": "What the chat needs it for, in its agent's words."
+        }
+      },
+      "required": ["askId", "path", "why"]
+    },
     "SessionPlace": {
       "type": "object",
       "additionalProperties": false,
@@ -15098,9 +15472,20 @@
           "minLength": 1,
           "maxLength": 2000,
           "description": "What the person should know of its last move, for example that its files couldn't be joined. Null when there is nothing to tell."
+        },
+        "folderAsk": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SessionFolderAsk"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The folder on this computer that the chat waits for. Null when it waits for none."
         }
       },
-      "required": ["sessionId", "work", "boxId", "trouble", "told"]
+      "required": ["sessionId", "work", "boxId", "trouble", "told", "folderAsk"]
     },
     "SessionPlaceList": {
       "type": "object",
@@ -15180,6 +15565,282 @@
       "type": "string",
       "enum": ["session_not_found", "unavailable", "audit_unavailable"],
       "description": "Why a chat's place could not be read or changed. session_not_found: there is no such chat for the caller to move. unavailable: something here could not be read or written. audit_unavailable: it could not be recorded."
+    },
+    "HandoverSide": {
+      "type": "string",
+      "enum": ["given", "received"],
+      "description": "Which side of a handover this gateway is on. given: a chat from here was handed to someone. received: someone's chat was accepted here."
+    },
+    "HandoverStage": {
+      "type": "string",
+      "enum": ["asked", "theirs", "returning", "arriving", "here", "over"],
+      "description": "How far a handover is. asked: the other person hasn't accepted yet. theirs: the other person has the chat. returning: it is on its way back to the one who handed it off. arriving: an accepted chat is being taken in. here: a received chat is open here. over: a received chat went back, and stays here to read. A chat takes messages only when it is here."
+    },
+    "Handover": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One chat that is handed off, or that someone handed to this gateway (handovers.list). A chat that is back with its owner isn't listed.",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The chat on this gateway."
+        },
+        "side": {
+          "$ref": "#/$defs/HandoverSide",
+          "description": "Which side this gateway is on."
+        },
+        "stage": {
+          "$ref": "#/$defs/HandoverStage",
+          "description": "How far it is."
+        },
+        "username": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "The username of the other person."
+        },
+        "trouble": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "Why the step it is on failed last, in words for the person. The step is tried again by itself. Null when nothing failed."
+        },
+        "told": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "What the person should know of it, for example that the other person took it back. Null when there is nothing to tell."
+        }
+      },
+      "required": ["sessionId", "side", "stage", "username", "trouble", "told"]
+    },
+    "HandoverList": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The chats of this gateway that are handed off or were received.",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Handover"
+          },
+          "maxItems": 500,
+          "description": "The handovers, in the order of their chats' ids."
+        },
+        "complete": {
+          "type": "boolean",
+          "description": "False when there are more than are listed, or one could not be read."
+        }
+      },
+      "required": ["items", "complete"]
+    },
+    "HandoverAsk": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A chat that someone asks the person signed in here to take (handovers.listAsks).",
+      "properties": {
+        "invitationId": {
+          "type": "string",
+          "minLength": 43,
+          "maxLength": 43,
+          "pattern": "^invitation_[0-9a-f]{32}$",
+          "description": "The invitation."
+        },
+        "username": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "The username of the person who asks."
+        },
+        "title": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 512,
+          "description": "The chat's title. Null when it has none, or can't be opened with this gateway's account key."
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "How much there is to fetch."
+        },
+        "askedAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When it was asked, in Unix milliseconds."
+        }
+      },
+      "required": ["invitationId", "username", "title", "bytes", "askedAtMs"]
+    },
+    "HandoverAskList": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The invitations that wait for an answer of the person signed in here. They are read from Nessa Cloud.",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/HandoverAsk"
+          },
+          "maxItems": 100,
+          "description": "The invitations, the oldest first."
+        },
+        "complete": {
+          "type": "boolean",
+          "description": "False when more wait than are listed."
+        },
+        "trouble": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "Why they can't be read now, in words for the person. Null when they were read. The list is empty when it is set."
+        }
+      },
+      "required": ["items", "complete", "trouble"]
+    },
+    "HandoversStartParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Hand a chat off to a person (handovers.start). The chat stops taking messages here at once. The rest goes on by itself, also after a restart, and handovers.list shows it.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The chat."
+        },
+        "username": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "The username of the person who gets it."
+        }
+      },
+      "required": ["requestId", "sessionId", "username"]
+    },
+    "HandoversAcceptParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Take the chat of an invitation (handovers.accept). It answers once the chat is open here, or with why it isn't yet.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "invitationId": {
+          "type": "string",
+          "minLength": 43,
+          "maxLength": 43,
+          "pattern": "^invitation_[0-9a-f]{32}$",
+          "description": "The invitation."
+        },
+        "projectId": {
+          "type": ["string", "null"],
+          "minLength": 7,
+          "maxLength": 13,
+          "pattern": "^(default|ch_[a-z2-7]{10})$",
+          "description": "The project here that the chat goes in, one projects.list returns. Null puts it in none."
+        }
+      },
+      "required": ["requestId", "invitationId", "projectId"]
+    },
+    "HandoversDeclineParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Say no to an invitation (handovers.decline).",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "invitationId": {
+          "type": "string",
+          "minLength": 43,
+          "maxLength": 43,
+          "pattern": "^invitation_[0-9a-f]{32}$",
+          "description": "The invitation."
+        }
+      },
+      "required": ["requestId", "invitationId"]
+    },
+    "HandoverWish": {
+      "type": "string",
+      "enum": ["cancel", "take_back", "hand_back"],
+      "description": "How a handover should end. cancel: only if the other person hasn't accepted yet. take_back: also when they have, without what they wrote. hand_back: the receiver returns the chat with what was written."
+    },
+    "HandoversEndParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "End a handover (handovers.end). It goes on by itself, and handovers.list shows it.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The chat."
+        },
+        "wish": {
+          "$ref": "#/$defs/HandoverWish",
+          "description": "How it should end."
+        }
+      },
+      "required": ["requestId", "sessionId", "wish"]
+    },
+    "HandoverResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What became of what was asked of a handover.",
+      "properties": {
+        "handover": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Handover"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The handover as it stands, or null when there is none."
+        },
+        "stays": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "Why it isn't done, in words for the person, for example that nobody has this username. When handover is set too, it is tried again by itself. Null when it was done or goes on."
+        }
+      },
+      "required": ["handover", "stays"]
+    },
+    "HandoverErrorCode": {
+      "type": "string",
+      "enum": ["session_not_found", "unavailable", "audit_unavailable"],
+      "description": "Why a handover could not be read or changed. session_not_found: there is no such chat for the caller to hand over. unavailable: something here could not be read or written. audit_unavailable: it could not be recorded."
     },
     "AwayKeyErrorCode": {
       "type": "string",
@@ -21502,6 +22163,227 @@
       },
       "required": ["cloud"],
       "description": "The cloud new thread VMs are made on."
+    },
+    "MachinePlaceKind": {
+      "type": "string",
+      "enum": ["home", "desktop", "documents", "downloads"],
+      "description": "A usual place on a computer."
+    },
+    "MachinePlace": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A usual place on this computer.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/MachinePlaceKind",
+          "description": "Which one it is."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "x-utf8MaxBytes": 1020,
+          "description": "The folder's name."
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "x-utf8MaxBytes": 4096,
+          "description": "The folder, as a whole path."
+        }
+      },
+      "required": ["kind", "name", "path"]
+    },
+    "MachineFoldersListPlacesResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The usual places of this computer.",
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 4,
+          "x-whole": "crates/nessa-gateway-machines/src/machine_folders/domain.rs#MAX_PLACES",
+          "items": {
+            "$ref": "#/$defs/MachinePlace"
+          },
+          "description": "The home folder first, then the ones that are there."
+        }
+      },
+      "required": ["items"]
+    },
+    "MachineEntryKind": {
+      "type": "string",
+      "enum": ["folder", "file"],
+      "description": "What a name in a folder is."
+    },
+    "MachineEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One name in a folder of this computer.",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "x-utf8MaxBytes": 1020,
+          "description": "The name."
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "x-utf8MaxBytes": 4096,
+          "description": "Where it is, as a whole path."
+        },
+        "kind": {
+          "$ref": "#/$defs/MachineEntryKind",
+          "description": "What it is. A link is what it leads to."
+        },
+        "repository": {
+          "type": "boolean",
+          "description": "True for a folder that git keeps."
+        },
+        "changedAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When it was last changed, in milliseconds since 1970. Absent when the computer doesn't say."
+        }
+      },
+      "required": ["name", "path", "kind", "repository"]
+    },
+    "MachineFoldersListParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "List what is in a folder of this computer (machineFolders.list). Only for who may administer it.",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "x-utf8MaxBytes": 4096,
+          "description": "The folder, as a whole path."
+        },
+        "after": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "description": "The previous page's next. Omit for the first page."
+        }
+      },
+      "required": ["path"]
+    },
+    "MachineFoldersListResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One page of what is in a folder.",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "x-utf8MaxBytes": 4096,
+          "description": "The folder, as a whole path."
+        },
+        "items": {
+          "type": "array",
+          "maxItems": 500,
+          "items": {
+            "$ref": "#/$defs/MachineEntry"
+          },
+          "description": "Its folders and files by name, without those that begin with a dot."
+        },
+        "next": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "description": "Send as after to read the next page. Absent at the end."
+        }
+      },
+      "required": ["path", "items"]
+    },
+    "MachineFoldersSearchParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Look for a name below a folder of this computer (machineFolders.search). Only for who may administer it.",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "x-utf8MaxBytes": 4096,
+          "description": "Where to look, as a whole path."
+        },
+        "words": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "description": "Part of the name, in any case."
+        }
+      },
+      "required": ["path", "words"]
+    },
+    "MachineFoldersSearchResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The names found below a folder, the nearest first.",
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 60,
+          "items": {
+            "$ref": "#/$defs/MachineEntry"
+          },
+          "description": "The folders and files found."
+        },
+        "truncated": {
+          "type": "boolean",
+          "x-continues": "items",
+          "description": "True when there may be more than was found in time."
+        }
+      },
+      "required": ["items", "truncated"]
+    },
+    "MachineFoldersCreateParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Make a folder on this computer (machineFolders.create). Only for who may administer it.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "x-utf8MaxBytes": 4096,
+          "description": "The folder to make it in, as a whole path."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "x-utf8MaxBytes": 1020,
+          "description": "The new folder's name."
+        }
+      },
+      "required": ["requestId", "path", "name"]
+    },
+    "MachineFolderErrorCode": {
+      "type": "string",
+      "enum": [
+        "path_not_found",
+        "not_a_folder",
+        "folder_denied",
+        "folder_exists",
+        "folder_name_refused"
+      ],
+      "description": "Why a folder of this computer could not be listed or made. path_not_found: there is no such folder. not_a_folder: the path is a file. folder_denied: the computer doesn't let Nessa in. folder_exists: something there has the name. folder_name_refused: a folder can't have the name."
     },
     "AwsSetupErrorCode": {
       "type": "string",
@@ -29646,6 +30528,146 @@
       ],
       "description": "Why a chat's grants were not changed or read. capabilities_refused: the policy does not let this party comment or drive; details.policies are the ids of the policies that refused. session_deleted: a deleted chat takes no new grant; one can still be taken away. session_not_found: the caller has no such chat. unavailable: the grants could not be read or saved; try again. not_supported: this gateway runs no chats. revision_moved: the grant is no longer at ifRevision. device_not_paired: the credential is no active paired device, peer gateway or registered webhook of the chat's owner that may read."
     },
+    "LinkedFolder": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A folder on this computer that every chat of a project may read and change, also from another machine.",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "x-utf8MaxBytes": 4096,
+          "description": "The folder's canonical path."
+        }
+      },
+      "required": ["path"]
+    },
+    "LinkedFolderList": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The folders linked to one project.",
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 49152,
+          "x-whole": "crates/nessa-conversation/src/application/linked_folders.rs#MAX_LINKED_FOLDERS_BYTES",
+          "items": {
+            "$ref": "#/$defs/LinkedFolder"
+          },
+          "description": "The folders, in the order of their paths."
+        }
+      },
+      "required": ["items"]
+    },
+    "LinkedFoldersListParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "List the folders linked to a project (linkedFolders.list).",
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "The project."
+        }
+      },
+      "required": ["projectId"]
+    },
+    "LinkedFoldersAddParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Let every chat of a project read and change a folder on this computer, also from another machine (linkedFolders.add). Every use is decided by Cedar and recorded. Only who may change the project's settings links, and not from a paired device.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "The project."
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "x-utf8MaxBytes": 4096,
+          "description": "The folder, as a whole path."
+        }
+      },
+      "required": ["requestId", "projectId", "path"]
+    },
+    "LinkedFoldersRemoveParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Take a linked folder back from a project (linkedFolders.remove). A folder that isn't linked is passed over.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "The project."
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "x-utf8MaxBytes": 4096,
+          "description": "The folder, as a whole path."
+        }
+      },
+      "required": ["requestId", "projectId", "path"]
+    },
+    "FolderAsksAnswerParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Say yes or no to a chat that waits for a folder (folderAsks.answer). Yes links the folder to the chat's project.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "askId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The question, as sessionPlaces.list shows it."
+        },
+        "allow": {
+          "type": "boolean",
+          "description": "Whether the project's chats may use the folder."
+        }
+      },
+      "required": ["requestId", "askId", "allow"]
+    },
+    "LinkedFolderErrorCode": {
+      "type": "string",
+      "enum": [
+        "folder_ask_gone",
+        "too_many_folders",
+        "not_a_folder",
+        "path_not_found",
+        "folder_not_supported",
+        "unavailable"
+      ],
+      "description": "Why a project's linked folders could not be read or changed. folder_ask_gone: the chat no longer waits for an answer. too_many_folders: the project's linked folders no longer fit in one list. path_not_found: there is no such folder. not_a_folder: the path is not a folder. folder_not_supported: the folder's path is not text. unavailable: they could not be read or saved, or the decision could not be recorded."
+    },
     "FolderGrantErrorCode": {
       "type": "string",
       "enum": [
@@ -33098,8 +34120,18 @@
     },
     "TabKind": {
       "type": "string",
-      "enum": ["page", "session"],
-      "description": "A kind of tab an installed app may ask for. page: a web page. session: a session in the app's own project."
+      "enum": [
+        "page",
+        "session",
+        "artifact",
+        "view",
+        "browser",
+        "terminal",
+        "artifacts",
+        "sessions",
+        "newSession"
+      ],
+      "description": "A kind of tab an installed app may ask for. page: a web page. session: a session in the app's own project. artifact: one artifact of such a session. view: the app's own page once more, showing one thing of its own. browser: an empty browser tab. terminal: a new terminal of the person's. artifacts: the list of artifacts in the app's own project. sessions: the list of its sessions. newSession: an unsent message to a new one. The last two need the right to change sessions."
     },
     "WindowOpenTabParams": {
       "type": "object",
@@ -33119,7 +34151,25 @@
           "minLength": 36,
           "maxLength": 36,
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
-          "description": "For a chat: the chat, in the app's own project."
+          "description": "For a chat: the chat, in the app's own project. For an artifact: the chat that holds it, in the app's own project."
+        },
+        "artifactId": {
+          "$ref": "#/$defs/ArtifactId",
+          "description": "For an artifact: which one. The gateway decides by the chat alone; the window reads the artifact through that chat, so an artifact of another chat is not found."
+        },
+        "at": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "x-utf8MaxBytes": 512,
+          "description": "For a view: what that page shows, in the app's own words. The page is told it in nessa/app-context. The app has one tab for each."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "x-utf8MaxBytes": 800,
+          "description": "For a view: what the tab is called. Asked for again with another title, the open tab takes the new one."
         }
       },
       "required": ["kind"]
@@ -33132,7 +34182,7 @@
         "opens": {
           "type": "array",
           "minItems": 1,
-          "maxItems": 2,
+          "maxItems": 9,
           "x-whole": "crates/nessa-contract-desk/src/shapes.rs#TabKind",
           "items": { "$ref": "#/$defs/TabKind" },
           "description": "Every kind of tab the app may open now, each decided by the same policy as the one asked for."

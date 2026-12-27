@@ -142,8 +142,13 @@ describe("teams as Settings reads and changes them", () => {
       groupId: "design",
       revision: 4,
       items: [
-        { principalId: "mira", membershipId: "m1", displayName: "Mira" },
-        { principalId: "noor", membershipId: "m2" },
+        {
+          principalId: "mira",
+          membershipId: "m1",
+          displayName: "Mira",
+          role: "admin" as const,
+        },
+        { principalId: "noor", membershipId: "m2", role: "member" as const },
       ],
     }
     const known = over({
@@ -154,9 +159,9 @@ describe("teams as Settings reads and changes them", () => {
       }),
     })
     const read = await known.gateway.people("design")
-    expect(read.map(({ principalId, you }) => [principalId, you])).toEqual([
-      ["mira", true],
-      ["noor", undefined],
+    expect(read.map(({ principalId, you, admin }) => [principalId, you, admin])).toEqual([
+      ["mira", true, true],
+      ["noor", undefined, false],
     ])
     expect(known.sent("owners.listPeople")).toEqual([
       { owner: { kind: "group", id: "design" } },

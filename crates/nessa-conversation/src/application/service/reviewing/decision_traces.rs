@@ -310,6 +310,7 @@ mod tests {
             pros: Vec::new(),
             cons: Vec::new(),
             detail: None,
+            picks: None,
         };
         OwnerAsk {
             assumptions: Vec::new(),

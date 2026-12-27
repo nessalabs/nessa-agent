@@ -84,10 +84,18 @@ const type = (input: HTMLInputElement | null, value: string) => {
 }
 
 describe("TeamsList", () => {
+  it("[GROUP-011|test|the-list-leaves-out-everyone] says there are no teams when only the one that holds everyone exists", () => {
+    const only = teamTree([group("org", null, "Everyone", 12)])
+    if (!only) throw new Error("no root team")
+    render(<TeamsList tree={only} onOpen={() => {}} />)
+    expect(document.body.textContent).not.toContain("Everyone")
+    expect(document.querySelector(".teams-empty")?.textContent).toBe("No teams yet")
+    expect(document.querySelector("input")).toBeNull()
+  })
+
   it("shows the first level open and folds deeper teams with a count", () => {
     render(<TeamsList tree={tree} onOpen={() => {}} />)
     expect(texts("[role=listitem] .teams-row-name")).toEqual([
-      "Nessa Labs",
       "Design",
       "Brand",
       "Engineering",
@@ -105,7 +113,6 @@ describe("TeamsList", () => {
       <TeamsList
         tree={tree}
         onOpen={() => {}}
-        onNewTeam={() => {}}
         refusal="This organization has as many teams as it can hold."
       />,
     )
@@ -127,9 +134,7 @@ describe("TeamsList", () => {
     const onOpen = vi.fn()
     render(<TeamsList tree={tree} onOpen={onOpen} />)
     type(document.querySelector("input"), "mot")
-    expect(texts("[role=listitem] .teams-row-detail")).toEqual([
-      "Nessa Labs › Design › Brand",
-    ])
+    expect(texts("[role=listitem] .teams-row-detail")).toEqual(["Design › Brand"])
     click(document.querySelector<HTMLButtonElement>("[role=listitem] button"))
     expect(onOpen).toHaveBeenCalledWith("motion")
   })
@@ -181,8 +186,10 @@ describe("TeamPage", () => {
 
   it("leaves every rule to the gateway: any team can be sent anywhere, and deleted", async () => {
     const every = [...tree.byId.values()].map((each) => each.groupId)
-    const names = every.map((id) => tree.byId.get(id)?.name)
-    for (const id of every) {
+    const shownAs = (id: string) =>
+      id === tree.root.groupId ? "Top level" : tree.byId.get(id)?.name
+    const names = every.map(shownAs)
+    for (const id of every.filter((each) => each !== tree.root.groupId)) {
       for (const into of every) {
         const changes: TeamChange[] = []
         render(
@@ -200,8 +207,7 @@ describe("TeamPage", () => {
         expect(radios.filter((radio) => radio.hasAttribute("aria-disabled"))).toEqual([])
         const target = radios.find(
           (radio) =>
-            radio.querySelector(".teams-row-name")?.textContent ===
-            tree.byId.get(into)?.name,
+            radio.querySelector(".teams-row-name")?.textContent === shownAs(into),
         )
         click(target)
         const move = button("Move")
@@ -241,7 +247,7 @@ describe("TeamPage", () => {
     expect(document.querySelectorAll(".teams-person")).toHaveLength(5)
   })
 
-  it("removes a person, and offers no Add or Remove on the team that holds everyone", async () => {
+  it("removes a person from the team", async () => {
     const changes: TeamChange[] = []
     render(
       page({
@@ -255,23 +261,12 @@ describe("TeamPage", () => {
     expect(document.querySelectorAll(".teams-item .teams-text-button")).toHaveLength(0)
     await menuItem("Remove from team", "Actions for Person 2")
     expect(changes).toEqual([{ kind: "remove", membershipId: "m2" }])
-    render(page({ teamId: "org", people: listed([{ ...person(1), revision: 4 }]) }))
-    expect(() => button("Add people")).toThrow()
-    const trigger = button("Actions for Person 1")
-    await act(async () => {
-      trigger.focus()
-      trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
-    })
-    expect(
-      [...document.querySelectorAll('[role="menuitem"]')].map((each) => each.textContent),
-    ).toEqual(["Rename"])
   })
 
   it("renames a person in their row, starting from the name they have", async () => {
     const changes: TeamChange[] = []
     render(
       page({
-        teamId: "org",
         people: listed([
           { ...person(1), displayName: "Ada", revision: 4 },
           { ...person(2), revision: 4 },
@@ -569,7 +564,7 @@ describe("MoveIntoDialog", () => {
     const radios = [...document.querySelectorAll<HTMLButtonElement>("[role=radio]")]
     expect(
       radios.map((radio) => radio.querySelector(".teams-row-name")?.textContent),
-    ).toEqual(["Nessa Labs", "Design", "Brand", "Motion", "Engineering"])
+    ).toEqual(["Top level", "Design", "Brand", "Motion", "Engineering"])
     expect(radios.map((radio) => radio.tabIndex)).toEqual([-1, 0, -1, -1, -1])
     act(() => {
       radios[1]?.focus()

@@ -4,6 +4,7 @@ import {
   closeSettings,
   gateway,
   mock,
+  openSettings,
   person,
   story,
   waitFor,
@@ -43,7 +44,12 @@ export default story(
     try {
       await advancedMode(page, abort)
       await openTeams(page, abort)
-      await page.locator(teamsUi.list).getByRole("button", { name: "New team…" }).click()
+      assert.equal(
+        await page.locator(teamsUi.list).getByText(root.name, { exact: true }).count(),
+        0,
+        "the organization itself is not listed as a team",
+      )
+      await page.getByRole("button", { name: "New team…" }).click()
 
       const rename = page.getByRole("textbox", { name: "Team name" })
       await rename.waitFor({ timeout: 10_000 })
@@ -115,10 +121,11 @@ export default story(
       ).items[0]?.displayName
       assert.ok(originalName, "the added member has a display name in the registry")
       const renamedTo = `${originalName.slice(0, 40)} ${teamName.slice(-6)}`
-      for (const [from, to] of [
-        [originalName, renamedTo],
-        [renamedTo, originalName],
+      for (const [from, to, where] of [
+        [originalName, renamedTo, "Teams"],
+        [renamedTo, originalName, "People"],
       ] as const) {
+        if (where === "People") await openSettings(page, abort, "People")
         await youRow
           .getByRole("button", { name: `Actions for ${from}` })
           .click({ timeout: 10_000 })
@@ -140,7 +147,7 @@ export default story(
           async () => (await youRow.textContent()) ?? "",
           (text) => text.includes(to),
           AbortSignal.any([abort, AbortSignal.timeout(10_000)]),
-          `team row to display ${to}`,
+          `the row in ${where} to display ${to}`,
         )
       }
       await closeSettings(page, abort)

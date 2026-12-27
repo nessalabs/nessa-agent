@@ -503,7 +503,9 @@ fn walk_refusal(refused: WalkRefusal) -> (&'static str, &'static str) {
         WalkRefusal::NotFolder => ("not_a_folder", "Part of that path is a file, not a folder."),
         WalkRefusal::Special => ("special_file", "That is not a regular file or folder."),
         WalkRefusal::TooLarge => (TOO_LARGE_CODE, "That file is too large to read on a call."),
-        WalkRefusal::Io | WalkRefusal::Unsupported => ("unreadable", "That could not be read."),
+        WalkRefusal::Io | WalkRefusal::Exists | WalkRefusal::Changed | WalkRefusal::Unsupported => {
+            ("unreadable", "That could not be read.")
+        }
     }
 }
 

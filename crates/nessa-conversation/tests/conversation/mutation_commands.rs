@@ -2512,6 +2512,7 @@ async fn spec_dset_003_a_retried_auto_pick_settles_the_answer_it_already_admitte
         pros: Vec::new(),
         cons: Vec::new(),
         detail: None,
+        picks: None,
     };
     let ask = OwnerAsk {
         assumptions: Vec::new(),

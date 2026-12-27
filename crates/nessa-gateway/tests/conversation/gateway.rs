@@ -979,6 +979,7 @@ mod gateway {
                         pros: Vec::new(),
                         cons: Vec::new(),
                         detail: None,
+                        picks: None,
                     },
                     OwnerAskChoice {
                         label: "Wait".into(),
@@ -988,6 +989,7 @@ mod gateway {
                         pros: Vec::new(),
                         cons: Vec::new(),
                         detail: None,
+                        picks: None,
                     },
                 ],
                 recommended: 0,

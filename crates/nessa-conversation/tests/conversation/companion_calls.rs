@@ -1,0 +1,446 @@
+use super::*;
+use crate::application::{
+    AppHoldings, Companion, CompanionError, CompanionKey, CompanionOwner, CompanionViews,
+    CompanionWords, ConversationFuture, ConversationRepository, OwnerTransfer, ReadOpening,
+    MAX_COMPANIONS,
+};
+use nessa_auth::application::app_credential::{AppReach, AppReaches, AppRights};
+use nessa_auth::application::group_admin::{GroupClosure, GroupClosureReader};
+use nessa_auth::application::owner_moves::OwnerMoves;
+use nessa_auth::application::ports::AccessError;
+use nessa_auth::domain::{GroupId, OrganizationId, Owner, OwnerRef};
+use nessa_types::app_identity::ExtensionAppId;
+use nessa_types::app_rights::PluginRight;
+
+const PHONES: &str = "app:person:phones";
+
+#[derive(Default)]
+struct Views {
+    undeclared: Mutex<Vec<String>>,
+    unread: Mutex<bool>,
+    holds_nothing: Mutex<bool>,
+    pauses: Mutex<Option<Arc<tokio::sync::Barrier>>>,
+    deletes: Mutex<Option<(ConversationService, ConversationId)>>,
+    deleting: Mutex<Option<tokio::task::JoinHandle<()>>>,
+}
+
+impl CompanionViews for Views {
+    fn declared<'a>(
+        &'a self,
+        views: &'a [(ExtensionAppId, String)],
+    ) -> ConversationFuture<'a, Vec<bool>> {
+        Box::pin(async move {
+            let pauses = self.pauses.lock().unwrap().take();
+            if let Some(pause) = pauses {
+                pause.wait().await;
+                pause.wait().await;
+            }
+            let deletes = self.deletes.lock().unwrap().take();
+            if let Some((service, id)) = deletes {
+                let mut deleting = tokio::spawn(async move { delete(&service, &id).await });
+                let left_waiting = std::time::Duration::from_millis(200);
+                if tokio::time::timeout(left_waiting, &mut deleting)
+                    .await
+                    .is_err()
+                {
+                    *self.deleting.lock().unwrap() = Some(deleting);
+                }
+            }
+            if *self.unread.lock().unwrap() {
+                return Err(ConversationError::Unavailable);
+            }
+            let undeclared = self.undeclared.lock().unwrap();
+            Ok(views
+                .iter()
+                .map(|(_, view)| !undeclared.contains(view))
+                .collect())
+        })
+    }
+}
+
+impl AppHoldings for Views {
+    fn holds<'a>(&'a self, _: &'a PrincipalId) -> ConversationFuture<'a, Vec<PluginRight>> {
+        Box::pin(async move {
+            Ok(if *self.holds_nothing.lock().unwrap() {
+                Vec::new()
+            } else {
+                vec![PluginRight::SessionsChangeEverywhere]
+            })
+        })
+    }
+
+    fn project_of<'a>(&'a self, _: &'a PrincipalId) -> ConversationFuture<'a, Option<ChannelId>> {
+        Box::pin(async { Ok(None) })
+    }
+}
+
+impl AppReaches for Views {
+    fn reach(
+        &self,
+        _: &OrganizationId,
+        principal: &PrincipalId,
+        _: u64,
+    ) -> Result<Option<AppReach>, AccessError> {
+        let app = principal.as_str().strip_prefix("app:person:");
+        Ok(app.map(|app| AppReach {
+            app: ExtensionAppId::new(app).unwrap(),
+            acts_for: PrincipalId::new("person").unwrap(),
+            rights: AppRights::new(PluginRight::SessionsChangeEverywhere, &[]),
+        }))
+    }
+}
+
+impl GroupClosureReader for Views {
+    fn closure(
+        &self,
+        _: &OrganizationId,
+        principal: &PrincipalId,
+    ) -> Result<GroupClosure, AccessError> {
+        let member = principal.as_str() == "person";
+        let team = member.then(|| GroupId::new("team").unwrap());
+        Ok(GroupClosure {
+            revision: 1,
+            groups: team.into_iter().collect(),
+        })
+    }
+}
+
+async fn delete(service: &ConversationService, id: &ConversationId) {
+    let answer = service.delete(id.clone(), caller("person", "delete")).await;
+    assert!(
+        matches!(
+            answer,
+            Ok(true) | Err(ConversationError::DeletionIncomplete(_))
+        ),
+        "{answer:?}"
+    );
+}
+
+struct Beside {
+    fixture: Fixture,
+    views: Arc<Views>,
+    chat: ConversationId,
+}
+
+fn key(view: &str) -> CompanionKey {
+    CompanionKey {
+        owner: CompanionOwner::App(ExtensionAppId::new("phones").unwrap()),
+        view: view.to_owned(),
+    }
+}
+
+fn companion(view: &str, title: &str) -> Companion {
+    Companion {
+        key: key(view),
+        words: CompanionWords {
+            at: Some("udid-1".to_owned()),
+            title: title.to_owned(),
+            status: Some("Running".to_owned()),
+        },
+    }
+}
+
+impl Beside {
+    async fn a_chat() -> Self {
+        let views = Arc::new(Views::default());
+        let fixture = Fixture::knowing_apps(views.clone());
+        fixture.service.bind_companion_views(views.clone());
+        fixture.service.bind_app_holdings(views.clone());
+        let chat = new_id();
+        fixture
+            .service
+            .create(
+                chat.clone(),
+                caller("person", "create"),
+                RequestedConversation::default(),
+            )
+            .await
+            .unwrap();
+        Self {
+            fixture,
+            views,
+            chat,
+        }
+    }
+
+    async fn sets(&self, who: &str, view: &str, title: &str) -> Result<bool, CompanionError> {
+        self.fixture
+            .service
+            .set_companion(
+                self.chat.clone(),
+                caller(who, "set"),
+                companion(view, title),
+            )
+            .await
+    }
+
+    async fn removes(&self, who: &str, view: &str) -> Result<bool, CompanionError> {
+        self.fixture
+            .service
+            .remove_companion(self.chat.clone(), caller(who, "remove"), key(view))
+            .await
+    }
+
+    async fn moves(&self, from: OwnerRef, to: OwnerRef) {
+        let person = caller("person", "give");
+        let of = |subject| Owner::new(person.organization_id.clone(), subject);
+        let transfer = OwnerTransfer {
+            from: of(from),
+            to: of(to),
+            initiator: person.principal_id.clone(),
+            surface: "panel".into(),
+            action: "give".into(),
+            at_ms: 5,
+        };
+        let moving = OwnerMoves::default().moving().await;
+        let moved = self
+            .fixture
+            .metadata
+            .transfer(&self.chat, &transfer, &moving);
+        assert!(moved.await.unwrap());
+    }
+
+    async fn goes_to_the_team_during_a_check(&self) {
+        let pause = Arc::new(tokio::sync::Barrier::new(2));
+        *self.views.pauses.lock().unwrap() = Some(pause.clone());
+        pause.wait().await;
+        let person = OwnerRef::Person(PrincipalId::new("person").unwrap());
+        let team = OwnerRef::Group(GroupId::new("team").unwrap());
+        self.moves(person, team).await;
+        pause.wait().await;
+    }
+
+    async fn shown(&self) -> Vec<String> {
+        self.shown_to("person").await
+    }
+
+    async fn shown_to(&self, who: &str) -> Vec<String> {
+        self.fixture
+            .service
+            .read(self.chat.clone(), caller(who, "read"))
+            .await
+            .unwrap()
+            .companions
+            .into_iter()
+            .map(|one| one.title)
+            .collect()
+    }
+}
+
+#[tokio::test]
+async fn spec_companion_003_listed_in_order_and_followers_told() {
+    let beside = Beside::a_chat().await;
+    let mut heard = beside.fixture.service.live_changes(&beside.chat);
+    assert!(beside.sets(PHONES, "phone", "iPhone 17e").await.unwrap());
+    assert!(heard.has_changed().unwrap());
+    assert!(!beside.sets(PHONES, "phone", "iPhone 17e").await.unwrap());
+    assert!(beside.sets(PHONES, "logs", "Logs").await.unwrap());
+    assert_eq!(beside.shown().await, ["iPhone 17e", "Logs"]);
+    heard.borrow_and_update();
+    assert!(beside.removes("person", "phone").await.unwrap());
+    assert!(heard.has_changed().unwrap());
+    assert!(!beside.removes("person", "phone").await.unwrap());
+    assert_eq!(beside.shown().await, ["Logs"]);
+}
+
+#[tokio::test]
+async fn spec_companion_003_right_turned_off_and_followers_told() {
+    let beside = Beside::a_chat().await;
+    beside.sets(PHONES, "phone", "iPhone").await.unwrap();
+    let heard = beside.fixture.service.live_changes(&beside.chat);
+    *beside.views.holds_nothing.lock().unwrap() = true;
+    beside.fixture.service.companion_views_changed();
+    assert!(heard.has_changed().unwrap());
+    assert!(beside.shown().await.is_empty());
+    *beside.views.holds_nothing.lock().unwrap() = false;
+    assert_eq!(beside.shown().await, ["iPhone"]);
+}
+
+#[tokio::test]
+async fn spec_companion_003_not_shown_once_the_chat_is_anothers() {
+    let beside = Beside::a_chat().await;
+    beside.sets(PHONES, "phone", "iPhone").await.unwrap();
+    let person = |who: &str| OwnerRef::Person(PrincipalId::new(who).unwrap());
+    let team = OwnerRef::Group(GroupId::new("team").unwrap());
+    beside.moves(person("person"), team.clone()).await;
+    beside.moves(team, person("another")).await;
+    for unread in [false, true, false] {
+        *beside.views.unread.lock().unwrap() = unread;
+        assert!(beside.shown_to("another").await.is_empty());
+    }
+    beside.moves(person("another"), person("person")).await;
+    assert_eq!(beside.shown().await, ["iPhone"]);
+}
+
+#[tokio::test]
+async fn spec_companion_003_chat_given_away_while_its_companions_are_checked() {
+    for opening in [ReadOpening::Open, ReadOpening::LiveOnly] {
+        let beside = Beside::a_chat().await;
+        beside.sets(PHONES, "phone", "iPhone").await.unwrap();
+        let pause = Arc::new(tokio::sync::Barrier::new(2));
+        *beside.views.pauses.lock().unwrap() = Some(pause.clone());
+        let person = |who: &str| OwnerRef::Person(PrincipalId::new(who).unwrap());
+        let team = || OwnerRef::Group(GroupId::new("team").unwrap());
+        let reads =
+            beside
+                .fixture
+                .service
+                .read_at(beside.chat.clone(), caller("person", "read"), opening);
+        let gives_away = async {
+            pause.wait().await;
+            beside.moves(person("person"), team()).await;
+            beside.moves(team(), person("another")).await;
+            pause.wait().await;
+        };
+        let (read, ()) = tokio::join!(reads, gives_away);
+        assert!(matches!(read, Err(ConversationError::NotFound)));
+    }
+}
+
+#[tokio::test]
+async fn spec_companion_003_chat_given_to_the_readers_team_while_its_companions_are_checked() {
+    for opening in [ReadOpening::Open, ReadOpening::LiveOnly] {
+        let beside = Beside::a_chat().await;
+        beside.sets(PHONES, "phone", "iPhone").await.unwrap();
+        let (read, ()) = tokio::join!(
+            beside
+                .fixture
+                .service
+                .read_at(beside.chat.clone(), caller("person", "read"), opening),
+            beside.goes_to_the_team_during_a_check()
+        );
+        assert!(read.unwrap().0.companions.is_empty());
+    }
+}
+
+#[tokio::test]
+async fn spec_companion_002_refused_when_the_chat_goes_to_a_team_while_it_is_checked() {
+    let beside = Beside::a_chat().await;
+    let (set, ()) = tokio::join!(
+        beside.sets(PHONES, "phone", "iPhone"),
+        beside.goes_to_the_team_during_a_check()
+    );
+    assert!(set.is_err());
+    assert!(beside.fixture.service.no_companions());
+}
+
+#[tokio::test]
+async fn spec_companion_004_place_given_up_only_when_known_to_be_gone() {
+    let beside = Beside::a_chat().await;
+    for n in 0..MAX_COMPANIONS {
+        let view = format!("v{n}");
+        beside.sets(PHONES, &view, &view).await.unwrap();
+    }
+    *beside.views.unread.lock().unwrap() = true;
+    assert!(beside.shown().await.is_empty());
+    assert!(matches!(
+        beside.sets(PHONES, "ninth", "Ninth").await,
+        Err(CompanionError::Chat(ConversationError::Unavailable))
+    ));
+    *beside.views.unread.lock().unwrap() = false;
+    assert_eq!(beside.shown().await.len(), MAX_COMPANIONS);
+    beside
+        .views
+        .undeclared
+        .lock()
+        .unwrap()
+        .push("v0".to_owned());
+    beside.sets(PHONES, "ninth", "Ninth").await.unwrap();
+    let shown = beside.shown().await;
+    assert_eq!(shown.len(), MAX_COMPANIONS);
+    assert_eq!(shown.first().map(String::as_str), Some("v1"));
+    assert_eq!(shown.last().map(String::as_str), Some("Ninth"));
+}
+
+#[tokio::test]
+async fn spec_companion_004_gone_with_the_chat() {
+    let beside = Beside::a_chat().await;
+    beside.sets(PHONES, "phone", "iPhone").await.unwrap();
+    delete(&beside.fixture.service, &beside.chat).await;
+    assert!(beside.fixture.service.no_companions());
+    assert!(beside.sets(PHONES, "phone", "iPhone").await.is_err());
+    assert!(beside.fixture.service.no_companions());
+}
+
+#[tokio::test]
+async fn spec_companion_004_ninth_refused_as_a_stranger_and_an_undeclared_view_are() {
+    let beside = Beside::a_chat().await;
+    beside
+        .views
+        .undeclared
+        .lock()
+        .unwrap()
+        .push("undeclared".to_owned());
+    assert!(matches!(
+        beside.sets(PHONES, "undeclared", "No").await,
+        Err(CompanionError::Chat(ConversationError::MethodUnavailable))
+    ));
+    assert!(matches!(
+        beside.sets("stranger", "phone", "No").await,
+        Err(CompanionError::Chat(ConversationError::NotFound))
+    ));
+    for n in 0..MAX_COMPANIONS {
+        let view = format!("v{n}");
+        beside.sets(PHONES, &view, &view).await.unwrap();
+    }
+    assert!(matches!(
+        beside.sets(PHONES, "ninth", "No").await,
+        Err(CompanionError::Chat(
+            ConversationError::PrincipalLimitReached
+        ))
+    ));
+    assert!(matches!(
+        beside.removes("stranger", "v0").await,
+        Err(CompanionError::Chat(ConversationError::NotFound))
+    ));
+    assert_eq!(beside.shown().await.len(), MAX_COMPANIONS);
+}
+
+#[tokio::test]
+async fn spec_companion_004_set_during_delete() {
+    let beside = Beside::a_chat().await;
+    let deletes = (beside.fixture.service.clone(), beside.chat.clone());
+    *beside.views.deletes.lock().unwrap() = Some(deletes);
+    assert!(matches!(
+        beside.sets(PHONES, "phone", "iPhone").await,
+        Err(CompanionError::Chat(ConversationError::Deleted))
+    ));
+    let deleting = beside.views.deleting.lock().unwrap().take();
+    deleting
+        .expect("the deletion waits for the one being set")
+        .await
+        .unwrap();
+    assert!(beside.fixture.service.no_companions());
+}
+
+#[tokio::test]
+async fn spec_companion_003_kept_while_its_chat_is_archived() {
+    let beside = Beside::a_chat().await;
+    beside.sets(PHONES, "phone", "iPhone").await.unwrap();
+    for archived in [true, false] {
+        beside
+            .fixture
+            .service
+            .archive(beside.chat.clone(), caller("person", "archive"), archived)
+            .await
+            .unwrap();
+        assert_eq!(beside.shown().await, ["iPhone"]);
+    }
+}
+
+#[tokio::test]
+async fn spec_companion_001_002_another_plugins_and_a_persons_are_refused_by_the_policy() {
+    let beside = Beside::a_chat().await;
+    let not_allowed = |answer| matches!(answer, Err(CompanionError::NotAllowed));
+    assert!(not_allowed(beside.sets("person", "phone", "No").await));
+    assert!(not_allowed(
+        beside.sets("app:person:other", "phone", "No").await
+    ));
+    assert!(beside.shown().await.is_empty());
+    beside.sets(PHONES, "phone", "iPhone").await.unwrap();
+    assert!(not_allowed(
+        beside.removes("app:person:other", "phone").await
+    ));
+    assert_eq!(beside.shown().await, ["iPhone"]);
+    assert!(beside.removes(PHONES, "phone").await.unwrap());
+}

@@ -32,7 +32,7 @@ export const probes = [
     name: "A turn an agent started uses the thread tools",
     expectedRules: [
       "SpawnNeedsAnOwnerTurnBelowTheLimit",
-      "SendNeedsAnOwnerTurnOfTheSameOwner",
+      "SendNeedsAnOwnerTurnOrTheLead",
     ],
     mutate: (spec) =>
       replaceExactlyOnce(
@@ -116,7 +116,7 @@ export const probes = [
   {
     document: "gateway-swarm-access",
     name: "An agent messages another person's thread",
-    expectedRules: ["SendNeedsAnOwnerTurnOfTheSameOwner"],
+    expectedRules: ["SendNeedsAnOwnerTurnOrTheLead"],
     mutate: (spec) =>
       replaceExactlyOnce(
         spec,

@@ -1,0 +1,23 @@
+[
+  {
+    "sessionId": "fcd9bdb0-1111-4222-8333-444455556666",
+    "address": "nessa://session/fcd9bdb0-1111-4222-8333-444455556666"
+  },
+  {
+    "sessionId": "fcd9bdb0-1111-4222-8333-444455556666",
+    "turnId": "0b5d5f4e-2222-4333-8444-555566667777",
+    "address": "nessa://session/fcd9bdb0-1111-4222-8333-444455556666/turn/0b5d5f4e-2222-4333-8444-555566667777"
+  },
+  {
+    "sessionId": "fcd9bdb0-1111-4222-8333-444455556666",
+    "turnId": "0b5d5f4e-2222-4333-8444-555566667777",
+    "reply": true,
+    "address": "nessa://session/fcd9bdb0-1111-4222-8333-444455556666/turn/0b5d5f4e-2222-4333-8444-555566667777/reply"
+  },
+  {
+    "sessionId": "fcd9bdb0-1111-4222-8333-444455556666",
+    "turnId": "wake:1/a (é)*",
+    "reply": true,
+    "address": "nessa://session/fcd9bdb0-1111-4222-8333-444455556666/turn/wake%3A1%2Fa%20%28%C3%A9%29%2A/reply"
+  }
+]

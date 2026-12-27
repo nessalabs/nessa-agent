@@ -198,7 +198,7 @@ Totals: 20 files, 177 policies, 177 with `@id` (every policy carries one; counte
 | Settings › Connections › Accounts | settings-catalogue.ts:61 | turns | `agentAccounts`, `github`, `boatSignIn`, `voice` | no |
 | Settings › Connections › Linked devices | settings-catalogue.ts:66 | devices | `linking`, vds/linked-devices.mjs | no |
 | Settings › Connections › Gateways (SSH hosts) | settings-catalogue.ts:71 | devices | `remoteHost`, vds/ssh-hosts-shots.mjs | no |
-| Settings › Teams › All teams / Usage & limits | settings-catalogue.ts:78-89 | sharing / enterprise | `teams`, `teamChatProfile`, `usageTab` | no |
+| Settings › Teams / Organization / Usage & limits | settings-catalogue.ts:78-89 | sharing / enterprise | `teams`, `teamChatProfile`, `usageTab` | no |
 | Settings › Privacy › Access (remembered rules) | settings-catalogue.ts:100 | turns | vds/settings-page.mjs:366 (row at rest) | no |
 | Settings › Privacy › Native hooks | settings-catalogue.ts:105 | turns | vds/settings-page.mjs:78 (fixture `native-hooks-on`) | no |
 | Settings › Advanced › Mode / Experimental / Mock agents / Setup | settings-catalogue.ts:116-131 | window / turns / devices | `appMode`, `mockAgents`, `onboarding` | no |

@@ -331,6 +331,7 @@ impl ConversationService {
                 approval_mode: requested.approval_mode,
                 environment: None,
                 channel: None,
+                begun_by: None,
                 fork: false,
                 effort: requested.effort.clone(),
             },

@@ -32,3 +32,12 @@
 .publish-ask-answers > button:first-child {
   margin-inline-end: auto;
 }
+
+.publish-ask-answers[data-end] {
+  justify-content: flex-end;
+  margin-inline-start: 0;
+}
+
+.publish-ask-answers[data-end] > button:first-child {
+  margin-inline-end: 0;
+}

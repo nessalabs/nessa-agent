@@ -1,8 +1,12 @@
 mod chat_copies;
 mod chat_places;
+mod folder_calls;
+mod handovers;
 
 pub use chat_copies::ChatCopiesArea;
 pub use chat_places::ChatPlacesArea;
+pub use folder_calls::FolderCallsArea;
+pub use handovers::HandoversArea;
 
 use crate::{application::Asker, domain::AwayError};
 use nessa_gateway_frame::{Caller, Refused};

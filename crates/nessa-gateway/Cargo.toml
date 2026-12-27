@@ -142,7 +142,7 @@ tungstenite = "0.29"
 zeroize = "=1.9.0"
 
 [target.'cfg(unix)'.dev-dependencies]
-workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "eb4d872bf01b0fff910d78b3717e8b2fd4146063", features = ["testing"] }
+workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "871aa346e45dd5c9632f7117483c4fc15c4a0f59", features = ["testing"] }
 
 [lints]
 workspace = true

@@ -116,6 +116,12 @@ impl nessa_conversation::application::AppHoldings for Holds {
         let held = self.0.lock().unwrap().clone();
         Box::pin(async move { Ok(held) })
     }
+    fn project_of<'a>(
+        &'a self,
+        _: &'a PrincipalId,
+    ) -> ConversationFuture<'a, Option<nessa_conversation::domain::ChannelId>> {
+        Box::pin(async { Ok(None) })
+    }
 }
 
 #[tokio::test]
@@ -794,6 +800,10 @@ async fn agent_tools_relay_create_send_replay_and_refuse_a_foreign_target() {
     let passive = client.call("send_message",json!({"threadId":worker,"message":"context only","mode":"passive","requestId":"worker-note"})).await;
     assert_eq!(passive["isError"], false, "{passive}");
     assert_eq!(passive["structuredContent"]["deliveryState"], "recorded");
+    assert_eq!(
+        passive["structuredContent"]["link"],
+        created["structuredContent"]["link"]
+    );
     assert!(passive["structuredContent"].get("executionId").is_none());
     let passive_retry = client.call("send_message",json!({"threadId":worker,"message":"context only","mode":"passive","requestId":"worker-note"})).await;
     assert_eq!(
@@ -1441,6 +1451,7 @@ async fn a_thread_turn_reports_its_outcome_and_reply_back_to_the_sender() {
         .unwrap()
         .to_owned();
     let worker_id = ConversationId::new(&worker).unwrap();
+    assert_eq!(created["structuredContent"]["link"], worker_id.address());
     provider.execution_updates.lock().unwrap().extend([
         ExecutionUpdate::Message(MessageChunk::thought("weighing it")),
         ExecutionUpdate::Message(MessageChunk::text("Let me look that up.")),
@@ -1463,6 +1474,7 @@ async fn a_thread_turn_reports_its_outcome_and_reply_back_to_the_sender() {
         .await;
     assert_eq!(sent["isError"], false, "{sent}");
     assert_eq!(sent["structuredContent"]["reportsBack"], true);
+    assert_eq!(sent["structuredContent"]["link"], worker_id.address());
     let execution = sent["structuredContent"]["executionId"]
         .as_str()
         .unwrap()
@@ -2481,6 +2493,7 @@ async fn spec_dset_001_every_writer_settles_through_one_path_and_names_itself() 
         pros: Vec::new(),
         cons: Vec::new(),
         detail: None,
+        picks: None,
     };
     let ask = |key: &str| OwnerAsk {
         assumptions: Vec::new(),
@@ -2655,6 +2668,7 @@ async fn spec_dset_007_only_the_pill_sends_an_ask_back() {
         pros: Vec::new(),
         cons: Vec::new(),
         detail: None,
+        picks: None,
     };
     let ask = |key: &str| OwnerAsk {
         ask_id: key.repeat(32),
@@ -2762,6 +2776,7 @@ async fn dvoice_006_a_call_pauses_auto_pick_before_it_is_handed_out() {
         pros: Vec::new(),
         cons: Vec::new(),
         detail: None,
+        picks: None,
     };
     let ask = OwnerAsk {
         assumptions: Vec::new(),
@@ -2933,6 +2948,7 @@ async fn spec_dset_002_a_due_ask_is_answered_with_its_recommended_choice_unless_
         pros: Vec::new(),
         cons: Vec::new(),
         detail: None,
+        picks: None,
     };
     // Asked long ago, so the default five minutes have passed.
     let ask = OwnerAsk {
@@ -3175,6 +3191,7 @@ async fn spec_dset_006_withdraw_takes_only_the_waiting_ask_of_that_person() {
         pros: Vec::new(),
         cons: Vec::new(),
         detail: None,
+        picks: None,
     };
     let ask = |key: &str| OwnerAsk {
         assumptions: Vec::new(),
@@ -3743,6 +3760,7 @@ async fn an_ask_auto_pick_will_answer_keeps_a_governed_chat_at_work_until_its_st
         pros: Vec::new(),
         cons: Vec::new(),
         detail: None,
+        picks: None,
     };
     let ask = OwnerAsk {
         assumptions: Vec::new(),
@@ -3875,6 +3893,7 @@ async fn spec_dset_010_explain_cedar_and_service_rules() {
         pros: Vec::new(),
         cons: Vec::new(),
         detail: None,
+        picks: None,
     };
     let ask_id = "11111111111111111111111111111111".to_owned();
     let ask = OwnerAsk {
@@ -4096,6 +4115,7 @@ async fn spec_dovr_002_overview_recent_orders_late_settled_ask_first_in_sqlite()
                 pros: Vec::new(),
                 cons: Vec::new(),
                 detail: None,
+                picks: None,
             },
             OwnerAskChoice {
                 label: "Monday instead".into(),
@@ -4105,6 +4125,7 @@ async fn spec_dovr_002_overview_recent_orders_late_settled_ask_first_in_sqlite()
                 pros: Vec::new(),
                 cons: Vec::new(),
                 detail: None,
+                picks: None,
             },
         ],
         recommended: 0,
@@ -4440,6 +4461,7 @@ fn sample_channel_lookup_ask(ask_id: &str) -> nessa_session_view::view::OwnerAsk
                 pros: Vec::new(),
                 cons: Vec::new(),
                 detail: None,
+                picks: None,
             },
             OwnerAskChoice {
                 label: "Hold".into(),
@@ -4449,6 +4471,7 @@ fn sample_channel_lookup_ask(ask_id: &str) -> nessa_session_view::view::OwnerAsk
                 pros: Vec::new(),
                 cons: Vec::new(),
                 detail: None,
+                picks: None,
             },
         ],
         recommended: 0,
@@ -4908,4 +4931,22 @@ async fn decision_overview_propagates_channel_store_failure_without_dropping_pro
         .expect("billing project present");
     assert_eq!(billing_summary.name, "Billing");
     assert_eq!(billing_summary.totals.decided, 1);
+}
+
+#[test]
+fn spec_thread_015_tools_hand_out_the_link() {
+    let samples: Vec<serde_json::Value> = serde_json::from_str(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../protocol/product/samples/chat-address.json"
+    )))
+    .unwrap();
+    assert!(!samples.is_empty());
+    for sample in samples {
+        let id = ConversationId::new(sample["sessionId"].as_str().unwrap()).unwrap();
+        let address = match sample["turnId"].as_str() {
+            Some(turn) => id.turn_address(turn, sample["reply"] == true),
+            None => id.address(),
+        };
+        assert_eq!(address, sample["address"]);
+    }
 }

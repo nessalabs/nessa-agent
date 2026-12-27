@@ -22,7 +22,7 @@ use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
     process::Command,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, Weak},
     time::Duration,
 };
 use tempfile::TempDir;
@@ -278,6 +278,8 @@ pub struct Cloud {
     pub unseen: Mutex<bool>,
     pub boxes: Mutex<BTreeMap<String, Stands>>,
     pub done: Mutex<Vec<String>>,
+    pub wakes: Mutex<usize>,
+    in_use: Mutex<Weak<Reached>>,
 }
 
 impl Cloud {
@@ -328,7 +330,14 @@ impl Machines for CloudPort {
             return Err(AwayError::MachineGone);
         };
         *stands = Stands::MayRun;
-        Ok(Arc::new(Reached(self.0.clone(), id.into())))
+        let mut in_use = self.0.in_use.lock().unwrap();
+        if let Some(shared) = in_use.upgrade().filter(|one| one.1 == id) {
+            return Ok(shared);
+        }
+        *self.0.wakes.lock().unwrap() += 1;
+        let reached = Arc::new(Reached(self.0.clone(), id.into()));
+        *in_use = Arc::downgrade(&reached);
+        Ok(reached)
     }
     async fn stop(&self, id: &str, _: &str) -> Result<bool, AwayError> {
         if *self.0.unready.lock().unwrap() {
@@ -392,7 +401,9 @@ impl FarMachine for Reached {
             let _ = release.await;
         }
         let chats = far.chats.lock().unwrap().get(&self.1).cloned();
-        let answer = match chats.filter(|_| method.starts_with("sessionCopies.")) {
+        let answer = match chats
+            .filter(|_| method.starts_with("sessionCopies.") || method.starts_with("folderCalls."))
+        {
             Some(chats) => chats.answer(method, &params).await?,
             None => far.answer(method, &params),
         };
@@ -433,6 +444,8 @@ fn asked_as_agreed(method: &str, params: &Value) -> Result<(), String> {
         "sessionCopies.close" => is::<machines::SessionCopiesCloseParams>(params),
         "sessionCopies.pack" => is::<machines::SessionCopiesPackParams>(params),
         "sessionCopies.delete" => is::<machines::SessionCopiesDeleteParams>(params),
+        "folderCalls.take" => is::<machines::FolderCallsTakeParams>(params),
+        "folderCalls.answer" => is::<machines::FolderCallsAnswerParams>(params),
         other => Err(format!("{other} isn't agreed")),
     }
 }
@@ -441,6 +454,7 @@ fn answered_as_agreed(method: &str, answer: &Value) -> Result<(), String> {
     match method {
         "projects.create" => is::<shapes::ProjectsCreateResult>(answer),
         "reviews.read" => is::<shapes::ReviewsReadResult>(answer),
+        "folderCalls.take" => is::<machines::FolderCallsTakeResult>(answer),
         "sessions.get" if answer.is_object() => {
             is::<Vec<shapes::SessionMessage>>(&answer["messages"])?;
             match answer.get("permissions") {

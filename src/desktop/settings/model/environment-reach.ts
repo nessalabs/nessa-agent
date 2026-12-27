@@ -21,6 +21,7 @@ const reaches = {
   webhooks: "one",
   people: "workspace",
   teams: "workspace",
+  organization: "workspace",
   enterprise: "workspace",
   usage: "workspace",
 } as const satisfies Record<SettingsCategoryId, EnvironmentReach>

@@ -208,6 +208,8 @@ export function CatalogueModelPicker({
   agents,
   level,
   className,
+  open,
+  onOpenChange,
 }: {
   models: readonly ComposerModel[]
   value: ModelRef | null | undefined
@@ -216,6 +218,8 @@ export function CatalogueModelPicker({
   agents?: readonly AgentId[]
   level?: string | null
   className: string
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
 }) {
   const [starred, setStarred] = useStarredModels()
   useDescribedAgents()
@@ -237,6 +241,8 @@ export function CatalogueModelPicker({
   return (
     <ModelLevelPicker
       disabled={disabled || !onChange}
+      open={open}
+      onOpenChange={onOpenChange}
       swipeLevels={levelled}
       groups={groups}
       value={value ? { providerId: value.provider, modelId: value.modelId } : undefined}

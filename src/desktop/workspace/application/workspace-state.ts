@@ -1,3 +1,4 @@
+import type { TurnPlace } from "../../model/chat-address"
 import type { LinkPreview } from "../../browser/model/link-preview"
 import type { AgentRuntimeStatus } from "@nessa/client/internal"
 import type { HeldRuntimes } from "../model/agent-runtimes"
@@ -49,17 +50,30 @@ import {
 import { paneItemKey, paneItemOf, sessionItem, type PaneItem } from "../model/pane-item"
 import type { TerminalEntry } from "../model/terminal"
 import { sameWidget, type WidgetRef } from "../../widgets/model/widget-ref"
-import { keptConversations, removedAt, retention, type Removal } from "../model/retention"
+import { keptConversations, retention, type Removal } from "../model/retention"
 import type { OutputPin } from "../model/output-pins"
 import { defaultFilter, listsWaiting, type AgentsFilter } from "../model/overview/filter"
 import { inGroup, type AgentsGroup } from "../model/overview/agents-glance"
 import { drawn, type SideColumn } from "../../model/side-column"
 import type { WindowArrangement } from "../model/shown-window"
 import type { SessionView } from "../model/session-groups"
-import { isMoving, listedNow, placeOfChat, type ChatPlace } from "../model/chat-place"
+import {
+  askedStatus,
+  isMoving,
+  knownAs,
+  placeOfChat,
+  type ChatPlace,
+} from "../model/chat-place"
+import {
+  handoverOf,
+  signedOut,
+  takesMessages,
+  type Handover,
+  type HandoverAsks,
+} from "../model/handover"
 import { keepShownDrafts, type Draft } from "../model/session-lifecycle"
 import type { ChatPanel } from "../model/chat-panel"
-import { noChatDetails, showsFiles, type ChatDetails } from "../model/chat-details"
+import { noChatDetails, type ChatDetails } from "../model/chat-details"
 import { unconfirmed, type Transcript, type TurnMessage } from "../model/transcript"
 import type { DraftImage } from "../model/draft-images"
 import type { QuotedSelection } from "../model/quoted-selections"
@@ -150,9 +164,7 @@ export function holdsOutboxEntry(
   sessionId: string,
   message: TurnMessage,
 ): boolean {
-  return (
-    entry(state.outbox, listedNow(state.listedAs, sessionId))?.includes(message) === true
-  )
+  return entry(state.outbox, sessionId)?.includes(message) === true
 }
 
 export function isChatMoving(
@@ -160,8 +172,36 @@ export function isChatMoving(
   sessionId: string,
 ): boolean {
   const place = placeOfChat(state.chatPlaces, sessionId)
-  const move = entry(state.chatMoves, parseQualifiedId(sessionId).rawId)
+  const move = entry(state.chatMoves, sessionId)
   return move?.phase === "committing" || (place !== undefined && isMoving(place))
+}
+
+export function isChatHeld(
+  state: Pick<WorkspaceState, "chatPlaces" | "chatMoves" | "handover">,
+  sessionId: string,
+): boolean {
+  return (
+    isChatMoving(state, sessionId) ||
+    !takesMessages(handoverOf(state.handover.chats, sessionId))
+  )
+}
+
+export interface HandoverDesk {
+  readonly chats: Readonly<Record<string, Handover>>
+  readonly said: Readonly<Record<string, string>>
+  readonly asks: HandoverAsks
+  readonly answers: Readonly<Record<string, HandoverAnswer>>
+  readonly dialog: HandoverDialog | null
+}
+
+export interface HandoverAnswer {
+  readonly isWaiting: boolean
+  readonly said: string | null
+}
+
+export interface HandoverDialog {
+  readonly sessionId: string
+  readonly asks: "hand-off" | "take-back"
 }
 
 export interface WorkspaceState {
@@ -301,6 +341,7 @@ export interface WorkspaceState {
    * would open its tab again at once.
    */
   readonly panelled: readonly string[]
+  readonly turnAsked: TurnAsked | null
   /**
    * How many times something asked the window to show the right panel — a
    * widget opened into it. The window shows the panel when this changes;
@@ -369,9 +410,10 @@ export interface WorkspaceState {
    * failed (`model/project-place.ts`); a project with none is settled.
    */
   readonly places: Readonly<Record<string, PlaceSwitch>>
+  readonly foldersLink: boolean
   readonly chatPlaces: Readonly<Record<string, ChatPlace>>
-  readonly listedAs: Readonly<Record<string, string>>
   readonly chatMoves: Readonly<Record<string, PlaceSwitch>>
+  readonly handover: HandoverDesk
   /**
    * The title being renamed where it stands, and what is typed so far
    * (`usecases/row-editing.ts`). The window's, not the row's: a row is drawn
@@ -402,6 +444,11 @@ export interface WorkspaceState {
   readonly tabLayouts: Readonly<Record<string, PaneLayout | null>>
   readonly linkPreview: LinkPreview | null
   readonly pageStarts: Readonly<Record<string, PageStart>>
+}
+
+export interface TurnAsked {
+  readonly sessionId: string
+  readonly place: TurnPlace
 }
 
 export interface PageStart {
@@ -585,6 +632,7 @@ export const initialWorkspace: WorkspaceState = {
   panes: null,
   panels: {},
   panelled: [],
+  turnAsked: null,
   panelAsked: 0,
   panelSet: { count: 0, open: false },
   view: { channelId: "" },
@@ -611,9 +659,10 @@ export const initialWorkspace: WorkspaceState = {
   channelMaking: { creatable: false, pickable: false, sources: false, home: null },
   channelCreation: null,
   places: {},
+  foldersLink: false,
   chatPlaces: {},
-  listedAs: {},
   chatMoves: {},
+  handover: { chats: {}, said: {}, asks: signedOut, answers: {}, dialog: null },
   renaming: null,
   deleteAsked: null,
   shareChange: null,
@@ -667,7 +716,7 @@ export function gatewayModels(
 }
 
 export function modelsWhere(state: WorkspaceState, id: string): readonly ComposerModel[] {
-  return gatewayModels(state, parseQualifiedId(id).gatewayId)
+  return gatewayModels(state, chatGateway(state, id))
 }
 
 export function sessionModels(
@@ -751,8 +800,9 @@ export function listedSessions(state: WorkspaceState): SessionSummary[] {
 
 export function withSession(
   state: WorkspaceState,
-  session: SessionSummary,
+  given: SessionSummary,
 ): WorkspaceState {
+  const session = askedStatus(given, placeOfChat(state.chatPlaces, given.id))
   const list = session.access === undefined ? "sessions" : "guests"
   if (entry(state[list], session.id) === session) return state
   return { ...state, [list]: { ...state[list], [session.id]: session } }
@@ -1189,6 +1239,12 @@ export function forgetSession(state: WorkspaceState, sessionId: string): Workspa
     conversationRevisions: without(state.conversationRevisions, sessionId),
     transcriptFailures: without(state.transcriptFailures, sessionId),
     outbox: without(state.outbox, sessionId),
+    handover: {
+      ...state.handover,
+      said: without(state.handover.said, sessionId),
+      dialog:
+        state.handover.dialog?.sessionId === sessionId ? null : state.handover.dialog,
+    },
     answers: without(state.answers, sessionId),
     chosenModels: without(state.chosenModels, sessionId),
     stagedModels: without(state.stagedModels, sessionId),
@@ -1225,50 +1281,57 @@ export function rehomeDraft(
   }
 }
 
-export function isHeldSomewhere(state: WorkspaceState, sessionId: string): boolean {
-  if (sessionOf(state, sessionId)) return true
-  if (!Object.hasOwn(state.listedAs, parseQualifiedId(sessionId).rawId)) return false
-  const now = listedNow(state.listedAs, sessionId)
-  return !!sessionOf(state, now) || removedAt(state.removed, now) === undefined
+export function chatGateway(
+  state: Pick<WorkspaceState, "sessions">,
+  sessionId: string,
+): string {
+  return (
+    entry(state.sessions, sessionId)?.gatewayId ?? parseQualifiedId(sessionId).gatewayId
+  )
+}
+
+export function outputsAt(
+  state: Pick<WorkspaceState, "sessions" | "transcripts">,
+  sessionId: string,
+): string {
+  return entry(state.transcripts, sessionId)?.gatewayId ?? chatGateway(state, sessionId)
+}
+
+export function chatNamed(
+  state: Pick<WorkspaceState, "chatPlaces" | "gateways">,
+  id: string,
+): string {
+  const { gatewayId, rawId } = parseQualifiedId(id)
+  return knownAs(
+    {
+      boxes: { has: (at) => Boolean(entry(state.gateways, at)?.cloudBox) },
+      placed: { has: (at) => placeOfChat(state.chatPlaces, at) !== undefined },
+    },
+    gatewayId,
+    rawId,
+  )
+}
+
+export function chatSpokenOf(
+  state: Pick<WorkspaceState, "sessions" | "transcripts" | "chatPlaces" | "gateways">,
+  writtenIn: string,
+  id: string,
+): SessionSummary | undefined {
+  const at = (gatewayId: string) =>
+    entry(state.sessions, chatNamed(state, qualifyEntityId(gatewayId, id)))
+  return at(outputsAt(state, writtenIn)) ?? at(parseQualifiedId(writtenIn).gatewayId)
+}
+
+export function isReadWhereItRuns(state: WorkspaceState, sessionId: string): boolean {
+  return (
+    Object.hasOwn(state.transcripts, sessionId) &&
+    outputsAt(state, sessionId) === chatGateway(state, sessionId)
+  )
 }
 
 export function isReadable(state: WorkspaceState, sessionId: string): boolean {
   const session = sessionOf(state, sessionId)
-  return session ? knownToSource(session) : isHeldSomewhere(state, sessionId)
-}
-
-export function rehomeSession(
-  state: WorkspaceState,
-  from: string,
-  to: string,
-): WorkspaceState {
-  const session = sessionOf(state, from)
-  if (!session || from === to) return state
-  const next = renamed(state, from, to)
-  const { gatewayId } = parseQualifiedId(to)
-  return {
-    ...next,
-    sessions: {
-      ...without(state.sessions, from),
-      [to]: sessionOf(state, to) ?? { ...session, id: to, gatewayId, revision: 1 },
-    },
-    transcripts: without(next.transcripts, to),
-    conversationRevisions: without(state.conversationRevisions, from),
-    transcriptFailures: without(state.transcriptFailures, from),
-    outbox: rekeyed(state.outbox, from, to),
-    answers: without(state.answers, from),
-    reading: state.reading.map((asked) =>
-      asked.heard.includes(from)
-        ? { ...asked, heard: asked.heard.map((id) => (id === from ? to : id)) }
-        : asked,
-    ),
-    heldSession: state.heldSession === from ? to : state.heldSession,
-    renaming:
-      state.renaming?.sessionId === from
-        ? { ...state.renaming, sessionId: to }
-        : state.renaming,
-    deleteAsked: state.deleteAsked === from ? to : state.deleteAsked,
-  }
+  return session !== undefined && knownToSource(session)
 }
 
 function rekeyed<T>(
@@ -1294,7 +1357,7 @@ function renamed(state: WorkspaceState, from: string, to: string): WorkspaceStat
   return {
     ...state,
     chatDetails:
-      view?.sessionId === from && !showsFiles(view)
+      view?.sessionId === from
         ? { ...state.chatDetails, view: { ...view, sessionId: to } }
         : state.chatDetails,
     panes: layout(state.panes),

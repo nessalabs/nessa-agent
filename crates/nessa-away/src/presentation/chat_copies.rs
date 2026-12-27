@@ -1,6 +1,6 @@
 use super::{asker, chat_of, logged};
 use crate::{
-    application::{AddCopy, ChatCopies},
+    application::{AddCopy, Admitted, ChatCopies},
     domain::AwayError,
 };
 use async_trait::async_trait;
@@ -97,10 +97,10 @@ impl ChatCopiesArea {
     }
 
     async fn admit(&self, chat: &str, caller: &Caller) -> Result<(), AwayError> {
-        if self.copies.may_change(chat, &asker(caller)).await? {
-            return Ok(());
+        match self.copies.admits(chat, &asker(caller)).await? {
+            Admitted::Yes | Admitted::NoCopy => Ok(()),
+            Admitted::No => Err(AwayError::NoSession),
         }
-        Err(AwayError::NoSession)
     }
 }
 
@@ -120,10 +120,9 @@ impl Handle<SessionCopiesGet> for ChatCopiesArea {
     ) -> Result<SessionCopy, Refused<SessionCopiesGetError>> {
         let chat = chat_of("get", &params.session_id)?;
         let state = async {
-            if self.copies.may_change(&chat, &asker(caller)).await? {
-                self.copies.state(&chat).await
-            } else {
-                Ok(self.copies.none().await)
+            match self.copies.admits(&chat, &asker(caller)).await? {
+                Admitted::Yes | Admitted::NoCopy => self.copies.state(&chat).await,
+                Admitted::No => Ok(self.copies.none().await),
             }
         };
         told("get", &chat, state.await)

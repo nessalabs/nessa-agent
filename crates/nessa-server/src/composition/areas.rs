@@ -25,12 +25,12 @@ use nessa_gateway_frame::{Caller, Routes};
 use nessa_gateway_people::{
     AttestArea, BrowserLoginCodes, ChatGrant, ChatGrants, ChatGrantsArea, ChatRevoke,
     ConnectorSignIns, CredentialsArea, EnterpriseArea, EnterpriseOffers, FolderGrants, FoldersArea,
-    GatewayProver, GroupsArea, GuestSessionArea, GuestSessions, GuestVisits, LinkingArea,
-    MintedCode, NotMinted, NotShared, OrgAttest, OrgLinkKeeper, OrgPolicyArea, OrganizationApp,
-    OwnerTransfers, OwnersArea, PeopleArea, Roster, RuleFollower, SharedChats, SharingArea,
-    SignerSeal, StillKept, TeamArea, TeamGithub, TeamRegistry, ThisGateway, TransferArea,
-    TunnelSecrets, VisitRefusal, Voucher, VouchingArea, WebhookGrants, WhoReaches, Withdrawn,
-    WorkShares,
+    GatewayProver, GroupsArea, GuestSessionArea, GuestSessions, GuestVisits, LinkedFolders,
+    LinkingArea, MintedCode, NotMinted, NotShared, OrgAttest, OrgLinkKeeper, OrgPolicyArea,
+    OrganizationApp, OwnerTransfers, OwnersArea, PeopleArea, Roster, RuleFollower, SharedChats,
+    SharingArea, SignerSeal, StillKept, TeamArea, TeamGithub, TeamRegistry, ThisGateway,
+    TransferArea, TunnelSecrets, VisitRefusal, Voucher, VouchingArea, WebhookGrants, WhoReaches,
+    Withdrawn, WorkShares,
 };
 
 pub(super) struct GroupWork {
@@ -112,6 +112,9 @@ pub(super) fn people(
     };
     let read = product.reads.passive_read.as_ref();
     let folders = FoldersArea {
+        links: service
+            .clone()
+            .map(|service| service as Arc<dyn LinkedFolders>),
         grants: service.map(|service| service as Arc<dyn FolderGrants>),
         devices: read.map(|(devices, _, _)| devices.clone()),
     };

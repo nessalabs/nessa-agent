@@ -30,6 +30,8 @@ pub mod names {
     pub const SESSIONS_CLOSE: &str = "sessions.close";
     pub const SESSIONS_ARCHIVE: &str = "sessions.archive";
     pub const SESSIONS_UNARCHIVE: &str = "sessions.unarchive";
+    pub const SESSIONS_SET_COMPANION: &str = "sessions.setCompanion";
+    pub const SESSIONS_REMOVE_COMPANION: &str = "sessions.removeCompanion";
     pub const SESSIONS_RENAME: &str = "sessions.rename";
     pub const SESSIONS_LIST_DECISIONS: &str = "sessions.listDecisions";
     pub const DECISIONS_SET_AUTO_PICK: &str = "decisions.setAutoPick";
@@ -117,6 +119,8 @@ pub mod names {
         SESSIONS_CLOSE,
         SESSIONS_ARCHIVE,
         SESSIONS_UNARCHIVE,
+        SESSIONS_SET_COMPANION,
+        SESSIONS_REMOVE_COMPANION,
         SESSIONS_RENAME,
         SESSIONS_LIST_DECISIONS,
         DECISIONS_SET_AUTO_PICK,
@@ -1932,6 +1936,79 @@ impl ReadBack for SessionsCloseError {
             "approval_mode_uncertain" => Some(Self::ApprovalModeUncertain),
             "model_change_uncertain" => Some(Self::ModelChangeUncertain),
             "attachment_cleanup_unavailable" => Some(Self::AttachmentCleanupUnavailable),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionsSetCompanionError {
+    SessionNotFound,
+    SessionDeleted,
+    CapabilitiesRefused,
+    SessionUnreadable,
+    DeferredSourceUnavailable,
+    DeferredSourceChanged,
+    PluginLimitReached,
+}
+impl ErrorCode for SessionsSetCompanionError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::SessionNotFound => "session_not_found",
+            Self::SessionDeleted => "session_deleted",
+            Self::CapabilitiesRefused => "capabilities_refused",
+            Self::SessionUnreadable => "session_unreadable",
+            Self::DeferredSourceUnavailable => "deferred_source_unavailable",
+            Self::DeferredSourceChanged => "deferred_source_changed",
+            Self::PluginLimitReached => "plugin_limit_reached",
+        }
+    }
+}
+impl ReadBack for SessionsSetCompanionError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "session_not_found" => Some(Self::SessionNotFound),
+            "session_deleted" => Some(Self::SessionDeleted),
+            "capabilities_refused" => Some(Self::CapabilitiesRefused),
+            "session_unreadable" => Some(Self::SessionUnreadable),
+            "deferred_source_unavailable" => Some(Self::DeferredSourceUnavailable),
+            "deferred_source_changed" => Some(Self::DeferredSourceChanged),
+            "plugin_limit_reached" => Some(Self::PluginLimitReached),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionsRemoveCompanionError {
+    SessionNotFound,
+    SessionDeleted,
+    CapabilitiesRefused,
+    SessionUnreadable,
+    DeferredSourceUnavailable,
+    DeferredSourceChanged,
+}
+impl ErrorCode for SessionsRemoveCompanionError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::SessionNotFound => "session_not_found",
+            Self::SessionDeleted => "session_deleted",
+            Self::CapabilitiesRefused => "capabilities_refused",
+            Self::SessionUnreadable => "session_unreadable",
+            Self::DeferredSourceUnavailable => "deferred_source_unavailable",
+            Self::DeferredSourceChanged => "deferred_source_changed",
+        }
+    }
+}
+impl ReadBack for SessionsRemoveCompanionError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "session_not_found" => Some(Self::SessionNotFound),
+            "session_deleted" => Some(Self::SessionDeleted),
+            "capabilities_refused" => Some(Self::CapabilitiesRefused),
+            "session_unreadable" => Some(Self::SessionUnreadable),
+            "deferred_source_unavailable" => Some(Self::DeferredSourceUnavailable),
+            "deferred_source_changed" => Some(Self::DeferredSourceChanged),
             _ => None,
         }
     }
@@ -4107,6 +4184,28 @@ impl Method for SessionsUnarchive {
     type Params = shapes::SessionsArchiveParams;
     type Answer = nessa_product_values::shapes::SessionMutationResult;
     type Error = nessa_product_values::shapes::SessionErrorCode;
+}
+pub struct SessionsSetCompanion;
+impl Method for SessionsSetCompanion {
+    const NAME: &'static str = names::SESSIONS_SET_COMPANION;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("sessions.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::SessionsSetCompanionParams;
+    type Answer = nessa_product_values::shapes::SessionMutationResult;
+    type Error = SessionsSetCompanionError;
+}
+pub struct SessionsRemoveCompanion;
+impl Method for SessionsRemoveCompanion {
+    const NAME: &'static str = names::SESSIONS_REMOVE_COMPANION;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("sessions.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::SessionsRemoveCompanionParams;
+    type Answer = nessa_product_values::shapes::SessionMutationResult;
+    type Error = SessionsRemoveCompanionError;
 }
 pub struct SessionsRename;
 impl Method for SessionsRename {

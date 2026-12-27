@@ -468,7 +468,13 @@ fn spec_apppane_001_a_manifest_names_its_views_and_their_places() {
     input["views"] = json!([
         {"id": "home", "title": "Semester", "places": ["sidebar", "pane"]},
         {"id": "aside", "title": "Side chat", "places": ["pane"], "opens": "beside"},
+        {"id": "start", "title": "New tab", "places": ["newTab"]},
     ]);
+    assert!(matches!(
+        parse_manifest(encoded(&input)),
+        Err(PackageError::InvalidViews)
+    ));
+    input["requestedCapabilities"] = json!(["sessions.change"]);
     let parsed = parse_manifest(encoded(&input)).unwrap();
     let named: Vec<_> = parsed
         .views()
@@ -497,9 +503,24 @@ fn spec_apppane_001_a_manifest_names_its_views_and_their_places() {
                 vec![ViewPlace::Pane],
                 ViewOpens::Beside
             ),
+            (
+                "start",
+                Some("New tab"),
+                vec![ViewPlace::NewTab],
+                ViewOpens::Here
+            ),
         ]
     );
     assert!(parsed.asks_for_sidebar());
+}
+
+#[test]
+fn spec_companion_005_a_view_may_stand_beside_a_chat_and_only_there() {
+    let mut input = manifest(vec![declaration("index.html", b"abc")]);
+    input["views"] = json!([{"id": "phone", "title": "Phone", "places": ["focus"]}]);
+    let parsed = parse_manifest(encoded(&input)).unwrap();
+    assert_eq!(parsed.views()[0].places(), [ViewPlace::Focus]);
+    assert!(!parsed.asks_for_sidebar());
 }
 
 #[test]
@@ -508,6 +529,7 @@ fn spec_apppane_001_views_nessa_cannot_offer_are_refused() {
     let pane = || json!(["pane"]);
     let long_title = "a".repeat(MAX_VIEW_TITLE_CHARS + 1);
     let mut input = manifest(vec![declaration("index.html", b"abc")]);
+    input["requestedCapabilities"] = json!(["sessions.change"]);
     for invalid in [
         json!([]),
         json!([view("a", "A", json!([]))]),
@@ -518,6 +540,11 @@ fn spec_apppane_001_views_nessa_cannot_offer_are_refused() {
             view("a", "A", json!(["sidebar"])),
             view("b", "B", json!(["sidebar"]))
         ]),
+        json!([
+            view("a", "A", json!(["sidebar", "newTab"])),
+            view("b", "B", json!(["newTab"]))
+        ]),
+        json!([view("a", "A", pane()), view("b", "B", json!(["newTab"]))]),
         json!([view("", "A", pane())]),
         json!([view("A", "A", pane())]),
         json!([view("a:b", "A", pane())]),
@@ -650,4 +677,21 @@ fn spec_plugcmd_001_an_app_that_runs_a_program_has_no_commands() {
         parse_manifest(encoded(&input)).unwrap_err(),
         PackageError::InvalidCommands
     );
+}
+
+#[test]
+fn spec_space_006_an_app_keeps_sessions_when_it_asks_to_start_or_change_them() {
+    let keeps = |asked: Value| {
+        let mut input = manifest_of_held();
+        input["requestedCapabilities"] = asked;
+        parse_manifest(encoded(&input)).unwrap().keeps_sessions()
+    };
+    assert!(keeps(json!(["sessions.change"])));
+    assert!(keeps(json!([
+        "artifacts.change",
+        "sessions.change.everywhere"
+    ])));
+    assert!(keeps(json!(["everything"])));
+    assert!(!keeps(json!([])));
+    assert!(!keeps(json!(["sessions.read.everywhere", "window.change"])));
 }

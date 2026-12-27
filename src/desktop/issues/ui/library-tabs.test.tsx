@@ -13,11 +13,11 @@ import {
   loadWorkspace,
   sendMessage,
 } from "../../workspace/adapters/store/commands"
-import { artifactIn } from "../../workspace/model/artifacts"
 import { workspaceActions } from "../../workspace/adapters/store/slice"
 import { openAppView } from "../../workspace/adapters/store/app-commands"
 import { createQuestionFlights } from "../../workspace/application/question-flights"
 import {
+  artifactIn,
   fakeSource,
   keptFilter,
   listCatalog,
