@@ -13,7 +13,7 @@ sources:
   - crates/nessa-conversation/src/application/linked_folders.rs
   - crates/nessa-conversation/src/application/service/tools/linked_folders.rs
   - crates/nessa-gateway-people/src/folders/links.rs
-sourceRevision: "33e365b157f02d687204233411006c2435a11aa1"
+sourceRevision: "98246295081c2cef7a090a6443018dfa96d52c10"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/LinkedFolder.tla
@@ -95,7 +95,9 @@ It links only the folder that was shown: when its path leads elsewhere by then, 
 linked and the question stays. One answer is carried out at a time, and the question
 doesn't run out meanwhile. The box learns nothing
 about a path that can't be linked. Each try is noted, and so is how each question
-ended: `FolderAsks` says which end it was, and the note repeats that.
+ended: `FolderAsks` says which end it was, and the note repeats that. The person's yes or
+no is one note. When a yes also answers a second chat that waits for that folder, there
+is no note for the second.
 Nothing on the box can say yes: `folderAsks.answer` is a call to this computer by
 the person who may change the project's settings, and not by a paired device.
 
