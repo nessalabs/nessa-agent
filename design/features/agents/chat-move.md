@@ -138,8 +138,6 @@ the folder here again. Nothing ran there, so nothing has to come back.
 - Choosing a box other than the default cloud's in the window. The call takes any box.
 - Pictures and artifacts of the chat. They stay on the computer where they were made,
   and what was said about them travels.
-
-- Folders on this computer for a chat that runs on a box. They come next.
 - Moving a chat that began on a box to a computer that never had its project. That
   computer then becomes the chat's own and makes the folder. It comes next, for
   [chats in the cloud that need a Mac](https://github.com/nessalabs/nessa-agent/issues/2930).
