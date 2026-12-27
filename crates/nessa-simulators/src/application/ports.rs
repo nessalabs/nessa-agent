@@ -2,6 +2,8 @@ use async_trait::async_trait;
 
 use crate::domain::{Ask, Element, Mac, Missing, Power, SimulatorId};
 
+use super::requests::Request;
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum SimulatorError {
     NotReady(Missing),
@@ -73,8 +75,25 @@ pub struct PowerChange {
     pub simulator: SimulatorId,
     pub before: Power,
     pub asked: Power,
-    pub end: PowerEnd,
-    pub by: String,
+    pub end: Option<PowerEnd>,
+    pub request: Request,
+}
+
+impl PowerChange {
+    pub(super) fn asked(
+        simulator: &SimulatorId,
+        before: Power,
+        asked: Power,
+        request: Request,
+    ) -> Self {
+        Self {
+            simulator: simulator.clone(),
+            before,
+            asked,
+            end: None,
+            request,
+        }
+    }
 }
 
 #[async_trait]

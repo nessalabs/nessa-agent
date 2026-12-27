@@ -97,7 +97,7 @@ impl Xcrun {
                     .collect(),
             }),
             Ok(Err(error)) => Err(SimulatorError::failed(error.to_string())),
-            Err(_) => Err(SimulatorError::failed(
+            Err(_) => Err(SimulatorError::perhaps(
                 "Apple's Simulator did not answer in time",
             )),
         }
@@ -111,12 +111,16 @@ impl Xcrun {
         wanted: Power,
         why: SimulatorError,
     ) -> Result<(), SimulatorError> {
-        let SimulatorError::Failed { words, .. } = why else {
+        let SimulatorError::Failed {
+            words,
+            perhaps_done,
+        } = why
+        else {
             return Err(why);
         };
         match self.read().await.map(|mac| mac.power(id)) {
             Ok(Some(power)) if power == wanted => Ok(()),
-            Ok(Some(Power::On | Power::Off)) => Err(SimulatorError::failed(words)),
+            Ok(Some(Power::On | Power::Off)) if !perhaps_done => Err(SimulatorError::failed(words)),
             _ => Err(SimulatorError::perhaps(words)),
         }
     }
@@ -128,6 +132,7 @@ impl Apple for Xcrun {
         let ended = match self.run(&["list", "devices", "-j"], READ_TIME).await {
             Ok(ended) => ended,
             Err(SimulatorError::NotReady(missing)) => return Ok(Mac::lacking(missing)),
+            Err(SimulatorError::Failed { words, .. }) => return Err(SimulatorError::failed(words)),
             Err(error) => return Err(error),
         };
         match ended.code {

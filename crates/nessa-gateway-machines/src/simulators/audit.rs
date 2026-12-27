@@ -30,9 +30,9 @@ const fn failure(error: &SimulatorError) -> &'static str {
     }
 }
 
-fn ended(change: &PowerChange) -> (Value, Fact) {
+fn ended(change: &PowerChange, end: &PowerEnd) -> (Value, Fact) {
     let on = change.asked == Power::On;
-    match &change.end {
+    match end {
         PowerEnd::Done => (
             json!({ "after": change.asked.as_str() }),
             Fact::new(if on {
@@ -72,17 +72,18 @@ impl PowerAudit for DurableSimulatorAudit {
         nessa_telemetry::blocking(move || {
             let at = audit.clock.unix_milliseconds();
             let id = format!("simulator-{at:013}-{}", Uuid::new_v4());
-            let (end, fact) = ended(&change);
+            let (end, fact) = change.end.as_ref().map(|end| ended(&change, end)).unzip();
             let value = json!({
                 "recordId": id,
                 "observedAtMs": at,
                 "kind": "simulator_power",
                 "simulatorId": change.simulator.as_str(),
+                "requestId": change.request.id,
                 "before": change.before.as_str(),
                 "asked": change.asked.as_str(),
                 "end": end,
                 "cause": "caller_requested",
-                "initiator": { "kind": "principal", "principalId": change.by },
+                "initiator": { "kind": "principal", "principalId": change.request.by },
             });
             create_directory(&audit.directory)?;
             let mut file = PrivateTempFile::new_in(&audit.directory)?;
@@ -91,7 +92,9 @@ impl PowerAudit for DurableSimulatorAudit {
             file.as_file().sync_all()?;
             file.publish(&audit.directory.join(format!("{id}.json")))?;
             sync_directory(&audit.directory)?;
-            Run::here().raise(fact);
+            if let Some(fact) = fact {
+                Run::here().raise(fact);
+            }
             Ok::<_, std::io::Error>(())
         })
         .await

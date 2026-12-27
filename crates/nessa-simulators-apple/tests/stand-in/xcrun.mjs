@@ -27,6 +27,9 @@ const set = (id, state) => {
 const id = rest.find((word) => !word.startsWith("-"))
 const phone = phones().find(({ udid }) => udid === id)
 
+if (world.stalls && (action === "boot" || action === "shutdown"))
+  await new Promise((done) => setTimeout(done, 60_000))
+
 if (action === "list") {
   process.stdout.write(JSON.stringify({ devices: world.devices }))
 } else if (!phone) {

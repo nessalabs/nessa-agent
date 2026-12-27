@@ -5,7 +5,7 @@ use std::{
     fs,
     path::{Path, PathBuf},
     sync::{
-        atomic::{AtomicBool, AtomicUsize, Ordering},
+        atomic::{AtomicUsize, Ordering},
         Arc, Mutex,
     },
     time::Duration,
@@ -24,16 +24,19 @@ const OFF: &str = "4F2E1B6A-0000-4000-8000-000000000001";
 const ON: &str = "4F2E1B6A-0000-4000-8000-000000000002";
 const WATCH: &str = "4F2E1B6A-0000-4000-8000-000000000003";
 
-#[derive(Default)]
-struct Kept(Mutex<Vec<PowerChange>>, AtomicBool);
+struct Kept {
+    changes: Mutex<Vec<PowerChange>>,
+    room: AtomicUsize,
+}
 
 #[async_trait]
 impl PowerAudit for Kept {
     async fn record(&self, change: PowerChange) -> Result<(), String> {
-        if self.1.load(Ordering::Relaxed) {
+        let mut changes = self.changes.lock().unwrap();
+        if changes.len() >= self.room.load(Ordering::Relaxed) {
             return Err("the disk is full".to_owned());
         }
-        self.0.lock().unwrap().push(change);
+        changes.push(change);
         Ok(())
     }
 }
@@ -82,7 +85,10 @@ fn world_of(
             (OsString::from("NESSA_STAND_IN_PHONES"), at.clone()),
         ]
     });
-    let audit = Arc::new(Kept::default());
+    let audit = Arc::new(Kept {
+        changes: Mutex::default(),
+        room: usize::MAX.into(),
+    });
     let all = Simulators::new(
         Arc::new(Xcrun {
             program: xcrun,
@@ -239,7 +245,7 @@ async fn spec_sim_002_the_first_thing_missing_is_named_and_a_start_changes_nothi
             refused
         );
         assert_eq!(world.asked("simctl boot"), 0);
-        assert!(world.audit.0.lock().unwrap().is_empty());
+        assert!(world.audit.changes.lock().unwrap().is_empty());
     }
 }
 
@@ -268,6 +274,25 @@ async fn spec_sim_003_a_start_that_takes_too_long_may_have_been_done() {
         }
     ));
     assert_eq!(world.power(OFF).await, Power::Starting);
+}
+
+#[tokio::test]
+async fn spec_sim_003_one_apple_did_not_answer_in_time_may_have_been_done_though_it_looks_as_before(
+) {
+    let xcrun = Some(stand_in("xcrun.mjs"));
+    let time = Duration::from_millis(1_500);
+    let world = world_of(usual(), xcrun, stand_in("serve-sim"), "node", time);
+    world.change(|devices| devices["stalls"] = json!(true));
+    let late = Err(SimulatorError::perhaps(
+        "Apple's Simulator did not answer in time",
+    ));
+    let start = || world.all.start(asked("start", "person"), id(OFF));
+    assert_eq!(start().await, late);
+    assert_eq!(world.power(OFF).await, Power::Off);
+    assert_eq!(start().await, late);
+    assert_eq!(world.asked("simctl boot "), 1);
+    assert_eq!(world.all.stop(new(), id(ON)).await, late);
+    assert_eq!(world.power(ON).await, Power::On);
 }
 
 #[tokio::test]
@@ -505,30 +530,57 @@ async fn spec_sim_010_the_helper_opens_no_port() {
 #[tokio::test]
 async fn spec_sim_012_turning_on_and_off_is_recorded_also_when_it_fails() {
     let world = world();
-    world.all.start(new(), id(ON)).await.unwrap();
-    world.all.stop(new(), id(ON)).await.unwrap();
+    let by = |id: &str| asked(id, "person");
+    world.all.start(by("one"), id(ON)).await.unwrap();
+    world.all.stop(by("two"), id(ON)).await.unwrap();
     world.change(|devices| devices["bootFails"] = json!(true));
-    let failed = world.all.start(new(), id(ON)).await.unwrap_err();
-    let change = |before, asked, end| PowerChange {
+    let failed = world.all.start(by("three"), id(ON)).await.unwrap_err();
+    let change = |request, before, asked, end| PowerChange {
         simulator: id(ON),
         before,
         asked,
         end,
-        by: "person".to_owned(),
+        request: by(request),
     };
+    let (on, off, failed) = (Power::On, Power::Off, PowerEnd::Failed(failed));
     assert_eq!(
-        *world.audit.0.lock().unwrap(),
+        *world.audit.changes.lock().unwrap(),
         [
-            change(Power::On, Power::Off, PowerEnd::Done),
-            change(Power::Off, Power::On, PowerEnd::Failed(failed)),
+            change("two", on, off, None),
+            change("two", on, off, Some(PowerEnd::Done)),
+            change("three", off, on, None),
+            change("three", off, on, Some(failed)),
         ]
     );
 }
 
 #[tokio::test]
+async fn spec_sim_012_who_asked_is_recorded_before_anything_is_done() {
+    let world = world();
+    world.audit.room.store(0, Ordering::Relaxed);
+    let refused = world.all.start(new(), id(OFF)).await.unwrap_err();
+    assert!(matches!(
+        refused,
+        SimulatorError::Failed { perhaps_done: false, words } if words.contains("record")
+    ));
+    assert_eq!(world.asked("simctl boot "), 0);
+    world.audit.room.store(usize::MAX, Ordering::Relaxed);
+    world.change(|devices| devices["bootMs"] = json!(60_000));
+    let all = world.all.clone();
+    let start = tokio::spawn(async move { all.start(asked("one", "person"), id(OFF)).await });
+    until(|| world.asked("simctl bootstatus") == 1).await;
+    let kept = world.audit.changes.lock().unwrap().clone();
+    assert_eq!(kept.len(), 1);
+    assert_eq!(
+        (&kept[0].end, &kept[0].request),
+        (&None, &asked("one", "person"))
+    );
+    start.abort();
+}
+
+#[tokio::test]
 async fn spec_sim_012_one_that_could_not_be_recorded_is_not_answered_as_done() {
     let world = world();
-    world.audit.1.store(true, Ordering::Relaxed);
     let unrecorded = |done: Result<(), SimulatorError>| {
         let SimulatorError::Failed {
             words,
@@ -539,10 +591,12 @@ async fn spec_sim_012_one_that_could_not_be_recorded_is_not_answered_as_done() {
         };
         assert!(perhaps_done && words.contains("record"), "{words}");
     };
+    world.audit.room.store(1, Ordering::Relaxed);
     unrecorded(world.all.start(new(), id(OFF)).await);
     assert_eq!(world.power(OFF).await, Power::On);
     unrecorded(world.all.stop(new(), id(OFF)).await);
     assert_eq!(world.power(OFF).await, Power::Off);
+    world.audit.room.store(2, Ordering::Relaxed);
     world.change(|devices| devices["bootFails"] = json!(true));
     let failed = world.all.start(new(), id(OFF)).await.unwrap_err();
     assert_eq!(failed, SimulatorError::failed("The device would not start"));
@@ -559,10 +613,11 @@ async fn spec_sim_012_a_start_a_stop_cut_short_is_recorded_too() {
     until(|| world.asked("simctl bootstatus") == 1).await;
     world.all.stop(asked("1", "other"), id(OFF)).await.unwrap();
     start.await.unwrap().unwrap_err();
-    let kept = world.audit.0.lock().unwrap();
+    let kept = world.audit.changes.lock().unwrap();
     let told: Vec<_> = kept
         .iter()
-        .map(|change| (change.before, change.asked, change.by.as_str()))
+        .filter(|change| change.end.is_some())
+        .map(|change| (change.before, change.asked, change.request.by.as_str()))
         .collect();
     assert_eq!(told.len(), 2);
     assert!(told.contains(&(Power::Off, Power::On, "person")));

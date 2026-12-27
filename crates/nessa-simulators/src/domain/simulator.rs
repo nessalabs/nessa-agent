@@ -114,7 +114,7 @@ pub fn listed(mac: Mac) -> Listed {
         mut simulators,
     } = mac;
     simulators.sort_by(|left, right| {
-        let key = |each: &Simulator| (each.power == Power::Off, Reverse(each.system.clone()));
+        let key = |each: &Simulator| (each.power != Power::On, Reverse(each.system.clone()));
         key(left)
             .cmp(&key(right))
             .then_with(|| left.name.cmp(&right.name))
@@ -152,6 +152,8 @@ mod tests {
                 simulator(3, "iPad", "26.10", Power::Off),
                 simulator(4, "iPhone 14", "18.0", Power::On),
                 simulator(5, "iPhone 16", "26.2", Power::Off),
+                simulator(6, "iPhone 12", "26.1", Power::Starting),
+                simulator(7, "iPhone 13", "26.1", Power::Stopping),
             ],
         };
         let listed = listed(mac);
@@ -167,6 +169,8 @@ mod tests {
                 "iPad iOS 26.10",
                 "iPhone 16 iOS 26.2",
                 "iPhone 17 iOS 26.2",
+                "iPhone 12 iOS 26.1",
+                "iPhone 13 iOS 26.1",
                 "iPhone 15 iOS 9.3",
             ]
         );

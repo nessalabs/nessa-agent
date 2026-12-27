@@ -321,26 +321,42 @@ async fn spec_sim_012_each_turn_on_and_off_is_a_file_and_text_is_in_none() {
     let text = with(json!({ "text": "a secret" }));
     ask::<SimulatorsType>(area, &me(), text).await.unwrap();
     assert_eq!(world.records(), Vec::<Value>::new());
-    ask::<SimulatorsStop>(area, &me(), power()).await.unwrap();
-    let mut kept = world.records();
-    kept[0].as_object_mut().unwrap().remove("recordId");
-    let record = |before: &str, asked: &str, end: Value| {
+    let kept = |asked: &str| {
+        let mut kept = world.records();
+        kept.retain(|record| record["asked"] == asked);
+        kept.sort_by_key(|record| !record["end"].is_null());
+        for record in &mut kept {
+            record.as_object_mut().unwrap().remove("recordId").unwrap();
+        }
+        kept
+    };
+    let record = |before: &str, asked: &str, request: &Value, end: Value| {
         json!({
             "observedAtMs": 7, "kind": "simulator_power", "simulatorId": PHONE,
+            "requestId": request["requestId"],
             "before": before, "asked": asked, "end": end, "cause": "caller_requested",
             "initiator": { "kind": "principal", "principalId": "p1" },
         })
     };
-    assert_eq!(kept, [record("on", "off", json!({ "after": "off" }))]);
+    let stop = power();
+    ask::<SimulatorsStop>(area, &me(), stop.clone())
+        .await
+        .unwrap();
+    let ends = |end| [Value::Null, end];
+    assert_eq!(
+        kept("off"),
+        ends(json!({ "after": "off" })).map(|end| record("on", "off", &stop, end))
+    );
     world.change(|phone| phone.fails = Some(SimulatorError::failed("no room")));
-    ask::<SimulatorsStart>(area, &me(), power())
+    let start = power();
+    ask::<SimulatorsStart>(area, &me(), start.clone())
         .await
         .unwrap_err();
-    let mut kept = world.records();
-    kept.retain(|record| record["asked"] == "on");
-    kept[0].as_object_mut().unwrap().remove("recordId");
     let end = json!({ "after": null, "failure": "failed", "error": "no room" });
-    assert_eq!(kept, [record("off", "on", end)]);
+    assert_eq!(
+        kept("on"),
+        ends(end).map(|end| record("off", "on", &start, end))
+    );
 }
 
 #[tokio::test]

@@ -169,8 +169,9 @@ it("[SIM-007|test|turned-elsewhere] touches nothing when how the phone is turned
   expect(turnIsKnown({ width: 2622, height: 1206 }, wide)).toBe(true)
 })
 
-it("[SIM-007|test|slow-phone] a drag on a slow phone skips steps and ends where it should", async () => {
+it("[SIM-007|test|slow-phone] a drag on a slow phone skips steps, on a quick one it skips none, and both end where they should", async () => {
   let time = 0
+  let took = 200
   const sent: { type?: string; y?: number }[] = []
   const slow = new Simulator({
     get: (path) =>
@@ -185,7 +186,7 @@ it("[SIM-007|test|slow-phone] a drag on a slow phone skips steps and ends where 
     pasteboard: () => Promise.reject(new Error("not asked")),
     input: {
       send: (_, message) => {
-        time += 200
+        time += took
         sent.push(message)
         return Promise.resolve()
       },
@@ -207,6 +208,22 @@ it("[SIM-007|test|slow-phone] a drag on a slow phone skips steps and ends where 
   })
   expect(time).toBeLessThan(6_000)
   expect(sent.at(-1)).toMatchObject({ type: "end", y: expect.closeTo(0.2, 5) as number })
+  sent.length = 0
+  took = 0
+  await slow.answer({
+    id: 2,
+    ask: "drag",
+    from: { x: 0.5, y: 0.8 },
+    to,
+    milliseconds: 48,
+  })
+  expect(sent.map(({ type, y }) => [type, Math.round((y ?? 0) * 10)])).toEqual([
+    ["begin", 8],
+    ["move", 6],
+    ["move", 4],
+    ["move", 2],
+    ["end", 2],
+  ])
 })
 
 it("[SIM-007|test|finger-lifted] lifts the finger where it was when a move fails", async () => {
@@ -224,7 +241,12 @@ it("[SIM-007|test|drag] moves in even steps from the first place to the last", a
   const drag = { from: { x: 0.5, y: 0.8 }, to: { x: 0.5, y: 0.2 }, milliseconds: 48 }
   expect(spotsAfter(drag).map(({ y }) => Math.round(y * 10))).toEqual([6, 4, 2])
   expect(await ask({ ask: "drag", ...drag })).toEqual({ ok: {} })
-  expect(done().map(({ type }) => type)).toEqual(["begin", "move", "move", "move", "end"])
+  const [first, ...rest] = done().map(({ type }) => type)
+  expect([first, rest.at(-1), new Set(rest.slice(0, -1))]).toEqual([
+    "begin",
+    "end",
+    new Set(["move"]),
+  ])
   expect(done().at(-1)).toMatchObject({ y: expect.closeTo(0.2, 5) as number })
 })
 
