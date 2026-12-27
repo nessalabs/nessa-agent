@@ -11,8 +11,11 @@ import { workspaceActions } from "../../../adapters/store/slice"
 import type { Handover } from "../../../model/handover"
 import { fakeSource, keptFilter, roomyGrid, testIndex } from "../../../testing"
 
-export async function handedWindow(root: Root, view: (sessionId: string) => ReactNode) {
-  const index = testIndex()
+export async function handedWindow(
+  root: Root,
+  view: (sessionId: string) => ReactNode,
+  index = testIndex(),
+) {
   const sessionId = index.sessions[0]?.id
   if (!sessionId) throw new Error("no chat in the test index")
   const start = vi.fn<Handovers["start"]>(async () => null)

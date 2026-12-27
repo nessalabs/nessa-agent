@@ -93,19 +93,19 @@ export function acceptHandover({
   projectId: string | null
 }): WorkspaceCommand<Promise<string | null>> {
   return async (dispatch, _getState, { handovers }) => {
-    let opened: string | null = null
+    let taken: string | null = null
     const said = await dispatch(
       answering(invitationId, async () =>
         answerOf(async (held) => {
-          const taken = await held.accept(invitationId, projectId)
-          if (taken.stays === null) opened = taken.sessionId
-          return taken.stays
+          const { sessionId, stays } = await held.accept(invitationId, projectId)
+          if (stays === null) taken = sessionId
+          return stays
         }, handovers),
       ),
     )
-    if (said !== null || opened === null) return null
-    await dispatch(loadWorkspace())
-    return opened
+    if (said !== null) return null
+    void dispatch(loadWorkspace())
+    return taken
   }
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from "react"
+import { useEffect, useEffectEvent, useState, type ReactNode } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { formatFileSize } from "@nessa-ui/react/file-preview"
 import { RandomAvatar } from "@nessa-ui/react/random-avatar"
@@ -27,6 +27,7 @@ import {
 import {
   selectHandoverDesk,
   selectHandoverSaid,
+  selectIsOpenHere,
   selectSession,
 } from "../../workspace/adapters/store/selectors"
 import {
@@ -49,6 +50,8 @@ export default function HandoffsPage() {
   const { asks, chats } = useWorkspaceSelector(selectHandoverDesk)
   const { given, arriving } = handedAround(chats)
   const received = asks.items.length + arriving.length
+  const [accepted, setAccepted] = useState<string | null>(null)
+  useOpenOnceHere(accepted)
   useEffect(() => {
     void dispatch(lookForAsks())
   }, [dispatch])
@@ -58,12 +61,12 @@ export default function HandoffsPage() {
       {asks.trouble === null ? null : (
         <QuietNote data-handoffs-trouble>{toldAs(asks.trouble, "")}</QuietNote>
       )}
-      {received + given.length === 0 ? (
+      {received + given.length === 0 && accepted === null ? (
         <p className="handoffs-empty">Nothing is being handed over.</p>
       ) : null}
       <Group name="Received" count={received}>
         {asks.items.map((ask) => (
-          <Ask key={ask.invitationId} ask={ask} />
+          <Ask key={ask.invitationId} ask={ask} onAccepted={setAccepted} />
         ))}
         {arriving.map((each) => (
           <Handed key={each.sessionId} handover={each} />
@@ -149,17 +152,35 @@ function useOpenChat() {
   }
 }
 
-function Ask({ ask }: { ask: HandoverAsk }) {
-  const dispatch = useWorkspaceDispatch()
+function useOpenOnceHere(sessionId: string | null) {
   const open = useOpenChat()
+  const isHere = useWorkspaceSelector(
+    (state) => sessionId !== null && selectIsOpenHere(state, sessionId),
+  )
+  const opens = useEffectEvent(() => {
+    if (sessionId !== null) open(sessionId)
+  })
+  useEffect(() => {
+    if (isHere) opens()
+  }, [isHere])
+}
+
+function Ask({
+  ask,
+  onAccepted,
+}: {
+  ask: HandoverAsk
+  onAccepted: (sessionId: string) => void
+}) {
+  const dispatch = useWorkspaceDispatch()
   const now = useNow(30_000)
   const { answers } = useWorkspaceSelector(selectHandoverDesk)
   const { invitationId, username, title, bytes, askedAtMs } = ask
   const answer = Object.hasOwn(answers, invitationId) ? answers[invitationId] : undefined
   const isWaiting = answer?.isWaiting === true
   const accept = async (projectId: string | null) => {
-    const opened = await dispatch(acceptHandover({ invitationId, projectId }))
-    if (opened !== null) open(opened)
+    const sessionId = await dispatch(acceptHandover({ invitationId, projectId }))
+    if (sessionId !== null) onAccepted(sessionId)
   }
   return (
     <Row

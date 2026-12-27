@@ -76,10 +76,7 @@ export function handovers(world: HandoverWorld): Handovers {
       await answered(handover && handoverFrom(handover))
       if (stays === null || current().some(({ stage }) => stage === "arriving"))
         await asks.look()
-      return {
-        sessionId: handover?.stage === "here" ? handover.sessionId : null,
-        stays,
-      }
+      return { sessionId: handover?.sessionId ?? null, stays }
     },
     async decline(invitationId) {
       const { machines } = await connected()

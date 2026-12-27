@@ -55,8 +55,8 @@ and only the packing and the record are shared.
   Required scenarios: only-an-open-chat-takes-messages, a-bar-with-its-one-step, taking-back-says-what-is-left-out, a-person-hands-a-chat-over-and-gets-it-back
 - **HANDOVER-017**: Hand off is offered only for a chat of one's own, on this computer, in a project, neither moving nor handed over, while signed in to Nessa Cloud. Every other state offers the one step that can be taken in it, or none.
   Required scenarios: offered-only-where-it-can-apply, one-step-for-each-state
-- **HANDOVER-018**: What was received and what was sent are in one place, Handoffs, which is in the sidebar only while it holds something, with a count of what waits for an answer. Invitations are asked for once a minute while the window is seen and when the place opens. No chat list waits for them, and nobody is asked while signed out.
-  Required scenarios: quiet-until-something-is-there, asked-for-once-a-minute-while-seen, signed-out-asks-for-nothing, received-and-sent-in-one-place
+- **HANDOVER-018**: What was received and what was sent are in one place, Handoffs, which is in the sidebar only while it holds something, with a count of what waits for an answer. Invitations are asked for once a minute while the window is seen and when the place opens. No chat list waits for them, and nobody is asked while signed out. An accepted chat opens by itself once it is here, while the place is still shown.
+  Required scenarios: quiet-until-something-is-there, asked-for-once-a-minute-while-seen, signed-out-asks-for-nothing, received-and-sent-in-one-place, opens-by-itself-once-here
 - **HANDOVER-019**: When a step did nothing, the person reads why where they asked for it: in the dialog, on the bar or on the invitation.
   Required scenarios: a-refusal-is-handed-to-who-asked, a-refused-step-says-why-on-the-bar
 

@@ -254,6 +254,9 @@ export const selectHandoverDesk = (state: Root) => state.workspace.handover
 export const selectTakesMessages = (state: Root, sessionId: string): boolean =>
   takesMessages(selectHandover(state, sessionId))
 
+export const selectIsOpenHere = (state: Root, sessionId: string): boolean =>
+  selectSession(state, sessionId) !== undefined && selectTakesMessages(state, sessionId)
+
 export const selectMayHandOff = (state: Root, sessionId: string): boolean => {
   const session = selectSession(state, sessionId)
   return (
