@@ -308,8 +308,10 @@ header:has(.menu:not(.off)) {
   margin: 0;
   padding: 10px 0 120px;
   overflow-y: auto;
-  background: var(--bg);
   mask: none;
+}
+.prompt.whole ~ :is(.place, .flow) {
+  visibility: hidden;
 }
 .prompt.whole ol {
   transform: none !important;
@@ -450,14 +452,10 @@ header:has(.menu:not(.off)) {
   width: 100%;
   height: 100%;
 }
-.flow::before {
+.field {
   position: absolute;
-  inset: 0 0 auto;
-  z-index: 2;
-  height: 44px;
-  background: linear-gradient(var(--bg), #0000);
-  content: "";
-  pointer-events: none;
+  inset: 0;
+  mask: linear-gradient(#0000, #000 44px);
 }
 .world {
   position: absolute;
@@ -1202,7 +1200,6 @@ header:has(.menu:not(.off)) {
   justify-items: center;
   gap: 6px;
   padding: 24px;
-  background: var(--bg);
   text-align: center;
 }
 .empty h1 {
