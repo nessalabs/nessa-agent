@@ -90,26 +90,9 @@ fn app_call(
     rights: &[PluginRight],
     asks: &[&str],
 ) -> Target {
-    app_call_with_grant(
-        Some("sessions.change"),
-        (group, access),
-        reach,
-        rights,
-        asks,
-    )
-}
-
-fn app_call_with_grant(
-    grant: Option<&str>,
-    (group, access): (Group, Access),
-    reach: Reach,
-    rights: &[PluginRight],
-    asks: &[&str],
-) -> Target {
     Target {
         call: Some(Box::new(AppCall {
             method: "any.method".to_owned(),
-            grant: grant.map(str::to_owned),
             rights: rights.to_vec(),
             need: Some((
                 AppMethodRight {
@@ -130,7 +113,6 @@ fn app_use(method: &str, conversations: u64, running: u64, starts_run: bool) -> 
     Target {
         call: Some(Box::new(AppCall {
             method: method.to_owned(),
-            grant: None,
             rights: vec![],
             need: None,
             asks: vec![],
@@ -709,7 +691,6 @@ fn app_call_rows(rows: &mut Vec<Row<Ask>>) {
                 Target {
                     call: Some(Box::new(AppCall {
                         method: "sessions.delete".to_owned(),
-                        grant: None,
                         rights: vec![right],
                         need: None,
                         asks: vec![],
@@ -728,62 +709,60 @@ fn app_call_rows(rows: &mut Vec<Row<Ask>>) {
         role: Admin,
         ..app_actor()
     };
-    rows.push(deny(
-        "app-calls-its-right",
-        call(
-            admin_app.clone(),
-            app_call_with_grant(
-                None,
-                (Group::Usage, Access::Change),
-                Reach::Everywhere,
-                &[PluginRight::Everything],
-                &[],
-            ),
-        ),
-    ));
-    rows.push(allow(
-        "app-admin-grant-follows-role",
-        call(
-            admin_app.clone(),
-            app_call_with_grant(
-                Some("usage.manage"),
-                (Group::Usage, Access::Change),
-                Reach::Everywhere,
-                &[PluginRight::Everything],
-                &[],
-            ),
-        ),
-    ));
-    for grant in MANAGE {
-        rows.push(deny(
-            "app-admin-grant-follows-role",
-            call(
-                app_actor(),
-                app_call_with_grant(
-                    Some(grant),
-                    (Group::Usage, Access::Change),
-                    Reach::Everywhere,
-                    &[PluginRight::Everything],
-                    &[],
-                ),
-            ),
-        ));
-    }
-    let work_target = app_call_with_grant(
-        Some("sessions.read"),
-        CREATES_CHAT,
-        Reach::Own,
+    let app_target = app_call(
+        (Group::Usage, Access::Change),
+        Reach::Everywhere,
         &[PluginRight::Everything],
         &[],
     );
-    rows.push(allow(
-        "app-admin-grant-follows-role",
-        call(admin_app, work_target.clone()),
-    ));
-    rows.push(allow(
-        "app-admin-grant-follows-role",
-        call(app_actor(), work_target),
-    ));
+    for grant in MANAGE {
+        rows.push(allow(
+            "app-admin-grant-follows-role",
+            Ask::Actor(admin_app.clone(), grant, app_target.clone()),
+        ));
+        rows.push(deny(
+            "app-admin-grant-follows-role",
+            Ask::Actor(app_actor(), grant, app_target.clone()),
+        ));
+    }
+    for grant in WORK {
+        rows.push(allow(
+            "app-admin-grant-follows-role",
+            Ask::Actor(admin_app.clone(), grant, app_target.clone()),
+        ));
+        rows.push(allow(
+            "app-admin-grant-follows-role",
+            Ask::Actor(app_actor(), grant, app_target.clone()),
+        ));
+    }
+    for grant in ["usage.manage", "sessions.read"] {
+        rows.push(deny(
+            "app-admin-grant-follows-role",
+            Ask::Actor(admin_app.clone(), grant, gateway()),
+        ));
+        rows.push(deny(
+            "app-admin-grant-follows-role",
+            Ask::Actor(
+                Actor {
+                    issuance: IssuanceCause::AdminIssue,
+                    ..admin_app.clone()
+                },
+                grant,
+                app_target.clone(),
+            ),
+        ));
+        rows.push(deny(
+            "app-admin-grant-follows-role",
+            Ask::Actor(
+                Actor {
+                    grants: vec![],
+                    ..admin_app.clone()
+                },
+                grant,
+                app_target.clone(),
+            ),
+        ));
+    }
 }
 
 fn app_ask_rows(rows: &mut Vec<Row<Ask>>) {
@@ -1298,7 +1277,6 @@ fn every_access_policy_mutant_breaks_a_row() {
         unguarded("nessa_account.its_person_only", "accountPerson"),
         unguarded("app_call.shape", "appAsks"),
         unguarded("app_call.shape", "appRights"),
-        unguarded("app_call.admin_only", "appGrant"),
         unguarded("app_call.right", "appRights"),
         unguarded("app_call.right", "appGroup"),
         unguarded("app_call.right", "appAccess"),

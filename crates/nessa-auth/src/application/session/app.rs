@@ -222,6 +222,7 @@ impl AdmitAppCall<'_> {
             return Err(AccessError::IdentityMismatch);
         }
         let action = Action::new("appCredential.call").map_err(|_| AccessError::Unavailable)?;
+        let grant_action = Action::new(call.grant).map_err(|_| AccessError::Denied)?;
         let resource = Resource::new(
             session.context().organization_id().clone(),
             ResourceId::new(session.context().audience_id().as_str())
@@ -229,7 +230,6 @@ impl AdmitAppCall<'_> {
         )
         .with_app_call(AppCall {
             method: call.method.to_owned(),
-            grant: Some(call.grant.to_owned()),
             rights: binding.rights().iter().collect(),
             need: Some((call.right, call.reach)),
             asks: call
@@ -239,9 +239,16 @@ impl AdmitAppCall<'_> {
                 .collect(),
             usage: None,
         });
-        match self
+        if self
             .policy
             .evaluate(session.context(), &action, &resource, &access)?
+            != Decision::Allow
+        {
+            return Err(AccessError::Denied);
+        }
+        match self
+            .policy
+            .evaluate(session.context(), &grant_action, &resource, &access)?
         {
             Decision::Allow => Ok(binding),
             _ => Err(AccessError::Denied),
@@ -304,7 +311,6 @@ impl AdmitAppUsage<'_> {
                 AppCall::SENDS
             }
             .to_owned(),
-            grant: None,
             rights: binding.rights().iter().collect(),
             need: None,
             asks: Vec::new(),

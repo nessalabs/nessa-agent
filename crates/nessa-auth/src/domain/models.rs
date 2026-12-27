@@ -127,7 +127,6 @@ pub struct Resource {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AppCall {
     pub method: String,
-    pub grant: Option<String>,
     pub rights: Vec<PluginRight>,
     pub need: Option<(AppMethodRight, AppRightReach)>,
     pub asks: Vec<String>,
