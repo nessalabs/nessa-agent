@@ -11,3 +11,11 @@
   flex-direction: column;
   gap: calc(var(--spacing) * 4);
 }
+
+.setup-sheet [data-setup-tool] {
+  overflow-wrap: anywhere;
+}
+
+.setup-sheet [data-setup-tool] code {
+  font-family: var(--font-mono);
+}

@@ -4232,6 +4232,13 @@ export interface PluginCommand {
   /** The app's view that opens, one a pane can show. */
   view: string
 }
+/** Something an app lends to the agent of a chat its view stands beside. */
+export interface PluginTool {
+  /** The tool's name within its app, by which the agent uses it. */
+  name: string
+  /** What the tool does, as the app says it to the person and the agent. */
+  description: string
+}
 /** What the gateway's package verifier found in a package: the facts a person reviews before installing it. Not evidence of who made it. */
 export interface PluginReview {
   /** The app's identity: lowercase letters, digits, underscores and hyphens, starting with a letter or digit, never nessa. */
@@ -4256,6 +4263,8 @@ export interface PluginReview {
   source?: PluginSource
   /** The pages the app shows inside Nessa and where it asks for each. At most one asks for the sidebar; the setup sheet shows that and accepting pins the app. Empty for a dynamic app, which opens in a window of its own. */
   views: PluginView[]
+  /** What the agent of a chat can use while the app's view stands beside that chat, each a call the app makes with its own rights. Empty for an app that lends none. */
+  tools: PluginTool[]
 }
 /** A dynamic app's own program. The app runs it with the runtime it names, as the person, while the app is open, and it reaches Nessa only with the app's own credential. */
 export interface PluginServer {

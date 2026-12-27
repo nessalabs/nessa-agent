@@ -2,6 +2,8 @@
 mod config_files;
 mod http;
 #[cfg(unix)]
+pub mod lent_tools;
+#[cfg(unix)]
 pub mod relay_socket;
 mod settings_audit;
 

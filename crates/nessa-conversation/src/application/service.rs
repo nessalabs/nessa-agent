@@ -1,6 +1,7 @@
 mod companions;
 mod creating;
 mod ending;
+mod lent_tools;
 mod moving;
 mod publishing;
 pub(super) mod reading;

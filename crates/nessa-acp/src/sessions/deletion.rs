@@ -128,7 +128,7 @@ pub(crate) async fn delete_session<P: AcpProfile + Clone>(
         }
     };
     let admitted_version = executable_use.reported_version();
-    let spawned = process();
+    let spawned = process(&[]);
     executable_use.spawned();
     let mut scope = match spawned {
         Ok(scope) => scope,

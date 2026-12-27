@@ -54,6 +54,15 @@ impl AppCredentials for Credentials {
     fn read_app<'a>(&'a self, _: &'a CredentialId) -> PortFuture<'a, AppCredentialSnapshot> {
         Box::pin(async { Err(AccessError::Unavailable) })
     }
+
+    fn live_app<'a>(
+        &'a self,
+        _: &'a nessa_auth::domain::OrganizationId,
+        _: &'a nessa_auth::domain::PrincipalId,
+        _: u64,
+    ) -> PortFuture<'a, Option<AppCredentialSnapshot>> {
+        Box::pin(async { Ok(None) })
+    }
 }
 
 impl AppCredentialAuthority for Credentials {

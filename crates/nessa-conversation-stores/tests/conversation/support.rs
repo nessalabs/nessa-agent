@@ -3473,6 +3473,7 @@ pub fn capabilities(image_input: bool) -> EffectiveCapabilities {
     capabilities_for_model(image_input, "test")
 }
 pub const LEVELLED_MODEL: &str = "levelled-model";
+pub const TOOLLESS_MODEL: &str = "toolless-model";
 fn capabilities_for_model(image_input: bool, model_id: &str) -> EffectiveCapabilities {
     let text = ModalitiesDto {
         text: true,
@@ -3497,7 +3498,7 @@ fn capabilities_for_model(image_input: bool, model_id: &str) -> EffectiveCapabil
                 native_long_edge_px: 2576,
             }),
             output: text,
-            tool_use: true,
+            tool_use: model_id != TOOLLESS_MODEL,
             reasoning: (model_id == LEVELLED_MODEL).then(|| ReasoningDto {
                 effort_levels: ["none", "low", "medium", "high"].map(String::from).into(),
             }),
@@ -3516,7 +3517,13 @@ fn capabilities_for_model(image_input: bool, model_id: &str) -> EffectiveCapabil
     EffectiveCapabilities::new(
         &model,
         BindingRestrictions::new(
-            ModelFeatures::new(input, output, true, model_id == LEVELLED_MODEL, false),
+            ModelFeatures::new(
+                input,
+                output,
+                model_id != TOOLLESS_MODEL,
+                model_id == LEVELLED_MODEL,
+                false,
+            ),
             model.limits(),
         ),
         model.limits(),

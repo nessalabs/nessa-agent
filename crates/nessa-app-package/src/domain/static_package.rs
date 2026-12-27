@@ -39,6 +39,7 @@ pub enum PackageError {
     /// A `desktop` request Nessa does not know, or one named twice.
     InvalidDesktopRequests,
     InvalidViews,
+    InvalidTools,
     InvalidCommands,
     InvalidSource,
     InvalidDigest,

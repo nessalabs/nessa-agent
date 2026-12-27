@@ -469,6 +469,11 @@ export function sheetLayout(
   return { critical, normal: { kind: "groups", groups } }
 }
 
+export interface ToolLine {
+  readonly name: string
+  readonly description: string
+}
+
 export type SheetPurpose = "setup" | "update"
 
 export type SheetState =
@@ -486,6 +491,7 @@ export type SheetState =
       readonly place: "sidebar" | undefined
       readonly placeOn: boolean
       readonly trust: Trust
+      readonly tools: readonly ToolLine[]
     }
 
 export type SheetEvent =
@@ -498,6 +504,7 @@ export type SheetEvent =
       readonly desktop: readonly string[]
       readonly place: "sidebar" | undefined
       readonly trust: Trust
+      readonly tools: readonly ToolLine[]
     }
   | {
       readonly type: "openUpdate"
@@ -508,6 +515,7 @@ export type SheetEvent =
       readonly desktop: readonly string[]
       readonly off: readonly string[]
       readonly trust: Trust
+      readonly tools: readonly ToolLine[]
     }
   | { readonly type: "turn"; readonly name: AskName; readonly on: boolean }
   | {
@@ -587,6 +595,7 @@ export function sheetReducer(state: SheetState, event: SheetEvent): SheetState {
         place: event.place,
         placeOn: event.place !== undefined,
         trust: event.trust,
+        tools: event.tools,
       }
     }
     case "openUpdate": {

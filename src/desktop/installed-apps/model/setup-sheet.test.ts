@@ -39,6 +39,7 @@ const opens: readonly SheetEvent[] = [
     desktop: ["notifications", "localCode"],
     place: "sidebar",
     trust: "local",
+    tools: [],
   },
   {
     type: "open",
@@ -49,6 +50,7 @@ const opens: readonly SheetEvent[] = [
     desktop: [],
     place: undefined,
     trust: "blocked",
+    tools: [],
   },
   {
     type: "open",
@@ -59,6 +61,7 @@ const opens: readonly SheetEvent[] = [
     desktop: ["localCode"],
     place: undefined,
     trust: "local",
+    tools: [],
   },
 ]
 const updates: readonly SheetEvent[] = [
@@ -71,6 +74,7 @@ const updates: readonly SheetEvent[] = [
     desktop: ["notifications"],
     off: ["sessions.change", "notifications", "tray"],
     trust: "local",
+    tools: [],
   },
   {
     type: "openUpdate",
@@ -81,6 +85,7 @@ const updates: readonly SheetEvent[] = [
     desktop: [],
     off: [],
     trust: "blocked",
+    tools: [],
   },
 ]
 const events: readonly SheetEvent[] = [
@@ -363,6 +368,7 @@ describe("full chat access", () => {
       desktop: [],
       place: undefined,
       trust: "local",
+      tools: [],
     })
     expect(setupAnswer(opened)?.turnedOff).toEqual([
       "sessions.read.everywhere",
@@ -390,6 +396,7 @@ describe("full chat access", () => {
           desktop: [],
           off: offBeforeUpdate({ turnedOff }, { requested: [], granted: [] }),
           trust: "local",
+          tools: [],
         }),
       )?.turnedOff
     expect(update(["sessions.change.everywhere"])).toEqual(["sessions.change.everywhere"])
@@ -450,6 +457,7 @@ describe("rights by group", () => {
       desktop: [],
       off: ["everything"],
       trust: "local",
+      tools: [],
     })
     const allowed = sheetReducer(opened, { type: "turn", name: "everything", on: true })
     expect(setupAnswer(allowed)?.turnedOff).toEqual([])
@@ -483,6 +491,7 @@ describe("rights by group", () => {
       desktop: [],
       off: [],
       trust: "local",
+      tools: [],
     })
     const unread = sheetReducer(opened, {
       type: "turn",
@@ -527,6 +536,7 @@ describe("rights by group", () => {
       desktop: [],
       off: ["sessions.change"],
       trust: "local",
+      tools: [],
     })
     const apart = ["sessions.read", "sessions.change", project, "window.change"]
     expect(rows(opened)).toEqual(apart)

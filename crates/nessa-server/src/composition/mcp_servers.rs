@@ -379,6 +379,12 @@ pub(super) fn configuration_key(tokens: &dyn TokenSource) -> Option<Configuratio
     Some(ConfigurationKey::new(bytes))
 }
 
+#[derive(Default)]
+pub(super) struct GatewayServers {
+    pub(super) offered: Vec<Arc<dyn BuiltInServer>>,
+    pub(super) lent_tools: Option<Arc<dyn BuiltInServer>>,
+}
+
 /// Take over `agents`' MCP servers: start nothing yet, bind the relay socket
 /// at `socket` ([`relay_socket`]), give each provider open the stand-ins, run
 /// by `gateway`, for the servers configured then, and give it a grant whose
@@ -400,9 +406,13 @@ pub(super) async fn compose(
     gateway: &Path,
     environment: BTreeMap<OsString, OsString>,
     bundled: bool,
-    built_in: Vec<Arc<dyn BuiltInServer>>,
+    served: GatewayServers,
     runs: Runs,
 ) -> Result<Option<McpComposition>, RunError> {
+    let GatewayServers {
+        offered: built_in,
+        lent_tools,
+    } = served;
     let mut names = HashSet::new();
     if built_in.iter().any(|server| !names.insert(server.name())) {
         return Err(RunError::Agent(
@@ -475,19 +485,25 @@ pub(super) async fn compose(
             return Ok(None);
         }
     };
-    let grants = ConversationGrants::new(Arc::new(OsTokens));
+    let tokens = Arc::new(OsTokens);
+    let grants = match &lent_tools {
+        Some(_) => ConversationGrants::lending(tokens, socket.to_path_buf()),
+        None => ConversationGrants::new(tokens),
+    };
     agents.mcp_stand_ins = McpServerList::read_from(Arc::new(stand_ins));
     agents.stand_ins = StandInSessions::granted_by(Arc::new(grants.clone()));
+    let relay = Relay::new(Arc::new(servers.clone()), grants, key.clone())
+        .with_team(team.clone())
+        .with_runs(runs);
+    let relay = built_in
+        .into_iter()
+        .fold(relay, |relay, server| relay.with_built_in(server));
+    let relay = lent_tools
+        .into_iter()
+        .fold(relay, |relay, server| relay.with_lent_tools(server));
     let (ticket_ends, ticket_events) = unbounded_channel();
     Ok(Some(McpComposition {
-        relay: Arc::new(
-            built_in.into_iter().fold(
-                Relay::new(Arc::new(servers.clone()), grants, key.clone())
-                    .with_team(team.clone())
-                    .with_runs(runs),
-                |relay, server| relay.with_built_in(server),
-            ),
-        ),
+        relay: Arc::new(relay),
         team,
         key,
         servers,

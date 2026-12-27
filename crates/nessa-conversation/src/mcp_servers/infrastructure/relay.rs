@@ -212,6 +212,7 @@ pub struct Relay {
     key: ConfigurationKey,
     /// The servers the gateway serves itself, each admitted by its own digest.
     built_in: Vec<Arc<dyn BuiltInServer>>,
+    lent_tools: Option<Arc<dyn BuiltInServer>>,
     /// Whose chats are a team's, and their connectors; `None` serves every
     /// chat as a person's.
     team: Option<TeamSlot>,
@@ -229,6 +230,7 @@ impl Relay {
             grants,
             key,
             built_in: Vec::new(),
+            lent_tools: None,
             team: None,
             runs: Runs::default(),
         }
@@ -265,6 +267,11 @@ impl Relay {
     /// configured server of the same name.
     pub fn with_built_in(mut self, server: Arc<dyn BuiltInServer>) -> Self {
         self.built_in.push(server);
+        self
+    }
+
+    pub fn with_lent_tools(mut self, server: Arc<dyn BuiltInServer>) -> Self {
+        self.lent_tools = Some(server);
         self
     }
 
@@ -346,6 +353,28 @@ impl Relay {
                 message,
             }
         };
+        if let Some(borrower) = self.grants.borrower(&hello.session) {
+            let lent = self
+                .lent_tools
+                .as_ref()
+                .filter(|server| origin.is_none() && server.name() == hello.server);
+            let Some(server) = lent.cloned() else {
+                let answer = refused(StandInRefusal::UnknownServer, UNKNOWN.into());
+                let _ = write_line(&mut output, &answer).await;
+                return;
+            };
+            if write_line(&mut output, &Answer::Accepted).await.is_err() {
+                return;
+            }
+            let served = Served {
+                server,
+                owner: borrower,
+                gate: None,
+                runs: self.runs.clone(),
+            };
+            serve(served, input, output).await;
+            return;
+        }
         // Whose it is, before anything about the server is said.
         let Some(owner) = self
             .grants
@@ -401,12 +430,10 @@ impl Relay {
             serve(
                 Served {
                     server: server.clone(),
-                    session,
+                    owner,
                     gate,
                     runs: self.runs.clone(),
                 },
-                hello.session,
-                self.grants.clone(),
                 input,
                 output,
             )

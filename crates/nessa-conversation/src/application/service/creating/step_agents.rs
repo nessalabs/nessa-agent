@@ -1,3 +1,4 @@
+use super::super::sending::telling::{told_before, Telling};
 use super::super::{ConversationCaller, ConversationError, ConversationService, LiveConversation};
 use crate::application::{
     AccessAction, ConversationFuture, SettingsAuditRecord, SettingsChange, SettingsOutcome,
@@ -5,16 +6,8 @@ use crate::application::{
 use crate::domain::{
     startable, Channel, ChannelId, StartableAgent, StepAgents, StepPick, StepPicks,
 };
-use nessa_agent_domain::agent_execution::executions::{ExecutionId, Initiator};
-use nessa_agent_ports::agent_execution::permissions::ActionContext;
-use nessa_agent_ports::agent_execution::sessions::{
-    HandoffKind, HostMark, NoteCandidates, NoteDelivery, NoteRecord, NoteRequest, NoteState,
-    NoteText, SessionSnapshot,
-};
-use nessa_conversation_core::{
-    step_agents::{must_leave, still_says, Step},
-    ConversationId,
-};
+use nessa_agent_ports::agent_execution::sessions::{NoteCandidates, SessionSnapshot};
+use nessa_conversation_core::{step_agents::Step, ConversationId};
 use std::sync::{Arc, OnceLock};
 
 pub trait StepAgentStore: Send + Sync {
@@ -49,40 +42,6 @@ pub struct StepAgentBinding {
 }
 
 const KEY: &str = "who_does_what";
-const SURFACE: &str = "nessa";
-
-fn tells_steps(note: &NoteRecord) -> bool {
-    note.from_nessa()
-        && note.mark.as_ref().is_some_and(|mark| {
-            mark.key()
-                .strip_prefix(KEY)
-                .is_some_and(|rest| rest.starts_with(':'))
-        })
-}
-
-fn turns_read(snapshot: &SessionSnapshot) -> Vec<&ExecutionId> {
-    let opened_after = snapshot
-        .handoffs
-        .iter()
-        .rev()
-        .find(|handoff| !matches!(handoff.kind, HandoffKind::Fork { .. }))
-        .and_then(|handoff| handoff.after_execution.as_ref());
-    let turns = &snapshot.invocations;
-    let first = opened_after
-        .and_then(|last| {
-            turns
-                .iter()
-                .position(|turn| turn.request.execution_id == *last)
-        })
-        .map_or(0, |at| at + 1);
-    turns[first..]
-        .iter()
-        .filter(|turn| {
-            turn.result.is_none() || turn.provider_report.is_some() || !turn.events.is_empty()
-        })
-        .map(|turn| &turn.request.execution_id)
-        .collect()
-}
 
 impl ConversationService {
     pub fn bind_step_agents(&self, store: Arc<dyn StepAgentStore>) {
@@ -268,70 +227,29 @@ impl ConversationService {
             return Ok(());
         };
         if self.profiles_govern(channel.owner()) {
-            let waiting = snapshot.notes.iter().zip(snapshot.note_states());
-            let waiting = waiting
-                .filter(|(note, state)| *state == NoteState::Pending && tells_steps(note))
-                .map(|(note, _)| note.id.clone());
-            candidates.revoked.extend(waiting);
-            return Ok(());
+            let telling = Telling {
+                key: KEY,
+                current: None,
+                told: None,
+            };
+            return self
+                .tell_latest(id, live, snapshot, telling, candidates)
+                .await;
         }
         let Some(current) = self.told_steps(&channel).await else {
             return Ok(());
         };
-        let notes: Vec<_> = snapshot
-            .notes
-            .iter()
-            .zip(snapshot.note_states())
-            .filter(|(note, _)| tells_steps(note))
-            .collect();
-        let read = turns_read(snapshot);
-        let told =
-            match notes.iter().rev().find(
-                |(_, state)| matches!(state, NoteState::Assigned(turn) if read.contains(&turn)),
-            ) {
-                Some((note, _)) => Some(note.text.as_str().to_owned()),
-                None if live.agent.settings().instructed() => self.pinned_steps(id).await?,
-                None => None,
-            };
-        let now_ms = self.inner.clock.unix_milliseconds();
-        let told = told.as_deref();
-        let mut waiting = Vec::new();
-        for (note, _) in notes
-            .iter()
-            .filter(|(note, state)| *state == NoteState::Pending && !note.overdue(now_ms))
-        {
-            let text = note.text.as_str();
-            if still_says(&text, &current.as_str(), told.as_ref()) && !waiting.contains(&text) {
-                candidates.authorized.push(note.id.clone());
-                waiting.push(text);
-            } else {
-                candidates.revoked.push(note.id.clone());
-            }
-        }
-        if !must_leave(&current.as_str(), told.as_ref(), &waiting) {
-            return Ok(());
-        }
-        let request = format!("{KEY}:{}", uuid::Uuid::new_v4());
-        let mark = HostMark::new(HostMark::NESSA, request.clone())
-            .map_err(|_| ConversationError::InvalidInput)?;
-        let record = super::super::load_conversation(self.inner.metadata.as_ref(), id)
-            .await?
-            .ok_or(ConversationError::NotFound)?;
-        let owner = record.creation().creator();
-        let note = live
-            .agent
-            .session()
-            .record_note(NoteRequest {
-                text: NoteText::new(current).map_err(|_| ConversationError::InvalidInput)?,
-                delivery: NoteDelivery::NextTurn,
-                actor: ActionContext::new(owner.as_str(), SURFACE, request)
-                    .map_err(|_| ConversationError::InvalidInput)?,
-                author: Initiator::Owner,
-                mark: Some(mark),
-            })
+        let told = match told_before(snapshot, KEY) {
+            Some(told) => Some(told),
+            None if live.agent.settings().instructed() => self.pinned_steps(id).await?,
+            None => None,
+        };
+        let telling = Telling {
+            key: KEY,
+            current: Some(current),
+            told,
+        };
+        self.tell_latest(id, live, snapshot, telling, candidates)
             .await
-            .map_err(super::super::sending::host_notes::note_error)?;
-        candidates.authorized.push(note.id);
-        Ok(())
     }
 }

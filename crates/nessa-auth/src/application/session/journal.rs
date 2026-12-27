@@ -128,6 +128,13 @@ pub struct VisitorRecordFacts {
 pub struct AppRecordFacts {
     pub acts_for: PrincipalId,
     pub target: Option<String>,
+    pub asked_by: Option<AgentAsk>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AgentAsk {
+    pub chat: String,
+    pub tool: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

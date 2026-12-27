@@ -183,11 +183,11 @@ mod catalogue_read;
 mod changes_audit;
 mod companions;
 pub use changes_audit::{ChangesAudit, ChangesAuditRecord};
+pub(crate) use companions::Companions;
 pub use companions::{
     Companion, CompanionError, CompanionKey, CompanionOwner, CompanionViews, CompanionWords,
-    CompanionsFull, MAX_COMPANIONS,
+    CompanionsFull, KeptCompanion, LentToolNames, MAX_COMPANIONS,
 };
-pub(crate) use companions::{Companions, KeptCompanion};
 mod drive_tools;
 mod environment;
 mod error;

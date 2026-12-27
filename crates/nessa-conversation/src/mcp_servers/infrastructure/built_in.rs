@@ -3,7 +3,6 @@
 //! message a line, as a stdio server speaks it.
 //!
 //! ```text
-//! Relay::serve ──hello admitted──▶ serve(server, owner, token)
 //!   initialize ──▶ answered_protocol_version(asked) and its tools capability
 //!   tools/list ──▶ BuiltInServer::tools
 //!   tools/call ──▶ BuiltInServer::call(session, call, tool, arguments, stop) ──▶ its result
@@ -17,18 +16,20 @@
 //! [`MAX_BUILT_IN_CALLS`] run at once. A line past [`MAX_BUILT_IN_LINE_BYTES`]
 //! ends the connection. Stopping a call asks it to stop; it records its own
 //! end, whether or not anyone is left to read its answer.
-use super::grants::ConversationGrants;
 use crate::application::MAX_DIRECTORY_WRITE_BYTES;
 use crate::domain::MAX_DIRECTORY_PATH_BYTES;
 use crate::mcp_servers::application::{BuiltInAnswer, BuiltInServer};
-use nessa_agent_domain::agent_execution::sessions::SessionId;
-use nessa_agent_ports::agent_execution::mcp_servers::CallGate;
+use nessa_agent_ports::agent_execution::mcp_servers::{CallGate, GrantedSession, McpOwner};
 use nessa_mcp_protocol::{
     answered_protocol_version, handle_skill_method, insert_server_skills_capabilities,
 };
 use nessa_telemetry::{Runs, StartedBy};
 use serde_json::{json, Map, Value};
-use std::{collections::HashMap, io, sync::Arc};
+use std::{
+    collections::HashMap,
+    io,
+    sync::{Arc, Mutex},
+};
 use tokio::{
     io::{AsyncBufRead, AsyncBufReadExt, AsyncWrite, AsyncWriteExt},
     sync::{mpsc, watch},
@@ -44,32 +45,27 @@ pub const MAX_BUILT_IN_CALLS: usize = 8;
 
 pub(super) struct Served {
     pub(super) server: Arc<dyn BuiltInServer>,
-    pub(super) session: SessionId,
+    pub(super) owner: McpOwner,
     pub(super) gate: Option<Arc<dyn CallGate>>,
     pub(super) runs: Runs,
 }
 
 pub(super) async fn serve(
     served: Served,
-    token: String,
-    grants: ConversationGrants,
     mut input: impl AsyncBufRead + Unpin,
     mut output: impl AsyncWrite + Unpin,
 ) {
-    let mut revocations = grants.revocations();
-    // Revoked between its admission and this watch: served nothing.
-    if grants.owner(&token).is_none() {
+    let Ok(calls) = served.owner.admit(|| Arc::new(Calls::default())) else {
         return;
-    }
+    };
+    let mut over = calls.over.subscribe();
     let (answers, mut answered) = mpsc::channel::<(String, BuiltInAnswer)>(MAX_BUILT_IN_CALLS);
-    // Each running call's stop, by its request id as JSON.
-    let mut calls: HashMap<String, watch::Sender<bool>> = HashMap::new();
     let mut line = Vec::new();
     loop {
         tokio::select! {
             read = next_line(&mut input, &mut line) => {
                 let Ok(Some(message)) = read else { break };
-                let answer = handle(&served, &mut calls, &answers, &message);
+                let answer = handle(&served, &calls, &answers, &message);
                 if let Some(answer) = answer {
                     if write(&mut output, &answer).await.is_err() {
                         break;
@@ -77,9 +73,7 @@ pub(super) async fn serve(
                 }
             }
             Some((id, answer)) = answered.recv() => {
-                let Some(stop) = calls.remove(&id) else { continue };
-                // A call its caller cancelled is not answered.
-                if *stop.borrow() {
+                if !calls.finish(&id) {
                     continue;
                 }
                 let id: Value = serde_json::from_str(&id).unwrap_or(Value::Null);
@@ -91,28 +85,77 @@ pub(super) async fn serve(
                     delivered();
                 }
             }
-            changed = revocations.changed() => {
-                if changed.is_err() || grants.owner(&token).is_none() {
-                    break;
-                }
-            }
+            () = async { drop(over.wait_for(|over| *over).await) } => break,
         }
     }
-    for stop in calls.into_values() {
-        stop.send_replace(true);
+    calls.end();
+}
+
+#[derive(Default)]
+struct Calls {
+    stops: Mutex<HashMap<String, watch::Sender<bool>>>,
+    over: watch::Sender<bool>,
+}
+
+enum NotStarted {
+    Running,
+    Full,
+    Over,
+}
+
+impl Calls {
+    fn start(&self, id: String) -> Result<watch::Receiver<bool>, NotStarted> {
+        let mut stops = self.stops.lock().expect("running calls");
+        if *self.over.borrow() {
+            return Err(NotStarted::Over);
+        }
+        if stops.contains_key(&id) {
+            return Err(NotStarted::Running);
+        }
+        if stops.len() >= MAX_BUILT_IN_CALLS {
+            return Err(NotStarted::Full);
+        }
+        let (stop, stopped) = watch::channel(false);
+        stops.insert(id, stop);
+        Ok(stopped)
+    }
+
+    fn stop(&self, id: &str) {
+        if let Some(stop) = self.stops.lock().expect("running calls").get(id) {
+            stop.send_replace(true);
+        }
+    }
+
+    fn finish(&self, id: &str) -> bool {
+        let stop = self.stops.lock().expect("running calls").remove(id);
+        stop.is_some_and(|stop| !*stop.borrow())
+    }
+
+    fn end(&self) {
+        let stops = self.stops.lock().expect("running calls");
+        self.over.send_replace(true);
+        for stop in stops.values() {
+            stop.send_replace(true);
+        }
+    }
+}
+
+impl GrantedSession for Calls {
+    fn grant_revoked(self: Arc<Self>) {
+        self.end();
     }
 }
 
 /// The answer to one message, if it has one; a call answers later.
 fn handle(
     served: &Served,
-    calls: &mut HashMap<String, watch::Sender<bool>>,
+    calls: &Calls,
     answers: &mpsc::Sender<(String, BuiltInAnswer)>,
     message: &[u8],
 ) -> Option<Value> {
     let Served {
         server,
-        session,
+        owner,
         gate,
         runs,
     } = served;
@@ -132,9 +175,7 @@ fn handle(
         // A notification: only a cancellation is acted on.
         if method == Some("notifications/cancelled") {
             if let Some(request) = params.get("requestId") {
-                if let Some(stop) = calls.get(&request.to_string()) {
-                    stop.send_replace(true);
-                }
+                calls.stop(&request.to_string());
             }
         }
         return None;
@@ -160,26 +201,28 @@ fn handle(
         Some("tools/list") => json!({"tools": server.tools()}),
         Some("tools/call") => {
             let key = id.to_string();
-            if calls.contains_key(&key) {
-                return Some(error(id, -32600, "a call with this id is already running"));
-            }
-            if calls.len() >= MAX_BUILT_IN_CALLS {
-                return Some(error(
-                    id,
-                    -32000,
-                    "too many calls are running on this server",
-                ));
-            }
             let Some(tool) = params.get("name").and_then(Value::as_str) else {
                 return Some(error(id, -32602, "a tool call names its tool"));
             };
             let arguments = params.get("arguments").cloned().unwrap_or(json!({}));
-            let (stop, stopped) = watch::channel(false);
+            let stopped = match calls.start(key.clone()) {
+                Ok(stopped) => stopped,
+                Err(NotStarted::Running) => {
+                    return Some(error(id, -32600, "a call with this id is already running"));
+                }
+                Err(NotStarted::Full) => {
+                    return Some(error(
+                        id,
+                        -32000,
+                        "too many calls are running on this server",
+                    ));
+                }
+                Err(NotStarted::Over) => return None,
+            };
             let server = server.clone();
-            let session = session.clone();
+            let session = owner.session().clone();
             let tool = tool.to_owned();
             let gate = gate.clone();
-            calls.insert(key.clone(), stop);
             let answers = answers.clone();
             let run = runs.begin(None, StartedBy::Request("agent tool"));
             tokio::spawn(run.carry(async move {

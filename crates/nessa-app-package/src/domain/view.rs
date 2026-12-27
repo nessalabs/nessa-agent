@@ -3,6 +3,7 @@ use std::collections::BTreeSet;
 use nessa_types::app_identity::AppViewId;
 use nessa_types::hidden_text::hidden_character;
 
+use super::lent_tool::{validate_tools, LentTool, ToolDeclaration};
 use super::static_package::PackageError;
 
 pub const MAX_VIEWS: usize = 4;
@@ -67,6 +68,7 @@ pub struct AppView {
     title: Option<String>,
     places: Vec<ViewPlace>,
     opens: ViewOpens,
+    tools: Vec<LentTool>,
 }
 
 impl AppView {
@@ -90,12 +92,17 @@ impl AppView {
         self.opens
     }
 
+    pub fn tools(&self) -> &[LentTool] {
+        &self.tools
+    }
+
     fn whole_app(id: AppViewId) -> Self {
         Self {
             id,
             title: None,
             places: vec![ViewPlace::Pane],
             opens: ViewOpens::Here,
+            tools: Vec::new(),
         }
     }
 }
@@ -105,6 +112,7 @@ pub(crate) struct ViewDeclaration {
     pub title: String,
     pub places: Vec<String>,
     pub opens: Option<String>,
+    pub tools: Option<Vec<ToolDeclaration>>,
 }
 
 pub(crate) fn validate_views(
@@ -124,6 +132,7 @@ pub(crate) fn validate_views(
         return Err(PackageError::InvalidViews);
     }
     let mut ids = BTreeSet::new();
+    let mut tool_names = BTreeSet::new();
     let mut in_sidebar = 0;
     let mut in_new_tab = 0;
     let mut views = Vec::with_capacity(declared.len());
@@ -139,11 +148,19 @@ pub(crate) fn validate_views(
         if !valid_title(&view.title) || !ids.insert(id.clone()) {
             return Err(PackageError::InvalidViews);
         }
+        let tools = match view.tools {
+            None => Vec::new(),
+            Some(_) if !places.contains(&ViewPlace::Focus) => {
+                return Err(PackageError::InvalidTools)
+            }
+            Some(tools) => validate_tools(tools, &mut tool_names)?,
+        };
         views.push(AppView {
             id,
             title: Some(view.title),
             places,
             opens,
+            tools,
         });
     }
     if in_sidebar > 1 || in_new_tab > in_sidebar || (in_new_tab > 0 && !keeps_sessions) {

@@ -109,6 +109,7 @@ function checked(
       desktop: [],
       views: server ? [] : [wholeAppView],
       trust: "local",
+      tools: [],
       ...(server ? { server: { entry: "server/main.mjs", runtime: server } } : {}),
     },
   }

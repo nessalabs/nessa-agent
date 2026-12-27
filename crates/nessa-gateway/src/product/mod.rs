@@ -98,6 +98,7 @@ pub use socket::HostProductFixture;
 mod artifacts;
 mod file_access;
 pub use file_access::FileAccess;
+pub mod lent_tools;
 mod library_door;
 pub use library_door::WhoseLibrary;
 mod following;

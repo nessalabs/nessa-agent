@@ -580,6 +580,12 @@ pub struct PluginCommand {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PluginTool {
+    pub name: String,
+    pub description: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PluginReview {
     pub plugin_id: String,
     pub package_version: String,
@@ -594,6 +600,7 @@ pub struct PluginReview {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<PluginSource>,
     pub views: Vec<PluginView>,
+    pub tools: Vec<PluginTool>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

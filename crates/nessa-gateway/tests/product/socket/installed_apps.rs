@@ -693,6 +693,26 @@ fn spec_plugcmd_001_the_schema_carries_the_bounds_a_command_is_checked_against()
     }
 }
 
+#[test]
+fn spec_lent_001_the_schema_carries_the_bounds_a_tool_is_checked_against() {
+    use nessa_app_package::{
+        MAX_TOOLS, MAX_TOOL_DESCRIPTION_CHARS, MAX_TOOL_NAME_BYTES, MAX_VIEWS,
+    };
+    let schema: Value = serde_json::from_str(
+        &std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../protocol/product/v1.json"
+        ))
+        .unwrap(),
+    )
+    .unwrap();
+    let tool = &schema["$defs"]["PluginTool"]["properties"];
+    let tools = &schema["$defs"]["PluginReview"]["properties"]["tools"];
+    assert_eq!(tool["name"]["maxLength"], MAX_TOOL_NAME_BYTES);
+    assert_eq!(tool["description"]["maxLength"], MAX_TOOL_DESCRIPTION_CHARS);
+    assert_eq!(tools["maxItems"], MAX_TOOLS * MAX_VIEWS);
+}
+
 /// Send `bytes` as a transfer in parts of 32 KiB; its id.
 async fn sent(state: &Window, session: &AuthenticatedSession, bytes: &[u8]) -> String {
     use base64::{engine::general_purpose::STANDARD, Engine};
@@ -1041,6 +1061,15 @@ mod credentials {
         }
         fn read_app<'a>(&'a self, _: &'a CredentialId) -> PortFuture<'a, AppCredentialSnapshot> {
             Box::pin(async { Err(AccessError::InvalidCredential) })
+        }
+
+        fn live_app<'a>(
+            &'a self,
+            _: &'a OrganizationId,
+            _: &'a PrincipalId,
+            _: u64,
+        ) -> PortFuture<'a, Option<AppCredentialSnapshot>> {
+            Box::pin(async { Ok(None) })
         }
     }
 
@@ -2633,6 +2662,15 @@ mod admission {
             }
             self.0.read_app(credential)
         }
+
+        fn live_app<'a>(
+            &'a self,
+            organization: &'a OrganizationId,
+            principal: &'a PrincipalId,
+            now: u64,
+        ) -> PortFuture<'a, Option<AppCredentialSnapshot>> {
+            self.0.live_app(organization, principal, now)
+        }
     }
 
     impl AppCredentialAuthority for Registry {
@@ -2808,6 +2846,14 @@ mod admission {
     }
 
     async fn with_an_app_given(may: PluginRight, also: &[PluginRight]) -> Gateway {
+        with_an_app_lending(may, also, None).await
+    }
+
+    async fn with_an_app_lending(
+        may: PluginRight,
+        also: &[PluginRight],
+        tools: Option<Value>,
+    ) -> Gateway {
         let folder = tempfile::tempdir().unwrap();
         for private in ["private", "auth"] {
             nessa_local_storage::create_directory(&folder.path().join(private)).unwrap();
@@ -2905,6 +2951,11 @@ mod admission {
             .map(|right| right.as_str())
             .collect();
         manifest["requestedCapabilities"] = json!(asked);
+        if let Some(tools) = tools {
+            manifest["views"] = json!([
+                { "id": "phone", "title": "Phone", "places": ["focus"], "tools": tools }
+            ]);
+        }
         let package = InlinePackage {
             manifest_base64: engine.encode(serde_json::to_vec(&manifest).unwrap()),
             assets: made.package.assets,
@@ -3932,6 +3983,194 @@ mod admission {
             );
         }
         assert_eq!(told(), 3);
+    }
+
+    async fn lending_a_terminal(may: PluginRight) -> (Gateway, ProductRouteState, Arc<OneTerminal>) {
+        use nessa_contract_desk::methods::{TerminalsClose, TerminalsRename};
+
+        let tools = json!([
+            {
+                "name": "name-it",
+                "description": "Name the terminal",
+                "call": { "method": "terminals.rename", "at": "terminalId" },
+                "input": { "title": { "type": "string", "description": "Its name" } },
+            },
+            {
+                "name": "close-this",
+                "description": "Close one terminal",
+                "call": {
+                    "method": "terminals.close",
+                    "params": { "terminalId": OPEN_TERMINAL },
+                },
+            },
+            {
+                "name": "watch",
+                "description": "Follow the chats",
+                "call": { "method": "sessions.followList" },
+            },
+            {
+                "name": "people",
+                "description": "A call no plugin may make",
+                "call": { "method": "people.list" },
+            },
+        ]);
+        let gateway = with_an_app_lending(may, &[], Some(tools)).await;
+        let terminal = Arc::new(OneTerminal::default());
+        let routes = Routes::new()
+            .on::<TerminalsRename, _>(&terminal)
+            .on::<TerminalsClose, _>(&terminal);
+        let state = gateway.started_unchecked().with_areas(routes);
+        (gateway, state, terminal)
+    }
+
+    async fn app_principal(gateway: &Gateway, state: &ProductRouteState) -> PrincipalId {
+        let evidence = CredentialEvidence::new(gateway.secret.clone().into_bytes()).unwrap();
+        let Some(Ok(app)) = crate::product::app_session::authenticate(state, &evidence).await
+        else {
+            panic!("the app signs in");
+        };
+        app.app_identity().context().principal_id().clone()
+    }
+
+    #[tokio::test]
+    async fn spec_lent_003_a_use_is_the_plugins_own_call_with_what_it_fixed() {
+        use crate::product::lent_tools::{tests as lent, UseRefused};
+        use nessa_app_package::InputRefused;
+
+        let (gateway, state, terminal) =
+            lending_a_terminal(PluginRight::TerminalsChangeEverywhere).await;
+        let principal = app_principal(&gateway, &state).await;
+        let phone = |at| lent::phone(at, &principal);
+        let told = || terminal.told.load(std::sync::atomic::Ordering::SeqCst);
+        let named = json!({ "title": "x" });
+        let at = Some(OPEN_TERMINAL);
+        let used = lent::uses(&state, phone(at), "notes/name-it", named.clone()).await;
+        assert_eq!(used, Ok(json!({})));
+        let used = lent::uses(&state, phone(None), "notes/close-this", json!({})).await;
+        assert_eq!(used, Ok(json!({})));
+        assert_eq!(told(), 2);
+
+        let elsewhere = json!({ "title": "x", "terminalId": "another" });
+        let one = "terminalId".to_owned();
+        for (at, name, added, refused) in [
+            (None, "notes/name-it", named.clone(), UseRefused::NotLent),
+            (at, "notes/nothing", json!({}), UseRefused::NotLent),
+            (
+                at,
+                "notes/name-it",
+                elsewhere,
+                UseRefused::Input(InputRefused::NotTaken(one)),
+            ),
+        ] {
+            assert_eq!(lent::uses(&state, phone(at), name, added).await, Err(refused));
+        }
+        for (name, code) in [("notes/watch", "not_allowed"), ("notes/people", "not_allowed")] {
+            let used = lent::uses(&state, phone(at), name, json!({})).await;
+            assert!(
+                matches!(&used, Err(UseRefused::Call { code: said, .. }) if said == code),
+                "{used:?}"
+            );
+        }
+        gateway.turn_off();
+        let used = lent::uses(&state, phone(at), "notes/name-it", named).await;
+        assert!(
+            matches!(&used, Err(UseRefused::Call { code, .. }) if code == "not_allowed"),
+            "{used:?}"
+        );
+        assert_eq!(told(), 2);
+        assert_eq!(
+            calls_kept(&gateway.journal.settled(8).await),
+            [
+                (SessionEvent::Allowed, "terminals.rename".to_owned()),
+                (SessionEvent::Allowed, "terminals.close".to_owned()),
+                (SessionEvent::Denied, "sessions.followList".to_owned()),
+                (SessionEvent::Denied, "people.list".to_owned()),
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn spec_lent_004_a_use_is_recorded_first_or_not_made() {
+        use crate::product::lent_tools::{tests as lent, UseRefused};
+
+        let (gateway, state, terminal) =
+            lending_a_terminal(PluginRight::TerminalsChangeEverywhere).await;
+        let principal = app_principal(&gateway, &state).await;
+        let phone = || lent::phone(Some(OPEN_TERMINAL), &principal);
+        let named = json!({ "title": "secret words" });
+        lent::uses(&state, phone(), "notes/name-it", named.clone())
+            .await
+            .unwrap();
+        let records = gateway.journal.settled(1).await;
+        let kept = &records[0];
+        assert_eq!(kept.event, SessionEvent::Allowed);
+        assert_eq!(kept.method.as_deref(), Some("terminals.rename"));
+        let app = kept.app.as_ref().unwrap();
+        assert_eq!(app.acts_for.as_str(), "owner");
+        assert_eq!(app.target.as_deref(), Some(OPEN_TERMINAL));
+        let asked = app.asked_by.as_ref().unwrap();
+        assert_eq!((asked.chat.as_str(), asked.tool.as_str()), (lent::CHAT, "notes/name-it"));
+        assert!(!format!("{records:?}").contains("secret words"));
+
+        gateway
+            .journal
+            .broken
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        let used = lent::uses(&state, phone(), "notes/name-it", named).await;
+        assert!(
+            matches!(&used, Err(UseRefused::Call { code, .. }) if code == "audit_unavailable"),
+            "{used:?}"
+        );
+        assert_eq!(terminal.told.load(std::sync::atomic::Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn spec_lent_004_a_use_whose_companion_or_agent_is_gone_by_admission_is_denied() {
+        use crate::product::lent_tools::{tests as lent, UseRefused};
+        use crate::product::session_journal::MayGoOn;
+
+        let (gateway, state, terminal) =
+            lending_a_terminal(PluginRight::TerminalsChangeEverywhere).await;
+        let principal = app_principal(&gateway, &state).await;
+        for (code, said) in [
+            ("not_lent", UseRefused::NotLent),
+            ("unavailable", UseRefused::Unavailable),
+        ] {
+            let phone = lent::phone(Some(OPEN_TERMINAL), &principal);
+            let named = json!({ "title": "x" });
+            let gone = move || -> MayGoOn { Box::pin(async move { Err(code) }) };
+            let used = lent::uses_while(&state, phone, "notes/name-it", named, gone).await;
+            assert_eq!(used, Err(said));
+        }
+        assert_eq!(terminal.told.load(std::sync::atomic::Ordering::SeqCst), 0);
+        let denied = || (SessionEvent::Denied, "terminals.rename".to_owned());
+        assert_eq!(calls_kept(&gateway.journal.settled(4).await), [denied(), denied()]);
+    }
+
+    #[tokio::test]
+    async fn spec_lent_003_a_right_the_plugin_lacks_refuses_the_use() {
+        use crate::product::lent_tools::{tests as lent, UseRefused};
+
+        let (gateway, state, terminal) = lending_a_terminal(PluginRight::SessionsRead).await;
+        let principal = app_principal(&gateway, &state).await;
+        let phone = lent::phone(Some(OPEN_TERMINAL), &principal);
+        let used = lent::uses(&state, phone, "notes/name-it", json!({ "title": "x" })).await;
+        assert!(
+            matches!(&used, Err(UseRefused::Call { code, .. }) if code == "not_allowed"),
+            "{used:?}"
+        );
+        assert_eq!(terminal.told.load(std::sync::atomic::Ordering::SeqCst), 0);
+        assert_eq!(
+            calls_kept(&gateway.journal.settled(1).await),
+            [(SessionEvent::Denied, "terminals.rename".to_owned())]
+        );
+    }
+
+    fn calls_kept(records: &[SessionRecord]) -> Vec<(SessionEvent, String)> {
+        let calls = records.iter().filter(|record| record.app.is_some());
+        calls
+            .map(|record| (record.event, record.method.clone().unwrap()))
+            .collect()
     }
 
     async fn with_voice_and_chats(

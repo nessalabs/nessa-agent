@@ -257,7 +257,7 @@ fn retains_error(error: &AgentError, expected: &AgentError) -> bool {
 
 fn cleanup_fault_process(config: &AcpConfig) -> crate::sessions::binding::ProcessFactory {
     let config = config.clone();
-    Arc::new(move || {
+    Arc::new(move |_: &[(String, String)]| {
         let mut command = tokio::process::Command::new(config.executable.executable());
         command
             .args(&config.arguments)

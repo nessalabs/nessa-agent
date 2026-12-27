@@ -240,6 +240,7 @@ export {
   type PluginTrust,
   type PluginSetupView,
   type PluginCommand,
+  type PluginTool,
   type PluginView,
   PluginServerRuntime,
   type PluginServer,

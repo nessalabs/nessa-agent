@@ -45,6 +45,8 @@ impl ConversationService {
         self.host_note_candidates(id, &marked, &mut candidates)
             .await;
         self.tell_steps(id, live, &snapshot, &mut candidates).await;
+        self.tell_lent_tools(id, live, &snapshot, &mut candidates)
+            .await;
         candidates
     }
 
