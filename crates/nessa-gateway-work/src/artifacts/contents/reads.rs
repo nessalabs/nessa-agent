@@ -13,10 +13,10 @@ use nessa_contract_work::shapes::{
     ArtifactsListRepliesParams, ArtifactsListRepliesResult, ArtifactsListVersionsParams,
     ArtifactsListVersionsResult,
 };
-use nessa_conversation::application::ArtifactListing;
-use nessa_conversation::artifact_wire::{
+use nessa_chat_artifacts::artifact_wire::{
     artifact_people, comments_told, name_artifacts, people_in, reply_told, version_told,
 };
+use nessa_chat_artifacts::ArtifactListing;
 use nessa_gateway_frame::{fit, Caller, Handle, Refused};
 use nessa_product_values::shapes::{ArtifactsListCommentsResult, SessionArtifact};
 use nessa_product_values::{Method, SharedRefusal};

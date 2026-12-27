@@ -1364,9 +1364,18 @@ and erasure carry them.
 
 `nessa-chat-ports` (`crates/nessa-chat-ports/src/lib.rs`) sits in the `ports` layer and
 owns the narrow contract between `nessa-conversation` and extracted chat parts:
-`ChatFacts` (admission, shared `OwnerMoves` steady hold, retirement, running status,
-folder, project owner, listed projects, writing app) and `ChatParts` (owner change,
-chat deletion, owner deletion, view decoration, and project-emptiness hooks).
+`ChatFacts` (admission, shared `OwnerMoves` steady hold, retirement, clock, running status,
+lease-bound write execution, folder, owner lookup, policy admission, library listing,
+project owner, listed projects, writing app) and `ChatParts` (owner change, chat deletion,
+project leave, owner deletion, view decoration, linked artifact reads, revision/app-save
+hooks, and project-emptiness hooks), plus `FolderFiles` and `ArtifactKind`.
+
+`nessa-chat-artifacts` (`crates/nessa-chat-artifacts/src/`) sits in the `use cases` layer
+and owns `ChatArtifacts`: artifact storage, comments, library listing and facets, folders
+and places, live document saves, agent file publishing/editing/reading, and the wire
+helpers `artifact_wire` and `library_wire`. It depends on `nessa-chat-ports` (never
+`nessa-conversation`) and implements `ChatParts` over `Arc<dyn ChatFacts>` (answered by
+`ChatFactsHost` in `nessa-conversation`, keeping zero `Arc` cycles).
 
 The `nessa-conversation` crate (`crates/nessa-conversation/src/`) groups durable
 conversation ownership and access (domain) and shared Agent orchestration
@@ -1427,7 +1436,7 @@ use case asks through a method and the compiler refuses anything else. `Inner` i
 | `moving/` | Changes a chat's agent, model, folder, channel or owner, and keeps the channels themselves |
 | `ending/` | Ends what a turn started and parks idle agents. The Stop command is a turn's own, in `sending/mutation.rs` |
 | `reading/` | Lists, names, archives, follows and reads chats, their folder's changes with the guide to them, and what the gateway is doing |
-| `publishing/` | Artifacts: saving, comments, the library, documents and pages |
+| `publishing/` | Thin `ChatParts` bridge, session-coupled `revise`/`save_for_app` facades, and `publish_page` |
 
 The conversation's summary,
 the bounded view and its projection, catalogue metadata and the read-scope checks
@@ -3552,7 +3561,7 @@ People and agents edit one Markdown document at once through
 | `crates/nessa-docs/src/infrastructure` | The SQL change log, versions in the artifact store, the one text of a document in the engine's Yrs merge, and the wall clock |
 | `crates/nessa-docs/src/stand_ins` | An in-memory version of every port, with faults a test can order |
 | `crates/nessa-docs/src/application/tending.rs` | What runs beside open documents: recovery at start, and the tick |
-| `crates/nessa-conversation/src/application/service/publishing/live_documents.rs` | What a chat saves into a Markdown document: the caller's words for `LiveDocs::save`, and its refusals in the chat's. It also tells the chats that show a document of each new version |
+| `crates/nessa-chat-artifacts/src/live_documents.rs` | What a chat saves into a Markdown document: the caller's words for `LiveDocs::save`, and its refusals in the chat's. It also tells the chats that show a document of each new version |
 | `crates/nessa-gateway-cloud/src/live_docs` | One connection's open documents: their live ids, the parts of their state, and the events it is sent. `access.rs` asks the access policy about the artifact's owner |
 | `crates/nessa-server/src/composition/live_docs.rs` | Opens the change log and builds `LiveDocs` on the gateway's artifact store |
 | `crates/nessa-gateway-cloud/src/methods/docs` | The `docs.*` methods over that. `seat.rs` is what is kept for one connection |

@@ -24,21 +24,19 @@ use nessa_docs_core::admission::is_live_document;
 use nessa_publish::application::{Pages, TakeIn};
 
 use super::{not_done, person};
-use nessa_conversation::application::{
-    library_place, ArtifactAdmission, ConversationCaller, ConversationError, ConversationService,
-    LibraryRefusal, NewArtifact,
-};
+use nessa_chat_artifacts::{library_place, ArtifactAdmission, ChatArtifacts, NewArtifact};
+use nessa_chat_ports::{ChatCaller, ChatPortError};
 
 const MOST_FIRST_VERSIONS: usize = 16;
 
 pub struct ArtifactShelf {
-    conversations: Arc<ConversationService>,
+    conversations: Arc<ChatArtifacts>,
     pages: Arc<Pages>,
     now: UnixMilliseconds,
 }
 
 struct Writer {
-    caller: ConversationCaller,
+    caller: ChatCaller,
     author: ActionContext,
     owner: ArtifactOwner,
     at_ms: u64,
@@ -48,20 +46,20 @@ fn storage<Problem>(_: Problem) -> BuildersProblem {
     BuildersProblem::StorageUnavailable
 }
 
-fn not_read(error: ConversationError) -> BuildersProblem {
+fn not_read(error: ChatPortError) -> BuildersProblem {
     match error {
-        ConversationError::ArtifactNotFound => BuildersProblem::ArtifactNotFound,
+        ChatPortError::ArtifactNotFound => BuildersProblem::ArtifactNotFound,
         _ => BuildersProblem::StorageUnavailable,
     }
 }
 
-fn not_saved(error: ConversationError) -> BuildersProblem {
+fn not_saved(error: ChatPortError) -> BuildersProblem {
     match error {
-        ConversationError::VersionCap => BuildersProblem::VersionCap,
-        ConversationError::Quota => BuildersProblem::LibraryFull,
-        ConversationError::InvalidInput => BuildersProblem::TooLarge,
-        ConversationError::NotADocument => BuildersProblem::NotOneFile,
-        ConversationError::IdempotencyConflict => BuildersProblem::RequestReused,
+        ChatPortError::VersionCap => BuildersProblem::VersionCap,
+        ChatPortError::Quota => BuildersProblem::LibraryFull,
+        ChatPortError::InvalidInput => BuildersProblem::TooLarge,
+        ChatPortError::NotADocument => BuildersProblem::NotOneFile,
+        ChatPortError::IdempotencyConflict => BuildersProblem::RequestReused,
         error => not_read(error),
     }
 }
@@ -72,16 +70,15 @@ fn no_place(place: &Place) -> BuildersProblem {
     }
 }
 
-fn not_made(error: ConversationError, place: &Place) -> BuildersProblem {
+fn not_made(error: ChatPortError, place: &Place) -> BuildersProblem {
     match error {
-        ConversationError::Library(LibraryRefusal::OtherOwner) if *place == Place::default() => {
+        ChatPortError::LibraryOtherOwner if *place == Place::default() => {
             BuildersProblem::ArtifactNotFound
         }
-        ConversationError::ChannelNotFound
-        | ConversationError::Library(LibraryRefusal::FolderNotFound | LibraryRefusal::OtherOwner) => {
-            no_place(place)
-        }
-        ConversationError::InvalidInput => BuildersProblem::NotOneFile,
+        ChatPortError::ProjectNotFound
+        | ChatPortError::LibraryFolderNotFound
+        | ChatPortError::LibraryOtherOwner => no_place(place),
+        ChatPortError::InvalidInput => BuildersProblem::NotOneFile,
         error => not_saved(error),
     }
 }
@@ -150,7 +147,7 @@ impl Writer {
                 app: AppNamespace::DEFAULT,
             },
             at_ms,
-            caller: ConversationCaller {
+            caller: ChatCaller {
                 organization_id,
                 principal_id,
                 surface_id: caller.credential_id.clone(),
@@ -184,7 +181,7 @@ impl Writer {
 
 impl ArtifactShelf {
     pub fn new(
-        conversations: Arc<ConversationService>,
+        conversations: Arc<ChatArtifacts>,
         pages: Arc<Pages>,
         now: UnixMilliseconds,
     ) -> Self {
@@ -270,7 +267,7 @@ impl ArtifactShelf {
                 artifact: artifact.id.to_string(),
                 version,
             })),
-            Err(ConversationError::StaleVersion) => Ok(Added::Stale {
+            Err(ChatPortError::StaleVersion) => Ok(Added::Stale {
                 newest: self.newest(artifact.id).await?,
             }),
             Err(error) => Err(not_saved(error)),

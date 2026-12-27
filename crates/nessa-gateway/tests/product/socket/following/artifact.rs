@@ -32,8 +32,12 @@ impl ArtifactFixture {
         let caller = caller(&self.inner.session, "look".into());
         let read = self
             .inner
-            .service
-            .readable_artifact(&caller, self.id())
+            .state
+            .conversation
+            .artifacts
+            .as_ref()
+            .unwrap()
+            .readable_artifact(&nessa_chat_ports::ChatCaller::from(&caller), self.id())
             .await;
         read.unwrap().change
     }
@@ -157,7 +161,14 @@ async fn spec_artstore_029_a_stranger_follows_nothing() {
     stranger.follow_artifact("plan", artifact).await;
     assert_eq!(refusal(&stranger.told("plan").await), "not_allowed");
     let gone = caller(&inner.session, "elsewhere".into());
-    let deleted = inner.service.delete_artifact(gone, fixture.id()).await;
+    let deleted = inner
+        .state
+        .conversation
+        .artifacts
+        .as_ref()
+        .unwrap()
+        .delete_artifact(nessa_chat_ports::ChatCaller::from(&gone), fixture.id())
+        .await;
     deleted.unwrap();
     assert_eq!(refusal(&client.told("plan").await), "not_allowed");
     stranger.close().await;

@@ -1,7 +1,7 @@
 use nessa_artifacts::domain::Place;
 use nessa_product_values::shapes::{ArtifactKind, ArtifactPlace};
 
-use crate::application::{library_place, ArtifactKind as Kind};
+use crate::{library_place, ArtifactKind as Kind};
 
 pub fn place_asked(place: &ArtifactPlace) -> Option<Place> {
     library_place(place.folder_id.as_deref(), place.project_id.as_deref())

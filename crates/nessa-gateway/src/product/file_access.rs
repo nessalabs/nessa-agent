@@ -11,7 +11,6 @@ use super::conversation::caller as by;
 use super::read_access::{admit_conversation, peer_artifact_read};
 use super::shared_chat::{read_shared_file, SharedFileRead, SharedFileRequest};
 use super::state::ProductRouteState;
-use crate::conversation::application::error_code;
 
 pub struct FileAccess(ProductRouteState);
 
@@ -31,13 +30,14 @@ impl FileAccess {
         max_bytes: usize,
     ) -> Bytes {
         own_session(&self.0, caller.session()).await?;
-        let service = self.0.conversation.service.as_ref();
-        let service = service.ok_or(SessionErrorCode::NotSupported.as_str())?;
+        let artifacts = self.0.conversation.artifacts.as_ref();
+        let artifacts = artifacts.ok_or(SessionErrorCode::NotSupported.as_str())?;
         let reader = by(caller.session(), caller.frame().to_owned());
-        service
+        let reader = nessa_chat_ports::ChatCaller::from(&reader);
+        artifacts
             .read_artifact_file(&reader, artifact, file, offset, max_bytes)
             .await
-            .map_err(|error| error_code(&error).as_str())
+            .map_err(|error| port_error_code(&error).as_str())
     }
 
     pub async fn of_a_chat(
@@ -133,9 +133,9 @@ async fn read_published(
     let not_held = || Err(SessionErrorCode::AttachmentNotFound.as_str());
     let Some(store) = state
         .conversation
-        .service
+        .artifacts
         .as_ref()
-        .and_then(|service| service.artifact_store())
+        .and_then(|artifacts| artifacts.artifact_store())
     else {
         return not_held();
     };
@@ -146,6 +146,19 @@ async fn read_published(
         Ok(bytes) => Ok(bytes),
         Err(ArtifactStoreError::NotFound) => not_held(),
         Err(_) => Err(SessionErrorCode::Busy.as_str()),
+    }
+}
+
+fn port_error_code(error: &nessa_chat_ports::ChatPortError) -> SessionErrorCode {
+    use nessa_chat_ports::ChatPortError;
+    match error {
+        ChatPortError::NotFound
+        | ChatPortError::ArtifactNotFound
+        | ChatPortError::Unauthorized => SessionErrorCode::SessionNotFound,
+        ChatPortError::Deleted => SessionErrorCode::SessionDeleted,
+        ChatPortError::InvalidInput => SessionErrorCode::InvalidRequest,
+        ChatPortError::MethodUnavailable => SessionErrorCode::NotSupported,
+        _ => SessionErrorCode::Busy,
     }
 }
 

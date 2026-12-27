@@ -1,5 +1,5 @@
 use super::super::{
-    ConversationCaller, ConversationError, ConversationService, Inner, LiveConversation,
+    ConversationCaller, ConversationError, ConversationService, LiveConversation,
 };
 use nessa_agent_domain::agent_execution::executions::{
     ExecutionId, ExecutionOutcome, InvocationStage, MessageKind, Resumption, SchedulingCause,
@@ -13,19 +13,14 @@ use nessa_agent_ports::agent_execution::{
     sessions::{InvocationRecord, SessionSnapshot},
 };
 use nessa_conversation_core::ConversationId;
-use std::{
-    collections::HashSet,
-    ops::Deref,
-    sync::{Arc, Weak},
-    time::Duration,
-};
+use std::{collections::HashSet, ops::Deref, sync::Arc, time::Duration};
 
 pub(in crate::application::service) const SETTLING_LOOKS: usize = 50;
 pub(in crate::application::service) const SETTLING_LOOK_DELAY: Duration =
     Duration::from_millis(100);
 
 pub struct SettledTurnHook {
-    pub service: Weak<Inner>,
+    pub service: super::super::WeakService,
     pub conversation: ConversationId,
     pub lease: LeaseId,
 }
@@ -40,13 +35,12 @@ impl InvocationHook for SettledTurnHook {
         context: &InvocationContext<'_>,
         result: &Result<ExecutionOutcome, AgentError>,
     ) -> Result<(), HookError> {
-        let Some(inner) = self.service.upgrade() else {
+        let Some(service) = self.service.upgrade() else {
             return Ok(());
         };
         let Ok(runtime) = tokio::runtime::Handle::try_current() else {
             return Ok(());
         };
-        let service = ConversationService { inner };
         if service
             .inner
             .sending

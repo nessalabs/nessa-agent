@@ -1,11 +1,6 @@
-use super::super::{
-    to_its_end, ConversationError, ConversationFolder, ConversationService, LiveConversation,
-};
-use super::artifacts::{store_error, write_request};
-use super::live_documents::{agent_author, is_live, live_request, whole_text, SaveError};
-use crate::application::{
-    media_type_for, AgentToolSource, FileChunks, FolderFileRefusal, FolderFiles,
-};
+use crate::artifacts::{store_error, write_request, ChatAgentSource};
+use crate::live_documents::{agent_author, is_live, live_request, whole_text, SaveError};
+use crate::{run_under_lease, to_its_end, ChatArtifacts};
 use nessa_agent_domain::common::value_objects::{MediaType, Sha256Digest};
 use nessa_agent_ports::agent_execution::{
     permissions::ActionContext,
@@ -18,9 +13,12 @@ use nessa_artifacts::{
     },
     domain::{Refusal, WholeWriter},
 };
+use nessa_chat_ports::{
+    media_type_for, ChatFolder, ChatPortError, FileChunks, FolderFileRefusal,
+};
 use nessa_docs::application::{NewText, Save};
 use sha2::{Digest, Sha256};
-use std::{sync::Arc, time::Duration};
+use std::time::Duration;
 
 pub const MAX_DOCUMENT_BYTES: usize = 8 * 1024 * 1024;
 
@@ -46,7 +44,7 @@ pub struct PublishOver {
 
 #[derive(Debug)]
 pub enum PublishFileError {
-    Conversation(ConversationError),
+    Port(ChatPortError),
     Elsewhere,
     NoFolder,
     Folder(FolderFileRefusal),
@@ -70,7 +68,7 @@ pub enum PublishFileError {
 impl PublishFileError {
     pub fn code(&self) -> &'static str {
         match self {
-            Self::Conversation(_) | Self::Unavailable => "publish_unavailable",
+            Self::Port(_) | Self::Unavailable => "publish_unavailable",
             Self::Elsewhere => "elsewhere",
             Self::NoFolder => "no_folder",
             Self::Folder(refusal) => refusal.code(),
@@ -91,31 +89,30 @@ impl PublishFileError {
         }
     }
 
-    pub(in crate::application::service) fn of_store(error: ArtifactStoreError) -> Self {
+    pub(crate) fn of_store(error: ArtifactStoreError) -> Self {
         match error {
             ArtifactStoreError::Size => Self::Folder(FolderFileRefusal::TooLarge),
             ArtifactStoreError::Records(RecordsError::Refused(Refusal::ChatGone)) => {
                 Self::LeaseEnded
             }
-            error => Self::of_service(store_error(error)),
+            error => Self::of_port(store_error(error)),
         }
     }
 
-    pub(in crate::application::service) fn of_service(error: ConversationError) -> Self {
+    pub(crate) fn of_port(error: ChatPortError) -> Self {
         match error {
-            ConversationError::ArtifactNotFound => Self::NotFound,
-            ConversationError::CommentTargetGone => Self::CommentTargetGone,
-            ConversationError::StaleVersion => Self::Stale,
-            ConversationError::ReplaceRequired => Self::ReplaceRequired,
-            ConversationError::NotADocument => Self::NotADocument,
-            ConversationError::VersionCap => Self::VersionCap,
-            ConversationError::Quota => Self::Quota,
-            ConversationError::OutputsFull => Self::Full,
-            ConversationError::IdempotencyConflict => Self::RequestConflict,
-            ConversationError::Unavailable | ConversationError::MethodUnavailable => {
-                Self::Unavailable
-            }
-            error => Self::Conversation(error),
+            ChatPortError::ArtifactNotFound => Self::NotFound,
+            ChatPortError::CommentTargetGone => Self::CommentTargetGone,
+            ChatPortError::StaleVersion => Self::Stale,
+            ChatPortError::ReplaceRequired => Self::ReplaceRequired,
+            ChatPortError::NotADocument => Self::NotADocument,
+            ChatPortError::VersionCap => Self::VersionCap,
+            ChatPortError::Quota => Self::Quota,
+            ChatPortError::OutputsFull => Self::Full,
+            ChatPortError::IdempotencyConflict => Self::RequestConflict,
+            ChatPortError::LeaseEnded => Self::LeaseEnded,
+            ChatPortError::Unavailable | ChatPortError::MethodUnavailable => Self::Unavailable,
+            error => Self::Port(error),
         }
     }
 }
@@ -124,18 +121,12 @@ impl From<SaveError> for PublishFileError {
     fn from(error: SaveError) -> Self {
         match error {
             SaveError::TooLarge => Self::Folder(FolderFileRefusal::TooLarge),
-            error => Self::of_service(error.into()),
+            error => Self::of_port(error.into()),
         }
     }
 }
 
-pub(in crate::application::service) fn unix_ms(at: std::time::SystemTime) -> u64 {
-    at.duration_since(std::time::UNIX_EPOCH).map_or(0, |since| {
-        u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
-    })
-}
-
-pub(in crate::application::service) fn fresh_id() -> Option<ArtifactId> {
+pub(crate) fn fresh_id() -> Option<ArtifactId> {
     let mut fresh = [0; 16];
     getrandom::fill(&mut fresh).ok()?;
     Some(ArtifactId::from_bytes(fresh))
@@ -166,28 +157,15 @@ async fn read_whole(
     Ok(content)
 }
 
-impl ConversationService {
-    pub(in crate::application::service) fn folder_files(&self) -> Option<Arc<dyn FolderFiles>> {
-        self.inner.publishing.folder_files.get().cloned()
-    }
-
-    pub fn bind_folder_files(&self, files: Arc<dyn FolderFiles>) {
-        let _ = self.inner.publishing.folder_files.set(files);
-    }
-
-    pub(in crate::application::service) fn agent_source(
-        source: &AgentToolSource,
-    ) -> ArtifactSource {
+impl ChatArtifacts {
+    pub(crate) fn agent_source(source: &ChatAgentSource) -> ArtifactSource {
         ArtifactSource::Lease {
             lease: source.lease.clone(),
             turn: Some(source.execution.clone()),
         }
     }
 
-    pub(in crate::application::service) fn lease_write(
-        source: &AgentToolSource,
-        actor: ActionContext,
-    ) -> LeaseWrite {
+    pub(crate) fn lease_write(source: &ChatAgentSource, actor: ActionContext) -> LeaseWrite {
         LeaseWrite {
             lease: source.lease.clone(),
             turn: Some(source.execution.clone()),
@@ -195,96 +173,96 @@ impl ConversationService {
         }
     }
 
-    pub(in crate::application::service) async fn write_under_lease(
+    pub(crate) async fn write_under_lease(
         &self,
-        source: &AgentToolSource,
-        live: Arc<LiveConversation>,
+        source: &ChatAgentSource,
         content: Vec<u8>,
         write: impl FnOnce(ArtifactOwner) -> ArtifactWrite + Send + 'static,
     ) -> Result<Written, PublishFileError> {
-        let store = self.artifacts().map_err(PublishFileError::of_service)?;
+        let store = self.artifacts().map_err(PublishFileError::of_port)?;
         let placed = store
             .place(content)
             .await
             .map_err(PublishFileError::of_store)?;
         let service = self.clone();
-        let conversation = source.source.clone();
+        let conversation = source.conversation.clone();
         let lease = Self::lease_write(source, Self::agent_actor(source)?);
         let written = to_its_end(async move {
-            let steady = service.inner.owner_moves.steady().await;
+            let steady = service.facts().owners_steady().await;
             let owner = service
                 .owner_now(&conversation, &steady)
                 .await
-                .map_err(PublishFileError::of_service)?;
-            live.agent
-                .session()
-                .while_lease_writes(&lease, placed.record(write(owner)))
-                .await
-                .map_err(|_| PublishFileError::LeaseEnded)?
-                .map_err(PublishFileError::of_store)
+                .map_err(PublishFileError::of_port)?;
+            run_under_lease(service.facts(), &conversation, &lease, async move {
+                placed.record(write(owner)).await
+            })
+            .await
+            .map_err(PublishFileError::of_port)?
+            .map_err(PublishFileError::of_store)
         })
         .await
-        .map_err(PublishFileError::of_service)??;
+        .map_err(PublishFileError::of_port)??;
         self.artifacts_changed(written.id).await;
         Ok(written)
     }
 
-    pub(in crate::application::service) async fn save_live_under_lease(
+    pub(crate) async fn save_live_under_lease(
         &self,
-        source: &AgentToolSource,
-        live: Arc<LiveConversation>,
+        source: &ChatAgentSource,
         listed: Artifact,
         actor: ActionContext,
         save: Save,
     ) -> Result<Result<Written, SaveError>, PublishFileError> {
         let service = self.clone();
-        let (conversation, caller) = (source.source.clone(), source.caller.clone());
+        let (conversation, caller) = (source.conversation.clone(), source.caller.clone());
         let lease = Self::lease_write(source, actor);
-        let of_service = PublishFileError::of_service;
+        let of_port = PublishFileError::of_port;
         to_its_end(async move {
             if let Err(refusal) = service.ready_live(&listed).await {
                 return Ok(Err(refusal));
             }
-            let steady = service.inner.owner_moves.steady().await;
+            let steady = service.facts().owners_steady().await;
             let owner = service.owner_now(&conversation, &steady).await;
-            let owner = owner.map_err(of_service)?.owner;
+            let owner = owner.map_err(of_port)?.owner;
             service
                 .move_artifacts(&caller, &conversation, &owner)
                 .await
-                .map_err(of_service)?;
-            let taking = service.take_live(&conversation, &listed, &save);
-            let taken = live
-                .agent
-                .session()
-                .while_lease_writes(&lease, taking)
-                .await
-                .map_err(|_| PublishFileError::LeaseEnded)?
-                .map_err(of_service)?;
+                .map_err(of_port)?;
+            let taking_service = service.clone();
+            let taking_chat = conversation.clone();
+            let taking_listed = listed.clone();
+            let taking_save = save.clone();
+            let taken = run_under_lease(service.facts(), &conversation, &lease, async move {
+                taking_service
+                    .take_live(&taking_chat, &taking_listed, &taking_save)
+                    .await
+            })
+            .await
+            .map_err(of_port)?
+            .map_err(of_port)?;
             drop(steady);
             Ok(service.finish_live(&listed, &save, taken).await)
         })
         .await
-        .map_err(of_service)?
+        .map_err(of_port)?
     }
 
-    pub(in crate::application::service) fn agent_actor(
-        source: &AgentToolSource,
-    ) -> Result<ActionContext, PublishFileError> {
+    pub(crate) fn agent_actor(source: &ChatAgentSource) -> Result<ActionContext, PublishFileError> {
         let caller = &source.caller;
         ActionContext::new(
             caller.principal_id.as_str(),
             caller.surface_id.as_str(),
             caller.action_id.as_str(),
         )
-        .map_err(|_| PublishFileError::Conversation(ConversationError::InvalidInput))
+        .map_err(|_| PublishFileError::Port(ChatPortError::InvalidInput))
     }
 
     async fn published_before(
         &self,
         written: Written,
     ) -> Result<PublishedFileAnswer, PublishFileError> {
-        let gone = || PublishFileError::of_service(ConversationError::ArtifactNotFound);
-        let store = self.artifacts().map_err(PublishFileError::of_service)?;
+        let gone = || PublishFileError::of_port(ChatPortError::ArtifactNotFound);
+        let store = self.artifacts().map_err(PublishFileError::of_port)?;
         let artifact = store
             .artifact(written.id)
             .await
@@ -308,19 +286,20 @@ impl ConversationService {
 
     pub async fn read_folder_file(
         &self,
-        source: &AgentToolSource,
+        source: &ChatAgentSource,
         path: &str,
         most: usize,
     ) -> Result<Vec<u8>, PublishFileError> {
         let files = self.folder_files().ok_or(PublishFileError::Unavailable)?;
         let folder = match self
-            .conversation_folder(&source.source)
+            .facts()
+            .folder(&source.conversation)
             .await
-            .map_err(PublishFileError::Conversation)?
+            .map_err(PublishFileError::Port)?
         {
-            ConversationFolder::Folder(folder) => folder,
-            ConversationFolder::Elsewhere => return Err(PublishFileError::Elsewhere),
-            ConversationFolder::Missing => return Err(PublishFileError::NoFolder),
+            ChatFolder::Folder(folder) => folder,
+            ChatFolder::Elsewhere => return Err(PublishFileError::Elsewhere),
+            ChatFolder::Missing => return Err(PublishFileError::NoFolder),
         };
         let too_large = || PublishFileError::Folder(FolderFileRefusal::TooLarge);
         let mut file = files
@@ -342,35 +321,29 @@ impl ConversationService {
 
     pub async fn publish_file(
         &self,
-        source: AgentToolSource,
+        source: ChatAgentSource,
         path: &str,
         name: Option<String>,
         over: Option<PublishOver>,
     ) -> Result<PublishedFileAnswer, PublishFileError> {
-        let files = self
-            .inner
-            .publishing
-            .folder_files
-            .get()
-            .cloned()
-            .ok_or(PublishFileError::Unavailable)?;
+        let files = self.folder_files().ok_or(PublishFileError::Unavailable)?;
         let folder = match self
-            .conversation_folder(&source.source)
+            .facts()
+            .folder(&source.conversation)
             .await
-            .map_err(PublishFileError::Conversation)?
+            .map_err(PublishFileError::Port)?
         {
-            ConversationFolder::Folder(folder) => folder,
-            ConversationFolder::Elsewhere => return Err(PublishFileError::Elsewhere),
-            ConversationFolder::Missing => return Err(PublishFileError::NoFolder),
+            ChatFolder::Folder(folder) => folder,
+            ChatFolder::Elsewhere => return Err(PublishFileError::Elsewhere),
+            ChatFolder::Missing => return Err(PublishFileError::NoFolder),
         };
         let requested_name = name
             .map(ArtifactName::new)
             .transpose()
             .map_err(|_| PublishFileError::InvalidName)?;
-        let live = self
-            .live(&source.source)
-            .await
-            .ok_or(PublishFileError::LeaseEnded)?;
+        if !self.facts().is_running(&source.conversation).await {
+            return Err(PublishFileError::LeaseEnded);
+        }
         let author = Self::agent_actor(&source)?;
         let request = write_request(
             &source.caller.action_id,
@@ -385,13 +358,13 @@ impl ConversationService {
                 ]))
             ]),
         )
-        .map_err(PublishFileError::of_service)?;
-        let _slot = self.inner.records.publishes().lock(&source.source).await;
+        .map_err(PublishFileError::of_port)?;
+        let _slot = self.lock_publish(&source.conversation).await;
         if let Some(written) = self
             .artifacts()
-            .map_err(PublishFileError::of_service)?
+            .map_err(PublishFileError::of_port)?
             .answered(
-                RequestScope::Chat(source.source.clone()),
+                RequestScope::Chat(source.conversation.clone()),
                 author.clone(),
                 request.clone(),
             )
@@ -403,9 +376,9 @@ impl ConversationService {
         let live_over = match &over {
             Some(over) => {
                 let listed = self
-                    .linked_artifact(&source.source, over.artifact)
+                    .linked_artifact(&source.conversation, over.artifact)
                     .await
-                    .map_err(PublishFileError::of_service)?;
+                    .map_err(PublishFileError::of_port)?;
                 is_live(listed.newest.file.media_type()).then_some((listed, over.clone()))
             }
             None => None,
@@ -413,13 +386,12 @@ impl ConversationService {
         if let Some((listed, _)) = &live_over {
             let (asked, request) = (agent_author(&source, &author), live_request(&request));
             let answered = self.saved_live(listed, &asked, &request).await;
-            if let Some(written) = answered.map_err(PublishFileError::of_service)? {
+            if let Some(written) = answered.map_err(PublishFileError::of_port)? {
                 return self.published_before(written).await;
             }
         }
         let _room = self
             .inner
-            .publishing
             .publishes
             .try_acquire()
             .map_err(|_| PublishFileError::Busy)?;
@@ -442,7 +414,7 @@ impl ConversationService {
                 return Err(PublishFileError::NotADocument);
             }
             let (base, text) = (over.base_version, whole_text(content));
-            let text = text.map_err(PublishFileError::of_service)?;
+            let text = text.map_err(PublishFileError::of_port)?;
             let save = Save {
                 author: agent_author(&source, &author),
                 request: live_request(&request),
@@ -453,7 +425,7 @@ impl ConversationService {
                 thread: None,
             };
             let written = self
-                .save_live_under_lease(&source, live, listed, author, save)
+                .save_live_under_lease(&source, listed, author, save)
                 .await??;
             return self.published_before(written).await;
         }
@@ -468,13 +440,13 @@ impl ConversationService {
             }
             Some(over) => {
                 let listed = self
-                    .linked_artifact(&source.source, over.artifact)
+                    .linked_artifact(&source.conversation, over.artifact)
                     .await
-                    .map_err(PublishFileError::of_service)?;
+                    .map_err(PublishFileError::of_port)?;
                 let replaced = if over.replace {
                     self.replacement(&listed, over.base_version, &content)
                         .await
-                        .map_err(PublishFileError::of_service)?
+                        .map_err(PublishFileError::of_port)?
                 } else {
                     None
                 };
@@ -488,14 +460,15 @@ impl ConversationService {
         };
         let fresh = fresh_id().ok_or(PublishFileError::Unavailable)?;
         let project = self
-            .project_of_chat(&source.source)
+            .project_of_chat(&source.conversation)
             .await
-            .map_err(PublishFileError::of_service)?;
+            .map_err(PublishFileError::of_port)?;
         let (conversation, under, media_type) =
-            (source.source.clone(), name.clone(), media.clone());
+            (source.conversation.clone(), name.clone(), media.clone());
         let published_by = Self::agent_source(&source);
+        let recorded_at_ms = self.facts().now_ms();
         let written = self
-            .write_under_lease(&source, live, content, move |owner| ArtifactWrite {
+            .write_under_lease(&source, content, move |owner| ArtifactWrite {
                 target: match over {
                     None => WriteTarget::Named {
                         conversation: conversation.clone(),
@@ -519,7 +492,7 @@ impl ConversationService {
                     source: published_by,
                     author,
                     contributors: Vec::new(),
-                    recorded_at_ms: unix_ms(nessa_timer::clock::wall_now()),
+                    recorded_at_ms,
                 },
             })
             .await?;

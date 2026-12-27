@@ -12,6 +12,8 @@ nessa-agent-ports = { path = "../nessa-agent-ports" }
 nessa-artifacts = { path = "../nessa-artifacts" }
 nessa-browser-contracts = { path = "../nessa-browser-contracts" }
 nessa-changes = { path = "../nessa-changes" }
+nessa-chat-artifacts = { workspace = true }
+nessa-chat-ports = { workspace = true }
 nessa-contract-sessions = { path = "../nessa-contract-sessions" }
 nessa-conversation = { path = "../nessa-conversation" }
 nessa-conversation-core = { path = "../nessa-conversation-core" }

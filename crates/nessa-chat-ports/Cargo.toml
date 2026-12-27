@@ -8,6 +8,7 @@ description = "Contracts between conversation orchestration and extracted chat p
 
 [dependencies]
 async-trait = "0.1"
+nessa-agent-domain = { path = "../nessa-agent-domain" }
 nessa-agent-ports = { path = "../nessa-agent-ports" }
 nessa-auth-core = { path = "../nessa-auth-core" }
 nessa-conversation-core = { path = "../nessa-conversation-core" }

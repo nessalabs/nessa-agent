@@ -5,8 +5,8 @@ use nessa_contract_work::methods::{FoldersList, FoldersListError};
 use nessa_contract_work::shapes::{
     ArtifactFolder, ArtifactReach, FoldersListParams, FoldersListResult,
 };
+use nessa_chat_artifacts::library_wire::place_told;
 use nessa_conversation::domain::ChannelId;
-use nessa_conversation::library_wire::place_told;
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_product_values::Method;
 use nessa_product_values::SharedRefusal;

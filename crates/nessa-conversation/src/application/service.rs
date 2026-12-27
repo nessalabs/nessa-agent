@@ -83,25 +83,8 @@ use nessa_session_view::view::{
 };
 use nessa_types::agents::AgentId;
 use nessa_types::app_identity::ExtensionAppId;
-pub use publishing::artifact_comments::{
-    ArtifactCommentsView, ArtifactRepliesView, CommentAnswer, CommentAsk, CommentReader,
-    ShownThread,
-};
-pub use publishing::artifact_library::{
-    LibraryAsk, LibraryCursor, LibraryPage, LibraryReach, LibraryRow, LibrarySort, LIBRARY_APPS,
-    LIBRARY_FACETS, LIBRARY_KINDS_ARTIFACTS, LIBRARY_KINDS_CHATS, LIBRARY_SCAN_BUDGET,
-    OWNER_ARTIFACT_READ, SHARE_READ,
-};
-pub use publishing::artifact_opened::OPENED_MARK_FORWARD_MS;
-pub use publishing::artifact_readers::{ArtifactAdmission, ArtifactReach};
-pub use publishing::artifact_reads::{ArtifactRow, ArtifactText, ArtifactsPage, ReadArtifactError};
-pub use publishing::artifacts::{
-    artifact_view, AppArtifactSave, ArtifactIndexEntry, ArtifactListing, ArtifactRevise,
-    EditArtifactError, MAX_APP_ARTIFACT_BYTES,
-};
-pub use publishing::publish_file::{
-    PublishFileError, PublishOver, PublishedFileAnswer, MAX_DOCUMENT_BYTES, PUBLISH_READ,
-};
+pub use chat_ports::{OWNER_ARTIFACT_READ, SHARE_READ};
+pub use publishing::artifacts::{AppArtifactSave, ArtifactRevise, MAX_APP_ARTIFACT_BYTES};
 pub use reading::changes::{ChangesFailure, ConversationChanges};
 pub use reading::list_feed::{ChangePage, ListChange, ListChanges, ListScope};
 pub use reading::project_view::{
@@ -1262,6 +1245,35 @@ pub trait OpenPreparation: Send + Sync {
 #[derive(Clone)]
 pub struct ConversationService {
     inner: Arc<Inner>,
+    parts: Arc<OnceLock<Arc<dyn nessa_chat_ports::ChatParts>>>,
+}
+
+#[derive(Clone)]
+pub(super) struct WeakService {
+    inner: std::sync::Weak<Inner>,
+    parts: std::sync::Weak<OnceLock<Arc<dyn nessa_chat_ports::ChatParts>>>,
+}
+
+impl WeakService {
+    pub(super) fn upgrade(&self) -> Option<ConversationService> {
+        Some(ConversationService {
+            inner: self.inner.upgrade()?,
+            parts: self.parts.upgrade()?,
+        })
+    }
+
+    pub(super) fn is_alive(&self) -> bool {
+        self.inner.strong_count() > 0 && self.parts.strong_count() > 0
+    }
+}
+
+impl ConversationService {
+    pub(super) fn downgrade(&self) -> WeakService {
+        WeakService {
+            inner: Arc::downgrade(&self.inner),
+            parts: Arc::downgrade(&self.parts),
+        }
+    }
 }
 fn supervised<T: Send + 'static>(
     operation: impl Future<Output = Result<T, ConversationError>> + Send + 'static,
@@ -1738,6 +1750,7 @@ impl ConversationService {
                 reading: reading::ReadingState::new(),
                 publishing: publishing::PublishingState::new(),
             }),
+            parts: Arc::new(OnceLock::new()),
         })
     }
 
@@ -2463,8 +2476,7 @@ fn awaits_uploaded_input(snapshot: Option<&SessionSnapshot>) -> bool {
     })
 }
 
-pub use publishing::artifact_changes::{ArtifactChatRow, ArtifactChatsPage};
-pub use publishing::library_places::{library_place, FoldersPage, LibraryChange, NewArtifact};
+
 pub use reading::activity::{Drain, GatewayActivity};
 pub use reading::event_read::{
     event_error_code, project_events, validate_event_cursor, ConversationEventError, EventProgress,
@@ -2608,8 +2620,18 @@ impl ConversationService {
     pub fn test_lease_write(
         source: &crate::application::AgentToolSource,
     ) -> Option<nessa_agent_ports::agent_execution::sessions::LeaseWrite> {
-        let actor = Self::agent_actor(source).ok()?;
-        Some(Self::lease_write(source, actor))
+        let caller = source.caller();
+        let actor = nessa_agent_ports::agent_execution::permissions::ActionContext::new(
+            caller.principal_id.as_str(),
+            caller.surface_id.as_str(),
+            caller.action_id.as_str(),
+        )
+        .ok()?;
+        Some(nessa_agent_ports::agent_execution::sessions::LeaseWrite {
+            lease: source.lease_id().clone(),
+            turn: Some(source.execution_id().clone()),
+            actor,
+        })
     }
 }
 

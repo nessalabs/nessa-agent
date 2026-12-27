@@ -3495,7 +3495,7 @@
           "type": "array",
           "maxItems": 15,
           "uniqueItems": true,
-          "x-whole": "crates/nessa-conversation/src/application/publish_file.rs#ArtifactKind",
+          "x-whole": "crates/nessa-chat-ports/src/folder_files.rs#ArtifactKind",
           "items": { "$ref": "#/$defs/ArtifactKind" },
           "description": "The kinds of artifact that pass every filter of this ask but kind, in ArtifactKind order: what a kind filter can usefully offer. Only on a first page (no cursor), counted per chat over every chat the caller may read, and only when the gateway lists at most 65536 artifacts in all and has at most 4096 chats holding a listed artifact that matches the query and 65536 distinct owners, chats, media types and apps among them, readable or not, and the policy decided each of them; absent otherwise, and then nothing is known about which kinds exist."
         },
@@ -3503,7 +3503,7 @@
           "type": "array",
           "maxItems": 64,
           "uniqueItems": true,
-          "x-whole": "crates/nessa-conversation/src/application/service/publishing/artifact_library.rs#LIBRARY_APPS",
+          "x-whole": "crates/nessa-chat-artifacts/src/artifact_library.rs#LIBRARY_APPS",
           "items": {
             "type": "string",
             "minLength": 1,

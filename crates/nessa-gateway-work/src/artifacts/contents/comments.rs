@@ -8,8 +8,8 @@ use nessa_contract_work::shapes::{
     ArtifactCommentResult, ArtifactsAddCommentParams, ArtifactsAddReplyParams,
     ArtifactsResolveCommentParams,
 };
-use nessa_conversation::application::{CommentAnswer, CommentAsk};
-use nessa_conversation::artifact_wire::{people_in, thread_told};
+use nessa_chat_artifacts::artifact_wire::{people_in, thread_told};
+use nessa_chat_artifacts::{CommentAnswer, CommentAsk};
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_product_values::shapes::ArtifactAnchor;
 use nessa_product_values::Method;

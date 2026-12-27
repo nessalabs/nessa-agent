@@ -8,10 +8,11 @@ use nessa_conversation::application::{
     ThreadReport, ThreadStart, ThreadTurn, WindowControlError, WindowControlVia, WindowReading,
     WindowTarget, CREATE_STEP, MAX_EVENT_READERS, PLACE_REFUSED,
 };
+use nessa_chat_artifacts::{ChatArtifacts, PublishOver};
 use nessa_conversation::application::{
     format_stale_rule_basis, AccessRequestOutcome, ChainEnd, DecisionScreenInput,
     DecisionScreenOutcome, DirectoryToolAnswer, DirectoryToolRequest, HelperNotesEditInput,
-    HelperProposeRuleInput, PublishOver, TurnChain, TurnOrigin, TurnReading, ACCESS_ABOVE_CALLER,
+    HelperProposeRuleInput, TurnChain, TurnOrigin, TurnReading, ACCESS_ABOVE_CALLER,
     ASK_OWNER_TOOL, DECISION_SCREEN_TOOL, HELPER_LIST_PROJECT_ARTIFACTS_TOOL,
     HELPER_NOTES_EDIT_TOOL, HELPER_PROPOSE_RULE_TOOL, HELPER_READ_CHAT_TOOL,
     HELPER_READ_PROJECT_ARTIFACT_TOOL, HELPER_READ_PROJECT_CONTEXT_TOOL, MAX_CHAT_READ_TURNS,
@@ -79,6 +80,7 @@ const REPLY_CUT: &str = "\n[cut to fit]";
 
 pub struct ConversationTools {
     service: OnceLock<ConversationService>,
+    artifacts: OnceLock<Arc<ChatArtifacts>>,
     transcript_tools: Vec<Value>,
     readers: Arc<SourcePermits>,
     agents: Arc<dyn ListedAgents>,
@@ -87,6 +89,7 @@ impl ConversationTools {
     pub fn new(agents: Arc<dyn ListedAgents>) -> Arc<Self> {
         Arc::new(Self {
             service: OnceLock::new(),
+            artifacts: OnceLock::new(),
             transcript_tools: super::transcript_tools::definitions(),
             readers: Arc::new(SourcePermits::new(MAX_EVENT_READERS)),
             agents,
@@ -94,6 +97,9 @@ impl ConversationTools {
     }
     pub fn attach(&self, service: ConversationService) {
         let _ = self.service.set(service);
+    }
+    pub fn attach_artifacts(&self, artifacts: Arc<ChatArtifacts>) {
+        let _ = self.artifacts.set(artifacts);
     }
 }
 impl BuiltInServer for ConversationTools {
@@ -578,6 +584,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
         mut stop: watch::Receiver<bool>,
     ) -> BuiltInFuture {
         let service = self.service.get().cloned();
+        let artifacts = self.artifacts.get().cloned();
         let source = ConversationId::new(session.as_str());
         let readers = self.readers.clone();
         let agents = self.agents.clone();
@@ -632,7 +639,16 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
                     Err(code) => failed(&code),
                 }
             } else if super::artifact_tools::is_artifact_tool(&tool) {
-                match super::artifact_tools::run(service, source, call, tool, arguments, stop).await
+                match super::artifact_tools::run(
+                    service,
+                    artifacts,
+                    source,
+                    call,
+                    tool,
+                    arguments,
+                    stop,
+                )
+                .await
                 {
                     Ok(value) => answer(value),
                     Err(code) => failed(&code),
@@ -648,7 +664,17 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
                 if tool == "create_thread" && unlisted_agent(&agents.listed(), &arguments) {
                     return failed("invalid_request").into();
                 }
-                match run(service, source, call, tool, arguments, stop, &mut delivered).await {
+                match run(
+                    (service, artifacts),
+                    source,
+                    call,
+                    tool,
+                    arguments,
+                    stop,
+                    &mut delivered,
+                )
+                .await
+                {
                     Ok(value) => answer(value),
                     Err(code) => failed(&code),
                 }
@@ -1302,7 +1328,7 @@ fn unlisted_agent(listed: &nessa_types::agents::AgentRegistry, arguments: &Value
 }
 
 async fn run(
-    service: ConversationService,
+    (service, artifacts): (ConversationService, Option<Arc<ChatArtifacts>>),
     source: ConversationId,
     call: String,
     tool: String,
@@ -2025,8 +2051,10 @@ async fn run(
                 (None, None) | (Some(_), None) => return Err("replace_required".to_owned()),
                 (None, Some(_)) => return Err("invalid_request".to_owned()),
             };
-            let published = service
-                .publish_file(source, &args.path, args.name, over)
+            let artifacts = artifacts.ok_or_else(|| "publish_unavailable".to_owned())?;
+            let chat_source = super::artifact_tools::agent_source(&source);
+            let published = artifacts
+                .publish_file(chat_source, &args.path, args.name, over)
                 .await
                 .map_err(|error| error.code().to_owned())?;
             Ok(json!({

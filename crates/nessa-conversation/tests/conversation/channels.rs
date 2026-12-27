@@ -193,6 +193,8 @@ struct Bound {
 
 struct Fixture {
     service: ConversationService,
+    artifacts: Arc<nessa_chat_artifacts::ChatArtifacts>,
+    artifact_store: nessa_artifacts::application::ArtifactStore,
     source: Arc<RecordingSource>,
     settings: Arc<crate::conversation_test_support::RecordingSettingsAudit>,
     folders: TableFolders,
@@ -414,7 +416,8 @@ impl Fixture {
             Some(absolute("/work/default")),
         )
         .unwrap();
-        crate::conversation_test_support::bind_memory_artifacts(&service);
+        let (artifact_store, artifacts) =
+            crate::conversation_test_support::bind_memory_chat_artifacts(&service);
         service.bind_commands(storage);
         let kept = Arc::new(LocalChannelStore::open(&root.join("channels.sqlite3")).unwrap());
         service.bind_reply_styles(kept.clone());
@@ -424,6 +427,8 @@ impl Fixture {
         service.bind_settings_audit(settings.clone());
         Self {
             service,
+            artifacts,
+            artifact_store,
             source,
             settings,
             folders,
@@ -2782,7 +2787,7 @@ async fn spec_plugin_011_deleting_an_apps_project_removes_it_and_only_its_chats(
             .await
             .unwrap();
     }
-    let store = fixture.service.artifact_store().unwrap().clone();
+    let store = fixture.artifact_store.clone();
     for (index, chat) in [&by_app, &by_person, &elsewhere].into_iter().enumerate() {
         let record = crate::application::load_conversation(fixture.metadata.as_ref(), chat)
             .await
@@ -3395,13 +3400,13 @@ async fn spec_plugin_010_an_app_saves_an_artifact_for_the_person_in_a_chat_made_
         Some("Cells study sheet.md")
     );
     let listing = fixture
-        .service
+        .artifacts
         .artifact_versions(
-            &crate::application::ArtifactReach::Chat(
+            &nessa_chat_artifacts::ArtifactReach::Chat(
                 chat.clone(),
-                crate::application::CommentReader::Checked,
+                nessa_chat_artifacts::CommentReader::Checked,
             ),
-            &caller("person", "read"),
+            &nessa_chat_ports::ChatCaller::from(&caller("person", "read")),
             &written.id,
         )
         .await
@@ -3500,13 +3505,13 @@ async fn spec_plugin_010_an_app_saves_an_artifact_for_the_person_in_a_chat_made_
         .is_err());
     assert_eq!(
         fixture
-            .service
+            .artifacts
             .artifact_versions(
-                &crate::application::ArtifactReach::Chat(
+                &nessa_chat_artifacts::ArtifactReach::Chat(
                     chat.clone(),
-                    crate::application::CommentReader::Checked
+                    nessa_chat_artifacts::CommentReader::Checked
                 ),
-                &caller("person", "read"),
+                &nessa_chat_ports::ChatCaller::from(&caller("person", "read")),
                 &written.id
             )
             .await
@@ -3613,13 +3618,13 @@ async fn spec_plugin_010_a_governed_app_saves_into_a_chat_it_creates_and_not_onc
     ));
     assert_eq!(
         fixture
-            .service
+            .artifacts
             .artifact_versions(
-                &crate::application::ArtifactReach::Chat(
+                &nessa_chat_artifacts::ArtifactReach::Chat(
                     chat.clone(),
-                    crate::application::CommentReader::Checked
+                    nessa_chat_artifacts::CommentReader::Checked
                 ),
-                &caller("person", "read"),
+                &nessa_chat_ports::ChatCaller::from(&caller("person", "read")),
                 &written.id
             )
             .await

@@ -2,33 +2,26 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use nessa_artifacts::application::Arranged;
-use nessa_conversation::application::{
-    ConversationCaller, ConversationError, ConversationService, FoldersPage, LibraryChange,
-    LibraryRefusal,
-};
+use nessa_chat_artifacts::{ChatArtifacts, FoldersPage, LibraryChange};
+use nessa_chat_ports::{ChatCaller, ChatPortError};
+use nessa_conversation::application::ConversationCaller;
 use nessa_conversation::domain::ChannelId;
 
 use super::{Library, LibraryRule, NotArranged, Unread};
 
-pub struct ServiceLibrary(pub Arc<ConversationService>);
+pub struct ServiceLibrary(pub Arc<ChatArtifacts>);
 
-fn rule(refusal: &LibraryRefusal) -> LibraryRule {
-    match refusal {
-        LibraryRefusal::FolderNotFound => LibraryRule::FolderNotFound,
-        LibraryRefusal::FolderLoop => LibraryRule::Cycle,
-        LibraryRefusal::Full => LibraryRule::Full,
-        LibraryRefusal::OtherOwner => LibraryRule::OtherOwner,
-        LibraryRefusal::KindChanged => LibraryRule::KindChanged,
-    }
-}
-
-fn not_arranged(error: &ConversationError) -> NotArranged {
+fn not_arranged(error: &ChatPortError) -> NotArranged {
     NotArranged::Refused(match error {
-        ConversationError::Library(refusal) => rule(refusal),
-        ConversationError::ChannelNotFound => LibraryRule::ProjectNotFound,
-        ConversationError::StaleVersion => LibraryRule::NameMoved,
-        ConversationError::IdempotencyConflict => LibraryRule::RequestReused,
-        ConversationError::InvalidInput => LibraryRule::Malformed,
+        ChatPortError::LibraryFolderNotFound => LibraryRule::FolderNotFound,
+        ChatPortError::LibraryFolderLoop => LibraryRule::Cycle,
+        ChatPortError::LibraryFull => LibraryRule::Full,
+        ChatPortError::LibraryOtherOwner => LibraryRule::OtherOwner,
+        ChatPortError::LibraryKindChanged => LibraryRule::KindChanged,
+        ChatPortError::ProjectNotFound => LibraryRule::ProjectNotFound,
+        ChatPortError::StaleVersion => LibraryRule::NameMoved,
+        ChatPortError::IdempotencyConflict => LibraryRule::RequestReused,
+        ChatPortError::InvalidInput => LibraryRule::Malformed,
         _ => return NotArranged::Lost,
     })
 }
@@ -42,8 +35,14 @@ impl Library for ServiceLibrary {
         after: u64,
         limit: usize,
     ) -> Result<FoldersPage, Unread> {
+        let reader = ChatCaller::from(&reader);
         self.0
-            .library_folders(&reader, project, after, limit)
+            .library_folders(
+                &reader,
+                project.as_ref().map(ChannelId::as_str),
+                after,
+                limit,
+            )
             .await
             .map_err(|_| Unread)
     }
@@ -53,6 +52,7 @@ impl Library for ServiceLibrary {
         by: ConversationCaller,
         change: LibraryChange,
     ) -> Result<Arranged, NotArranged> {
+        let by = ChatCaller::from(&by);
         self.0
             .change_library(by, change)
             .await
@@ -66,17 +66,17 @@ mod tests {
 
     #[test]
     fn spec_workarea_005_each_refusal_of_the_service_is_one_rule() {
-        for (refusal, rule) in [
-            (LibraryRefusal::FolderNotFound, LibraryRule::FolderNotFound),
-            (LibraryRefusal::FolderLoop, LibraryRule::Cycle),
-            (LibraryRefusal::Full, LibraryRule::Full),
-            (LibraryRefusal::OtherOwner, LibraryRule::OtherOwner),
-            (LibraryRefusal::KindChanged, LibraryRule::KindChanged),
+        for (error, rule) in [
+            (
+                ChatPortError::LibraryFolderNotFound,
+                LibraryRule::FolderNotFound,
+            ),
+            (ChatPortError::LibraryFolderLoop, LibraryRule::Cycle),
+            (ChatPortError::LibraryFull, LibraryRule::Full),
+            (ChatPortError::LibraryOtherOwner, LibraryRule::OtherOwner),
+            (ChatPortError::LibraryKindChanged, LibraryRule::KindChanged),
         ] {
-            assert_eq!(
-                not_arranged(&ConversationError::Library(refusal)),
-                NotArranged::Refused(rule)
-            );
+            assert_eq!(not_arranged(&error), NotArranged::Refused(rule));
         }
     }
 }

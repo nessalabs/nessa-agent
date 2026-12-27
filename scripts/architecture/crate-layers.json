@@ -173,6 +173,7 @@
     "nessa-chat-ports": {
       "layer": "ports",
       "only": [
+        "nessa-agent-domain",
         "nessa-agent-ports",
         "nessa-auth-core",
         "nessa-conversation-core",
@@ -282,6 +283,15 @@
     "nessa-changes": {
       "layer": "use cases"
     },
+    "nessa-chat-artifacts": {
+      "layer": "use cases",
+      "beside": [
+        "nessa-artifacts",
+        "nessa-auth",
+        "nessa-docs",
+        "nessa-projection"
+      ]
+    },
     "nessa-client-core": {
       "layer": "use cases",
       "beside": [
@@ -301,7 +311,6 @@
         "nessa-auth",
         "nessa-browser-contracts",
         "nessa-changes",
-        "nessa-docs",
         "nessa-mcp-authorization",
         "nessa-mcp-servers",
         "nessa-projection",
@@ -527,6 +536,8 @@
       "only": [
         "nessa-auth",
         "nessa-browser-sessions",
+        "nessa-chat-artifacts",
+        "nessa-chat-ports",
         "nessa-contract-cloud",
         "nessa-contract-desk",
         "nessa-contract-machines",

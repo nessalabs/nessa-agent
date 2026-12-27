@@ -12,12 +12,12 @@ use nessa_contract_work::{
         ArtifactsListSessionsResult,
     },
 };
-use nessa_conversation::application::{
+use nessa_chat_artifacts::library_wire::{kind_told, place_told};
+use nessa_chat_artifacts::{
     ArtifactChatRow, ArtifactKind as Kind, LibraryAsk, LibraryCursor, LibraryPage, LibraryReach,
     LibraryRow, LibrarySort,
 };
 use nessa_conversation::domain::ChannelId;
-use nessa_conversation::library_wire::{kind_told, place_told};
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_product_values::shapes::{ArtifactActorKind, ArtifactKind};
 use nessa_product_values::SharedRefusal;
@@ -105,7 +105,7 @@ fn ask(params: ArtifactsListParams) -> Option<LibraryAsk> {
         cursor,
         limit,
         channel: match params.project_id {
-            Some(channel) => Some(ChannelId::new(&channel).ok()?),
+            Some(channel) => Some(ChannelId::new(&channel).ok()?.as_str().to_owned()),
             None => None,
         },
         folder: match params.folder_id {

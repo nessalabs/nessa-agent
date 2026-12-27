@@ -87,6 +87,8 @@ nessa-webhooks = { path = "../nessa-webhooks" }
 nessa-device-pairing = { path = "../nessa-device-pairing" }
 nessa-backup = { path = "../nessa-backup" }
 nessa-agent-tools = { path = "../nessa-agent-tools" }
+nessa-chat-artifacts = { workspace = true }
+nessa-chat-ports = { workspace = true }
 nessa-conversation = { path = "../nessa-conversation" }
 nessa-conversation-local = { path = "../nessa-conversation-local" }
 nessa-conversation-stores = { path = "../nessa-conversation-stores" }

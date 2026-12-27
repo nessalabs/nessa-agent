@@ -921,6 +921,7 @@ pub(super) async fn product_state(
                 (
                     Some((
                         built.service,
+                        built.artifacts,
                         built.attachments,
                         built.agents_catalog,
                         built.receivers,
@@ -1509,6 +1510,7 @@ pub(super) async fn product_state(
     let mut catalogue_reader = None;
     if let Some((
         service,
+        chat_artifacts,
         attachments,
         agents_catalog,
         receivers,
@@ -1556,7 +1558,7 @@ pub(super) async fn product_state(
             machine_tools.attach((*shared_service).clone());
         }
         if let Some(((copied, copies), store)) =
-            copied_artifacts.zip(shared_service.artifact_store().cloned())
+            copied_artifacts.zip(chat_artifacts.artifact_store().cloned())
         {
             let changes = store.changes();
             copied.bind(
@@ -1582,7 +1584,7 @@ pub(super) async fn product_state(
         let mut shared_docs = None;
         #[cfg(unix)]
         if let (Some(artifacts), Some(docs)) =
-            (shared_service.artifact_store(), shared_service.live_docs())
+            (chat_artifacts.artifact_store(), chat_artifacts.live_docs())
         {
             let people = product.accounts.people.clone();
             let mut hub = nessa_gateway_cloud::live_docs::DocHub::new(docs.clone(), people);
@@ -1607,6 +1609,7 @@ pub(super) async fn product_state(
                     account_key: cloud.account_key.as_ref().map(|key| key.keeper.clone()),
                     pages_url,
                     conversations: shared_service.clone(),
+                    artifacts: chat_artifacts.clone(),
                     builders_store: leader
                         .sql(&super::leader::PAGE_BUILDERS)
                         .map(|opened| opened.store),
@@ -1646,6 +1649,7 @@ pub(super) async fn product_state(
         }
         product = product
             .with_conversations(shared_service)
+            .with_artifacts(chat_artifacts)
             .with_permission_rules(permission_memory)
             .with_passive_read(receivers, metadata, share_grants, access_policy)
             .with_review_notice_auditor(Arc::new(ReviewNoticeAuditor::new(
@@ -1922,6 +1926,7 @@ fn launch_files(
 /// Everything building the conversation stack settled.
 struct BuiltConversations {
     service: ConversationService,
+    artifacts: Arc<nessa_chat_artifacts::ChatArtifacts>,
     /// The channel store, which can own work: asked before a group is deleted.
     channels: Arc<nessa_conversation_stores::infrastructure::LocalChannelStore>,
     record_reader: Arc<NessaRecordReadSource>,
@@ -2974,16 +2979,20 @@ async fn conversations(
             )
         })?,
     ));
+    let chat_artifacts = Arc::new(nessa_chat_artifacts::ChatArtifacts::new(service.facts()));
     if let Some(store) = super::artifacts::open(leader, directory)? {
         if let Some(docs) = super::live_docs::open(leader, &store, access_policy.clone()) {
-            service.bind_live_docs(docs);
-            let chats = service.clone();
+            chat_artifacts.bind_live_docs(docs);
+            let docs_runner = chat_artifacts.clone();
             leader.scheduler().spawn(
                 "live_docs_versions",
-                Box::pin(async move { chats.run_live_versions().await }),
+                Box::pin(async move { docs_runner.run_live_versions().await }),
             );
         }
-        service.bind_artifacts(store, *leader.store_incarnation().as_bytes());
+        chat_artifacts.bind_artifacts(store, *leader.store_incarnation().as_bytes());
+        service.bind_chat_parts(chat_artifacts.clone());
+    } else {
+        service.disable_artifacts();
     }
     service.bind_usage_limit_preference_policy(Arc::new(
         nessa_conversation_stores::infrastructure::CedarUsageLimitPreferencePolicy::new().map_err(
@@ -3025,6 +3034,7 @@ async fn conversations(
         .await
         .map_err(|error| RunError::Agent(error.to_string()))?;
     conversation_tools.attach(service.clone());
+    conversation_tools.attach_artifacts(chat_artifacts.clone());
     background_tools.attach(service.clone());
     let background_path = root.join("background-tasks.sqlite3");
     let background_store =
@@ -3116,9 +3126,10 @@ async fn conversations(
         browser_audit,
         Arc::new(nessa_conversation_stores::infrastructure::BrowserBridgeClient::open()),
     );
-    service.bind_folder_files(Arc::new(
-        nessa_conversation_stores::infrastructure::LocalFolderFiles,
-    ));
+    let folder_files: Arc<dyn nessa_conversation::application::FolderFiles> =
+        Arc::new(nessa_conversation_stores::infrastructure::LocalFolderFiles);
+    service.bind_folder_files(folder_files.clone());
+    chat_artifacts.bind_folder_files(folder_files);
     service.bind_named_file_nudges(Arc::new(
         nessa_conversation_stores::infrastructure::DurableNamedFileNudgeAudit::new(
             root.join("audit").join("named-file-nudges"),
@@ -3164,6 +3175,7 @@ async fn conversations(
     }
     Ok(BuiltConversations {
         service,
+        artifacts: chat_artifacts,
         channels: channel_file,
         receivers,
         share_grants: metadata.clone(),

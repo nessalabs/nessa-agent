@@ -13,8 +13,8 @@ use nessa_contract_work::shapes::{
     ArtifactsMarkOpenedParams, ArtifactsMarkOpenedResult, ArtifactsMoveParams,
     ArtifactsRenameParams, LibraryChangeResult,
 };
-use nessa_conversation::application::{ArtifactReach, CommentReader, LibraryChange};
-use nessa_conversation::library_wire::{place_asked, place_told};
+use nessa_chat_artifacts::library_wire::{place_asked, place_told};
+use nessa_chat_artifacts::{ArtifactReach, CommentReader, LibraryChange};
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_product_values::shapes::ArtifactPlace;
 

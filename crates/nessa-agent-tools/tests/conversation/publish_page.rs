@@ -254,7 +254,7 @@ async fn an_artifact_is_read_for_publishing_with_or_without_its_chat() {
     drop(release);
     for chat_there in [true, false] {
         if !chat_there {
-            let store = fixture.service.artifact_store().unwrap();
+            let store = &fixture.store;
             let owner = store.artifact(artifact).await.unwrap().unwrap().owner;
             let by = caller("delete").actor().unwrap();
             let keep = nessa_artifacts::application::ChatArtifacts::Keep;
@@ -262,16 +262,23 @@ async fn an_artifact_is_read_for_publishing_with_or_without_its_chat() {
             assert_eq!(released.await.unwrap().outcome.unlinked.len(), 1);
         }
         let (read, version, bytes) = fixture
-            .service
-            .readable_artifact_version(&caller("read"), artifact, 1)
+            .artifacts
+            .readable_artifact_version(
+                &nessa_chat_ports::ChatCaller::from(&caller("read")),
+                artifact,
+                1,
+            )
             .await
             .unwrap();
         assert_eq!((read.name.as_str(), version.number), ("plan.md", 1));
         assert_eq!(bytes, b"# Plan\n");
         for (who, artifact) in [(&other, artifact), (&caller("read"), id(&"f".repeat(32)))] {
             assert!(matches!(
-                fixture.service.readable_artifact(who, artifact).await,
-                Err(ConversationError::ArtifactNotFound)
+                fixture
+                    .artifacts
+                    .readable_artifact(&nessa_chat_ports::ChatCaller::from(who), artifact)
+                    .await,
+                Err(nessa_chat_ports::ChatPortError::ArtifactNotFound)
             ));
         }
     }

@@ -7,7 +7,8 @@ use nessa_contract_work::shapes::{
     IssueStartLead, IssueSyncStatus, IssuesCallSlotParams, IssuesCallSlotResult,
     IssuesOpenSlotResult, IssuesSyncSourceParams, ProviderCloseOutcome,
 };
-use nessa_conversation::application::{CommentReader, ConversationCaller};
+use nessa_chat_artifacts::CommentReader;
+use nessa_conversation::application::ConversationCaller;
 use nessa_gateway::product::{
     ArtifactAccess, FileAccess, IssueAccess, IssueBoard, ProductRouteState, TrackerAccess,
     WhoseLibrary,
@@ -56,17 +57,23 @@ pub(super) fn work(
         door: door.clone(),
         artifacts: product
             .conversation
-            .service
+            .artifacts
             .clone()
-            .map(|service| Arc::new(ServiceArtifacts(service)) as Arc<dyn Artifacts>),
+            .map(|artifacts| Arc::new(ServiceArtifacts(artifacts)) as Arc<dyn Artifacts>),
     };
     let contents = ContentsArea {
         door: Arc::new(ToArtifacts(ArtifactAccess::over(product.clone()))),
         contents: product
             .conversation
-            .service
+            .artifacts
             .clone()
-            .map(|service| Arc::new(ServiceContents(service)) as Arc<dyn Contents>),
+            .zip(product.conversation.service.clone())
+            .map(|(artifacts, conversations)| {
+                Arc::new(ServiceContents {
+                    artifacts,
+                    conversations,
+                }) as Arc<dyn Contents>
+            }),
         people: product.accounts.people.clone(),
     };
     let files = FilesArea {
@@ -76,9 +83,9 @@ pub(super) fn work(
         door,
         library: product
             .conversation
-            .service
+            .artifacts
             .clone()
-            .map(|service| Arc::new(ServiceLibrary(service)) as Arc<dyn Library>),
+            .map(|artifacts| Arc::new(ServiceLibrary(artifacts)) as Arc<dyn Library>),
     };
     let saved = SavedArea {
         saves: product

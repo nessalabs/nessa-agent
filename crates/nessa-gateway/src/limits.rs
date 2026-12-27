@@ -6,7 +6,7 @@
 //! schema publishes. `docs/limits.md` is that catalogue rendered, and the
 //! test beside this module refuses a copy that has drifted.
 use crate::conversation::application::DISCOVERY_STEPS_PER_READ;
-use crate::conversation::application::MAX_DOCUMENT_BYTES;
+use nessa_chat_artifacts::MAX_DOCUMENT_BYTES;
 use crate::conversation::application::{
     MAX_ADMITTED_POLICIES, MAX_DRIVE_GRANTS_PER_CONVERSATION, MAX_SHARE_GRANTS_PER_CONVERSATION,
 };
@@ -301,37 +301,37 @@ fn catalogue() -> &'static [Limit] {
         Limit {
             id: "artifact.library_apps",
             tier: "fixed",
-            owner: "LIBRARY_APPS in crates/nessa-conversation/src/application/service/publishing/artifact_library.rs",
+            owner: "LIBRARY_APPS in crates/nessa-chat-artifacts/src/artifact_library.rs",
             meaning: "the apps a first artifacts.list page names as having saved an artifact; past it the page names no apps",
         },
         Limit {
             id: "artifact.library_scan",
             tier: "fixed",
-            owner: "LIBRARY_SCAN_BUDGET in crates/nessa-conversation/src/application/service/publishing/artifact_library.rs",
+            owner: "LIBRARY_SCAN_BUDGET in crates/nessa-chat-artifacts/src/artifact_library.rs",
             meaning: "the artifacts one artifacts.list page reads; a page that reaches it may be short or empty with next set",
         },
         Limit {
             id: "artifact.library_facets",
             tier: "fixed",
-            owner: "LIBRARY_FACETS in crates/nessa-conversation/src/application/service/publishing/artifact_library.rs",
+            owner: "LIBRARY_FACETS in crates/nessa-chat-artifacts/src/artifact_library.rs",
             meaning: "the distinct owners, chats, media types and apps of the artifacts that match the name query, readable or not, that a first artifacts.list page reads and admits to name kinds and apps; past it the page names neither",
         },
         Limit {
             id: "artifact.library_kinds_chats",
             tier: "fixed",
-            owner: "LIBRARY_KINDS_CHATS in crates/nessa-conversation/src/application/service/publishing/artifact_library.rs",
+            owner: "LIBRARY_KINDS_CHATS in crates/nessa-chat-artifacts/src/artifact_library.rs",
             meaning: "the chats holding an artifact that matches the name query, readable or not, that a first artifacts.list page admits to name kinds and apps; past it the page names neither",
         },
         Limit {
             id: "artifact.library_kinds_artifacts",
             tier: "fixed",
-            owner: "LIBRARY_KINDS_ARTIFACTS in crates/nessa-conversation/src/application/service/publishing/artifact_library.rs",
+            owner: "LIBRARY_KINDS_ARTIFACTS in crates/nessa-chat-artifacts/src/artifact_library.rs",
             meaning: "the artifacts of the whole gateway, whatever the name query matches, that a first artifacts.list page may read to name kinds; a gateway holding more names no kinds, so a query that matches nothing reads at most this many",
         },
         Limit {
             id: "artifact.opened_mark_forward",
             tier: "fixed",
-            owner: "OPENED_MARK_FORWARD_MS in crates/nessa-conversation/src/application/service/publishing/artifact_opened.rs",
+            owner: "OPENED_MARK_FORWARD_MS in crates/nessa-chat-artifacts/src/artifact_opened.rs",
             meaning: "how far forward, in milliseconds, artifacts.markOpened must move a person's opened mark before it is written again; a sooner open, or a gateway clock behind the mark, writes nothing",
         },
         Limit {
@@ -505,7 +505,7 @@ fn catalogue() -> &'static [Limit] {
         Limit {
             id: "artifact.publish_deadline",
             tier: "fixed",
-            owner: "conversation publish_file::PUBLISH_READ",
+            owner: "nessa-chat-artifacts publish_file::PUBLISH_READ",
             meaning: "a published file not read and checked by then is refused, and nothing recorded",
         },
         Limit {
@@ -808,27 +808,27 @@ pub fn effective_json(
     put("artifact.library_query", count(MAX_LIBRARY_QUERY_CHARS));
     put(
         "artifact.library_apps",
-        count(crate::conversation::application::LIBRARY_APPS),
+        count(nessa_chat_artifacts::LIBRARY_APPS),
     );
     put(
         "artifact.library_scan",
-        count(crate::conversation::application::LIBRARY_SCAN_BUDGET),
+        count(nessa_chat_artifacts::LIBRARY_SCAN_BUDGET),
     );
     put(
         "artifact.library_facets",
-        count(crate::conversation::application::LIBRARY_FACETS),
+        count(nessa_chat_artifacts::LIBRARY_FACETS),
     );
     put(
         "artifact.library_kinds_chats",
-        count(crate::conversation::application::LIBRARY_KINDS_CHATS),
+        count(nessa_chat_artifacts::LIBRARY_KINDS_CHATS),
     );
     put(
         "artifact.library_kinds_artifacts",
-        count(crate::conversation::application::LIBRARY_KINDS_ARTIFACTS),
+        count(nessa_chat_artifacts::LIBRARY_KINDS_ARTIFACTS),
     );
     put(
         "artifact.opened_mark_forward",
-        crate::conversation::application::OPENED_MARK_FORWARD_MS,
+        nessa_chat_artifacts::OPENED_MARK_FORWARD_MS,
     );
     put(
         "conversation.drive_grants",
@@ -906,7 +906,7 @@ pub fn effective_json(
     );
     put(
         "artifact.publish_deadline",
-        millis(nessa_conversation::application::PUBLISH_READ),
+        millis(nessa_chat_artifacts::PUBLISH_READ),
     );
     put("peer.poll_interval", millis(POLL_INTERVAL));
     put("peer.poll_backoff_cap", millis(POLL_BACKOFF_CAP));

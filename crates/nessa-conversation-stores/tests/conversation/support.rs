@@ -3760,34 +3760,46 @@ impl crate::application::SettingsAudit for RecordingSettingsAudit {
     }
 }
 
-pub fn bind_memory_artifacts(
+pub fn bind_memory_chat_artifacts(
     service: &crate::application::ConversationService,
-) -> nessa_artifacts::application::ArtifactStore {
+) -> (
+    nessa_artifacts::application::ArtifactStore,
+    std::sync::Arc<nessa_chat_artifacts::ChatArtifacts>,
+) {
     let store = nessa_artifacts::application::ArtifactStore::new(
         std::sync::Arc::new(nessa_artifacts::infrastructure::MemoryRecords::default()),
         std::sync::Arc::new(nessa_artifacts::infrastructure::MemoryBytes::default()),
     );
-    bind_artifact_store(service, store.clone());
-    store
+    let artifacts = bind_artifact_store(service, store.clone());
+    (store, artifacts)
+}
+
+pub fn bind_memory_artifacts(
+    service: &crate::application::ConversationService,
+) -> nessa_artifacts::application::ArtifactStore {
+    bind_memory_chat_artifacts(service).0
 }
 
 pub fn bind_artifact_store(
     service: &crate::application::ConversationService,
     store: nessa_artifacts::application::ArtifactStore,
-) {
+) -> std::sync::Arc<nessa_chat_artifacts::ChatArtifacts> {
     use nessa_docs::application::{DocPorts, LiveDocs};
     use nessa_docs::infrastructure::{ArtifactVersions, WallClock, YrsMerge};
     use nessa_docs::stand_ins::{MemoryAccess, MemoryDocLog};
     use std::sync::Arc;
-    service.bind_live_docs(Arc::new(LiveDocs::new(DocPorts {
+    let artifacts = Arc::new(nessa_chat_artifacts::ChatArtifacts::new(service.facts()));
+    artifacts.bind_live_docs(Arc::new(LiveDocs::new(DocPorts {
         merge: Arc::new(YrsMerge),
         log: Arc::new(MemoryDocLog::default()),
         versions: Arc::new(ArtifactVersions::new(store.clone())),
         access: Arc::new(MemoryAccess::default()),
         clock: Arc::new(WallClock),
-        document_bytes: crate::application::MAX_DOCUMENT_BYTES,
+        document_bytes: nessa_chat_artifacts::MAX_DOCUMENT_BYTES,
     })));
-    service.bind_artifacts(store, [0xaa; 16]);
+    artifacts.bind_artifacts(store, [0xaa; 16]);
+    service.bind_chat_parts(artifacts.clone());
+    artifacts
 }
 
 pub async fn publish_named(
