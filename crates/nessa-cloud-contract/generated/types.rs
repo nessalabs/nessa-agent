@@ -276,9 +276,29 @@ pub struct BeginSignInRequest {
     pub remove: Option<Vec<SignInId>>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BlockedPerson {
+    pub account: AccountId,
+    pub since_ms: TimeMs,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BlockedPersonPage {
+    pub items: Vec<BlockedPerson>,
+    pub next: Option<Cursor>,
+}
+
 pub type ByteCount = u64;
 
 pub type Bytes32 = String;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CancelInvitationRequest {
+    pub to: AccountId,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -830,6 +850,106 @@ pub struct InboxRing {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct Invitation {
+    pub invitation: InvitationId,
+    pub kind: InvitationKind,
+    pub from: AccountId,
+    pub to: AccountId,
+    pub from_device: DeviceId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to_device: Option<DeviceId>,
+    pub state: InvitationState,
+    pub revision: Revision,
+    pub made_at_ms: TimeMs,
+    pub since_ms: TimeMs,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub out: Option<Parcel>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub back: Option<Parcel>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InvitationEntry {
+    pub invitation: InvitationId,
+    pub kind: InvitationKind,
+    pub from: AccountId,
+    pub to: AccountId,
+    pub from_device: DeviceId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to_device: Option<DeviceId>,
+    pub state: InvitationState,
+    pub revision: Revision,
+    pub made_at_ms: TimeMs,
+    pub since_ms: TimeMs,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub out: Option<ParcelEntry>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub back: Option<ParcelEntry>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InvitationFields {
+    pub invitation: InvitationId,
+    pub kind: InvitationKind,
+    pub from: AccountId,
+    pub to: AccountId,
+    pub from_device: DeviceId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to_device: Option<DeviceId>,
+    pub state: InvitationState,
+    pub revision: Revision,
+    pub made_at_ms: TimeMs,
+    pub since_ms: TimeMs,
+}
+
+pub type InvitationId = String;
+
+#[derive(Clone, Debug, PartialEq, Eq, Copy, Serialize, Deserialize)]
+pub enum InvitationKind {
+    #[serde(rename = "chat")]
+    Chat,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InvitationPage {
+    pub items: Vec<InvitationEntry>,
+    pub next: Option<Cursor>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Copy, Serialize, Deserialize)]
+pub enum InvitationState {
+    #[serde(rename = "packing")]
+    Packing,
+    #[serde(rename = "waiting")]
+    Waiting,
+    #[serde(rename = "accepted")]
+    Accepted,
+    #[serde(rename = "declined")]
+    Declined,
+    #[serde(rename = "cancelled")]
+    Cancelled,
+    #[serde(rename = "expired")]
+    Expired,
+    #[serde(rename = "returned")]
+    Returned,
+    #[serde(rename = "taken_back")]
+    TakenBack,
+    #[serde(rename = "gone")]
+    Gone,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InvitationWithMissing {
+    pub invitation: Invitation,
+    pub missing: Vec<Digest>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct InviteRequest {
     pub request_id: RequestId,
     pub email: String,
@@ -1262,6 +1382,26 @@ pub enum NewPageReach {
     Private,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NewParcel {
+    pub key: KeyId,
+    pub locked_for: AccountKeyVersion,
+    pub locked: LockedSecret,
+    pub label: Base64Url,
+    pub signed_with: AccountKeyVersion,
+    pub signature: Signature,
+    pub parts: Vec<ParcelPart>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OfferInvitationRequest {
+    pub kind: InvitationKind,
+    pub to: AccountId,
+    pub parcel: NewParcel,
+}
+
 pub type OneLine = String;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1639,6 +1779,86 @@ pub struct PageVisits {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Parcel {
+    pub key: KeyId,
+    pub locked_for: AccountKeyVersion,
+    pub locked: LockedSecret,
+    pub label: Base64Url,
+    pub signed_with: AccountKeyVersion,
+    pub signature: Signature,
+    pub state: ParcelState,
+    pub contents: ContentsDigest,
+    pub bytes: ByteCount,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub goes_at_ms: Option<TimeMs>,
+    pub parts: Vec<ParcelPart>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ParcelEntry {
+    pub key: KeyId,
+    pub locked_for: AccountKeyVersion,
+    pub locked: LockedSecret,
+    pub label: Base64Url,
+    pub signed_with: AccountKeyVersion,
+    pub signature: Signature,
+    pub state: ParcelState,
+    pub contents: ContentsDigest,
+    pub bytes: ByteCount,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub goes_at_ms: Option<TimeMs>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ParcelLabel {
+    pub title: String,
+    pub bytes: ByteCount,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ParcelPart {
+    pub digest: Digest,
+    pub bytes: ByteCount,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ParcelSeal {
+    pub key: KeyId,
+    pub locked_for: AccountKeyVersion,
+    pub locked: LockedSecret,
+    pub label: Base64Url,
+    pub signed_with: AccountKeyVersion,
+    pub signature: Signature,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Copy, Serialize, Deserialize)]
+pub enum ParcelState {
+    #[serde(rename = "packing")]
+    Packing,
+    #[serde(rename = "ready")]
+    Ready,
+    #[serde(rename = "taken")]
+    Taken,
+    #[serde(rename = "expired")]
+    Expired,
+    #[serde(rename = "lost")]
+    Lost,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Copy, Serialize, Deserialize)]
+pub enum ParcelWay {
+    #[serde(rename = "out")]
+    Out,
+    #[serde(rename = "back")]
+    Back,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind")]
 pub enum Person {
     #[serde(rename = "account", rename_all = "camelCase")]
@@ -1904,6 +2124,12 @@ pub struct RestoreSaveRequest {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ReturnInvitationRequest {
+    pub parcel: NewParcel,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ReviewedPage {
     pub page: PageId,
     pub standing: FindingStanding,
@@ -2057,6 +2283,8 @@ pub enum ServicePart {
     Settings,
     #[serde(rename = "boards")]
     Boards,
+    #[serde(rename = "invitations")]
+    Invitations,
     #[serde(rename = "sign_in_service")]
     SignInService,
 }
@@ -2264,6 +2492,12 @@ pub type TabValue = String;
 pub struct TakeDownPageRequest {
     pub request_id: RequestId,
     pub revision: Revision,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TakeReturnRequest {
+    pub key: KeyId,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -2588,6 +2822,21 @@ pub const CHANGE_OWN_SETTINGS: Route = Route {
     path: "/_api/v1/accounts/{account}/settings",
 };
 
+pub const LIST_BLOCKED_PEOPLE: Route = Route {
+    method: "GET",
+    path: "/_api/v1/blocked-people",
+};
+
+pub const BLOCK_PERSON: Route = Route {
+    method: "POST",
+    path: "/_api/v1/blocked-people/{account}/block",
+};
+
+pub const UNBLOCK_PERSON: Route = Route {
+    method: "POST",
+    path: "/_api/v1/blocked-people/{account}/unblock",
+};
+
 pub const LIST_COPIES: Route = Route {
     method: "GET",
     path: "/_api/v1/copies",
@@ -2701,6 +2950,61 @@ pub const READ_ACCOUNT_PROFILE: Route = Route {
 pub const ASK_TO_OPEN_PAGE: Route = Route {
     method: "POST",
     path: "/_api/v1/identity/page-codes",
+};
+
+pub const LIST_INVITATIONS: Route = Route {
+    method: "GET",
+    path: "/_api/v1/invitations",
+};
+
+pub const READ_INVITATION: Route = Route {
+    method: "GET",
+    path: "/_api/v1/invitations/{invitation}",
+};
+
+pub const ACCEPT_INVITATION: Route = Route {
+    method: "POST",
+    path: "/_api/v1/invitations/{invitation}/accept",
+};
+
+pub const CANCEL_INVITATION: Route = Route {
+    method: "POST",
+    path: "/_api/v1/invitations/{invitation}/cancel",
+};
+
+pub const DECLINE_INVITATION: Route = Route {
+    method: "POST",
+    path: "/_api/v1/invitations/{invitation}/decline",
+};
+
+pub const OFFER_INVITATION: Route = Route {
+    method: "POST",
+    path: "/_api/v1/invitations/{invitation}/offer",
+};
+
+pub const PUT_PARCEL_PART: Route = Route {
+    method: "PUT",
+    path: "/_api/v1/invitations/{invitation}/parcels/{way}/parts/{digest}",
+};
+
+pub const READ_PARCEL_PART: Route = Route {
+    method: "GET",
+    path: "/_api/v1/invitations/{invitation}/parcels/{way}/parts/{digest}",
+};
+
+pub const RETURN_INVITATION: Route = Route {
+    method: "POST",
+    path: "/_api/v1/invitations/{invitation}/return",
+};
+
+pub const TAKE_RETURN: Route = Route {
+    method: "POST",
+    path: "/_api/v1/invitations/{invitation}/return/taken",
+};
+
+pub const TAKE_BACK_INVITATION: Route = Route {
+    method: "POST",
+    path: "/_api/v1/invitations/{invitation}/take-back",
 };
 
 pub const GET_ACCOUNT_KEY: Route = Route {

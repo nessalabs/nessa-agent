@@ -7,6 +7,7 @@ mod check_code;
 mod content;
 mod ids;
 mod locks;
+mod parcel;
 mod secrets;
 mod statements;
 mod text;
@@ -22,6 +23,10 @@ pub use locks::{
     can_be_locked_for, lock_account_secret, lock_artifact_key, lock_sign_in, open_account_secret,
     open_artifact_key, open_sign_in, AccountSecretFor, AccountSecretLock, ArtifactKeyLock,
     SignInLock,
+};
+pub use parcel::{
+    lock_parcel_key, open_parcel_key, open_parcel_label, open_parcel_part, parcel_contents,
+    parcel_part_digest, parcel_statement, seal_parcel_label, seal_parcel_part, ParcelPlace,
 };
 pub use secrets::{
     AccountSecret, ApprovalNonce, ArtifactSecret, Entropy, SealingSecret, SigningSecret,

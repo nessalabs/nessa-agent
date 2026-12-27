@@ -3703,7 +3703,11 @@ unpacks a history (`history_copy.rs`, `history_file.rs`). Its rules are
 A chat that is handed to another person uses the same record and the same file.
 `domain/chats.rs` names the two kinds, handed off and received, which no order between
 machines changes, and `unpack_history_as` in `history_file.rs` takes a history in under
-an ID of the receiver's own. Its rules are
+an ID of the receiver's own. [`nessa-handover-core`](../crates/nessa-handover-core/src/lib.rs)
+decides, with no I/O, the next step of each side from how the invitation stands, and its
+tests try both computers in every order. `parcel.rs` in `nessa-cloud-sealing` is what a
+parcel is sealed and signed as, and `parcels.rs` in `nessa-account-key` locks, signs and
+opens one with the people's account keys. Its rules are
 [handing a chat to a person and back](../design/features/agents/handover.md).
 
 A chat on a box uses a folder on this computer through `application/folders/`:

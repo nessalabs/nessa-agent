@@ -6,6 +6,7 @@ mod keys;
 mod line;
 mod lists;
 mod lock_again;
+mod parcels;
 mod ports;
 mod requests;
 mod signed_in;
@@ -17,6 +18,7 @@ pub use keeper::{AccountKeeper, Change, ChangeProblem};
 pub use keys::{AccountKeys, DeviceView, Order, Status, StatusView, World};
 pub use line::Progress;
 pub use nessa_account_key_core::CopyLock;
+pub use parcels::{OpenedParcel, ParcelKey, ParcelOf};
 pub use ports::{
     AccountKeyAudit, Action, AuditRecord, AuditUnavailable, Caller, Clock, Initiator, KeptStore,
     KeyDirectory, KeyReaders, KeySecret, KeySeen, KeyServices, KeysSeen, KnownPerson, LockedCopies,
