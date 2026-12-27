@@ -2,8 +2,8 @@ use std::collections::BTreeMap;
 
 use nessa_app_package::{
     parse_manifest, verify_package, AssetIntegrityError, CommandSubject, DesktopRequest,
-    PackageError, ServerRuntime, ViewOpens, ViewPlace, MAX_COMMANDS, MAX_FILES, MAX_MANIFEST_BYTES,
-    MAX_VIEWS, MAX_VIEW_TITLE_CHARS,
+    InputRefused, InputType, PackageError, PackageManifest, ServerRuntime, ViewOpens, ViewPlace,
+    MAX_COMMANDS, MAX_FILES, MAX_MANIFEST_BYTES, MAX_TOOLS, MAX_VIEWS, MAX_VIEW_TITLE_CHARS,
 };
 use nessa_types::app_identity::ExtensionAppIdError;
 use nessa_types::app_rights::PluginRight;
@@ -523,9 +523,131 @@ fn spec_companion_005_a_view_may_stand_beside_a_chat_and_only_there() {
     assert!(!parsed.asks_for_sidebar());
 }
 
+fn tap() -> Value {
+    json!({
+        "name": "tap",
+        "description": "Tap the screen",
+        "input": {
+            "x": {"type": "number", "description": "From the left, 0 to 1"},
+            "hold": {"type": "boolean", "description": "Keep the finger down", "optional": true}
+        },
+        "call": {"method": "simulators.tap", "params": {"fingers": 1}, "at": "deviceId"}
+    })
+}
+
+fn lending(places: &[&str], tools: Value) -> Result<PackageManifest, PackageError> {
+    let mut input = manifest(vec![declaration("index.html", b"abc")]);
+    input["views"] = json!([{"id": "phone", "title": "Phone", "places": places, "tools": tools}]);
+    parse_manifest(encoded(&input))
+}
+
+#[test]
+fn spec_lent_001_a_view_beside_a_chat_may_lend_tools() {
+    let parsed = lending(&["focus"], json!([tap()])).unwrap();
+    let [tool] = parsed.views()[0].tools() else {
+        panic!("one tool");
+    };
+    assert_eq!((tool.name(), tool.method()), ("tap", "simulators.tap"));
+    assert_eq!(tool.description(), "Tap the screen");
+    assert!(tool.needs_place());
+    assert!(tool.input()["hold"].optional && !tool.input()["x"].optional);
+}
+
+#[test]
+fn spec_lent_001_tools_nessa_cannot_lend_are_refused() {
+    let with = |change: &dyn Fn(&mut Value)| {
+        let mut tool = tap();
+        change(&mut tool);
+        json!([tool])
+    };
+    let many = |count: usize| {
+        let named = |at: usize| {
+            let mut tool = tap();
+            tool["name"] = json!(format!("tap-{at}"));
+            tool
+        };
+        json!((0..count).map(named).collect::<Vec<_>>())
+    };
+    assert_eq!(
+        lending(&["focus"], many(MAX_TOOLS)).unwrap().views()[0]
+            .tools()
+            .len(),
+        MAX_TOOLS
+    );
+    for invalid in [
+        json!([]),
+        many(MAX_TOOLS + 1),
+        json!([tap(), tap()]),
+        with(&|tool| tool["name"] = json!("Tap")),
+        with(&|tool| tool["name"] = json!("1tap")),
+        with(&|tool| tool["name"] = json!("")),
+        with(&|tool| tool["name"] = json!("t".repeat(33))),
+        with(&|tool| tool["description"] = json!("")),
+        with(&|tool| tool["description"] = json!("a\u{202e}b")),
+        with(&|tool| tool["description"] = json!("a\nb")),
+        with(&|tool| tool["input"]["x"]["type"] = json!("object")),
+        with(&|tool| tool["input"]["x"]["description"] = json!(" ")),
+        with(&|tool| tool["input"]["fingers"] = tool["input"]["x"].clone()),
+        with(&|tool| tool["input"]["deviceId"] = tool["input"]["x"].clone()),
+        with(&|tool| tool["call"]["params"]["deviceId"] = json!("other")),
+        with(&|tool| tool["call"]["method"] = json!("tap")),
+        with(&|tool| tool["call"]["method"] = json!("simulators.")),
+        with(&|tool| tool["call"]["method"] = json!("simulators.tap now")),
+    ] {
+        assert_eq!(
+            lending(&["focus"], invalid.clone()).unwrap_err(),
+            PackageError::InvalidTools,
+            "{invalid}"
+        );
+    }
+    for places in [&["pane"][..], &["sidebar"][..]] {
+        assert_eq!(
+            lending(places, json!([tap()])).unwrap_err(),
+            PackageError::InvalidTools
+        );
+    }
+}
+
+#[test]
+fn spec_lent_003_what_a_tool_sends_is_its_own_then_the_agents() {
+    let parsed = lending(&["focus"], json!([tap()])).unwrap();
+    let tool = &parsed.views()[0].tools()[0];
+    let sends = |place, added: Value| {
+        let added = added.as_object().unwrap().clone();
+        tool.params(place, added).map(Value::Object)
+    };
+    assert_eq!(
+        sends(Some("udid-1"), json!({"x": 0.5, "hold": true})),
+        Ok(json!({"x": 0.5, "hold": true, "fingers": 1, "deviceId": "udid-1"}))
+    );
+    assert!(sends(Some("udid-1"), json!({"x": 1})).is_ok());
+    for (place, added, refused) in [
+        (None, json!({"x": 0.5}), InputRefused::NoPlace),
+        (Some("a"), json!({}), InputRefused::Missing("x".into())),
+        (
+            Some("a"),
+            json!({"x": 0.5, "deviceId": "b"}),
+            InputRefused::NotTaken("deviceId".into()),
+        ),
+        (
+            Some("a"),
+            json!({"x": 0.5, "fingers": 9}),
+            InputRefused::NotTaken("fingers".into()),
+        ),
+        (
+            Some("a"),
+            json!({"x": "0.5"}),
+            InputRefused::WrongType("x".into(), InputType::Number),
+        ),
+    ] {
+        assert_eq!(sends(place, added), Err(refused));
+    }
+}
+
 #[test]
 fn spec_apppane_001_views_nessa_cannot_offer_are_refused() {
-    let view = |id: &str, title: &str, places: serde_json::Value| json!({"id": id, "title": title, "places": places});
+    let view =
+        |id: &str, title: &str, places: Value| json!({"id": id, "title": title, "places": places});
     let pane = || json!(["pane"]);
     let long_title = "a".repeat(MAX_VIEW_TITLE_CHARS + 1);
     let mut input = manifest(vec![declaration("index.html", b"abc")]);
@@ -612,7 +734,7 @@ fn spec_plugcmd_001_a_manifest_names_its_commands_and_what_they_are_for() {
 
 #[test]
 fn spec_plugcmd_001_commands_nessa_cannot_offer_are_refused() {
-    let command = |id: &str, title: &str, on: serde_json::Value, view: &str| json!({"id": id, "title": title, "on": on, "view": view});
+    let command = |id: &str, title: &str, on: Value, view: &str| json!({"id": id, "title": title, "on": on, "view": view});
     let chat = || json!(["session"]);
     let long_title = "a".repeat(MAX_VIEW_TITLE_CHARS + 1);
     let mut input = manifest(vec![declaration("index.html", b"abc")]);

@@ -11460,6 +11460,28 @@
       },
       "required": ["id", "title", "on", "view"]
     },
+    "PluginTool": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Something an app lends to the agent of a chat its view stands beside.",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "x-utf8MaxBytes": 32,
+          "pattern": "^[a-z][a-z0-9-]*$",
+          "description": "The tool's name within its app, by which the agent uses it."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400,
+          "description": "What the tool does, as the app says it to the person and the agent."
+        }
+      },
+      "required": ["name", "description"]
+    },
     "PluginReview": {
       "type": "object",
       "additionalProperties": false,
@@ -11534,6 +11556,12 @@
           "items": { "$ref": "#/$defs/PluginView" },
           "maxItems": 4,
           "description": "The pages the app shows inside Nessa and where it asks for each. At most one asks for the sidebar; the setup sheet shows that and accepting pins the app. Empty for a dynamic app, which opens in a window of its own."
+        },
+        "tools": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/PluginTool" },
+          "maxItems": 64,
+          "description": "What the agent of a chat can use while the app's view stands beside that chat, each a call the app makes with its own rights. Empty for an app that lends none."
         }
       },
       "required": [
@@ -11545,6 +11573,7 @@
         "requestedCapabilities",
         "desktop",
         "views",
+        "tools",
         "trust"
       ]
     },

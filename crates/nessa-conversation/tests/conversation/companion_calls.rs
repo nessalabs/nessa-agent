@@ -444,3 +444,28 @@ async fn spec_companion_001_002_another_plugins_and_a_persons_are_refused_by_the
     assert_eq!(beside.shown().await, ["iPhone"]);
     assert!(beside.removes(PHONES, "phone").await.unwrap());
 }
+
+#[tokio::test]
+async fn spec_lent_002_what_stands_beside_a_chat_is_that_chats_alone_and_only_while_known() {
+    let beside = Beside::a_chat().await;
+    let service = &beside.fixture.service;
+    beside.sets(PHONES, "phone", "iPhone").await.unwrap();
+    let standing = service.standing_companions(&beside.chat).await.unwrap();
+    let [phone] = &standing[..] else {
+        panic!("one stands");
+    };
+    assert_eq!(phone.companion.key.view, "phone");
+    assert_eq!(phone.set_by.as_str(), PHONES);
+    assert_eq!(phone.set_for.as_str(), "person");
+    let other = service.standing_companions(&new_id()).await.unwrap();
+    assert!(other.is_empty());
+    *beside.views.unread.lock().unwrap() = true;
+    assert!(matches!(
+        service.standing_companions(&beside.chat).await,
+        Err(ConversationError::Unavailable)
+    ));
+    *beside.views.unread.lock().unwrap() = false;
+    beside.removes("person", "phone").await.unwrap();
+    let gone = service.standing_companions(&beside.chat).await.unwrap();
+    assert!(gone.is_empty());
+}

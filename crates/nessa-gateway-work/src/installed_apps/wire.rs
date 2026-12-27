@@ -5,8 +5,8 @@ use nessa_app_package::{
 use nessa_contract_work::shapes::{
     InstalledPlugin, PluginCatalogueEntry, PluginCatalogueTrust, PluginCommand as WireAppCommand,
     PluginDesktopRequest, PluginPackage, PluginPackageAsset, PluginReview, PluginServer,
-    PluginServerRuntime, PluginSetupView, PluginTrust, PluginView as WireAppView, PluginViewOpens,
-    PluginViewPlace, PluginsIssueCredentialParams, PluginsIssueCredentialResult,
+    PluginServerRuntime, PluginSetupView, PluginTool, PluginTrust, PluginView as WireAppView,
+    PluginViewOpens, PluginViewPlace, PluginsIssueCredentialParams, PluginsIssueCredentialResult,
     PluginsListCatalogResult, PluginsListResult,
 };
 use nessa_installed_apps::application::{
@@ -82,6 +82,15 @@ pub(super) fn wire_review(review: Review) -> PluginReview {
         }),
         desktop: review.desktop.into_iter().map(wire_desktop).collect(),
         views: review.views.iter().map(wire_view).collect(),
+        tools: review
+            .views
+            .iter()
+            .flat_map(AppView::tools)
+            .map(|tool| PluginTool {
+                name: tool.name().to_owned(),
+                description: tool.description().to_owned(),
+            })
+            .collect(),
         trust: wire_trust(review.trust),
         source: review.source,
     }

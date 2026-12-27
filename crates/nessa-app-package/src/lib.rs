@@ -20,6 +20,10 @@ pub use domain::desktop::{
     TrayItem, TrayMenu, MAX_CALL_BYTES, MAX_LABEL_CHARS, MAX_NOTICES_UP, MAX_TAG_BYTES,
     MAX_TOOLTIP_CHARS, MAX_TRAY_ITEMS, NOTICES_PER_WINDOW, RATE_WINDOW, TRAY_CHANGES_PER_WINDOW,
 };
+pub use domain::lent_tool::{
+    InputRefused, InputType, LentTool, ToolInput, MAX_TOOLS, MAX_TOOL_DESCRIPTION_CHARS,
+    MAX_TOOL_INPUTS, MAX_TOOL_NAME_BYTES,
+};
 pub use domain::record::{
     AppRecord, RecordInputError, RecordKey, RecordPage, RecordPrefix, RecordValue, RecordWriter,
     MAX_RECORD_KEY_BYTES,

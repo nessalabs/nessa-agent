@@ -6,10 +6,12 @@ use serde::{
     de::{value::MapAccessDeserializer, MapAccess, Visitor},
     Deserialize, Deserializer, Serialize,
 };
+use serde_json::{Map, Value};
 
 use sha2::{Digest, Sha256};
 
 use crate::domain::command::CommandDeclaration;
+use crate::domain::lent_tool::{InputDeclaration, ToolDeclaration};
 use crate::domain::static_package::{self, AssetDeclaration, ManifestDeclarations};
 use crate::domain::view::ViewDeclaration;
 use crate::{PackageError, PackageManifest, ServerRuntime, VerifiedPackage, MAX_MANIFEST_BYTES};
@@ -61,6 +63,63 @@ struct View {
     places: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     opens: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    tools: Option<Vec<Object<Tool>>>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Tool {
+    name: String,
+    description: String,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    input: BTreeMap<String, Object<ToolInput>>,
+    call: Object<ToolCall>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ToolInput {
+    #[serde(rename = "type")]
+    kind: String,
+    description: String,
+    #[serde(default)]
+    optional: bool,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ToolCall {
+    method: String,
+    #[serde(default, skip_serializing_if = "Map::is_empty")]
+    params: Map<String, Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    at: Option<String>,
+}
+
+impl From<Tool> for ToolDeclaration {
+    fn from(tool: Tool) -> Self {
+        let Object(call) = tool.call;
+        Self {
+            name: tool.name,
+            description: tool.description,
+            input: tool
+                .input
+                .into_iter()
+                .map(|(name, Object(input))| {
+                    let declared = InputDeclaration {
+                        kind: input.kind,
+                        description: input.description,
+                        optional: input.optional,
+                    };
+                    (name, declared)
+                })
+                .collect(),
+            method: call.method,
+            params: call.params,
+            at: call.at,
+        }
+    }
 }
 
 #[derive(Deserialize, Serialize)]
@@ -269,6 +328,9 @@ pub fn parse_manifest(manifest: Vec<u8>) -> Result<PackageManifest, PackageError
                         title: view.title,
                         places: view.places,
                         opens: view.opens,
+                        tools: view.tools.map(|tools| {
+                            tools.into_iter().map(|Object(tool)| tool.into()).collect()
+                        }),
                     })
                     .collect()
             }),

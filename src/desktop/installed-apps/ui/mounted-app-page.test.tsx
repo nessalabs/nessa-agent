@@ -122,6 +122,7 @@ async function buildStaticPackage(
       desktop: [],
       views: server ? [] : [wholeAppView],
       trust: "local",
+      tools: [],
       ...(server ? { server } : {}),
     },
   }

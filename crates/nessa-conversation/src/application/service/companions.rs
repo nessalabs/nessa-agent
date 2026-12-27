@@ -201,6 +201,26 @@ impl ConversationService {
             .collect()
     }
 
+    pub async fn standing_companions(
+        &self,
+        id: &ConversationId,
+    ) -> Result<Vec<KeptCompanion>, ConversationError> {
+        let kept = self.inner.companions.kept(id);
+        if kept.is_empty() {
+            return Ok(kept);
+        }
+        let facts = self.companion_facts(&kept).await?;
+        let Some(record) = load_conversation(self.inner.metadata.as_ref(), id).await? else {
+            return Ok(Vec::new());
+        };
+        let standing = self.standing(&record, &kept, &facts)?;
+        Ok(kept
+            .into_iter()
+            .zip(standing)
+            .filter_map(|(one, stands)| stands.then_some(one))
+            .collect())
+    }
+
     pub async fn set_companion(
         &self,
         id: ConversationId,

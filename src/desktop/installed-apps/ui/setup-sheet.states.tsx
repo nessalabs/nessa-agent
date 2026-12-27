@@ -37,8 +37,26 @@ function opened(
     desktop,
     place: "sidebar",
     trust,
+    tools: [],
   }
 }
+
+const tool = (name: string, description: string) => ({ name, description })
+
+export const LendsTools = sheet({
+  ...opened(["sessions.change"], []),
+  tools: [
+    tool("tap", "Tap the screen of the phone beside the chat"),
+    tool("screenshot", "Take a picture of the screen"),
+  ],
+})
+
+export const LendsManyTools = sheet({
+  ...opened(["sessions.change"], []),
+  tools: ["tap", "type", "home", "swipe", "screenshot", "shake"].map((name) =>
+    tool(name, `Use ${name}`),
+  ),
+})
 
 export const SmallApp = sheet(opened(["sessions.change", "records.change"], []))
 
@@ -96,6 +114,7 @@ export const UpdateAsksAgain = sheet({
   desktop: ["notifications"],
   off: ["sessions.change", "issues.read.everywhere"],
   trust: "local",
+  tools: [],
 })
 
 export const UpdateGroupApart = sheet({
@@ -114,4 +133,5 @@ export const UpdateGroupApart = sheet({
   desktop: ["notifications"],
   off: ["sessions.change"],
   trust: "local",
+  tools: [],
 })

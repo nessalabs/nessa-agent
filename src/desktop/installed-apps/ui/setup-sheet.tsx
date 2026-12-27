@@ -8,6 +8,7 @@ import {
   canSetUp,
   groupWords,
   sheetLayout,
+  toolLines,
   trustWords,
   type AskLine,
   type SheetEvent,
@@ -141,6 +142,18 @@ export function SetupSheet({
                 )}
               </SettingsGroup>
             )}
+        {state.tools.length > 0 && (
+          <SettingsGroup title="A chat’s agent can" disabled={!settable}>
+            {toolLines(state.tools).map((tool) => (
+              <SettingsRow
+                key={tool.name}
+                label={tool.description}
+                detail={tool.name}
+                data-setup-tool={tool.name}
+              />
+            ))}
+          </SettingsGroup>
+        )}
       </div>
     </Dialog>
   )

@@ -31,6 +31,7 @@ const review: PluginReview = {
   desktop: [],
   views: [],
   trust: "local",
+  tools: [],
 }
 const pkg = {
   manifest: btoa("{}"),

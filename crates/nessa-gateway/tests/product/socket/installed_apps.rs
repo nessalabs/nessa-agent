@@ -693,6 +693,26 @@ fn spec_plugcmd_001_the_schema_carries_the_bounds_a_command_is_checked_against()
     }
 }
 
+#[test]
+fn spec_lent_001_the_schema_carries_the_bounds_a_tool_is_checked_against() {
+    use nessa_app_package::{
+        MAX_TOOLS, MAX_TOOL_DESCRIPTION_CHARS, MAX_TOOL_NAME_BYTES, MAX_VIEWS,
+    };
+    let schema: Value = serde_json::from_str(
+        &std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../protocol/product/v1.json"
+        ))
+        .unwrap(),
+    )
+    .unwrap();
+    let tool = &schema["$defs"]["PluginTool"]["properties"];
+    let tools = &schema["$defs"]["PluginReview"]["properties"]["tools"];
+    assert_eq!(tool["name"]["maxLength"], MAX_TOOL_NAME_BYTES);
+    assert_eq!(tool["description"]["maxLength"], MAX_TOOL_DESCRIPTION_CHARS);
+    assert_eq!(tools["maxItems"], MAX_TOOLS * MAX_VIEWS);
+}
+
 /// Send `bytes` as a transfer in parts of 32 KiB; its id.
 async fn sent(state: &Window, session: &AuthenticatedSession, bytes: &[u8]) -> String {
     use base64::{engine::general_purpose::STANDARD, Engine};

@@ -1,5 +1,5 @@
 use nessa_app_package::{
-    AppRecord, RecordKey, RecordPage, RecordPrefix, RecordValue, RecordWriter, ViewPlace,
+    AppRecord, LentTool, RecordKey, RecordPage, RecordPrefix, RecordValue, RecordWriter, ViewPlace,
 };
 use nessa_apps_core::record::{Cursor, Expected, RecordRefusal};
 use nessa_types::app_identity::ExtensionAppId;
@@ -114,6 +114,25 @@ impl InstalledApps {
                     .filter(|one| one.app_id == app.as_str())
                     .flat_map(|one| &one.views)
                     .any(|one| one.id() == view && one.places().contains(&ViewPlace::Focus))
+            })
+            .collect())
+    }
+
+    pub async fn lent_by(
+        &self,
+        views: &[(ExtensionAppId, String)],
+    ) -> Result<Vec<Vec<LentTool>>, AppsError> {
+        let installed = self.installed().await?;
+        Ok(views
+            .iter()
+            .map(|(app, view)| {
+                installed
+                    .iter()
+                    .filter(|one| one.app_id == app.as_str())
+                    .flat_map(|one| &one.views)
+                    .find(|one| one.id() == view)
+                    .map(|one| one.tools().to_vec())
+                    .unwrap_or_default()
             })
             .collect())
     }

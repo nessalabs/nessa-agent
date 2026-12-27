@@ -1,7 +1,7 @@
 use std::sync::{Arc, Mutex};
 
 use base64::{engine::general_purpose::STANDARD, Engine};
-use nessa_app_package::{InlineAsset, InlinePackage};
+use nessa_app_package::{InlineAsset, InlinePackage, LentTool};
 use nessa_types::app_identity::ExtensionAppId;
 use sha2::{Digest, Sha256};
 
@@ -4143,7 +4143,11 @@ async fn spec_companion_003_a_view_stands_beside_chats_while_declared_and_instal
     let mut manifest: serde_json::Value =
         serde_json::from_slice(&STANDARD.decode(&plain.manifest_base64).unwrap()).unwrap();
     manifest["views"] = serde_json::json!([
-        {"id": "phone", "title": "Phone", "places": ["focus"]},
+        {"id": "phone", "title": "Phone", "places": ["focus"], "tools": [{
+            "name": "tap",
+            "description": "Tap the screen",
+            "call": {"method": "records.put", "at": "key"},
+        }]},
         {"id": "list", "title": "List", "places": ["pane"]},
     ]);
     let package = InlinePackage {
@@ -4159,6 +4163,11 @@ async fn spec_companion_003_a_view_stands_beside_chats_while_declared_and_instal
     assert!(changes.has_changed().unwrap());
     let stand = apps.stand_beside_chats(&asked).await;
     assert_eq!(stand, Ok(vec![true, false, false]));
+    let lent = apps.lent_by(&asked).await.unwrap();
+    let names = lent
+        .iter()
+        .map(|tools| tools.iter().map(LentTool::name).collect::<Vec<_>>());
+    assert_eq!(names.collect::<Vec<_>>(), [vec!["tap"], vec![], vec![]]);
 
     changes.borrow_and_update();
     apps.set_permission(
@@ -4179,4 +4188,5 @@ async fn spec_companion_003_a_view_stands_beside_chats_while_declared_and_instal
         .unwrap();
     assert!(changes.has_changed().unwrap());
     assert_eq!(apps.stand_beside_chats(&asked).await, none);
+    assert_eq!(apps.lent_by(&asked).await, Ok(vec![vec![]; 3]));
 }
