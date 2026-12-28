@@ -230,7 +230,7 @@ const PaneEdge = memo(function PaneEdge({
   return (
     <ResizeEdge
       value={{ now: placement.leading * 100, min: 0, max: 100 }}
-      label={axis === "x" ? "Resize Columns" : "Resize Panes"}
+      label={axis === "x" ? "Resize columns" : "Resize panes"}
       axis={axis}
       className={classes.paneEdge}
       style={

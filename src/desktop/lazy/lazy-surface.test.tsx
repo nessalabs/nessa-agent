@@ -243,9 +243,9 @@ it("copies the failure's details", async () => {
     ),
   )
   const copy = host.querySelector<HTMLButtonElement>("[data-error-copy]")
-  expect(copy?.getAttribute("aria-label")).toBe("Copy error details")
+  expect(copy?.textContent).toBe("Copy details")
   await act(async () => copy?.click())
-  expect(copy?.getAttribute("aria-label")).toBe("Copied")
+  expect(copy?.textContent).toBe("Copied")
   expect(copied).toHaveLength(1)
   expect(copied[0]).toMatch(
     /^TypeError: Cannot read properties of undefined \(reading 'body'\)/,

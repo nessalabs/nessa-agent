@@ -54,7 +54,7 @@ export default story(
       await view.getByRole("button", { name: "More" }).click()
       await page.getByRole("menuitemradio", { name: "Wide" }).waitFor()
       assert.equal(
-        await page.getByRole("menuitem", { name: "Show in Outputs" }).count(),
+        await page.getByRole("menuitem", { name: "Show in outputs" }).count(),
         0,
         `nor to show outputs the window does not hold ${when}`,
       )

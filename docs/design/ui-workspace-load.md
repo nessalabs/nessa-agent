@@ -47,7 +47,7 @@ hides immediately, including while a previously started slide is still running.
 
 | State | Event ordering | Required observation |
 | --- | --- | --- |
-| Open sidebar | A pane closes during a drag; sidebar closes while spare space is held | The sidebar may remain painted, but its bar, New Session button and icon are hidden immediately. |
+| Open sidebar | A pane closes during a drag; sidebar closes while spare space is held | The sidebar may remain painted, but its bar, New session button and icon are hidden immediately. |
 | Closed sidebar, space held | The hold ends while the slide continues | The bar remains hidden; no action crosses the reserved corner. |
 | Closed sidebar | Person reveals the edge peek | The existing reveal delay governs the bar; the fold rule does not suppress the peek. |
 | Closed sidebar | Sidebar opens again | The open bar remains available after its existing reveal ordering. |

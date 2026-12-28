@@ -42,8 +42,8 @@ export default story(
       await projectChatInWindow(page, owner, world.agent("codex"), "In the app.", abort)
 
       const chat = page.locator(".project-tab-body > .project-chat")
-      await chat.getByRole("button", { name: "Pane Actions" }).first().click()
-      await page.getByRole("menuitem", { name: "Open Simulator" }).click()
+      await chat.getByRole("button", { name: "Pane actions" }).first().click()
+      await page.getByRole("menuitem", { name: "Open simulator" }).click()
       const big = page.locator('[data-companion-view="simulator"]')
       await big.getByRole("button", { name: "Start iPhone 17" }).click()
 

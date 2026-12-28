@@ -15,7 +15,7 @@ export const advancedPage = {
         {
           id: "advanced-mode",
           label: "Advanced mode",
-          detail: "Choose which features to show.",
+          detail: "Shows the features still being worked on",
           keywords: "simple features show hide",
         },
       ],
@@ -28,7 +28,6 @@ export const advancedPage = {
         {
           id: "subagents-preview",
           label: "Subagents",
-          detail: "Show delegated subagents panel.",
           keywords: "delegation children agents panel",
         },
       ],

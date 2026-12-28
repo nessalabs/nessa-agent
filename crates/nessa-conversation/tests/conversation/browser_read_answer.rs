@@ -214,7 +214,7 @@ async fn spec_browser_037_a_card_shows_what_is_asked_and_what_always_saves() {
         labels,
         [
             (ALLOW, "Allow once"),
-            (ALLOW_APP, "Always allow using expenses.test"),
+            (ALLOW_APP, "Always allow on expenses.test"),
             (DENY, "Deny"),
         ]
     );

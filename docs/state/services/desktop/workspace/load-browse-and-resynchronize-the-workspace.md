@@ -64,7 +64,7 @@ stateDiagram-v2
     [*] --> Loading
     Loading --> Ready: indexLoaded [usable read]
     Loading --> Failed: indexFailed
-    Failed --> Loading: indexRequested / Try Again
+    Failed --> Loading: indexRequested / Try again
     Ready --> Ready: Newer summary or transcript replacement / apply
     Ready --> Ready: Older or contradictory replacement / ignore
     Ready --> Ready: Resync / ask index and shown transcripts

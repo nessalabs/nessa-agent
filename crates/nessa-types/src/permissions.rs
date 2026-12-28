@@ -68,19 +68,60 @@ pub const MANAGE: [&str; 22] = [
 /// What seeing whether the gateway and its agents are well asks for.
 pub const GATEWAY_READER: [&str; 2] = ["machines.read", "agents.read"];
 
-/// What an owner's phone is given, in the order it is issued: what the methods
-/// its app may call ask for, and nothing else.
-pub const OWNER_PHONE: [&str; 10] = [
+/// What an owner's phone is given, in the order it is issued: every permission
+/// its owner holds.
+pub const OWNER_PHONE: [&str; 51] = [
     "sessions.history",
-    "agents.read",
+    "agents.change",
     "artifacts.change",
-    "artifacts.read",
+    "docs.change",
     "issues.change",
     "issues.read",
-    "machines.read",
+    "organization.change",
+    "organization.read",
+    "organization.visit",
+    "plugins.change",
+    "projects.change",
     "projects.read",
+    "records.change",
     "sessions.change",
     "sessions.read",
+    "sharing.change",
+    "sharing.read",
+    "voice.change",
+    "window.change",
+    "window.read",
+    "workflows.change",
+    "workflows.read",
+    "agents.read",
+    "artifacts.read",
+    "docs.read",
+    "machines.read",
+    "plugins.read",
+    "records.read",
+    "voice.read",
+    "account.manage",
+    "accountKey.change",
+    "accountKey.read",
+    "agents.manage",
+    "cloud.manage",
+    "compute.manage",
+    "copies.change",
+    "copies.read",
+    "issues.manage",
+    "machines.manage",
+    "organization.manage",
+    "pages.publish",
+    "pages.read",
+    "pages.share",
+    "plugins.manage",
+    "sessions.manage",
+    "sharing.manage",
+    "simulators.manage",
+    "terminals.manage",
+    "usage.manage",
+    "voice.manage",
+    "window.manage",
 ];
 
 /// What a paired device or gateway that reads is given, in the order it is

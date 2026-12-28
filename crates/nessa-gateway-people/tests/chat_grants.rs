@@ -81,6 +81,7 @@ fn ada() -> Caller {
 #[derive(Default)]
 struct Devices {
     asking: Mutex<Option<ReceiverBinding>>,
+    asks_as_phone: bool,
     unreadable: Option<(&'static str, ReadRefusal)>,
 }
 
@@ -113,6 +114,19 @@ impl ReceiverAuthority for Devices {
                 "credential-ada" => self.asking.lock().unwrap().clone(),
                 _ => None,
             })
+        })
+    }
+
+    fn paired_device<'a>(
+        &'a self,
+        credential: &'a CredentialId,
+    ) -> Pin<Box<dyn Future<Output = Result<Option<ReceiverBinding>, ReadRefusal>> + Send + 'a>>
+    {
+        Box::pin(async move {
+            if self.asks_as_phone {
+                return Ok(None);
+            }
+            self.resolve(credential).await
         })
     }
 }
@@ -495,6 +509,20 @@ async fn ids_and_cursors_that_are_none_are_refused() {
         let refused = here.page(more.clone()).await;
         assert_eq!(refused, nothing("invalid_request"), "{more}");
     }
+}
+
+#[tokio::test]
+async fn spec_ophone_002_a_phone_shares_its_owners_chats() {
+    let mut world = World::new().await;
+    world.devices.asking = Mutex::new(Some(paired("credential-ada", "ada", true)));
+    world.devices.asks_as_phone = true;
+    let here = world.asks();
+    let shared = here.share(reading("one", CHAT, "tablet")).await;
+    assert!(shared.is_ok(), "{shared:?}");
+    let page = here.page(json!({"sessionId": CHAT})).await;
+    assert!(page.is_ok(), "{page:?}");
+    let anothers = here.share(reading("two", KAIS, "tablet")).await;
+    assert_eq!(anothers, nothing("session_not_found"));
 }
 
 #[tokio::test]

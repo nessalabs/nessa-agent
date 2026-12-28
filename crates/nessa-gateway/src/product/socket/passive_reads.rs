@@ -54,9 +54,7 @@ pub(super) async fn answer_passive_read(
         if let Err(error) = ensure_browser_session_present(state, &current).await {
             return (passive_access_failure(&frame.id, error), None);
         }
-        if let Err(code) =
-            crate::product::owner_phone::admit_method(state, &current, &frame.method).await
-        {
+        if let Err(code) = crate::product::owner_phone::current(state, &current).await {
             return (WireResponse::ordinary(nothing_done(&frame.id, code)), None);
         }
         let request_id = frame.id.clone();

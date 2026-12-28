@@ -88,7 +88,7 @@ async function pickAnswer(page) {
   await page.locator("[data-chat-context-button]").click()
   await page.locator('[data-chat-context-open="decisions"]').click()
   const decisions = page.locator(dialog)
-  await decisions.locator('[data-decisions-pick="0"]').click()
+  await decisions.locator("[data-decisions-choice]").first().click()
   return decisions
 }
 
@@ -111,6 +111,7 @@ export const selectionScreens = [
     "chat-decisions",
     [
       "src/desktop/workspace/ui/chat-views/chat-decisions.tsx",
+      "src/desktop/workspace/ui/decisions/answer-status.tsx",
       "src/desktop/workspace/ui/chrome/decisions-source.tsx",
     ],
     async (page, dock) => {
@@ -153,7 +154,8 @@ export const selectionScreens = [
     async (page) => {
       const decisions = await pickAnswer(page)
       const note = "Include the Safari export case in the release notes."
-      await decisions.locator("[data-decisions-note]").fill(note)
+      await decisions.locator("[data-decisions-own]").fill(note)
+      await page.keyboard.press("Escape")
       await page.keyboard.press("Escape")
       await decisions.waitFor({ state: "detached" })
       await openTasks(page)

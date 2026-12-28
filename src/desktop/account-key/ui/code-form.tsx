@@ -25,9 +25,6 @@ export function CodeForm({
       }}
     >
       <VaultCodeField id={id} {...field} />
-      <p id={`${id}-hint`} className="account-key-hint">
-        Capitals and dashes don’t matter.
-      </p>
     </form>
   )
 }

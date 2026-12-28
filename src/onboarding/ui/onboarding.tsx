@@ -447,7 +447,7 @@ export function Onboarding({
             variant="ghost"
             size="lg"
             onClick={onFinish}
-            className={`nessa-setup-arrive ${PANE_PILL} -ml-3 text-muted-foreground`}
+            className={`nessa-setup-arrive ${PANE_PILL} -ml-6 text-muted-foreground`}
           >
             Skip this step
           </Button>
@@ -546,7 +546,7 @@ export function Onboarding({
         {stuck ? (
           <Button
             type="button"
-            variant="outline"
+            variant="tinted"
             size="lg"
             className={PANE_BUTTON}
             disabled={checking}

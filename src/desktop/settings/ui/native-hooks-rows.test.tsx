@@ -25,16 +25,9 @@ const row = (id: string) => host.querySelector(`[data-setting="${id}"]`)
 const toggle = (id: string) =>
   row(id)?.querySelector<HTMLButtonElement>('[role="switch"]')
 
-it("rests both rows when this window has no gateway", async () => {
+it("shows nothing when this window has no gateway", async () => {
   await act(async () => root.render(<NativeHooksRows />))
-  for (const id of ["claude-native-hooks", "codex-native-hooks"]) {
-    expect(row(id)?.textContent).toContain("Connect to Nessa to change this.")
-    expect(row(id)?.getAttribute("data-disabled")).not.toBeNull()
-    expect(toggle(id)).toBeNull()
-  }
-  expect(host.textContent).toContain(
-    "Hooks can approve or change tool calls without asking. Turn them off for projects you don’t trust.",
-  )
+  expect(host.textContent).toBe("")
 })
 
 it("shows the catalog's choice and sends a change for that harness", async () => {
@@ -103,7 +96,7 @@ it("shows the choice a lost response left in effect", async () => {
   expect(row("codex-native-hooks")?.textContent).toContain("Couldn’t change this")
 })
 
-it("keeps the stored choice when the agent is not in the catalog", async () => {
+it("shows only the agents that are set up", async () => {
   const gateway: NativeHooksGateway = {
     read: () =>
       Promise.resolve({
@@ -124,8 +117,8 @@ it("keeps the stored choice when the agent is not in the catalog", async () => {
     ),
   )
   await act(async () => {})
-  expect(toggle("claude-native-hooks")?.getAttribute("aria-checked")).toBe("true")
-  expect(row("claude-native-hooks")?.textContent).toContain("Not set up")
+  expect(row("claude-native-hooks")).toBeNull()
+  expect(toggle("codex-native-hooks")?.getAttribute("aria-checked")).toBe("false")
   expect(host.textContent).toContain("off for projects you don’t trust")
 })
 

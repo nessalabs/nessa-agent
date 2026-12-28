@@ -25,8 +25,6 @@ type Phase =
 
 type Request = { readonly kind: "read" } | { readonly kind: "save" }
 
-export const hooksChoiceWords = { on: "On", off: "Off" } as const
-
 interface Held {
   readonly gateway: NativeHooksGateway | undefined
   readonly phase: Phase
@@ -126,9 +124,13 @@ export function useNativeHooksChoice() {
 
 export function NativeHooksRows() {
   const { phase, set } = useNativeHooksChoice()
+  if (phase.kind === "absent" || phase.kind === "reading") return null
+  const unconfigured = phase.kind === "ready" ? (phase.unconfigured ?? []) : []
+  const agents = nativeHooksAgents().filter(({ id }) => !unconfigured.includes(id))
+  if (agents.length === 0) return null
   return (
     <Group title="Native hooks" note={warning}>
-      {nativeHooksAgents().map((agent) => (
+      {agents.map((agent) => (
         <HookRow
           key={agent.id}
           agent={agent.id}
@@ -154,22 +156,16 @@ function HookRow({
 }) {
   const id = `${agent}-native-hooks`
   if (phase.kind !== "ready") {
-    const detail =
-      phase.kind === "absent"
-        ? "Connect to Nessa to change this."
-        : phase.kind === "reading"
-          ? "Loading"
-          : "Couldn’t read this"
-    return <ItemRow data-setting={id} label={label} detail={detail} unavailable />
+    return (
+      <ItemRow data-setting={id} label={label} detail="Couldn’t read this" unavailable />
+    )
   }
   const failed = phase.failed === agent
-  const configured = !phase.unconfigured?.includes(agent)
-  const detail = failed ? "Couldn’t change this" : configured ? undefined : "Not set up"
   return (
     <ItemRow
       data-setting={id}
       label={label}
-      detail={detail}
+      detail={failed ? "Couldn’t change this" : undefined}
       control={
         <Toggle
           checked={phase.choice[agent] ?? false}

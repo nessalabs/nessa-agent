@@ -7,7 +7,7 @@ import { createChatInWindow, sendAndExpectReply } from "../pages/workspace.ts"
 
 const FOCUSED_PANE = "[data-pane-key][data-pane-focused]"
 const MENU = '[role="menu"]'
-const PANE_ACTIONS = '[aria-label^="Pane Actions"]'
+const PANE_ACTIONS = '[aria-label^="Pane actions"]'
 const OVERVIEW = ".agents-overview"
 const OVERVIEW_LISTED = "[data-overview-listed]"
 const OVERVIEW_FILTER = ".agents-filter"
@@ -149,7 +149,7 @@ export default story(
     await page.locator(OVERVIEW_LISTED).waitFor()
     const filter = page.locator(OVERVIEW_FILTER)
     if (!(await filter.isVisible())) {
-      await page.getByRole("button", { name: "Show All" }).click()
+      await page.getByRole("button", { name: "Show all" }).click()
       await page.locator(OVERVIEW_LISTED).waitFor()
     }
 

@@ -374,7 +374,7 @@ function PanelWidgetParts({
         {offersWindow(answer, offeredBy(plugin)) ? (
           <IconButton
             icon="maximize"
-            label="Open in Window"
+            label="Open in window"
             onClick={() => host.open("window")}
           />
         ) : null}

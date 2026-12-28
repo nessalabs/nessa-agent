@@ -100,6 +100,14 @@ export interface GithubIssuesViewProps {
   readonly renderPullReview?: (pull: GithubPullItem) => ReactNode
 }
 
+function rowDetail(item: FeedItem, nowMs: number): string {
+  const open = item.state === "open" || item.state === "draft"
+  const words = open ? "Opened" : item.state === "merged" ? "Merged" : "Closed"
+  const age = formatAge(open ? item.createdAtMs : item.updatedAtMs, nowMs)
+  const branch = item.kind === "issue" ? "" : `\n${item.branch}`
+  return `${item.title}\n${words} ${age} ago by ${item.author}${branch}`
+}
+
 function Tags({ labels }: { labels: readonly string[] }) {
   if (labels.length === 0) return null
   return (
@@ -614,34 +622,10 @@ export default function GithubIssuesView({
       >
         <StateGlyph item={item} />
         <span className="gh-main-col">
-          <span className="gh-title">{item.title}</span>
-          {item.kind === "issue" ? (
-            <span className="gh-sub">
-              {repoPart} · opened {formatAge(item.createdAtMs, nowMs)} ago by{" "}
-              {item.author}
-            </span>
-          ) : (
-            <span className="gh-sub">
-              {repoPart}
-              <span className="br">
-                {" "}
-                · <code>{item.branch}</code>
-              </span>{" "}
-              ·{" "}
-              {item.state === "merged"
-                ? "merged"
-                : item.state === "closed"
-                  ? "closed"
-                  : "opened"}{" "}
-              {formatAge(
-                item.state === "open" || item.state === "draft"
-                  ? item.createdAtMs
-                  : item.updatedAtMs,
-                nowMs,
-              )}{" "}
-              ago by {item.author}
-            </span>
-          )}
+          <span className="gh-sub">{repoPart}</span>
+          <span className="gh-title" title={rowDetail(item, nowMs)}>
+            {item.title}
+          </span>
         </span>
 
         <span className="gh-meta">
@@ -665,7 +649,7 @@ export default function GithubIssuesView({
                     {initialsOf(item.assignee)}
                   </span>
                 ) : (
-                  <span className="gh-av none" title="Unassigned" />
+                  <span className="gh-av none" aria-hidden="true" />
                 )
               ) : null}
             </>
@@ -1023,7 +1007,7 @@ export default function GithubIssuesView({
 
           {leftOutIn.length > 0 ? (
             <div className="gh-md-note center">
-              More open {kind === "issue" ? "issues" : "pull requests"} are on GitHub:
+              {leftOutIn.length > 1 ? "Open the rest on GitHub:" : null}
               {leftOutIn.map((repository) => (
                 <button
                   key={repository}
@@ -1035,7 +1019,7 @@ export default function GithubIssuesView({
                     )
                   }
                 >
-                  {repository}
+                  {leftOutIn.length > 1 ? repository : "Open the rest on GitHub"}
                 </button>
               ))}
             </div>

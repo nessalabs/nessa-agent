@@ -177,7 +177,7 @@ export function DeleteSessionHost() {
       footer={
         <>
           <DialogClose asChild>
-            <Button ref={cancel} variant="outline">
+            <Button ref={cancel} variant="tinted">
               Cancel
             </Button>
           </DialogClose>

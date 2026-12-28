@@ -89,8 +89,8 @@ const sentry: ListedServer = {
   envNames: ["TOKEN"],
   enabled: false,
 }
-const claude: HooksFacts = { agent: "claude", name: "Claude", state: "On" }
-const codex: HooksFacts = { agent: "codex", name: "Codex", state: "Off" }
+const claude: HooksFacts = { agent: "claude", name: "Claude", on: true }
+const codex: HooksFacts = { agent: "codex", name: "Codex", on: false }
 const helper: CookieHelperFacts = {
   index: 0,
   hosts: ["github.com", "gitlab.com"],
@@ -450,15 +450,15 @@ describe("Settings › Plugins (PLUGIN-017)", () => {
     expect(
       listing.cards.map((card) => [card.name, cardLine(card), settler(card)]),
     ).toEqual([
-      ["Claude hooks", "Hooks · On", "native-hooks"],
+      ["Claude hooks", "Hooks", "native-hooks"],
       ["Codex hooks", "Hooks · Off", "native-hooks"],
       ["github", `MCP server · ${sentences.sharedCount(2)}`, "integrations"],
       ["github.com, gitlab.com", "Cookie helper · Helper not found", "browser"],
       ["linear", `MCP server · ${sentences.consentNeeded}`, "integrations"],
-      ["Nessa", `MCP server · ${sentences.managed}`, "integrations"],
+      ["Nessa", sentences.managed, "integrations"],
       ["Repo butler", "App · Setup didn’t finish", "repo-butler"],
       ["sentry", `MCP server · ${sentences.notOffered}`, "integrations"],
-      ["Student workspace", "App · Ready", "student-workspace"],
+      ["Student workspace", "App", "student-workspace"],
     ])
     expect(isWhole(listing)).toBe(true)
     const named = (name: string) => listing.cards.find((card) => card.name === name)
@@ -479,9 +479,9 @@ describe("Settings › Plugins (PLUGIN-017)", () => {
     const listing = pluginsListing(full, "Acme")
     const lines = new Map(listing.cards.map((card) => [card.name, cardLine(card)]))
     expect(lines.get("sentry")).toBe(`MCP server · ${sentences.notOffered} · Acme`)
-    expect(lines.get("Nessa")).toBe(`MCP server · ${sentences.managed} · Acme`)
-    expect(lines.get("Claude hooks")).toBe("Hooks · On")
-    expect(lines.get("Student workspace")).toBe("App · Ready")
+    expect(lines.get("Nessa")).toBe(`${sentences.managed} · Acme`)
+    expect(lines.get("Claude hooks")).toBe("Hooks")
+    expect(lines.get("Student workspace")).toBe("App")
     const named = (name: string) => listing.cards.find((card) => card.name === name)
     expect(named("sentry")?.author).toBe("Acme")
     expect(named("Nessa")?.author).toBe("By Nessa")
@@ -549,9 +549,7 @@ describe("Settings › Plugins (PLUGIN-017)", () => {
       "github",
       "github.com, gitlab.com",
     ])
-    expect(searchPlugins(cards, "mcp not offered").map((card) => card.name)).toEqual([
-      "sentry",
-    ])
+    expect(searchPlugins(cards, "mcp off").map((card) => card.name)).toEqual(["sentry"])
     expect(searchPlugins(cards, "app setup").map((card) => card.name)).toEqual([
       "Repo butler",
     ])
@@ -600,13 +598,19 @@ describe("Settings › Plugins (PLUGIN-017)", () => {
     ).toEqual([
       [
         "Made by Nessa",
-        [["Student workspace", "Courses and deadlines in one place.", "By Nessa"]],
+        [
+          [
+            "Student workspace",
+            "Courses and deadlines in one place.",
+            "By Nessa · Version 0.1.0",
+          ],
+        ],
       ],
       [
         "From your team",
         [
-          ["Lab notes", "App · Version 0.4.2", "Approved by your team"],
-          ["Lab notes", "App · Version 0.5.0", "Approved by your team"],
+          ["Lab notes", "App · Version 0.4.2", "Approved by your team · Version 0.4.2"],
+          ["Lab notes", "App · Version 0.5.0", "Approved by your team · Version 0.5.0"],
         ],
       ],
     ])

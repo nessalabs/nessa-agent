@@ -81,13 +81,11 @@ async function openMenu(trigger: HTMLElement | null) {
 }
 
 async function answer(name: string) {
-  await openMenu(button("Answer"))
-  const items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
-  await act(async () => items.find((each) => each.textContent === name)?.click())
+  await act(async () => button(name).click())
 }
 
 async function acceptOutsideProjects() {
-  await openMenu(button("Answer"))
+  await openMenu(button("Accept"))
   const places = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
   expect(places.length).toBeGreaterThan(1)
   expect(places[0]?.textContent).toBe("No project")
@@ -215,32 +213,32 @@ describe("the Handoffs of one project", () => {
     expect(kinds).toEqual(["open"])
   })
 
-  it("the keyboard stays on Answer while it waits and once it is answered", async () => {
+  it("the keyboard stays on Accept while it waits and once it is answered", async () => {
     const { accept } = await asked(undefined, testIndex().sessions[0]?.channelId)
     let refuse = () => {}
     accept.mockImplementationOnce(
       () => new Promise((_, no) => (refuse = () => no(new Error("no answer")))),
     )
-    button("Answer").focus()
+    button("Accept").focus()
     await answer("Accept")
-    expect(button("Answer").getAttribute("aria-disabled")).toBe("true")
-    await vi.waitFor(() => expect(document.activeElement).toBe(button("Answer")))
+    expect(button("Accept").getAttribute("aria-disabled")).toBe("true")
+    await vi.waitFor(() => expect(document.activeElement).toBe(button("Accept")))
     await answer("Accept")
     expect(document.querySelector('[role="menu"]')).toBeNull()
     expect(accept).toHaveBeenCalledTimes(1)
     await act(async () => refuse())
     await vi.waitFor(() =>
-      expect(button("Answer").getAttribute("aria-disabled")).toBe("false"),
+      expect(button("Accept").getAttribute("aria-disabled")).toBe("false"),
     )
-    expect(document.activeElement).toBe(button("Answer"))
+    expect(document.activeElement).toBe(button("Accept"))
   })
 
   it("the keyboard moves to the title once an accepted chat leaves its button", async () => {
     const { store, accept } = await asked(undefined, testIndex().sessions[0]?.channelId)
     accept.mockResolvedValueOnce({ sessionId: "s-new", stays: null })
-    button("Answer").focus()
+    button("Accept").focus()
     await answer("Accept")
-    await vi.waitFor(() => expect(document.activeElement).toBe(button("Answer")))
+    await vi.waitFor(() => expect(document.activeElement).toBe(button("Accept")))
     await act(async () => {
       store.dispatch(
         workspaceActions.handoversHeard({

@@ -776,18 +776,18 @@ fn browser_options(
 ) -> Vec<(&'static str, String, ConversationPermissionOptionEffect)> {
     let tool = domain_browser_tool(browser.tool);
     let saved = tool.rule_tool();
-    let verb = if saved == BrowserTool::Read.name() {
+    let does = if saved == BrowserTool::Read.name() {
         "reading"
     } else if saved == BrowserTool::Navigate.name() {
         "opening"
     } else {
-        "using"
+        "on"
     };
     let always = browser
         .site
         .as_ref()
         .filter(|_| tool != BrowserTool::Tabs)
-        .map(|site| format!("Always allow {verb} {site}"))
+        .map(|site| format!("Always allow {does} {site}"))
         .filter(|_| options(ask).iter().any(|&(id, _, _)| id == ALLOW_APP));
     let mut offered = vec![(
         ALLOW,

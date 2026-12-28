@@ -138,7 +138,7 @@ export async function checkChatTabGeometry(
       const transcriptBox = transcript.getBoundingClientRect()
       const transcriptTop = transcriptBox.top - sheetBox.top
       const menu = pane
-        .querySelector('[aria-label^="Pane Actions"]')
+        .querySelector('[aria-label^="Pane actions"]')
         ?.getBoundingClientRect()
       const tab = project
         .querySelector('.project-tabs [role="tab"]')
@@ -148,7 +148,7 @@ export async function checkChatTabGeometry(
         failures.push(`selected tab is ${selected.getAttribute("data-tab")}`)
       if (laidOut(pane.querySelector(".workspace-pane-name")))
         failures.push("a chat tab still shows its pane name")
-      if (laidOut(pane.querySelector('[aria-label^="Close Pane"]')))
+      if (laidOut(pane.querySelector('[aria-label^="Close pane"]')))
         failures.push("a chat tab still shows the pane ×")
       if (!menu || sheetBox.right - menu.right > 64 || menu.top - sheetBox.top > 32)
         failures.push("the pane menu is not in the sheet's top-right corner")

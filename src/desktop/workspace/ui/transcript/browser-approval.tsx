@@ -88,15 +88,17 @@ function StepRows({
   return (
     <ol className="workspace-approval-browser-steps" aria-label="Steps">
       {ask.steps.map((step, index) => {
-        const row = stepRow(step, elements)
+        const row = stepRow(step, elements, index === 0)
         const shown = step.element === undefined ? undefined : elements?.get(step.element)
         return (
           <li key={index}>
-            <span className="workspace-approval-browser-verb">{row.verb}</span>
+            <span className="workspace-approval-browser-verb">
+              <Saying said={row.lead} />
+            </span>
             <span>
               {row.value !== undefined ? (
                 <>
-                  <q className="workspace-approval-program workspace-approval-browser-value">
+                  <q className="workspace-approval-browser-value">
                     <bdi>{row.value}</bdi>
                     {row.more ? <i>… +{row.more} more characters</i> : null}
                   </q>{" "}
@@ -127,13 +129,15 @@ export function BrowserApprovalHead({
   review,
   ask,
   agent,
+  steps,
 }: {
   review: string
   ask: BrowserAsk
   agent: string
+  steps?: "listed-below" | "not-listed"
 }) {
   const elements = useDescribedElements(review, ask)
-  return <Saying said={browserHead(ask, agent, elements)} />
+  return <Saying said={browserHead(ask, agent, elements, steps)} />
 }
 
 export function BrowserApprovalBody({

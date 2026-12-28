@@ -216,9 +216,7 @@ describe("GithubIssuesView", () => {
     await act(async () => {
       await Promise.resolve()
     })
-    expect(host.textContent).toContain(
-      "More open issues are on GitHub:nessalabs/nessa-agent",
-    )
+    expect(host.textContent).toContain("Open the rest on GitHub")
     await act(async () => {
       buttonWithText(/Pull requests/i).click()
     })

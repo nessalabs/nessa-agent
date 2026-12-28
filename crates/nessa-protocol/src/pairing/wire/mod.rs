@@ -25,7 +25,7 @@ use std::{
 /// This native representation policy is distinct from Auth's raw crypto-message
 /// bound. JSON numeric arrays and metadata count toward this envelope.
 /// `envelope_limits_apply_before_decode_and_during_encode` checks its boundary.
-pub const MAX_ENROLLMENT_ENVELOPE_BYTES: usize = 4096;
+pub const MAX_ENROLLMENT_ENVELOPE_BYTES: usize = 8192;
 
 /// Expected native representation refusals; physical IO is a separate owner.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

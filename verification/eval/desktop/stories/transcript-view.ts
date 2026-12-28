@@ -6,7 +6,7 @@ import { createChatInWindow } from "../pages/workspace.ts"
 
 const PANE = "[data-pane-key]"
 const CONVERSATION_DOCK = ".workspace-conversation .workspace-dock"
-const PANE_ACTIONS = '[aria-label^="Pane Actions"]'
+const PANE_ACTIONS = '[aria-label^="Pane actions"]'
 const MENU = '[role="menu"]'
 
 const TRACE_TOOLS = ["inspect_layout", "read_metrics", "write_summary"] as const

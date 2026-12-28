@@ -122,7 +122,7 @@ export function AppSettings({
         footer={
           <>
             <DialogClose asChild>
-              <Button variant="outline" data-uninstall-cancel="">
+              <Button variant="tinted" data-uninstall-cancel="">
                 Cancel
               </Button>
             </DialogClose>

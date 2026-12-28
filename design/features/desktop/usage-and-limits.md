@@ -2,7 +2,7 @@
 
 ## User intent
 
-An organization admin opens Settings › Usage & limits and sees what
+An organization admin opens Settings › Usage and limits and sees what
 the organization spent in a period, by team and by person: cost and limit
 only, with nothing else in the table. The admin sets, changes or removes
 a cost limit on the organization, a team or a person, from that table or
@@ -30,10 +30,10 @@ window's own chart is
   Required scenarios: one-button-filters, older-read-dropped
 - **USAGE-005**: Rows are the gateway's: the cost and the limit of each team or person, sorted by cost, with no counts of chats or tasks, a team row opening its people; the days of the period are drawn as bars from one organization total per UTC day.
   Required scenarios: rows-as-answered, team-opens-people, bars-per-day
-- **USAGE-006** [property]: The gateway decides who sees usage and limits, and the window keeps no copy of who is an admin. Settings shows the Usage & limits tab, and finds it in search, only once the gateway has answered a limits read with anything but forbidden. The window asks when it connects and again each time Settings opens, and keeps showing the last answer while it asks, so the tab strip does not move under an admin. It is the same limits read the pages show, so the tab and its page never disagree; a read that fails for another reason still shows the tab, which offers Try again. When the gateway refuses the reads as forbidden the tab is not shown, an open tab says only an admin sees usage, and the team page shows no cost limit section and no cost limit item.
+- **USAGE-006** [property]: The gateway decides who sees usage and limits, and the window keeps no copy of who is an admin. Settings shows the Usage and limits tab, and finds it in search, only once the gateway has answered a limits read with anything but forbidden. The window asks when it connects and again each time Settings opens, and keeps showing the last answer while it asks, so the tab strip does not move under an admin. It is the same limits read the pages show, so the tab and its page never disagree; a read that fails for another reason still shows the tab, which offers Try again. When the gateway refuses the reads as forbidden the tab is not shown, an open tab says only an admin sees usage, and the team page shows no cost limit section and no cost limit item.
   Required scenarios: tab-follows-refusal, member-sees-no-tab, admin-sees-tab, asked-again-on-open, one-limits-read, member-sees-no-amounts
   Tier: pr
-- **USAGE-007**: A turn the gateway ended as `budgetExhausted` shows one line naming whose limit it was, with Change limit only where the window may open Usage & limits.
+- **USAGE-007**: A turn the gateway ended as `budgetExhausted` shows one line naming whose limit it was, with Change limit only where the window may open Usage and limits.
   Required scenarios: chat-line, chat-wire, chat-line-in-transcript
 - **USAGE-008**: A read the tab or the team page's cost limit section depends on that fails for any reason but forbidden shows one line with Try again, which asks again for every read that failed; limits cannot be changed until the limits read answers. Limits that could not be read again after a change are treated as unread, not shown as they were.
   Required scenarios: limits-read-retried, team-limit-read-retried, limits-reread-retried
@@ -44,10 +44,10 @@ window's own chart is
 
 - [x] `model` Money, limits, the editor step and the UTC windows as pure functions in `src/desktop/usage/model`.
 - [x] `filter` A quiet tone for `ChoiceMenu`, the one button-then-menu control.
-- [x] `tab` `usage-gateway.ts`, the Usage & limits tab and the limit editor.
+- [x] `tab` `usage-gateway.ts`, the Usage and limits tab and the limit editor.
 - [x] `team-page` Cost limit section and the person menu item.
 - [x] `chat-line` `costLimitWords`, the words a chat shows.
-- [x] `chat-wire` A turn with `SessionMessage.budgetExhausted` ends on the line in the transcript, drawn like the other turn endings, with no Send again and no Failed mark; Change limit opens Usage & limits only when the gateway answered the limits read. Checked by `turn-outcomes.mjs` (`terminals`) and `verification/eval/enterprise/stories/budget-exhausted-window.ts`.
+- [x] `chat-wire` A turn with `SessionMessage.budgetExhausted` ends on the line in the transcript, drawn like the other turn endings, with no Send again and no Failed mark; Change limit opens Usage and limits only when the gateway answered the limits read. Checked by `turn-outcomes.mjs` (`terminals`) and `verification/eval/enterprise/stories/budget-exhausted-window.ts`.
 - [x] `eval` Stories `usage-tab-admin.ts`, `usage-limits-set.ts`, and `budget-exhausted-window.ts` in `verification/eval/enterprise/stories/` replace stress steps `usageTab` and `budgetExhausted`, including checking `[data-usage-total]` against `usage.getSummary` and verifying the budget stop line in the window.
 
 ## Verification

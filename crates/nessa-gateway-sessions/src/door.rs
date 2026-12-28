@@ -2,7 +2,7 @@ use async_trait::async_trait;
 use nessa_agent_domain::agent_execution::executions::{
     GrantInitiator, Initiation, SharedInitiator,
 };
-use nessa_conversation::application::{AccessAction, ConversationCaller};
+use nessa_conversation::application::ConversationCaller;
 use nessa_gateway_frame::{AdmittedAs, Caller, Refused};
 use nessa_product_values::shapes::SessionErrorCode;
 use nessa_product_values::UnlistedCode;
@@ -70,7 +70,6 @@ pub trait ChatDoor: Send + Sync {
         caller: &Caller,
         chat: ConversationId,
         request_id: String,
-        when_deleted: AccessAction,
     ) -> Result<Opened, Shut>;
 
     async fn may_read(&self, caller: &Caller, chat: &ConversationId) -> Result<(), Shut>;
@@ -139,10 +138,9 @@ pub(crate) async fn open<M: Method>(
     caller: &Caller,
     chat: &str,
     request_id: &str,
-    when_deleted: AccessAction,
 ) -> Result<Opened, NotOpened> {
     let chat = ConversationId::new(chat).map_err(|_| NotOpened::BadId)?;
-    door.open(M::NAME, caller, chat, request_id.to_owned(), when_deleted)
+    door.open(M::NAME, caller, chat, request_id.to_owned())
         .await
         .map_err(NotOpened::Shut)
 }
@@ -169,7 +167,7 @@ pub(crate) async fn command<M: Method>(
     chat: &str,
     request_id: &str,
 ) -> Result<Commanded, NotOpened> {
-    let chat = open::<M>(door, caller, chat, request_id, AccessAction::Act).await?;
+    let chat = open::<M>(door, caller, chat, request_id).await?;
     let started = started_by(caller).ok_or(NotOpened::Shut(Shut::NotAllowed))?;
     Ok(Commanded {
         chat,

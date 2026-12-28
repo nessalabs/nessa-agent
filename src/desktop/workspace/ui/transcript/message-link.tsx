@@ -29,8 +29,8 @@ export function MessageLink({
           said === "copied"
             ? "Copied"
             : said === "refused"
-              ? "Couldn’t Copy"
-              : "Copy Link to Message"
+              ? "Couldn’t copy"
+              : "Copy link to message"
         }
         size="sm"
         data-copy-message-link=""

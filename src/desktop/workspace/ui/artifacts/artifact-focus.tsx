@@ -120,7 +120,7 @@ export function ArtifactFocus({
                       }
                     >
                       <FolderOpen />
-                      Show in Outputs
+                      Show in outputs
                     </DropdownMenuItem>
                   ) : null}
                   <DropdownMenuItems>{menu}</DropdownMenuItems>

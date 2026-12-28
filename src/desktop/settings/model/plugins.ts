@@ -82,7 +82,7 @@ export type McpServersReading = { readonly kind: "absent" } | ListStanding
 export interface HooksFacts {
   readonly agent: string
   readonly name: string
-  readonly state: string
+  readonly on: boolean
 }
 
 export interface CookieHelperFacts {
@@ -132,7 +132,7 @@ export interface PluginCard {
   readonly id: string
   readonly kind: PluginKind
   readonly name: string
-  readonly state: string
+  readonly says?: string
   readonly attention: boolean
   readonly author: string
   readonly settledBy?: PluginSettledBy
@@ -190,7 +190,11 @@ function appCard(app: InstalledAppFacts, catalogue: CatalogueReading): PluginCar
     kind: "app",
     settledBy: { kind: "app", appId: app.appId },
     name: app.name,
-    state: update ? "Update available" : app.live ? "Ready" : unfinishedSetup,
+    ...(update
+      ? { says: "Update available" }
+      : app.live
+        ? {}
+        : { says: unfinishedSetup }),
     attention: !app.live,
     author: `${appAuthor(app.trust, app.source)} · Version ${app.version}`,
     parts: [],
@@ -227,14 +231,14 @@ const offerPrefix = "catalogue"
 const offerId = ({ appId, digest }: { appId: string; digest: string }) =>
   `${offerPrefix}:${appId}:${digest}`
 
-function offerCard(offer: AppOffer): PluginCard {
+function offerCard(offer: AppOffer, isOneOfSeveral: boolean): PluginCard {
   return {
     id: offerId(offer),
     kind: "app",
     name: offer.name,
-    state: `Version ${offer.version}`,
+    ...(isOneOfSeveral ? { says: `Version ${offer.version}` } : {}),
     attention: false,
-    author: appAuthor(offer.trust, undefined),
+    author: `${appAuthor(offer.trust, undefined)} · Version ${offer.version}`,
     parts: [
       appParts(offer),
       ...askParts("askInNessa", offer.inNessa),
@@ -254,9 +258,13 @@ function offerCards({ app, catalogue }: PluginSources): PluginCard[] {
   const installed = new Set(
     app.kind === "read" ? app.items.map((each) => each.appId) : [],
   )
-  return catalogue.items
-    .filter((offer) => offer.replaces === undefined && !installed.has(offer.appId))
-    .map(offerCard)
+  const offers = catalogue.items.filter(
+    (offer) => offer.replaces === undefined && !installed.has(offer.appId),
+  )
+  const names = new Set<string>()
+  const shared = new Set<string>()
+  for (const { name } of offers) (names.has(name) ? shared : names).add(name)
+  return offers.map((offer) => offerCard(offer, shared.has(offer.name)))
 }
 
 function offeredDetail(server: ListedRow["server"]): string {
@@ -276,13 +284,14 @@ function serverCard(
   const attention =
     !shared && first.server.enabled ? authorizationLabel(first.server) : undefined
   const name = serverLabel(first.server)
+  const says = shared
+    ? sentences.sharedCount(rows.length)
+    : first.server.enabled
+      ? attention
+      : sentences.notOffered
   return card("mcpServer", key, {
     name,
-    state: shared
-      ? sentences.sharedCount(rows.length)
-      : first.server.enabled
-        ? rowDetail(first.server)
-        : sentences.notOffered,
+    ...(says === undefined ? {} : { says }),
     attention: attention !== undefined,
     author,
     ...(workspace === undefined ? {} : { workspace }),
@@ -322,7 +331,7 @@ function hooksCard(hooks: HooksFacts): PluginCard {
   const name = `${hooks.name} hooks`
   return card("hooks", hooks.agent, {
     name,
-    state: hooks.state,
+    ...(hooks.on ? {} : { says: "Off" }),
     attention: false,
     author: onThisComputer,
     parts: [
@@ -338,7 +347,7 @@ function cookieHelperCard(helper: CookieHelperFacts): PluginCard {
   const name = helper.hosts.join(", ")
   return card("cookieHelper", String(helper.index), {
     name,
-    state: helper.state,
+    ...(helper.ready ? {} : { says: helper.state }),
     attention: !helper.ready,
     author: onThisComputer,
     parts: [{ kind: "cookieHelper", items: [{ name, detail: "Sign-in cookie helper" }] }],
@@ -434,8 +443,11 @@ export function offerSections(offers: readonly PluginCard[]): readonly OfferSect
 
 export function cardLine(card: PluginCard): string {
   if (card.offer?.description !== undefined) return card.offer.description
-  const line = `${pluginKindWords[card.kind].one} · ${card.state}`
-  return card.workspace === undefined ? line : `${line} · ${card.workspace}`
+  const what =
+    card.place === "managed" ? sentences.managed : pluginKindWords[card.kind].one
+  return [what, card.says, card.workspace]
+    .filter((each) => each !== undefined)
+    .join(" · ")
 }
 
 function words(query: string): string[] {

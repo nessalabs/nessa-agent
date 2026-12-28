@@ -19,3 +19,13 @@
 .setup-sheet [data-setup-tool] code {
   font-family: var(--font-mono);
 }
+
+.setup-sheet [data-slot="settings-group-card"] {
+  border: 0;
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--foreground) 4.5%, transparent);
+}
+
+.setup-sheet [data-slot="settings-group-title"] {
+  padding-inline-start: 0;
+}

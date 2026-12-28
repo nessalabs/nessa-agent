@@ -45,7 +45,7 @@ export function CopyLinkItem({
   return (
     <MenuItem disabled={disabled} data-copy-link onSelect={() => void copy()}>
       <DesktopIcon name="copy" />
-      Copy Link
+      Copy link
     </MenuItem>
   )
 }

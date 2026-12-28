@@ -64,7 +64,7 @@ function HandOff({ sessionId, onClose }: Props) {
   return (
     <Dialog
       open
-      size="sm"
+      size="md"
       title="Hand off this chat"
       showCloseButton={false}
       initialFocus={field}
@@ -85,7 +85,7 @@ function HandOff({ sessionId, onClose }: Props) {
             size="30"
             disabled={username === "" || isBusy}
           >
-            {keyFirst.isAsking ? waitingForKey : "Hand Off"}
+            {keyFirst.isAsking ? waitingForKey : "Hand off"}
           </Button>
         </>
       }
@@ -155,7 +155,7 @@ function TakeBack({ sessionId, onClose }: Props) {
               void dispatch(endHandover({ sessionId, wish: "take_back" }))
             }}
           >
-            Take Back
+            Take back
           </Button>
         </>
       }

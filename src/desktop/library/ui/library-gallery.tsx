@@ -1,3 +1,5 @@
+import { EmptyArt } from "@nessa-ui/react/empty-art"
+import { EmptyState } from "@nessa-ui/react/empty-state"
 import { useEffect, useMemo, useRef, type ReactNode } from "react"
 import { useNow } from "../../../clock"
 import { FileGlyph } from "../../ui/file-glyph/file-glyph"
@@ -69,7 +71,13 @@ export function LibraryResults({
       !loading &&
       !hasMore(feed) &&
       !shelf.whereUnknown ? (
-        <p className="library-empty">{emptyWords(shelf)}</p>
+        !shelf.narrowed && place.folder === null ? (
+          <EmptyState media={<EmptyArt scene="files" />} title="Nothing here yet" />
+        ) : (
+          <p className="library-empty">
+            {shelf.narrowed ? "Nothing matches." : "This folder is empty."}
+          </p>
+        )
       ) : null}
       {unread ? (
         <p className="library-note library-unread">
@@ -127,11 +135,6 @@ export function LibraryResults({
       ) : null}
     </>
   )
-}
-
-function emptyWords({ narrowed, place }: LibraryShelf): string {
-  if (narrowed) return "Nothing matches."
-  return place.folder === null ? "No artifacts yet." : "This folder is empty."
 }
 
 export function FeedFoot({

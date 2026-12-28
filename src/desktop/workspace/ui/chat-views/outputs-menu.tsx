@@ -167,7 +167,7 @@ export function useOutputsMenu({
         footer={
           <>
             <DialogClose asChild>
-              <Button ref={cancel} variant="outline" disabled={deleting}>
+              <Button ref={cancel} variant="tinted" disabled={deleting}>
                 Cancel
               </Button>
             </DialogClose>

@@ -139,7 +139,7 @@ function Review({
               className="flex shrink-0 items-center gap-3 px-5 py-2"
             >
               <StatusLabel tone="bad">{state.failure}</StatusLabel>
-              <Button variant="outline" size="sm" onClick={retry}>
+              <Button variant="tinted" size="sm" onClick={retry}>
                 Try again
               </Button>
             </div>
@@ -170,7 +170,7 @@ function Unavailable({
         description={failure}
         action={
           retry ? (
-            <Button variant="outline" size="sm" onClick={retry}>
+            <Button variant="tinted" size="sm" onClick={retry}>
               Try again
             </Button>
           ) : undefined

@@ -47,7 +47,7 @@ export default story(
             const page = await context.newPage()
             page.setDefaultTimeout(STEP_MS)
             await page.goto(new URL(PAGE, preview.url).href, { timeout: 45_000 })
-            await page.getByText("More open issues are on GitHub:").waitFor()
+            await page.getByText("Open the rest on GitHub").waitFor()
             await page.getByText("Fix the hero image on small screens").click()
             await page.locator(DIAGRAM).waitFor()
 

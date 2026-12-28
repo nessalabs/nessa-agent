@@ -126,7 +126,7 @@ After owner approval and staged activation, send the ActivationReceipt with cred
 An owner can make the code enroll their own phone with full access:
 `pairings.create {"enrollee": "ownerPhone"}` gives the invitation the class
 `gateway-owner-conversation-read-write`, whose disclosure carries its
-grants: `sessions.history`, and what its methods ask for
+grants: every permission the owner holds, `sessions.history` first
 (`ConsentClass::grants`). Everything
 above holds as written: the class is public and bound into the transcript,
 the claim receipt discloses the full grant set, and the owner approves the
@@ -134,8 +134,7 @@ exact claimed key after comparing fingerprints. A device client accepts this
 class as well as `gateway-conversation-read` (`ConsentClass::accepts`); a
 peer client takes only its own. The issued credential is read as the owner
 phone purpose ([ADR 811](../../adr/todo/811-owner-phone-authorization.md),
-"Pairing by code"), so it reads and writes every owned conversation with no
-share. The desktop's Pair a device makes this kind of code.
+"Pairing by code"), so it does what its owner may, with no share. The desktop's Pair a device makes this kind of code.
 
 ## Client persistence before KE3 and exact recovery order
 
@@ -595,7 +594,7 @@ their own there
 
 Ingress/egress byte limits and library buffer limits are distinct from a measured
 whole-connection memory bound. The corrected 4 KiB TLS ingress/egress handshake
-budgets and 4 KiB plaintext frame limit are enforced; final 128 KiB memory
+budgets and 8 KiB plaintext frame limit are enforced; final 128 KiB memory
 acceptance still requires accounting for retained TLS/config/codec allocations.
 
 | Row | Native client physical ordering | Required result | Enforcing evidence |
@@ -699,7 +698,7 @@ that disproves using the old wire ceiling as the proposed connection heap bound.
 | P65 | Fixed TLS 1.3/RPK handshake ingress or egress reaches its cumulative 4096-byte ceiling | The existing stream budget owner refuses before reading/writing any further wire bytes. No custom TLS parser, dependency bump or alternate clock/proof owner. Actual selected native handshake and OPAQUE enrollment remain accepted. Malformed oversized ALPN/fragmented input refuses; near-boundary complete ALPN heap amplification is measured separately | actual accepted enrollment and external near-boundary/oversized allocator cases; public NativeTransport ingress refusal; egress-at-ceiling is not currently proved at the public boundary. Prior private budget probes remain historical implementation evidence |
 
 The engineering correction initially sets the cumulative handshake wire ceiling
-to 4 KiB in each direction; it leaves the 4-KiB application frame and separate
+to 4 KiB in each direction; it leaves the 8-KiB application frame and separate
 KSF cost unchanged. The final connection heap/resident accounting remains open
 until the actual valid/hostile measurements and retained/cancelled worker classes
 are recorded. [Pinned rustls buffer-limit documentation](https://docs.rs/rustls/0.23.45/rustls/struct.ConnectionCommon.html#method.set_buffer_limit)
@@ -1042,7 +1041,7 @@ nor grants pairing authority. All gates have bounded release and children drain.
 ### Approved protected-read composition sizing decision
 
 Directly consume the current reviewed protected ReadRecords/ReadCatalogue
-admission, lease, core page, encoder and client owners. Enrollment keeps its 4096-byte
+admission, lease, core page, encoder and client owners. Enrollment keeps its 8192-byte
 payload phase; protected framing will consume the existing protocol request bound 65536 / generated response bound 131072
 publications at the existing transport boundary. No streaming/fragments solely to
 preserve the provisional 128 KiB target. This is a policy-sizing decision, not a
@@ -1085,7 +1084,7 @@ Actual held reader + blocked retirement: retirement begins at Stop, storage rema
 
 ## Representation and phase framing API decision
 
-The approved current producer direction keeps `NativeTransport<S>` as the TLS/private possession-proof owner and moves complete application framing to one server native codec, removing the old auth-crate frame implementation in that same change. Enrollment frames remain 4096 and cumulative TLS handshake ingress/egress accounting stays unchanged. The codec consumes the existing protocol request bound65536 and generated response bound131072 for directional protected checks before input allocation/output. Only a private successful authentication factory yields the gateway protected channel; no caller maximum or authority flag. The client changes phase only after correlated ready over its pinned live TLS transport. A raw Read/Write adapter does not perform a WebSocket HTTP upgrade on the native profile.
+The approved current producer direction keeps `NativeTransport<S>` as the TLS/private possession-proof owner and moves complete application framing to one server native codec, removing the old auth-crate frame implementation in that same change. Enrollment frames are 8192 and cumulative TLS handshake ingress/egress accounting stays unchanged. The codec consumes the existing protocol request bound65536 and generated response bound131072 for directional protected checks before input allocation/output. Only a private successful authentication factory yields the gateway protected channel; no caller maximum or authority flag. The client changes phase only after correlated ready over its pinned live TLS transport. A raw Read/Write adapter does not perform a WebSocket HTTP upgrade on the native profile.
 
 | Phase / state | Entry and output ownership | Cancellation, failure and next transition |
 | --- | --- | --- |
@@ -1136,7 +1135,7 @@ lifetimes from the same eight native connection permits.
 | Owner | Actual published bound / admission | Retained representation and release | Remaining maximum-valid evidence |
 | --- | --- | --- | --- |
 | Native physical connections | Original `NATIVE_CONNECTION_CAPACITY` eight; same enrollment/protected owner | TLS, parser, output and completion stay owned until original physical join; wake result is separate | Cohort observes all eight; provider/OS allocation is outside Rust tracker |
-| Native framing | Enrollment raw message4096; protected incoming65536/outgoing131072; actual directional codec | Raw encoded body plus sequential strict decode, decoded wrapper/DTO and one pending encoded output can overlap; cap checks are not allocation-total checks | Method-valid maximal input, malformed correlatable envelope and serializer transient must be sampled with current writers |
+| Native framing | Enrollment raw message4096, envelope8192; protected incoming65536/outgoing131072; actual directional codec | Raw encoded body plus sequential strict decode, decoded wrapper/DTO and one pending encoded output can overlap; cap checks are not allocation-total checks | Method-valid maximal input, malformed correlatable envelope and serializer transient must be sampled with current writers |
 | Generic product dispatch | Original per-connection ordinary16/control4/passive1; global request128/control32/physical-read4 | Actual task, decoded params, response and real slot are retained through their original completion; passive physical lease can outlast caller response | Read-grant route denial is verified; maximum allowed ordinary response and deferred/control/refresh overlaps remain distinct |
 | Writer and refusals | Existing ordinary/control channels16/4, generic refusal channel1; passive channel/pending/active positions with original absolute deadline | Encoded cap applies after ordinary serialization. Permit-free refused responses retain inbound-bounded unvalidated correlation IDs; do not count them as slot-owned | Maximum correlatable refusal plus active/pending/channel and simultaneous control/ordinary writer states remain required |
 | Authority | Composed LocalCredentialStore uses injected max_registry_bytes (default 8 MiB), max_credentials1000, max_receipts2000; native device verifier restores an active DevicePairing credential | Original registry read/decoded registry/restore and current snapshot allocations are separate from frame bounds. Persisted pairing validates exactly one grant; generic Credential/AccessReader alone has no grant-count bound | Configured registry maximum and independent deferred-input/periodic/passive checks must be charged together; do not treat generic unlimited grant construction as native-admitted |
@@ -1188,7 +1187,7 @@ The earlier unenumerated “eight classes” planning count is superseded by the
 | --- | --- | --- |
 | TLS channel, pending handshake | Original stream, rustls ingress/egress buffers, key/proof/exporter; cumulative handshake publications remain 4096 each. | Actual accepted handshake plus bounded failure; Rust allocator and separately identified provider/native allocations. |
 | Enrollment | Raw OPAQUE message, complete JSON/base64 envelope, canonical context, parser and durable pending/claim receipt owner. | Valid adopted crypto maxima within the whole enrollment envelope, not only raw-message length. KSF workspace separately owned. |
-| OpenProduct / challenge / authenticate / ready | Unauthenticated selector and auth-pending frames stay 4096; real channel proof verifier borrows registry, current access snapshot and ready/error envelope overlap. | Largest valid current shape and actual expiry/refusal. Client phase changes only after correlated ready and credential identity validation. |
+| OpenProduct / challenge / authenticate / ready | Unauthenticated selector and auth-pending frames are at most 8192; real channel proof verifier borrows registry, current access snapshot and ready/error envelope overlap. | Largest valid current shape and actual expiry/refusal. Client phase changes only after correlated ready and credential identity validation. |
 | Protected input | Four-byte prefix and complete request ≤65536, UTF8/frame unique parser, generated params and admission selectors. | Largest valid admitted request, including escaping/unicode overhead; partial body/caller loss retains its actual parser. |
 | recordsHead | Encoded response ≤131072, decoded scope/head and validator copies. | Largest valid current scope/head; foreign scope/epoch refuses before effects. |
 | recordsPage | Physical SDK/core page/raw payload, base64 conversion, encoded response ≤131072, parsed payload and immutable typed/core page. | Largest valid current page and record boundaries; source-held, queued output and client decode overlaps are charged. |
@@ -1690,7 +1689,7 @@ the codec issues no grant.
 
 | Input or order | Owner and result | Test and accepted neighbor |
 | --- | --- | --- |
-| Raw KE1/KE2/KE3 versus encoded envelope | Auth's `MAX_ENROLLMENT_MESSAGE_BYTES` bounds raw crypto input. The wire module's `MAX_ENROLLMENT_ENVELOPE_BYTES` separately bounds the complete JSON envelope at 4096 bytes. Byte payloads are JSON numeric arrays. Neither value is a connection memory limit. | `selected_crypto_messages_fit_the_native_envelope` encodes real KE1/KE2/KE3 from the public TLS/OPAQUE APIs. `envelope_limits_apply_before_decode_and_during_encode` accepts exactly 4096 bytes and refuses 4097, decoding and encoding. |
+| Raw KE1/KE2/KE3 versus encoded envelope | Auth's `MAX_ENROLLMENT_MESSAGE_BYTES` bounds raw crypto input. The wire module's `MAX_ENROLLMENT_ENVELOPE_BYTES` separately bounds the complete JSON envelope at 8192 bytes. Byte payloads are JSON numeric arrays. Neither value is a connection memory limit. | `selected_crypto_messages_fit_the_native_envelope` encodes real KE1/KE2/KE3 from the public TLS/OPAQUE APIs. `envelope_limits_apply_before_decode_and_during_encode` accepts exactly 8192 bytes and refuses 8193, decoding and encoding. |
 | Each enrollment phase tag | Encoded JSON names the phases `pending`, `unclaimed`, `claimed`, `approved`, `staging`, `active` and `terminal`. A matching encoder/decoder rename would not show the spelling changed, so tests compare literal tags. | `public_projection_contains_only_its_declared_fields`, `unclaimed_projection_preserves_outcome_and_cause_without_private_scope`, `current_enrollment_messages_preserve_their_representation`. |
 | Unknown, extra or duplicate fields, malformed arrays, a second JSON document | Private serde DTOs refuse; Auth constructors own widths, generation, expiry, class and disclosed grant. | `enrollment_syntax_is_strict_and_domain_values_are_validated`; every current request and reply round-trips in `current_enrollment_messages_preserve_their_representation`. |
 | Pending, failed or superseded attempt | Pending and Unclaimed carry the public operation and the attempt/terminal outcome, without owner or grant selectors. | `unclaimed_projection_preserves_outcome_and_cause_without_private_scope`; `public_projection_contains_only_its_declared_fields`. |
@@ -1796,7 +1795,7 @@ slice.
 | P17 | Owner approves another valid key, then the claimed key | Conflict for the other key; Approved for the claimed one, with no credential. | `native_create_claim_approve_and_reopen_status` |
 | P31, P60 | Valid KE3 on another TLS channel with the same device key; a channel accepted under another gateway key | Refused as InvalidContext before PAKE finish; the record is unchanged. The original channel claims. | `native_finish_refuses_another_channel_without_claim` |
 | P31 | Status request from another device key | Auth refuses (WrongActor) before disclosure; `Refused`; the original key reads its status. | `native_status_refuses_another_device_and_accepts_original` |
-| P32 | Frame prefix announces 4097 bytes; exactly 4096 | Refused before the body is read or allocated; 4096 accepted. Encoding refuses 4097. | `native_framing_refuses_oversize_before_body_and_accepts_exact` |
+| P32 | Frame prefix announces 8193 bytes; exactly 8192 | Refused before the body is read or allocated; 8192 accepted. Encoding refuses 8193. | `native_framing_refuses_oversize_before_body_and_accepts_exact` |
 | P32 | Partial prefix, body or output, interrupted by `WouldBlock` | The channel keeps its offsets and resumes; a different envelope cannot replace pending output. | `native_framing_retains_partial_io_and_output` |
 | P52, P66 | Eight connections held, a ninth arrives, waiters dropped, shutdown | The limit is per `NativeEnrollmentConnections`; composition builds exactly one per gateway (row S13 below). Ninth refused for capacity; dropped waiters leave permits with workers; shutdown wakes each socket once and waits; later admission refused. The wake is a per-socket stop flag, not a socket call from another thread: Windows does not let `shutdown` from another thread interrupt a blocking receive, so no OS relies on it. Every native socket read caps its OS timeout at 100 ms and checks the flag between waits, so a worker blocked reading fails with ConnectionAborted within one tick on every OS; the phase deadline is still checked on each wait. A send is different: after a timed-out send the transport may have taken part of the buffer (Winsock documents the connection as indeterminate), so a send is never retried. A write checks the flag, then gets the rest of the phase deadline as its one send timeout; if that send times out, the stream fails for good (TimedOut, the deadline cause) and every later read, write or flush fails without touching the socket. So a worker blocked in a send (a peer that stops reading with the socket buffer full, unlikely with frames of at most 4 KiB) is not woken by the flag; shutdown waits for it, bounded by its phase deadline. No portable way to interrupt a blocked send without the same indeterminate state was found. Test: `timed_out_send_is_terminal_and_never_retried`. The report lists exactly the connections whose permit was still held at the sweep, with their cause. A worker blocked in non-socket work (the store, the KSF) is not interrupted; shutdown waits for it. A connection takes its permit under the lock `close` takes; this ordering is structural, and no public seam can pause between the two to test it. | `native_shutdown_keeps_original_physical_capacity` |
 | P53 | Begin without Hello; Begin naming another attempt; refusals | Refused as Phase before any attempt is charged. A gateway decision on a readable channel is answered with the redacted `Refused` reply; physical failures are not. | `native_out_of_order_requests_are_refused_before_an_attempt_is_charged`; `native_expired_and_used_codes_are_refused_without_a_claim` |
@@ -2187,7 +2186,7 @@ an incoming announced length above `MAX_PAYLOAD_BYTES` (65536) before reading
 or allocating the body; the client refuses one above
 `MAX_RECORD_RESPONSE_BYTES` (131072). Both bounds are the existing published
 constants. The same frame reader (`frames.rs`) frames enrollment
-envelopes at 4096. There is no WebSocket close frame: the gateway writes `connection.ended`
+envelopes at 8192. There is no WebSocket close frame: the gateway writes `connection.ended`
 when it has a reason, then closes the TLS connection. The client records that
 reason, or `Closed(None)` when the stream ends with no valid termination.
 What the client does next is the lifecycle table in ADR 811.

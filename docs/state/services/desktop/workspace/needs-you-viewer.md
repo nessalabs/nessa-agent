@@ -50,9 +50,8 @@ modelCheck:
 # Step through what needs you and answer it
 
 The viewer opens over the whole window from a chat's decision card, from the
-Issues sidebar's Needs you row, or from the Agents place's needs-you rows. In
-the Issues layout it is titled **Needs you**; elsewhere **Decisions**. It is
-one viewer everywhere.
+Issues sidebar's Decisions row, or from the Agents place's needs-you rows. It
+is one viewer, titled **Decisions**, everywhere.
 
 It shows one decision at a time, with "k / n" and up and down buttons (K and
 J) to step, as a short design document: the question,

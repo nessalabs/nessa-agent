@@ -1,5 +1,5 @@
 import { isDefaultChannel } from "../../model/gateway-id"
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { useNow } from "../../../../clock"
 import { AgentMarkdown, undoLabels } from "../../../../conversation"
@@ -124,7 +124,7 @@ export function DecisionDoc({
           aria-label="Options"
         >
           {order.map(({ choice, at }) => (
-            <Option
+            <DecisionOption
               key={`${at}-${choice.label}`}
               askId={ask.askId}
               choice={choice}
@@ -137,7 +137,13 @@ export function DecisionDoc({
               }
               picked={picked.includes(at)}
               note={picked.includes(at) ? note : undefined}
-              fromCall={fromCall === at}
+              tag={
+                fromCall === at ? (
+                  <span className="decision-doc-tag" data-decisions-from-call="">
+                    Picked on the call
+                  </span>
+                ) : undefined
+              }
             />
           ))}
         </section>
@@ -161,7 +167,7 @@ export function DecisionDoc({
   )
 }
 
-function Option({
+export function DecisionOption({
   askId,
   choice,
   at,
@@ -169,7 +175,7 @@ function Option({
   reason,
   picked,
   note,
-  fromCall,
+  tag,
 }: {
   askId: string
   choice: OwnerAskChoice
@@ -177,8 +183,8 @@ function Option({
   recommended: boolean
   reason: string | undefined
   picked: boolean
-  note: string | undefined
-  fromCall: boolean
+  note?: string | undefined
+  tag?: ReactNode
 }) {
   const gains = choice.pros ?? []
   const costs = choice.cons ?? []
@@ -203,11 +209,7 @@ function Option({
             Recommended
           </span>
         ) : null}
-        {fromCall ? (
-          <span className="decision-doc-tag" data-decisions-from-call="">
-            Picked on the call
-          </span>
-        ) : null}
+        {tag}
       </div>
       <p className="decision-doc-then">{choice.consequence}</p>
       {note ? (

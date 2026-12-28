@@ -35,10 +35,14 @@ const pages: Record<string, Play> = {
     await press(/^Library/)
     await click('[role="radio"][aria-label="List"]')
   },
-  "Library type filter": then(/^Library/, /^Type:/),
+  "Library type filter": async ({ press, click }) => {
+    await press(/^Library/)
+    await click("[data-library-filters]")
+    await click('[data-library-filter="type"]')
+  },
   "Artifact opened": then(/^Library/, /^Open Pane layout/),
   Projects: then("Projects"),
-  Decisions: then(/^Needs you/),
+  Decisions: then(/^Decisions/),
   "Student workspace": then(/^Student workspace/),
   "Quick switcher": async ({ key, press, find }) => {
     await press(project)
@@ -55,7 +59,7 @@ const tabs: Record<string, Play> = {
   "Project chat": then(project),
   "Add menu": then(project, "Add"),
   "Chat details": then(project, /^Chat details/),
-  "Pane actions": then(project, "Pane Actions"),
+  "Pane actions": then(project, "Pane actions"),
   "Composer more": then(project, "More"),
 }
 

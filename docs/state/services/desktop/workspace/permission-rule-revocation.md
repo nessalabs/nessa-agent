@@ -48,7 +48,7 @@ modelCheck:
 ---
 # Revoke a remembered permission rule
 
-Settings → Privacy & Permissions → Access lists remembered tool rules for a workspace. Revoke removes a selected rule through the gateway. While that operation is pending, the row controls remain disabled through both its acknowledgement and the list read that follows.
+Settings → Privacy and permissions → Access lists remembered tool rules for a workspace. Revoke removes a selected rule through the gateway. While that operation is pending, the row controls remain disabled through both its acknowledgement and the list read that follows.
 
 This chart follows the mounted desktop component's request owner. It controls frontend dispatch and presentation. Server authorization, durable rule mutation and any agent work already admitted remain separate owners.
 

@@ -5,11 +5,11 @@ use nessa_session_view::domain::ConversationId;
 
 use super::acting::ActsAs;
 use super::artifacts::own_session;
-use super::read_access::{admit_command_target, admit_conversation, peer_artifact_read};
+use super::read_access::{admit_conversation, peer_artifact_read};
 use super::shared_chat::refuse_write;
 use super::state::ProductRouteState;
 use crate::conversation::application::{
-    error_code, trace_refusal_causes, AccessAction, ConversationCaller, ConversationError,
+    error_code, trace_refusal_causes, ConversationCaller, ConversationError,
 };
 use nessa_chat_artifacts::CommentReader;
 
@@ -71,7 +71,6 @@ impl ArtifactAccess {
         chat: &ConversationId,
     ) -> Result<(), &'static str> {
         let session = caller.session();
-        admit_command_target(&self.0, session, chat, AccessAction::Act).await?;
         refuse_write(&self.0, session, chat)
             .await
             .map_err(|error| code(method, &error))

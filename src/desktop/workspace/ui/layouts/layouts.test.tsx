@@ -194,7 +194,7 @@ describe("both layouts are the one shell", () => {
       expect(titlebar).toEqual(
         name === "three columns"
           ? ["Hide Sidebar", "Hide Chat List"]
-          : ["Hide Sidebar", "New Chat"],
+          : ["Hide Sidebar", "New chat"],
       )
       await act(async () => press("switcher"))
       expect(host.querySelector('[role="dialog"]')?.getAttribute("aria-label")).toBe(
@@ -232,12 +232,12 @@ describe("the right panel, in both layouts", () => {
           ),
         ].find((each) => each.getAttribute("aria-label")?.startsWith(label))
       expect(panel().hasAttribute("inert")).toBe(true)
-      expect(button("Expand Panel")).toBeUndefined()
+      expect(button("Expand panel")).toBeUndefined()
       await act(async () => button("Show Panel")?.click())
       expect(panel().hasAttribute("inert")).toBe(false)
       expect(panel().textContent).toBe("Nothing open")
-      expect(host.querySelector('[aria-label="Resize Panel"]')).not.toBeNull()
-      await act(async () => button("Expand Panel")?.click())
+      expect(host.querySelector('[aria-label="Resize panel"]')).not.toBeNull()
+      await act(async () => button("Expand panel")?.click())
       expect(panel().dataset.maximized).toBe("true")
       const sidebar = host.querySelector<HTMLElement>(".workspace-sidebar") ?? host
       const covered = () =>
@@ -246,7 +246,7 @@ describe("the right panel, in both layouts", () => {
         )
       expect(covered()).toEqual([true, true, true])
       expect(panel().closest("[inert]")).toBeNull()
-      expect(button("Restore Panel")?.getAttribute("aria-pressed")).toBe("true")
+      expect(button("Restore panel")?.getAttribute("aria-pressed")).toBe("true")
       expect(
         host.querySelector('.workspace-titlebar [aria-controls="workspace-sidebar"]'),
       ).toBeNull()
@@ -260,15 +260,15 @@ describe("the right panel, in both layouts", () => {
       expect(covered()).toEqual([false, false, false])
       expect(host.querySelector('[role="dialog"]')).not.toBeNull()
       await act(async () => press("switcher"))
-      await act(async () => button("Expand Panel")?.click())
+      await act(async () => button("Expand panel")?.click())
       await act(async () => store.dispatch(openSession({ sessionId: "a" })))
       expect(panel().dataset.maximized).toBeUndefined()
       expect(covered()).toEqual([false, false, false])
-      await act(async () => button("Expand Panel")?.click())
+      await act(async () => button("Expand panel")?.click())
       await act(async () => store.dispatch(showContent({ content: "agents" })))
       expect(panel().dataset.maximized).toBeUndefined()
       await act(async () => store.dispatch(showContent({ content: "panes" })))
-      await act(async () => button("Expand Panel")?.click())
+      await act(async () => button("Expand panel")?.click())
       expect(panel().dataset.maximized).toBe("true")
       const menu = document.createElement("div")
       menu.setAttribute("role", "menu")
@@ -293,7 +293,7 @@ describe("the right panel, in both layouts", () => {
       ).toMatchObject({
         open: true,
       })
-      await act(async () => button("Expand Panel")?.click())
+      await act(async () => button("Expand panel")?.click())
       await act(async () => press("togglePanel"))
       expect(panel().hasAttribute("inert")).toBe(true)
       expect(panel().dataset.maximized).toBeUndefined()
@@ -336,13 +336,13 @@ describe("the right panel, in both layouts", () => {
       )
     const stored = () =>
       JSON.parse(window.localStorage.getItem("nessa.desktop.right-panel") ?? "null")
-    await key("Resize Panel", "ArrowLeft")
+    await key("Resize panel", "ArrowLeft")
     expect(stored()).toEqual({ open: true, width: 376 })
-    await key("Resize Panel", "ArrowRight")
+    await key("Resize panel", "ArrowRight")
     expect(stored()).toEqual({ open: true, width: 360 })
-    await key("Resize Sidebar", "ArrowRight")
+    await key("Resize sidebar", "ArrowRight")
     expect(store.getState().workspace.chrome.sidebarWidth).toBe(256)
-    await key("Resize Sidebar", "ArrowLeft")
+    await key("Resize sidebar", "ArrowLeft")
     expect(store.getState().workspace.chrome.sidebarWidth).toBe(240)
     await act(async () => root.unmount())
   })
@@ -615,7 +615,7 @@ describe("a layout can draw its own sidebar and take ⇧⌘A to its own place", 
     expect(sidebar?.querySelector(".own-sidebar")?.textContent).toBe("Own")
     expect(sidebar?.querySelector(".agents-overview-entry")).toBeNull()
     expect(sidebar?.querySelector(".workspace-identity")).not.toBeNull()
-    expect(host.querySelector('[aria-label="Resize Sidebar"]')).not.toBeNull()
+    expect(host.querySelector('[aria-label="Resize sidebar"]')).not.toBeNull()
     await act(async () => root.unmount())
   })
 
@@ -700,15 +700,15 @@ describe("the sidebar's Places view", () => {
       const panel = () => host.querySelector<HTMLElement>("#workspace-panel")
       const workspace = () => host.querySelector<HTMLElement>("[data-workspace]")
       await act(async () => button("Show Panel")?.click())
-      await act(async () => button("Expand Panel")?.click())
+      await act(async () => button("Expand panel")?.click())
       expect(panel()?.dataset.maximized).toBe("true")
       await act(async () => mark()?.click())
       expect(mark()?.dataset.view).toBe("places")
       expect(workspace()?.dataset.page).toBe("true")
       expect(button("Show Panel") ?? button("Hide Panel")).toBeUndefined()
-      expect(button("Expand Panel") ?? button("Collapse Panel")).toBeUndefined()
+      expect(button("Expand panel") ?? button("Collapse Panel")).toBeUndefined()
       expect(button("Show Chat List") ?? button("Hide Chat List")).toBeUndefined()
-      expect(button("New Chat")).toBeUndefined()
+      expect(button("New chat")).toBeUndefined()
       expect(mark()?.closest("[inert]")).toBeNull()
       expect(panel()?.closest("[inert]")).not.toBeNull()
       await act(async () => button("Hide Sidebar")?.click())
@@ -920,7 +920,7 @@ describe("what waits in a place", () => {
     await draw({ devices: 1 })
     expect(mark()?.dataset.view).toBe("tasks")
     expect(mark()?.hasAttribute("data-attention")).toBe(true)
-    expect(mark()?.getAttribute("aria-label")).toBe("Show Places (Devices needs you)")
+    expect(mark()?.getAttribute("aria-label")).toBe("Show places (Devices needs you)")
     await act(async () => mark()?.click())
     expect(mark()?.hasAttribute("data-attention")).toBe(false)
     expect(row()?.getAttribute("aria-label")).toBe("Devices 1 phone wants to connect")
@@ -933,7 +933,7 @@ describe("what waits in a place", () => {
     expect(row()?.getAttribute("aria-label")).toBe("Devices")
     await act(async () => mark()?.click())
     expect(mark()?.hasAttribute("data-attention")).toBe(false)
-    expect(mark()?.getAttribute("aria-label")).toBe("Show Places")
+    expect(mark()?.getAttribute("aria-label")).toBe("Show places")
     await act(async () => root.unmount())
   })
 })
@@ -962,7 +962,7 @@ describe("a pane's close is offered where closing it does something", () => {
   it("offers it on every pane of several, on a last one showing a session, and not on a last home", async () => {
     const { store, root } = await render(ThreeColumns)
     const offered = () =>
-      [...host.querySelectorAll('.workspace-pane-header [aria-label^="Close Pane"]')].map(
+      [...host.querySelectorAll('.workspace-pane-header [aria-label^="Close pane"]')].map(
         (button) => !button.hasAttribute("data-reserved"),
       )
     const menuOffers = async () => {
@@ -987,7 +987,7 @@ describe("a pane's close is offered where closing it does something", () => {
         ),
       )
       const item = [...menu.ownerDocument.querySelectorAll('[role="menuitem"]')].find(
-        (each) => each.textContent?.startsWith("Close Pane"),
+        (each) => each.textContent?.startsWith("Close pane"),
       )
       const enabled = item ? !item.hasAttribute("data-disabled") : null
       await act(async () => menuRoot.unmount())
@@ -1198,7 +1198,7 @@ describe("a source removing a session", () => {
       const note = () => pane()?.querySelector(".workspace-transcript-note")
       for (let step = 0; step < 8 && !note(); step++)
         await act(async () => frames.runFrame())
-      expect(note()?.textContent).toContain("Try Again")
+      expect(note()?.textContent).toContain("Try again")
       await act(async () => {
         store.dispatch(
           workspaceActions.sessionRemoved({
@@ -1209,10 +1209,10 @@ describe("a source removing a session", () => {
         )
       })
       expect(store.getState().workspace.transcriptFailures).not.toHaveProperty("b")
-      expect(note()?.textContent).toContain("Try Again")
+      expect(note()?.textContent).toContain("Try again")
       await act(async () => frames.runFrame())
       await act(async () => frames.runFrame())
-      expect(note()?.textContent).toContain("Try Again")
+      expect(note()?.textContent).toContain("Try again")
       await act(async () => frames.runFrame())
       expect(pane()).toBeUndefined()
       await act(async () => root.unmount())

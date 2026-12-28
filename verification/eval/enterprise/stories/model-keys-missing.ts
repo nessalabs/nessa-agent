@@ -59,7 +59,7 @@ export default story(
       timeout: STEP_MS,
     })
     await page
-      .getByRole("button", { name: "New Chat" })
+      .getByRole("button", { name: "New chat" })
       .first()
       .click({ timeout: STEP_MS })
     const home = page.locator("[data-pane-key][data-pane-focused] .workspace-pane-home")

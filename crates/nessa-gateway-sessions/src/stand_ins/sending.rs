@@ -8,7 +8,7 @@ use nessa_agent_ports::agent_execution::sessions::{NoteDelivery, NoteState};
 use nessa_conversation::application::{
     ConversationCaller, RequestedAgent, RequestedConversation, SubmissionMode, SubmittedMessage,
 };
-use nessa_conversation::domain::{ChannelId, ProfileId};
+use nessa_conversation::domain::ProfileId;
 use nessa_product_values::shapes::SessionErrorCode as Code;
 use nessa_product_values::Applied;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationId};
@@ -186,14 +186,6 @@ fn made(chat: &Opened, asked: String, mode: ConversationApprovalMode) -> SentCha
 
 #[async_trait]
 impl NewChats for KeptSending {
-    async fn starts_in(
-        &self,
-        _: &ConversationCaller,
-        _: Option<&ChannelId>,
-    ) -> Result<ConversationApprovalMode, NotRun> {
-        Ok(STARTS_IN)
-    }
-
     async fn create(&self, chat: Opened, wanted: RequestedConversation) -> Result<(), NotRun> {
         self.fault()?;
         let mode = wanted.approval_mode.unwrap_or(STARTS_IN);
