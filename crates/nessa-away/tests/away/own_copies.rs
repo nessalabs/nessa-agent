@@ -193,6 +193,17 @@ async fn spec_chatbase_003_another_branch_for_a_chat_that_was_not_made() {
 }
 
 #[tokio::test]
+async fn spec_chatbase_003_another_folder_of_the_same_repository() {
+    let copies = Copies::new();
+    copies.own.start(copies.ask("main", true)).await.unwrap();
+    let whole = copies.own.folder(CHAT).unwrap().unwrap();
+    let mut ask = copies.ask("main", true);
+    ask.folder = Some(copies.world.project.join("app"));
+    copies.own.start(ask).await.unwrap();
+    assert_eq!(copies.own.folder(CHAT), Ok(Some(whole.join("app"))));
+}
+
+#[tokio::test]
 async fn spec_chatbase_003_two_chats_never_share_a_branch() {
     let copies = Copies::new();
     copies.own.start(copies.ask("main", true)).await.unwrap();

@@ -123,6 +123,7 @@ impl OwnCopies {
             let is_the_same = kept.project == copy.project && kept.from == copy.from;
             if kept.is_made && is_the_same && self.worktrees.is_there(&kept.folder).await {
                 kept.made_at_ms = copy.made_at_ms;
+                kept.within = copy.within;
                 return Ok(self.records.save(&kept)?);
             }
             self.make_way(&kept, "it is asked for again", &copy.made_by)
