@@ -170,6 +170,9 @@ impl ConversationService {
                     )))
                 }
             };
+            if let Some(source) = record.side_of() {
+                service.inner.live_changes.publish(source);
+            }
             let deleted_by = deleter(&record);
             let finished = service.finish_deletion(record, &deleted_by).await;
             service.close_apps_for_good(&id, &deleted_by);
@@ -463,7 +466,25 @@ impl ConversationService {
                 }
             }
         }
-        let mut failures = DeletionFailures::default();
+        let as_deleter = ConversationCaller {
+            organization_id: deletion.organization().clone(),
+            principal_id: deletion.initiator().clone(),
+            surface_id: deletion.surface().to_owned(),
+            action_id: deletion.request().to_owned(),
+            person: None,
+        };
+        let artifacts = if deletion.takes_artifacts() {
+            ChatArtifacts::Delete
+        } else {
+            ChatArtifacts::Keep
+        };
+        let mut failures = DeletionFailures {
+            side_chats: self
+                .close_side_chats(&id, &as_deleter, artifacts)
+                .await
+                .err(),
+            ..DeletionFailures::default()
+        };
         let leased = tokio::select! {
             leased = self.erasure_lease(&id) => leased.map_err(ConversationError::Storage),
             () = self.retired() => Err(ConversationError::Unavailable),

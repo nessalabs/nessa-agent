@@ -3882,6 +3882,85 @@ describe("writes", () => {
     )
   })
 
+  describe("a side chat", () => {
+    const heard = (updates: readonly WorkspaceUpdate[]) =>
+      updates.flatMap((update) =>
+        update.kind === "session" && update.session.sideOf !== undefined
+          ? [[update.session.id, update.session.sideOf]]
+          : update.kind === "session-removed"
+            ? [["removed", update.sessionId]]
+            : [],
+      )
+    const opened = async () => {
+      const run = started()
+      run.gateway.rows.set(conversationA, row(conversationA, { title: "Trip" }))
+      run.gateway.views.set(conversationA, view(conversationA))
+      run.follow()
+      await run.source.index()
+      await run.source.transcript(conversationA)
+      run.updates.length = 0
+      return run
+    }
+    const say = async (run: Awaited<ReturnType<typeof opened>>, sideChat?: string) => {
+      run.gateway.views.set(conversationA, {
+        ...view(conversationA, { revision: `side-${sideChat}` }),
+        ...(sideChat === undefined ? {} : { sideSession: sideChat }),
+      })
+      run.gateway.publish(conversationA)
+      await flush()
+    }
+
+    it("SIDECHAT-001: is asked for as a side chat and told with the chat it is of", async () => {
+      const run = await opened()
+      const side = await run.source.startSideChat(conversationA, "person")
+      expect(run.gateway.calls).toContainEqual({
+        method: "fork",
+        args: [conversationA, { sessionId: side, side: true }],
+      })
+      expect(heard(run.updates)).toEqual([[side, conversationA]])
+    })
+
+    it("SIDECHAT-001: comes and goes with what its chat's view says", async () => {
+      const run = await opened()
+      await say(run, conversationB)
+      expect(heard(run.updates)).toEqual([[conversationB, conversationA]])
+      await say(run)
+      expect(heard(run.updates)).toEqual([
+        [conversationB, conversationA],
+        ["removed", conversationB],
+      ])
+    })
+
+    it("SIDECHAT-001: stays when a view from before it started arrives late", async () => {
+      const run = await opened()
+      const side = await run.source.startSideChat(conversationA, "person")
+      await say(run)
+      expect(heard(run.updates)).toEqual([[side, conversationA]])
+    })
+
+    it("SIDECHAT-002: is in no index, and a list that leaves it out keeps it", async () => {
+      const run = await opened()
+      await say(run, conversationB)
+      run.gateway.publishList()
+      await flush()
+      expect((await run.source.index()).sessions.map(({ id }) => id)).toEqual([
+        conversationA,
+      ])
+      expect(heard(run.updates)).toEqual([[conversationB, conversationA]])
+    })
+
+    it("SIDECHAT-004: goes when its chat is deleted", async () => {
+      const run = await opened()
+      await say(run, conversationB)
+      run.updates.length = 0
+      await run.source.delete(conversationA, "person")
+      expect(heard(run.updates)).toEqual([
+        ["removed", conversationA],
+        ["removed", conversationB],
+      ])
+    })
+  })
+
   it("a list frame read before a rename was stored does not say the old title after it", async () => {
     const { gateway, source, updates, follow } = started()
     gateway.rows.set(conversationA, row(conversationA))

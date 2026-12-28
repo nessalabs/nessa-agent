@@ -2,6 +2,7 @@ use super::super::{supervised, ConversationCaller, ConversationService};
 use crate::application::metadata_target::load_conversation;
 use crate::application::ConversationError;
 use nessa_agent_domain::agent_execution::prompts::{LinkedFile, UserMessage};
+use nessa_artifacts::application::ChatArtifacts;
 use nessa_conversation_core::ConversationId;
 use nessa_session_view::domain::{ConversationSummary, ConversationTitle};
 use nessa_session_view::view::{DecisionActor, Settlement};
@@ -206,6 +207,11 @@ impl ConversationService {
                 .summaries
                 .record(&id, previous.after_archiving(archived), &project_id, None)
                 .await?;
+            if archived {
+                service
+                    .close_side_chats(&id, &caller, ChatArtifacts::Keep)
+                    .await?;
+            }
             Ok(true)
         })
         .await

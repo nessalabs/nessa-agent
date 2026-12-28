@@ -845,6 +845,24 @@ impl ConversationRepository for MemoryRepository {
         owned.sort_by_key(ToString::to_string);
         Box::pin(async move { Ok(owned) })
     }
+    fn side_chats(
+        &self,
+        source: &ConversationId,
+    ) -> ConversationFuture<'_, Vec<crate::application::SideChat>> {
+        let mut beside: Vec<_> = self
+            .records
+            .lock()
+            .unwrap()
+            .values()
+            .filter(|record| record.deletion().is_none() && record.side_of() == Some(source))
+            .map(|record| crate::application::SideChat {
+                id: record.id().clone(),
+                creator: record.creation().creator().clone(),
+            })
+            .collect();
+        beside.sort_by_key(|side| side.id.to_string());
+        Box::pin(async move { Ok(beside) })
+    }
     fn of_app(
         &self,
         organization: &nessa_auth_ports::domain::OrganizationId,

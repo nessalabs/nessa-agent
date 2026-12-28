@@ -888,6 +888,7 @@ impl ConversationService {
                                 channel,
                                 begun_by: None,
                                 fork: true,
+                                side_of: existing.side_of().cloned(),
                                 effort: None,
                                 base: None,
                             },
@@ -986,6 +987,7 @@ impl ConversationService {
                     channel,
                     begun_by: None,
                     fork: true,
+                    side_of: side.then(|| source.clone()),
                     effort: None,
                     base: None,
                 },
@@ -1001,6 +1003,9 @@ impl ConversationService {
         drop(unused);
         let created = created?;
         self.copy_summary(&source, &id, title, side, at_ms).await;
+        if side {
+            self.inner.live_changes.publish(&source);
+        }
         Ok(created)
     }
 

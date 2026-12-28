@@ -117,6 +117,7 @@ function PaneMenuHarness({ pane, sessionId }: { pane: number; sessionId: string 
           sessionId={sessionId}
           moves={false}
           onChooseHeaderPicture={() => undefined}
+          onStartSideChat={() => {}}
         />
       </DropdownMenuContent>
     </DropdownMenu>

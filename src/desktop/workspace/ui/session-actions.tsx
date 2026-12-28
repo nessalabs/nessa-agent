@@ -10,6 +10,7 @@ import {
   openSession,
   openShare,
   pinSession,
+  startSideChat,
 } from "../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../adapters/store/hooks"
 import {
@@ -27,6 +28,7 @@ import { commandKey, commandLabel } from "../../model/keyboard"
 import { HandoverItems } from "./handover/handover-items"
 import { ChatCommandItems } from "./chat-commands"
 import { OpenSimulatorItem } from "./chat-views/open-simulator-item"
+import { SideChatItem } from "./panes/side-chat"
 import { CopyLinkItem } from "./copy-link"
 import { sharedHere, useSharePeople } from "./share-people"
 
@@ -140,6 +142,10 @@ export function SessionMenuItems({
         <DesktopIcon name="fork" />
         Fork
       </MenuItem>
+      <SideChatItem
+        sessionId={sessionId}
+        onStart={() => void dispatch(startSideChat({ sessionId, initiator: "person" }))}
+      />
       <OpenSimulatorItem sessionId={sessionId} begun={begun} />
       <CopyLinkItem sessionId={sessionId} disabled={!begun} />
       {sharePeople ? (

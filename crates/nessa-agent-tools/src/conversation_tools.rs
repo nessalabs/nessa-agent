@@ -1390,6 +1390,7 @@ async fn run(
                         channel: None,
                         begun_by: None,
                         fork: false,
+                        side_of: None,
                         effort,
                         base: None,
                     },

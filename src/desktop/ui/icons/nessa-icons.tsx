@@ -533,6 +533,12 @@ export const nessaIcons: DesktopIconFamily = {
       <path d="M6 6.75v.75A2.5 2.5 0 0 0 8.5 10h3A2.5 2.5 0 0 0 14 7.5v-.75M10 10v3.25" />
     </>,
   ),
+  sideChat: drawn(
+    <>
+      {pane}
+      <path d="M11.5 4v12M14 7.5h.5M14 10h.5" />
+    </>,
+  ),
   share: drawn(
     <path d="M10 12V3.75M7 6.75l3-3 3 3M5.5 10v4.5c0 .83.67 1.5 1.5 1.5h6c.83 0 1.5-.67 1.5-1.5V10" />,
   ),

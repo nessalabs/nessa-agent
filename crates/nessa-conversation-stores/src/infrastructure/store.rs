@@ -43,7 +43,7 @@ use crate::application::{
     ConversationModeRequest, ConversationModeRequestState, ConversationModelApplication,
     ConversationModelRequest, ConversationModelRequestState, ConversationRepository,
     ConversationSummaries, ListedConversation, ListedConversations, ObservationCursor,
-    ObservedConversations, OwnerTransfer, Reader, UnfinishedDeletions, UnfinishedMark,
+    ObservedConversations, OwnerTransfer, Reader, SideChat, UnfinishedDeletions, UnfinishedMark,
     UnfinishedTurns, WatchCatalogue,
 };
 use crate::domain::{
@@ -62,7 +62,7 @@ use nessa_data::local::rusqlite::{
     params, params_from_iter, types::Value as SqlValue, Connection, Error, OptionalExtension, Row,
     TransactionBehavior,
 };
-use nessa_data::local::{rusqlite, OpenError, Schema};
+use nessa_data::local::{rusqlite, OpenError, Schema, Upgrade};
 use nessa_session_view::domain::{
     conversation_catalogue_schema, conversation_catalogue_stream, ConversationApprovalMode,
     ConversationModelId, ConversationPreview, ConversationSummary, ConversationTitle,
@@ -151,9 +151,12 @@ impl GrantWritePause {
 }
 
 const DEFINITION: &str = include_str!("schema.sql");
+const UPGRADES: [Upgrade; 1] = [Upgrade::new(27, include_str!("schema_from_27.sql"))];
 
 pub(crate) fn schema() -> Result<Schema, OpenError> {
-    Schema::new(DEFINITION)?.starting_again_before(27)
+    Schema::new(DEFINITION)?
+        .with_upgrades(&UPGRADES)?
+        .starting_again_before(27)
 }
 
 pub fn list_query() -> String {
@@ -163,7 +166,7 @@ pub fn list_query() -> String {
     FROM conversations AS c
     JOIN summaries AS s ON s.conversation_id = c.id
     WHERE c.organization_id = ?1 AND c.owner_kind = ?2 AND c.owner_id = ?3
-      AND c.app_namespace = '{DEFAULT_APP_NAMESPACE}' AND c.role = 'standard' AND s.archived = ?4
+      AND c.app_namespace = '{DEFAULT_APP_NAMESPACE}' AND c.role = 'standard' AND c.side_of IS NULL AND s.archived = ?4
       AND NOT EXISTS (SELECT 1 FROM deletions AS d WHERE d.conversation_id = c.id)
       AND (?6 IS NULL OR {})
     ORDER BY s.updated_at_ms DESC, c.id ASC
@@ -689,14 +692,15 @@ pub(super) struct StoredConversation {
     creation_owner: String,
     made_for: Option<String>,
     role: String,
+    side_of: Option<String>,
 }
 impl StoredConversation {
     pub(super) const COLUMNS: &'static str =
         "id, organization_id, owner_kind, owner_id, creator_surface, \
                                    creation_action, creation_requested_at_ms, agent, model, \
                                    approval_mode, app_namespace, creator_id, \
-                                   creation_owner_kind, creation_owner_id, made_for, role";
-    pub(super) const WIDTH: usize = 16;
+                                   creation_owner_kind, creation_owner_id, made_for, role, side_of";
+    pub(super) const WIDTH: usize = 17;
     fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
         Ok(Self {
             id: row.get(0)?,
@@ -715,6 +719,7 @@ impl StoredConversation {
             creation_owner: row.get(13)?,
             made_for: row.get(14)?,
             role: row.get(15)?,
+            side_of: row.get(16)?,
         })
     }
     fn read(self) -> Option<Conversation> {
@@ -722,6 +727,10 @@ impl StoredConversation {
         let role = ConversationRole::parse(&self.role)?;
         let made_for = match self.made_for {
             Some(app) => Some(PrincipalId::new(app).ok()?),
+            None => None,
+        };
+        let side_of = match self.side_of {
+            Some(source) => Some(ConversationId::new(&source).ok()?),
             None => None,
         };
         let creation = Creation::new(
@@ -750,6 +759,7 @@ impl StoredConversation {
                 .with_app_namespace(app_namespace)
                 .in_project_made_for(made_for)
                 .with_role(role)
+                .beside(side_of)
         })
     }
 }
@@ -1498,7 +1508,7 @@ impl ConversationRepository for LocalConversationStore {
                 .cached_execute(
                     &format!(
                         "INSERT INTO conversations ({}, creation_revision, change_revision)
-                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?17)",
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?18)",
                         StoredConversation::COLUMNS
                     ),
                     params![
@@ -1518,6 +1528,7 @@ impl ConversationRepository for LocalConversationStore {
                         conversation.creation().owner().subject().id(),
                         conversation.made_for().map(PrincipalId::as_str),
                         conversation.role().as_str(),
+                        conversation.side_of().map(ConversationId::to_string),
                         revision,
                     ],
                 )
@@ -1688,6 +1699,33 @@ impl ConversationRepository for LocalConversationStore {
                 .map_err(failed)?;
             rows.map(|id| {
                 ConversationId::new(&id.map_err(failed)?).map_err(|_| ConversationError::Metadata)
+            })
+            .collect()
+        })
+    }
+    fn side_chats(&self, source: &ConversationId) -> ConversationFuture<'_, Vec<SideChat>> {
+        let source = source.to_string();
+        self.run(move |connection| {
+            let mut statement = connection
+                .prepare_cached(
+                    "SELECT id, creator_id FROM conversations
+                     WHERE side_of = ?1
+                       AND NOT EXISTS (SELECT 1 FROM deletions AS d
+                                       WHERE d.conversation_id = conversations.id)
+                     ORDER BY creation_requested_at_ms, id",
+                )
+                .map_err(failed)?;
+            let rows = statement
+                .query_map([source], |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                })
+                .map_err(failed)?;
+            rows.map(|row| {
+                let (id, creator) = row.map_err(failed)?;
+                Ok(SideChat {
+                    id: ConversationId::new(&id).map_err(|_| ConversationError::Metadata)?,
+                    creator: PrincipalId::new(creator).map_err(|_| ConversationError::Metadata)?,
+                })
             })
             .collect()
         })
@@ -3438,7 +3476,7 @@ impl ConversationListing for LocalConversationStore {
                      FROM conversations AS c
                      JOIN summaries AS s ON s.conversation_id = c.id
                      WHERE c.id IN ({}) AND c.app_namespace = '{DEFAULT_APP_NAMESPACE}'
-                       AND c.role = 'standard'
+                       AND c.role = 'standard' AND c.side_of IS NULL
                        AND s.archived = ?1
                        AND NOT EXISTS (SELECT 1 FROM deletions AS d WHERE d.conversation_id = c.id)
                        AND (?2 IS NULL OR {granted})",
@@ -3546,7 +3584,7 @@ impl ConversationListing for LocalConversationStore {
                      LEFT JOIN summaries AS s ON s.conversation_id = c.id
                      WHERE c.organization_id = ?1 AND c.owner_kind = ?2 AND c.owner_id = ?3
                        AND c.app_namespace = '{DEFAULT_APP_NAMESPACE}'
-                       AND c.role = 'standard'
+                       AND c.role = 'standard' AND c.side_of IS NULL
                        AND (c.change_revision > ?4 OR (c.change_revision = ?4 AND c.id > ?5))
                        AND c.change_revision <= ?8
                        AND (?9 IS NULL OR c.made_for = ?9 OR c.creator_id = ?9)
@@ -3996,7 +4034,7 @@ impl ConversationCatalogue for LocalConversationStore {
                         {}
                  FROM conversations WHERE {OWNED_BY}
                    AND app_namespace = '{DEFAULT_APP_NAMESPACE}'
-                   AND role = 'standard'
+                   AND role = 'standard' AND side_of IS NULL
                    AND creation_revision <= ?4 AND change_revision > ?5
                    AND (creation_revision > ?6 OR (creation_revision = ?6 AND id > ?7))
                    AND (?9 IS NULL OR {})
@@ -4050,7 +4088,7 @@ impl ConversationCatalogue for LocalConversationStore {
                  FROM conversations WHERE id = ?1 AND organization_id = ?2
                    AND owner_kind = ?3 AND owner_id = ?4
                    AND app_namespace = '{DEFAULT_APP_NAMESPACE}'
-                   AND role = 'standard'
+                   AND role = 'standard' AND side_of IS NULL
                    AND (?5 IS NULL OR {})",
                         share_grants::held_capabilities("conversations.id", "?5"),
                         share_grants::granted("conversations.id", "?5")

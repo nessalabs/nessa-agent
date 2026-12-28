@@ -288,6 +288,7 @@ async fn spec_ophone_002_a_lead_thread_the_phone_starts_or_names_keeps_its_viewe
                 channel: None,
                 begun_by: None,
                 fork: false,
+                side_of: None,
                 effort: None,
                 base: None,
             },

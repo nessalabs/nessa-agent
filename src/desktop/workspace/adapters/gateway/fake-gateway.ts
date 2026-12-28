@@ -1013,6 +1013,10 @@ export function fakeGateway(
                 },
               ],
             })
+          if (options?.side) {
+            views.set(sourceId, { ...source, sideSession: conversationId })
+            return { sessionId: conversationId }
+          }
           const row = rows.get(sourceId)
           if (row && !rows.has(conversationId))
             rows.set(conversationId, { ...row, sessionId: conversationId })

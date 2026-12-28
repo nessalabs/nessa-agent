@@ -1,22 +1,18 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import { story, waitFor } from "../../src/index.ts"
-import { closeSettings, openSettings } from "../../src/window-settings.ts"
-import { AGENT, activity, appWorld } from "../apps.ts"
 import { settled } from "../conversations.ts"
-import { answerSetup, pressAdd } from "../pages/apps.ts"
 import { newChat, sendText } from "../../src/client-steps.ts"
+import { AGENT } from "../apps.ts"
 import { messageHint } from "../pages/composer.ts"
 
-const SIDE_CHAT = "side-chat"
 const QUESTION = "Which test covers the retry?"
 
 export default story(
   {
     rule: "SIDECHAT-001",
-    scenario: "command-starts-a-side-chat",
-    needs: ["world.local", "agent.mock", "world.window.chromium", "world.window.host"],
-    world: appWorld(),
+    scenario: "opens-inside-its-chat",
+    needs: ["world.local", "agent.mock", "world.window.chromium"],
   },
   async ({ people, abort }) => {
     const owner = await people.owner.app()
@@ -24,121 +20,81 @@ export default story(
     await newChat(owner, { sessionId: chat, agent: AGENT })
     await sendText(owner, chat, "Fix the retry.")
     assert.equal(await settled(owner, chat, "Fix the retry.", abort), "completed")
-    const shipped = (await owner.plugins.listCatalog()).items.find(
-      (app) => app.pluginId === SIDE_CHAT,
-    )
-    assert.ok(shipped, "SIDECHAT-001 ships-with-nessa")
 
-    const opened = await people.owner.window("chromium", { host: "desktop" })
+    const opened = await people.owner.window("chromium")
     const { page } = opened
     await page.setViewportSize({ width: 1600, height: 900 })
-    await openSettings(page, abort, "Plugins")
-    await pressAdd(page, SIDE_CHAT, shipped.digest)
-    await page
-      .locator('[data-setup-critical="sessions.change.everywhere"]')
-      .getByRole("switch")
-      .click()
-    await answerSetup(page, abort, SIDE_CHAT, true)
-    await waitFor(
-      () => activity(owner, SIDE_CHAT),
-      (app) => app?.setup?.step === "live",
-      abort,
-      "Side chat to be set up",
-    )
-    await closeSettings(page, abort)
-
-    const row = page.locator(`[data-session-row="${chat}"]`).first()
-    await row.click()
-    const panes = page.locator("article[data-pane-key]")
-    const focused = page.locator(
-      "[data-pane-focused] .desktop-composer [data-composer-field]",
-    )
-    await focused.waitFor()
-    const chatPane = `article[data-pane-key="${await panes.first().getAttribute("data-pane-key")}"]`
+    await page.locator(`[data-session-row="${chat}"]`).first().click()
+    const pane = page.locator("article[data-pane-key]")
+    const side = pane.getByRole("region", { name: "Side chat" })
+    const field = side.locator("[data-composer-field]")
+    const start = async () => {
+      await pane.hover()
+      await pane.getByRole("button", { name: "Pane actions" }).click()
+      await page.getByRole("menuitem", { name: "Start side chat" }).click()
+      await field.waitFor()
+    }
     const before = await owner.sessions.get({ sessionId: chat })
-    await page
-      .locator(chatPane)
-      .getByRole("button", { name: "Pane actions" })
-      .first()
-      .click()
-    await page.getByRole("menuitem", { name: "Start side chat" }).click()
-
-    const { items: conversations } = await waitFor(
-      () => owner.sessions.list(),
-      (list) => list.items.length === 2,
-      abort,
-      "the side chat to be made",
-    )
-    const side = conversations.find((each) => each.sessionId !== chat)
-    assert.ok(side)
+    await start()
+    assert.equal(await pane.count(), 1, "SIDECHAT-001 opens-inside-its-chat")
     await waitFor(
-      () => page.locator(`[data-app-pane="${SIDE_CHAT}"]`).count(),
-      (count) => count === 0,
-      abort,
-      "SIDECHAT-001: the side chat to take the page's place",
-    )
-    assert.equal(
-      await panes.count(),
-      2,
-      "SIDECHAT-001 command-starts-a-side-chat, APPREF-003 takes-the-pages-pane: the chat and its side chat are side by side",
-    )
-    await waitFor(
-      () => focused.evaluate((field) => field === document.activeElement),
+      () => field.evaluate((box) => box === document.activeElement),
       (ready) => ready,
       abort,
       "SIDECHAT-001: the side chat's composer to have the keyboard",
     )
     await waitFor(
-      () => messageHint(focused),
-      (placeholder) => placeholder === "Ask something…",
+      () => messageHint(field),
+      (hint) => hint === "Ask something…",
       abort,
       "SIDECHAT-003 asks-first: the side chat's composer to ask for a question",
     )
+    const { sideSession: sideChat } = await owner.sessions.get({ sessionId: chat })
+    assert.ok(sideChat, "SIDECHAT-001: the chat's view names its side chat")
     await page.keyboard.type(QUESTION)
     await page.keyboard.press("Enter")
+    assert.equal(await settled(owner, sideChat, QUESTION, abort), "completed")
+    await side.getByText(QUESTION).waitFor()
     assert.equal(
-      await settled(owner, side.sessionId, QUESTION, abort),
-      "completed",
-      "the side chat answers",
-    )
-    const { items: listed } = await owner.sessions.list()
-    const titleOf = (id: string) => listed.find((each) => each.sessionId === id)?.title
-    assert.equal(
-      titleOf(side.sessionId),
-      `Side chat: ${titleOf(chat)}`,
-      "SIDECHAT-001 named-after-its-chat",
-    )
-    const sideView = await owner.sessions.get({
-      sessionId: side.sessionId,
-    })
-    assert.equal(sideView.sideOf, chat, "SIDECHAT-003 names-its-chat")
-    const sidePane = page.locator("[data-pane-focused]")
-    assert.equal(
-      await sidePane.locator('[data-handoff], [data-role="user"]').count(),
+      await side.locator('[data-handoff], [data-role="user"]').count(),
       1,
       "SIDECHAT-003 only-its-own-messages: just the question",
     )
-    const asked = page.getByText(QUESTION)
-    assert.ok(
-      (await page.locator("[data-pane-focused]").filter({ has: asked }).count()) > 0,
-      "the side chat's pane shows the question",
-    )
-    assert.equal(
-      await page.locator(`${chatPane}:not([data-pane-focused])`).count(),
-      1,
-      "SIDECHAT-001 first-chat-unchanged: the first chat's pane is still there",
-    )
-    assert.equal(
-      await page.locator(chatPane).filter({ has: asked }).count(),
-      0,
-      "SIDECHAT-001 first-chat-unchanged: it does not show the side chat",
-    )
+    const sideView = await owner.sessions.get({ sessionId: sideChat })
+    assert.equal(sideView.sideOf, chat, "SIDECHAT-003 names-its-chat")
     const after = await owner.sessions.get({ sessionId: chat })
     assert.deepEqual(
       after.messages.map((message) => message.userText),
       before.messages.map((message) => message.userText),
       "SIDECHAT-001 first-chat-unchanged",
     )
+    assert.deepEqual(
+      (await owner.sessions.list()).items.map(({ sessionId }) => sessionId),
+      [chat],
+      "SIDECHAT-002 not-listed",
+    )
+    assert.equal(await page.locator(`[data-session-row="${sideChat}"]`).count(), 0)
+
+    await page.reload()
+    await side.getByText(QUESTION).waitFor()
+    await side.getByRole("button", { name: "Close side chat" }).click()
+    await side.waitFor({ state: "detached" })
+    assert.equal(
+      (await owner.sessions.get({ sessionId: chat })).sideSession,
+      undefined,
+      "SIDECHAT-001 close-deletes: the chat names no side chat",
+    )
+    await assert.rejects(
+      owner.sessions.get({ sessionId: sideChat }),
+      "SIDECHAT-001 close-deletes: the side chat is gone",
+    )
+    await start()
+    const next = await owner.sessions.get({ sessionId: chat })
+    assert.ok(
+      next.sideSession && next.sideSession !== sideChat,
+      "a new side chat starts empty",
+    )
+    assert.equal(await side.getByText(QUESTION).count(), 0)
     assert.deepEqual(opened.errors(), [])
   },
 )

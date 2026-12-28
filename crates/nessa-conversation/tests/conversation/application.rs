@@ -3125,6 +3125,12 @@ impl ConversationRepository for GatedCreateRepository {
     fn unfinished_deletions(&self) -> ConversationFuture<'_, UnfinishedDeletions> {
         self.inner.unfinished_deletions()
     }
+    fn side_chats(
+        &self,
+        source: &ConversationId,
+    ) -> ConversationFuture<'_, Vec<crate::application::SideChat>> {
+        self.inner.side_chats(source)
+    }
     fn create(&self, conversation: Conversation) -> ConversationFuture<'_, ConversationCreation> {
         let gate = self.gate.lock().unwrap().take();
         let inner = self.inner.clone();
@@ -4963,6 +4969,7 @@ async fn a_conversation_runs_on_the_agent_it_was_created_on_and_not_on_the_defau
                 environment: None,
                 begun_by: None,
                 fork: false,
+                side_of: None,
                 effort: None,
                 base: None,
             },
@@ -5087,6 +5094,7 @@ async fn a_conversation_whose_own_agent_is_gone_is_refused_without_taking_its_st
                 environment: None,
                 begun_by: None,
                 fork: false,
+                side_of: None,
                 effort: None,
                 base: None,
             },
@@ -5216,6 +5224,7 @@ async fn a_conversation_refused_for_its_missing_agent_does_not_keep_the_slot_it_
                     environment: None,
                     begun_by: None,
                     fork: false,
+                    side_of: None,
                     effort: None,
                     base: None,
                 },
@@ -5366,6 +5375,7 @@ async fn a_conversation_this_build_cannot_open_is_refused_before_its_storage_is_
                     environment: None,
                     begun_by: None,
                     fork: false,
+                    side_of: None,
                     effort: None,
                     base: None,
                 },
@@ -5444,6 +5454,7 @@ async fn an_agent_this_server_cannot_start_is_refused_before_anything_is_written
                     environment: None,
                     begun_by: None,
                     fork: false,
+                    side_of: None,
                     effort: None,
                     base: None,
                 }
@@ -5479,6 +5490,7 @@ async fn reopening_is_never_refused_over_an_agent_that_conversation_does_not_nee
                 environment: None,
                 begun_by: None,
                 fork: false,
+                side_of: None,
                 effort: None,
                 base: None,
             },
@@ -5514,6 +5526,7 @@ async fn a_name_this_build_knows_nothing_about_refuses_a_creation_and_not_a_reop
                 environment: None,
                 begun_by: None,
                 fork: false,
+                side_of: None,
                 effort: None,
                 base: None,
             },
@@ -5535,6 +5548,7 @@ async fn a_name_this_build_knows_nothing_about_refuses_a_creation_and_not_a_reop
                     environment: None,
                     begun_by: None,
                     fork: false,
+                    side_of: None,
                     effort: None,
                     base: None,
                 },
@@ -5824,6 +5838,7 @@ async fn a_conversation_waits_for_its_own_agent_and_not_for_another() {
                 environment: None,
                 begun_by: None,
                 fork: false,
+                side_of: None,
                 effort: None,
                 base: None,
             },

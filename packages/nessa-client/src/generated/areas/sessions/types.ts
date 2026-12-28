@@ -1130,6 +1130,8 @@ export interface SessionView {
   model: string
   /** The session this one is a side chat of (sessions.fork with `side`). Its agent was given that session's newest turns, as many as a copy holds, and `handoffs` does not list them. Absent for any other session. */
   sideOf?: string
+  /** The caller's own open side chat of this session (sessions.fork with `side`), which no list names. Read, send to and delete it as any session. Absent while there is none. */
+  sideSession?: string
   /** The session shows only what its agent posts (`post_message`): each turn's `parts` hold its posts, and its last reply when it is not another agent's work, or the person wrote into it, and no post came after what they wrote. `tools` lists only the calls of a turn that ended without a word. sessions.getTranscript reads all of it. Absent for a session that shows everything. */
   postsOnly?: true
   /** The org sandbox this session runs in, carried by its view. Absent for a session that does not run in an org sandbox. */
@@ -3147,7 +3149,7 @@ export interface SessionsForkParams {
   sourceSessionId: string
   /** What the new session is called, as sessions.rename takes a title. Omitted, it has the source's title. A retry of the request does not change it. */
   title?: string
-  /** Make it a side chat of the source: its agent is given the copied turns, and its view names the source as `sideOf` and shows only what is said in it. Omitted, it is false. A retry of the request does not change it. */
+  /** Make it a side chat of the source: its agent is given the copied turns, and its view names the source as `sideOf` and shows only what is said in it. No list names it; the source's view does, as `sideSession`, to the person who made it. It is deleted with the source, and when the source is archived. A person has one of a session at a time, and a side chat has none: another is refused. Omitted, it is false. A retry of the request does not change it. */
   side?: boolean
 }
 /** Durably confirmed model and approval preset, with native effect timing. */

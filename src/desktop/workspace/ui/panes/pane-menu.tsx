@@ -33,6 +33,7 @@ import { HandoverItems } from "../handover/handover-items"
 import { ChatCommandItems } from "../chat-commands"
 import { useTerminalSource } from "../terminals/terminal-source"
 import { useOpenTerminal } from "../terminals/use-open-terminal"
+import { SideChatItem } from "./side-chat"
 import { useWorkspaceFrame, type ShortcutCommand } from "../workspace-frame"
 
 const viewIcons: Record<TranscriptView, DesktopIconRole> = {
@@ -53,12 +54,14 @@ export function PaneMenuItems({
   moves: offerMoves,
   onChooseHeaderPicture,
   openBrowser,
+  onStartSideChat,
 }: {
   pane: PaneKey
   sessionId: string
   moves: boolean
   onChooseHeaderPicture: () => void
   openBrowser?: () => void
+  onStartSideChat: () => void
 }) {
   const [picture, , clearPicture] = useHeaderImage()
   const [view, chooseView] = useTranscriptViewPreference()
@@ -135,6 +138,7 @@ export function PaneMenuItems({
           Open browser tab
         </MenuItem>
       )}
+      <SideChatItem sessionId={sessionId} onStart={onStartSideChat} />
       <OpenSimulatorItem sessionId={sessionId} begun={listed} />
       {multi && offerMoves ? (
         <>

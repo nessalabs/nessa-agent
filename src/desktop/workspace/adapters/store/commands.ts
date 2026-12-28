@@ -123,6 +123,7 @@ export {
   putCompanion,
   removeCompanion,
   forkSession,
+  startSideChat,
   loadEarlier,
   observeAnswerDelivery,
   watchUnconfirmedAnswers,

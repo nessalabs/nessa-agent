@@ -68,6 +68,7 @@ import {
   viewSelection,
   onScreen,
   sessionOf,
+  sideChatOf,
   type ComposerDraft,
   type ComposerSelection,
   type WorkspaceState,
@@ -1134,6 +1135,30 @@ export function forkSession({
       const reason = failureReason(error)
       console.warn("Could not fork a session", sessionId, reason)
       return outcomeOf(reason)
+    }
+  }
+}
+
+export function startSideChat({
+  sessionId,
+  initiator,
+}: {
+  sessionId: string
+  initiator: Initiator
+}): WorkspaceCommand<Promise<string | undefined>> {
+  return async (dispatch, getState, { workspace }) => {
+    const session = sessionOf(getState().workspace, sessionId)
+    if (!session || !knownToSource(session)) return undefined
+    const { chats } = getState().workspace.handover
+    if (!takesMessages(handoverOf(chats, sessionId))) return undefined
+    dispatch(workspaceActions.openSession({ sessionId }))
+    const open = sideChatOf(getState().workspace, sessionId)
+    if (open) return open.id
+    try {
+      return await workspace.startSideChat(sessionId, initiator)
+    } catch (error) {
+      console.warn("Could not start a side chat", sessionId, failureReason(error))
+      return undefined
     }
   }
 }

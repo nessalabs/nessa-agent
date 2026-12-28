@@ -2,9 +2,9 @@
   --chat-details-ease: cubic-bezier(0.23, 1, 0.32, 1);
   position: absolute;
   z-index: 30;
-  right: 10px;
+  right: calc(10px + var(--workspace-side-chat, 0px));
   display: flex;
-  width: min(20rem, calc(100% - 20px));
+  width: min(20rem, calc(100% - 20px - var(--workspace-side-chat, 0px)));
   flex-direction: column;
   overflow: hidden;
   border-radius: 15px;

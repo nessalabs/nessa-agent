@@ -989,6 +989,107 @@ async fn a_side_chat_names_its_source_and_shows_only_what_is_said_in_it() {
     fixture.retire().await;
 }
 
+async fn beside(
+    fixture: &Fixture,
+    source: &ConversationId,
+    side: &ConversationId,
+) -> Result<(), CreationFailure<ConversationError>> {
+    let store = fixture.service.commands().unwrap();
+    let action = format!("beside {side}");
+    fixture
+        .service
+        .fork(
+            store,
+            side.clone(),
+            caller(&action),
+            source.clone(),
+            None,
+            true,
+        )
+        .await
+        .map(|_| ())
+}
+
+async fn side_chat(fixture: &Fixture, source: &ConversationId) -> Option<String> {
+    let read = fixture.service.read(source.clone(), caller("read")).await;
+    read.unwrap().side_session
+}
+
+async fn is_deleted(fixture: &Fixture, id: &ConversationId) -> bool {
+    fixture.record(id).await.deletion().is_some()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_sidechat_001_a_chat_names_its_one_side_chat_until_it_is_closed() {
+    let fixture = Fixture::new();
+    let source = fixture.create().await;
+    fixture.turn(&source, "first").await;
+    assert_eq!(side_chat(&fixture, &source).await, None);
+    let side = new_id();
+    let mut told = fixture.service.live_changes(&source);
+    told.borrow_and_update();
+    beside(&fixture, &source, &side).await.unwrap();
+    assert!(told.has_changed().unwrap());
+    assert_eq!(side_chat(&fixture, &source).await, Some(side.to_string()));
+    beside(&fixture, &source, &side).await.unwrap();
+    fixture.turn(&side, "second").await;
+    beside(&fixture, &source, &side).await.unwrap();
+
+    assert!(matches!(
+        beside(&fixture, &source, &new_id()).await,
+        Err(CreationFailure::Target(ConversationError::RequestConflict))
+    ));
+    let beside_the_side = beside(&fixture, &side, &new_id()).await;
+    assert!(
+        matches!(
+            beside_the_side,
+            Err(CreationFailure::Target(ConversationError::InvalidInput))
+        ),
+        "{beside_the_side:?}"
+    );
+
+    told.borrow_and_update();
+    let closed = fixture.service.delete(side.clone(), caller("close")).await;
+    assert!(closed.unwrap());
+    assert!(told.has_changed().unwrap());
+    assert_eq!(side_chat(&fixture, &source).await, None);
+    let another = new_id();
+    beside(&fixture, &source, &another).await.unwrap();
+    assert_eq!(
+        side_chat(&fixture, &source).await,
+        Some(another.to_string())
+    );
+    fixture.retire().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_sidechat_004_a_side_chat_goes_with_its_chat() {
+    let fixture = Fixture::new();
+    let source = fixture.create().await;
+    fixture.turn(&source, "first").await;
+    let put_away = new_id();
+    beside(&fixture, &source, &put_away).await.unwrap();
+    let archive = |archived| {
+        let asked = caller(if archived { "archive" } else { "restore" });
+        fixture.service.archive(source.clone(), asked, archived)
+    };
+    assert!(archive(true).await.unwrap());
+    assert!(is_deleted(&fixture, &put_away).await);
+    assert!(archive(false).await.unwrap());
+    assert_eq!(side_chat(&fixture, &source).await, None);
+
+    let side = new_id();
+    beside(&fixture, &source, &side).await.unwrap();
+    let deleted = fixture.service.delete(source.clone(), caller("delete"));
+    assert!(deleted.await.unwrap());
+    let record = fixture.record(&side).await;
+    let deletion = record.deletion().unwrap();
+    assert!(deletion.erased());
+    assert_eq!(deletion.request(), "delete");
+    assert!(beside(&fixture, &source, &new_id()).await.is_err());
+    fixture.retire().await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_fork_is_listed_under_the_title_it_was_given() {
     let fixture = Fixture::new();

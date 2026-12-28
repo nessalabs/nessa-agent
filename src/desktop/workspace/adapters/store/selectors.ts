@@ -67,6 +67,7 @@ import {
   paneIds,
   sessionIn,
   sessionOf,
+  sideChatOf,
   paneShowingItem,
   windowWidget,
   contentKind,
@@ -281,6 +282,9 @@ export const selectRunsInTheCloud = (state: Root, sessionId: string): boolean =>
     ? place.work === "there" || place.work === "returning"
     : cloudItIsListedOn(state, sessionId) !== undefined
 }
+
+export const selectSideChatId = (state: Root, sessionId: string) =>
+  sideChatOf(state.workspace, sessionId)?.id
 
 export const selectSession = (
   state: Root,

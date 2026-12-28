@@ -120,7 +120,8 @@ function openItem(
 }
 
 function listedChat(state: WorkspaceState, sessionId: string): PaneItem {
-  return sessionItem(chatNamed(state, sessionId))
+  const named = chatNamed(state, sessionId)
+  return sessionItem(sessionOf(state, named)?.sideOf ?? named)
 }
 
 export function openSession(
