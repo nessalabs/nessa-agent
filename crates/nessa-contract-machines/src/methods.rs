@@ -140,6 +140,7 @@ pub mod names {
     pub const COMPUTE_JOBS_STOP: &str = "computeJobs.stop";
     pub const SIMULATORS_LIST: &str = "simulators.list";
     pub const SIMULATORS_GET_SCREEN: &str = "simulators.getScreen";
+    pub const SIMULATORS_GET_PICTURE: &str = "simulators.getPicture";
     pub const SIMULATORS_WATCH: &str = "simulators.watch";
     pub const SIMULATORS_START: &str = "simulators.start";
     pub const SIMULATORS_STOP: &str = "simulators.stop";
@@ -283,6 +284,7 @@ pub mod names {
         COMPUTE_JOBS_STOP,
         SIMULATORS_LIST,
         SIMULATORS_GET_SCREEN,
+        SIMULATORS_GET_PICTURE,
         SIMULATORS_WATCH,
         SIMULATORS_START,
         SIMULATORS_STOP,
@@ -2792,6 +2794,33 @@ impl ErrorCode for SimulatorsGetScreenError {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SimulatorsGetPictureError {
+    SimulatorFailed(shapes::SimulatorFailedDetails),
+    SimulatorNotFound,
+    SimulatorOff,
+    SimulatorStopped,
+    SimulatorsNotReady(shapes::SimulatorsNotReadyDetails),
+}
+impl ErrorCode for SimulatorsGetPictureError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::SimulatorFailed(_) => "simulator_failed",
+            Self::SimulatorNotFound => "simulator_not_found",
+            Self::SimulatorOff => "simulator_off",
+            Self::SimulatorStopped => "simulator_stopped",
+            Self::SimulatorsNotReady(_) => "simulators_not_ready",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::SimulatorFailed(details) => Some(json!(details)),
+            Self::SimulatorsNotReady(details) => Some(json!(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SimulatorsWatchError {
     SimulatorFailed(shapes::SimulatorFailedDetails),
     SimulatorNotFound,
@@ -4474,6 +4503,17 @@ impl Method for SimulatorsGetScreen {
     type Params = shapes::SimulatorParams;
     type Answer = shapes::SimulatorScreen;
     type Error = SimulatorsGetScreenError;
+}
+pub struct SimulatorsGetPicture;
+impl Method for SimulatorsGetPicture {
+    const NAME: &'static str = names::SIMULATORS_GET_PICTURE;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("simulators.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(400000));
+    type Params = shapes::SimulatorParams;
+    type Answer = shapes::SimulatorPicture;
+    type Error = SimulatorsGetPictureError;
 }
 pub struct SimulatorsWatch;
 impl Method for SimulatorsWatch {

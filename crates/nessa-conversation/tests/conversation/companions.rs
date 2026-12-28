@@ -1,4 +1,22 @@
 use super::*;
+use nessa_auth::application::ports::PortFuture;
+use nessa_auth::application::session::AuthenticatedSession;
+
+struct Someone;
+
+impl SignedIn for Someone {
+    fn session(&self) -> &AuthenticatedSession {
+        unreachable!("only a use of a tool asks who signed in")
+    }
+
+    fn may_still_call(&self, _: &'static str) -> PortFuture<'_, bool> {
+        Box::pin(async { Ok(true) })
+    }
+}
+
+pub(in crate::application) fn someones() -> SetterSignIn {
+    SetterSignIn(Arc::new(Someone))
+}
 
 fn chat(n: u8) -> ConversationId {
     ConversationId::new(&format!("00000000-0000-4000-8000-0000000000{n:02}")).unwrap()
@@ -17,9 +35,11 @@ fn companion(app: Option<&str>, view: &str, title: &str) -> KeptCompanion {
                 at: None,
                 title: title.to_owned(),
                 status: None,
+                lends: CompanionLends::Everything,
             },
         },
         set_by: PrincipalId::new("app").unwrap(),
+        signed_in: someones(),
         set_for: PrincipalId::new("person").unwrap(),
         organization: OrganizationId::new("org").unwrap(),
     }

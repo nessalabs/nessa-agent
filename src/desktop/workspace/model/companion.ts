@@ -7,10 +7,13 @@ export interface CompanionToRemove extends CompanionRef {
   readonly at?: string
 }
 
+export type CompanionLends = "everything" | "reading" | "nothing"
+
 export interface Companion extends CompanionRef {
   readonly at?: string
   readonly title: string
   readonly status?: string
+  readonly lends?: CompanionLends
 }
 
 export const simulatorView = "simulator"

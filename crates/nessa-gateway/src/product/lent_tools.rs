@@ -1,10 +1,11 @@
-use nessa_app_package::{lent_call_params, InputRefused, LentTool};
-use nessa_auth::application::ports::AccessError;
-use nessa_auth::application::session::{AgentAsk, ScopedAppSession};
+use nessa_app_package::{
+    lent_call_params, InputRefused, LentTool, LentToolDecision, LentToolFacts,
+    LentToolPolicyEvaluator,
+};
+use nessa_auth::application::session::{AgentAsk, ScopedAppSession, SessionKind};
 use nessa_auth::domain::PrincipalId;
 use nessa_installed_apps::application::InstalledApps;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
-use nessa_types::app_identity::ExtensionAppId;
 use serde_json::{Map, Value};
 use std::collections::HashMap;
 use std::future::Future;
@@ -17,16 +18,21 @@ use super::method_list::ProductMethod;
 use super::session_journal::{AgentsUse, MayGoOn, SocketJournal};
 use super::socket::FULL;
 use super::state::{note_limit, ProductRouteState};
-use crate::conversation::application::{CompanionOwner, KeptCompanion};
+use crate::conversation::application::{CompanionOwner, KeptCompanion, SetterSignIn};
 use nessa_session_view::domain::ConversationId;
 
+mod as_person;
+mod nessas;
+
 const CLIENT: &str = "lent-tool";
+const NESSA: &str = "nessa";
 const NOT_LENT: &str = "not_lent";
 const UNAVAILABLE: &str = "unavailable";
 
 #[derive(Clone)]
 pub struct LentTools {
     state: ProductRouteState,
+    policy: Arc<dyn LentToolPolicyEvaluator>,
     lines: Arc<Mutex<Lines>>,
 }
 
@@ -44,6 +50,11 @@ pub struct Lent {
     beside: KeptCompanion,
 }
 
+enum As {
+    App(Box<ScopedAppSession>),
+    Person(SetterSignIn),
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum UseRefused {
     NotLent,
@@ -53,9 +64,10 @@ pub enum UseRefused {
 }
 
 impl LentTools {
-    pub fn new(state: ProductRouteState) -> Self {
+    pub fn new(state: ProductRouteState, policy: Arc<dyn LentToolPolicyEvaluator>) -> Self {
         Self {
             state,
+            policy,
             lines: Arc::default(),
         }
     }
@@ -71,7 +83,7 @@ impl LentTools {
             .standing_companions(chat)
             .await
             .map_err(|_| UseRefused::Unavailable)?;
-        lent_beside(apps, standing).await
+        lent_beside(apps, self.policy.as_ref(), standing).await
     }
 
     pub async fn use_tool(
@@ -85,8 +97,8 @@ impl LentTools {
         let line = self.line(chat, &asked.beside.set_by);
         let stopped = stop.clone();
         in_turn(&line, stop, async {
-            let session = self.session(&asked).await?;
             let now = self.one(chat, name).await?;
+            let session = self.session(&now).await?;
             if now.beside.set_by != asked.beside.set_by {
                 return Err(UseRefused::NotLent);
             }
@@ -125,20 +137,30 @@ impl LentTools {
         line.or_insert_with(|| Arc::new(Line::new())).clone()
     }
 
-    async fn session(&self, lent: &Lent) -> Result<ScopedAppSession, UseRefused> {
-        session_of_app(&self.state, &lent.beside.organization, &lent.beside.set_by)
-            .await
-            .map_err(|error| match error {
-                AccessError::Unavailable => UseRefused::Unavailable,
-                _ => refused("not_allowed"),
-            })
+    async fn session(&self, lent: &Lent) -> Result<As, UseRefused> {
+        let beside = &lent.beside;
+        let session = match beside.companion.key.owner {
+            CompanionOwner::App(_) => {
+                session_of_app(&self.state, &beside.organization, &beside.set_by)
+                    .await
+                    .map(|session| As::App(Box::new(session)))
+            }
+            CompanionOwner::Nessa => Ok(As::Person(beside.signed_in.clone())),
+        };
+        session.map_err(|error| {
+            if error.is_momentary() {
+                UseRefused::Unavailable
+            } else {
+                refused("not_allowed")
+            }
+        })
     }
 
     async fn call(
         &self,
         chat: &ConversationId,
         lent: Lent,
-        session: ScopedAppSession,
+        session: As,
         added: Map<String, Value>,
         may_go_on: impl Fn() -> MayGoOn + Send + Sync + 'static,
     ) -> Result<Value, UseRefused> {
@@ -158,17 +180,27 @@ impl LentTools {
             },
             may_go_on: Box::new(may_go_on),
         };
-        let journal = SocketJournal::lent(&self.state, &session, asked_by);
         let frame = RequestFrame {
             kind: "req".to_owned(),
             id: uuid::Uuid::new_v4().to_string(),
             method: lent.tool.method().to_owned(),
             params: Value::Object(params),
         };
-        let answer = app_session::call_once(&self.state, session, journal, CLIENT, frame)
-            .await
-            .map_err(refused)?;
-        answered(answer)
+        let state = &self.state;
+        answered(match session {
+            As::App(session) => {
+                let identity = session.app_identity().clone();
+                let journal = SocketJournal::lent(state, SessionKind::App, identity, asked_by);
+                app_session::call_once(state, *session, journal, CLIENT, frame)
+                    .await
+                    .map_err(refused)?
+            }
+            As::Person(signed_in) => {
+                let identity = signed_in.0.session().clone();
+                let journal = SocketJournal::lent(state, SessionKind::Person, identity, asked_by);
+                as_person::call(state, signed_in, journal, CLIENT, frame).await
+            }
+        })
     }
 }
 
@@ -200,35 +232,62 @@ async fn in_turn<T>(
 
 pub async fn lent_beside(
     apps: &InstalledApps,
+    policy: &dyn LentToolPolicyEvaluator,
     standing: Vec<KeptCompanion>,
 ) -> Result<Vec<Lent>, UseRefused> {
-    let (views, beside): (Vec<_>, Vec<_>) = standing
-        .into_iter()
-        .filter_map(|one| match one.companion.key.owner.clone() {
-            CompanionOwner::App(app) => Some(((app, one.companion.key.view.clone()), one)),
+    let views: Vec<_> = standing
+        .iter()
+        .filter_map(|one| match &one.companion.key.owner {
+            CompanionOwner::App(app) => Some((app.clone(), one.companion.key.view.clone())),
             CompanionOwner::Nessa => None,
         })
-        .unzip();
-    if views.is_empty() {
-        return Ok(Vec::new());
-    }
-    let tools = apps
-        .lent_by(&views)
-        .await
-        .map_err(|_| UseRefused::Unavailable)?;
-    let each = views.into_iter().zip(beside).zip(tools);
-    Ok(each
-        .flat_map(|(((app, _), beside), tools)| lent(&app, &beside, tools))
+        .collect();
+    let of_apps = if views.is_empty() {
+        Vec::new()
+    } else {
+        apps.lent_by(&views)
+            .await
+            .map_err(|_| UseRefused::Unavailable)?
+    };
+    let mut of_apps = of_apps.into_iter();
+    Ok(standing
+        .iter()
+        .flat_map(|beside| match &beside.companion.key.owner {
+            CompanionOwner::App(app) => lent(
+                policy,
+                app.as_str(),
+                beside,
+                of_apps.next().unwrap_or_default(),
+            ),
+            CompanionOwner::Nessa => {
+                let tools = nessas::lent_by(&beside.companion.key.view);
+                lent(policy, NESSA, beside, tools.to_vec())
+            }
+        })
         .collect())
 }
 
-fn lent(app: &ExtensionAppId, beside: &KeptCompanion, tools: Vec<LentTool>) -> Vec<Lent> {
-    let placed = beside.companion.words.at.is_some();
+fn lent(
+    policy: &dyn LentToolPolicyEvaluator,
+    owner: &str,
+    beside: &KeptCompanion,
+    tools: Vec<LentTool>,
+) -> Vec<Lent> {
+    let words = &beside.companion.words;
     tools
         .into_iter()
-        .filter(|tool| !tool.needs_place() || placed)
+        .filter(|tool| !tool.needs_place() || words.at.is_some())
+        .filter(|tool| {
+            let right = ProductMethod::parse(tool.method()).and_then(ProductMethod::right);
+            let facts = LentToolFacts {
+                name: tool.name(),
+                access: right.map(|right| right.access),
+                view_lends: words.lends,
+            };
+            policy.decide(&facts) == LentToolDecision::Allow
+        })
         .map(|tool| Lent {
-            name: format!("{}/{}", app.as_str(), tool.name()),
+            name: format!("{owner}/{}", tool.name()),
             tool,
             beside: beside.clone(),
         })
@@ -262,7 +321,47 @@ pub(super) mod tests {
     use super::*;
     use crate::conversation::application::{Companion, CompanionKey, CompanionWords};
     use futures_util::FutureExt;
+    use nessa_app_package::CedarLentToolPolicy;
+    use nessa_auth::application::ports::{AccessError, PortFuture};
+    use nessa_auth::application::session::{AuthenticatedSession, SignedIn};
     use nessa_auth::domain::OrganizationId;
+    use nessa_session_view::view::CompanionLends;
+    use nessa_types::app_identity::ExtensionAppId;
+
+    pub(in crate::product) struct Held {
+        pub session: AuthenticatedSession,
+        pub may_still: Result<bool, AccessError>,
+    }
+
+    impl Held {
+        fn by(person: &str) -> Self {
+            Self {
+                session: nessa_gateway_frame::testing::person(person, "organization"),
+                may_still: Ok(true),
+            }
+        }
+
+        pub(in crate::product) fn through(session: &AuthenticatedSession) -> Self {
+            Self {
+                session: session.clone(),
+                may_still: Ok(true),
+            }
+        }
+    }
+
+    impl SignedIn for Held {
+        fn session(&self) -> &AuthenticatedSession {
+            &self.session
+        }
+
+        fn may_still_call(&self, _: &'static str) -> PortFuture<'_, bool> {
+            Box::pin(async move { self.may_still })
+        }
+    }
+
+    fn policy() -> Arc<dyn LentToolPolicyEvaluator> {
+        Arc::new(CedarLentToolPolicy::new().expect("the shipped policies load"))
+    }
 
     pub(in crate::product) const CHAT: &str = "6f0c1c8e-7c0b-4c58-9b3a-1f0e6f1b2c3d";
 
@@ -277,12 +376,42 @@ pub(super) mod tests {
                     at: at.map(str::to_owned),
                     title: "iPhone".to_owned(),
                     status: None,
+                    lends: CompanionLends::Everything,
                 },
             },
             set_by: set_by.clone(),
+            signed_in: SetterSignIn(Arc::new(Held::by(set_by.as_str()))),
             set_for: PrincipalId::new("owner").unwrap(),
             organization: OrganizationId::new("organization").unwrap(),
         }
+    }
+
+    pub(in crate::product) const PHONE: &str = "4F2E1B6A-0000-4000-8000-000000000001";
+
+    pub(in crate::product) fn nessas_phone(
+        signed_in: impl SignedIn + 'static,
+        lends: CompanionLends,
+    ) -> KeptCompanion {
+        let by = signed_in.session().context().principal_id().clone();
+        let mut phone = phone(Some(PHONE), &by);
+        phone.signed_in = SetterSignIn(Arc::new(signed_in));
+        phone.companion.key = CompanionKey {
+            owner: CompanionOwner::Nessa,
+            view: "simulator".to_owned(),
+        };
+        phone.companion.words.lends = lends;
+        phone
+    }
+
+    pub(in crate::product) async fn names(
+        state: &ProductRouteState,
+        beside: KeptCompanion,
+    ) -> Vec<String> {
+        let apps = state.accounts.apps.as_ref().unwrap();
+        let lent = lent_beside(apps, policy().as_ref(), vec![beside])
+            .await
+            .unwrap();
+        lent.into_iter().map(|one| one.name).collect()
     }
 
     pub(in crate::product) async fn uses(
@@ -301,17 +430,14 @@ pub(super) mod tests {
         added: Value,
         may_go_on: impl Fn() -> MayGoOn + Send + Sync + 'static,
     ) -> Result<Value, UseRefused> {
-        let app = ExtensionAppId::new("notes").unwrap();
         let apps = state.accounts.apps.as_ref().unwrap();
-        let tools = apps.lent_by(&[(app.clone(), "phone".to_owned())]).await;
-        let tools = tools.unwrap().remove(0);
-        let mut lent = lent(&app, &beside, tools).into_iter();
-        let one = lent.find(|one| one.name == name);
+        let lent = lent_beside(apps, policy().as_ref(), vec![beside]).await?;
+        let one = lent.into_iter().find(|one| one.name == name);
         let Value::Object(added) = added else {
             panic!("a tool takes an object");
         };
         let one = one.ok_or(UseRefused::NotLent)?;
-        let tools = LentTools::new(state.clone());
+        let tools = LentTools::new(state.clone(), policy());
         let session = tools.session(&one).await?;
         let chat = ConversationId::new(CHAT).unwrap();
         tools.call(&chat, one, session, added, may_go_on).await

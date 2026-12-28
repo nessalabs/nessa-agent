@@ -205,6 +205,8 @@ fn refused(
         organization: Some(statement.organization().clone()),
         initiator: None,
         method: None,
+        target: None,
+        asked_by: None,
         guest: Some(GuestRecordFacts {
             person: person.clone(),
             guest_key: *guest_key,

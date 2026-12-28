@@ -18,7 +18,7 @@ use nessa_projection::{
     MAX_REVIEW_ENTRY_TOOL_NAME_BYTES, MAX_VIEW_BYTES,
 };
 use nessa_session_view::view::{
-    ConversationCompanion, ConversationMessage, ConversationPermissionOrigin,
+    CompanionLends, ConversationCompanion, ConversationMessage, ConversationPermissionOrigin,
     ConversationReviewEntry, ConversationReviewKind, ConversationTranscriptState,
 };
 use serde_json::json;
@@ -1561,6 +1561,7 @@ async fn spec_companion_004_the_most_a_chat_has_fit_its_view_however_full_it_is(
             at: Some("\"".repeat(512)),
             title: "🦀".repeat(80),
             status: Some("🦀".repeat(120)),
+            lends: CompanionLends::Everything,
         })
         .collect();
     let largest = |count, kind| {

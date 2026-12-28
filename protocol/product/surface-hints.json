@@ -1615,6 +1615,10 @@
     "readOnly": true,
     "destructive": false
   },
+  "simulators.getPicture": {
+    "readOnly": true,
+    "destructive": false
+  },
   "simulators.watch": {
     "readOnly": true,
     "destructive": false

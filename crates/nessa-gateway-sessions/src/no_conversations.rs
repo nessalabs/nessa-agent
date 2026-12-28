@@ -10,13 +10,13 @@ use nessa_changes::application::{FileAnswer, FileRequest, StoredGuide};
 use nessa_changes::domain::ChangeVersion;
 use nessa_contract_sessions::shapes::ProjectIcon;
 use nessa_conversation::application::{
-    ChangesFailure, ChannelListing, Companion, CompanionKey, ConversationCaller,
-    ConversationChanges, ConversationError, ConversationModelSelection, ConversationService,
-    DecisionExplainOutcome, DecisionForCall, DecisionLogPageResult, DecisionOverview,
-    DecisionsRead, FolderPack, HelperSettingsChange, ListedPermissionRule, PlacedChannel,
-    ProjectRulesRead, QuestionChoiceInput, RequestedConversation, RuleChangeOutcome,
-    RuleChangeRequest, RulePrincipal, SeedChunk, SeedState, StoredHelperQueue,
-    StoredHelperSettings, SubmissionMode, SubmittedMessage, VoiceRead, VoiceReadAnswer,
+    ChangesFailure, ChannelListing, CompanionKey, ConversationCaller, ConversationChanges,
+    ConversationError, ConversationModelSelection, ConversationService, DecisionExplainOutcome,
+    DecisionForCall, DecisionLogPageResult, DecisionOverview, DecisionsRead, FolderPack,
+    HelperSettingsChange, ListedPermissionRule, PlacedChannel, PlacedCompanion, ProjectRulesRead,
+    QuestionChoiceInput, RequestedConversation, RuleChangeOutcome, RuleChangeRequest,
+    RulePrincipal, SeedChunk, SeedState, StoredHelperQueue, StoredHelperSettings, SubmissionMode,
+    SubmittedMessage, VoiceRead, VoiceReadAnswer,
 };
 use nessa_conversation::domain::{
     Channel, ChannelId, ChannelPlace, ChannelRequest, ChannelTwin, ProfileId, ReplyStyle,
@@ -79,7 +79,7 @@ impl ChatUpkeep for NoConversations {
 
 #[async_trait]
 impl ChatCompanions for NoConversations {
-    async fn set(&self, _: Opened, _: Companion) -> Result<bool, CompanionFailed> {
+    async fn set(&self, _: Opened, _: PlacedCompanion) -> Result<bool, CompanionFailed> {
         Err(CompanionFailed::Chat(NOT_CONFIGURED))
     }
 

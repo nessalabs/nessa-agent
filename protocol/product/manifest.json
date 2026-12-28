@@ -3324,6 +3324,13 @@
       "lane": "requests",
       "result": "SimulatorScreen"
     },
+    "simulators.getPicture": {
+      "params": "SimulatorParams",
+      "grant": "simulators.manage",
+      "right": "simulators.read.everywhere",
+      "lane": "requests",
+      "result": "SimulatorPicture"
+    },
     "simulators.watch": {
       "params": "SimulatorParams",
       "grant": "simulators.manage",

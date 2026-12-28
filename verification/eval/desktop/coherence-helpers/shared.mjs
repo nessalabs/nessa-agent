@@ -623,10 +623,18 @@ async function simulatorOn(page) {
   await page.waitForTimeout(600)
 }
 
+async function agentAccess(page) {
+  await simulatorOn(page)
+  await page.locator("[data-agent-may]").click()
+  await page.getByRole("menuitemradio", { name: /^Can look/ }).waitFor()
+  await page.waitForTimeout(300)
+}
+
 const simulatorScreens = [
   ["off", "", simulatorOff, { width: 1280, height: 860 }],
   ["on", "", simulatorOn, { width: 1280, height: 860 }],
   ["on-narrow", "", simulatorOn, { width: 800, height: 760 }],
+  ["agent-access", "", agentAccess, { width: 1280, height: 860 }],
   ["no-system", "?simulatorsOn=no-system", simulatorOff, { width: 1280, height: 860 }],
 ].map(([name, search, open, size]) => ({
   name: `simulator-${name}`,

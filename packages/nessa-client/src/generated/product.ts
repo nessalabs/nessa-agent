@@ -2334,6 +2334,13 @@ export interface SessionMcpTool {
   /** The call's arguments, one JSON object encoded, as the gateway's MCP connection saw them. The same bound as a review and an app's own call (maxMcpArgumentsBytes). Absent when the call did not go through that connection, the harness named no call id it could match, or the arguments did not fit — never cut. */
   argumentsJson?: string
 }
+/** Which of a view's lent tools an agent may use: all, only those whose call needs a right that reads, or none. */
+export const CompanionLends = {
+  Everything: "everything",
+  Reading: "reading",
+  Nothing: "nothing",
+} as const
+export type CompanionLends = (typeof CompanionLends)[keyof typeof CompanionLends]
 /** One view that stands beside a session now. The window shows a button for it and opens it large, with the session at its side. */
 export interface SessionCompanion {
   /** The plugin whose view it is. Absent for a view of Nessa's own. */
@@ -2346,6 +2353,8 @@ export interface SessionCompanion {
   title: string
   /** How it is doing now, in a few words. Absent when there is nothing to say. */
   status?: string
+  /** How much of what the view lends the session's agent may use. */
+  lends: CompanionLends
 }
 /** One opening of a session's cloud machine: each step it took, while it runs and once it ended. */
 export interface SessionSetup {
@@ -3639,6 +3648,8 @@ export interface SessionsSetCompanionParams {
   title: string
   /** How it is doing now, in a few words. Absent when there is nothing to say. */
   status?: string
+  /** How much of what the view lends the session's agent may use. Absent is everything. */
+  lends?: CompanionLends
 }
 /** Take a view away from beside a session. applied is false when it was not there, or showed something else than at. A plugin takes away only its own. */
 export interface SessionsRemoveCompanionParams {
@@ -13807,6 +13818,13 @@ export interface SimulatorScreen {
   /** False when some did not fit. */
   complete: boolean
 }
+/** A picture of a simulator's screen (simulators.getPicture). */
+export interface SimulatorPicture {
+  /** How it is encoded. */
+  mediaType: "image/jpeg"
+  /** The picture, in base64. */
+  data: string
+}
 /** A live feed that is ready to be opened (simulators.watch). */
 export interface LiveFeed {
   /** Opens the feed once, within 15 seconds, as the first message on /live. It is a secret. */
@@ -15373,6 +15391,7 @@ export const ProductMethod = {
   ComputeJobsStop: "computeJobs.stop",
   SimulatorsList: "simulators.list",
   SimulatorsGetScreen: "simulators.getScreen",
+  SimulatorsGetPicture: "simulators.getPicture",
   SimulatorsWatch: "simulators.watch",
   SimulatorsStart: "simulators.start",
   SimulatorsStop: "simulators.stop",
@@ -16161,6 +16180,7 @@ export const productReadyMethods = [
   "computeJobs.stop",
   "simulators.list",
   "simulators.getScreen",
+  "simulators.getPicture",
   "simulators.watch",
   "simulators.start",
   "simulators.stop",
@@ -16697,6 +16717,7 @@ export const productMethodGrants = {
   "computeJobs.stop": "compute.manage",
   "simulators.list": "simulators.manage",
   "simulators.getScreen": "simulators.manage",
+  "simulators.getPicture": "simulators.manage",
   "simulators.watch": "simulators.manage",
   "simulators.start": "simulators.manage",
   "simulators.stop": "simulators.manage",

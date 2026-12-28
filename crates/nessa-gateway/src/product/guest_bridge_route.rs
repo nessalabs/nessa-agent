@@ -56,7 +56,7 @@ pub(super) async fn bridge_admits(
 ) -> Result<(), ConnectionCloseReason> {
     let admitted = bridge_admission(state, session).await;
     if admitted == Err(ConnectionCloseReason::AuthorizationLost) {
-        journal.denied(session, ProductMethod::GuestsDial.as_str());
+        journal.denied(session, ProductMethod::GuestsDial.as_str(), None);
     }
     admitted
 }
@@ -134,7 +134,7 @@ where
     {
         Ok(lease) => lease,
         Err(DialRefusal::NotTheLinker) => {
-            journal.denied(&session, ProductMethod::GuestsDial.as_str());
+            journal.denied(&session, ProductMethod::GuestsDial.as_str(), None);
             return Some(ConnectionCloseReason::GuestEnded);
         }
         Err(_) => return Some(ConnectionCloseReason::GuestRetry),

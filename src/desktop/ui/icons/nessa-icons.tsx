@@ -52,6 +52,9 @@ const square = <rect x="3.5" y="3.5" width="13" height="13" rx="3" />
 const shield = (
   <path d="M10 3.5l5.5 2v4.25c0 3.35-2.3 5.7-5.5 6.75-3.2-1.05-5.5-3.4-5.5-6.75V5.5z" />
 )
+const arrow = (
+  <path d="M5.1 4.35l10.1 3.9c.75.3.72 1.37-.05 1.62l-3.9 1.28a.9.9 0 0 0-.57.57l-1.28 3.9c-.25.77-1.32.8-1.62.05L4 5.45a.85.85 0 0 1 1.1-1.1z" />
+)
 const calendar = (
   <>
     <rect x="3.75" y="4.75" width="12.5" height="11.5" rx="2.5" />
@@ -64,19 +67,17 @@ const pin = (
     <path d="M10.371 15.553c.432-.557 1.02-1.47 1.348-2.718.169-.642.23-1.224.243-1.701l3.005-3.005c.781-.781.781-2.047 0-2.828l-2.268-2.268c-.781-.781-2.047-.781-2.828 0l-3.005 3.005c-.478.013-1.059.074-1.701.243-1.248.328-2.161.916-2.718 1.348z" />
   </g>
 )
-function UnpinIcon(props: Parameters<DesktopIconComponent>[0]) {
+function Struck({ through, children }: { through: string; children: ReactNode }) {
   const cut = useId()
-  return paint(
+  return (
     <>
       <mask id={cut} maskUnits="userSpaceOnUse">
         <rect width="20" height="20" fill="#fff" stroke="none" />
-        <path d="M3.5 3.5l13 13" stroke="#000" strokeWidth="4" />
+        <path d={through} stroke="#000" strokeWidth="4" />
       </mask>
-      <g mask={`url(#${cut})`}>{pin}</g>
-      <path d="M3.5 3.5l13 13" />
-    </>,
-    1.4,
-    props,
+      <g mask={`url(#${cut})`}>{children}</g>
+      <path d={through} />
+    </>
   )
 }
 const folder = (
@@ -227,6 +228,14 @@ export const nessaIcons: DesktopIconFamily = {
       <path d="M7 8.75V7a3 3 0 0 1 6 0v1.75" />
     </>,
   ),
+  agentUses: drawn(arrow),
+  agentLooks: drawn(
+    <>
+      <path d="M2.75 10S5.25 5.25 10 5.25 17.25 10 17.25 10 14.75 14.75 10 14.75 2.75 10 2.75 10z" />
+      <circle cx="10" cy="10" r="2.25" />
+    </>,
+  ),
+  agentKeptOut: drawn(<Struck through="M16.25 3.75 3.75 16.25">{arrow}</Struck>),
   needsYou: drawn(
     <>
       {shield}
@@ -512,7 +521,7 @@ export const nessaIcons: DesktopIconFamily = {
     <path d="M11.5 6.5h-6a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h6M14.5 5v10M13 5h3M13 15h3" />,
   ),
   pin: drawn(pin),
-  unpin: UnpinIcon,
+  unpin: drawn(<Struck through="M3.5 3.5l13 13">{pin}</Struck>),
   bookmark: drawn(
     <path d="M6.25 3.5h7.5a1 1 0 0 1 1 1v12L10 13.25 5.25 16.5v-12a1 1 0 0 1 1-1z" />,
   ),

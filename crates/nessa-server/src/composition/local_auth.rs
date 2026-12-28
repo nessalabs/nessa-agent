@@ -675,6 +675,8 @@ pub(super) async fn product_state(
     let apps = super::installed_apps::compose(namespace);
     let record_tools = super::record_tools::RecordTools::new();
     let lent_tools = super::lent_tools::LentToolsServer::new();
+    let lending_policy: Arc<dyn nessa_app_package::LentToolPolicyEvaluator> =
+        Arc::new(nessa_app_package::CedarLentToolPolicy::new().map_err(RunError::Agent)?);
     let machine_tools = super::machine_tools::MachineTools::new(compute.clone());
     let secret_tools = super::secret_tools::SecretTools::new(named_secrets.clone());
     let workflow_tools = nessa_gateway_work::workflows::WorkflowTools::new();
@@ -1532,6 +1534,7 @@ pub(super) async fn product_state(
             {
                 shared_service.bind_lent_tools(Arc::new(super::lent_tools::LentNames {
                     apps: by_principal.apps.clone(),
+                    policy: lending_policy.clone(),
                     command,
                 }));
             }
@@ -1768,6 +1771,7 @@ pub(super) async fn product_state(
     );
     lent_tools.attach(nessa_gateway::product::lent_tools::LentTools::new(
         product.clone(),
+        lending_policy,
     ));
     Ok(LocalProduct {
         vault: kept_vault,

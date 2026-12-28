@@ -62,6 +62,7 @@ fn params() -> SessionsSetCompanionParams {
         at: Some("udid-1".to_owned()),
         title: "iPhone 17e".to_owned(),
         status: Some("Running".to_owned()),
+        lends: None,
     }
 }
 
@@ -117,6 +118,25 @@ async fn spec_companion_001_a_person_sets_nessas_own() {
     let person = owner(person("person", "org"));
     assert!(set(&setup, &person, params()).await.unwrap().applied);
     assert_eq!(setup.kept.all()[0].key.owner, CompanionOwner::Nessa);
+}
+
+#[tokio::test]
+async fn spec_lent_010_it_lends_everything_unless_something_else_is_said() {
+    use nessa_contract_sessions::shapes::CompanionLends as Asked;
+    use nessa_session_view::view::CompanionLends;
+
+    for (asked, lends) in [
+        (None, CompanionLends::Everything),
+        (Some(Asked::Everything), CompanionLends::Everything),
+        (Some(Asked::Reading), CompanionLends::Reading),
+        (Some(Asked::Nothing), CompanionLends::Nothing),
+    ] {
+        let setup = setup(StandInDoor::default());
+        let mut params = params();
+        params.lends = asked;
+        set(&setup, &app("phones"), params).await.unwrap();
+        assert_eq!(setup.kept.all()[0].words.lends, lends);
+    }
 }
 
 #[tokio::test]

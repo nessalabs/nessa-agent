@@ -1037,7 +1037,10 @@ export function fakeGateway(
           if (view)
             views.set(conversationId, {
               ...view,
-              companions: [...(view.companions ?? []), companion],
+              companions: [
+                ...(view.companions ?? []),
+                { lends: "everything", ...companion },
+              ],
             })
           return { requestId: "set", applied: true }
         }) as never,

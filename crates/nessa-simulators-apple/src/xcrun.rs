@@ -31,6 +31,8 @@ pub const SETTLE_TIME: Duration = Duration::from_millis(1_500);
 pub const START_SCREEN_TIME: Duration = Duration::from_secs(30);
 const TURNED_OFF: &str = "The simulator was turned off";
 const LOOK_AGAIN: Duration = Duration::from_millis(300);
+const SIDES_AND_QUALITIES: [(&str, &str); 4] =
+    [("1000", "60"), ("1000", "35"), ("800", "35"), ("600", "25")];
 const IOS: &str = "com.apple.CoreSimulator.SimRuntime.iOS-";
 const XCODE_NOT_AGREED_TO: i32 = 69;
 const NO_SUCH_TOOL: i32 = 72;
@@ -250,24 +252,29 @@ impl Xcrun {
         })
     }
 
-    async fn picture(&self, id: &SimulatorId) -> Option<Vec<u8>> {
+    async fn shot(
+        &self,
+        id: &SimulatorId,
+        encoding: &str,
+        into: &Path,
+    ) -> Result<(), SimulatorError> {
+        let encoding = format!("--type={encoding}");
+        let into = into.to_string_lossy();
+        let asked = ["io", id.as_str(), "screenshot", &encoding, &into];
+        self.simctl(&asked, READ_TIME).await?.well()?;
+        Ok(())
+    }
+
+    async fn shown_now(&self, id: &SimulatorId) -> Option<Vec<u8>> {
         let folder = tempfile::tempdir().ok()?;
         let file = folder.path().join("screen.bmp");
-        let asked = [
-            "io",
-            id.as_str(),
-            "screenshot",
-            "--type=bmp",
-            file.to_str()?,
-        ];
-        let ended = self.simctl(&asked, READ_TIME).await.ok()?;
-        ended.well().ok()?;
+        self.shot(id, "bmp", &file).await.ok()?;
         tokio::fs::read(&file).await.ok()
     }
 
     async fn start_screen_gone(&self, id: &SimulatorId) -> Result<(), SimulatorError> {
         loop {
-            let picture = self.picture(id).await;
+            let picture = self.shown_now(id).await;
             match picture.as_deref().and_then(is_start_screen) {
                 Some(false) => return Ok(()),
                 Some(true) => {}
@@ -464,5 +471,31 @@ impl Apple for Xcrun {
             Err(error) => error,
         };
         self.settled(id, Power::Off, why).await
+    }
+
+    async fn picture(
+        &self,
+        id: &SimulatorId,
+        most_bytes: usize,
+    ) -> Result<Vec<u8>, SimulatorError> {
+        let failed = |error: io::Error| SimulatorError::failed(error.to_string());
+        let folder = tempfile::tempdir().map_err(failed)?;
+        let whole = folder.path().join("screen.png");
+        let small = folder.path().join("screen.jpg");
+        self.shot(id, "png", &whole).await?;
+        let (from, to) = (whole.to_string_lossy(), small.to_string_lossy());
+        for (side, quality) in SIDES_AND_QUALITIES {
+            let format = ["-s", "format", "jpeg", "-s", "formatOptions", quality];
+            let size = ["-Z", side, &from, "--out", &to];
+            let asked = [&["sips"][..], &format, &size].concat();
+            self.run(&asked, READ_TIME).await?.well()?;
+            let picture = tokio::fs::read(&small).await.map_err(failed)?;
+            if picture.len() <= most_bytes {
+                return Ok(picture);
+            }
+        }
+        Err(SimulatorError::failed(
+            "The picture of its screen is too large",
+        ))
     }
 }

@@ -40,7 +40,7 @@ mod artifacts;
 mod issues;
 #[cfg(unix)]
 #[path = "subscriptions/provider_probe.rs"]
-mod provider_probe;
+pub(in crate::product) mod provider_probe;
 
 #[path = "subscriptions/guests.rs"]
 mod guests;

@@ -1889,7 +1889,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         void settled.then(() => archiving.delete(sessionId))
         await turn
       }),
-    setCompanion: (sessionId, { view, at, title, status }) =>
+    setCompanion: (sessionId, { view, at, title, status, lends }) =>
       within(async (live) => {
         held(sessionId)
         await dispatch(live, (connected) =>
@@ -1899,6 +1899,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
             title,
             ...(at === undefined ? {} : { at }),
             ...(status === undefined ? {} : { status }),
+            ...(lends === undefined ? {} : { lends }),
           }),
         )
       }),

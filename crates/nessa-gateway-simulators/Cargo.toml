@@ -16,6 +16,7 @@ nessa-protocol = { path = "../nessa-protocol" }
 nessa-simulators = { path = "../nessa-simulators" }
 nessa-telemetry = { path = "../nessa-telemetry" }
 async-trait = "0.1"
+base64 = "0.22"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 serde_json = "1"
 uuid = { version = "1", features = ["v4"] }

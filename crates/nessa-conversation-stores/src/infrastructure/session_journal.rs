@@ -33,6 +33,11 @@ pub fn stored(record: &SessionRecord) -> Value {
         "organizationId": record.organization.as_ref().map(OrganizationId::as_str),
         "initiatorId": record.initiator.as_ref().map(PrincipalId::as_str),
         "method": record.method,
+        "target": record.target,
+        "askedBy": record.asked_by.as_ref().map(|ask| json!({
+            "sessionId": ask.chat,
+            "tool": ask.tool,
+        })),
         "guest": record.guest.as_ref().map(|guest| json!({
             "personId": guest.person.as_str(),
             "guestKey": guest.guest_key.hex(),
@@ -56,11 +61,6 @@ pub fn stored(record: &SessionRecord) -> Value {
         "bridgeGatewayKey": record.bridge.as_ref().map(DeviceKey::hex),
         "app": record.app.as_ref().map(|app| json!({
             "actsForId": app.acts_for.as_str(),
-            "target": app.target,
-            "askedBy": app.asked_by.as_ref().map(|ask| json!({
-                "sessionId": ask.chat,
-                "tool": ask.tool,
-            })),
         })),
     })
 }
@@ -111,6 +111,8 @@ mod tests {
             organization: Some(OrganizationId::new("acme").unwrap()),
             initiator: None,
             method: None,
+            target: None,
+            asked_by: None,
             guest: Some(GuestRecordFacts {
                 person: PrincipalId::new("kai").unwrap(),
                 guest_key: DeviceKey::new([5; DeviceKey::LENGTH]),
@@ -149,6 +151,8 @@ mod tests {
                 organization: Some(OrganizationId::new("personal").unwrap()),
                 initiator: None,
                 method: Some("credentials.issue".to_owned()),
+                target: None,
+                asked_by: None,
                 guest: None,
                 visitor: None,
                 bridge: None,

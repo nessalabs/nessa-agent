@@ -531,6 +531,7 @@ export const productGroups = {
   simulators: {
     list: "simulators.list",
     getScreen: "simulators.getScreen",
+    getPicture: "simulators.getPicture",
     watch: "simulators.watch",
     start: "simulators.start",
     stop: "simulators.stop",
@@ -705,6 +706,7 @@ export const pluginGroups = {
   simulators: {
     list: "simulators.list",
     getScreen: "simulators.getScreen",
+    getPicture: "simulators.getPicture",
     watch: "simulators.watch",
     start: "simulators.start",
     stop: "simulators.stop",

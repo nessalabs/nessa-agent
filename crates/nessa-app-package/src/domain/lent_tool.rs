@@ -62,6 +62,39 @@ pub struct ToolInput {
     pub kind: InputType,
     pub description: String,
     pub optional: bool,
+    pub(crate) sent_as: SentAs,
+}
+
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub(crate) enum SentAs {
+    Param(String),
+    PartOf { param: String, part: String },
+}
+
+impl SentAs {
+    fn declared(name: &str, sent_as: Option<String>) -> Option<Self> {
+        let sent = match sent_as.as_deref() {
+            None => Self::Param(name.to_owned()),
+            Some(path) => match path.split_once('.') {
+                None => Self::Param(path.to_owned()),
+                Some((param, part)) => Self::PartOf {
+                    param: param.to_owned(),
+                    part: part.to_owned(),
+                },
+            },
+        };
+        let valid = match &sent {
+            Self::Param(param) => valid_param(param),
+            Self::PartOf { param, part } => valid_param(param) && valid_param(part),
+        };
+        valid.then_some(sent)
+    }
+
+    fn param(&self) -> &str {
+        match self {
+            Self::Param(param) | Self::PartOf { param, .. } => param,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -150,6 +183,7 @@ pub(crate) struct InputDeclaration {
     pub kind: String,
     pub description: String,
     pub optional: bool,
+    pub sent_as: Option<String>,
 }
 
 pub(crate) struct ToolDeclaration {
@@ -161,7 +195,7 @@ pub(crate) struct ToolDeclaration {
     pub at: Option<String>,
 }
 
-pub(super) fn validate_tools(
+pub(crate) fn validate_tools(
     declared: Vec<ToolDeclaration>,
     names: &mut BTreeSet<String>,
 ) -> Result<Vec<LentTool>, PackageError> {
@@ -182,13 +216,7 @@ pub(super) fn validate_tools(
 }
 
 fn validated(tool: ToolDeclaration) -> Option<LentTool> {
-    let sent = tool.fixed.keys().chain(&tool.at).chain(tool.input.keys());
-    let mut seen = BTreeSet::new();
-    let each_once = sent
-        .into_iter()
-        .all(|name| valid_param(name) && seen.insert(name));
-    if !each_once
-        || !valid_name(&tool.name)
+    if !valid_name(&tool.name)
         || !valid_description(&tool.description)
         || !valid_method(&tool.method)
         || tool.input.len() > MAX_TOOL_INPUTS
@@ -199,17 +227,27 @@ fn validated(tool: ToolDeclaration) -> Option<LentTool> {
         .input
         .into_iter()
         .map(|(name, input)| {
+            let sent_as = SentAs::declared(&name, input.sent_as)?;
             let kind = InputType::from_declaration(&input.kind)?;
-            valid_description(&input.description).then_some((
+            (valid_param(&name) && valid_description(&input.description)).then_some((
                 name,
                 ToolInput {
                     kind,
                     description: input.description,
                     optional: input.optional,
+                    sent_as,
                 },
             ))
         })
+        .collect::<Option<BTreeMap<_, ToolInput>>>()?;
+    let fixed = tool.fixed.keys().chain(&tool.at).cloned();
+    let sent = fixed.map(|param| valid_param(&param).then_some(SentAs::Param(param)));
+    let sent: Vec<_> = sent
+        .chain(input.values().map(|input| Some(input.sent_as.clone())))
         .collect::<Option<_>>()?;
+    if !each_sent_once(&sent) {
+        return None;
+    }
     Some(LentTool {
         name: tool.name,
         description: tool.description,
@@ -217,6 +255,19 @@ fn validated(tool: ToolDeclaration) -> Option<LentTool> {
         method: tool.method,
         fixed: tool.fixed,
         at: tool.at,
+    })
+}
+
+fn each_sent_once(sent: &[SentAs]) -> bool {
+    let mut seen = BTreeSet::new();
+    let whole: BTreeSet<_> = sent
+        .iter()
+        .filter(|one| matches!(one, SentAs::Param(_)))
+        .map(SentAs::param)
+        .collect();
+    sent.iter().all(|one| {
+        let split = matches!(one, SentAs::PartOf { .. });
+        seen.insert(one) && !(split && whole.contains(one.param()))
     })
 }
 

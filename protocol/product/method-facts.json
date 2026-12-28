@@ -4738,6 +4738,18 @@
       "repeat": "safe",
       "answeredWithin": 400
     },
+    "simulators.getPicture": {
+      "errors": [
+        "simulator_failed",
+        "simulator_not_found",
+        "simulator_off",
+        "simulator_stopped",
+        "simulators_not_ready"
+      ],
+      "changes": false,
+      "repeat": "safe",
+      "answeredWithin": 400
+    },
     "simulators.watch": {
       "errors": [
         "simulator_failed",
