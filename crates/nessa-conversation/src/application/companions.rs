@@ -208,8 +208,23 @@ impl Companions {
                 number,
                 tool: tool.to_owned(),
                 sent,
+                answered: None,
             });
             true
+        })
+    }
+
+    pub fn answered(
+        &self,
+        chat: &ConversationId,
+        read: &KeptCompanion,
+        answered: Vec<CompanionUseNumber>,
+    ) -> bool {
+        self.with(|chats| {
+            let kept = chats.get_mut(chat).into_iter().flatten();
+            let one = kept.into_iter().find(|one| one.lends_as(read));
+            let last = one.and_then(|one| one.last_use.as_mut());
+            last.map(|last| last.answered = Some(answered)).is_some()
         })
     }
 

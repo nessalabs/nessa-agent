@@ -12,7 +12,13 @@ export type CompanionLends = "everything" | "reading" | "nothing"
 export interface CompanionUse {
   readonly number: number
   readonly tool: string
-  readonly sent: readonly { readonly name: string; readonly value: number }[]
+  readonly sent: readonly CompanionUseNumber[]
+  readonly answered?: readonly CompanionUseNumber[]
+}
+
+export interface CompanionUseNumber {
+  readonly name: string
+  readonly value: number
 }
 
 export interface Companion extends CompanionRef {

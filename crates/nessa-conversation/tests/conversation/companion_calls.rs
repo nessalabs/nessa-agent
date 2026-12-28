@@ -621,10 +621,19 @@ async fn spec_lent_011_the_last_use_is_told_and_kept_until_another_thing_is_show
     let first = last().await.collect::<Vec<_>>();
     let used = first[0].as_ref().unwrap();
     assert_eq!((used.tool.as_str(), &used.sent), ("tap", &x()));
-    assert_eq!(first[1], None);
+    assert_eq!((&used.answered, &first[1]), (&None, &None));
+    heard.borrow_and_update();
+    service.companion_answered(&beside.chat, &read, x());
+    assert!(heard.has_changed().unwrap());
+    let answered = last().await.next().unwrap().unwrap();
+    assert_eq!(
+        (answered.number, answered.answered),
+        (used.number, Some(x()))
+    );
     service.companion_used(&beside.chat, &read, "tap", x());
     let again = last().await.next().unwrap().unwrap();
     assert!(again.number > used.number);
+    assert_eq!(again.answered, None);
 
     beside.sets(PHONES, "phone", "iPhone 17").await.unwrap();
     assert_eq!(last().await.next().unwrap(), Some(again));
@@ -635,6 +644,7 @@ async fn spec_lent_011_the_last_use_is_told_and_kept_until_another_thing_is_show
     assert_eq!(last().await.next().unwrap(), None);
     heard.borrow_and_update();
     service.companion_used(&beside.chat, &read, "tap", x());
+    service.companion_answered(&beside.chat, &read, x());
     assert!(!heard.has_changed().unwrap());
     assert_eq!(last().await.next().unwrap(), None);
 }

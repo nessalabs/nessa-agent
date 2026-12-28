@@ -285,6 +285,17 @@ impl ConversationService {
         }
     }
 
+    pub fn companion_answered(
+        &self,
+        id: &ConversationId,
+        read: &KeptCompanion,
+        answered: Vec<CompanionUseNumber>,
+    ) {
+        if self.inner.companions.answered(id, read, answered) {
+            self.inner.live_changes.publish(id);
+        }
+    }
+
     pub async fn set_companion(
         &self,
         id: ConversationId,

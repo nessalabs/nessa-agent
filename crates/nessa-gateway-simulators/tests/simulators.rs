@@ -18,7 +18,7 @@ use nessa_simulators::application::{
     SimulatorError, Simulators,
 };
 use nessa_simulators::domain::{
-    Ask, Button, Element, Mac, Missing, Part, Power, Simulator, SimulatorId, Spot, System,
+    Ask, Button, Element, Mac, Missing, Part, Power, Simulator, SimulatorId, Spot, System, Told,
 };
 use serde_json::{json, Value};
 
@@ -38,6 +38,7 @@ struct Phone {
     missing: Option<Missing>,
     fails: Option<SimulatorError>,
     screen: Vec<Element>,
+    touched: Option<Spot>,
     helper: Option<HelperFailure>,
     asked: Vec<Ask>,
     pictures: usize,
@@ -120,10 +121,17 @@ impl Installer for Pretend {
 
 #[async_trait]
 impl Helper for Pretend {
-    async fn ask(&mut self, ask: &Ask) -> Result<Vec<Element>, HelperFailure> {
+    async fn ask(&mut self, ask: &Ask) -> Result<Told, HelperFailure> {
         let mut phone = self.0.lock().unwrap();
         phone.asked.push(ask.clone());
-        phone.helper.clone().map_or(Ok(phone.screen.clone()), Err)
+        let told = Told {
+            elements: phone.screen.clone(),
+            at: match ask {
+                Ask::TapSpot(at) => Some(*at),
+                _ => phone.touched,
+            },
+        };
+        phone.helper.clone().map_or(Ok(told), Err)
     }
 
     async fn picture(&mut self) -> Result<Box<dyn Picture>, HelperFailure> {
@@ -172,6 +180,7 @@ fn world() -> World {
         missing: None,
         fails: None,
         screen: Vec::new(),
+        touched: Spot::new(0.5, 0.5),
         helper: None,
         asked: Vec::new(),
         pictures: 0,
@@ -305,9 +314,12 @@ async fn spec_sim_005_a_screen_tells_each_element_and_says_when_some_did_not_fit
 async fn spec_sim_006_a_tap_names_one_element_or_one_place() {
     let world = world();
     let spot = json!({ "x": 2500, "y": 10000 });
-    world.tap(with(json!({ "elementId": "e1" }))).await.unwrap();
-    world.tap(with(json!({ "spot": spot }))).await.unwrap();
     let place = Spot::new(0.25, 1.0).unwrap();
+    world.change(|phone| phone.touched = Some(place));
+    let named = world.tap(with(json!({ "elementId": "e1" }))).await;
+    assert_eq!(named.unwrap(), spot);
+    let placed = world.tap(with(json!({ "spot": spot }))).await;
+    assert_eq!(placed.unwrap(), spot);
     let done = [Ask::TapElement("e1".to_owned()), Ask::TapSpot(place)];
     assert_eq!(world.asked(), done);
     for odd in [

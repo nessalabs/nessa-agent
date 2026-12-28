@@ -122,7 +122,7 @@ it("[SIM-006|test|gone-refused] taps an element that is there and refuses one th
   await other.ask({ ask: "describe" })
   expect(await other.ask(tap)).toMatchObject({ why: "gone" })
   expect(other.done()).toEqual([])
-  expect(await ask(tap)).toEqual({ ok: {} })
+  expect(await ask(tap)).toEqual({ ok: { at: { x: 0.5, y: 0.275 } } })
   showing({ nodes: [] })
   expect(await ask(tap)).toMatchObject({ why: "gone" })
   expect(done()).toEqual([{ tapped: "@e2" }])
@@ -178,7 +178,9 @@ it("[SIM-007|test|turned-elsewhere] touches nothing when how the phone is turned
 
 it("[SIM-007|test|no-accessibility] still touches the phone when what is on its screen can't be read", async () => {
   const { ask, done } = await helper({ blind: true })
-  expect(await ask({ ask: "tapSpot", at: { x: 0.25, y: 0.5 } })).toEqual({ ok: {} })
+  expect(await ask({ ask: "tapSpot", at: { x: 0.25, y: 0.5 } })).toEqual({
+    ok: { at: { x: 0.25, y: 0.5 } },
+  })
   expect(await ask({ ask: "describe" })).toMatchObject({
     why: "notDone",
     words: "Accessibility unavailable on this simulator.",
