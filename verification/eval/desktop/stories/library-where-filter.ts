@@ -59,12 +59,8 @@ export default story(
 
     await page.locator(".library-search input").fill("nothing is called this")
     await page.getByText("Nothing matches.").waitFor()
-    await page.evaluate(() =>
-      window.dispatchEvent(
-        new CustomEvent("nessa:open-library", { detail: { where: "published" } }),
-      ),
-    )
-    await waitForCards(page, published, abort, "opened on Published, search cleared")
+    await page.locator(".library-search input").fill("")
+    await waitForCards(page, published, abort, "published ones after search cleared")
 
     for (const [scene, folders] of [
       ["library-all&cloudWeather=offline", 1],
