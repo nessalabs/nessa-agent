@@ -141,6 +141,15 @@ export default story(
       await page.keyboard.press("Escape")
       await dialog.waitFor({ state: "detached" })
       assert.equal(await page.locator(".settings").count(), 1, "Settings stays open")
+      await waitFor(
+        () =>
+          page.evaluate(
+            () => document.activeElement?.hasAttribute("data-join-organization") ?? false,
+          ),
+        (back) => back,
+        AbortSignal.any([abort, AbortSignal.timeout(10_000)]),
+        "focus to return to Join an organization",
+      )
       await closeSettings(page, abort)
 
       const toggle = page.locator(SIDEBAR_VIEW_TOGGLE).first()

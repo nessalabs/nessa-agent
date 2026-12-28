@@ -68,6 +68,7 @@ const joinCardSources = [
   "src/desktop/devices/ui/join-organization.css",
   "src/desktop/devices/model/join-organization.ts",
   "src/desktop/workspace/ui/workspace-switcher.",
+  "src/desktop/workspace/ui/join-organization-host.",
   "nessa-ui-revision",
 ]
 
