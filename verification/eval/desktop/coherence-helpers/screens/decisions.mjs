@@ -64,4 +64,19 @@ export const screens = [
       "src/desktop/workspace/ui/decisions/show-anyway.tsx",
     ],
   },
+  {
+    name: "decisions-mac-list-closed",
+    page: "/decisions-preview.html",
+    ready: "html[data-preview-ready]",
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.getByRole("button", { name: /^Hide the list/ }).click()
+      await page.getByRole("button", { name: /^Show the list/ }).waitFor()
+      await page.waitForTimeout(600)
+    },
+    sources: [
+      "src/desktop/workspace/ui/decisions/decisions-view.",
+      "src/desktop/workspace/ui/decisions/decisions-opening.tsx",
+    ],
+  },
 ]

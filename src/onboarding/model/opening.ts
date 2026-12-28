@@ -1,4 +1,4 @@
-export type OpeningBeat = "glow" | "fill" | "form" | "open"
+export type OpeningBeat = "waiting" | "glow" | "fill" | "form" | "open"
 
 export const OPENING_BEATS: readonly { beat: OpeningBeat; at: number }[] = Object.freeze([
   Object.freeze({ beat: "glow" as const, at: 0 }),
@@ -13,6 +13,7 @@ export function nextBeat(beat: OpeningBeat): OpeningBeat {
 }
 
 export function beatLength(beat: OpeningBeat): number | undefined {
+  if (beat === "waiting") return undefined
   const index = OPENING_BEATS.findIndex((entry) => entry.beat === beat)
   const next = OPENING_BEATS[index + 1]
   return next ? next.at - OPENING_BEATS[index].at : undefined
@@ -44,6 +45,7 @@ export const FIELD_COLORS = [
 ] as const
 
 export function setupField(beat: OpeningBeat): SetupField {
+  if (beat === "waiting") return { spread: 0, clear: 1, x: 0.5 }
   if (beat === "glow") {
     return {
       spread: { from: 0, to: 0.08, duration: 1000, easing: "out" },

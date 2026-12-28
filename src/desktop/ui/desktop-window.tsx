@@ -247,6 +247,8 @@ export function DesktopWindow({
         onClose={decisions.close}
         title="Decisions"
         issueLink={issues ? needsYouLink : undefined}
+        host={props.hostKind}
+        surface={props.browserSurface ? "browser" : "window"}
       />
       <PhoneRequestNotices
         covered={startup !== null || connecting || firstLaunch}

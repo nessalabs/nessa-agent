@@ -14,9 +14,8 @@ mod selection;
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
 mod unsupported;
 pub use commands::{
-    __cmd__gateway_startup, __cmd__retry_gateway_startup, __cmd__runtime_copy,
-    __tauri_command_name_gateway_startup, __tauri_command_name_retry_gateway_startup,
-    __tauri_command_name_runtime_copy, gateway_startup, retry_gateway_startup, runtime_copy,
+    __cmd__gateway_startup, __cmd__retry_gateway_startup, __tauri_command_name_gateway_startup,
+    __tauri_command_name_retry_gateway_startup, gateway_startup, retry_gateway_startup,
     startup_events,
 };
 pub(crate) use commands::{

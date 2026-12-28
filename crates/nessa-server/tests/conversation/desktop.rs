@@ -292,6 +292,28 @@ fn desktop_identity_rejects_a_tree_that_is_not_the_recorded_fingerprint() {
 
 #[cfg(unix)]
 #[test]
+fn spec_onboard_006_gateway_ignores_finder_files() {
+    let root = tempfile::tempdir().unwrap();
+    let source = root.path();
+    std::fs::create_dir(source.join("nested")).unwrap();
+    std::fs::write(source.join("nessa"), b"gateway").unwrap();
+    let fingerprint = super::installed_tree_fingerprint(source).unwrap();
+    std::fs::write(source.join(".DS_Store"), b"view").unwrap();
+    std::fs::write(source.join("nested/.DS_Store"), b"view").unwrap();
+    assert_eq!(
+        super::installed_tree_fingerprint(source).unwrap(),
+        fingerprint
+    );
+    std::fs::remove_file(source.join(".DS_Store")).unwrap();
+    symlink("nessa", source.join(".DS_Store")).unwrap();
+    assert_ne!(
+        super::installed_tree_fingerprint(source).unwrap(),
+        fingerprint
+    );
+}
+
+#[cfg(unix)]
+#[test]
 fn installed_tree_fingerprint_matches_the_packaging_digest() {
     let root = tempfile::tempdir().unwrap();
     let source = root.path();

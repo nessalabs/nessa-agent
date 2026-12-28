@@ -14,7 +14,7 @@ Init ==
     /\ stage = [revision |-> 0, revisionAtSettlement |-> 0,
                early |-> "Undecided", earlyAtLaunch |-> "NotInvoked",
                plan |-> "Pending", launches |-> 0, labelLock |-> TRUE,
-               worker |-> "NotLaunched", progress |-> "None", result |-> "None",
+               worker |-> "NotLaunched", result |-> "None",
                completion |-> "None", observation |-> "None", outcome |-> "None",
                prune |-> "None", recovery |-> "None", launchesAtInterrupt |-> 0,
                settled |-> FALSE]
@@ -24,14 +24,22 @@ Unsettled == Live /\ ~stage.settled
 NoStartupChange == UNCHANGED <<inputs, phase>>
 Working == Unsettled /\ NoStartupChange
 
+DropUnmatchedLaunch ==
+    /\ Working
+    /\ identity = "NoMatch"
+    /\ stage.plan = "Pending"
+    /\ stage' = [stage EXCEPT !.plan = "NotAsked", !.early = "Skipped", !.labelLock = FALSE]
+
 AcceptPlan ==
     /\ Working
+    /\ identity = "Match"
     /\ stage.plan = "Pending"
     /\ candidate = "Correlated"
     /\ stage' = [stage EXCEPT !.plan = "Accepted"]
 
 RefusePlan ==
     /\ Working
+    /\ identity = "Match"
     /\ stage.plan = "Pending"
     /\ stage' = [stage EXCEPT !.plan = "Refused", !.early = "Skipped", !.labelLock = FALSE]
 
@@ -40,7 +48,6 @@ PublishEarlyReady ==
     /\ UNCHANGED inputs
     /\ stage.early = "Undecided"
     /\ stage.plan = "Accepted"
-    /\ identity = "Match"
     /\ owner = "Current"
     /\ phase' = "Ready"
     /\ stage' = [stage EXCEPT !.early = "Published", !.revision = 1]
@@ -49,7 +56,7 @@ SkipEarlyReady ==
     /\ Working
     /\ stage.early = "Undecided"
     /\ stage.plan = "Accepted"
-    /\ (identity = "NoMatch" \/ owner = "Unavailable")
+    /\ owner = "Unavailable"
     /\ stage' = [stage EXCEPT !.early = "Skipped"]
 
 LaunchCopy ==
@@ -63,16 +70,9 @@ LaunchCopy ==
                                  !.labelLock = FALSE, !.result = "Missing",
                                  !.earlyAtLaunch = stage.early]
 
-ForwardProgress ==
-    /\ Working
-    /\ stage.worker = "Running"
-    /\ stage.progress = "None"
-    /\ stage' = [stage EXCEPT !.progress = "Settled"]
-
 ReceiveWorkerResult ==
     /\ Working
     /\ stage.worker = "Running"
-    /\ stage.progress = "Settled"
     /\ \E result \in {"Succeeded", "Failed"}:
         stage' = [stage EXCEPT !.worker = "Reported", !.result = result]
 
@@ -127,7 +127,7 @@ AuditFailed ==
 SettleAttempt ==
     /\ Unsettled
     /\ UNCHANGED inputs
-    /\ (AuditFailed \/ stage.outcome = "Acknowledged")
+    /\ (stage.plan = "NotAsked" \/ AuditFailed \/ stage.outcome = "Acknowledged")
     /\ phase' = IF owner = "Unavailable" THEN phase
                 ELSE IF identity = "Match" /\ ~AuditFailed THEN "Ready" ELSE "Failed"
     /\ stage' = [stage EXCEPT !.settled = TRUE,
@@ -150,8 +150,8 @@ RecoverStage ==
     /\ stage' = [stage EXCEPT !.recovery = "Observed"]
 
 Next ==
-    \/ AcceptPlan \/ RefusePlan \/ PublishEarlyReady \/ SkipEarlyReady \/ LaunchCopy
-    \/ ForwardProgress \/ ReceiveWorkerResult \/ LoseWorkerResult \/ ReleaseLabelLock
+    \/ DropUnmatchedLaunch \/ AcceptPlan \/ RefusePlan \/ PublishEarlyReady \/ SkipEarlyReady \/ LaunchCopy
+    \/ ReceiveWorkerResult \/ LoseWorkerResult \/ ReleaseLabelLock
     \/ PruneUnderLabelLock \/ RecordCompletion \/ RecordObservation
     \/ RecordOutcome \/ SettleAttempt \/ InterruptStage \/ RecoverStage
 
@@ -160,10 +160,11 @@ Spec == Init /\ [][Next]_vars
 AcceptedPlanIsCorrelated == stage.plan = "Accepted" => candidate = "Correlated"
 ReadyNeedsPlan == stage.early = "Published" => stage.plan = "Accepted"
 ReadyNeedsIdentity == phase = "Ready" => identity = "Match" /\ owner = "Current"
+CopyNeedsIdentity == stage.launches > 0 => identity = "Match"
 PlanBeforeCopy == stage.launches > 0 => stage.plan = "Accepted"
 EarlyDecisionBeforeLaunch == stage.earlyAtLaunch # "Undecided"
 CompletionNeedsResult == stage.completion # "None" => stage.result # "None"
-EarlyReadySurvivesProgress ==
+EarlyReadySurvivesCopy ==
     Unsettled /\ stage.early = "Published" => phase = "Ready" /\ stage.revision = 1
 FailedAuditReplacesEarlyReady ==
     stage.settled /\ owner = "Current" /\ stage.early = "Published" /\ AuditFailed =>
