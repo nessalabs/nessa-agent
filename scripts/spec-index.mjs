@@ -316,8 +316,15 @@ export function planSpecForDiff(
             ruleIds.add(id)
             rulePrefixes.add(id.split("-")[0])
           }
-        } else if (index.rustRuleIdsByCrate.has(crate)) {
-          rustCrates.add(crate)
+        } else {
+          const crateRules = index.rustRuleIdsByCrate.get(crate)
+          if (crateRules) {
+            rustCrates.add(crate)
+            for (const id of crateRules) {
+              ruleIds.add(id)
+              rulePrefixes.add(id.split("-")[0])
+            }
+          }
         }
         if (index.rustProofFiles?.has(file)) {
           kaniCrates.add(crate)

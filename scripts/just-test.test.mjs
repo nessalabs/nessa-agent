@@ -368,6 +368,7 @@ test("checkSpecScenarios verifies Rust, TS, and story scenarios and catches slug
     mkdirSync(join(dir, "design/features/demo"), { recursive: true })
     mkdirSync(join(dir, "crates/demo/tests"), { recursive: true })
     mkdirSync(join(dir, "src/demo"), { recursive: true })
+    mkdirSync(join(dir, "scripts"), { recursive: true })
     mkdirSync(join(dir, "verification/eval/turns/stories"), { recursive: true })
 
     writeFileSync(
@@ -376,8 +377,8 @@ test("checkSpecScenarios verifies Rust, TS, and story scenarios and catches slug
         "# Alpha",
         "- **ALPHA-001**: Rust rule.",
         "  Required scenarios: rust-works, typo-slug",
-        "- **ALPHA-002**: TS and story rule.",
-        "  Required scenarios: ts-works, story-works",
+        "- **ALPHA-002**: TS, script, and story rule.",
+        "  Required scenarios: ts-works, script-works, story-works",
       ].join("\n"),
     )
     writeFileSync(
@@ -389,12 +390,16 @@ test("checkSpecScenarios verifies Rust, TS, and story scenarios and catches slug
       'test("[ALPHA-002|test|ts-works] works", () => {})\n',
     )
     writeFileSync(
+      join(dir, "scripts/alpha.test.mjs"),
+      'test("[ALPHA-002|test|script-works] works", () => {})\n',
+    )
+    writeFileSync(
       join(dir, "verification/eval/turns/stories/alpha.ts"),
       'export default story({ rule: "ALPHA-002", scenario: "story-works" }, async () => {})\n',
     )
 
     const result = checkSpecScenarios(dir, ["design/features/demo/alpha.md"])
-    assert.equal(result.checked, 4)
+    assert.equal(result.checked, 5)
     assert.deepEqual(result.missing, [
       {
         file: "design/features/demo/alpha.md",
@@ -409,6 +414,7 @@ test("checkSpecScenarios verifies Rust, TS, and story scenarios and catches slug
 
   const bread = checkSpecScenarios(ROOT, [
     "design/features/desktop/browser-bridge-reads.md",
+    "design/features/gateway/data-crate.md",
   ])
   assert.ok(bread.checked > 0)
   assert.deepEqual(bread.missing, [])

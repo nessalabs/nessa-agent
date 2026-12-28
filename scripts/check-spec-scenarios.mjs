@@ -63,7 +63,7 @@ export function checkSpecScenarios(root, featureFiles) {
   }
 
   const tsTags = new Set()
-  for (const dir of ["src", "packages", "verification"]) {
+  for (const dir of ["src", "packages", "verification", "scripts"]) {
     for (const abs of walkFiles(join(root, dir), (name) => TS_TEST_FILE.test(name))) {
       const text = readFileSync(abs, "utf8")
       TS_SCENARIO_TAG.lastIndex = 0

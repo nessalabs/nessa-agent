@@ -206,6 +206,10 @@ test("planSpecForDiff scopes Rust test-only edits to that crate and file prefixe
       "#[test]\nfn spec_beta_001_works() {}\n",
     )
     writeFileSync(
+      join(dir, "crates/demo-a/tests/helper.rs"),
+      "pub fn shared_fixture() {}\n",
+    )
+    writeFileSync(
       join(dir, "crates/demo-b/tests/alpha_other.rs"),
       "#[test]\nfn spec_alpha_001_other() {}\n",
     )
@@ -222,6 +226,15 @@ test("planSpecForDiff scopes Rust test-only edits to that crate and file prefixe
     assert.deepEqual(testOnly.ruleIds, ["ALPHA-001"])
     assert.deepEqual(testOnly.tsTestFiles, [])
     assert.deepEqual(testOnly.features, [])
+
+    const helperAndTagged = planSpecForDiff(
+      ["crates/demo-a/tests/helper.rs", "crates/demo-a/tests/alpha.rs"],
+      index,
+    )
+    assert.deepEqual(helperAndTagged.rustCrates, ["demo-a"])
+    assert.deepEqual(helperAndTagged.rulePrefixes, ["ALPHA", "BETA"])
+    assert.deepEqual(helperAndTagged.ruleIds, ["ALPHA-001", "BETA-001"])
+    assert.deepEqual(helperAndTagged.tsTestFiles, [])
 
     const srcEdit = planSpecForDiff(["crates/demo-a/src/lib.rs"], index)
     assert.deepEqual(srcEdit.rustCrates, ["demo-a", "demo-b"])
