@@ -912,6 +912,7 @@
   },
   "events": {
     "pairings.waitingChanged": "PairingWaiting",
-    "remoteGateways.listChanged": "RemoteGatewaysChanged"
+    "remoteGateways.listChanged": "RemoteGatewaysChanged",
+    "handovers.listChanged": "HandoversChanged"
   }
 }

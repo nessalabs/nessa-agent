@@ -846,6 +846,8 @@ pub type InboxOrder = u64;
 pub struct InboxRing {
     pub kind: String,
     pub last: InboxOrder,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub about: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -36,6 +36,7 @@ export interface HandoverWorld {
   readonly connected: () => Promise<Calls>
   readonly after: (ms: number, run: () => void) => () => void
   readonly onAttention: (run: () => void) => () => void
+  readonly onChanged: (run: () => void) => () => void
   readonly isVisible: () => boolean
 }
 
@@ -55,7 +56,7 @@ export function handovers(world: HandoverWorld): FollowedHandovers {
     },
     pause: pauseFor,
     after: world.after,
-    onAttention: world.onAttention,
+    onAttention: (run) => bothOff(world.onAttention(run), world.onChanged(run)),
     keepsUnnamed: false,
   })
   const asks = followedAsks(world)
@@ -95,6 +96,13 @@ export function handovers(world: HandoverWorld): FollowedHandovers {
   }
 }
 
+function bothOff(one: () => void, other: () => void): () => void {
+  return () => {
+    one()
+    other()
+  }
+}
+
 function pauseFor(held: readonly Handover[]): number {
   if (held.some(({ stage }) => stage === "returning" || stage === "arriving"))
     return SETTLING_POLL_MS
@@ -105,6 +113,7 @@ function followedAsks({
   connected,
   after,
   onAttention,
+  onChanged,
   isVisible,
 }: HandoverWorld): FollowedHandovers["asks"] & {
   answered(invitationId: string): void
@@ -181,7 +190,13 @@ function followedAsks({
     },
     follow(heard) {
       listener = heard
-      const unattend = onAttention(attend)
+      const unattend = bothOff(
+        onAttention(attend),
+        onChanged(() => {
+          isDue = true
+          attend()
+        }),
+      )
       attend()
       return () => {
         listener = undefined

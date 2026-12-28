@@ -10,6 +10,7 @@ import type {
 } from "../../../crates/nessa-cloud-contract/generated/types.ts"
 import { PretendKeyService } from "./pretend-key-service.ts"
 import { realTimer } from "../src/time.ts"
+import { PretendWebhookInbox } from "./pretend-webhook-inbox.ts"
 import { startStandInCloud } from "./stand-in-cloud.ts"
 
 const API = "/_api/v1"
@@ -52,6 +53,7 @@ const digestOf = (bytes: Buffer | string) =>
 export class PretendInvitations {
   private readonly people = new Map<string, InvitedPerson>()
   private readonly keys = new Map<string, PretendKeyService>()
+  private readonly inboxes = new Map<string, PretendWebhookInbox>()
   private readonly invitations = new Map<string, Kept>()
   private readonly parts = new Map<string, Buffer>()
 
@@ -69,6 +71,12 @@ export class PretendInvitations {
     const keys = new PretendKeyService(account)
     this.people.set(account, { account, username })
     this.keys.set(account, keys)
+    const inbox: PretendWebhookInbox = new PretendWebhookInbox(
+      account,
+      () => cloud.devices.newestDevice,
+      wallNow,
+    )
+    this.inboxes.set(account, inbox)
     const cloud = await startStandInCloud({
       person: { account, name: username, email: `${username}@example.com`, username },
       routes: (asked, req, res) => {
@@ -76,11 +84,18 @@ export class PretendInvitations {
         if (signedIn === undefined) return false
         const { device } = signedIn.device
         return (
-          this.answers({ account, device }, asked, req, res) || keys.answers(req, res)
+          this.answers({ account, device }, asked, req, res) ||
+          keys.answers(req, res) ||
+          inbox.answers(asked, req, res)
         )
       },
+      sockets: (asked, req, socket, head) => inbox.connects(asked, req, socket, head),
     })
-    return { config: cloud.writeConfig(directory), close: cloud.close }
+    const close = async () => {
+      inbox.close()
+      await cloud.close()
+    }
+    return { config: cloud.writeConfig(directory), close }
   }
 
   private answers(
@@ -199,6 +214,9 @@ export class PretendInvitations {
     kept.state = state
     kept.revision += 1
     kept.sinceMs = wallNow()
+    if (state === "packing") return
+    for (const account of [kept.from, kept.to])
+      setImmediate(() => this.inboxes.get(account)?.tellsOfInvitations())
   }
 
   private missing(id: string, way: ParcelWay, { parts }: NewParcel): readonly string[] {

@@ -114,6 +114,7 @@ export type AreaShapeName =
   | "HandoverResult"
   | "HandoverSide"
   | "HandoverStage"
+  | "HandoversChanged"
   | "LiveFeed"
   | "MachineEntry"
   | "MachineEntryKind"
@@ -406,6 +407,7 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
   HandoverSide: '{"type":["string"],"enum":["given","received"]}',
   HandoverStage:
     '{"type":["string"],"enum":["asked","theirs","returning","arriving","here","over"]}',
+  HandoversChanged: '{"type":["object"],"additionalProperties":false,"properties":{}}',
   LiveFeed:
     '{"type":["object"],"additionalProperties":false,"properties":{"ticket":{"type":["string"],"minLength":1,"maxLength":64}},"required":["ticket"]}',
   MachineEntry:
@@ -554,10 +556,12 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
 export const areaEventPayloads: Readonly<Record<string, readonly string[] | null>> = {
   "pairings.waitingChanged": ["PairingWaiting"],
   "remoteGateways.listChanged": ["RemoteGatewaysChanged"],
+  "handovers.listChanged": ["HandoversChanged"],
 }
 export const areaEventNames = {
   PairingsWaitingChanged: "pairings.waitingChanged",
   RemoteGatewaysListChanged: "remoteGateways.listChanged",
+  HandoversListChanged: "handovers.listChanged",
 } as const
 export const areaMethodResults: Readonly<Record<string, readonly string[]>> = {
   "agentAccounts.list": ["AgentAccountsListResult"],

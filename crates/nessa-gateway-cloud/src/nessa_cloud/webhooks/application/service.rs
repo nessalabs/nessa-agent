@@ -1,4 +1,4 @@
-use std::sync::{Arc, Mutex as StdMutex, Weak};
+use std::sync::{Arc, Mutex as StdMutex, OnceLock, Weak};
 use std::time::Duration;
 
 use base64::Engine as _;
@@ -9,7 +9,7 @@ use zeroize::Zeroizing;
 
 use super::ports::{
     BellSilent, HeldInbox, HeldInboxes, HooksTurnAdmitter, HooksVaultStore, InboxBell,
-    InboxProblem, MadeHook, WebhookSignatures, WebhookTargetResolver,
+    InboxProblem, InvitationNews, MadeHook, RingAbout, WebhookSignatures, WebhookTargetResolver,
 };
 use super::round::{inbox_itself, ties_up_loose_ends, LooseEnd, Round, RoundEnd};
 use crate::nessa_cloud::application::{
@@ -92,6 +92,7 @@ pub struct NessaCloudWebhooks {
     wake: Notify,
     first_wait: Duration,
     target_resolver: StdMutex<Option<Arc<dyn WebhookTargetResolver>>>,
+    invitation_news: OnceLock<Arc<dyn InvitationNews>>,
 }
 
 impl NessaCloudWebhooks {
@@ -115,6 +116,7 @@ impl NessaCloudWebhooks {
             wake: Notify::new(),
             first_wait,
             target_resolver: StdMutex::new(None),
+            invitation_news: OnceLock::new(),
         })
     }
 
@@ -123,6 +125,12 @@ impl NessaCloudWebhooks {
             .target_resolver
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(resolver);
+    }
+
+    pub fn tells_of_invitations(&self, news: Arc<dyn InvitationNews>) {
+        if self.invitation_news.set(news).is_ok() {
+            self.connection_changed();
+        }
     }
 
     pub fn stream_state(&self) -> HooksStreamState {
@@ -457,9 +465,18 @@ impl NessaCloudWebhooks {
             Err(_) => return Work::CannotTell,
         };
         match self.load(&held).await {
-            Ok(state) if state.has_work() || !self.has_compared(&held) => Work::Held(held),
+            Ok(state) if state.has_work() || !self.has_compared(&held) => {
+                Work::Held(held, HasWebhooks(true))
+            }
+            Ok(_) if self.invitation_news.get().is_some() => Work::Held(held, HasWebhooks(false)),
             Ok(_) => Work::Nothing,
             Err(_) => Work::CannotTell,
+        }
+    }
+
+    fn tells_the_news(&self) {
+        if let Some(news) = self.invitation_news.get() {
+            news.may_have_changed();
         }
     }
 
@@ -636,8 +653,10 @@ impl NessaCloudWebhooks {
     }
 }
 
+struct HasWebhooks(bool);
+
 enum Work {
-    Held(HeldInbox),
+    Held(HeldInbox, HasWebhooks),
     Nothing,
     CannotTell,
 }
@@ -663,7 +682,7 @@ impl Working {
         let mut looks_after = self.hooks.first_wait;
         while let Some(epoch) = self.hooks.epoch(self.worker_id) {
             let held = match self.hooks.work().await {
-                Work::Held(held) => held,
+                Work::Held(held, _) => held,
                 Work::Nothing => {
                     if self.hooks.retires(self.worker_id, epoch) {
                         return;
@@ -720,13 +739,17 @@ impl Working {
         let mut tries_after = hooks.first_wait;
         let mut confirmed: Option<Place> = None;
         loop {
-            let Work::Held(held) = hooks.work().await else {
+            let Work::Held(held, HasWebhooks(has_webhooks)) = hooks.work().await else {
                 return Followed::Ended;
             };
             if held.holding.pass().number() != pass.number() {
                 return Followed::Ended;
             }
-            let end = hooks.one_round(&held, &mut confirmed).await;
+            let end = if has_webhooks {
+                hooks.one_round(&held, &mut confirmed).await
+            } else {
+                RoundEnd::NothingLeft
+            };
             drop(held);
             let waits = match end {
                 RoundEnd::Pause => {
@@ -746,17 +769,28 @@ impl Working {
                     now
                 }
             };
-            let heard = tokio::select! {
-                heard = listens(bell) => heard,
-                () = pass.leaves() => return Followed::Ended,
-                () = hooks.wake.notified() => Ok(()),
-                () = nessa_timer::clock::sleep(waits) => {
-                    *reopens_after = hooks.first_wait;
-                    Ok(())
+            let waited = nessa_timer::clock::sleep(waits);
+            tokio::pin!(waited);
+            loop {
+                let heard = tokio::select! {
+                    heard = listens(bell) => heard,
+                    () = pass.leaves() => return Followed::Ended,
+                    () = hooks.wake.notified() => Ok(RingAbout::Webhooks),
+                    () = &mut waited => {
+                        *reopens_after = hooks.first_wait;
+                        Ok(RingAbout::Webhooks)
+                    }
+                };
+                match heard {
+                    Ok(RingAbout::Invitations) => hooks.tells_the_news(),
+                    Ok(RingAbout::Unknown) => {}
+                    Ok(RingAbout::Anything) => {
+                        hooks.tells_the_news();
+                        break;
+                    }
+                    Ok(RingAbout::Webhooks) => break,
+                    Err(_) => return Followed::Broke,
                 }
-            };
-            if heard.is_err() {
-                return Followed::Broke;
             }
         }
     }
@@ -772,7 +806,7 @@ enum Followed {
     Broke,
 }
 
-async fn listens(bell: &mut Option<Box<dyn InboxBell>>) -> Result<(), BellSilent> {
+async fn listens(bell: &mut Option<Box<dyn InboxBell>>) -> Result<RingAbout, BellSilent> {
     match bell {
         Some(bell) => bell.rings().await,
         None => std::future::pending().await,

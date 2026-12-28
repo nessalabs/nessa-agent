@@ -13,7 +13,7 @@ use serde_json::{json, Value};
 use zeroize::Zeroizing;
 
 use crate::nessa_cloud::webhooks::{
-    application::{BellSilent, CloudInbox, InboxProblem, NotOpened, WaitingWebhook},
+    application::{BellSilent, CloudInbox, InboxProblem, NotOpened, RingAbout, WaitingWebhook},
     domain::{HookId, InboxOwner, UnfinishedHook},
     infrastructure::ServiceInbox,
 };
@@ -250,7 +250,16 @@ async fn spec_nchook_005_the_bell_rings_and_says_when_it_no_longer_can() {
     let ring = json!({ "kind": "ring", "last": 4 }).to_string();
     let mut bell = service.inbox.bell().await.unwrap();
     service.cloud.say(socket, &ring);
-    assert_eq!(bell.rings().await, Ok(()));
+    assert_eq!(bell.rings().await, Ok(RingAbout::Anything));
+    for (about, heard) in [
+        ("webhooks", RingAbout::Webhooks),
+        ("invitations", RingAbout::Invitations),
+        ("a later word", RingAbout::Unknown),
+    ] {
+        let ring = json!({ "kind": "ring", "last": 4, "about": about }).to_string();
+        service.cloud.say(socket, &ring);
+        assert_eq!(bell.rings().await, Ok(heard));
+    }
     service.cloud.end_sockets(LineEnd::Lost);
     assert_eq!(bell.rings().await, Err(BellSilent::Lost));
 

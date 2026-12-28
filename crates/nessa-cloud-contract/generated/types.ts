@@ -761,6 +761,7 @@ export type InboxOrder = number
 export type InboxRing = {
   readonly kind: "ring"
   readonly last: InboxOrder
+  readonly about?: string
 }
 
 export type InvalidRequest = {
