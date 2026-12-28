@@ -757,12 +757,14 @@ export class VoiceController {
   private async endWhenDone(call: Call): Promise<void> {
     if (call.ending) return
     const connection = call.connection
-    call.ending = { microphoneOn: this.state.microphoneOn }
+    const ending = { microphoneOn: this.state.microphoneOn }
+    call.ending = ending
     this.setMicrophone(false)
     this.update(call, { hint: ENDING })
     const settled = () => call.acting.size === 0 && call.heldAnswers.size === 0
     if (!settled()) await this.waitFor(call, settled, END_WAIT_MS)
-    if (this.current(call) && call.connection === connection && call.ending) this.end()
+    if (this.current(call) && call.connection === connection && call.ending === ending)
+      this.end()
   }
 
   private async windowTool(

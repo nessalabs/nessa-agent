@@ -1575,6 +1575,22 @@ describe("VoiceController", () => {
       expect(controller.snapshot()).toMatchObject({ microphoneOn: true, hint: null })
     })
 
+    it("[VOICECALL-003|test|told-twice] V23: told to close again after unmuting, the call gets its whole wait again", async () => {
+      const { controller, connection, conversation, clock } = setup()
+      conversation.send = () => new Promise(() => {})
+      await controller.start("s-1")
+      asks(connection, "Bye.", { name: "send_to_agent" }, { name: "end_call" })
+      await clock.advance(END_WAIT_MS - 1_000)
+      controller.setMicrophone(true)
+      asks(connection, "Bye now.", { name: "end_call" })
+      await clock.advance(END_WAIT_MS - 1)
+      await settle()
+      expect(connection.closed).toBe(false)
+      await clock.advance(1)
+      await settle()
+      expect(connection.closed).toBe(true)
+    })
+
     it("[VOICECALL-003|test|held-answer] V23: a Decisions call ends once the answer it holds is settled", async () => {
       for (const settles of [true, false]) {
         const { controller, connection, clock, endCall } = setup()
