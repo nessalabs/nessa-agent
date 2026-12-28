@@ -205,6 +205,7 @@ async fn start(setup: &Setup, id: Option<&str>, place: Option<VoiceCallPlace>) -
     let params = VoiceStartCallParams {
         session_id: id.map(ToOwned::to_owned),
         place,
+        window_tools: None,
     };
     let started: VoiceCall =
         Handle::<VoiceStartCall>::handle(&setup.area, &caller("person"), params).await?;
@@ -320,6 +321,30 @@ async fn status(setup: &Setup) -> Result<bool, Refused<VoiceGetStatusError>> {
     Handle::<VoiceGetStatus>::handle(&setup.area, &caller("person"), NoParams {})
         .await
         .map(|status| status.key_saved)
+}
+
+#[tokio::test]
+async fn spec_voicecall_002_window_tools_are_told_only_to_a_caller_that_asks_for_them() {
+    let setup = open();
+    for (window_tools, wanted) in [
+        (None, CallSetup::chat()),
+        (Some(false), CallSetup::chat()),
+        (Some(true), CallSetup::chat_in_window()),
+    ] {
+        let params = VoiceStartCallParams {
+            session_id: Some(CHAT.to_owned()),
+            place: None,
+            window_tools,
+        };
+        let started =
+            Handle::<VoiceStartCall>::handle(&setup.area, &caller("person"), params).await;
+        assert!(started.is_ok());
+        assert_eq!(
+            setup.provider.told.lock().unwrap().last(),
+            Some(&wanted),
+            "windowTools {window_tools:?}"
+        );
+    }
 }
 
 #[tokio::test]

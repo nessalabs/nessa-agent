@@ -5,6 +5,7 @@ import type { ViewerTarget } from "../workspace/model/decisions-viewer"
 import type { SidebarPlaceId } from "../workspace/model/sidebar-view"
 
 export interface DesktopEventMap {
+  "show-workspace": undefined
   "open-place": SidebarPlaceId
   "open-review": string
   "open-settings": SettingsOpening

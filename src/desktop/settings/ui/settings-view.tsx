@@ -9,9 +9,14 @@ export function openSettings(tab?: SettingsTabId, environment?: string) {
   desktopEventBus.emit("open-settings", { tab, environment })
 }
 
+export function openSettingsAbout(about: string) {
+  desktopEventBus.emit("open-settings", { about })
+}
+
 export interface SettingsOpening {
   readonly tab?: SettingsTabId | undefined
   readonly environment?: string | undefined
+  readonly about?: string | undefined
 }
 
 const plainOpening: SettingsOpening = {}
@@ -24,10 +29,15 @@ interface SettingsHostProps {
 export function useSettingsOpening(): {
   open: boolean
   at: SettingsOpening
+  opened: number
   close: () => void
 } {
   const [open, setOpen] = useState(false)
-  const [at, setAt] = useState(plainOpening)
+  const [{ at, opened }, setOpening] = useState({ at: plainOpening, opened: 0 })
+  const openAt = useCallback((at: SettingsOpening) => {
+    setOpening((last) => ({ at, opened: last.opened + 1 }))
+    setOpen(true)
+  }, [])
   const close = useCallback(() => {
     setOpen(false)
     desktopEventBus.emit("close-settings")
@@ -38,8 +48,10 @@ export function useSettingsOpening(): {
   }, [open])
   useEffect(() => {
     const stopOpen = desktopEventBus.on("open-settings", (opening) => {
-      setAt(opening ?? plainOpening)
-      setOpen(true)
+      openAt(opening ?? plainOpening)
+    })
+    const stopLeave = desktopEventBus.on("show-workspace", () => {
+      if (openRef.current) close()
     })
     const onKeyDown = (event: KeyboardEvent) => {
       if (isSettingsKey(event)) {
@@ -53,34 +65,37 @@ export function useSettingsOpening(): {
           close()
           return
         }
-        setAt(plainOpening)
-        setOpen(true)
+        openAt(plainOpening)
       }
     }
     window.addEventListener("keydown", onKeyDown)
     return () => {
       stopOpen()
+      stopLeave()
       window.removeEventListener("keydown", onKeyDown)
     }
-  }, [close])
-  return { open, at, close }
+  }, [close, openAt])
+  return { open, at, opened, close }
 }
 
 export function SettingsHost({
   open,
+  opened,
   onClose,
   ...props
 }: SettingsHostProps & {
   open: boolean
+  opened?: number
   tab?: unknown
   environment?: string | undefined
+  about?: string | undefined
   onClose: () => void
 }) {
   if (!open) return null
   return (
     <SurfaceBoundary place="overlay" onClose={onClose}>
       <Suspense fallback={null}>
-        <settingsSurface.Surface {...props} onClose={onClose} />
+        <settingsSurface.Surface key={opened} {...props} onClose={onClose} />
       </Suspense>
     </SurfaceBoundary>
   )

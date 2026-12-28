@@ -8,7 +8,13 @@ import { ClockProvider } from "../../../clock"
 import { chordEvent } from "../../model/keyboard"
 import { settingsCategories } from "../model/settings-catalogue"
 import { settingsCategoryPages } from "./settings-tabs"
-import { openSettings, SettingsHost, useSettingsOpening } from "./settings-view"
+import {
+  openSettings,
+  openSettingsAbout,
+  SettingsHost,
+  useSettingsOpening,
+} from "./settings-view"
+import { desktopEventBus } from "../../adapters/desktop-event-bus"
 import { LaunchSourcesProvider } from "./settings-wiring"
 import { testStore } from "../../workspace/testing"
 import type { CheckedAppPackage, InstalledPlugin } from "@nessa/client/internal"
@@ -40,6 +46,7 @@ beforeEach(() => {
     },
   })
   Element.prototype.scrollTo ??= () => {}
+  Element.prototype.scrollIntoView ??= () => {}
   window.matchMedia ??= ((query: string) => ({
     matches: false,
     media: query,
@@ -79,9 +86,16 @@ function Harness() {
 }
 
 function Opening() {
-  const { open, at, close } = useSettingsOpening()
+  const { open, at, opened, close } = useSettingsOpening()
   return (
-    <SettingsHost hostKind="browser" browserSurface open={open} {...at} onClose={close} />
+    <SettingsHost
+      hostKind="browser"
+      browserSurface
+      open={open}
+      opened={opened}
+      {...at}
+      onClose={close}
+    />
   )
 }
 
@@ -777,5 +791,25 @@ describe("opening Settings on a tab", () => {
     await mount(1440, <Opening />)
     await act(async () => openSettings(asked as Parameters<typeof openSettings>[0]))
     expect(shown()).toBe(category)
+  })
+})
+
+describe("[VOICECALL-005|test|settings-about] Settings opened about something", () => {
+  const search = () => document.querySelector<HTMLInputElement>(".settings-search input")
+  const page = () => document.querySelector(".settings-title")?.textContent
+
+  it("shows the first match of its own search, again when already open, and closes for the workspace", async () => {
+    await mount(1440, <Opening />)
+    await act(async () => openSettingsAbout("theme"))
+    expect(page()).toBe("Appearance")
+    expect(search()?.value).toBe("theme")
+    await act(async () => openSettingsAbout("browser"))
+    expect(page()).toBe("Browser")
+    await act(async () => openSettingsAbout("no such thing"))
+    expect(document.querySelector(".settings-nav-empty")?.textContent).toContain(
+      "No results",
+    )
+    await act(async () => desktopEventBus.emit("show-workspace"))
+    expect(settings()).toBeNull()
   })
 })

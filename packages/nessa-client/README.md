@@ -541,7 +541,9 @@ whose effect the types do not say.
   `terminals.read.everywhere` to list and read and `terminals.change.everywhere` for
   the rest; views are the window's alone.
 - `client.voice.getStatus()` says whether voice is set up, and `client.voice.startCall`
-  answers a short-lived pass to talk about one session. A plugin needs
+  answers a short-lived pass to talk about one session. Pass `windowTools: true` only
+  if you answer the voice's `end_call`, `open_browser_tab` and `open_place` calls;
+  otherwise it is not told about them. A plugin needs
   `voice.read.everywhere` and `voice.change.everywhere`, and a call also needs a right
   to change the session it is about. The voice key and calls about decisions are the
   window's alone.

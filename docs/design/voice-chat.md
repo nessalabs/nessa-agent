@@ -23,6 +23,7 @@ every agent and the transcript stays what was said.
 | Each key change and each call started | `DurableVoiceAudit` | `<namespace>/conversations/audit/voice`, one private file per record, never the key or a client secret |
 | The call, what was heard, what is waiting to be sent | `src/desktop/voice` (`VoiceController`) | memory, for the call's life |
 | What is sent to the agent | the workspace's `sendMessage` and `stopTurn` | the conversation, as if typed |
+| What the voice opens in the window | the window's own tabs, pages and Settings, asked through `VoiceWindow` (`voice/adapters/window-acts.ts`) | wherever that tab or page keeps it, as if clicked |
 
 ## The flow
 
@@ -34,7 +35,7 @@ sequenceDiagram
     participant R as Realtime model
     participant A as Conversation's agent
     P->>W: voice button
-    W->>G: voice.startCall {sessionId}
+    W->>G: voice.startCall {sessionId, windowTools: true}
     G->>G: audit call-started
     G->>R: mint client secret (key, session config)
     G-->>W: {transport, clientSecret, expiresAt, model, callUrl}
@@ -130,6 +131,10 @@ so in the window, since the chat's own notice is not on screen to say it.
 | V20 | paused | resume | connecting, then a new `voice.startCall` and transport for the same chat; the new connection is handed the chat so far and a recap of the call (the latest 24 lines, the person's transcripts and what the voice said, each cut to 600 characters), told to carry on rather than greet again; the microphone and speaker switches set while paused apply |
 | V21 | paused, or resuming and not yet connected | an awaited turn ends | kept; handed over (V11) once the resumed connection opens |
 | V22 | paused | end; or resume refused or failing | idle; or failed, saying it could not resume (with the start's fix, such as adding a key) |
+| V23 | any open | `end_call`, in a response that completed | the microphone is muted at once; the tools of the same response finish first, so words asked for the agent still reach it, and an answer held for its Undo is waited for, at most 10 s; then as End (V16). No answer is given to the tool, since the voice it would go to is gone. A call paused, ended or resumed meanwhile is left as it is |
+| V24 | any open | `open_browser_tab`, prompted by the person | a new tab in front: the address, a search for words that are no address, or an empty tab; answers `opened` or `not_an_address`. Prompted by an agent's reply being handed over (V11), it is refused, since words in a reply may come from a page or a file the agent read |
+| V25 | any open | `open_place` | the page, or Settings on what `about` finds, comes to the front and whatever covered it closes; answers `opened`, or a refusal for a place that is not one |
+| V26 | any open | `send_to_agent` after a window tool carried out what was said | those words are left out, unless they are all there is to send |
 
 A turn is open while its reply is being written, while the chat is at
 work, or while its message is held waiting for an agent (`waiting` on the
@@ -149,13 +154,23 @@ Known limits, accepted for now:
   nothing while it is paused. Resume opens a new provider session: the
   voice has the recap and the chat, not its own memory of the audio.
 
+### What the voice does in the window
+
+A caller of `voice.startCall` that carries them out says `windowTools: true`,
+and only then is the voice told about `end_call`, `open_browser_tab` and
+`open_place`; a plugin's own call is never offered a tool nobody answers. The
+voice is told to say something was opened or ended only when the tool's answer
+says so. None of the three changes a setting, a model or a chat. The rules are
+VOICECALL-002 to VOICECALL-006 in
+[the feature](../../design/features/desktop/voice-call.md).
+
 ### A call about one decision
 
 The same controller holds a call about one waiting decision, started from
 the icon in the Decisions view's top bar or on the chat's decision card.
 `voice.startCall` then names the ask too: the gateway builds the brief from
 its own record of the ask, gives the voice six reads and `pick_choice` in
-place of `send_to_agent` and `stop_agent`, and answers a grant that each
+place of `send_to_agent` and `stop_agent`, keeps `end_call`, and answers a grant that each
 `voice.callTool` names. The window hands the voice no chat of its own, refuses
 `send_to_agent` and `stop_agent`, fills the Decisions viewer's draft on a
 pick (the viewer refuses it once the answer is decided or going), drops a
@@ -280,7 +295,7 @@ whether one is saved.
   `crates/nessa-gateway-sessions/tests/voice.rs`; the methods at the socket
   (grants, shapes, no key in any answer) in
   `crates/nessa-gateway/tests/product/socket/voice.rs`.
-- Window: `src/desktop/voice/**/*.test.ts` — V1–V22 on a fake transport and a
+- Window: `src/desktop/voice/**/*.test.ts` — V1–V26 on a fake transport and a
   fake workspace; tidy's cases.
 - End to end: the stress check's `voice` step (`pnpm test:e2e:stress`, knob
   `voices`) points the gateway at a fake realtime provider, saves a key in

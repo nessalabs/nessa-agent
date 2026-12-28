@@ -223,6 +223,12 @@ export function voiceDecisionsCallAdapter({
     tell: (notice) => {
       const line = noticeLine(notice)
       if (line) controller.tellDecisions(line)
+      if (
+        notice.kind === "sent" ||
+        notice.kind === "not-sent" ||
+        notice.kind === "undone"
+      )
+        controller.answerSettled(notice.askId)
     },
     dictate: () => dictate(),
   }

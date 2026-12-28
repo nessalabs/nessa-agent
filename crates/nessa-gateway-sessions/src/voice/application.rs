@@ -292,8 +292,9 @@ impl VoiceCalls {
         &self,
         caller: VoiceCaller,
         conversation_id: String,
+        setup: CallSetup,
     ) -> Result<CallGrant, VoiceError> {
-        self.mint(caller, conversation_id, CallSetup::chat()).await
+        self.mint(caller, conversation_id, setup).await
     }
 
     pub async fn start_decisions_call(
