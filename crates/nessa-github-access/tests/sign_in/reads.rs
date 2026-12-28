@@ -636,3 +636,59 @@ async fn replacement_sign_in_during_refresh_prevents_cross_account_retry_and_ove
         })
     );
 }
+
+#[tokio::test]
+async fn spec_workarea_048_a_merge_is_never_put_to_github_by_another_sign_in() {
+    use nessa_github::application::PollAnswer;
+    use nessa_github::domain::{CommitSha, MergeMethod, PullMerge};
+    use nessa_github_access::{GithubChangeError, GithubNotChanged, GithubReadError};
+
+    let fixture = Fixture::new();
+    *fixture.store.held.lock().unwrap() = Some(GithubSignIn {
+        account: octo(),
+        token: token("ghu_first"),
+        refresh_token: None,
+    });
+    let hold = Arc::new(Notify::new());
+    *fixture.audit.hold_change.lock().unwrap() = Some(hold.clone());
+    let connections = Arc::new(fixture.connections().await);
+    let merging = {
+        let connections = connections.clone();
+        tokio::spawn(async move {
+            let merge = PullMerge {
+                number: 8,
+                head: CommitSha::parse(&"a".repeat(40)).unwrap(),
+                method: MergeMethod::Squash,
+            };
+            let repository = GithubRepository::new("nessalabs", "nessa-agent").unwrap();
+            connections
+                .merge_pull(caller("phone"), "tap".into(), repository, merge)
+                .await
+        })
+    };
+    fixture.audit.change_started.notified().await;
+    connections.disconnect(caller("panel")).await.unwrap();
+    let replacement = GithubAccount {
+        id: 99,
+        login: "replacement".into(),
+    };
+    let accounts = &fixture.github.accounts;
+    accounts.lock().unwrap().push_back(Ok(replacement));
+    let granted = PollAnswer::Granted(token("ghu_replacement"));
+    fixture.github.answer([Ok(granted)]);
+    connections.connect(caller("panel")).await.unwrap();
+    assert_eq!(fixture.next_poll().await, INTERVAL);
+    fixture
+        .settled(&connections, |status| {
+            matches!(status, GithubStatus::Connected { .. })
+        })
+        .await;
+    *fixture.audit.hold_change.lock().unwrap() = None;
+    hold.notify_waiters();
+    let merged = tokio::time::timeout(Duration::from_secs(2), merging).await;
+    let refused = GithubNotChanged::Refused(GithubReadError::NotConnected);
+    assert_eq!(
+        merged.unwrap().unwrap(),
+        Err(GithubChangeError::NotChanged(refused))
+    );
+}

@@ -39,8 +39,8 @@ impl GithubConnections {
             repository: repository.clone(),
             merge,
         };
-        self.change(caller, request_id, change, move |github| async move {
-            github.merge(&repository, merge).await
+        self.change(caller, request_id, change, move |github, signed_in| async move {
+            github.merge(signed_in, &repository, merge).await
         })
         .await
     }
@@ -57,17 +57,22 @@ impl GithubConnections {
             repository: repository.clone(),
             title: title.clone(),
         };
-        self.change(caller, request_id, change, move |github| async move {
-            let payload = json!({ "title": title, "body": body });
-            let issue = github
-                .send(&repository, GithubWriteKind::Issue, payload)
-                .await?;
-            let number = issue["number"]
-                .as_u64()
-                .filter(|number| *number > 0)
-                .ok_or(UNREADABLE)?;
-            Ok((issue, GithubChanged::IssueCreated { number }))
-        })
+        self.change(
+            caller,
+            request_id,
+            change,
+            move |github, signed_in| async move {
+                let payload = json!({ "title": title, "body": body });
+                let issue = github
+                    .send(signed_in, &repository, GithubWriteKind::Issue, payload)
+                    .await?;
+                let number = issue["number"]
+                    .as_u64()
+                    .filter(|number| *number > 0)
+                    .ok_or(UNREADABLE)?;
+                Ok((issue, GithubChanged::IssueCreated { number }))
+            },
+        )
         .await
     }
 
@@ -76,13 +81,17 @@ impl GithubConnections {
         caller: GithubCaller,
         request_id: String,
         change: GithubChange,
-        work: impl FnOnce(GithubConnections) -> Work + Send + 'static,
+        work: impl FnOnce(GithubConnections, u64) -> Work + Send + 'static,
     ) -> Result<Out, GithubChangeError>
     where
         Out: Send + 'static,
         Work: Future<Output = Result<(Out, GithubChanged), GithubNotChanged>> + Send,
     {
         let github = self.shared();
+        let not_connected = GithubNotChanged::Refused(GithubReadError::NotConnected);
+        let (signed_in, _) = self
+            .signed_in()
+            .ok_or(GithubChangeError::NotChanged(not_connected))?;
         let audit = self.audit();
         let recorded = async move {
             let operation_id = Uuid::new_v4().to_string();
@@ -98,7 +107,7 @@ impl GithubConnections {
                 .record(&record(GithubChangeStep::Requested { request_id }))
                 .await
                 .map_err(|_| GithubChangeError::Unrecorded)?;
-            let (answer, end) = match work(github).await {
+            let (answer, end) = match work(github, signed_in).await {
                 Ok((out, changed)) => (Ok(out), Ok(changed)),
                 Err(why) => (Err(why), Err(why)),
             };
@@ -120,12 +129,16 @@ impl GithubConnections {
 
     async fn send(
         &self,
+        signed_in: u64,
         repository: &GithubRepository,
         kind: GithubWriteKind,
         payload: Value,
     ) -> Result<Value, GithubNotChanged> {
         let unlocked = self.generation();
-        match self.write_repository(repository, kind, payload).await {
+        match self
+            .write_as(Some(signed_in), repository, kind, payload)
+            .await
+        {
             Ok(written) => Ok(written.value),
             Err(error) => {
                 let locked_since = unlocked.is_some() && self.generation() != unlocked;
@@ -140,6 +153,7 @@ impl GithubConnections {
 
     async fn merge(
         &self,
+        signed_in: u64,
         repository: &GithubRepository,
         merge: PullMerge,
     ) -> Result<(CommitSha, GithubChanged), GithubNotChanged> {
@@ -150,7 +164,7 @@ impl GithubConnections {
             "sha": merge.head.as_str(),
             "merge_method": merge.method.as_str(),
         });
-        let sent = self.send(repository, kind, payload).await;
+        let sent = self.send(signed_in, repository, kind, payload).await;
         let why = match sent {
             Ok(answer) => match answer["sha"].as_str().and_then(CommitSha::parse) {
                 Some(commit) => return Ok((commit, GithubChanged::Merged { commit })),

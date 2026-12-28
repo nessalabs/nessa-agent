@@ -495,6 +495,16 @@ impl GithubConnections {
         kind: GithubWriteKind,
         payload: Value,
     ) -> Result<GithubWriteOutcome, GithubReadError> {
+        self.write_as(None, repository, kind, payload).await
+    }
+
+    pub(super) async fn write_as(
+        &self,
+        signed_in: Option<u64>,
+        repository: &GithubRepository,
+        kind: GithubWriteKind,
+        payload: Value,
+    ) -> Result<GithubWriteOutcome, GithubReadError> {
         let generation = self
             .inner
             .access
@@ -506,7 +516,7 @@ impl GithubConnections {
                 .await
                 .map_err(|_| GithubReadError::NotConnected)?,
         );
-        let (serial, mut token) = self.inner.current_token(generation, None)?;
+        let (serial, mut token) = self.inner.current_token(generation, signed_in)?;
         for attempt in 0..2 {
             if read_guard.is_none() {
                 read_guard = Some(

@@ -1694,7 +1694,7 @@ export interface GithubGetPullResult {
   /** ready: GitHub would merge it now. blocked: a rule of the repository, a draft, or a pull request that is no longer open. conflicts: the branches do not fit together. checking: GitHub is still finding out; read again. */
   mergeable: "ready" | "blocked" | "conflicts" | "checking"
   /** How the repository lets this person merge; empty when they may not. */
-  methods: "squash" | "merge" | "rebase"[]
+  methods: ("squash" | "merge" | "rebase")[]
 }
 /** Parameters for github.listPullFiles. */
 export interface GithubListPullFilesParams {
