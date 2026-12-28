@@ -5,8 +5,8 @@ kind: statechart
 status: implemented
 parent: desktop-workspace
 summary: The composer's model picker lists exactly the models the chat's own
-  gateway lists in agents.list, with their effort levels and fast mode. The
-  window follows each gateway's listing through agents.follow, so a new catalog
+  gateway lists in agents.list, with their effort levels, fast mode and access
+  modes. The window follows each gateway's listing through agents.follow, so a new catalog
   snapshot or a restarted gateway shows without a reload. A listing is kept only
   from the current subscription or from a read nothing overtook, and never one
   older than the one held.
