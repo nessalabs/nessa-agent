@@ -9,7 +9,7 @@ type Frame = {
   sidebarHidden: boolean
   onSidebarHiddenChange: (hidden: boolean) => void
   hideEmptyControls?: boolean
-  loading?: boolean
+  loading?: ReactNode
   sideChat?: FocusViewSideChat
   container?: HTMLElement | null
 }
@@ -37,7 +37,7 @@ export function ChangeReview({
   }, [])
   const empty = changes.files.length === 0
   const controls = !empty || !frame.hideEmptyControls
-  const awaited = empty && frame.loading === true
+  const awaited = empty && frame.loading !== undefined
   return (
     <ChangesView {...changes}>
       {({ toolbar, sidebar, main }) => (
@@ -50,16 +50,20 @@ export function ChangeReview({
           title={frame.title ?? "Changes"}
           data-changes-view={frame.source ?? ""}
           data-changes-mode={changes.mode}
-          sidebar={{
-            content: controls ? sidebar : null,
-            label: "Changed files",
-            width: "21rem",
-            available: awaited || (controls && sidebar !== null),
-            hidden: frame.sidebarHidden,
-            onHiddenChange: frame.onSidebarHiddenChange,
-          }}
+          sidebar={
+            awaited || (controls && sidebar !== null)
+              ? {
+                  content: controls ? sidebar : null,
+                  label: "Changed files",
+                  width: "21rem",
+                  available: true,
+                  hidden: frame.sidebarHidden,
+                  onHiddenChange: frame.onSidebarHiddenChange,
+                }
+              : undefined
+          }
           sideChat={frame.sideChat}
-          toolbar={controls ? toolbar : undefined}
+          toolbar={controls ? toolbar : frame.loading}
         >
           {children ? children(main) : main}
         </FocusView>

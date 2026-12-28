@@ -90,11 +90,7 @@ function NoCode({
             </Button>
           }
         />
-      ) : busy ? (
-        <p role="status" className="text-muted-foreground nessa-text-3">
-          Loading the code…
-        </p>
-      ) : (
+      ) : busy ? null : (
         <EmptyState
           title="No changes to show"
           description="This pull request changes no files."
@@ -153,7 +149,13 @@ export function GithubPullCode({
         sidebarHidden,
         onSidebarHiddenChange: setSidebarHidden,
         hideEmptyControls: true,
-        loading: busy,
+        ...(busy && {
+          loading: (
+            <p role="status" className="text-muted-foreground nessa-text-3">
+              Loading the code…
+            </p>
+          ),
+        }),
       }}
       repository={{ name: pull.fullRepo, branch: pull.branch, baseRef: pull.base }}
       totals={totals}

@@ -21,11 +21,11 @@ Sources:
 - **GHPAGE-002**: The window's policy lets a page's own inline styles apply, as it is written, so a diagram keeps its colors in the installed app.
   Required scenarios: the-policy-as-written
 - **GHPAGE-003**: The Code row of an opened pull request tells the lines added and deleted. Pressing it puts the pull request's changed files in the review view in its place. Closing that view shows the pull request again, with Code focused. A file GitHub sent no lines for, or only the first lines of, says so. The lines told are those of the whole pull request, also while its files still arrive. The page says when files with changed lines are missing from the list.
-  Required scenarios: a-large-pull-request-read-in-the-app
+  Required scenarios: a-large-pull-request-read-in-the-app, a-large-pull-request-read-in-the-app-webkit
 - **GHPAGE-004**: The files shown belong to one commit. When the pull request moves on between two parts, all of them are read again; one that keeps moving is refused with that reason.
   Required scenarios: none
 - **GHPAGE-005**: A line number of any length stays inside its column, in the unified and the split view.
-  Required scenarios: a-large-pull-request-read-in-the-app
+  Required scenarios: a-large-pull-request-read-in-the-app, a-large-pull-request-read-in-the-app-webkit
 - **GHPAGE-006**: A file marked as reviewed is open to review again once its change differs. Where its whole change is not known, any new commit reopens it.
   Required scenarios: none
 
@@ -46,6 +46,7 @@ Sources:
 - GHPAGE-001: `verification/eval/desktop/stories/github-issues-page.ts`
 - GHPAGE-002: `a packaged window keeps the inline styles its policy allows` in
   `scripts/desktop/config.test.mjs`
-- GHPAGE-003, GHPAGE-005: `verification/eval/desktop/stories/pull-request-code.ts`
+- GHPAGE-003, GHPAGE-005: `verification/eval/desktop/pull-request-code.ts`, run
+  in Chromium and WebKit
 - GHPAGE-004, GHPAGE-006: `src/desktop/github-issues/adapters/github-feed-gateway.test.ts`
   and `src/desktop/github-issues/model/pull-changes.test.ts`
