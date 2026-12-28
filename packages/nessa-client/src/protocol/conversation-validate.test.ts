@@ -1873,7 +1873,7 @@ describe("the view's lease", () => {
   })
 
   it("knows every field and value the schema gives a view and its lease", () => {
-    const defs = protocolFile("v1.json").$defs
+    const defs = protocolFile("areas/sessions/schema.json").$defs
     for (const key of Object.keys(defs.SessionView.properties)) {
       let error: unknown
       try {
@@ -2103,7 +2103,7 @@ describe("the view's artifacts", () => {
   })
 
   it("knows every field the schema gives an artifact", () => {
-    const defs = protocolFile("v1.json").$defs
+    const defs = protocolFile("areas/shared/schema.json").$defs
     const keys = Object.keys(defs.SessionArtifact.properties).sort()
     expect(keys).toEqual(Object.keys(artifact).sort())
   })
@@ -2111,7 +2111,7 @@ describe("the view's artifacts", () => {
 
 describe("a share's policy revision", () => {
   it("starts where the schema says", () => {
-    const defs = protocolFile("v1.json").$defs
+    const defs = protocolFile("areas/people/schema.json").$defs
     expect(defs.GrantsSetResult.properties.revision.minimum).toBe(minPolicyRevision)
     expect(defs.SessionShare.properties.revision.minimum).toBe(minPolicyRevision)
   })
