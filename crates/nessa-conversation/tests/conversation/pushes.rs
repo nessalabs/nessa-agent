@@ -10,11 +10,11 @@ use nessa_changes::application::{
 };
 use nessa_changes::domain::{ObjectFormat, ObjectId, Push, PushCommand, PushedCommit, RepoPath};
 use serde_json::{json, Value};
-use std::path::{Path, PathBuf};
-use std::sync::atomic::Ordering;
+use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::sync::oneshot;
+use tokio::sync::{oneshot, Semaphore};
 use uuid::Uuid;
 
 #[derive(Default)]
@@ -30,7 +30,24 @@ fn not_asked<'a, T>() -> ChangesFuture<'a, T> {
     unreachable!("a push reads no change")
 }
 
+fn without_steps_up(folder: &Path) -> PathBuf {
+    let mut place = PathBuf::new();
+    for part in folder.components() {
+        match part {
+            Component::ParentDir => {
+                place.pop();
+            }
+            part => place.push(part),
+        }
+    }
+    place
+}
+
 impl RepositoryReader for Repository {
+    fn resolve<'a>(&'a self, folder: &'a Path) -> ChangesFuture<'a, Option<PathBuf>> {
+        Box::pin(async move { Ok(Some(without_steps_up(folder))) })
+    }
+
     fn open<'a>(&'a self, folder: &'a Path) -> ChangesFuture<'a, Opened> {
         self.opened.lock().unwrap().push(folder.to_path_buf());
         Box::pin(async move {
@@ -131,12 +148,19 @@ impl GuideStore for NoGuides {
 #[derive(Default)]
 struct Audit {
     fails: Mutex<bool>,
+    stuck: Mutex<Option<Arc<Semaphore>>>,
+    recorded: AtomicUsize,
 }
 
 impl ChangesAudit for Audit {
     fn record(&self, _: ChangesAuditRecord) -> ConversationFuture<'_, ()> {
         let fails = *self.fails.lock().unwrap();
+        let stuck = self.stuck.lock().unwrap().clone();
         Box::pin(async move {
+            if let Some(stuck) = stuck {
+                stuck.acquire().await.unwrap().forget();
+            }
+            self.recorded.fetch_add(1, Ordering::SeqCst);
             match fails {
                 true => Err(ConversationError::Audit),
                 false => Ok(()),
@@ -327,6 +351,22 @@ async fn spec_pushreview_007_a_slow_repository_is_read_once_at_a_time() {
     assert_eq!(waiting.repository.asked.lock().unwrap().len(), 1);
 }
 
+#[tokio::test(start_paused = true)]
+async fn spec_pushreview_007_a_stuck_record_does_not_hold_the_review() {
+    let waiting = Waiting::on("Bash", json!({"command": "git push"})).await;
+    let stuck = Arc::new(Semaphore::new(0));
+    *waiting.audit.stuck.lock().unwrap() = Some(stuck.clone());
+    let began = tokio::time::Instant::now();
+    assert_eq!(waiting.whole().await.get("push"), None);
+    assert!(began.elapsed() < Duration::from_secs(4));
+    assert_eq!(waiting.audit.recorded.load(Ordering::SeqCst), 0);
+    stuck.add_permits(1);
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert_eq!(waiting.audit.recorded.load(Ordering::SeqCst), 1);
+    *waiting.audit.stuck.lock().unwrap() = None;
+    assert!(waiting.whole().await.get("push").is_some());
+}
+
 #[tokio::test]
 async fn spec_pushreview_005_the_commands_own_folder_is_read() {
     for (named, read) in [
@@ -334,6 +374,7 @@ async fn spec_pushreview_005_the_commands_own_folder_is_read() {
         (json!("/work/inner"), Some("/work/inner")),
         (json!("inner"), Some("/work/inner")),
         (Value::Null, Some("/work")),
+        (json!("inner/.."), Some("/work")),
         (json!("/other"), None),
         (json!("../other"), None),
         (json!(7), None),

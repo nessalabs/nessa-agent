@@ -17,14 +17,14 @@ gateway. It is part of what `reviews.read` answers, for every client.
   Required scenarios: a-known-branch-gets-what-it-lacks, a-new-branch-gets-what-the-remote-lacks
 - **PUSHREVIEW-003**: At most 20 commits are told, each title cut to 200 characters, with the number left out. Characters that hide or reorder text are shown as “�”.
   Required scenarios: twenty-commits-and-the-number-left-out, a-title-hides-nothing
-- **PUSHREVIEW-004**: Nothing is told when Git would refuse the push, when it would take commits away from the remote, or when Git's settings could send more than the named branch or send it elsewhere.
+- **PUSHREVIEW-004**: Nothing is told when Git would refuse the push, when it would take commits away from the remote, or when Git's settings could send more than the named branch or send it elsewhere, or to more than one address.
   Required scenarios: what-git-would-refuse-or-change-is-not-told, settings-that-send-more-or-elsewhere, a-push-that-takes-commits-away, a-folder-that-is-no-repository-tells-nothing
-- **PUSHREVIEW-005**: `reviews.read` carries it as `push` on the agent's own review of a command, and on no other. A folder the command names is read when it is inside the chat's; otherwise the chat's folder is.
-  Required scenarios: the-review-says-what-a-push-would-send, the-commands-own-folder-is-read, any-other-review-has-no-push
+- **PUSHREVIEW-005**: `reviews.read` carries it as `push` on the agent's own review of a command, and on no other. A command that names no folder is read in the chat's. A folder it names is read only when it really is inside the chat's, links followed; otherwise nothing is told.
+  Required scenarios: the-review-says-what-a-push-would-send, the-commands-own-folder-is-read, a-link-out-of-the-chats-folder-tells-nothing, any-other-review-has-no-push
 - **PUSHREVIEW-006**: A review read in parts stays one answer: later parts show what the first showed that reader. Reading from the start reads the repository again.
   Required scenarios: later-parts-belong-to-the-first
-- **PUSHREVIEW-007**: A push that can not be read, in three seconds or because reading changes is refused or not recorded, never keeps the review from being read. A chat reads one push at a time.
-  Required scenarios: the-review-is-read-when-the-push-is-not, a-slow-repository-is-read-once-at-a-time
+- **PUSHREVIEW-007**: A push that can not be read, in three seconds counted from asking whether the person may, or because reading changes is refused or not recorded, never keeps the review from being read. A record once begun is finished, also after those seconds. A chat reads one push at a time.
+  Required scenarios: the-review-is-read-when-the-push-is-not, a-slow-repository-is-read-once-at-a-time, a-stuck-record-does-not-hold-the-review
 
 ## Plan
 

@@ -78,6 +78,10 @@ impl SmallRepository {
 }
 
 impl RepositoryReader for SmallRepository {
+    fn resolve<'a>(&'a self, folder: &'a Path) -> ChangesFuture<'a, Option<PathBuf>> {
+        self.told(|_| Some(folder.to_path_buf()))
+    }
+
     fn open<'a>(&'a self, folder: &'a Path) -> ChangesFuture<'a, Opened> {
         let is_one = folder == Path::new(REPOSITORY);
         self.told(|_| match is_one {

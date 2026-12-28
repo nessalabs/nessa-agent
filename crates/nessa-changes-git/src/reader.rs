@@ -303,7 +303,8 @@ impl Git {
     ) -> Result<bool, SourceError> {
         let url = |args: &[&str]| self.as_the_person_runs_it(repository, args);
         let from = url(&["remote", "get-url", "--all", remote])?;
-        Ok(from == url(&["remote", "get-url", "--push", "--all", remote])?)
+        let to = url(&["remote", "get-url", "--push", "--all", remote])?;
+        Ok(from == to && to.lines().count() == 1)
     }
 
     fn configured_push(
@@ -964,6 +965,11 @@ async fn blocking<T: Send + 'static>(
 }
 
 impl RepositoryReader for GitRepositoryReader {
+    fn resolve<'a>(&'a self, folder: &'a Path) -> ChangesFuture<'a, Option<PathBuf>> {
+        let folder = folder.to_path_buf();
+        Box::pin(blocking(move || Ok(std::fs::canonicalize(folder).ok())))
+    }
+
     fn open<'a>(&'a self, folder: &'a Path) -> ChangesFuture<'a, Opened> {
         let (reader, folder) = (self.0.clone(), folder.to_path_buf());
         Box::pin(blocking(move || reader.open_now(&folder)))

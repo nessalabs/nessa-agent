@@ -42,6 +42,9 @@ impl Disk {
 }
 
 impl RepositoryReader for Disk {
+    fn resolve<'a>(&'a self, folder: &'a Path) -> ChangesFuture<'a, Option<PathBuf>> {
+        Box::pin(async move { Ok(Some(folder.to_path_buf())) })
+    }
     fn open<'a>(&'a self, folder: &'a Path) -> ChangesFuture<'a, Opened> {
         let opened = if folder == Path::new("/repo") {
             Opened::Repository(root())

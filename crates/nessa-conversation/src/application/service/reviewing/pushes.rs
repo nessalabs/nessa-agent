@@ -11,7 +11,8 @@ use nessa_session_view::view::{
     ConversationPush, ConversationPushedCommit,
 };
 use std::collections::HashMap;
-use std::path::{Component, PathBuf};
+use std::future::Future;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -29,10 +30,14 @@ struct Reader {
     surface: String,
 }
 
+#[derive(Clone, Default)]
+struct Turn(Arc<tokio::sync::Mutex<()>>);
+
 #[derive(Default)]
 pub(in crate::application::service) struct ShownPushes {
     shown: Mutex<Shown>,
-    turn: Arc<tokio::sync::Mutex<()>>,
+    admitting: Turn,
+    reading: Turn,
 }
 
 struct AskedPush {
@@ -43,6 +48,20 @@ struct AskedPush {
 impl ShownPushes {
     fn shown(&self) -> MutexGuard<'_, Shown> {
         self.shown.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl Turn {
+    async fn take<T: Send + 'static>(
+        &self,
+        work: impl Future<Output = T> + Send + 'static,
+    ) -> Option<T> {
+        let held = self.0.clone().lock_owned().await;
+        let work = nessa_telemetry::spawn(async move {
+            let _held = held;
+            work.await
+        });
+        work.await.ok()
     }
 }
 
@@ -65,14 +84,25 @@ impl ConversationService {
             principal: caller.principal_id.clone(),
             surface: caller.surface_id.clone(),
         };
-        let may = self.admit_changes(caller, id, AccessAction::ChangesRead);
-        let may = may.await.is_ok();
+        let until = nessa_timer::clock::now() + PUSH_READ_LIMIT;
+        let may = self.may_read_push(id, caller, &live.shown_pushes.admitting);
+        let may = matches!(
+            nessa_timer::clock::timeout_at(until, may).await,
+            Ok(Some(true))
+        );
         let before = live.shown_pushes.shown().get(&reader).cloned();
         if let (true, Some(before)) = (offset > 0, before) {
             return Ok(before.filter(|_| may));
         }
         let push = match may {
-            true => self.read_push(id, &live.shown_pushes.turn, asked).await,
+            true => {
+                let read = self.read_push(id, &live.shown_pushes.reading, asked);
+                let read = nessa_timer::clock::timeout_at(until, read).await;
+                read.unwrap_or_else(|_| {
+                    tracing::warn!("a waiting push was not read in time");
+                    None
+                })
+            }
             false => None,
         };
         let push = push.map(push_view);
@@ -86,43 +116,37 @@ impl ConversationService {
         Ok(push)
     }
 
-    async fn read_push(
+    async fn may_read_push(
         &self,
         id: &ConversationId,
-        turn: &Arc<tokio::sync::Mutex<()>>,
-        asked: AskedPush,
-    ) -> Option<Push> {
+        caller: &ConversationCaller,
+        turn: &Turn,
+    ) -> Option<bool> {
+        let (service, id, caller) = (self.clone(), id.clone(), caller.clone());
+        let admitted = async move {
+            let asked = service.admit_changes(&caller, &id, AccessAction::ChangesRead);
+            asked.await.is_ok()
+        };
+        turn.take(admitted).await
+    }
+
+    async fn read_push(&self, id: &ConversationId, turn: &Turn, asked: AskedPush) -> Option<Push> {
         let changes = self.inner.reading.changes()?;
         let ConversationFolder::Folder(folder) = self.conversation_folder(id).await.ok()? else {
             return None;
         };
-        let folder = within(folder, asked.folder)?;
-        let turn = turn.clone();
         let read = async move {
-            let held = turn.lock_owned().await;
-            let read = nessa_telemetry::spawn(async move {
-                let _held = held;
-                changes.push(&folder, &asked.command).await
-            });
-            read.await
+            let named = asked.folder.as_deref();
+            changes.push(&folder, named, &asked.command).await
         };
-        match nessa_timer::clock::timeout(PUSH_READ_LIMIT, read).await {
-            Ok(Ok(Ok(push))) => push,
-            unread => {
-                tracing::warn!(?unread, "the commits of a waiting push could not be read");
+        match turn.take(read).await? {
+            Ok(push) => push,
+            Err(error) => {
+                tracing::warn!(?error, "the commits of a waiting push could not be read");
                 None
             }
         }
     }
-}
-
-fn within(chat: PathBuf, named: Option<PathBuf>) -> Option<PathBuf> {
-    let Some(named) = named else {
-        return Some(chat);
-    };
-    let folder = chat.join(named);
-    let goes_up = folder.components().any(|part| part == Component::ParentDir);
-    (!goes_up && folder.starts_with(&chat)).then_some(folder)
 }
 
 fn asked_push(review: &ConversationPermission) -> Option<AskedPush> {

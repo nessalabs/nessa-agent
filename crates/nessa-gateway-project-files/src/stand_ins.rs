@@ -26,6 +26,10 @@ fn no_repository<'a, T: Send + 'a>() -> ChangesFuture<'a, T> {
 }
 
 impl RepositoryReader for NoRepository {
+    fn resolve<'a>(&'a self, _: &'a Path) -> ChangesFuture<'a, Option<PathBuf>> {
+        no_repository()
+    }
+
     fn open<'a>(&'a self, _: &'a Path) -> ChangesFuture<'a, Opened> {
         no_repository()
     }

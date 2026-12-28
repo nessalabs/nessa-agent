@@ -93,6 +93,7 @@ pub enum BlobRead {
 }
 
 pub trait RepositoryReader: Send + Sync {
+    fn resolve<'a>(&'a self, folder: &'a Path) -> ChangesFuture<'a, Option<PathBuf>>;
     fn open<'a>(&'a self, folder: &'a Path) -> ChangesFuture<'a, Opened>;
     fn base<'a>(&'a self, repository: &'a RepositoryRoot) -> ChangesFuture<'a, BaseFacts>;
     fn push<'a>(

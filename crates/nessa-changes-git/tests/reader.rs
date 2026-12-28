@@ -829,9 +829,13 @@ fn commit(dir: &Path, title: &str) {
 }
 
 async fn would_push(dir: &Path, line: &str) -> Option<Push> {
+    would_push_in(dir, None, line).await
+}
+
+async fn would_push_in(dir: &Path, named: Option<&Path>, line: &str) -> Option<Push> {
     let argv: Vec<String> = line.split(' ').map(str::to_owned).collect();
     let command = PushCommand::read(&argv).unwrap();
-    service().push(dir, &command).await.unwrap()
+    service().push(dir, named, &command).await.unwrap()
 }
 
 fn told(push: Option<Push>) -> Option<(String, Vec<String>, u64)> {
@@ -925,6 +929,13 @@ async fn spec_pushreview_004_what_git_would_refuse_or_change_is_not_told() {
         assert_eq!(would_push(dir, "git push origin main").await, None, "{key}");
         git(dir, &["config", "--unset", key]);
     }
+    let twice = ["config", "--add", "remote.origin.url", "/elsewhere"];
+    git(dir, &twice);
+    assert_eq!(would_push(dir, "git push origin main").await, None);
+    git(
+        dir,
+        &["config", "--unset", "remote.origin.url", "/elsewhere"],
+    );
     assert!(would_push(dir, "git push origin main").await.is_some());
     git(dir, &["config", "push.default", "upstream"]);
     assert_eq!(would_push(dir, "git push origin main").await, None);
@@ -947,6 +958,34 @@ async fn spec_pushreview_004_a_push_that_takes_commits_away() {
     for line in ["git push", "git push --force", "git push origin +main"] {
         assert_eq!(would_push(dir, line).await, None, "{line}");
     }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn spec_pushreview_005_a_link_out_of_the_chats_folder_tells_nothing() {
+    use std::os::unix::fs::symlink;
+    let Pushable { work, _remote } = pushable();
+    let chat = TempDir::new().unwrap();
+    let place = chat.path();
+    std::fs::rename(work.path(), place.join("inner")).unwrap();
+    symlink("inner", place.join("in")).unwrap();
+    let outside = pushable();
+    symlink(outside.work.path(), place.join("out")).unwrap();
+    for (named, shown) in [
+        ("inner", true),
+        ("in", true),
+        ("out", false),
+        ("gone", false),
+    ] {
+        let push = would_push_in(place, Some(Path::new(named)), "git push").await;
+        assert_eq!(push.is_some(), shown, "{named}");
+    }
+    let beside = TempDir::new().unwrap();
+    let linked = beside.path().join("chat");
+    symlink(place, &linked).unwrap();
+    let named = linked.join("inner");
+    let push = would_push_in(&linked, Some(&named), "git push").await;
+    assert!(push.is_some(), "the chat's own folder may be a link");
 }
 
 #[tokio::test]

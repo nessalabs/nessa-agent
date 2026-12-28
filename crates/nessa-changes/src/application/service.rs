@@ -172,12 +172,32 @@ impl ChangesService {
     pub async fn push(
         &self,
         folder: &Path,
+        named: Option<&Path>,
         command: &PushCommand,
     ) -> Result<Option<Push>, ChangesError> {
-        match self.reader.open(folder).await? {
+        let Some(folder) = self.within(folder, named).await? else {
+            return Ok(None);
+        };
+        match self.reader.open(&folder).await? {
             Opened::FolderMissing | Opened::NotRepository => Ok(None),
             Opened::Repository(repository) => Ok(self.reader.push(&repository, command).await?),
         }
+    }
+
+    async fn within(
+        &self,
+        folder: &Path,
+        named: Option<&Path>,
+    ) -> Result<Option<PathBuf>, ChangesError> {
+        let Some(named) = named else {
+            return Ok(Some(folder.to_path_buf()));
+        };
+        let named = self.reader.resolve(&folder.join(named)).await?;
+        let folder = self.reader.resolve(folder).await?;
+        Ok(named
+            .zip(folder)
+            .filter(|(named, folder)| named.starts_with(folder))
+            .map(|(named, _)| named))
     }
 
     pub async fn read_page(
