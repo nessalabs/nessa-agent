@@ -3927,6 +3927,37 @@ async fn spec_prul_011_a_rule_for_all_projects_is_one_persons_and_holds_in_their
     );
     assert_eq!(told(loose).await, [everywhere.id.clone()]);
     assert!(told(team_chat).await.is_empty());
+    let kais_owner = Owner::person(org.clone(), kai.clone());
+    for (project, held) in [(&mine, 2), (&teams, 0)] {
+        let in_force = h
+            .service
+            .rules_in_force(&org, project.as_str(), &kais_owner, false, false)
+            .await
+            .unwrap();
+        assert_eq!(
+            in_force.len(),
+            held,
+            "a chat of kai's own, as their helper is"
+        );
+    }
+    for op in [RuleChangeOp::Propose, RuleChangeOp::AskQuestion] {
+        let refused = h
+            .service
+            .change_rule(
+                caller("org", "kai", "propose"),
+                RuleChangeRequest {
+                    text: Some("Another".into()),
+                    ..rule_change("all", op)
+                },
+            )
+            .await;
+        assert!(matches!(refused, Err(ConversationError::InvalidInput)));
+    }
+    assert!(!h
+        .service
+        .admits_project_read(&caller("org", "kai", "read"), "all")
+        .await
+        .unwrap());
     assert!(told(anas).await.is_empty());
 
     let listed = |who: &'static str, project: String| {
@@ -3994,6 +4025,25 @@ async fn spec_prul_011_a_rule_for_all_projects_is_one_persons_and_holds_in_their
         .validate_ask_rule_bases(&org, mine.as_str(), &owner, &citing(1))
         .await
         .unwrap();
+
+    ConversationSummaries::record(
+        h.store.as_ref(),
+        &my_chat,
+        ConversationSummary::after_asking(None, citing(1)),
+        mine.as_str(),
+        Some("kai"),
+    )
+    .await
+    .unwrap();
+    for (who, waiting) in [("kai", vec![my_chat.clone()]), ("ana", vec![])] {
+        assert_eq!(
+            h.store
+                .waiting_ask_conversations_in_project(&org, "all", Some(who))
+                .await
+                .unwrap(),
+            waiting
+        );
+    }
 
     let foreign = h
         .service

@@ -1263,14 +1263,14 @@ pub(super) fn waiting_ask_conversations_in_project(
                  FROM owner_decisions od
                  JOIN conversations c ON c.id = od.conversation_id
                  WHERE od.organization_id = ?1
-                   AND od.project_id = ?2
+                   AND (od.project_id = ?2 OR ?2 = ?4)
                    AND od.outcome IS NULL
                    AND c.owner_kind = 'person'
                    AND c.owner_id = ?3",
             )
             .map_err(failed)?;
         let mut rows = stmt
-            .query(params![organization, project_id, owner])
+            .query(params![organization, project_id, owner, ALL_PROJECTS])
             .map_err(failed)?;
         while let Some(row) = rows.next().map_err(failed)? {
             let raw: String = row.get(0).map_err(failed)?;

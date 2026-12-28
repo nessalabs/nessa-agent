@@ -1146,8 +1146,21 @@ p.decisions-overview-faint {
   }
 
   .decisions-overview-tools {
+    position: relative;
     order: 2;
+    width: 100%;
     margin-top: 6px;
+  }
+
+  .decisions-overview-filter {
+    position: static;
+  }
+
+  .decisions-overview-filter-panel {
+    right: auto;
+    left: 0;
+    max-width: 100%;
+    transform-origin: top left;
   }
 
   .decisions-overview-table th:nth-child(3),

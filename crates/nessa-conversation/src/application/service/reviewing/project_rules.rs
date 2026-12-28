@@ -1,6 +1,7 @@
 use nessa_agent_domain::agent_execution::executions::Initiator;
 use nessa_agent_domain::agent_execution::prompts::{ProjectRuleContext, UserMessage};
 use nessa_agent_ports::agent_execution::sessions::NoteDelivery;
+use nessa_auth_ports::application::app_credential::is_app_principal;
 use nessa_auth_ports::domain::{AppNamespace, OrganizationId, Owner, OwnerRef, PrincipalId};
 use nessa_conversation_core::decision_explain::cut_utf8_prefix;
 use nessa_conversation_core::project_rules::{
@@ -389,6 +390,17 @@ impl ConversationService {
         caller: &ConversationCaller,
         project_id: &str,
     ) -> Result<bool, ConversationError> {
+        if project_id == ALL_PROJECTS {
+            return Ok(false);
+        }
+        self.admits_rules_read(caller, project_id).await
+    }
+
+    pub async fn admits_rules_read(
+        &self,
+        caller: &ConversationCaller,
+        project_id: &str,
+    ) -> Result<bool, ConversationError> {
         let resolved = match self.resolve_project(caller, project_id).await {
             Ok(resolved) => resolved,
             Err(ConversationError::ChannelNotFound | ConversationError::InvalidInput) => {
@@ -436,12 +448,12 @@ impl ConversationService {
             .map(clean_rule_id)
             .transpose()?
             .map(ToOwned::to_owned);
-        if !self.admits_project_read(&caller, &project_id).await? {
+        if !self.admits_rules_read(&caller, &project_id).await? {
             return Err(ConversationError::ChannelNotFound);
         }
         let person = self.project_person(&caller)?;
         let resolved = self.resolve_project(&caller, &project_id).await?;
-        let all_rules = self
+        let mut all_rules = self
             .rules_in_force(
                 &caller.organization_id,
                 &project_id,
@@ -450,6 +462,9 @@ impl ConversationService {
                 include_history,
             )
             .await?;
+        if is_app_principal(&caller.principal_id) {
+            all_rules.retain(|rule| rule.project_id == project_id);
+        }
         let proposals = self
             .inner
             .summaries
@@ -498,7 +513,7 @@ impl ConversationService {
                 include_history,
             )
             .await?;
-        if project_id != ALL_PROJECTS && matches!(owner.subject(), OwnerRef::Person(_)) {
+        if self.takes_all_projects_rules(project_id, owner).await? {
             rules.extend(
                 self.inner
                     .summaries
@@ -513,6 +528,28 @@ impl ConversationService {
             );
         }
         Ok(rules)
+    }
+
+    async fn takes_all_projects_rules(
+        &self,
+        project_id: &str,
+        owner: &Owner,
+    ) -> Result<bool, ConversationError> {
+        let own = |owner: &Owner| matches!(owner.subject(), OwnerRef::Person(_));
+        if project_id == ALL_PROJECTS || !own(owner) {
+            return Ok(false);
+        }
+        if rules_are_personal(project_id) {
+            return Ok(true);
+        }
+        let Some(channels) = self.channel_store() else {
+            return Ok(false);
+        };
+        let id = ChannelId::new(project_id).map_err(|_| ConversationError::InvalidInput)?;
+        Ok(channels
+            .get(&id)
+            .await?
+            .is_some_and(|channel| own(channel.owner())))
     }
 
     pub async fn project_rules_for_agent(
@@ -725,6 +762,14 @@ impl ConversationService {
             fact,
         )? {
             return Err(ConversationError::ChannelNotFound);
+        }
+        if resolved.project_id == ALL_PROJECTS
+            && matches!(
+                request.op,
+                RuleChangeOp::Propose | RuleChangeOp::Reject | RuleChangeOp::AskQuestion
+            )
+        {
+            return Err(ConversationError::InvalidInput);
         }
         let now_ms = self.inner.clock.unix_milliseconds();
         let owner_scope = owner_scope_for_owner(&resolved.project_id, &resolved.owner);

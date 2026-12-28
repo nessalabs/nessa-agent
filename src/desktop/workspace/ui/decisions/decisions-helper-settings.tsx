@@ -513,7 +513,7 @@ function RulesLine({ insights }: { insights: DecisionInsights }) {
         <div className="decisions-helper-rules">
           <p className="decisions-overview-quiet">
             {scope === null && picked === null
-              ? "The helper reads these before asking you, and so do agents in your own projects."
+              ? "The helper and every agent in your own projects read these before asking you."
               : "The helper and every agent in the project read these before asking you."}
           </p>
           <ProjectRules

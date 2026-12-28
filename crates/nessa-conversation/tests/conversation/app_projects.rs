@@ -304,6 +304,36 @@ async fn spec_appright_012_an_app_reads_the_rules_of_its_own_project_and_with_ev
 }
 
 #[tokio::test]
+async fn spec_prul_011_an_app_reading_its_own_project_is_not_told_the_persons_rules_for_all() {
+    use crate::application::{RuleChangeOp, RuleChangeRequest};
+    let chats = Chats::with(PluginRight::ProjectsRead);
+    let own = chats.project_of(APP).await;
+    let service = &chats.fixture.service;
+    service
+        .change_rule(
+            caller("person", "rule"),
+            RuleChangeRequest {
+                project_id: "all".into(),
+                op: RuleChangeOp::Confirm,
+                rule_id: None,
+                proposal_id: None,
+                base_rev: None,
+                text: Some("Never ship on Fridays".into()),
+                source: None,
+            },
+        )
+        .await
+        .unwrap();
+    for (by, told) in [(caller("person", "read"), 1), (caller(APP, "read"), 0)] {
+        let read = service
+            .project_rules(by, own.id().to_string(), None, false, false)
+            .await
+            .unwrap();
+        assert_eq!(read.rules.len(), told);
+    }
+}
+
+#[tokio::test]
 async fn spec_appright_012_what_an_app_makes_and_copies_is_recorded_as_the_apps() {
     use crate::application::{SettingsChange, SettingsOutcome};
     let chats = Chats::with(PluginRight::ProjectsChangeEverywhere);

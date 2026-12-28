@@ -61,6 +61,12 @@ stateDiagram-v2
     Confirmed --> Declined: projects.changeRule(decline, person, baseRev == rev)
 ```
 
+A person's own rules for all projects follow the same transitions under the
+reserved project identifier `all`, in that person's scope. Only that person
+changes them, and they are never proposed or asked about. They hold beside the
+project's own rules wherever that person owns the project, and a change
+refreshes their waiting asks in every project.
+
 ## Who owns what
 
 - **Rule records, history, proposals, and rule-question rows**: `project_rules`,

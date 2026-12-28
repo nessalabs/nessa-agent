@@ -34,12 +34,14 @@ export function EditRule({
   onText,
   onSave,
   onCancel,
+  children,
 }: {
   text: string
   busy: boolean
   onText: (text: string) => void
   onSave: (text: string) => void
   onCancel: () => void
+  children?: ReactNode
 }) {
   return (
     <form
@@ -64,6 +66,7 @@ export function EditRule({
         disabled={busy}
         onChange={(event) => onText(event.target.value)}
       />
+      {children}
       <Button type="submit" size="sm" disabled={busy || !text.trim()}>
         Save
       </Button>
@@ -107,6 +110,16 @@ export function ProjectRules({
     )
   }
   const failure = savedIn === projectId ? saving.failure : undefined
+  const everywhere = (rule: ProjectRule) =>
+    projectId !== null && rule.allProjectsId ? (
+      <Badge
+        variant="secondary"
+        className="decisions-overview-tag"
+        data-decisions-rule-everywhere=""
+      >
+        All projects
+      </Badge>
+    ) : null
   const row = (rule: ProjectRule) =>
     editing?.id === rule.id ? (
       <EditRule
@@ -124,22 +137,16 @@ export function ProjectRules({
           setEditing(undefined)
           focusLater(`[data-decisions-rule-menu="${rule.id}"]`)
         }}
-      />
+      >
+        {everywhere(rule)}
+      </EditRule>
     ) : (
       <>
         <span className="decisions-overview-item">
           <span>{rule.text}</span>
           <span className="decisions-overview-faint">{rule.source}</span>
         </span>
-        {projectId !== null && rule.allProjectsId ? (
-          <Badge
-            variant="secondary"
-            className="decisions-overview-tag"
-            data-decisions-rule-everywhere=""
-          >
-            All projects
-          </Badge>
-        ) : null}
+        {everywhere(rule)}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
@@ -234,7 +241,7 @@ export function ProjectRules({
         </p>
       ) : rules.length === 0 && !truncated ? (
         <p className="decisions-overview-quiet" data-decisions-rules-empty="">
-          No rules yet.
+          {projectId === null ? "No rules for all projects yet." : "No rules yet."}
         </p>
       ) : (
         <>

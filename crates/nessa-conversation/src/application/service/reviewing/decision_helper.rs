@@ -12,7 +12,7 @@ use nessa_conversation_core::decision_helper::{
     MAX_HELPER_NOTE_SOURCE_BYTES, MAX_SCREENING_REASON_BYTES, MAX_WHY_YOU_BYTES,
     SCREENING_TIMEOUT_MS,
 };
-use nessa_conversation_core::project_rules::normalize_topic_key;
+use nessa_conversation_core::project_rules::{normalize_topic_key, ALL_PROJECTS};
 use nessa_conversation_core::ConversationId;
 use nessa_session_view::domain::{
     ConversationApprovalMode, ConversationModelId, ConversationSummary, SettledAsk,
@@ -76,7 +76,7 @@ Call `decision_screen` at most once per ask with a `prediction` (`{ option, conf
 - Use verdict `surface` when the person needs to decide, supplying `stakes` (`low`, `medium`, or `high`) and a concise one-line `whyYou`.
 - Use verdict `answer` ONLY when answering is on for this project, one choice is marked `undo: easy` and has no `picks`, and project context or the person's notes clearly point to it. Give its index in `choice` and a one-line `answerReason` naming what it rests on; the person reads that reason and can change the answer. When unsure, use `surface`.
 On `learn-<askId>` turns, update your notes about how the person decides using `helper_notes_edit`. An outcome with `settledBy: helper` was your own, not the person's: never note it as their preference.
-On `reason-<askId>` turns, absorb the person's reason into your notes and optionally propose a reusable project rule using `helper_propose_rule`.";
+On `reason-<askId>` turns, absorb the person's reason into your notes and optionally propose a reusable project rule using `helper_propose_rule`. A rule marked `forAllProjects` is the person's own for every project: follow it, but never propose a change to it.";
 
 #[derive(Clone, Debug)]
 pub struct DecisionScreenInput {
@@ -1761,7 +1761,13 @@ impl ConversationService {
         let (_, rules) = self.project_rules_for_agent(source).await?;
         let rules_json: Vec<Value> = rules
             .into_iter()
-            .map(|r| json!({ "id": r.id, "rev": r.rev, "text": r.text }))
+            .map(|r| {
+                let mut told = json!({ "id": r.id, "rev": r.rev, "text": r.text });
+                if r.project_id == ALL_PROJECTS {
+                    told["forAllProjects"] = json!(true);
+                }
+                told
+            })
             .collect();
         let notes = self.helper_notes_of(&binding).await?;
         if notes.truncated {
