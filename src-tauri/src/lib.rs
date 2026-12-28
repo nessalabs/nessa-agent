@@ -53,7 +53,7 @@ mod tray;
 mod updater;
 mod vault;
 
-use composition::HostDependencies;
+use composition::{BrowserDeps, GatewayDeps, HostComposition, ShellDeps, VaultDeps};
 use gateway::application::Gateway;
 use settings::SettingsStore;
 use std::time::Duration;
@@ -249,12 +249,14 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
                 observed.observe(webview.label(), payload.url().as_str());
                 if webview.label() == desktop_window::DESKTOP_WINDOW {
                     let app = webview.app_handle();
-                    if let Some(deps) = app.try_state::<HostDependencies>() {
-                        deps.browser_commands.clear();
+                    if let Some(browser) = app.try_state::<BrowserDeps>() {
+                        browser.browser_commands.clear();
                         if let Some(forwards) = app.try_state::<preview_forward::Forwards>() {
                             forwards.clear();
                         }
-                        deps.call_pill.desktop_page_reloading();
+                    }
+                    if let Some(shell) = app.try_state::<ShellDeps>() {
+                        shell.call_pill.desktop_page_reloading();
                     }
                 }
             }
@@ -326,8 +328,8 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
                 }
             };
             app.manage(startup::HostStartup::Ready);
-            app.manage(deps.clone());
-            let settings = deps.settings.load();
+            deps.manage_all(app.handle());
+            let settings = deps.shell.settings.load();
             let links = roles::Links {
                 ports: app_link::LinkPorts {
                     launcher: launcher.clone(),
@@ -377,8 +379,8 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
                 }
                 if let WindowEvent::Focused(in_front) = event {
                     let app = window.app_handle();
-                    if let Some(deps) = app.try_state::<HostDependencies>() {
-                        deps.call_pill.desktop_front_changed(*in_front);
+                    if let Some(shell) = app.try_state::<ShellDeps>() {
+                        shell.call_pill.desktop_front_changed(*in_front);
                     }
                 }
                 if let WindowEvent::CloseRequested { api, .. } = event {
@@ -402,8 +404,8 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
             if matches!(event, WindowEvent::Destroyed)
                 && window.label() == desktop_window::DESKTOP_WINDOW
             {
-                if let Some(deps) = window.try_state::<HostDependencies>() {
-                    deps.browser_commands.clear();
+                if let Some(browser) = window.try_state::<BrowserDeps>() {
+                    browser.browser_commands.clear();
                     if let Some(forwards) = window.try_state::<preview_forward::Forwards>() {
                         forwards.clear();
                     }
@@ -449,11 +451,17 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
                     link.forget_link_file();
                 }
                 browser_loop.clear();
-                if let Some(deps) = composition::resolve(app) {
-                    deps.vault.close();
-                    deps.ssh_hosts.end();
-                    review_notices::infrastructure::leave_before_exit(app);
-                    stop_agents_if_asked(&*deps.settings, deps.gateway.as_deref());
+                if let Some(vault) = app.try_state::<VaultDeps>() {
+                    vault.vault.close();
+                }
+                if let Some(browser) = app.try_state::<BrowserDeps>() {
+                    browser.ssh_hosts.end();
+                }
+                review_notices::infrastructure::leave_before_exit(app);
+                if let (Some(shell), Some(gateway)) =
+                    (app.try_state::<ShellDeps>(), app.try_state::<GatewayDeps>())
+                {
+                    stop_agents_if_asked(&*shell.settings, gateway.gateway.as_deref());
                 }
             }
         });
@@ -508,7 +516,7 @@ fn assemble_host(
     own_executable: Option<&std::path::Path>,
     stage: &str,
     browser_commands: crate::preview_pane::BrowserCommands,
-) -> Result<HostDependencies, startup::StartupRefusal> {
+) -> Result<HostComposition, startup::StartupRefusal> {
     #[cfg(desktop)]
     if role.owns(app_link::Duty::Updater) {
         app.plugin(tauri_plugin_updater::Builder::new().build())
@@ -540,7 +548,7 @@ fn assemble_host(
             .map_err(|error| error.to_string()),
         folder: own_executable.and_then(|own| app_link::nessa_folder(own, role)),
     };
-    HostDependencies::assemble(app, stage.to_owned(), browser_commands, role, place)
+    HostComposition::assemble(app, stage.to_owned(), browser_commands, role, place)
 }
 
 fn stop_agents_if_asked(settings: &dyn SettingsStore, gateway: Option<&Gateway>) {

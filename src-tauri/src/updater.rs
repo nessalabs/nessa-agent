@@ -9,6 +9,8 @@ use serde::Serialize;
 use tauri::{AppHandle, Manager};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
+use crate::composition::UpdateDeps;
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Release {
@@ -157,7 +159,11 @@ impl ReleaseSource for SimulatedReleases {
         let app = self.app.clone();
         let version = self.version.clone();
         Box::pin(async move {
-            app.manage(SimulatedUpdate(version.clone()));
+            if let Some(deps) = app.try_state::<UpdateDeps>() {
+                if let Ok(mut held) = deps.state.simulated.lock() {
+                    *held = Some(version.clone());
+                }
+            }
             eprintln!(
                 "[nessa] {SIMULATED_UPDATE}={version}: offering a simulated update. \
                  The release endpoint was not asked and nothing was downloaded."
@@ -171,21 +177,26 @@ impl ReleaseSource for SimulatedReleases {
     }
 }
 
-#[cfg(debug_assertions)]
-struct SimulatedUpdate(String);
-
 struct PanelOutcome(AppHandle);
 
 impl CheckOutcome for PanelOutcome {
     fn offering(&self) -> Offering {
-        match self.0.try_state::<Announced>() {
-            Some(_) => Offering::AnUpdate,
-            None => Offering::Nothing,
+        let offered = self
+            .0
+            .try_state::<UpdateDeps>()
+            .is_some_and(|deps| deps.state.announced.lock().is_ok_and(|held| held.is_some()));
+        match offered {
+            true => Offering::AnUpdate,
+            false => Offering::Nothing,
         }
     }
 
     fn announce(&self, release: &Release) {
-        self.0.manage(Announced(release.clone()));
+        if let Some(deps) = self.0.try_state::<UpdateDeps>() {
+            if let Ok(mut held) = deps.state.announced.lock() {
+                *held = Some(release.clone());
+            }
+        }
         crate::roles::publish_state(&self.0);
     }
 
@@ -194,16 +205,28 @@ impl CheckOutcome for PanelOutcome {
     }
 }
 
-struct Announced(Release);
+type PendingSlot = Arc<Mutex<Option<Update>>>;
 
-struct PendingUpdate(Mutex<Option<Update>>);
+#[derive(Default)]
+pub struct UpdateState {
+    announced: Mutex<Option<Release>>,
+    pending: Mutex<Option<PendingSlot>>,
+    #[cfg(debug_assertions)]
+    simulated: Mutex<Option<String>>,
+}
 
 fn retain(app: &AppHandle, update: Update) {
-    if let Some(pending) = app.try_state::<PendingUpdate>() {
-        refill(&pending.0, update);
+    let Some(deps) = app.try_state::<UpdateDeps>() else {
+        return;
+    };
+    let Ok(mut slot) = deps.state.pending.lock() else {
+        return;
+    };
+    if let Some(pending) = slot.as_ref() {
+        refill(pending, update);
         return;
     }
-    app.manage(PendingUpdate(Mutex::new(Some(update))));
+    *slot = Some(Arc::new(Mutex::new(Some(update))));
 }
 
 fn refill<T>(slot: &Mutex<Option<T>>, value: T) {
@@ -304,12 +327,22 @@ fn replaceable(executable: &Path) -> Replaceable {
 }
 
 pub fn announced(app: &AppHandle) -> Option<Release> {
-    app.try_state::<Announced>().map(|state| state.0.clone())
+    app.try_state::<UpdateDeps>().and_then(|deps| {
+        deps.state
+            .announced
+            .lock()
+            .ok()
+            .and_then(|held| held.clone())
+    })
 }
 
 pub fn installing(app: &AppHandle) -> bool {
-    app.try_state::<PendingUpdate>()
-        .is_some_and(|pending| pending.0.lock().is_ok_and(|held| held.is_none()))
+    app.try_state::<UpdateDeps>().is_some_and(|deps| {
+        deps.state.pending.lock().is_ok_and(|slot| {
+            slot.as_ref()
+                .is_some_and(|pending| pending.lock().is_ok_and(|held| held.is_none()))
+        })
+    })
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize)]
@@ -401,18 +434,25 @@ impl NotInstalling {
 }
 
 pub fn install(app: &AppHandle, asked: &str) {
+    let update_deps = app.try_state::<UpdateDeps>();
     #[cfg(debug_assertions)]
-    let simulated = app
-        .try_state::<SimulatedUpdate>()
-        .map(|state| state.0.clone());
+    let simulated = update_deps.as_ref().and_then(|deps| {
+        deps.state
+            .simulated
+            .lock()
+            .ok()
+            .and_then(|held| held.clone())
+    });
     #[cfg(not(debug_assertions))]
     let simulated: Option<String> = None;
 
-    let pending = app.try_state::<PendingUpdate>();
+    let pending = update_deps
+        .as_ref()
+        .and_then(|deps| deps.state.pending.lock().ok().and_then(|slot| slot.clone()));
     let update = match begin_install(
         simulated,
         std::env::current_exe(),
-        pending.as_ref().map(|state| &state.0),
+        pending.as_deref(),
         asked,
         |update| update.version.as_str(),
     ) {

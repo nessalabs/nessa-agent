@@ -2,11 +2,11 @@ use std::path::Path;
 
 use tauri::State;
 
-use crate::composition::HostDependencies;
+use crate::composition::GatewayDeps;
 use crate::platform::Host;
 
 #[tauri::command]
-pub fn open_gateway_config(deps: State<'_, HostDependencies>) -> Result<(), String> {
+pub fn open_gateway_config(deps: State<'_, GatewayDeps>) -> Result<(), String> {
     open_config(deps.gateway_config.as_deref(), crate::platform::current())
 }
 

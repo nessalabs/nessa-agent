@@ -12,7 +12,7 @@ use crate::{
         },
         domain::value_objects::{CredentialSaveCaller, CredentialSaveRefusal},
     },
-    composition::HostDependencies,
+    composition::CredentialDeps,
     panel,
 };
 
@@ -160,7 +160,7 @@ fn spawn_save(
 #[tauri::command]
 pub async fn save_agent_api_key(
     window: WebviewWindow,
-    deps: State<'_, HostDependencies>,
+    deps: State<'_, CredentialDeps>,
     agent: String,
     key: String,
 ) -> Result<SaveAgentApiKeyResponse, SaveAgentApiKeyFailure> {

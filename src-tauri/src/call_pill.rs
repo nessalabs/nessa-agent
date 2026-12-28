@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, State, WebviewWindow};
 
-use crate::composition::HostDependencies;
+use crate::composition::ShellDeps;
 use crate::desktop_window::{self, DESKTOP_WINDOW};
 use crate::host;
 
@@ -334,7 +334,7 @@ fn only(window: &WebviewWindow, label: &str) -> Result<(), String> {
 #[tauri::command]
 pub fn call_pill_set(
     window: WebviewWindow,
-    deps: State<'_, HostDependencies>,
+    deps: State<'_, ShellDeps>,
     call: Option<CallPicture>,
     chat_shown: bool,
 ) -> Result<(), String> {
@@ -346,7 +346,7 @@ pub fn call_pill_set(
 #[tauri::command]
 pub fn call_pill_read(
     window: WebviewWindow,
-    deps: State<'_, HostDependencies>,
+    deps: State<'_, ShellDeps>,
 ) -> Result<Option<CallPicture>, String> {
     only(&window, CALL_WINDOW)?;
     Ok(deps.call_pill.read())
@@ -355,7 +355,7 @@ pub fn call_pill_read(
 #[tauri::command]
 pub fn call_pill_press(
     window: WebviewWindow,
-    deps: State<'_, HostDependencies>,
+    deps: State<'_, ShellDeps>,
     press: CallPress,
 ) -> Result<(), String> {
     only(&window, CALL_WINDOW)?;
