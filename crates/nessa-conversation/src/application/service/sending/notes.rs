@@ -13,6 +13,11 @@ use nessa_auth::domain::PrincipalId;
 use nessa_conversation_core::ConversationId;
 use std::sync::Arc;
 
+const TOLD_KEYS: &[&str] = &[
+    super::super::creating::step_agents::KEY,
+    super::super::lent_tools::KEY,
+];
+
 impl ConversationService {
     pub fn bind_note_authors(&self, grants: Arc<dyn ShareGrants>) {
         assert!(
@@ -26,23 +31,19 @@ impl ConversationService {
         id: &ConversationId,
         live: &LiveConversation,
     ) -> NoteCandidates {
-        let Some(snapshot) = live.agent.session().snapshot().await else {
+        let Some((marked, waiting, told)) = live
+            .agent
+            .session()
+            .read_snapshot(|snapshot| super::telling::read_notes(snapshot, TOLD_KEYS))
+            .await
+        else {
             return NoteCandidates::default();
         };
-        let (marked, waiting): (Vec<NoteRecord>, Vec<NoteRecord>) = snapshot
-            .notes
-            .iter()
-            .cloned()
-            .zip(snapshot.note_states())
-            .filter(|(note, state)| *state == NoteState::Pending && !note.from_nessa())
-            .map(|(note, _)| note)
-            .partition(|note| note.mark.is_some());
         let mut candidates = self.request_note_candidates(id, &waiting).await;
         self.host_note_candidates(id, &marked, &mut candidates)
             .await;
-        self.tell_steps(id, live, &snapshot, &mut candidates).await;
-        self.tell_lent_tools(id, live, &snapshot, &mut candidates)
-            .await;
+        self.tell_steps(id, live, &told, &mut candidates).await;
+        self.tell_lent_tools(id, live, &told, &mut candidates).await;
         candidates
     }
 
@@ -98,11 +99,14 @@ impl ConversationService {
         let _admission = self.admit().await?;
         let live = self.resolve(&id, &access).await?;
         let manager = live.agent.session();
-        let first = manager.snapshot().await.and_then(|snapshot| {
-            snapshot
-                .note(actor.principal_id(), actor.request_id())
-                .map(|note| note.delivery)
-        });
+        let first = manager
+            .read_snapshot(|snapshot| {
+                snapshot
+                    .note(actor.principal_id(), actor.request_id())
+                    .map(|note| note.delivery)
+            })
+            .await
+            .flatten();
         let (_steady, delivery) = self.shared_note(&id, &author, delivery, first).await?;
         let record = manager
             .record_note(NoteRequest {
@@ -122,9 +126,8 @@ impl ConversationService {
                 NoteRecordError::Storage(error) => ConversationError::Storage(error),
             })?;
         let state = manager
-            .snapshot()
+            .read_snapshot(|snapshot| snapshot.note_state(&record))
             .await
-            .map(|snapshot| snapshot.note_state(&record))
             .ok_or(ConversationError::Unavailable)?;
         Ok((record, state))
     }

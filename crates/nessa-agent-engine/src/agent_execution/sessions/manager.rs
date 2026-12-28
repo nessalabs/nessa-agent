@@ -245,6 +245,8 @@ pub struct SessionManager {
     expected: std::sync::Mutex<Option<ExpectedHandoff>>,
     shown_artifacts: std::sync::OnceLock<Arc<dyn ShownArtifacts>>,
     tasks: watch::Sender<()>,
+    #[cfg(any(test, feature = "test-support"))]
+    snapshot_clones: std::sync::atomic::AtomicUsize,
 }
 /// The handoff selected for the next fresh native-session attachment.
 ///
@@ -408,6 +410,8 @@ impl SessionManager {
             handoff: std::sync::Mutex::new(None),
             expected: std::sync::Mutex::new(None),
             shown_artifacts: std::sync::OnceLock::new(),
+            #[cfg(any(test, feature = "test-support"))]
+            snapshot_clones: std::sync::atomic::AtomicUsize::new(0),
         })
     }
     /// Ask the next preparation of this conversation to record `intent`: a
@@ -451,7 +455,23 @@ impl SessionManager {
     /// docs/agent_execution/lifecycle.md.
     pub async fn snapshot(&self) -> Option<SessionSnapshot> {
         let waiter = CallerWaiter::CommittedSnapshot(self.id.clone());
-        contain_caller_wake(waiter, async { self.evidence.lock().await.committed() }).await
+        let snapshot =
+            contain_caller_wake(waiter, async { self.evidence.lock().await.committed() }).await;
+        #[cfg(any(test, feature = "test-support"))]
+        if snapshot.is_some() {
+            self.snapshot_clones.fetch_add(1, Ordering::Relaxed);
+        }
+        snapshot
+    }
+    /// Number of full committed snapshot clones made through [`Self::snapshot`].
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn snapshot_clones(&self) -> usize {
+        self.snapshot_clones.load(Ordering::Relaxed)
+    }
+    /// Resets [`Self::snapshot_clones`] to zero.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn reset_snapshot_clones(&self) {
+        self.snapshot_clones.store(0, Ordering::Relaxed);
     }
     /// Reads the last snapshot acknowledged by storage in place, without
     /// cloning it, and returns what `read` makes of it. None until evidence
