@@ -64,6 +64,22 @@ function indentation(line) {
   return match ? match[1].length : 0
 }
 
+const YAML_ALIAS_PATTERN = /(?:^|[\s,{[:])\*[A-Za-z0-9_-]+/
+
+function flushEnvEntry(violations, relativePath, envEntry) {
+  if (!envEntry) return
+  const joined = envEntry.lines.join("\n")
+  if (referencesSecret(joined)) {
+    violations.push(
+      `${relativePath}:${envEntry.lineNumber}: ${envEntry.scope}-level env must not reference secrets.*; scope secrets to individual steps`,
+    )
+  } else if (YAML_ALIAS_PATTERN.test(joined)) {
+    violations.push(
+      `${relativePath}:${envEntry.lineNumber}: ${envEntry.scope}-level env must not use YAML aliases; inline non-secret values and scope secrets to individual steps`,
+    )
+  }
+}
+
 export function workflowSecurityViolations(relativePath, text) {
   const violations = []
   const lines = text.split(/\r?\n/)
@@ -77,13 +93,8 @@ export function workflowSecurityViolations(relativePath, text) {
   let envKeyIndent = -1
   let envEntry = null
 
-  function flushEnvEntry() {
-    if (!envEntry) return
-    if (referencesSecret(envEntry.lines.join("\n"))) {
-      violations.push(
-        `${relativePath}:${envEntry.lineNumber}: ${envEntry.scope}-level env must not reference secrets.*; scope secrets to individual steps`,
-      )
-    }
+  const flush = () => {
+    flushEnvEntry(violations, relativePath, envEntry)
     envEntry = null
   }
 
@@ -97,7 +108,7 @@ export function workflowSecurityViolations(relativePath, text) {
     const lineNumber = index + 1
 
     if (envScope !== null && indent <= envIndent) {
-      flushEnvEntry()
+      flush()
       envScope = null
       envIndent = -1
       envKeyIndent = -1
@@ -154,7 +165,7 @@ export function workflowSecurityViolations(relativePath, text) {
       } else {
         if (envKeyIndent === -1) envKeyIndent = indent
         if (indent <= envKeyIndent) {
-          flushEnvEntry()
+          flush()
           envEntry = {
             scope: envScope,
             lineNumber,
@@ -179,6 +190,6 @@ export function workflowSecurityViolations(relativePath, text) {
     }
   }
 
-  flushEnvEntry()
+  flush()
   return violations
 }

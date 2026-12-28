@@ -210,3 +210,31 @@ test("ignores quoted }} delimiters when scanning expression blocks for secrets",
   assert.match(violations[0], /job-level env/)
   assert.match(violations[1], /job-level env/)
 })
+
+test("rejects YAML aliases in workflow-level and job-level env blocks", () => {
+  const workflow = [
+    "jobs:",
+    "  producer:",
+    "    runs-on: ubuntu-latest",
+    "    steps:",
+    "      - env: &credentials",
+    "          TOKEN: ${{ secrets.TOKEN }}",
+    "        run: echo ok",
+    "  direct_alias:",
+    "    runs-on: ubuntu-latest",
+    "    env: *credentials",
+    "    steps:",
+    "      - run: echo ok",
+    "  merge_alias:",
+    "    runs-on: ubuntu-latest",
+    "    env:",
+    "      <<: *credentials",
+    "    steps:",
+    "      - run: echo ok",
+  ].join("\n")
+
+  const violations = workflowSecurityViolations(".github/workflows/release.yml", workflow)
+  assert.equal(violations.length, 2)
+  assert.match(violations[0], /YAML aliases/)
+  assert.match(violations[1], /YAML aliases/)
+})
