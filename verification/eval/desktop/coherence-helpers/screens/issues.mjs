@@ -54,6 +54,52 @@ export const screens = [
     ],
   },
   {
+    name: "issues-split-chats",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 520 },
+    open: async (page) => {
+      await issuesLayout(page)
+      const names = ["Split panes for", "Titlebar traffic"]
+      const pane = (name) => page.locator(`[data-pane-key][aria-label^="${name}"]`)
+      await page.locator(".issues-side").getByText("desktop-app").first().click()
+      await page.locator(".issues-add:visible").first().click()
+      await page.getByRole("button", { name: "Chats", exact: true }).click()
+      await page.locator(".project-chats").getByText(names[0]).first().click()
+      await page
+        .locator(".project-peek")
+        .getByRole("button", { name: "Open as a tab" })
+        .click()
+      await pane(names[0]).hover()
+      await pane(names[0]).getByRole("button", { name: "Pane actions" }).click()
+      await page.getByRole("menuitem", { name: "Open beside" }).click()
+      await page.getByRole("combobox").last().fill(names[1])
+      await page.getByRole("option").filter({ hasText: names[1] }).first().click()
+      await pane(names[1]).waitFor()
+      const tab = await page
+        .locator('.project-tabs [role="tab"][data-tab^="chat:"]')
+        .boundingBox()
+      const recents = await page.locator("[data-recents-zone]").first().boundingBox()
+      await page.mouse.move(tab.x + 60, tab.y + tab.height / 2)
+      await page.mouse.down()
+      await page.mouse.move(tab.x + 60, tab.y + 60, { steps: 4 })
+      await page.mouse.move(recents.x + 60, recents.y + recents.height / 2, { steps: 8 })
+      await page.mouse.up()
+      await page.locator(".project-page[data-stripless]").waitFor()
+      await page.waitForTimeout(600)
+      for (const name of names) {
+        await pane(name).hover()
+        await page.mouse.wheel(0, 300)
+      }
+      await page.waitForTimeout(600)
+    },
+    sources: [
+      "src/desktop/issues/ui/project-page.css",
+      "src/desktop/workspace/ui/panes/panes.css",
+      "src/desktop/workspace/ui/panes/pane-header",
+    ],
+  },
+  {
     name: "issues-project-menu",
     page: "/desktop.html",
     ready: css.workspace,
