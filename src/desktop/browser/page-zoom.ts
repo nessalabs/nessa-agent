@@ -20,35 +20,42 @@ export function zoomLabel(factor: number): string {
   return `${Math.round(factor * 100)}%`
 }
 
-const siteZooms = new Map<string, number>()
-
 function siteOf(url: string): string | null {
   return URL.canParse(url) ? new URL(url).origin : null
-}
-
-export function zoomOf(url: string): number {
-  const site = siteOf(url)
-  return (site && siteZooms.get(site)) || 1
-}
-
-const followers = new Set<(site: string) => void>()
-
-export function rememberZoom(url: string, factor: number): void {
-  const site = siteOf(url)
-  if (!site) return
-  if (factor === 1) siteZooms.delete(site)
-  else siteZooms.set(site, factor)
-  for (const follow of [...followers]) follow(site)
-}
-
-export function followSiteZoom(follow: (site: string) => void): () => void {
-  followers.add(follow)
-  return () => {
-    followers.delete(follow)
-  }
 }
 
 export function sameOrigin(a: string, b: string): boolean {
   const site = siteOf(a)
   return site !== null && site === siteOf(b)
+}
+
+export interface PageZoomStore {
+  of(url: string): number
+  remember(url: string, factor: number): void
+  follow(listener: (site: string) => void): () => void
+}
+
+export function createPageZoom(): PageZoomStore {
+  const siteZooms = new Map<string, number>()
+  const followers = new Set<(site: string) => void>()
+
+  return {
+    of(url: string): number {
+      const site = siteOf(url)
+      return (site && siteZooms.get(site)) || 1
+    },
+    remember(url: string, factor: number): void {
+      const site = siteOf(url)
+      if (!site) return
+      if (factor === 1) siteZooms.delete(site)
+      else siteZooms.set(site, factor)
+      for (const follow of [...followers]) follow(site)
+    },
+    follow(listener: (site: string) => void): () => void {
+      followers.add(listener)
+      return () => {
+        followers.delete(listener)
+      }
+    },
+  }
 }

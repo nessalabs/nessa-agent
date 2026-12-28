@@ -259,7 +259,7 @@ export function questionEntry(question: Unkeyed<SessionQuestion>): SessionQuesti
 }
 
 export function shownQuestion(key: string): SessionQuestion | undefined {
-  return shownQuestions.get(key)
+  return shown.questions.get(key)
 }
 
 export function reviewEntry(permission: Unkeyed<SessionPermission>): SessionReviewEntry {
@@ -282,8 +282,14 @@ function clipped(text: string, max: number): string {
   return text.slice(0, end)
 }
 
-const shownReviews = new Map<string, SessionPermission>()
-const shownQuestions = new Map<string, SessionQuestion>()
+function createShownStore() {
+  return {
+    reviews: new Map<string, SessionPermission>(),
+    questions: new Map<string, SessionQuestion>(),
+  }
+}
+
+const shown = createShownStore()
 
 export function view(
   conversationId: string,
@@ -299,13 +305,13 @@ export function view(
   const entries = permissions.map((listed) => {
     if (!("permissionId" in listed)) return listed
     const entry = reviewEntry(listed)
-    shownReviews.set(entry.reviewId, { ...listed, reviewId: entry.reviewId })
+    shown.reviews.set(entry.reviewId, { ...listed, reviewId: entry.reviewId })
     return entry
   })
   const asked = questions.map((listed) => {
     if (!("questionId" in listed)) return listed
     const entry = questionEntry(listed)
-    shownQuestions.set(entry.questionSetId, {
+    shown.questions.set(entry.questionSetId, {
       ...listed,
       questionSetId: entry.questionSetId,
     })
@@ -410,7 +416,7 @@ type ViewEnd =
   | { readonly again: false; readonly code: string }
   | { readonly again: false; readonly error: unknown }
 
-const refusedForGood = new Set([
+const refusedForGood: ReadonlySet<string> = new Set([
   "session_deleted",
   "session_not_found",
   "session_unreadable",
@@ -704,7 +710,7 @@ export function fakeGateway(
             (entry) => reviews.get(entry.reviewId)?.turnId !== executionId,
           ),
           questions: current.questions.filter(
-            (asked) => shownQuestions.get(asked.questionSetId)?.turnId !== executionId,
+            (asked) => shown.questions.get(asked.questionSetId)?.turnId !== executionId,
           ),
         })
       return { requestId: "stop", stage: "accepted" as const }
@@ -754,7 +760,7 @@ export function fakeGateway(
       },
       readReview: ({ sessionId: conversationId, reviewId: key }, options) =>
         asked("permissionReview", [conversationId, key, options], () => {
-          const review = reviews.get(key) ?? shownReviews.get(key)
+          const review = reviews.get(key) ?? shown.reviews.get(key)
           const listed = views
             .get(conversationId)
             ?.permissions.some((entry) => entry.reviewId === key)
@@ -764,7 +770,7 @@ export function fakeGateway(
         }) as never,
       readQuestion: ({ sessionId: conversationId, questionSetId: key }, options) =>
         asked("questionReview", [conversationId, key, options], () => {
-          const question = shownQuestions.get(key)
+          const question = shown.questions.get(key)
           const listed = views
             .get(conversationId)
             ?.questions.some((entry) => entry.questionSetId === key)

@@ -16,7 +16,7 @@ import {
   type FakeSource,
 } from "../../testing"
 import { OwnerAsk } from "./owner-ask"
-import { forgetChatApprovals } from "../../../../conversation"
+import { AccessApprovalsProvider, createChatApprovals } from "../../../../conversation"
 
 let root: Root
 let host: HTMLDivElement
@@ -25,12 +25,22 @@ beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   host = document.createElement("div")
   document.body.append(host)
-  root = createRoot(host)
+  const raw = createRoot(host)
+  const approvals = createChatApprovals()
+  root = {
+    render(node) {
+      raw.render(
+        <AccessApprovalsProvider approvals={approvals}>{node}</AccessApprovalsProvider>,
+      )
+    },
+    unmount() {
+      raw.unmount()
+    },
+  }
 })
 
 afterEach(async () => {
   await act(async () => root.unmount())
-  forgetChatApprovals()
   host.remove()
 })
 

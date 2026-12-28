@@ -1,17 +1,25 @@
 import { previewPane } from "../../host/window"
 
-const pages = new Set<() => string | null>()
-
-export function followPageKeyboard(livePage: () => string | null): () => void {
-  pages.add(livePage)
-  return () => void pages.delete(livePage)
+export interface PageKeyboard {
+  follow(livePage: () => string | null): () => void
+  takeFromPages(): void
 }
 
-export function takeKeyboardFromPages(): void {
-  for (const livePage of pages) {
-    const key = livePage()
-    if (key === null) continue
-    void previewPane(key, { kind: "yield" }).catch(() => undefined)
-    return
+export function createPageKeyboard(): PageKeyboard {
+  const pages = new Set<() => string | null>()
+
+  return {
+    follow(livePage: () => string | null): () => void {
+      pages.add(livePage)
+      return () => void pages.delete(livePage)
+    },
+    takeFromPages(): void {
+      for (const livePage of pages) {
+        const key = livePage()
+        if (key === null) continue
+        void previewPane(key, { kind: "yield" }).catch(() => undefined)
+        return
+      }
+    },
   }
 }

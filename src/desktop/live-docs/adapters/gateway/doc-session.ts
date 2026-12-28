@@ -522,7 +522,11 @@ function notKept(cause: unknown): undefined {
   console.error("What is kept of a document could not be read", cause)
 }
 
-const answersOfAnyMethod = new Set(["invalid_request", "busy", "unavailable"])
+const answersOfAnyMethod: ReadonlySet<string> = new Set([
+  "invalid_request",
+  "busy",
+  "unavailable",
+])
 
 function answered(cause: unknown): boolean {
   const code = refusalCode(cause)
@@ -575,7 +579,11 @@ const saveFailures: Readonly<Record<DocErrorCode, SaveFailure>> = {
   [DocErrorCode.VersionLimitReached]: "again",
 }
 
-const refusedForGood = new Set(["not_allowed", "invalid_request", "not_supported"])
+const refusedForGood: ReadonlySet<string> = new Set([
+  "not_allowed",
+  "invalid_request",
+  "not_supported",
+])
 
 function joinFailure(cause: unknown): JoinFailure {
   if (cause instanceof AnotherPerson) return "failed"

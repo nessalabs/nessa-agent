@@ -8,7 +8,7 @@ import {
 import { agentFileRenderers, type FileAttachment } from "../../conversation"
 
 const MAX_STRUCTURED_PREVIEW_BYTES = 32 * 1024
-const structuredKinds = new Set(["text", "markdown", "json", "csv"])
+const structuredKinds: ReadonlySet<string> = new Set(["text", "markdown", "json", "csv"])
 
 export default function AttachmentPreview({ file }: { file: FileAttachment }) {
   const largeStructuredFile =

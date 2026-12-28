@@ -18,7 +18,7 @@ import { BookmarksSubmenu } from "./bookmark-menu"
 import { bookmarkChord, useBookmarks } from "./bookmarks"
 import { bookmarkFor, canBookmark } from "./model/bookmarks"
 import { validHttpUrl } from "./browser-address"
-import { useBrowserOverlay } from "./overlay-hold"
+import { useBrowserOverlay } from "./browser-runtime"
 import { pageZoom, zoomLabel } from "./page-zoom"
 
 export interface BrowserMenuControls {

@@ -1,57 +1,101 @@
-import { useSyncExternalStore } from "react"
+import {
+  createContext,
+  createElement,
+  useContext,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react"
 import {
   stepApproval,
   type AccessApproval,
   type ApprovalEvent,
 } from "../model/access-approval"
 
-const records = new Map<string, AccessApproval<{ readonly askId: string }>>()
-const answering = new Set<string>()
-const listeners = new Set<() => void>()
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
+export interface ChatApprovals {
+  subscribe(listener: () => void): () => void
+  read<Ask extends { readonly askId: string }>(
+    chat: string,
+  ): AccessApproval<Ask> | undefined
+  step<Ask extends { readonly askId: string }>(
+    chat: string,
+    event: ApprovalEvent<Ask>,
+  ): void
+  sendAnswer(chat: string, answer: (text: string) => Promise<boolean>): void
 }
 
-export function stepChatApproval<Ask extends { readonly askId: string }>(
-  chat: string,
-  event: ApprovalEvent<Ask>,
-): void {
-  const now = records.get(chat) as AccessApproval<Ask> | undefined
-  const next = stepApproval<Ask>(now, event)
-  if (next === now) return
-  if (next) records.set(chat, next)
-  else records.delete(chat)
-  listeners.forEach((listener) => listener())
+export function createChatApprovals(): ChatApprovals {
+  const records = new Map<string, AccessApproval<{ readonly askId: string }>>()
+  const answering = new Set<string>()
+  const listeners = new Set<() => void>()
+
+  function subscribe(listener: () => void): () => void {
+    listeners.add(listener)
+    return () => {
+      listeners.delete(listener)
+    }
+  }
+
+  function step<Ask extends { readonly askId: string }>(
+    chat: string,
+    event: ApprovalEvent<Ask>,
+  ): void {
+    const now = records.get(chat) as AccessApproval<Ask> | undefined
+    const next = stepApproval<Ask>(now, event)
+    if (next === now) return
+    if (next) records.set(chat, next)
+    else records.delete(chat)
+    listeners.forEach((listener) => listener())
+  }
+
+  function read<Ask extends { readonly askId: string }>(
+    chat: string,
+  ): AccessApproval<Ask> | undefined {
+    return records.get(chat) as AccessApproval<Ask> | undefined
+  }
+
+  function sendAnswer(chat: string, answer: (text: string) => Promise<boolean>) {
+    const record = records.get(chat)
+    if (record?.state !== "due" || answering.has(chat)) return
+    answering.add(chat)
+    step(chat, { kind: "answering" })
+    const label = (record.ask as { choices?: readonly { label: string }[] }).choices?.[0]
+      ?.label
+    const done = (sent: boolean) => {
+      answering.delete(chat)
+      step(chat, { kind: "answered", sent })
+    }
+    if (!label) return done(false)
+    answer(label).then(done, () => done(false))
+  }
+
+  return { subscribe, read, step, sendAnswer }
+}
+
+const AccessApprovalsContext = createContext<ChatApprovals>(createChatApprovals())
+
+export function AccessApprovalsProvider({
+  approvals,
+  children,
+}: {
+  approvals?: ChatApprovals
+  children: ReactNode
+}) {
+  const [owned] = useState(() => approvals ?? createChatApprovals())
+  return createElement(
+    AccessApprovalsContext.Provider,
+    { value: approvals ?? owned },
+    children,
+  )
+}
+
+export function useChatApprovals(): ChatApprovals {
+  return useContext(AccessApprovalsContext)
 }
 
 export function useChatApproval<Ask extends { readonly askId: string }>(
   chat: string,
 ): AccessApproval<Ask> | undefined {
-  return useSyncExternalStore(
-    subscribe,
-    () => records.get(chat) as AccessApproval<Ask> | undefined,
-  )
-}
-
-export function sendChatAnswer(chat: string, answer: (text: string) => Promise<boolean>) {
-  const record = records.get(chat)
-  if (record?.state !== "due" || answering.has(chat)) return
-  answering.add(chat)
-  stepChatApproval(chat, { kind: "answering" })
-  const label = (record.ask as { choices?: readonly { label: string }[] }).choices?.[0]
-    ?.label
-  const done = (sent: boolean) => {
-    answering.delete(chat)
-    stepChatApproval(chat, { kind: "answered", sent })
-  }
-  if (!label) return done(false)
-  answer(label).then(done, () => done(false))
-}
-
-export function forgetChatApprovals(): void {
-  records.clear()
-  answering.clear()
-  listeners.forEach((listener) => listener())
+  const approvals = useChatApprovals()
+  return useSyncExternalStore(approvals.subscribe, () => approvals.read<Ask>(chat))
 }

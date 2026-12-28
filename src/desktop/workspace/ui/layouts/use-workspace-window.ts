@@ -8,7 +8,7 @@ import {
   type RefObject,
 } from "react"
 import type { HostKind } from "../../../../host/features"
-import { takeKeyboardFromPages } from "../../../browser/page-keyboard"
+import { useBrowserRuntime } from "../../../browser/browser-runtime"
 import { reducedMotion } from "../../../adapters/motion-preference"
 import { useThemePreference } from "../../../adapters/theme-preference"
 import { useEdgePeek, type EdgePeekControls } from "../../../adapters/use-edge-peek"
@@ -158,6 +158,7 @@ function useWorkspaceKeys(
   openTerminalShell: () => void,
   activeChannel: () => string | undefined,
 ) {
+  const { keyboard } = useBrowserRuntime()
   const dispatch = useWorkspaceDispatch()
   const store = useWorkspaceStore()
   const focused = () => selectFocusedPaneKey(store.getState())
@@ -167,7 +168,7 @@ function useWorkspaceKeys(
     if (!pane) return false
     const already = pane.key === focused()
     dispatch(focusPane({ pane: pane.key }))
-    takeKeyboardFromPages()
+    keyboard.takeFromPages()
     if (already) focusInFront(document, performanceFocusClock)
   }
   const focusBeside = (step: -1 | 1) => {

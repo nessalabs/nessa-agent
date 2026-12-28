@@ -52,8 +52,8 @@ function typing(target: EventTarget | null): boolean {
   )
 }
 
-const down = new Set(["j", "ArrowDown"])
-const up = new Set(["k", "ArrowUp"])
+const down: ReadonlySet<string> = new Set(["j", "ArrowDown"])
+const up: ReadonlySet<string> = new Set(["k", "ArrowUp"])
 
 export function ProjectChats({
   project: place,

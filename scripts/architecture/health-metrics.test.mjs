@@ -90,6 +90,9 @@ test("scanImplicitState counts OnceLock ignored sets, detached spawns, invokes, 
       join(dir, "src/ui/bus.ts"),
       [
         "const cache = new Map<string, number>()",
+        "const typed: Set<string> = new Set()",
+        "const allowed: ReadonlySet<string> = new Set(['a'])",
+        "const lookup: ReadonlyMap<string, number> = new Map([['a', 1]])",
         "window.dispatchEvent(new CustomEvent('nessa:ping'))",
       ].join("\n"),
     )
@@ -99,7 +102,7 @@ test("scanImplicitState counts OnceLock ignored sets, detached spawns, invokes, 
     assert.equal(counts.detachedTokioSpawnCount, 3)
     assert.equal(counts.tauriInvokeCount, 2)
     assert.equal(counts.windowCustomEventCount, 1)
-    assert.equal(counts.tsModuleMutableMapSetCount, 1)
+    assert.equal(counts.tsModuleMutableMapSetCount, 2)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

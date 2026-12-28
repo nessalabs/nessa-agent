@@ -87,7 +87,7 @@ function refusalWords(refusal: AwsSetupErrorCode | undefined): string {
   }
 }
 
-const overtaken = new Set<string | undefined>([
+const overtaken: ReadonlySet<string | undefined> = new Set([
   AwsSetupErrorCode.AwsSetupMovedOn,
   AwsSetupErrorCode.AwsSetupNotOpen,
 ])
