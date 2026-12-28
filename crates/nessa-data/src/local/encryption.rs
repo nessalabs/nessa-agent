@@ -114,4 +114,30 @@ mod tests {
         assert_eq!(bytes, std::fs::read(&path).unwrap());
         assert!(open_encrypted(&path, &schema, &key).is_ok());
     }
+
+    #[test]
+    fn bundled_sqlcipher_reports_patched_sqlite_version() {
+        let root = tempfile::tempdir().unwrap();
+        let private = root.path().join("private");
+        nessa_local_storage::create_directory(&private).unwrap();
+        let path = private.join("version.sqlite3");
+        let schema = Schema::new(SQL).unwrap();
+        let key = DatabaseKey::new([41; 32]);
+        let db = open_encrypted(&path, &schema, &key).unwrap();
+        let cipher_version: String = db
+            .pragma_query_value(None, "cipher_version", |row| row.get(0))
+            .unwrap();
+        assert!(!cipher_version.is_empty());
+        let sqlite_version: String = db
+            .query_row("SELECT sqlite_version()", [], |row| row.get(0))
+            .unwrap();
+        let parts: Vec<u32> = sqlite_version
+            .split('.')
+            .map(|part| part.parse::<u32>().unwrap())
+            .collect();
+        assert!(
+            parts.len() >= 3 && (parts[0], parts[1], parts[2]) >= (3, 54, 1),
+            "unexpected SQLCipher sqlite_version={sqlite_version} cipher_version={cipher_version}"
+        );
+    }
 }
