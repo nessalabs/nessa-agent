@@ -16,7 +16,11 @@ pub fn place(window: &WebviewWindow) {
         return;
     };
 
-    native.setLevel(NSNormalWindowLevel);
+    native.setLevel(if native.isKeyWindow() {
+        NSNormalWindowLevel
+    } else {
+        NSFloatingWindowLevel
+    });
     if let Some(screen) = native.screen() {
         let visible = screen.visibleFrame();
         let frame = native.frame();
@@ -45,9 +49,6 @@ pub fn reveal(window: &WebviewWindow) {
 
     if let Some(marker) = MainThreadMarker::new() {
         NSApplication::sharedApplication(marker).activate();
-    }
-    if !native.isKeyWindow() {
-        native.setLevel(NSFloatingWindowLevel);
     }
     native.makeKeyAndOrderFront(None);
     native.orderFrontRegardless();

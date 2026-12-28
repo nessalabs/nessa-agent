@@ -173,7 +173,11 @@ fn validate_private_tree(path: &Path) -> Result<(), String> {
             return Err("Published runtime directories must remain private".into());
         }
         for entry in fs::read_dir(path).map_err(|error| error.to_string())? {
-            validate_private_tree(&entry.map_err(|error| error.to_string())?.path())?;
+            let entry = entry.map_err(|error| error.to_string())?;
+            if is_finder_view_file(&entry)? {
+                continue;
+            }
+            validate_private_tree(&entry.path())?;
         }
     } else if metadata.is_file() {
         if metadata.permissions().mode() & 0o7666 != 0o600 || metadata.nlink() != 1 {
@@ -186,6 +190,16 @@ fn validate_private_tree(path: &Path) -> Result<(), String> {
 }
 
 const FINDER_VIEW_FILE: &str = ".DS_Store";
+
+fn is_finder_view_file(entry: &fs::DirEntry) -> Result<bool, String> {
+    if entry.file_name() != FINDER_VIEW_FILE {
+        return Ok(false);
+    }
+    entry
+        .file_type()
+        .map(|kind| kind.is_file())
+        .map_err(|error| error.to_string())
+}
 
 pub(super) fn tree_fingerprint(directory: &Path) -> Result<String, String> {
     let root = directory
@@ -221,12 +235,7 @@ fn hash_entry(root: &Path, path: &Path, name: &str, hash: &mut Sha256) -> Result
             if name.is_empty() && child == "manifest.json" {
                 continue;
             }
-            if child == FINDER_VIEW_FILE
-                && entry
-                    .file_type()
-                    .map_err(|error| error.to_string())?
-                    .is_file()
-            {
+            if is_finder_view_file(&entry)? {
                 continue;
             }
             let relative = if name.is_empty() {
@@ -2203,6 +2212,27 @@ mod tests {
         fs::remove_file(runtime.join(".DS_Store")).unwrap();
         fs::create_dir(runtime.join(".DS_Store")).unwrap();
         assert_ne!(tree_fingerprint(&runtime).unwrap(), expected);
+    }
+
+    #[test]
+    fn spec_onboard_006_published_copy_stays_usable() {
+        let temporary = private_tempdir();
+        let runtime = temporary.path().join("runtime");
+        fs::create_dir(&runtime).unwrap();
+        fs::set_permissions(&runtime, fs::Permissions::from_mode(0o700)).unwrap();
+        let private = |name: &str, bytes: &[u8]| {
+            fs::write(runtime.join(name), bytes).unwrap();
+            fs::set_permissions(runtime.join(name), fs::Permissions::from_mode(0o600)).unwrap();
+        };
+        private("nessa", b"gateway");
+        let expected = tree_fingerprint(&runtime).unwrap();
+        let manifest = serde_json::json!({ "fingerprint": expected }).to_string();
+        private("manifest.json", manifest.as_bytes());
+        fs::write(runtime.join(".DS_Store"), b"view").unwrap();
+        fs::set_permissions(runtime.join(".DS_Store"), fs::Permissions::from_mode(0o644)).unwrap();
+        validate_runtime(&runtime, &expected).unwrap();
+        fs::write(runtime.join("extra"), b"view").unwrap();
+        assert!(validate_runtime(&runtime, &expected).is_err());
     }
 
     fn private_tempdir() -> tempfile::TempDir {

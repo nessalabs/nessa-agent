@@ -17,7 +17,7 @@ Sources:
 
 - **ONBOARD-001**: The onboarding setup window mounts without a vault dialog, navigates forward and back between welcome and the Claude/Codex agent picker, and notifies the host with `completed: false` on Close.
   Required scenarios: onboarding-setup-welcome-picker-back-and-close
-- **ONBOARD-002**: The agents are offered, and can be chosen, while Nessa is still starting, from the list built into the app and with no progress shown. The first answer that rules an early choice out returns to the picker, which says what that agent needs.
+- **ONBOARD-002**: The agents are offered, and can be chosen, while Nessa is still starting, from the list built into the app and with no progress shown. The first answer that rules an early choice out, or the first failure to get one, returns to the picker, which says what that agent needs or that Nessa could not be reached.
   Required scenarios: agents-offered-while-starting
 - **ONBOARD-003**: When the gateway cannot start, setup says "Nessa can’t start" with Try again and art on the right, and no icon or technical reason. Try again asks the host once, and the agents are offered again as soon as the host reports starting.
   Required scenarios: cannot-start-shows-art-and-try-again
@@ -25,8 +25,8 @@ Sources:
   Required scenarios: failed-registration-skips-the-copy
 - **ONBOARD-005**: The opening light and its sound start when the setup window is on screen, not before.
   Required scenarios: opening-waits-for-the-window
-- **ONBOARD-006**: A regular file named `.DS_Store`, which Finder writes into a folder it opens, is not part of the bundled runtime's fingerprint. A link or a folder of that name still is. The packaging script, the gateway and both hosts agree.
-  Required scenarios: packaging-ignores-finder-files, gateway-ignores-finder-files, host-ignores-finder-files
+- **ONBOARD-006**: A regular file named `.DS_Store`, which Finder writes into a folder it opens, is not part of the bundled runtime's fingerprint, and its permissions do not make a published copy unusable. A link or a folder of that name still is. The packaging script, the gateway and both hosts agree.
+  Required scenarios: packaging-ignores-finder-files, gateway-ignores-finder-files, host-ignores-finder-files, published-copy-stays-usable
 
 ## Plan
 

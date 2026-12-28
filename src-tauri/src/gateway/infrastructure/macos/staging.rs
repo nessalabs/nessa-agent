@@ -1421,7 +1421,10 @@ fn validate_private_tree(path: &Path) -> Result<(), String> {
         if metadata.permissions().mode() & 0o7777 != 0o700 {
             return Err("Published runtime directories must remain private".into());
         }
-        for (_, child) in children(path)? {
+        for (name, child) in children(path)? {
+            if is_finder_view_file(&name, &child)? {
+                continue;
+            }
             validate_private_tree(&child)?;
         }
     } else if metadata.is_file() {

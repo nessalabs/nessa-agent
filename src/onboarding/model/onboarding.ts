@@ -169,10 +169,14 @@ function withAnswer(
 ): OnboardingState {
   const answered = { ...state, readiness, readinessFailure }
   return keepChoosable(
-    state.step === "summon" && awaitsAnswer(state) && !agentStands(answered)
+    isPastPicker(state) && awaitsAnswer(state) && !agentStands(answered)
       ? leaveSummon({ ...answered, step: "agent" })
       : answered,
   )
+}
+
+function isPastPicker(state: OnboardingState): boolean {
+  return state.step === "summon" || state.step === "linger"
 }
 
 function agentStands(state: OnboardingState): boolean {

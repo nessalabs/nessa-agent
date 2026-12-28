@@ -34,15 +34,15 @@ function useOnScreen(): boolean {
 export function useOpening(): OpeningBeat {
   const reduced = useReducedMotion()
   const onScreen = useOnScreen()
-  const [beat, setBeat] = React.useState<OpeningBeat>(reduced ? "open" : "waiting")
+  const [beat, setBeat] = React.useState<OpeningBeat>("waiting")
 
   React.useEffect(() => {
-    if (reduced) {
-      setBeat("open")
+    if (beat === "waiting") {
+      if (onScreen) setBeat(reduced ? "open" : "glow")
       return
     }
-    if (beat === "waiting") {
-      if (onScreen) setBeat("glow")
+    if (reduced) {
+      setBeat("open")
       return
     }
     const length = beatLength(beat)
@@ -53,5 +53,5 @@ export function useOpening(): OpeningBeat {
     return () => window.clearTimeout(timer)
   }, [beat, onScreen, reduced])
 
-  return reduced ? "open" : beat
+  return reduced && beat !== "waiting" ? "open" : beat
 }

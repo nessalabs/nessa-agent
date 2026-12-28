@@ -4320,8 +4320,15 @@ fn a_rejected_stage_plan_does_not_start_the_copy_or_publish_ready() {
 
 #[test]
 fn spec_onboard_004_failed_registration_skips_the_copy() {
+    struct LabelLock(Arc<AtomicBool>);
+    impl Drop for LabelLock {
+        fn drop(&mut self) {
+            self.0.store(true, Ordering::SeqCst);
+        }
+    }
     struct Host {
         started: Arc<AtomicBool>,
+        released: Arc<AtomicBool>,
     }
     impl GatewayHost for Host {
         fn register(
@@ -4333,9 +4340,11 @@ fn spec_onboard_004_failed_registration_skips_the_copy() {
         ) -> Result<ReconciledGateway, GatewayError> {
             admit(attempt, progress, "deferred-stage");
             let started = self.started.clone();
+            let lock = LabelLock(self.released.clone());
             progress.begin_deferred_stage(
                 &"a".repeat(64),
                 DeferredStageLaunch::new(move |reporter| {
+                    let _held = lock;
                     started.store(true, Ordering::SeqCst);
                     reporter.finish(Ok(()));
                 }),
@@ -4357,6 +4366,7 @@ fn spec_onboard_004_failed_registration_skips_the_copy() {
         }
     }
     let started = Arc::new(AtomicBool::new(false));
+    let released = Arc::new(AtomicBool::new(false));
     let events = Arc::new(RecordingEvents::default());
     let capture = Arc::new(DeferredPublicationCapture {
         ready_before_result: AtomicBool::new(false),
@@ -4369,6 +4379,7 @@ fn spec_onboard_004_failed_registration_skips_the_copy() {
     let gateway = Gateway::bootstrap(
         Arc::new(Host {
             started: started.clone(),
+            released: released.clone(),
         }),
         events.clone(),
         testing::sequential_reconciliation_ids(),
@@ -4381,6 +4392,7 @@ fn spec_onboard_004_failed_registration_skips_the_copy() {
         "ci".into(),
     );
     assert!(tauri::async_runtime::block_on(gateway.wait_ready(BundledSurface::Main)).is_err());
+    assert!(released.load(Ordering::SeqCst));
     assert!(!started.load(Ordering::SeqCst));
     assert!(capture.plan_id.lock().unwrap().is_none());
     let observed = events.wait_for(1);

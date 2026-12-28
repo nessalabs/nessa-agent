@@ -5,13 +5,18 @@ import { MAC_USER_AGENT } from "../pages/workspace.ts"
 import { closeDecisions, openDecisions } from "../steps/decision-helper.ts"
 
 const CONTROLS_END = 76
+const CONTROLS_CENTRE = 24
 
-function reachedAt(button: Locator): Promise<number | undefined> {
+function reachedAt(
+  button: Locator,
+): Promise<{ left: number; centre: number } | undefined> {
   return button.evaluateAll((buttons) => {
     const box = buttons[0]?.getBoundingClientRect()
     if (!box) return undefined
     const top = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
-    return buttons[0]?.contains(top) ? box.x : undefined
+    return buttons[0]?.contains(top)
+      ? { left: box.x, centre: box.y + box.height / 2 }
+      : undefined
   })
 }
 
@@ -45,7 +50,10 @@ export default story(
       const placed = (button: Locator, list: string) =>
         waitFor(
           () => reachedAt(button),
-          (x) => x !== undefined && x >= CONTROLS_END === native,
+          (at) =>
+            at !== undefined &&
+            at.left >= CONTROLS_END === native &&
+            (!native || Math.abs(at.centre - CONTROLS_CENTRE) <= 0.5),
           abort,
           `with the list ${list} in ${where}, the button to start ${native ? "after" : "at the edge, not after"} the window's controls`,
         )

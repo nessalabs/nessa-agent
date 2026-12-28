@@ -266,7 +266,8 @@ impl CompositionRoot {
             )?;
         }
         let dependencies = runtime_dependencies(&config);
-        let (composed, desktop_identity) = tokio::try_join!(
+        let (desktop_identity, composed) = tokio::try_join!(
+            desktop_identity(bundle, service),
             super::local_auth::product_state(
                 &config,
                 dependencies.clock.clone(),
@@ -274,7 +275,6 @@ impl CompositionRoot {
                 &leader,
                 deferred_open.map(nessa_server_backup::preparation_for),
             ),
-            desktop_identity(bundle, service),
         )?;
         let mut headless_vault_session = match options.vault_passphrase_file {
             Some(passphrase_file) => {

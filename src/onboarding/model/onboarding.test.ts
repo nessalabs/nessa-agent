@@ -319,7 +319,9 @@ describe("what the runtimes answered", () => {
     for (const back of [
       recordReadiness(early, { claude: "needs-authentication" }),
       recordReadinessFailure(early, "unreachable"),
+      recordReadiness(showLinger(early, { shown: "offer" }), { codex: "ready" }),
     ]) {
+      expect(back.linger).toBeUndefined()
       expect(back.step).toBe("agent")
       expect(back.agent).toBeUndefined()
       expect(back.summon).toBeUndefined()
