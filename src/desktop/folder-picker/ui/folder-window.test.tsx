@@ -373,6 +373,9 @@ describe("the folder window", () => {
       expect(the('[role="alert"]').textContent).toBe("")
       await choose()
       expect(the('[role="alert"]').textContent).toBe(why)
+      expect(the('[role="alert"]').className).toBe("sr-only")
+      expect(pathField().title).toBe(why)
+      expect(pathField().getAttribute("aria-invalid")).toBe("true")
       expect(pathField().value).toBe(path)
     }
     expect(onChoose).not.toHaveBeenCalled()

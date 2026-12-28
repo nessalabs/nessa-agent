@@ -502,6 +502,10 @@
   user-select: text;
 }
 
+.folder-typed[aria-invalid] {
+  box-shadow: inset 0 0 0 2px var(--destructive);
+}
+
 .folder-typed::selection {
   background: var(--folder-chosen);
   color: white;

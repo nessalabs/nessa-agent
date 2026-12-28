@@ -97,7 +97,7 @@ stateDiagram-v2
   Required scenarios: named-in-place, escape-makes-nothing, refused-name-stays, lost-answer
 - **APPPICK-006**: A folder or a computer that doesn't answer says why and can be asked again. It can't be chosen, and neither can anything on a computer that left while the window was open.
   Required scenarios: closed-folder, asks-again, computer-left
-- **APPPICK-008**: Pressing the end of the breadcrumb, or `/` or `~` in the list, lets a person type a path. `~` is the home folder of the computer shown. Enter goes there. Choose goes there and chooses it. A refused path stays to be changed, with the reason. One that is left with Escape, or by going elsewhere, changes nothing, even when the computer answers later.
+- **APPPICK-008**: Pressing the end of the breadcrumb, or `/` or `~` in the list, lets a person type a path. `~` is the home folder of the computer shown. Enter goes there. Choose goes there and chooses it. A refused path stays to be changed: the field's outline turns red until the next key, and the reason is its tooltip and is said to a screen reader (Saurav, 2026-12-28: "users will know"). One that is left with Escape, or by going elsewhere, changes nothing, even when the computer answers later.
   Required scenarios: reads-a-path, goes-to-a-path, starts-with-a-key, refused-path-stays, left-alone, laid-out, laid-out-webkit
 - **APPPICK-009**: Nessa's own questions for a folder use this window: where a new project's agents work, and which folder a project is linked to. It shows the computer the project is on, over SSH or in the cloud too, and no other. A project on a team server is asked for no folder.
   Required scenarios: new-project, its-computer

@@ -134,7 +134,7 @@ export async function folderWindowLaidOut(
   assert.match(await typed.inputValue(), /two rows under its icon$/)
   await typed.fill("~/not-a-folder-here")
   await page.keyboard.press("Enter")
-  await folders.getByText("There's no folder at this path.").waitFor()
+  await folders.locator(".folder-typed[aria-invalid]").waitFor()
   await settled(page, false, `${engine}, narrow with a refused path`)
   assert.equal(
     await typed.evaluate((field: Element) => field === document.activeElement),
