@@ -1,28 +1,60 @@
+use regex::Regex;
+
+struct Spelling {
+    pattern: &'static str,
+    longest: usize,
+}
+
+include!(concat!(env!("OUT_DIR"), "/company_sign_in.rs"));
+
+impl Spelling {
+    fn takes(&self, text: &str) -> bool {
+        text.len() <= self.longest
+            && Regex::new(&format!("^(?:{})$", self.pattern))
+                .expect("the published pattern compiles")
+                .is_match(text)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum MisspeltSignIn {
+    Issuer,
+    ClientId,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CompanySignIn {
-    pub issuer: String,
-    pub client_id: String,
+    issuer: String,
+    client_id: String,
 }
 
-const MAX_ISSUER_BYTES: usize = 512;
-const MAX_CLIENT_ID_BYTES: usize = 256;
-
-fn spelled_with(text: &str, also: &[u8]) -> bool {
-    text.bytes()
-        .all(|byte| byte.is_ascii_alphanumeric() || also.contains(&byte))
-}
-
-pub fn is_issuer(text: &str) -> bool {
-    text.len() <= MAX_ISSUER_BYTES
-        && text.strip_prefix("https://").is_some_and(|rest| {
-            !rest.is_empty() && !rest.starts_with('/') && spelled_with(rest, b"%+./:_~-")
+impl CompanySignIn {
+    pub fn new(issuer: &str, client_id: &str) -> Result<Self, MisspeltSignIn> {
+        if !ISSUER.takes(issuer) {
+            return Err(MisspeltSignIn::Issuer);
+        }
+        if !CLIENT_ID.takes(client_id) {
+            return Err(MisspeltSignIn::ClientId);
+        }
+        Ok(Self {
+            issuer: issuer.to_owned(),
+            client_id: client_id.to_owned(),
         })
-}
+    }
 
-pub fn is_client_id(text: &str) -> bool {
-    !text.is_empty() && text.len() <= MAX_CLIENT_ID_BYTES && spelled_with(text, b"._:/@-")
-}
+    pub fn issuer(&self) -> &str {
+        &self.issuer
+    }
 
-pub fn same_issuer(typed: &str, says: &str) -> bool {
-    typed.trim_end_matches('/') == says.trim_end_matches('/')
+    pub fn client_id(&self) -> &str {
+        &self.client_id
+    }
+
+    pub fn as_the_provider_spells(&self, issuer: &str) -> Result<Self, MisspeltSignIn> {
+        Self::new(issuer, &self.client_id)
+    }
+
+    pub fn is_the_same_place(&self, other: &Self) -> bool {
+        self.issuer.trim_end_matches('/') == other.issuer.trim_end_matches('/')
+    }
 }

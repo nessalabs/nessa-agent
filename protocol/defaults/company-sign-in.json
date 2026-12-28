@@ -1,0 +1,10 @@
+{
+  "issuer": {
+    "pattern": "https://[A-Za-z0-9%+.:_~-][A-Za-z0-9%+./:_~-]*",
+    "maxLength": 512
+  },
+  "clientId": {
+    "pattern": "[A-Za-z0-9._:/@-]+",
+    "maxLength": 256
+  }
+}

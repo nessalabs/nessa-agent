@@ -1,4 +1,17 @@
+import { readFileSync } from "node:fs"
 import { CfnCondition, CfnParameter, CfnRule, Fn, type Stack } from "aws-cdk-lib"
+
+const companySignIn = JSON.parse(
+  readFileSync(
+    new URL("../../../../protocol/defaults/company-sign-in.json", import.meta.url),
+    "utf8",
+  ),
+) as Record<"issuer" | "clientId", { pattern: string; maxLength: number }>
+
+const spelled = ({ pattern, maxLength }: { pattern: string; maxLength: number }) => ({
+  allowedPattern: `^(${pattern})?$`,
+  maxLength,
+})
 
 export type Parameters = ReturnType<typeof declareParameters>
 
@@ -33,15 +46,13 @@ export function declareParameters(stack: Stack) {
   })
   const identityIssuer = text("IdentityIssuer", {
     default: "",
-    allowedPattern: "^(https://[A-Za-z0-9%+.:_~-][A-Za-z0-9%+./:_~-]*)?$",
-    maxLength: 512,
+    ...spelled(companySignIn.issuer),
     description:
       "The company's own OpenID Connect sign-in. Empty makes a sign-in for the team in this account.",
   })
   const identityClientId = text("IdentityClientId", {
     default: "",
-    allowedPattern: "^[A-Za-z0-9._:/@-]*$",
-    maxLength: 256,
+    ...spelled(companySignIn.clientId),
     description: "The client id Nessa has there. It has no secret.",
   })
   const nessaVersion = text("NessaVersion", {

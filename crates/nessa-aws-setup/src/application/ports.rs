@@ -15,7 +15,13 @@ pub struct Form {
     pub gateway_address: String,
     pub admin_email: String,
     pub sizes: Sizes,
-    pub sign_in: Option<CompanySignIn>,
+    pub sign_in: Option<SignInTyped>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SignInTyped {
+    pub issuer: String,
+    pub client_id: String,
 }
 
 pub trait StackFile: Send + Sync {
@@ -115,7 +121,7 @@ pub trait Zones: Send + Sync {
 
 #[async_trait]
 pub trait CompanySignIns: Send + Sync {
-    async fn checked(&self, sign_in: &CompanySignIn) -> Result<CompanySignIn, StackError>;
+    async fn checked(&self, typed: &SignInTyped) -> Result<CompanySignIn, StackError>;
 }
 
 #[async_trait]

@@ -485,8 +485,8 @@ impl CloudFormationStacks {
             })?;
             if let Some(company) = &form.sign_in {
                 let company = self.sign_ins.checked(company).await?;
-                given.insert(ISSUER_PARAMETER, company.issuer);
-                given.insert("IdentityClientId", company.client_id);
+                given.insert(ISSUER_PARAMETER, company.issuer().to_owned());
+                given.insert("IdentityClientId", company.client_id().to_owned());
             }
             given.insert("GatewayAddress", form.gateway_address.clone());
             given.insert(

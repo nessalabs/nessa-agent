@@ -2,10 +2,10 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use nessa_aws_setup::application::{
-    Change, ChangeAction, Desk, DeskError, DeskView, Form, Press, Sizes, StackError,
+    Change, ChangeAction, Desk, DeskError, DeskView, Form, Press, SignInTyped, Sizes, StackError,
 };
 use nessa_aws_setup::domain::{
-    CompanySignIn, Failure, Made, MadeState, Offer, Profile, ProfileKind, SignedIn, Step, REGIONS,
+    Failure, Made, MadeState, Offer, Profile, ProfileKind, SignedIn, Step, REGIONS,
 };
 use nessa_contract_machines::methods::{
     AwsSetupApprove, AwsSetupBegin, AwsSetupClose, AwsSetupDelete, AwsSetupGet, AwsSetupGetGateway,
@@ -153,7 +153,7 @@ impl Handle<AwsSetupPlan> for TeamSetupArea {
             gateway_address: form.gateway_address,
             admin_email: form.admin_email,
             sizes: sizes(form.sizes),
-            sign_in: form.sign_in.map(|sign_in| CompanySignIn {
+            sign_in: form.sign_in.map(|sign_in| SignInTyped {
                 issuer: sign_in.issuer,
                 client_id: sign_in.client_id,
             }),

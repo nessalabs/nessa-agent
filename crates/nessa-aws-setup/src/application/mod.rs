@@ -8,8 +8,8 @@ pub use desk::{Accounts, Desk, DeskError, DeskView, Opened, ReleaseSource};
 pub use ledger::Audited;
 pub use ports::{
     Answer, Change, ChangeAction, CompanySignIns, Evidence, Form, GatewayOrigin, HostImages,
-    Release, Releases, SandboxArchive, Served, SetupAudit, Sizes, StackError, StackFile, Stacks,
-    Stage, Subject, Write, Zones,
+    Release, Releases, SandboxArchive, Served, SetupAudit, SignInTyped, Sizes, StackError,
+    StackFile, Stacks, Stage, Subject, Write, Zones,
 };
 pub use session::{Press, SetupSession, View, Work};
 pub use sign_in::{

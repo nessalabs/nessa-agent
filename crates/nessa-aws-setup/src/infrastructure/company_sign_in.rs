@@ -1,5 +1,5 @@
-use crate::application::{CompanySignIns, StackError};
-use crate::domain::{is_client_id, is_issuer, same_issuer, CompanySignIn};
+use crate::application::{CompanySignIns, SignInTyped, StackError};
+use crate::domain::{CompanySignIn, MisspeltSignIn};
 use async_trait::async_trait;
 use nessa_auth::adapters::oidc::{discovery_url, Discovery, DISCOVERY};
 use std::time::Duration;
@@ -51,37 +51,33 @@ impl OpenIdSignIns {
 
 #[async_trait]
 impl CompanySignIns for OpenIdSignIns {
-    async fn checked(&self, sign_in: &CompanySignIn) -> Result<CompanySignIn, StackError> {
-        let typed = &sign_in.issuer;
-        if !is_issuer(typed) {
-            return Err(unusable(
-                "The sign-in address has to start with https:// and hold no spaces or question mark."
-                    .to_owned(),
-            ));
-        }
-        if !is_client_id(&sign_in.client_id) {
-            return Err(unusable(
-                "The client id has characters a client id can't have.".to_owned(),
-            ));
-        }
-        let says = self.says(typed).await.ok_or_else(|| {
+    async fn checked(&self, typed: &SignInTyped) -> Result<CompanySignIn, StackError> {
+        let typed = CompanySignIn::new(&typed.issuer, &typed.client_id).map_err(|misspelt| {
+            unusable(
+                match misspelt {
+                    MisspeltSignIn::Issuer => {
+                        "The sign-in address has to start with https:// and hold no spaces or question mark."
+                    }
+                    MisspeltSignIn::ClientId => {
+                        "The client id has characters a client id can't have."
+                    }
+                }
+                .to_owned(),
+            )
+        })?;
+        let asked = typed.issuer();
+        let says = self.says(asked).await.ok_or_else(|| {
             unusable(format!(
-                "Nessa found no sign-in at {typed}. Check the address."
+                "Nessa found no sign-in at {asked}. Check the address."
             ))
         })?;
-        if !same_issuer(typed, &says) || !is_issuer(&says) {
-            let named = if is_issuer(&says) {
-                format!("names another address: {says}")
-            } else {
-                "is not one company's own".to_owned()
-            };
-            return Err(unusable(format!(
-                "The sign-in at {typed} {named}. Use the address of your company's sign-in."
-            )));
-        }
-        Ok(CompanySignIn {
-            issuer: says,
-            client_id: sign_in.client_id.clone(),
-        })
+        let named = match typed.as_the_provider_spells(&says) {
+            Ok(named) if named.is_the_same_place(&typed) => return Ok(named),
+            Ok(_) => format!("names another address: {says}"),
+            Err(_) => "is not one company's own".to_owned(),
+        };
+        Err(unusable(format!(
+            "The sign-in at {asked} {named}. Use the address of your company's sign-in."
+        )))
     }
 }

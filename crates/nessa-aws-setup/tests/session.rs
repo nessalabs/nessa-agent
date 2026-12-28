@@ -2,10 +2,10 @@ use async_trait::async_trait;
 use nessa_aws::{AwsCredentials, AwsKeys, SecretValue, StaticKeys};
 use nessa_aws_setup::application::{
     Answer, Audited, Change, CompanySignIns, Form, GatewayOrigin, HostImages, Release, Releases,
-    SandboxArchive, Served, SetupSession, Sizes, StackError, StackFile, Stacks, Stage, Subject,
-    Write, Zones,
+    SandboxArchive, Served, SetupSession, SignInTyped, Sizes, StackError, StackFile, Stacks, Stage,
+    Subject, Write, Zones,
 };
-use nessa_aws_setup::domain::{CompanySignIn, Made, MadeState, Progress};
+use nessa_aws_setup::domain::{Made, MadeState, Progress};
 use nessa_aws_setup::infrastructure::fake::{self, FakeCloudFormation, FakeZone};
 use nessa_aws_setup::infrastructure::{
     CloudFormationStacks, GatewayRelease, KeyExport, MemoryAudit, MemoryCloud, OpenIdSignIns,
@@ -1861,7 +1861,7 @@ async fn company_planned(
     let cloud = serve().await;
     cloud.lock().company = says.map(str::to_owned);
     let form = Form {
-        sign_in: company.map(|(issuer, client_id)| CompanySignIn {
+        sign_in: company.map(|(issuer, client_id)| SignInTyped {
             issuer: issuer.to_owned(),
             client_id: client_id.to_owned(),
         }),
