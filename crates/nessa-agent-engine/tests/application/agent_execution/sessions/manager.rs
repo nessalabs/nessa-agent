@@ -474,6 +474,7 @@ async fn manager_showing(
         handoff: std::sync::Mutex::new(None),
         shown_artifacts: std::sync::OnceLock::new(),
         expected: std::sync::Mutex::new(None),
+        snapshot_clones: std::sync::atomic::AtomicUsize::new(0),
     };
     manager.begin_dispatch(&active_id);
     (manager, lease, active_id)
