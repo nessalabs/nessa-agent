@@ -37,13 +37,14 @@ export default story(
       2,
       "one press on another filter closes the first and opens the second",
     )
-    await page.getByRole("menuitemradio", { name: "Synced" }).click({ button: "right" })
+    await page.getByRole("menuitemradio", { name: "Synced" }).dispatchEvent("contextmenu")
     assert.equal(
       await menuItem(page, "New folder").count(),
       0,
       "a right-click on an open menu is not a right-click on the page",
     )
     await page.keyboard.press("Escape")
+    await page.getByRole("menu").first().waitFor({ state: "detached" })
 
     await chooseFilter(page, "where", "Published")
     await waitForCards(page, published, abort, "published ones, folders or not")

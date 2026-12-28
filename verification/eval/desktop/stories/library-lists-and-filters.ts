@@ -81,7 +81,7 @@ export default story(
       ["Anyone", "Made for me", "Shared with me"],
       "From names people, never agents",
     )
-    await page.getByRole("menuitemradio", { name: "Anyone", exact: true }).click()
+    await page.getByRole("menuitemradio", { name: "Anyone", exact: true }).press("Enter")
 
     await waitForCards(page, ["page.html", "plan.md"], abort, "both artifacts again")
     await page.locator('[data-library-card="plan.md"] .library-card-open').click()

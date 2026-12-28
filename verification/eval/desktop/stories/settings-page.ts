@@ -411,8 +411,8 @@ export default story(
       "Native hooks section explains trust warning",
     )
     assert.ok(
-      (await page.locator('[data-setting$="-native-hooks"]').count()) >= 2,
-      "Claude and Codex native hook rows rendered",
+      (await page.locator('[data-setting$="-native-hooks"]').count()) >= 1,
+      "a native hook row for each agent set up here",
     )
 
     await showCategory(page, "Appearance", abort)

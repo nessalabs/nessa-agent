@@ -46,7 +46,8 @@ export async function chooseFilter(
   label: string,
 ) {
   await openFilter(page, filter)
-  await page.getByRole("menuitemradio", { name: label, exact: true }).click()
+  await page.getByRole("menuitemradio", { name: label, exact: true }).press("Enter")
+  await page.getByRole("menu").first().waitFor({ state: "detached" })
 }
 
 export async function searchLibrary(page: Page, words: string) {
