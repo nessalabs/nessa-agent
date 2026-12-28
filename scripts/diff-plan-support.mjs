@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process"
 import { appendFileSync } from "node:fs"
 
 const BUILD_BRANCHES = "refs/remotes/origin/build"
-const PNPM_SCRIPT_TOKEN = /^[A-Za-z0-9:_-]+$/
+export const PNPM_SCRIPT_TOKEN = /^[A-Za-z0-9:_-]+$/
 
 export function gitOutput(args, { cwd } = {}) {
   const options = cwd === undefined ? { encoding: "utf8" } : { cwd, encoding: "utf8" }

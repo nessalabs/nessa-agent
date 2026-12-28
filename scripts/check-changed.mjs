@@ -3,20 +3,26 @@ import { readFileSync } from "node:fs"
 import path from "node:path"
 import { pathToFileURL } from "node:url"
 
-import { changedPaths, gitOutput, readStdin, runScripts } from "./diff-plan-support.mjs"
+import {
+  changedPaths,
+  gitOutput,
+  PNPM_SCRIPT_TOKEN,
+  readStdin,
+  runScripts,
+} from "./diff-plan-support.mjs"
 import { inertPath } from "./documentation-only.mjs"
 import { productAreas } from "./product-protocol/areas.mjs"
 import { SDK_CRATES } from "./sdk-crates.mjs"
-
-const PNPM_SCRIPT = /^pnpm ([A-Za-z0-9:_-]+)$/
 
 export function parseCheckScript(script) {
   if (typeof script !== "string" || script.length === 0) return null
   const commands = []
   for (const part of script.split("&&")) {
-    const match = part.trim().match(PNPM_SCRIPT)
-    if (!match) return null
-    commands.push(match[1])
+    const trimmed = part.trim()
+    if (!trimmed.startsWith("pnpm ")) return null
+    const name = trimmed.slice("pnpm ".length)
+    if (!PNPM_SCRIPT_TOKEN.test(name)) return null
+    commands.push(name)
   }
   return commands.length > 0 ? commands : null
 }
