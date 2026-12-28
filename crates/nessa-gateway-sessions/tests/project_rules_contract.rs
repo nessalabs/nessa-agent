@@ -65,7 +65,7 @@ async fn spec_sessarea_028_contract_on_the_stand_in() {
 
 #[tokio::test]
 async fn spec_sessarea_028_contract_on_the_service() {
-    let kept = OnDisk::new();
+    let kept = OnDisk::with_wiring(Default::default());
     let real = Real {
         rules: ServiceProjectRules(kept.service.clone()),
         kept,
