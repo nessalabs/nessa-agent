@@ -112,12 +112,13 @@ body {
   min-height: 0;
   overflow-y: auto;
   scrollbar-gutter: stable;
+  mask-image: linear-gradient(to top, transparent, black 24px);
 }
 
 .sw-page {
   max-width: 1000px;
   margin: 0 auto;
-  padding: clamp(28px, 6vh, 56px) clamp(20px, 4vw, 44px) 96px;
+  padding: clamp(28px, 6vh, 56px) clamp(20px, 4vw, 44px) 40px;
 }
 
 .sw-page-wide {
@@ -1023,7 +1024,6 @@ body {
   color: var(--sw-bg);
   font-size: 13.5px;
   box-shadow: 0 8px 24px color-mix(in oklab, black 18%, transparent);
-  transform: translateX(-50%);
   transition:
     opacity 240ms var(--sw-ease),
     transform 240ms var(--sw-ease);
@@ -1047,13 +1047,13 @@ body {
 }
 
 .sw-dock {
-  position: fixed;
-  left: 50%;
-  bottom: 20px;
+  position: relative;
   z-index: 60;
   display: flex;
+  flex-shrink: 0;
   flex-direction: column;
   width: min(600px, calc(100vw - 32px));
+  margin: 0 auto 20px;
   padding: 4px;
   border-radius: 14px;
   background: var(--sw-bg);
@@ -1067,7 +1067,7 @@ body {
 
   @starting-style {
     opacity: 0;
-    transform: translate(-30%, 0);
+    transform: translateX(20%);
   }
 }
 
@@ -1262,10 +1262,6 @@ body {
 
 .sw-dock-tab .sw-focus-time[data-running] {
   color: var(--sw-ink);
-}
-
-.sw-page {
-  padding-bottom: 170px;
 }
 
 .sw-focus-btn:focus-visible,
