@@ -10,7 +10,10 @@ const KEY: &str = "lent_tools";
 
 impl ConversationService {
     pub fn bind_lent_tools(&self, names: Arc<dyn LentToolNames>) {
-        let _ = self.inner.companions.lent_tools.set(names);
+        assert!(
+            self.inner.companions.lent_tools.set(names).is_ok(),
+            "lent_tools wired once"
+        );
     }
 
     pub(in crate::application::service) async fn tell_lent_tools(

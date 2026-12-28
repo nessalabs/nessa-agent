@@ -327,7 +327,10 @@ impl ConversationService {
     }
 
     pub fn bind_decision_helper_hook(&self, hook: Arc<dyn DecisionHelperHook>) {
-        let _ = self.inner.reviewing.decision_helper_hook.set(hook);
+        assert!(
+            self.inner.reviewing.decision_helper_hook.set(hook).is_ok(),
+            "decision_helper_hook wired once"
+        );
     }
 
     pub(in crate::application::service) fn notify_decision_explained(

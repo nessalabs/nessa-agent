@@ -35,12 +35,19 @@ impl ConversationService {
         policy: Arc<dyn BrowserPolicyEvaluator>,
         gateway_local: bool,
     ) {
-        let _ = self.inner.tools.browser_reads.set(BrowserReadBinding {
-            bridge,
-            audit,
-            policy,
-            gateway_local,
-        });
+        assert!(
+            self.inner
+                .tools
+                .browser_reads
+                .set(BrowserReadBinding {
+                    bridge,
+                    audit,
+                    policy,
+                    gateway_local,
+                })
+                .is_ok(),
+            "browser_reads wired once"
+        );
     }
 
     pub async fn browser_tool(

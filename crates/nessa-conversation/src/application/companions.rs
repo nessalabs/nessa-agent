@@ -153,7 +153,7 @@ pub struct Companions {
 
 impl Companions {
     pub fn bind_views(&self, views: Arc<dyn CompanionViews>) {
-        let _ = self.views.set(views);
+        assert!(self.views.set(views).is_ok(), "views wired once");
     }
 
     pub fn views(&self) -> Option<Arc<dyn CompanionViews>> {

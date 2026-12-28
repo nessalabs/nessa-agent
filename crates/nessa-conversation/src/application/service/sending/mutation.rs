@@ -62,7 +62,10 @@ impl ConversationService {
     }
 
     pub fn bind_commands(&self, storage: Arc<dyn CreationStorage>) {
-        let _ = self.inner.sending.commands.set(storage);
+        assert!(
+            self.inner.sending.commands.set(storage).is_ok(),
+            "commands wired once"
+        );
     }
 
     pub async fn may_submit(

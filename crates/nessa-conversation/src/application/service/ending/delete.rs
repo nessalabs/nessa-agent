@@ -96,7 +96,10 @@ async fn carry_on(
 
 impl ConversationService {
     pub fn bind_fence_capture(&self, capture: Arc<dyn FenceCapture>) {
-        let _ = self.inner.ending.fence_capture.set(capture);
+        assert!(
+            self.inner.ending.fence_capture.set(capture).is_ok(),
+            "fence_capture wired once"
+        );
     }
 
     pub async fn remove(

@@ -107,7 +107,10 @@ impl ConversationService {
         if self.inner.sharing.registry_fence.set(fence).is_err() {
             return;
         }
-        let _ = self.inner.sharing.share_rows.set(rows);
+        assert!(
+            self.inner.sharing.share_rows.set(rows).is_ok(),
+            "share_rows wired once"
+        );
         let wake = Arc::downgrade(&self.inner.sharing.shared_turns);
         match revisions.subscribe() {
             Ok(notices) => {
