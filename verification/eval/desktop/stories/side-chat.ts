@@ -6,6 +6,15 @@ import { newChat, sendText } from "../../src/client-steps.ts"
 import { messageHint } from "../pages/composer.ts"
 
 const QUESTION = "Which test covers the retry?"
+const ASK = {
+  question: "Run the retry test now?",
+  choices: [
+    { label: "Run it", consequence: "It takes a minute.", undo: "easy" },
+    { label: "Leave it", consequence: "Nothing runs.", undo: "easy" },
+  ],
+  recommended: 0,
+  reason: "It covers the change.",
+}
 
 export default story(
   {
@@ -14,7 +23,7 @@ export default story(
     needs: ["world.local", "agent.mock", "world.window.chromium"],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
-  async ({ people, abort }) => {
+  async ({ world, people, abort }) => {
     const owner = await people.owner.app()
     const chat = randomUUID()
     await newChat(owner, { sessionId: chat, agent: "codex" })
@@ -74,6 +83,38 @@ export default story(
       "SIDECHAT-002 not-listed",
     )
     assert.equal(await page.locator(`[data-session-row="${sideChat}"]`).count(), 0)
+
+    const codex = world.agent("codex")
+    await codex.queueTurn({
+      steps: [
+        {
+          do: "tool",
+          title: "Ask owner for a decision",
+          call: { server: "nessa-agents", tool: "ask_owner", arguments: ASK },
+        },
+        { do: "text", chunks: ["Waiting on your decision."] },
+        { do: "end" },
+      ],
+    })
+    await sendText(owner, sideChat, "Ask me before you run it.")
+    await side.locator("[data-owner-ask-decide]").click()
+    const decision = page.locator("[data-decisions-decide]")
+    await decision.getByText(ASK.reason).waitFor()
+    assert.equal(
+      (await owner.sessions.list()).items.some(({ ask }) => ask !== undefined),
+      false,
+      "SIDECHAT-002 asks-inside: no list row carries the question",
+    )
+    await page.locator("[data-decisions-send]").click()
+    assert.equal(await settled(owner, sideChat, "Run it", abort), "completed")
+    await side.locator("[data-owner-ask]").waitFor({ state: "detached" })
+    assert.equal(
+      (await owner.sessions.get({ sessionId: sideChat })).sideAsk,
+      undefined,
+      "SIDECHAT-002 asks-inside: answered, it stops waiting",
+    )
+    await page.keyboard.press("Escape")
+    await page.locator("[data-decisions-view]").waitFor({ state: "detached" })
 
     await page.reload()
     await side.getByText(QUESTION).waitFor()

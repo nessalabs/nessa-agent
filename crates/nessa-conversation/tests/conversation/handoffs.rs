@@ -36,7 +36,7 @@ use nessa_session_store::RecordStorage;
 use nessa_session_view::domain::ConversationModelId;
 use nessa_session_view::domain::ConversationTitle;
 use nessa_session_view::nudge;
-use nessa_session_view::view::{ConversationHandoffKind, ConversationMessageStatus};
+use nessa_session_view::view::{ConversationHandoffKind, ConversationMessageStatus, RaisedAccess};
 use uuid::Uuid;
 
 const BOUND: Duration = Duration::from_secs(10);
@@ -1059,6 +1059,37 @@ async fn spec_sidechat_001_a_chat_names_its_one_side_chat_until_it_is_closed() {
         side_chat(&fixture, &source).await,
         Some(another.to_string())
     );
+    fixture.retire().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_sidechat_002_what_a_side_chats_agent_asks_is_told_by_its_own_view() {
+    let fixture = Fixture::new();
+    let source = fixture.create().await;
+    let side = new_id();
+    beside(&fixture, &source, &side).await.unwrap();
+    let asked = |id: &ConversationId| {
+        let read = fixture.service.read(id.clone(), caller("read"));
+        async move { read.await.unwrap().side_ask.map(|ask| ask.ask_id) }
+    };
+    assert_eq!(asked(&side).await, None);
+
+    let asker = caller("ask").principal_id;
+    let ask = |key: &str| RaisedAccess::Auto.ask(key.repeat(32), "Run the tests.".into());
+    let mut told = fixture.service.live_changes(&side);
+    told.borrow_and_update();
+    for (chat, key) in [(&source, "a"), (&side, "b")] {
+        let kept = fixture.service.ask_owner(chat, &asker, ask(key)).await;
+        kept.unwrap();
+    }
+    assert!(told.has_changed().unwrap());
+    assert_eq!(asked(&side).await, Some("b".repeat(32)));
+    assert_eq!(asked(&source).await, None);
+
+    told.borrow_and_update();
+    fixture.turn(&side, "answer").await;
+    assert!(told.has_changed().unwrap());
+    assert_eq!(asked(&side).await, None);
     fixture.retire().await;
 }
 

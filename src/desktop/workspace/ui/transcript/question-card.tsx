@@ -8,7 +8,7 @@ import {
 } from "@nessa-ui/react/questionnaire"
 import { retryReview } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
-import { selectSession, selectWaitingDecisions } from "../../adapters/store/selectors"
+import { selectDecisionsShownFor, selectSession } from "../../adapters/store/selectors"
 import { canDecline, entryOf, locked, pickWords } from "../../model/decisions-viewer"
 import type { TranscriptQuestion } from "../../model/transcript"
 import { questionPages } from "../../model/waiting-decisions"
@@ -27,7 +27,9 @@ export function QuestionCard({
   const dispatch = useWorkspaceDispatch()
   const answers = useDecisionAnswersIfAny()
   const model = useWorkspaceSelector((state) => selectSession(state, sessionId)?.model)
-  const listed = useWorkspaceSelector(selectWaitingDecisions)
+  const listed = useWorkspaceSelector((state) =>
+    selectDecisionsShownFor(state, sessionId),
+  )
   const key = question.key
   if (question.loading)
     return (

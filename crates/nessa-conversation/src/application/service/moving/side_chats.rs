@@ -1,7 +1,10 @@
 use super::super::{
     load_conversation, ConversationCaller, ConversationError, ConversationId, ConversationService,
 };
+use crate::domain::Conversation;
 use nessa_artifacts::application::ChatArtifacts;
+use nessa_session_view::domain::ConversationSummary;
+use nessa_session_view::view::OwnerAsk;
 use std::future::Future;
 use std::pin::Pin;
 use tokio::sync::OwnedMutexGuard;
@@ -17,6 +20,22 @@ impl ConversationService {
             .into_iter()
             .find(|side| side.begun && side.creator == caller.principal_id)
             .map(|side| side.id.to_string()))
+    }
+
+    pub(in crate::application::service) async fn side_ask_of(
+        &self,
+        record: &Conversation,
+        caller: &ConversationCaller,
+    ) -> Result<Option<OwnerAsk>, ConversationError> {
+        if record.side_of().is_none() {
+            return Ok(None);
+        }
+        let summary = self.inner.summaries.load(record.id()).await?;
+        Ok(summary
+            .as_ref()
+            .and_then(ConversationSummary::ask)
+            .filter(|ask| self.ask_is_for(record, ask.asked_of.as_deref(), caller))
+            .cloned())
     }
 
     pub(in crate::application::service) async fn hold_beside(

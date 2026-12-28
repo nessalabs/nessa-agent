@@ -93,6 +93,7 @@ impl ConversationService {
         let record = self.viewed(id, caller).await?;
         let mut view = with_companions(view, self.companions_shown(&record, found));
         view.side_session = self.side_chat_of(id, caller).await?;
+        view.side_ask = self.side_ask_of(&record, caller).await?;
         Ok(view)
     }
 

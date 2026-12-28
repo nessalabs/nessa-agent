@@ -3293,6 +3293,10 @@
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
           "description": "The caller's own open side chat of this session (sessions.fork with `side`), which no list names. Read, send to and delete it as any session. Absent while there is none."
         },
+        "sideAsk": {
+          "$ref": "#/$defs/OwnerAsk",
+          "description": "The question this side chat's agent asked its owner with ask_owner or request_access, waiting for an answer, as `ask` on a list row tells it for any other session. Absent when nothing is asked, and for a session that is no side chat."
+        },
         "postsOnly": {
           "type": "boolean",
           "const": true,

@@ -3949,6 +3949,74 @@ describe("writes", () => {
       expect(heard(run.updates)).toEqual([[conversationB, conversationA]])
     })
 
+    it("SIDECHAT-002: what its agent asks comes with its own view and goes when answered", async () => {
+      const run = await opened()
+      await say(run, conversationB)
+      const sideAsk = {
+        askId: "b".repeat(32),
+        question: "Ship it?",
+        choices: [
+          { label: "Yes", consequence: "It ships." },
+          { label: "No", consequence: "It waits." },
+        ],
+        recommended: 0,
+        reason: "It is ready.",
+        askedAtMs: 5,
+      }
+      const waiting = () =>
+        run.updates.flatMap((update) =>
+          update.kind === "session" && update.session.id === conversationB
+            ? [update.session.ask?.askId]
+            : [],
+        )
+      run.gateway.views.set(conversationB, { ...view(conversationB), sideAsk })
+      await run.source.transcript(conversationB)
+      expect(waiting()).toEqual([undefined, sideAsk.askId])
+      run.gateway.views.set(conversationB, view(conversationB, { revision: "answered" }))
+      run.gateway.publish(conversationB)
+      await flush()
+      expect(waiting()).toEqual([undefined, sideAsk.askId, undefined])
+    })
+
+    it("SIDECHAT-002: a question its agent puts comes with its own view", async () => {
+      const run = await opened()
+      await say(run, conversationB)
+      const option = { value: "here", label: "Here" }
+      run.gateway.views.set(
+        conversationB,
+        view(conversationB, {
+          messages: [running()],
+          questions: [
+            {
+              turnId: "turn-1",
+              questionId: "q1",
+              message: "Where should this land?",
+              questions: [
+                {
+                  key: "where",
+                  prompt: "Pick a place",
+                  multiSelect: false,
+                  freeText: false,
+                  required: true,
+                  options: [option],
+                },
+              ],
+            },
+          ],
+        }),
+      )
+      await run.source.transcript(conversationB)
+      await flush()
+      const told = run.updates.flatMap((update) =>
+        update.kind === "session" && update.session.id === conversationB
+          ? [update.session.questions]
+          : [],
+      )
+      expect(told.at(-1)).toEqual([
+        expect.objectContaining({ questionId: "q1", message: "Where should this land?" }),
+      ])
+    })
+
     it("SIDECHAT-004: goes when its chat is deleted", async () => {
       const run = await opened()
       await say(run, conversationB)

@@ -12,10 +12,11 @@ import {
   resendMessage,
 } from "../../adapters/store/commands"
 import { useWorkspaceSelector } from "../../adapters/store/hooks"
+import { selectWaitingDecisions } from "../../adapters/store/selectors"
 import { paneIds } from "../../application/workspace-state"
 import { OpeningRefused } from "../transcript/opening-refused"
 import { UnsentRow } from "../transcript/unsent-row"
-import type { OwnerAsk } from "../../model/workspace-index"
+import type { OwnerAsk, SessionSummary } from "../../model/workspace-index"
 import { emptyTranscript, refusedOpening } from "../../model/transcript"
 import {
   astra,
@@ -93,6 +94,7 @@ async function open(
     issueLink?: IssueLink
     onClose?: () => void
     holdMs?: number
+    beside?: SessionSummary
   } = {},
 ) {
   const index = testIndex()
@@ -144,6 +146,7 @@ async function open(
   await store.dispatch(loadWorkspace())
   store.dispatch(followWorkspace())
   await settle()
+  if (extra.beside) source.emit({ kind: "session", session: extra.beside })
   await act(async () =>
     root.render(
       <Provider store={store}>
@@ -195,6 +198,40 @@ it("opens on the named chat's decision, with its brief beside it", async () => {
   expect(brief.textContent).toContain("What two is about.")
   expect(brief.textContent).toContain("Why yes on two.")
   expect(brief.querySelector("[data-decisions-facts]")?.textContent).toBeTruthy()
+})
+
+const besideA = () =>
+  summary("side", "desktop", 300, "needs-you", {
+    sideOf: "a",
+    ask: ask("aside", "easy"),
+  })
+
+it("SIDECHAT-002: a side chat's question is decided on its own and never among those waiting", async () => {
+  const source = await open(
+    { sessionId: "side", askId: "aside", from: "chat" },
+    undefined,
+    { beside: besideA() },
+  )
+  expect(find("[data-decisions-decide]", view()).dataset.decisionsDecide).toBe("aside")
+  expect(view().textContent).not.toContain("Question one?")
+  expect(
+    selectWaitingDecisions(source.store.getState()).map((each) => each.sessionId),
+  ).not.toContain("side")
+  await act(async () => find("[data-decisions-send]", view()).click())
+  await settle()
+  expect(sends(source).map(([, message]) => message)).toEqual([
+    expect.objectContaining({
+      sessionId: "side",
+      text: "Yes aside",
+      expectedAskId: "aside",
+    }),
+  ])
+})
+
+it("SIDECHAT-002: the queue leaves a side chat's question out", async () => {
+  await open(undefined, undefined, { beside: besideA() })
+  expect(view().textContent).toContain("Question one?")
+  expect(view().textContent).not.toContain("Question aside?")
 })
 
 it("opens on a named ask, and goes to the issue it was asked on, closing first", async () => {

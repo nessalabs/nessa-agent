@@ -48,8 +48,8 @@ forks.").
 
 - **SIDECHAT-001**: Start side chat, in a chat's menu, opens a side chat inside that chat's pane with the composer ready to type in; started from the chat's row in the list, the list keeps the keyboard. The first chat gets no message and stays as it was. Its view names the side chat, to the person who started it, until it is closed; closing it deletes it. One chat has one side chat per person: picked again, the menu goes to it, and a second start is refused. A close that is refused keeps it, says so and can be asked again. A start that failed halfway is not named, and the next start replaces it. An archived chat starts none. Anything that opens a side chat by its id opens its chat.
   Required scenarios: opens-inside-its-chat, first-chat-unchanged, one-at-a-time, failed-start-replaced, close-deletes, close-refused, opens-its-chat
-- **SIDECHAT-002**: No list, search or Needs you names a side chat, and neither a voice call's waiting decisions nor the decision helper's view of a project does. A call can be held in one. A fork an app asks for as a side chat is an ordinary chat, which lists name.
-  Required scenarios: not-listed, not-told, an-apps-is-ordinary
+- **SIDECHAT-002**: No list, search or Needs you names a side chat, and neither a voice call's waiting decisions nor the decision helper's view of a project does. What its agent asks the person, a decision, a question or more access, shows in the side chat and is answered there; its own view carries the ask (`sideAsk`), since no list row does. A call can be held in one. A fork an app asks for as a side chat is an ordinary chat, which lists name.
+  Required scenarios: not-listed, not-told, asks-inside, an-apps-is-ordinary
 - **SIDECHAT-003**: A side chat shows only what is said in it: none of the first chat's messages, and no line that says it was forked. Its agent knows what the first chat said, as many of the newest turns as a copy holds. Its view names the first chat as `sideOf`; an ordinary fork has no `sideOf` and shows what it copied. Before anything is said, its composer asks for a question, not a reply.
   Required scenarios: only-its-own-messages, names-its-chat, plain-fork-unchanged, asks-first
 - **SIDECHAT-004**: A side chat is deleted when its chat is archived or deleted, whoever does that. If it can't be, the archive is refused and can be asked again. A deletion that stops part way finishes at the next start, side chat included. Nessa started on data from before side chats keeps every chat, and none becomes a side chat.
@@ -66,6 +66,7 @@ forks.").
 | The agent fails to open, or Nessa stops, after a start is recorded | It is not named; the next start deletes it and makes another | `spec_sidechat_001_a_start_that_failed_halfway_is_replaced_by_the_next` |
 | A second start while the first one's agent is still opening | The second is refused and the first goes on | `spec_sidechat_001_a_start_whose_agent_is_still_opening_is_not_replaced` |
 | A backup asks for a pause while a chat with a side chat is archived or deleted, or a failed start is replaced | The side chat is closed under the admission its chat's request already holds, then the backup gets its pause | `spec_sidechat_004_closing_a_side_chat_does_not_wait_for_a_backup_that_waits_for_it` |
+| Its agent asks, or the ask is answered, while the side chat is open | Its view is told again, and the question comes or goes | `spec_sidechat_002_what_a_side_chats_agent_asks_is_told_by_its_own_view` and gateway-source.test.ts, "what its agent asks comes with its own view and goes when answered" |
 | Its chat is archived while it starts | The chat's creation gate orders them: archived first, the start is refused; started first, the archive deletes it | `spec_sidechat_004_archiving_while_a_side_chat_starts_leaves_none_open` |
 | Archiving can't record the side chat's deletion | The chat is not archived, and archiving again finishes it | `spec_sidechat_004_an_archive_that_cannot_close_the_side_chat_is_refused_and_can_be_retried` |
 | Its chat is deleted while it is open | The side chat's own deletion is recorded and retried like any other; the chat's deletion isn't finished until it is recorded | `spec_sidechat_004_a_side_chat_goes_with_its_chat` |
@@ -84,7 +85,9 @@ forks.").
   `crates/nessa-conversation/tests/conversation/handoffs.rs`,
   `crates/nessa-conversation/tests/conversation/decision_helper.rs`,
   `crates/nessa-conversation-stores/tests/conversation/store.rs`,
-  `src/desktop/workspace/adapters/store/side-chat-commands.test.ts` and
+  `src/desktop/workspace/adapters/store/side-chat-commands.test.ts`,
+  `src/desktop/workspace/adapters/gateway/gateway-source.test.ts`,
+  `src/desktop/workspace/ui/decisions/decisions-view.test.tsx` and
   `verification/eval/desktop/stories/side-chat.ts`.
 - SIDECHAT-003: `a_side_chat_names_its_source_and_shows_only_what_is_said_in_it`
   in `crates/nessa-conversation/tests/conversation/handoffs.rs`,

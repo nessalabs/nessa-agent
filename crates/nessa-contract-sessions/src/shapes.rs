@@ -1211,6 +1211,8 @@ pub struct SessionView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub side_session: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub side_ask: Option<OwnerAsk>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub posts_only: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sandbox: Option<SessionSandbox>,

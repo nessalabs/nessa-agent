@@ -705,6 +705,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     const source = rows.get(sideOf) ?? guestChats.get(sideOf)?.row
     if (!source) return undefined
     const { projectId, title, createdAtMs } = source
+    const said = reads.get(sessionId)?.sent
     return {
       sessionId,
       ...(projectId === undefined ? {} : { projectId }),
@@ -714,6 +715,8 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       updatedAtMs: createdAtMs,
       running: false,
       archived: false,
+      ...(said?.sideAsk === undefined ? {} : { ask: said.sideAsk }),
+      ...(said?.questions.length ? { questions: said.questions } : {}),
     }
   }
   const holdSideChat = (sessionId: string, sideOf: string) => {
