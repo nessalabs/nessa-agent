@@ -4436,7 +4436,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "description": "How many notes the review left on lines, among the first 1000 notes of the pull request."
+          "description": "How many notes the review left on lines. A lower bound when notesComplete is false."
         },
         "submittedAtMs": {
           "type": "integer",
@@ -4458,6 +4458,7 @@
         "bodyTruncated",
         "reviews",
         "reviewsTruncated",
+        "notesComplete",
         "mergeable",
         "methods"
       ],
@@ -4498,6 +4499,10 @@
           "type": "boolean",
           "description": "True when reviews were left out: older ones to fit the answer, or any past the thousandth. With more than a thousand, pull.review is required, since a later one may have changed it.",
           "x-continues": "reviews"
+        },
+        "notesComplete": {
+          "type": "boolean",
+          "description": "False when the pull request has more than 1000 notes on lines. Each review's notes then counts only those among the first 1000, and may be too low."
         },
         "mergeable": {
           "type": "string",

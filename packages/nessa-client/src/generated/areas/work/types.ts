@@ -1670,7 +1670,7 @@ export interface GithubPullReview {
   body: string
   /** True when the end of the body was left out. */
   bodyTruncated: boolean
-  /** How many notes the review left on lines, among the first 1000 notes of the pull request. */
+  /** How many notes the review left on lines. A lower bound when notesComplete is false. */
   notes: number
   /** When the review was submitted, in Unix milliseconds. */
   submittedAtMs: number
@@ -1691,6 +1691,8 @@ export interface GithubGetPullResult {
   reviews: GithubPullReview[]
   /** True when reviews were left out: older ones to fit the answer, or any past the thousandth. With more than a thousand, pull.review is required, since a later one may have changed it. */
   reviewsTruncated: boolean
+  /** False when the pull request has more than 1000 notes on lines. Each review's notes then counts only those among the first 1000, and may be too low. */
+  notesComplete: boolean
   /** ready: GitHub would merge it now. blocked: a rule of the repository, a draft, or a pull request that is no longer open. conflicts: the branches do not fit together. checking: GitHub is still finding out; read again. */
   mergeable: "ready" | "blocked" | "conflicts" | "checking"
   /** How the repository lets this person merge; empty when they may not. */

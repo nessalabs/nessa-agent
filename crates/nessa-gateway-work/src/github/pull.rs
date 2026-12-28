@@ -202,6 +202,7 @@ async fn pull(
         body_truncated,
         reviews,
         reviews_truncated,
+        notes_complete: comments.whole,
         mergeable: mergeable(&detail).to_owned(),
         methods: methods(&repository),
     })

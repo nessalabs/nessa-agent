@@ -1914,6 +1914,7 @@ pub struct GithubGetPullResult {
     pub body_truncated: bool,
     pub reviews: Vec<GithubPullReview>,
     pub reviews_truncated: bool,
+    pub notes_complete: bool,
     pub mergeable: String,
     pub methods: Vec<String>,
 }

@@ -1529,6 +1529,7 @@ async fn spec_workarea_046_a_pull_request_is_told_with_what_decides_on_it() {
     assert_eq!(told["checksComplete"], true);
     assert_eq!(told["pull"]["checkRuns"][0]["name"], "Unit");
     assert_eq!(told["reviewsTruncated"], false);
+    assert_eq!(told["notesComplete"], true);
     let rows: Vec<_> = told["reviews"]
         .as_array()
         .unwrap()
@@ -1602,6 +1603,27 @@ async fn spec_workarea_046_more_reviews_than_are_read_never_say_approved() {
         .await;
     assert_eq!(told["reviewsTruncated"], true);
     assert_eq!(told["pull"]["review"], "required");
+}
+
+#[tokio::test]
+async fn spec_workarea_046_more_notes_than_are_read_are_told_as_an_incomplete_count() {
+    let desk = Desk::signed_in().await;
+    pull_is(&desk.github, &open_pull());
+    desk.github
+        .says(REVIEWS, Ok(json!([review(7, "maya", "COMMENTED", "")])));
+    let of_another: Vec<Value> = (0..100)
+        .map(|_| json!({"pull_request_review_id": 1}))
+        .collect();
+    for page in 1..=GithubReadKind::MAX_LIST_PAGES {
+        let kind = GithubReadKind::PullComments { number: 8, page };
+        desk.github.says(kind, Ok(json!(of_another)));
+    }
+    let told = desk
+        .answer("github.getPull", params("github.getPull"))
+        .await;
+    assert_eq!(told["reviews"][0]["notes"], 0);
+    assert_eq!(told["notesComplete"], false);
+    assert_eq!(told["reviewsTruncated"], false);
 }
 
 #[tokio::test]
