@@ -21,13 +21,15 @@ export function readLinkedFolders(
     held(linkedFolders).list(channelId)
 }
 
-export function linkFolder(channelId: string): WorkspaceCommand<Promise<boolean>> {
-  return async (_dispatch, _getState, { linkedFolders, paths }) => {
-    const folder = (await paths?.folder()) ?? null
-    if (folder === null) return false
-    await held(linkedFolders).link(channelId, folder)
-    return true
-  }
+export function linkFolder({
+  channelId,
+  path,
+}: {
+  channelId: string
+  path: string
+}): WorkspaceCommand<Promise<void>> {
+  return async (_dispatch, _getState, { linkedFolders }) =>
+    held(linkedFolders).link(channelId, path)
 }
 
 export function unlinkFolder({

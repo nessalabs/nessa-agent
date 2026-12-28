@@ -48,7 +48,7 @@ export const screens = [
       await page.locator("[data-folder-here]").click()
       await page.getByRole("textbox", { name: "Path of the folder" }).fill("~/nowhere")
       await page.keyboard.press("Enter")
-      await page.getByText("There's no folder at this path.").waitFor()
+      await page.locator(".folder-typed[aria-invalid]").waitFor()
     },
     sources: ["src/desktop/folder-picker/"],
   },

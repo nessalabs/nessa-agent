@@ -25,7 +25,6 @@ import { inMemoryChannels } from "../in-memory/in-memory-channels"
 import { workspaceActions } from "./slice"
 import {
   addChannelResources,
-  chooseChannelFolder,
   closeChannelCreation,
   createChannel,
   draftChannel,
@@ -39,7 +38,6 @@ import {
 } from "./commands"
 
 function queuedPaths() {
-  const folders: (string | null)[] = []
   const resources: string[][] = []
   const asked: string[] = []
   const watches = new Set<PathDropWatch>()
@@ -49,16 +47,12 @@ function queuedPaths() {
       return () => watches.delete(watch)
     },
     home: async () => "/home/person",
-    folder: async () => {
-      asked.push("folder")
-      return folders.shift() ?? null
-    },
     resources: async (kind) => {
       asked.push(kind)
       return resources.shift() ?? []
     },
   }
-  return { paths, folders, resources, asked, watches }
+  return { paths, resources, asked, watches }
 }
 
 const index = testIndex()
@@ -184,14 +178,11 @@ describe("the draft", () => {
     expect(flowOf(store)?.owners).toEqual([])
   })
 
-  it("takes the folder and resources the pickers chose; a cancel changes nothing", async () => {
-    const { paths, folders, resources, asked } = queuedPaths()
+  it("takes the folder and resources that were chosen", async () => {
+    const { paths, resources, asked } = queuedPaths()
     const { store } = await storeWith({ channels: channels(), paths })
     store.dispatch(openChannelCreation())
-    folders.push("/work/site")
-    await store.dispatch(chooseChannelFolder())
-    expect(flowOf(store)?.draft.folder).toBe("/work/site")
-    await store.dispatch(chooseChannelFolder())
+    store.dispatch(draftChannel({ change: { folder: "/work/site" } }))
     expect(flowOf(store)?.draft.folder).toBe("/work/site")
     resources.push(["/work/a.md", "/work/b.md"], ["/work/docs", "/work/a.md"])
     await store.dispatch(addChannelResources({ kind: "files" }))
@@ -208,7 +199,7 @@ describe("the draft", () => {
     })
     store.dispatch(removeChannelResource({ path: "/work/b.md" }))
     expect(flowOf(store)?.draft.resources).toEqual(["/work/a.md", "/work/docs"])
-    expect(asked).toEqual(["folder", "folder", "files", "folders"])
+    expect(asked).toEqual(["files", "folders"])
   })
 
   it("keeps as many resources as a channel holds, and says how many did not fit", async () => {
@@ -350,13 +341,10 @@ describe("creating", () => {
   })
 
   it("says a refusal beside Create, and sends the same draft again under the same id", async () => {
-    const { paths, folders } = queuedPaths()
     const source = channels()
-    const { store } = await storeWith({ channels: source, paths })
+    const { store } = await storeWith({ channels: source })
     store.dispatch(openChannelCreation())
-    store.dispatch(draftChannel({ change: { name: "a" } }))
-    folders.push("/")
-    await store.dispatch(chooseChannelFolder())
+    store.dispatch(draftChannel({ change: { name: "a", folder: "/" } }))
     source.refuse("folder-refused")
     expect(await store.dispatch(createChannel())).toBeUndefined()
     expect(flowOf(store)).toEqual(

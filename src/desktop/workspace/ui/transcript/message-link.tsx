@@ -32,7 +32,7 @@ export function MessageLink({
               ? "Couldn’t copy"
               : "Copy link to message"
         }
-        size="sm"
+        size="tab"
         data-copy-message-link=""
         onClick={copy}
       />
