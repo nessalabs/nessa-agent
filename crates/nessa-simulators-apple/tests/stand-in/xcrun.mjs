@@ -1,11 +1,16 @@
 #!/usr/bin/env node
-import { appendFileSync, readFileSync, writeFileSync } from "node:fs"
+import { appendFileSync, readFileSync, renameSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import process from "node:process"
 
 const folder = process.env.NESSA_STAND_IN_PHONES
 const file = join(folder, "devices.json")
 const read = () => JSON.parse(readFileSync(file, "utf8"))
+const write = (now) => {
+  const next = `${file}.${process.pid}`
+  writeFileSync(next, JSON.stringify(now))
+  renameSync(next, file)
+}
 const [tool, action, ...rest] = process.argv.slice(2)
 appendFileSync(join(folder, "xcrun.log"), `${process.argv.slice(2).join(" ")}\n`)
 
@@ -53,7 +58,7 @@ if (tool === "xcodebuild" && action === "-downloadPlatform") {
   await new Promise((done) => setTimeout(done, world.downloadMs ?? 0))
   const now = read()
   now.runtimes = [runtime("26-2")]
-  writeFileSync(file, JSON.stringify(now))
+  write(now)
   process.exit(0)
 }
 if (tool !== "simctl") refuse(`xcrun: error: unable to find utility "${tool}"`, 72)
@@ -63,7 +68,7 @@ const set = (id, state) => {
   const now = read()
   for (const phone of Object.values(now.devices).flat())
     if (phone.udid === id) phone.state = state
-  writeFileSync(file, JSON.stringify(now))
+  write(now)
 }
 const id = rest.find((word) => !word.startsWith("-"))
 const phone = phones().find(({ udid }) => udid === id)
@@ -86,7 +91,7 @@ if (action === "list" && rest[0] === "runtimes") {
       isAvailable: true,
     },
   ]
-  writeFileSync(file, JSON.stringify(now))
+  write(now)
   await new Promise((done) => setTimeout(done, world.createMs ?? 0))
 } else if (action === "list") {
   if (world.listFails) refuse("CoreSimulatorService connection became invalid", 1)

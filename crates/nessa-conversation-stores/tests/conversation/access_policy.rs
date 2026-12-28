@@ -1590,7 +1590,7 @@ fn spec_companion_003_a_view_is_shown_while_its_app_may_change_the_chat() {
 }
 
 #[test]
-fn spec_companion_001_002_a_plugin_changes_its_own_and_a_person_only_removes() {
+fn spec_companion_001_002_a_plugin_changes_its_own_and_a_person_sets_only_nessas() {
     let policy = policy().with_apps(Arc::new(PhonesApp));
     let (phones, other) = (
         ExtensionAppId::new("phones").unwrap(),
@@ -1618,7 +1618,7 @@ fn spec_companion_001_002_a_plugin_changes_its_own_and_a_person_only_removes() {
         ("app:owner:phones", None, false, false),
         ("app:owner:gone", own, false, false),
         ("owner", own, false, true),
-        ("owner", nessas, false, true),
+        ("owner", nessas, true, true),
         ("owner", None, false, false),
     ] {
         assert_eq!(may(set, &live, "org", who, of), may_set, "{who} {of:?}");

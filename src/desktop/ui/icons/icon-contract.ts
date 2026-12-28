@@ -25,6 +25,7 @@ const desktopRoles = [
   "refresh",
   "device",
   "phone",
+  "tablet",
   "cloudDevice",
   "server",
   "update",

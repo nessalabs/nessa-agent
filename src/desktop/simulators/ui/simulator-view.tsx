@@ -1,0 +1,237 @@
+import { useEffect, useRef, useState, type ReactNode } from "react"
+import { Button } from "@nessa-ui/react/button"
+import { EmptyState } from "@nessa-ui/react/empty-state"
+import { useElapsed, useNow } from "../../../clock"
+import { IconButton } from "../../ui/icon-button"
+import type { Trouble } from "../model/phone-session"
+import type { Phone } from "../model/phones"
+import { setupOf } from "../model/setup-steps"
+import { pictureNote } from "../model/words"
+import { LivePhone, type ShownPicture } from "./live-phone"
+import { PhoneMenu } from "./phone-menu"
+import { SetupSteps } from "./setup-steps"
+import type { SimulatorsHere } from "./simulators-context"
+import "./simulator-view.css"
+import { useInputs } from "./use-inputs"
+import { usePhone } from "./use-phone"
+import { WaitingPhone } from "./waiting-phone"
+
+const slowMs = 15_000
+
+function useIsSlow(isStarting: boolean): boolean {
+  const elapsed = useElapsed()
+  const [since, setSince] = useState<number>()
+  useEffect(() => {
+    setSince(isStarting ? elapsed() : undefined)
+  }, [isStarting, elapsed])
+  useNow(5_000)
+  return since !== undefined && elapsed() - since >= slowMs
+}
+
+function PhoneOn({
+  here,
+  phone,
+  onEnded,
+  onTrouble,
+  onWorked,
+  onPicture,
+}: {
+  here: SimulatorsHere
+  phone: Phone
+  onEnded: () => void
+  onTrouble: (trouble: Trouble) => void
+  onWorked: () => void
+  onPicture: (picture: ShownPicture | undefined) => void
+}) {
+  const { press, paste } = useInputs({
+    source: here.source,
+    phoneId: phone.phoneId,
+    onTrouble,
+    onWorked,
+  })
+  return (
+    <>
+      <LivePhone
+        here={here}
+        phone={phone}
+        onInput={press}
+        onPasted={paste}
+        onEnded={onEnded}
+        onPicture={onPicture}
+      />
+      <div className="phone-controls" role="toolbar" aria-label="Phone buttons">
+        <IconButton
+          icon="home"
+          label="Home"
+          size="lg"
+          tooltipSide="above"
+          onClick={() => press({ kind: "press", button: "home" })}
+        />
+        <IconButton
+          icon="privateChannel"
+          label="Lock or wake"
+          size="lg"
+          tooltipSide="above"
+          onClick={() => press({ kind: "press", button: "side" })}
+        />
+      </div>
+    </>
+  )
+}
+
+function useFocusFollows(what: string) {
+  const page = useRef<HTMLDivElement>(null)
+  const isFollowing = useRef(false)
+  useEffect(() => {
+    if (!isFollowing.current || !page.current) return
+    const focused = document.activeElement
+    const isLost = !focused || focused.contains(page.current)
+    if (isLost || page.current.contains(focused))
+      page.current.querySelector<HTMLElement>("[data-phone-focus]")?.focus()
+    else isFollowing.current = false
+  }, [what])
+  return {
+    page,
+    follow: () => {
+      isFollowing.current = true
+    },
+  }
+}
+
+export function SimulatorView({
+  here,
+  isChatKnown,
+  beside,
+  onBeside,
+  onTurnedOff,
+  children,
+}: {
+  here: SimulatorsHere
+  isChatKnown: boolean
+  beside: string | undefined
+  onBeside: (phone: Phone) => Promise<boolean>
+  onTurnedOff: (phoneId: string) => void
+  children: (parts: { toolbar: ReactNode; page: ReactNode }) => ReactNode
+}) {
+  const phone = usePhone({
+    source: here.source,
+    isChatKnown,
+    beside,
+    onBeside,
+    onTurnedOff,
+  })
+  const { shown, trouble } = phone
+  const [picture, setPicture] = useState<ShownPicture>()
+  const note = picture ? pictureNote(picture.state) : undefined
+  const isSlow = useIsSlow(shown.kind === "phone" && shown.power === "starting")
+  const { page: pageRef, follow } = useFocusFollows(
+    shown.kind === "phone" ? shown.power : shown.kind,
+  )
+  const toolbar = (
+    <>
+      {shown.kind === "phone" && shown.phone ? (
+        <PhoneMenu
+          phone={shown.phone}
+          phones={phone.phones}
+          isOn={shown.power === "on"}
+          onPick={phone.pick}
+          onTurnOff={() => {
+            if (shown.phone) void phone.stop(shown.phone.phoneId)
+          }}
+        />
+      ) : (
+        <span className="artifact-toolbar-title">Simulator</span>
+      )}
+      <span className="phone-told">
+        <span className="phone-trouble" role="status" title={trouble?.reason}>
+          {trouble?.words ?? note}
+        </span>
+        {picture?.state.is === "lost" ? (
+          <Button type="button" variant="outline" size="sm" onClick={picture.again}>
+            Try again
+          </Button>
+        ) : null}
+      </span>
+    </>
+  )
+  const page = () => {
+    switch (shown.kind) {
+      case "looking":
+        return (
+          <p className="phone-looking" role="status">
+            Looking for phones on this Mac
+          </p>
+        )
+      case "refused":
+        return (
+          <EmptyState
+            title={
+              shown.why === "denied"
+                ? "You can’t use simulators here"
+                : "Can’t reach this Mac’s simulators"
+            }
+            description={
+              shown.why === "denied"
+                ? "The owner of this Nessa can use them."
+                : "Nessa didn’t answer. It tries again by itself."
+            }
+            action={
+              shown.why === "denied" ? undefined : (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void phone.look()}
+                >
+                  Try again
+                </Button>
+              )
+            }
+          />
+        )
+      case "setup":
+        return (
+          <SetupSteps
+            setup={setupOf(shown.missing, shown.install, shown.freeMegabytes)}
+            onDownload={() => void phone.download()}
+            onCancel={() => void phone.cancelDownload()}
+          />
+        )
+      case "phone":
+        return shown.phone && shown.power === "on" ? (
+          <PhoneOn
+            key={shown.phone.phoneId}
+            here={here}
+            phone={shown.phone}
+            onEnded={() => void phone.look()}
+            onTrouble={phone.onTrouble}
+            onWorked={phone.onWorked}
+            onPicture={setPicture}
+          />
+        ) : (
+          <>
+            <WaitingPhone
+              phone={shown.phone}
+              power={shown.power === "on" ? "starting" : shown.power}
+              install={shown.install}
+              isSlow={isSlow}
+              trouble={trouble}
+              onStart={() => {
+                follow()
+                phone.start(shown.phone?.phoneId)
+              }}
+            />
+            <div className="phone-controls" aria-hidden="true" />
+          </>
+        )
+    }
+  }
+  return children({
+    toolbar,
+    page: (
+      <div ref={pageRef} className="phone-page" data-simulator={shown.kind}>
+        {page()}
+      </div>
+    ),
+  })
+}

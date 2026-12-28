@@ -1286,6 +1286,20 @@ when {
     !resource.deleted
 };
 
+@id("person.companion_set")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"companion.set",
+    resource is NessaConversation::Conversation
+)
+when {
+    context has companion &&
+    !context.companion.askedByApp &&
+    !(context.companion has app) &&
+    principal.organization == resource.organization &&
+    !resource.deleted
+};
+
 @id("person.companion_remove")
 permit (
     principal is NessaConversation::Person,

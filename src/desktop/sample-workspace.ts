@@ -49,6 +49,11 @@ import type { InMemoryFolders } from "./library/adapters/in-memory/in-memory-fol
 import { sampleFolders } from "./library/adapters/in-memory/sample-folders"
 import { sampleCloud, sampleCloudScene } from "./cloud/adapters/in-memory/sample-cloud"
 import type { InstalledAppsGateway } from "./installed-apps/adapters/installed-apps-gateway"
+import type { SimulatorsSource } from "./simulators/application/ports"
+import {
+  sampleMacFor,
+  sampleSimulators,
+} from "./simulators/adapters/in-memory/sample-simulators"
 import type { MachineFoldersSource } from "./folder-picker/application/ports"
 import { sampleMachineFolders } from "./folder-picker/adapters/in-memory/sample-machine-folders"
 import { sampleInstalledApps } from "./installed-apps/adapters/sample-installed-apps"
@@ -87,6 +92,7 @@ export interface SampleParts {
   readonly terminals: TerminalSource
   readonly installedApps: InstalledAppsGateway
   readonly machineFolders: MachineFoldersSource
+  readonly simulators: SimulatorsSource
   readonly cloud?: CloudSources
   readonly liveDocs?: LiveDocs
   readonly libraryFolders?: FolderSource
@@ -104,8 +110,9 @@ export function sampleWorkspaceFor(search: string): SampleWorkspace {
   const moves = sampleChatPlaces(search)
   const appProject = sampleAppProjectScene(search)
   const handed = sampleHandovers(search)
+  const mac = sampleMacFor(search)
   return (timers) => ({
-    ...sampleParts(timers, scene, docs, moves, appProject),
+    ...sampleParts(timers, scene, docs, moves, appProject, mac),
     ...(handed ? { handovers: handed(timers) } : {}),
   })
 }
@@ -116,6 +123,7 @@ function sampleParts(
   docs: ReturnType<typeof sampleDocScene>,
   moves: SampleChatPlaces | undefined,
   appProject: ReturnType<typeof sampleAppProjectScene>,
+  mac: ReturnType<typeof sampleMacFor>,
 ): SampleParts {
   learnFixtureAgents()
   answerOutsideApp(sampleBrowserJournal(now))
@@ -177,6 +185,7 @@ function sampleParts(
       : {}),
     terminals: inMemoryTerminals({ now }),
     machineFolders: sampleMachineFolders({ now: now() }),
+    simulators: sampleSimulators({ after, mac }),
     installedApps: sampleInstalledApps({
       installed: ["student-workspace", "lab-notes", "side-chat"],
       pinned: appProject?.pinned === false ? [] : ["student-workspace"],

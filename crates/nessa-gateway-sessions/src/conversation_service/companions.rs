@@ -29,9 +29,14 @@ impl ChatCompanions for ServiceCompanions {
             .map_err(failed(names::SESSIONS_SET_COMPANION))
     }
 
-    async fn remove(&self, chat: Opened, key: CompanionKey) -> Result<bool, CompanionFailed> {
+    async fn remove(
+        &self,
+        chat: Opened,
+        key: CompanionKey,
+        at: Option<String>,
+    ) -> Result<bool, CompanionFailed> {
         self.0
-            .remove_companion(chat.chat, chat.acting, key)
+            .remove_companion(chat.chat, chat.acting, key, at)
             .await
             .map_err(failed(names::SESSIONS_REMOVE_COMPANION))
     }

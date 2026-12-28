@@ -696,6 +696,26 @@ rustPieces.limit(
 )
 ts += `export const maxLibraryPage = ${library.limit.maximum} as const\n`
 ts += `export const maxLibraryQueryCharacters = ${library.query.maxLength} as const\n`
+const simulatorLimits = {
+  dragMs: schema.$defs.SimulatorDragParams.properties.milliseconds.maximum,
+  textBytes: schema.$defs.SimulatorTypeParams.properties.text["x-utf8MaxBytes"],
+  keys: schema["x-simulatorLimits"]?.keysAtOnce,
+}
+for (const [name, limit] of Object.entries(simulatorLimits))
+  if (!Number.isSafeInteger(limit) || limit <= 0)
+    throw new Error(`Invalid simulator limit: ${name}`)
+if (
+  !schema.$defs.SimulatorTypeParams.properties.byKeys.description.includes(
+    `at most ${simulatorLimits.keys} letters`,
+  )
+)
+  throw new Error("SimulatorTypeParams.byKeys must say the most letters")
+rustPieces.limit(`pub const MAX_SIMULATOR_DRAG_MS: u64 = ${simulatorLimits.dragMs};\n`)
+rustPieces.limit(`pub const MAX_SIMULATOR_KEYS: usize = ${simulatorLimits.keys};\n`)
+rustPieces.limit(
+  `pub const MAX_SIMULATOR_TEXT_BYTES: usize = ${simulatorLimits.textBytes};\n`,
+)
+ts += `export const simulatorLimits = ${JSON.stringify(simulatorLimits)} as const\n`
 const transcriptStates = schema.$defs.SessionView.properties.transcriptState.enum
 if (
   !Array.isArray(transcriptStates) ||

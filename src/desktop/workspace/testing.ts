@@ -1,4 +1,4 @@
-import { companionKey } from "./model/companion"
+import { companionKey, withCompanion } from "./model/companion"
 import { agentForCatalogProvider, agentChoice } from "../../onboarding/model/onboarding"
 import { conversationTitle } from "@nessa/client/internal"
 import { makeDesktopStore } from "../store"
@@ -366,6 +366,18 @@ export function fakeSource(index: WorkspaceIndex = testIndex()): FakeSource {
           session: { ...session, pinned, revision: session.revision + 1 },
         })
       }),
+    setCompanion: (sessionId, companion, initiator) =>
+      answer("setCompanion", [sessionId, companion, initiator], () => {
+        const transcript = transcripts.get(sessionId)
+        if (!transcript) throw new WorkspaceSourceError("unknown-session")
+        const next = {
+          ...transcript,
+          companions: withCompanion(transcript.companions, companion),
+          revision: transcript.revision + 1,
+        }
+        transcripts.set(sessionId, next)
+        emit({ kind: "transcript", transcript: next })
+      }),
     removeCompanion: (sessionId, companion, initiator) =>
       answer("removeCompanion", [sessionId, companion, initiator], () => {
         const transcript = transcripts.get(sessionId)
@@ -374,7 +386,9 @@ export function fakeSource(index: WorkspaceIndex = testIndex()): FakeSource {
         const next = {
           ...transcript,
           companions: transcript.companions?.filter(
-            (each) => companionKey(each) !== gone,
+            (each) =>
+              companionKey(each) !== gone ||
+              (companion.at !== undefined && each.at !== companion.at),
           ),
           revision: transcript.revision + 1,
         }

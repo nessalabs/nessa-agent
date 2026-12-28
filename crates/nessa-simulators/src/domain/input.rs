@@ -1,8 +1,5 @@
 use std::time::Duration;
 
-pub const LONGEST_TEXT: usize = 16 * 1024;
-pub const LONGEST_DRAG: Duration = Duration::from_secs(5);
-
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Spot {
     x: f64,
@@ -28,6 +25,8 @@ impl Spot {
 pub enum Button {
     Home,
     Side,
+    Delete,
+    Return,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -40,7 +39,10 @@ pub enum Ask {
         to: Spot,
         time: Duration,
     },
-    Type(String),
+    Type {
+        text: String,
+        by_keys: bool,
+    },
     Press(Button),
 }
 

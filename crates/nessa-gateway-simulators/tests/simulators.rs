@@ -329,10 +329,14 @@ async fn spec_sim_007_a_drag_text_and_a_button_reach_the_simulator() {
         async move { ask::<SimulatorsDrag>(area, &me(), params).await }
     };
     drag(None).await.unwrap();
-    let text = with(json!({ "text": "héllo 👋" }));
-    ask::<SimulatorsType>(&world.area, &me(), text)
-        .await
-        .unwrap();
+    for text in [
+        json!({ "text": "héllo 👋" }),
+        json!({ "text": "hi", "byKeys": true }),
+    ] {
+        ask::<SimulatorsType>(&world.area, &me(), with(text))
+            .await
+            .unwrap();
+    }
     let side = with(json!({ "button": "side" }));
     ask::<SimulatorsPress>(&world.area, &me(), side)
         .await
@@ -345,7 +349,14 @@ async fn spec_sim_007_a_drag_text_and_a_button_reach_the_simulator() {
                 to: Spot::new(1.0, 0.0).unwrap(),
                 time: std::time::Duration::from_millis(300),
             },
-            Ask::Type("héllo 👋".to_owned()),
+            Ask::Type {
+                text: "héllo 👋".to_owned(),
+                by_keys: false,
+            },
+            Ask::Type {
+                text: "hi".to_owned(),
+                by_keys: true,
+            },
             Ask::Press(Button::Side),
         ]
     );
@@ -355,6 +366,9 @@ async fn spec_sim_007_a_drag_text_and_a_button_reach_the_simulator() {
     }
     let long = with(json!({ "text": "é".repeat(8_193) }));
     let refused = ask::<SimulatorsType>(&world.area, &me(), long).await;
+    assert_eq!(refused, Err((Happened::Nothing, "invalid_request", None)));
+    let many = with(json!({ "text": "é".repeat(201), "byKeys": true }));
+    let refused = ask::<SimulatorsType>(&world.area, &me(), many).await;
     assert_eq!(refused, Err((Happened::Nothing, "invalid_request", None)));
 }
 

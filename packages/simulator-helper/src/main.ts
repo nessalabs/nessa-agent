@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto"
-import { chmodSync, mkdtempSync, rmSync } from "node:fs"
+import { chmodSync, mkdtempSync, rmSync, writeSync } from "node:fs"
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http"
 import type { Socket } from "node:net"
 import { tmpdir } from "node:os"
@@ -32,7 +32,12 @@ interface ServeSim {
 
 const basePath = "/sim"
 
-const say = (line: object) => process.stdout.write(`${JSON.stringify(line)}\n`)
+const answers = 3
+
+function say(line: object) {
+  let left = Buffer.from(`${JSON.stringify(line)}\n`)
+  while (left.length > 0) left = left.subarray(writeSync(answers, left))
+}
 
 interface Opened {
   readonly simulator: Simulator
@@ -99,7 +104,6 @@ async function answered(simulator: Simulator, asked: Asked): Promise<object> {
   }
 }
 
-for (const method of ["log", "info", "debug"] as const) console[method] = console.error
 const [library = "", device = ""] = process.argv.slice(2)
 const lines = createInterface({ input: process.stdin })
 lines.on("close", () => process.exit(0))

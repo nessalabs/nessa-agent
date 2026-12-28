@@ -1,12 +1,15 @@
-import { NotDone, type Asked, type Element, type Spot } from "./asked"
-import { turnIsKnown, uprightSpot, type Screen, type Shown } from "./turned"
+import { NotDone, type Asked, type Element, type PhoneButton, type Spot } from "./asked"
+import { typedByKeys, type Key } from "./us-keyboard"
+import { edgeOf, turnIsKnown, uprightSpot, type Screen, type Shown } from "./turned"
 import type { Input, Reply } from "./wire"
 
 const touchKind = 0x03
 const buttonKind = 0x04
 const keyKind = 0x06
 const command = 0xe3
-const letterV = 0x19
+const shift = 0xe1
+const letterV: Key = { usage: 0x19, shift: false }
+const keys = { delete: 0x2a, return: 0x28 } as const
 const tapMs = 40
 const stepMs = 16
 
@@ -104,11 +107,9 @@ export class Simulator {
       case "drag":
         return this.#touch(asked.from, spotsAfter(asked), stepMs)
       case "type":
-        return this.#type(asked.text)
+        return asked.byKeys ? this.#typeByKeys(asked.text) : this.#paste(asked.text)
       case "press":
-        return this.parts.input
-          .send(buttonKind, { button: asked.button === "side" ? "lock" : "home" })
-          .then(() => undefined)
+        return this.#press(asked.button)
     }
   }
 
@@ -123,8 +124,9 @@ export class Simulator {
 
   async #screen(): Promise<Screen> {
     const screen = wanted<Screen>(await this.parts.get("/config"))
-    const { screen: shown } = await this.#shown()
-    if (turnIsKnown(screen, shown)) return screen
+    const seen = await this.parts.get("/ax/snapshot")
+    if (reasonOf(seen).code === "ax_unavailable") return screen
+    if (turnIsKnown(screen, wanted<Snapshot>(seen).screen)) return screen
     throw new NotDone(
       "refused",
       "The phone was turned outside Nessa, so a place on it can't be found. Turn it upright and try again.",
@@ -151,8 +153,11 @@ export class Simulator {
   ): Promise<undefined> {
     const screen = await this.#screen()
     const { input, wait, now } = this.parts
+    const edge = others[0] === first ? undefined : edgeOf(screen, first)
+    const touch = (type: string, spot: Spot) =>
+      input.send(touchKind, { type, ...spot, ...(edge ? { edge } : {}) })
     let at = uprightSpot(screen, first)
-    await input.send(touchKind, { type: "begin", ...at })
+    await touch("begin", at)
     const began = now()
     try {
       for (const [step, spot] of others.entries()) {
@@ -161,25 +166,55 @@ export class Simulator {
         const next = uprightSpot(screen, spot)
         if (early > 0) await wait(early)
         if (next.x === at.x && next.y === at.y) continue
-        await input.send(touchKind, { type: "move", ...next })
+        await touch("move", next)
         at = next
       }
     } catch (error) {
-      await input.send(touchKind, { type: "end", ...at }).catch(() => {})
+      await touch("end", at).catch(() => {})
       throw new NotDone("perhapsDone", wordsOf(error))
     }
-    await begun(() => input.send(touchKind, { type: "end", ...at }))
+    await begun(() => touch("end", at))
   }
 
-  async #type(text: string): Promise<undefined> {
-    wanted(await this.parts.pasteboard({ text }))
+  async #press(button: PhoneButton): Promise<undefined> {
     const { input } = this.parts
-    await input.send(keyKind, { type: "down", usage: command })
+    if (button === "home" || button === "side") {
+      await input.send(buttonKind, { button: button === "side" ? "lock" : "home" })
+      return
+    }
+    const usage = keys[button]
+    await input.send(keyKind, { type: "down", usage })
+    await begun(() => input.send(keyKind, { type: "up", usage }))
+  }
+
+  async #typeByKeys(text: string): Promise<undefined> {
+    let isBegun = false
+    const step = async (next: () => Promise<undefined>) => {
+      await (isBegun ? begun(next) : next())
+      isBegun = true
+    }
+    for (const typed of typedByKeys(text))
+      if ("pasted" in typed) await step(() => this.#paste(typed.pasted))
+      else for (const key of typed.keys) await step(() => this.#key(key))
+  }
+
+  async #paste(text: string): Promise<undefined> {
+    wanted(await this.parts.pasteboard({ text }))
+    await this.#holding(command, () => this.#key(letterV))
+  }
+
+  async #key({ usage, shift: isShifted }: Key): Promise<undefined> {
+    if (isShifted) return this.#holding(shift, () => this.#key({ usage, shift: false }))
+    await this.#holding(usage, () => Promise.resolve())
+  }
+
+  async #holding(usage: number, meanwhile: () => Promise<unknown>): Promise<undefined> {
+    const { input } = this.parts
+    await input.send(keyKind, { type: "down", usage })
     try {
-      await begun(() => input.send(keyKind, { type: "down", usage: letterV }))
-      await begun(() => input.send(keyKind, { type: "up", usage: letterV }))
+      await begun(meanwhile)
     } finally {
-      await begun(() => input.send(keyKind, { type: "up", usage: command }))
+      await begun(() => input.send(keyKind, { type: "up", usage }))
     }
   }
 }

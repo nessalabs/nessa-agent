@@ -607,6 +607,40 @@ const companionScreens = [
   },
 ].map((screen) => ({ ...screen, sources: companionSources }))
 
+async function simulatorOff(page) {
+  await page.locator("[data-session-row]").first().click()
+  await page.getByRole("button", { name: "Pane Actions" }).first().click()
+  await page.getByRole("menuitem", { name: "Open Simulator" }).click()
+  await page.locator('[data-companion-view="simulator"]').waitFor()
+  await page.mouse.move(900, 20)
+  await page.waitForTimeout(400)
+}
+
+async function simulatorOn(page) {
+  await simulatorOff(page)
+  await page.getByRole("button", { name: /^Start iPhone/ }).click()
+  await page.locator("[data-picture=shown]").waitFor()
+  await page.waitForTimeout(600)
+}
+
+const simulatorScreens = [
+  ["off", "", simulatorOff, { width: 1280, height: 860 }],
+  ["on", "", simulatorOn, { width: 1280, height: 860 }],
+  ["on-narrow", "", simulatorOn, { width: 800, height: 760 }],
+  ["no-system", "?simulatorsOn=no-system", simulatorOff, { width: 1280, height: 860 }],
+].map(([name, search, open, size]) => ({
+  name: `simulator-${name}`,
+  page: `/desktop.html${search}`,
+  ready: css.workspace,
+  size,
+  open,
+  sources: [
+    "src/desktop/simulators/",
+    "src/desktop/workspace/ui/chat-views/chat-simulator.tsx",
+    "src/desktop/workspace/ui/chat-views/open-simulator-item.tsx",
+  ],
+}))
+
 const appChatsScreens = [
   appChats("page", "few", appHome),
   appChats("new-tab", "few", appNewTab),
@@ -996,6 +1030,7 @@ export {
   companionInAdvanced,
   companionSources,
   companionScreens,
+  simulatorScreens,
   appChatsScreens,
   reloadedInTheme,
   advancedMode,

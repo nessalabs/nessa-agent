@@ -26,6 +26,7 @@ import { isMac } from "../../adapters/platform"
 import { commandKey, commandLabel } from "../../model/keyboard"
 import { HandoverItems } from "./handover/handover-items"
 import { ChatCommandItems } from "./chat-commands"
+import { OpenSimulatorItem } from "./chat-views/open-simulator-item"
 import { CopyLinkItem } from "./copy-link"
 import { sharedHere, useSharePeople } from "./share-people"
 
@@ -139,6 +140,7 @@ export function SessionMenuItems({
         <DesktopIcon name="fork" />
         Fork
       </MenuItem>
+      <OpenSimulatorItem sessionId={sessionId} begun={begun} />
       <CopyLinkItem sessionId={sessionId} disabled={!begun} />
       {sharePeople ? (
         <MenuItem disabled={!begun} data-share-people onSelect={sharePeople}>

@@ -116,6 +116,7 @@ import { gatewayVault, type VaultSource } from "../vault"
 import type {
   ClientFollows,
   ClientGroups,
+  LiveFeeds,
   CloudBoxCreateResult,
 } from "@nessa/client/internal"
 import {
@@ -140,6 +141,9 @@ import {
   type HeldFileReader,
 } from "../conversation"
 import { monotonicElapsed } from "../clock"
+import { drawOnCanvas } from "./simulators/adapters/browser/phone-picture"
+import { simulatorsWhenUsed } from "./simulators/adapters/when-used"
+import type { SimulatorsHere } from "./simulators/ui/simulators-context"
 import { machineFoldersWhenUsed } from "./folder-picker/adapters/when-used"
 import type { MachineFoldersSource } from "./folder-picker/application/ports"
 import { sampleSecretsGateway, secretsGateway, type SecretsGateway } from "./secrets"
@@ -297,6 +301,7 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   readonly voice: VoiceGateway | undefined
   readonly secrets: SecretsGateway
   readonly machineFolders?: MachineFoldersSource
+  readonly simulators?: SimulatorsHere
   readonly githubFeed: ConnectedFeed | undefined
   readonly voiceKey: WatchedVoiceKey | undefined
   readonly vault: VaultSource | undefined
@@ -876,6 +881,17 @@ export function createDesktopDependencies(
           ).gatewayMachineFolders(callsAt, newId),
         )
       : samples?.machineFolders,
+    simulators: source
+      ? {
+          source: simulatorsWhenUsed(async () =>
+            (await import("./simulators/adapters/gateway/simulators")).gatewaySimulators(
+              () => callsAt(LOCAL_GATEWAY_ID),
+              newId,
+            ),
+          ),
+          draw: drawOnCanvas,
+        }
+      : samples && { source: samples.simulators, draw: drawOnCanvas },
     secrets: source ? secretsGateway(() => source.connected()) : sampleSecretsGateway(),
     voiceKey: source
       ? watchedVoiceKey(voiceKeyGateway(() => source.connected()))
@@ -1090,6 +1106,7 @@ type WindowGatewayClient = ClientGroups &
   ArtifactFollowClient &
   Required<Pick<DecisionInsightsClient, "on">> & {
     readonly files: ClientFiles
+    readonly live: LiveFeeds
   }
 
 function reviewWaiting(host: HostNotices | undefined): {

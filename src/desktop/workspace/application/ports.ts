@@ -1,4 +1,4 @@
-import type { CompanionRef } from "../model/companion"
+import type { Companion, CompanionToRemove } from "../model/companion"
 import type { ChatPlace } from "../model/chat-place"
 import type { Handover, HandoverAsks, HandoverWish } from "../model/handover"
 import type { CloudKind } from "../model/cloud-box"
@@ -185,9 +185,14 @@ export interface WorkspaceSource {
   setPinned(sessionId: string, pinned: boolean, initiator: Initiator): Promise<void>
   archive(sessionId: string, initiator: Initiator): Promise<void>
   rename(sessionId: string, title: string, initiator: Initiator): Promise<void>
+  setCompanion(
+    sessionId: string,
+    companion: Companion,
+    initiator: Initiator,
+  ): Promise<void>
   removeCompanion(
     sessionId: string,
-    companion: CompanionRef,
+    companion: CompanionToRemove,
     initiator: Initiator,
   ): Promise<void>
   fork(sessionId: string, initiator: Initiator): Promise<string>

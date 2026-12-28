@@ -83,7 +83,12 @@ impl ChatCompanions for NoConversations {
         Err(CompanionFailed::Chat(NOT_CONFIGURED))
     }
 
-    async fn remove(&self, _: Opened, _: CompanionKey) -> Result<bool, CompanionFailed> {
+    async fn remove(
+        &self,
+        _: Opened,
+        _: CompanionKey,
+        _: Option<String>,
+    ) -> Result<bool, CompanionFailed> {
         Err(CompanionFailed::Chat(NOT_CONFIGURED))
     }
 }

@@ -3,11 +3,17 @@ export interface CompanionRef {
   readonly view: string
 }
 
+export interface CompanionToRemove extends CompanionRef {
+  readonly at?: string
+}
+
 export interface Companion extends CompanionRef {
   readonly at?: string
   readonly title: string
   readonly status?: string
 }
+
+export const simulatorView = "simulator"
 
 export function companionKey({ appId, view }: CompanionRef): string {
   return `${appId ?? ""}/${view}`
@@ -23,4 +29,15 @@ export function companionNamed(
 
 export function companionLabel({ title, status }: Companion): string {
   return status === undefined ? title : `${title}, ${status}`
+}
+
+export function withCompanion(
+  companions: readonly Companion[] | undefined,
+  companion: Companion,
+): readonly Companion[] {
+  const all = companions ?? []
+  const key = companionKey(companion)
+  return companionNamed(all, companion)
+    ? all.map((each) => (companionKey(each) === key ? companion : each))
+    : [...all, companion]
 }

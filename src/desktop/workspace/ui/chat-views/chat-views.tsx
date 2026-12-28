@@ -99,7 +99,7 @@ export function ChatViews() {
             <artifactView.Surface key={view.artifactId} view={view} frame={frame} />
           ) : view.kind === "companion" ? (
             <chatCompanionView.Surface
-              key={companionKey(view.companion)}
+              key={`${view.sessionId} ${companionKey(view.companion)}`}
               sessionId={view.sessionId}
               companion={view.companion}
               frame={frame}

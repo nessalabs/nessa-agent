@@ -1,6 +1,6 @@
 import {
   liveFeedWire,
-  type LiveFeed,
+  type OpenedFeed,
   type LiveFeedReader,
   type PageLiveSaid,
   type PageLiveTold,
@@ -8,10 +8,10 @@ import {
 
 const longestWord = 256
 
-export type OpenFeed = (ticket: string, reader: LiveFeedReader) => LiveFeed
+export type OpenFeed = (ticket: string, reader: LiveFeedReader) => OpenedFeed
 
 interface Held {
-  readonly feed: LiveFeed
+  readonly feed: OpenedFeed
   taken: () => void
 }
 
