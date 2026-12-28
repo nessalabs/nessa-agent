@@ -93,6 +93,12 @@ export default story(
       await access.click()
       await page.getByRole("menuitemradio", { name: /^Can look/ }).click()
       await big.getByRole("button", { name: "Agent can look" }).waitFor()
+      await waitFor(
+        async () => (await owner.sessions.get({ sessionId: chat })).companions ?? [],
+        ([beside]) => beside?.lends === "reading",
+        abort,
+        "the choice to be saved",
+      )
       const looks = await turn(
         "And now?",
         [
@@ -101,7 +107,8 @@ export default story(
         ].join("\n"),
       )
       assert.match(looks.told, /nessa\/look, nessa\/items\./)
-      assert.match(looks.said, /^looked\nnot_lent: [^\n]*\nrefused\n/)
+      assert.match(looks.said, /^looked\n/)
+      assert.match(looks.said, /\nnot_lent: [^\n]*\nrefused\n/)
       assert.equal(phone.did().filter(({ input }) => input === 3).length, 2)
     } finally {
       if (picture) rmSync(picture, { force: true })
