@@ -67,6 +67,7 @@ pub(super) struct CurrentAgentResolver {
     slots: Arc<Semaphore>,
     launches: Arc<dyn crate::agents::application::AccountLaunches>,
     host_environment: Arc<dyn crate::agents::application::HostEnvironment>,
+    tasks: Arc<nessa_deployment::infrastructure::TermTasks>,
 }
 
 pub(super) struct CurrentAgentResolverInput {
@@ -132,6 +133,7 @@ impl CurrentAgentResolver {
             slots: Arc::new(Semaphore::new(1)),
             launches: input.launches,
             host_environment: input.host_environment,
+            tasks: Arc::new(nessa_deployment::infrastructure::TermTasks::new()),
         }
     }
 
@@ -323,7 +325,7 @@ impl CurrentAgentResolver {
     pub(super) fn start_warm_up(self: &Arc<Self>) {
         let source = self.clone();
         self.warm_up_resolving.fetch_add(1, Ordering::SeqCst);
-        tokio::spawn(async move {
+        self.tasks.spawn_future(async move {
             struct Resolving(Arc<CurrentAgentResolver>);
             impl Drop for Resolving {
                 fn drop(&mut self) {

@@ -1193,13 +1193,13 @@ impl ConversationService {
                         answer_writes,
                     )
                     .await;
-                let (service, id, live) = (service.clone(), id.clone(), live.clone());
+                let (post_service, id, live) = (service.clone(), id.clone(), live.clone());
                 let execution = execution.clone();
-                tokio::spawn(async move {
+                service.spawn_task(async move {
                     let post = live.agent.session().last_post_since(&execution).await;
                     drop(live);
                     if let (Some(said_at), Some(post)) = (said_at, post) {
-                        service
+                        post_service
                             .summarize_post_over(&id, said_at, post.as_str())
                             .await;
                     }
@@ -1256,7 +1256,7 @@ impl ConversationService {
             let service = self.clone();
             let settled_in = conversation.clone();
             let settled = live.clone();
-            tokio::spawn(async move { service.after_settle(&settled_in, settled).await });
+            self.spawn_task(async move { service.after_settle(&settled_in, settled).await });
             drop(live);
             if let Some(reply) = reply {
                 self.summarize_reply(conversation, &reply).await;
@@ -1270,7 +1270,7 @@ impl ConversationService {
         }
         let service = self.clone();
         let conversation = conversation.clone();
-        tokio::spawn(async move {
+        self.spawn_task(async move {
             let _result = turn.result().await;
             service.turns_ended(&conversation);
             let snapshot = live.agent.session().snapshot().await;

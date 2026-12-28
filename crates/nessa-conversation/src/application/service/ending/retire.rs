@@ -6,6 +6,7 @@ use tokio::sync::RwLockReadGuard;
 use uuid::Uuid;
 
 const APP_CALLS_SETTLE: Duration = Duration::from_secs(10);
+const SERVICE_TASKS_DRAIN: Duration = Duration::from_millis(250);
 
 impl ConversationService {
     pub(in crate::application::service) async fn retired(&self) {
@@ -96,6 +97,7 @@ impl ConversationService {
                 actor,
             )
             .await;
+        let _ = self.inner.tasks.drain(SERVICE_TASKS_DRAIN).await;
         if let Err(error) = background {
             tracing::error!(?error, "background task cleanup remains unconfirmed");
             return retired.and(Err(ConversationError::Unavailable));

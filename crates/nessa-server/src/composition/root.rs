@@ -558,20 +558,26 @@ impl CompositionRoot {
         for warm_up in warm_ups.iter() {
             warm_up.start();
         }
+        let scheduler = leader.scheduler();
         #[cfg(unix)]
         let mcp_servers = mcp.map(|mcp| {
-            tokio::spawn(relay_socket::listen(mcp.relay, mcp.listener));
-            tokio::spawn(
-                nessa_conversation_local::mcp_servers::infrastructure::ResourceTicketStore::sweep_periodically(
-                    std::sync::Arc::downgrade(&mcp.resource_tickets),
-                    super::mcp_servers::RESOURCE_TICKET_SWEEP,
+            scheduler.spawn(
+                "mcp_relay_socket",
+                Box::pin(relay_socket::listen(mcp.relay, mcp.listener)),
+            );
+            scheduler.spawn(
+                "mcp_resource_ticket_sweep",
+                Box::pin(
+                    nessa_conversation_local::mcp_servers::infrastructure::ResourceTicketStore::sweep_periodically(
+                        std::sync::Arc::downgrade(&mcp.resource_tickets),
+                        super::mcp_servers::RESOURCE_TICKET_SWEEP,
+                    ),
                 ),
             );
             (mcp.servers, mcp.ticket_recorder, mcp.context_drop_recorder)
         });
         #[cfg(not(unix))]
         let _ = mcp;
-        let scheduler = leader.scheduler();
         if let Some(sandboxes) = &sandboxes {
             sandboxes.run(&scheduler);
         }
@@ -682,13 +688,16 @@ impl CompositionRoot {
         if bundle.is_some() {
             if let Some(service) = conversations.clone() {
                 let mut requests = signal(SignalKind::user_defined1()).map_err(RunError::Serve)?;
-                tokio::spawn(async move {
-                    while requests.recv().await.is_some() {
-                        if let Err(error) = service.stop_active_agents().await {
-                            tracing::error!(%error, "could not stop active agents");
+                scheduler.spawn(
+                    "sigusr1_stop_agents",
+                    Box::pin(async move {
+                        while requests.recv().await.is_some() {
+                            if let Err(error) = service.stop_active_agents().await {
+                                tracing::error!(%error, "could not stop active agents");
+                            }
                         }
-                    }
-                });
+                    }),
+                );
             }
         }
         #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -705,29 +714,32 @@ impl CompositionRoot {
                 ));
             let service = conversations.clone();
             let mut requests = signal(SignalKind::user_defined2()).map_err(RunError::Serve)?;
-            tokio::spawn(async move {
-                while requests.recv().await.is_some() {
-                    let request = match files.request() {
-                        Ok(request) => request,
-                        Err(error) => {
-                            tracing::error!(%error, "invalid desktop retirement request");
-                            continue;
+            scheduler.spawn(
+                "sigusr2_desktop_retire",
+                Box::pin(async move {
+                    while requests.recv().await.is_some() {
+                        let request = match files.request() {
+                            Ok(request) => request,
+                            Err(error) => {
+                                tracing::error!(%error, "invalid desktop retirement request");
+                                continue;
+                            }
+                        };
+                        let result = retire(
+                            request,
+                            identity.clone(),
+                            service.as_deref(),
+                            &conversation_data,
+                            &background,
+                            &files,
+                        )
+                        .await;
+                        if let Err(error) = files.result(&result) {
+                            tracing::error!(%error, "could not acknowledge desktop retirement");
                         }
-                    };
-                    let result = retire(
-                        request,
-                        identity.clone(),
-                        service.as_deref(),
-                        &conversation_data,
-                        &background,
-                        &files,
-                    )
-                    .await;
-                    if let Err(error) = files.result(&result) {
-                        tracing::error!(%error, "could not acknowledge desktop retirement");
                     }
-                }
-            });
+                }),
+            );
         }
         let (native_failure, native_failed) = tokio::sync::watch::channel(None);
         let mut native = native.map(|bound| super::native_pairing::start(bound, native_failure));
@@ -764,6 +776,7 @@ impl CompositionRoot {
             .map_err(RunError::Serve)?;
         #[cfg(not(unix))]
         let unix_listener = None;
+        let leader_tasks = leader.tasks();
         let (served, cleanup) =
             serve_with_cleanup(listener, unix_listener, router, stop, async move {
                 desk.hub.freeze();
@@ -824,6 +837,7 @@ impl CompositionRoot {
                     Duration::from_secs(30),
                 )
                 .await;
+                let _ = leader_tasks.drain(Duration::from_millis(250)).await;
                 if let Some(mut session) = headless_vault_session.take() {
                     if let Err(error) = session.close() {
                         tracing::warn!(?error, "headless vault session close failed");
@@ -898,7 +912,8 @@ async fn serve_with_cleanup(
     let unix = unix.map(|unix| {
         let serving = axum::serve(unix, router.clone())
             .with_graceful_shutdown(until_stopped(stopped.clone()));
-        tokio::spawn(async move { serving.await })
+        let task = tokio::spawn(async move { serving.await });
+        task
     });
     #[cfg(not(unix))]
     let unix: Option<tokio::task::JoinHandle<Result<(), Error>>> = unix.map(|never| match never {});

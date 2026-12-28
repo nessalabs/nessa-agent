@@ -489,7 +489,7 @@ impl ConversationService {
     ) {
         self.inner.reviewing.screening_wakeup.notify_one();
         let service = self.clone();
-        tokio::spawn(async move {
+        self.spawn_task(async move {
             let result = service
                 .dispatch_screen_turn(
                     &asking_conversation,
@@ -757,7 +757,7 @@ impl ConversationService {
             return;
         }
         let service = self.clone();
-        tokio::spawn(async move {
+        self.spawn_task(async move {
             service
                 .surface_or_leave_to_sweeper(
                     &row.conversation_id,
@@ -805,7 +805,7 @@ impl ConversationService {
         let service = self.clone();
         let conversation = conversation.clone();
         let ask_id = ask.ask_id.clone();
-        tokio::spawn(async move {
+        self.spawn_task(async move {
             if let Err(error) = service.stop_helper_screening(&conversation, &ask_id).await {
                 tracing::warn!(%conversation, ask = %ask_id, ?error, "the screening turn was not stopped");
             }
