@@ -1,8 +1,9 @@
 #!/usr/bin/env node
-import { appendFileSync, readFileSync } from "node:fs"
+import { readFileSync } from "node:fs"
 import { pathToFileURL } from "node:url"
 
 import { filesystemTestsFor } from "./check-frontend-inputs.mjs"
+import { appendGithubOutput, readStdin } from "./diff-plan-support.mjs"
 
 const SAFE_PATH = /^[A-Za-z0-9._/@+-]+$/
 const GLOBAL_PATTERNS = [
@@ -127,13 +128,6 @@ export function formatOutputs(plan) {
   ].join("\n")
 }
 
-async function readStdin() {
-  let text = ""
-  process.stdin.setEncoding("utf8")
-  for await (const chunk of process.stdin) text += chunk
-  return text
-}
-
 const invoked = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href
 if (invoked) {
   const args = process.argv.slice(2)
@@ -166,9 +160,5 @@ if (invoked) {
 
   const output = formatOutputs(planTs(files, { all }))
   process.stdout.write(output)
-  if (githubOutput) {
-    const target = process.env.GITHUB_OUTPUT
-    if (!target) throw new Error("GITHUB_OUTPUT is not set")
-    appendFileSync(target, output)
-  }
+  if (githubOutput) appendGithubOutput(output)
 }

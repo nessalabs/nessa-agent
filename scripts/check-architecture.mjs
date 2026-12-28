@@ -73,7 +73,7 @@ import {
 import { featureRuleFailures } from "./architecture/feature-rules.mjs"
 import { evalBuildFailures } from "./architecture/eval-build.mjs"
 import { coreCrateViolations } from "./architecture/core-crates.mjs"
-import { gitBase } from "./check-changed.mjs"
+import { gitBase } from "./diff-plan-support.mjs"
 import {
   CRATE_LAYERS,
   crateLayerBase,

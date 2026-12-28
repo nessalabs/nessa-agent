@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-import { execFileSync, spawnSync } from "node:child_process"
+import { spawnSync } from "node:child_process"
 import { existsSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 
-import { gitBase } from "./check-changed.mjs"
 import { scriptTests } from "./check-scripts-changed.mjs"
-import { planChange, readWorkspace } from "./ci-plan.mjs"
+import { memberOf, planChange, reachableDependents, readWorkspace } from "./ci-plan.mjs"
+import { changedPaths, gitBase, gitOutput, pnpmInvocation } from "./diff-plan-support.mjs"
 import { buildSpecIndex, loadStateCatalog, planSpecForDiff } from "./spec-index.mjs"
 import { boundPages, checkedCrates, provedCrates, scope } from "./spec-scope.mjs"
 import { REPLAY_SOURCES } from "./state-docs/replays/manifest.mjs"
@@ -82,81 +82,24 @@ export function parseArgs(argv) {
   return { command, base, all, json, files, features }
 }
 
-function gitLines(root, args) {
-  const out = execFileSync("git", ["-C", root, ...args], {
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "pipe"],
-  })
-  return out
-    .split("\n")
-    .map((line) => line.trim())
-    .filter(Boolean)
-}
-
-function resolveBaseRef(root, requestedBase) {
-  if (requestedBase) return requestedBase
-  const git = (args) => {
-    const result = spawnSync("git", ["-C", root, ...args], { encoding: "utf8" })
-    return result.status === 0 ? result.stdout : null
-  }
-  const base = gitBase(git)
+export function discoverChangedFiles(root, requestedBase = null) {
+  const git = (args) => gitOutput(args, { cwd: root })
+  const base = requestedBase ?? gitBase(git)
   if (base === null)
     throw new Error("no merge base with main or a build branch; pass --base <ref>")
-  return base
-}
-
-export function discoverChangedFiles(root, requestedBase = null) {
-  const base = resolveBaseRef(root, requestedBase)
-  const paths = new Set()
-  for (const line of gitLines(root, [
-    "diff",
-    "--name-only",
-    "--no-renames",
-    `${base}...HEAD`,
-  ])) {
-    paths.add(line)
-  }
-  for (const line of gitLines(root, ["diff", "--name-only", "--no-renames"])) {
-    paths.add(line)
-  }
-  for (const line of gitLines(root, [
-    "diff",
-    "--cached",
-    "--name-only",
-    "--no-renames",
-  ])) {
-    paths.add(line)
-  }
-  for (const line of gitLines(root, ["ls-files", "--others", "--exclude-standard"])) {
-    paths.add(line)
-  }
-  return { base, files: [...paths].sort() }
+  const diffBase = requestedBase
+    ? git(["merge-base", "HEAD", requestedBase])?.trim() || requestedBase
+    : base
+  return { base, files: changedPaths(git, diffBase).sort() }
 }
 
 export function directRustCrates(changedFiles, workspace) {
   const crates = new Set()
   for (const file of changedFiles) {
-    const member = workspace.members.find((m) => file.startsWith(`${m.dir}/`))
+    const member = memberOf(workspace, file)
     if (member) crates.add(member.name)
   }
   return [...crates].sort()
-}
-
-function reachableWorkspaceCrates(startCrates, workspace) {
-  const reached = new Set(startCrates)
-  const queue = [...startCrates]
-  while (queue.length > 0) {
-    const current = queue.shift()
-    const deps = workspace.dependents.get(current)
-    if (!deps) continue
-    for (const dep of deps) {
-      if (!reached.has(dep)) {
-        reached.add(dep)
-        queue.push(dep)
-      }
-    }
-  }
-  return [...reached]
 }
 
 export function buildTestPlan(
@@ -181,7 +124,7 @@ export function buildTestPlan(
         ...new Set([
           ...rustPlan.rustPackages,
           ...(rustPlan.reached ?? []),
-          ...reachableWorkspaceCrates(directCrates, workspace),
+          ...reachableDependents(directCrates, workspace),
         ]),
       ].sort()
 
@@ -531,20 +474,8 @@ function formatSeconds(ms) {
   return `${(ms / 1000).toFixed(2)}s`
 }
 
-function quoteWinArg(arg) {
-  if (/^[A-Za-z0-9._/:@+-]+$/.test(arg)) return arg
-  return `"${arg.replace(/"/g, '\\"')}"`
-}
-
 export function resolveCommand(cmd, args, root, platform = process.platform) {
-  if (platform === "win32" && cmd === "pnpm") {
-    const commandLine = ["pnpm", ...args.map(quoteWinArg)].join(" ")
-    return {
-      file: process.env.comspec || process.env.ComSpec || "cmd.exe",
-      args: ["/d", "/s", "/c", `"${commandLine}"`],
-      options: { cwd: root, stdio: "inherit", windowsVerbatimArguments: true },
-    }
-  }
+  if (cmd === "pnpm") return pnpmInvocation(args, platform, { cwd: root })
   return { file: cmd, args, options: { cwd: root, stdio: "inherit" } }
 }
 

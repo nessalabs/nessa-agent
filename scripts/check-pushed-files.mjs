@@ -2,7 +2,7 @@
 import { spawnSync } from "node:child_process"
 import { fileURLToPath, pathToFileURL } from "node:url"
 
-import { changedPaths, gitBase, gitOutput } from "./check-changed.mjs"
+import { changedPaths, gitBase, gitOutput } from "./diff-plan-support.mjs"
 
 export function pushedFileProblems({ ignored, diffCheck }) {
   const problems = ignored
