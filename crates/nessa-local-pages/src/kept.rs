@@ -1,15 +1,17 @@
 use std::collections::{BTreeSet, HashMap};
+use std::future::Future;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
 use nessa_timer::clock;
-use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+use tokio::sync::{watch, OwnedSemaphorePermit, Semaphore};
 use uuid::Uuid;
 
 use super::answer::Parts;
 
 const AT_ONCE: usize = 32;
 const OF_ONE_CONNECTION: usize = 8;
+const WAITING_OF_ONE_CONNECTION: usize = 4;
 const A_PLACE_WITHIN: Duration = Duration::from_secs(5);
 const KEPT_UNREAD: Duration = Duration::from_secs(30);
 
@@ -39,7 +41,13 @@ type Kept = Mutex<HashMap<Uuid, Rest>>;
 pub struct Answers {
     gateway: RoomForAnswers,
     places: Arc<Semaphore>,
+    waiting: Semaphore,
     kept: Arc<Kept>,
+    open: watch::Receiver<()>,
+}
+
+pub struct Open {
+    _tells: watch::Sender<()>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -49,15 +57,39 @@ pub enum NoPart {
 }
 
 impl Answers {
-    pub fn new(gateway: RoomForAnswers) -> Self {
-        Self {
+    pub fn of_a_connection(gateway: RoomForAnswers) -> (Self, Open) {
+        let (tells, open) = watch::channel(());
+        let answers = Self {
             gateway,
             places: Arc::new(Semaphore::new(OF_ONE_CONNECTION)),
+            waiting: Semaphore::new(WAITING_OF_ONE_CONNECTION),
             kept: Arc::default(),
+            open,
+        };
+        (answers, Open { _tells: tells })
+    }
+
+    pub async fn while_open<T>(&self, work: impl Future<Output = T>) -> Option<T> {
+        let mut open = self.open.clone();
+        tokio::select! {
+            biased;
+            _ = open.changed() => None,
+            done = work => Some(done),
         }
     }
 
+    fn place_now(&self) -> Option<Place> {
+        Some(Place {
+            _of_the_connection: self.places.clone().try_acquire_owned().ok()?,
+            _of_the_gateway: self.gateway.0.clone().try_acquire_owned().ok()?,
+        })
+    }
+
     pub async fn place(&self) -> Option<Place> {
+        if let Some(place) = self.place_now() {
+            return Some(place);
+        }
+        let _waiting = self.waiting.try_acquire().ok()?;
         let both = async {
             Some(Place {
                 _of_the_connection: self.places.clone().acquire_owned().await.ok()?,

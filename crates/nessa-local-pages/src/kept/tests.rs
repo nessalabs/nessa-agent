@@ -23,7 +23,7 @@ fn free(answers: &Answers) -> usize {
 
 #[tokio::test(start_paused = true)]
 async fn an_answer_is_kept_until_each_part_was_read_in_any_order() {
-    let answers = Answers::new(RoomForAnswers::default());
+    let (answers, _open) = Answers::of_a_connection(RoomForAnswers::default());
     let parts = parts(THREE_PARTS);
     let id = kept(&answers, &parts).await;
     let starts: Vec<_> = parts.later().collect();
@@ -41,7 +41,7 @@ async fn an_answer_is_kept_until_each_part_was_read_in_any_order() {
 
 #[tokio::test(start_paused = true)]
 async fn an_answer_nobody_reads_goes_after_a_while_and_a_read_puts_that_off() {
-    let answers = Answers::new(RoomForAnswers::default());
+    let (answers, _open) = Answers::of_a_connection(RoomForAnswers::default());
     let parts = parts(THREE_PARTS);
     let id = kept(&answers, &parts).await;
     let second = parts.later().next().unwrap();
@@ -56,7 +56,7 @@ async fn an_answer_nobody_reads_goes_after_a_while_and_a_read_puts_that_off() {
 
 #[tokio::test(start_paused = true)]
 async fn a_whole_answer_keeps_nothing() {
-    let answers = Answers::new(RoomForAnswers::default());
+    let (answers, _open) = Answers::of_a_connection(RoomForAnswers::default());
     let place = answers.place().await.unwrap();
     assert_eq!(answers.keep(&parts(10), place), None);
     assert_eq!(free(&answers), OF_ONE_CONNECTION);
@@ -65,18 +65,20 @@ async fn a_whole_answer_keeps_nothing() {
 #[tokio::test(start_paused = true)]
 async fn one_connection_has_eight_places_and_the_gateway_thirty_two() {
     let gateway = RoomForAnswers::default();
-    let connections: Vec<_> = (0..5).map(|_| Answers::new(gateway.clone())).collect();
+    let connections: Vec<_> = (0..5)
+        .map(|_| Answers::of_a_connection(gateway.clone()))
+        .collect();
     let mut taken = Vec::new();
-    for answers in &connections[..4] {
+    for (answers, _) in &connections[..4] {
         for _ in 0..OF_ONE_CONNECTION {
             taken.push(answers.place().await.unwrap());
         }
         assert!(answers.place().await.is_none());
     }
     assert_eq!(taken.len(), AT_ONCE);
-    assert!(connections[4].place().await.is_none());
-    assert_eq!(free(&connections[4]), OF_ONE_CONNECTION);
-    let waiting = connections[4].place();
+    assert!(connections[4].0.place().await.is_none());
+    assert_eq!(free(&connections[4].0), OF_ONE_CONNECTION);
+    let waiting = connections[4].0.place();
     taken.pop();
     assert!(waiting.await.is_some());
 }
@@ -84,9 +86,37 @@ async fn one_connection_has_eight_places_and_the_gateway_thirty_two() {
 #[tokio::test(start_paused = true)]
 async fn what_a_connection_kept_goes_with_it() {
     let gateway = RoomForAnswers::default();
-    let answers = Answers::new(gateway.clone());
+    let (answers, _open) = Answers::of_a_connection(gateway.clone());
     kept(&answers, &parts(THREE_PARTS)).await;
     assert_eq!(gateway.0.available_permits(), AT_ONCE - 1);
     drop(answers);
     assert_eq!(gateway.0.available_permits(), AT_ONCE);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_fifth_that_would_wait_is_told_at_once() {
+    let (answers, _open) = Answers::of_a_connection(RoomForAnswers::default());
+    let mut taken = Vec::new();
+    for _ in 0..OF_ONE_CONNECTION {
+        taken.push(answers.place().await.unwrap());
+    }
+    let started = clock::now();
+    let fifth = async {
+        tokio::task::yield_now().await;
+        assert!(answers.place().await.is_none());
+        assert_eq!(clock::now(), started);
+        taken.clear();
+    };
+    let four = [(); WAITING_OF_ONE_CONNECTION].map(|()| answers.place());
+    let (four, ()) = tokio::join!(futures_util::future::join_all(four), fifth);
+    assert!(four.iter().all(Option::is_some));
+}
+
+#[tokio::test(start_paused = true)]
+async fn work_ends_with_the_connection() {
+    let (answers, open) = Answers::of_a_connection(RoomForAnswers::default());
+    assert_eq!(answers.while_open(async { 1 }).await, Some(1));
+    let never = answers.while_open(std::future::pending::<()>());
+    let (ended, ()) = tokio::join!(never, async { drop(open) });
+    assert_eq!(ended, None);
 }

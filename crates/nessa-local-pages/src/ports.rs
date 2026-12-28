@@ -13,6 +13,7 @@ pub enum NoAnswer {
     NoConnectionInTime,
     BrokeOff,
     TookTooLong,
+    CallerLeft,
 }
 
 #[async_trait]

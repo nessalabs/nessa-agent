@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 use std::io;
 use std::net::{Ipv4Addr, Ipv6Addr};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -120,12 +121,21 @@ fn with(pages: impl LocalPages + 'static) -> Desk {
 
 impl Desk {
     async fn request(&self, port: u16, more: Value) -> Result<Value, Said> {
+        self.request_on(&self.phone, port, more).await
+    }
+
+    async fn request_on(
+        &self,
+        phone: &StandInConnection,
+        port: u16,
+        more: Value,
+    ) -> Result<Value, Said> {
         let mut params = json!({
             "requestId": "ask-1", "projectId": PROJECT, "port": port, "method": "GET", "path": "/", "headers": [],
         });
         let more = more.as_object().unwrap().clone();
         params.as_object_mut().unwrap().extend(more);
-        let caller = owner_on(&self.phone, person("ada", "acme"));
+        let caller = owner_on(phone, person("ada", "acme"));
         ask::<LocalPagesRequest>(&*self.area, &caller, params).await
     }
 
@@ -193,6 +203,10 @@ async fn spec_localpages_001_a_path_that_names_another_computer() {
     let path = json!({ "path": "//example.com/a?b=c" });
     desk.request(page.port, path).await.unwrap();
     assert!(page.heard()[0].starts_with("GET //example.com/a?b=c HTTP/1.1\r\n"));
+    for id in ["", &"i".repeat(257)] {
+        let refused = desk.request(page.port, json!({ "requestId": id })).await;
+        assert_eq!(refused.unwrap_err().1, "invalid_request");
+    }
     for path in ["http://example.com/", "@example.com"] {
         let refused = desk.request(page.port, json!({ "path": path })).await;
         assert_eq!(refused.unwrap_err().1, "invalid_request");
@@ -209,6 +223,26 @@ async fn spec_localpages_002_a_port_of_the_gateway() {
         .await;
     assert_eq!(refused, (Happened::Nothing, "local_page_port_refused"));
     assert!(page.heard().is_empty());
+}
+
+struct ListensLater(AtomicBool, u16);
+
+impl OwnPorts for ListensLater {
+    fn listening(&self) -> io::Result<BTreeSet<u16>> {
+        let later = self.0.swap(true, Ordering::SeqCst);
+        Ok(later.then_some(self.1).into_iter().collect())
+    }
+}
+
+#[tokio::test]
+async fn spec_localpages_002_a_port_taken_while_connecting() {
+    let page = page(PLAIN).await;
+    let own = ListensLater(AtomicBool::new(false), page.port);
+    let refused = with(LoopbackPages::new(Arc::new(own)))
+        .refusal(page.port)
+        .await;
+    assert_eq!(refused, (Happened::Nothing, "local_page_port_refused"));
+    assert!(page.heard().iter().all(String::is_empty));
 }
 
 #[tokio::test]
@@ -412,10 +446,42 @@ async fn spec_localpages_008_the_ninth_waits_and_is_told_the_gateway_is_busy() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn spec_localpages_008_a_request_that_is_given_up_leaves_its_place() {
+async fn spec_localpages_008_a_connection_that_ends_leaves_its_places() {
     let desk = with(Never);
-    for _ in 0..9 {
-        let given_up = clock::timeout(Duration::from_secs(1), desk.request(1, json!({}))).await;
-        assert!(given_up.is_err());
+    for _ in 0..5 {
+        let phone = StandInConnection::with_room_for(1, &desk.ids);
+        let open = desk.area.opened(phone.opened("ada", "acme"));
+        let asked = (0..12).map(|_| desk.request_on(&phone, 1, json!({})));
+        let ends = async {
+            clock::sleep(Duration::from_secs(1)).await;
+            drop(open);
+        };
+        let started = clock::now();
+        let (told, ()) = tokio::join!(futures_util::future::join_all(asked), ends);
+        assert_eq!(clock::now() - started, Duration::from_secs(1));
+        let heard = told.into_iter().map(|told| told.unwrap_err().0);
+        let may_have = heard.filter(|happened| *happened == Happened::Unknown);
+        assert_eq!(may_have.count(), 8);
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_localpages_008_too_many_wait() {
+    let desk = with(Large);
+    let answers = futures_util::future::join_all((0..8).map(|_| desk.page(1))).await;
+    let started = clock::now();
+    let asked = (0..6).map(|_| desk.refusal(1));
+    let reads = async {
+        tokio::task::yield_now().await;
+        let at = body(&answers[0]).len() as u64;
+        desk.read(&desk.phone, &answers[0], at).await.unwrap();
+        assert_eq!(clock::now(), started);
+    };
+    let sixth = async {
+        tokio::task::yield_now().await;
+        assert_eq!(desk.refusal(1).await, (Happened::Nothing, "busy"));
+        assert_eq!(clock::now(), started);
+    };
+    let (told, (), ()) = tokio::join!(futures_util::future::join_all(asked), reads, sixth);
+    assert!(told.iter().all(|told| *told == (Happened::Nothing, "busy")));
 }

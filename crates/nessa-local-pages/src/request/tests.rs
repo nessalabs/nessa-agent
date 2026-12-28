@@ -135,3 +135,14 @@ fn a_path_that_looks_like_an_address_is_still_a_path() {
         assert_eq!(request.unwrap().path().as_str(), path);
     }
 }
+
+#[test]
+fn the_limits_are_the_ones_the_contract_tells() {
+    let schema = include_str!("../../../../protocol/product/areas/desk/schema.json");
+    let schema: serde_json::Value = serde_json::from_str(schema).unwrap();
+    let told = &schema["$defs"]["LocalPagesRequestParams"]["properties"];
+    assert_eq!(told["path"]["maxLength"], LONGEST_PATH);
+    assert_eq!(told["headers"]["maxItems"], MOST_HEADERS);
+    let longest_text = STANDARD.encode(vec![0; LONGEST_SENT]).len();
+    assert_eq!(told["body"]["maxLength"], longest_text);
+}

@@ -17,8 +17,8 @@ connection.
 
 - **LOCALPAGES-001**: A request goes to this computer only: 127.0.0.1, or ::1 when nothing answers there. The caller gives a port and a path, and no path makes it another computer.
   Required scenarios: a-page-answers, only-on-the-second-address, a-path-that-names-another-computer
-- **LOCALPAGES-002**: No request reaches a port the gateway's own process listens on, on any address. A gateway that can't list its ports asks no page.
-  Required scenarios: a-port-of-the-gateway, own-ports-unknown, what-this-process-listens-on
+- **LOCALPAGES-002**: No request reaches a port the gateway's own process listens on, on any address, one it opened while the connection was made included. A gateway that can't list its ports asks no page.
+  Required scenarios: a-port-of-the-gateway, a-port-taken-while-connecting, own-ports-unknown, what-this-process-listens-on
 - **LOCALPAGES-003**: A redirect is told and not followed. Headers that concern one connection are left out both ways, and the gateway sets the host and asks for an unpacked page.
   Required scenarios: a-redirect, headers-of-one-connection
 - **LOCALPAGES-004**: Only who may open a terminal in the project may ask, and the check comes before the page is asked.
@@ -29,8 +29,8 @@ connection.
   Required scenarios: nothing-there, heard-and-not-answered
 - **LOCALPAGES-007**: An answer that does not fit one message is read in parts by the connection that asked and no other. It goes when every part was read, after 30 seconds without a read, and with its connection.
   Required scenarios: in-parts, another-connection
-- **LOCALPAGES-008**: A connection has at most 8 answers under way or kept, and the gateway 32. One more waits up to 5 seconds for a place and is then told the gateway is busy. A request that is given up leaves its place.
-  Required scenarios: the-ninth-waits-and-is-told-the-gateway-is-busy, a-request-that-is-given-up-leaves-its-place
+- **LOCALPAGES-008**: A connection has at most 8 answers under way or kept, and the gateway 32. Four more of a connection wait up to 5 seconds for a place and are then told the gateway is busy, and any further one is told at once, so a connection can always read what frees a place. A connection that ends leaves its places at once.
+  Required scenarios: the-ninth-waits-and-is-told-the-gateway-is-busy, too-many-wait, a-connection-that-ends-leaves-its-places
 
 ## Plan
 

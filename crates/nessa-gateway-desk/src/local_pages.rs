@@ -13,7 +13,7 @@ use nessa_gateway_frame::{
     Caller, Handle, OnConnection, Opened, PerConnection, Refused, Routes, UntilItEnds,
 };
 use nessa_local_pages::{Answers, LocalPages, NoAnswer, NoPart, PageRequest, RoomForAnswers};
-use nessa_product_values::SharedRefusal;
+use nessa_product_values::{SharedRefusal, MAX_REQUEST_ID_BYTES};
 use uuid::Uuid;
 
 use crate::{NoPlace, StartsIn, TerminalPlaces};
@@ -44,8 +44,8 @@ impl LocalPagesArea {
 
 impl OnConnection for LocalPagesArea {
     fn opened(&self, connection: Opened) -> UntilItEnds {
-        self.answers
-            .keep(connection.id, Answers::new(self.room.clone()))
+        let (answers, open) = Answers::of_a_connection(self.room.clone());
+        Box::new((open, self.answers.keep(connection.id, answers)))
     }
 }
 
@@ -61,6 +61,9 @@ impl Handle<LocalPagesRequest> for LocalPagesArea {
         let answers = self.answers.find(caller.connection());
         let answers = answers.ok_or(Refused::Shared(SharedRefusal::NotSupported))?;
         let (request_id, project) = (params.request_id.clone(), params.project_id.clone());
+        if !(1..=MAX_REQUEST_ID_BYTES).contains(&request_id.len()) {
+            return Err(Refused::Shared(SharedRefusal::InvalidRequest));
+        }
         let request =
             PageRequest::read(params).ok_or(Refused::Shared(SharedRefusal::InvalidRequest))?;
         self.places
@@ -71,14 +74,15 @@ impl Handle<LocalPagesRequest> for LocalPagesArea {
             )
             .await
             .map_err(not_in_this_project)?;
-        let place = answers.place().await;
+        let place = answers.while_open(answers.place()).await.flatten();
         let place = place.ok_or(Refused::Shared(SharedRefusal::Busy))?;
         let (port, method) = (request.port(), request.method().clone());
-        let answered = self.pages.ask(request).await;
+        let asked = answers.while_open(self.pages.ask(request)).await;
+        let answered = asked.unwrap_or(Err(NoAnswer::CallerLeft));
         tracing::info!(
             principal = %caller.principal().as_str(),
             credential = %caller.credential().as_str(),
-            %request_id,
+            ?request_id,
             channel_id = %project,
             port,
             %method,
@@ -142,6 +146,7 @@ fn not_answered(why: NoAnswer) -> NotAsked {
         NoAnswer::NothingThere => Refused::Because(Code::LocalPageUnreachable),
         NoAnswer::NoConnectionInTime => Refused::Because(Code::LocalPageTimeout),
         NoAnswer::BrokeOff => Refused::Unknown(Code::LocalPageUnreachable),
+        NoAnswer::CallerLeft => Refused::UnknownShared(SharedRefusal::Unavailable),
         NoAnswer::TookTooLong => Refused::Unknown(Code::LocalPageTimeout),
     }
 }

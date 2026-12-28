@@ -41,8 +41,7 @@ type Names = unsafe extern "C" fn(RawFd, *mut libc::sockaddr, *mut libc::socklen
 
 #[cfg(unix)]
 fn named(descriptor: RawFd, which: Names) -> Option<SockAddr> {
-    // SAFETY: the kernel answers for any number, open or not, and writes at most
-    // `length` bytes to the storage `try_init` lends for this call.
+    // SAFETY: any descriptor may be asked, and at most `length` bytes of `storage` are written.
     let ((), address) = unsafe {
         SockAddr::try_init(
             |storage, length| match which(descriptor, storage.cast(), length) {
@@ -59,8 +58,7 @@ fn named(descriptor: RawFd, which: Names) -> Option<SockAddr> {
 fn kind(descriptor: RawFd) -> Option<libc::c_int> {
     let mut kind: libc::c_int = 0;
     let mut length = size_of::<libc::c_int>() as libc::socklen_t;
-    // SAFETY: the kernel answers for any number, open or not, and writes at most
-    // `length` bytes to `kind`, which outlives the call.
+    // SAFETY: any descriptor may be asked, and at most `length` bytes of `kind` are written.
     let told = unsafe {
         libc::getsockopt(
             descriptor,

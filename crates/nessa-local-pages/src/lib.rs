@@ -6,7 +6,7 @@ mod ports;
 mod request;
 
 pub use answer::{PageAnswer, Parts, LONGEST_BODY};
-pub use infrastructure::{LoopbackPages, ThisProcess};
-pub use kept::{Answers, NoPart, Place, RoomForAnswers};
+pub use infrastructure::{LoopbackPages, ThisProcess, THIS_COMPUTER};
+pub use kept::{Answers, NoPart, Open, Place, RoomForAnswers};
 pub use ports::{LocalPages, NoAnswer, OwnPorts};
 pub use request::PageRequest;

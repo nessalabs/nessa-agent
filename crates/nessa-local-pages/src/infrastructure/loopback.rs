@@ -16,6 +16,10 @@ use tokio::task::JoinSet;
 
 use crate::{LocalPages, NoAnswer, OwnPorts, PageAnswer, PageRequest, LONGEST_BODY};
 
+pub const THIS_COMPUTER: [IpAddr; 2] = [
+    IpAddr::V4(Ipv4Addr::LOCALHOST),
+    IpAddr::V6(Ipv6Addr::LOCALHOST),
+];
 const CONNECTED_WITHIN: Duration = Duration::from_secs(5);
 const ANSWERED_WITHIN: Duration = Duration::from_secs(25);
 const LONGEST_HEAD: usize = 64 * 1024;
@@ -38,11 +42,12 @@ impl LoopbackPages {
         }
     }
 
-    async fn is_own(&self, port: u16) -> Result<bool, NoAnswer> {
+    async fn refuse_own(&self, port: u16) -> Result<(), NoAnswer> {
         let own_ports = self.own_ports.clone();
         let listening = nessa_telemetry::blocking(move || own_ports.listening()).await;
         match listening {
-            Ok(Ok(ports)) => Ok(ports.contains(&port)),
+            Ok(Ok(ports)) if ports.contains(&port) => Err(NoAnswer::OwnPort),
+            Ok(Ok(_)) => Ok(()),
             Ok(Err(error)) => {
                 tracing::warn!(%error, "the gateway's own ports can't be listed");
                 Err(NoAnswer::CannotTellOwnPorts)
@@ -55,13 +60,12 @@ impl LoopbackPages {
 #[async_trait]
 impl LocalPages for LoopbackPages {
     async fn ask(&self, request: PageRequest) -> Result<PageAnswer, NoAnswer> {
-        if self.is_own(request.port()).await? {
-            return Err(NoAnswer::OwnPort);
-        }
+        self.refuse_own(request.port()).await?;
         let stream = clock::timeout(CONNECTED_WITHIN, connect(request.port()))
             .await
             .map_err(|_| NoAnswer::NoConnectionInTime)?
             .ok_or(NoAnswer::NothingThere)?;
+        self.refuse_own(request.port()).await?;
         clock::timeout(self.answered_within, exchange(stream, request))
             .await
             .map_err(|_| NoAnswer::TookTooLong)?
@@ -70,15 +74,22 @@ impl LocalPages for LoopbackPages {
 }
 
 async fn connect(port: u16) -> Option<TcpStream> {
-    for ip in [
-        IpAddr::V4(Ipv4Addr::LOCALHOST),
-        IpAddr::V6(Ipv6Addr::LOCALHOST),
-    ] {
-        if let Ok(stream) = TcpStream::connect((ip, port)).await {
+    for ip in THIS_COMPUTER {
+        let Ok(stream) = TcpStream::connect((ip, port)).await else {
+            continue;
+        };
+        if !is_connected_to_itself(&stream) {
             return Some(stream);
         }
     }
     None
+}
+
+fn is_connected_to_itself(stream: &TcpStream) -> bool {
+    match (stream.local_addr(), stream.peer_addr()) {
+        (Ok(ours), Ok(theirs)) => ours == theirs,
+        _ => true,
+    }
 }
 
 async fn exchange(stream: TcpStream, asked: PageRequest) -> Option<PageAnswer> {
@@ -130,4 +141,23 @@ async fn whole(mut body: Incoming) -> Option<(Bytes, bool)> {
         }
     }
     Some((read.into(), false))
+}
+
+#[cfg(test)]
+mod tests {
+    use tokio::net::TcpSocket;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn a_connection_to_itself_is_told_from_one_to_a_page() {
+        let socket = TcpSocket::new_v4().unwrap();
+        socket.bind((Ipv4Addr::LOCALHOST, 0).into()).unwrap();
+        let own = socket.local_addr().unwrap();
+        assert!(is_connected_to_itself(&socket.connect(own).await.unwrap()));
+        let page = tokio::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0));
+        let page = page.await.unwrap();
+        let stream = TcpStream::connect(page.local_addr().unwrap()).await;
+        assert!(!is_connected_to_itself(&stream.unwrap()));
+    }
 }

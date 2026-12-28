@@ -6286,6 +6286,7 @@ dependencies = [
  "async-trait",
  "base64 0.22.1",
  "bytes",
+ "futures-util",
  "http",
  "http-body-util",
  "hyper",
