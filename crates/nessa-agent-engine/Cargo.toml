@@ -31,7 +31,7 @@ nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-o
 nessa-session-store = { path = "../nessa-session-store" }
 nessa-timer = { path = "../nessa-timer", features = ["test-support"] }
 nessa-types = { path = "../nessa-types" }
-rusqlite = { version = "0.40", default-features = false, features = ["bundled"] }
+rusqlite = { version = "0.44", default-features = false, features = ["bundled"] }
 serde_json = "1"
 shepherd = { git = "https://github.com/nessalabs/shepherd", rev = "85ee0d55acabf5f91b8cac2e925872d044514864" }
 tempfile = "3"

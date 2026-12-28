@@ -89,7 +89,7 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 zeroize = "=1.9.0"
 
 [target.'cfg(unix)'.dev-dependencies]
-workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "871aa346e45dd5c9632f7117483c4fc15c4a0f59", default-features = false, features = ["portability"] }
+workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "e3e5ef90b5b5299265a4e3bdb8f0edd4269a75e9", default-features = false, features = ["portability"] }
 libc = "0.2"
 shepherd = { git = "https://github.com/nessalabs/shepherd", rev = "85ee0d55acabf5f91b8cac2e925872d044514864" }
 

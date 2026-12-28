@@ -1927,7 +1927,7 @@ mod tests {
             }
             let (send, mut receive) = mpsc::channel(2);
             let slots = Arc::new(Semaphore::new(2));
-            let mut publisher = Box::pin(super::forward_review_notices(
+            let mut publisher = std::pin::pin!(super::forward_review_notices(
                 board,
                 send,
                 slots,
@@ -1999,7 +1999,7 @@ mod tests {
         let (authority_send, authority_updates) = watch::channel(session.auth_revision());
         let (send, mut receive) = mpsc::channel(1);
         let slots = Arc::new(Semaphore::new(1));
-        let mut publisher = Box::pin(super::forward_review_notices(
+        let mut publisher = std::pin::pin!(super::forward_review_notices(
             board,
             send,
             slots,

@@ -702,7 +702,7 @@ mod tests {
             "a late projection must not move the wake version backwards"
         );
         memory.generation.send_replace(1);
-        let mut next = Box::pin(memory.wait_after(2));
+        let mut next = std::pin::pin!(memory.wait_after(2));
         assert!(
             futures_util::poll!(next.as_mut()).is_pending(),
             "a late projection must not regress a current waiter"
@@ -719,7 +719,7 @@ mod tests {
         publish_version(&memory.visibility, 1);
         assert_eq!(*memory.visibility.borrow(), 2);
         memory.visibility.send_replace(1);
-        let mut visibility = Box::pin(memory.wait_for_visibility(2));
+        let mut visibility = std::pin::pin!(memory.wait_for_visibility(2));
         assert!(
             futures_util::poll!(visibility.as_mut()).is_pending(),
             "a lagging visibility projection is not a new source version"
