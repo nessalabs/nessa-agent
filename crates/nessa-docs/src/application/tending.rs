@@ -19,6 +19,6 @@ async fn recovering(docs: &Arc<LiveDocs>) {
 async fn tending(docs: &Arc<LiveDocs>) {
     loop {
         clock::sleep(TEND_EVERY).await;
-        drop(docs.start_tick());
+        docs.enqueue_tick();
     }
 }

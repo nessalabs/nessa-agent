@@ -134,11 +134,18 @@ impl Slot {
     }
 }
 
+#[derive(Default)]
+struct TickState {
+    pending: HashMap<DocId, Arc<Slot>>,
+    workers: usize,
+}
+
 pub struct LiveDocs {
     ports: DocPorts,
     slots: Mutex<HashMap<DocId, Arc<Slot>>>,
     made: broadcast::Sender<DocId>,
     tend_permits: Arc<Semaphore>,
+    tick_state: Mutex<TickState>,
 }
 
 async fn opened<'a>(
@@ -225,6 +232,7 @@ impl LiveDocs {
             slots: Mutex::default(),
             made: broadcast::Sender::new(MADE_WAITING),
             tend_permits: Arc::new(Semaphore::new(TEND_CONCURRENCY)),
+            tick_state: Mutex::default(),
         }
     }
 
@@ -518,28 +526,100 @@ impl LiveDocs {
     }
 
     pub async fn tick(self: &Arc<Self>) {
-        finish(self.start_tick()).await;
+        finish(self.start_tending(self.due_slots())).await;
     }
 
-    pub(super) fn start_tick(self: &Arc<Self>) -> Vec<JoinHandle<()>> {
+    fn due_slots(&self) -> Vec<(DocId, Arc<Slot>)> {
         let now = clock::now();
-        let due: Vec<(DocId, Arc<Slot>)> = {
-            let mut slots = self.slots();
-            slots.retain(|_, slot| {
-                Arc::strong_count(slot) > 1
-                    || slot.look().is_some()
-                    || slot
-                        .session
-                        .try_lock()
-                        .is_ok_and(|session| session.is_some())
-            });
-            slots
-                .iter()
-                .filter(|(_, slot)| slot.needs_tick(now))
-                .map(|(doc, slot)| (doc.clone(), slot.clone()))
-                .collect()
+        let mut slots = self.slots();
+        slots.retain(|_, slot| {
+            Arc::strong_count(slot) > 1
+                || slot.look().is_some()
+                || slot
+                    .session
+                    .try_lock()
+                    .is_ok_and(|session| session.is_some())
+        });
+        slots
+            .iter()
+            .filter(|(_, slot)| slot.needs_tick(now))
+            .map(|(doc, slot)| (doc.clone(), slot.clone()))
+            .collect()
+    }
+
+    pub(super) fn enqueue_tick(self: &Arc<Self>) {
+        let due = self.due_slots();
+        if due.is_empty() {
+            return;
+        }
+        let to_spawn = {
+            let mut state = self
+                .tick_state
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            for (doc, slot) in due {
+                state.pending.insert(doc, slot);
+            }
+            let target = state.pending.len().min(TEND_CONCURRENCY);
+            let spawn = target.saturating_sub(state.workers);
+            state.workers += spawn;
+            spawn
         };
-        self.start_tending(due)
+        for _ in 0..to_spawn {
+            let live = self.clone();
+            tokio::spawn(async move {
+                live.run_tick_worker().await;
+            });
+        }
+    }
+
+    async fn run_tick_worker(self: &Arc<Self>) {
+        struct Guard<'a> {
+            docs: &'a LiveDocs,
+            armed: bool,
+        }
+        impl Drop for Guard<'_> {
+            fn drop(&mut self) {
+                if self.armed {
+                    let mut state = self
+                        .docs
+                        .tick_state
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner);
+                    state.workers = state.workers.saturating_sub(1);
+                }
+            }
+        }
+        let mut guard = Guard {
+            docs: self,
+            armed: true,
+        };
+        loop {
+            let next = {
+                let mut state = self
+                    .tick_state
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner);
+                let popped = state
+                    .pending
+                    .keys()
+                    .next()
+                    .cloned()
+                    .and_then(|doc| state.pending.remove(&doc).map(|slot| (doc, slot)));
+                if popped.is_none() {
+                    state.workers = state.workers.saturating_sub(1);
+                    guard.armed = false;
+                }
+                popped
+            };
+            let Some((doc, slot)) = next else {
+                return;
+            };
+            let Ok(_permit) = self.tend_permits.acquire().await else {
+                return;
+            };
+            self.tend(&doc, &slot).await;
+        }
     }
 
     fn start_tending(self: &Arc<Self>, slots: Vec<(DocId, Arc<Slot>)>) -> Vec<JoinHandle<()>> {
