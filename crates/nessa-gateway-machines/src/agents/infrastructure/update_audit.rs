@@ -105,6 +105,14 @@ impl UpdateAudit for DurableUpdateAudit {
         outcome: &UpdateOutcome,
     ) -> Result<(), UpdateAuditFailed> {
         let update = &requested.update;
+        let found = &outcome.found;
+        let after = (found.state != RuntimeState::Resolving).then(|| {
+            json!({
+                "path": found.path,
+                "version": found.version,
+                "state": state(found.state),
+            })
+        });
         self.write(
             requested,
             OUTCOME,
@@ -113,17 +121,13 @@ impl UpdateAudit for DurableUpdateAudit {
                 "outcome": outcome.result.name(),
                 "updater": ended(outcome.updater),
                 "before": { "version": update.version },
-                "after": {
-                    "path": outcome.found.path,
-                    "version": outcome.found.version,
-                    "state": state(outcome.found.state),
-                },
+                "after": after,
             }),
         )?;
         let agent = update.agent.name();
         Run::here().raise(match outcome.result {
             UpdateResult::Updated => Fact::new("agent.updated").id("agent", agent),
-            UpdateResult::Unchanged | UpdateResult::AnotherProgram => {
+            UpdateResult::Unchanged | UpdateResult::AnotherProgram | UpdateResult::NotRun => {
                 Fact::new("agent.update_changed_nothing").id("agent", agent)
             }
             UpdateResult::Trouble(trouble) => Fact::new("agent.update_failed")

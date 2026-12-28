@@ -336,3 +336,19 @@ async fn spec_runupd_024_an_updater_has_ended_only_with_what_it_started() {
     assert_eq!(end, UpdaterEnd::Finished);
     assert!(root.path().join("done").exists());
 }
+
+#[tokio::test]
+async fn spec_runupd_024_what_an_updater_leaves_past_its_time_is_stopped_and_told() {
+    let root = root();
+    let path = program(
+        &root.path().join("bin"),
+        "kiro-cli",
+        "(sleep 3; echo late > \"$HOME/late\") & exit 0",
+        0o755,
+    );
+    let updater = updater(root.path(), Duration::from_secs(1));
+    let end = updater.run(&updating(path, &["update"])).await;
+    assert_eq!(end, UpdaterEnd::TimedOut);
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    assert!(!root.path().join("late").exists());
+}

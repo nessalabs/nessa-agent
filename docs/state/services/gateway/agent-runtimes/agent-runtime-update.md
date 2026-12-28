@@ -109,8 +109,9 @@ file is not the one that was looked at, and looked at again.
 
 It gets the environment an agent is launched with, without credentials, the
 person's own folder and no input to read. It has ended when the processes it
-started have ended too; ten seconds after the updater itself, what is left is
-stopped, so it never overlaps the next agent's updater. One that asks a question
+started have ended too, so it never overlaps the
+next agent's updater; what is left when its time is up is stopped and told as
+`timed_out`. One that asks a question
 gets no answer and ends, or is stopped.
 
 ## What the record says
@@ -118,9 +119,11 @@ gets no answer and ends, or is stopped.
 `updated` only when the same program has another version than before;
 `unchanged` when it has the same one (it was up to date, or did nothing);
 `another_program` when a pin moved the agent to another copy meanwhile;
+`not_run` when nobody wanted it any more at its turn;
 otherwise the trouble. The updater's own end is recorded beside it, with
 `not_wanted` for an update that did not run at its turn and `interrupted` for
-one the gateway stopped. A gateway that stops or restarts itself takes no new
+one the gateway stopped. What was found afterwards is left out when nothing
+was looked at again. A gateway that stops or restarts itself takes no new
 update, stops the ones it has and records them before it goes.
 
 ## Rules

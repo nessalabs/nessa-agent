@@ -377,7 +377,8 @@ async fn spec_runupd_023_an_update_that_is_no_longer_wanted_at_its_turn_does_not
         assert!(ended.contains(&(CODEX, trouble)), "{ended:?}");
         assert!(!setup.told.all().contains(&"start codex".to_owned()));
         let ends = setup.records.ended.lock().unwrap().clone();
-        assert!(ends.iter().any(|(end, _)| *end == UpdaterEnd::NotWanted));
+        let result = trouble.map_or(UpdateResult::NotRun, UpdateResult::Trouble);
+        assert!(ends.contains(&(UpdaterEnd::NotWanted, result)), "{ends:?}");
     }
 }
 

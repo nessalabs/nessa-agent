@@ -9,7 +9,7 @@ use std::collections::VecDeque;
 use std::future::Future;
 use std::panic::AssertUnwindSafe;
 use std::pin::Pin;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 use tokio::sync::watch;
 
@@ -57,6 +57,7 @@ pub enum UpdateResult {
     Updated,
     Unchanged,
     AnotherProgram,
+    NotRun,
     Trouble(UpdateTrouble),
 }
 
@@ -72,18 +73,19 @@ impl UpdateResult {
             }
             UpdaterEnd::Finished if !ready => Self::Trouble(UpdateTrouble::NotEnough),
             UpdaterEnd::NotWanted if !ready => Self::Trouble(UpdateTrouble::Failed),
-            UpdaterEnd::Finished | UpdaterEnd::NotWanted if !same_program => Self::AnotherProgram,
+            UpdaterEnd::NotWanted => Self::NotRun,
+            UpdaterEnd::Finished if !same_program => Self::AnotherProgram,
             UpdaterEnd::Finished if found.version.as_deref() != Some(&update.version) => {
                 Self::Updated
             }
-            UpdaterEnd::Finished | UpdaterEnd::NotWanted => Self::Unchanged,
+            UpdaterEnd::Finished => Self::Unchanged,
         }
     }
 
     pub fn trouble(self) -> Option<UpdateTrouble> {
         match self {
             Self::Trouble(trouble) => Some(trouble),
-            Self::Updated | Self::Unchanged | Self::AnotherProgram => None,
+            Self::Updated | Self::Unchanged | Self::AnotherProgram | Self::NotRun => None,
         }
     }
 
@@ -92,6 +94,7 @@ impl UpdateResult {
             Self::Updated => "updated",
             Self::Unchanged => "unchanged",
             Self::AnotherProgram => "another_program",
+            Self::NotRun => "not_run",
             Self::Trouble(trouble) => trouble.name(),
         }
     }
@@ -272,6 +275,7 @@ async fn carry_out(
 ) {
     let (runtimes, agent) = (slot.runtimes.clone(), slot.agent);
     let update = &requested.update;
+    let ended = OnceLock::new();
     let work = async {
         let end = {
             let _turn = turn.lock().await;
@@ -283,13 +287,15 @@ async fn carry_out(
                 UpdaterEnd::NotWanted
             }
         };
+        let _ = ended.set(end);
         runtimes.updater_ended(agent);
         (end, found_again(runtimes.as_ref(), agent).await)
     };
     let (end, found) = tokio::select! {
-        ended = work => ended,
+        done = work => done,
         _ = stopping.wait_for(|stopping| *stopping) => {
-            (UpdaterEnd::Interrupted, runtimes.status(agent))
+            let end = ended.get().copied().unwrap_or(UpdaterEnd::Interrupted);
+            (end, AgentRuntimeStatus::resolving(agent, update.generation))
         }
     };
     let result = UpdateResult::of(end, update, &found);

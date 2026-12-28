@@ -19,7 +19,6 @@ use tokio::io::AsyncReadExt;
 
 const VERSION_DEADLINE: Duration = Duration::from_secs(3);
 const UPDATE_DEADLINE: Duration = Duration::from_secs(600);
-const LEFT_BEHIND: Duration = Duration::from_secs(10);
 const LEFT_BEHIND_LOOK: Duration = Duration::from_millis(50);
 const MAX_VERSION_OUTPUT: u64 = 64 * 1024;
 const SHIM_PROGRAMS: [&str; 1] = ["volta-shim"];
@@ -309,13 +308,10 @@ impl ProcessGroup {
     }
 
     async fn finish(&mut self) {
-        let _ = nessa_timer::clock::timeout(LEFT_BEHIND, async {
-            while let Some(group) = self.group {
-                self.group = Some(group).filter(|group| group_exists(*group));
-                nessa_timer::clock::sleep(LEFT_BEHIND_LOOK).await;
-            }
-        })
-        .await;
+        while let Some(group) = self.group {
+            self.group = Some(group).filter(|group| group_exists(*group));
+            nessa_timer::clock::sleep(LEFT_BEHIND_LOOK).await;
+        }
     }
 }
 
