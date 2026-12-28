@@ -20,6 +20,23 @@ const KEY_CRATES = [
   "nessa-conversation",
 ]
 
+const BESPOKE_MOCK_TRAITS = [
+  ["Clock", /\bimpl(?:\s*<[^>]*>)?\s+(?:[A-Za-z0-9_]+::)*Clock\s+for\b/g],
+  [
+    "ExecutionAudit",
+    /\bimpl(?:\s*<[^>]*>)?\s+(?:[A-Za-z0-9_]+::)*ExecutionAudit\s+for\b/g,
+  ],
+  [
+    "ProviderSessionBackend",
+    /\bimpl(?:\s*<[^>]*>)?\s+(?:[A-Za-z0-9_]+::)*ProviderSessionBackend\s+for\b/g,
+  ],
+  ["AgentProvider", /\bimpl(?:\s*<[^>]*>)?\s+(?:[A-Za-z0-9_]+::)*AgentProvider\s+for\b/g],
+]
+
+function countLines(text) {
+  return text.split("\n").length - (text === "" || text.endsWith("\n") ? 1 : 0)
+}
+
 function walkFiles(dir, predicate, out = []) {
   if (!existsSync(dir)) return out
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -205,6 +222,45 @@ export function scanImplicitState(repoRoot) {
   }
 }
 
+export function scanTestHealth(repoRoot) {
+  let rustSrcLoc = 0
+  let rustTestLoc = 0
+  const bespokeMockCounts = new Map(BESPOKE_MOCK_TRAITS.map(([trait]) => [trait, 0]))
+
+  for (const base of ["crates", "src-tauri"]) {
+    for (const file of walkFiles(join(repoRoot, base), (name) => name.endsWith(".rs"))) {
+      const rel = relative(repoRoot, file).replace(/\\/g, "/")
+      if (rel.includes("/src/") || rel.startsWith("src-tauri/src/")) {
+        rustSrcLoc += countLines(readFileSync(file, "utf8"))
+      } else if (rel.includes("/tests/") || rel.startsWith("src-tauri/tests/")) {
+        const text = readFileSync(file, "utf8")
+        rustTestLoc += countLines(text)
+        if (rel.startsWith("crates/") && rel.includes("/tests/")) {
+          const code = maskRustNonCode(text)
+          for (const [trait, pattern] of BESPOKE_MOCK_TRAITS) {
+            pattern.lastIndex = 0
+            const hits = (code.match(pattern) ?? []).length
+            bespokeMockCounts.set(trait, (bespokeMockCounts.get(trait) ?? 0) + hits)
+          }
+        }
+      }
+    }
+  }
+
+  const bespokeMocks = Object.fromEntries(bespokeMockCounts)
+  const bespokeMockTotal = [...bespokeMockCounts.values()].reduce((a, b) => a + b, 0)
+  const testToSrcRatio =
+    rustSrcLoc > 0 ? Number((rustTestLoc / rustSrcLoc).toFixed(2)) : 0
+
+  return {
+    rustSrcLoc,
+    rustTestLoc,
+    testToSrcRatio,
+    bespokeMocks,
+    bespokeMockTotal,
+  }
+}
+
 export function collectHealthMetrics(repoRoot = root, { commits = 50 } = {}) {
   const metadata = JSON.parse(
     execFileSync("cargo", ["metadata", "--no-deps", "--format-version", "1"], {
@@ -245,6 +301,7 @@ export function collectHealthMetrics(repoRoot = root, { commits = 50 } = {}) {
       keyCrateRebuilds,
     },
     explicitState: scanImplicitState(repoRoot),
+    testHealth: scanTestHealth(repoRoot),
   }
 }
 
@@ -274,6 +331,18 @@ export function formatHealthReport(metrics) {
     `  Untyped window CustomEvent    : ${metrics.explicitState.windowCustomEventCount}`,
     `  TS module-level Map/Set       : ${metrics.explicitState.tsModuleMutableMapSetCount}`,
   )
+  if (metrics.testHealth) {
+    const mocks = metrics.testHealth.bespokeMocks ?? {}
+    const breakdown = Object.entries(mocks)
+      .map(([trait, count]) => `${trait}: ${count}`)
+      .join(", ")
+    lines.push(
+      "",
+      "Test Health:",
+      `  Test LOC / Src LOC            : ${metrics.testHealth.rustTestLoc.toLocaleString("en-US")} / ${metrics.testHealth.rustSrcLoc.toLocaleString("en-US")} (${metrics.testHealth.testToSrcRatio}x)`,
+      `  Bespoke mocks (crates/*/tests): ${metrics.testHealth.bespokeMockTotal} (${breakdown})`,
+    )
+  }
   return lines.join("\n")
 }
 

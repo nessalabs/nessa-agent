@@ -9,6 +9,7 @@ import {
   formatHealthReport,
   percentile,
   scanImplicitState,
+  scanTestHealth,
 } from "./health-metrics.mjs"
 
 test("analyzeCommitHistory computes collision rate, percentiles, and top hotspots", () => {
@@ -140,7 +141,61 @@ test("formatHealthReport renders key metrics cleanly", () => {
       windowCustomEventCount: 12,
       tsModuleMutableMapSetCount: 20,
     },
+    testHealth: {
+      rustSrcLoc: 100000,
+      rustTestLoc: 150000,
+      testToSrcRatio: 1.5,
+      bespokeMocks: {
+        Clock: 10,
+        ExecutionAudit: 4,
+        ProviderSessionBackend: 2,
+        AgentProvider: 3,
+      },
+      bespokeMockTotal: 19,
+    },
   })
   assert.match(report, /Top-10 hotspot collision rate : 40%/)
   assert.match(report, /nessa-eval-control\s+:    45,000 LOC \(2 dependents\)/)
+  assert.match(report, /Test LOC \/ Src LOC\s+: 150,000 \/ 100,000 \(1\.5x\)/)
+  assert.match(report, /Bespoke mocks \(crates\/\*\/tests\): 19 \(Clock: 10/)
+})
+
+test("scanTestHealth computes Test/Src LOC ratio and bespoke mock impl counts", () => {
+  const dir = mkdtempSync(join(tmpdir(), "test-health-"))
+  try {
+    mkdirSync(join(dir, "crates/demo/src"), { recursive: true })
+    mkdirSync(join(dir, "crates/demo/tests"), { recursive: true })
+
+    writeFileSync(
+      join(dir, "crates/demo/src/lib.rs"),
+      "pub fn a() {}\npub fn b() {}\npub fn c() {}\npub fn d() {}\n",
+    )
+    writeFileSync(
+      join(dir, "crates/demo/tests/mocks.rs"),
+      [
+        "impl Clock for FakeClock {}",
+        "impl nessa_protocol::clock::Clock for Manual {}",
+        "impl ExportClock for Clock {}",
+        "// impl Clock for CommentedOut {}",
+        "impl ExecutionAudit for Audit {}",
+        "impl ProviderSessionBackend for Backend {}",
+        "impl AgentProvider for Provider {}",
+        "fn helper() {}",
+      ].join("\n") + "\n",
+    )
+
+    const result = scanTestHealth(dir)
+    assert.equal(result.rustSrcLoc, 4)
+    assert.equal(result.rustTestLoc, 8)
+    assert.equal(result.testToSrcRatio, 2)
+    assert.deepEqual(result.bespokeMocks, {
+      Clock: 2,
+      ExecutionAudit: 1,
+      ProviderSessionBackend: 1,
+      AgentProvider: 1,
+    })
+    assert.equal(result.bespokeMockTotal, 5)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })

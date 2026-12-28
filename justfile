@@ -14,7 +14,7 @@
 #   just worktree create <name>  feature checkout with isolated build output
 #   just worktree isolate        migrate this checkout from the old shared target
 #   just worktree list           list checkouts
-#   just test                    run diff-scoped tests (changed, plan, unit, ci, kani, models, all)
+#   just test                    run diff-scoped tests (changed, plan, unit, spec, ci, kani, models, all)
 
 # cmd so Windows does not need Git's sh. Unix still uses sh.
 set windows-shell := ["cmd.exe", "/c"]
