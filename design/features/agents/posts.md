@@ -73,7 +73,7 @@ needs to read, and nothing else.
   `crates/nessa-conversation-stores/tests/conversation/access_policy.rs`, and
   `a_post_says_something_within_its_bound` in
   `crates/nessa-agent-tools/src/post_tool.rs`.
-- [x] `unit` POST-005: `crates/nessa-conversation/tests/conversation/channels.rs`.
+- [x] `unit` POST-005: `crates/nessa-conversation/tests/conversation/channels/coordinator_and_style.rs`.
 - [x] `eval` Story
   `verification/eval/turns/stories/post-lead-chat-shows-only-posts.ts` on a
   local world with the Chromium window, mock Claude and mock Codex.

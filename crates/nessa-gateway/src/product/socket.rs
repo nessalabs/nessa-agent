@@ -1199,7 +1199,7 @@ mod tests {
     }
 
     mod installed_apps_tests {
-        include!("../../tests/product/socket/installed_apps.rs");
+        include!("../../tests/product/socket/installed_apps/mod.rs");
     }
 
     mod session_journal_tests {

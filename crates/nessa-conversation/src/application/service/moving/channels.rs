@@ -1401,5 +1401,5 @@ impl ConversationService {
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/conversation/channels.rs"]
+#[path = "../../../../tests/conversation/channels/mod.rs"]
 mod tests;

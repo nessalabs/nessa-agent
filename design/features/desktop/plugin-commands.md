@@ -68,7 +68,7 @@ Sources:
 
 - PLUGCMD-001: `spec_plugcmd_001_*` in
   `crates/nessa-app-package/tests/static_package.rs` and
-  `crates/nessa-gateway/tests/product/socket/installed_apps.rs`.
+  `crates/nessa-gateway/tests/product/socket/installed_apps/install.rs`.
 - PLUGCMD-002: `src/desktop/installed-apps/model/chat-commands.test.ts`,
   `src/desktop/workspace/ui/chat-commands.test.tsx`,
   `crates/nessa-types/src/app_identity.rs`,

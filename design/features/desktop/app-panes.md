@@ -66,7 +66,7 @@ Sources:
   `crates/nessa-types/src/hidden_text.rs`,
   `crates/nessa-app-package/tests/static_package.rs`,
   `crates/nessa-app-package/tests/installed_store.rs` and
-  `crates/nessa-gateway/tests/product/socket/installed_apps.rs`.
+  `crates/nessa-gateway/tests/product/socket/installed_apps/install.rs`.
 - APPPANE-002: `src/desktop/workspace/model/pane-item.test.ts`,
   `src/desktop/workspace/application/usecases/panes.test.ts`,
   `src/desktop/workspace/model/session-search.test.ts`,
