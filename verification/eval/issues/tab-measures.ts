@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import type { Locator } from "playwright"
+import type { Locator, Page } from "playwright"
 import type { CheckContext } from "../src/index.ts"
 import { asApp } from "./client.ts"
 import { secondProject } from "./projects.ts"
@@ -25,6 +25,34 @@ const ROW: Parts = {
   icon: ".issues-side-slot > *",
   label: '[data-slot="sidebar-menu-item-label"]',
   close: ".issues-side-space-end .desktop-icon-button",
+}
+
+const PANEL_TAB = '.workspace-panel-tabs [data-slot="chat-tab"]'
+
+const PANEL: Parts = {
+  icon: '[role="tab"] svg',
+  label: '[role="tab"] > span:last-child',
+  close: '[data-slot="chat-tab-close"]',
+}
+
+async function openPanelTab(beside: Page): Promise<Page> {
+  const page = await beside.context().newPage()
+  await page.addInitScript(() =>
+    window.localStorage.setItem("nessa.desktop.workspace-layout", "columns"),
+  )
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(new URL("/desktop.html", beside.url()).href)
+  await page.locator("[data-pane-key]").first().waitFor({ timeout: 15_000 })
+  await page.keyboard.press("ControlOrMeta+k")
+  await page.locator('[role="dialog"] input').fill("Widget hosts, every state")
+  await page.keyboard.press("Enter")
+  await page
+    .locator("[data-sample-card]")
+    .first()
+    .getByRole("button", { name: "Open", exact: true })
+    .click({ timeout: 15_000 })
+  await page.locator(PANEL_TAB).waitFor({ timeout: 10_000 })
+  return page
 }
 
 async function measure(tab: Locator, parts: Parts) {
@@ -91,9 +119,14 @@ export async function tabAndRowMatch(
   await row.waitFor({ timeout: 30_000 })
   const side = await measure(row, ROW)
 
+  const sample = await openPanelTab(page)
+  const panel = await measure(sample.locator(PANEL_TAB), PANEL)
+  await sample.close()
+
   for (const [where, shown] of [
     ["the tab", top],
     ["the Recents row", side],
+    ["the panel's tab", panel],
   ] as const) {
     const [above, beside, below] = shown.closeInset
     assert.ok(
@@ -105,12 +138,21 @@ export async function tabAndRowMatch(
     assert.ok(shown.beforeClose >= 0, `${where}: its name runs under the close`)
     assert.ok(shown.fades && shown.ending === "clip", `${where}: its name does not fade`)
   }
-  for (const part of ["height", "corner", "closeCorner"] as const)
-    assert.equal(side[part], top[part], `${part} differs`)
-  for (const part of ["icon", "words"] as const)
+  for (const [where, shown] of [
+    ["the Recents row", side],
+    ["the panel's tab", panel],
+  ] as const) {
+    for (const part of ["height", "corner", "closeCorner"] as const)
+      assert.equal(shown[part], top[part], `${where}: ${part} differs`)
+    assert.deepEqual(shown.closeSize, top.closeSize, `${where}: close size differs`)
     assert.ok(
-      Math.abs(side[part] - top[part]) <= 0.5,
-      `${part}: ${side[part]} in Recents, ${top[part]} in the tab`,
+      Math.abs(shown.icon - top.icon) <= 0.5,
+      `${where}: icon at ${shown.icon}, ${top.icon} in the tab`,
     )
+  }
+  assert.ok(
+    Math.abs(side.words - top.words) <= 0.5,
+    `the name starts at ${side.words} in Recents, ${top.words} in the tab`,
+  )
   assert.deepEqual(window.errors(), [])
 }
