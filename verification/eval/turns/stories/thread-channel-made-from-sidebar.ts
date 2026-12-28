@@ -11,6 +11,7 @@ import { tmpdir } from "node:os"
 import { basename, join } from "node:path"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { fillNewProject, openNewProject } from "../../desktop/pages/new-project.ts"
+import { chooseTypedFolder } from "../../desktop/pages/folder-window.ts"
 import { chat, chooseRowAction } from "../pages/chat.ts"
 import { STEP_MS, replyText, waitForTurn } from "../turns.ts"
 import { everyProject } from "../../src/client-steps.ts"
@@ -70,10 +71,10 @@ export default story(
         )
         const folderChoice = options.refusedFolder ?? options.folder
         if (folderChoice !== undefined) {
-          await host.queuePicks({ folders: [folderChoice] })
           await flow
             .getByRole("button", { name: "Choose a folder" })
             .click({ timeout: STEP_MS })
+          await chooseTypedFolder(window.page, folderChoice, STEP_MS)
           await flow
             .locator(".new-project-where b", { hasText: basename(folderChoice) })
             .waitFor({ state: "visible", timeout: STEP_MS })

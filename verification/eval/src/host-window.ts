@@ -78,7 +78,6 @@ type HostGlobals = {
   __fakeHostReplays: number
   __fakeHostAppAnswers: boolean[]
   __fakeHostPicks: {
-    folders: (string | null)[]
     resources: (readonly string[])[]
     programs: (string | null)[]
     appFolders: (AppFolderPick | null)[]
@@ -111,15 +110,13 @@ export function desktopHost(page: Page): DesktopHost {
       }, answers),
     queuePicks: (picks) =>
       page.evaluate(
-        ({ folders, resources, programs, appFolders }) => {
+        ({ resources, programs, appFolders }) => {
           const queue = (window as unknown as HostGlobals).__fakeHostPicks
-          queue.folders.push(...folders)
           queue.resources.push(...resources)
           queue.programs.push(...programs)
           queue.appFolders.push(...appFolders)
         },
         {
-          folders: [...(picks.folders ?? [])],
           resources: [...(picks.resources ?? [])],
           programs: [...(picks.programs ?? [])],
           appFolders: [...(picks.appFolders ?? [])],

@@ -164,6 +164,10 @@
   font-size: var(--desktop-text-footnote);
 }
 
+.new-project-where .new-project-text-button + .new-project-text-button {
+  margin-left: 4px;
+}
+
 .new-project-text-button:hover {
   text-decoration: underline;
 }
