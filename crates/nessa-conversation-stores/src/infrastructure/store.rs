@@ -196,8 +196,6 @@ pub struct LocalConversationStore {
     admission_snapshot_pause: Mutex<Option<AdmissionSnapshotPause>>,
     #[cfg(any(test, feature = "test-support"))]
     listed_queries: Arc<AtomicUsize>,
-    #[cfg(any(test, feature = "test-support"))]
-    load_many_queries: Arc<AtomicUsize>,
 }
 #[cfg(any(test, feature = "test-support"))]
 type ListSnapshotPause = (Arc<std::sync::Barrier>, Arc<std::sync::Barrier>);
@@ -254,8 +252,6 @@ impl LocalConversationStore {
             admission_snapshot_pause: Mutex::new(None),
             #[cfg(any(test, feature = "test-support"))]
             listed_queries: Arc::new(AtomicUsize::new(0)),
-            #[cfg(any(test, feature = "test-support"))]
-            load_many_queries: Arc::new(AtomicUsize::new(0)),
         })
     }
     pub fn with_access_policy(
@@ -276,11 +272,6 @@ impl LocalConversationStore {
     #[cfg(any(test, feature = "test-support"))]
     pub fn take_listed_query_count(&self) -> usize {
         self.listed_queries.swap(0, Ordering::Relaxed)
-    }
-
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn take_load_many_query_count(&self) -> usize {
-        self.load_many_queries.swap(0, Ordering::Relaxed)
     }
 
     pub fn export_facts(&self) -> ConversationFuture<'_, ExportFacts> {
@@ -1399,60 +1390,6 @@ impl ConversationRepository for LocalConversationStore {
     fn load(&self, id: &ConversationId) -> ConversationFuture<'_, Option<Conversation>> {
         let id = id.clone();
         self.run(move |connection| read(connection, &id))
-    }
-    fn load_many(
-        &self,
-        ids: &[ConversationId],
-    ) -> ConversationFuture<'_, Vec<Option<Conversation>>> {
-        if ids.is_empty() {
-            return Box::pin(async { Ok(Vec::new()) });
-        }
-        let ids: Vec<String> = ids.iter().map(ToString::to_string).collect();
-        #[cfg(any(test, feature = "test-support"))]
-        let query_count = self.load_many_queries.clone();
-        self.run(move |connection| {
-            let transaction = connection.transaction().map_err(failed)?;
-            let conversation_columns = acquisition::conversation("c.");
-            let deletion_columns = deletion_columns_with("d.")?;
-            let width = StoredConversation::WIDTH;
-            let unique = unique_ids(&ids);
-            let mut by_id = HashMap::with_capacity(unique.len());
-            for chunk in unique.chunks(BULK_READ_CHUNK_SIZE) {
-                #[cfg(any(test, feature = "test-support"))]
-                query_count.fetch_add(1, Ordering::Relaxed);
-                let sql = format!(
-                    "SELECT {conversation_columns}, d.conversation_id, {deletion_columns}
-                     FROM conversations AS c
-                     LEFT JOIN deletions AS d ON d.conversation_id = c.id
-                     WHERE c.id IN ({})",
-                    numbered_placeholders(1, chunk.len()),
-                );
-                let mut statement = transaction.prepare(&sql).map_err(failed)?;
-                let mut rows = statement
-                    .query(params_from_iter(chunk.iter().copied()))
-                    .map_err(failed)?;
-                while let Some(row) = rows.next().map_err(failed)? {
-                    let stored = StoredConversation::from_row(row).map_err(failed)?;
-                    let stored_id = stored.id.clone();
-                    let conversation = stored
-                        .read()
-                        .ok_or_else(|| unreadable("conversations", &stored_id))?;
-                    let has_deletion: Option<String> = row.get(width).map_err(failed)?;
-                    let conversation = match has_deletion {
-                        Some(_) => {
-                            let deletion = decode_deletion(
-                                &stored_id,
-                                stored_deletion(row, width + 1).map_err(failed)?,
-                            )?;
-                            conversation.deleted(deletion).map_err(contradicted)?
-                        }
-                        None => conversation,
-                    };
-                    by_id.insert(stored_id, conversation);
-                }
-            }
-            Ok(ids.iter().map(|id| by_id.get(id).cloned()).collect())
-        })
     }
     fn transfer(
         &self,

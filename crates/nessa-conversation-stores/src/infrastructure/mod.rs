@@ -49,7 +49,7 @@ pub use background_tasks::ShepherdBackgroundTasks;
 pub use channels::{LocalChannelFolders, LocalChannelStore};
 pub use project_notices::LocalProjectNotices;
 pub use receiver_authority::{
-    ExportedReceiver, LocalReceiverAuthority, ReceiverChangeError, ReceiverSnapshot,
+    ExportedReceiver, LocalReceiverAuthority, PairedDevices, ReceiverChangeError, ReceiverSnapshot,
     ReceiverSnapshotError,
 };
 pub use scheduled_messages::LocalScheduledMessages;

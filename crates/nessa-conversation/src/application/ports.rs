@@ -250,19 +250,6 @@ pub struct SettledChoice {
 
 pub trait ConversationRepository: Send + Sync {
     fn load(&self, id: &ConversationId) -> ConversationFuture<'_, Option<Conversation>>;
-    fn load_many(
-        &self,
-        ids: &[ConversationId],
-    ) -> ConversationFuture<'_, Vec<Option<Conversation>>> {
-        let ids = ids.to_vec();
-        Box::pin(async move {
-            let mut loaded = Vec::with_capacity(ids.len());
-            for id in &ids {
-                loaded.push(self.load(id).await?);
-            }
-            Ok(loaded)
-        })
-    }
     fn transfer(
         &self,
         id: &ConversationId,

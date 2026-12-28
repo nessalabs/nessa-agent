@@ -31,7 +31,7 @@ by its own owner.
   Required scenarios: makes-one, name-taken, name-refused, repeat-makes-nothing-more
 - **MACHFOLDER-005**: A name is looked for below a folder within two seconds and 20,000 names. What was found by then is told, and that there may be more. Hidden folders, folders of installed packages and links are not looked into.
   Required scenarios: finds-below, stops-in-time, crowded-folder
-- **MACHFOLDER-006**: Only who may administer the computer is told. A member, an installed app and a paired phone can't ask, and an agent has no tool for it.
+- **MACHFOLDER-006**: Only who may administer the computer is told. The owner's phone asks as the owner. A member and an installed app can't ask, and an agent has no tool for it.
   Required scenarios: only-the-owner
 
 ## Decisions

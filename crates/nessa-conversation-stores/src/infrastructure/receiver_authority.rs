@@ -2,6 +2,7 @@ use crate::application::{ReceiverAuthority, ReceiverBinding};
 use crate::domain::{
     PairedReceiver, ReceiverInitiator, ReceiverIntent, ReceiverTransition, ReceiverTransitionError,
 };
+use nessa_auth_pairing::application::pairing::{CredentialDevice, CredentialDeviceSource};
 use nessa_auth_ports::{
     application::ports::Clock,
     domain::{CredentialId, OrganizationId, PrincipalId},
@@ -658,6 +659,47 @@ impl ReceiverAuthority for LocalReceiverAuthority {
                     [credential_id], row_binding,
                 ).optional().map_err(|_| ReadRefusal::Unverifiable)
             }).await.map_err(|_| ReadRefusal::Unverifiable)?
+        })
+    }
+}
+
+pub struct PairedDevices {
+    receivers: Arc<dyn ReceiverAuthority>,
+    credentials: Arc<dyn CredentialDeviceSource>,
+}
+
+impl PairedDevices {
+    pub fn new(
+        receivers: Arc<dyn ReceiverAuthority>,
+        credentials: Arc<dyn CredentialDeviceSource>,
+    ) -> Self {
+        Self {
+            receivers,
+            credentials,
+        }
+    }
+}
+
+impl ReceiverAuthority for PairedDevices {
+    fn resolve<'a>(
+        &'a self,
+        credential_id: &'a CredentialId,
+    ) -> Pin<Box<dyn Future<Output = Result<Option<ReceiverBinding>, ReadRefusal>> + Send + 'a>>
+    {
+        self.receivers.resolve(credential_id)
+    }
+
+    fn paired_device<'a>(
+        &'a self,
+        credential_id: &'a CredentialId,
+    ) -> Pin<Box<dyn Future<Output = Result<Option<ReceiverBinding>, ReadRefusal>> + Send + 'a>>
+    {
+        Box::pin(async move {
+            let device = self.credentials.credential_device(credential_id).await;
+            match device.map_err(|_| ReadRefusal::Unverifiable)? {
+                Some(CredentialDevice::Phone) => Ok(None),
+                _ => self.receivers.paired_device(credential_id).await,
+            }
         })
     }
 }

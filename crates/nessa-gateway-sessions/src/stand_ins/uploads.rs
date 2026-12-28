@@ -9,11 +9,8 @@ use nessa_attachments::application::{
 };
 use nessa_attachments::domain::{Attachment, MediaType};
 use nessa_attachments::entrypoint::socket::{PieceError, PieceOutcome};
-use nessa_gateway_frame::Caller;
-use nessa_session_view::domain::ConversationId;
 
-use crate::attachments::{Piece, UploadDoor, Uploads};
-use crate::door::Shut;
+use crate::attachments::{Piece, Uploads};
 
 pub const EXPIRES_AT_MS: u64 = 1_700_000_300_000;
 
@@ -135,35 +132,5 @@ impl Uploads for StandInUploads {
         }
         kept.held.push((arrived.chat, arrived.file.clone()));
         Ok(PieceOutcome::Stored(arrived.file))
-    }
-}
-
-#[derive(Debug, Default)]
-pub struct StandInUploadDoor {
-    pub shuts: Option<Shut>,
-    asked: Mutex<Vec<(String, ConversationId)>>,
-}
-
-impl StandInUploadDoor {
-    pub fn shut(why: Shut) -> Self {
-        Self {
-            shuts: Some(why),
-            asked: Mutex::default(),
-        }
-    }
-
-    pub fn asked(&self) -> Vec<(String, ConversationId)> {
-        let asked = self.asked.lock().unwrap_or_else(PoisonError::into_inner);
-        asked.clone()
-    }
-}
-
-#[async_trait]
-impl UploadDoor for StandInUploadDoor {
-    async fn may_upload(&self, caller: &Caller, chat: &ConversationId) -> Result<(), Shut> {
-        let asked = (caller.principal().as_str().to_owned(), chat.clone());
-        let mut kept = self.asked.lock().unwrap_or_else(PoisonError::into_inner);
-        kept.push(asked);
-        self.shuts.map_or(Ok(()), Err)
     }
 }

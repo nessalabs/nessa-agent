@@ -7,9 +7,7 @@ use nessa_contract_sessions::methods::{
     SessionsClose, SessionsReorderTurns, SessionsResetSandbox, SessionsSetAgent,
     SessionsSetApprovalMode, SessionsSetModel, SessionsStartFresh, TurnsRemove,
 };
-use nessa_conversation::application::{
-    error_code, AccessAction, ConversationCaller, ConversationError,
-};
+use nessa_conversation::application::{error_code, ConversationCaller, ConversationError};
 use nessa_gateway_frame::testing::{owner, person};
 use nessa_gateway_frame::{Handle, Refused};
 use nessa_gateway_sessions::stand_ins::{Asked, KeptRunning, RunningChat, StandInDoor};
@@ -186,7 +184,6 @@ async fn spec_sessarea_032_the_door_is_asked_once_and_names_who_acts() {
                 principal: "person".to_owned(),
                 chat: chat(),
                 request_id: "request".to_owned(),
-                when_deleted: AccessAction::Act,
             }]
         );
         let [opened] = &setup.kept.calls()[..] else {

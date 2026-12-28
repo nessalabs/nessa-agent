@@ -274,11 +274,6 @@ impl Followed for ConversationList {
             }
         };
         self.patience.over();
-        let mut ids = row_ids(&found.told);
-        ids.extend(live.iter().map(|chat| chat.session_id.clone()));
-        door.admit_index_rows(session, &ids)
-            .await
-            .map_err(not_read)?;
         if found.start {
             self.live.clear();
             self.left.clear();
@@ -582,15 +577,6 @@ fn say_where_they_are_now(told: &mut [(Vec<u64>, Told)], listed: Vec<Conversatio
             }
         }
     }
-}
-
-fn row_ids(told: &[(Vec<u64>, Told)]) -> Vec<String> {
-    told.iter()
-        .filter_map(|(_, told)| match told {
-            Told::Row(row) => Some(row.session_id.clone()),
-            Told::Left(_) => None,
-        })
-        .collect()
 }
 
 fn first_rows(told: Vec<(Vec<u64>, Told)>) -> Vec<Row<Value>> {

@@ -8,11 +8,9 @@ use nessa_session_view::view::{ConversationBound, ConversationEarlier};
 
 use super::chat_access::ChatAccess;
 use super::conversation::{self, fitted_list, observe_list, read_list, read_view};
-use super::read_access::{admit_command_target, admit_list, peer_artifact_read};
+use super::read_access::{admit_list, peer_artifact_read};
 use super::shared_chat;
-use crate::conversation::application::{
-    AccessAction, ConversationError, ConversationService, ReadOpening,
-};
+use crate::conversation::application::{ConversationError, ConversationService, ReadOpening};
 
 #[derive(Debug)]
 pub enum NotRead {
@@ -44,8 +42,6 @@ impl ChatAccess {
         chat: &ConversationId,
     ) -> Result<(), &'static str> {
         self.chats()?;
-        let (state, session) = (self.state(), caller.session());
-        admit_command_target(state, session, chat, AccessAction::Act).await?;
         self.reads(caller, chat).await
     }
 

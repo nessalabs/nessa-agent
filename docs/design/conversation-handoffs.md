@@ -407,8 +407,6 @@ largest prompt frame (`LARGEST_MESSAGE_SYNTAX_BYTES`).
 
 - The browser panel's transcript does not draw handoffs yet; the desktop
   window does.
-- Paired phones are not granted these methods (default deny in
-  `owner_phone_policy`), as they are not granted `setModel`.
 
 ## Checked end to end
 

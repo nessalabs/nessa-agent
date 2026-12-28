@@ -91,7 +91,7 @@ shows ([issue-lifecycle](issue-lifecycle.md)).
 `issues.create` and `issues.setLead` take `startLead {agent?, model?}`. The
 gateway starts a new conversation in the issue's project through the same
 creation path and checks as `sessions.create` (the sessions.create
-route grant, the owner-phone creation check, the project's default access)
+route grant, the project's default access)
 and hands it the lead. The brief then starts it. The brief's first line is the
 issue's title, so the new thread takes its name from it by the rule every
 conversation follows (a conversation is named by its first message); nothing

@@ -7,11 +7,9 @@ use nessa_agent_ports::agent_execution::commands::{
 use nessa_agent_ports::agent_execution::sessions::{NoteDelivery, NoteRecord, NoteState};
 use nessa_contract_sessions::methods::names;
 use nessa_conversation::application::{
-    ConversationCaller, ConversationError, ConversationService, RequestedConversation,
-    SubmissionMode, SubmittedMessage,
+    ConversationError, ConversationService, RequestedConversation, SubmissionMode, SubmittedMessage,
 };
-use nessa_conversation::domain::{ChannelId, ProfileId};
-use nessa_session_view::domain::ConversationApprovalMode;
+use nessa_conversation::domain::ProfileId;
 use nessa_session_view::view::SubmissionReceipt;
 
 use super::{not_answered, not_run};
@@ -118,17 +116,6 @@ impl ServiceSending {
 
 #[async_trait]
 impl NewChats for ServiceSending {
-    async fn starts_in(
-        &self,
-        by: &ConversationCaller,
-        project: Option<&ChannelId>,
-    ) -> Result<ConversationApprovalMode, NotRun> {
-        self.0
-            .creation_default_mode(by, project)
-            .await
-            .map_err(not_run(names::SESSIONS_CREATE))
-    }
-
     async fn create(&self, chat: Opened, wanted: RequestedConversation) -> Result<(), NotRun> {
         let refused = not_run(names::SESSIONS_CREATE);
         let commands = match self.commands() {

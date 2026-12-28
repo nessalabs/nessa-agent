@@ -221,7 +221,7 @@ session and the actual signed Active device record from the same revision;
 historical bootstrap retirement does not withdraw the delegated credential.
 `owner_phone_purpose_tests.rs` covers current revocation, membership loss, legacy
 classes and a real revoke between snapshot and join. Receiver holding, current
-epochs and Cedar method/target decisions remain the server's responsibility.
+epochs and the Cedar linkage decision remain the server's responsibility.
 `NativeTransport::request_key_update` delegates TLS control emission to rustls;
 the counted real transport regression checks flushed bytes before application
 writes and preserved pinned identity, without implementing another TLS parser.
