@@ -600,3 +600,60 @@ async fn a_source_that_cannot_be_read_answers_unavailable() {
         );
     }
 }
+
+#[tokio::test]
+async fn usage_summary_pages_within_one_frame_and_keeps_whole_total() {
+    use std::collections::BTreeSet;
+
+    use nessa_auth::domain::MAX_IDENTIFIER_BYTES;
+    use nessa_protocol::protocol::{OutgoingMessage, ResponseFrame, MAX_PAYLOAD_BYTES};
+
+    let organization = OrganizationId::new(ORGANIZATION).unwrap();
+    let mut creations = Vec::new();
+    let mut expected = BTreeSet::new();
+    for index in 0..200_u32 {
+        let person = format!("{index:03}{}", "\\".repeat(MAX_IDENTIFIER_BYTES - 3));
+        assert_eq!(person.len(), MAX_IDENTIFIER_BYTES);
+        let creator = PrincipalId::new(person.clone()).unwrap();
+        creations.push(CreationCount {
+            owner: Owner::person(organization.clone(), creator.clone()),
+            creator,
+            count: 1,
+        });
+        expected.insert(person);
+    }
+    let fixture = fixture(MembershipRole::Admin, creations).await;
+    let request_id = "\\".repeat(256);
+    let mut seen = BTreeSet::new();
+    let mut after: Option<String> = None;
+    let mut pages = 0_usize;
+    loop {
+        let params = match &after {
+            Some(cursor) => json!({ "from": DAY, "to": NEXT_DAY, "by": "person", "after": cursor }),
+            None => json!({ "from": DAY, "to": NEXT_DAY, "by": "person" }),
+        };
+        let page = summary(&fixture, params).await.unwrap();
+        pages += 1;
+        assert_eq!(page["total"]["sessionsCreated"], 200);
+        let wire = OutgoingMessage::Response(ResponseFrame::success(&request_id, &page).unwrap())
+            .to_wire_text()
+            .unwrap();
+        assert!(
+            wire.len() <= MAX_PAYLOAD_BYTES as usize,
+            "page {pages} exceeded frame limit: {} > {MAX_PAYLOAD_BYTES}",
+            wire.len()
+        );
+        let rows = page["rows"].as_array().unwrap();
+        assert!(!rows.is_empty());
+        for row in rows {
+            let id = row["subject"]["id"].as_str().unwrap().to_owned();
+            assert!(seen.insert(id), "duplicate usage row returned");
+        }
+        match page.get("next").and_then(|value| value.as_str()) {
+            Some(next) => after = Some(next.to_owned()),
+            None => break,
+        }
+    }
+    assert!(pages > 1, "expected multiple pages, got {pages}");
+    assert_eq!(seen, expected);
+}

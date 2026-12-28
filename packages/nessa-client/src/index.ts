@@ -608,6 +608,7 @@ export type {
 } from "./generated/product.js"
 export type {
   BrowserAgentChanged,
+  RemoteGatewaysChanged,
   TerminalListed,
   TerminalsOpenParams,
   TerminalOutput,

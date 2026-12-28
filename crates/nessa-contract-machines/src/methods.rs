@@ -4247,7 +4247,7 @@ impl Method for BudgetsList {
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("usage.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
-    type Params = NoParams;
+    type Params = shapes::BudgetsListParams;
     type Answer = shapes::BudgetsListResult;
     type Error = BudgetsListError;
 }

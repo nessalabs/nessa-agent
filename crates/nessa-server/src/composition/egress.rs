@@ -27,7 +27,7 @@ use nessa_model_egress::application::{
     TokenVerifier,
 };
 use nessa_model_egress::domain::{
-    BudgetScope, CostLimit, CostMicros, LimitPeriod, LimitsAt, RunRef, UtcDay,
+    BudgetScope, CostLimitChange, CostMicros, LimitActor, LimitPeriod, LimitsAt, RunRef, UtcDay,
 };
 use nessa_model_egress::infrastructure::anthropic::{self, AnthropicGateway};
 use nessa_model_egress::infrastructure::openai::{self, OpenaiGateway};
@@ -617,13 +617,23 @@ impl CostLimitStore for LedgerOnUse {
         self.ledger().await?.list().await
     }
 
+    async fn changes(&self) -> Result<Vec<CostLimitChange>, EgressStoreError> {
+        self.ledger().await?.changes().await
+    }
+
     async fn put(
         &self,
         request: &str,
         expected: u64,
-        limit: &CostLimit,
+        scope: &BudgetScope,
+        period: LimitPeriod,
+        limit: CostMicros,
+        actor: &LimitActor,
     ) -> Result<LimitApplied, EgressStoreError> {
-        self.ledger().await?.put(request, expected, limit).await
+        self.ledger()
+            .await?
+            .put(request, expected, scope, period, limit, actor)
+            .await
     }
 
     async fn remove(
@@ -632,11 +642,11 @@ impl CostLimitStore for LedgerOnUse {
         expected: u64,
         scope: &BudgetScope,
         period: LimitPeriod,
-        by: &str,
+        actor: &LimitActor,
     ) -> Result<LimitApplied, EgressStoreError> {
         self.ledger()
             .await?
-            .remove(request, expected, scope, period, by)
+            .remove(request, expected, scope, period, actor)
             .await
     }
 
@@ -762,24 +772,5 @@ async fn stopped() {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_egress_certificate_lasts_a_day_unless_a_setting_names_another_length() {
-        assert_eq!(
-            server_certificate_ttl(None).unwrap(),
-            SERVER_CERTIFICATE_TTL
-        );
-        assert_eq!(
-            server_certificate_ttl(Some("90".into())).unwrap(),
-            Duration::from_secs(90)
-        );
-        for refused in ["0", "59", "604801", "a day"] {
-            assert!(
-                server_certificate_ttl(Some(refused.into())).is_err(),
-                "{refused}"
-            );
-        }
-    }
-}
+#[path = "../../tests/unit/egress_ttl.rs"]
+mod tests;

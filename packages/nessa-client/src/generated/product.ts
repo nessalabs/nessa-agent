@@ -10792,6 +10792,8 @@ export interface RemoteGatewaysListResult {
   /** Every remote gateway this gateway keeps. */
   items: RemoteGateway[]
 }
+/** Notice that this gateway's remote gateways list changed (remoteGateways.listChanged). Sent to a connection that has called remoteGateways.list. */
+export interface RemoteGatewaysChanged {}
 /** Why the gateway refused a remote gateway method. vault_locked: the vault keeps the list, and it is locked. wrong_gateway: another remote with that SSH alias is kept, and it is a different gateway. remote_exists: this remote is already kept. remote_not_found: no remote with that id. remote_limit_reached: this gateway keeps as many remotes as it may. remote_no_port: no local port is free for the connection. audit_unavailable: the record of the change could not be kept, so the change was taken back. */
 export const RemoteErrorCode = {
   VaultLocked: "vault_locked",
@@ -11190,10 +11192,18 @@ export interface BudgetLimitView {
   /** The limits' revision when this limit was last set. */
   revision: number
 }
+/** Request one page of the organization's cost limits. */
+export interface BudgetsListParams {
+  /** The previous page's next cursor. Omit for the first page. */
+  after?: string
+}
+/** One page of the organization's cost limits. */
 export interface BudgetsListResult {
   /** The limits' revision; every change names it. */
   revision: number
   items: BudgetLimitView[]
+  /** Send as after to read the next page. Absent on the last page. */
+  next?: string
 }
 /** A UTC calendar day or month, by the ledger store's clock. */
 export const BudgetPeriod = { Day: "day", Month: "month" } as const
@@ -15432,6 +15442,7 @@ export const ProductEvent = {
   DocsChanged: "docs.changed",
   DocsPresenceChanged: "docs.presenceChanged",
   DocsFollowEnded: "docs.followEnded",
+  RemoteGatewaysListChanged: "remoteGateways.listChanged",
 } as const
 /** Every right each right gives, itself among them. */
 export const appRightsIncluded: Readonly<Record<PluginRight, readonly PluginRight[]>> = {

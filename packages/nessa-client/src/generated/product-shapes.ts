@@ -647,6 +647,7 @@ export type ProductShapeName =
   | "RecordsSetResult"
   | "ReferenceKind"
   | "RemoteGateway"
+  | "RemoteGatewaysChanged"
   | "RemoteGatewaysGetCredentialResult"
   | "RemoteGatewaysListResult"
   | "ReplyStyleChoice"
@@ -1501,6 +1502,7 @@ export const productEventPayloads: Readonly<Record<string, readonly string[] | n
   "docs.changed": ["DocChanged"],
   "docs.presenceChanged": ["DocPresence"],
   "docs.followEnded": ["DocEnded"],
+  "remoteGateways.listChanged": ["RemoteGatewaysChanged"],
 }
 /** The schema definitions an answer or event leads to, and those the client reads by name (namedByClient in scripts/product-protocol/answer-shapes.mjs), as JSON text, annotations left out; references name a definition. Parsed on first use (protocol/product-shape.ts). */
 export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
@@ -1741,7 +1743,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   BudgetScopeRef:
     '{"type":["object"],"additionalProperties":false,"required":["kind"],"properties":{"kind":{"type":["string"],"enum":["organization","team","person"]},"id":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256}}}',
   BudgetsListResult:
-    '{"type":["object"],"additionalProperties":false,"required":["revision","items"],"properties":{"revision":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"items":{"type":["array"],"maxItems":1024,"items":{"$ref":"BudgetLimitView"}}}}',
+    '{"type":["object"],"additionalProperties":false,"required":["revision","items"],"properties":{"revision":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"items":{"type":["array"],"maxItems":1024,"items":{"$ref":"BudgetLimitView"}},"next":{"type":["string"],"minLength":1,"maxLength":512}}}',
   CatalogSnapshotId: '{"type":["integer"],"minimum":1,"maximum":9007199254740991}',
   CatalogueDescriptor:
     '{"type":["object"],"additionalProperties":false,"properties":{"key":{"$ref":"CatalogueEntryKey"},"revision":{"type":["string"],"minLength":1,"maxLength":20,"pattern":"^(0|[1-9][0-9]{0,19})$"},"deleted":{"type":["boolean"]}},"required":["key","revision","deleted"]}',
@@ -2727,6 +2729,8 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   ReferenceKind: '{"type":["string"],"enum":["session"]}',
   RemoteGateway:
     '{"type":["object"],"additionalProperties":false,"properties":{"remoteGatewayId":{"type":["string"],"minLength":1,"maxLength":64},"sshAlias":{"type":["string"],"minLength":1,"maxLength":255,"pattern":"^[A-Za-z0-9._@:][A-Za-z0-9._@:-]*$"},"gatewayId":{"type":["string"],"minLength":1,"maxLength":128,"pattern":"^[A-Za-z0-9._:-]+$"},"buildVersion":{"type":["string"],"minLength":1,"maxLength":128},"localPort":{"type":["integer"],"minimum":1,"maximum":65535},"addedAtSeconds":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["remoteGatewayId","sshAlias","gatewayId","buildVersion","localPort","addedAtSeconds"]}',
+  RemoteGatewaysChanged:
+    '{"type":["object"],"additionalProperties":false,"properties":{}}',
   RemoteGatewaysGetCredentialResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"remoteGatewayId":{"type":["string"],"minLength":1,"maxLength":64},"credential":{"type":["string"],"minLength":1,"maxLength":16384}},"required":["remoteGatewayId","credential"]}',
   RemoteGatewaysListResult:

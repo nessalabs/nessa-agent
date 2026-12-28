@@ -240,6 +240,36 @@ impl std::fmt::Display for UtcDay {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+pub struct LimitActor {
+    pub by: String,
+    pub acting_for: Option<String>,
+}
+
+impl LimitActor {
+    pub fn direct(by: impl Into<String>) -> Self {
+        Self {
+            by: by.into(),
+            acting_for: None,
+        }
+    }
+
+    pub fn plugin(by: impl Into<String>, acting_for: impl Into<String>) -> Self {
+        Self {
+            by: by.into(),
+            acting_for: Some(acting_for.into()),
+        }
+    }
+
+    pub fn is_valid(&self) -> bool {
+        !self.by.is_empty()
+            && self
+                .acting_for
+                .as_deref()
+                .is_none_or(|person| !person.is_empty())
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CostLimit {
     pub scope: BudgetScope,
     pub period: LimitPeriod,
@@ -249,26 +279,124 @@ pub struct CostLimit {
     pub revision: u64,
 }
 
-impl CostLimit {
-    pub fn fingerprint(&self) -> String {
-        format!(
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PriorCostLimit {
+    pub limit: CostMicros,
+    pub set_by: String,
+    pub set_at_ms: u64,
+    pub revision: u64,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CostLimitChange {
+    pub revision: u64,
+    pub request_id: String,
+    pub scope: BudgetScope,
+    pub period: LimitPeriod,
+    pub before: Option<PriorCostLimit>,
+    pub after: Option<CostMicros>,
+    pub actor: LimitActor,
+    pub changed_at_ms: u64,
+}
+
+pub fn set_fingerprint(
+    scope: &BudgetScope,
+    period: LimitPeriod,
+    limit: CostMicros,
+    actor: &LimitActor,
+) -> String {
+    match &actor.acting_for {
+        Some(person) => format!(
+            "set\n{}\n{}\n{}\n{}\n{}\n{person}",
+            scope.kind(),
+            scope.id(""),
+            period.as_str(),
+            limit.get(),
+            actor.by
+        ),
+        None => format!(
             "set\n{}\n{}\n{}\n{}\n{}",
-            self.scope.kind(),
-            self.scope.id(""),
-            self.period.as_str(),
-            self.limit.get(),
-            self.set_by
-        )
+            scope.kind(),
+            scope.id(""),
+            period.as_str(),
+            limit.get(),
+            actor.by
+        ),
     }
 }
 
-pub fn removal_fingerprint(scope: &BudgetScope, period: LimitPeriod, by: &str) -> String {
-    format!(
-        "remove\n{}\n{}\n{}\n{by}",
-        scope.kind(),
-        scope.id(""),
-        period.as_str()
-    )
+pub fn removal_fingerprint(scope: &BudgetScope, period: LimitPeriod, actor: &LimitActor) -> String {
+    match &actor.acting_for {
+        Some(person) => format!(
+            "remove\n{}\n{}\n{}\n{}\n{person}",
+            scope.kind(),
+            scope.id(""),
+            period.as_str(),
+            actor.by
+        ),
+        None => format!(
+            "remove\n{}\n{}\n{}\n{}",
+            scope.kind(),
+            scope.id(""),
+            period.as_str(),
+            actor.by
+        ),
+    }
+}
+
+pub fn legacy_app_fingerprint_matches(stored: &str, current: &str) -> bool {
+    let Some((prefix, _)) = current.rsplit_once('\n') else {
+        return false;
+    };
+    let expected_lines = match current.split('\n').next() {
+        Some("set") => 7,
+        Some("remove") => 6,
+        _ => return false,
+    };
+    current.split('\n').count() == expected_lines && stored == prefix
+}
+
+pub fn validate_limit_changes(changes: &[CostLimitChange]) -> Result<(), &'static str> {
+    let mut last_revision = 0u64;
+    let mut requests = std::collections::BTreeSet::new();
+    let mut states: std::collections::BTreeMap<
+        (&BudgetScope, LimitPeriod),
+        Option<PriorCostLimit>,
+    > = std::collections::BTreeMap::new();
+    for change in changes {
+        if change.revision == 0 || change.revision <= last_revision {
+            return Err("a cost limit change revision is out of order");
+        }
+        last_revision = change.revision;
+        if change.request_id.is_empty() || !requests.insert(change.request_id.as_str()) {
+            return Err("a cost limit change request id is missing or duplicated");
+        }
+        if !change.actor.is_valid() {
+            return Err("a cost limit change actor is empty");
+        }
+        if change.before.is_none() && change.after.is_none() {
+            return Err("a cost limit change has neither a prior nor a new limit");
+        }
+        if let Some(prior) = &change.before {
+            if prior.set_by.is_empty() || prior.revision == 0 || prior.revision >= change.revision {
+                return Err("a cost limit change prior record is invalid");
+            }
+        }
+        let target = (&change.scope, change.period);
+        if let Some(expected_before) = states.get(&target) {
+            if change.before.as_ref() != expected_before.as_ref() {
+                return Err("a cost limit change does not match the prior limit state");
+            }
+        }
+        let next_state = change.after.map(|limit| PriorCostLimit {
+            limit,
+            set_by: change.actor.by.clone(),
+            set_at_ms: change.changed_at_ms,
+            revision: change.revision,
+        });
+        states.insert(target, next_state);
+    }
+    Ok(())
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -419,5 +547,128 @@ mod tests {
             let (year, month, date) = civil_from_days(day);
             assert_eq!(days_from_civil(year, month, date), day);
         }
+    }
+
+    #[test]
+    fn limit_fingerprints_distinguish_acting_for() {
+        let scope = BudgetScope::Organization;
+        let amount = CostMicros::new(500).unwrap();
+        let direct = LimitActor::direct("app:budgeter");
+        let for_ada = LimitActor::plugin("app:budgeter", "user_ada");
+        let for_bob = LimitActor::plugin("app:budgeter", "user_bob");
+        assert_eq!(
+            set_fingerprint(&scope, LimitPeriod::Day, amount, &direct),
+            "set\norganization\n\nday\n500\napp:budgeter"
+        );
+        assert_ne!(
+            set_fingerprint(&scope, LimitPeriod::Day, amount, &direct),
+            set_fingerprint(&scope, LimitPeriod::Day, amount, &for_ada)
+        );
+        assert_ne!(
+            set_fingerprint(&scope, LimitPeriod::Day, amount, &for_ada),
+            set_fingerprint(&scope, LimitPeriod::Day, amount, &for_bob)
+        );
+        assert_eq!(
+            removal_fingerprint(&scope, LimitPeriod::Day, &direct),
+            "remove\norganization\n\nday\napp:budgeter"
+        );
+        assert_ne!(
+            removal_fingerprint(&scope, LimitPeriod::Day, &for_ada),
+            removal_fingerprint(&scope, LimitPeriod::Day, &for_bob)
+        );
+    }
+
+    #[test]
+    fn validate_limit_changes_accepts_legal_histories_and_rejects_corrupt_ones() {
+        let scope = BudgetScope::Team("grp_red".into());
+        let created = CostLimitChange {
+            revision: 1,
+            request_id: "r1".into(),
+            scope: scope.clone(),
+            period: LimitPeriod::Day,
+            before: None,
+            after: Some(CostMicros::new(100).unwrap()),
+            actor: LimitActor::direct("user_ada"),
+            changed_at_ms: 1000,
+        };
+        let updated = CostLimitChange {
+            revision: 2,
+            request_id: "r2".into(),
+            scope: scope.clone(),
+            period: LimitPeriod::Day,
+            before: Some(PriorCostLimit {
+                limit: CostMicros::new(100).unwrap(),
+                set_by: "user_ada".into(),
+                set_at_ms: 1000,
+                revision: 1,
+            }),
+            after: Some(CostMicros::new(200).unwrap()),
+            actor: LimitActor::plugin("app:ops", "user_bob"),
+            changed_at_ms: 2000,
+        };
+        let removed = CostLimitChange {
+            revision: 3,
+            request_id: "r3".into(),
+            scope: scope.clone(),
+            period: LimitPeriod::Day,
+            before: Some(PriorCostLimit {
+                limit: CostMicros::new(200).unwrap(),
+                set_by: "app:ops".into(),
+                set_at_ms: 2000,
+                revision: 2,
+            }),
+            after: None,
+            actor: LimitActor::direct("user_ada"),
+            changed_at_ms: 3000,
+        };
+        let recreated = CostLimitChange {
+            revision: 4,
+            request_id: "r4".into(),
+            scope: scope.clone(),
+            period: LimitPeriod::Day,
+            before: None,
+            after: Some(CostMicros::new(50).unwrap()),
+            actor: LimitActor::direct("user_ada"),
+            changed_at_ms: 4000,
+        };
+        assert!(validate_limit_changes(&[
+            created.clone(),
+            updated.clone(),
+            removed.clone(),
+            recreated.clone(),
+        ])
+        .is_ok());
+        assert!(validate_limit_changes(&[updated.clone(), removed.clone()]).is_ok());
+
+        let mut wrong_prior = updated.clone();
+        wrong_prior.before.as_mut().unwrap().limit = CostMicros::new(999).unwrap();
+        assert!(validate_limit_changes(&[created.clone(), wrong_prior]).is_err());
+
+        let mut missing_prior = updated.clone();
+        missing_prior.before = None;
+        assert!(validate_limit_changes(&[created.clone(), missing_prior]).is_err());
+
+        let mut double_remove = removed.clone();
+        double_remove.revision = 4;
+        double_remove.request_id = "r4".into();
+        assert!(validate_limit_changes(&[
+            created.clone(),
+            updated.clone(),
+            removed,
+            double_remove
+        ])
+        .is_err());
+
+        let mut duplicate_request = updated.clone();
+        duplicate_request.request_id = "r1".into();
+        assert!(validate_limit_changes(&[created.clone(), duplicate_request]).is_err());
+
+        let mut empty_actor = created.clone();
+        empty_actor.actor = LimitActor::plugin("app:ops", "");
+        assert!(validate_limit_changes(&[empty_actor]).is_err());
+
+        let mut neither = created;
+        neither.after = None;
+        assert!(validate_limit_changes(&[neither]).is_err());
     }
 }

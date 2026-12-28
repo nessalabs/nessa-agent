@@ -2600,7 +2600,7 @@
       "result": "VisitorsListOffersResult"
     },
     "budgets.list": {
-      "params": null,
+      "params": "BudgetsListParams",
       "grant": "usage.manage",
       "right": "usage.read.everywhere",
       "lane": "requests",
@@ -3517,7 +3517,8 @@
     "projects.ruleChanged": "RuleChanged",
     "docs.changed": "DocChanged",
     "docs.presenceChanged": "DocPresence",
-    "docs.followEnded": "DocEnded"
+    "docs.followEnded": "DocEnded",
+    "remoteGateways.listChanged": "RemoteGatewaysChanged"
   },
   "handshakeMethod": "connection.authenticate"
 }

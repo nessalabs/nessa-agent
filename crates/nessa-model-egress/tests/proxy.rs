@@ -18,7 +18,8 @@ use nessa_model_egress::application::{
 };
 use nessa_model_egress::domain::price::ModelPrice;
 use nessa_model_egress::domain::{
-    BudgetScope, CacheTtl, CostLimit, CostMicros, LedgerOutcome, LedgerRow, LimitPeriod, PriceTable,
+    BudgetScope, CacheTtl, CostMicros, LedgerOutcome, LedgerRow, LimitActor, LimitPeriod,
+    PriceTable,
 };
 use nessa_model_egress::infrastructure::fake::{plain_usage, FakeAnswer, FakeGateway};
 use nessa_model_egress::infrastructure::route_term::{CachedTerm, TermRead};
@@ -355,15 +356,18 @@ fn token_for(harness: &Harness, provider: EgressProvider) -> String {
 async fn spec_ttoken_012_an_exhausted_budget_and_a_revoked_run_stop_the_next_request() {
     let harness = harness(Some("sk-team"));
     let token = token(&harness, &live_claims());
-    let limit = CostLimit {
-        scope: BudgetScope::Person("user_alice".into()),
-        period: LimitPeriod::Day,
-        limit: CostMicros::new(1).unwrap(),
-        set_by: "user_admin".into(),
-        set_at_ms: 0,
-        revision: 0,
-    };
-    harness.ledger.put("limit-1", 0, &limit).await.unwrap();
+    harness
+        .ledger
+        .put(
+            "limit-1",
+            0,
+            &BudgetScope::Person("user_alice".into()),
+            LimitPeriod::Day,
+            CostMicros::new(1).unwrap(),
+            &LimitActor::direct("user_admin"),
+        )
+        .await
+        .unwrap();
     let answer = harness.egress.handle(messages(&token, "m")).await;
     let told = harness.told.0.lock().unwrap().clone();
     let day_end = told.first().map(|(_, _, refusal)| refusal.period_end_ms);
@@ -395,7 +399,13 @@ async fn spec_ttoken_012_an_exhausted_budget_and_a_revoked_run_stop_the_next_req
 
     harness
         .ledger
-        .remove("limit-2", 1, &limit.scope, limit.period, "user_ada")
+        .remove(
+            "limit-2",
+            1,
+            &BudgetScope::Person("user_alice".into()),
+            LimitPeriod::Day,
+            &LimitActor::direct("user_ada"),
+        )
         .await
         .unwrap();
     harness.ledger.revoke(&run(1, "turn_1", 2)).await.unwrap();

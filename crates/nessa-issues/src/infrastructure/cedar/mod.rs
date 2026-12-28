@@ -91,6 +91,9 @@ impl CedarIssuePolicyEvaluator {
             if let Some(groups) = &self.groups {
                 match groups.closure(organization, principal) {
                     Ok(closure) => {
+                        if let Some(person) = closure.stands_for {
+                            parents.insert(owner_uid(&OwnerRef::Person(person))?);
+                        }
                         for group in closure.groups {
                             parents.insert(owner_uid(&OwnerRef::Group(group))?);
                         }
@@ -209,7 +212,7 @@ impl IssuePolicyEvaluator for CedarIssuePolicyEvaluator {
                 entities.extend(self.person(
                     reader_organization,
                     principal,
-                    owned_by_team(&facts.owner, reader_organization),
+                    owned_by_other(&facts.owner, reader_organization, principal),
                 )?);
                 named("Person", principal.as_str())?
             }
@@ -284,12 +287,13 @@ impl IssuePolicyEvaluator for CedarIssuePolicyEvaluator {
         if rows.is_empty() {
             return Ok(refused);
         }
-        let teams = owned_by_team(&facts.owner, &facts.organization)
-            || rows
-                .iter()
-                .any(|row| matches!(row.subject, OwnerRef::Group(_)));
+        let read_closure = owned_by_other(&facts.owner, &facts.organization, &facts.principal)
+            || rows.iter().any(|row| match &row.subject {
+                OwnerRef::Group(_) => true,
+                OwnerRef::Person(subject) => subject != &facts.principal,
+            });
         let mut entities = vec![issue(&facts.owner)?];
-        entities.extend(self.person(&facts.organization, &facts.principal, teams)?);
+        entities.extend(self.person(&facts.organization, &facts.principal, read_closure)?);
         with_owner(&mut entities, &facts.owner)?;
         for row in &rows {
             let subject = owner_uid(&row.subject)?;
@@ -328,7 +332,7 @@ impl CedarIssuePolicyEvaluator {
         entities.extend(self.person(
             &facts.organization,
             &facts.principal,
-            owned_by_team(&facts.owner, &facts.organization),
+            owned_by_other(&facts.owner, &facts.organization, &facts.principal),
         )?);
         with_owner(&mut entities, &facts.owner)?;
         self.decide(
@@ -340,8 +344,12 @@ impl CedarIssuePolicyEvaluator {
     }
 }
 
-fn owned_by_team(owner: &Owner, organization: &OrganizationId) -> bool {
-    matches!(owner.subject(), OwnerRef::Group(_)) && owner.organization() == organization
+fn owned_by_other(owner: &Owner, organization: &OrganizationId, principal: &PrincipalId) -> bool {
+    owner.organization() == organization
+        && match owner.subject() {
+            OwnerRef::Group(_) => true,
+            OwnerRef::Person(owner) => owner != principal,
+        }
 }
 
 fn share_context(row: &ShareRow, now_ms: i64) -> Result<serde_json::Value, PolicyUnavailable> {
@@ -549,6 +557,7 @@ mod tests {
                 "p" => Ok(nessa_auth::application::group_admin::GroupClosure {
                     revision: 1,
                     groups: vec![GroupId::new("g").unwrap()],
+                    stands_for: None,
                 }),
                 "broken" => Err(AccessError::Unavailable),
                 _ => Err(AccessError::Denied),
