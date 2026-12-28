@@ -271,7 +271,7 @@ impl Threads for SavedThreads {
             return Ok(ThreadStands::NeverMade);
         };
         if let Some(deletion) = saved.deletion() {
-            let is_over = deletion.erased() && !self.service.has_threads_at_work(&id).await;
+            let is_over = deletion.erased() && self.service.has_let_go(&id);
             return Ok(match is_over {
                 true => ThreadStands::Deleted,
                 false => ThreadStands::Deleting,

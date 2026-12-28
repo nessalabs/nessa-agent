@@ -1325,7 +1325,18 @@ pub(in crate::application::service) fn creation_request(
 }
 
 impl ConversationService {
-    pub async fn has_threads_at_work(&self, id: &ConversationId) -> bool {
+    pub fn has_let_go(&self, id: &ConversationId) -> bool {
+        self.inner.ownership.as_ref().is_none_or(|ownership| {
+            let session = conversation_session(id);
+            let held = ownership.coordinator.active_lifetime_for_session(&session);
+            held.is_none()
+        })
+    }
+
+    pub(in crate::application::service) async fn has_threads_at_work(
+        &self,
+        id: &ConversationId,
+    ) -> bool {
         let Some(ownership) = self.inner.ownership.as_ref() else {
             return false;
         };

@@ -1788,6 +1788,45 @@ async fn deleting_an_owned_child_releases_ownership_and_does_not_block_parent_st
 }
 
 #[tokio::test]
+async fn spec_chatbase_005_a_chat_has_let_go_once_its_threads_have_stopped() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("data");
+    let provider = Arc::new(ProviderFactory::default());
+    let (service, storage, metadata, coordinator) =
+        bound_fixture(&root, provider.clone(), true).await;
+    let parent = id();
+    opened(&service, &provider, &parent).await;
+    let turn = hold_turn(&service, &provider, &parent, "parent").await;
+    let thread = child(&service, &parent, "parent", "child").await;
+    opened(&service, &provider, &thread).await;
+    drop(turn);
+    let lifetime = coordinator
+        .active_lifetime_for_session(&conversation_session(&parent))
+        .unwrap();
+    let end = |wait: Duration| {
+        coordinator.end_lifetime(CloseCommand {
+            lifetime: lifetime.clone(),
+            cause: LifetimeCause::Deletion,
+            initiator: Initiator::Host(HostActor::new("person", "desktop", "end").unwrap()),
+            external_attachment: false,
+            timeout: Some(wait),
+        })
+    };
+    let (stops, gate) = oneshot::channel();
+    *provider.close_gate.lock().unwrap() = Some(gate);
+    assert!(end(Duration::from_millis(200)).await.is_err());
+    assert_eq!(
+        coordinator.lifetime_state(&lifetime),
+        Some(LifetimeState::Closing)
+    );
+    assert!(!service.has_let_go(&parent));
+    stops.send(()).unwrap();
+    end(Duration::from_secs(10)).await.unwrap();
+    assert!(service.has_let_go(&parent));
+    retire(service, storage, metadata).await;
+}
+
+#[tokio::test]
 async fn deleting_a_cold_owned_tree_reconciles_confirmed_leases_and_cannot_reparent_children() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");
