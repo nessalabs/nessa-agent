@@ -192,3 +192,21 @@ test("rejects whole-context secrets references such as toJSON(secrets) and ignor
   assert.equal(violations.length, 1)
   assert.match(violations[0], /job-level env/)
 })
+
+test("ignores quoted }} delimiters when scanning expression blocks for secrets", () => {
+  const workflow = [
+    "jobs:",
+    "  build:",
+    "    runs-on: ubuntu-latest",
+    "    env:",
+    "      QUOTED_BRACES: ${{ format('prefix}}{0}', secrets.TOKEN) }}",
+    "      ESCAPED_QUOTE: ${{ format('it''s }}{0}', secrets.OTHER) }}",
+    "    steps:",
+    "      - run: echo ok",
+  ].join("\n")
+
+  const violations = workflowSecurityViolations(".github/workflows/release.yml", workflow)
+  assert.equal(violations.length, 2)
+  assert.match(violations[0], /job-level env/)
+  assert.match(violations[1], /job-level env/)
+})
