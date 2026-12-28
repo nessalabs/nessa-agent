@@ -18,6 +18,7 @@ pub use authority_audit::{
 pub use caller_proof::{
     AuthorityAddress, CallerProof, Digest, Nonce, Observed, DIGEST_BYTES, NONCE_BYTES,
 };
+pub(crate) use change::open_invite;
 pub use change::{
     decide, found, holder_among, Acceptance, Action, Actor, Change, ChangeFacts, Commit, Decision,
     JoiningPeople, JoiningPerson, ListedPerson, OrgHolder, Permission, Refusal,

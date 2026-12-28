@@ -27,13 +27,6 @@ impl Clock for FixedClock {
 struct SeqIds(AtomicU64);
 
 impl EnterpriseIdSource for SeqIds {
-    fn person_id(&self) -> PersonId {
-        let n = self.0.fetch_add(1, Ordering::SeqCst);
-        let mut raw = [0u8; 17];
-        raw[..8].copy_from_slice(&n.to_le_bytes());
-        PersonId::from_random(raw)
-    }
-
     fn enterprise_id(&self) -> EnterpriseId {
         let n = self.0.fetch_add(1, Ordering::SeqCst);
         EnterpriseId::new(format!("ent-{n}")).unwrap()
@@ -62,7 +55,7 @@ fn binding(subject: &str) -> Binding {
 }
 
 fn pid(seed: u8) -> PersonId {
-    PersonId::from_random([seed; 17])
+    PersonId::from_bytes([seed; 17])
 }
 
 fn org(id: &str) -> OrganizationId {
@@ -86,7 +79,7 @@ async fn prop_entid_010_admin_decisions_survive_provider_sync_and_resync() {
     let policy = Arc::new(CedarEnterprisePolicy::new().unwrap());
     let ids = Arc::new(SeqIds(AtomicU64::new(10)));
     let authority = Arc::new(Authority::new(store.clone(), policy, ids.clone()));
-    let sync = AuthorityDirectorySync::new(authority.clone(), ids);
+    let sync = AuthorityDirectorySync::new(authority.clone());
 
     let enterprise = EnterpriseId::new("ent-pf").unwrap();
     let founder_id = pid(1);
@@ -94,12 +87,12 @@ async fn prop_entid_010_admin_decisions_survive_provider_sync_and_resync() {
         id: enterprise.clone(),
         name: EnterpriseName::new("Acme").unwrap(),
         identity: identity(MembershipSource::Feed),
-        founder: Founder {
+        founder: Some(Founder {
             person: founder_id.clone(),
             binding: binding("founder"),
             email: Some(email("founder@example.com")),
             display_name: name("Founder"),
-        },
+        }),
     });
     assert!(matches!(
         store
@@ -282,7 +275,7 @@ async fn prop_entid_010_sync_unlisting_last_admin_is_not_refused_and_bind_waits_
     let policy = Arc::new(CedarEnterprisePolicy::new().unwrap());
     let ids = Arc::new(SeqIds(AtomicU64::new(100)));
     let authority = Arc::new(Authority::new(store.clone(), policy, ids.clone()));
-    let sync = AuthorityDirectorySync::new(authority.clone(), ids);
+    let sync = AuthorityDirectorySync::new(authority.clone());
 
     let enterprise = EnterpriseId::new("solo-o1").unwrap();
     let o1 = org("o1");
@@ -383,7 +376,7 @@ async fn prop_entid_009_view_lists_carried_without_membership_and_of_one_lists_e
     let policy = Arc::new(CedarEnterprisePolicy::new().unwrap());
     let ids = Arc::new(SeqIds(AtomicU64::new(200)));
     let authority = Arc::new(Authority::new(store.clone(), policy, ids.clone()));
-    let sync = AuthorityDirectorySync::new(authority.clone(), ids);
+    let sync = AuthorityDirectorySync::new(authority.clone());
 
     let solo = EnterpriseId::new("solo-o1").unwrap();
     let o1 = org("o1");
@@ -437,7 +430,7 @@ async fn follower_backed_first_time_bind_does_not_mark_unlisted_person_active() 
     let policy = Arc::new(CedarEnterprisePolicy::new().unwrap());
     let ids = Arc::new(SeqIds(AtomicU64::new(10)));
     let authority = Arc::new(Authority::new(store.clone(), policy, ids.clone()));
-    let sync = AuthorityDirectorySync::new(authority.clone(), ids);
+    let sync = AuthorityDirectorySync::new(authority.clone());
     let solo = EnterpriseId::new("ent-solo-bind").unwrap();
     let o1 = org("org-solo-bind");
     let record = EnterpriseRecord::of_one(EnterpriseOfOne {
@@ -491,19 +484,19 @@ async fn admin_rename_to_current_provider_name_persists_override() {
     let policy = Arc::new(CedarEnterprisePolicy::new().unwrap());
     let ids = Arc::new(SeqIds(AtomicU64::new(10)));
     let authority = Arc::new(Authority::new(store.clone(), policy, ids.clone()));
-    let sync = AuthorityDirectorySync::new(authority.clone(), ids);
+    let sync = AuthorityDirectorySync::new(authority.clone());
     let enterprise = EnterpriseId::new("ent-rename-keep").unwrap();
     let founder_id = pid(1);
     let record = EnterpriseRecord::served(ServedEnterprise {
         id: enterprise.clone(),
         name: EnterpriseName::new("Rename Keep").unwrap(),
         identity: identity(MembershipSource::Feed),
-        founder: Founder {
+        founder: Some(Founder {
             person: founder_id.clone(),
             binding: binding("founder"),
             email: Some(email("founder@example.com")),
             display_name: name("Founder"),
-        },
+        }),
     });
     assert!(matches!(
         store
@@ -576,7 +569,7 @@ async fn disabling_follower_reconciles_unlisted_people() {
     let policy = Arc::new(CedarEnterprisePolicy::new().unwrap());
     let ids = Arc::new(SeqIds(AtomicU64::new(10)));
     let authority = Arc::new(Authority::new(store.clone(), policy, ids.clone()));
-    let sync = AuthorityDirectorySync::new(authority.clone(), ids);
+    let sync = AuthorityDirectorySync::new(authority.clone());
     let solo = EnterpriseId::new("ent-reconcile").unwrap();
     let o1 = org("org-reconcile");
     let record = EnterpriseRecord::of_one(EnterpriseOfOne {

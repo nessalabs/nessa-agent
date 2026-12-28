@@ -67,6 +67,7 @@ fn joined(names: &[&str]) -> EnterpriseRecord {
                     keys: keys(seed_of(name)),
                     origin: None,
                     people: JoiningPeople::default(),
+                    accepted_by: person(1),
                 },
             },
         );
@@ -930,7 +931,7 @@ fn crowd(count: u8, seed: u64) -> EnterpriseRecord {
         state = state
             .wrapping_mul(6_364_136_223_846_793_005)
             .wrapping_add(1);
-        let id = PersonId::from_random({
+        let id = PersonId::from_bytes({
             let mut bytes = [0u8; 17];
             bytes[..8].copy_from_slice(&state.to_le_bytes());
             bytes[16] = n;
@@ -1021,7 +1022,7 @@ fn spec_entdir_004_query_matches_name_or_email() {
                 nessa_enterprise::domain::VerifiedEmail::parse("JÉRÔME@Example.com").unwrap(),
             ),
             display_name: named("Someone Else"),
-            minted: PersonId::from_random([7; 17]),
+            minted: PersonId::from_bytes([7; 17]),
         },
     );
     let mut members: Vec<PersonId> = view
@@ -1029,7 +1030,7 @@ fn spec_entdir_004_query_matches_name_or_email() {
         .iter()
         .map(|person| person.id().clone())
         .collect();
-    members.push(PersonId::from_random([7; 17]));
+    members.push(PersonId::from_bytes([7; 17]));
     let accented = commit(
         accented,
         Actor::Organization(org("o1")),
@@ -1043,7 +1044,7 @@ fn spec_entdir_004_query_matches_name_or_email() {
     );
     let view = view_for(&accented, &org("o1"), NOW, DEFAULT_MAX_AGE_MS).unwrap();
     assert!(
-        found_ids(&view, "jérôme@example").contains(&PersonId::from_random([7; 17])),
+        found_ids(&view, "jérôme@example").contains(&PersonId::from_bytes([7; 17])),
         "an email is matched with the same case folding as the query"
     );
     assert!(DirectoryQuery::new(&"a".repeat(129)).is_err());

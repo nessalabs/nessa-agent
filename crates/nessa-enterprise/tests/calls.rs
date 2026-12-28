@@ -11,7 +11,7 @@ use nessa_enterprise::application::{
 };
 use nessa_enterprise::domain::{
     Acceptance, Actor, AuditEntry, AuditOutcome, Change, EnterpriseId, EnterpriseRecord, HeldMark,
-    InviteId, JoiningPeople, Milliseconds, OrgName, PersonId, Refusal, Revision, ShareSubject,
+    InviteId, JoiningPeople, Milliseconds, OrgName, Refusal, Revision, ShareSubject,
     DEFAULT_MAX_AGE_MS,
 };
 use nessa_enterprise::infrastructure::cedar::CedarEnterprisePolicy;
@@ -31,10 +31,6 @@ static SIGNER: LazyLock<Arc<AuthoritySigner>> =
 struct Counter(AtomicU8, AtomicU8);
 
 impl EnterpriseIdSource for Counter {
-    fn person_id(&self) -> PersonId {
-        person(100 + self.0.fetch_add(1, Ordering::SeqCst))
-    }
-
     fn enterprise_id(&self) -> EnterpriseId {
         enterprise(&format!("solo-{}", self.0.fetch_add(1, Ordering::SeqCst)))
     }
@@ -204,6 +200,7 @@ fn acceptance_into(
         keys: keys(20),
         origin: None,
         people: JoiningPeople::default(),
+        accepted_by: person(1),
     }
 }
 

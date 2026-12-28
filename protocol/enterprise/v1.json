@@ -21,7 +21,7 @@
     "PersonId": {
       "type": "string",
       "pattern": "^pe_[a-z2-7]{26}$",
-      "description": "Minted by the enterprise: pe_ and 26 lowercase base32 characters."
+      "description": "Derived from the sign-in the person was first seen with: pe_ and 26 lowercase base32 characters."
     },
     "OrganizationId": {
       "type": "string",
@@ -415,11 +415,15 @@
         },
         "binding": {
           "$ref": "#/$defs/Binding"
+        },
+        "standing": {
+          "$ref": "#/$defs/Standing"
         }
       },
       "required": [
         "binding",
-        "person"
+        "person",
+        "standing"
       ],
       "additionalProperties": false
     },
@@ -458,9 +462,13 @@
           },
           "maxItems": 10000,
           "uniqueItems": true
+        },
+        "acceptedBy": {
+          "$ref": "#/$defs/PersonId"
         }
       },
       "required": [
+        "acceptedBy",
         "currentEnterprise",
         "enterprise",
         "invite",

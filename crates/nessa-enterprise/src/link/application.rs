@@ -8,7 +8,7 @@ use crate::domain::{
     fresh, sibling_facts, Acceptance, AuthorityAddress, AuthorityTlsRoots, Change, ClientId,
     Digest, Dropped, EnterpriseId, EnterpriseName, EnterpriseOfOne, EnterpriseView, HeldMark,
     IdentitySource, InviteRef, Issuer, JoiningPeople, JoiningPerson, MembershipSource, OrgKeys,
-    OrgName, OrgState, PersonId, PinnedKeys, Refusal, Revision, ViewApplied, ViewPerson,
+    OrgName, OrgState, PersonId, PinnedKeys, Refusal, Revision, Standing, ViewApplied, ViewPerson,
     MAX_ID_BYTES, MAX_NAME_CHARS, MAX_PUBLISHED_PEOPLE, MAX_PUBLISHED_TEAMS, MAX_SUBJECT_BYTES,
 };
 use nessa_auth::application::credential_admin::AuthRevisionSource;
@@ -1428,7 +1428,7 @@ impl LinkedOrganization {
         listed.listed.get(&resolved).cloned()
     }
 
-    pub async fn join(&self, raw_token: &str) -> JoinOutcome {
+    pub async fn join(&self, raw_token: &str, principal: &PrincipalId) -> JoinOutcome {
         let Some(codec) = &self.codec else {
             return JoinOutcome::Unavailable;
         };
@@ -1446,6 +1446,9 @@ impl LinkedOrganization {
         let Some(view) = self.link.cache().held() else {
             return JoinOutcome::Unavailable;
         };
+        let Some(accepted_by) = self.local_person(principal).await else {
+            return JoinOutcome::Unavailable;
+        };
         let identity = view.identity();
         let mut joining = Vec::new();
         for person_record in view.people() {
@@ -1459,6 +1462,11 @@ impl LinkedOrganization {
                 joining.push(JoiningPerson {
                     person: person_record.id().clone(),
                     binding: binding.clone(),
+                    standing: if person_record.awaits_listing() {
+                        Standing::Active
+                    } else {
+                        person_record.standing()
+                    },
                 });
             }
         }
@@ -1473,6 +1481,7 @@ impl LinkedOrganization {
             keys: self.link.own().keys.clone(),
             origin: self.link.own().origin.clone(),
             people,
+            accepted_by,
         };
         let connected = connector.connect(
             token.enterprise.clone(),

@@ -49,10 +49,10 @@ impl Handle<EnterpriseGetInvite> for EnterpriseArea {
 impl Handle<EnterpriseJoin> for EnterpriseArea {
     async fn handle(
         &self,
-        _: &Caller,
+        caller: &Caller,
         params: EnterpriseTokenParams,
     ) -> Result<EnterpriseJoinResult, Refused<EnterpriseJoinError>> {
-        match self.linked()?.join(&params.token).await {
+        match self.linked()?.join(&params.token, caller.principal()).await {
             JoinOutcome::Joined {
                 enterprise,
                 revision,

@@ -311,7 +311,7 @@ where
 
     let authority = Arc::new(Authority::new(store.clone(), policy.clone(), ids.clone()));
     let directory_sync: Arc<dyn EnterpriseDirectorySync> =
-        Arc::new(AuthorityDirectorySync::new(authority, ids.clone()));
+        Arc::new(AuthorityDirectorySync::new(authority));
     let enterprise_id = record.id().clone();
     let initial_directory_cursor = record
         .directory()
@@ -368,7 +368,6 @@ pub(super) async fn of_one(
     start: OfOne<'_>,
     leader: &Leader,
     config: &Environment,
-    served_identity: Option<Arc<dyn nessa_deployment::application::WorkloadIdentity>>,
     statement_signer: Arc<dyn nessa_auth::adapters::org_statement::StatementSigner>,
 ) -> Result<OfOneLink, RunError> {
     let opened_link = leader
@@ -410,11 +409,6 @@ pub(super) async fn of_one(
             let origin = HttpOrigin::parse(raw_origin).ok_or_else(|| {
                 RunError::Agent(format!("invalid persisted authority origin: {raw_origin}"))
             })?;
-            let identity = served_identity.ok_or_else(|| {
-                RunError::Agent(
-                    "joined served enterprise requires workload identity to reconnect".into(),
-                )
-            })?;
             let address = nessa_enterprise::domain::AuthorityAddress::new(origin, tls_root);
             let served_enterprise = link_state.pinned.enterprise().clone();
             let cache = Arc::new(
@@ -437,7 +431,6 @@ pub(super) async fn of_one(
                 nessa_enterprise::infrastructure::served::client::ServedAuthority::new(
                     address,
                     pins,
-                    identity,
                     statement_signer,
                     start.organization.clone(),
                     start.clock.clone(),
@@ -537,6 +530,17 @@ pub(super) async fn of_one(
         .map_err(|error| RunError::Agent(error.to_string()))
 }
 
+pub(super) fn local_owner_binding(gateway: &str) -> Result<Binding, RunError> {
+    Ok(Binding {
+        issuer: Issuer::new(format!("nessa-local:{gateway}"))
+            .map_err(|error| RunError::Agent(format!("owner issuer: {error}")))?,
+        client: ClientId::new("owner")
+            .map_err(|error| RunError::Agent(format!("owner client: {error}")))?,
+        subject: Subject::new("owner")
+            .map_err(|error| RunError::Agent(format!("owner subject: {error}")))?,
+    })
+}
+
 pub(super) async fn bind_local_owner_in_of_one(
     leader: &Leader,
     clock: Arc<dyn Clock>,
@@ -564,14 +568,7 @@ pub(super) async fn bind_local_owner_in_of_one(
     let owner_name = PersonName::new(display_name)
         .or_else(|_| PersonName::new("Owner"))
         .map_err(|error| RunError::Agent(format!("owner display name: {error}")))?;
-    let owner_binding = Binding {
-        issuer: Issuer::new(format!("nessa-local:{gateway}"))
-            .map_err(|error| RunError::Agent(format!("owner issuer: {error}")))?,
-        client: ClientId::new("owner")
-            .map_err(|error| RunError::Agent(format!("owner client: {error}")))?,
-        subject: Subject::new("owner")
-            .map_err(|error| RunError::Agent(format!("owner subject: {error}")))?,
-    };
+    let owner_binding = local_owner_binding(gateway)?;
     let opened = leader
         .sql(&ENTERPRISE_OF_ONE)
         .ok_or_else(|| RunError::Agent("enterprise-of-one SQL store unavailable".into()))?;
@@ -641,7 +638,6 @@ pub(super) struct Served<'a> {
     pub organization: OrganizationId,
     pub token: nessa_enterprise::domain::InviteToken,
     pub hosted: Option<&'a HostedIdentity>,
-    pub identity: Arc<dyn nessa_deployment::application::WorkloadIdentity>,
     pub signer: Arc<dyn nessa_auth::adapters::org_statement::StatementSigner>,
     pub clock: Arc<dyn Clock>,
     pub own: OwnFacts,
@@ -666,7 +662,6 @@ pub(super) async fn served(start: Served<'_>) -> Result<ServedLink, ServedStartE
         nessa_enterprise::infrastructure::served::client::ServedAuthority::new(
             start.token.authority.clone(),
             pins,
-            start.identity,
             start.signer,
             start.organization.clone(),
             start.clock,
@@ -691,20 +686,17 @@ pub(super) async fn served(start: Served<'_>) -> Result<ServedLink, ServedStartE
 
 pub(super) struct ServedAuthorityConnector {
     organization: OrganizationId,
-    identity: Arc<dyn nessa_deployment::application::WorkloadIdentity>,
     signer: Arc<dyn nessa_auth::adapters::org_statement::StatementSigner>,
     clock: Arc<dyn Clock>,
 }
 
 pub(super) fn served_connector(
     organization: OrganizationId,
-    identity: Arc<dyn nessa_deployment::application::WorkloadIdentity>,
     signer: Arc<dyn nessa_auth::adapters::org_statement::StatementSigner>,
     clock: Arc<dyn Clock>,
 ) -> Arc<dyn nessa_enterprise::link::application::AuthorityConnector> {
     Arc::new(ServedAuthorityConnector {
         organization,
-        identity,
         signer,
         clock,
     })
@@ -725,7 +717,6 @@ impl nessa_enterprise::link::application::AuthorityConnector for ServedAuthority
             nessa_enterprise::infrastructure::served::client::ServedAuthority::new(
                 address,
                 pins,
-                self.identity.clone(),
                 self.signer.clone(),
                 self.organization.clone(),
                 self.clock.clone(),
@@ -746,24 +737,11 @@ mod tests {
     use nessa_auth::adapters::org_statement::{SignerError, StatementSigner};
     use nessa_auth::domain::org_statement::StatementKind;
     use nessa_auth::domain::pairing::DeviceKey;
-    use nessa_deployment::application::{
-        IdentityUnavailable, WorkloadCredentials, WorkloadIdentity,
-    };
-    use nessa_enterprise::application::EnterpriseIdSource;
     use nessa_enterprise::domain::{
         AuthorityAddress, EnterpriseId, EnterpriseName, InviteId, InviteToken, Milliseconds,
         OrgKeys, OrgName,
     };
     use nessa_enterprise::link::application::PersistedLinkState;
-
-    struct DummyIdentity;
-
-    #[async_trait::async_trait]
-    impl WorkloadIdentity for DummyIdentity {
-        async fn credentials(&self) -> Result<WorkloadCredentials, IdentityUnavailable> {
-            Err(IdentityUnavailable("unused".to_owned()))
-        }
-    }
 
     struct DummySigner(DeviceKey);
 
@@ -821,7 +799,6 @@ mod tests {
             organization: OrganizationId::new("org-a").unwrap(),
             token,
             hosted: Some(hosted),
-            identity: Arc::new(DummyIdentity),
             signer: signer.clone(),
             clock: Arc::new(FixedClock),
             own: OwnFacts {
@@ -834,7 +811,6 @@ mod tests {
         assert!(matches!(result, Err(ServedStartError::IdentityEnvRefused)));
         let _connector = served_connector(
             OrganizationId::new("org-a").unwrap(),
-            Arc::new(DummyIdentity),
             signer,
             Arc::new(FixedClock),
         );
@@ -967,7 +943,7 @@ mod tests {
         let store = fx.open_record(&l1);
         let policy = Arc::new(CedarEnterprisePolicy::new().unwrap());
         let ids = Arc::new(RandomIds);
-        let minted = ids.person_id();
+        let minted = PersonId::of(&binding);
         let authority = Authority::new(store, policy, ids);
         assert!(matches!(
             authority
@@ -1032,14 +1008,10 @@ mod tests {
                 &ent_id,
                 &Actor::Organization(fx.org.clone()),
                 &Change::Bind {
-                    binding: Binding {
-                        issuer: Issuer::new("nessa-local:gw-1").unwrap(),
-                        client: ClientId::new("owner").unwrap(),
-                        subject: Subject::new("owner").unwrap(),
-                    },
+                    binding: local_owner_binding("gw-1").unwrap(),
                     email: None,
                     display_name: PersonName::new("Owner").unwrap(),
-                    minted: ids.person_id(),
+                    minted: PersonId::of(&local_owner_binding("gw-1").unwrap()),
                 },
             )
             .await;
@@ -1143,7 +1115,6 @@ mod tests {
             },
             &leader,
             &fx.config(),
-            Some(Arc::new(DummyIdentity)),
             Arc::new(DummySigner(fx.key)),
         )
         .await

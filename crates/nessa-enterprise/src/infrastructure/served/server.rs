@@ -1,5 +1,5 @@
-use super::tls::{self, Accepting};
-use crate::application::{Answer, AuthorityCalls, CallerCheck, CallerRefused, ErrorCode};
+use super::tls;
+use crate::application::{refused, Answer, AuthorityCalls, CallerCheck, CallerRefused, ErrorCode};
 use crate::domain::Digest;
 use crate::infrastructure::wire::{decode_request, encode_response, Response};
 use http::{header, Method, Request, Response as HttpResponse, StatusCode};
@@ -11,7 +11,7 @@ use hyper_util::rt::TokioIo;
 use nessa_auth::application::ports::Clock;
 use std::sync::Arc;
 use tokio::net::TcpListener;
-use tokio::sync::oneshot;
+use tokio::sync::{oneshot, Semaphore, SemaphorePermit};
 use tokio_rustls::TlsAcceptor;
 
 const MAX_REQUEST_BYTES: usize = 32 * 1024 * 1024;
@@ -21,8 +21,26 @@ pub struct ServedEndpoint {
     pub calls: Arc<AuthorityCalls>,
     pub clock: Arc<dyn Clock>,
     pub leading: Arc<dyn Fn() -> bool + Send + Sync>,
+    pub limits: ServeLimits,
     #[cfg(feature = "eval")]
     pub eval_boot: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct ServeLimits {
+    pub connections: usize,
+    pub connection_time: std::time::Duration,
+    pub body_bytes_at_once: usize,
+}
+
+impl Default for ServeLimits {
+    fn default() -> Self {
+        Self {
+            connections: 256,
+            connection_time: std::time::Duration::from_secs(60),
+            body_bytes_at_once: 8 * MAX_REQUEST_BYTES,
+        }
+    }
 }
 
 const HANDSHAKE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
@@ -30,11 +48,14 @@ const ACCEPT_BACKOFF: std::time::Duration = std::time::Duration::from_millis(50)
 
 pub async fn serve_on(
     listener: TcpListener,
-    accepting: Accepting,
+    accepting: Arc<rustls::ServerConfig>,
     endpoint: Arc<ServedEndpoint>,
     mut shutdown: oneshot::Receiver<()>,
 ) {
-    let acceptor = TlsAcceptor::from(accepting.config);
+    let acceptor = TlsAcceptor::from(accepting);
+    let limits = endpoint.limits;
+    let connections = Arc::new(Semaphore::new(limits.connections));
+    let bodies = Arc::new(Semaphore::new(limits.body_bytes_at_once));
     loop {
         tokio::select! {
             biased;
@@ -52,9 +73,15 @@ pub async fn serve_on(
                     drop(stream);
                     break;
                 }
+                let Ok(connection) = connections.clone().try_acquire_owned() else {
+                    tracing::warn!("enterprise authority has too many connections; one was closed");
+                    continue;
+                };
                 let acceptor = acceptor.clone();
+                let bodies = bodies.clone();
                 let endpoint = endpoint.clone();
                 tokio::spawn(async move {
+                    let _connection = connection;
                     let Ok(Ok(tls)) = nessa_timer::clock::timeout(
                         HANDSHAKE_TIMEOUT,
                         acceptor.accept(stream),
@@ -68,11 +95,16 @@ pub async fn serve_on(
                     };
                     let service = service_fn(move |req: Request<Incoming>| {
                         let endpoint = endpoint.clone();
-                        async move { Ok::<_, hyper::Error>(handle_request(endpoint, channel, req).await) }
+                        let bodies = bodies.clone();
+                        async move {
+                            Ok::<_, hyper::Error>(handle_request(endpoint, &bodies, channel, req).await)
+                        }
                     });
-                    let _ = http1::Builder::new()
-                        .serve_connection(TokioIo::new(tls), service)
-                        .await;
+                    let _ = nessa_timer::clock::timeout(
+                        limits.connection_time,
+                        http1::Builder::new().serve_connection(TokioIo::new(tls), service),
+                    )
+                    .await;
                 });
             }
         }
@@ -87,24 +119,57 @@ fn plain(status: StatusCode, body: &'static str) -> HttpResponse<Full<Bytes>> {
         .expect("static plain-text response builds")
 }
 
+enum BodyRefused {
+    Unreadable,
+    Busy,
+}
+
+async fn read_body<'a>(
+    body: Incoming,
+    bodies: &'a Semaphore,
+) -> Result<(Vec<u8>, Option<SemaphorePermit<'a>>), BodyRefused> {
+    let mut body = Limited::new(body, MAX_REQUEST_BYTES);
+    let mut bytes = Vec::new();
+    let mut held: Option<SemaphorePermit<'a>> = None;
+    while let Some(frame) = body.frame().await {
+        let Ok(data) = frame.map_err(|_| BodyRefused::Unreadable)?.into_data() else {
+            continue;
+        };
+        let size = u32::try_from(data.len()).map_err(|_| BodyRefused::Unreadable)?;
+        let more = bodies
+            .try_acquire_many(size)
+            .map_err(|_| BodyRefused::Busy)?;
+        match &mut held {
+            Some(permit) => permit.merge(more),
+            None => held = Some(more),
+        }
+        bytes.extend_from_slice(&data);
+    }
+    Ok((bytes, held))
+}
+
 async fn handle_request(
     endpoint: Arc<ServedEndpoint>,
+    bodies: &Semaphore,
     channel: Digest,
     req: Request<Incoming>,
 ) -> HttpResponse<Full<Bytes>> {
     if req.method() != Method::POST || req.uri().path() != "/call" {
         return plain(StatusCode::NOT_FOUND, "not found");
     }
-    let Ok(collected) = Limited::new(req.into_body(), MAX_REQUEST_BYTES)
-        .collect()
-        .await
-    else {
-        return plain(
-            StatusCode::BAD_REQUEST,
-            "request body unreadable or too large",
-        );
+    let (bytes, _held) = match read_body(req.into_body(), bodies).await {
+        Ok(read) => read,
+        Err(BodyRefused::Unreadable) => {
+            return plain(
+                StatusCode::BAD_REQUEST,
+                "request body unreadable or too large",
+            );
+        }
+        Err(BodyRefused::Busy) => {
+            return plain(StatusCode::SERVICE_UNAVAILABLE, "too many requests at once");
+        }
     };
-    let Ok(text) = String::from_utf8(collected.to_bytes().to_vec()) else {
+    let Ok(text) = String::from_utf8(bytes) else {
         return plain(StatusCode::BAD_REQUEST, "request body is not utf-8");
     };
     let decoded = match decode_request(&text) {
@@ -148,6 +213,7 @@ async fn handle_request(
                 code: ErrorCode::Unauthenticated,
                 message: "caller proof refused".to_owned(),
             },
+            Err(CallerRefused::Invite(refusal)) => refused(refusal),
             Err(CallerRefused::SessionInvalid) => Answer::Error {
                 code: ErrorCode::SessionInvalid,
                 message: "admin session refused".to_owned(),

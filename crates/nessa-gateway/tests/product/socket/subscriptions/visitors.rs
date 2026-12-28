@@ -127,7 +127,7 @@ fn sibling() -> OrganizationId {
 }
 
 fn ada() -> PersonId {
-    PersonId::from_random([7; 17])
+    PersonId::from_bytes([7; 17])
 }
 
 pub(super) fn ada_there() -> String {
