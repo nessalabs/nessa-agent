@@ -42,6 +42,13 @@ A page draws none of them. It never learns what else was in the list, only the c
 - **The window makes no new folder before it has a name.** New folder shows a row
   with its name being typed. Enter, or going elsewhere, makes it, and only then does
   the window go there. Escape and Cancel while it is being typed leave nothing behind; one that is being made already stays. One is named at a time.
+- **It looks like Finder on the Mac.** The places float in a rounded panel, back and
+  forward, the views and the search are round, folders are drawn as Finder draws
+  them, and a chosen icon has its name in blue. Finder's sorting, tags and sharing
+  are left out. New folder sits beside the search, and the breadcrumb has the bottom
+  row with Cancel and Choose (Saurav, 2026-12-28).
+- **What the window was opened for isn't drawn in it.** The question a page or an
+  agent asks is the window's name for a screen reader (Saurav, 2026-12-28).
 - **Files are shown but can't be chosen**, so a person sees where they are.
 - A team server's folders are not offered: they aren't the person's.
 
@@ -86,6 +93,8 @@ stateDiagram-v2
   Required scenarios: named-in-place, escape-makes-nothing, refused-name-stays, lost-answer
 - **APPPICK-006**: A folder or a computer that doesn't answer says why and can be asked again. It can't be chosen, and neither can anything on a computer that left while the window was open.
   Required scenarios: closed-folder, asks-again, computer-left
+- **APPPICK-007**: Pressing the end of the breadcrumb, or `/` or `~` in the list, lets a person type a path. `~` is the home folder of the computer shown. Enter goes there. Choose goes there and chooses it. A refused path stays to be changed, with the reason. One that is left with Escape, or by going elsewhere, changes nothing, even when the computer answers later.
+  Required scenarios: reads-a-path, goes-to-a-path, starts-with-a-key, refused-path-stays, left-alone, laid-out, laid-out-webkit
 
 ## Who owns what
 
@@ -94,6 +103,7 @@ stateDiagram-v2
 | Whether this press was used, and which picker is open for a page | `bridgeStep` in `installed-apps/model/frame-bridge.ts` |
 | What an ask may hold | `installed-apps/model/app-pick.ts` |
 | Where the folder window is, and back and forward | `folder-picker/model/folder-view.ts` |
+| What a typed path means | `typedPath` in `folder-picker/model/folder-view.ts`; whether it is there, the gateway of that computer |
 | What is in a folder | The gateway of that computer, through `folder-picker/adapters/gateway/machine-folders.ts` |
 | Which computers there are | `folder-picker/model/picker-machines.ts`, from the window's gateways |
 

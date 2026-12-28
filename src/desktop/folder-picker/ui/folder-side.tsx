@@ -16,11 +16,13 @@ export interface ProjectFolder {
   readonly path: string
 }
 
+const placeRowHeight = 32
+
 const placeIcons: Readonly<Record<FolderPlaceKind, DesktopIconRole>> = {
   home: "home",
-  desktop: "device",
-  documents: "file",
-  downloads: "downloads",
+  desktop: "desktopPlace",
+  documents: "documentsPlace",
+  downloads: "downloadsPlace",
 }
 
 export function FolderSide({
@@ -54,7 +56,7 @@ export function FolderSide({
       aria-current={path === shown || undefined}
       onClick={() => onVisit(path)}
     >
-      <DesktopIcon name={icon} size={16} />
+      <DesktopIcon name={icon} size={18} />
       <span>{name}</span>
     </button>
   )
@@ -64,7 +66,10 @@ export function FolderSide({
         {places.kind === "refused" ? null : (
           <>
             <p>Favorites</p>
-            <div className="folder-favorites" style={{ minHeight: room * 28 }}>
+            <div
+              className="folder-favorites"
+              style={{ minHeight: room * placeRowHeight }}
+            >
               {places.kind === "ready"
                 ? places.items.map(({ kind, name, path }) =>
                     row(name, path, placeIcons[kind]),
@@ -87,7 +92,7 @@ export function FolderSide({
               type="button"
               aria-label={`Location: ${machine?.name ?? "not connected"}`}
             >
-              <DesktopIcon name={machine?.cloud ? "cloudDevice" : "device"} size={16} />
+              <DesktopIcon name={machine?.cloud ? "cloudDevice" : "device"} size={18} />
               <span>{machine?.name ?? "Not connected"}</span>
               <DesktopIcon name="chevronDown" size={13} />
             </button>
