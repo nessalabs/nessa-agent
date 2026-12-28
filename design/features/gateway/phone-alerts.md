@@ -26,10 +26,10 @@ goes out before the owner says so.
   Required scenarios: a-change-is-recorded-without-the-token, what-can-not-be-recorded-or-kept-is-not-changed, a-change-that-was-not-written-is-recorded-so, a-change-that-was-not-made-says-so, a-revoked-phone-that-can-not-be-forgotten
 - **PHONEALERTS-006**: Only a whole token of hexadecimal digits is taken, and only a request id of 1 to 256 bytes.
   Required scenarios: only-a-whole-token-is-taken, a-request-id-is-bounded, what-is-no-token-is-refused, a-token-is-as-long-as-the-contract-says
-- **PHONEALERTS-007**: A phone is told only of what is new since the gateway last looked for it. The first look, after a start or after the phone asks for alerts, tells nothing.
-  Required scenarios: the-first-look-tells-nothing, what-newly-waits-is-told-once, what-is-offered-is-told-once, an-offer-list-that-can-not-be-read-tells-nothing
+- **PHONEALERTS-007**: A phone is told only of what is new since the gateway last looked for it. The first look, after a start or after the phone asks for alerts, tells nothing. Each alert is decided on what holds just before it is sent: what the phone sees, what it asked for, and whether it is connected.
+  Required scenarios: the-first-look-tells-nothing, what-newly-waits-is-told-once, what-is-offered-is-told-once, an-offer-list-that-can-not-be-read-tells-nothing, what-changes-during-a-send-holds-for-the-next
 - **PHONEALERTS-008**: A phone that is connected is told nothing this way, since its own app tells it, and is not told later of what came while it was connected.
-  Required scenarios: a-connected-phone-is-left-alone, a-phone-is-here-until-its-last-connection-ends
+  Required scenarios: a-connected-phone-is-left-alone, a-phone-that-connects-during-a-send-is-told-no-more, a-phone-is-here-until-its-last-connection-ends
 - **PHONEALERTS-009**: What a phone is told of is what its credential may read at that moment, by the same checks as a signed-in phone. Nothing is told for a credential that ended.
   Required scenarios: a-credential-that-ended-is-told-nothing, a-standing-session-is-refused-as-a-sign-in-is
 - **PHONEALERTS-010**: That a chat finished or failed is told once, after it has not run or waited for two seconds, by how its last turn ended. A turn a person stopped, or one that goes on by itself, is not told.
@@ -61,7 +61,8 @@ Each change reads and writes the file once, O(phones).
 one phone's last look and compares it with the next, without a clock or a store of
 its own. `Connected` counts each credential's open connections. `TellsPhones`
 looks as soon as something changed, at most once a second and at least once a minute, through
-two ports: what a phone sees, and who sends. A look costs O(phones * open chats).
+two ports: what a phone sees, and who sends. It sends one alert, then reads everything again before
+the next. A look costs O((phones + alerts sent) * open chats).
 
 `composition/phone_alerts/` in `nessa-server` fills the ports. What a phone sees is
 read for the session its credential would have if it signed in now

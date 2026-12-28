@@ -1,8 +1,4 @@
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    sync::Arc,
-    time::Duration,
-};
+use std::{collections::BTreeMap, sync::Arc, time::Duration};
 
 use async_trait::async_trait;
 use nessa_auth_ports::{application::ports::Clock, domain::CredentialId};
@@ -131,16 +127,17 @@ impl TellsPhones {
     }
 
     pub async fn look(&mut self) -> Duration {
-        let now_ms = self.clock.unix_milliseconds();
-        let phones = self.phones.clone();
-        let Ok(Ok(kept)) = nessa_telemetry::blocking(move || phones.kept()).await else {
+        let Some(kept) = self.kept().await else {
             return LOOKS_AGAIN;
         };
         self.told
             .retain(|phone, _| kept.iter().any(|(kept, _)| kept == phone));
-        for (phone, wanted) in kept {
-            self.look_for(&phone, &wanted, now_ms).await;
+        for (phone, _) in kept {
+            if let Ok(credential) = CredentialId::new(&phone) {
+                while self.told_one(&phone, &credential).await {}
+            }
         }
+        let now_ms = self.clock.unix_milliseconds();
         let next = self
             .told
             .values()
@@ -151,18 +148,24 @@ impl TellsPhones {
         })
     }
 
-    async fn look_for(&mut self, phone: &str, wanted: &WantedAlerts, now_ms: u64) {
-        let Ok(credential) = CredentialId::new(phone) else {
-            return;
-        };
-        let moment = match self.sees.moment(&credential).await {
+    async fn kept(&self) -> Option<Vec<(String, WantedAlerts)>> {
+        let phones = self.phones.clone();
+        nessa_telemetry::blocking(move || phones.kept())
+            .await
+            .ok()?
+            .ok()
+    }
+
+    async fn told_one(&mut self, phone: &str, credential: &CredentialId) -> bool {
+        let moment = match self.sees.moment(credential).await {
             Ok(Some(moment)) => moment,
             Ok(None) => {
                 self.told.remove(phone);
-                return;
+                return false;
             }
-            Err(Unreadable) => return,
+            Err(Unreadable) => return false,
         };
+        let now_ms = self.clock.unix_milliseconds();
         let Some(told) = self.told.get_mut(phone) else {
             let told = Told {
                 watched: Watched::starting_with(moment),
@@ -170,79 +173,83 @@ impl TellsPhones {
                 failed: 0,
             };
             self.told.insert(phone.to_owned(), told);
-            return;
+            return false;
         };
-        let is_here = || self.connected.is_here(&credential);
-        let news = told.watched.take(moment, now_ms);
-        let mut seen = is_here();
-        for news in news {
-            seen = seen || is_here();
-            if seen {
-                break;
-            }
-            if now_ms < told.quiet_until_ms {
-                told.watched.not_told(news, now_ms);
-                continue;
-            }
-            let alert = about(self.sees.as_ref(), &credential, wanted, news.clone()).await;
-            seen = is_here();
-            if seen {
-                break;
-            }
-            let sent = match alert {
-                Ok(Some(alert)) => self.sends.send(alert).await,
-                Ok(None) => continue,
-                Err(Unreadable) => Sent::Later(READS_AGAIN),
-            };
-            match sent {
-                Sent::Done => told.failed = 0,
-                Sent::PhoneGone => {
-                    forget(self.phones.clone(), phone, &wanted.token).await;
-                    self.told.remove(phone);
-                    return;
-                }
-                Sent::Later(wait) => {
-                    seen = is_here();
-                    if seen {
-                        break;
-                    }
-                    told.watched.not_told(news, now_ms);
-                    told.quiet_for(wait, now_ms);
-                }
-            }
+        told.watched.sees(moment, now_ms);
+        if self.connected.is_here(credential) {
+            told.watched.knows_all();
+            return false;
         }
-        if seen {
-            told.watched.rests_are_known();
+        if now_ms < told.quiet_until_ms {
+            return false;
         }
+        let Some(news) = told.watched.next(now_ms) else {
+            return false;
+        };
+        let about = about(self.sees.as_ref(), credential, news.clone()).await;
+        let Some(kept) = self.kept().await else {
+            return false;
+        };
+        let wanted = kept.into_iter().find(|(kept, _)| kept == phone);
+        let (Some((_, wanted)), Some(told)) = (wanted, self.told.get_mut(phone)) else {
+            self.told.remove(phone);
+            return false;
+        };
+        if self.connected.is_here(credential) {
+            told.watched.knows_all();
+            return false;
+        }
+        let sent = match about {
+            Ok(Some((kind, chat, thing))) if wanted.kinds.contains(&kind) => {
+                let alert = PhoneAlert {
+                    token: wanted.token.clone(),
+                    service: wanted.service,
+                    kind,
+                    chat,
+                    thing: named(thing),
+                };
+                self.sends.send(alert).await
+            }
+            Ok(_) => {
+                told.watched.knows(news);
+                return true;
+            }
+            Err(Unreadable) => Sent::Later(READS_AGAIN),
+        };
+        match sent {
+            Sent::Done => {
+                told.failed = 0;
+                told.watched.knows(news);
+            }
+            Sent::PhoneGone => {
+                forget(self.phones.clone(), phone, &wanted.token).await;
+                self.told.remove(phone);
+                return false;
+            }
+            Sent::Later(wait) => told.quiet_for(wait, self.clock.unix_milliseconds()),
+        }
+        true
     }
 }
+
+type About = (AlertKind, Option<String>, String);
 
 async fn about(
     sees: &dyn PhoneSees,
     phone: &CredentialId,
-    wanted: &WantedAlerts,
     news: News,
-) -> Result<Option<PhoneAlert>, Unreadable> {
-    let ends = BTreeSet::from([AlertKind::Finished, AlertKind::Failed]);
-    let (kind, chat, thing) = match news {
+) -> Result<Option<About>, Unreadable> {
+    Ok(match news {
         News::Waits(waiting) => {
             let thing = format!("{}/{}", waiting.chat, waiting.asked);
-            (AlertKind::NeedsYou, Some(waiting.chat), thing)
+            Some((AlertKind::NeedsYou, Some(waiting.chat), thing))
         }
-        News::Rests(_) if wanted.kinds.is_disjoint(&ends) => return Ok(None),
-        News::Rests(chat) => match sees.ended(phone, &chat).await? {
-            Some(kind) => (kind, Some(chat.clone()), chat),
-            None => return Ok(None),
-        },
-        News::Offered(invitation) => (AlertKind::Handoff, None, invitation),
-    };
-    Ok(wanted.kinds.contains(&kind).then(|| PhoneAlert {
-        token: wanted.token.clone(),
-        service: wanted.service,
-        kind,
-        chat,
-        thing: named(thing),
-    }))
+        News::Rests(chat) => {
+            let ended = sees.ended(phone, &chat).await?;
+            ended.map(|kind| (kind, Some(chat.clone()), chat))
+        }
+        News::Offered(invitation) => Some((AlertKind::Handoff, None, invitation)),
+    })
 }
 
 async fn forget(phones: Arc<dyn PhoneAlerts>, phone: &str, token: &DeviceToken) {

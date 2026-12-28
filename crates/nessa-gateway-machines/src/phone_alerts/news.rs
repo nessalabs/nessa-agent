@@ -24,57 +24,72 @@ pub enum News {
 
 #[derive(Debug)]
 pub struct Watched {
-    seen: Moment,
+    now: Moment,
+    known_waiting: BTreeSet<Waiting>,
+    known_offers: Option<BTreeSet<String>>,
     resting: BTreeMap<String, u64>,
 }
 
 impl Watched {
-    pub fn starting_with(seen: Moment) -> Self {
+    pub fn starting_with(now: Moment) -> Self {
         Self {
-            seen,
+            known_waiting: now.waiting.clone(),
+            known_offers: now.offered.clone(),
             resting: BTreeMap::new(),
+            now,
         }
     }
 
-    pub fn take(&mut self, now: Moment, now_ms: u64) -> Vec<News> {
-        let waits = now.waiting.difference(&self.seen.waiting).cloned();
-        let mut news: Vec<_> = waits.map(News::Waits).collect();
-        let stopped = self.seen.running.difference(&now.running);
+    pub fn sees(&mut self, now: Moment, now_ms: u64) {
+        let stopped = self.now.running.difference(&now.running);
         self.resting
             .extend(stopped.map(|chat| (chat.clone(), now_ms)));
         let waits_in: BTreeSet<_> = now.waiting.iter().map(|one| &one.chat).collect();
         self.resting
             .retain(|chat, _| !now.running.contains(chat) && !waits_in.contains(chat));
-        let rested = |since: &u64| now_ms.saturating_sub(*since) >= RESTS_FOR_MS;
-        let over = self.resting.iter().filter(|(_, since)| rested(since));
-        news.extend(over.map(|(chat, _)| News::Rests(chat.clone())));
-        self.resting.retain(|_, since| !rested(since));
-        if let (Some(before), Some(offered)) = (&self.seen.offered, &now.offered) {
-            news.extend(offered.difference(before).cloned().map(News::Offered));
+        self.known_waiting.retain(|one| now.waiting.contains(one));
+        if let Some(offered) = &now.offered {
+            let known = self.known_offers.get_or_insert_with(|| offered.clone());
+            known.retain(|one| offered.contains(one));
         }
-        let offered = now.offered.or_else(|| self.seen.offered.take());
-        self.seen = Moment { offered, ..now };
-        news
+        self.now = now;
     }
 
-    pub fn rests_are_known(&mut self) {
-        self.resting.clear();
+    pub fn next(&self, now_ms: u64) -> Option<News> {
+        let mut waits = self.now.waiting.difference(&self.known_waiting);
+        if let Some(waiting) = waits.next() {
+            return Some(News::Waits(waiting.clone()));
+        }
+        let rested = |since: &u64| now_ms.saturating_sub(*since) >= RESTS_FOR_MS;
+        if let Some((chat, _)) = self.resting.iter().find(|(_, since)| rested(since)) {
+            return Some(News::Rests(chat.clone()));
+        }
+        let (known, offered) = (self.known_offers.as_ref()?, self.now.offered.as_ref()?);
+        offered.difference(known).next().cloned().map(News::Offered)
     }
 
-    pub fn not_told(&mut self, news: News, now_ms: u64) {
+    pub fn knows(&mut self, news: News) {
         match news {
             News::Waits(waiting) => {
-                self.seen.waiting.remove(&waiting);
+                self.known_waiting.insert(waiting);
             }
             News::Rests(chat) => {
-                self.resting.insert(chat, now_ms);
+                self.resting.remove(&chat);
             }
             News::Offered(invitation) => {
-                if let Some(offered) = &mut self.seen.offered {
-                    offered.remove(&invitation);
-                }
+                self.known_offers
+                    .get_or_insert_with(BTreeSet::new)
+                    .insert(invitation);
             }
         }
+    }
+
+    pub fn knows_all(&mut self) {
+        self.known_waiting.clone_from(&self.now.waiting);
+        if self.now.offered.is_some() {
+            self.known_offers.clone_from(&self.now.offered);
+        }
+        self.resting.clear();
     }
 
     pub fn next_rest_ms(&self) -> Option<u64> {

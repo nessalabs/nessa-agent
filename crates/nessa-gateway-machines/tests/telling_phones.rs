@@ -318,6 +318,43 @@ async fn spec_phonealerts_008_a_phone_that_connects_during_a_send_is_told_no_mor
 }
 
 #[tokio::test]
+async fn spec_phonealerts_007_what_changes_during_a_send_holds_for_the_next() {
+    type Change = fn(&World, &Phones);
+    let changes: [(Change, &[&str]); 4] = [
+        (|_, phones| phones.0.lock().unwrap().clear(), &[]),
+        (|world, _| *world.sees.lock().unwrap() = None, &[]),
+        (
+            |world, _| *world.sees.lock().unwrap() = Some(waits(&[("a", "ask/1")])),
+            &[],
+        ),
+        (
+            |_, phones| {
+                let other = WantedAlerts {
+                    token: token('c'),
+                    ..wanted(&EVERY)
+                };
+                phones.0.lock().unwrap().insert("phone".to_owned(), other);
+            },
+            &["b/ask/2 c"],
+        ),
+    ];
+    for (change, then) in changes {
+        let mut stage = Stage::new();
+        stage.look(0).await;
+        let (world, phones) = (stage.world.clone(), stage.phones.clone());
+        *world.sees.lock().unwrap() = Some(waits(&[("a", "ask/1"), ("b", "ask/2")]));
+        let kept = world.clone();
+        *world.arrives.lock().unwrap() = Some(Box::new(move || change(&kept, &phones)));
+        stage.tells.look().await;
+        let sent = world.sent.lock().unwrap();
+        let said = |one: &PhoneAlert| format!("{} {}", one.thing, &one.token.expose()[..1]);
+        let said: Vec<_> = sent.iter().map(said).collect();
+        assert_eq!(said[0], "a/ask/1 a");
+        assert_eq!(said[1..], *then);
+    }
+}
+
+#[tokio::test]
 async fn spec_phonealerts_008_an_end_a_connected_phone_saw_is_not_told_once_it_left() {
     let mut stage = Stage::new();
     *stage.world.ends.lock().unwrap() = Some(AlertKind::Finished);
