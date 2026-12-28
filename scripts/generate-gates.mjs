@@ -70,21 +70,18 @@ export function gatesFreshnessFailures(repoRoot = root) {
 
 const invoked = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href
 if (invoked) {
-  const check = process.argv.includes("--check")
-  const content = generateGates(root)
-  const outPath = join(root, OUTPUT_PATH)
-  if (check) {
-    const existing = existsSync(outPath)
-      ? readFileSync(outPath, "utf8").replace(/\r\n/g, "\n")
-      : ""
-    if (existing !== content) {
-      process.stderr.write(
-        `${OUTPUT_PATH} is out of date. Run: node scripts/generate-gates.mjs\n`,
-      )
+  if (process.argv.includes("--check")) {
+    const failures = gatesFreshnessFailures(root)
+    if (failures.length > 0) {
+      for (const failure of failures) {
+        process.stderr.write(`${failure}\n`)
+      }
       process.exit(1)
     }
     process.exit(0)
   }
+  const content = generateGates(root)
+  const outPath = join(root, OUTPUT_PATH)
   writeFileSync(outPath, content, "utf8")
   process.stdout.write(`Wrote ${OUTPUT_PATH}\n`)
 }
