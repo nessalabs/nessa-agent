@@ -20,7 +20,7 @@ sources:
   - crates/nessa-conversation-stores/src/infrastructure/schema.sql
   - crates/nessa-conversation-stores/src/infrastructure/store.rs
   - design/features/agents/project-rules.md
-sourceRevision: "f2bac9019eb5c8af74c21d898a7283271d869613"
+sourceRevision: "d7d955859557d74b5509026acd1cf87c7d4f4e80"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/DecisionTenets.tla
