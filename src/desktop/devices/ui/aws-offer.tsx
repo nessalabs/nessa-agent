@@ -186,7 +186,10 @@ export function AwsOffer({
         onSubmit={(event) => {
           event.preventDefault()
           const blank = [...event.currentTarget.elements].find(
-            (each) => each instanceof HTMLInputElement && each.value.trim() === "",
+            (each) =>
+              each instanceof HTMLInputElement &&
+              each.dataset.optional === undefined &&
+              each.value.trim() === "",
           )
           if (blank instanceof HTMLInputElement) blank.focus()
           else onCreate()
@@ -433,6 +436,7 @@ function CompanyFields({
           onChange={(event) =>
             onFields({ ...fields, enterpriseName: event.target.value })
           }
+          data-optional=""
           data-aws-field="enterprise-name"
         />
       </AwsField>

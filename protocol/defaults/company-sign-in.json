@@ -1,11 +1,11 @@
 {
   "issuer": {
     "pattern": "https://[A-Za-z0-9%+.:_~-][A-Za-z0-9%+./:_~-]*",
-    "maxLength": 512
+    "maxLength": 255
   },
   "clientId": {
     "pattern": "[A-Za-z0-9._:/@-]+",
-    "maxLength": 256
+    "maxLength": 255
   },
   "enterpriseName": {
     "pattern": "[^\\s'\\x00-\\x1f\\x7f-\\x9f](?:[^'\\x00-\\x1f\\x7f-\\x9f]*[^\\s'\\x00-\\x1f\\x7f-\\x9f])?",

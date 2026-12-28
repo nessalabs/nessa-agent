@@ -31,7 +31,9 @@ use nessa_secrets::application::SecretStore;
 use nessa_secrets::infrastructure::SqlSealedRows;
 use nessa_types::http_origin::HttpOrigin;
 use std::fmt;
-use std::path::PathBuf;
+use std::fs::OpenOptions;
+use std::io::Read;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 struct InviteFile(PathBuf);
@@ -52,15 +54,26 @@ impl WaitingInvite for InviteFile {
     }
 
     async fn used(&self, token: &str) {
-        if self.token().await.as_deref() != Some(token) {
-            return;
-        }
-        let path = self.0.clone();
-        let emptied = nessa_telemetry::blocking(move || std::fs::write(path, "")).await;
+        let (path, token) = (self.0.clone(), token.to_owned());
+        let emptied = nessa_telemetry::blocking(move || empty_when_it_holds(&path, &token)).await;
         if !matches!(emptied, Ok(Ok(()))) {
             tracing::warn!(?emptied, "the used enterprise invite could not be emptied");
         }
     }
+}
+
+fn empty_when_it_holds(path: &Path, token: &str) -> std::io::Result<()> {
+    let opened = OpenOptions::new().read(true).write(true).open(path);
+    let mut file = match opened {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        opened => opened?,
+    };
+    let mut held = String::new();
+    file.read_to_string(&mut held)?;
+    if held.trim() == token {
+        file.set_len(0)?;
+    }
+    Ok(())
 }
 
 pub(super) fn waiting_invite() -> Option<Arc<dyn WaitingInvite>> {
@@ -1225,5 +1238,19 @@ mod tests {
         .unwrap();
         let _ = l2.release().await;
         assert_eq!(err, OfOneStartError::MissingMember { person: missing });
+    }
+
+    #[tokio::test]
+    async fn spec_entorg_035_only_the_invite_that_was_used_is_put_away() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("invite");
+        let kept = InviteFile(path.clone());
+        kept.used("first").await;
+        assert!(!path.exists());
+        std::fs::write(&path, "second\n").unwrap();
+        kept.used("first").await;
+        assert_eq!(kept.token().await.as_deref(), Some("second"));
+        kept.used("second").await;
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "");
     }
 }

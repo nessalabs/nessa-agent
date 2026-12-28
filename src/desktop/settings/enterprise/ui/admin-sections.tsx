@@ -8,6 +8,7 @@ import {
   ReadFailure,
   TeamMark,
   useAnsweredTeamRead,
+  useTeamRead,
   type Shown,
 } from "../../../teams"
 import { IconButton } from "../../../ui/icon-button"
@@ -519,11 +520,10 @@ export function JoinEnterprise({ onJoined }: { onJoined: () => void }) {
 
 function JoinWith({ admin, onJoined }: { admin: EnterpriseAdmin; onJoined: () => void }) {
   const [open, setOpen] = useState<"start" | "join" | null>(null)
-  const [read] = useAnsweredTeamRead(
+  const [read, reread] = useTeamRead(
     useCallback(() => admin.waitingInvite(), [admin]),
     "waiting-invite",
   )
-  if (read.kind === "reading") return null
   const waiting = (read.kind === "read" && read.value) || undefined
   return (
     <>
@@ -545,7 +545,10 @@ function JoinWith({ admin, onJoined }: { admin: EnterpriseAdmin; onJoined: () =>
           {...(open === "start" && waiting && { waiting })}
           onChanged={onJoined}
           onJoined={() => setOpen(null)}
-          onCancel={() => setOpen(null)}
+          onCancel={() => {
+            setOpen(null)
+            reread()
+          }}
         />
       ) : null}
     </>
