@@ -247,6 +247,7 @@ export function AddGateway({
       if (current !== generation.current) return
       apply({ type: "create", reply: made })
     } catch (error) {
+      if (current !== generation.current) return
       if (refusalCode(error) !== PairingRefusalCode.PairingSlotOccupied) throw error
       const items = await readPending()
       if (!items) return
