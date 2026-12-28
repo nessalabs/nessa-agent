@@ -151,7 +151,7 @@ export function GithubPullCode({
         hideEmptyControls: true,
         ...(busy && {
           loading: (
-            <p role="status" className="text-muted-foreground nessa-text-3">
+            <p role="status" className="ps-2 text-muted-foreground nessa-text-3">
               Loading the code…
             </p>
           ),
