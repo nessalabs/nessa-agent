@@ -47,6 +47,8 @@
 
 .workspace-sidebar .issues-side-row [data-slot="sidebar-menu-item-label"] {
   mask-image: var(--desktop-tab-fade);
+  mask-repeat: no-repeat;
+  mask-size: calc(100% - var(--row-label-bleed)) 100%;
   text-overflow: clip;
 }
 
@@ -267,6 +269,11 @@
   flex: none;
   place-items: center;
   width: var(--issues-side-slot);
+}
+
+.issues-side-slot > .project-tab-stack {
+  transform: scale(0.88);
+  transform-origin: 0 50%;
 }
 
 .issues-side-slot > svg {

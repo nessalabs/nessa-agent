@@ -139,7 +139,7 @@
 
 .project-tab-icon[data-stacked] {
   cursor: pointer;
-  margin-right: 8px;
+  margin-right: 4px;
 }
 
 .project-tab-stack {
@@ -169,13 +169,13 @@
 .project-tab-stack-face[data-depth="1"] {
   z-index: 2;
   filter: brightness(0.7);
-  transform: translateX(3px) scale(0.88);
+  transform: translateX(2.5px) scale(0.88);
 }
 
 .project-tab-stack-face[data-depth="2"] {
   z-index: 1;
   filter: brightness(0.5);
-  transform: translateX(5.5px) scale(0.76);
+  transform: translateX(4.5px) scale(0.76);
 }
 
 .project-tab-stack-face > .app-face {
