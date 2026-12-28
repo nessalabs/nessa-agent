@@ -94,7 +94,6 @@ function hasOnlyKeys(
   return keys.length <= allowed.length && keys.every((key) => allowed.includes(key))
 }
 
-/** Parse and validate a response frame from untrusted wire JSON. */
 export function parseResponseFrame(value: unknown): ResFrame | null {
   if (!isRecord(value) || value.type !== "res") return null
   if (!hasOnlyKeys(value, ["type", "id", "ok", "payload", "error"])) return null
@@ -122,7 +121,6 @@ export function parseResponseFrame(value: unknown): ResFrame | null {
   return value as unknown as ResFrame
 }
 
-/** Parse and validate an event frame from untrusted wire JSON. */
 export function parseEventFrame(value: unknown): EventFrame | null {
   if (!isRecord(value) || value.type !== "event") return null
   if (!hasOnlyKeys(value, ["type", "event", "payload", "seq", "stateVersion"]))
@@ -146,7 +144,6 @@ export function parseEventFrame(value: unknown): EventFrame | null {
   return value as unknown as EventFrame
 }
 
-/** Parse WebSocket text into a validated frame, or null when invalid. */
 export function parseWireMessage(raw: string): Frame | null {
   let value: unknown
   try {

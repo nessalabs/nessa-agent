@@ -58,16 +58,12 @@
     background: #000; box-shadow: 0 0 0 1px rgba(255,255,255,0.1); color: var(--ink); font-size: 12px; cursor: pointer; }
   #openPanel:hover { box-shadow: 0 0 0 1px rgba(255,255,255,0.22); }
   body.inline #openPanel { display: block; }
-  /* A card in the message: a fixed height (reported to the host), the stage
-     clipped inside it, and nothing drawn past its edges. */
   body.inline { height: 440px; position: relative; overflow: hidden; border-radius: 12px; }
   body.inline #stage { inset: 40px 0 84px 0; }
   body.inline #island { bottom: 16px; }
   body.inline #captions { bottom: 80px; }
   body.inline #debug { bottom: 4px; }
   body.inline #empty { margin-top: 90px; }
-  /* Markdown is drawn as a document. Each block keeps the source lines it came
-     from (data-n to data-to), so draw, view and pointing still speak in lines. */
   #paper.doc { max-width: 780px; margin: 0 auto; }
   .line.md { display: block; white-space: normal; word-break: normal; font: 15px/1.7 -apple-system, BlinkMacSystemFont, "Inter", system-ui, sans-serif;
     margin: 0; padding: 2px 10px; border-radius: 6px; overflow-wrap: break-word; }
@@ -128,11 +124,8 @@
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   var debug = function (text) { $("debug").textContent = text; };
-  // Tables keyed by text from outside (host ids, the model, diagram source) are read
-  // only for keys they hold, so "constructor" never finds Object's own function.
   function own(table, key) { return Object.hasOwn(table, key) ? table[key] : undefined; }
 
-  // ---- MCP Apps bridge, by hand (2026-01-26) ----
   var host = window.parent, next = 1, waiting = {};
   function post(message) { host.postMessage(message, "*"); }
   function ask(method, params) {
@@ -161,17 +154,12 @@
     if (m.method === "ui/notifications/host-context-changed" && m.params && m.params.displayMode) placeIn(m.params.displayMode);
     if (m.method === "ui/resource-teardown") { endCall(); post({ jsonrpc: "2.0", id: m.id, result: {} }); }
   });
-  // Inline, the card's height is the app's to say. Unsaid, the host draws a
-  // strip, and the stage's bottom-anchored parts bleed into the message above.
   var INLINE_HEIGHT = 440;
   function placeIn(mode) {
     var inline = mode === "inline";
     document.body.classList.toggle("inline", inline);
     if (inline) { tell("ui/notifications/size-changed", { height: INLINE_HEIGHT }); expandIfFresh(); }
   }
-  // The card asks for the panel once, for a huddle_open that just ran. An old card
-  // drawn again (scrolling back, or its panel tab closed) stays a card, so a tab
-  // the person closed is not opened again; the card's Open button still opens it.
   var FRESH_MS = 30000, openedAt = null, expandAsked = false;
   function expandIfFresh() {
     if (expandAsked || !document.body.classList.contains("inline") || openedAt === null) return;
@@ -188,10 +176,8 @@
     debug(granted.microphone ? "mic granted by host" : "host did not grant the mic");
   });
 
-  // ---- Stage: show, draw, view, clear ----
   var current = null, marks = {}, markId = 0, zoom = 1, shows = 0;
   var paper = $("paper"), stage = $("stage"), ink = $("ink");
-  // A row is one source line, or one markdown block covering data-n to data-to.
   function lineEl(n) {
     var rows = paper.querySelectorAll(".line");
     for (var i = 0; i < rows.length; i++) {
@@ -228,16 +214,12 @@
       row.appendChild(no); row.appendChild(tx); frag.appendChild(row);
     });
     paper.insertBefore(frag, ink);
-    // Diagrams are drawn before show answers, so a mark the model makes next lands
-    // on the drawing and is not wiped when the drawing replaces the code rows.
     await upgradeDiagrams();
     if (shown !== shows) return { shown: file.path, replaced: true };
     if (args.line) view({ line: args.line }); else stage.scrollTop = 0;
     shownText = numbered(lines);
     return { shown: file.path, lines: lines.length, content: shownText.text, cut: shownText.cut };
   }
-  // The voice model hears, it does not see: what is on the stage reaches it as
-  // numbered text, so it can explain the file and point at the right lines.
   var MAX_SHOWN_CHARS = 24000, shownText = null;
   function numbered(lines) {
     var text = "", cut = false;
@@ -248,7 +230,6 @@
     }
     return { text: text, cut: cut };
   }
-  // ---- Markdown, drawn without a library (the app's CSP loads no scripts) ----
   function escapeHtml(text) {
     return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   }
@@ -315,7 +296,6 @@
     }
     return frag;
   }
-  // A code block keeps one row per source line, so a mark lands on that line.
   function codeBlock(body, first) {
     var box = document.createElement("div");
     box.className = "md pre";
@@ -327,8 +307,6 @@
     return box;
   }
 
-  // ---- Mermaid: drawn by mermaid itself, then each piece tied to its source line ----
-  // A slot shows the code rows until the diagram is drawn, and keeps them if it cannot be.
   var MERMAID = "https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs";
   var mermaidLoad = null, diagramCount = 0;
   function mermaidSlot(body, first, from, to) {
@@ -365,13 +343,11 @@
         row.diagram = indexDiagram(row.querySelector("svg"), src.body, src.first);
         slot.replaceWith(row);
       } catch (error) {
-        // A failed render leaves mermaid's own error drawing in the body; the code rows stay instead.
         ["d" + renderId, renderId].forEach(function (id) { var left = document.getElementById(id); if (left) left.remove(); });
         debug("diagram kept as code: " + String(error && error.message).split("\n")[0].slice(0, 80));
       }
     }
   }
-  // The pieces a diagram's source names, each with its 1-based line and its SVG elements.
   function indexDiagram(svg, body, first) {
     var kind = (body.find(function (l) { return l.trim() && !/^\s*%%/.test(l); }) || "").trim().split(/\s+/)[0];
     var items = /^sequenceDiagram/i.test(kind) ? sequenceItems(svg, body, first)
@@ -386,7 +362,6 @@
     var items = [], declared = {}, seen = {}, stack = [], blocks = [], messages = 0, notes = 0;
     var texts = byClass(svg, ".messageText"), arrows = byClass(svg, '[class^="messageLine"]');
     var noteBoxes = byClass(svg, "rect.note"), noteTexts = byClass(svg, ".noteText");
-    // A participant is drawn twice, at the top and the bottom; a mark lights both.
     function actorEls(name) {
       var out = [];
       byClass(svg, ".actor-top, .actor-bottom").forEach(function (el) {
@@ -420,7 +395,6 @@
         messages++;
       }
     });
-    // Mermaid draws each loop, alt, opt... as a group holding its label box. Match by kind and label.
     var groups = byClass(svg, ".labelBox").map(function (box) { return box.parentNode; }), used = [];
     blocks.sort(function (a, b) { return a.line - b.line; }).forEach(function (block) {
       if (block.kind === "rect" || block.kind === "box") return;
@@ -440,7 +414,6 @@
     });
     return items;
   }
-  // One flowchart statement: groups of node ids (A & B) joined by links, and each node's label.
   function flowStatement(text) {
     var groups = [[]], labels = {}, shaped = {}, i = 0;
     var close = { "[": "]", "(": ")", "{": "}", ">": "]" };
@@ -517,7 +490,6 @@
     });
     return items;
   }
-  // The diagram pieces a mark names: by an element's name, or by the lines it covers.
   function diagramTargets(row, spec) {
     var items = row.diagram ? row.diagram.items : [];
     if (spec.element) {
@@ -537,7 +509,6 @@
     (mark.parts || []).forEach(function (el) { el.classList.remove("mmd-mark"); });
     delete marks[id];
   }
-  // A mark on a drawn diagram lands on the pieces its lines (or element) name.
   function drawOnDiagram(spec, row) {
     var targets = diagramTargets(row, spec);
     if (!targets.length) return null;
@@ -565,12 +536,9 @@
         return;
       }
       if (!spec.from_line) { missed.push(spec.element || "?"); return; }
-      // A line of a diagram that names no piece (its header, an end) marks nothing,
-      // rather than tinting the whole drawing.
       var rows = range(spec.from_line, spec.to_line).filter(function (row) { return !row.classList.contains("diagram"); });
       if (!rows.length) { missed.push("line " + spec.from_line); return; }
       if (firstLine === null) firstLine = spec.from_line;
-      // Marks are highlights and underlines: a circle around a range said less than the range lit up.
       var kind = spec.kind === "underline" ? "underline" : "highlight";
       rows.forEach(function (row) { row.classList.add(kind); });
       marks["m" + (++markId)] = { kind: kind, rows: rows }; ids.push("m" + markId);
@@ -591,7 +559,6 @@
     ids.forEach(removeMark);
     return { cleared: ids };
   }
-  // The person points back: a click on a line is sent with their next words.
   var pointed = null;
   paper.addEventListener("click", function (event) {
     if (!event.target.closest) return;
@@ -634,9 +601,6 @@
       parameters: { type: "object", properties: { task: { type: "string", description: "What Claude should do, in a sentence or two." } }, required: ["task"] } },
   ];
 
-  // ---- Handing work to Claude, and its reports ----
-  // A request goes to the chat as the person's message (Nessa asks them first);
-  // Claude answers through huddle_report, which this app collects from the inbox.
   var tasks = [], polling = null;
   function chip(text, cls) {
     var el = document.createElement(cls === "agent" ? "button" : "div");
@@ -649,7 +613,6 @@
   function setChip(el, state, text) {
     el.dataset.state = state;
     if (text) el.querySelector(".label").textContent = text;
-    // A settled request says so for a moment, then leaves; agent chips stay.
     if (state === "done" || state === "declined") setTimeout(function () { dropChip(el); }, 4000);
   }
   function dropChip(el) {
@@ -701,10 +664,8 @@
     respond();
   }
 
-  // ---- The call ----
   var pc = null, dc = null, mic = null, audio = null, alwaysOn = true, phase = "idle";
   var audioCtx = null, micLevel = null, voiceLevel = null, responding = false, owed = false;
-  // One response at a time: asked for while one runs, it is sent when that one is done.
   function respond() {
     if (responding) { owed = true; return; }
     responding = true; send({ type: "response.create" });
@@ -737,7 +698,6 @@
     pc = new RTCPeerConnection();
     audio = new Audio(); audio.autoplay = true;
     pc.ontrack = function (event) { audio.srcObject = event.streams[0]; voiceLevel = analyser(event.streams[0]); };
-    // The mode chosen on an earlier call holds: push to talk sends nothing until Space.
     mic.getTracks()[0].enabled = alwaysOn;
     pc.addTrack(mic.getTracks()[0], mic);
     dc = pc.createDataChannel("oai-events");
@@ -745,7 +705,6 @@
       send({ type: "session.update", session: { type: "realtime", tools: toolSpecs, tool_choice: "auto",
         audio: { input: { turn_detection: alwaysOn ? { type: "semantic_vad", interrupt_response: true } : null,
           transcription: { model: "gpt-4o-mini-transcribe" } } } } });
-      // A file shown before the call started is on the stage: give the model its text.
       if (current && shownText)
         send({ type: "conversation.item.create", item: { type: "message", role: "user", content: [{ type: "input_text",
           text: "(On the stage now: " + current + (shownText.cut ? ", first part only" : "") + ")\n" + shownText.text }] } });
@@ -785,7 +744,6 @@
         if (!Object.hasOwn(stageTools, e.name)) output = { error: "Unknown tool: " + String(e.name) };
         else try { output = await stageTools[e.name](args); } catch (error) { output = { error: String(error && error.message) }; }
         send({ type: "conversation.item.create", item: { type: "function_call_output", call_id: e.call_id, output: JSON.stringify(output || {}) } });
-        // A tool can finish after its response is done; either way the model is asked to go on.
         respond(); break;
       }
       case "response.created": responding = true; break;
@@ -838,8 +796,6 @@
       mic.getTracks()[0].enabled = true; phase = "listening"; setState("Listening");
     }
   });
-  // Space released outside the frame never reaches keyup: losing focus stops the
-  // talk and drops what it held, so nothing is sent without Space held.
   function dropTalk() {
     if (!pc || alwaysOn || !mic.getTracks()[0].enabled) return;
     mic.getTracks()[0].enabled = false; send({ type: "input_audio_buffer.clear" });
@@ -854,7 +810,6 @@
     setState(idleText());
   });
 
-  // ---- The sand avatar: Nessa's halftone disc, moved by the voice that is speaking ----
   var canvas = $("sand"), g = canvas.getContext("2d"), cells = 15, frame = 0;
   var blooms = [{ x: 0.32, y: 0.3, r: 0.78, s: 0.95 }, { x: 0.8, y: 0.72, r: 0.6, s: 0.7 }, { x: 0.62, y: 0.12, r: 0.5, s: 0.5 }];
   function paint(level, mode, t) {
@@ -867,12 +822,10 @@
       blooms.forEach(function (b) { var f = Math.max(0, 1 - Math.hypot(cx - b.x, cy - b.y) / b.r); lit += b.s * f * f; });
       var light = 0.1 + 0.9 * Math.min(1, lit), push = 0, dx = 0, dy = 0;
       if (mode === "listening") {
-        // Rings travel out from the middle, pushed by your voice.
         var ring = Math.max(0, Math.cos((d * 14 - t * 0.12) * 1.0));
         push = level * ring; dx = (cx - 0.5) / (d || 1) * push * cell * 0.6; dy = (cy - 0.5) / (d || 1) * push * cell * 0.6;
         light = Math.min(1, light * (0.75 + push));
       } else if (mode === "talking") {
-        // The grains shiver with its words.
         var grain = Math.sin(i * 12.9898 + j * 78.233 + t * 0.35);
         dx = grain * level * cell * 0.35; dy = Math.cos(i * 4.1 + j * 7.7 + t * 0.3) * level * cell * 0.35;
         light = Math.min(1, light * (0.8 + level * 0.6));

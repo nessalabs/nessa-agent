@@ -7,30 +7,19 @@ import {
 } from "../ports/credential-source.js"
 import { refusalCode } from "./refusal-code.js"
 
-/** The tokens one gateway's sign-in holds. `expiresAt` is the presented token's `exp`, in seconds. */
 export type HostedTokens = {
   token: string
   refreshToken?: string
   expiresAt: number
-  /** The presented token's `iat`, when it has one: short-lived tokens refresh sooner. */
   issuedAt?: number
 }
 
-/** Where a host keeps a gateway's tokens (a keychain, a private file). Keys name the gateway, never the person. */
 export interface HostedTokenStore {
   load(key: string): Promise<HostedTokens | undefined>
   save(key: string, tokens: HostedTokens | undefined): Promise<void>
-  /**
-   * Where the tokens are kept. Stores that name the same place read and
-   * write the same tokens, so they share each gateway's turn and
-   * generation. A store that names none keeps them in the realm's one
-   * place: every such store in this window is the same tokens (a desktop
-   * reconnect makes a new store over the same gateway entry).
-   */
   readonly place?: object
 }
 
-/** One gateway's tokens in one place: whose turn it is, and their generation. */
 interface Slot {
   holder: Promise<unknown> | undefined
   generation: number
@@ -39,7 +28,6 @@ interface Slot {
 const REALM = {}
 const places = new WeakMap<object, Map<string, Slot>>()
 
-/** The one slot for gateway `key` in the place `store` keeps its tokens. */
 function slotOf(store: HostedTokenStore, key: string): Slot {
   const place = store.place ?? REALM
   let slots = places.get(place)
@@ -49,11 +37,6 @@ function slotOf(store: HostedTokenStore, key: string): Slot {
   return slot
 }
 
-/**
- * Run `work` once every earlier holder of `slot` has finished, whichever
- * `HostedSignIn` it came through: a reconnect makes a new one, and it must
- * still wait for a refresh the last one has out.
- */
 function holding<T>(slot: Slot, work: () => Promise<T>): Promise<T> {
   const before = slot.holder ?? Promise.resolve()
   const turn = before.then(work, work)
@@ -68,7 +51,6 @@ function holding<T>(slot: Slot, work: () => Promise<T>): Promise<T> {
   return turn
 }
 
-/** Keeps tokens for this process only, in a place of its own. */
 export class MemoryHostedTokenStore implements HostedTokenStore {
   readonly place = this
   private readonly held = new Map<string, HostedTokens>()
@@ -225,7 +207,6 @@ type ProviderMetadata = {
   tokenEndpoint: string
 }
 
-/** Refresh this long before the presented token expires, or a quarter of its life if that is shorter. */
 export const HOSTED_REFRESH_LEAD_SECONDS = 60
 
 function refreshLead(tokens: HostedTokens): number {
@@ -236,7 +217,6 @@ const RETRY_MS = 5_000
 
 const loopbackHosts = new Set(["127.0.0.1", "localhost", "[::1]"])
 
-/** Only https, or http to this machine (a test provider beside the gateway). */
 function allowedUrl(value: string): URL {
   const url = new URL(value)
   if (url.protocol === "https:") return url
@@ -247,7 +227,6 @@ function allowedUrl(value: string): URL {
   )
 }
 
-/** The http(s) origin a gateway URL (ws, wss, http or https) is served at. */
 export function gatewayOrigin(url: string): string {
   const parsed = new URL(url)
   if (parsed.protocol === "ws:") parsed.protocol = "http:"
@@ -273,7 +252,6 @@ async function challengeOf(verifier: string): Promise<string> {
   return base64url(new Uint8Array(digest))
 }
 
-/** The `exp` and `iat` of a JWT, read without verifying it: the gateway verifies, this only schedules. */
 export function tokenTimes(token: string): { expiresAt: number; issuedAt?: number } {
   const payload = token.split(".")[1]
   if (!payload)
@@ -297,10 +275,6 @@ export function tokenTimes(token: string): { expiresAt: number; issuedAt?: numbe
   }
 }
 
-/**
- * Read which provider a gateway signs its members in with. `undefined` when
- * the gateway is not a hosted organization gateway (it answers 404).
- */
 export async function discoverHostedSignIn(
   gatewayUrl: string,
   fetcher: Fetch = globalThis.fetch,
@@ -340,7 +314,6 @@ export async function discoverHostedSignIn(
   return body as IdentityProviderDiscovery
 }
 
-/** What a sign-in keeps while the person is at the provider: no token, only the PKCE verifier and state. */
 export type HostedAuthorizationRequest = {
   state: string
   verifier: string
@@ -354,16 +327,11 @@ const codeGrant = (request: HostedAuthorizationRequest, code: string) => ({
   code_verifier: request.verifier,
 })
 
-/** A pending browser sign-in: open `url`, then hand the redirect back to `complete`. */
 export type PendingHostedSignIn = {
   url: string
   complete(redirectedTo: string): Promise<HostedTokens>
 }
 
-/**
- * One gateway's sign-in. Holds that gateway's tokens and hands them only to
- * connections to that gateway's origin.
- */
 export class HostedSignIn {
   private metadata: ProviderMetadata | undefined
   private refreshing: Promise<HostedTokens> | undefined
@@ -381,11 +349,9 @@ export class HostedSignIn {
     this.slot = slotOf(store, this.key)
   }
 
-  /** Sign-in for the gateway at `gatewayUrl`, or `undefined` when it is not hosted. */
   static async forGateway(
     gatewayUrl: string,
     options: {
-      /** The clock, in milliseconds since the epoch. */
       now: () => number
       store?: HostedTokenStore
       fetch?: Fetch
@@ -443,17 +409,11 @@ export class HostedSignIn {
     return this.metadata
   }
 
-  /** Start a browser sign-in that returns to `redirectUri` (a loopback or app URL). */
   async begin(redirectUri: string): Promise<PendingHostedSignIn> {
     const { url, request } = await this.authorization(redirectUri)
     return { url, complete: (redirectedTo) => this.complete(request, redirectedTo) }
   }
 
-  /**
-   * The authorization URL to send the person to, and the request to keep
-   * until they come back. A page that navigates away keeps `request` (it
-   * holds the PKCE verifier, never a token) and hands it to `complete`.
-   */
   async authorization(
     redirectUri: string,
   ): Promise<{ url: string; request: HostedAuthorizationRequest }> {
@@ -654,12 +614,10 @@ export class HostedSignIn {
     return body
   }
 
-  /** The tokens held now, if any. */
   async tokens(): Promise<HostedTokens | undefined> {
     return holding(this.slot, () => this.store.load(this.key))
   }
 
-  /** Hold `tokens` for this gateway (a host that ran the code exchange itself). */
   async hold(tokens: HostedTokens): Promise<void> {
     await holding(this.slot, () => {
       this.slot.generation += 1
@@ -667,7 +625,6 @@ export class HostedSignIn {
     })
   }
 
-  /** Forget this gateway's tokens, once any refresh that is out has finished. */
   async signOut(): Promise<void> {
     await holding(this.slot, () => {
       this.slot.generation += 1
@@ -675,21 +632,14 @@ export class HostedSignIn {
     })
   }
 
-  /** Trade the refresh token for new tokens now. */
   refresh(): Promise<HostedTokens> {
     return this.current(true)
   }
 
-  /** A current token, refreshed first when it is near its expiry. */
   async token(): Promise<string> {
     return (await this.current(false)).token
   }
 
-  /**
-   * The held tokens, refreshed first when `force` or near expiry. One
-   * refresh at a time, and the tokens stay held from the read through the
-   * provider's answer to the write: refresh tokens are often single-use.
-   */
   private current(force: boolean): Promise<HostedTokens> {
     const run = () =>
       holding(this.slot, async () => {
@@ -724,10 +674,6 @@ export class HostedSignIn {
     return this.refreshing
   }
 
-  /**
-   * The credential source a client connects with: a current token, and
-   * only for a connection to this gateway's origin.
-   */
   credentialSource(): CredentialSource {
     return {
       load: async ({ url }) => {

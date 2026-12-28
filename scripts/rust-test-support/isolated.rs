@@ -1,4 +1,3 @@
-//! Killable Rust test threads: bounded startup, then a separate execution deadline.
 use std::{
     fs::{self, File},
     io::{Read, Seek, SeekFrom},
@@ -63,7 +62,6 @@ struct Report {
     truncated: bool,
 }
 
-// A panic during observation still kills and waits for this direct child.
 struct OwnedChild(Child);
 impl Drop for OwnedChild {
     fn drop(&mut self) {
@@ -114,8 +112,6 @@ fn supervise_observing(
         };
         if deadline.is_some() {
             expired = deadline;
-            // Exit may race the deadline. A failed kill is acceptable only if
-            // the child has already exited; wait still reaps that child.
             if let Err(error) = child.0.kill() {
                 assert!(
                     child.0.try_wait().unwrap().is_some(),
@@ -130,7 +126,6 @@ fn supervise_observing(
     let (stderr, err_truncated) = tail(&stderr);
     Report {
         status,
-        // The child may enter and exit between the last marker read and wait.
         ready: directory.path().join("ready").exists(),
         expired,
         stdout,
@@ -181,7 +176,6 @@ mod tests {
     fn control(mode: &str, startup: Duration, execution: Duration) -> Report {
         let mut command = Command::new(std::env::current_exe().unwrap());
         command.env(CONTROL, mode);
-        // module_path includes the crate name; libtest names do not.
         let module = module_path!().split_once("::").unwrap().1;
         supervise(
             &format!("{module}::child_control"),

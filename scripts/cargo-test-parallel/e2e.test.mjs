@@ -23,8 +23,6 @@ const cohortModule = "product::socket::tests::subscriptions::paired_lists::stres
 const seeds = ["seed_1", "seed_7", "seed_41", "under_load"]
 const aggregate = fileURLToPath(new URL("../ci-result.mjs", import.meta.url))
 
-// No dependencies or network: real Cargo, libtest executables, doctests, and
-// subprocess exit codes. Failure switches belong only to this disposable fixture.
 test("real Cargo partitions keep coverage and propagate build, harness, and doctest failures", () => {
   const root = mkdtempSync(path.join(os.tmpdir(), "nessa-ci-partition-"))
   const trace = path.join(root, "executed.txt")
@@ -198,7 +196,6 @@ ${"}".repeat(cohortModule.split("::").length)}`
     assert.equal(failedDoc.status, 1)
     assert.ok(failedDoc.executed.includes("server-doc"))
     assert.match(failedDoc.stderr, /cargo test --doc exited with/)
-    // The real process outcomes feed the same CLI the workflow aggregate runs.
     for (const [code, outcome, status] of [
       ["true", "success", 0],
       ["true", "failure", 1],
@@ -247,8 +244,6 @@ ${"}".repeat(cohortModule.split("::").length)}`
   }
 })
 
-// Both descriptors share one file offset, so the fixture proves ordering rather
-// than depending on when Node happens to drain separate stdout/stderr pipes.
 test("default libtest capture retains an early assertion after a later noisy success", async () => {
   const root = mkdtempSync(path.join(os.tmpdir(), "nessa-ci-capture-"))
   try {

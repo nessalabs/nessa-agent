@@ -106,7 +106,6 @@ function healthUrl(webSocketUrl: string): string {
   return url.toString()
 }
 
-/** Node private-file and HTTP adapter for local endpoint discovery. */
 export class LocalGatewayEndpointSource implements GatewayEndpointSource {
   constructor(
     private readonly file: EndpointFile,
@@ -126,9 +125,6 @@ export class LocalGatewayEndpointSource implements GatewayEndpointSource {
     try {
       if (new TextEncoder().encode(text).byteLength > MAX_RECORD_BYTES) throw new Error()
       record = recordOf(JSON.parse(text))
-      // The server writes one compact record in this field order. Requiring its
-      // canonical spelling also rejects duplicate JSON keys, which JSON.parse
-      // would otherwise collapse before validation.
       if (JSON.stringify(record) !== text) throw new Error()
     } catch {
       throw new NessaEndpointDiscoveryError("The published gateway endpoint is malformed")

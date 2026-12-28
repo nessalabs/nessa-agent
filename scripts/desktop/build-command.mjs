@@ -50,22 +50,11 @@ function withoutOption(args, longName) {
   return forwarded
 }
 
-/** The check each platform's built bundle must pass. A platform without one
- * (Windows) returns once the build succeeds. */
 const BUNDLE_VERIFIERS = {
   darwin: "scripts/desktop/verify-macos-bundle.mjs",
   linux: "scripts/desktop/verify-linux-bundle.mjs",
 }
 
-/** Whether Tauri would read a choice of bundles from these arguments:
- * `--bundles` in any form, `--no-bundle`, or `-b` alone or inside a cluster of
- * short flags (`-db`). It is given Tauri's arguments only
- * (`splitRunnerArguments`).
- *
- * It errs toward refusing: a `b` inside a value attached to another short flag
- * (`-c'{"bundle":…}'`) reads as `-b` too, so pass such a value as
- * `--config <value>`. A refusal happens before compiling and makes nothing;
- * the opposite error would build a bundle nobody checks. */
 export function choosesBundles(args) {
   return args.some(
     (argument) =>
@@ -76,9 +65,6 @@ export function choosesBundles(args) {
   )
 }
 
-/** The arguments before `--`, which are Tauri's and this command's, and the
- * runner's arguments from `--` on. Everything that reads options reads the
- * first part only. */
 export function splitRunnerArguments(args) {
   const start = args.indexOf("--")
   return start === -1
@@ -86,7 +72,6 @@ export function splitRunnerArguments(args) {
     : { own: args.slice(0, start), runner: args.slice(start) }
 }
 
-/** Parse the Tauri arguments that select the artifact verified after a build. */
 export function parseBuildArguments(args) {
   return {
     stage: optionValue(args, "--stage"),
@@ -110,7 +95,6 @@ export function bundleResources({ environment, present }) {
     : { "runtime/": "runtime/" }
 }
 
-/** Run the public desktop build and verify the artifact selected by its arguments. */
 export function runDesktopBuild({
   args,
   environment,
@@ -122,16 +106,10 @@ export function runDesktopBuild({
   const { own, runner: runnerArgs } = splitRunnerArguments(args)
   const parsed = parseBuildArguments(own)
   const { stage: requestedStage, target } = parsed
-  // A Linux build makes exactly what a Linux release makes, and nothing a
-  // caller names: the verifier checks the .deb alone, so any other choice of
-  // bundles is refused here, before minutes of compiling, rather than parsed.
   if (platform === "linux" && choosesBundles(own))
     throw new Error(
       "A Linux build makes the release's bundles; drop --bundles and --no-bundle",
     )
-  // The macOS check verifies the .app, the one the disk image holds, and the
-  // bundler deletes the .app after a build that did not name it. A choice
-  // without it would build for minutes and then fail its own check.
   if (
     platform === "darwin" &&
     parsed.bundles &&
@@ -149,7 +127,6 @@ export function runDesktopBuild({
     requested: requestedStage,
   })
   const buildEnvironment = desktopStageEnvironment(environment, stage)
-  // Tauri's own options go before any `--`: what follows it is the runner's.
   const tauriArgs = withoutOption(own, "--stage")
   if (bundles && !parsed.bundles) tauriArgs.push("--bundles", bundles)
   if (platform === "darwin" || platform === "linux") {
@@ -182,14 +159,8 @@ export function runDesktopBuild({
   delete verificationEnvironment.NESSA_BUILD_BUNDLES
   if (target) verificationEnvironment.NESSA_BUILD_TARGET = target
   if (bundles) verificationEnvironment.NESSA_BUILD_BUNDLES = bundles
-  // When the build began, so the verifier checks the package this build
-  // wrote rather than one an earlier build left under another version.
   verificationEnvironment.NESSA_BUILD_STARTED = String(started)
   if (platform === "darwin") {
-    // Between the build and the verification, because the bundler notarizes
-    // the app and then builds the disk image around it: the image itself has
-    // no ticket, and it is the artifact a person downloads. Does nothing when
-    // the build did not notarize, or produced no disk image.
     const staple = spawn("node", ["scripts/desktop/notarize-disk-image.mjs"], {
       env: verificationEnvironment,
       stdio: "inherit",

@@ -1,14 +1,4 @@
 #!/usr/bin/env bash
-# Builds the Ghostty terminal library that the pinned pty-runtime links, so
-# the gateway can be built with terminals (docs/design/terminals.md):
-#
-#   eval "$(scripts/terminal/ghostty.sh)"
-#   cargo build -p nessa-terminal-helper --features engine
-#   cargo build -p nessa-server --features nessa-server/terminals
-#
-# pty-runtime's own bootstrap fetches its pinned Zig and Ghostty and checks
-# both by digest. Everything lands in .vendor/pty-runtime/<rev>, so a second
-# run with the same pin builds nothing. Prints the one line to export.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"

@@ -13,13 +13,6 @@ import {
 
 const ROOT = "src/main.rs"
 
-/**
- * The shape of the real crate: a root that uses a module every platform
- * builds, and an adapter inside it only macOS compiles. `rest` adds the lines
- * a case needs to the root, so every fixture keeps `gateway` reached — an
- * unreferenced module is a finding in its own right, and not the one under
- * test.
- */
 function crate(extra = {}, rest = "") {
   return new Map(
     Object.entries({
@@ -89,11 +82,6 @@ test("a test function misread as top level stays test-only", () => {
   assert.deepEqual(unreachableOffMacos(sources, ROOT), [])
 })
 
-/**
- * `stage_port`: a module the root declared plainly, reached only by the launchd
- * registration, which is macOS-only. Windows and Linux compiled every line of
- * it with nothing able to call it.
- */
 test("a module only a macOS adapter reaches is reported", () => {
   const sources = crate({
     [ROOT]: `mod gateway;\nuse gateway::Ready;\nmod stage_port;\n`,
@@ -115,10 +103,6 @@ test("the same module gated like its caller is not reported", () => {
   assert.deepEqual(unreachableOffMacos(sources, ROOT), [])
 })
 
-/**
- * `KEYCHAIN_SERVICE`: an item beside a macOS-gated function in a file every
- * platform builds. The item needs the gate its only caller carries.
- */
 test("an item only a macOS-gated function beside it uses is reported", () => {
   const sources = crate({
     [ROOT]: `mod gateway;\nuse gateway::Ready;\nmod credential;\nuse credential::ready;\n`,
@@ -142,7 +126,6 @@ test("an item every platform's code uses is left alone", () => {
   assert.deepEqual(unreachableOffMacos(sources, ROOT), [])
 })
 
-/** The compiler computes dead code for the build that ships, not the test one. */
 test("a test is not what keeps an item alive", () => {
   const sources = crate({
     [ROOT]: `mod gateway;\nuse gateway::Ready;\nmod credential;\nuse credential::ready;\n`,

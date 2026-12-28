@@ -93,6 +93,7 @@ function fakeWorkspaceSource(
     setPinned: vi.fn(async () => {}),
     archive: vi.fn(async () => {}),
     rename: vi.fn(async () => {}),
+    setCompanion: vi.fn(async () => {}),
     removeCompanion: vi.fn(async () => {}),
     fork: vi.fn(async (id: string) => `${id}-fork`),
     delete: vi.fn(async () => {}),

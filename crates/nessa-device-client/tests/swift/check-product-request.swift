@@ -1,8 +1,6 @@
 import Dispatch
 import Foundation
 
-/// Stand-ins for the generated session types. This file is compiled with the
-/// production worker; it is not part of the Apple package.
 public final class NativeProductCompletion: @unchecked Sendable {}
 public final class NativeProductReady: @unchecked Sendable {}
 public final class NativeProductEventBatch: @unchecked Sendable {}

@@ -31,6 +31,7 @@
     "askAgainMs": 60000,
     "writeMs": 10000
   },
+  "x-simulatorLimits": { "keysAtOnce": 200 },
   "x-connectionCalls": { "controls": 4 },
   "x-liveFeed": { "feedsOfOne": 8, "closeCode": 4000, "took": "took" },
   "x-channelRules": {
@@ -9867,7 +9868,7 @@
     "SessionsSetCompanionParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Put one of the calling plugin's views beside a session, or change what is said of the one there. From a plugin's own connection only; a person's is refused not_allowed. The view must name the place focus in the plugin's manifest, or the answer is not_supported. A session has at most 8, and one more is refused plugin_limit_reached. applied is false when it already said the same. Kept in memory: a gateway that starts again has none.",
+      "description": "Put a view beside a session, or change what is said of the one there. A plugin puts one of its own there, which must name the place focus in its manifest. A person puts one of Nessa's own there: simulator, with the simulator's id as at. Any other view is answered not_supported. A session has at most 8, and one more is refused plugin_limit_reached. applied is false when it already said the same. Kept in memory: a gateway that starts again has none.",
       "properties": {
         "sessionId": {
           "type": "string",
@@ -9918,7 +9919,7 @@
     "SessionsRemoveCompanionParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Take a view away from beside a session. applied is false when it was not there. A plugin takes away only its own.",
+      "description": "Take a view away from beside a session. applied is false when it was not there, or showed something else than at. A plugin takes away only its own.",
       "properties": {
         "sessionId": {
           "type": "string",
@@ -9949,6 +9950,13 @@
           "x-utf8MaxBytes": 32,
           "pattern": "^[a-z0-9][a-z0-9_-]*$",
           "description": "Which view."
+        },
+        "at": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "x-utf8MaxBytes": 512,
+          "description": "Take it away only while this is what it shows. Leave it out to take it away whatever it shows."
         }
       },
       "required": ["sessionId", "requestId", "view"]
@@ -34791,7 +34799,7 @@
     "SimulatorTypeParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Paste text into the field in use on a simulator (simulators.type). It replaces what the simulator's clipboard held.",
+      "description": "Put text into the field in use on a simulator (simulators.type). It is pasted, which replaces what the simulator's clipboard held, unless byKeys is true.",
       "properties": {
         "requestId": {
           "type": "string",
@@ -34813,14 +34821,18 @@
           "maxLength": 16384,
           "x-utf8MaxBytes": 16384,
           "description": "The text. It is kept in no log and no record."
+        },
+        "byKeys": {
+          "type": "boolean",
+          "description": "Press the keys instead, as a person at a keyboard does, for at most 200 letters. What a US keyboard has no key for is pasted. A pasted text can get a space before it from iOS."
         }
       },
       "required": ["requestId", "simulatorId", "text"]
     },
     "SimulatorButton": {
       "type": "string",
-      "enum": ["home", "side"],
-      "description": "A button of the phone. side locks and wakes it."
+      "enum": ["home", "side", "delete", "return"],
+      "description": "A button of the phone, or a key of its keyboard. side locks and wakes it. delete takes away what is before the cursor."
     },
     "SimulatorPressParams": {
       "type": "object",

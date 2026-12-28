@@ -1,4 +1,4 @@
-import { companionKey } from "../../model/companion"
+import { companionKey, withCompanion } from "../../model/companion"
 import { conversationTitle } from "@nessa/client/internal"
 import { LOCAL_GATEWAY_ID } from "../../model/gateway-id"
 import { fixtureCatalog } from "./fixture-catalog"
@@ -62,6 +62,7 @@ export interface AuditEntry {
     | "deny"
     | "pin"
     | "unpin"
+    | "set-companion"
     | "remove-companion"
     | "archive"
     | "rename"
@@ -759,6 +760,14 @@ export function inMemorySource(
         emit({ kind: "session-removed", sessionId, revision })
         return revision
       }),
+    setCompanion: (sessionId, companion, initiator) =>
+      audited({ sessionId, action: "set-companion", initiator }, () => {
+        const transcript = transcripts.get(sessionId) ?? emptyTranscript(sessionId)
+        return putTranscript({
+          ...transcript,
+          companions: withCompanion(transcript.companions, companion),
+        }).revision
+      }),
     removeCompanion: (sessionId, companion, initiator) =>
       audited({ sessionId, action: "remove-companion", initiator }, () => {
         const transcript = transcripts.get(sessionId) ?? emptyTranscript(sessionId)
@@ -766,7 +775,9 @@ export function inMemorySource(
         return putTranscript({
           ...transcript,
           companions: transcript.companions?.filter(
-            (each) => companionKey(each) !== gone,
+            (each) =>
+              companionKey(each) !== gone ||
+              (companion.at !== undefined && each.at !== companion.at),
           ),
         }).revision
       }),

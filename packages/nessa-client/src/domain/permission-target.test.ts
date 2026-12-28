@@ -117,7 +117,6 @@ it("PT6: a choice offered by another review is refused before RPC", async () => 
   expect(request).toHaveBeenCalledTimes(1)
 })
 
-// Checked by client:typecheck in CI; this function is deliberately not run.
 function rejectedSignatures(api: ClientChat, target: PermissionTarget) {
   // @ts-expect-error targets have a private brand; arbitrary ID tuples are not targets
   const forged: PermissionTarget = {

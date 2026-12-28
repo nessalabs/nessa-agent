@@ -148,7 +148,6 @@ test("out-of-line modules resolve the way rustc loads them", () => {
     ),
     [["crates/nessa-auth/tests/cedar.rs"]],
   )
-  // A file loaded through #[path] owns its own directory, like a mod.rs.
   assert.deepEqual(
     paths(
       moduleDeclarations(

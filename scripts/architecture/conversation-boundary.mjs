@@ -1,4 +1,3 @@
-/** The conversation's public contracts and existing composition exceptions. */
 export function conversationImportAllowed(from, specifier, inComposition = false) {
   if (!/conversation/.test(specifier) || /\.css$/.test(specifier)) return true
   if (inComposition && /\/(?:adapters\/|application\/ports$)/.test(specifier)) return true

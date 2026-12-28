@@ -259,8 +259,6 @@ test("incomplete, duplicate, conflicting and receiver-masked parts are not compl
   assert.throws(() => assemble([first[0], ...first.slice(0, -1)]))
   assert.throws(() => assemble([second[0], ...first.slice(1)]))
   assert.throws(() => assemble(first.map((line) => line.replace("first", "***"))))
-  // Content correlation is not an execution identity: identical reports cannot
-  // prove that two separate process executions occurred.
   assert.throws(() => assemble([...first, ...first]))
 })
 

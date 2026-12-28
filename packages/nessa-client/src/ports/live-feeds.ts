@@ -7,12 +7,12 @@ export interface LiveFeedReader {
   ended?(why: LiveFeedEnd): void
 }
 
-export interface LiveFeed {
+export interface OpenedFeed {
   close(): void
 }
 
 export interface LiveFeeds {
-  open(ticket: string, reader: LiveFeedReader): LiveFeed
+  open(ticket: string, reader: LiveFeedReader): OpenedFeed
 }
 
 export interface LiveReading {

@@ -1,4 +1,3 @@
-/** Bare Node, no `node_modules`, like the rule it tests. */
 import assert from "node:assert/strict"
 import test from "node:test"
 
@@ -7,13 +6,8 @@ import { importedPaths } from "./imported-paths.mjs"
 
 const refused = (path, text) => desktopVerticalViolations(path, importedPaths(text))
 
-/** A file two folders deep in each vertical, so `../../<vertical>` reaches the others. */
 const fileIn = (vertical) => `src/desktop/${vertical}/ui/probe/file.tsx`
 
-/**
- * Every form of import `imported-paths.mjs` reads, of `target`. Quoted by a
- * helper, so this file's own text names no import for the check to read.
- */
 const quoted = (target) => `"${target}"`
 const forms = (target) => [
   `import { x } from ${quoted(target)}`,
@@ -54,7 +48,6 @@ test("a vertical imports itself", () => {
 })
 
 test("what lies outside the four verticals is not this rule's business", () => {
-  // The window's composition imports every vertical.
   assert.deepEqual(
     refused("src/desktop/main.tsx", 'import { x } from "./experiments"'),
     [],
@@ -63,14 +56,12 @@ test("what lies outside the four verticals is not this rule's business", () => {
     refused("src/desktop/dependencies.ts", 'import { x } from "./workspace"'),
     [],
   )
-  // A vertical importing a shared part or split panes, or a package.
   assert.deepEqual(
     refused(fileIn("widgets"), 'import { x } from "../../../split-panes"'),
     [],
   )
   assert.deepEqual(refused(fileIn("widgets"), 'import { x } from "../../../ui/menu"'), [])
   assert.deepEqual(refused(fileIn("widgets"), 'import { posix } from "node:path"'), [])
-  // A folder whose name only begins like a vertical's.
   assert.deepEqual(
     refused(fileIn("widgets"), 'import { x } from "../../../workspaces-old"'),
     [],

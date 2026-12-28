@@ -13,7 +13,7 @@ export type {
   HeldFileParams,
 } from "./application/client-files.js"
 export type {
-  LiveFeed,
+  OpenedFeed,
   LiveFeedEnd,
   LiveFeedReader,
   LiveFeeds,
@@ -717,6 +717,8 @@ export type {
   DeviceMachine,
   MachinesGetOverviewResult,
   MachineEntry,
+  SimulatorFailedDetails,
+  Simulators,
 } from "./generated/product.js"
 export { MachineEntryKind } from "./generated/product.js"
 export type { RemoteGateway, RemoteGatewaysListResult } from "./generated/product.js"

@@ -1,5 +1,5 @@
 import { LiveFeedEnd as GatewayEnd, liveFeedWire } from "../generated/product.js"
-import type { LiveFeed, LiveFeedEnd, ReadLive } from "../ports/live-feeds.js"
+import type { OpenedFeed, LiveFeedEnd, ReadLive } from "../ports/live-feeds.js"
 
 const whyOf = ({ code, reason }: CloseEvent): LiveFeedEnd =>
   (code === liveFeedWire.closeCode &&
@@ -10,7 +10,7 @@ export function openLiveFeed(
   socket: WebSocket,
   ticket: string,
   read: ReadLive,
-): LiveFeed {
+): OpenedFeed {
   socket.binaryType = "arraybuffer"
   let left = false
   const reading = read({

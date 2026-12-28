@@ -1,4 +1,3 @@
-/** Bare Node, no `node_modules`, like the reader it tests. */
 import assert from "node:assert/strict"
 import test from "node:test"
 

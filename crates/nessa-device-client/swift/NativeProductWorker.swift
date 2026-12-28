@@ -1,11 +1,5 @@
 import Foundation
 
-/// Independent blocking lanes for an actual native product child. Rust owns
-/// limits, ticket IDs, deadlines and protocol decisions. Captures remain off UI
-/// while their native handles still retain count/byte permits.
-///
-/// A submission waits in `ProductSubmitLane` until the current hand-off returns.
-/// The ticket wait starts only after that, on `ticketWait`, so replies stay parallel.
 public final class NativeProductWorker: @unchecked Sendable {
     private let session: NativeProductSession
     private let lock = NSLock()
@@ -21,9 +15,6 @@ public final class NativeProductWorker: @unchecked Sendable {
 
     init(session: NativeProductSession) { self.session = session }
 
-    /// Open a product session to a hosted organization gateway with its
-    /// kept sign-in. The token may be renewed first, over the network, so
-    /// the opening runs off the caller's thread.
     public static func openHosted(
         _ gateway: NativeHostedGateway, instance: String
     ) async throws -> NativeProductWorker {
@@ -54,11 +45,7 @@ public final class NativeProductWorker: @unchecked Sendable {
         let stop = NativeReadStop()
         return try await withTaskCancellationHandler {
             try Task.checkCancellation()
-            // Enter before the first await so close's drain cannot miss this call.
             try admitSubmit()
-            // One leave for this admission. The hand-off owns it when no ticket
-            // exists. The ticket wait owns it once a ticket does, including when
-            // capture throws. Those paths do not overlap.
             let ticket: NativeProductTicket
             do {
                 ticket = try await submitLane.handoff { [self] () throws -> NativeProductTicket in
@@ -69,8 +56,6 @@ public final class NativeProductWorker: @unchecked Sendable {
                 calls.leave()
                 throw error
             }
-            // An admitted command settles even if its Swift observer is canceled.
-            // This wait does not block the next hand-off.
             return try await withCheckedThrowingContinuation { continuation in
                 ticketWait.async { [self, ticket] in
                     defer { calls.leave() }
@@ -132,7 +117,6 @@ public final class NativeProductWorker: @unchecked Sendable {
             lock.unlock()
             return closing
         }
-        // Wake native I/O before the drain, and before any resumed waiter runs.
         session.requestClose()
         let task = Task.detached { [self] in
             let result: Result<Void, Error> = await withCheckedContinuation { continuation in
@@ -146,8 +130,6 @@ public final class NativeProductWorker: @unchecked Sendable {
         }
         closing = task
         lock.unlock()
-        // Resuming a queued caller re-enters this worker. Do not hold `lock`.
-        // Waiters still in the lane fail with `closed` and leave `calls`.
         submitLane.close()
         return task
     }
@@ -159,7 +141,6 @@ public final class NativeProductWorker: @unchecked Sendable {
     }
 }
 
-/// A capture failure cannot erase the native command's factual settlement.
 public struct NativeProductCaptureFailure: Error, Sendable {
     public let completion: NativeProductCompletion
     public let underlying: any Error

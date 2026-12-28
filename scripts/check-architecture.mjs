@@ -1,8 +1,4 @@
 #!/usr/bin/env node
-/**
- * Contract checks for docs/codebase-structure.md and docs/ARCHITECTURE.md.
- * Failures are the rule plus the file that broke it — not a style opinion.
- */
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
 import { execFileSync } from "node:child_process"
 import { dirname, join, relative } from "node:path"
@@ -141,8 +137,6 @@ const metadata = JSON.parse(
     encoding: "utf8",
   }),
 )
-// Test code is what `#[cfg(test)]` declarations load, read before any rule
-// that exempts it (the policy engine's placement, ADR 803).
 const rustSources = new Map()
 for (const rustRoot of workspaceRustSourceRoots(root, metadata)) {
   const source = join(rustRoot, "src")
@@ -204,8 +198,6 @@ if (existsSync(join(src, "utils.ts")) || existsSync(join(src, "utils.tsx"))) {
   fail(join(src, "utils.ts"), "there is no utils module")
 }
 
-// Entry points, and the dev-only previews that are entry points too: each one
-// composes a vertical from outside rather than adding feature code to the root.
 const srcRootAllowed = new Set([
   "main.tsx",
   "store.ts",
@@ -244,14 +236,10 @@ for (const file of walk(src)) {
   for (const violation of cloudAddressViolations(path, text, isTest)) {
     fail(file, violation)
   }
-  // A vertical's `testing.ts` is how another vertical's tests reach what they
-  // need without importing internals. Product code has no business there: it
-  // would be a second, unchecked public surface.
   if (!/\.(test\.tsx?|states\.tsx)$|\/testing\//.test(path)) {
     if (imports.some((item) => /(?:^|\/)testing$/.test(item)))
       fail(file, "only tests import a vertical's testing entry")
   }
-  // Test fixtures must not introduce model imports across the public boundary.
   if (!path.startsWith("src/conversation/") && path.endsWith(".test.ts")) {
     if (imports.some((item) => /(?:^|\/)conversation\/model(?:\/|$)/.test(item))) {
       fail(
@@ -272,12 +260,6 @@ for (const file of walk(src)) {
     }
   }
 
-  // Every vertical, not a list of them. These rules used to name `conversation`
-  // and `session`, so a feature that grew a `model/` or `application/` later —
-  // `panel/` did — got no rules at all and its first React import passed. The
-  // layer a file is in is what decides what it may import, whichever feature it
-  // belongs to — a vertical nested in another, like `desktop/workspace/`,
-  // included: the feature is everything before the first layer folder.
   const vertical = /^src\/(.+?)\/(model|application)\//.exec(path)
   const feature = vertical?.[1]
   const layer = vertical?.[2]
@@ -289,18 +271,6 @@ for (const file of walk(src)) {
     ) {
       fail(file, `${feature} model imports nothing outward`)
     }
-    // A client SDK is outward too: a model states product rules in its own
-    // terms, and the adapter that talks to the gateway is where they meet the
-    // wire's. Written as a refusal with named exceptions rather than a list of
-    // features to check, so a vertical that grows a model later is held to this
-    // from its first line instead of from whenever somebody adds it here.
-    //
-    // `session` is design: that model *is* the wire session, and describing it
-    // in other words would be describing something else. `onboarding` is not —
-    // `model/shortcut-display.ts` reads the generated `ShortcutsDocument` to
-    // find the summon accelerator, which is the same leak this rule exists to
-    // stop. It is named here so it stays visible, and so that removing it is a
-    // change to that vertical rather than a precondition for this one.
     const modelMayReadTheWire = feature === "session" || feature === "onboarding"
     if (
       !modelMayReadTheWire &&
@@ -324,8 +294,6 @@ for (const file of walk(src)) {
     if (/from\s+["']react["']/.test(text) || /from\s+["']react\//.test(text)) {
       fail(file, `${feature} model/use cases must not import React`)
     }
-    // Nor a React component library, even for a type: the model's values are
-    // its own, and the UI maps them to a component's props.
     if (/from\s+["']@nessa-ui\/react(?:["'/])/.test(text)) {
       fail(
         file,
@@ -398,7 +366,6 @@ for (const file of walk(src)) {
   if (!path.startsWith("src/session/") && !path.endsWith(".test.ts")) {
     for (const item of imports) {
       if (!/(?:^|\/)session(?:\/|$)/.test(item) && !item.endsWith("/session")) continue
-      // Avoid matching "session" inside unrelated paths; require session segment.
       if (!/(?:^|[./])session(?:\/|$)/.test(item)) continue
       const barrel = /(?:^|\/)session$/.test(item) || /(?:^|\/)session\/index$/.test(item)
       const slice = /session\/adapters\/store\/slice$/.test(item)
@@ -440,10 +407,6 @@ for (const file of walk(src)) {
     fail(file, "app.tsx renders; effects belong in a hook")
   }
 
-  // The setup window is created hidden and revealed by its own page. A hidden
-  // macOS window is never drawn, so that page is served no animation frames:
-  // anything the reveal waits on a frame for, it waits on for good. Setup then
-  // runs — sound and all — behind a window nobody ever sees.
   const revealsTheSetupWindow =
     path === "src/onboarding/ui/setup-gate.tsx" || path === "src/host/window.ts"
   if (revealsTheSetupWindow && /requestAnimationFrame\s*\(/.test(text)) {
@@ -457,13 +420,6 @@ for (const file of walk(src)) {
     fail(file, "the store must not import the panel chrome")
   }
 
-  // Whether this surface can say where a file is decides two things that have
-  // to agree: the notice over the composer, and the sentence a refused send
-  // gets. They disagreed, because the panel asked the host and composition
-  // asked it again — one fact with two readers is a seam that generates the
-  // divergence it was meant to prevent. The conversation vertical is already
-  // barred from the host above; the panel is the other reader, and it takes
-  // the answer as `canChoosePaths` instead of asking.
   if (
     path.startsWith("src/panel/") &&
     !path.endsWith(".test.ts") &&
@@ -483,21 +439,11 @@ for (const file of walk(src)) {
   }
 }
 
-// The ceiling over the composer's notices is a stylesheet rule, so nothing
-// else in this file would notice it being deleted.
 const stylesheet = join(src, "styles.css")
 for (const violation of composerBudgetViolations(readFileSync(stylesheet, "utf8"))) {
   fail(stylesheet, violation)
 }
 
-// This gate runs on the Rust jobs, where there is no `pnpm install` and so no
-// `node_modules` at all — `.github/workflows/local-auth.yml` runs it and its
-// tests with bare Node before the gateway harness is even built. So everything
-// it reaches may import Node and its own neighbours and nothing else. That was
-// the design and nothing said so: a rule here grew a `typescript` import, every
-// local run passed, and four CI jobs died on the first line of the script. A
-// check that needs a parser belongs in `scripts/eslint/`, which runs where the
-// dependencies are.
 const architecture = join(root, "scripts", "architecture")
 for (const file of [
   join(root, "scripts", "check-architecture.mjs"),
@@ -506,9 +452,6 @@ for (const file of [
   ...walk(architecture),
 ]) {
   const text = readFileSync(file, "utf8")
-  // A side-effect import and a dynamic one reach a package just as surely as a
-  // named one, so all three are read. Anchored to the start of a line, which is
-  // also what keeps a comment about imports from reading as one.
   const specifiers = [
     ...importedPaths(text),
     ...[...withoutComments(text).matchAll(/^\s*import\s*\(?\s*["']([^"']+)["']/gm)].map(
@@ -604,7 +547,6 @@ for (const boundary of portableRuntimeBoundaries) {
   }
 }
 
-// The Environment port's one adapter, and who may name the port (ADR 252).
 for (const crate of readdirSync(join(root, "crates"))) {
   const source = join(root, "crates", crate, "src")
   if (!existsSync(source)) continue
@@ -619,16 +561,12 @@ for (const crate of readdirSync(join(root, "crates"))) {
   }
 }
 
-// TypeScript cannot import the design system's path table the way Vite and
-// Vitest do, so its copy in `tsconfig.json` is held to the table here.
 {
   const file = join(root, "tsconfig.json")
   for (const violation of tsconfigTextViolations(readFileSync(file, "utf8")))
     fail(file, violation)
 }
 
-// A script rather than product source, so it is read by path rather than by
-// the walk over `src/`.
 {
   const file = join(root, "scripts/dev-agent-config.mjs")
   const text = readFileSync(file, "utf8")

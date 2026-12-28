@@ -52,7 +52,6 @@ test("a checkout with changes the push leaves out is refused, untracked files in
   }
 })
 
-/** `main` with git answered from a table, recording what it ran. */
 function hook({
   status = "",
   plan,
@@ -164,8 +163,6 @@ test("git push runs the checked-in hook: a failing check or a dirty checkout is 
     mkdirSync(dirname(file), { recursive: true })
     writeFileSync(file, text)
   }
-  // A fixture of its own, whatever repository the suite runs under: a push
-  // from a linked worktree runs the suite with GIT_DIR set.
   const local = execFileSync("git", ["rev-parse", "--local-env-vars"], {
     encoding: "utf8",
   })
@@ -199,7 +196,6 @@ test("git push runs the checked-in hook: a failing check or a dirty checkout is 
   mkdirSync(join(work, HOOKS))
   copyFileSync(join(here, "..", HOOKS, "pre-push"), join(work, HOOKS, "pre-push"))
   chmodSync(join(work, HOOKS, "pre-push"), 0o755)
-  // One check in the chain, which fails while `fail` exists.
   const scripts = {
     check: "pnpm frontend:check",
     "frontend:check": 'node -e "process.exit(9)"',
@@ -256,8 +252,6 @@ test("git push runs the checked-in hook: a failing check or a dirty checkout is 
     /running pnpm push:files, pnpm frontend:changed, pnpm architecture:check, pnpm typecheck/,
   )
 
-  // From a linked worktree git runs the hook with GIT_DIR set; the check
-  // above exits 4 if it reaches it.
   const tree = join(root, "tree")
   git("worktree", "add", "-q", "-b", "side", tree)
   writeFileSync(join(tree, "src", "a.ts"), "export const a = 2\n")

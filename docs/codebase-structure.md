@@ -441,6 +441,11 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   views by `nessa-server/src/composition/companion_views.rs`. The window draws its
   button in `workspace/ui/panes/composer-companions.tsx` and the big view in
   `workspace/ui/chat-views/chat-companion.tsx`.
+  Nessa's own view there is the simulator (SIMVIEW), `src/desktop/simulators/`:
+  `model/phone-session.ts` owns which phone is shown and what was asked of it,
+  `adapters/gateway/simulators.ts` asks the gateway, `adapters/browser/phone-picture.ts`
+  draws the live picture, and `workspace/ui/chat-views/chat-simulator.tsx` puts it
+  beside the chat.
   The tools it lends the chat's agent (LENT) are declared in
   `nessa-app-package/src/domain/lent_tool.rs` and called as the plugin by
   `nessa-gateway/src/product/lent_tools.rs`. The agent's shell reaches them with

@@ -47,10 +47,8 @@ it("puts the raw bytes with the ticket, no credentials, and no redirects", async
 it.each([
   [401, '{"code":"ticket_invalid"}', { code: "ticket_invalid" }],
   [415, '{"code":"unsupported_image"}', { code: "unsupported_image" }],
-  // Parsed, not judged: what a body means is decided by the caller of the port.
   [400, '{"code":7}', { code: 7 }],
   [400, "null", null],
-  // Not small JSON: reported as an answer with no body, never guessed at.
   [502, "<html>Bad gateway</html>", undefined],
   [204, "", undefined],
   [400, `{"code":"${"x".repeat(2000)}"}`, undefined],

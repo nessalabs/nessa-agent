@@ -1,10 +1,3 @@
-/**
- * The shapes a client checks every gateway answer and event against, taken
- * from the product schema and the manifest. The schema is the one authority
- * for what an answer holds; the client keeps no second list of its keys.
- */
-
-/** Every keyword the client's checker reads. A schema keyword outside this list and outside `annotations` is refused, so a new keyword cannot reach the client unchecked. */
 export const shapeKeywords = [
   "$ref",
   "type",
@@ -32,7 +25,6 @@ export const shapeKeywords = [
   "else",
 ]
 
-/** Keywords that describe rather than constrain, or that a client validator checks itself. They are left out of the client's table. */
 const annotations = new Set([
   "description",
   "contentEncoding",
@@ -208,7 +200,6 @@ export function answerShapes(definitions, methods, events, named = namedByClient
   }
 }
 
-/** The client's generated module: the tables above, as data. */
 export function answerShapesTypescript({
   methodResults,
   methodChanges,

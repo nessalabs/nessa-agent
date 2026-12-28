@@ -29,6 +29,7 @@ const noWorkflows = () => {
 const settingsParts = {
   ...describedCalls,
   files: {} as ClientFiles,
+  live: {} as import("@nessa/client/internal").LiveFeeds,
   docs: {} as import("@nessa/client/internal").DocEvents,
   records: {
     ...describedCalls.records,
@@ -390,6 +391,7 @@ function fixtureCalls(
     workflows: { ...settingsParts.workflows, ...calls.workflows },
     issues: { ...calls.issues, follow: settingsParts.issues.follow },
     files: { ...settingsParts.files, ...client.files },
+    live: settingsParts.live,
     agents: { ...calls.agents, ...client.agents },
     projects: { ...calls.projects, ...client.projects },
     connection: { ...calls.connection, ...client.connection },

@@ -1,6 +1,5 @@
 import { resolve } from "node:path"
 
-/** Read the built app's effective declarations, rather than trusting source plists. */
 export function verifyTerminalAutomation(app, run) {
   const entitlementXml = run(
     "/usr/bin/codesign",

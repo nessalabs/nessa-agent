@@ -1,27 +1,3 @@
-/**
- * Everything the composer says above the pill goes through one box.
- *
- * Five independent producers write to that strip and none of them excludes the
- * others. For a long time the whole arrangement was JSX order in `app.tsx`:
- * nothing bounded how tall the column got, nothing decided which card was read
- * first, and on a short panel the pill was pushed out of the window.
- * `ComposerNotices` owns both now — the room the notices may have and the order
- * they are said in — and this rule is what keeps a sixth notice from being
- * pasted in beside it and quietly taking neither.
- *
- * It is a lint rule rather than a check in `scripts/architecture` because of
- * where it has to run. That script runs on the Rust jobs too, with bare Node
- * and no `node_modules`, so a rule there may not import a parser; the first
- * version of this counted angle brackets instead and an ordinary `<>…</>`
- * disarmed it. ESLint already parses this file properly, already runs where the
- * dependencies are, and points at the offending node rather than a line number.
- * The stylesheet's half of the budget is pure text and stays in that script.
- *
- * Scope is the config's: `eslint.config.js` turns this on for the panel's
- * chrome and nothing else. The rule is about that one file's composition.
- */
-
-/** The four things that may sit directly in the composer, in order. */
 const composerLayout = [
   "ComposerNotices",
   "ConversationQueue",
@@ -66,16 +42,6 @@ export const composerNotices = {
           attribute.value.value === "nessa-composer",
       )
 
-    /**
-     * What a JSX child position actually renders.
-     *
-     * `{generating && <ComposerDeliveryMode />}` renders one element through an
-     * expression, and an expression holding nothing but a comment renders
-     * nothing, so the expression is walked — but only as far as the first
-     * element in it. Anything below that is that element's own business, which
-     * is exactly how a notice handed to `ComposerNotices` as a prop is inside
-     * the box rather than beside it.
-     */
     const rendered = (node, found) => {
       if (isElement(node)) {
         found.push(tagOf(node))
@@ -94,14 +60,6 @@ export const composerNotices = {
       return found
     }
 
-    /**
-     * Whether a notice is inside the box, wherever it was written.
-     *
-     * The ancestor walk passes through attributes, so a notice handed to
-     * `ComposerNotices` as a prop counts as inside — and the same notice handed
-     * to a banner prop on the queue counts as outside, which the list of direct
-     * children alone cannot see.
-     */
     const insideTheBox = (node) => {
       for (let parent = node.parent; parent; parent = parent.parent) {
         if (isElement(parent) && tagOf(parent) === "ComposerNotices") return true

@@ -1,11 +1,3 @@
-/**
- * The outside dashboard's one link to Nessa, as a reducer. The program owns
- * it; the gateway owns the key. Model: docs/state/tla/services/client/OutsideAppLink.tla.
- *
- * Every connect carries the link's version. A handle that arrives for an
- * older connect, after the person turned the link off or on again, is closed
- * unread. A revoked key stops the link for good: it never connects again.
- */
 export type Link =
   | { readonly phase: "standalone"; readonly version: number }
   | { readonly phase: "connecting"; readonly version: number }
@@ -21,11 +13,6 @@ export type LinkEvent =
 
 export const standalone: Link = { phase: "standalone", version: 0 }
 
-/**
- * The next link, whether this event starts a connection (only the connect that
- * leaves standalone does, so each version names one attempt), and whether a
- * handle that just arrived must be closed unread.
- */
 export function link(
   state: Link,
   event: LinkEvent,

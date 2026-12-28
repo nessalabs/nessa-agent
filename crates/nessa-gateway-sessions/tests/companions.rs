@@ -78,11 +78,21 @@ async fn remove(
     caller: &Caller,
     plugin: Option<&str>,
 ) -> Changed<SessionsRemoveCompanionError> {
+    remove_at(setup, caller, plugin, None).await
+}
+
+async fn remove_at(
+    setup: &Setup,
+    caller: &Caller,
+    plugin: Option<&str>,
+    at: Option<&str>,
+) -> Changed<SessionsRemoveCompanionError> {
     let params = SessionsRemoveCompanionParams {
         session_id: CHAT.to_owned(),
         request_id: "request".to_owned(),
         plugin_id: plugin.map(str::to_owned),
         view: "phone".to_owned(),
+        at: at.map(str::to_owned),
     };
     Handle::<SessionsRemoveCompanion>::handle(&setup.area, caller, params).await
 }
@@ -99,6 +109,14 @@ async fn spec_companion_001_set_is_the_calling_plugins_own() {
     let phones = CompanionOwner::App(ExtensionAppId::new("phones").unwrap());
     assert_eq!(kept[0].key.owner, phones);
     assert_eq!(kept[0].words.at.as_deref(), Some("udid-1"));
+}
+
+#[tokio::test]
+async fn spec_companion_001_a_person_sets_nessas_own() {
+    let setup = setup(StandInDoor::default());
+    let person = owner(person("person", "org"));
+    assert!(set(&setup, &person, params()).await.unwrap().applied);
+    assert_eq!(setup.kept.all()[0].key.owner, CompanionOwner::Nessa);
 }
 
 #[tokio::test]
@@ -150,6 +168,20 @@ async fn spec_companion_001_words_that_cannot_be_shown_are_refused() {
         );
     }
     assert!(setup.kept.all().is_empty());
+}
+
+#[tokio::test]
+async fn spec_companion_002_removed_only_while_it_shows_what_is_named() {
+    let setup = setup(StandInDoor::default());
+    let phones = app("phones");
+    set(&setup, &phones, params()).await.unwrap();
+    let other = remove_at(&setup, &phones, None, Some("udid-2")).await;
+    assert!(!other.unwrap().applied);
+    assert_eq!(setup.kept.all().len(), 1);
+    let odd = remove_at(&setup, &phones, None, Some("")).await;
+    assert!(matches!(refused(odd), Some(Refused::Shared(_))));
+    let this = remove_at(&setup, &phones, None, Some("udid-1")).await;
+    assert!(this.unwrap().applied);
 }
 
 #[tokio::test]

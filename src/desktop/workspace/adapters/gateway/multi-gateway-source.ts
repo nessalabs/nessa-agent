@@ -1,4 +1,4 @@
-import type { CompanionRef } from "../../model/companion"
+import type { Companion, CompanionToRemove } from "../../model/companion"
 import type { ChatFate } from "../../model/session-lifecycle"
 import { chatRoutes, knownAs, runsOn, type ChatRoutes } from "../../model/chat-place"
 import {
@@ -562,9 +562,18 @@ export function multiGatewaySource(
       await gateway.workspace.rename(rawId, title, initiator)
     },
 
+    async setCompanion(
+      sessionId: string,
+      companion: Companion,
+      initiator: Initiator,
+    ): Promise<void> {
+      const { gateway, rawId } = ownerNow(sessionId)
+      await gateway.workspace.setCompanion(rawId, companion, initiator)
+    },
+
     async removeCompanion(
       sessionId: string,
-      companion: CompanionRef,
+      companion: CompanionToRemove,
       initiator: Initiator,
     ): Promise<void> {
       const { gateway, rawId } = ownerNow(sessionId)

@@ -3625,7 +3625,7 @@ export interface SessionsArchiveParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
 }
-/** Put one of the calling plugin's views beside a session, or change what is said of the one there. From a plugin's own connection only; a person's is refused not_allowed. The view must name the place focus in the plugin's manifest, or the answer is not_supported. A session has at most 8, and one more is refused plugin_limit_reached. applied is false when it already said the same. Kept in memory: a gateway that starts again has none. */
+/** Put a view beside a session, or change what is said of the one there. A plugin puts one of its own there, which must name the place focus in its manifest. A person puts one of Nessa's own there: simulator, with the simulator's id as at. Any other view is answered not_supported. A session has at most 8, and one more is refused plugin_limit_reached. applied is false when it already said the same. Kept in memory: a gateway that starts again has none. */
 export interface SessionsSetCompanionParams {
   /** Canonical lowercase hyphenated UUID identifying the session within the authenticated organization. */
   sessionId: string
@@ -3640,7 +3640,7 @@ export interface SessionsSetCompanionParams {
   /** How it is doing now, in a few words. Absent when there is nothing to say. */
   status?: string
 }
-/** Take a view away from beside a session. applied is false when it was not there. A plugin takes away only its own. */
+/** Take a view away from beside a session. applied is false when it was not there, or showed something else than at. A plugin takes away only its own. */
 export interface SessionsRemoveCompanionParams {
   /** Canonical lowercase hyphenated UUID identifying the session within the authenticated organization. */
   sessionId: string
@@ -3650,6 +3650,8 @@ export interface SessionsRemoveCompanionParams {
   pluginId?: string
   /** Which view. */
   view: string
+  /** Take it away only while this is what it shows. Leave it out to take it away whatever it shows. */
+  at?: string
 }
 /** Rename a session: the title sessions.list and a read show from now on. A later message does not rename it back. applied is false when it already has that title, and for a session nothing was said in, which has no title to change. */
 export interface SessionsRenameParams {
@@ -13843,7 +13845,7 @@ export interface SimulatorDragParams {
   /** How long it takes. Left out, 300. */
   milliseconds?: number
 }
-/** Paste text into the field in use on a simulator (simulators.type). It replaces what the simulator's clipboard held. */
+/** Put text into the field in use on a simulator (simulators.type). It is pasted, which replaces what the simulator's clipboard held, unless byKeys is true. */
 export interface SimulatorTypeParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
@@ -13851,9 +13853,16 @@ export interface SimulatorTypeParams {
   simulatorId: string
   /** The text. It is kept in no log and no record. */
   text: string
+  /** Press the keys instead, as a person at a keyboard does, for at most 200 letters. What a US keyboard has no key for is pasted. A pasted text can get a space before it from iOS. */
+  byKeys?: boolean
 }
-/** A button of the phone. side locks and wakes it. */
-export const SimulatorButton = { Home: "home", Side: "side" } as const
+/** A button of the phone, or a key of its keyboard. side locks and wakes it. delete takes away what is before the cursor. */
+export const SimulatorButton = {
+  Home: "home",
+  Side: "side",
+  Delete: "delete",
+  Return: "return",
+} as const
 export type SimulatorButton = (typeof SimulatorButton)[keyof typeof SimulatorButton]
 /** Press a button of a simulator (simulators.press). */
 export interface SimulatorPressParams {
@@ -14562,6 +14571,7 @@ export const liveFeedWire = { feedsOfOne: 8, closeCode: 4000, took: "took" } as 
 export const maxViewCursorIncarnationLength = 128 as const
 export const maxLibraryPage = 200 as const
 export const maxLibraryQueryCharacters = 128 as const
+export const simulatorLimits = { dragMs: 5000, textBytes: 16384, keys: 200 } as const
 export const transcriptStates = [
   "not_loaded",
   "partial",

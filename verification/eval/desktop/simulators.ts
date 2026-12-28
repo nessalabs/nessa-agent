@@ -35,6 +35,7 @@ export function standInPhone() {
       NESSA_SIMULATORS_NODE: program("node", [process.execPath]),
       NESSA_SIMULATORS_SERVE_SIM: join(STAND_IN, "serve-sim"),
     },
+    shows: (picture: Uint8Array) => writeFileSync(join(folder, "picture.jpg"), picture),
     did: () =>
       readFileSync(join(folder, `${PHONE}.log`), "utf8")
         .trim()

@@ -3,12 +3,6 @@ import { SDK_CRATES } from "../sdk-crates.mjs"
 
 const CONTRACT_CRATES = productAreas.map((area) => `nessa-contract-${area}`)
 
-/**
- * The Rust packages that must remain reusable without a desktop framework.
- *
- * Cargo package IDs, rather than dependency spellings, are followed below so a
- * renamed or transitive dependency cannot hide the package that Cargo resolves.
- */
 export const PORTABLE_RUST_PACKAGES = Object.freeze([
   "nessa-agent-credentials",
   "nessa-app-package",
@@ -44,18 +38,6 @@ const ONE_END_ONLY = Object.freeze([
   ...SDK_CRATES,
 ])
 
-/**
- * Packages a selected crate must never reach, beyond the desktop framework.
- *
- * `nessa-protocol` is the contract both ends of a gateway connection share,
- * admitted on "no process state and no runtime of its own"
- * (crates/nessa-protocol/README.md, ADR 483). A server framework, an HTTP
- * client, an async TLS stack or a WebSocket library in its graph means something only
- * one end needs has been admitted. Nor is the SDK: the protocol
- * reads none of its records, so a client reads a view without it (the fold
- * of records into a view is `nessa-projection`). `nessa-types` is a leaf that
- * both name values from, so it reaches neither, nor a runtime.
- */
 export const PACKAGE_DENYLISTS = Object.freeze({
   "nessa-client-core": Object.freeze([
     "nessa-server",
@@ -149,10 +131,6 @@ export function builtPackages(tree) {
   )
 }
 
-/**
- * Return desktop-framework and package-ownership violations for selected
- * workspace packages in a Cargo metadata resolve graph.
- */
 export function rustDependencyGraphViolations(
   metadata,
   selectedPackageNames = PORTABLE_RUST_PACKAGES,

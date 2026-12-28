@@ -193,7 +193,6 @@ it("rejects mismatched receipt, and sends the original intent again (PS5)", asyn
   expect(sent[1]).toEqual(sent[0])
 })
 
-// Compiled by normal client:typecheck; these declarations never execute effects.
 function staticContract(api: ClientChat, prepared: PreparedSubmission) {
   // @ts-expect-error independent fields cannot manufacture a prepared value
   const raw: PreparedSubmission = {

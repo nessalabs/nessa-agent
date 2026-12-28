@@ -1,10 +1,4 @@
 #!/usr/bin/env node
-/**
- * `pnpm ui:paths`: write `tsconfig.json`'s `paths` from the design system's
- * path table. What happens — written, left alone, or refused with a sentence
- * and a non-zero exit — is `writeTsconfigPaths`'s to decide
- * (`nessa-ui-paths.mjs`); this only hands it the real file.
- */
 import { readFileSync, writeFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 

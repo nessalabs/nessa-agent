@@ -1,4 +1,3 @@
-// Test-only application-port substitutes. The HTTP adapter itself is copied from source.
 extern crate self as nessa_auth;
 extern crate self as nessa_sdk;
 pub mod application {

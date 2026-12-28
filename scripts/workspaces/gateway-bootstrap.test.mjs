@@ -18,13 +18,11 @@ const bootstrap = fileURLToPath(
   new URL("../../docs/guides/headless-gateway/nessa-gateway-bootstrap", import.meta.url),
 )
 
-/** A box directory and a bin directory of stand-ins, removed after `t`. */
 function sandbox(t) {
   const root = mkdtempSync(join(tmpdir(), "nessa-box-"))
   t.after(() => rmSync(root, { recursive: true, force: true }))
   const bin = join(root, "bin")
   mkdirSync(bin)
-  // The helper runs ~/.nessa-box/runtime/nessa and ~/.nessa-box/bin/cloudflared.
   const box = join(root, "box")
   mkdirSync(box)
   symlinkSync(bin, join(box, "runtime"))
@@ -59,9 +57,7 @@ test("a gateway that is not answering is drained only when no process of it runs
   t.after(() => {
     try {
       process.kill(Number(pid))
-    } catch {
-      // Already ended.
-    }
+    } catch {}
   })
   writeFileSync(join(box, "gateway.pid"), pid + "\n")
   assert.deepEqual(
@@ -153,8 +149,6 @@ test("a call is the owner's, and one as the window is the desktop surface's", (t
 test("create starts both processes and prints the app tunnel and the desktop credential", (t) => {
   const { root, box, program, run } = sandbox(t)
   const data = join(box, "gateway")
-  // The stand-in server provisions its desktop surface credential on start,
-  // as `nessa server --provision-local` does, and records how it was started.
   program(
     "nessa",
     `if [ "$1 $2" = "call gateway.reopen" ]; then
@@ -203,7 +197,6 @@ esac`,
   const status = run("status")
   assert.equal(status.status, 0, status.stderr)
   assert.deepEqual(JSON.parse(status.stdout), { url: "wss://box-1.trycloudflare.com" })
-  // A running gateway may be one a sleep drained and left running.
   assert.ok(statSync(join(root, "reopened")).isFile())
 })
 

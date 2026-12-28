@@ -1,6 +1,3 @@
-// Creating, listing, and revoking a remembered permission rule is the owner's.
-// A shared user is a Grant, and nothing here permits one. Settling a review
-// is not in this file: each stored rule is its own policy, built from the row.
 
 @id("rule.grant")
 permit (

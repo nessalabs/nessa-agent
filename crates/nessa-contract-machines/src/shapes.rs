@@ -3597,6 +3597,8 @@ pub struct SimulatorTypeParams {
     pub request_id: String,
     pub simulator_id: String,
     pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by_keys: Option<bool>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum SimulatorButton {
@@ -3604,12 +3606,18 @@ pub enum SimulatorButton {
     Home,
     #[serde(rename = "side")]
     Side,
+    #[serde(rename = "delete")]
+    Delete,
+    #[serde(rename = "return")]
+    Return,
 }
 impl SimulatorButton {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Home => "home",
             Self::Side => "side",
+            Self::Delete => "delete",
+            Self::Return => "return",
         }
     }
 }
