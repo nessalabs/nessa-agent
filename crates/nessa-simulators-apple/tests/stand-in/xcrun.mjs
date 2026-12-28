@@ -120,7 +120,7 @@ if (action === "list" && rest[0] === "runtimes") {
   set(id, "Booted")
 } else if (action === "io") {
   const asked = readFileSync(join(folder, "xcrun.log"), "utf8").split("simctl io ")
-  process.stdout.write(picture(asked.length - 1 <= (world.startPictures ?? 0)))
+  writeFileSync(rest.at(-1), picture(asked.length - 1 <= (world.startPictures ?? 0)))
 } else if (action === "shutdown") {
   if (phone.state === "Shutdown")
     refuse("Unable to shutdown device in current state: Shutdown", 149)

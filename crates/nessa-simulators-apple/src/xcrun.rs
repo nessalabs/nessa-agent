@@ -248,10 +248,24 @@ impl Xcrun {
         })
     }
 
+    async fn picture(&self, id: &SimulatorId) -> Option<Vec<u8>> {
+        let folder = tempfile::tempdir().ok()?;
+        let file = folder.path().join("screen.bmp");
+        let asked = [
+            "io",
+            id.as_str(),
+            "screenshot",
+            "--type=bmp",
+            file.to_str()?,
+        ];
+        let ended = self.simctl(&asked, READ_TIME).await.ok()?;
+        ended.well().ok()?;
+        tokio::fs::read(&file).await.ok()
+    }
+
     async fn start_screen_gone(&self, id: &SimulatorId) {
-        let asked = ["io", id.as_str(), "screenshot", "--type=bmp", "-"];
-        while let Ok(ended) = self.simctl(&asked, READ_TIME).await {
-            match is_start_screen(&ended.stdout) {
+        while let Some(picture) = self.picture(id).await {
+            match is_start_screen(&picture) {
                 Some(true) => clock::sleep(LOOK_AGAIN).await,
                 Some(false) => return clock::sleep(self.settle_time).await,
                 None => return,

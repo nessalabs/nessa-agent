@@ -54,7 +54,7 @@ has to know a phone's size.
 - **The picture says when it takes taps.** On a real Mac the iPhone took taps 5
   to 6 seconds after `simctl bootstatus` ended, about a second after its home screen
   came, and none of iOS's own notices came at that moment. So a start looks at the
-  picture: a start screen is nearly all one color.
+  picture: a start screen is nearly all one color (98% there), a home screen is not (71%).
 - **An element that is gone is refused, never guessed at.**
 - **Text is pasted, or typed by its keys when asked.** A paste takes any letter,
   but it replaces what the simulator's own clipboard held, and iOS can put a space
