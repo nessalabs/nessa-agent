@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs"
 import {
+  Aws,
   aws_ec2 as ec2,
   aws_iam as iam,
   aws_route53 as route53,
@@ -32,6 +33,8 @@ export interface GatewayProps {
   readonly hostedZoneId: string
   readonly hasHostedZone: CfnCondition
   readonly statements: iam.PolicyStatement[]
+  readonly people: iam.PolicyStatement
+  readonly makesSignIn: CfnCondition
   readonly blobBucketLogicalId: string
   readonly environment: Record<string, string>
 }
@@ -69,6 +72,19 @@ export class Gateway extends Construct {
         gateway: new iam.PolicyDocument({ statements: props.statements }),
       },
     })
+
+    const madeRole = this.role.node.defaultChild as iam.CfnRole
+    madeRole.addPropertyOverride(
+      "Policies.1",
+      Fn.conditionIf(
+        props.makesSignIn.logicalId,
+        {
+          PolicyName: "people",
+          PolicyDocument: new iam.PolicyDocument({ statements: [props.people] }),
+        },
+        Aws.NO_VALUE,
+      ),
+    )
 
     const environment = Object.entries(props.environment).map(
       ([name, value]) => `${name}='${value}'`,
@@ -197,6 +213,7 @@ export class Gateway extends Construct {
     nessaVersion: string
     bundleUrl: string
     bundleSha256: string
+    provider: string
     issuer: string
     clientId: string
     userPoolId: string
@@ -221,6 +238,7 @@ export class Gateway extends Construct {
       NESSA_VERSION: values.nessaVersion,
       NESSA_BUNDLE_URL: values.bundleUrl,
       NESSA_BUNDLE_SHA256: values.bundleSha256,
+      NESSA_IDENTITY_PROVIDER: values.provider,
       NESSA_IDENTITY_ISSUER: values.issuer,
       NESSA_IDENTITY_CLIENT_ID: values.clientId,
       NESSA_IDENTITY_USER_POOL_ID: values.userPoolId,

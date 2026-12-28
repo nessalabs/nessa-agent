@@ -2,6 +2,7 @@ use super::operator_secret::{
     record, refused, settle_owed, OperatorSecret, Owed, Settled, Written,
 };
 use crate::{core::RunError, env::DeploymentDatabase};
+use nessa_aws_setup::infrastructure::GATEWAY_SETUP;
 use nessa_deployment::application::{
     AdminError, AuditEvent, AuditSink, DeploymentAdministration, Initiator, SchemaVersion,
     DEPLOYMENT_BOAT_KEY_SET, DEPLOYMENT_RECREATED, DEPLOYMENT_SANDBOX_CA_IMPORTED,
@@ -516,6 +517,12 @@ pub(super) async fn execute(command: DeploymentCommand) -> Result<(), RunError> 
         let _ = out.write_all(DEPLOYMENT_HELP.as_bytes());
         return Ok(());
     }
+    if command == DeploymentCommand::AwsGatewaySetup {
+        return out
+            .write_all(GATEWAY_SETUP.as_bytes())
+            .and_then(|()| out.flush())
+            .map_err(|error| refused(&error));
+    }
     if let DeploymentCommand::AdoptRestore {
         source_url,
         confirm,
@@ -545,6 +552,7 @@ pub(super) async fn execute(command: DeploymentCommand) -> Result<(), RunError> 
     let administration = super::leader::administration(shared)?;
     match command {
         DeploymentCommand::Help
+        | DeploymentCommand::AwsGatewaySetup
         | DeploymentCommand::AdoptRestore { .. }
         | DeploymentCommand::ImportSandboxCa { .. }
         | DeploymentCommand::SetBoatKey { .. } => Ok(()),

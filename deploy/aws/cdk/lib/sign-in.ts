@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs"
 import {
   aws_cognito as cognito,
+  type CfnCondition,
+  CfnResource,
   Duration,
   Fn,
   RemovalPolicy,
@@ -26,6 +28,7 @@ const DESKTOP_LOOPBACK_CALLBACK = `http://${HOSTED_RETURN.loopbackHost}:${HOSTED
 export interface SignInProps {
   readonly gatewayAddress: string
   readonly adminEmail: string
+  readonly made: CfnCondition
 }
 
 export class SignIn extends Construct {
@@ -142,5 +145,7 @@ export class SignIn extends Construct {
     firstAdmin.applyRemovalPolicy(RemovalPolicy.RETAIN)
 
     this.issuer = `https://cognito-idp.${stack.region}.amazonaws.com/${this.pool.userPoolId}`
+    for (const child of this.node.findAll())
+      if (child instanceof CfnResource) child.cfnOptions.condition = props.made
   }
 }

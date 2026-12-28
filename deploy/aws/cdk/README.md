@@ -8,7 +8,7 @@ else. The rules it keeps, and the test for each, are in
 ```mermaid
 flowchart LR
   person([People]) -->|443| gateway
-  person -->|sign in| pool[(Cognito user pool<br/>invite only)]
+  person -->|sign in| pool[(Cognito user pool<br/>invite only, or the<br/>company's own sign-in)]
   subgraph stack [Stack Nessa]
     subgraph vpc [VPC]
       subgraph public [Public subnets]
@@ -55,7 +55,8 @@ Everything that differs between teams is a stack parameter:
 | --- | --- |
 | `GatewayAddress` | The name people reach the gateway at. |
 | `HostedZoneId` | The Route 53 zone holding that name. With it the stack makes the record. Empty, point the name at the `GatewayPublicAddress` output. |
-| `AdminEmail` | The first admin. Cognito emails them a one-time password. |
+| `AdminEmail` | The first admin. Cognito emails them a one-time password. With the company's own sign-in they use their company account. |
+| `IdentityIssuer`, `IdentityClientId` | [The company's own sign-in](#the-companys-own-sign-in). Both empty, the stack makes a Cognito user pool. |
 | `NessaVersion`, `BundleUrl`, `BundleSha256` | The release the gateway runs: the host bundle named in that release's signed `host-manifest.json`. The app checks the signature and passes the address and the sha256, and the instance checks the sha256 again. |
 | `HostImageId` | The Amazon Linux 2023 x86_64 image for the gateway and the NAT instance. Keep the previous value on an update. |
 | `SandboxArchiveUrl`, `SandboxArchiveSha256` | The release's sandbox archive, from its signed `sandbox-manifest.json`. The stack builds the sandbox image from it ([rules](../../../design/features/gateway/aws-sandbox-image.md)). Empty builds none. |
@@ -90,12 +91,17 @@ aws cloudformation update-termination-protection --stack-name Nessa \
 A new release changes `NessaVersion`, `BundleUrl` and `BundleSha256`. They are
 in the gateway's user data, so CloudFormation stops and starts the gateway
 instance: it is not replaced and keeps its address. The boot script runs on
-every boot, installs the release it is told to and restarts the gateway.
+every boot, installs the release it is told to, and that release's own setup
+script restarts the gateway.
 People reconnect after about a minute.
 
 `HostImageId` is a plain image id and not a "latest image" lookup, because a
 lookup is read again on every update and would replace both instances
 whenever Amazon publishes an image.
+
+A release must carry `nessa deployment aws-gateway-setup`. The first one that
+does is the first release after 28 December 2026; this stack can't go back to
+an older one, because the instance would have no script to set it up with.
 
 ## What is kept
 
@@ -131,8 +137,9 @@ Each line is held by a test in `test/stack.test.ts`.
 - Every instance and the sandbox launch template take the metadata service
   v2 only. There is no SSH key anywhere.
 - One role acts for Nessa, and the test holds its whole policy document.
-- Sign-in is by invitation only, with passwords of 12 characters or more and
-  optional authenticator-app MFA.
+- Sign-in is by invitation only. Accounts in Cognito have passwords of 12
+  characters or more and optional authenticator-app MFA. A company's own
+  sign-in keeps its own rules, and only invited emails get in.
 - CloudTrail records account activity with log file validation, the VPC
   records refused traffic, and the blob bucket records access. All three go
   to one bucket that is kept.
@@ -170,9 +177,46 @@ open admin port.
 finding. Each finding we accept is acknowledged beside the construct it is
 about, with the reason.
 
+## The company's own sign-in
+
+By default the stack makes a Cognito user pool. A company that has Okta,
+Microsoft Entra or another OpenID Connect sign-in can use that instead: give
+its address as `IdentityIssuer` and the client id of the app registered there
+as `IdentityClientId`. The stack then makes nothing in Cognito. Nessa keeps
+the list of members, and `AdminEmail` is its first invite. Organizations that
+will share one enterprise all use the same address and client id.
+
+At the provider, add Nessa as an app without a secret (a public client with
+PKCE) and these return addresses:
+
+- `http://127.0.0.1:27420/callback`
+- `https://<GatewayAddress>/?gateway`
+- `https://<GatewayAddress>/hosted-return.html`
+- `nessa://hosted/callback`
+
+In Microsoft Entra, the first three are for the platform "Single-page
+application" (the app and the web window finish the sign-in from a page), and
+the last, which the phone uses, is for "Mobile and desktop applications".
+Entra takes the `http://127.0.0.1` address only through the app's manifest,
+and addresses with a query only in an app without personal accounts. None of
+this has been tried on a real tenant yet.
+
+| Provider | `IdentityIssuer` | Also |
+| --- | --- | --- |
+| Okta | `https://<company>.okta.com` | A native app with the authorization code grant. |
+| Microsoft Entra | `https://login.microsoftonline.com/<tenant id>/v2.0` | One tenant only. Add the optional claims `email` and `xms_edov` to the ID token: Entra sends no `email_verified`, and `xms_edov` is its word that the email is verified. |
+
+The provider must say that an email is verified, since an invite is for an
+email. Google needs a client secret for this kind of app, so it does not work
+here.
+
 ## What the gateway is handed
 
-The boot script (`lib/boot/gateway-boot.sh`) writes `/etc/nessa/gateway.env`
+The boot script (`lib/boot/gateway-boot.sh`) is the only part of this that is
+in the template. It fetches the release, checks its sha256, unpacks it and
+runs what the release prints for `nessa deployment aws-gateway-setup`. That is
+`lib/boot/gateway-setup.sh`, built into the release, so a release brings its
+own setup. The setup script writes `/etc/nessa/gateway.env`
 from stack values and runs `nessa server` behind Caddy, which gets the
 certificate for `GatewayAddress`. A private hosted zone gives the same name
 the gateway's private address inside the VPC, so sandboxes reach the gateway
@@ -186,7 +230,7 @@ CloudFormation does not see the boot script fail. An update is complete for
 CloudFormation once the instance has restarted, so the app then asks the
 gateway which version it serves and reports an update that did not take.
 The answer is the header `x-nessa-release` on `https://<gateway>/health`. The
-TLS front adds it. The boot script restarts the gateway first, waits until
+TLS front adds it. The setup script restarts the gateway first, waits until
 the running gateway is the installed release's program and answers `/health`
 on the instance, and only then writes the header for that release into the
 front's configuration and restarts the front. A 200 with the right header
@@ -201,7 +245,8 @@ The outputs name what the hosted gateway and the EC2 sandbox provider read:
 `PrivateSubnetIds`, `BlobBucketName`, `BlobPrefix`, `CellKeyArn`,
 `OrganizationKeyArn`,
 `DatabaseEndpoint`, `DatabaseSecretArn`, `GatewayPrivateAddress`,
-`UserPoolId`, `UserPoolClientId`, `UserPoolIssuer`.
+`UserPoolId`, `UserPoolClientId`, `UserPoolIssuer`. The last three are there
+only when the stack made the pool.
 
 ## Working on it
 
