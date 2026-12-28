@@ -624,16 +624,16 @@ export const probes = [
       "",
     ],
     [
-      "Record an outcome from a finished progress bar rather than a worker result",
+      "Record an outcome while the worker is still copying",
       "CompletionNeedsResult",
       '    /\\ stage.result # "None"',
-      '    /\\ (stage.result # "None" \\/ stage.progress = "Settled")',
+      '    /\\ (stage.result # "None" \\/ stage.worker = "Running")',
     ],
     [
-      "Change the Ready revision when the copy progress bar settles",
-      "EarlyReadySurvivesProgress",
-      '!.progress = "Settled"]',
-      '!.progress = "Settled", !.revision = @ + 1]',
+      "Change the Ready revision when the copy reports its result",
+      "EarlyReadySurvivesCopy",
+      '!.worker = "Reported", !.result = result]',
+      '!.worker = "Reported", !.result = result, !.revision = @ + 1]',
     ],
     [
       "Leave early Ready in place after outcome acknowledgement fails",

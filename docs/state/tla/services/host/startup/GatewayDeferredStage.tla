@@ -14,7 +14,7 @@ Init ==
     /\ stage = [revision |-> 0, revisionAtSettlement |-> 0,
                early |-> "Undecided", earlyAtLaunch |-> "NotInvoked",
                plan |-> "Pending", launches |-> 0, labelLock |-> TRUE,
-               worker |-> "NotLaunched", progress |-> "None", result |-> "None",
+               worker |-> "NotLaunched", result |-> "None",
                completion |-> "None", observation |-> "None", outcome |-> "None",
                prune |-> "None", recovery |-> "None", launchesAtInterrupt |-> 0,
                settled |-> FALSE]
@@ -70,16 +70,9 @@ LaunchCopy ==
                                  !.labelLock = FALSE, !.result = "Missing",
                                  !.earlyAtLaunch = stage.early]
 
-ForwardProgress ==
-    /\ Working
-    /\ stage.worker = "Running"
-    /\ stage.progress = "None"
-    /\ stage' = [stage EXCEPT !.progress = "Settled"]
-
 ReceiveWorkerResult ==
     /\ Working
     /\ stage.worker = "Running"
-    /\ stage.progress = "Settled"
     /\ \E result \in {"Succeeded", "Failed"}:
         stage' = [stage EXCEPT !.worker = "Reported", !.result = result]
 
@@ -158,7 +151,7 @@ RecoverStage ==
 
 Next ==
     \/ DropUnmatchedLaunch \/ AcceptPlan \/ RefusePlan \/ PublishEarlyReady \/ SkipEarlyReady \/ LaunchCopy
-    \/ ForwardProgress \/ ReceiveWorkerResult \/ LoseWorkerResult \/ ReleaseLabelLock
+    \/ ReceiveWorkerResult \/ LoseWorkerResult \/ ReleaseLabelLock
     \/ PruneUnderLabelLock \/ RecordCompletion \/ RecordObservation
     \/ RecordOutcome \/ SettleAttempt \/ InterruptStage \/ RecoverStage
 
@@ -171,7 +164,7 @@ CopyNeedsIdentity == stage.launches > 0 => identity = "Match"
 PlanBeforeCopy == stage.launches > 0 => stage.plan = "Accepted"
 EarlyDecisionBeforeLaunch == stage.earlyAtLaunch # "Undecided"
 CompletionNeedsResult == stage.completion # "None" => stage.result # "None"
-EarlyReadySurvivesProgress ==
+EarlyReadySurvivesCopy ==
     Unsettled /\ stage.early = "Published" => phase = "Ready" /\ stage.revision = 1
 FailedAuditReplacesEarlyReady ==
     stage.settled /\ owner = "Current" /\ stage.early = "Published" /\ AuditFailed =>
