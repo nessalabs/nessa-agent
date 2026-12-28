@@ -20,7 +20,7 @@ use serde_json::json;
 use super::area::{Desk, Github, LiveChoice, LiveEvents, LiveUnread, NotChosen, Unlock};
 use super::refusals::AboutTheSignIn;
 
-fn github_caller(caller: &Caller) -> GithubCaller {
+pub(super) fn github_caller(caller: &Caller) -> GithubCaller {
     GithubCaller {
         organization_id: caller.organization().as_str().to_owned(),
         principal_id: caller.principal().as_str().to_owned(),

@@ -175,6 +175,18 @@
     "readOnly": true,
     "destructive": false
   },
+  "github.getPull": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "github.listPullFiles": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "github.createIssue": {
+    "readOnly": false,
+    "destructive": false
+  },
   "github.listComments": {
     "readOnly": true,
     "destructive": false

@@ -6,6 +6,7 @@ use nessa_local_storage::{create_directory, sync_directory, PrivateTempFile};
 use nessa_telemetry::{Fact, Run};
 use serde_json::{json, Value};
 
+use super::change_audit;
 use nessa_github::domain::{ConnectEnd, GithubAccount};
 use nessa_github_access::{
     AuditUnavailable, EndCause, GithubAudit, GithubAuditEvent, GithubAuditRecord, GithubCaller,
@@ -52,12 +53,17 @@ fn fact(record: &GithubAuditRecord) -> Fact {
         GithubAuditEvent::DisconnectRequested { .. } => "github.disconnect_requested",
         GithubAuditEvent::Disconnected => "github.disconnected",
         GithubAuditEvent::DisconnectFailed => "github.disconnect_failed",
+        GithubAuditEvent::Change { change, step } => change_audit::names(change, step).fact,
     };
     let fact = Fact::new(name)
         .word("cause", cause(&record.event))
         .id("request", &record.operation_id);
     match &record.event {
         GithubAuditEvent::ConnectEnded { end: reason, .. } => fact.word("failure", end(*reason)),
+        GithubAuditEvent::Change { step, .. } => match change_audit::failure(step) {
+            Some(failure) => fact.word("failure", failure),
+            None => fact,
+        },
         _ => fact,
     }
 }
@@ -85,6 +91,7 @@ fn name(event: &GithubAuditEvent) -> &'static str {
         GithubAuditEvent::DisconnectRequested { .. } => "disconnect-requested",
         GithubAuditEvent::Disconnected => "disconnected",
         GithubAuditEvent::DisconnectFailed => "disconnect-failed",
+        GithubAuditEvent::Change { change, step } => change_audit::names(change, step).record,
     }
 }
 
@@ -128,6 +135,7 @@ fn cause(event: &GithubAuditEvent) -> &'static str {
         | GithubAuditEvent::DisconnectRequested { .. }
         | GithubAuditEvent::Disconnected
         | GithubAuditEvent::DisconnectFailed => "caller_requested",
+        GithubAuditEvent::Change { step, .. } => change_audit::cause(step),
     }
 }
 
@@ -144,9 +152,14 @@ fn stored(record: &GithubAuditRecord) -> Value {
         GithubAuditEvent::ConnectRequested
         | GithubAuditEvent::Disconnected
         | GithubAuditEvent::DisconnectFailed => Value::Null,
+        GithubAuditEvent::Change { change, step } => change_audit::detail(change, step),
+    };
+    let kind = match &record.event {
+        GithubAuditEvent::Change { .. } => change_audit::KIND,
+        _ => "github_sign_in",
     };
     json!({
-        "kind": "github_sign_in",
+        "kind": kind,
         "operationId": record.operation_id,
         "event": name(&record.event),
         "detail": detail,
@@ -210,6 +223,122 @@ mod tests {
             Fact::new("github.connect_approved")
                 .word("cause", "github_answered")
                 .id("request", "op")
+        );
+    }
+
+    #[tokio::test]
+    async fn spec_workarea_049_a_change_on_github_keeps_its_target_and_what_became_of_it() {
+        use nessa_github::application::GithubReadFailure;
+        use nessa_github::domain::{CommitSha, GithubRepository, MergeMethod, PullMerge};
+        use nessa_github_access::{
+            GithubChange, GithubChangeStep, GithubChanged, GithubNotChanged, GithubReadError,
+        };
+
+        let root = tempfile::tempdir().unwrap();
+        let directory = root.path().join("github");
+        let audit = DurableGithubAudit::new(directory.clone(), Arc::new(Fixed));
+        let head = "0123456789abcdef0123456789abcdef01234567";
+        let commit = "89abcdef0123456789abcdef0123456789abcdef";
+        let repository = GithubRepository::new("nessalabs", "nessa-agent").unwrap();
+        let merge = GithubChange::MergePull {
+            repository: repository.clone(),
+            merge: PullMerge {
+                number: 8,
+                head: CommitSha::parse(head).unwrap(),
+                method: MergeMethod::Squash,
+            },
+        };
+        let issue = GithubChange::CreateIssue {
+            repository,
+            title: "It breaks".into(),
+        };
+        let requested = GithubChangeStep::Requested {
+            request_id: "tap".into(),
+        };
+        let unanswered =
+            GithubNotChanged::Unknown(GithubReadError::Api(GithubReadFailure::Unreachable));
+        let merging = json!({
+            "repository": "nessalabs/nessa-agent", "pullRequest": 8, "head": head,
+            "method": "squash",
+        });
+        let making = json!({ "repository": "nessalabs/nessa-agent", "title": "It breaks" });
+        let with = |detail: &Value, field: &str, value: Value| {
+            let mut detail = detail.clone();
+            detail[field] = value;
+            detail
+        };
+        let merged = GithubChanged::Merged {
+            commit: CommitSha::parse(commit).unwrap(),
+        };
+        let told = nessa_telemetry::testing::told_in(async {
+            for (change, step, name, cause, detail) in [
+                (
+                    &merge,
+                    requested.clone(),
+                    "pull-merge-requested",
+                    "caller_requested",
+                    with(&merging, "requestId", json!("tap")),
+                ),
+                (
+                    &merge,
+                    GithubChangeStep::Ended(Ok(merged)),
+                    "pull-merged",
+                    "github_answered",
+                    with(&merging, "commit", json!(commit)),
+                ),
+                (
+                    &merge,
+                    GithubChangeStep::Ended(Err(GithubNotChanged::HeadMoved)),
+                    "pull-merge-failed",
+                    "github_answered",
+                    with(&merging, "reason", json!("head_moved")),
+                ),
+                (
+                    &merge,
+                    GithubChangeStep::Ended(Err(unanswered)),
+                    "pull-merge-unconfirmed",
+                    "github_unreachable",
+                    with(&merging, "reason", json!("unreachable")),
+                ),
+                (
+                    &issue,
+                    GithubChangeStep::Ended(Ok(GithubChanged::IssueCreated { number: 12 })),
+                    "issue-created",
+                    "github_answered",
+                    with(&making, "issue", json!(12)),
+                ),
+            ] {
+                let record = GithubAuditRecord {
+                    operation_id: "op".into(),
+                    caller: GithubCaller {
+                        organization_id: "org".into(),
+                        principal_id: "owner".into(),
+                        credential_id: "phone".into(),
+                    },
+                    event: GithubAuditEvent::Change {
+                        change: change.clone(),
+                        step,
+                    },
+                };
+                audit.record(&record).await.unwrap();
+                let path = directory.join(format!("github-op-{name}.json"));
+                let kept: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+                assert_eq!(kept["kind"], "github_change");
+                assert_eq!(kept["cause"], cause, "{name}");
+                assert_eq!(kept["detail"], detail, "{name}");
+                assert_eq!(kept["initiator"]["credentialId"], "phone");
+            }
+        })
+        .await;
+        assert_eq!(
+            told,
+            [
+                "github.pull_merge_requested",
+                "github.pull_merged",
+                "github.pull_merge_failed",
+                "github.pull_merge_unconfirmed",
+                "github.issue_created"
+            ]
         );
     }
 

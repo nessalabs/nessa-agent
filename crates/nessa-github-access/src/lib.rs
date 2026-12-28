@@ -1,6 +1,7 @@
 #![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
 mod app_registration;
 mod budget;
+mod changes;
 mod connections;
 mod installation_tokens;
 mod ports;
@@ -12,13 +13,15 @@ pub use app_registration::{
     RegistrationSite, Settled, REGISTRATION_TTL,
 };
 pub use budget::GithubRead;
+pub use changes::GithubChangeError;
 pub use connections::{
     GithubConnections, GithubError, GithubLease, GithubReadError, GithubWriteOutcome, Renewed,
 };
 pub use installation_tokens::{AppInstallationTokens, AppJwtSigner};
 pub use ports::{
     AuditUnavailable, EndCause, GithubAccess, GithubAudit, GithubAuditEvent, GithubAuditRecord,
-    GithubCaller, GithubTokenStore, StoreUnavailable,
+    GithubCaller, GithubChange, GithubChangeStep, GithubChanged, GithubNotChanged,
+    GithubTokenStore, StoreUnavailable,
 };
 pub use tasks::{Tasks, Work};
 pub use team_app::{

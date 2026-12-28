@@ -28,16 +28,22 @@ export type AreaShapeName =
   | "GithubConnectEnd"
   | "GithubConnectState"
   | "GithubConnection"
+  | "GithubCreateIssueResult"
   | "GithubFeedCheckRun"
   | "GithubFeedComment"
   | "GithubFeedIssue"
   | "GithubFeedPull"
   | "GithubGetDescriptionResult"
   | "GithubGetFeedResult"
+  | "GithubGetPullResult"
   | "GithubListCommentsResult"
   | "GithubListIssuesResult"
+  | "GithubListPullFilesResult"
   | "GithubListRepositoriesResult"
   | "GithubLiveEvents"
+  | "GithubMergePullResult"
+  | "GithubPullFile"
+  | "GithubPullReview"
   | "GithubRemoveReactionResult"
   | "GithubRepository"
   | "InstalledPlugin"
@@ -243,6 +249,8 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
     '{"type":["string"],"enum":["signed_out","connecting","connected"]}',
   GithubConnection:
     '{"type":["object"],"additionalProperties":false,"properties":{"state":{"$ref":"GithubConnectState"},"liveEvents":{"$ref":"GithubLiveEvents"},"account":{"$ref":"GithubAccount"},"code":{"$ref":"GithubCode"},"last":{"$ref":"GithubConnectEnd"},"unrecorded":{"type":["boolean"],"const":true},"installUrl":{"type":["string"],"minLength":1,"maxLength":2048}},"required":["state","installUrl"]}',
+  GithubCreateIssueResult:
+    '{"type":["object"],"additionalProperties":false,"required":["issue"],"properties":{"issue":{"$ref":"GithubFeedIssue"}}}',
   GithubFeedCheckRun:
     '{"type":["object"],"additionalProperties":false,"required":["name","status","detail"],"properties":{"name":{"type":["string"],"minLength":1,"maxLength":256},"status":{"type":["string"],"enum":["pass","fail","pending"]},"detail":{"type":["string"],"maxLength":512},"durationSeconds":{"type":["integer"],"minimum":0,"maximum":864000},"url":{"type":["string"],"minLength":1,"maxLength":2048}}}',
   GithubFeedComment:
@@ -255,14 +263,24 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"required":["body","truncated"],"properties":{"body":{"type":["string"],"maxLength":65536},"truncated":{"type":["boolean"]}}}',
   GithubGetFeedResult:
     '{"type":["object"],"additionalProperties":false,"required":["viewerLogin","repositories","issues","pullRequests","moreIssuesIn","morePullRequestsIn","truncated","fetchedAtMs"],"properties":{"viewerLogin":{"type":["string"],"minLength":1,"maxLength":256},"repositories":{"type":["array"],"maxItems":64,"items":{"type":["string"],"minLength":3,"maxLength":140}},"issues":{"type":["array"],"maxItems":300,"items":{"$ref":"GithubFeedIssue"}},"pullRequests":{"type":["array"],"maxItems":300,"items":{"$ref":"GithubFeedPull"}},"moreIssuesIn":{"type":["array"],"maxItems":64,"items":{"type":["string"],"minLength":3,"maxLength":140}},"morePullRequestsIn":{"type":["array"],"maxItems":64,"items":{"type":["string"],"minLength":3,"maxLength":140}},"truncated":{"type":["boolean"]},"fetchedAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991}}}',
+  GithubGetPullResult:
+    '{"type":["object"],"additionalProperties":false,"required":["pull","checksComplete","head","body","bodyTruncated","reviews","reviewsTruncated","mergeable","methods"],"properties":{"pull":{"$ref":"GithubFeedPull"},"checksComplete":{"type":["boolean"]},"head":{"type":["string"],"minLength":40,"maxLength":40,"pattern":"^[0-9a-f]{40}$"},"body":{"type":["string"],"maxLength":65536},"bodyTruncated":{"type":["boolean"]},"reviews":{"type":["array"],"maxItems":1000,"items":{"$ref":"GithubPullReview"}},"reviewsTruncated":{"type":["boolean"]},"mergeable":{"type":["string"],"enum":["ready","blocked","conflicts","checking"]},"methods":{"type":["array"],"maxItems":3,"items":{"type":["string"],"enum":["squash","merge","rebase"]}}}}',
   GithubListCommentsResult:
     '{"type":["object"],"additionalProperties":false,"required":["items","truncated"],"properties":{"items":{"type":["array"],"maxItems":100,"items":{"$ref":"GithubFeedComment"}},"truncated":{"type":["boolean"]}}}',
   GithubListIssuesResult:
     '{"type":["object"],"additionalProperties":false,"required":["items"],"properties":{"items":{"type":["array"],"maxItems":50,"items":{"$ref":"GithubFeedIssue"}},"next":{"type":["integer"],"minimum":1,"maximum":100000}}}',
+  GithubListPullFilesResult:
+    '{"type":["object"],"additionalProperties":false,"required":["items"],"properties":{"items":{"type":["array"],"maxItems":30,"items":{"$ref":"GithubPullFile"}},"next":{"type":["integer"],"minimum":1,"maximum":3000}}}',
   GithubListRepositoriesResult:
     '{"type":["object"],"additionalProperties":false,"required":["items","complete","installUrl"],"properties":{"items":{"type":["array"],"maxItems":1000,"items":{"$ref":"GithubRepository"}},"complete":{"type":["boolean"]},"installUrl":{"type":["string"],"minLength":1,"maxLength":2048}}}',
   GithubLiveEvents:
     '{"type":["object"],"additionalProperties":false,"properties":{"enabled":{"type":["boolean"]},"repositories":{"type":["integer"],"minimum":0,"maximum":16},"gaps":{"type":["integer"],"minimum":0,"maximum":16}},"required":["enabled","repositories","gaps"]}',
+  GithubMergePullResult:
+    '{"type":["object"],"additionalProperties":false,"required":["merged","commit"],"properties":{"merged":{"type":["boolean"],"const":true},"commit":{"type":["string"],"minLength":40,"maxLength":40,"pattern":"^[0-9a-f]{40}$"}}}',
+  GithubPullFile:
+    '{"type":["object"],"additionalProperties":false,"required":["path","status","additions","deletions","patchTruncated"],"properties":{"path":{"type":["string"],"minLength":1,"maxLength":4096},"previousPath":{"type":["string"],"minLength":1,"maxLength":4096},"status":{"type":["string"],"enum":["added","modified","deleted","renamed"]},"additions":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"deletions":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"patch":{"type":["string"],"maxLength":65536},"patchTruncated":{"type":["boolean"]}}}',
+  GithubPullReview:
+    '{"type":["object"],"additionalProperties":false,"required":["id","author","verdict","body","bodyTruncated","notes","submittedAtMs"],"properties":{"id":{"type":["string"],"minLength":1,"maxLength":20},"author":{"type":["string"],"minLength":1,"maxLength":256},"verdict":{"type":["string"],"enum":["approved","changes","commented"]},"body":{"type":["string"],"maxLength":8192},"bodyTruncated":{"type":["boolean"]},"notes":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"submittedAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991}}}',
   GithubRemoveReactionResult:
     '{"type":["object"],"additionalProperties":false,"required":["removed"],"properties":{"removed":{"type":["boolean"]}}}',
   GithubRepository:
@@ -617,6 +635,10 @@ export const areaMethodResults: Readonly<Record<string, readonly string[]>> = {
   "github.getFeed": ["GithubGetFeedResult"],
   "github.listIssues": ["GithubListIssuesResult"],
   "github.getDescription": ["GithubGetDescriptionResult"],
+  "github.getPull": ["GithubGetPullResult"],
+  "github.listPullFiles": ["GithubListPullFilesResult"],
+  "github.mergePull": ["GithubMergePullResult"],
+  "github.createIssue": ["GithubCreateIssueResult"],
   "github.listComments": ["GithubListCommentsResult"],
   "github.addComment": ["GithubAddCommentResult"],
   "github.addReaction": ["GithubAddReactionResult"],

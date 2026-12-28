@@ -6,7 +6,7 @@ use serde_json::Value;
 use nessa_github::application::GithubApp;
 use nessa_github::application::{
     ApiFailure, DeviceAuthorization, DeviceCode, GithubAnswerMeta, GithubApi, GithubBody,
-    GithubReadFailure, GithubResponse, PollAnswer, RefreshedTokens,
+    GithubReadFailure, GithubResponse, GithubWriteRefusal, PollAnswer, RefreshedTokens,
 };
 use nessa_github::domain::{
     AccessToken, GithubAccount, GithubReadKind, GithubRepository, GithubUserRead, GithubWriteKind,
@@ -270,9 +270,10 @@ impl GithubApi for GithubHttps {
         let url = self.app.at(&self.app.api_url, &path);
         let base = match kind {
             GithubWriteKind::DeleteCommentReaction { .. } => self.client.delete(url),
-            GithubWriteKind::IssueComment { .. } | GithubWriteKind::CommentReaction { .. } => {
-                self.client.post(url).json(&payload)
-            }
+            GithubWriteKind::PullMerge { .. } => self.client.put(url).json(&payload),
+            GithubWriteKind::IssueComment { .. }
+            | GithubWriteKind::CommentReaction { .. }
+            | GithubWriteKind::Issue => self.client.post(url).json(&payload),
         };
         let request = base
             .header(reqwest::header::ACCEPT, "application/vnd.github+json")
@@ -385,6 +386,11 @@ fn write_answer(answer: &Answer) -> Result<Value, GithubReadFailure> {
             serde_json::from_slice(&answer.body).map_err(|_| GithubReadFailure::InvalidAnswer)
         }
         204 => Ok(Value::Null),
+        405 => Err(GithubReadFailure::NotWritten(
+            GithubWriteRefusal::NotAllowed,
+        )),
+        409 => Err(GithubReadFailure::NotWritten(GithubWriteRefusal::Conflict)),
+        422 => Err(GithubReadFailure::NotWritten(GithubWriteRefusal::Invalid)),
         _ => repository_answer(answer),
     }
 }
@@ -712,6 +718,33 @@ mod tests {
             }),
             Err(GithubReadFailure::InvalidAnswer)
         );
+    }
+
+    #[test]
+    fn a_write_that_github_refuses_did_not_happen() {
+        for (status, answered) in [
+            (200, Ok(json!({"id": 7}))),
+            (201, Ok(json!({"id": 7}))),
+            (
+                405,
+                Err(GithubReadFailure::NotWritten(
+                    GithubWriteRefusal::NotAllowed,
+                )),
+            ),
+            (
+                409,
+                Err(GithubReadFailure::NotWritten(GithubWriteRefusal::Conflict)),
+            ),
+            (
+                422,
+                Err(GithubReadFailure::NotWritten(GithubWriteRefusal::Invalid)),
+            ),
+            (403, Err(GithubReadFailure::Forbidden)),
+            (404, Err(GithubReadFailure::NotFound)),
+            (502, Err(GithubReadFailure::Unreachable)),
+        ] {
+            assert_eq!(write_answer(&answer(status, json!({"id": 7}))), answered);
+        }
     }
 
     #[test]

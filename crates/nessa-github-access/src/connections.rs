@@ -39,6 +39,26 @@ pub enum GithubReadError {
     Api(GithubReadFailure),
 }
 
+impl GithubReadError {
+    pub fn may_have_landed(self) -> bool {
+        match self {
+            Self::NotConnected => false,
+            Self::Cancelled => true,
+            Self::Api(failure) => match failure {
+                GithubReadFailure::NotFound
+                | GithubReadFailure::Unauthorized
+                | GithubReadFailure::Forbidden
+                | GithubReadFailure::RateLimited
+                | GithubReadFailure::Moved
+                | GithubReadFailure::NotWritten(_) => false,
+                GithubReadFailure::Unreachable
+                | GithubReadFailure::TooLarge
+                | GithubReadFailure::InvalidAnswer => true,
+            },
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct GithubWriteOutcome {
     pub value: Value,
@@ -193,6 +213,24 @@ impl GithubConnections {
                 budget: GithubBudget::default(),
             }),
         }
+    }
+
+    pub(super) fn shared(&self) -> Self {
+        Self {
+            inner: self.inner.clone(),
+        }
+    }
+
+    pub(super) fn audit(&self) -> Arc<dyn GithubAudit> {
+        self.inner.audit.clone()
+    }
+
+    pub(super) fn tasks(&self) -> Arc<dyn Tasks> {
+        self.inner.tasks.clone()
+    }
+
+    pub(super) fn generation(&self) -> Option<u64> {
+        self.inner.access.generation()
     }
 
     pub fn signed_in(&self) -> Option<(u64, u64)> {

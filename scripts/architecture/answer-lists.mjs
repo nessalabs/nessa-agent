@@ -17,6 +17,7 @@ const scopedMarkers = new Set([
   "unreadableTruncated",
   "artifactsTotal",
   "notesTruncated",
+  "reviewsTruncated",
 ])
 const continuation = new RegExp(`^(?:${continuationNames.join("|")})$`)
 

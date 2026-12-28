@@ -50,6 +50,13 @@ pub enum ApiFailure {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GithubWriteRefusal {
+    NotAllowed,
+    Conflict,
+    Invalid,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GithubReadFailure {
     NotFound,
     Unauthorized,
@@ -59,6 +66,7 @@ pub enum GithubReadFailure {
     Moved,
     TooLarge,
     InvalidAnswer,
+    NotWritten(GithubWriteRefusal),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

@@ -1743,6 +1743,12 @@ pub enum GithubErrorCode {
     VaultLocked,
     #[serde(rename = "github_not_connected")]
     GithubNotConnected,
+    #[serde(rename = "github_not_found")]
+    GithubNotFound,
+    #[serde(rename = "github_head_moved")]
+    GithubHeadMoved,
+    #[serde(rename = "github_not_mergeable")]
+    GithubNotMergeable,
 }
 impl GithubErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -1756,6 +1762,9 @@ impl GithubErrorCode {
             Self::GithubLiveLimitReached => "github_live_limit_reached",
             Self::VaultLocked => "vault_locked",
             Self::GithubNotConnected => "github_not_connected",
+            Self::GithubNotFound => "github_not_found",
+            Self::GithubHeadMoved => "github_head_moved",
+            Self::GithubNotMergeable => "github_not_mergeable",
         }
     }
 }
@@ -1877,6 +1886,92 @@ pub struct GithubGetDescriptionParams {
 pub struct GithubGetDescriptionResult {
     pub body: String,
     pub truncated: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GithubGetPullParams {
+    pub repository: String,
+    pub number: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GithubPullReview {
+    pub id: String,
+    pub author: String,
+    pub verdict: String,
+    pub body: String,
+    pub body_truncated: bool,
+    pub notes: u64,
+    pub submitted_at_ms: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GithubGetPullResult {
+    pub pull: GithubFeedPull,
+    pub checks_complete: bool,
+    pub head: String,
+    pub body: String,
+    pub body_truncated: bool,
+    pub reviews: Vec<GithubPullReview>,
+    pub reviews_truncated: bool,
+    pub mergeable: String,
+    pub methods: Vec<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GithubListPullFilesParams {
+    pub repository: String,
+    pub number: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GithubPullFile {
+    pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_path: Option<String>,
+    pub status: String,
+    pub additions: u64,
+    pub deletions: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub patch: Option<String>,
+    pub patch_truncated: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GithubListPullFilesResult {
+    pub items: Vec<GithubPullFile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GithubMergePullParams {
+    pub request_id: String,
+    pub repository: String,
+    pub number: u64,
+    pub head: String,
+    pub method: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GithubMergePullResult {
+    pub merged: bool,
+    pub commit: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GithubCreateIssueParams {
+    pub request_id: String,
+    pub repository: String,
+    pub title: String,
+    pub body: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GithubCreateIssueResult {
+    pub issue: GithubFeedIssue,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
