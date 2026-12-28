@@ -38,6 +38,16 @@ impl ConversationService {
             .cloned())
     }
 
+    pub async fn chat_holding(
+        &self,
+        id: &ConversationId,
+    ) -> Result<ConversationId, ConversationError> {
+        let record = load_conversation(self.inner.metadata.as_ref(), id)
+            .await?
+            .ok_or(ConversationError::NotFound)?;
+        Ok(record.side_of().unwrap_or(id).clone())
+    }
+
     pub(in crate::application::service) async fn hold_beside(
         &self,
         source: &ConversationId,

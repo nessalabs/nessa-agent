@@ -1010,12 +1010,17 @@ export function chatNamed(
 }
 
 export function chatSpokenOf(
-  state: Pick<WorkspaceState, "sessions" | "transcripts" | "chatPlaces" | "gateways">,
+  state: Pick<
+    WorkspaceState,
+    "sessions" | "sideChats" | "transcripts" | "chatPlaces" | "gateways"
+  >,
   writtenIn: string,
   id: string,
 ): SessionSummary | undefined {
-  const at = (gatewayId: string) =>
-    entry(state.sessions, chatNamed(state, qualifyEntityId(gatewayId, id)))
+  const at = (gatewayId: string) => {
+    const named = chatNamed(state, qualifyEntityId(gatewayId, id))
+    return entry(state.sessions, named) ?? entry(state.sideChats, named)
+  }
   return at(outputsAt(state, writtenIn)) ?? at(parseQualifiedId(writtenIn).gatewayId)
 }
 

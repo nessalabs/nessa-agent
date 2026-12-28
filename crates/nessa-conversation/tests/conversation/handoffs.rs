@@ -1094,6 +1094,46 @@ async fn spec_sidechat_002_what_a_side_chats_agent_asks_is_told_by_its_own_view(
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_sidechat_001_a_side_chat_continues_when_its_limit_resets() {
+    let fixture = Fixture::new();
+    let schedule = fixture.schedules(false).await;
+    let source = fixture.create().await;
+    fixture.turn(&source, "first").await;
+    let side = new_id();
+    beside(&fixture, &source, &side).await.unwrap();
+    fixture.blocked(&side, "limit", AgentId::CLAUDE).await;
+    assert!(schedule.open(&side.to_string()).await.unwrap().is_none());
+    schedule
+        .set_preference(true, ScheduleActor::system(), 2)
+        .await
+        .unwrap();
+    let service = fixture.service.clone();
+    let scan = tokio::spawn(async move { service.run_scheduled_messages().await });
+    tokio::time::timeout(BOUND, async {
+        while schedule.open(&side.to_string()).await.unwrap().is_none() {
+            tokio::time::sleep(POLL).await;
+        }
+    })
+    .await
+    .expect("the scan finds the side chat");
+    scan.abort();
+    assert!(schedule.open(&source.to_string()).await.unwrap().is_none());
+    fixture.retire().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_sidechat_001_a_side_chat_is_shown_where_its_chat_is() {
+    let fixture = Fixture::new();
+    let source = fixture.create().await;
+    let side = new_id();
+    beside(&fixture, &source, &side).await.unwrap();
+    for id in [&source, &side] {
+        assert_eq!(fixture.service.chat_holding(id).await.unwrap(), source);
+    }
+    fixture.retire().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn spec_sidechat_004_a_side_chat_goes_with_its_chat() {
     let fixture = Fixture::new();
     let source = fixture.create().await;

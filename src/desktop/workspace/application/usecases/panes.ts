@@ -61,6 +61,7 @@ import {
   toggled,
   withPanes,
   type WorkspaceState,
+  chatHolding,
   chatNamed,
   type TurnAsked,
 } from "../workspace-state"
@@ -120,8 +121,7 @@ function openItem(
 }
 
 function listedChat(state: WorkspaceState, sessionId: string): PaneItem {
-  const named = chatNamed(state, sessionId)
-  return sessionItem(sessionOf(state, named)?.sideOf ?? named)
+  return sessionItem(chatHolding(state, chatNamed(state, sessionId)))
 }
 
 export function openSession(
@@ -129,16 +129,16 @@ export function openSession(
   { sessionId, pane, turn }: { sessionId: string; pane?: PaneKey; turn?: TurnPlace },
 ): WorkspaceState {
   const item = listedChat(state, sessionId)
-  return askTurn(openItem(state, { item, pane }), item, turn)
+  return askTurn(openItem(state, { item, pane }), sessionId, turn)
 }
 
 function askTurn(
   state: WorkspaceState,
-  item: PaneItem,
+  sessionId: string,
   place: TurnPlace | undefined,
 ): WorkspaceState {
-  if (place && item.kind === "session")
-    return { ...state, turnAsked: { sessionId: item.sessionId, place } }
+  if (place)
+    return { ...state, turnAsked: { sessionId: chatNamed(state, sessionId), place } }
   return state.turnAsked === null ? state : { ...state, turnAsked: null }
 }
 
@@ -285,7 +285,11 @@ export function openBeside(
   },
 ): WorkspaceState {
   const item = listedChat(state, sessionId)
-  return askTurn(openItemBeside(state, { item, target, side, room, replace }), item, turn)
+  return askTurn(
+    openItemBeside(state, { item, target, side, room, replace }),
+    sessionId,
+    turn,
+  )
 }
 
 export function canOpenBeside(

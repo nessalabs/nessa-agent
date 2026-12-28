@@ -11,6 +11,7 @@ import {
 import type { ArtifactSource, TerminalSource } from "../../../workspace/application/ports"
 import { TerminalOpenError } from "../../../workspace/model/terminal"
 import { ArtifactRefused } from "../../../workspace/model/artifacts"
+import type { FilePart } from "../../../workspace/model/transcript"
 import { workspaceActions } from "../../../workspace/adapters/store/slice"
 import {
   fakeSource,
@@ -107,6 +108,27 @@ describe("[APPTAB-004|unit|opens-in-the-apps-place] a tab an app was allowed", (
     store.dispatch(selectTab(app, leadTab))
     expect(places().shown).toEqual({ kind: "project", project: app })
     expect(tabsOf(places(), app).front).toBe(leadTab)
+  })
+
+  it("SIDECHAT-001: opens a side chat's artifact, and its chat for the side chat itself", async () => {
+    const { store, places, session } = await window()
+    const held = store.getState().workspace.sessions[session]!
+    store.dispatch(
+      workspaceActions.updatesReceived({
+        sessions: [{ ...held, id: "side", sideOf: session }],
+      }),
+    )
+    store.dispatch(showProject(app))
+    const chat = { kind: "session", sessionId: "side" } as const
+    expect(store.dispatch(openAppTab(ask({ tab: chat })))).toBe(true)
+    expect(tabsOf(places(), app).front).toBe(`chat:${session}`)
+    store.dispatch(placesActions.leadShown({ project: app, draftId: "d" }))
+    const file = { kind: "file", artifactId: "a1", name: "Plan" } as unknown as FilePart
+    const artifact = { kind: "artifact", gatewayId: "local", sessionId: "side", file }
+    expect(store.dispatch(openAppTab(ask({ tab: artifact as ReadyTab })))).toBe(true)
+    expect(tabsOf(places(), app).tabs).toContainEqual(
+      expect.objectContaining({ kind: "artifact" }),
+    )
   })
 
   it("says so when the chat is not loaded here", async () => {

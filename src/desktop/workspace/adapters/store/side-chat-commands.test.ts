@@ -1,6 +1,11 @@
 import { expect, it } from "vitest"
 import { fakeSource, settle, testStore } from "../../testing"
-import { listedSessions, paneIds, sideChatOf } from "../../application/workspace-state"
+import {
+  chatSpokenOf,
+  listedSessions,
+  paneIds,
+  sideChatOf,
+} from "../../application/workspace-state"
 import { shownSessionIds } from "../../application/usecases/updates"
 import { emptyTranscript } from "../../model/transcript"
 import {
@@ -118,6 +123,17 @@ it("SIDECHAT-001: approving, answering and stopping work in it while its chat is
   expect(
     await store.dispatch(stopTurn({ sessionId: "a-side", initiator: "person" })),
   ).toBe("not-asked")
+})
+
+it("SIDECHAT-001: a link to a message in it opens its chat and finds the message there", async () => {
+  const { store, start, state } = await ready()
+  await start("a")
+  store.dispatch(openSession({ sessionId: "b" }))
+  const turn = { turnId: "turn", reply: true }
+  store.dispatch(openSession({ sessionId: "a-side", turn }))
+  expect(paneIds(state().panes)).toEqual(["a"])
+  expect(state().turnAsked).toEqual({ sessionId: "a-side", place: turn })
+  expect(chatSpokenOf(state(), "b", "a-side")?.id).toBe("a-side")
 })
 
 it("SIDECHAT-001: what is opened from it opens in its chat's panel", async () => {
