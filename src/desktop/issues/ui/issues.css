@@ -1437,7 +1437,6 @@
   color: var(--foreground);
   font: inherit;
   font-size: 13.5px;
-  resize: none;
 }
 
 .issue-comment-box textarea::placeholder,
@@ -1610,7 +1609,6 @@
   font: inherit;
   font-size: 15px;
   line-height: 1.55;
-  resize: none;
 }
 
 .issues-new-problem {
