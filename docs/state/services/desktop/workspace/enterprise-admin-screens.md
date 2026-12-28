@@ -49,7 +49,7 @@ Enterprise page, which appears once the joined enterprise's view arrives.
 | Fact | Owner | The window |
 | --- | --- | --- |
 | The invite's enterprise, organization, origin and fingerprint | the gateway (`enterprise.getInvite`, no network) | shows them; never derives the fingerprint |
-| Whether an invite waits for this organization | the gateway (`enterprise.getWaitingInvite`) | the header's button says Start instead of Join, and opens on the review |
+| Whether an invite waits for this organization | the gateway (`enterprise.getWaitingInvite`) | the header also has Start, which opens on the review |
 | Whether a join happened | the gateway (`enterprise.join`) | closes the dialog and reads the status again |
 | The invite token and its fingerprint after `enterprise.createInvite` | the gateway | shows both once, with Copy |
 | Who the admins are, the invites, the people | the gateway's held view and authority | shows the answer; rereads after a change |

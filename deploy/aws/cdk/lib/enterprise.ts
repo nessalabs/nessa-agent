@@ -23,7 +23,6 @@ export class Enterprise extends Construct {
     const identity = new secretsmanager.CfnSecret(this, "Identity", {
       description:
         "The enterprise server's key and certificate. Every organization that joined trusts this one.",
-      secretString: "none",
     })
     identity.cfnOptions.condition = runs
     identity.applyRemovalPolicy(RemovalPolicy.RETAIN)

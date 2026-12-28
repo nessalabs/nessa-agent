@@ -518,7 +518,7 @@ export function JoinEnterprise({ onJoined }: { onJoined: () => void }) {
 }
 
 function JoinWith({ admin, onJoined }: { admin: EnterpriseAdmin; onJoined: () => void }) {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState<"start" | "join" | null>(null)
   const [read] = useAnsweredTeamRead(
     useCallback(() => admin.waitingInvite(), [admin]),
     "waiting-invite",
@@ -527,16 +527,25 @@ function JoinWith({ admin, onJoined }: { admin: EnterpriseAdmin; onJoined: () =>
   const waiting = (read.kind === "read" && read.value) || undefined
   return (
     <>
-      <Button variant="inverse" size="30" onClick={() => setOpen(true)}>
-        {waiting ? "Start enterprise…" : "Join an enterprise…"}
+      <Button
+        variant={waiting ? "tinted" : "inverse"}
+        size="30"
+        onClick={() => setOpen("join")}
+      >
+        Join an enterprise…
       </Button>
+      {waiting ? (
+        <Button variant="inverse" size="30" onClick={() => setOpen("start")}>
+          Start enterprise…
+        </Button>
+      ) : null}
       {open ? (
         <JoinDialog
           admin={admin}
-          {...(waiting && { waiting })}
+          {...(open === "start" && waiting && { waiting })}
           onChanged={onJoined}
-          onJoined={() => setOpen(false)}
-          onCancel={() => setOpen(false)}
+          onJoined={() => setOpen(null)}
+          onCancel={() => setOpen(null)}
         />
       ) : null}
     </>

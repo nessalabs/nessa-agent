@@ -401,7 +401,6 @@ test("[AWSDEP-025|test|the-enterprise-has-its-own-place] the enterprise server s
 test("[AWSDEP-025|test|a-certificate-of-its-own] the enterprise's certificate names the gateway's address, is made once and outlives the instance, and the root's key is not kept", () => {
   const room = mkdtempSync(join(tmpdir(), "nessa-enterprise-"))
   const at = (name: string) => join(room, name)
-  writeFileSync(at("secret"), "none")
   writeFileSync(
     at("stack.env"),
     "NESSA_AWS_REGION='r'\nNESSA_ENTERPRISE_IDENTITY_SECRET_ARN='s'\nNESSA_GATEWAY_ADDRESS='team.example.com'\nNESSA_DEPLOYMENT_ID='abc'\n",
@@ -409,9 +408,11 @@ test("[AWSDEP-025|test|a-certificate-of-its-own] the enterprise's certificate na
   writeFileSync(
     at("aws"),
     `#!/bin/bash
-[ ! -e "${room}/refuses" ] || exit 1
+[ ! -e "${room}/refuses" ] || { echo "ThrottlingException" >&2; exit 254; }
 case "$2" in
-  get-secret-value) cat "${room}/secret"; echo ;;
+  get-secret-value)
+    [ -e "${room}/secret" ] || { echo "ResourceNotFoundException" >&2; exit 254; }
+    cat "${room}/secret"; echo ;;
   put-secret-value) cp "\${4#file://}" "${room}/secret" ;;
 esac
 `,
@@ -463,7 +464,7 @@ esac
   const [[secret, resource]] = ofType("AWS::SecretsManager::Secret").filter(
     ([, each]) => each.Condition === "RunsEnterprise",
   )
-  assert.equal(resource.Properties.SecretString, "none")
+  assert.deepEqual(Object.keys(resource.Properties).sort(), ["Description"])
   assert.deepEqual(given.PolicyDocument.Statement, [
     {
       Sid: "KeepTheEnterpriseIdentity",

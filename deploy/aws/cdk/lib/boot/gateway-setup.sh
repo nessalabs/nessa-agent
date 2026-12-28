@@ -253,8 +253,8 @@ secret() { aws secretsmanager "$@" --region "$NESSA_AWS_REGION" --secret-id "$NE
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cd "$work"
-secret get-secret-value --query SecretString > kept
-if [ "$(cat kept)" = none ]; then
+if ! secret get-secret-value --query SecretString > kept 2> refused; then
+  grep -q ResourceNotFoundException refused || { cat refused >&2; exit 1; }
   openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 3650 \
     -subj "/CN=Nessa enterprise root" \
     -addext "basicConstraints=critical,CA:TRUE,pathlen:0" \
