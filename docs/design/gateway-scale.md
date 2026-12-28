@@ -2,7 +2,7 @@
 
 How many conversations one gateway holds at once, what each one costs, and
 what stops the next tenfold. The check is `pnpm test:scale`
-(`scripts/scale/gateway-scale.mjs`); it runs nightly in
+(`verification/eval/enterprise/gateway-scale.ts`); it runs nightly in
 `.github/workflows/gateway-scale.yml` and by hand at any numbers.
 
 ## The check
