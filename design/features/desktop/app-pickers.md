@@ -51,6 +51,10 @@ A page draws none of them. It never learns what else was in the list, only the c
   agent asks is the window's name for a screen reader (Saurav, 2026-12-28).
 - **Files are shown but can't be chosen**, so a person sees where they are.
 - A team server's folders are not offered: they aren't the person's.
+- **The system's folder dialog is kept only for installing an app from a folder,** where
+  the Mac app itself reads what was chosen. It can show only the Mac's own folders, so a
+  project on another computer can't use it. Files are still picked with the system's
+  dialog (Saurav, 2026-12-28: "this should be the default folder picker").
 
 ## States
 
@@ -93,8 +97,10 @@ stateDiagram-v2
   Required scenarios: named-in-place, escape-makes-nothing, refused-name-stays, lost-answer
 - **APPPICK-006**: A folder or a computer that doesn't answer says why and can be asked again. It can't be chosen, and neither can anything on a computer that left while the window was open.
   Required scenarios: closed-folder, asks-again, computer-left
-- **APPPICK-008**: Pressing the end of the breadcrumb, or `/` or `~` in the list, lets a person type a path. `~` is the home folder of the computer shown. Enter goes there. Choose goes there and chooses it. A refused path stays to be changed, with the reason. One that is left with Escape, or by going elsewhere, changes nothing, even when the computer answers later.
+- **APPPICK-008**: Pressing the end of the breadcrumb, or `/` or `~` in the list, lets a person type a path. `~` is the home folder of the computer shown. Enter goes there. Choose goes there and chooses it. A refused path stays to be changed: the field's outline turns red until the next key, and the reason is its tooltip and is said to a screen reader (Saurav, 2026-12-28: "users will know"). One that is left with Escape, or by going elsewhere, changes nothing, even when the computer answers later.
   Required scenarios: reads-a-path, goes-to-a-path, starts-with-a-key, refused-path-stays, left-alone, laid-out, laid-out-webkit
+- **APPPICK-009**: Nessa's own questions for a folder use this window: where a new project's agents work, and which folder a project is linked to. It shows the computer the project is on, over SSH or in the cloud too, and no other. A project on a team server is asked for no folder.
+  Required scenarios: new-project, its-computer
 
 ## Who owns what
 
@@ -105,7 +111,8 @@ stateDiagram-v2
 | Where the folder window is, and back and forward | `folder-picker/model/folder-view.ts` |
 | What a typed path means | `typedPath` in `folder-picker/model/folder-view.ts`; whether it is there, the gateway of that computer |
 | What is in a folder | The gateway of that computer, through `folder-picker/adapters/gateway/machine-folders.ts` |
-| Which computers there are | `folder-picker/model/picker-machines.ts`, from the window's gateways |
+| Which computers there are, and the one a project is on | `folder-picker/model/picker-machines.ts`, from the window's gateways |
+| Whether a folder may be used | The gateway that computer runs, when the project is made or the folder is linked |
 
 ## Verification of APPPICK-007
 

@@ -468,7 +468,6 @@ export function channelFailure(error: unknown): ChannelFailure {
 
 export interface PathPicker {
   home(): Promise<string | null>
-  folder(): Promise<string | null>
   resources(kind: "files" | "folders"): Promise<readonly string[]>
   drops?(watch: PathDropWatch): () => void
 }

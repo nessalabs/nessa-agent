@@ -3,19 +3,19 @@ import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { sampleMachineFolders } from "../../../folder-picker/testing"
+import { MachineFoldersContext } from "../../../folder-picker/ui/machine-folders-context"
+import { ClockProvider } from "../../../../clock"
 import { makeDesktopStore } from "../../../store"
 import { createQuestionFlights } from "../../application/question-flights"
-import {
-  LinkedFolderError,
-  type LinkedFolders,
-  type PathPicker,
-} from "../../application/ports"
+import { LinkedFolderError, type LinkedFolders } from "../../application/ports"
 import { fakeSource, keptFilter, roomyGrid, settle } from "../../testing"
 import { LinkedFoldersSetting } from "./linked-folders"
 
 let host: HTMLDivElement
 let root: Root
 beforeEach(() => {
+  Element.prototype.scrollIntoView = () => {}
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   host = document.createElement("div")
   document.body.append(host)
@@ -30,12 +30,10 @@ afterEach(async () => {
 async function shown({
   link,
   list,
-  picked = "/work/figures",
   picker = true,
 }: {
   link?: LinkedFolders["link"]
   list?: (linked: readonly string[]) => Promise<readonly string[]>
-  picked?: string | null
   picker?: boolean
 } = {}) {
   let linked = ["/work/brand"]
@@ -51,11 +49,6 @@ async function shown({
     },
     answer: async () => {},
   }
-  const paths: PathPicker = {
-    home: async () => null,
-    folder: async () => picked,
-    resources: async () => [],
-  }
   const store = makeDesktopStore({
     workspace: fakeSource(),
     now: () => 1000,
@@ -64,12 +57,17 @@ async function shown({
     overviewFilter: keptFilter(),
     questionFlights: createQuestionFlights(),
     linkedFolders: folders,
-    ...(picker ? { paths } : {}),
   })
   await act(async () =>
     root.render(
       <Provider store={store}>
-        <LinkedFoldersSetting channelId="desktop" />
+        <MachineFoldersContext.Provider
+          value={picker ? sampleMachineFolders() : undefined}
+        >
+          <ClockProvider now={() => 1_000} elapsed={() => 1_000}>
+            <LinkedFoldersSetting channelId="desktop" />
+          </ClockProvider>
+        </MachineFoldersContext.Provider>
       </Provider>,
     ),
   )
@@ -86,19 +84,47 @@ const press = async (selector: string) => {
   await act(settle)
 }
 
+const inWindow = async (selector: string, text: string) => {
+  let found: HTMLElement | undefined
+  await vi.waitFor(async () => {
+    await act(settle)
+    found = [
+      ...document.querySelectorAll<HTMLElement>(`[data-folder-window] ${selector}`),
+    ].find((each) => each.textContent === text)
+    expect(found).toBeDefined()
+  })
+  return found as HTMLElement
+}
+const chooseDesktop = async () => {
+  await press("[data-link-folder]")
+  const row = await inWindow('[role="option"]', "Desktop")
+  await act(async () =>
+    row.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 })),
+  )
+  await act(settle)
+  const choose = await inWindow("button", "Choose")
+  await act(async () => choose.click())
+  await act(settle)
+}
+const desktop = "/Users/saurav/Desktop"
+
 describe("FOLDERLINK-008: linked folders in project settings", () => {
   it("lists them, links the one that is chosen and takes one back", async () => {
     await shown()
     expect(rows()).toEqual(["/work/brand"])
-    await press("[data-link-folder]")
-    expect(rows()).toEqual(["/work/brand", "/work/figures"])
+    await chooseDesktop()
+    expect(rows()).toEqual(["/work/brand", desktop])
     await press('[aria-label="Unlink brand"]')
-    expect(rows()).toEqual(["/work/figures"])
+    expect(rows()).toEqual([desktop])
   })
 
   it("changes nothing when choosing is called off", async () => {
-    await shown({ picked: null })
+    await shown()
     await press("[data-link-folder]")
+    const cancel = await inWindow("button", "Cancel")
+    await act(async () => cancel.click())
+    await act(settle)
+    expect(document.querySelector("[data-folder-window]")).toBeNull()
     expect(rows()).toEqual(["/work/brand"])
     expect(host.querySelector("[role=alert]")).toBeNull()
   })
@@ -106,7 +132,7 @@ describe("FOLDERLINK-008: linked folders in project settings", () => {
   it("says why a folder wasn't linked, and keeps the list", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {})
     await shown({ link: () => Promise.reject(new LinkedFolderError("not-allowed")) })
-    await press("[data-link-folder]")
+    await chooseDesktop()
     expect(host.querySelector("[role=alert]")?.textContent).toBe(
       "You can’t change this project.",
     )
@@ -132,7 +158,7 @@ describe("FOLDERLINK-008: linked folders in project settings", () => {
     })
     expect(rows()).toEqual(["/work/brand"])
     isAllowed = false
-    await press("[data-link-folder]")
+    await chooseDesktop()
     expect(rows()).toEqual([])
     expect(host.querySelector("[role=status]")?.textContent).toContain("Only someone who")
     expect(host.querySelectorAll("button")).toHaveLength(0)
