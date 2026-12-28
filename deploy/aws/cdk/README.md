@@ -198,8 +198,9 @@ In Microsoft Entra, the first three are for the platform "Single-page
 application" (the app and the web window finish the sign-in from a page), and
 the last, which the phone uses, is for "Mobile and desktop applications".
 Entra takes the `http://127.0.0.1` address only through the app's manifest,
-and addresses with a query only in an app without personal accounts. None of
-this has been tried on a real tenant yet.
+and addresses with a query only in an app without personal accounts. With
+that, `nessa login` in a terminal is not expected to work, since it uses the
+same address without a page. None of this has been tried on a real tenant yet.
 
 | Provider | `IdentityIssuer` | Also |
 | --- | --- | --- |

@@ -121,7 +121,7 @@ A local emulator (`just aws-mock`) exercises template deployment, Secrets Manage
 - An update's change set keeps the stack's tags.
 - `aws configure export-credentials --format process` answers for a single
   sign-on profile, and what it says when the sign-on has expired.
-- A company's own sign-in (Okta and Microsoft Entra) signs a member in end to end.
+- A company's own sign-in (Okta and Microsoft Entra) signs a member in end to end: from the app, the web window, the phone and `nessa login`.
 - The gateway's name answers `/health` over TLS with the release header once
   the boot has finished.
 - Route 53's `ListHostedZonesByName` begins its list at the name asked for, so
