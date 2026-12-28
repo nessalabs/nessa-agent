@@ -265,7 +265,7 @@ owner's own devices may call:
 - manifest grant `projects.read`, which paired readers do not hold;
 - a new owner rule in the conversation access Cedar policy, new
   `AccessAction` variants, and no `readers.cedar` rule;
-- not in the owner-phone allowlist;
+- the owner's phone calls them as its owner;
 - a new admission lane `changeReads`, with its limit row;
 - all four on the owner's CLI and MCP surface (`changes.list`,
   `changes.readFile` and `changes.getGuide` are read only), with no

@@ -19,7 +19,7 @@ use nessa_conversation_stores::conversation_test_support::{
     RecordingModeExecutionAudit, RecordingTurnOriginAudit, TestClock, Unlisted, DELETION_BUDGETS,
 };
 use nessa_gateway_frame::testing::{ask, owner, person, Said, SignedIn};
-use nessa_gateway_sessions::stand_ins::{StandInDoor, StandInPhone, StandInTimes};
+use nessa_gateway_sessions::stand_ins::{StandInDoor, StandInTimes};
 use nessa_gateway_sessions::{RunningArea, SendingArea, ServiceRunning, ServiceSending, Standings};
 use nessa_session_store::RecordStorage;
 use nessa_session_view::domain::ConversationId;
@@ -39,7 +39,6 @@ fn sending(service: &ConversationService) -> SendingArea {
     let person = || Arc::new(SignedIn::now("person", "org", MembershipRole::Admin));
     SendingArea {
         door: Arc::new(StandInDoor::default()),
-        phone: Arc::new(StandInPhone::default()),
         standings: Standings {
             access: person(),
             clock: person(),

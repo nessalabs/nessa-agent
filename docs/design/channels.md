@@ -60,8 +60,7 @@ sequenceDiagram
 `projects.list` answers a page per frame: the channels in the order they were
 made. A cut page names its last channel as
 `cursor`, and `projects.list {after}` goes on from there. The client reads every
-page. An owner phone's creation is checked against the preset the
-conversation will start in, its channel's when it names none.
+page.
 
 ## Ids and retries
 

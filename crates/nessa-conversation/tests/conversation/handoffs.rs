@@ -463,7 +463,27 @@ impl Fixture {
         .unwrap_or_else(|_| panic!("usage-limit turn settles; {seen}"));
     }
 
+    fn without_schedules() -> Self {
+        Self::with_wiring(|_, _, wiring| wiring.scheduled_messages = None)
+    }
+
     async fn restart(self) -> Self {
+        self.restart_with_wiring(|_, _, _| {}).await
+    }
+
+    async fn restart_without_schedules(self) -> Self {
+        self.restart_with_wiring(|_, _, wiring| wiring.scheduled_messages = None)
+            .await
+    }
+
+    async fn restart_with_wiring(
+        self,
+        configure: impl FnOnce(
+            &Arc<RecordStorage>,
+            &Arc<LocalConversationStore>,
+            &mut crate::application::ConversationWiring,
+        ),
+    ) -> Self {
         let Self {
             clock: _,
             service,
@@ -478,7 +498,7 @@ impl Fixture {
         drop(service);
         storage.shutdown().await.unwrap();
         drop((storage, metadata, claude, codex));
-        Self::in_directory(_directory)
+        Self::in_directory_with_wiring(_directory, configure)
     }
 
     async fn retire(self) {
@@ -1211,18 +1231,21 @@ async fn a_fork_reaching_a_target_another_fork_just_made_is_refused() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_switch_is_refused_while_a_restart_left_a_turn_owed() {
-    let fixture = Fixture::with_wiring(|_, metadata, wiring| {
-        wiring.unfinished_turns = Some(crate::application::UnfinishedTurnsWiring {
-            marks: metadata.clone(),
-            backoff: FailureBackoff {
-                first: Duration::ZERO,
-                most: Duration::ZERO,
-                attempts: 8,
-            },
-        });
-    });
+    let fixture = Fixture::new();
     let id = fixture.create().await;
     fixture.turn(&id, "first").await;
+    let fixture = fixture
+        .restart_with_wiring(|_, metadata, wiring| {
+            wiring.unfinished_turns = Some(crate::application::UnfinishedTurnsWiring {
+                marks: metadata.clone(),
+                backoff: FailureBackoff {
+                    first: Duration::ZERO,
+                    most: Duration::ZERO,
+                    attempts: 8,
+                },
+            });
+        })
+        .await;
     let marks: Arc<dyn UnfinishedTurns> = fixture.metadata.clone();
     marks.mark(&id).await.unwrap();
 
@@ -1790,8 +1813,9 @@ async fn pending_selection_recovery_retains_its_refusal_when_selection_matches_a
         .unwrap());
     schedule.release_submit(&row.execution_id).await.unwrap();
     drop(schedule);
-    let fixture = fixture.restart().await;
+    let fixture = fixture.restart_without_schedules().await;
     assert!(fixture.switch(&id, "away-before-recovery").await.unwrap());
+    let fixture = fixture.restart().await;
     let schedule = fixture.schedules(true).await;
     let connection =
         Connection::open(fixture._directory.path().join("gateway/scheduled.sqlite3")).unwrap();
@@ -2008,7 +2032,7 @@ async fn an_applied_pre_fix_selection_still_refuses_its_continuation_after_retur
             .unwrap());
         drop(connection);
         drop(schedule);
-        let fixture = fixture.restart().await;
+        let fixture = fixture.restart_without_schedules().await;
         assert!(fixture.switch(&id, "old-away").await.unwrap());
         assert!(fixture
             .service
@@ -2046,6 +2070,7 @@ async fn an_applied_pre_fix_selection_still_refuses_its_continuation_after_retur
             .await
             .unwrap()
             .is_none());
+        let fixture = fixture.restart().await;
         let schedule = fixture.schedules(enabled).await;
         let connection =
             Connection::open(fixture._directory.path().join("gateway/scheduled.sqlite3")).unwrap();
@@ -2988,7 +3013,7 @@ async fn spec_model_060_competing_settlement_one_invalidation() {
 }
 
 async fn saved_mode_before_commit() -> (Fixture, ConversationId, ConversationModelId) {
-    let fixture = Fixture::new().with_models();
+    let fixture = Fixture::without_schedules().with_models();
     let id = fixture.create().await;
     fixture.turn(&id, "first").await;
     fixture

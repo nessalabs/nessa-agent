@@ -9,7 +9,7 @@ use nessa_contract_sessions::shapes::{
     QuestionsAnswerParams, QuestionsReadParams, QuestionsReadResult, ReviewsAnswerParams,
     ReviewsCancelParams, ReviewsReadParams, ReviewsReadResult, SessionQuestionChoice,
 };
-use nessa_conversation::application::{AccessAction, QuestionChoiceInput, RulePrincipal};
+use nessa_conversation::application::{QuestionChoiceInput, RulePrincipal};
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_product_values::shapes::SessionMutationResult;
 use nessa_product_values::{Method, ReadBack, SharedRefusal};
@@ -80,8 +80,7 @@ impl AnsweringArea {
     where
         M::Error: ReadBack,
     {
-        let (door, act) = (self.door.as_ref(), AccessAction::Act);
-        open::<M>(door, caller, chat, caller.frame(), act)
+        open::<M>(self.door.as_ref(), caller, chat, caller.frame())
             .await
             .map_err(NotOpened::told)
     }
@@ -90,8 +89,6 @@ impl AnsweringArea {
         &self,
         caller: &Caller,
     ) -> Result<PermissionCaller, Refused<E>> {
-        let allowed = self.phone.may_remember(caller).await;
-        allowed.map_err(|shut| NotOpened::Shut(shut).told())?;
         let standing = self.standings.of(caller).await.map_err(Refused::Shared)?;
         if let Some(rules) = &self.rules {
             rules.may_remember(standing).map_err(|failed| {

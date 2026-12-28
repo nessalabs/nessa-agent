@@ -94,13 +94,16 @@ async fn a_recovered_model_change_cancels_the_open_continuation() {
         Some("scheduled")
     );
     let metadata = prepared.service.inner.metadata.clone();
+    let storage = prepared.service.inner.storage.clone();
     prepared.service.shutdown().await.unwrap();
     let (mut service, _, _, _, _) =
         mode_fixture_with_wiring(crate::application::ConversationWiring {
             scheduled_messages: Some(store.clone()),
             ..Default::default()
         });
-    Arc::get_mut(&mut service.inner).unwrap().metadata = metadata;
+    let inner = Arc::get_mut(&mut service.inner).unwrap();
+    inner.metadata = metadata;
+    inner.storage = storage;
     let recovered = tokio::time::timeout(
         Duration::from_secs(5),
         service.read(prepared.id.clone(), caller()),

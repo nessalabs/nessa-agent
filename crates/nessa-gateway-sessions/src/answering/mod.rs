@@ -13,7 +13,7 @@ use nessa_gateway_frame::Routes;
 use crate::door::{ChatDoor, Commanded, Opened};
 use crate::permission_rules::KeptRules;
 use crate::refusals::NotRun;
-use crate::standings::{PhoneDoor, Standings};
+use crate::standings::Standings;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Asked {
@@ -63,7 +63,6 @@ pub trait Questions: Send + Sync {
 
 pub struct AnsweringArea {
     pub door: Arc<dyn ChatDoor>,
-    pub phone: Arc<dyn PhoneDoor>,
     pub standings: Standings,
     pub rules: Option<Arc<dyn KeptRules>>,
     pub reviews: Arc<dyn Reviews>,

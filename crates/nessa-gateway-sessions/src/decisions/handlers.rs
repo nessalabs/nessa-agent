@@ -13,9 +13,7 @@ use nessa_contract_sessions::shapes::{
     DecisionsSetHelperParams, DecisionsSetHelperResult, DecisionsShowAnywayParams,
     DecisionsShowAnywayResult, SessionsListDecisionsParams, SessionsListDecisionsResult,
 };
-use nessa_conversation::application::{
-    AccessAction, EasyChoices, HelperSettingsChange, HelperSettingsKey,
-};
+use nessa_conversation::application::{EasyChoices, HelperSettingsChange, HelperSettingsKey};
 use nessa_conversation::asks_wire::told_ask;
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_product_values::shapes::SessionErrorCode;
@@ -89,7 +87,6 @@ impl Handle<SessionsListDecisions> for DecisionsArea {
             caller,
             &params.session_id,
             caller.frame(),
-            AccessAction::Act,
         )
         .await?;
         let read = self.chats.asked_in(chat).await?;
@@ -112,7 +109,6 @@ impl Handle<DecisionsSetAutoPick> for DecisionsArea {
             caller,
             &params.session_id,
             caller.frame(),
-            AccessAction::Act,
         )
         .await?;
         let paused = self.chats.pause_pick(chat, &params.ask_id, params.paused);

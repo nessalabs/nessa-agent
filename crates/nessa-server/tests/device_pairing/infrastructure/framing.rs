@@ -4,7 +4,10 @@ use nessa_auth_pairing::{
     domain::pairing::AttemptId,
 };
 use nessa_protocol::pairing::{
-    wire::{decode_request, encode_refused, encode_request, NativePairingRequest, NativeWireError},
+    wire::{
+        decode_request, encode_refused, encode_request, NativePairingRequest, NativeWireError,
+        MAX_ENROLLMENT_ENVELOPE_BYTES,
+    },
     EnrollmentChannel, NativeFrameError,
 };
 use std::{
@@ -188,7 +191,8 @@ fn native_framing_retains_partial_io_and_output() {
 fn native_framing_refuses_oversize_before_body_and_accepts_exact() {
     let (server, mut peer, _, _) = peers();
     let mut channel = EnrollmentChannel::new(server);
-    peer.write_all(&4097u32.to_be_bytes()).unwrap();
+    peer.write_all(&(MAX_ENROLLMENT_ENVELOPE_BYTES as u32 + 1).to_be_bytes())
+        .unwrap();
     peer.flush().unwrap();
     assert_eq!(
         channel.receive_envelope(),
@@ -204,11 +208,11 @@ fn native_framing_refuses_oversize_before_body_and_accepts_exact() {
     let mut receiver = EnrollmentChannel::new(server);
     let mut sender = EnrollmentChannel::new(client);
     let mut exact = encode_refused().unwrap();
-    exact.resize(4096, b' ');
+    exact.resize(MAX_ENROLLMENT_ENVELOPE_BYTES, b' ');
     sender.send_envelope(&exact).unwrap();
     assert_eq!(receiver.receive_envelope().unwrap(), exact);
     assert_eq!(
-        sender.send_envelope(&vec![b' '; 4097]),
+        sender.send_envelope(&vec![b' '; MAX_ENROLLMENT_ENVELOPE_BYTES + 1]),
         Err(NativeFrameError::Wire(NativeWireError::TooLarge))
     );
     let valid = encode_refused().unwrap();

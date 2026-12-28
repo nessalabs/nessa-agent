@@ -99,74 +99,7 @@
       }
     },
     "actions": {
-      "product.request": {
-        "appliesTo": {
-          "principalTypes": ["Phone"],
-          "resourceTypes": ["Scope"],
-          "context": {
-            "type": "Record",
-            "attributes": {
-              "method": {
-                "type": "String",
-                "required": false
-              },
-              "publishedAction": {
-                "type": "String",
-                "required": false
-              }
-            },
-            "additionalAttributes": false
-          }
-        }
-      },
-      "sessions.create": {
-        "appliesTo": {
-          "principalTypes": ["Phone"],
-          "resourceTypes": ["Scope"],
-          "context": {
-            "type": "Record",
-            "attributes": {
-              "requestedMode": {
-                "type": "String",
-                "required": false
-              },
-              "defaultMode": {
-                "type": "String",
-                "required": true
-              }
-            },
-            "additionalAttributes": false
-          }
-        }
-      },
-      "conversation.input": {
-        "appliesTo": {
-          "principalTypes": ["Phone"],
-          "resourceTypes": ["Scope"],
-          "context": {
-            "type": "Record",
-            "attributes": {
-              "linkedFiles": {
-                "type": "Long",
-                "required": true
-              }
-            },
-            "additionalAttributes": false
-          }
-        }
-      },
-      "conversation.remember": {
-        "appliesTo": {
-          "principalTypes": ["Phone"],
-          "resourceTypes": ["Scope"],
-          "context": {
-            "type": "Record",
-            "attributes": {},
-            "additionalAttributes": false
-          }
-        }
-      },
-      "phone.context": {
+      "phone.act": {
         "appliesTo": {
           "principalTypes": ["Phone"],
           "resourceTypes": ["Scope"],

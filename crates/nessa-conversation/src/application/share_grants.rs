@@ -70,7 +70,7 @@ pub async fn binding_of(
     receivers: &dyn ReceiverAuthority,
     context: &AuthContext,
 ) -> Result<Option<ReceiverBinding>, ReadRefusal> {
-    let binding = receivers.resolve(context.credential_id()).await?;
+    let binding = receivers.paired_device(context.credential_id()).await?;
     if let Some(binding) = &binding {
         if !binding.active {
             return Err(ReadRefusal::Unauthorized);

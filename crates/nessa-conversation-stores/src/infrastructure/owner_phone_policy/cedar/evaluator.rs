@@ -1,6 +1,4 @@
-use crate::application::{
-    OwnerPhoneDecision, OwnerPhoneOperation, OwnerPhonePolicyEvaluator, OwnerPhonePolicyFacts,
-};
+use crate::application::{OwnerPhoneDecision, OwnerPhonePolicyEvaluator, OwnerPhonePolicyFacts};
 use cedar_policy::{
     Authorizer, Context, Decision, Entities, EntityId, EntityTypeName, EntityUid, PolicyId,
     PolicySet, Request, Schema, ValidationMode, Validator,
@@ -70,7 +68,6 @@ impl OwnerPhonePolicyEvaluator for CedarOwnerPhonePolicyEvaluator {
             phone(&facts),
             facts.gateway.id().as_str(),
             facts.gateway.organization_id().as_str(),
-            facts.operation,
         )
     }
 }
@@ -99,7 +96,6 @@ impl CedarOwnerPhonePolicyEvaluator {
         phone: serde_json::Value,
         gateway: &str,
         organization: &str,
-        operation: OwnerPhoneOperation<'_>,
     ) -> Result<OwnerPhoneDecision, AccessError> {
         let credential = phone["credential"]
             .as_str()
@@ -107,37 +103,6 @@ impl CedarOwnerPhonePolicyEvaluator {
             .to_owned();
         let principal = uid("NessaPhone::Phone", &credential)?;
         let scope = uid("NessaPhone::Scope", gateway)?;
-        let (action_name, request_context) = match operation {
-            OwnerPhoneOperation::Linkage => ("phone.context", serde_json::json!({})),
-            OwnerPhoneOperation::ProductMethod {
-                method,
-                published_action,
-            } => {
-                let mut context = serde_json::json!({"method": method});
-                if let Some(action) = published_action {
-                    context["publishedAction"] = action.into();
-                }
-                ("product.request", context)
-            }
-            OwnerPhoneOperation::Creation {
-                requested_mode,
-                default_mode,
-            } => {
-                let mut context = serde_json::json!({"defaultMode": default_mode});
-                if let Some(mode) = requested_mode {
-                    context["requestedMode"] = mode.into();
-                }
-                ("sessions.create", context)
-            }
-            OwnerPhoneOperation::SubmissionInput { linked_files } => {
-                let count = i64::try_from(linked_files).map_err(|_| AccessError::Unavailable)?;
-                (
-                    "conversation.input",
-                    serde_json::json!({"linkedFiles": count}),
-                )
-            }
-            OwnerPhoneOperation::Remember => ("conversation.remember", serde_json::json!({})),
-        };
         let entities = Entities::from_json_value(
             serde_json::json!([
                 {"uid": {"type": "NessaPhone::Phone", "id": credential}, "attrs": phone, "parents": []},
@@ -147,11 +112,15 @@ impl CedarOwnerPhonePolicyEvaluator {
             Some(&self.schema),
         )
         .map_err(|_| AccessError::Unavailable)?;
-        let action = uid("NessaPhone::Action", action_name)?;
-        let context = Context::from_json_value(request_context, Some((&self.schema, &action)))
-            .map_err(|_| AccessError::Unavailable)?;
-        let request = Request::new(principal, action, scope, context, Some(&self.schema))
-            .map_err(|_| AccessError::Unavailable)?;
+        let action = uid("NessaPhone::Action", "phone.act")?;
+        let request = Request::new(
+            principal,
+            action,
+            scope,
+            Context::empty(),
+            Some(&self.schema),
+        )
+        .map_err(|_| AccessError::Unavailable)?;
         let response = self
             .authorizer
             .is_authorized(&request, &self.policies, &entities);

@@ -71,7 +71,7 @@ modelCheck:
 ---
 # Pair, approve and revoke a linked device
 
-Settings → Connections → Linked devices shows the gateway's current linking state. Pair a device asks for a short-lived code; a claimed request shows a fingerprint for approval or denial. A paired owner phone has full conversation access. A PeerRead gateway requires separate conversation shares; a same-person link adds no capability.
+Settings → Connections → Linked devices shows the gateway's current linking state. Pair a device asks for a short-lived code; a claimed request shows a fingerprint for approval or denial. A paired owner phone may do what its owner may. A PeerRead gateway requires separate conversation shares; a same-person link adds no capability.
 
 These charts follow the desktop reducer and its displayed invitation/device evidence. The gateway remains the authorization and physical enrollment owner. A sample window without a gateway offers no pairing action.
 

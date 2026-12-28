@@ -128,8 +128,8 @@ fn recovery_request_retains_exact_original_uuid_and_digest() {
 }
 
 #[test]
-fn largest_valid_complete_replies_fit_unchanged_enrollment_bound() {
-    assert_eq!(MAX_ENROLLMENT_ENVELOPE_BYTES, 4096);
+fn largest_valid_complete_replies_fit_the_enrollment_bound() {
+    assert_eq!(MAX_ENROLLMENT_ENVELOPE_BYTES, 8192);
     for escaped in [
         "\"".repeat(MAX_IDENTIFIER_BYTES),
         "\\".repeat(MAX_IDENTIFIER_BYTES),

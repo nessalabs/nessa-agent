@@ -58,8 +58,8 @@ Sources, each quoted where a rule below rests on it:
 
 - **AUTHZ-007**: Everything a person reads, works with or administers has its own permission. Those of administration count only for an active admin. A method asks for one of them, and a credential that holds one can do that and nothing else.
   Required scenarios: one-permission-one-thing, work-is-what-methods-ask, administration-is-an-admins
-- **AUTHZ-008**: A credential that does all of a person's own reading and work holds every one of those permissions: the owner's, the desktop window's, `nessa mcp`'s, a hosted person's and an outside app's key for chats. The owner's phone holds only what the methods its app may call ask for, and any other paired device only what a paired reader may call.
-  Required scenarios: holds-all-work, a-first-sign-in-holds-all-work, phone-holds-what-it-calls, a-person-holds-only-listed-permissions, a-pairing-is-read-back-with-what-it-gave, an-old-phone-is-no-share-target
+- **AUTHZ-008**: A credential that does all of a person's own reading and work holds every one of those permissions: the owner's, the desktop window's, `nessa mcp`'s, a hosted person's and an outside app's key for chats. The owner's phone holds every permission its owner does, administration included, and any other paired device only what a paired reader may call.
+  Required scenarios: holds-all-work, a-first-sign-in-holds-all-work, phone-holds-what-its-owner-holds, a-person-holds-only-listed-permissions, a-pairing-is-read-back-with-what-it-gave, an-old-phone-is-no-share-target
 - **AUTHZ-009**: A permission the gateway does not know allows nothing, is said once in its log and never stops it from starting. The gateway names, in the list of credentials, each one to make again: one with no permission it knows, or a paired device that no longer holds what its pairing gave. Such a device is refused at sign-in, still belongs to the person it was linked to until it is removed, and can be paired again.
   Required scenarios: a-word-is-known-when-someone-may-be-given-it, every-kind-and-path-is-asked, a-credential-with-an-unknown-word-loads-and-recovers, a-phone-whose-signed-words-changed-loads-and-is-refused, a-webhook-with-an-unknown-word-loads-and-can-be-removed, an-unfinished-webhook-with-an-unknown-word-does-not-stop-the-start, a-linked-gateway-with-an-unknown-word-keeps-its-link, a-window-joins-a-panel-with-an-unknown-word-without-it, made-again-is-listed
 
@@ -130,8 +130,8 @@ Administration, for an active admin only:
 | `voice.manage` | Administer voice calls. | 3 |
 | `window.manage` | Administer the desktop window. | 1 |
 
-What the owner's phone holds is the list `ownerPhone` in the same file, and what any
-other paired device or a paired gateway holds is `pairedReader`: the stored records of
+What the owner's phone holds is all of them, with the pairing's own first
+([OPHONE-002](../desktop/owner-phone-scope.md)), and what any other paired device or a paired gateway holds is `pairedReader`: the stored records of
 the sessions shared with it, and their artifacts.
 
 A credential issued now can do what one issued before the split could, with these

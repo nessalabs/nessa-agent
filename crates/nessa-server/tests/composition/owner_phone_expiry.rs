@@ -144,10 +144,10 @@ async fn expired_resume(elapse_at: usize, expected_prior: &str) {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn signed_resume_expires_approved_original_without_pairing() {
-    expired_resume(2, "approved").await;
+    expired_resume(3, "approved").await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn signed_resume_expires_staging_original_and_fences_its_actual_receiver() {
-    expired_resume(3, "staging").await;
+    expired_resume(5, "staging").await;
 }

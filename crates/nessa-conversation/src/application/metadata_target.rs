@@ -27,25 +27,6 @@ pub async fn load_conversation(
     Ok(record)
 }
 
-pub async fn load_conversations(
-    repository: &dyn ConversationRepository,
-    ids: &[ConversationId],
-) -> Result<Vec<Option<Conversation>>, ConversationError> {
-    if ids.is_empty() {
-        return Ok(Vec::new());
-    }
-    let records = repository.load_many(ids).await?;
-    if records.len() != ids.len() {
-        return Err(ConversationError::Storage(StorageError::IdentityMismatch));
-    }
-    for (id, record) in ids.iter().zip(&records) {
-        if let Some(record) = record.as_ref() {
-            validate_target(id, record)?;
-        }
-    }
-    Ok(records)
-}
-
 #[derive(Clone)]
 pub struct ConversationMetadataReader {
     repository: Arc<dyn ConversationRepository>,

@@ -539,18 +539,6 @@
       "docs.setPresence": "Whoever may read a doc may be in it.",
       "docs.leave": "Whoever may read a doc may be in it."
     },
-    "ownerPhone": [
-      "sessions.history",
-      "agents.read",
-      "artifacts.change",
-      "artifacts.read",
-      "issues.change",
-      "issues.read",
-      "machines.read",
-      "projects.read",
-      "sessions.change",
-      "sessions.read"
-    ],
     "pairedReader": ["sessions.history", "artifacts.read"],
     "gatewayReader": ["machines.read", "agents.read"],
     "secondChecks": {

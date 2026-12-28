@@ -1,8 +1,8 @@
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_session_view::domain::ConversationId;
 
-use super::{conversation, read_access, socket::admit_grant, state::ProductRouteState};
-use crate::conversation::application::{AccessAction, ConversationError};
+use super::{conversation, socket::admit_grant, state::ProductRouteState};
+use crate::conversation::application::ConversationError;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChatClosed {
@@ -27,9 +27,6 @@ impl ChatsForHooks {
         let forbidden = |_| ChatClosed::Forbidden;
         let granted = admit_grant(&self.0, session, "sessions.change").await;
         granted.map_err(forbidden)?;
-        let target =
-            read_access::admit_command_target(&self.0, session, chat, AccessAction::Act).await;
-        target.map_err(forbidden)?;
         let chats = self.0.conversation.service.as_ref();
         let chats = chats.ok_or(ChatClosed::NotConfigured)?;
         let asks = conversation::caller(session, format!("cloud-hook-check-{chat}"));
