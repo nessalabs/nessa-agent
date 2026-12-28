@@ -5,17 +5,19 @@ fn read(line: &str) -> Option<PushCommand> {
     PushCommand::read(&argv)
 }
 
-fn named(from: PushSource, to: Option<&str>) -> Option<PushCommand> {
+fn named(from: PushSource, to: Option<PushDestination>) -> Option<PushCommand> {
     Some(PushCommand::Named {
         remote: "origin".into(),
         from,
-        to: to.map(str::to_owned),
+        to,
     })
 }
 
 #[test]
 fn spec_pushreview_001_a_plain_push_is_read() {
     let work = || PushSource::Branch("work".into());
+    let branch = PushDestination::Branch("main".into());
+    let either = PushDestination::BranchOrTag("main".into());
     for (line, expected) in [
         ("git push", Some(PushCommand::AsConfigured { remote: None })),
         (
@@ -26,10 +28,10 @@ fn spec_pushreview_001_a_plain_push_is_read() {
         ),
         ("git push -u origin work", named(work(), None)),
         ("git push origin HEAD", named(PushSource::Head, None)),
-        ("git push origin +work:main", named(work(), Some("main"))),
+        ("git push origin +work:main", named(work(), Some(either))),
         (
             "git push --force origin refs/heads/work:refs/heads/main",
-            named(work(), Some("main")),
+            named(work(), Some(branch)),
         ),
     ] {
         assert_eq!(read(line), expected, "{line}");
@@ -98,4 +100,30 @@ fn spec_pushreview_004_settings_that_send_more_or_elsewhere() {
     ] {
         assert!(set(key, value), "{key}");
     }
+}
+
+#[test]
+fn spec_pushreview_004_a_remote_kept_under_other_names() {
+    let kept = |fetched: &[&str]| {
+        let settings: Vec<_> = fetched
+            .iter()
+            .map(|fetched| ("remote.origin.fetch".to_owned(), (*fetched).to_owned()))
+            .collect();
+        keeps_branches_under_their_names(&settings, "origin")
+    };
+    let usual = "+refs/heads/*:refs/remotes/origin/*";
+    let one = "+refs/heads/main:refs/remotes/origin/main";
+    assert!(kept(&[usual]));
+    assert!(kept(&[one, "refs/tags/*:refs/tags/*"]));
+    for other in [
+        "+refs/heads/*:refs/remotes/origin/prefix/*",
+        "+refs/heads/main:refs/remotes/origin/work",
+        "+refs/heads/*:refs/remotes/other/*",
+        "+refs/pull/*/head:refs/remotes/origin/pr/*",
+        "refs/heads/main",
+    ] {
+        assert!(!kept(&[other]), "{other}");
+        assert!(!kept(&[usual, other]), "{other}");
+    }
+    assert!(!kept(&[]));
 }

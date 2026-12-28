@@ -258,6 +258,15 @@ impl Waiting {
     }
 
     async fn part_on(&self, surface: &str, offset: u64, most: usize) -> (Vec<u8>, u64) {
+        self.asked_part(surface, offset, most).await.unwrap()
+    }
+
+    async fn asked_part(
+        &self,
+        surface: &str,
+        offset: u64,
+        most: usize,
+    ) -> Result<(Vec<u8>, u64), ConversationError> {
         let by = ConversationCaller {
             surface_id: surface.into(),
             ..caller()
@@ -265,7 +274,6 @@ impl Waiting {
         self.service
             .permission_review(self.chat.clone(), by, self.review.clone(), offset, most)
             .await
-            .unwrap()
     }
 
     async fn whole(&self) -> Value {
@@ -334,11 +342,23 @@ async fn spec_pushreview_007_the_review_is_read_when_the_push_is_not() {
     assert_eq!(shown.get("push"), None);
     assert_eq!(shown["toolName"], "Bash");
     *waiting.repository.fails.lock().unwrap() = false;
+    *waiting.audit.fails.lock().unwrap() = true;
+    assert_eq!(waiting.whole().await.get("push"), None);
+}
+
+#[tokio::test]
+async fn spec_pushreview_006_a_later_part_that_can_not_follow_is_refused() {
+    let waiting = Waiting::on("Bash", json!({"command": "git push"})).await;
+    let unbegun = waiting.asked_part("phone", 1, 40).await;
+    assert!(matches!(unbegun, Err(ConversationError::InvalidInput)));
     let (_, with_push) = waiting.part(0, 40).await;
     *waiting.audit.fails.lock().unwrap() = true;
-    let (_, without) = waiting.part(1, 40).await;
-    assert!(without < with_push, "a later part asks too");
-    assert_eq!(waiting.whole().await.get("push"), None);
+    let refused = waiting.asked_part("phone", 40, 40).await;
+    assert!(matches!(refused, Err(ConversationError::InvalidInput)));
+    let (_, without) = waiting.part(0, 40).await;
+    assert!(without < with_push);
+    let (_, same) = waiting.part(40, 40).await;
+    assert_eq!(same, without);
 }
 
 #[tokio::test(start_paused = true)]

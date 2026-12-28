@@ -885,8 +885,11 @@ async fn spec_pushreview_002_a_new_branch_gets_what_the_remote_lacks() {
     commit(dir, "mine");
     let pushed = told(would_push(dir, "git push -u origin work").await);
     assert_eq!(pushed, to("origin/work", &["mine"]));
-    let renamed = told(would_push(dir, "git push origin work:theirs").await);
-    assert_eq!(renamed, to("origin/theirs", &["mine"]));
+    let line = "git push origin work:refs/heads/theirs";
+    assert_eq!(
+        told(would_push(dir, line).await),
+        to("origin/theirs", &["mine"])
+    );
 }
 
 #[tokio::test]
@@ -945,6 +948,37 @@ async fn spec_pushreview_004_what_git_would_refuse_or_change_is_not_told() {
     git(dir, &["checkout", "-q", "--detach"]);
     assert_eq!(would_push(dir, "git push").await, None);
     assert_eq!(would_push(dir, "git push origin HEAD").await, None);
+}
+
+#[tokio::test]
+async fn spec_pushreview_004_a_destination_that_may_be_a_tag() {
+    let Pushable { work, _remote } = pushable();
+    let dir = work.path();
+    git(dir, &["push", "-q", "origin", "main:refs/tags/release"]);
+    commit(dir, "second");
+    for line in [
+        "git push --force origin HEAD:release",
+        "git push origin main:release",
+    ] {
+        assert_eq!(would_push(dir, line).await, None, "{line}");
+    }
+    let line = "git push origin main:main";
+    assert!(would_push(dir, line).await.is_some());
+    git(dir, &["tag", "main", "HEAD~1"]);
+    assert_eq!(would_push(dir, "git push origin HEAD:main").await, None);
+}
+
+#[tokio::test]
+async fn spec_pushreview_004_a_remote_kept_under_other_names() {
+    let Pushable { work, _remote } = pushable();
+    let dir = work.path();
+    let other = "+refs/heads/*:refs/remotes/origin/prefix/*";
+    git(dir, &["config", "remote.origin.fetch", other]);
+    git(dir, &["fetch", "-q"]);
+    commit(dir, "second");
+    for line in ["git push", "git push origin main"] {
+        assert_eq!(would_push(dir, line).await, None, "{line}");
+    }
 }
 
 #[tokio::test]

@@ -90,9 +90,12 @@ impl ConversationService {
             nessa_timer::clock::timeout_at(until, may).await,
             Ok(Some(true))
         );
-        let before = live.shown_pushes.shown().get(&reader).cloned();
-        if let (true, Some(before)) = (offset > 0, before) {
-            return Ok(before.filter(|_| may));
+        if offset > 0 {
+            let before = live.shown_pushes.shown().get(&reader).cloned();
+            return match before.ok_or(ConversationError::InvalidInput)? {
+                Some(_) if !may => Err(ConversationError::InvalidInput),
+                before => Ok(before),
+            };
         }
         let push = match may {
             true => {

@@ -21,7 +21,7 @@ pub use project_folder::{
     NameMatch, SearchWords, MAX_SEARCH_WORDS, MAX_SHOWN_LINE_CHARS,
 };
 pub use push::{
-    sends_only_what_is_named, Push, PushCommand, PushSource, PushedCommit, MAX_COMMIT_TITLE_CHARS,
-    MAX_PUSHED_COMMITS,
+    keeps_branches_under_their_names, sends_only_what_is_named, Push, PushCommand, PushDestination,
+    PushSource, PushedCommit, MAX_COMMIT_TITLE_CHARS, MAX_PUSHED_COMMITS,
 };
 pub use text::{is_binary, line_count, BINARY_SNIFF_BYTES, MAX_HASHED_BYTES, MAX_TEXT_BYTES};

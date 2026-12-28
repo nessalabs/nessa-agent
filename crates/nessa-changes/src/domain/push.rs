@@ -31,6 +31,12 @@ pub enum PushSource {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PushDestination {
+    Branch(String),
+    BranchOrTag(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PushCommand {
     AsConfigured {
         remote: Option<String>,
@@ -38,7 +44,7 @@ pub enum PushCommand {
     Named {
         remote: String,
         from: PushSource,
-        to: Option<String>,
+        to: Option<PushDestination>,
     },
 }
 
@@ -80,7 +86,7 @@ impl PushCommand {
             [remote, refspec] => {
                 let refspec = refspec.strip_prefix('+').unwrap_or(refspec);
                 let (from, to) = match refspec.split_once(':') {
-                    Some((from, to)) => (from, Some(branch_name(to)?)),
+                    Some((from, to)) => (from, Some(PushDestination::read(to)?)),
                     None => (refspec, None),
                 };
                 let from = match from {
@@ -98,6 +104,22 @@ impl PushCommand {
     }
 }
 
+impl PushDestination {
+    fn read(name: &str) -> Option<Self> {
+        let branch = branch_name(name)?;
+        Some(match name == branch {
+            true => Self::BranchOrTag(branch),
+            false => Self::Branch(branch),
+        })
+    }
+
+    pub fn name(&self) -> &str {
+        match self {
+            Self::Branch(name) | Self::BranchOrTag(name) => name,
+        }
+    }
+}
+
 impl PushedCommit {
     pub fn new(id: ObjectId, title: &str) -> Self {
         let shown = title.chars().map(|character| match character {
@@ -111,22 +133,45 @@ impl PushedCommit {
     }
 }
 
+fn of_remote<'a>(key: &'a str, remote: &str) -> Option<&'a str> {
+    key.strip_prefix("remote.")?
+        .strip_prefix(remote)?
+        .strip_prefix('.')
+}
+
+pub fn keeps_branches_under_their_names(settings: &[(String, String)], remote: &str) -> bool {
+    let kept = format!("refs/remotes/{remote}/");
+    let is_plain = |fetched: &str| {
+        let fetched = fetched.strip_prefix('+').unwrap_or(fetched);
+        let sides = fetched.split_once(':').and_then(|(there, here)| {
+            Some((
+                there.strip_prefix("refs/heads/")?,
+                here.strip_prefix(&kept)?,
+            ))
+        });
+        sides.is_some_and(|(there, here)| there == here)
+    };
+    let mut fetched = settings
+        .iter()
+        .filter(|(key, _)| of_remote(key, remote) == Some("fetch"))
+        .map(|(_, fetched)| fetched.as_str())
+        .filter(|fetched| !fetched.ends_with(":refs/tags/*"))
+        .peekable();
+    fetched.peek().is_some() && fetched.all(is_plain)
+}
+
 pub fn sends_only_what_is_named(settings: &[(String, String)], remote: &str) -> bool {
     let is_on = |value: &str| !matches!(value, "false" | "no" | "off" | "0");
-    settings.iter().all(|(key, value)| {
-        let of_remote = key
-            .strip_prefix("remote.")
-            .and_then(|rest| rest.strip_prefix(remote))
-            .and_then(|rest| rest.strip_prefix('.'));
-        match (key.as_str(), of_remote) {
+    settings.iter().all(
+        |(key, value)| match (key.as_str(), of_remote(key, remote)) {
             (_, Some("push" | "pushurl")) => false,
             (_, Some("mirror")) => !is_on(value),
             ("push.default", _) => value != "matching",
             ("push.followtags" | "submodule.recurse", _) => !is_on(value),
             ("push.recursesubmodules", _) => matches!(value.as_str(), "check" | "no" | "false"),
             _ => true,
-        }
-    })
+        },
+    )
 }
 
 fn branch_name(name: &str) -> Option<String> {

@@ -5,8 +5,9 @@ use nessa_changes::application::{
     Tracked, TrackedRow, Untracked, UntrackedPath, WorktreeKind, WorktreeRead,
 };
 use nessa_changes::domain::{
-    sends_only_what_is_named, BlobHasher, ChangedStatus, ObjectFormat, ObjectId, Push, PushCommand,
-    PushSource, PushedCommit, RepoPath, GITLINK_MODE, MAX_PUSHED_COMMITS,
+    keeps_branches_under_their_names, sends_only_what_is_named, BlobHasher, ChangedStatus,
+    ObjectFormat, ObjectId, Push, PushCommand, PushDestination, PushSource, PushedCommit, RepoPath,
+    GITLINK_MODE, MAX_PUSHED_COMMITS,
 };
 use std::collections::HashMap;
 use std::ffi::OsStr;
@@ -42,7 +43,7 @@ pub struct GitRepositoryReader(pub(crate) Arc<Git>);
 struct Pushing {
     remote: String,
     from: String,
-    to: String,
+    to: PushDestination,
 }
 
 pub(crate) struct Git {
@@ -340,7 +341,7 @@ impl Git {
             .filter(|_| named.is_none_or(|named| named == remote))
             .map(|to| Pushing {
                 remote: remote.to_owned(),
-                to: to.to_owned(),
+                to: PushDestination::Branch(to.to_owned()),
                 from,
             }))
     }
@@ -350,7 +351,7 @@ impl Git {
         repository: &RepositoryRoot,
         remote: &str,
         from: &PushSource,
-        to: Option<&str>,
+        to: Option<&PushDestination>,
         settings: &[(String, String)],
     ) -> Result<Option<Pushing>, SourceError> {
         let remotes = self.must(&repository.root, Some(repository.format), &["remote"])?;
@@ -379,7 +380,7 @@ impl Git {
         };
         Ok(from.map(|from| Pushing {
             remote: remote.to_owned(),
-            to: to.unwrap_or(&from).to_owned(),
+            to: to.cloned().unwrap_or(PushDestination::Branch(from.clone())),
             from,
         }))
     }
@@ -395,7 +396,7 @@ impl Git {
                 self.configured_push(repository, remote.as_deref())?
             }
             PushCommand::Named { remote, from, to } => {
-                self.named_push(repository, remote, from, to.as_deref(), &settings)?
+                self.named_push(repository, remote, from, to.as_ref(), &settings)?
             }
         };
         let Some(Pushing { remote, from, to }) = pushing else {
@@ -406,6 +407,7 @@ impl Git {
             return Ok(None);
         };
         if !sends_only_what_is_named(&settings, &remote)
+            || !keeps_branches_under_their_names(&settings, &remote)
             || !self.goes_where_it_comes_from(repository, &remote)?
         {
             return Ok(None);
@@ -420,7 +422,14 @@ impl Git {
                 .parse::<u64>()
                 .map_err(|_| SourceError::GitFailed("rev-list answered no count".into()))
         };
-        let there = self.commit(root, format, &format!("refs/remotes/{remote}/{to}"))?;
+        let branch = to.name();
+        let there = self.commit(root, format, &format!("refs/remotes/{remote}/{branch}"))?;
+        if let PushDestination::BranchOrTag(name) = &to {
+            let tag = self.commit(root, format, &format!("refs/tags/{name}"))?;
+            if there.is_none() || tag.is_some() {
+                return Ok(None);
+            }
+        }
         let already_there = match &there {
             Some(there) if count(there.as_str(), tip.as_str())? > 0 => return Ok(None),
             Some(there) => there.as_str().to_owned(),
@@ -457,7 +466,7 @@ impl Git {
         let more = total.saturating_sub(commits.len() as u64);
         Ok(Some(Push {
             remote,
-            branch: to,
+            branch: to.name().to_owned(),
             commits,
             more,
         }))
