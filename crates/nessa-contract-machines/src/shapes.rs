@@ -212,6 +212,17 @@ pub enum AgentRuntimeUpdate {
     Possible,
     #[serde(rename = "running")]
     Running,
+}
+impl AgentRuntimeUpdate {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Possible => "possible",
+            Self::Running => "running",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum AgentRuntimeUpdateTrouble {
     #[serde(rename = "failed")]
     Failed,
     #[serde(rename = "timed_out")]
@@ -221,11 +232,9 @@ pub enum AgentRuntimeUpdate {
     #[serde(rename = "not_recorded")]
     NotRecorded,
 }
-impl AgentRuntimeUpdate {
+impl AgentRuntimeUpdateTrouble {
     pub fn as_str(self) -> &'static str {
         match self {
-            Self::Possible => "possible",
-            Self::Running => "running",
             Self::Failed => "failed",
             Self::TimedOut => "timed_out",
             Self::NotEnough => "not_enough",
@@ -277,6 +286,8 @@ pub struct AgentRuntimeStatus {
     pub update_command: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub update: Option<AgentRuntimeUpdate>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub update_trouble: Option<AgentRuntimeUpdateTrouble>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notes: Option<Vec<AgentRuntimeNote>>,
     pub generation: u64,

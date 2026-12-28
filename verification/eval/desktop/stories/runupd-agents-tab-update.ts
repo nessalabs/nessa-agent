@@ -4,13 +4,13 @@ import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import {
   dialog,
   fakeProgram,
+  headerButton,
   openAgentsTab,
   row,
   rowLabel,
   settled,
   statusOf,
   typePath,
-  updateFrom,
 } from "../pages/agents-tab.ts"
 
 export default story(
@@ -38,23 +38,26 @@ export default story(
         "the outdated copy to be pinned",
       )
       await dialog(page).getByRole("button", { name: "Done" }).click()
-      const said = page.evaluate(
-        () =>
-          new Promise<string[]>((resolve) => {
-            const words: string[] = []
-            const read = () => {
-              const label = document
-                .querySelector('[data-agent-runtime="codex"] .agent-runtime-words + *')
-                ?.textContent?.trim()
-              if (label && label !== words.at(-1)) words.push(label)
-              if (words.includes("Updating") && label === "Ready") resolve(words)
-              else requestAnimationFrame(read)
-            }
-            read()
-          }),
+      await page.evaluate(() => {
+        const said: string[] = []
+        Object.assign(window, { said })
+        const read = () => {
+          const label = document
+            .querySelector('[data-agent-runtime="codex"] .agent-runtime-words + *')
+            ?.textContent?.trim()
+          if (label && label !== said.at(-1)) said.push(label)
+          requestAnimationFrame(read)
+        }
+        read()
+      })
+      await headerButton(page, "Update").click()
+      const said = await waitFor(
+        () => page.evaluate(() => (window as unknown as { said: string[] }).said),
+        (words) => words.length > 1 && words.at(-1) === "Ready",
+        abort,
+        "codex's row to say Ready",
       )
-      await updateFrom(page, "Update")
-      assert.deepEqual(await said, ["Needs update", "Updating", "Ready"])
+      assert.deepEqual(said, ["Needs update", "Updating", "Ready"])
       assert.equal(await rowLabel(page, "codex"), "Ready")
       const updated = await statusOf(owner, "codex")
       assert.equal(updated.state, "ready")
@@ -62,7 +65,7 @@ export default story(
       assert.equal(program.runs().filter((run) => run === "update").length, 1)
 
       const generation = updated.generation
-      await updateFrom(page, "Refresh")
+      await headerButton(page, "Refresh").click()
       await waitFor(
         () => statusOf(owner, "codex"),
         (status) => status.generation > generation && status.state === "ready",

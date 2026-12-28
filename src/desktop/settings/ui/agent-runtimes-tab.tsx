@@ -7,7 +7,7 @@ import type {
   AgentRuntimeInvalidReason,
   AgentRuntimeNote,
   AgentRuntimeStatus,
-  AgentRuntimeUpdate,
+  AgentRuntimeUpdateTrouble,
 } from "@nessa/client/internal"
 import type { RuntimeCommandProblem } from "../adapters/agent-runtimes-gateway"
 import type { CatalogLaunch } from "../model/catalog-enable"
@@ -104,10 +104,7 @@ export function problemText(problem: RuntimeCommandProblem): string {
   }
 }
 
-const updateTroubles: Record<
-  Exclude<AgentRuntimeUpdate, "possible" | "running">,
-  string
-> = {
+const updateTroubles: Record<AgentRuntimeUpdateTrouble, string> = {
   failed: "The update failed.",
   timed_out: "The update took too long.",
   not_enough: "Still not ready after updating.",
@@ -115,10 +112,7 @@ const updateTroubles: Record<
 }
 
 function troubleOf(status: AgentRuntimeStatus): string | undefined {
-  const { update } = status
-  return update === undefined || update === "possible" || update === "running"
-    ? undefined
-    : updateTroubles[update]
+  return status.updateTrouble && updateTroubles[status.updateTrouble]
 }
 
 const shown: Record<AgentRuntimeStatus["state"], Shown> = {
@@ -157,12 +151,16 @@ const shown: Record<AgentRuntimeStatus["state"], Shown> = {
   },
 }
 
+const updatingWord = "Updating"
+
 function rowDetail(
   label: { tone: StatusLabelTone; word: string },
   fromCatalog: boolean | undefined,
 ): string {
   const problem =
-    label.tone === "bad" || label.tone === "warning" ? label.word : undefined
+    label.tone === "bad" || label.tone === "warning" || label.word === updatingWord
+      ? label.word
+      : undefined
   if (!fromCatalog) return problem ?? ""
   return problem ? joined(problem, "from the catalog") : "From the catalog"
 }
@@ -220,7 +218,7 @@ function statusOf(
   source: AgentRuntimesSource,
   status: AgentRuntimeStatus,
 ): { tone: StatusLabelTone; word: string } {
-  if (source.isUpdating(status.agent)) return { tone: "active", word: "Updating" }
+  if (source.isUpdating(status.agent)) return { tone: "active", word: updatingWord }
   const checking = source.isChecking(status.agent)
   if (checking) return { tone: "active", word: "Checking" }
   if (status.state === "ready" && status.provisional)
@@ -344,7 +342,7 @@ export function AgentRuntimesTab() {
                   <StatusMark
                     tone={label.tone}
                     word={label.word}
-                    spoken={label.tone !== "bad" && label.tone !== "warning"}
+                    spoken={rowDetail(label, false) === ""}
                   />
                 </button>
               </li>

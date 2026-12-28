@@ -252,7 +252,8 @@ fn spec_hostrt_024_status_from_inputs() {
     let band = standard();
     let decision = decide(&candidates, false, CaptureView::Ready, Some(&band));
     let status = status(StatusInputs {
-        update: None,
+        can_update: false,
+        mark: UpdateMark::None,
         agent: AgentId::CLAUDE,
         generation: 7,
         candidates: &candidates,
@@ -272,14 +273,49 @@ fn spec_hostrt_024_status_from_inputs() {
 }
 
 #[test]
-fn spec_runupd_023_a_running_update_shows_even_when_none_is_possible_any_more() {
+fn spec_runupd_025_trouble_is_told_apart_from_what_can_be_done_now() {
     use nessa_types::agents::runtimes::{RuntimeUpdateState, UpdateTrouble};
-    let running = Some(RuntimeUpdateState::Running);
-    let trouble = Some(RuntimeUpdateState::Trouble(UpdateTrouble::TimedOut));
-    assert_eq!(shown_update(false, running), running);
-    assert_eq!(shown_update(true, running), running);
-    assert_eq!(shown_update(false, trouble), None);
-    assert_eq!(shown_update(true, trouble), trouble);
-    assert_eq!(shown_update(false, None), None);
-    assert_eq!(shown_update(true, None), Some(RuntimeUpdateState::Possible));
+    let failed = UpdateMark::Trouble(UpdateTrouble::TimedOut);
+    let (running, possible) = (
+        Some(RuntimeUpdateState::Running),
+        Some(RuntimeUpdateState::Possible),
+    );
+    for (mark, can, update, trouble) in [
+        (UpdateMark::Running, false, running, None),
+        (UpdateMark::Running, true, running, None),
+        (failed, false, None, Some(UpdateTrouble::TimedOut)),
+        (failed, true, possible, Some(UpdateTrouble::TimedOut)),
+        (UpdateMark::None, false, None, None),
+        (UpdateMark::None, true, possible, None),
+    ] {
+        assert_eq!((mark.shown(can), mark.trouble()), (update, trouble));
+    }
+}
+
+#[test]
+fn spec_runupd_023_only_a_program_nessa_would_start_or_one_too_old_or_blocked_updates() {
+    let catalog = nessa_catalog::infrastructure::baseline().unwrap();
+    let catalog = nessa_catalog::application::CatalogReader::current(&catalog);
+    let rules = catalog.runtimes().agent(AgentId::CLAUDE).unwrap();
+    let band = rules.bands.first().unwrap();
+    let candidates = [verified(CandidateRank::LoginPath, "/login/claude", "0.9.0")];
+    for (state, updates) in [
+        (RuntimeState::Ready, true),
+        (RuntimeState::Outdated, true),
+        (RuntimeState::Blocked, true),
+        (RuntimeState::Shadowed, false),
+        (RuntimeState::Missing, false),
+        (RuntimeState::Invalid, false),
+        (RuntimeState::Unresolved, false),
+        (RuntimeState::Resolving, false),
+        (RuntimeState::Managed, false),
+    ] {
+        let decision = Decision {
+            state,
+            chosen: Some(0),
+            ..decide(&candidates, false, CaptureView::Ready, Some(&standard()))
+        };
+        let plan = update_plan(&candidates, &decision, rules, band);
+        assert_eq!(plan.is_some(), updates, "{state:?}");
+    }
 }

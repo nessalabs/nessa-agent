@@ -153,7 +153,7 @@ pub(super) fn agent_updates(
     };
     let home = HostRuntimeSettings::of_this_process(Default::default()).home;
     let audit = DurableUpdateAudit::new(namespace, Arc::new(super::local_auth::SystemClock))?;
-    let updater = LocalRuntimeUpdater::of_this_process(home);
+    let updater = LocalRuntimeUpdater::new(home, Arc::new(super::agent::process_environment));
     Ok(Arc::new(UpdateCommands::new(
         Arc::new(updater),
         Arc::new(audit),

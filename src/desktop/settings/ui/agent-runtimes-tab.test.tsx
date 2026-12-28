@@ -317,12 +317,22 @@ describe("Settings › Connections › Agents", () => {
 
   it("RUNUPD-026: a failed update says why, shows the command and can be tried again", async () => {
     await render(idle)
-    await listed("a", old(3, { update: "not_enough" }))
+    await listed("a", old(3, { updateTrouble: "not_enough" }))
     expect(row("kiro")?.textContent).toContain("Update failed")
     await click(row("kiro"))
     expect(dialog()?.textContent).toContain("Still not ready after updating.")
     expect(dialog()?.textContent).toContain("kiro-cli update")
     expect(button("Update", dialog() ?? document)?.disabled).toBe(false)
+  })
+
+  it("RUNUPD-026: an update that left no program says that it failed", async () => {
+    await render(idle)
+    await listed("a", status("kiro", 3, { state: "missing", updateTrouble: "timed_out" }))
+    expect(row("kiro")?.textContent).toContain("Update failed")
+    expect(button("Update", header)?.disabled).toBe(true)
+    await click(row("kiro"))
+    expect(dialog()?.textContent).toContain("The update took too long.")
+    expect(button("Update", dialog() ?? document)).toBeUndefined()
   })
 
   it("RUNUPD-026: a refused update stops saying Updating and says why", async () => {

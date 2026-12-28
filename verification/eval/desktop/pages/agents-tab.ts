@@ -97,10 +97,5 @@ export async function settled(page: Page, agent: string, abort: AbortSignal) {
   )
 }
 
-export async function updateFrom(page: Page, name: "Update" | "Refresh") {
-  await page
-    .locator(settingsPanel)
-    .getByRole("button", { name, exact: true })
-    .first()
-    .click()
-}
+export const headerButton = (page: Page, name: "Update" | "Refresh") =>
+  page.locator(".settings-header-actions").getByRole("button", { name, exact: true })

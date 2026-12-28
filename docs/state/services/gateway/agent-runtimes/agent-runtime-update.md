@@ -20,14 +20,16 @@ model:
   config: tla/services/gateway/AgentRuntimeUpdate.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-28T22:05:18.142Z
+  date: 2026-12-28T22:30:03.643Z
   config: tla/services/gateway/AgentRuntimeUpdate.cfg
-  modelDigest: ae651f39bb9c79eab9aa3649edd5f3a0200820be2d2cce61060f5b240d8ce608
-  states: 1584
+  modelDigest: 5092ef1ee9fb180843bb5e96d883d4bbd7df00c292491c4fcb0c86ea2d4de181
+  states: 873
   held:
     - TypeOK
     - OneUpdaterAtATime
     - RecordedBeforeItRuns
+    - RunsOnlyWhatIsWanted
+    - NoUpdaterWithoutOwner
     - RunningOnlyWhileItRuns
     - UpdatedMeansFoundReady
     - UpdatedMeansRecorded
@@ -50,7 +52,8 @@ stateDiagram-v2
     [*] --> Free
     Free --> Queued: update asked for [a version to go to] / record the request, mark running
     Free --> Free: request not recorded / mark not_recorded, run nothing
-    Queued --> Updating: no other updater runs / run the program's own updater
+    Queued --> Updating: its turn [still the same program, version and target] / run the program's own updater
+    Queued --> Looking: its turn [a pin, a catalog or a new file changed that] / run nothing
     Updating --> Looking: it ends, or its time is up / HostRuntimes generation + 1
     Looking --> Recording: the program is looked at again
     Recording --> Free: outcome recorded / take the mark off, or say what went wrong
@@ -66,7 +69,7 @@ stateDiagram-v2
 
 | The program Nessa found | What happens |
 | --- | --- |
-| Ready or too old, below the newest version Nessa supports | it updates itself: to the newest there is, or to an exact version where the catalog sets an upper limit and the updater takes one |
+| Ready, too old or a blocked version, below the newest version Nessa supports | it updates itself: to the newest there is, or to an exact version where the catalog sets an upper limit and the updater takes one |
 | At or above that limit, or with a limit its updater can't aim at | nothing. An update never goes back and never leaves what Nessa supports |
 | Missing, unusable, hidden behind an older copy, or still being looked for | nothing. The status says what to do |
 | Provided by this workspace | `agent_runtime_managed` |
@@ -78,9 +81,18 @@ stateDiagram-v2
 | absent | nothing to update |
 | `possible` | an update can be asked for |
 | `running` | asked for and not over yet, also while it waits for another agent's |
-| `failed`, `timed_out` | the updater failed, or was stopped after ten minutes with everything it started |
+
+| `updateTrouble` | Meaning |
+| --- | --- |
+| absent | the last update ended well, or there was none |
+| `failed` | the updater failed or did not run, or the gateway stopped while it ran |
+| `timed_out` | the updater was stopped after ten minutes with everything it started |
 | `not_enough` | the updater ended well and the program still can't be used |
 | `not_recorded` | a record could not be written |
+
+The two are apart because one does not follow from the other: an updater that
+removed the program and then failed leaves trouble to tell and nothing to
+update.
 
 The next look at the program (Re-check, a new pin, a restart) takes a mark of
 trouble off, because the status then speaks for itself.
@@ -93,9 +105,23 @@ program, which was checked like any other
 opened while its program is replaced is refused by the identity check when the
 file is not the one that was looked at, and looked at again.
 
-The updater runs as the person would run it in a terminal: the environment of
-the launch, the person's own folder, no input to read. One that asks a question
+## How the updater runs
+
+It gets the environment an agent is launched with, without credentials, the
+person's own folder and no input to read. It has ended when the processes it
+started have ended too; ten seconds after the updater itself, what is left is
+stopped, so it never overlaps the next agent's updater. One that asks a question
 gets no answer and ends, or is stopped.
+
+## What the record says
+
+`updated` only when the same program has another version than before;
+`unchanged` when it has the same one (it was up to date, or did nothing);
+`another_program` when a pin moved the agent to another copy meanwhile;
+otherwise the trouble. The updater's own end is recorded beside it, with
+`not_wanted` for an update that did not run at its turn and `interrupted` for
+one the gateway stopped. A gateway that stops or restarts itself takes no new
+update, stops the ones it has and records them before it goes.
 
 ## Rules
 
@@ -103,12 +129,14 @@ gets no answer and ends, or is stopped.
 | --- | --- |
 | RUNUPD-024 One updater runs at a time, and one per agent | `OneUpdaterAtATime` |
 | RUNUPD-024 An updater runs only after its request was recorded | `RecordedBeforeItRuns` |
+| RUNUPD-023 An update that nobody wants any more when its turn comes does not run | `RunsOnlyWhatIsWanted` |
+| RUNUPD-025 No updater runs on after the gateway that started it stopped or restarted itself | `NoUpdaterWithoutOwner` |
 | RUNUPD-025 The running mark is there exactly while the update is, also when its task dies | `RunningOnlyWhileItRuns` |
 | RUNUPD-025 An update counts as done only when the program was looked at again and is ready | `UpdatedMeansFoundReady` |
 | RUNUPD-025 An update counts as done only once that is recorded | `UpdatedMeansRecorded` |
 
-Bounds: two agents, three presses, one failure (a record that can't be written,
-or a task that dies) and one restart. A restart forgets the marks, and the
+Bounds: two agents, two presses, one failure (a record that can't be written,
+or a task that dies) and one stop. A restart forgets the marks, and the
 start looks at every program. An updater that outlives a gateway that was
 killed is not modelled: it can end after that look, and the identity check
 notices the new file at the next launch.

@@ -70,7 +70,9 @@ use super::keyed_profile::{is_keyed, EffectiveKeyedProfile};
 #[cfg(unix)]
 use super::warm_up::{CurrentKeyedWarmUp, PreparedRuntime};
 #[cfg(unix)]
-use crate::agents::application::{RefusedSignIns, SignInEvidenceStore, SignInObserver};
+use crate::agents::application::{
+    RefusedSignIns, SignInEvidenceStore, SignInObserver, UpdateCommands,
+};
 use crate::conversation::application::{ChannelWorkStore, ChannelWorkStores};
 use crate::webhooks::infrastructure::{DeliveryDependencies, WebhookRuntime};
 #[cfg(unix)]
@@ -199,6 +201,7 @@ pub(super) struct LocalProduct {
     pub(super) workflows: Option<Arc<nessa_workflows::application::Workflows>>,
     pub(super) vault: Arc<nessa_vault::application::Vault>,
     pub(super) desk: super::desk_area::DeskAtWork,
+    pub(super) agent_updates: Option<Arc<UpdateCommands>>,
     pub(super) webhooks: Option<Arc<WebhookRuntime>>,
     pub(super) webhook_delivery: Option<DeliveryDependencies>,
     pub(super) record_reader: Option<Arc<NessaRecordReadSource>>,
@@ -1708,7 +1711,7 @@ pub(super) async fn product_state(
         agents,
         standard_sign_ins,
         enablements,
-        agent_updates,
+        agent_updates.clone(),
         run_restart,
         caller_kinds,
     );
@@ -1771,6 +1774,7 @@ pub(super) async fn product_state(
         compute,
         devices,
         desk: desk.at_work,
+        agent_updates,
         webhooks,
         webhook_delivery,
         record_reader,

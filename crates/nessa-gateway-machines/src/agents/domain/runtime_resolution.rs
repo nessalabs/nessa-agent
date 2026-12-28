@@ -1,6 +1,6 @@
 use nessa_catalog::domain::{AgentRuntimeRules, Band, CliVersion, Platform};
 use nessa_types::agents::runtimes::{
-    AgentRuntimeStatus, InvalidReason, RuntimeNote, RuntimeState, RuntimeUpdateState,
+    AgentRuntimeStatus, InvalidReason, RuntimeNote, RuntimeState, RuntimeUpdateState, UpdateTrouble,
 };
 use nessa_types::agents::AgentId;
 use std::path::PathBuf;
@@ -224,6 +224,7 @@ fn verified_version(candidate: &ProbedCandidate) -> Option<&CliVersion> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UpdatePlan {
     pub program: PathBuf,
+    pub identity: FileIdentity,
     pub version: CliVersion,
     pub arguments: Vec<String>,
 }
@@ -234,13 +235,23 @@ pub fn update_plan(
     rules: &AgentRuntimeRules,
     band: &Band,
 ) -> Option<UpdatePlan> {
-    if decision.provisional {
+    let updatable = matches!(
+        decision.state,
+        RuntimeState::Ready | RuntimeState::Outdated | RuntimeState::Blocked
+    );
+    if decision.provisional || !updatable {
         return None;
     }
     let chosen = candidates.get(decision.chosen?)?;
-    let version = verified_version(chosen)?;
+    let Probed::Verified {
+        identity, version, ..
+    } = &chosen.probed
+    else {
+        return None;
+    };
     Some(UpdatePlan {
         program: chosen.path.clone(),
+        identity: *identity,
         version: version.clone(),
         arguments: rules.update_arguments(band, Some(version))?,
     })
@@ -256,15 +267,34 @@ fn update_command(
     Some(format!("{name} {}", arguments.join(" ")))
 }
 
-pub fn shown_update(
-    possible: bool,
-    mark: Option<RuntimeUpdateState>,
-) -> Option<RuntimeUpdateState> {
-    match mark {
-        Some(RuntimeUpdateState::Running) => mark,
-        _ if !possible => None,
-        Some(_) => mark,
-        None => Some(RuntimeUpdateState::Possible),
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum UpdateMark {
+    #[default]
+    None,
+    Running,
+    Trouble(UpdateTrouble),
+}
+
+impl UpdateMark {
+    pub fn after_another_look(self) -> Self {
+        match self {
+            Self::Running => self,
+            Self::None | Self::Trouble(_) => Self::None,
+        }
+    }
+
+    pub fn shown(self, possible: bool) -> Option<RuntimeUpdateState> {
+        match self {
+            Self::Running => Some(RuntimeUpdateState::Running),
+            Self::None | Self::Trouble(_) => possible.then_some(RuntimeUpdateState::Possible),
+        }
+    }
+
+    pub fn trouble(self) -> Option<UpdateTrouble> {
+        match self {
+            Self::Trouble(trouble) => Some(trouble),
+            Self::None | Self::Running => None,
+        }
     }
 }
 
@@ -278,7 +308,8 @@ pub struct StatusInputs<'a> {
     pub platform: Platform,
     pub pinned: bool,
     pub notes: &'a [RuntimeNote],
-    pub update: Option<RuntimeUpdateState>,
+    pub can_update: bool,
+    pub mark: UpdateMark,
 }
 
 pub fn status(inputs: StatusInputs<'_>) -> AgentRuntimeStatus {
@@ -292,7 +323,8 @@ pub fn status(inputs: StatusInputs<'_>) -> AgentRuntimeStatus {
         platform,
         pinned,
         notes,
-        update,
+        can_update,
+        mark,
     } = inputs;
     let chosen = decision.chosen.and_then(|index| candidates.get(index));
     let shown = |candidate: &ProbedCandidate| candidate.path.display().to_string();
@@ -314,7 +346,8 @@ pub fn status(inputs: StatusInputs<'_>) -> AgentRuntimeStatus {
         update_command: rules
             .zip(band)
             .and_then(|(rules, band)| update_command(rules, band, version)),
-        update,
+        update: mark.shown(can_update),
+        update_trouble: mark.trouble(),
         notes: notes.to_vec(),
         generation,
     }

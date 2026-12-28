@@ -135,8 +135,6 @@ pub enum RuntimeUpdateState {
     Possible,
     /// An update of it has started and has not been settled.
     Running,
-    /// The last update did not end well.
-    Trouble(UpdateTrouble),
 }
 
 /// Why the last update of an agent's program did not make it ready.
@@ -245,9 +243,12 @@ pub struct AgentRuntimeStatus {
     /// The command that updates the program in a terminal, when one leads to
     /// a supported version; display only.
     pub update_command: Option<String>,
-    /// Whether this gateway can update the program, and how the last update
-    /// went; nothing when it cannot.
+    /// Whether this gateway can update the program or is updating it; nothing
+    /// when it cannot.
     pub update: Option<RuntimeUpdateState>,
+    /// Why the last update did not end well, until the program is looked for
+    /// again or updated.
+    pub update_trouble: Option<UpdateTrouble>,
     /// What in the person's own setup the launch does not use.
     pub notes: Vec<RuntimeNote>,
     /// Grows with every input that can change this status.
@@ -290,6 +291,7 @@ impl AgentRuntimeStatus {
             install_command: None,
             update_command: None,
             update: None,
+            update_trouble: None,
             notes: Vec::new(),
             generation,
         }

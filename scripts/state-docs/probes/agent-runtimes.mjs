@@ -391,6 +391,18 @@ const controls = [
     mutate: (spec) => swap(spec, [["\nAlwaysEnds == TRUE", "\nAlwaysEnds == FALSE"]]),
   },
   {
+    document: "gateway-agent-runtime-update",
+    name: "Run an update nobody wants any more when its turn comes",
+    expectedRules: ["RunsOnlyWhatIsWanted"],
+    mutate: (spec) => swap(spec, [["\nAskAgain == TRUE", "\nAskAgain == FALSE"]]),
+  },
+  {
+    document: "gateway-agent-runtime-update",
+    name: "Restart the gateway with its updaters still running",
+    expectedRules: ["NoUpdaterWithoutOwner"],
+    mutate: (spec) => swap(spec, [["\nStopFirst == TRUE", "\nStopFirst == FALSE"]]),
+  },
+  {
     document: "gateway-catalog-activation",
     name: "A1 Fetch stores a bundle whose signature does not verify",
     expectedRules: ["CacheOnlyGood"],

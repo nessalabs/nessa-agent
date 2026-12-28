@@ -1,4 +1,4 @@
-use super::host_environment::CapturedEnvironment;
+use super::host_environment::{Capture, CapturedEnvironment};
 use super::reported_version::VerifiedVersion;
 pub use crate::agents::domain::runtime_resolution::FileIdentity;
 use nessa_catalog::application::CatalogAdmission;
@@ -41,7 +41,7 @@ pub struct RuntimeUpdate {
     pub version: String,
     pub arguments: Vec<String>,
     pub search_path: Vec<PathBuf>,
-    pub environment: Arc<CapturedEnvironment>,
+    pub capture: Capture,
 }
 
 #[derive(Clone, Debug)]
@@ -66,6 +66,9 @@ pub trait HostRuntimes: Send + Sync {
     ) -> Result<AdmittedRuntime, RuntimeRefusal>;
     fn begin_update(&self, _agent: AgentId) -> UpdateStart {
         UpdateStart::Nothing
+    }
+    fn still_wanted(&self, _update: &RuntimeUpdate) -> bool {
+        false
     }
     fn updater_ended(&self, _agent: AgentId) {}
     fn finish_update(&self, _agent: AgentId, _trouble: Option<UpdateTrouble>) {}

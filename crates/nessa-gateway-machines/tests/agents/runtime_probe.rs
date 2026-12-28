@@ -252,28 +252,31 @@ fn spec_hostrt_042_a_folder_link_inside_an_open_folder_is_unsafe() {
 }
 
 fn updating(program: PathBuf, arguments: &[&str]) -> RuntimeUpdate {
-    use crate::agents::application::CapturedEnvironment;
-    use std::collections::BTreeMap;
+    use crate::agents::application::CaptureState;
     RuntimeUpdate {
-        agent: nessa_types::agents::AgentId::KIRO,
+        agent: AgentId::KIRO,
         generation: 2,
         program,
         version: "1.0.0".into(),
         arguments: arguments.iter().map(ToString::to_string).collect(),
         search_path: vec!["/usr/bin".into(), "/bin".into()],
-        environment: std::sync::Arc::new(CapturedEnvironment::new(
-            Vec::new(),
-            BTreeMap::from([("TOOL_HOME".into(), "/tool".into())]),
-            BTreeMap::from([("HOME".into(), "/elsewhere".into())]),
-            Vec::new(),
-        )),
+        capture: Capture {
+            generation: crate::agents::application::CaptureGeneration::FIRST,
+            state: CaptureState::InFlight,
+        },
     }
 }
 
 fn updater(home: &Path, deadline: Duration) -> LocalRuntimeUpdater {
     LocalRuntimeUpdater {
         home: Some(home.to_path_buf()),
-        person: vec![("USER", "sam".into())],
+        environment: Arc::new(|agent, _| {
+            BTreeMap::from([
+                ("AGENT".into(), agent.name().into()),
+                ("HOME".into(), "/elsewhere".into()),
+                ("PATH".into(), "/elsewhere".into()),
+            ])
+        }),
         deadline,
     }
 }
@@ -284,7 +287,7 @@ async fn spec_runupd_024_the_updater_runs_as_the_person_would_and_answers_no_que
     let path = program(
         &root.path().join("bin"),
         "kiro-cli",
-        "read answer; echo \"$*|$HOME|$PATH|$USER|$TOOL_HOME|$answer|${CARGO_MANIFEST_DIR-unset}\" > \"$HOME/ran\"; exit \"${2:-0}\"",
+        "read answer; echo \"$*|$HOME|$PATH|$AGENT|$answer|${CARGO_MANIFEST_DIR-unset}\" > \"$HOME/ran\"; exit \"${2:-0}\"",
         0o755,
     );
     let updater = updater(root.path(), Duration::from_secs(20));
@@ -293,7 +296,7 @@ async fn spec_runupd_024_the_updater_runs_as_the_person_would_and_answers_no_que
     assert_eq!(
         std::fs::read_to_string(root.path().join("ran")).unwrap(),
         format!(
-            "update|{}|/usr/bin:/bin|sam|/tool||unset\n",
+            "update|{}|/usr/bin:/bin|kiro||unset\n",
             root.path().display()
         )
     );
@@ -317,4 +320,19 @@ async fn spec_runupd_024_an_updater_that_never_ends_is_stopped_with_what_it_star
     assert!(root.path().join("up").exists());
     tokio::time::sleep(Duration::from_secs(3)).await;
     assert!(!root.path().join("late").exists());
+}
+
+#[tokio::test]
+async fn spec_runupd_024_an_updater_has_ended_only_with_what_it_started() {
+    let root = root();
+    let path = program(
+        &root.path().join("bin"),
+        "kiro-cli",
+        "(sleep 1; echo done > \"$HOME/done\") & exit 0",
+        0o755,
+    );
+    let updater = updater(root.path(), Duration::from_secs(20));
+    let end = updater.run(&updating(path, &["update"])).await;
+    assert_eq!(end, UpdaterEnd::Finished);
+    assert!(root.path().join("done").exists());
 }

@@ -1,22 +1,28 @@
 use super::enablement::CommandInitiator;
 use super::host_runtimes::{HostRuntimes, RuntimeUpdate, UpdateStart};
 use super::local_host_runtimes::settled_status;
+use futures_util::FutureExt;
 use nessa_protocol::agents::REMEMBERED_RECHECKS;
 use nessa_types::agents::runtimes::{AgentRuntimeStatus, RuntimeState, UpdateTrouble};
 use nessa_types::agents::AgentId;
 use std::collections::VecDeque;
 use std::future::Future;
+use std::panic::AssertUnwindSafe;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
+use tokio::sync::watch;
 
 pub const FOUND_AGAIN_LIMIT: Duration = Duration::from_secs(60);
+const STOP_LIMIT: Duration = Duration::from_secs(5);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UpdaterEnd {
     Finished,
     Failed,
     TimedOut,
+    NotWanted,
+    Interrupted,
 }
 
 pub type UpdaterRun = Pin<Box<dyn Future<Output = UpdaterEnd> + Send>>;
@@ -42,8 +48,53 @@ pub struct RequestedUpdate {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UpdateOutcome {
     pub updater: UpdaterEnd,
-    pub trouble: Option<UpdateTrouble>,
+    pub result: UpdateResult,
     pub found: AgentRuntimeStatus,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UpdateResult {
+    Updated,
+    Unchanged,
+    AnotherProgram,
+    Trouble(UpdateTrouble),
+}
+
+impl UpdateResult {
+    fn of(end: UpdaterEnd, update: &RuntimeUpdate, found: &AgentRuntimeStatus) -> Self {
+        let ready = found.state == RuntimeState::Ready;
+        let same_program = found.path.as_deref() == update.program.to_str();
+        match end {
+            UpdaterEnd::TimedOut => Self::Trouble(UpdateTrouble::TimedOut),
+            UpdaterEnd::Failed | UpdaterEnd::Interrupted => Self::Trouble(UpdateTrouble::Failed),
+            UpdaterEnd::Finished if found.state == RuntimeState::Resolving => {
+                Self::Trouble(UpdateTrouble::Failed)
+            }
+            UpdaterEnd::Finished if !ready => Self::Trouble(UpdateTrouble::NotEnough),
+            UpdaterEnd::NotWanted if !ready => Self::Trouble(UpdateTrouble::Failed),
+            UpdaterEnd::Finished | UpdaterEnd::NotWanted if !same_program => Self::AnotherProgram,
+            UpdaterEnd::Finished if found.version.as_deref() != Some(&update.version) => {
+                Self::Updated
+            }
+            UpdaterEnd::Finished | UpdaterEnd::NotWanted => Self::Unchanged,
+        }
+    }
+
+    pub fn trouble(self) -> Option<UpdateTrouble> {
+        match self {
+            Self::Trouble(trouble) => Some(trouble),
+            Self::Updated | Self::Unchanged | Self::AnotherProgram => None,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Updated => "updated",
+            Self::Unchanged => "unchanged",
+            Self::AnotherProgram => "another_program",
+            Self::Trouble(trouble) => trouble.name(),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -63,6 +114,7 @@ pub enum UpdateRefusal {
     Managed,
     RequestReused,
     Audit,
+    Stopping,
 }
 
 struct Answered {
@@ -75,8 +127,15 @@ struct Answered {
 pub struct UpdateCommands {
     updater: Arc<dyn RuntimeUpdater>,
     audit: Arc<dyn UpdateAudit>,
-    answered: Mutex<VecDeque<Answered>>,
+    asked: Mutex<Asked>,
     turn: Arc<tokio::sync::Mutex<()>>,
+    stopping: watch::Sender<bool>,
+}
+
+#[derive(Default)]
+struct Asked {
+    answered: VecDeque<Answered>,
+    running: Vec<tokio::task::JoinHandle<()>>,
 }
 
 impl UpdateCommands {
@@ -84,8 +143,9 @@ impl UpdateCommands {
         Self {
             updater,
             audit,
-            answered: Mutex::default(),
+            asked: Mutex::default(),
             turn: Arc::default(),
+            stopping: watch::channel(false).0,
         }
     }
 
@@ -94,7 +154,12 @@ impl UpdateCommands {
         runtimes: &Arc<dyn HostRuntimes>,
         command: &UpdateCommand,
     ) -> Result<Vec<(AgentId, u64)>, UpdateRefusal> {
-        let mut answered = self.answered.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut asked = self.asked.lock().unwrap_or_else(PoisonError::into_inner);
+        let Asked { answered, running } = &mut *asked;
+        if *self.stopping.borrow() {
+            return Err(UpdateRefusal::Stopping);
+        }
+        running.retain(|update| !update.is_finished());
         let principal = &command.initiator.principal_id;
         if let Some(first) = answered
             .iter()
@@ -139,13 +204,14 @@ impl UpdateCommands {
                         continue;
                     }
                     slot.trouble = Some(UpdateTrouble::Failed);
-                    tokio::spawn(carry_out(
+                    running.push(tokio::spawn(carry_out(
                         self.updater.clone(),
                         self.audit.clone(),
                         self.turn.clone(),
+                        self.stopping.subscribe(),
                         slot,
                         requested,
-                    ));
+                    )));
                     generations.push((agent, generation));
                 }
             }
@@ -163,6 +229,24 @@ impl UpdateCommands {
             generations: generations.clone(),
         });
         Ok(generations)
+    }
+
+    pub async fn stop(&self) {
+        let mut running = {
+            let mut asked = self.asked.lock().unwrap_or_else(PoisonError::into_inner);
+            self.stopping.send_replace(true);
+            std::mem::take(&mut asked.running)
+        };
+        let recorded = nessa_timer::clock::timeout(STOP_LIMIT, async {
+            for update in &mut running {
+                let _ = update.await;
+            }
+        })
+        .await;
+        if recorded.is_err() {
+            tracing::warn!("an update was stopped before its outcome was recorded");
+            running.iter().for_each(tokio::task::JoinHandle::abort);
+        }
     }
 }
 
@@ -182,42 +266,49 @@ async fn carry_out(
     updater: Arc<dyn RuntimeUpdater>,
     audit: Arc<dyn UpdateAudit>,
     turn: Arc<tokio::sync::Mutex<()>>,
+    mut stopping: watch::Receiver<bool>,
     mut slot: Slot,
     requested: RequestedUpdate,
 ) {
-    let end = {
-        let _turn = turn.lock().await;
-        updater.run(&requested.update).await
+    let (runtimes, agent) = (slot.runtimes.clone(), slot.agent);
+    let update = &requested.update;
+    let work = async {
+        let end = {
+            let _turn = turn.lock().await;
+            found_again(runtimes.as_ref(), agent).await;
+            if runtimes.still_wanted(update) {
+                let run = AssertUnwindSafe(updater.run(update)).catch_unwind();
+                run.await.unwrap_or(UpdaterEnd::Failed)
+            } else {
+                UpdaterEnd::NotWanted
+            }
+        };
+        runtimes.updater_ended(agent);
+        (end, found_again(runtimes.as_ref(), agent).await)
     };
-    slot.runtimes.updater_ended(slot.agent);
-    let found = nessa_timer::clock::timeout(
-        FOUND_AGAIN_LIMIT,
-        settled_status(slot.runtimes.as_ref(), slot.agent),
-    )
-    .await
-    .unwrap_or_else(|_| slot.runtimes.status(slot.agent));
+    let (end, found) = tokio::select! {
+        ended = work => ended,
+        _ = stopping.wait_for(|stopping| *stopping) => {
+            (UpdaterEnd::Interrupted, runtimes.status(agent))
+        }
+    };
+    let result = UpdateResult::of(end, update, &found);
     let outcome = UpdateOutcome {
         updater: end,
-        trouble: trouble(end, found.state),
+        result,
         found,
     };
-    let trouble = outcome.trouble;
     let recorded = nessa_telemetry::blocking(move || audit.finished(&requested, &outcome)).await;
     slot.trouble = match recorded {
-        Ok(Ok(())) => trouble,
+        Ok(Ok(())) => result.trouble(),
         Ok(Err(UpdateAuditFailed)) | Err(_) => Some(UpdateTrouble::NotRecorded),
     };
 }
 
-fn trouble(end: UpdaterEnd, found: RuntimeState) -> Option<UpdateTrouble> {
-    match (end, found) {
-        (UpdaterEnd::Finished, RuntimeState::Ready) => None,
-        (UpdaterEnd::Finished, RuntimeState::Resolving) | (UpdaterEnd::Failed, _) => {
-            Some(UpdateTrouble::Failed)
-        }
-        (UpdaterEnd::Finished, _) => Some(UpdateTrouble::NotEnough),
-        (UpdaterEnd::TimedOut, _) => Some(UpdateTrouble::TimedOut),
-    }
+async fn found_again(runtimes: &dyn HostRuntimes, agent: AgentId) -> AgentRuntimeStatus {
+    nessa_timer::clock::timeout(FOUND_AGAIN_LIMIT, settled_status(runtimes, agent))
+        .await
+        .unwrap_or_else(|_| runtimes.status(agent))
 }
 
 #[cfg(test)]

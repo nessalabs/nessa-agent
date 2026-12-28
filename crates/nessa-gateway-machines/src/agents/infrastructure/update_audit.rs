@@ -1,6 +1,6 @@
 use super::command_records::{CommandRecords, RecordFailed};
 use crate::agents::application::{
-    RequestedUpdate, UpdateAudit, UpdateAuditFailed, UpdateOutcome, UpdaterEnd,
+    RequestedUpdate, UpdateAudit, UpdateAuditFailed, UpdateOutcome, UpdateResult, UpdaterEnd,
 };
 use nessa_auth_ports::application::ports::Clock;
 use nessa_telemetry::{Fact, Run};
@@ -74,6 +74,8 @@ fn ended(end: UpdaterEnd) -> &'static str {
         UpdaterEnd::Finished => "finished",
         UpdaterEnd::Failed => "failed",
         UpdaterEnd::TimedOut => "timed_out",
+        UpdaterEnd::NotWanted => "not_wanted",
+        UpdaterEnd::Interrupted => "interrupted",
     }
 }
 
@@ -108,7 +110,7 @@ impl UpdateAudit for DurableUpdateAudit {
             OUTCOME,
             json!({
                 "phase": OUTCOME,
-                "outcome": outcome.trouble.map_or("updated", |trouble| trouble.name()),
+                "outcome": outcome.result.name(),
                 "updater": ended(outcome.updater),
                 "before": { "version": update.version },
                 "after": {
@@ -119,9 +121,12 @@ impl UpdateAudit for DurableUpdateAudit {
             }),
         )?;
         let agent = update.agent.name();
-        Run::here().raise(match outcome.trouble {
-            None => Fact::new("agent.updated").id("agent", agent),
-            Some(trouble) => Fact::new("agent.update_failed")
+        Run::here().raise(match outcome.result {
+            UpdateResult::Updated => Fact::new("agent.updated").id("agent", agent),
+            UpdateResult::Unchanged | UpdateResult::AnotherProgram => {
+                Fact::new("agent.update_changed_nothing").id("agent", agent)
+            }
+            UpdateResult::Trouble(trouble) => Fact::new("agent.update_failed")
                 .id("agent", agent)
                 .word("failure", trouble.name()),
         });

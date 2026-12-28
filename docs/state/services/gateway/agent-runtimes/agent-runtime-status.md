@@ -33,9 +33,9 @@ model:
       from 0.
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-10T05:17:48.053Z
+  date: 2026-12-28T22:29:13.217Z
   config: tla/services/gateway/AgentRuntimeStatus.cfg
-  modelDigest: 1c124256f96123031a0f9530c8100b9bc802ba6587af3e720cf4b97b85444e25
+  modelDigest: 57c7a740ac5a774ec3004a07a9b9a645901b38574a6783d3ffe00df9bd084092
   states: 1360
   held:
     - TypeOK

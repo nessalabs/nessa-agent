@@ -123,7 +123,7 @@ that one (`agents.updateRuntimes`,
 [how an update runs](../../gateway/agent-runtimes/agent-runtime-update.md)).
 The row says "Updating" from the press until the status of the generation the
 answer names arrives, the same wait as Checking, and from then on for as long
-as the status itself says `running`. So a second window says it too, and a
+as the status itself says `running`, with the word in the row. So a second window says it too, and a
 window opened in the middle. Agents the answer does not name had nothing to
 update and stop at once. A failed update says "Update failed" in the row and
 why in the dialog, with the command to run by hand. Update is off while no

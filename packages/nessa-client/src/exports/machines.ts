@@ -21,6 +21,7 @@ export {
   type AgentRuntimeState,
   type AgentRuntimeStatus,
   AgentRuntimeUpdate,
+  AgentRuntimeUpdateTrouble,
   type AgentsApplyLaunchSourcesResult,
   type AgentsCheckRuntimesResult,
   type AgentsUpdateRuntimesResult,

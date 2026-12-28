@@ -32,7 +32,7 @@ export interface AgentRuntimesSource {
 }
 
 export function canUpdate(status: AgentRuntimeStatus): boolean {
-  return status.update !== undefined && status.update !== "running"
+  return status.update === "possible"
 }
 
 export const AgentRuntimesContext = createContext<AgentRuntimesSource | undefined>(

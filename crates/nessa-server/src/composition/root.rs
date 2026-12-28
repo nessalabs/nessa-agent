@@ -305,6 +305,7 @@ impl CompositionRoot {
             devices,
             compute,
             desk,
+            agent_updates,
             webhooks,
             webhook_delivery,
             record_reader,
@@ -769,6 +770,9 @@ impl CompositionRoot {
                 desk.hub.freeze();
                 if let Some(native) = native.as_mut() {
                     native.signal_stop();
+                }
+                if let Some(updates) = agent_updates {
+                    updates.stop().await;
                 }
                 cleanup_product(
                     &slot,

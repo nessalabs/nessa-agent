@@ -1,10 +1,9 @@
 use super::*;
 use crate::agents::application::{
-    CapturedEnvironment, CommandInitiator, RuntimeUpdate, UpdateCommand,
+    Capture, CaptureState, CommandInitiator, RuntimeUpdate, UpdateCommand,
 };
 use nessa_types::agents::runtimes::{AgentRuntimeStatus, UpdateTrouble};
 use nessa_types::agents::AgentId;
-use std::collections::BTreeMap;
 
 struct Fixed;
 
@@ -34,20 +33,18 @@ fn requested(generation: u64) -> RequestedUpdate {
             version: "2.36.0".into(),
             arguments: vec!["update".into()],
             search_path: Vec::new(),
-            environment: Arc::new(CapturedEnvironment::new(
-                Vec::new(),
-                BTreeMap::new(),
-                BTreeMap::new(),
-                Vec::new(),
-            )),
+            capture: Capture {
+                generation: crate::agents::application::CaptureGeneration::FIRST,
+                state: CaptureState::InFlight,
+            },
         },
     }
 }
 
-fn outcome(trouble: Option<UpdateTrouble>, state: RuntimeState) -> UpdateOutcome {
+fn outcome(result: UpdateResult, state: RuntimeState) -> UpdateOutcome {
     UpdateOutcome {
         updater: UpdaterEnd::Finished,
-        trouble,
+        result,
         found: AgentRuntimeStatus {
             state,
             path: Some("/bin/kiro-cli".into()),
@@ -65,13 +62,16 @@ async fn spec_runupd_024_the_records_name_target_initiator_and_both_versions() {
     let told = nessa_telemetry::testing::told_in(async {
         audit.requested(&first).unwrap();
         audit
-            .finished(&first, &outcome(None, RuntimeState::Ready))
+            .finished(&first, &outcome(UpdateResult::Updated, RuntimeState::Ready))
             .unwrap();
         audit.requested(&second).unwrap();
         audit
             .finished(
                 &second,
-                &outcome(Some(UpdateTrouble::NotEnough), RuntimeState::Outdated),
+                &outcome(
+                    UpdateResult::Trouble(UpdateTrouble::NotEnough),
+                    RuntimeState::Outdated,
+                ),
             )
             .unwrap();
     })

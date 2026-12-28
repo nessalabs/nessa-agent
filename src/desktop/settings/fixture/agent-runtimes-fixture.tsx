@@ -84,7 +84,8 @@ const claudeStates: Record<string, Partial<AgentRuntimeStatus>> = {
     required: "2.1.0",
     path: "/usr/local/bin/claude",
     updateCommand: "claude update",
-    update: "not_enough",
+    update: "possible",
+    updateTrouble: "not_enough",
   },
   "too-new": {
     state: "blocked",

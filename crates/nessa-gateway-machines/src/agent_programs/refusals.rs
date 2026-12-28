@@ -55,6 +55,7 @@ impl From<UpdateRefusal> for Refused<AgentsUpdateRuntimesError> {
         match refused {
             UpdateRefusal::Managed => Self::Because(Error::AgentRuntimeManaged),
             UpdateRefusal::RequestReused => Self::Shared(SharedRefusal::RequestReused),
+            UpdateRefusal::Stopping => Self::Shared(SharedRefusal::Unavailable),
             UpdateRefusal::Audit => Self::Because(Error::AgentRuntimeAuditFailed),
         }
     }

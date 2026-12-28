@@ -164,17 +164,19 @@ export const AgentRuntimeInvalidReason = {
 } as const
 export type AgentRuntimeInvalidReason =
   (typeof AgentRuntimeInvalidReason)[keyof typeof AgentRuntimeInvalidReason]
-/** Where updating one agent's program stands: possible when it can be updated; running from the start of an update, its wait for its turn included, until the program was looked for again and the outcome was recorded; failed when the updater could not start or reported a failure; timed_out when it took too long and was stopped; not_enough when it ended well and the program found afterwards is still not ready; not_recorded when the update's record could not be written. After any of the last four the program can be updated again; the word stays until the program is looked for again or updated. */
-export const AgentRuntimeUpdate = {
-  Possible: "possible",
-  Running: "running",
+/** Where updating one agent's program stands: possible when it can be updated; running from the start of an update, its wait for its turn included, until the program was looked for again and the outcome was recorded. */
+export const AgentRuntimeUpdate = { Possible: "possible", Running: "running" } as const
+export type AgentRuntimeUpdate =
+  (typeof AgentRuntimeUpdate)[keyof typeof AgentRuntimeUpdate]
+/** Why the last update of one agent's program did not end well: failed when the updater did not run, was stopped with the gateway or reported a failure; timed_out when it took too long and was stopped; not_enough when it ended well and the program found afterwards is still not ready; not_recorded when the update's record could not be written. */
+export const AgentRuntimeUpdateTrouble = {
   Failed: "failed",
   TimedOut: "timed_out",
   NotEnough: "not_enough",
   NotRecorded: "not_recorded",
 } as const
-export type AgentRuntimeUpdate =
-  (typeof AgentRuntimeUpdate)[keyof typeof AgentRuntimeUpdate]
+export type AgentRuntimeUpdateTrouble =
+  (typeof AgentRuntimeUpdateTrouble)[keyof typeof AgentRuntimeUpdateTrouble]
 /** One note on an agent's runtime status. */
 export interface AgentRuntimeNote {
   /** What the note is about. */
@@ -213,8 +215,10 @@ export interface AgentRuntimeStatus {
   installCommand?: string
   /** The command that updates the program in a terminal, to show and copy. Absent when no update leads to a version Nessa supports. */
   updateCommand?: string
-  /** Whether agents.updateRuntimes can update this program, and how the last update went. Absent when this gateway cannot update it. */
+  /** Whether agents.updateRuntimes can update this program or is updating it. Absent when this gateway cannot update it. */
   update?: AgentRuntimeUpdate
+  /** Why the last update did not end well, whether or not the program can be updated now. Stays until the program is looked for again or updated. */
+  updateTrouble?: AgentRuntimeUpdateTrouble
   /** Things in the person's own setup that the agent's launch does not use, each shown as one line. A note never stops a launch. */
   notes?: AgentRuntimeNote[]
   /** Grows with every input that can change this agent's status (capture, snapshot, pin, Re-check, update, re-probe) within one gatewayEpoch. A status with an older generation never replaces a newer one. */
@@ -250,7 +254,7 @@ export interface AgentsCheckRuntimesResult {
   /** The gateway process this answer came from. A client orders answers by (gatewayEpoch, snapshotId) and by (gatewayEpoch, generation), and drops everything it held when the epoch changes. */
   gatewayEpoch: GatewayEpoch
 }
-/** Bring each agent's program up to date by running the program's own updater on the gateway's computer. The answer comes as soon as the updates are recorded and started; each agent's status then says how its update goes (AgentRuntimeUpdate). Updaters run one at a time. An agent already being updated is joined, not updated twice. An agent that has nothing to update to, or that this gateway cannot update, is left out of the answer. Chats that are running keep the program they started with. Refusals carry an AgentRuntimeCommandErrorCode. */
+/** Bring each agent's program up to date by running the program's own updater on the gateway's computer. The answer comes as soon as the updates are recorded and started; each agent's status then says how its update goes (update, updateTrouble). Updaters run one at a time. An agent already being updated is joined, not updated twice. An agent that has nothing to update to, or that this gateway cannot update, is left out of the answer. Chats that are running keep the program they started with. Refusals carry an AgentRuntimeCommandErrorCode. */
 export interface AgentsUpdateRuntimesParams {
   /** Only this agent; every agent that can be updated when absent. */
   agent?: string

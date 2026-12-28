@@ -68,7 +68,7 @@ pub use runtime_commands::{
 mod runtime_updates;
 pub use runtime_updates::{
     RequestedUpdate, RuntimeUpdater, UpdateAudit, UpdateAuditFailed, UpdateCommand, UpdateCommands,
-    UpdateOutcome, UpdateRefusal, UpdaterEnd, UpdaterRun, FOUND_AGAIN_LIMIT,
+    UpdateOutcome, UpdateRefusal, UpdateResult, UpdaterEnd, UpdaterRun, FOUND_AGAIN_LIMIT,
 };
 mod readiness;
 pub use readiness::ReadAgentReadiness;

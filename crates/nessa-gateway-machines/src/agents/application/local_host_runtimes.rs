@@ -5,14 +5,13 @@ use super::host_runtimes::{
 };
 use super::reported_version::VerifiedVersion;
 use crate::agents::domain::runtime_resolution::{
-    decide, shown_update, status, update_plan, CandidateRank, CaptureView, Decision, FileIdentity,
-    Probed, ProbedCandidate, StatusInputs, UpdatePlan,
+    decide, status, update_plan, CandidateRank, CaptureView, Decision, FileIdentity, Probed,
+    ProbedCandidate, StatusInputs, UpdateMark, UpdatePlan,
 };
 use nessa_catalog::application::{CatalogAdmission, CatalogReader, CatalogSnapshot};
 use nessa_catalog::domain::{AgentRuntimeRules, BandAdapter, CliVersion, Platform};
 use nessa_types::agents::runtimes::{
-    AgentRuntimeStatus, InvalidReason, RuntimeNote, RuntimeRefusal, RuntimeUpdateState,
-    UpdateTrouble,
+    AgentRuntimeStatus, InvalidReason, RuntimeNote, RuntimeRefusal, UpdateTrouble,
 };
 use nessa_types::agents::AgentId;
 use std::collections::{BTreeMap, HashMap};
@@ -136,7 +135,7 @@ struct Entry {
     generation: u64,
     status: AgentRuntimeStatus,
     resolved: Option<Arc<Resolved>>,
-    update: Option<RuntimeUpdateState>,
+    update: UpdateMark,
 }
 
 impl Entry {
@@ -145,7 +144,7 @@ impl Entry {
             generation: 0,
             status: AgentRuntimeStatus::resolving(agent, 0),
             resolved: None,
-            update: None,
+            update: UpdateMark::None,
         }
     }
 
@@ -153,14 +152,15 @@ impl Entry {
         self.generation += 1;
         self.resolved = None;
         self.status = AgentRuntimeStatus {
-            update: shown_update(false, self.update),
+            update: self.update.shown(false),
+            update_trouble: self.update.trouble(),
             ..AgentRuntimeStatus::resolving(agent, self.generation)
         };
         self.generation
     }
 
     fn updating(&self) -> bool {
-        self.update == Some(RuntimeUpdateState::Running)
+        self.update == UpdateMark::Running
     }
 }
 
@@ -274,7 +274,7 @@ impl Shared {
                 .iter()
                 .filter_map(|agent| {
                     let entry = entries.get_mut(agent)?;
-                    entry.update = entry.update.filter(|_| entry.updating());
+                    entry.update = entry.update.after_another_look();
                     Some((*agent, entry.look_again(*agent)))
                 })
                 .collect::<Vec<_>>()
@@ -356,11 +356,10 @@ impl Shared {
         generation: u64,
         resolved: &Resolved,
         snapshot: &CatalogSnapshot,
-        update: Option<RuntimeUpdateState>,
+        mark: UpdateMark,
     ) -> AgentRuntimeStatus {
         let (decision, rules) = self.decision(agent, resolved, snapshot);
         let adapter = self.adapter(agent);
-        let possible = self.update_plan(agent, resolved, snapshot).is_some();
         status(StatusInputs {
             agent,
             generation,
@@ -371,7 +370,8 @@ impl Shared {
             platform: self.settings.platform,
             pinned: resolved.pin.is_some(),
             notes: &resolved.notes,
-            update: shown_update(possible, update),
+            can_update: self.update_plan(agent, resolved, snapshot).is_some(),
+            mark,
         })
     }
 
@@ -388,6 +388,13 @@ impl Shared {
         let rules = rules?;
         let band = rules.band(&self.adapter(agent))?;
         update_plan(&resolved.candidates, &decision, &rules, band)
+    }
+
+    fn still_there(&self, plan: &UpdatePlan) -> bool {
+        matches!(
+            self.probe.inspect(&plan.program),
+            Inspection::File { identity, .. } if identity == plan.identity
+        )
     }
 
     fn launch_environment(&self, capture: &Capture) -> Option<Arc<CapturedEnvironment>> {
@@ -831,14 +838,10 @@ impl HostRuntimes for LocalHostRuntimes {
             };
             let snapshot = self.shared.catalog.current();
             let plan = self.shared.update_plan(agent, &resolved, &snapshot);
-            let environment = self.shared.launch_environment(&resolved.capture);
-            let Some((plan, environment)) = plan.zip(environment) else {
+            let Some(plan) = plan else {
                 return UpdateStart::Nothing;
             };
-            if !matches!(
-                self.shared.probe.inspect(&plan.program),
-                Inspection::File { .. }
-            ) {
+            if !self.shared.still_there(&plan) {
                 self.shared.reprobe(&[agent], false);
                 return UpdateStart::Nothing;
             }
@@ -851,7 +854,7 @@ impl HostRuntimes for LocalHostRuntimes {
                     continue;
                 };
                 entry.generation += 1;
-                entry.update = Some(RuntimeUpdateState::Running);
+                entry.update = UpdateMark::Running;
                 entry.status = self.shared.compute(
                     agent,
                     entry.generation,
@@ -870,9 +873,26 @@ impl HostRuntimes for LocalHostRuntimes {
                 program: plan.program,
                 version: plan.version.to_string(),
                 arguments: plan.arguments,
-                environment,
+                capture: resolved.capture.clone(),
             });
         }
+    }
+
+    fn still_wanted(&self, update: &RuntimeUpdate) -> bool {
+        let resolved = self
+            .shared
+            .entries()
+            .get(&update.agent)
+            .and_then(|entry| entry.resolved.clone());
+        let snapshot = self.shared.catalog.current();
+        resolved
+            .and_then(|resolved| self.shared.update_plan(update.agent, &resolved, &snapshot))
+            .is_some_and(|plan| {
+                plan.program == update.program
+                    && plan.version.to_string() == update.version
+                    && plan.arguments == update.arguments
+                    && self.shared.still_there(&plan)
+            })
     }
 
     fn updater_ended(&self, agent: AgentId) {
@@ -886,7 +906,7 @@ impl HostRuntimes for LocalHostRuntimes {
             let Some(entry) = entries.get_mut(&agent) else {
                 return;
             };
-            entry.update = trouble.map(RuntimeUpdateState::Trouble);
+            entry.update = trouble.map_or(UpdateMark::None, UpdateMark::Trouble);
             match entry.resolved.clone() {
                 Some(resolved) => {
                     entry.generation += 1;

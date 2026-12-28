@@ -1,6 +1,6 @@
 use super::*;
 use crate::agents::application::{
-    AdmittedRuntime, CandidateRefusal, CapturedEnvironment, RuntimeCommandRefusal,
+    AdmittedRuntime, CandidateRefusal, Capture, CaptureState, RuntimeCommandRefusal,
 };
 use nessa_catalog::application::CatalogAdmission;
 use nessa_types::agents::runtimes::RuntimeRefusal;
@@ -24,6 +24,8 @@ impl Told {
 struct Programs {
     told: Arc<Told>,
     states: Mutex<BTreeMap<AgentId, RuntimeState>>,
+    unwanted: Mutex<Vec<AgentId>>,
+    found: Mutex<(String, String)>,
     running: Mutex<BTreeMap<AgentId, u64>>,
     ended: Mutex<Vec<(AgentId, Option<UpdateTrouble>)>>,
     changes: watch::Sender<()>,
@@ -31,8 +33,11 @@ struct Programs {
 
 impl HostRuntimes for Programs {
     fn status(&self, agent: AgentId) -> AgentRuntimeStatus {
+        let (path, version) = self.found.lock().unwrap().clone();
         AgentRuntimeStatus {
             state: self.states.lock().unwrap()[&agent],
+            path: Some(path),
+            version: Some(version),
             ..AgentRuntimeStatus::resolving(agent, 1)
         }
     }
@@ -78,13 +83,15 @@ impl HostRuntimes for Programs {
             version: "1.0.0".into(),
             arguments: vec!["update".into()],
             search_path: Vec::new(),
-            environment: Arc::new(CapturedEnvironment::new(
-                Vec::new(),
-                BTreeMap::new(),
-                BTreeMap::new(),
-                Vec::new(),
-            )),
+            capture: Capture {
+                generation: crate::agents::application::CaptureGeneration::FIRST,
+                state: CaptureState::InFlight,
+            },
         })
+    }
+
+    fn still_wanted(&self, update: &RuntimeUpdate) -> bool {
+        !self.unwanted.lock().unwrap().contains(&update.agent)
     }
 
     fn updater_ended(&self, agent: AgentId) {
@@ -102,6 +109,7 @@ impl HostRuntimes for Programs {
 struct Records {
     told: Arc<Told>,
     refuse: Mutex<Option<&'static str>>,
+    ended: Mutex<Vec<(UpdaterEnd, UpdateResult)>>,
 }
 
 impl Records {
@@ -122,8 +130,10 @@ impl UpdateAudit for Records {
     fn finished(
         &self,
         requested: &RequestedUpdate,
-        _: &UpdateOutcome,
+        outcome: &UpdateOutcome,
     ) -> Result<(), UpdateAuditFailed> {
+        let ended = (outcome.updater, outcome.result);
+        self.ended.lock().unwrap().push(ended);
         self.keep("outcome", requested.update.agent)
     }
 }
@@ -161,6 +171,8 @@ fn setup(states: &[(AgentId, RuntimeState)]) -> Setup {
     let programs = Arc::new(Programs {
         told: told.clone(),
         states: Mutex::new(states.iter().copied().collect()),
+        unwanted: Mutex::default(),
+        found: Mutex::new(("/bin/claude".into(), "2.0.0".into())),
         running: Mutex::default(),
         ended: Mutex::default(),
         changes: watch::channel(()).0,
@@ -168,6 +180,7 @@ fn setup(states: &[(AgentId, RuntimeState)]) -> Setup {
     let records = Arc::new(Records {
         told: told.clone(),
         refuse: Mutex::new(None),
+        ended: Mutex::default(),
     });
     let updater = Arc::new(Updater {
         told: told.clone(),
@@ -329,4 +342,58 @@ async fn spec_runupd_007_a_managed_gateway_updates_nothing() {
     let setup = setup(&[(CLAUDE, RuntimeState::Managed)]);
     assert_eq!(setup.start(None, "r"), Err(UpdateRefusal::Managed));
     assert!(setup.told.all().is_empty());
+}
+
+#[tokio::test]
+async fn spec_runupd_025_an_update_counts_only_when_the_same_program_has_another_version() {
+    for (path, version, result) in [
+        ("/bin/claude", "2.0.0", UpdateResult::Updated),
+        ("/bin/claude", "1.0.0", UpdateResult::Unchanged),
+        ("/pinned/claude", "2.0.0", UpdateResult::AnotherProgram),
+    ] {
+        let setup = setup(&[(CLAUDE, RuntimeState::Ready)]);
+        *setup.programs.found.lock().unwrap() = (path.into(), version.into());
+        setup.start(None, "r").unwrap();
+        setup.updater.release.notify_one();
+        assert_eq!(setup.until_ended(1).await, [(CLAUDE, None)]);
+        assert_eq!(
+            *setup.records.ended.lock().unwrap(),
+            [(UpdaterEnd::Finished, result)]
+        );
+    }
+}
+
+#[tokio::test]
+async fn spec_runupd_023_an_update_that_is_no_longer_wanted_at_its_turn_does_not_run() {
+    for (state, trouble) in [
+        (RuntimeState::Ready, None),
+        (RuntimeState::Outdated, Some(UpdateTrouble::Failed)),
+    ] {
+        let setup = setup(&[(CLAUDE, RuntimeState::Ready), (CODEX, state)]);
+        setup.start(None, "all").unwrap();
+        setup.programs.unwanted.lock().unwrap().push(CODEX);
+        setup.updater.release.notify_one();
+        let ended = setup.until_ended(2).await;
+        assert!(ended.contains(&(CODEX, trouble)), "{ended:?}");
+        assert!(!setup.told.all().contains(&"start codex".to_owned()));
+        let ends = setup.records.ended.lock().unwrap().clone();
+        assert!(ends.iter().any(|(end, _)| *end == UpdaterEnd::NotWanted));
+    }
+}
+
+#[tokio::test]
+async fn spec_runupd_025_a_stopping_gateway_ends_and_records_every_update() {
+    let setup = setup(&[(CLAUDE, RuntimeState::Ready), (CODEX, RuntimeState::Ready)]);
+    setup.start(None, "all").unwrap();
+    tokio::task::yield_now().await;
+    tokio::time::timeout(Duration::from_secs(4), setup.commands.stop())
+        .await
+        .unwrap();
+    let interrupted = (
+        UpdaterEnd::Interrupted,
+        UpdateResult::Trouble(UpdateTrouble::Failed),
+    );
+    assert_eq!(*setup.records.ended.lock().unwrap(), [interrupted; 2]);
+    assert!(setup.programs.running.lock().unwrap().is_empty());
+    assert_eq!(setup.start(None, "more"), Err(UpdateRefusal::Stopping));
 }
