@@ -3925,7 +3925,7 @@ async fn spec_prul_011_a_rule_for_all_projects_is_one_persons_and_holds_in_their
         told(my_chat.clone()).await,
         [own.id.clone(), everywhere.id.clone()]
     );
-    assert_eq!(told(loose).await, [everywhere.id.clone()]);
+    assert_eq!(told(loose).await, std::slice::from_ref(&everywhere.id));
     assert!(told(team_chat).await.is_empty());
     let kais_owner = Owner::person(org.clone(), kai.clone());
     for (project, held) in [(&mine, 2), (&teams, 0)] {
@@ -4068,7 +4068,7 @@ async fn spec_prul_011_a_rule_for_all_projects_is_one_persons_and_holds_in_their
         )
         .await
         .unwrap();
-    assert_eq!(told(my_chat).await, [own.id.clone()]);
+    assert_eq!(told(my_chat).await, std::slice::from_ref(&own.id));
     assert!(h
         .service
         .has_stale_rule_basis(&org, mine.as_str(), &owner, &citing(1))

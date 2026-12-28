@@ -1298,14 +1298,12 @@ describe("decisionInsightsGateway", () => {
       source: { kind: "manual", label: "Your rule" },
       updatedAtMs: 5_000,
     }
-    const listRules = vi
-      .fn()
-      .mockResolvedValue({
-        projectId: "all",
-        items: [own],
-        proposals: [],
-        truncated: false,
-      })
+    const listRules = vi.fn().mockResolvedValue({
+      projectId: "all",
+      items: [own],
+      proposals: [],
+      truncated: false,
+    })
     const changeRule = vi.fn().mockResolvedValue({ projectId: "all", truncated: false })
     const client = makeClient({ listRules, changeRule })
     const asked: string[] = []

@@ -781,6 +781,10 @@
   margin: 10px 0 8px;
 }
 
+.decisions-overview-edit .decisions-overview-input {
+  flex: 1 1 200px;
+}
+
 .decisions-rule-add .decisions-overview-input {
   flex: 1 1 200px;
   font-size: 13px;
@@ -1111,6 +1115,8 @@ p.decisions-overview-faint {
 .decisions-overview-edit {
   display: flex;
   flex: 1;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   gap: 6px;
 }
