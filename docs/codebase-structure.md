@@ -871,13 +871,17 @@ environment role this binary once had (`nessa env serve`, `env dial`, `env
 grant`, its lease protocol and host installer) is retired: every gateway runs
 only its own agents ([ADR 1417](adr/todo/1417-gateways-everywhere.md)).
 
-`crates/nessa-auth` is a workspace library with pure domain models and
-application-owned DTOs/ports. See its [module and collaboration guide](../crates/nessa-auth/README.md).
+`crates/nessa-auth` is a workspace library with provider-neutral identity,
+directory, and offer use cases over `crates/nessa-auth-ports`. See its
+[module and collaboration guide](../crates/nessa-auth/README.md).
+`crates/nessa-auth-pairing` holds device pairing (`domain/pairing`,
+`application/pairing`, `adapters/pairing`) and organization statement signing
+(`adapters/org_statement`).
 `crates/nessa-auth-adapters` (`layer: "adapters"`) holds the local credential
 registry (`local`), embedded Cedar policy evaluators (`cedar`), and offer
 policy evaluator (`offer_policy`); only composition (`nessa-server`) depends on
 it in production, and it accesses internal store helpers gated behind
-`nessa_auth::for_stores`. `nessa-gateway/src/product` owns the guarded wire
+`nessa_auth::for_stores` and `nessa_auth_pairing::for_stores`. `nessa-gateway/src/product` owns the guarded wire
 profile; composition injects its providers. See
 [local authentication](adr/done/0010-local-authentication.md). Hosted identity
 providers remain future adapters.
@@ -2819,7 +2823,7 @@ shape in the gateway.
 The pure `crates/nessa-product-codecs/src/owner_phone.rs` mapper is shared by
 server phone routes and native preparation. It consumes Auth's immutable source,
 context/request constructors and complete consent publication.
-`nessa-auth`'s `application/pairing/owner_phone_private.rs` and
+`nessa-auth-pairing`'s `application/pairing/owner_phone_private.rs` and
 `adapters/pairing/private_state/owner_phone.rs` reserve and restore original keys
 under the existing private directory/operation/publisher owner. The core
 `pairing/owner_phone.rs` consumes these ports without network, preserving the
