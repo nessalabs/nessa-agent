@@ -19,9 +19,9 @@ only with the owner's yes.
 - **PHONEALERTS-003**: One phone is kept once. When it is paired again and sets its alerts, what it asked for under its earlier credential goes.
   Required scenarios: one-phone-is-kept-once
 - **PHONEALERTS-004**: What a phone asked for goes when it says so, when its credential is revoked and when its pairing is cancelled, also while device linking is off or while it is asking.
-  Required scenarios: forgotten-when-asked-or-revoked, revoking-forgets-all-that-is-kept, cancelling-a-paired-phone-forgets-its-alerts, a-phone-that-changes-while-it-asks
-- **PHONEALERTS-005**: Each change is recorded before it is made, and again with how it ended, with the phone, before and after, cause and who asked, and never with the token. A change that can't be recorded is not made, and an answer says when a change may have been made.
-  Required scenarios: a-change-is-recorded-without-the-token, what-can-not-be-recorded-or-kept-is-not-changed, a-change-that-was-not-written-is-recorded-so, a-change-that-was-not-made-says-so
+  Required scenarios: forgotten-when-asked-or-revoked, revoking-forgets-all-that-is-kept, cancelling-a-paired-phone-forgets-its-alerts, a-phone-that-changes-while-it-asks, a-withdrawn-phone-goes-when-nothing-can-be-recorded
+- **PHONEALERTS-005**: Each change is recorded before it is made, and again with how it ended, with the phone, before and after, cause and who asked, and never with the token. A change a phone asks for that can't be recorded is not made. One that follows from a withdrawn credential is made all the same, and what could not be recorded then is recorded with the next change or when the same is asked again. An answer says when a change may have been made.
+  Required scenarios: a-change-is-recorded-without-the-token, what-can-not-be-recorded-or-kept-is-not-changed, a-change-that-was-not-written-is-recorded-so, a-change-that-was-not-made-says-so, a-revoked-phone-that-can-not-be-forgotten
 - **PHONEALERTS-006**: Only a whole token of hexadecimal digits is taken, and only a request id of 1 to 256 bytes.
   Required scenarios: only-a-whole-token-is-taken, a-request-id-is-bounded, what-is-no-token-is-refused, a-token-is-as-long-as-the-contract-says
 

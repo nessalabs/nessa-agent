@@ -127,7 +127,8 @@ impl Handle<PhoneAlertsSet> for PhoneAlertsArea {
             Err(_) => return Err(Refused::UnknownShared(SharedRefusal::Unavailable)),
         }
         let forget = move |by: AlertChange<'_>| phones.forget(by, Forgotten::CredentialRevoked);
-        change::<PhoneAlertsSetError>(caller, &request, forget).await?;
+        let gone = change::<PhoneAlertsSetError>(caller, &request, forget).await;
+        gone.map_err(|_| Refused::UnknownShared(SharedRefusal::Unavailable))?;
         Err(Refused::Shared(SharedRefusal::NotSignedIn))
     }
 }

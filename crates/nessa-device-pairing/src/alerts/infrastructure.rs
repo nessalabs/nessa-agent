@@ -3,7 +3,7 @@ use super::application::{
     WantedAlerts,
 };
 use nessa_auth_ports::application::ports::Clock;
-use nessa_local_storage::{create_directory, OpenMode, PrivateDirectory};
+use nessa_local_storage::{create_directory, sync_directory, OpenMode, PrivateDirectory};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -110,7 +110,7 @@ pub struct FilePhoneAlerts {
     root: PathBuf,
     audit: PathBuf,
     clock: Arc<dyn Clock>,
-    changing: Mutex<()>,
+    owed: Mutex<Vec<u8>>,
 }
 
 impl FilePhoneAlerts {
@@ -120,7 +120,7 @@ impl FilePhoneAlerts {
             root: namespace.join("phone-alerts"),
             audit: audit.join("phone-alerts"),
             clock,
-            changing: Mutex::new(()),
+            owed: Mutex::default(),
         }
     }
 
@@ -153,6 +153,7 @@ impl FilePhoneAlerts {
 
     fn record(
         &self,
+        owed: &mut Vec<u8>,
         phase: &'static str,
         moves: &[Move<'_>],
         change: &AlertChange<'_>,
@@ -172,31 +173,53 @@ impl FilePhoneAlerts {
             serde_json::to_writer(&mut lines, &event)?;
             lines.push(b'\n');
         }
+        owed.append(&mut lines);
+        self.settle(owed)
+    }
+
+    fn settle(&self, owed: &mut Vec<u8>) -> io::Result<()> {
+        if owed.is_empty() {
+            return Ok(());
+        }
+        let is_new = !self.audit.exists();
         create_directory(&self.audit)?;
-        let mut file = PrivateDirectory::open_root(&self.audit)?
-            .open_file(OsStr::new(EVENTS), OpenMode::OpenOrCreate)?;
+        if let Some(parent) = self.audit.parent().filter(|_| is_new) {
+            sync_directory(parent)?;
+        }
+        let folder = PrivateDirectory::open_root(&self.audit)?;
+        let mut file = folder.open_file(OsStr::new(EVENTS), OpenMode::OpenOrCreate)?;
         if file.seek(SeekFrom::End(0))? > 0 {
             let mut last = [0];
             file.seek(SeekFrom::End(-1))?;
             file.read_exact(&mut last)?;
             if last != *b"\n" {
-                lines.insert(0, b'\n');
+                file.write_all(b"\n")?;
             }
         }
-        file.write_all(&lines)?;
-        file.sync_all()
+        file.write_all(owed)?;
+        file.sync_all()?;
+        folder.sync()?;
+        owed.clear();
+        Ok(())
     }
 
     fn carry_out(
         &self,
+        owed: &mut Vec<u8>,
         phones: &Phones,
+        must: bool,
         moves: &[Move<'_>],
         change: &AlertChange<'_>,
     ) -> Result<(), AlertsRefused> {
-        self.record("asked", moves, change).map_err(|error| {
+        let earlier = owed.len();
+        let asked = self.record(owed, "asked", moves, change);
+        if let Err(error) = &asked {
             tracing::warn!(%error, "a change of a phone's alerts can't be recorded");
-            AlertsRefused::NotRecorded
-        })?;
+            if !must {
+                owed.truncate(earlier);
+                return Err(AlertsRefused::NotRecorded);
+            }
+        }
         let written = self.write(phones);
         let phase = match &written {
             Ok(()) => "done",
@@ -205,13 +228,21 @@ impl FilePhoneAlerts {
                 "not_confirmed"
             }
         };
-        let recorded = self.record(phase, moves, change);
+        let recorded = self.record(owed, phase, moves, change);
         if let Err(error) = &recorded {
             tracing::warn!(%error, phase, "how a change of a phone's alerts ended can't be recorded");
         }
         written
+            .and(asked)
             .and(recorded)
             .map_err(|_| AlertsRefused::NotConfirmed)
+    }
+
+    fn unchanged(&self, owed: &mut Vec<u8>) -> Result<(), AlertsRefused> {
+        self.settle(owed).map_err(|error| {
+            tracing::warn!(%error, "how a change of a phone's alerts ended can't be recorded");
+            AlertsRefused::NotConfirmed
+        })
     }
 
     fn phones(&self) -> Result<Phones, AlertsRefused> {
@@ -224,11 +255,11 @@ impl FilePhoneAlerts {
 
 impl PhoneAlerts for FilePhoneAlerts {
     fn set(&self, change: AlertChange<'_>, wanted: WantedAlerts) -> Result<(), AlertsRefused> {
-        let _changing = self.changing.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut owed = self.owed.lock().unwrap_or_else(PoisonError::into_inner);
         let before = self.phones()?;
         let wanted = Stored::from(wanted);
         if before.get(change.credential) == Some(&wanted) {
-            return Ok(());
+            return self.unchanged(&mut owed);
         }
         let mut moves = vec![Move {
             credential: change.credential,
@@ -248,15 +279,15 @@ impl PhoneAlerts for FilePhoneAlerts {
         let mut after = before.clone();
         after.retain(|_, stored| stored.token != wanted.token);
         after.insert(change.credential.to_owned(), wanted.clone());
-        self.carry_out(&after, &moves, &change)
+        self.carry_out(&mut owed, &after, false, &moves, &change)
     }
 
     fn forget(&self, change: AlertChange<'_>, cause: Forgotten) -> Result<(), AlertsRefused> {
-        let _changing = self.changing.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut owed = self.owed.lock().unwrap_or_else(PoisonError::into_inner);
         let before = self.phones()?;
         let mut after = before.clone();
         if after.remove(change.credential).is_none() {
-            return Ok(());
+            return self.unchanged(&mut owed);
         }
         let moves = [Move {
             credential: change.credential,
@@ -268,7 +299,13 @@ impl PhoneAlerts for FilePhoneAlerts {
                 Forgotten::Unpaired => "unpaired",
             },
         }];
-        self.carry_out(&after, &moves, &change)
+        self.carry_out(
+            &mut owed,
+            &after,
+            cause != Forgotten::Asked,
+            &moves,
+            &change,
+        )
     }
 }
 

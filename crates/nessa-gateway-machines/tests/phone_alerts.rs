@@ -16,6 +16,7 @@ use serde_json::{json, Value};
 struct Kept {
     asked: Mutex<Vec<String>>,
     refuses: Mutex<Option<AlertsRefused>>,
+    keeps: Mutex<Option<AlertsRefused>>,
 }
 
 impl Kept {
@@ -38,7 +39,8 @@ impl PhoneAlerts for Kept {
     }
 
     fn forget(&self, change: AlertChange<'_>, cause: Forgotten) -> Result<(), AlertsRefused> {
-        self.note(change, format!("{cause:?}"))
+        self.note(change, format!("{cause:?}"))?;
+        self.keeps.lock().unwrap().map_or(Ok(()), Err)
     }
 }
 
@@ -204,6 +206,18 @@ async fn spec_phonealerts_004_a_phone_that_changes_while_it_asks() {
         assert_eq!(set, Err((happened, code, None)));
         let asked = kept.asked.lock().unwrap();
         assert!(asked.last().unwrap().starts_with(last), "{asked:?}");
+    }
+}
+
+#[tokio::test]
+async fn spec_phonealerts_005_a_revoked_phone_that_can_not_be_forgotten() {
+    for why in [AlertsRefused::NotRecorded, AlertsRefused::NotKept] {
+        let kept = Arc::<Kept>::default();
+        *kept.keeps.lock().unwrap() = Some(why);
+        let mut area = area(&kept, PHONE);
+        area.access = Arc::new(SignedIn::unreadable(AccessError::CredentialRevoked));
+        let set = ask::<PhoneAlertsSet>(&area, &ada(), wants(&"ab".repeat(32))).await;
+        assert_eq!(set, Err((Happened::Unknown, "unavailable", None)));
     }
 }
 

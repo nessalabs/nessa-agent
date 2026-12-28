@@ -184,6 +184,35 @@ fn spec_phonealerts_005_what_can_not_be_recorded_or_kept_is_not_changed() {
 }
 
 #[test]
+fn spec_phonealerts_004_a_withdrawn_phone_goes_when_nothing_can_be_recorded() {
+    let world = World::new();
+    let events = world.alerts.audit.join(EVENTS);
+    let aside = world.folder.path().join("aside");
+    let forget = |cause| world.alerts.forget(change("phone", "end"), cause);
+    for cause in [Forgotten::CredentialRevoked, Forgotten::Unpaired] {
+        let wants = wanted(token('a'), &[AlertKind::NeedsYou]);
+        world.alerts.set(change("phone", "set"), wants).unwrap();
+        let before = world.events().len();
+        std::fs::rename(&events, &aside).unwrap();
+        std::fs::create_dir(&events).unwrap();
+        assert_eq!(forget(Forgotten::Asked), Err(AlertsRefused::NotRecorded));
+        assert_ne!(world.kept(), json!({}));
+        for _ in 0..2 {
+            assert_eq!(forget(cause), Err(AlertsRefused::NotConfirmed));
+            assert_eq!(world.kept(), json!({}));
+        }
+        std::fs::remove_dir(&events).unwrap();
+        std::fs::rename(&aside, &events).unwrap();
+        for _ in 0..2 {
+            assert_eq!(forget(cause), Ok(()));
+        }
+        let said = world.events().split_off(before);
+        let phases: Vec<_> = said.iter().map(|event| &event["phase"]).collect();
+        assert_eq!(phases, ["asked", "done"]);
+    }
+}
+
+#[test]
 fn spec_phonealerts_005_a_change_that_was_not_written_is_recorded_so() {
     let world = World::new();
     let set = |credential: &str, digit| {
