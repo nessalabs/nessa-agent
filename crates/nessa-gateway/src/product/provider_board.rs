@@ -581,48 +581,53 @@ pub(super) async fn sync(
     frame: &str,
     params: &IssuesSyncSourceParams,
 ) -> Result<IssueSyncStatus, NotDone> {
+    let tasks = state.tasks.clone();
     let state = state.clone();
     let session = session.clone();
     let id = frame.to_owned();
     let params = serde_json::to_value(params).map_err(|_| NotDone::before(UNAVAILABLE))?;
-    tokio::spawn(nessa_telemetry::Run::here().carry(async move {
-        let probe = state
-            .probe_for(&session)
-            .ok_or(NotDone::before(UNAVAILABLE))?;
-        let operation = Uuid::new_v4();
-        let journal =
-            |phase| probe.note(operation, &session, Note::Sync(phase), state.clock.as_ref());
-        let started = journal(SyncPhase::Started).await;
-        started.map_err(|_| NotDone::before(UNAVAILABLE))?;
-        let attempt = Attempt::new(operation);
-        let result = execute(
-            &state,
-            &session,
-            &id,
-            &params,
-            nessa_contract_work::methods::names::ISSUES_SYNC_SOURCE,
-            &attempt,
-            None,
-        )
-        .await;
-        let not_done = |code| NotDone {
-            code,
-            may_have_happened: attempt.begun.load(Ordering::Acquire),
-        };
-        let phase = if matches!(result, Ok(ResultView::Synced(_))) {
-            SyncPhase::Committed
-        } else {
-            SyncPhase::Unconfirmed
-        };
-        let journaled = journal(phase).await;
-        journaled.map_err(|_| not_done(UNAVAILABLE))?;
-        match result.map_err(not_done)? {
-            ResultView::Synced(status) => Ok(status),
-            _ => Err(not_done(UNAVAILABLE)),
+    let (reply, result) = tokio::sync::oneshot::channel();
+    tasks.spawn_future(nessa_telemetry::Run::here().carry(async move {
+        let outcome = async {
+            let probe = state
+                .probe_for(&session)
+                .ok_or(NotDone::before(UNAVAILABLE))?;
+            let operation = Uuid::new_v4();
+            let journal =
+                |phase| probe.note(operation, &session, Note::Sync(phase), state.clock.as_ref());
+            let started = journal(SyncPhase::Started).await;
+            started.map_err(|_| NotDone::before(UNAVAILABLE))?;
+            let attempt = Attempt::new(operation);
+            let result = execute(
+                &state,
+                &session,
+                &id,
+                &params,
+                nessa_contract_work::methods::names::ISSUES_SYNC_SOURCE,
+                &attempt,
+                None,
+            )
+            .await;
+            let not_done = |code| NotDone {
+                code,
+                may_have_happened: attempt.begun.load(Ordering::Acquire),
+            };
+            let phase = if matches!(result, Ok(ResultView::Synced(_))) {
+                SyncPhase::Committed
+            } else {
+                SyncPhase::Unconfirmed
+            };
+            let journaled = journal(phase).await;
+            journaled.map_err(|_| not_done(UNAVAILABLE))?;
+            match result.map_err(not_done)? {
+                ResultView::Synced(status) => Ok(status),
+                _ => Err(not_done(UNAVAILABLE)),
+            }
         }
-    }))
-    .await
-    .map_err(|_| NotDone::during(UNAVAILABLE))?
+        .await;
+        let _ = reply.send(outcome);
+    }));
+    result.await.map_err(|_| NotDone::during(UNAVAILABLE))?
 }
 
 pub(super) enum Delivers {
@@ -726,49 +731,54 @@ pub(super) async fn close(
     connection: Weak<ProviderConnection>,
     revision: u64,
 ) -> Result<ProviderCloseOutcome, NotDone> {
+    let tasks = state.tasks.clone();
     let state = state.clone();
     let session = session.clone();
     let id = frame.to_owned();
     let params = serde_json::to_value(params).map_err(|_| NotDone::before(UNAVAILABLE))?;
-    tokio::spawn(async move {
-        let probe = state
-            .probe_for(&session)
-            .ok_or(NotDone::before(UNAVAILABLE))?;
-        let operation = Uuid::new_v4();
-        let record = |phase| {
-            probe.note(
-                operation,
+    let (reply, result) = tokio::sync::oneshot::channel();
+    tasks.spawn_future(async move {
+        let outcome = async {
+            let probe = state
+                .probe_for(&session)
+                .ok_or(NotDone::before(UNAVAILABLE))?;
+            let operation = Uuid::new_v4();
+            let record = |phase| {
+                probe.note(
+                    operation,
+                    &session,
+                    Note::Close(phase),
+                    state.clock.as_ref(),
+                )
+            };
+            let started = record(ClosePhase::Started).await;
+            started.map_err(|_| NotDone::before(UNAVAILABLE))?;
+            let result = execute(
+                &state,
                 &session,
-                Note::Close(phase),
-                state.clock.as_ref(),
+                &id,
+                &params,
+                nessa_contract_work::methods::names::ISSUE_PROVIDERS_CLOSE_ISSUE,
+                &Attempt::new(operation),
+                Some((&connection, revision)),
             )
-        };
-        let started = record(ClosePhase::Started).await;
-        started.map_err(|_| NotDone::before(UNAVAILABLE))?;
-        let result = execute(
-            &state,
-            &session,
-            &id,
-            &params,
-            nessa_contract_work::methods::names::ISSUE_PROVIDERS_CLOSE_ISSUE,
-            &Attempt::new(operation),
-            Some((&connection, revision)),
-        )
-        .await;
-        let phase = match &result {
-            Ok(ResultView::Closed(outcome)) => ClosePhase::Finished(*outcome),
-            _ => ClosePhase::Denied,
-        };
-        let recorded = record(phase).await;
-        recorded.map_err(|_| NotDone {
-            code: UNAVAILABLE,
-            may_have_happened: result.is_ok(),
-        })?;
-        match result.map_err(NotDone::before)? {
-            ResultView::Closed(outcome) => Ok(outcome),
-            _ => Err(NotDone::before(UNAVAILABLE)),
+            .await;
+            let phase = match &result {
+                Ok(ResultView::Closed(outcome)) => ClosePhase::Finished(*outcome),
+                _ => ClosePhase::Denied,
+            };
+            let recorded = record(phase).await;
+            recorded.map_err(|_| NotDone {
+                code: UNAVAILABLE,
+                may_have_happened: result.is_ok(),
+            })?;
+            match result.map_err(NotDone::before)? {
+                ResultView::Closed(outcome) => Ok(outcome),
+                _ => Err(NotDone::before(UNAVAILABLE)),
+            }
         }
-    })
-    .await
-    .map_err(|_| NotDone::during(UNAVAILABLE))?
+        .await;
+        let _ = reply.send(outcome);
+    });
+    result.await.map_err(|_| NotDone::during(UNAVAILABLE))?
 }

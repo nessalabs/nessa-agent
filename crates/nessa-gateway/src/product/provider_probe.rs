@@ -227,12 +227,14 @@ pub(super) async fn check(
     probe: std::sync::Arc<Probe>,
     expected: Option<u64>,
 ) -> Result<Option<(AccessHold, OwnersSteady)>, NotDone> {
-    let attempt = {
+    let (reply, attempt) = tokio::sync::oneshot::channel();
+    {
         let probe = probe.clone();
+        let tasks = state.tasks.clone();
         let state = state.clone();
         let session = session.clone();
         let id = request.to_owned();
-        tokio::spawn(async move {
+        tasks.spawn_future(async move {
             let mut launch = None;
             let mut asked = false;
             let outcome = probe
@@ -259,9 +261,9 @@ pub(super) async fn check(
                     },
                 )
                 .await;
-            (outcome, launch, asked)
-        })
-    };
+            let _ = reply.send((outcome, launch, asked));
+        });
+    }
     let (outcome, launch, may_have_happened) =
         attempt.await.map_err(|_| NotDone::during("busy"))?;
     let not_done = |code| NotDone {

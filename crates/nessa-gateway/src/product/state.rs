@@ -54,6 +54,7 @@ pub struct ProductRouteState {
     pub follow_name: Arc<nessa_gateway_follows::GatewayName>,
     pub closing: Arc<tokio::sync::watch::Sender<bool>>,
     pub feeds: Arc<nessa_gateway_frame::Feeds>,
+    pub(crate) tasks: Arc<nessa_deployment::TermTasks>,
     pub settings: SessionSettings,
     pub limits: OperationalLimits,
     pub(crate) runs: Runs,
@@ -263,6 +264,7 @@ impl ProductRouteState {
         let closing = Arc::new(tokio::sync::watch::Sender::new(false));
         Self {
             feeds: nessa_gateway_frame::Feeds::new(closing.subscribe()),
+            tasks: Arc::new(nessa_deployment::TermTasks::new()),
             settings: SessionSettings::default(),
             limits,
             runs: Runs::default(),

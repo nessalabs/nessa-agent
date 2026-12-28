@@ -18,13 +18,16 @@ use nessa_agent_launch::spec::{
 use nessa_agent_ports::agent_execution::agents::AgentError;
 use nessa_agent_ports::agent_execution::providers::{HarnessHost, HarnessLaunch, HarnessProcess};
 use nessa_conversation::application::{LeaseRelease, LocalTeamRuns, SandboxFuture, SandboxRun};
-use nessa_deployment::LeaseTerm;
+use nessa_deployment::{LeaseTerm, TermTasks};
 use nessa_model_egress::application::{local_workload, TurnRevocations, TurnTokenMint};
 use nessa_model_egress::domain::RunRef;
 use nessa_model_egress::LOCAL_DEPLOYMENT;
-use tokio::io::{AsyncBufReadExt, AsyncWrite, AsyncWriteExt, BufReader};
-use tokio::net::UnixListener;
-use tokio::sync::watch;
+use tokio::{
+    io::{AsyncBufReadExt, AsyncWrite, AsyncWriteExt, BufReader},
+    net::UnixListener,
+    sync::watch,
+    task::JoinSet,
+};
 
 use crate::local_team::{GateEffect, TurnGate};
 use crate::sandbox_runner::{turn_claims, RunningTurnFacts, SandboxConversations};
@@ -55,12 +58,14 @@ pub struct LocalTeamParts {
 
 pub struct LocalTeamHosts {
     parts: Arc<LocalTeamParts>,
+    tasks: Arc<TermTasks>,
 }
 
 impl LocalTeamHosts {
     pub fn new(parts: LocalTeamParts) -> Self {
         Self {
             parts: Arc::new(parts),
+            tasks: Arc::new(TermTasks::new()),
         }
     }
 }
@@ -90,6 +95,7 @@ impl LocalTeamRuns for LocalTeamHosts {
             let workspace = self.parts.workspace.clone();
             let run = LocalTeamRun::open(
                 self.parts.clone(),
+                self.tasks.clone(),
                 conversation.to_owned(),
                 workspace,
                 launch,
@@ -106,6 +112,8 @@ impl LocalTeamRuns for LocalTeamHosts {
 struct LocalTeamRun {
     me: Weak<Self>,
     parts: Arc<LocalTeamParts>,
+    tasks: Arc<TermTasks>,
+    helpers: Mutex<JoinSet<()>>,
     conversation: String,
     socket: PathBuf,
     host: Arc<LocalTeamHost>,
@@ -117,6 +125,7 @@ struct LocalTeamRun {
 impl LocalTeamRun {
     fn open(
         parts: Arc<LocalTeamParts>,
+        tasks: Arc<TermTasks>,
         conversation: String,
         workspace: PathBuf,
         launch: LaunchAgent,
@@ -138,13 +147,18 @@ impl LocalTeamRun {
                 opened,
             }),
             parts,
+            tasks,
+            helpers: Mutex::new(JoinSet::new()),
             conversation,
             socket,
             gate: Mutex::new(TurnGate::default()),
             open,
             stop,
         });
-        tokio::spawn(serve_helpers(listener, Arc::downgrade(&run), stopped));
+        run.helpers
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .spawn(serve_helpers(listener, Arc::downgrade(&run), stopped));
         Ok(run)
     }
 
@@ -168,7 +182,7 @@ impl LocalTeamRun {
         let Some(run) = self.me.upgrade() else {
             return;
         };
-        tokio::spawn(async move {
+        self.tasks.spawn_future(async move {
             let done = match run.parts.term.term() {
                 Some(term) => run
                     .parts
@@ -282,6 +296,7 @@ async fn serve_helpers(
     run: Weak<LocalTeamRun>,
     mut stopped: watch::Receiver<bool>,
 ) {
+    let mut connections = JoinSet::new();
     loop {
         let accepted = tokio::select! {
             accepted = listener.accept() => accepted,
@@ -293,7 +308,8 @@ async fn serve_helpers(
         let Some(run) = run.upgrade() else {
             return;
         };
-        tokio::spawn(async move {
+        while connections.try_join_next().is_some() {}
+        connections.spawn(async move {
             let (read, mut write) = stream.into_split();
             let mut line = String::new();
             let mut reader = BufReader::new(tokio::io::AsyncReadExt::take(read, MAX_HELPER_LINE));

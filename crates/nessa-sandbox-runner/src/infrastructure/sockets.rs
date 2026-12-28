@@ -7,6 +7,7 @@ use std::{
         atomic::{AtomicU64, Ordering},
         Arc, Mutex,
     },
+    time::Duration,
 };
 
 use nessa_agent_launch::protocol::{HelperAnswer, HelperRefusal, HelperRequest};
@@ -18,6 +19,7 @@ use tokio::{
         mpsc::{unbounded_channel, UnboundedSender},
         oneshot,
     },
+    task::JoinSet,
 };
 
 use crate::{
@@ -27,6 +29,7 @@ use crate::{
 };
 
 pub const MAX_LINE: usize = 4096;
+const WRITER_DRAIN: Duration = Duration::from_secs(5);
 
 #[derive(Debug)]
 pub enum ArchiveReply {
@@ -224,12 +227,19 @@ fn peer_uid(stream: &UnixStream) -> Option<u32> {
     stream.peer_cred().ok().map(|credentials| credentials.uid())
 }
 
-pub fn serve_token(listener: UnixListener, tickets: Arc<Tickets>, inbox: Inbox) {
-    tokio::spawn(async move {
+pub fn serve_token(
+    listener: UnixListener,
+    tickets: Arc<Tickets>,
+    inbox: Inbox,
+    tasks: &mut JoinSet<()>,
+) {
+    tasks.spawn(async move {
+        let mut connections = JoinSet::new();
         while let Ok((stream, _)) = listener.accept().await {
+            while connections.try_join_next().is_some() {}
             let tickets = tickets.clone();
             let inbox = inbox.clone();
-            tokio::spawn(async move {
+            connections.spawn(async move {
                 let Some(uid) = peer_uid(&stream) else { return };
                 let mut stream = BufReader::new(stream);
                 let request = read_line(&mut stream)
@@ -259,12 +269,19 @@ pub fn serve_token(listener: UnixListener, tickets: Arc<Tickets>, inbox: Inbox) 
     });
 }
 
-pub fn serve_git(listener: UnixListener, tickets: Arc<Tickets>, inbox: Inbox) {
-    tokio::spawn(async move {
+pub fn serve_git(
+    listener: UnixListener,
+    tickets: Arc<Tickets>,
+    inbox: Inbox,
+    tasks: &mut JoinSet<()>,
+) {
+    tasks.spawn(async move {
+        let mut connections = JoinSet::new();
         while let Ok((stream, _)) = listener.accept().await {
+            while connections.try_join_next().is_some() {}
             let tickets = tickets.clone();
             let inbox = inbox.clone();
-            tokio::spawn(async move {
+            connections.spawn(async move {
                 let Some(uid) = peer_uid(&stream) else { return };
                 let mut stream = BufReader::new(stream);
                 let request = read_line(&mut stream)
@@ -294,13 +311,21 @@ pub fn serve_git(listener: UnixListener, tickets: Arc<Tickets>, inbox: Inbox) {
     });
 }
 
-pub fn serve_mcp(listener: UnixListener, tickets: Arc<Tickets>, channels: Channels, inbox: Inbox) {
-    tokio::spawn(async move {
+pub fn serve_mcp(
+    listener: UnixListener,
+    tickets: Arc<Tickets>,
+    channels: Channels,
+    inbox: Inbox,
+    tasks: &mut JoinSet<()>,
+) {
+    tasks.spawn(async move {
+        let mut connections = JoinSet::new();
         while let Ok((stream, _)) = listener.accept().await {
+            while connections.try_join_next().is_some() {}
             let tickets = tickets.clone();
             let inbox = inbox.clone();
             let channels = channels.clone();
-            tokio::spawn(async move {
+            connections.spawn(async move {
                 let Some(uid) = peer_uid(&stream) else { return };
                 let mut stream = BufReader::new(stream);
                 let Some(hello) = read_line(&mut stream)
@@ -328,7 +353,8 @@ pub fn serve_mcp(listener: UnixListener, tickets: Arc<Tickets>, channels: Channe
                     });
                 }
                 let (mut reader, mut sink) = stream.into_inner().into_split();
-                tokio::spawn(async move {
+                let mut writer_tasks = JoinSet::new();
+                writer_tasks.spawn(async move {
                     while let Some(Some(bytes)) = queue.recv().await {
                         if sink.write_all(&bytes).await.is_err() {
                             break;
@@ -351,19 +377,32 @@ pub fn serve_mcp(listener: UnixListener, tickets: Arc<Tickets>, channels: Channe
                 if let Ok(mut channels) = channels.lock() {
                     channels.remove(&(run.clone(), channel.clone()));
                 }
+                if nessa_timer::clock::timeout(WRITER_DRAIN, writer_tasks.join_next())
+                    .await
+                    .is_err()
+                {
+                    writer_tasks.abort_all();
+                }
                 let _ = inbox.send(Event::ChannelClosed { run, channel });
             });
         }
     });
 }
 
-pub fn serve_control(listener: UnixListener, tickets: Arc<Tickets>, inbox: Inbox) {
+pub fn serve_control(
+    listener: UnixListener,
+    tickets: Arc<Tickets>,
+    inbox: Inbox,
+    tasks: &mut JoinSet<()>,
+) {
     let own = unsafe { libc::geteuid() };
-    tokio::spawn(async move {
+    tasks.spawn(async move {
+        let mut connections = JoinSet::new();
         while let Ok((stream, _)) = listener.accept().await {
+            while connections.try_join_next().is_some() {}
             let tickets = tickets.clone();
             let inbox = inbox.clone();
-            tokio::spawn(async move {
+            connections.spawn(async move {
                 if peer_uid(&stream) != Some(own) {
                     return;
                 }

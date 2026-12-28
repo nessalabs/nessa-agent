@@ -29,7 +29,7 @@ use nessa_conversation::{
     },
     domain::{BackgroundCommand, TaskCause, TaskOutcome, TaskPlace, TaskStop},
 };
-use nessa_deployment::Epoch;
+use nessa_deployment::{Epoch, TermTasks};
 use nessa_mcp_servers::domain::RELAY_SUBCOMMAND;
 use nessa_model_egress::{application::TurnRevocations, domain::RunRef};
 use nessa_protocol::{
@@ -122,6 +122,7 @@ pub struct SandboxRuns {
     failed: Mutex<BTreeMap<String, u64>>,
     changes: broadcast::Sender<String>,
     timing: RunTiming,
+    tasks: TermTasks,
 }
 
 impl SandboxRuns {
@@ -142,6 +143,7 @@ impl SandboxRuns {
             failed: Mutex::new(BTreeMap::new()),
             changes: broadcast::channel(256).0,
             timing,
+            tasks: TermTasks::new(),
         })
     }
 
@@ -375,7 +377,7 @@ impl SandboxRuns {
             turn: execution.clone(),
             run_epoch,
         });
-        tokio::spawn(async move {
+        self.tasks.spawn_future(async move {
             let done = match (&runs.revocations, turn) {
                 (None, _) => Ok(()),
                 (Some(revocations), Ok(turn)) => revocations
@@ -412,7 +414,7 @@ impl SandboxRuns {
         else {
             return;
         };
-        tokio::spawn(async move {
+        self.tasks.spawn_future(async move {
             let sent = match runs.hub() {
                 None => Ok(()),
                 Some(hub) => hub.refresh_moved(&key, connection).await,
@@ -826,7 +828,7 @@ impl SandboxRuns {
             if sleep {
                 side.bump();
                 let runs = Arc::clone(self);
-                tokio::spawn(
+                self.tasks.spawn_future(
                     Run::of_work("sandbox_sleep").carry(async move { runs.sleep(&side).await }),
                 );
             }

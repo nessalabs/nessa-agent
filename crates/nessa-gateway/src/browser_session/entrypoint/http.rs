@@ -130,7 +130,7 @@ where
     let operation_store = store.clone();
     let operation_id = id.clone();
     let (reply, result) = oneshot::channel();
-    tokio::spawn(async move {
+    state.tasks.spawn_future(async move {
         let _permit = permit;
         let outcome = async {
             let token = token(operation_state.clone()).await?;
@@ -224,7 +224,7 @@ pub async fn check(State(state): State<ProductRouteState>, headers: HeaderMap) -
     let operation_id = id.clone();
     let request_origin = page.as_str().to_owned();
     let (reply, result) = oneshot::channel();
-    tokio::spawn(async move {
+    state.tasks.spawn_future(async move {
         let _permit = permit;
         let outcome = async {
             let now = operation_state.clock.unix_seconds();
@@ -306,7 +306,7 @@ pub async fn logout(State(state): State<ProductRouteState>, headers: HeaderMap) 
     let id = page.cookie(&headers).map(str::to_owned);
     let request_origin = page.as_str().to_owned();
     let (reply, removal) = oneshot::channel();
-    tokio::spawn(async move {
+    state.tasks.spawn_future(async move {
         let _permit = permit;
         let outcome = async {
             if let (Some(store), Some(id)) = (&operation_store, id.as_deref()) {
