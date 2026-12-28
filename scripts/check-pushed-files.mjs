@@ -3,14 +3,27 @@ import { spawnSync } from "node:child_process"
 import { fileURLToPath, pathToFileURL } from "node:url"
 
 import { changedPaths, gitBase, gitOutput } from "./check-changed.mjs"
+import {
+  OUTPUT_PATH as GATES_OUTPUT_PATH,
+  SOURCE_PATH as GATES_SOURCE_PATH,
+  gatesFreshnessFailures,
+} from "./generate-gates.mjs"
 
-export function pushedFileProblems({ ignored, diffCheck }) {
+export function gatesCheckFailures(paths, repoRoot) {
+  const touchesGates = paths.some(
+    (path) => path === GATES_SOURCE_PATH || path === GATES_OUTPUT_PATH,
+  )
+  return touchesGates ? gatesFreshnessFailures(repoRoot) : []
+}
+
+export function pushedFileProblems({ ignored, diffCheck, gatesFailures = [] }) {
   const problems = ignored
     .filter(Boolean)
     .map((path) => `${path}: .gitignore says this is never committed`)
   for (const line of diffCheck.split("\n")) {
     if (/leftover conflict marker/.test(line)) problems.push(line.trim())
   }
+  problems.push(...gatesFailures)
   return problems
 }
 
@@ -22,6 +35,7 @@ function git(args) {
 
 const invoked = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href
 if (invoked) {
+  const root = fileURLToPath(new URL("..", import.meta.url))
   const base = gitBase(gitOutput)
   const paths = changedPaths(gitOutput, base)
   const ignored =
@@ -37,7 +51,11 @@ if (invoked) {
           ...paths,
         ]).stdout
   const diffCheck = base ? git(["diff", "--check", base]).stdout : ""
-  const problems = pushedFileProblems({ ignored: ignored.split("\0"), diffCheck })
+  const problems = pushedFileProblems({
+    ignored: ignored.split("\0"),
+    diffCheck,
+    gatesFailures: gatesCheckFailures(paths, root),
+  })
   if (problems.length > 0) {
     process.stderr.write(`${problems.join("\n")}\n`)
     process.exitCode = 1
