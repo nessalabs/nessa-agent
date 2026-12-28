@@ -1,5 +1,5 @@
 {
-  "line": "Nessa couldn’t start",
+  "line": "Nessa can’t start",
   "code": {
     "not-provisioned": "STARTUP_GATEWAY",
     "not-ready": "STARTUP_GATEWAY",

@@ -2247,6 +2247,7 @@ pub fn agent_review(review: &PendingReview) -> Option<ConversationPermission> {
         ask: ConversationPermissionAsk::Tool,
         browser: None,
         publish: None,
+        push: None,
         deadline: content
             .deadline()
             .and_then(|deadline| permission_deadline(deadline, true)),

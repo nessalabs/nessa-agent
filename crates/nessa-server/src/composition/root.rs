@@ -266,14 +266,16 @@ impl CompositionRoot {
             )?;
         }
         let dependencies = runtime_dependencies(&config);
-        let composed = super::local_auth::product_state(
-            &config,
-            dependencies.clock.clone(),
-            bundle,
-            &leader,
-            deferred_open.map(nessa_server_backup::preparation_for),
-        )
-        .await?;
+        let (desktop_identity, composed) = tokio::try_join!(
+            desktop_identity(bundle, service),
+            super::local_auth::product_state(
+                &config,
+                dependencies.clock.clone(),
+                bundle,
+                &leader,
+                deferred_open.map(nessa_server_backup::preparation_for),
+            ),
+        )?;
         let mut headless_vault_session = match options.vault_passphrase_file {
             Some(passphrase_file) => {
                 let vault = composed.vault.clone();
@@ -323,21 +325,6 @@ impl CompositionRoot {
         let warm_ups = Arc::new(warm_ups);
         #[cfg(any(target_os = "macos", target_os = "linux"))]
         let retirement_clock = product.clock.clone();
-        let desktop_identity = if let (Some(bundle), Service::Desktop) = (bundle, service) {
-            let configured = std::env::var("NESSA_RUNTIME_FINGERPRINT")
-                .map_err(|_| RunError::Runtime("missing desktop runtime fingerprint".into()))?;
-            let generation = Environment::service_generation_from_system()
-                .ok_or_else(|| RunError::Runtime("missing desktop service generation".into()))?;
-            Some(super::desktop::runtime_identity(
-                bundle,
-                configured,
-                generation,
-                Uuid::new_v4().to_string(),
-                std::process::id(),
-            )?)
-        } else {
-            None
-        };
         #[cfg(any(target_os = "macos", target_os = "linux"))]
         let retirement_files = if let Some(identity) = &desktop_identity {
             let root = config
@@ -871,6 +858,32 @@ impl CompositionRoot {
         restart.finish(crate::core::self_restart::RestartEnd::Cancelled);
         ended
     }
+}
+
+async fn desktop_identity(
+    bundle: Option<&std::path::Path>,
+    service: Service,
+) -> Result<Option<crate::desktop_runtime::domain::RunningRuntime>, RunError> {
+    let (Some(bundle), Service::Desktop) = (bundle, service) else {
+        return Ok(None);
+    };
+    let configured = std::env::var("NESSA_RUNTIME_FINGERPRINT")
+        .map_err(|_| RunError::Runtime("missing desktop runtime fingerprint".into()))?;
+    let generation = Environment::service_generation_from_system()
+        .ok_or_else(|| RunError::Runtime("missing desktop service generation".into()))?;
+    let bundle = bundle.to_path_buf();
+    nessa_telemetry::blocking(move || {
+        super::desktop::runtime_identity(
+            &bundle,
+            configured,
+            generation,
+            Uuid::new_v4().to_string(),
+            std::process::id(),
+        )
+    })
+    .await
+    .map_err(|error| RunError::Runtime(format!("desktop runtime check failed: {error}")))?
+    .map(Some)
 }
 
 fn compose_run_result(

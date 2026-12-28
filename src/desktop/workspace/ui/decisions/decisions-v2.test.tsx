@@ -244,6 +244,8 @@ async function open({
                 <DecisionPortsProvider insights={insights} call={call}>
                   <DecisionAnswersProvider holdMs={holdMs}>
                     <DecisionsHost
+                      host="browser"
+                      surface="browser"
                       open={shown}
                       on={{ sessionId: "a" }}
                       onClose={() => {}}

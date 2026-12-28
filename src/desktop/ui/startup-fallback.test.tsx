@@ -44,7 +44,7 @@ it("covers a quiet server with the line and STARTUP_GATEWAY, and logs the cause"
     ),
   )
   expect(host.querySelector("[data-nessa-startup-line]")?.textContent).toBe(
-    "Nessa couldn’t start",
+    "Nessa can’t start",
   )
   expect(host.querySelector("[data-nessa-startup-code]")?.textContent).toBe(
     "STARTUP_GATEWAY",

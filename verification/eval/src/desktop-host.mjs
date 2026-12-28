@@ -13,7 +13,7 @@ export function gatewayHost({
   setup = false,
   panel = false,
   zoomSteps = null,
-  runtimeCopy = null,
+  startup = { revision: 1, state: "ready" },
   firstLaunch = false,
 }) {
   if (!firstLaunch) {
@@ -113,6 +113,12 @@ export function gatewayHost({
       pillWire.postMessage({ kind: "picture", picture: pillPicture })
   })
   pillWire.postMessage({ kind: "read" })
+  let gatewayStartup = startup
+  window.__fakeHostStartupRetries = 0
+  window.__fakeHostStartup = (next) => {
+    gatewayStartup = next
+    return window.__fakeHostEmit("nessa://gateway-startup", next)
+  }
   const appsChanged = () => window.__fakeHostEmit(APPS_CHANGED, null)
   const placeApp = (args) => {
     const manifest = JSON.parse(atob(args.package.manifest))
@@ -384,8 +390,11 @@ export function gatewayHost({
         return Promise.resolve([...runningApps].sort())
       if (started && command === "host_startup")
         return Promise.resolve({ state: "ready" })
-      if (started && command === "gateway_startup")
-        return Promise.resolve({ revision: 1, state: "ready" })
+      if (started && command === "gateway_startup") return Promise.resolve(gatewayStartup)
+      if (started && command === "retry_gateway_startup") {
+        window.__fakeHostStartupRetries += 1
+        return Promise.resolve(null)
+      }
       const dragged =
         DRAGGED_EVENTS.has(args?.event) ||
         args?.event === PILL_PICTURE ||
@@ -412,7 +421,6 @@ export function gatewayHost({
         return Promise.resolve({ width: innerWidth, height: innerHeight })
       if (panel && command === "chosen_agent") return Promise.resolve(null)
       if (setup && command === "reveal_setup_window") return Promise.resolve(null)
-      if (setup && command === "runtime_copy") return Promise.resolve(runtimeCopy)
       if (setup && command === "linger_status")
         return Promise.resolve({ shown: "not-applicable" })
       if (setup && command === "setup_tray_point") {

@@ -153,6 +153,8 @@ async function open(
               <TranscriptFailures />
               {extra.watchDialog && <DialogRead />}
               <DecisionsHost
+                host="browser"
+                surface="browser"
                 open
                 on={on}
                 onClose={extra.onClose ?? (() => {})}
@@ -1192,7 +1194,13 @@ it("gives a kept answer in the person's own words back in its field on Change", 
         <ClockProvider now={() => 1_000} elapsed={() => 1_000}>
           <DecisionsProvider source={undefined}>
             <DecisionAnswersProvider>
-              <DecisionsHost open on={{ sessionId: "a" }} onClose={() => {}} />
+              <DecisionsHost
+                host="browser"
+                surface="browser"
+                open
+                on={{ sessionId: "a" }}
+                onClose={() => {}}
+              />
             </DecisionAnswersProvider>
           </DecisionsProvider>
         </ClockProvider>

@@ -17,7 +17,6 @@ import {
 import { AgentMark } from "./agent-mark"
 import { Keycaps } from "./keycaps"
 import { useHeldKeys } from "./use-held-keys"
-import type { RuntimeCopy } from "../../host"
 import type { GatewayStartupStatus } from "../../startup/application/gateway-startup"
 import { COULD_NOT_START } from "../../startup/application/copy"
 import type { ShortcutPlatform } from "../model/shortcut-display"
@@ -28,6 +27,7 @@ import {
   type AgentFigureKind as FigureId,
 } from "@nessa-ui/react/agent-figure/agent-figure"
 import { Button } from "@nessa-ui/react/button"
+import { FailureArt } from "@nessa-ui/react/failure-art"
 import { StepDots } from "@nessa-ui/react/step-dots"
 import {
   agentChoice,
@@ -88,12 +88,7 @@ type ReadinessNote = { text: string; Icon: typeof Check; spin?: boolean }
 function readinessNote(
   readiness: AgentReadiness,
   failure: AgentReadinessFailure | undefined,
-  startup: GatewayStartupStatus,
 ): ReadinessNote | undefined {
-  if (startup.state === "starting") {
-    return { text: "Starting Nessa…", Icon: LoaderCircle, spin: true }
-  }
-  if (readiness === "ready") return undefined
   if (readiness === "not-supported") return { text: "Coming soon", Icon: Clock }
   if (readiness === "needs-authentication") {
     return { text: "Needs sign-in", Icon: KeyRound }
@@ -108,38 +103,12 @@ function readinessNote(
   return { text: "Checking…", Icon: LoaderCircle, spin: true }
 }
 
-function runtimeCopyValue(progress: RuntimeCopy): number {
-  const total = progress.bytesTotal > 0 ? progress.bytesTotal : progress.filesTotal
-  const completed =
-    progress.bytesTotal > 0 ? progress.bytesCompleted : progress.filesCompleted
-  if (total === 0) return 0
-  const percent = Math.min(100, Math.round((completed / total) * 100))
-  if (progress.state === "copying" && percent === 100) return 99
-  return percent
-}
-
-function RuntimeCopyBar({ progress }: { progress?: RuntimeCopy }) {
-  if (progress?.state !== "copying") return null
-  const value = runtimeCopyValue(progress)
-  return (
-    <progress
-      aria-label="Preparing the private runtime"
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={value}
-      max={100}
-      value={value}
-      className="h-1.5 w-full"
-    />
-  )
-}
-
 function AgentOption({
   id,
   name,
   readiness,
   failure,
-  startup,
+  choosable,
   selected,
   onSelect,
 }: {
@@ -147,11 +116,11 @@ function AgentOption({
   name: string
   readiness: AgentReadiness
   failure: AgentReadinessFailure | undefined
-  startup: GatewayStartupStatus
+  choosable: boolean
   selected: boolean
   onSelect: (id: AgentId) => void
 }) {
-  const note = readinessNote(readiness, failure, startup)
+  const note = choosable ? undefined : readinessNote(readiness, failure)
   return (
     <button
       type="button"
@@ -300,11 +269,21 @@ export function showsPicker(
   state: OnboardingState,
   gatewayStartup: GatewayStartupStatus,
 ): boolean {
+  return state.step === "agent" && !cannotStart(state, gatewayStartup)
+}
+
+export function cannotStart(
+  state: OnboardingState,
+  gatewayStartup: GatewayStartupStatus,
+): boolean {
   return (
-    state.step === "agent" &&
-    gatewayStartup.state !== "failed" &&
-    gatewayStartup.state !== "unavailable"
+    (state.step === "agent" || state.step === "summon") &&
+    (gatewayStartup.state === "failed" || gatewayStartup.state === "unavailable")
   )
+}
+
+export function CannotStartArt() {
+  return <FailureArt scene="bridge" className="nessa-setup-failure-art dark" />
 }
 
 function figureOf(agent: AgentId | undefined): FigureId | undefined {
@@ -373,7 +352,6 @@ export function Onboarding({
   onRetryGateway,
   checking = false,
   platform,
-  runtimeCopy,
 }: {
   state: OnboardingState
   open?: boolean
@@ -390,7 +368,6 @@ export function Onboarding({
   onRecheck: () => void
   onRetryGateway: () => void
   checking?: boolean
-  runtimeCopy?: RuntimeCopy
 }) {
   const credentials = useAgentApiKeySave(apiKeys)
   const held = useHeldKeys(state.step === "summon")
@@ -411,6 +388,21 @@ export function Onboarding({
             Get started
           </Button>
         </div>
+      </SetupPane>
+    )
+  }
+
+  if (cannotStart(state, gatewayStartup)) {
+    return (
+      <SetupPane ref={step} step={state.step}>
+        <div role="status" aria-live="polite">
+          <h1 id={SETUP_HEADING_ID} className={PANE_HEADING}>
+            {COULD_NOT_START}
+          </h1>
+        </div>
+        <Button size="lg" className={PANE_PILL} onClick={onRetryGateway}>
+          Try again
+        </Button>
       </SetupPane>
     )
   }
@@ -468,33 +460,12 @@ export function Onboarding({
     )
   }
 
-  if (!showsPicker(state, gatewayStartup)) {
-    return (
-      <SetupPane ref={step} step={state.step}>
-        <div role="status" aria-live="polite" className="flex flex-col gap-3">
-          <span className="flex size-11 items-center justify-center rounded-full border border-border bg-card text-foreground">
-            <CircleAlert aria-hidden className="size-5" />
-          </span>
-          <h1 id={SETUP_HEADING_ID} className={PANE_HEADING}>
-            {COULD_NOT_START}
-          </h1>
-        </div>
-        <Button size="lg" className={PANE_BUTTON} onClick={onRetryGateway}>
-          Try starting Nessa again
-        </Button>
-      </SetupPane>
-    )
-  }
-
-  const stuck =
-    gatewayStartup.state !== "starting" &&
-    !setupAgents().some((choice) => isChoosable(state, choice.id))
+  const stuck = !setupAgents().some((choice) => isChoosable(state, choice.id))
   return (
     <SetupPane ref={step} step={state.step}>
       <h1 id={SETUP_HEADING_ID} className={PANE_HEADING}>
         Choose an agent
       </h1>
-      <RuntimeCopyBar progress={runtimeCopy} />
       <div role="group" aria-label="Agent" className="flex flex-col gap-2">
         {setupAgents().map((choice) => {
           const readiness = agentReadiness(state, choice.id)
@@ -512,7 +483,7 @@ export function Onboarding({
                 name={choice.name}
                 readiness={readiness}
                 failure={state.readinessFailure}
-                startup={gatewayStartup}
+                choosable={isChoosable(state, choice.id)}
                 selected={state.agent === choice.id}
                 onSelect={onChoose}
               />

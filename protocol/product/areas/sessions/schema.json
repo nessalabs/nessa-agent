@@ -2537,6 +2537,10 @@
         "publish": {
           "$ref": "#/$defs/SessionPublishAsk",
           "description": "Present for an agent's request to publish a page: exactly what allowing it publishes. A surface words the card from this, never from argumentsJson."
+        },
+        "push": {
+          "$ref": "#/$defs/SessionPush",
+          "description": "Present when the review is of one plain git push the gateway could read: the commits it would send, as the session's folder is now. Absent says nothing about what the command does; argumentsJson stays what is allowed."
         }
       },
       "required": [
@@ -2551,6 +2555,53 @@
         "origin",
         "ask"
       ]
+    },
+    "SessionPush": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What a waiting git push would send, read from the repository without asking the remote. It is read in the folder the command names, or in the session's. Left out when it can't be told for certain.",
+      "properties": {
+        "remote": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The remote's name, such as origin."
+        },
+        "branch": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The branch on the remote."
+        },
+        "commits": {
+          "type": "array",
+          "maxItems": 20,
+          "items": { "$ref": "#/$defs/SessionPushedCommit" },
+          "description": "The commits that branch does not have yet, newest first. For a branch the remote is not known to have, those no branch of the remote has."
+        },
+        "more": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many further commits are left out."
+        }
+      },
+      "required": ["remote", "branch", "commits", "more"]
+    },
+    "SessionPushedCommit": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One commit a push would send.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$",
+          "description": "The commit's full id."
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "The first line of its message, cut to 200 characters."
+        }
+      },
+      "required": ["id", "title"]
     },
     "SessionReviewEntry": {
       "type": "object",

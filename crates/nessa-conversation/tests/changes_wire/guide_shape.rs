@@ -24,6 +24,14 @@ fn the_domain_bounds_agree_with_the_published_schema() {
         defs["ChangesReadFileResult"]["properties"]["limit"]["const"],
         json!(MAX_TEXT_BYTES)
     );
+    assert_eq!(
+        defs["SessionPush"]["properties"]["commits"]["maxItems"],
+        json!(nessa_changes::domain::MAX_PUSHED_COMMITS)
+    );
+    assert_eq!(
+        defs["SessionPushedCommit"]["properties"]["title"]["maxLength"],
+        json!(nessa_changes::domain::MAX_COMMIT_TITLE_CHARS)
+    );
     let parts_cap = defs["ChangeGuide"]["properties"]["parts"]["maxItems"]
         .as_u64()
         .unwrap();
