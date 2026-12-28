@@ -300,6 +300,7 @@ export const methodErrorEnums = {
     "invites.revoke",
   ],
   ProfileErrorCode: ["agentProfiles."],
+  LocalPageErrorCode: ["localPages."],
   PreviewErrorCode: ["previews."],
   ProviderProbeErrorCode: ["issueProviders.check"],
   RecordReadErrorCode: ["sessions.getRecordsHead", "sessions.listRecords"],

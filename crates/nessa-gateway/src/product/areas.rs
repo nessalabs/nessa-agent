@@ -190,6 +190,8 @@ answered_by_areas! {
     PeopleSetRole
     GatewaySetAutoContinue
     PreviewsOpen
+    LocalPagesRequest
+    LocalPagesRead
     GatewayGetHealth
     WindowShow
     WindowPublish

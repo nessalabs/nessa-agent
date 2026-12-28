@@ -47,6 +47,7 @@ it("[CONTRACT-022|test|a-client-waits-longer-than-the-gateway-works] waits longe
     "projects.create": 90_000 + travelMs,
     "projects.packFolder": 120_000 + travelMs,
     "projects.writeFolderPack": 120_000 + travelMs,
+    "localPages.request": 40_000 + travelMs,
     "changes.list": 60_000 + travelMs,
     "changes.readFile": 60_000 + travelMs,
     "changes.getGuide": 60_000 + travelMs,

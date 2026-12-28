@@ -10,6 +10,9 @@ export type AreaShapeName =
   | "GatewayGetReachResult"
   | "GatewayRuntimeStatus"
   | "GatewaySetAutoContinueResult"
+  | "LocalPageHeader"
+  | "LocalPagesReadResult"
+  | "LocalPagesRequestResult"
   | "PreviewOpenResult"
   | "ServerHealthResult"
   | "TabKind"
@@ -71,6 +74,12 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
     '{"type":["string"],"enum":["ready","starting","unavailable","error"]}',
   GatewaySetAutoContinueResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"enabled":{"type":["boolean"]}},"required":["requestId","enabled"]}',
+  LocalPageHeader:
+    '{"type":["object"],"additionalProperties":false,"properties":{"name":{"type":["string"],"minLength":1,"maxLength":256},"value":{"type":["string"],"maxLength":16384}},"required":["name","value"]}',
+  LocalPagesReadResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"body":{"type":["string"],"minLength":4,"maxLength":61440}},"required":["body"]}',
+  LocalPagesRequestResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"status":{"type":["integer"],"minimum":200,"maximum":999},"headers":{"type":["array"],"maxItems":128,"items":{"$ref":"LocalPageHeader"}},"size":{"type":["integer"],"minimum":0,"maximum":4194304},"truncated":{"type":["boolean"]},"body":{"type":["string"],"maxLength":61440},"answerId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"}},"required":["status","headers","size","truncated","body"]}',
   PreviewOpenResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"ticket":{"type":["string"],"minLength":1,"maxLength":64}},"required":["ticket"]}',
   ServerHealthResult:
@@ -200,5 +209,7 @@ export const areaMethodResults: Readonly<Record<string, readonly string[]>> = {
   "terminals.getResumeSettings": ["TerminalResumeState"],
   "terminals.setResumeSettings": ["TerminalResumeState"],
   "terminals.deleteSaved": ["TerminalResumeState"],
+  "localPages.request": ["LocalPagesRequestResult"],
+  "localPages.read": ["LocalPagesReadResult"],
 }
 export const areaMethodChanges = {} as const

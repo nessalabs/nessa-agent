@@ -34,6 +34,8 @@ export const areaProductGroups = {
     getTerminalResumeSettings: "terminals.getResumeSettings",
     setTerminalResumeSettings: "terminals.setResumeSettings",
     deleteSavedTerminal: "terminals.deleteSaved",
+    requestLocalPage: "localPages.request",
+    readLocalPage: "localPages.read",
   },
 } as const
 export const areaPluginGroups = {

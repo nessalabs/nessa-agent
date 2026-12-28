@@ -128,6 +128,7 @@ export const cleanRust = [
   "crates/nessa-gateway-work/",
   "crates/nessa-host-core/",
   "crates/nessa-host-release/",
+  "crates/nessa-local-pages/",
   "crates/nessa-login-shell/",
 ]
 

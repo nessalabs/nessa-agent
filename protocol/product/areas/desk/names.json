@@ -37,6 +37,13 @@
       "area": "desk",
       "client": "connection",
       "permission": "machines"
+    },
+    "localPages": {
+      "one": "localPage",
+      "many": "localPages",
+      "area": "desk",
+      "client": "window",
+      "permission": "terminals"
     }
   },
   "methods": {
@@ -234,6 +241,18 @@
       "client": "window.get",
       "permission": "window.read",
       "right": "window.read.everywhere"
+    },
+    "localPages.request": {
+      "area": "desk",
+      "client": "window.requestLocalPage",
+      "permission": "terminals.manage",
+      "right": null
+    },
+    "localPages.read": {
+      "area": "desk",
+      "client": "window.readLocalPage",
+      "permission": "terminals.manage",
+      "right": null
     }
   },
   "events": {

@@ -7,6 +7,10 @@ import type {
   GatewayGetReachResult,
   GatewaySetAutoContinueParams,
   GatewaySetAutoContinueResult,
+  LocalPagesReadParams,
+  LocalPagesReadResult,
+  LocalPagesRequestParams,
+  LocalPagesRequestResult,
   PreviewOpenResult,
   PreviewsOpenParams,
   ServerHealthResult,
@@ -219,6 +223,21 @@ export interface AreaMethods {
     result: TerminalResumeState
     errors: "terminal_not_found" | "terminal_resume_unavailable"
   }
+  "localPages.request": {
+    params: Omit<LocalPagesRequestParams, "requestId">
+    result: LocalPagesRequestResult
+    requestId: true
+    errors:
+      | "project_not_found"
+      | "local_page_unreachable"
+      | "local_page_timeout"
+      | "local_page_port_refused"
+  }
+  "localPages.read": {
+    params: LocalPagesReadParams
+    result: LocalPagesReadResult
+    errors: "local_page_answer_gone"
+  }
 }
 
 export const areaMethodNames = {
@@ -254,6 +273,8 @@ export const areaMethodNames = {
   TerminalsGetResumeSettings: "terminals.getResumeSettings",
   TerminalsSetResumeSettings: "terminals.setResumeSettings",
   TerminalsDeleteSaved: "terminals.deleteSaved",
+  LocalPagesRequest: "localPages.request",
+  LocalPagesRead: "localPages.read",
 } as const
 export const areaReadyMethods = [
   "connection.get",
@@ -287,6 +308,8 @@ export const areaReadyMethods = [
   "terminals.getResumeSettings",
   "terminals.setResumeSettings",
   "terminals.deleteSaved",
+  "localPages.request",
+  "localPages.read",
 ] as const
 export const areaMethodGrants = {
   "connection.authenticate": null,
@@ -321,4 +344,6 @@ export const areaMethodGrants = {
   "terminals.getResumeSettings": "terminals.manage",
   "terminals.setResumeSettings": "terminals.manage",
   "terminals.deleteSaved": "terminals.manage",
+  "localPages.request": "terminals.manage",
+  "localPages.read": "terminals.manage",
 } as const
