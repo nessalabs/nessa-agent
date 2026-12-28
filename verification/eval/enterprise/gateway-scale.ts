@@ -47,12 +47,6 @@ import {
 
 const EXECUTABLE_SUFFIX = process.platform === "win32" ? ".exe" : ""
 
-type ConversationEntry = {
-  readonly id: string
-  readonly socketIndex: number
-  readonly client: PersonClient
-}
-
 type RoundSummary = {
   readonly round: number
   readonly durationMs: number
@@ -216,8 +210,40 @@ function readProcSnapshot(gatewayPid: number, atMs: number): ResourceSnapshot {
   }
 }
 
-async function runTurn(
-  entry: ConversationEntry,
+export type TurnClient = {
+  readonly sessions: {
+    follow(
+      sessionId: string,
+      options: {
+        readonly from: "first"
+        readonly kinds: readonly ["turn.ended"]
+        readonly signal: AbortSignal
+      },
+    ): AsyncIterator<{
+      readonly changes: readonly {
+        readonly kind: string
+        readonly turnId?: string
+        readonly outcome?: string
+      }[]
+    }>
+    send(
+      params: {
+        readonly sessionId: string
+        readonly turnId: string
+        readonly text: string
+        readonly attachments: never[]
+        readonly files: never[]
+      },
+      options: {
+        readonly requestId: string
+        readonly signal: AbortSignal
+      },
+    ): Promise<unknown>
+  }
+}
+
+export async function runTurn(
+  entry: { readonly id: string; readonly client: TurnClient },
   prompt: string,
   turnTimeoutMs: number,
   timer: Timer,
@@ -242,7 +268,7 @@ async function runTurn(
         attachments: [],
         files: [],
       },
-      { requestId },
+      { requestId, signal },
     )
     for (;;) {
       const step = await events.next()

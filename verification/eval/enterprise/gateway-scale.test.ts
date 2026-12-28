@@ -1,6 +1,8 @@
 import assert from "node:assert/strict"
 import { isAbsolute, resolve } from "node:path"
 import test from "node:test"
+import { realTimer } from "../src/time.ts"
+import { runTurn, type TurnClient } from "./gateway-scale.ts"
 import {
   DEFAULT_SCALE_CONFIG,
   descendantPids,
@@ -386,4 +388,44 @@ test("evaluateScaleVerdict enforces requested vs achieved counts, p99 threshold,
       reason.includes("process measurements are unavailable"),
     ),
   )
+})
+
+test("runTurn propagates the turn timeout abort signal into sessions.send", async () => {
+  let followSignal: AbortSignal | undefined
+  let sendSignal: AbortSignal | undefined
+
+  const stalledClient: TurnClient = {
+    sessions: {
+      follow(_sessionId, options) {
+        followSignal = options.signal
+        return {
+          next: () => new Promise(() => undefined),
+        }
+      },
+      send(_params, options) {
+        sendSignal = options.signal
+        return new Promise((_resolve, reject) => {
+          const keepAlive = setTimeout(() => undefined, 10_000)
+          options.signal.addEventListener(
+            "abort",
+            () => {
+              clearTimeout(keepAlive)
+              reject(options.signal.reason ?? new Error("aborted"))
+            },
+            { once: true },
+          )
+        })
+      },
+    },
+  }
+
+  const startedAt = performance.now()
+  await assert.rejects(
+    () => runTurn({ id: "session-1", client: stalledClient }, "ping", 40, realTimer()),
+    (error: unknown) => error instanceof Error && error.name === "TimeoutError",
+  )
+  const elapsedMs = performance.now() - startedAt
+  assert.ok(elapsedMs < 2000, `stalled send aborted promptly (${elapsedMs} ms)`)
+  assert.ok(sendSignal !== undefined && sendSignal === followSignal)
+  assert.equal(sendSignal.aborted, true)
 })
