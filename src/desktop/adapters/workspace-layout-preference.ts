@@ -7,3 +7,4 @@ const workspaceLayoutPreference = storedPreference({
 })
 
 export const useWorkspaceLayoutPreference = workspaceLayoutPreference.usePreference
+export const currentWorkspaceLayout = workspaceLayoutPreference.current

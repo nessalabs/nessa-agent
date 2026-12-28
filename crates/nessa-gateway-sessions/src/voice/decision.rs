@@ -1,7 +1,7 @@
 use serde_json::{json, Value};
 
-use super::domain::{INSTRUCTIONS, TOOLS};
-use nessa_contract_sessions::shapes::VoiceToolName;
+use super::domain::{INSTRUCTIONS, TOOLS, WINDOW_RULES};
+use nessa_contract_sessions::shapes::{VoicePlace, VoiceToolName};
 use nessa_conversation::application::DecisionForCall;
 use nessa_session_view::view::AskUndo;
 
@@ -37,12 +37,71 @@ impl CallSetup {
         }
     }
 
+    pub fn chat_in_window() -> Self {
+        let Self {
+            mut instructions,
+            mut tools,
+        } = Self::chat();
+        instructions.push_str(WINDOW_RULES);
+        tools.extend(window_tools());
+        Self {
+            instructions,
+            tools,
+        }
+    }
+
     pub fn decisions(decisions: &[DecisionForCall]) -> Self {
         Self {
             instructions: decisions_brief(decisions),
-            tools: decisions_tools(),
+            tools: decisions_tools().into_iter().chain([end_call()]).collect(),
         }
     }
+}
+
+fn end_call() -> ToolSpec {
+    ToolSpec {
+        name: VoiceToolName::EndCall.as_str(),
+        description: "Hang up: close this voice call. Use it when the person tells you, the voice, to close, stop listening, turn off or go away.",
+        parameters: no_parameters(),
+    }
+}
+
+const PLACES: [VoicePlace; 5] = [
+    VoicePlace::Tasks,
+    VoicePlace::Projects,
+    VoicePlace::Library,
+    VoicePlace::Devices,
+    VoicePlace::Settings,
+];
+
+fn window_tools() -> Vec<ToolSpec> {
+    vec![
+        end_call(),
+        ToolSpec {
+            name: VoiceToolName::OpenBrowserTab.as_str(),
+            description: "Open a new browser tab in the app and show it.",
+            parameters: json!({
+                "type": "object",
+                "properties": {
+                    "address": { "type": "string", "maxLength": 2000, "description": "The web address, such as github.com, or the words to search the web for. Leave it out for an empty tab." },
+                },
+                "additionalProperties": false,
+            }),
+        },
+        ToolSpec {
+            name: VoiceToolName::OpenPlace.as_str(),
+            description: "Show one of the app's own pages.",
+            parameters: json!({
+                "type": "object",
+                "properties": {
+                    "place": { "type": "string", "enum": PLACES.map(VoicePlace::as_str), "description": "The page to show." },
+                    "about": { "type": "string", "maxLength": 100, "description": "Only with settings: one or two words naming the setting to show, such as \"theme\" or \"browser\"." },
+                },
+                "required": ["place"],
+                "additionalProperties": false,
+            }),
+        },
+    ]
 }
 
 pub const DECISIONS_RULES: &str = "You are Nessa's voice across the Decisions section. The person is talking through their queue of waiting decisions with you.\n\
@@ -56,6 +115,7 @@ pub const DECISIONS_RULES: &str = "You are Nessa's voice across the Decisions se
 - When the person says \"undo\", call undo(askId) with the ask that was just sent. If it already went through, ask if they want to send a change.\n\
 - Call later(askId) to skip a decision for now. Call rethink(askId, reason) to fill the Rethink note on screen for the person to tap Send; it never sends.\n\
 - Messages starting with \"Now showing:\", \"New decision:\", \"Answered elsewhere:\", \"Sent:\", \"Not sent:\", or \"Undone:\" are window updates.\n\
+- When the person tells you to close, hang up or turn yourself off, or says goodbye, call end_call at once and say nothing. Never say you are off; only end_call closes you.\n\
 - Speak briefly and warmly, in the person's language. Leave out code and long lists; say the details are on screen.";
 
 fn undo_words(undo: Option<AskUndo>) -> &'static str {
@@ -432,9 +492,10 @@ mod tests {
                 "list_files",
                 "read_file",
                 "search_files",
+                "end_call",
             ]
         );
-        for tool in &tools {
+        for tool in tools.iter().filter(|tool| tool.name != "end_call") {
             let required = tool.parameters["required"].as_array().unwrap();
             assert!(
                 required.iter().any(|value| value == "askId"),
@@ -452,6 +513,26 @@ mod tests {
         assert_eq!(
             setup.tools.iter().map(|tool| tool.name).collect::<Vec<_>>(),
             ["send_to_agent", "stop_agent"]
+        );
+    }
+
+    #[test]
+    fn spec_voicecall_002_only_a_window_that_carries_them_out_is_offered_window_tools() {
+        let setup = CallSetup::chat_in_window();
+        assert_eq!(setup.instructions, format!("{INSTRUCTIONS}{WINDOW_RULES}"));
+        assert_eq!(
+            setup.tools.iter().map(|tool| tool.name).collect::<Vec<_>>(),
+            [
+                "send_to_agent",
+                "stop_agent",
+                "end_call",
+                "open_browser_tab",
+                "open_place"
+            ]
+        );
+        assert_eq!(
+            setup.tools[4].parameters["properties"]["place"]["enum"],
+            json!(["tasks", "projects", "library", "devices", "settings"])
         );
     }
 }

@@ -34,6 +34,8 @@ Starting a call ends its predecessor. The gateway supplies a grant, then the sel
 
 Pause hangs the call up with the provider (the transport is closed, so nothing is billed, and a connect under way is dropped and its late connection closed) and keeps the call: what was heard and said, the turns it waits on, and admitted sends, which still reach the agent. Replies that end while paused are kept. Resume asks the gateway for a new grant and connects a new transport for the same conversation, hands it the chat so far and a recap of what was said, then hands over the kept replies. A resume that cannot connect fails the call; End while paused ends it.
 
+The person can also end a call by asking the voice to. The microphone is muted at once, what was asked for in the same answer finishes and a held decision is sent, ten seconds at most for both, and then the call ends as End does. Unmuting, a pause, an end or a new connection in the meantime wins. Opening a tab or a page by voice leaves the call as it is.
+
 The coordinator sends committed transcribed words once, in admission order. A send waits up to five seconds for its covered transcripts. A Stop withdraws admitted sends that have not dispatched and waits for a dispatch already underway. Accepted voice turns are tracked separately from messages typed in the composer; their replies wait until all voice turns and pending sends settle. Unknown delivery is said as unknown and is not read out as confirmed work. Microphone mute clears half-heard audio. Speaker mute controls output. End releases timers, watchers, waiters and transport.
 
 ```mermaid
@@ -47,7 +49,7 @@ stateDiagram-v2
  Speaking --> Listening: Response ends
  Listening --> Dropped: Transport closes
  Connecting --> Idle: End / retire generation
- Listening --> Idle: End, or its conversation is gone
+ Listening --> Idle: End, by button or by voice, or its conversation is gone
  Connecting --> Paused: Pause / drop the connect
  Listening --> Paused: Pause / close transport
  Working --> Paused: Pause / close transport, keep awaited turns
@@ -56,13 +58,13 @@ stateDiagram-v2
  Paused --> Idle: End
 ```
 
-The controller tests enumerate V1–V22 (V19–V22 are pause and resume), including late connection release, ordered transcript waits, stop before dispatch and reply provenance. They were inspected, not executed here. Provider audio capture, transcription quality and physical microphone release are external transport boundaries. The panel composer voice button and the desktop voice call are distinct surfaces.
+The controller tests enumerate V1–V26 (V19–V22 are pause and resume, V23–V26 what the voice does in the window), including late connection release, ordered transcript waits, stop before dispatch and reply provenance. They were inspected, not executed here. Provider audio capture, transcription quality and physical microphone release are external transport boundaries. The panel composer voice button and the desktop voice call are distinct surfaces.
 
 The [permission handoff](talk-permission-handoff.md) covers how the Talk transport owns its tracks before returning a connection. It is a separate prerequisite for sharing the microphone with dictation, not part of this call model.
 
 ## Bounded rule model
 
-Two call generations explore end/restart racing with grant/transport completion and refused startup. A late connection belongs to the retired call and is closed. The model excludes pause and resume, transcript ordering, realtime speech scheduling and stop/send serialization, which remain explicit implementation/test scope above. The model checks design safety, not the implementation. It asserts no liveness and abstracts transport timing into nondeterministic completion order. Regression sources are evidence of intended behavior; this documentation change does not claim their execution.
+Two call generations explore end/restart racing with grant/transport completion and refused startup. A late connection belongs to the retired call and is closed. The model excludes pause and resume, the wait before a call ended by voice, transcript ordering, realtime speech scheduling and stop/send serialization, which remain explicit implementation/test scope above. The model checks design safety, not the implementation. It asserts no liveness and abstracts transport timing into nondeterministic completion order. Regression sources are evidence of intended behavior; this documentation change does not claim their execution.
 
 ## Model coverage
 

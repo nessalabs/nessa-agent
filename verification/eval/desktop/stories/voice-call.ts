@@ -1,8 +1,6 @@
 import assert from "node:assert/strict"
 import { gateway, mock, openSettings, story, waitFor } from "../../src/index.ts"
-import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
-import { chatRow } from "../pages/rows.ts"
-import { tellView } from "../pages/view-follow.ts"
+import { openVoiceChatPage } from "../pages/voice-chat.ts"
 
 const FOCUSED_PANE = "[data-pane-key][data-pane-focused]"
 const VOICE_KEY_DIALOG = '[data-voice-key="dialog"]'
@@ -10,8 +8,6 @@ const VOICE_DOCK = ".voice-dock"
 const VOICE_TAB = `${FOCUSED_PANE} .voice-tab`
 const VOICE_GLOW = ".workspace-dock .voice-glow"
 const VOICE_ROW = '[data-setting="voice"]'
-
-const CHAT_ID = "33333333-4444-4555-8666-777777777771"
 
 export default story(
   {
@@ -22,152 +18,17 @@ export default story(
   },
   async ({ world, people, abort }) => {
     const baseWindow = await people.owner.window("chromium", { host: "desktop" })
-    const now = () => world.clock.wallNow()
 
-    let keySaved = false
-    let callsStarted = 0
-    const realtimeEvents: Array<{ type?: string }> = []
-
-    const conversation = {
-      sessionId: CHAT_ID,
-      title: "Voice eval chat",
-      preview: "Voice eval preview",
-      createdAtMs: 1_000,
-      updatedAtMs: 2_000,
-      running: false,
-      archived: false,
-    }
-
-    const view = {
-      sessionId: CHAT_ID,
-      revision: "1",
-      serverNowMs: now(),
-      messages: [],
-      pending: [],
-      tools: [],
-      artifacts: [],
-      artifactsTotal: 0,
-      notes: [],
-      unreadable: [],
-      unreadableTruncated: false,
-      handoffs: [],
-      permissions: [],
-      questions: [],
-      capabilities: {
-        queue: true,
-        steer: true,
-        resume: true,
-        permissions: true,
-        imageInput: false,
-        agentFeatures: {
-          permissionDenial: "supported_for_offered_permission_reviews",
-          nativeHookSuppression: "unknown",
-          nativeHooks: "off",
-          compactionReporting: "unsupported_not_implemented",
-          modelSwitchReporting: "unsupported_not_implemented",
-          permissionDeferral: "unsupported_not_implemented",
-          elicitationForwarding: "unknown",
-          preToolPolicy: "unknown",
-          policyEndTurn: "unknown",
-          policyCloseAgentSession: "unknown",
-          incomingElicitation: "unknown",
-        },
-      },
-      lifecycle: { phase: "attached" },
-      truncated: false,
-      earlier: false,
-      queueComplete: true,
-      transcriptState: "complete",
-      title: "Voice eval chat",
-      approvalMode: "ask",
-      approvalModes: [{ id: "ask", name: "Ask", description: "Ask before tools." }],
-      agent: "claude",
-      model: "claude-sonnet-5",
-    }
-
-    const scripted = await openScriptedGatewayPage(baseWindow.page, {
-      now,
-      desktopHost: true,
-      conversations: [conversation],
-      methods: [
-        "gateway.getHealth",
-        "connection.get",
-        "window.publish",
-        "sessions.followList",
-        "follows.stop",
-        "sessions.get",
-        "sessions.followView",
-        "projects.list",
-        "mcpServers.list",
-        "terminals.list",
-        "agents.listDetails",
-        "agents.list",
-        "voice.getStatus",
-        "voice.setKey",
-        "voice.deleteKey",
-        "voice.startCall",
-        "shares.listReceived",
-        "shares.getCandidates",
-        "organization.getLink",
-        "budgets.list",
-        "credentials.list",
-      ],
-      beforeGoto: async (page) => {
-        await page.routeWebSocket(/\/voice-scripted/, (ws) => {
-          ws.onMessage((raw) => {
-            try {
-              const parsed = JSON.parse(String(raw)) as { type?: string }
-              realtimeEvents.push(parsed)
-            } catch {
-              return
-            }
-          })
-          ws.send(JSON.stringify({ type: "session.created" }))
-        })
-      },
-      handle: (method, params, _socket, emitEvent) => {
-        if (method === "sessions.get") {
-          return { ok: true, payload: view }
-        }
-        if (method === "sessions.followView") {
-          queueMicrotask(() => tellView(emitEvent, params.followId, view))
-          return { ok: true, payload: {} }
-        }
-        if (method === "voice.getStatus") {
-          return { ok: true, payload: { keySaved, model: "gpt-realtime" } }
-        }
-        if (method === "voice.setKey") {
+    const scripted = await openVoiceChatPage(baseWindow.page, {
+      now: () => world.clock.wallNow(),
+      keySaved: false,
+      handle: (method, params) => {
+        if (method === "voice.setKey")
           assert.ok(typeof params.key === "string" && params.key.length > 0)
-          keySaved = true
-          return { ok: true, payload: { keySaved: true, model: "gpt-realtime" } }
-        }
-        if (method === "voice.deleteKey") {
-          keySaved = false
-          return { ok: true, payload: { keySaved: false, model: "gpt-realtime" } }
-        }
-        if (method === "voice.startCall") {
-          if (!keySaved) {
-            return {
-              ok: false,
-              error: { code: "voice_key_missing", message: "No voice key saved." },
-            }
-          }
-          callsStarted += 1
-          const wsOrigin = new URL(baseWindow.page.url()).origin.replace(/^http/, "ws")
-          return {
-            ok: true,
-            payload: {
-              transport: "scripted",
-              callUrl: `${wsOrigin}/voice-scripted`,
-              clientSecret: `eval-secret-${callsStarted}`,
-              expiresAtMs: now() + 60_000,
-              model: "gpt-realtime",
-            },
-          }
-        }
         return undefined
       },
     })
+    const { calls, heard } = scripted
 
     try {
       const { page } = scripted
@@ -178,14 +39,7 @@ export default story(
         "workspace to mount before voice call flow",
       )
 
-      const row = chatRow(page, CHAT_ID).first()
-      await waitFor(
-        () => row.count(),
-        (count) => count === 1,
-        abort,
-        "voice chat row to appear in sidebar",
-      )
-      await row.click()
+      await scripted.openChat(abort)
 
       const pane = page.locator(FOCUSED_PANE)
       const talkBtn = pane.getByRole("button", { name: "Talk", exact: true })
@@ -204,7 +58,7 @@ export default story(
         abort,
         "voice key dialog to appear when no key is saved",
       )
-      assert.equal(callsStarted, 0)
+      assert.equal(calls.length, 0)
       assert.equal(await page.locator(VOICE_DOCK).count(), 0)
 
       await keyDialog.locator('[data-voice-key="input"]').fill("sk-eval-voice-key-1234")
@@ -225,7 +79,7 @@ export default story(
         abort,
         "voice call to enter listening phase after saving key",
       )
-      assert.equal(callsStarted, 1)
+      assert.equal(calls.length, 1)
       assert.equal(await page.locator(VOICE_GLOW).count(), 1)
 
       const tab = page.locator(VOICE_TAB)
@@ -237,14 +91,12 @@ export default story(
         )
       }
 
-      const clearsBefore = realtimeEvents.filter(
+      const clearsBefore = heard.filter(
         (event) => event.type === "input_audio_buffer.clear",
       ).length
       await tab.getByRole("button", { name: "Mute microphone", exact: true }).click()
       await waitFor(
-        () =>
-          realtimeEvents.filter((event) => event.type === "input_audio_buffer.clear")
-            .length,
+        () => heard.filter((event) => event.type === "input_audio_buffer.clear").length,
         (count) => count === clearsBefore + 1,
         abort,
         "muting microphone to clear input audio buffer",
@@ -270,7 +122,7 @@ export default story(
       await tab.getByRole("button", { name: "Resume call", exact: true }).click()
       await waitFor(
         async () =>
-          callsStarted === 2 &&
+          calls.length === 2 &&
           (await page.locator(VOICE_DOCK).count()) === 1 &&
           (await page.locator(VOICE_DOCK).getAttribute("data-phase")) === "listening",
         (resumed) => resumed,

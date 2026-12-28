@@ -88,6 +88,9 @@ export function useSidebarViewState(
     })
   }, [store, places, dispatch])
   useEffect(() => {
+    const stopWorkspace = desktopEventBus.on("show-workspace", () => {
+      dispatch({ type: "workspaceMoved" })
+    })
     const stopPlace = desktopEventBus.on("open-place", (place) => {
       dispatch({ type: "pick", place })
     })
@@ -95,6 +98,7 @@ export function useSidebarViewState(
       dispatch({ type: "showLibrary", at: { ...at } })
     })
     return () => {
+      stopWorkspace()
       stopPlace()
       stopLibrary()
     }
