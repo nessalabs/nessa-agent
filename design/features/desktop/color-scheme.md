@@ -3,8 +3,12 @@
 ## User intent
 
 A person who finds the dark window hard to read can choose Light, or have the
-window match their computer, in Settings › Appearance › Theme. The window was
-always dark, so it stays dark until they choose.
+window match their computer, in Settings › Appearance. The window was always
+dark, so it stays dark until they choose.
+
+The colour theme and the icon family are not offered there: Saurav asked on
+2026-12-28 to take both out of Settings until the themes are better, keep the
+way icons are switched in code, and use Nessa's own icons.
 
 Source: the design review of every screen, flaw “light-dark”, accepted by
 Saurav on 2026-12-23 with the note that the choice should stay quiet.
@@ -31,9 +35,14 @@ Saurav on 2026-12-23 with the note that the choice should stay quiet.
   Required scenarios: dark-until-chosen, follows-the-system
 - **SCHEME-002**: A choice reaches the whole window and every other open window at once, is told to the host, stays when the host refuses it, and is there after a restart.
   Required scenarios: another-window-changes-it, host-refuses, choose-light-and-reopen
+- **SCHEME-003**: Settings offers no colour theme and no icon family; the window wears Graphite and Nessa's own icons, also where another choice was saved before, and code can still draw another icon family.
+  Required scenarios: not-offered, saved-theme-ignored, saved-icons-ignored, family-switched-in-code
 
 ## Verification
 
 - `src/desktop/model/color-scheme.test.ts`
 - `src/desktop/adapters/color-scheme-preference.test.tsx`
+- `src/desktop/settings/model/settings-catalogue.test.ts`
+- `src/desktop/adapters/theme-on-document.test.tsx`
+- `src/desktop/ui/icons/icon-families.test.tsx`
 - `verification/eval/desktop/stories/color-scheme.ts`

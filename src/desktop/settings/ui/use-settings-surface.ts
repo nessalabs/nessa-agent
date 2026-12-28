@@ -16,11 +16,10 @@ import { isMac } from "../../adapters/platform"
 import { zoomShortcuts } from "../../adapters/window-zoom"
 import { chordLabel, commandKey, matchesChord, type Chord } from "../../model/keyboard"
 import { reducedMotion } from "../../adapters/motion-preference"
-import { useThemePreference } from "../../adapters/theme-preference"
 import { useEdgePeek, type EdgePeekControls } from "../../adapters/use-edge-peek"
 import { useWindowWidth } from "../../adapters/window-width"
 import { chosen, drawn, fitted, type SideColumn } from "../../model/side-column"
-import type { DesktopThemeId } from "../../model/theme"
+import { defaultDesktopTheme, type DesktopThemeId } from "../../model/theme"
 import {
   LOCAL_GATEWAY_ID,
   focusInFront,
@@ -134,7 +133,7 @@ export function useSettingsSurface({
   environment?: string | undefined
   onClose: () => void
 }): SettingsSurfaceModel {
-  const [theme] = useThemePreference()
+  const theme = defaultDesktopTheme
   const windowWidth = useWindowWidth()
   const [sidebar, setSidebar] = useState(() => ({
     column: fitted({ open: true, folded: false }, settingsSidebarFits(windowWidth)),

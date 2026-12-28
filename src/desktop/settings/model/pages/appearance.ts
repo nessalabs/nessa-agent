@@ -7,24 +7,14 @@ export const appearancePage = {
   kind: "device",
   tabs: [
     {
-      id: "theme",
-      label: "Theme",
-      keywords: "light colour color icons",
+      id: "light-or-dark",
+      label: "Appearance",
+      keywords: "",
       settings: [
         {
           id: "color-scheme",
           label: "Light or dark",
           keywords: "theme mode night day system",
-        },
-        {
-          id: "theme-colour",
-          label: "Theme",
-          keywords: "theme colour color light graphite ocean ember dusk",
-        },
-        {
-          id: "icon-family",
-          label: "Icons",
-          keywords: "symbols glyphs lucide",
         },
       ],
     },

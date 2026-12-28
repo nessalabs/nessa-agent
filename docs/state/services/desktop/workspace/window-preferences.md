@@ -30,7 +30,7 @@ modelCheck:
 ---
 # Keep a local window preference
 
-Theme, icons, layout, motion, tint, framing and on/off window choices use the same stored-preference adapter. Reading missing, invalid or inaccessible storage invokes that preference parser fallback. A choice serializes and attempts a synchronous local-storage write before dispatching its same-window event. That event carries the value, so every mounted reader can apply it even when storage refused the write.
+Light or dark, layout, motion, tint, framing and on/off window choices use the same stored-preference adapter. Reading missing, invalid or inaccessible storage invokes that preference parser fallback. A choice serializes and attempts a synchronous local-storage write before dispatching its same-window event. That event carries the value, so every mounted reader can apply it even when storage refused the write.
 
 An external storage event for another key is ignored. A matching-key or cleared-storage event rereads current storage rather than replaying the event payload. Cleanup removes both event listeners. These are synchronous browser storage operations, with no version counter, acknowledgement wait or asynchronous write completion to fence. Last successful storage write determines later reload; a failed newer write can leave an older persisted value while current readers show the newer choice. Header image blobs use a different IndexedDB owner and are not stored by this adapter.
 
