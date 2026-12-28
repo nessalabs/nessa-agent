@@ -244,6 +244,7 @@
     },
     "nessa-aws-setup": {
       "layer": "use cases",
+      "beside": ["nessa-auth"],
       "whole": true
     },
     "nessa-cloud-client": {

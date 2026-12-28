@@ -1,10 +1,12 @@
+mod discovery;
 pub mod jwt;
+
+pub use discovery::{discovery_url, Discovery, DISCOVERY};
 #[cfg(any(test, feature = "contract-tests"))]
 pub mod test_support;
 #[cfg(test)]
 mod tests;
 
-use crate::adapters::provider_json;
 use crate::application::identity_verifier::{
     ExternalIdentity, ExternalProfile, ExternalRole, IdentityVerifier, PresentedToken,
     SignInDescriptor,
@@ -64,9 +66,30 @@ fn name_of(claims: &Map<String, Value>, name_claims: &[String]) -> Option<String
         .map(str::to_owned)
 }
 
-fn email_of(claims: &Map<String, Value>, trust: EmailTrust) -> Option<String> {
+const MICROSOFT_ISSUERS: [&str; 2] = [
+    "https://login.microsoftonline.com/",
+    "https://login.microsoftonline.us/",
+];
+
+fn owner_verified(claims: &Map<String, Value>, issuer: &str) -> bool {
+    let microsoft = MICROSOFT_ISSUERS
+        .iter()
+        .any(|start| issuer.starts_with(start));
+    microsoft
+        && match claims.get("xms_edov") {
+            Some(Value::Bool(verified)) => *verified,
+            Some(Value::Number(verified)) => verified.as_u64() == Some(1),
+            Some(Value::String(verified)) => verified == "1" || verified == "true",
+            _ => false,
+        }
+}
+
+fn email_of(claims: &Map<String, Value>, trust: EmailTrust, issuer: &str) -> Option<String> {
     let trusted = match trust {
-        EmailTrust::Claim => claims.get("email_verified") == Some(&Value::Bool(true)),
+        EmailTrust::Claim => match claims.get("email_verified") {
+            Some(verified) => verified == &Value::Bool(true),
+            None => owner_verified(claims, issuer),
+        },
         EmailTrust::None => false,
     };
     if !trusted {
@@ -122,20 +145,15 @@ impl OidcVerifier {
     }
 
     async fn fetch_keys(&self) -> Result<Vec<Jwk>, AccessError> {
-        let discovery_url = format!(
-            "{}/.well-known/openid-configuration",
-            self.settings.issuer.trim_end_matches('/')
-        );
-        let discovery = provider_json::decode(&self.fetch.get(&discovery_url).await?)
-            .ok_or(AccessError::Unavailable)?;
-        if discovery.get("issuer").and_then(Value::as_str) != Some(self.settings.issuer.as_str()) {
-            return Err(AccessError::Unavailable);
-        }
-        let jwks_uri = discovery
-            .get("jwks_uri")
-            .and_then(Value::as_str)
-            .ok_or(AccessError::Unavailable)?;
-        jwt::parse_jwks(&self.fetch.get(jwks_uri).await?).ok_or(AccessError::Unavailable)
+        let discovery = Discovery::read(
+            &self
+                .fetch
+                .get(&discovery_url(&self.settings.issuer))
+                .await?,
+        )
+        .filter(|discovery| discovery.issuer == self.settings.issuer)
+        .ok_or(AccessError::Unavailable)?;
+        jwt::parse_jwks(&self.fetch.get(&discovery.jwks_uri).await?).ok_or(AccessError::Unavailable)
     }
 
     async fn key(&self, kid: Option<&str>, now: u64) -> Result<Option<Jwk>, AccessError> {
@@ -244,7 +262,7 @@ impl OidcVerifier {
             role,
             profile: ExternalProfile {
                 display_name: name_of(claims, &self.settings.name_claims),
-                email: email_of(claims, self.settings.email_trust),
+                email: email_of(claims, self.settings.email_trust, &self.settings.issuer),
             },
             issued_at,
             expires_at,

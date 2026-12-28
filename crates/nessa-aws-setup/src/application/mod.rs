@@ -7,9 +7,9 @@ mod sign_in;
 pub use desk::{Accounts, Desk, DeskError, DeskView, Opened, ReleaseSource};
 pub use ledger::Audited;
 pub use ports::{
-    Answer, Change, ChangeAction, Evidence, Form, GatewayOrigin, HostImages, Release, Releases,
-    SandboxArchive, Served, SetupAudit, Sizes, StackError, StackFile, Stacks, Stage, Subject,
-    Write, Zones,
+    Answer, Change, ChangeAction, CompanySignIns, Evidence, Form, GatewayOrigin, HostImages,
+    Release, Releases, SandboxArchive, Served, SetupAudit, Sizes, StackError, StackFile, Stacks,
+    Stage, Subject, Write, Zones,
 };
 pub use session::{Press, SetupSession, View, Work};
 pub use sign_in::{

@@ -1,4 +1,6 @@
-use crate::domain::{ChangeSetId, ExecuteAnswer, Offer, Progress, Run, Seen, Settled};
+use crate::domain::{
+    ChangeSetId, CompanySignIn, ExecuteAnswer, Offer, Progress, Run, Seen, Settled,
+};
 use async_trait::async_trait;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -13,6 +15,7 @@ pub struct Form {
     pub gateway_address: String,
     pub admin_email: String,
     pub sizes: Sizes,
+    pub sign_in: Option<CompanySignIn>,
 }
 
 pub trait StackFile: Send + Sync {
@@ -97,6 +100,7 @@ pub struct Served {
     pub origin: String,
     pub address: Option<String>,
     pub recorded: bool,
+    pub issuer: Option<String>,
 }
 
 #[async_trait]
@@ -107,6 +111,11 @@ pub trait GatewayOrigin: Send + Sync {
 #[async_trait]
 pub trait Zones: Send + Sync {
     async fn holding(&self, address: &str) -> Result<Option<String>, StackError>;
+}
+
+#[async_trait]
+pub trait CompanySignIns: Send + Sync {
+    async fn checked(&self, sign_in: &CompanySignIn) -> Result<CompanySignIn, StackError>;
 }
 
 #[async_trait]
