@@ -115,6 +115,14 @@ struct ResolvedProject {
     coordinator_id: Option<ConversationId>,
 }
 
+pub fn rule_told_to_agent(rule: &StoredProjectRule) -> serde_json::Value {
+    let mut told = json!({ "id": rule.id, "rev": rule.rev, "text": rule.text });
+    if rule.project_id == ALL_PROJECTS {
+        told["forAllProjects"] = json!(true);
+    }
+    told
+}
+
 fn clean_rule_text(raw: Option<String>) -> Result<String, ConversationError> {
     let raw = raw.ok_or(ConversationError::InvalidInput)?;
     let trimmed = raw.trim();

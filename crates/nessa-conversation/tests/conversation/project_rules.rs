@@ -22,8 +22,8 @@ use nessa_session_view::view::{
 use nessa_types::agents::AgentId;
 
 use super::{
-    format_stale_rule_basis, DecisionExplainedEvent, DecisionHelperHook, RuleChangeOp,
-    RuleChangeRequest, RuleConfirmedEvent, RULE_QUESTION_CONFIRM_LABEL,
+    format_stale_rule_basis, rule_told_to_agent, DecisionExplainedEvent, DecisionHelperHook,
+    RuleChangeOp, RuleChangeRequest, RuleConfirmedEvent, RULE_QUESTION_CONFIRM_LABEL,
     RULE_QUESTION_DECLINE_LABEL,
 };
 use crate::application::service::reviewing::settle::SettleAttempt;
@@ -66,7 +66,10 @@ impl GroupClosureReader for StaticGroupMembership {
         Ok(GroupClosure {
             revision: 1,
             groups,
-            stands_for: None,
+            stands_for: principal
+                .as_str()
+                .strip_suffix("-window")
+                .map(|person| PrincipalId::new(person).unwrap()),
         })
     }
 }
@@ -4005,6 +4008,22 @@ async fn spec_prul_011_a_rule_for_all_projects_is_one_persons_and_holds_in_their
     assert_eq!((row(&mine), row(&teams)), (2, 0));
     assert_eq!(counted(Some(mine.to_string())).await.totals.rules, 2);
     assert_eq!(counted(Some(teams.to_string())).await.totals.rules, 0);
+    let window = h
+        .service
+        .decision_overview(
+            caller("org", "kai-window", "overview"),
+            Some(mine.to_string()),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        window.totals.rules, 2,
+        "a window standing for kai counts what holds in kai's project"
+    );
+    assert_eq!(
+        [&own, &everywhere].map(|rule| rule_told_to_agent(rule)["forAllProjects"] == true),
+        [false, true]
+    );
 
     let citing = |rev| {
         sample_ask(

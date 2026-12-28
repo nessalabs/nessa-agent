@@ -113,10 +113,10 @@ pub(crate) use reviewing::decision_log::{
     MAX_DECISION_CURSOR_CHARS, MAX_DECISION_PROJECT_ID_CHARS,
 };
 pub use reviewing::project_rules::{
-    format_stale_rule_basis, DecisionExplainedEvent, DecisionHelperHook, ProjectRuleProposalView,
-    ProjectRulesRead, RuleChangeNotice, RuleChangeOutcome, RuleChangeRequest, RuleConfirmedEvent,
-    PROJECT_RULES_TOOL, RULE_QUESTION_CONFIRM_LABEL, RULE_QUESTION_DECLINE_LABEL,
-    RULE_QUESTION_ONCE_LABEL,
+    format_stale_rule_basis, rule_told_to_agent, DecisionExplainedEvent, DecisionHelperHook,
+    ProjectRuleProposalView, ProjectRulesRead, RuleChangeNotice, RuleChangeOutcome,
+    RuleChangeRequest, RuleConfirmedEvent, PROJECT_RULES_TOOL, RULE_QUESTION_CONFIRM_LABEL,
+    RULE_QUESTION_DECLINE_LABEL, RULE_QUESTION_ONCE_LABEL,
 };
 pub use reviewing::voice_reads::{DecisionForCall, VoiceRead, VoiceReadAnswer, VoiceReadFailure};
 pub use sending::host_notes::{HostNoteError, HostNoteGate, HostNoteVerdicts};

@@ -12,7 +12,7 @@ use nessa_conversation_core::decision_helper::{
     MAX_HELPER_NOTE_SOURCE_BYTES, MAX_SCREENING_REASON_BYTES, MAX_WHY_YOU_BYTES,
     SCREENING_TIMEOUT_MS,
 };
-use nessa_conversation_core::project_rules::{normalize_topic_key, ALL_PROJECTS};
+use nessa_conversation_core::project_rules::normalize_topic_key;
 use nessa_conversation_core::ConversationId;
 use nessa_session_view::domain::{
     ConversationApprovalMode, ConversationModelId, ConversationSummary, SettledAsk,
@@ -29,7 +29,7 @@ use super::super::{
     load_conversation, AgentBrief, ConversationCaller, ConversationError, ConversationService,
     FolderRefusal, Reach, SubmissionMode, SubmittedMessage, Writer,
 };
-use super::project_rules::{RuleChangeRequest, RuleConfirmedEvent};
+use super::project_rules::{rule_told_to_agent, RuleChangeRequest, RuleConfirmedEvent};
 use crate::application::access_policy::{
     AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AccessSubject,
     RequestShape, RuleChangeOp,
@@ -1759,16 +1759,7 @@ impl ConversationService {
             truncated.push("askingChat");
         }
         let (_, rules) = self.project_rules_for_agent(source).await?;
-        let rules_json: Vec<Value> = rules
-            .into_iter()
-            .map(|r| {
-                let mut told = json!({ "id": r.id, "rev": r.rev, "text": r.text });
-                if r.project_id == ALL_PROJECTS {
-                    told["forAllProjects"] = json!(true);
-                }
-                told
-            })
-            .collect();
+        let rules_json: Vec<Value> = rules.iter().map(rule_told_to_agent).collect();
         let notes = self.helper_notes_of(&binding).await?;
         if notes.truncated {
             truncated.push("notes");

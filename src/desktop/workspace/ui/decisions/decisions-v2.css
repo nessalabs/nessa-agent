@@ -751,6 +751,11 @@
   grid-template-rows: 1fr;
 }
 
+.decisions-view:has(.decisions-helper-line-head:focus-visible)
+  :is(.decisions-helper-line-more, .decisions-helper-line-head svg) {
+  transition: none;
+}
+
 .decisions-helper-line-more > div {
   min-height: 0;
   overflow: hidden;
