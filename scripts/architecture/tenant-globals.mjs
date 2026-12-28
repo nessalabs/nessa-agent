@@ -42,6 +42,12 @@ export const TENANT_GLOBALS = {
       "the shipped adapter's name and version, compiled in from its harness package",
     ),
   },
+  "crates/nessa-auth/src/adapters/oidc/mod.rs": {
+    COMPANY_SIGN_INS: fixed(
+      "LazyLock<CompanySignIns>",
+      "the issuer addresses Microsoft signs people in at, compiled in from protocol/defaults/company-sign-in.json",
+    ),
+  },
   "crates/nessa-backup/src/infrastructure/bundle.rs": {
     ATTEMPT: numbers("AtomicU64", "names this process's staging directories apart"),
   },

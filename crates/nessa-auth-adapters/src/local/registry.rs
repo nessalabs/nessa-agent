@@ -1727,7 +1727,7 @@ fn access_snapshot(
         PrincipalKindDto::Integration => PrincipalKind::Integration,
         PrincipalKindDto::Gateway => PrincipalKind::Gateway,
     };
-    let membership = registry
+    let mut membership = registry
         .memberships
         .iter()
         .find(|membership| {
@@ -1748,16 +1748,17 @@ fn access_snapshot(
     } else {
         None
     };
+    let owner_membership = registry
+        .owner_membership_id
+        .as_deref()
+        .and_then(|owner_id| {
+            registry
+                .memberships
+                .iter()
+                .find(|member| member.id == owner_id)
+        });
     let owner_standing = || {
-        if let Some(owner_principal) = registry
-            .owner_membership_id
-            .as_deref()
-            .and_then(|owner_id| {
-                registry
-                    .memberships
-                    .iter()
-                    .find(|member| member.id == owner_id)
-            })
+        if let Some(owner_principal) = owner_membership
             .and_then(|owner_member| PrincipalId::new(owner_member.principal_id.clone()).ok())
         {
             match standings {
@@ -1780,8 +1781,16 @@ fn access_snapshot(
             if matches!(
                 origin.cause(),
                 nessa_auth::domain::IssuanceCause::SurfaceProvision
+                    | nessa_auth::domain::IssuanceCause::WindowIssue
                     | nessa_auth::domain::IssuanceCause::AppIssue
             ) {
+                if let Some(owner) = owner_membership {
+                    if origin.cause() == nessa_auth::domain::IssuanceCause::AppIssue {
+                        membership.role = owner.role.clone();
+                    } else if owner.role == MembershipRoleDto::Member {
+                        membership.role = MembershipRoleDto::Member;
+                    }
+                }
                 owner_standing()
             } else {
                 (
@@ -1791,7 +1800,10 @@ fn access_snapshot(
             }
         }
         PrincipalKind::Agent => {
-            if registry.owner_membership_id.is_some() {
+            if let Some(owner) = owner_membership {
+                if owner.role == MembershipRoleDto::Member {
+                    membership.role = MembershipRoleDto::Member;
+                }
                 owner_standing()
             } else {
                 (nessa_auth::application::ports::PersonStanding::Active, None)
@@ -5503,6 +5515,226 @@ mod tests {
         assert_eq!(
             ready(old_orgs.snapshot(&org)),
             Err(AccessError::Unavailable)
+        );
+    }
+
+    #[test]
+    fn owner_windows_follow_owner_role_and_standing() {
+        use nessa_auth::application::ports::PolicyEvaluator;
+        struct FixedClock(u64);
+        impl nessa_auth::application::ports::Clock for FixedClock {
+            fn unix_seconds(&self) -> u64 {
+                self.0
+            }
+            fn unix_milliseconds(&self) -> u64 {
+                self.0 * 1_000
+            }
+        }
+        struct StandingSwitch(
+            Mutex<nessa_auth::application::ports::PersonStanding>,
+            PrincipalId,
+        );
+        impl nessa_auth::application::ports::PersonStandings for StandingSwitch {
+            fn standing(
+                &self,
+                principal: &PrincipalId,
+            ) -> (nessa_auth::application::ports::PersonStanding, Option<u64>) {
+                if principal == &self.1 {
+                    (*self.0.lock().unwrap(), Some(1))
+                } else {
+                    (nessa_auth::application::ports::PersonStanding::Active, None)
+                }
+            }
+        }
+
+        let root = tempfile::tempdir().unwrap();
+        let store = open_store(root.path().join("auth/credentials.v1.json")).unwrap();
+        store.bootstrap(bootstrap()).unwrap();
+        let policy = CedarPolicyEvaluator::new().unwrap();
+        let audience = AudienceId::new("gateway-1").unwrap();
+        let clock = FixedClock(110);
+
+        let IssueCredentialOutcome::Issued {
+            evidence: panel_evidence,
+            metadata: panel_meta,
+            ..
+        } = store
+            .provision_surface(
+                "nessa-panel",
+                "req-panel".into(),
+                "cred-panel".into(),
+                vec!["usage.manage".into(), "sessions.read".into()],
+                105,
+                None,
+            )
+            .unwrap()
+        else {
+            panic!("panel credential issued");
+        };
+        let IssueCredentialOutcome::Issued {
+            evidence: window_evidence,
+            metadata: window_meta,
+            ..
+        } = store
+            .issue_window("cred-window".into(), &panel_meta.id, &clock, Some(300))
+            .unwrap()
+        else {
+            panic!("window credential issued");
+        };
+        let IssueCredentialOutcome::Issued {
+            metadata: reader_meta,
+            ..
+        } = store
+            .provision_surface(
+                "reader",
+                "req-reader".into(),
+                "cred-reader".into(),
+                vec!["sessions.read".into()],
+                106,
+                None,
+            )
+            .unwrap()
+        else {
+            panic!("reader surface issued");
+        };
+
+        let authenticate = |evidence: &CredentialEvidence| {
+            ready(
+                nessa_auth::application::session::AuthenticateSession {
+                    policy: &policy,
+                    verifier: &store,
+                    access: &store,
+                    clock: &clock,
+                }
+                .execute(evidence, &audience),
+            )
+            .unwrap()
+        };
+        let panel_session = authenticate(&panel_evidence);
+        let window_session = authenticate(&window_evidence);
+        let panel_id = CredentialId::new(&panel_meta.id).unwrap();
+        let window_id = CredentialId::new(&window_meta.id).unwrap();
+        let reader_id = CredentialId::new(&reader_meta.id).unwrap();
+        let gateway = Resource::new(
+            OrganizationId::new("org-1").unwrap(),
+            ResourceId::new("gateway-1").unwrap(),
+        );
+        let check = |session: &nessa_auth::application::session::AuthenticatedSession,
+                     cred_id: &CredentialId,
+                     action: &str| {
+            let snapshot = ready(store.read(cred_id)).unwrap();
+            let action = nessa_auth::domain::Action::new(action).unwrap();
+            policy
+                .evaluate(session.context(), &action, &gateway, &snapshot)
+                .unwrap()
+        };
+        let set_owner_role = |role: MembershipRoleDto| {
+            let mut slot = store.file.slot().unwrap();
+            let current = slot.as_mut().unwrap();
+            let owner_id = current.owner_membership_id.clone().unwrap();
+            current
+                .memberships
+                .iter_mut()
+                .find(|member| member.id == owner_id)
+                .unwrap()
+                .role = role;
+            current.revision += 1;
+            store.file.publish_snapshot(current.clone()).unwrap();
+        };
+
+        assert_eq!(
+            ready(store.read(&panel_id)).unwrap().membership.role(),
+            MembershipRole::Admin
+        );
+        assert_eq!(
+            ready(store.read(&window_id)).unwrap().membership.role(),
+            MembershipRole::Admin
+        );
+        assert_eq!(
+            ready(store.read(&reader_id)).unwrap().membership.role(),
+            MembershipRole::Member
+        );
+        assert_eq!(
+            check(&panel_session, &panel_id, "usage.manage"),
+            Decision::Allow
+        );
+        assert_eq!(
+            check(&window_session, &window_id, "usage.manage"),
+            Decision::Allow
+        );
+
+        set_owner_role(MembershipRoleDto::Member);
+        assert_eq!(
+            ready(store.read(&panel_id)).unwrap().membership.role(),
+            MembershipRole::Member
+        );
+        assert_eq!(
+            ready(store.read(&window_id)).unwrap().membership.role(),
+            MembershipRole::Member
+        );
+        assert_eq!(
+            ready(store.read(&reader_id)).unwrap().membership.role(),
+            MembershipRole::Member
+        );
+        assert_eq!(
+            check(&panel_session, &panel_id, "usage.manage"),
+            Decision::Deny
+        );
+        assert_eq!(
+            check(&window_session, &window_id, "usage.manage"),
+            Decision::Deny
+        );
+        assert_eq!(
+            check(&panel_session, &panel_id, "sessions.read"),
+            Decision::Allow
+        );
+        assert_eq!(
+            check(&window_session, &window_id, "sessions.read"),
+            Decision::Allow
+        );
+
+        set_owner_role(MembershipRoleDto::Admin);
+        assert_eq!(
+            ready(store.read(&panel_id)).unwrap().membership.role(),
+            MembershipRole::Admin
+        );
+        assert_eq!(
+            ready(store.read(&window_id)).unwrap().membership.role(),
+            MembershipRole::Admin
+        );
+        assert_eq!(
+            ready(store.read(&reader_id)).unwrap().membership.role(),
+            MembershipRole::Member
+        );
+        assert_eq!(
+            check(&panel_session, &panel_id, "usage.manage"),
+            Decision::Allow
+        );
+        assert_eq!(
+            check(&window_session, &window_id, "usage.manage"),
+            Decision::Allow
+        );
+
+        let standings = Arc::new(StandingSwitch(
+            Mutex::new(nessa_auth::application::ports::PersonStanding::Suspended),
+            PrincipalId::new("owner").unwrap(),
+        ));
+        store.set_person_standings(standings);
+        assert_eq!(
+            ready(store.read(&panel_id)).unwrap().standing,
+            nessa_auth::application::ports::PersonStanding::Suspended
+        );
+        assert_eq!(
+            ready(store.read(&window_id)).unwrap().standing,
+            nessa_auth::application::ports::PersonStanding::Suspended
+        );
+        assert_eq!(
+            check(&panel_session, &panel_id, "sessions.read"),
+            Decision::Deny
+        );
+        assert_eq!(
+            check(&window_session, &window_id, "sessions.read"),
+            Decision::Deny
         );
     }
 }

@@ -12,16 +12,16 @@ export interface CommandGist {
   readonly lined: boolean
 }
 
-const shells = new Set(["bash", "sh", "zsh", "dash", "fish", "ksh"])
+const shells: ReadonlySet<string> = new Set(["bash", "sh", "zsh", "dash", "fish", "ksh"])
 
-const shellHomes = new Set([
+const shellHomes: ReadonlySet<string> = new Set([
   "/bin/",
   "/usr/bin/",
   "/usr/local/bin/",
   "/opt/homebrew/bin/",
 ])
 
-const scriptFlags = new Set(["-c", "-lc"])
+const scriptFlags: ReadonlySet<string> = new Set(["-c", "-lc"])
 
 function scriptOf(value: unknown): string | undefined {
   if (typeof value === "string") return value
@@ -152,7 +152,7 @@ export function read(script: string): Reading {
   return { words, breaks, lined }
 }
 
-const leadsProgram = new Set([
+const leadsProgram: ReadonlySet<string> = new Set([
   "if",
   "then",
   "else",
@@ -164,8 +164,8 @@ const leadsProgram = new Set([
   "time",
   "{",
 ])
-const endsCompound = new Set(["fi", "done", "}", "esac"])
-const opensList = new Set(["for", "select", "case", "function"])
+const endsCompound: ReadonlySet<string> = new Set(["fi", "done", "}", "esac"])
+const opensList: ReadonlySet<string> = new Set(["for", "select", "case", "function"])
 
 const assignment = /^[A-Za-z_][A-Za-z0-9_]*=/
 

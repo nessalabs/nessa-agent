@@ -124,46 +124,50 @@ const listed = [
   },
 ]
 
-const archivedIds = new Set<string>()
-const deletedIds = new Set<string>()
+function makePreviewStore() {
+  const archivedIds = new Set<string>()
+  const deletedIds = new Set<string>()
 
-const listPage = (archived: boolean) => ({
-  conversations: listed
-    .filter((row) => !deletedIds.has(row.conversationId))
-    .filter((row) => archivedIds.has(row.conversationId) === archived)
-    .map((row) => ({ ...row, archived })),
-  complete: true,
-})
-const following = new Set<() => void>()
-const changed = () => following.forEach((send) => send())
+  const listPage = (archived: boolean) => ({
+    conversations: listed
+      .filter((row) => !deletedIds.has(row.conversationId))
+      .filter((row) => archivedIds.has(row.conversationId) === archived)
+      .map((row) => ({ ...row, archived })),
+    complete: true,
+  })
+  const following = new Set<() => void>()
+  const changed = () => following.forEach((send) => send())
 
-const previewStore = makeStore({
-  conversation: {
-    list: async (archived: boolean) => listPage(archived),
-    followList: (
-      archived: boolean,
-      sink: { list: (page: ReturnType<typeof listPage>) => void },
-    ) => {
-      const send = () => queueMicrotask(() => sink.list(listPage(archived)))
-      following.add(send)
-      send()
-      return () => following.delete(send)
-    },
-    archive: async (id: string, archived: boolean) => {
-      const moved = archivedIds.has(id) !== archived
-      if (archived) archivedIds.add(id)
-      else archivedIds.delete(id)
-      changed()
-      return moved
-    },
-    delete: async (id: string) => {
-      deletedIds.add(id)
-      changed()
-    },
-  } as unknown as StoreDependencies["conversation"],
-  attachments: { retain: () => {} } as unknown as StoreDependencies["attachments"],
-  canChoosePaths: false,
-})
+  return makeStore({
+    conversation: {
+      list: async (archived: boolean) => listPage(archived),
+      followList: (
+        archived: boolean,
+        sink: { list: (page: ReturnType<typeof listPage>) => void },
+      ) => {
+        const send = () => queueMicrotask(() => sink.list(listPage(archived)))
+        following.add(send)
+        send()
+        return () => following.delete(send)
+      },
+      archive: async (id: string, archived: boolean) => {
+        const moved = archivedIds.has(id) !== archived
+        if (archived) archivedIds.add(id)
+        else archivedIds.delete(id)
+        changed()
+        return moved
+      },
+      delete: async (id: string) => {
+        deletedIds.add(id)
+        changed()
+      },
+    } as unknown as StoreDependencies["conversation"],
+    attachments: { retain: () => {} } as unknown as StoreDependencies["attachments"],
+    canChoosePaths: false,
+  })
+}
+
+const previewStore = makePreviewStore()
 
 function Panel() {
   const dark = window.matchMedia("(prefers-color-scheme: dark)").matches

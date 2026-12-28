@@ -1,7 +1,7 @@
 import { useEffect } from "react"
 import { webviewMenuOpens } from "../model/webview-menu"
 
-const textInputTypes = new Set([
+const textInputTypes: ReadonlySet<string> = new Set([
   "",
   "text",
   "search",

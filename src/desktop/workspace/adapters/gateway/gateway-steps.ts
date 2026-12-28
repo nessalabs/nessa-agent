@@ -106,7 +106,7 @@ function reasonIn(args: Record<string, unknown> | undefined): string | undefined
   return typeof reason === "string" && reason.trim() !== "" ? reason.trim() : undefined
 }
 
-const nessaShellNames = new Set([
+const nessaShellNames: ReadonlySet<string> = new Set([
   "mcp__nessa__shell",
   "mcp.nessa.shell",
   "nessa.shell",
@@ -121,7 +121,7 @@ export function askedReason(toolName: string, argumentsJson: string): string | u
   return wrapped || nessaShellNames.has(toolName) ? reasonIn(mcpInput(input)) : undefined
 }
 
-const threadTools = new Set([
+const threadTools: ReadonlySet<string> = new Set([
   "create_thread",
   "send_message",
   "subscribe",

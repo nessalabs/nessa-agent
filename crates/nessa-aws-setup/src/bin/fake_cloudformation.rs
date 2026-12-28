@@ -5,6 +5,8 @@ use nessa_aws_setup::infrastructure::fake::{
 };
 use std::io::{Read, Write};
 
+const COMPANY: &str = "https://login.example.com/";
+
 #[tokio::main]
 async fn main() -> std::process::ExitCode {
     let mut arguments = std::env::args().skip(1);
@@ -40,6 +42,7 @@ async fn main() -> std::process::ExitCode {
         }
     };
     fake.lock().host_image = Some(image);
+    fake.lock().company = Some(COMPANY.to_owned());
     fake.lock().zones.extend(zone);
     let line = serde_json::json!({
         "endpoint": fake.endpoint(),

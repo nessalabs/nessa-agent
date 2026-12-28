@@ -174,18 +174,41 @@ fn spec_usesum_004_every_count_lands_once_and_pages_split_the_rows() {
             for size in 1..=summary.rows.len() + 1 {
                 let mut seen = BTreeMap::new();
                 let mut cursor: Option<String> = None;
+                let wire_rows: Vec<(String, serde_json::Value)> = summary
+                    .rows
+                    .iter()
+                    .map(|(key, counts)| {
+                        let row = wire(
+                            BudgetScopeRef {
+                                kind: "person".into(),
+                                id: Some(key.clone()),
+                            },
+                            counts,
+                        )
+                        .unwrap();
+                        (key.clone(), serde_json::to_value(row).unwrap())
+                    })
+                    .collect();
                 loop {
-                    let (found, next) = page(&summary.rows, cursor.as_deref(), size);
+                    let (found, next) = nessa_gateway_frame::page(
+                        wire_rows.clone(),
+                        cursor.as_deref(),
+                        size,
+                        usize::MAX / 2,
+                    )
+                    .unwrap();
                     assert!(found.len() <= size);
-                    for (key, counts) in found {
-                        assert!(seen.insert(key.clone(), counts.clone()).is_none());
+                    for row in found {
+                        let key = row["subject"]["id"].as_str().unwrap().to_owned();
+                        assert!(seen.insert(key, row).is_none());
                     }
                     match next {
                         Some(next) => cursor = Some(next),
                         None => break,
                     }
                 }
-                assert_eq!(seen, summary.rows, "{by:?} {mask} pages of {size}");
+                let expected: BTreeMap<String, serde_json::Value> = wire_rows.into_iter().collect();
+                assert_eq!(seen, expected, "{by:?} {mask} pages of {size}");
             }
         }
     }

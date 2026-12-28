@@ -1,4 +1,17 @@
-import { CfnCondition, CfnParameter, Fn, type Stack } from "aws-cdk-lib"
+import { readFileSync } from "node:fs"
+import { CfnCondition, CfnParameter, CfnRule, Fn, type Stack } from "aws-cdk-lib"
+
+const companySignIn = JSON.parse(
+  readFileSync(
+    new URL("../../../../protocol/defaults/company-sign-in.json", import.meta.url),
+    "utf8",
+  ),
+) as Record<"issuer" | "clientId", { pattern: string; maxLength: number }>
+
+const spelled = ({ pattern, maxLength }: { pattern: string; maxLength: number }) => ({
+  allowedPattern: `^(${pattern})?$`,
+  maxLength,
+})
 
 export type Parameters = ReturnType<typeof declareParameters>
 
@@ -30,6 +43,17 @@ export function declareParameters(stack: Stack) {
   const adminEmail = text("AdminEmail", {
     allowedPattern: "^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+$",
     description: "The first admin. They get the invitation email and the cost alarm.",
+  })
+  const identityIssuer = text("IdentityIssuer", {
+    default: "",
+    ...spelled(companySignIn.issuer),
+    description:
+      "The company's own OpenID Connect sign-in. Empty makes a sign-in for the team in this account.",
+  })
+  const identityClientId = text("IdentityClientId", {
+    default: "",
+    ...spelled(companySignIn.clientId),
+    description: "The client id Nessa has there. It has no secret.",
   })
   const nessaVersion = text("NessaVersion", {
     allowedPattern: "^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?$",
@@ -112,6 +136,26 @@ export function declareParameters(stack: Stack) {
       Fn.conditionNot(Fn.conditionEquals(sandboxArchiveUrl.valueAsString, "")),
     ),
   })
+  const makesSignIn = new CfnCondition(stack, "MakesSignIn", {
+    expression: Fn.conditionEquals(identityIssuer.valueAsString, ""),
+  })
+  const givesIssuer = Fn.conditionNot(
+    Fn.conditionEquals(identityIssuer.valueAsString, ""),
+  )
+  const givesClientId = Fn.conditionNot(
+    Fn.conditionEquals(identityClientId.valueAsString, ""),
+  )
+  new CfnRule(stack, "SignInIsWhole", {
+    assertions: [
+      {
+        assert: Fn.conditionOr(
+          Fn.conditionAnd(givesIssuer, givesClientId),
+          Fn.conditionNot(Fn.conditionOr(givesIssuer, givesClientId)),
+        ),
+        assertDescription: "Give both IdentityIssuer and IdentityClientId, or neither.",
+      },
+    ],
+  })
   const isMultiAz = new CfnCondition(stack, "IsMultiAz", {
     expression: Fn.conditionEquals(databaseMultiAz.valueAsString, "true"),
   })
@@ -122,6 +166,10 @@ export function declareParameters(stack: Stack) {
         {
           Label: { default: "Your team" },
           Parameters: ["GatewayAddress", "HostedZoneId", "AdminEmail"],
+        },
+        {
+          Label: { default: "Sign-in" },
+          Parameters: ["IdentityIssuer", "IdentityClientId"],
         },
         {
           Label: { default: "Release" },
@@ -158,6 +206,8 @@ export function declareParameters(stack: Stack) {
     gatewayAddress: gatewayAddress.valueAsString,
     hostedZoneId: hostedZoneId.valueAsString,
     adminEmail: adminEmail.valueAsString,
+    identityIssuer: identityIssuer.valueAsString,
+    identityClientId: identityClientId.valueAsString,
     nessaVersion: nessaVersion.valueAsString,
     bundleUrl: bundleUrl.valueAsString,
     bundleSha256: bundleSha256.valueAsString,
@@ -172,6 +222,7 @@ export function declareParameters(stack: Stack) {
     monthlyBudgetUsd: monthlyBudgetUsd.valueAsNumber,
     hasHostedZone,
     hasBudget,
+    makesSignIn,
     isMultiAz,
     buildsSandboxImage,
   }

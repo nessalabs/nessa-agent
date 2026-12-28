@@ -65,7 +65,15 @@ pub struct Unfenced {
 
 impl ConversationService {
     pub fn bind_principal_admission(&self, admission: Arc<dyn PrincipalAdmission>) {
-        let _ = self.inner.sharing.principals.admission.set(admission);
+        assert!(
+            self.inner
+                .sharing
+                .principals
+                .admission
+                .set(admission)
+                .is_ok(),
+            "admission wired once"
+        );
     }
 
     async fn unfenced_gate(

@@ -4,22 +4,30 @@ use nessa_contract_machines::methods::{
     BudgetsDelete, BudgetsDeleteError, BudgetsList, BudgetsListError, BudgetsSet, BudgetsSetError,
 };
 use nessa_contract_machines::shapes::{
-    BudgetChangeResult, BudgetLimitView, BudgetScopeRef, BudgetsDeleteParams, BudgetsListResult,
-    BudgetsSetParams,
+    BudgetChangeResult, BudgetLimitView, BudgetScopeRef, BudgetsDeleteParams, BudgetsListParams,
+    BudgetsListResult, BudgetsSetParams,
 };
-use nessa_gateway_frame::{Caller, Handle, Refused};
+use nessa_gateway_frame::{page, AdmittedAs, Caller, Handle, Refused};
 use nessa_model_egress::application::{AccountsAt, EgressStoreError, LimitApplied};
-use nessa_model_egress::domain::{BudgetScope, CostLimit, CostMicros, LimitPeriod};
+use nessa_model_egress::domain::{
+    set_fingerprint, BudgetScope, CostLimit, CostMicros, LimitActor, LimitPeriod, MAX_COST_LIMITS,
+};
 use nessa_product_values::shapes::BudgetPeriod;
-use nessa_product_values::{NoParams, SharedRefusal};
+use nessa_product_values::{
+    SharedRefusal, MAX_CURSOR_BYTES, MAX_REQUEST_ID_BYTES, MAX_WIRE_INTEGER,
+};
+use nessa_protocol::protocol::LISTED_ROOM_BYTES;
 
 use super::refusals::{Unread, Unsaved};
-use nessa_product_values::{MAX_REQUEST_ID_BYTES, MAX_WIRE_INTEGER};
-
 use super::{live_team, unread, BudgetsArea};
 
 fn invalid<E>() -> Refused<E> {
     Refused::Shared(SharedRefusal::InvalidRequest)
+}
+
+fn limit_key(limit: &CostLimit) -> String {
+    let (kind, period) = (limit.scope.kind(), limit.period.as_str());
+    format!("{kind}:{period}:{}", limit.scope.id(""))
 }
 
 #[async_trait]
@@ -27,15 +35,27 @@ impl Handle<BudgetsList> for BudgetsArea {
     async fn handle(
         &self,
         _: &Caller,
-        _: NoParams,
+        params: BudgetsListParams,
     ) -> Result<BudgetsListResult, Refused<BudgetsListError>> {
+        let after = params.after.as_deref();
+        if after.is_some_and(|after| !(1..=MAX_CURSOR_BYTES).contains(&after.len())) {
+            return Err(invalid());
+        }
         let ledger = self.ledger()?;
         let set = ledger.limits.list().await.map_err(unread)?;
         let spend = ledger.usage.spend().await.map_err(unread)?;
-        let views = set.limits.iter().map(|limit| limit_view(limit, &spend));
+        let rows = set
+            .limits
+            .iter()
+            .map(|limit| limit_view(limit, &spend).map(|view| (limit_key(limit), view)))
+            .collect::<Option<Vec<_>>>()
+            .ok_or(Unread)?;
+        let (items, next) = page(rows, after, MAX_COST_LIMITS, LISTED_ROOM_BYTES)
+            .ok_or(Refused::Shared(SharedRefusal::TooLarge))?;
         Ok(BudgetsListResult {
             revision: set.revision,
-            items: views.collect::<Option<Vec<_>>>().ok_or(Unread)?,
+            items,
+            next,
         })
     }
 }
@@ -48,16 +68,20 @@ impl Handle<BudgetsSet> for BudgetsArea {
         params: BudgetsSetParams,
     ) -> Result<BudgetChangeResult, Refused<BudgetsSetError>> {
         let limits = &self.ledger()?.limits;
-        let limit = asked(&params, caller).ok_or_else(invalid)?;
+        let (scope, period, amount) = asked(&params).ok_or_else(invalid)?;
+        let actor = actor_of(caller);
         let request = &params.request_id;
-        let repeated = limits.replayed(request, &limit.fingerprint()).await;
+        let fingerprint = set_fingerprint(&scope, period, amount, &actor);
+        let repeated = limits.replayed(request, &fingerprint).await;
         if let Some(repeated) = repeated.map_err(unsaved)? {
             return set(Ok(repeated));
         }
-        if !self.has_subject(caller, &limit.scope).await? {
+        if !self.has_subject(caller, &scope).await? {
             return Err(Refused::Because(BudgetsSetError::BudgetSubjectNotFound));
         }
-        set(limits.put(request, params.if_revision, &limit).await)
+        set(limits
+            .put(request, params.if_revision, &scope, period, amount, &actor)
+            .await)
     }
 }
 
@@ -73,13 +97,14 @@ impl Handle<BudgetsDelete> for BudgetsArea {
         let scope = scope_of(&params.scope)
             .filter(|_| fits)
             .ok_or_else(invalid)?;
+        let actor = actor_of(caller);
         let removed = limits
             .remove(
                 &params.request_id,
                 params.if_revision,
                 &scope,
                 period_of(params.period),
-                caller.principal().as_str(),
+                &actor,
             )
             .await;
         match removed.map_err(unsaved)? {
@@ -117,20 +142,26 @@ fn command_fits(request: &str, revision: u64) -> bool {
     (1..=MAX_REQUEST_ID_BYTES).contains(&request.len()) && revision <= MAX_WIRE_INTEGER
 }
 
-fn asked(params: &BudgetsSetParams, caller: &Caller) -> Option<CostLimit> {
+fn asked(params: &BudgetsSetParams) -> Option<(BudgetScope, LimitPeriod, CostMicros)> {
     let fits = command_fits(&params.request_id, params.if_revision)
         && params.limit_micros <= MAX_WIRE_INTEGER;
     if !fits {
         return None;
     }
-    Some(CostLimit {
-        scope: scope_of(&params.scope)?,
-        period: period_of(params.period),
-        limit: CostMicros::new(i64::try_from(params.limit_micros).ok()?)?,
-        set_by: caller.principal().as_str().to_owned(),
-        set_at_ms: 0,
-        revision: 0,
-    })
+    Some((
+        scope_of(&params.scope)?,
+        period_of(params.period),
+        CostMicros::new(i64::try_from(params.limit_micros).ok()?)?,
+    ))
+}
+
+fn actor_of(caller: &Caller) -> LimitActor {
+    let by = caller.principal().as_str().to_owned();
+    let acting_for = match caller.admitted_as() {
+        AdmittedAs::App { person, .. } => Some(person.as_str().to_owned()),
+        _ => None,
+    };
+    LimitActor { by, acting_for }
 }
 
 impl BudgetsArea {

@@ -153,32 +153,20 @@ impl ErrorCode for ${name} { fn code(&self) -> &'static str { match ${self} { ${
 ${read}`
 }
 
-export function typescriptMethodMap(methods, facts) {
-  const specs = Object.values(methods)
-  const imports = new Set(
-    specs
-      .flatMap(({ params, result, change }) => [params, result, change].flat())
-      .filter(Boolean),
-  )
+export function typescriptMethodRows(methods, facts) {
   const errorsOf = (errors) => {
     if (errors === undefined) return ""
     return `; errors: ${errors.map((code) => JSON.stringify(code)).join(" | ") || "never"}`
   }
   const paramsOf = (method, params) => {
     if (params === null) return "Record<string, never>"
-    return facts[method].requestId ? `Omit<${params}, "requestId">` : params
+    const fact = Object.hasOwn(facts, method) ? facts[method] : undefined
+    return fact?.requestId ? `Omit<${params}, "requestId">` : params
   }
-  const rows = Object.entries(methods).map(
-    ([method, { params, result, change }]) =>
-      `  ${JSON.stringify(method)}: { params: ${paramsOf(method, params)}; result: ${[result].flat().join(" | ")}${change ? `; change: ${change}` : ""}${facts[method].requestId ? "; requestId: true" : ""}${errorsOf(facts[method].errors)} }`,
-  )
-  return `import type { ${[...imports].sort().join(", ")} } from "./product.js"
-
-/** Every product method by its wire name, with the params it takes and what it answers. Where requestId is true, the request id belongs to the call and is not among the params. Errors are the codes the method adds to the shared refusals; without them, its codes are not listed yet. A follow tells changes of the type named by change. */
-export interface ProductMethods {
-${rows.join("\n")}
-}
-`
+  return Object.entries(methods).map(([method, { params, result, change }]) => {
+    const fact = Object.hasOwn(facts, method) ? facts[method] : undefined
+    return `  ${JSON.stringify(method)}: { params: ${paramsOf(method, params)}; result: ${[result].flat().join(" | ")}${change ? `; change: ${change}` : ""}${fact?.requestId ? "; requestId: true" : ""}${errorsOf(fact?.errors)} }`
+  })
 }
 
 export function sharedErrorEntries(declared) {

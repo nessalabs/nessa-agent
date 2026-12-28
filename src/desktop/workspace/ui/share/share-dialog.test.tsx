@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { ClockProvider } from "../../../../clock"
+import { desktopEventBus } from "../../../adapters/desktop-event-bus"
 import { makeDesktopStore } from "../../../store"
 import { SharingError, type SharingSource } from "../../application/ports"
 import { createQuestionFlights } from "../../application/question-flights"
@@ -126,9 +127,7 @@ describe("the share dialog", () => {
 
   it("with no linked device, says so in one line and offers the way to link one", async () => {
     const opened: unknown[] = []
-    const record = (event: Event) =>
-      opened.push(event instanceof CustomEvent ? event.detail.tab : undefined)
-    window.addEventListener("nessa:open-settings", record)
+    const stop = desktopEventBus.on("open-settings", (at) => opened.push(at.tab))
     try {
       const store = await render(inMemorySharing({ now: testNow, targets: [] }))
       await open(store)
@@ -140,7 +139,7 @@ describe("the share dialog", () => {
       expect(dialog()).toBeNull()
       expect(opened).toEqual(["devices"])
     } finally {
-      window.removeEventListener("nessa:open-settings", record)
+      stop()
     }
   })
 

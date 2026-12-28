@@ -117,6 +117,7 @@ impl GroupClosureReader for Teams {
             Ok(GroupClosure {
                 revision: 1,
                 groups: vec![GroupId::new("g").unwrap()],
+                stands_for: None,
             })
         } else {
             Err(AccessError::Denied)
@@ -508,4 +509,77 @@ fn every_generated_mutant_of_the_share_policies_is_caught() {
         assert!(caught, "{mutant} passed every share case");
     }
     assert_eq!(skipped, 1);
+}
+
+#[test]
+fn a_surface_standing_for_a_person_reaches_issues_shared_with_them() {
+    struct PanelForOwner;
+    impl GroupClosureReader for PanelForOwner {
+        fn closure(
+            &self,
+            _: &OrganizationId,
+            principal: &PrincipalId,
+        ) -> Result<GroupClosure, AccessError> {
+            match principal.as_str() {
+                "surface:nessa-panel" => Ok(GroupClosure {
+                    revision: 1,
+                    groups: Vec::new(),
+                    stands_for: Some(PrincipalId::new("pe_owner").unwrap()),
+                }),
+                "pe_owner" | "pe_stranger" => Ok(GroupClosure {
+                    revision: 1,
+                    groups: Vec::new(),
+                    stands_for: None,
+                }),
+                _ => Err(AccessError::Denied),
+            }
+        }
+    }
+
+    let rows = Rows(vec![(
+        SharedKind::Issue,
+        ISSUE,
+        ShareRow {
+            subject: OwnerRef::Person(PrincipalId::new("pe_owner").unwrap()),
+            role: ShareRole::Comment,
+            ends_at_ms: None,
+        },
+    )]);
+    let evaluator = CedarIssuePolicyEvaluator::new()
+        .unwrap()
+        .with_groups(Arc::new(PanelForOwner))
+        .with_shares(Arc::new(rows))
+        .with_clock(Arc::new(Fixed));
+
+    for action in [SharedAction::Read, SharedAction::Comment] {
+        let panel_answer = evaluator
+            .use_shared(SharedFacts {
+                organization: OrganizationId::new("org").unwrap(),
+                principal: PrincipalId::new("surface:nessa-panel").unwrap(),
+                owner: Owner::person(
+                    OrganizationId::new("org").unwrap(),
+                    PrincipalId::new("pe_colleague").unwrap(),
+                ),
+                project: ProjectId::new(PROJECT).unwrap(),
+                issue: Some(IssueId::new(ISSUE).unwrap()),
+                action,
+            })
+            .unwrap();
+        assert!(matches!(panel_answer, PolicyAnswer::Permit { .. }));
+
+        let stranger_answer = evaluator
+            .use_shared(SharedFacts {
+                organization: OrganizationId::new("org").unwrap(),
+                principal: PrincipalId::new("pe_stranger").unwrap(),
+                owner: Owner::person(
+                    OrganizationId::new("org").unwrap(),
+                    PrincipalId::new("pe_colleague").unwrap(),
+                ),
+                project: ProjectId::new(PROJECT).unwrap(),
+                issue: Some(IssueId::new(ISSUE).unwrap()),
+                action,
+            })
+            .unwrap();
+        assert!(matches!(stranger_answer, PolicyAnswer::Deny { .. }));
+    }
 }

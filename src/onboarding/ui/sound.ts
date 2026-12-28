@@ -27,25 +27,35 @@ function silenced() {
   return typeof window === "undefined" || muted
 }
 
-const players = new Map<Cue, HTMLAudioElement>()
-
-function player(cue: Cue): HTMLAudioElement {
-  const existing = players.get(cue)
-  if (existing) return existing
-  const { src, volume } = CUES[cue]
-  const audio = new Audio(src)
-  audio.volume = volume
-  players.set(cue, audio)
-  return audio
+export interface SoundPlayer {
+  playCue(cue: Cue): void
+  stopCue(cue: Cue): void
 }
 
-export function playCue(cue: Cue): void {
-  if (silenced()) return
-  const audio = player(cue)
-  audio.currentTime = 0
-  void audio.play().catch(() => {})
+export function createSoundPlayer(): SoundPlayer {
+  const players = new Map<Cue, HTMLAudioElement>()
+
+  function player(cue: Cue): HTMLAudioElement {
+    const existing = players.get(cue)
+    if (existing) return existing
+    const { src, volume } = CUES[cue]
+    const audio = new Audio(src)
+    audio.volume = volume
+    players.set(cue, audio)
+    return audio
+  }
+
+  return {
+    playCue(cue: Cue): void {
+      if (silenced()) return
+      const audio = player(cue)
+      audio.currentTime = 0
+      void audio.play().catch(() => {})
+    },
+    stopCue(cue: Cue): void {
+      players.get(cue)?.pause()
+    },
+  }
 }
 
-export function stopCue(cue: Cue): void {
-  players.get(cue)?.pause()
-}
+export const { playCue, stopCue } = createSoundPlayer()

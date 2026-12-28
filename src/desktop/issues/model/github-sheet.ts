@@ -87,7 +87,7 @@ export type GithubSheetEvent =
   | { readonly kind: "refused"; readonly seq: number; readonly code: string }
   | { readonly kind: "changed"; readonly target: GithubSheetTarget }
 
-const dropsData = new Set([
+const dropsData: ReadonlySet<string> = new Set([
   "issue_source_not_connected",
   "issue_source_unauthorized",
   "not_allowed",

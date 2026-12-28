@@ -1,8 +1,7 @@
 import { Suspense, useCallback, useEffect, useState } from "react"
+import { desktopEventBus } from "../../../adapters/desktop-event-bus"
 import { lazySurface, SurfaceBoundary } from "../../../lazy/lazy-surface"
 import type { ViewerTarget } from "../../model/decisions-viewer"
-
-const openEvent = "nessa:open-decisions"
 
 export type DecisionTarget = ViewerTarget
 
@@ -12,7 +11,7 @@ export type IssueLink = (
 ) => { readonly label: string; readonly open: () => void } | null
 
 export function openDecisions(target: DecisionTarget = {}) {
-  window.dispatchEvent(new CustomEvent<DecisionTarget>(openEvent, { detail: target }))
+  desktopEventBus.emit("open-decisions", target)
 }
 
 export function useDecisionsOpening(): {
@@ -21,26 +20,15 @@ export function useDecisionsOpening(): {
   close: () => void
 } {
   const [opened, setOpened] = useState<{ on: DecisionTarget | undefined } | null>(null)
-  useEffect(() => {
-    const show = (event: Event) => {
-      const asked: unknown = event instanceof CustomEvent ? event.detail : undefined
-      setOpened({ on: targetOf(asked) })
-    }
-    window.addEventListener(openEvent, show)
-    return () => window.removeEventListener(openEvent, show)
-  }, [])
+  useEffect(
+    () =>
+      desktopEventBus.on("open-decisions", (target) => {
+        setOpened({ on: target })
+      }),
+    [],
+  )
   const close = useCallback(() => setOpened(null), [])
   return { open: opened !== null, on: opened?.on, close }
-}
-
-function targetOf(asked: unknown): DecisionTarget | undefined {
-  if (typeof asked !== "object" || asked === null) return undefined
-  const { sessionId, askId, from } = asked as Record<string, unknown>
-  return {
-    sessionId: typeof sessionId === "string" ? sessionId : undefined,
-    askId: typeof askId === "string" ? askId : undefined,
-    ...(from === "chat" ? { from } : {}),
-  }
 }
 
 export function DecisionsHost({

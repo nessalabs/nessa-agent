@@ -12,7 +12,7 @@ import {
 } from "react"
 import { useDispatch } from "react-redux"
 import type { BrowserControls } from "../../browser/browser-view"
-import { takeKeyboardFromPages } from "../../browser/page-keyboard"
+import { useBrowserRuntime } from "../../browser/browser-runtime"
 import { newTabView } from "../../installed-apps/model/app-views"
 import { InstalledAppsContext } from "../../installed-apps/ui/installed-apps-context"
 import { publishBrowserTabs } from "../../../host/window"
@@ -202,6 +202,7 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
     },
     [chatOf, dispatch, project],
   )
+  const { keyboard } = useBrowserRuntime()
   const page = useRef<HTMLDivElement>(null)
   const [tabSurface, setTabSurface] = useState<TabSurface>("window")
   useLayoutEffect(() => setTabSurface(surfaceOf(page.current)), [])
@@ -228,7 +229,7 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
         const keep = keepFocusIn(root)
         workspaceDispatch(selectTab(project, id))
         const moved = inFront(store.getState()) !== before
-        if (moved || caret) takeKeyboardFromPages()
+        if (moved || caret) keyboard.takeFromPages()
         if (!caret) keep()
         else focusInFront(document, performanceFocusClock)
       } else if (command === "newTab") dispatch(issuesActions.newTabAdded({ project }))

@@ -52,7 +52,10 @@ impl Drop for SetupEnding {
 
 impl ConversationService {
     pub fn set_open_preparation(&self, preparation: Arc<dyn OpenPreparation>) {
-        let _ = self.inner.creating.before_open.set(preparation);
+        assert!(
+            self.inner.creating.before_open.set(preparation).is_ok(),
+            "before_open wired once"
+        );
     }
 
     pub(in crate::application::service) fn start_slot(

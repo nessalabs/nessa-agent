@@ -6,7 +6,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react"
-import { agentTabActive, subscribeAgentTabs } from "../../browser/agent-activity"
+import { useBrowserRuntime } from "../../browser/browser-runtime"
 import { shortcutOf } from "../../adapters/key-bindings"
 import { useWorkspaceDispatch } from "../../workspace/adapters/store/hooks"
 import { type ProjectTab, leadTab, portable } from "../model/project-tabs"
@@ -232,10 +232,11 @@ function ProjectTabButton({
   onHover?: (id: string) => void
   onUnhover?: () => void
 }) {
+  const { agentTabs } = useBrowserRuntime()
   const label = useTabLabel(project, tab, favicon)
   const agent = useSyncExternalStore(
-    subscribeAgentTabs,
-    () => tab.kind === "browser" && agentTabActive(tab.id),
+    agentTabs.subscribe,
+    () => tab.kind === "browser" && agentTabs.active(tab.id),
     () => false,
   )
   return (

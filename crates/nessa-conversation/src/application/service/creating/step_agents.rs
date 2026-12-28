@@ -45,11 +45,17 @@ const KEY: &str = "who_does_what";
 
 impl ConversationService {
     pub fn bind_step_agents(&self, store: Arc<dyn StepAgentStore>) {
-        let _ = self.inner.creating.step_agents.store.set(store);
+        assert!(
+            self.inner.creating.step_agents.store.set(store).is_ok(),
+            "step_agents.store wired once"
+        );
     }
 
     pub fn bind_startable_agents(&self, agents: Arc<dyn StartableAgents>) {
-        let _ = self.inner.creating.step_agents.agents.set(agents);
+        assert!(
+            self.inner.creating.step_agents.agents.set(agents).is_ok(),
+            "agents wired once"
+        );
     }
 
     pub async fn startable_agents(&self) -> Result<Option<Vec<StartableAgent>>, ConversationError> {

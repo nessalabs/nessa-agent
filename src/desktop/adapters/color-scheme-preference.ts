@@ -9,7 +9,6 @@ import { storedPreference } from "./stored-preference"
 
 const colorSchemePreference = storedPreference({
   key: "nessa.desktop.color-scheme",
-  event: "nessa:desktop-color-scheme",
   parse: parseColorSchemeChoice,
 })
 

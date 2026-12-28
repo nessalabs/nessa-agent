@@ -1,3 +1,4 @@
+mod company;
 mod desk;
 mod profile;
 mod profile_file;
@@ -7,6 +8,7 @@ mod setup;
 mod sign_in;
 mod zone;
 
+pub use company::{CompanySignIn, MisspeltSignIn};
 pub use desk::{Admission, Begun, Lifetime, OpenSetup};
 pub use profile::{
     center_session, center_sessions, is_account, is_profile_name, is_region, profiles, start_url,

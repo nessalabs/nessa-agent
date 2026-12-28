@@ -2443,6 +2443,14 @@ pub struct AwsSetupForm {
     pub gateway_address: String,
     pub admin_email: String,
     pub sizes: AwsSetupSizes,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sign_in: Option<AwsSetupSignIn>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AwsSetupSignIn {
+    pub issuer: String,
+    pub client_id: String,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum AwsGatewaySize {
@@ -2583,6 +2591,8 @@ pub struct AwsSetupGetGatewayResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub point_at: Option<String>,
     pub recorded: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issuer: Option<String>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum AwsSignInStep {
@@ -3012,6 +3022,9 @@ pub struct RemoteGateway {
 pub struct RemoteGatewaysListResult {
     pub items: Vec<RemoteGateway>,
 }
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RemoteGatewaysChanged {}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum RemoteErrorCode {
     #[serde(rename = "vault_locked")]
@@ -3120,9 +3133,17 @@ pub struct BudgetLimitView {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BudgetsListParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct BudgetsListResult {
     pub revision: u64,
     pub items: Vec<BudgetLimitView>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

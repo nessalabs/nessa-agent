@@ -16,7 +16,7 @@ import {
   type SubagentRead,
   type SubagentSource,
 } from "../application/ports"
-import { clearSubagentChoices, selectedSubagent } from "../application/selection"
+import { createSubagentSelection, type SubagentSelection } from "../application/selection"
 import type { Subagent } from "../model/subagent"
 import { retryBudgetSession } from "../../workspace/adapters/in-memory/sample-labs"
 import { subagentsPlugin } from "./plugin"
@@ -25,6 +25,7 @@ import { useOpenSubagent } from "./use-open-subagent"
 
 let root: Root
 let host: HTMLDivElement
+let selection: SubagentSelection
 
 beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -61,13 +62,12 @@ beforeEach(() => {
   host = document.createElement("div")
   document.body.append(host)
   root = createRoot(host)
-  clearSubagentChoices()
+  selection = createSubagentSelection()
 })
 
 afterEach(async () => {
   await act(async () => root.unmount())
   host.remove()
-  clearSubagentChoices()
   vi.unstubAllGlobals()
 })
 
@@ -150,7 +150,7 @@ async function renderPanel(
   await act(async () =>
     root.render(
       <ClockProvider now={() => 1_000_000} elapsed={() => 1_000_000}>
-        <SubagentsProvider source={source}>
+        <SubagentsProvider source={source} selection={selection}>
           <SubagentsPanel sessionId={sessionId} host={widget} />
         </SubagentsProvider>
       </ClockProvider>,
@@ -232,7 +232,7 @@ describe("the subagents panel", () => {
     expect(host.querySelector("[data-subagent-detail]")).not.toBeNull()
     await act(async () => back?.())
     expect(host.querySelector("[data-subagent-list]")).not.toBeNull()
-    expect(selectedSubagent("a")).toBeNull()
+    expect(selection.selected("a")).toBeNull()
 
     await act(async () =>
       host.querySelector<HTMLButtonElement>("[data-subagent-row]")?.click(),
@@ -242,7 +242,7 @@ describe("the subagents panel", () => {
     })
     expect(host.querySelector("[data-subagent-detail]")).toBeNull()
     expect(host.querySelector("[data-subagent-list]")?.textContent).toContain("idris")
-    expect(selectedSubagent("a")).toBeNull()
+    expect(selection.selected("a")).toBeNull()
   })
 
   it("keeps the open child across a failed read and shows it again when the source is ready", async () => {
@@ -251,14 +251,14 @@ describe("the subagents panel", () => {
     await act(async () =>
       host.querySelector<HTMLButtonElement>("[data-subagent-row]")?.click(),
     )
-    expect(selectedSubagent("a")).toBe("mara")
+    expect(selection.selected("a")).toBe("mara")
 
     await act(async () => {
       source.fail()
     })
     expect(host.textContent).toContain("Subagents could not be read.")
     expect(host.querySelector("[data-subagent-detail]")).toBeNull()
-    expect(selectedSubagent("a")).toBe("mara")
+    expect(selection.selected("a")).toBe("mara")
 
     await act(async () => {
       source.set([child("mara")])
@@ -266,7 +266,7 @@ describe("the subagents panel", () => {
     expect(host.querySelector("[data-subagent-detail]")?.textContent).toContain(
       "mara said",
     )
-    expect(selectedSubagent("a")).toBe("mara")
+    expect(selection.selected("a")).toBe("mara")
   })
 })
 
@@ -285,9 +285,15 @@ describe("useOpenSubagent", () => {
         </button>
       )
     }
-    await act(async () => root.render(<Opener />))
+    await act(async () =>
+      root.render(
+        <SubagentsProvider source={memory([])} selection={selection}>
+          <Opener />
+        </SubagentsProvider>,
+      ),
+    )
     await act(async () => host.querySelector("button")?.click())
-    expect(selectedSubagent("a")).toBe(joinedSubagentId("sample", "mara"))
+    expect(selection.selected("a")).toBe(joinedSubagentId("sample", "mara"))
     expect(widget.opened).toEqual([[{ plugin: subagentsPluginId, id: "a" }, "panel"]])
   })
 })

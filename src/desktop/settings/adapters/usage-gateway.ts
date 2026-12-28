@@ -70,24 +70,34 @@ export function usageGateway({
   const account = async () => (await connected()).account
   return {
     async limits() {
-      const { revision, items: limits } = await (await account()).listBudgets()
-      return {
-        revision,
-        limits: limits.flatMap((each) => {
-          const scope = scopeOf(each.scope)
-          return scope
-            ? [
-                {
-                  scope,
-                  period: each.period,
-                  limitMicros: each.limitMicros,
-                  spentMicros: each.spentMicros,
-                  periodEndMs: each.periodEndMs,
-                },
-              ]
-            : []
-        }),
+      const calls = await account()
+      for (let attempt = 0; attempt < 4; attempt += 1) {
+        const items: Limits["limits"][number][] = []
+        let revision: number | undefined
+        let after: string | undefined
+        for (;;) {
+          const page = await calls.listBudgets(after === undefined ? {} : { after })
+          if (revision === undefined) revision = page.revision
+          else if (page.revision !== revision) break
+          for (const each of page.items) {
+            const scope = scopeOf(each.scope)
+            if (scope) {
+              items.push({
+                scope,
+                period: each.period,
+                limitMicros: each.limitMicros,
+                spentMicros: each.spentMicros,
+                periodEndMs: each.periodEndMs,
+              })
+            }
+          }
+          if (page.next === undefined || page.next === after) {
+            return { revision, limits: items }
+          }
+          after = page.next
+        }
       }
+      throw new Error("budgets moved while reading pages")
     },
     async change(revision, change) {
       const calls = await account()

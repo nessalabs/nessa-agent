@@ -88,6 +88,7 @@ impl GroupClosureReader for Team {
         Ok(GroupClosure {
             revision: 1,
             groups: member.then(team).into_iter().collect(),
+            stands_for: None,
         })
     }
 }

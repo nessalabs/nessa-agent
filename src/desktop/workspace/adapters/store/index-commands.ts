@@ -3,7 +3,11 @@ import {
   failureStages,
   type WorkspaceUpdate,
 } from "../../application/ports"
-import { consistentIndex, contradicts } from "../../model/workspace-index"
+import {
+  consistentIndex,
+  contradicts,
+  type SessionSummary,
+} from "../../model/workspace-index"
 import { fromSource } from "../../model/revision"
 import { subscribeAgents } from "../../../../onboarding/model/onboarding"
 import { followHandovers, type WorkspaceCommand } from "./commands"
@@ -17,6 +21,7 @@ const {
   indexRequested,
   sessionRemoved,
   updateReceived,
+  updatesReceived,
 } = workspaceActions
 
 export function loadWorkspace(): WorkspaceCommand<Promise<void>> {
@@ -49,7 +54,7 @@ export function loadWorkspace(): WorkspaceCommand<Promise<void>> {
 
 type SessionUpdate = Exclude<
   WorkspaceUpdate,
-  { kind: "resync" | "catalog" | "runtimes" | "chat-places" }
+  { kind: "resync" | "catalog" | "runtimes" | "chat-places" | "sessions" }
 >
 
 function sessionOfUpdate(update: SessionUpdate): string {
@@ -96,6 +101,22 @@ export function followWorkspace(): WorkspaceCommand<() => void> {
         dispatch(
           runtimesListed({ gatewayId: update.gatewayId, runtimes: update.runtimes }),
         )
+        return
+      }
+      if (update.kind === "sessions") {
+        const valid: SessionSummary[] = []
+        for (const session of update.sessions) {
+          if (!fromSource(session)) {
+            console.warn("The workspace source sent an update it could not have sent", {
+              kind: "session",
+              sessionId: session.id,
+              revision: session.revision,
+            })
+            continue
+          }
+          valid.push(session)
+        }
+        if (valid.length > 0) dispatch(updatesReceived({ sessions: valid }))
         return
       }
       if (!fromSource({ revision: revisionOf(update) })) {

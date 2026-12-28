@@ -30,7 +30,8 @@ import {
 } from "lucide-react"
 import { useNow } from "../../../clock"
 import { useVaultSettled } from "../../../vault"
-import { openSettings, settingsClosedEvent } from "../../settings"
+import { desktopEventBus } from "../../adapters/desktop-event-bus"
+import { openSettings } from "../../settings"
 import {
   CHECKS_LABELS,
   DEFAULT_BUCKET_ORDER,
@@ -278,11 +279,11 @@ export default function GithubIssuesView({
       if (document.visibilityState === "visible") retry()
     }
     window.addEventListener("focus", retry)
-    window.addEventListener(settingsClosedEvent, retry)
+    const stopSettingsClosed = desktopEventBus.on("close-settings", retry)
     document.addEventListener("visibilitychange", onVisible)
     return () => {
       window.removeEventListener("focus", retry)
-      window.removeEventListener(settingsClosedEvent, retry)
+      stopSettingsClosed()
       document.removeEventListener("visibilitychange", onVisible)
     }
   }, [initialData, loadState, loadFeed])

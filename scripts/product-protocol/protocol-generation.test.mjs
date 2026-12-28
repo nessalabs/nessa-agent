@@ -15,14 +15,19 @@ import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import test from "node:test"
 import { coreWireContract } from "./core-contract.mjs"
-import { protocolOutputs, productOutputs as productArtifacts } from "./outputs.mjs"
+import {
+  clientAreaOutputs,
+  protocolOutputs,
+  productOutputs as productArtifacts,
+} from "./outputs.mjs"
 
 const root = fileURLToPath(new URL("../../", import.meta.url))
 const contract = coreWireContract(root)
 const genericOutputs = Object.values(protocolOutputs).map(({ path }) => path)
-const productOutputs = Object.values(productArtifacts).filter(
-  (path) => path !== productArtifacts.schema,
-)
+const productOutputs = [
+  ...Object.values(productArtifacts).filter((path) => path !== productArtifacts.schema),
+  ...clientAreaOutputs,
+]
 
 test("event filter bounds and conditional metadata publish from their schema owner", () =>
   fixture((path) => {
@@ -35,7 +40,7 @@ test("event filter bounds and conditional metadata publish from their schema own
     const result = generate(path, "generate-product-protocol")
     assert.equal(result.status, 0, result.stderr)
     const ts = readFileSync(
-      join(path, "packages/nessa-client/src/generated/product.ts"),
+      join(path, "packages/nessa-client/src/generated/areas/sessions/types.ts"),
       "utf8",
     )
     const rust = readFileSync(
@@ -56,7 +61,7 @@ test("[APPRIGHT-001|unit|right-declared-once] a right published for one method r
     const result = generate(path, "generate-product-protocol")
     assert.equal(result.status, 0, result.stderr)
     const read = (name) => readFileSync(join(path, name), "utf8")
-    const ts = read("packages/nessa-client/src/generated/product.ts")
+    const ts = read("packages/nessa-client/src/generated/areas/work/types.ts")
     const rust = read("crates/nessa-types/src/app_rights.rs")
     for (const text of [ts, rust]) {
       assert.match(text, /"issues\.change"/)
@@ -81,7 +86,7 @@ test("[APPRIGHT-007|unit|no-own-part] changing may reach everywhere only while r
     const result = generate(path, "generate-product-protocol")
     assert.equal(result.status, 0, result.stderr)
     const ts = readFileSync(
-      join(path, "packages/nessa-client/src/generated/product.ts"),
+      join(path, "packages/nessa-client/src/generated/areas/work/types.ts"),
       "utf8",
     )
     const included = /export const appRightsIncluded[^]*?\n\}/.exec(ts)[0]
@@ -419,7 +424,7 @@ test("passive timing publishes changed phase values and their derived client flo
     const result = generate(path, "generate-product-protocol")
     assert.equal(result.status, 0, result.stderr)
     const ts = readFileSync(
-      join(path, "packages/nessa-client/src/generated/product.ts"),
+      join(path, "packages/nessa-client/src/generated/areas/shared/types.ts"),
       "utf8",
     )
     const rust = readFileSync(
@@ -450,7 +455,7 @@ test("MCP App call timing publishes its parts, the client's deadline, and the ga
     const result = generate(path, "generate-product-protocol")
     assert.equal(result.status, 0, result.stderr)
     const ts = readFileSync(
-      join(path, "packages/nessa-client/src/generated/product.ts"),
+      join(path, "packages/nessa-client/src/generated/areas/shared/types.ts"),
       "utf8",
     )
     const contract = readFileSync(
@@ -502,7 +507,7 @@ test("MCP server rules publish the SDK's bounds to the client", () =>
     const result = generate(path, "generate-product-protocol")
     assert.equal(result.status, 0, result.stderr)
     const ts = readFileSync(
-      join(path, "packages/nessa-client/src/generated/product.ts"),
+      join(path, "packages/nessa-client/src/generated/areas/shared/types.ts"),
       "utf8",
     )
     const published = ts.slice(ts.indexOf("export const mcpServerRules"))
@@ -616,7 +621,7 @@ test("channel rules publish the gateway's bounds to the client", () =>
     const result = generate(path, "generate-product-protocol")
     assert.equal(result.status, 0, result.stderr)
     const ts = readFileSync(
-      join(path, "packages/nessa-client/src/generated/product.ts"),
+      join(path, "packages/nessa-client/src/generated/areas/sessions/types.ts"),
       "utf8",
     )
     const published = ts.slice(ts.indexOf("export const channelRules"))
@@ -817,9 +822,12 @@ test("a view cursor publishes the schema to rust and typescript", () =>
     const result = generate(path, "generate-product-protocol")
     assert.equal(result.status, 0, result.stderr)
     const output = (name) => readFileSync(join(path, name), "utf8")
-    const ts = output("packages/nessa-client/src/generated/product.ts")
+    const tsShared = output("packages/nessa-client/src/generated/areas/shared/types.ts")
+    const tsSessions = output(
+      "packages/nessa-client/src/generated/areas/sessions/types.ts",
+    )
     const rust = output("crates/nessa-product-values/src/limits.rs")
-    assert.match(ts, /maxViewCursorIncarnationLength = 9/)
+    assert.match(tsShared, /maxViewCursorIncarnationLength = 9/)
     assert.match(rust, /MIN_VIEW_CURSOR_INCARNATION_CHARACTERS: usize = 2;/)
     assert.match(rust, /MAX_VIEW_CURSOR_INCARNATION_CHARACTERS: usize = 9;/)
     assert.match(rust, /DECIMAL_U64_PATTERN: &str =/)
@@ -828,5 +836,5 @@ test("a view cursor publishes the schema to rust and typescript", () =>
       output("crates/nessa-contract-sessions/src/limits.rs"),
       /TRANSCRIPT_STATES: &\[&str\] = &\["alpha", "beta"\];/,
     )
-    assert.match(ts, /transcriptStates = \["alpha", "beta"\] as const/)
+    assert.match(tsSessions, /transcriptStates = \["alpha", "beta"\] as const/)
   }))

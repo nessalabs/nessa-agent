@@ -72,6 +72,7 @@ impl GroupClosureReader for Registry {
             Ok(GroupClosure {
                 revision: 1,
                 groups: vec![GroupId::new("home").unwrap()],
+                stands_for: None,
             })
         } else {
             Err(AccessError::Denied)

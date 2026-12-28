@@ -994,6 +994,7 @@ mod tests {
                     &session,
                     AppCallFacts {
                         method: "sessions.list",
+                        grant: "sessions.read",
                         right: AppMethodRight {
                             group: Group::Sessions,
                             access: Access::Read,
@@ -1055,6 +1056,7 @@ mod tests {
                 &session,
                 AppCallFacts {
                     method,
+                    grant: "sessions.change",
                     right: AppMethodRight {
                         group,
                         access,
@@ -1496,6 +1498,7 @@ mod tests {
                 &session,
                 AppCallFacts {
                     method: "budgets.set",
+                    grant: "usage.manage",
                     right: AppMethodRight {
                         group: Group::Usage,
                         access: Access::Change,
@@ -1811,5 +1814,119 @@ mod tests {
             app_store(&store).app_binding(&CredentialId::new("app-new").unwrap(), 110),
             Err(AccessError::InvalidCredential)
         ));
+    }
+
+    #[test]
+    fn plugin_follows_owner_role_changes() {
+        let root = tempfile::tempdir().unwrap();
+        let store = open_store(root.path().join("auth/credentials.v1.json")).unwrap();
+        let bootstrap = store.bootstrap(bootstrap()).unwrap();
+        let policy = CedarPolicyEvaluator::new().unwrap();
+        let audience = AudienceId::new("gateway-1").unwrap();
+        let clock = Time(110);
+        let owner = ready(
+            AuthenticateSession {
+                policy: &policy,
+                verifier: &store,
+                access: &store,
+                clock: &clock,
+            }
+            .execute(&bootstrap.evidence, &audience),
+        )
+        .unwrap();
+        let IssueCredentialOutcome::Issued { evidence, .. } = ready(app_store(&store).issue_app(
+            &owner,
+            request("app-role", "notes", PluginRight::Everything),
+            &clock,
+            &policy,
+        ))
+        .unwrap() else {
+            panic!("one new app credential")
+        };
+        let apps = app_store(&store);
+        let enter = || {
+            ready(
+                AuthenticateAppSession {
+                    credentials: &apps,
+                    clock: &clock,
+                    policy: &policy,
+                }
+                .execute(&evidence, &audience),
+            )
+        };
+        let session = enter().unwrap();
+        let admit = AdmitAppCall {
+            credentials: &apps,
+            clock: &clock,
+            policy: &policy,
+        };
+        let budgets_set = AppCallFacts {
+            method: "budgets.set",
+            grant: "usage.manage",
+            right: AppMethodRight {
+                group: Group::Usage,
+                access: Access::Change,
+                reach: Reach::Everywhere,
+            },
+            reach: Reach::Everywhere,
+            asks: &[],
+        };
+        let usage_summary = AppCallFacts {
+            method: "usage.getSummary",
+            grant: "usage.manage",
+            right: AppMethodRight {
+                group: Group::Usage,
+                access: Access::Read,
+                reach: Reach::Everywhere,
+            },
+            reach: Reach::Everywhere,
+            asks: &[],
+        };
+        let sessions_list = AppCallFacts {
+            method: "sessions.list",
+            grant: "sessions.read",
+            right: AppMethodRight {
+                group: Group::Sessions,
+                access: Access::Read,
+                reach: Reach::Own,
+            },
+            reach: Reach::Own,
+            asks: &[],
+        };
+        let set_owner_role = |role: MembershipRoleDto| {
+            let mut slot = store.file.slot().unwrap();
+            let current = slot.as_mut().unwrap();
+            let owner_id = current.owner_membership_id.clone().unwrap();
+            current
+                .memberships
+                .iter_mut()
+                .find(|member| member.id == owner_id)
+                .unwrap()
+                .role = role;
+            current.revision += 1;
+            store.file.publish_snapshot(current.clone()).unwrap();
+        };
+
+        assert!(ready(admit.execute(&session, budgets_set)).is_ok());
+        assert!(ready(admit.execute(&session, usage_summary)).is_ok());
+        assert!(ready(admit.execute(&session, sessions_list)).is_ok());
+
+        set_owner_role(MembershipRoleDto::Member);
+        assert!(enter().is_ok());
+        assert_eq!(
+            ready(admit.execute(&session, budgets_set)),
+            Err(AccessError::Denied)
+        );
+        assert_eq!(
+            ready(admit.execute(&session, usage_summary)),
+            Err(AccessError::Denied)
+        );
+        assert!(ready(admit.execute(&session, sessions_list)).is_ok());
+
+        set_owner_role(MembershipRoleDto::Admin);
+        assert!(enter().is_ok());
+        assert!(ready(admit.execute(&session, budgets_set)).is_ok());
+        assert!(ready(admit.execute(&session, usage_summary)).is_ok());
+        assert!(ready(admit.execute(&session, sessions_list)).is_ok());
     }
 }

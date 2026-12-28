@@ -2774,7 +2774,7 @@
     },
     {
       "name": "budgets.list",
-      "params": null,
+      "params": "BudgetsListParams",
       "grant": "usage.manage",
       "readOnly": true,
       "destructive": false

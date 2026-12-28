@@ -180,6 +180,7 @@ export default story(
       assert.equal(made?.parameters?.GatewayAddress, FORM.gatewayAddress)
       assert.equal(ready.trouble, undefined)
       assert.equal(made?.parameters?.HostedZoneId, "")
+      assert.equal(made?.parameters?.IdentityIssuer, "")
 
       const served = await aws.getAwsSetupGateway({ setup: ready.setup })
       assert.equal(served.pointAt, AWS_PUBLIC_ADDRESS)
@@ -247,11 +248,18 @@ export default story(
         await page.locator('[data-aws-field="gateway-address"]').fill(FORM.gatewayAddress)
         await page.locator('[data-aws-field="admin-email"]').fill(FORM.adminEmail)
 
+        await page.locator('[data-aws-field="signs-in"]').click()
+        await page
+          .locator('[role^="menuitem"], [role="option"]')
+          .filter({ hasText: "company" })
+          .click()
+        await page.locator('[data-aws-field="issuer"]').fill("https://login.example.com")
+        await page.locator('[data-aws-field="client-id"]').fill("nessa-app")
         await waitFor(
           () => page.locator("[data-aws-group]").count(),
-          (groups) => groups === 6,
+          (groups) => groups === 5,
           AbortSignal.any([abort, AbortSignal.timeout(STEP_TIMEOUT_MS)]),
-          "the resources in their six parts",
+          "the resources without accounts in AWS",
         )
         const total = page.locator("[data-aws-total]")
         const estimated = await total.innerText()
@@ -286,10 +294,15 @@ export default story(
         assert.equal(await account.settle("done"), true)
         await shows("ready")
 
-        const zone = (await account.state()).stacks.find(
+        const given = (await account.state()).stacks.find(
           (stack) => stack.status === "CREATE_COMPLETE",
-        )?.parameters?.HostedZoneId
-        assert.equal(zone, AWS_ZONE.id)
+        )?.parameters
+        assert.equal(given?.HostedZoneId, AWS_ZONE.id)
+        assert.equal(given?.IdentityIssuer, "https://login.example.com/")
+        assert.equal(given?.IdentityClientId, "nessa-app")
+        await page
+          .getByText("login.example.com · invite only")
+          .waitFor({ timeout: STEP_TIMEOUT_MS })
 
         const address = page.locator("[data-aws-address]")
         await waitFor(

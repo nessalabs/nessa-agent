@@ -203,14 +203,17 @@ impl CedarConversationAccessPolicy {
         resource: &AccessResource<'_>,
         rows: &[ShareRow],
     ) -> Result<Vec<EntityUid>, Unavailable> {
-        let owned_by_group = match *resource {
+        let owned_by_other = match *resource {
             AccessResource::Conversation { owner, .. }
             | AccessResource::Catalogue { owner, .. }
             | AccessResource::Artifact { owner, .. }
             | AccessResource::Library { owner, .. }
             | AccessResource::Channel { owner, .. } => {
-                matches!(owner.subject(), OwnerRef::Group(_))
-                    && owner.organization() == organization
+                owner.organization() == organization
+                    && match owner.subject() {
+                        OwnerRef::Group(_) => true,
+                        OwnerRef::Person(owner) => owner != principal,
+                    }
             }
             AccessResource::Profile {
                 organization: held,
@@ -221,26 +224,39 @@ impl CedarConversationAccessPolicy {
                 organization: held,
                 owner,
                 ..
-            } => matches!(owner, OwnerRef::Group(_)) && held == organization,
+            } => {
+                held == organization
+                    && match owner {
+                        OwnerRef::Group(_) => true,
+                        OwnerRef::Person(owner) => owner != principal,
+                    }
+            }
             AccessResource::Workspace { .. } | AccessResource::Setting { .. } => {
                 return Ok(Vec::new())
             }
         };
-        let shared_with_group = rows
-            .iter()
-            .any(|row| matches!(row.subject, OwnerRef::Group(_)));
-        if !owned_by_group && !shared_with_group {
+        let shared_with_other = rows.iter().any(|row| match &row.subject {
+            OwnerRef::Group(_) => true,
+            OwnerRef::Person(subject) => subject != principal,
+        });
+        if !owned_by_other && !shared_with_other {
             return Ok(Vec::new());
         }
         let Some(groups) = &self.groups else {
             return Ok(Vec::new());
         };
         match groups.closure(organization, principal) {
-            Ok(closure) => closure
-                .groups
-                .into_iter()
-                .map(|group| owner_uid(&OwnerRef::Group(group)))
-                .collect(),
+            Ok(closure) => {
+                let mut owners = closure
+                    .groups
+                    .into_iter()
+                    .map(|group| owner_uid(&OwnerRef::Group(group)))
+                    .collect::<Result<Vec<_>, _>>()?;
+                if let Some(person) = closure.stands_for {
+                    owners.push(person_uid(&person)?);
+                }
+                Ok(owners)
+            }
             Err(AccessError::Denied | AccessError::InactiveMembership) => Ok(Vec::new()),
             Err(error) => Err(Unavailable::at("the group closure", format!("{error:?}"))),
         }

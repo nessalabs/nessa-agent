@@ -30,13 +30,13 @@ test("the eval core job builds the gateway and the fake key service before the t
   assert.equal(buildStep.includes("terminals"), false)
 
   const cache = job.slice(0, build)
-  assert.match(cache, /uses: Swatinem\/rust-cache@v2/)
+  assert.match(cache, /uses: Swatinem\/rust-cache@[0-9a-f]{40}\b/)
   assert.match(cache, /github\.event\.inputs\.rust-cache != 'cold'/)
   assert.match(cache, /shared-key: eval-core/)
   assert.match(cache, /cache-workspace-crates: "true"/)
   assert.match(cache, /save-if: \$\{\{ github\.ref == 'refs\/heads\/main' \}\}/)
   assert.match(buildStep, /timeout --kill-after=30s 2m apt-get install -y openssl/)
-  assert.match(job, /uses: dtolnay\/rust-toolchain@stable/)
+  assert.match(job, /uses: dtolnay\/rust-toolchain@[0-9a-f]{40}\b/)
 
   const testStep = job.slice(tests)
   assert.match(testStep, /if: \$\{\{ !cancelled\(\) \}\}/)

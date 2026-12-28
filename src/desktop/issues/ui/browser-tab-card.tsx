@@ -1,6 +1,6 @@
 import { type RefObject, useLayoutEffect, useRef, useState } from "react"
 import { browserFavicons } from "../../browser/favicon-cache"
-import { useBrowserOverlay } from "../../browser/overlay-hold"
+import { useBrowserOverlay } from "../../browser/browser-runtime"
 import { DesktopIcon } from "../../ui/icons/icon-provider"
 import type { ProjectTab } from "../model/project-tabs"
 import { PopoverSurface } from "@nessa-ui/react/popover-surface"

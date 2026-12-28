@@ -19,7 +19,6 @@ const storage = {
 
 const colour = storedPreference({
   key: "test.colour",
-  event: "test:colour",
   parse: (value) => (value === "red" || value === "blue" ? value : "grey"),
   storage: () => storage,
 })

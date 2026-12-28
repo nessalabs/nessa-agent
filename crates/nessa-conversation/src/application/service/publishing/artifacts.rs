@@ -69,11 +69,14 @@ impl ConversationService {
     }
 
     pub fn bind_chat_parts(&self, parts: Arc<dyn ChatParts>) {
-        let _ = self.parts.set(parts);
+        assert!(self.parts.set(parts).is_ok(), "parts wired once");
     }
 
     pub fn disable_artifacts(&self) {
-        let _ = self.parts.set(Arc::new(DisabledChatParts));
+        assert!(
+            self.parts.set(Arc::new(DisabledChatParts)).is_ok(),
+            "parts wired once"
+        );
     }
 
     pub(in crate::application::service) fn chat_parts(
@@ -87,7 +90,10 @@ impl ConversationService {
     }
 
     pub fn bind_folder_files(&self, files: Arc<dyn FolderFiles>) {
-        let _ = self.inner.publishing.folder_files.set(files);
+        assert!(
+            self.inner.publishing.folder_files.set(files).is_ok(),
+            "folder_files wired once"
+        );
     }
 
     pub async fn read_folder_file(

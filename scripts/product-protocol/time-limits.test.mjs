@@ -2,8 +2,11 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { test } from "node:test"
 
-import { publishedMethodTypes } from "./published-contract.mjs"
-import { productOutputs } from "./outputs.mjs"
+import {
+  publishedMethodTypes,
+  publishedTsMethodRules,
+  publishedTsSharedTypes,
+} from "./published-contract.mjs"
 import {
   answeredWithin,
   commonTimeLimits,
@@ -12,9 +15,7 @@ import {
 } from "./time-limits.mjs"
 
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8")
-const product = await import(
-  new URL("../../packages/nessa-client/src/generated/product.ts", import.meta.url)
-)
+const product = await publishedTsSharedTypes()
 const budgets = JSON.parse(read("protocol/defaults/agent-startup-budgets.json"))
 const table = JSON.parse(read("protocol/product/method-facts.json"))
 const methods = JSON.parse(read("protocol/product/manifest.json")).methods
@@ -104,9 +105,7 @@ test("[CONTRACT-022|test|only-a-real-limit] a limit that says nothing, or cannot
 })
 
 test("[CONTRACT-022|test|both-sides-have-the-limits] the gateway's type and the client's table say the same limit", async () => {
-  const { productMethodRules, productTimeLimits } = await import(
-    new URL(`../../${productOutputs.methodRules}`, import.meta.url)
-  )
+  const { productMethodRules, productTimeLimits } = await publishedTsMethodRules()
   assert.deepEqual({ ...productTimeLimits }, common)
   assert.equal(
     rustTimeLimit(limit(60)),

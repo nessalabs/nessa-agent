@@ -35,7 +35,7 @@ struct Target {
     owner: Option<&'static str>,
     panel: Option<&'static str>,
     account: Option<&'static str>,
-    call: Option<AppCall>,
+    call: Option<Box<AppCall>>,
 }
 
 #[derive(Clone, Debug)]
@@ -91,7 +91,7 @@ fn app_call(
     asks: &[&str],
 ) -> Target {
     Target {
-        call: Some(AppCall {
+        call: Some(Box::new(AppCall {
             method: "any.method".to_owned(),
             rights: rights.to_vec(),
             need: Some((
@@ -104,14 +104,14 @@ fn app_call(
             )),
             asks: asks.iter().map(|each| (*each).to_owned()).collect(),
             usage: None,
-        }),
+        })),
         ..gateway()
     }
 }
 
 fn app_use(method: &str, conversations: u64, running: u64, starts_run: bool) -> Target {
     Target {
-        call: Some(AppCall {
+        call: Some(Box::new(AppCall {
             method: method.to_owned(),
             rights: vec![],
             need: None,
@@ -121,7 +121,7 @@ fn app_use(method: &str, conversations: u64, running: u64, starts_run: bool) -> 
                 running,
                 starts_run,
             }),
-        }),
+        })),
         ..gateway()
     }
 }
@@ -151,7 +151,7 @@ fn resource(target: &Target) -> Resource {
         resource = resource.with_account_person(PrincipalId::new(person).unwrap());
     }
     if let Some(call) = &target.call {
-        resource = nessa_auth::for_stores::with_app_call(resource, call.clone());
+        resource = nessa_auth::for_stores::with_app_call(resource, (**call).clone());
     }
     resource
 }
@@ -581,15 +581,20 @@ fn session_rows(rows: &mut Vec<Row<Ask>>) {
             foreign,
         ),
     ));
-    rows.push(allow(
-        "app-session-enters",
-        Ask::Actor(app_actor(), "appCredential.enter", gateway()),
-    ));
+    for role in [Member, Admin] {
+        rows.push(allow(
+            "app-session-enters",
+            Ask::Actor(
+                Actor {
+                    role,
+                    ..app_actor()
+                },
+                "appCredential.enter",
+                gateway(),
+            ),
+        ));
+    }
     for refused in [
-        Actor {
-            role: Admin,
-            ..app_actor()
-        },
         Actor {
             issuance: IssuanceCause::AdminIssue,
             ..app_actor()
@@ -684,13 +689,13 @@ fn app_call_rows(rows: &mut Vec<Row<Ask>>) {
             call(
                 app_actor(),
                 Target {
-                    call: Some(AppCall {
+                    call: Some(Box::new(AppCall {
                         method: "sessions.delete".to_owned(),
                         rights: vec![right],
                         need: None,
                         asks: vec![],
                         usage: None,
-                    }),
+                    })),
                     ..gateway()
                 },
             ),
@@ -700,6 +705,64 @@ fn app_call_rows(rows: &mut Vec<Row<Ask>>) {
         "app-method-without-a-right",
         call(app_actor(), gateway()),
     ));
+    let admin_app = Actor {
+        role: Admin,
+        ..app_actor()
+    };
+    let app_target = app_call(
+        (Group::Usage, Access::Change),
+        Reach::Everywhere,
+        &[PluginRight::Everything],
+        &[],
+    );
+    for grant in MANAGE {
+        rows.push(allow(
+            "app-admin-grant-follows-role",
+            Ask::Actor(admin_app.clone(), grant, app_target.clone()),
+        ));
+        rows.push(deny(
+            "app-admin-grant-follows-role",
+            Ask::Actor(app_actor(), grant, app_target.clone()),
+        ));
+    }
+    for grant in WORK {
+        rows.push(allow(
+            "app-admin-grant-follows-role",
+            Ask::Actor(admin_app.clone(), grant, app_target.clone()),
+        ));
+        rows.push(allow(
+            "app-admin-grant-follows-role",
+            Ask::Actor(app_actor(), grant, app_target.clone()),
+        ));
+    }
+    for grant in ["usage.manage", "sessions.read"] {
+        rows.push(deny(
+            "app-admin-grant-follows-role",
+            Ask::Actor(admin_app.clone(), grant, gateway()),
+        ));
+        rows.push(deny(
+            "app-admin-grant-follows-role",
+            Ask::Actor(
+                Actor {
+                    issuance: IssuanceCause::AdminIssue,
+                    ..admin_app.clone()
+                },
+                grant,
+                app_target.clone(),
+            ),
+        ));
+        rows.push(deny(
+            "app-admin-grant-follows-role",
+            Ask::Actor(
+                Actor {
+                    grants: vec![],
+                    ..admin_app.clone()
+                },
+                grant,
+                app_target.clone(),
+            ),
+        ));
+    }
 }
 
 fn app_ask_rows(rows: &mut Vec<Row<Ask>>) {
@@ -1190,6 +1253,11 @@ fn spec_appright_010_an_app_saves_in_another_project_only_where_it_starts_chats(
 #[test]
 fn spec_appchats_003_only_an_app_that_changes_every_chat_starts_one_at_full_access() {
     holds("app-full-access");
+}
+
+#[test]
+fn spec_authz_006_app_admin_grant_follows_role() {
+    holds("app-admin-grant-follows-role");
 }
 
 const ROLE_CLOSED: &str =

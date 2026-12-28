@@ -693,7 +693,7 @@ pub(crate) fn apply_view(
 }
 
 #[cfg(test)]
-#[path = "view_tests.rs"]
+#[path = "../../tests/unit/view_tests.rs"]
 mod tests;
 
 pub fn fresh(held: &EnterpriseView, now_ms: u64) -> bool {

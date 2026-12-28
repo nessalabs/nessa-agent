@@ -1,8 +1,8 @@
 import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from "react"
 import type { BrowserPage, PreviewBounds } from "../../host/window"
 import { useElapsed } from "../../clock"
+import { useBrowserRuntime } from "./browser-runtime"
 import { browserPlace, browserViewport, type BrowserPlace } from "./browser-viewport"
-import { holdOverlays, listenOverlays } from "./overlay-hold"
 import {
   coverWork,
   holdsOverlay,
@@ -45,6 +45,7 @@ export function usePageCover(
   slot: RefObject<HTMLElement | null>,
   covered: CoveredView,
 ): PageCoverControls {
+  const { overlays } = useBrowserRuntime()
   const now = useElapsed()
   const view = useRef(covered)
   useLayoutEffect(() => {
@@ -65,7 +66,7 @@ export function usePageCover(
       coverRef.current = next
       setCover(next)
       const key = view.current.key()
-      if (key) holdOverlays(key, holdsOverlay(next) ? overlaysOver.current : [])
+      if (key) overlays.hold(key, holdsOverlay(next) ? overlaysOver.current : [])
       if (next.kind === "painting" && previous.kind !== "painting" && slot.current) {
         const at = slot.current.getBoundingClientRect()
         const zoom = Number(document.documentElement.dataset.zoom ?? 1)
@@ -144,7 +145,7 @@ export function usePageCover(
           })
       }, refused)
     },
-    [now, slot],
+    [now, overlays, slot],
   )
 
   const over = useCallback(
@@ -158,18 +159,18 @@ export function usePageCover(
       })
       const key = view.current.key()
       if (key)
-        holdOverlays(key, holdsOverlay(coverRef.current) ? overlaysOver.current : [])
+        overlays.hold(key, holdsOverlay(coverRef.current) ? overlaysOver.current : [])
     },
-    [step, now],
+    [overlays, step, now],
   )
 
   useLayoutEffect(
     () =>
-      listenOverlays(() => {
+      overlays.listen(() => {
         if (slot.current && view.current.settled() && view.current.shown())
           over(browserPlace(slot.current))
       }),
-    [over, slot],
+    [overlays, over, slot],
   )
 
   const prepare = useCallback(() => {
@@ -203,11 +204,11 @@ export function usePageCover(
   const reset = useCallback(() => {
     issued.current.clear()
     const key = view.current.key()
-    if (key) holdOverlays(key, [])
+    if (key) overlays.hold(key, [])
     overlaysOver.current = []
     coverRef.current = stepCover(coverRef.current, { kind: "reset" })
     setCover(coverRef.current)
-  }, [])
+  }, [overlays])
 
   const uncovered = useCallback(() => coverRef.current.kind === "live", [])
 

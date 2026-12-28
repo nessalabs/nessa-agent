@@ -18,7 +18,8 @@ import { publishWhenUsed } from "./publish/adapters/gateway/publish-when-used"
 import type { FolderSource } from "./library"
 import { readsFrom } from "./workspace/model/gateway-id"
 import { foldersWhenUsed } from "./library/adapters/gateway/folders-when-used"
-import { followAgentTabs, type BrowserAgentListener } from "./browser/agent-activity"
+import type { BrowserAgentListener } from "./browser/agent-activity"
+import { createBrowserRuntime, type BrowserRuntime } from "./browser/browser-runtime"
 import { linkedFoldersGateway } from "./workspace/adapters/gateway/linked-folders-gateway"
 import { chatPlaces } from "./workspace/adapters/gateway/chat-places"
 import { handovers } from "./workspace/adapters/gateway/handovers"
@@ -114,7 +115,7 @@ import {
   type DevicesGateway,
   type PairingNews,
 } from "./devices"
-import { openPlaceEvent } from "./workspace/adapters/open-place"
+import { openPlace } from "./workspace/adapters/open-place"
 import { gatewayVault, type VaultSource } from "../vault"
 import type {
   ClientFollows,
@@ -132,7 +133,7 @@ import {
   browserReviewNotifier,
   hostReviewNotices,
   mergedNotices,
-  openReviewEvent,
+  openReview,
   waitingReviewNotices,
   type HostNotices,
   type WaitingReview,
@@ -318,6 +319,7 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   readonly issueTimers: IssuesTimers
   readonly sshHosts: SshHostsController | undefined
   readonly toasts: Toasts
+  readonly browserRuntime: BrowserRuntime
 }
 
 function foundCloudBox({ cloudBox, credential }: CloudBoxCreateResult): FoundCloudBox {
@@ -490,6 +492,26 @@ export function createDesktopDependencies(
           ...options.sshHostOps,
           registrations: async () =>
             (await (await source.connected()).machines.listRemoteGateways()).items,
+          onRegistrationsChanged: (changed) => {
+            let offEvent = () => {}
+            let offState = () => {}
+            let seen = false
+            const stop = source.followClient((client) => {
+              offEvent()
+              offState()
+              offEvent = client.on("remoteGateways.listChanged", () => changed())
+              offState = client.onConnectionStateChange((state) => {
+                if (state.status === "connected") changed()
+              })
+              if (seen) changed()
+              seen = true
+            })
+            return () => {
+              stop()
+              offEvent()
+              offState()
+            }
+          },
           credential: async (id) =>
             (
               await (
@@ -578,9 +600,10 @@ export function createDesktopDependencies(
     source ??
     samples?.source ??
     unreachable("a window with no workspace, gateway or sample")
+  const browserRuntime = createBrowserRuntime()
   const windowClients = source ? clientsSeen(() => source.connected()) : undefined
   if (windowClients)
-    followAgentTabs(
+    browserRuntime.agentTabs.follow(
       windowClients.follow,
       (client, handler) =>
         (client as unknown as BrowserAgentListener).on(
@@ -622,9 +645,7 @@ export function createDesktopDependencies(
       : undefined
   if (devices && !options.reviewNotices)
     devices.onWaiting(
-      waitingPhoneNotices(
-        browserPhoneNotifier(() => window.dispatchEvent(openPlaceEvent("devices"))),
-      ),
+      waitingPhoneNotices(browserPhoneNotifier(() => openPlace("devices"))),
     )
   const sampleArtifacts = samples?.artifacts
   const heldFiles: HeldFileReader = source
@@ -927,6 +948,7 @@ export function createDesktopDependencies(
     issueTimers: { now, after },
     sshHosts,
     toasts,
+    browserRuntime,
     issues:
       options.issues ??
       (source
@@ -1156,6 +1178,10 @@ type WindowGatewayClient = ClientGroups &
   ArtifactFollowClient &
   Required<Pick<DecisionInsightsClient, "on">> & {
     readonly files: ClientFiles
+    on(
+      event: "remoteGateways.listChanged",
+      handler: (payload: import("@nessa/client/internal").RemoteGatewaysChanged) => void,
+    ): () => void
     readonly live: LiveFeeds
   }
 
@@ -1167,7 +1193,7 @@ function reviewWaiting(host: HostNotices | undefined): {
     ? hostReviewNotices(host)
     : waitingReviewNotices(
         browserReviewNotifier((conversationId) => {
-          window.dispatchEvent(openReviewEvent(conversationId))
+          openReview(conversationId)
         }),
       )
   bindWaitingReviewNotices(notices.showWaiting)

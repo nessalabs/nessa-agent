@@ -1,10 +1,15 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
+use nessa_contract_machines::events::REMOTE_GATEWAYS_LIST_CHANGED;
 use nessa_contract_machines::methods::{
     RemoteGatewaysAdd, RemoteGatewaysGetCredential, RemoteGatewaysList, RemoteGatewaysRemove,
 };
-use nessa_gateway_frame::testing::{ask, owner, person, Happened, Said};
+use nessa_gateway_frame::testing::{
+    ask, owner, owner_on, person, Happened, Said, StandInConnection,
+};
+use nessa_gateway_frame::{ConnectionIds, OnConnection};
 use nessa_gateway_machines::remote_gateways::application::{
     AuditUnavailable, RemoteAudit, RemoteGateways, RemotePorts, RemoteRecord, RemoteStore,
     StoreFailure,
@@ -72,16 +77,14 @@ struct Here {
 }
 
 impl Here {
-    fn area(&self) -> KeptRemotesArea {
-        KeptRemotesArea {
-            remotes: Arc::new(RemoteGateways::new(
-                self.store.clone(),
-                self.ports.clone(),
-                self.audit.clone(),
-                Arc::new(|| 100),
-                Arc::new(|| "id0".to_owned()),
-            )),
-        }
+    fn area(&self) -> Arc<KeptRemotesArea> {
+        KeptRemotesArea::new(Arc::new(RemoteGateways::new(
+            self.store.clone(),
+            self.ports.clone(),
+            self.audit.clone(),
+            Arc::new(|| 100),
+            Arc::new(|| "id0".to_owned()),
+        )))
     }
 }
 
@@ -122,19 +125,21 @@ async fn a_gateway_is_added_listed_read_and_removed_in_the_callers_name() {
         "localPort": 4100,
         "addedAtSeconds": 100,
     });
-    let answer = ask::<RemoteGatewaysAdd>(&area, &ada, added(GATEWAY)).await;
+    let answer = ask::<RemoteGatewaysAdd>(area.as_ref(), &ada, added(GATEWAY)).await;
     assert_eq!(answer.unwrap(), told);
-    let listed = ask::<RemoteGatewaysList>(&area, &ada, json!({}))
+    let listed = ask::<RemoteGatewaysList>(area.as_ref(), &ada, json!({}))
         .await
         .unwrap();
     assert_eq!(listed, json!({"items": [told]}));
     let credential =
-        ask::<RemoteGatewaysGetCredential>(&area, &ada, json!({"remoteGatewayId": "id0"})).await;
+        ask::<RemoteGatewaysGetCredential>(area.as_ref(), &ada, json!({"remoteGatewayId": "id0"}))
+            .await;
     assert_eq!(
         credential.unwrap(),
         json!({"remoteGatewayId": "id0", "credential": "secret"})
     );
-    let removed = ask::<RemoteGatewaysRemove>(&area, &ada, json!({"remoteGatewayId": "id0"})).await;
+    let removed =
+        ask::<RemoteGatewaysRemove>(area.as_ref(), &ada, json!({"remoteGatewayId": "id0"})).await;
     assert_eq!(removed.unwrap(), told);
     let records = here.audit.records.lock().unwrap();
     assert!(!records.is_empty());
@@ -159,7 +164,7 @@ async fn what_can_not_be_a_gateway_is_refused_before_it_is_recorded() {
     ] {
         let mut params = added(GATEWAY);
         params[field] = wrong;
-        let refused = ask::<RemoteGatewaysAdd>(&area, &ada, params)
+        let refused = ask::<RemoteGatewaysAdd>(area.as_ref(), &ada, params)
             .await
             .unwrap_err();
         assert_eq!(refused, nothing("invalid_request"), "{field}");
@@ -173,24 +178,26 @@ async fn a_refused_change_says_that_nothing_happened() {
     let area = here.area();
     let ada = owner(person("ada", "acme"));
     here.audit.down.store(true, Ordering::SeqCst);
-    let unrecorded = ask::<RemoteGatewaysAdd>(&area, &ada, added(GATEWAY)).await;
+    let unrecorded = ask::<RemoteGatewaysAdd>(area.as_ref(), &ada, added(GATEWAY)).await;
     assert_eq!(unrecorded.unwrap_err(), nothing("audit_unavailable"));
     here.audit.down.store(false, Ordering::SeqCst);
     here.ports.taken.store(true, Ordering::SeqCst);
-    let no_port = ask::<RemoteGatewaysAdd>(&area, &ada, added(GATEWAY)).await;
+    let no_port = ask::<RemoteGatewaysAdd>(area.as_ref(), &ada, added(GATEWAY)).await;
     assert_eq!(no_port.unwrap_err(), nothing("remote_no_port"));
     here.ports.taken.store(false, Ordering::SeqCst);
-    let missing = ask::<RemoteGatewaysRemove>(&area, &ada, json!({"remoteGatewayId": "id9"})).await;
+    let missing =
+        ask::<RemoteGatewaysRemove>(area.as_ref(), &ada, json!({"remoteGatewayId": "id9"})).await;
     assert_eq!(missing.unwrap_err(), nothing("remote_not_found"));
     let unread =
-        ask::<RemoteGatewaysGetCredential>(&area, &ada, json!({"remoteGatewayId": "id9"})).await;
+        ask::<RemoteGatewaysGetCredential>(area.as_ref(), &ada, json!({"remoteGatewayId": "id9"}))
+            .await;
     assert_eq!(unread.unwrap_err(), nothing("remote_not_found"));
-    ask::<RemoteGatewaysAdd>(&area, &ada, added(GATEWAY))
+    ask::<RemoteGatewaysAdd>(area.as_ref(), &ada, added(GATEWAY))
         .await
         .unwrap();
-    let twice = ask::<RemoteGatewaysAdd>(&area, &ada, under("shed", GATEWAY)).await;
+    let twice = ask::<RemoteGatewaysAdd>(area.as_ref(), &ada, under("shed", GATEWAY)).await;
     assert_eq!(twice.unwrap_err(), nothing("remote_exists"));
-    let other = ask::<RemoteGatewaysAdd>(&area, &ada, added(OTHER)).await;
+    let other = ask::<RemoteGatewaysAdd>(area.as_ref(), &ada, added(OTHER)).await;
     assert_eq!(other.unwrap_err(), nothing("wrong_gateway"));
 }
 
@@ -203,24 +210,106 @@ async fn a_save_that_gave_no_answer_may_have_happened_and_a_read_never_has() {
         let here = Here::default();
         let area = here.area();
         let ada = owner(person("ada", "acme"));
-        ask::<RemoteGatewaysAdd>(&area, &ada, added(GATEWAY))
+        ask::<RemoteGatewaysAdd>(area.as_ref(), &ada, added(GATEWAY))
             .await
             .unwrap();
         *here.store.unsaved.lock().unwrap() = Some(failure);
         let other = under("shed", OTHER);
-        let unsaved = ask::<RemoteGatewaysAdd>(&area, &ada, other)
+        let unsaved = ask::<RemoteGatewaysAdd>(area.as_ref(), &ada, other)
             .await
             .unwrap_err();
         assert_eq!(unsaved, unknown(code));
         let kept =
-            ask::<RemoteGatewaysRemove>(&area, &ada, json!({"remoteGatewayId": "id0"})).await;
+            ask::<RemoteGatewaysRemove>(area.as_ref(), &ada, json!({"remoteGatewayId": "id0"}))
+                .await;
         assert_eq!(kept.unwrap_err(), unknown(code));
         *here.store.unread.lock().unwrap() = Some(failure);
-        let list = ask::<RemoteGatewaysList>(&area, &ada, json!({})).await;
+        let list = ask::<RemoteGatewaysList>(area.as_ref(), &ada, json!({})).await;
         assert_eq!(list.unwrap_err(), nothing(code));
-        let credential =
-            ask::<RemoteGatewaysGetCredential>(&area, &ada, json!({"remoteGatewayId": "id0"}))
-                .await;
+        let credential = ask::<RemoteGatewaysGetCredential>(
+            area.as_ref(),
+            &ada,
+            json!({"remoteGatewayId": "id0"}),
+        )
+        .await;
         assert_eq!(credential.unwrap_err(), nothing(code));
     }
+}
+
+async fn next_event(connection: &StandInConnection) -> Option<nessa_gateway_frame::Event> {
+    for _ in 0..40 {
+        if let Some(event) = connection.write() {
+            return Some(event);
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    None
+}
+
+#[tokio::test]
+async fn a_watching_window_is_told_at_once_when_another_caller_removes_or_adds_a_gateway() {
+    let here = Here::default();
+    let area = here.area();
+    let ids = ConnectionIds::default();
+    let window = StandInConnection::with_room_for(8, &ids);
+    let _window_open = area.opened(window.opened("ada", "acme"));
+    let window_caller = owner_on(&window, person("ada", "acme"));
+    let cli_caller = owner(person("ada", "acme"));
+
+    ask::<RemoteGatewaysList>(area.as_ref(), &window_caller, json!({}))
+        .await
+        .unwrap();
+
+    ask::<RemoteGatewaysAdd>(area.as_ref(), &cli_caller, added(GATEWAY))
+        .await
+        .unwrap();
+    let added_event = next_event(&window).await.unwrap();
+    assert_eq!(added_event.name, REMOTE_GATEWAYS_LIST_CHANGED);
+    assert_eq!(added_event.payload, json!({}));
+
+    ask::<RemoteGatewaysRemove>(
+        area.as_ref(),
+        &cli_caller,
+        json!({"remoteGatewayId": "id0"}),
+    )
+    .await
+    .unwrap();
+    let removed_event = next_event(&window).await.unwrap();
+    assert_eq!(removed_event.name, REMOTE_GATEWAYS_LIST_CHANGED);
+    assert_eq!(removed_event.payload, json!({}));
+}
+
+#[tokio::test]
+async fn a_connection_that_never_listed_or_already_closed_is_not_told_and_refused_changes_stay_quiet(
+) {
+    let here = Here::default();
+    let area = here.area();
+    let ids = ConnectionIds::default();
+    let bystander = StandInConnection::with_room_for(8, &ids);
+    let _bystander_open = area.opened(bystander.opened("bob", "acme"));
+    let window = StandInConnection::with_room_for(8, &ids);
+    let window_open = area.opened(window.opened("ada", "acme"));
+    let window_caller = owner_on(&window, person("ada", "acme"));
+    let cli_caller = owner(person("ada", "acme"));
+
+    ask::<RemoteGatewaysList>(area.as_ref(), &window_caller, json!({}))
+        .await
+        .unwrap();
+
+    let missing = ask::<RemoteGatewaysRemove>(
+        area.as_ref(),
+        &cli_caller,
+        json!({"remoteGatewayId": "missing"}),
+    )
+    .await;
+    assert_eq!(missing.unwrap_err(), nothing("remote_not_found"));
+    assert!(next_event(&window).await.is_none());
+
+    drop(window_open);
+
+    ask::<RemoteGatewaysAdd>(area.as_ref(), &cli_caller, added(GATEWAY))
+        .await
+        .unwrap();
+    assert!(next_event(&bystander).await.is_none());
+    assert!(next_event(&window).await.is_none());
 }
