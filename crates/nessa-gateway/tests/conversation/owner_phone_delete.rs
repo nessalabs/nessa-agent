@@ -87,6 +87,7 @@ async fn someone_elses_chat(
                 environment: None,
                 channel: None,
                 begun_by: None,
+                base: None,
                 fork: false,
                 effort: None,
             },

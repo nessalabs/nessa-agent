@@ -116,6 +116,7 @@ pub enum ConversationError {
     Capacity,
     ThreadLimit,
     PlaceRefused(super::PlaceRefused),
+    BaseRefused(super::BaseRefused),
     AccessAboveCaller,
     WaitsForPerson,
     OwnWordsOnly,

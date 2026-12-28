@@ -286,6 +286,7 @@ pub struct RequestedConversation {
     pub channel: Option<crate::domain::ChannelId>,
     pub begun_by: Option<PrincipalId>,
     pub fork: bool,
+    pub base: Option<crate::application::Base>,
 }
 
 #[derive(Clone, Copy)]

@@ -1,4 +1,4 @@
-use super::{ConversationError, DeletionFailures, StopCause};
+use super::{BaseRefused, ConversationError, DeletionFailures, StopCause};
 use nessa_agent_domain::agent_execution::leases::LeaseRefusal;
 use nessa_agent_engine::handles::{
     CloseError, EvidenceFault, InputRefusal, ProviderFault, QueueError, RecoveryError, ReviewError,
@@ -87,6 +87,13 @@ pub fn error_code(error: &ConversationError) -> SessionErrorCode {
         ConversationError::EnvironmentNotConfigured | ConversationError::PlaceRefused(_) => {
             SessionErrorCode::EnvironmentNotConfigured
         }
+        ConversationError::BaseRefused(refused) => match refused {
+            BaseRefused::NotARepository => SessionErrorCode::NotARepository,
+            BaseRefused::BranchNotFound => SessionErrorCode::BranchNotFound,
+            BaseRefused::FolderOnOtherBranch => SessionErrorCode::FolderOnOtherBranch,
+            BaseRefused::NotMade => SessionErrorCode::EnvironmentUnavailable,
+            BaseRefused::LeftBehind => SessionErrorCode::Unavailable,
+        },
         ConversationError::LeaseUnreadable | ConversationError::PlacementUnreadable => {
             SessionErrorCode::SessionUnreadable
         }

@@ -889,6 +889,7 @@ impl ConversationService {
                                 begun_by: None,
                                 fork: true,
                                 effort: None,
+                                base: None,
                             },
                         )
                         .await?;
@@ -986,6 +987,7 @@ impl ConversationService {
                     begun_by: None,
                     fork: true,
                     effort: None,
+                    base: None,
                 },
             )
             .await;

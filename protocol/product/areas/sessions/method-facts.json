@@ -13,7 +13,10 @@
         },
         {
           "group": "startingAChat"
-        }
+        },
+        "not_a_repository",
+        "branch_not_found",
+        "folder_on_other_branch"
       ]
     },
     "sessions.get": {

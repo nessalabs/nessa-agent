@@ -1151,6 +1151,15 @@ export interface SessionsCreateParams {
   environment?: string
   /** The project the session is in for its whole life, one projects.list returns: its agent works in that project's folder and is told the project's notes and resources. Omitted, or default, puts the session in no project: it works in the gateway's configured workspace. A project other than default runs on the gateway's own machine, so it is refused invalid_request beside an environment. project_not_found when the caller has no such project. Ignored when the session already exists, which stays in the project it was created in. */
   projectId?: string
+  /** The branch the session starts from. Omitted leaves the project's folder as it is. Refused invalid_request for a fork. Ignored when the session already exists. */
+  base?: SessionBase
+}
+/** The branch a new session starts from. With ownCopy the agent works in a copy of the repository made for this session, on a new branch that begins where the named one is now; the copy goes when the session is deleted, unless it holds work no commit has. Files Git ignores are not counted as work and go with it. Without it the agent works in the project's folder, which must be on the branch already. */
+export interface SessionBase {
+  /** A local branch of the project's repository, such as main. */
+  branch: string
+  /** Whether the session gets its own copy of the repository. */
+  ownCopy: boolean
 }
 /** Session ready for read and admission. */
 export interface SessionCreateResult {
@@ -2010,6 +2019,8 @@ export interface SessionCommandReceipt {
 }
 /** Read one command receipt. This writes nothing and does not enqueue, open, withdraw, or cancel. Submit and steer must repeat the original bytes so the fingerprint matches. Create repeats the original selection hints. */
 export interface SessionsGetReceiptParams {
+  /** Creation hint: the base the create named. */
+  base?: SessionBase
   /** Canonical lowercase hyphenated UUID identifying the session within the authenticated organization. */
   sessionId: string
   /** Stable action identifier retained for retries of one logical command. */

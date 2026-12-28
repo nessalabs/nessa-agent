@@ -840,6 +840,8 @@ pub(super) async fn product_state(
                     #[cfg(unix)]
                     other_machines: aways.as_ref().map(super::away::Away::other_machines),
                     #[cfg(unix)]
+                    working_copies: aways.as_ref().map(super::away::Away::working_copies),
+                    #[cfg(unix)]
                     moved_chats: aways.as_ref().map(|away| away.moved.clone() as _),
                     #[cfg(unix)]
                     far_folders: aways.as_ref().map(super::away::Away::far_folders),
@@ -928,6 +930,11 @@ pub(super) async fn product_state(
                 let scheduler = leader.scheduler();
                 let threads = away.threads.clone();
                 scheduler.spawn("away_threads", Box::pin(threads.keep_looking()));
+                let own = away.own.clone();
+                scheduler.spawn(
+                    "own_copies",
+                    Box::pin(own.keep_looking(super::away::LONGEST_LOOK)),
+                );
                 let moves = moving.moves.clone();
                 scheduler.spawn(
                     "moved_chats",
@@ -1910,6 +1917,8 @@ struct ConversationSettings {
     #[cfg(unix)]
     other_machines: Option<Arc<dyn crate::conversation::application::OtherMachines>>,
     #[cfg(unix)]
+    working_copies: Option<Arc<dyn crate::conversation::application::WorkingCopies>>,
+    #[cfg(unix)]
     moved_chats: Option<Arc<dyn nessa_conversation::application::ConversationPlaces>>,
     #[cfg(unix)]
     far_folders: Option<Arc<dyn crate::conversation::application::FarFolders>>,
@@ -2241,6 +2250,8 @@ async fn conversations(
         stop_children_on_parent_stop,
         live_threads,
         other_machines,
+        #[cfg(unix)]
+        working_copies,
         #[cfg(unix)]
         moved_chats,
         #[cfg(unix)]
@@ -2676,6 +2687,10 @@ async fn conversations(
     };
     let environment = match other_machines {
         Some(machines) => environment.with_other_machines(machines),
+        None => environment,
+    };
+    let environment = match working_copies {
+        Some(copies) => environment.with_working_copies(copies),
         None => environment,
     };
     let environment = match moved_chats {

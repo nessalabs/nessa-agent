@@ -715,6 +715,12 @@ pub enum SessionErrorCode {
     RuleQuestionNotAllowed,
     #[serde(rename = "ask_not_returned")]
     AskNotReturned,
+    #[serde(rename = "not_a_repository")]
+    NotARepository,
+    #[serde(rename = "branch_not_found")]
+    BranchNotFound,
+    #[serde(rename = "folder_on_other_branch")]
+    FolderOnOtherBranch,
 }
 impl SessionErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -813,6 +819,9 @@ impl SessionErrorCode {
             Self::RuleLimitReached => "rule_limit_reached",
             Self::RuleQuestionNotAllowed => "rule_question_not_allowed",
             Self::AskNotReturned => "ask_not_returned",
+            Self::NotARepository => "not_a_repository",
+            Self::BranchNotFound => "branch_not_found",
+            Self::FolderOnOtherBranch => "folder_on_other_branch",
         }
     }
 }
