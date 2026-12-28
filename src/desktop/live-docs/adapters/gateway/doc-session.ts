@@ -393,17 +393,18 @@ function connect(
     }
   }
 
+  const leaveTimers = new Map<string, () => void>()
+
   const leave = async (liveId: string, tries = LEAVE_TRIES) => {
-    const timerKey = `leave:${liveId}`
-    timers.delete(timerKey)
+    leaveTimers.delete(liveId)
     if (isGone) return
     try {
       await docs?.leave(liveId)
     } catch (cause) {
       if (isGone || saveFailure(cause) !== "again" || !answered(cause) || tries === 1)
         return
-      timers.set(
-        timerKey,
+      leaveTimers.set(
+        liveId,
         after(LEAVE_WAIT_MS, () => {
           void leave(liveId, tries - 1)
         }),
@@ -464,6 +465,8 @@ function connect(
   const removed = () => {
     if (!quiet || ended || box?.view().isKept === false) return
     isGone = true
+    leaveTimers.forEach((cancel) => cancel())
+    leaveTimers.clear()
     close()
   }
 

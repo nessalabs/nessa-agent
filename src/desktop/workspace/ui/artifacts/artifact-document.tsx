@@ -832,12 +832,32 @@ interface Heading {
 
 function headingsOf(text: string | undefined): readonly Heading[] {
   if (!text) return []
-  return [...text.matchAll(/^(#{1,3})\s+(.+)$/gm)].map(
-    ([, marks = "", heading = ""]) => ({
-      level: marks.length,
-      text: heading.trim(),
-    }),
-  )
+  const headings: Heading[] = []
+  let fence: { readonly char: string; readonly len: number } | undefined
+  for (const line of text.split(/\r?\n/)) {
+    const open = /^\s{0,3}(`{3,}|~{3,})/.exec(line)
+    if (open) {
+      const marks = open[1] ?? ""
+      if (!fence) {
+        fence = { char: marks[0] ?? "`", len: marks.length }
+        continue
+      }
+      if (
+        marks[0] === fence.char &&
+        marks.length >= fence.len &&
+        /^\s{0,3}(?:`{3,}|~{3,})\s*$/.test(line)
+      ) {
+        fence = undefined
+      }
+      continue
+    }
+    if (fence) continue
+    const matched = /^(#{1,3})\s+(.+)$/.exec(line)
+    if (!matched) continue
+    const [, marks = "", heading = ""] = matched
+    headings.push({ level: marks.length, text: heading.trim() })
+  }
+  return headings
 }
 
 function heldBase(
