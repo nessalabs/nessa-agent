@@ -119,7 +119,7 @@ pub(super) fn compose(
     if let Some(linked) = linked {
         service = service.with_linked(Arc::new(LinkedWorkReads::new(linked, clock, feed.clone())));
     }
-    let _ = feed.0.set(service.clone());
+    assert!(feed.0.set(service.clone()).is_ok(), "feed wired once");
     if tokio::runtime::Handle::try_current().is_ok() {
         scheduler.spawn("issue_sync_timer", Box::pin(timer(sources)));
     }

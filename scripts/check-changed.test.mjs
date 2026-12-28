@@ -6,15 +6,13 @@ import { dirname, join } from "node:path"
 import test from "node:test"
 import { fileURLToPath } from "node:url"
 
+import { orderCommands, parseCheckScript, plan } from "./check-changed.mjs"
 import {
   changedPaths,
   gitBase,
-  orderCommands,
-  parseCheckScript,
-  plan,
   pnpmInvocation,
   runScripts,
-} from "./check-changed.mjs"
+} from "./diff-plan-support.mjs"
 import { documentationOnly } from "./documentation-only.mjs"
 
 test("an empty list runs the full local check", () => {

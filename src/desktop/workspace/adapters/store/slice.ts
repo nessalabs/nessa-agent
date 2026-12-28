@@ -16,7 +16,12 @@ import {
   type ChatProfilesRead,
 } from "../../model/team-chat-profile"
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit"
-import type { Channel, ModelRef, WorkspaceIndex } from "../../model/workspace-index"
+import type {
+  Channel,
+  ModelRef,
+  SessionSummary,
+  WorkspaceIndex,
+} from "../../model/workspace-index"
 import type { ModelCatalog } from "../../../model/model-catalog"
 import type {
   ChannelDraft,
@@ -458,6 +463,10 @@ const workspaceSlice = createSlice({
         update: Extract<WorkspaceUpdate, { kind: "session" | "transcript" }>
       }>,
     ) => updates.updateReceived(state, payload),
+    updatesReceived: (
+      state,
+      { payload }: Payload<{ sessions: readonly SessionSummary[] }>,
+    ) => updates.updatesReceived(state, payload),
     agentsDescribed: (state) => updates.agentsDescribed(state),
     catalogListed: (
       state,

@@ -96,8 +96,22 @@ export function workspaceGraph(members) {
   return { members: [...byDir.values()], dependents }
 }
 
-function memberOf(graph, path) {
+export function memberOf(graph, path) {
   return graph.members.find((member) => path.startsWith(`${member.dir}/`))
+}
+
+export function reachableDependents(startNames, graph) {
+  const reached = new Set(startNames)
+  const queue = [...reached]
+  while (queue.length > 0) {
+    const name = queue.pop()
+    for (const dependent of graph.dependents.get(name) ?? []) {
+      if (reached.has(dependent)) continue
+      reached.add(dependent)
+      queue.push(dependent)
+    }
+  }
+  return [...reached]
 }
 
 function frontendPath(path) {
@@ -243,23 +257,15 @@ function planScope(files, graph, event) {
     }
   }
 
-  const queue = [...reached]
-  while (queue.length > 0) {
-    const name = queue.pop()
-    for (const dependent of graph.dependents.get(name) ?? []) {
-      if (reached.has(dependent)) continue
-      reached.add(dependent)
-      queue.push(dependent)
-    }
-  }
-  const rustPackages = RUST_TEST_PACKAGES.filter((name) => reached.has(name))
+  const allReached = new Set(reachableDependents(reached, graph))
+  const rustPackages = RUST_TEST_PACKAGES.filter((name) => allReached.has(name))
   const rust = rustPackages.length > 0
   return {
     code: true,
     rust,
     rustPackages,
-    reached: [...reached].sort(),
-    sdk: reached.has("nessa-sdk"),
+    reached: [...allReached].sort(),
+    sdk: allReached.has("nessa-sdk"),
     platformTests: rust && platformTests,
     full: true,
     packaging: paths.some((path) => PACKAGING.test(path)),

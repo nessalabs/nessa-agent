@@ -4,7 +4,7 @@ import { createRequire } from "node:module"
 import { dirname, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 
-import { changedPaths, gitOutput } from "./check-changed.mjs"
+import { changedPaths, gitOutput } from "./diff-plan-support.mjs"
 import { filesystemTestsFor } from "./check-frontend-inputs.mjs"
 
 const require = createRequire(import.meta.url)

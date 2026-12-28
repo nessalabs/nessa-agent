@@ -17,7 +17,7 @@ import { AwsRows } from "./aws-row"
 
 const FILTERED_FROM = 8
 
-const overtaken = new Set<string | undefined>([
+const overtaken: ReadonlySet<string | undefined> = new Set([
   AwsSetupErrorCode.AwsSignInMovedOn,
   AwsSetupErrorCode.AwsSignInNotOpen,
 ])

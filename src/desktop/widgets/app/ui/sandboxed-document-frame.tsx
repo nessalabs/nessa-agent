@@ -84,7 +84,7 @@ export function heardCall(data: unknown): HeardCall {
 }
 
 const MAX_EXPORT_BYTES = 2 * 1024 * 1024
-const SAFE_EXPORT_MIMES = new Set([
+const SAFE_EXPORT_MIMES: ReadonlySet<string> = new Set([
   "text/csv",
   "text/markdown",
   "text/plain",

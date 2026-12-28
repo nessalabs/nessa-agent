@@ -4,7 +4,7 @@ import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it } from "vitest"
 import { PanelOwnerAsk } from "./owner-ask"
-import { forgetChatApprovals } from "../../conversation"
+import { AccessApprovalsProvider, createChatApprovals } from "../../conversation"
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -14,12 +14,22 @@ let root: Root
 beforeEach(() => {
   container = document.createElement("div")
   document.body.append(container)
-  root = createRoot(container)
+  const raw = createRoot(container)
+  const approvals = createChatApprovals()
+  root = {
+    render(node) {
+      raw.render(
+        <AccessApprovalsProvider approvals={approvals}>{node}</AccessApprovalsProvider>,
+      )
+    },
+    unmount() {
+      raw.unmount()
+    },
+  }
 })
 
 afterEach(() => {
   act(() => root.unmount())
-  forgetChatApprovals()
   container.remove()
 })
 

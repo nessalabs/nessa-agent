@@ -8,6 +8,7 @@ import { paneFrame } from "../../../split-panes/testing"
 import { placements as placementsOf } from "../../../split-panes/model/pane-sizing"
 import { selectFocusedPaneKey, selectPanes } from "../../adapters/store/selectors"
 import { useHeaderImage } from "../../../adapters/header-image"
+import { pictureInConversationsPreference } from "../../../adapters/window-preferences"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../../../ui/menu"
 import { PaneMenuItems } from "./pane-menu"
 import { ClockProvider } from "../../../../clock"
@@ -41,9 +42,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount())
   host.remove()
-  window.dispatchEvent(
-    new CustomEvent("nessa:desktop-picture-in-conversations", { detail: "on" }),
-  )
+  pictureInConversationsPreference.choose("on")
 })
 
 const placed = (store: ReturnType<typeof testStore>) => {
@@ -155,9 +154,7 @@ it("goes when Settings turns the picture in conversations off", async () => {
   await withPicture(async () => {
     expect(slivers()).toHaveLength(2)
     await act(async () => {
-      window.dispatchEvent(
-        new CustomEvent("nessa:desktop-picture-in-conversations", { detail: "off" }),
-      )
+      pictureInConversationsPreference.choose("off")
     })
     expect(slivers()).toHaveLength(0)
   })

@@ -14,7 +14,7 @@ export interface WindowPublishClient {
   onConnectionStateChange(handler: (state: ConnectionState) => void): () => void
 }
 
-const refusedForGood = new Set([
+const refusedForGood: ReadonlySet<string> = new Set([
   "invalid_request",
   "not_allowed",
   "not_supported",

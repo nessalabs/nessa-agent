@@ -85,7 +85,7 @@ const OLD_DIGEST = "0".repeat(64)
 const LAB = "lab-notes"
 const SIDE_CHAT = "side-chat"
 
-const commandsOf = new Map([
+const commandsOf: ReadonlyMap<string, InstalledPlugin["commands"]> = new Map([
   [LAB, labCommands],
   [
     SIDE_CHAT,

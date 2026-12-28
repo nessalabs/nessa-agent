@@ -244,7 +244,7 @@ pub(crate) struct Hosted {
 
 impl Hosted {
     pub(crate) fn attach(&self, hub: Arc<RunnerHub>) {
-        let _ = self.runners.set(hub);
+        assert!(self.runners.set(hub).is_ok(), "runners wired once");
     }
 }
 
@@ -477,15 +477,20 @@ mod tests {
         expires_at_ms: u64,
     ) -> Result<RunnerSnapshot, SandboxError> {
         let runners: Arc<OnceLock<Arc<dyn Uploaded>>> = Arc::default();
-        let _ = runners.set(Arc::new(Runners(reported.map(|(id, bytes)| {
-            (
-                id.to_owned(),
-                RunnerSnapshot {
-                    bytes,
-                    sha256: [7; 32],
-                },
-            )
-        }))));
+        assert!(
+            runners
+                .set(Arc::new(Runners(reported.map(|(id, bytes)| {
+                    (
+                        id.to_owned(),
+                        RunnerSnapshot {
+                            bytes,
+                            sha256: [7; 32],
+                        },
+                    )
+                }))))
+                .is_ok(),
+            "runners wired once"
+        );
         let archives = RunnerUploads {
             runners,
             stored: Arc::new(Bucket(stored)),

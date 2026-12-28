@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs"
 import { expect, it } from "vitest"
 import {
   awsStopped,
@@ -17,6 +18,10 @@ import {
   untouchedParts,
   workWords,
   profileToBegin,
+  isMicrosoft,
+  returnAddresses,
+  signInDetails,
+  signInWords,
 } from "./aws-setup"
 
 const steps = [
@@ -185,17 +190,65 @@ it("says that a stopped setup stopped, before anything else", () => {
 
 it("sends a form only once its needed fields are filled, trimmed", () => {
   const sizes = { gateway: "t3.small", database: "db.t4g.micro", twoZones: false }
-  expect(formToSend({ gatewayAddress: " ", adminEmail: "a@b.co" }, sizes)).toBeUndefined()
-  expect(
-    formToSend({ gatewayAddress: "team.example.com", adminEmail: "" }, sizes),
-  ).toBeUndefined()
-  const filled = { gatewayAddress: " Team.Example.com ", adminEmail: " a@b.co " }
+  const filled = {
+    gatewayAddress: " Team.Example.com ",
+    adminEmail: " a@b.co ",
+    signsIn: "aws",
+    issuer: " https://id.example.com ",
+    clientId: " nessa ",
+  } as const
+  expect(formToSend({ ...filled, gatewayAddress: " " }, sizes)).toBeUndefined()
+  expect(formToSend({ ...filled, adminEmail: "" }, sizes)).toBeUndefined()
   expect(formToSend(filled, undefined)).toBeUndefined()
   expect(formToSend(filled, sizes)).toEqual({
     gatewayAddress: "team.example.com",
     adminEmail: "a@b.co",
     sizes,
   })
+  const company = { ...filled, signsIn: "company" } as const
+  expect(formToSend(company, sizes)).toEqual({
+    gatewayAddress: "team.example.com",
+    adminEmail: "a@b.co",
+    sizes,
+    signIn: { issuer: "https://id.example.com", clientId: "nessa" },
+  })
+  expect(formToSend({ ...company, issuer: " " }, sizes)).toBeUndefined()
+  expect(formToSend({ ...company, clientId: "" }, sizes)).toBeUndefined()
+})
+
+it("spec_awsdep_023_asks a company to register the addresses the stack registers itself", () => {
+  const released = JSON.parse(
+    readFileSync("deploy/aws/cdk/template/nessa.template.json", "utf8"),
+  )
+  const client = Object.values<{ Type: string; Properties: Record<string, unknown> }>(
+    released.Resources,
+  ).find(({ Type }) => Type === "AWS::Cognito::UserPoolClient")
+  const urls = client?.Properties.CallbackURLs as readonly (
+    string | { readonly "Fn::Join": readonly [string, readonly unknown[]] }
+  )[]
+  const written = urls.map((url) =>
+    typeof url === "string"
+      ? url
+      : url["Fn::Join"][1]
+          .map((part) => (typeof part === "string" ? part : "team.example.com"))
+          .join(""),
+  )
+  expect(returnAddresses(" Team.example.com")).toEqual(written)
+  expect(returnAddresses(" ")).toEqual([])
+})
+
+it("spec_awsdep_023_names the sign-in a stack uses, and only what it knows of it", () => {
+  expect(isMicrosoft("https://login.microsoftonline.com/9f/v2.0")).toBe(true)
+  expect(isMicrosoft("https://login.microsoftonline.com.example.net/")).toBe(false)
+  expect(isMicrosoft("https://company.okta.com")).toBe(false)
+  expect(signInWords(undefined)).toBe("Accounts in your AWS")
+  expect(signInWords("https://login.microsoftonline.com/9f/v2.0")).toBe("Microsoft")
+  expect(signInWords("https://company.okta.com/")).toBe("company.okta.com")
+  expect(signInDetails(undefined).how).toBe("Invite only")
+  expect(signInDetails({}).first).toContain("password AWS emailed you")
+  const own = signInDetails({ issuer: "https://company.okta.com" })
+  expect(own.how).toBe("company.okta.com · invite only")
+  expect(own.first).toContain("company account")
 })
 
 it("says where to point the name only when the stack made no record", () => {

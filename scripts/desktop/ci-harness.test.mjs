@@ -16,7 +16,7 @@ test("local-auth integration harness is locked to its declared tools", () => {
   assert.deepEqual(manifest.dependencies, {
     "@nessa/client": "file:./packages/nessa-client",
     tsx: "4.23.13",
-    ws: "8.18.3",
+    ws: "8.23.4",
   })
   assert.deepEqual(lock.packages["node_modules/@nessa/client"], {
     resolved: "packages/nessa-client",
@@ -136,7 +136,7 @@ function assertCoverageJobSplit(desktop, localAuth, coverage, workflow) {
   assert.match(coverage, /cache-workspace-crates: "true"/)
   assert.doesNotMatch(coverage, /prepare\.mjs|desktop:smoke/)
   const evalWorld = readFileSync(".github/actions/eval-world/action.yml", "utf8")
-  assert.equal(workflow.match(/uses: Swatinem\/rust-cache@v2/g)?.length, 8)
+  assert.equal(workflow.match(/uses: Swatinem\/rust-cache@[0-9a-f]{40}\b/g)?.length, 8)
   assert.equal(
     workflow.match(/github\.event\.inputs\.rust-cache != 'cold'/g)?.length,
     8,
@@ -150,7 +150,7 @@ function assertCoverageJobSplit(desktop, localAuth, coverage, workflow) {
   )
   assert.match(
     evalWorld,
-    /uses: Swatinem\/rust-cache@v2\r?\n\s+if: inputs\.rust-cache != 'cold'/,
+    /uses: Swatinem\/rust-cache@[0-9a-f]{40}(?:\s+#[^\r\n]*)?\r?\n\s+if: inputs\.rust-cache != 'cold'/,
   )
   assert.match(workflow, /options:\s+- restore\s+- cold\s+default: restore/)
 }
@@ -647,6 +647,7 @@ test("apt installs and every CI job are bounded", () => {
       "model-controls": 90,
       "pr-fast-checks": 10,
       "required-checks": 10,
+      "pr-fast-checks": 10,
       "every-check": 15,
     },
     "release.yml": {
@@ -999,11 +1000,11 @@ test("the frontend job owns top-level script and verification-script tests, and 
   )
   assert.doesNotMatch(workflow, /run: node --test scripts\/\*\.test\.mjs/)
   assert.doesNotMatch(gateway, /node --test scripts\/\*\.test\.mjs/)
-  assert.doesNotMatch(gateway, /install-action@just/)
-  assert.equal(workflow.match(/install-action@just/g)?.length, 1)
+  assert.doesNotMatch(gateway, /install-action@[0-9a-f]{40}\s+# just/)
+  assert.equal(workflow.match(/install-action@[0-9a-f]{40}\s+# just/g)?.length, 1)
   assert.match(
     frontend,
-    /install-action@just[\s\S]*run: pnpm frontend:static/,
+    /install-action@[0-9a-f]{40}\s+# just[\s\S]*run: pnpm frontend:static/,
     "the suite's just prerequisite must be installed before its owning aggregate",
   )
 })
@@ -1012,7 +1013,7 @@ test("nothing in a release is built or published before the key pairing gate", (
   const workflow = readFileSync(".github/workflows/release.yml", "utf8")
   assert.match(
     workflow,
-    /^\s*- run: cargo test -p nessa-app --test updater_key_pairing --no-default-features\s*$/m,
+    /^\s*(?:-\s+)?run: cargo test -p nessa-app --test updater_key_pairing --no-default-features\s*$/m,
   )
   assert.match(workflow, /NESSA_REQUIRE_UPDATER_KEY_PAIRING: "1"/)
   assert.match(workflow, /needs: \[version, updater-key\]/)

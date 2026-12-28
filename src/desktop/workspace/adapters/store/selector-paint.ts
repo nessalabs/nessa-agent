@@ -4,7 +4,7 @@ import type { DesktopState, DesktopStore } from "../../../store"
 import type { WorkspaceState } from "../../application/workspace-state"
 import { selectColumnCount } from "./selectors"
 
-const layoutFields = new Set(["panes", "chrome"])
+const layoutFields: ReadonlySet<string> = new Set(["panes", "chrome"])
 
 let deferred: Set<() => void> | null = null
 let deferredFrame = 0

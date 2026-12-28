@@ -3,12 +3,12 @@ import { Button } from "@nessa-ui/react/button"
 import { CheckboxList } from "@nessa-ui/react/checkbox-list"
 import { Dialog } from "@nessa-ui/react/dialog"
 import { clearHistory } from "./browser-everyday"
-import { signOutOfAllSites } from "./browser-session"
-import { useBrowserOverlay } from "./overlay-hold"
+import { useBrowserOverlay, useBrowserRuntime } from "./browser-runtime"
 
 type Part = "history" | "site-data"
 
 export function ClearBrowsingDialog({ onClose }: { onClose: () => void }) {
+  const { session } = useBrowserRuntime()
   const [parts, setParts] = useState<Part[]>(["history"])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
@@ -18,7 +18,7 @@ export function ClearBrowsingDialog({ onClose }: { onClose: () => void }) {
     setError("")
     try {
       if (parts.includes("site-data")) {
-        const answer = await signOutOfAllSites()
+        const answer = await session.signOutAll()
         if (answer.kind === "refused") {
           setError(answer.message)
           return

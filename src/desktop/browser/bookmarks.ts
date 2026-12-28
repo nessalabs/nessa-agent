@@ -14,7 +14,6 @@ export const bookmarkChord: Chord = { code: "KeyB", command: true, shift: true }
 
 const kept = storedPreference<Bookmarks>({
   key: "nessa.browser-bookmarks",
-  event: "nessa:browser-bookmarks",
   parse: parseBookmarks,
   serialize: serializeBookmarks,
 })

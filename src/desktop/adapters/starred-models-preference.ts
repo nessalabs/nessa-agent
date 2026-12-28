@@ -26,7 +26,6 @@ export function parseStarredModels(stored: unknown): readonly ModelRef[] {
 
 const starredModelsPreference = storedPreference<readonly ModelRef[]>({
   key: "nessa.desktop.starred-models",
-  event: "nessa:desktop-starred-models",
   parse: parseStarredModels,
   serialize: (starred) =>
     JSON.stringify(

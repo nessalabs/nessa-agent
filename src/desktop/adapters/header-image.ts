@@ -1,4 +1,4 @@
-import { useCallback, useSyncExternalStore } from "react"
+import { createContext, useCallback, useContext, useSyncExternalStore } from "react"
 import {
   checkHeaderImage,
   defaultHeaderFraming,
@@ -43,96 +43,128 @@ interface Held {
   still: string | null
 }
 
-let held: Held | null = null
-let asked = false
-let touched = false
-const listeners = new Set<() => void>()
-const notify = () => listeners.forEach((listener) => listener())
-
-function hold(blob: Blob | null) {
-  if (held) {
-    URL.revokeObjectURL(held.url)
-    if (held.still && held.still !== held.url) URL.revokeObjectURL(held.still)
-  }
-  held = blob ? { blob, url: URL.createObjectURL(blob), still: null } : null
-  notify()
+export interface HeaderImageStore {
+  subscribe(listener: () => void): () => void
+  blob(): Blob | null
+  pictureUrl(still: boolean): string | null
+  choose(next: Blob): void
+  clear(): void
 }
 
-function subscribe(listener: () => void) {
-  listeners.add(listener)
-  if (!asked) {
-    asked = true
-    run<unknown>("readonly", (objects) => objects.get(key))
-      .then((stored) => {
-        if (stored instanceof Blob && !touched) hold(stored)
+export function createHeaderImageStore(): HeaderImageStore {
+  let held: Held | null = null
+  let asked = false
+  let touched = false
+  const listeners = new Set<() => void>()
+  const drawing = new WeakSet<Held>()
+  const notify = () => listeners.forEach((listener) => listener())
+
+  function hold(blob: Blob | null) {
+    if (held) {
+      URL.revokeObjectURL(held.url)
+      if (held.still && held.still !== held.url) URL.revokeObjectURL(held.still)
+    }
+    held = blob ? { blob, url: URL.createObjectURL(blob), still: null } : null
+    notify()
+  }
+
+  function subscribe(listener: () => void) {
+    listeners.add(listener)
+    if (!asked) {
+      asked = true
+      run<unknown>("readonly", (objects) => objects.get(key))
+        .then((stored) => {
+          if (stored instanceof Blob && !touched) hold(stored)
+        })
+        .catch(() => {})
+    }
+    return () => {
+      listeners.delete(listener)
+    }
+  }
+
+  function drawStill(picture: Held) {
+    if (picture.blob.type !== "image/gif") {
+      picture.still = picture.url
+      notify()
+      return
+    }
+    if (typeof createImageBitmap !== "function") return
+    createImageBitmap(picture.blob)
+      .then((frame) => {
+        const canvas = document.createElement("canvas")
+        canvas.width = frame.width
+        canvas.height = frame.height
+        canvas.getContext("2d")?.drawImage(frame, 0, 0)
+        frame.close()
+        canvas.toBlob((still) => {
+          if (!still || held !== picture) return
+          picture.still = URL.createObjectURL(still)
+          notify()
+        })
       })
       .catch(() => {})
   }
-  return () => listeners.delete(listener)
+
+  return {
+    subscribe,
+    blob: () => held?.blob ?? null,
+    pictureUrl(still: boolean): string | null {
+      if (!held) return null
+      if (!still) return held.url
+      if (held.still === null) {
+        const picture = held
+        queueMicrotask(() => {
+          if (held === picture && picture.still === null && !drawing.has(picture)) {
+            drawing.add(picture)
+            drawStill(picture)
+          }
+        })
+      }
+      return held.still
+    },
+    choose(next: Blob) {
+      touched = true
+      hold(next)
+      run("readwrite", (objects) => objects.put(next, key)).catch(() => {})
+    },
+    clear() {
+      touched = true
+      hold(null)
+      run("readwrite", (objects) => objects.delete(key)).catch(() => {})
+    },
+  }
 }
 
-function drawStill(picture: Held) {
-  if (picture.blob.type !== "image/gif") {
-    picture.still = picture.url
-    notify()
-    return
-  }
-  if (typeof createImageBitmap !== "function") return
-  createImageBitmap(picture.blob)
-    .then((frame) => {
-      const canvas = document.createElement("canvas")
-      canvas.width = frame.width
-      canvas.height = frame.height
-      canvas.getContext("2d")?.drawImage(frame, 0, 0)
-      frame.close()
-      canvas.toBlob((still) => {
-        if (!still || held !== picture) return
-        picture.still = URL.createObjectURL(still)
-        notify()
-      })
-    })
-    .catch(() => {})
-}
+export const HeaderImageContext = createContext<HeaderImageStore>(
+  createHeaderImageStore(),
+)
 
 export function useHeaderImage() {
-  const image = useSyncExternalStore(subscribe, () => held?.blob ?? null)
+  const imageStore = useContext(HeaderImageContext)
+  const image = useSyncExternalStore(imageStore.subscribe, imageStore.blob)
 
-  const choose = useCallback((next: Blob) => {
-    touched = true
-    hold(next)
-    run("readwrite", (objects) => objects.put(next, key)).catch(() => {})
-  }, [])
+  const choose = useCallback(
+    (next: Blob) => {
+      imageStore.choose(next)
+    },
+    [imageStore],
+  )
 
   const clear = useCallback(() => {
-    touched = true
-    hold(null)
-    run("readwrite", (objects) => objects.delete(key)).catch(() => {})
-  }, [])
+    imageStore.clear()
+  }, [imageStore])
 
   return [image, choose, clear] as const
 }
 
 export function useHeaderPictureUrl(still = false): string | null {
-  return useSyncExternalStore(subscribe, () => {
-    if (!held) return null
-    if (!still) return held.url
-    if (held.still === null) {
-      const picture = held
-      queueMicrotask(() => {
-        if (held === picture && picture.still === null && !drawing.has(picture)) {
-          drawing.add(picture)
-          drawStill(picture)
-        }
-      })
-    }
-    return held.still
-  })
+  const imageStore = useContext(HeaderImageContext)
+  return useSyncExternalStore(imageStore.subscribe, () => imageStore.pictureUrl(still))
 }
-const drawing = new WeakSet<Held>()
 
 const framingPreference = storedPreference({
   key: "nessa.desktop.header-framing",
-  event: "nessa:header-framing",
   parse: (stored): HeaderFraming => {
     try {
       return parseHeaderFraming(typeof stored === "string" ? JSON.parse(stored) : null)
@@ -147,7 +179,6 @@ export const useHeaderFraming = framingPreference.usePreference
 
 const tintPreference = storedPreference({
   key: "nessa.desktop.tint-from-picture",
-  event: "nessa:tint-from-picture",
   parse: (stored) => stored !== "off",
   serialize: (tint: boolean) => (tint ? "on" : "off"),
 })

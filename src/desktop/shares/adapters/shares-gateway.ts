@@ -26,7 +26,7 @@ import { ShareRefused, type ShareRefusal } from "../model/share-refusal"
 
 export type SharedChatSummary = SessionSummary
 
-const lostCodes = new Set([
+const lostCodes: ReadonlySet<string> = new Set([
   "not_allowed",
   "not_signed_in",
   "session_not_found",

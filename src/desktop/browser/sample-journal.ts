@@ -32,7 +32,7 @@ const seeds: readonly (readonly [string, string, number])[] = [
   ],
 ]
 
-const sampleColors = new Map([
+const sampleColors: ReadonlyMap<string, string> = new Map([
   ["github.com", "#0d1117"],
   ["docs.nessalabs.com", "#ffffff"],
   ["nessalabs.com", "#101012"],

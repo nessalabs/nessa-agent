@@ -46,7 +46,7 @@ export interface Trace {
   readonly problem?: string
 }
 
-const reserved = new Set([
+const reserved: ReadonlySet<string> = new Set([
   ...Object.keys(formulaHelpers),
   "metric",
   "Math",

@@ -1,6 +1,6 @@
 import type { TerminalEntry } from "./terminal"
 
-const shellWords = new Set(["bash", "sh", "shell", "zsh", "console"])
+const shellWords: ReadonlySet<string> = new Set(["bash", "sh", "shell", "zsh", "console"])
 
 export const runLimitBytes = 8 * 1024
 

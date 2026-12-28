@@ -31,6 +31,8 @@ import {
   pointWords,
   profileToBegin,
   reviewWords,
+  signInDetails,
+  signInWords,
   unread,
   untouchedParts,
   workWords,
@@ -41,7 +43,13 @@ import {
 } from "../model/aws-setup"
 import { roundDollars, total } from "../model/aws-costs"
 import { awsProgress } from "../model/aws-progress"
-import { readStack, sameSizes, sizesOf, type AwsStack } from "../model/aws-stack"
+import {
+  readStack,
+  sameSizes,
+  sizesOf,
+  withCompanySignIn,
+  type AwsStack,
+} from "../model/aws-stack"
 import { awsProfileDetail, awsRegionHere } from "../model/aws-sign-in"
 import { AwsField } from "./aws-field"
 import { awsProfileMark } from "./aws-marks"
@@ -87,7 +95,7 @@ function refusalWords(refusal: AwsSetupErrorCode | undefined): string {
   }
 }
 
-const overtaken = new Set<string | undefined>([
+const overtaken: ReadonlySet<string | undefined> = new Set([
   AwsSetupErrorCode.AwsSetupMovedOn,
   AwsSetupErrorCode.AwsSetupNotOpen,
 ])
@@ -237,7 +245,12 @@ export function AwsSetup({
       wantedStill = false
     }
   }, [gateway, listsStack, wantedKey, stackTry])
-  const file = stack.state === "known" ? stack.value : undefined
+  const signsIn = edits.signsIn ?? (view?.form?.signIn ? "company" : "aws")
+  const offered: Read<AwsStack> =
+    stack.state === "known" && signsIn === "company"
+      ? { state: "known", value: withCompanySignIn(stack.value) }
+      : stack
+  const file = offered.state === "known" ? offered.value : undefined
   const filed = file && sizesOf(file, awsSizesOffered)
   const sizes = wanted ?? filed
   const current = filed !== undefined && sizes !== undefined && sameSizes(filed, sizes)
@@ -245,6 +258,9 @@ export function AwsSetup({
   const fields: AwsFormFields = {
     gatewayAddress: edits.gatewayAddress ?? view?.form?.gatewayAddress ?? "",
     adminEmail: edits.adminEmail ?? view?.form?.adminEmail ?? "",
+    signsIn,
+    issuer: edits.issuer ?? view?.form?.signIn?.issuer ?? "",
+    clientId: edits.clientId ?? view?.form?.signIn?.clientId ?? "",
   }
   const keepForm = () => {
     setEdits(fields)
@@ -395,6 +411,7 @@ export function AwsSetup({
       : origin.state === "failed"
         ? "Nessa could not read its address."
         : "The stack names no address yet.")
+  const signIn = signInDetails(origin.state === "known" ? origin.value : undefined)
   const readAddress = origin.state !== "unread" && address === undefined && (
     <Button
       variant="tinted"
@@ -639,7 +656,7 @@ export function AwsSetup({
           regions={regions}
           region={view.region}
           onRegion={moveTo}
-          stack={stack}
+          stack={offered}
           onReadStack={() => {
             setStack(unread)
             setTries((was) => ({ ...was, stack: was.stack + 1 }))
@@ -705,6 +722,7 @@ export function AwsSetup({
                 label: "Region",
                 value: regions.find(({ id }) => id === view.region)?.name ?? view.region,
               },
+              { label: "Sign-in", value: signInWords(view.form?.signIn?.issuer) },
               ...(shownSizes
                 ? [
                     { label: "Gateway", value: shownSizes.gateway },
@@ -745,10 +763,7 @@ export function AwsSetup({
             label="Gateway"
             detail={`${addressWords} · Nessa ${view.release} is out`}
           />
-          <SettingsRow
-            label="Sign-in"
-            detail="Amazon Cognito, in your stack · invite only"
-          />
+          <SettingsRow label="Sign-in" detail={signIn.how} />
         </SettingsGroup>
         <div className="devices-actions">
           <Button
@@ -912,14 +927,8 @@ export function AwsSetup({
               </span>
             }
           />
-          <SettingsRow
-            label="Sign-in"
-            detail="Amazon Cognito, in your stack · invite only"
-          />
-          <SettingsRow
-            label="People"
-            detail="You’re the first admin. Sign in with the one-time password AWS emailed you, then invite others from Team."
-          />
+          <SettingsRow label="Sign-in" detail={signIn.how} />
+          <SettingsRow label="People" detail={signIn.first} />
         </SettingsGroup>
         <div className="devices-actions">
           <Button

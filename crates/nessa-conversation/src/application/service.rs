@@ -1410,15 +1410,21 @@ impl ConversationService {
 
     pub fn bind_setup_steps(&self, steps: Arc<super::SetupSteps>) {
         steps.publish_to(self.inner.live_changes.clone());
-        let _ = self.inner.setup.set(steps);
+        assert!(self.inner.setup.set(steps).is_ok(), "setup wired once");
     }
 
     pub fn bind_permission_rules(&self, rules: Arc<dyn PermissionRules>) {
-        let _ = self.inner.permission_rules.set(rules);
+        assert!(
+            self.inner.permission_rules.set(rules).is_ok(),
+            "permission_rules wired once"
+        );
     }
 
     pub fn bind_telemetry(&self, telemetry: nessa_telemetry::Telemetry) {
-        let _ = self.inner.telemetry.set(telemetry);
+        assert!(
+            self.inner.telemetry.set(telemetry).is_ok(),
+            "telemetry wired once"
+        );
     }
     pub(crate) fn telemetry(&self) -> nessa_telemetry::Telemetry {
         self.inner.telemetry.get().cloned().unwrap_or_default()

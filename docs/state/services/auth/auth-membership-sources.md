@@ -102,7 +102,7 @@ The verifier returns an `ExternalIdentity` with these facts and nothing vendor-s
 
 **Names.** A hosted person's first name comes from the invite, else from the provider's profile, and is written only while the person has no name. After that only an admin renames them ([names](auth-person-names.md), amended: the first name of a hosted person may come from the invite or the provider).
 
-**Email rule.** An email counts only when the token says `email_verified` is true. A provider that does not send that claim cannot be used with the roster. Emails are compared after trimming and ASCII lower-casing; an address with other characters must match exactly.
+**Email rule.** An email counts only when the token says `email_verified` is true. Microsoft Entra does not send that claim. For an issuer on Microsoft's own sign-in hosts, its optional claim `xms_edov` (the email's domain is verified by the tenant) counts instead when `email_verified` is absent. Any other provider that does not send `email_verified` cannot be used with the roster. Emails are compared after trimming and ASCII lower-casing; an address with other characters must match exactly.
 
 ## Who decides standing
 

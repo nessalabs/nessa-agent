@@ -1,10 +1,14 @@
 #!/usr/bin/env node
 import { pathToFileURL } from "node:url"
 
-import { changedPaths, gitBase, gitOutput } from "./check-changed.mjs"
+import { changedPaths, gitBase, gitOutput } from "./diff-plan-support.mjs"
 import { filesystemTestsFor } from "./check-frontend-inputs.mjs"
 import { inertPath } from "./documentation-only.mjs"
-import { productOutputs, protocolOutputs } from "./product-protocol/outputs.mjs"
+import {
+  clientAreaOutputs,
+  productOutputs,
+  protocolOutputs,
+} from "./product-protocol/outputs.mjs"
 
 const startsWith =
   (...prefixes) =>
@@ -44,6 +48,7 @@ const PROTOCOL = either(
     "scripts/generate-product-protocol.mjs",
     ...Object.values(protocolOutputs).map(({ path }) => path),
     ...Object.values(productOutputs),
+    ...clientAreaOutputs,
   ),
 )
 

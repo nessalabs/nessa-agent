@@ -49,10 +49,7 @@ import {
   selectSessionListChosen,
   selectSidebarOpen,
 } from "../../adapters/store/selectors"
-import {
-  openReviewEvent,
-  waitingReviewNotices,
-} from "../../adapters/gateway/review-notices"
+import { openReview, waitingReviewNotices } from "../../adapters/gateway/review-notices"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../../../ui/menu"
 import { PaneMenuItems } from "../panes/pane-menu"
 import { SessionsInSidebar } from "./sessions-in-sidebar"
@@ -61,7 +58,7 @@ import { ThreeColumns } from "./three-columns"
 import { WorkspaceShell, type SidebarRegion } from "./workspace-shell"
 import { SidebarFrame } from "../source-list/sidebar-frame"
 import { PlaceAttentionProvider, type PlaceAttention } from "../chrome/sidebar-view"
-import { openPlaceEvent } from "../../adapters/open-place"
+import { openPlace } from "../../adapters/open-place"
 import { sidebarLimits } from "../../model/window-fit"
 
 let host: HTMLDivElement
@@ -799,7 +796,7 @@ describe("the sidebar's Places view", () => {
     const shown = () => selectSidebarOpen(store.getState())
     expect(shown()).toBe(false)
     await act(async () => {
-      window.dispatchEvent(openPlaceEvent("devices"))
+      openPlace("devices")
     })
     expect(mark()?.dataset.view).toBe("places")
     expect(shown()).toBe(true)
@@ -1511,7 +1508,7 @@ describe("a review notice opens its conversation", () => {
     const { store, root, shown, load } = await shell()
     const before = shown()
     await act(async () => {
-      window.dispatchEvent(openReviewEvent("b"))
+      openReview("b")
     })
     expect(shown()).toEqual(before)
     await load()
@@ -1527,7 +1524,7 @@ describe("a review notice opens its conversation", () => {
     notices.apply([waitingIn("b")])
     const { root, shown, load } = await shell()
     await act(async () => {
-      window.dispatchEvent(openReviewEvent("b"))
+      openReview("b")
     })
     notices.apply([])
     await load()

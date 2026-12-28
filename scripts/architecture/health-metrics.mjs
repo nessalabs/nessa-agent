@@ -7,6 +7,7 @@ import { fileURLToPath, pathToFileURL } from "node:url"
 import { testCodeFiles, withoutTestItems } from "./policy-engine.mjs"
 import { crateSizes, rebuildCosts } from "./rebuild-cost.mjs"
 import { maskRustNonCode } from "./rust-boundaries.mjs"
+import { WINDOW_CUSTOM_EVENT_ALLOWLIST } from "./window-custom-events.mjs"
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..")
 
@@ -175,12 +176,18 @@ export function scanImplicitState(repoRoot) {
       !name.includes(".spec.")
     )
   })) {
+    const rel = relative(repoRoot, file).replace(/\\/g, "/")
     const text = readFileSync(file, "utf8")
-    windowCustomEventCount += (text.match(/\bnew CustomEvent\(/g) ?? []).length
+    if (!WINDOW_CUSTOM_EVENT_ALLOWLIST.has(rel)) {
+      windowCustomEventCount += (text.match(/\bnew CustomEvent(?:<[^>]*>)?\(/g) ?? [])
+        .length
+    }
     for (const line of text.split("\n")) {
-      if (
-        /^(?:export\s+)?const\s+[A-Za-z0-9_]+\s*=\s*new\s+(?:Map|Set)\s*[<(]/.test(line)
-      ) {
+      const match =
+        /^(?:export\s+)?const\s+[A-Za-z0-9_]+(?:\s*:\s*([^=]+?))?\s*=\s*new\s+(?:Map|Set)\s*[<(]/.exec(
+          line,
+        )
+      if (match && (!match[1] || /^(?:Map|Set)\b/.test(match[1].trim()))) {
         tsModuleMutableMapSetCount += 1
       }
     }

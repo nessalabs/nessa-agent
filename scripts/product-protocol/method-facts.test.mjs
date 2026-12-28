@@ -6,7 +6,7 @@ import {
   changesWithoutRequestId,
   methodFacts,
   neverGivenCodes,
-  typescriptMethodRules,
+  typescriptMethodRuleRows,
   withoutListedErrors,
 } from "./method-facts.mjs"
 import {
@@ -16,8 +16,12 @@ import {
   sharedErrorEntries,
   sharedErrorFields,
 } from "./method-types.mjs"
-import { productOutputs } from "./outputs.mjs"
-import { publishedMethodTypes } from "./published-contract.mjs"
+import {
+  publishedMethodTypes,
+  publishedTsMethodMap,
+  publishedTsMethodRules,
+  publishedTsSharedTypes,
+} from "./published-contract.mjs"
 import { commonTimeLimits, ownedTimeLimits } from "./time-limits.mjs"
 
 const at = (path) => new URL(`../../${path}`, import.meta.url)
@@ -27,9 +31,7 @@ const table = json("method-facts.json").methods
 const sharedErrors = sharedErrorEntries(json("manifest.json").sharedErrors)
 const methods = json("manifest.json").methods
 const defs = json("v1.json").$defs
-const product = await import(
-  new URL("../../packages/nessa-client/src/generated/product.ts", import.meta.url)
-)
+const product = await publishedTsSharedTypes()
 const budgets = JSON.parse(read("protocol/defaults/agent-startup-budgets.json"))
 const timeLimits = {
   common: commonTimeLimits(json("method-facts.json").timeLimits),
@@ -195,27 +197,24 @@ test("[CONTRACT-014|test|the-count-only-falls] a new change takes a request id",
 })
 
 test("[CONTRACT-015|test|missing-means-careful] the client's table leaves out only the careful default", async () => {
-  const { productMethodRules } = await import(at(productOutputs.methodRules))
+  const { productMethodRules } = await publishedTsMethodRules()
   const careful = { changes: true, repeat: "once", requestId: false }
   for (const [method, { anyErrorDetails: _, ...rule }] of Object.entries(facts))
     assert.deepEqual(productMethodRules[method] ?? careful, rule, method)
   assert.equal(Object.hasOwn(productMethodRules, "window.openTab"), false)
-  assert.doesNotMatch(
-    typescriptMethodRules({ "a.b": careful }, timeLimits.common),
-    /"a\.b"/,
-  )
+  assert.doesNotMatch(typescriptMethodRuleRows({ "a.b": careful }).join("\n"), /"a\.b"/)
   assert.match(
-    typescriptMethodRules({ "a.b": { ...careful, requestId: true } }, timeLimits.common),
+    typescriptMethodRuleRows({ "a.b": { ...careful, requestId: true } }).join("\n"),
     /"a\.b": \{"changes":true,"repeat":"once","requestId":true\}/,
   )
   assert.match(
-    typescriptMethodRules({ "a.b": { ...careful, errors: ["c"] } }, timeLimits.common),
+    typescriptMethodRuleRows({ "a.b": { ...careful, errors: ["c"] } }).join("\n"),
     /"a\.b": \{.*"errors":\["c"\]\}/,
   )
 })
 
 test("[CONTRACT-016|test|only-a-changes-own-id] only the id of the call itself leaves the client's params", () => {
-  const map = read(productOutputs.methodMap)
+  const map = publishedTsMethodMap()
   const params = (method) =>
     map.match(
       new RegExp(`"${method.replaceAll(".", "\\.")}": \\{\\s*params: ([^\\n;]+)`),
@@ -231,8 +230,10 @@ test("[CONTRACT-016|test|only-a-changes-own-id] only the id of the call itself l
     .filter(([, , body]) => /requestId: true/.test(body))
     .map(([, method]) => method)
   assert.deepEqual(
-    flagged,
-    Object.keys(facts).filter((method) => facts[method].requestId),
+    flagged.sort(),
+    Object.keys(facts)
+      .filter((method) => facts[method].requestId)
+      .sort(),
   )
   const once = { changes: true, repeat: "once" }
   const issued = { requestId: { pattern: "^x$" } }
@@ -312,7 +313,7 @@ test("[CONTRACT-026|test|beside-listed-errors-only] what goes beside any reason 
 
 test("[CONTRACT-018|test|both-sides-have-the-codes] Rust and TypeScript name exactly the listed codes", () => {
   const rust = publishedMethodTypes()
-  const map = read(productOutputs.methodMap)
+  const map = publishedTsMethodMap()
   const codesIn = (text) =>
     [...text.matchAll(/"([A-Za-z0-9_]+)"/g)].map(([, code]) => code)
   const listed = Object.keys(facts).filter((method) => facts[method].errors)

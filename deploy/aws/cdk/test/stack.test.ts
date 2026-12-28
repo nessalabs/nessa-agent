@@ -31,8 +31,22 @@ const gatewayRole = () => {
 }
 const gatewayInstance = () =>
   ofType("AWS::EC2::Instance").find(([id]) => id.startsWith("Gateway"))![1]
+const people = () => {
+  const [condition, given, otherwise] = gatewayRole().Properties.Policies[1]["Fn::If"]
+  assert.equal(condition, "MakesSignIn")
+  assert.deepEqual(otherwise, { Ref: "AWS::NoValue" })
+  return given.PolicyDocument.Statement as any[]
+}
 const statements = () =>
-  gatewayRole().Properties.Policies[0].PolicyDocument.Statement as any[]
+  [...gatewayRole().Properties.Policies[0].PolicyDocument.Statement, ...people()] as any[]
+const bootScript = readFileSync(
+  new URL("../lib/boot/gateway-boot.sh", import.meta.url),
+  "utf8",
+)
+const setupScript = readFileSync(
+  new URL("../lib/boot/gateway-setup.sh", import.meta.url),
+  "utf8",
+)
 
 test("[AWSDEP-001|test|committed-template-current] the committed template is what the app synthesizes", () => {
   assert.equal(readFileSync(TEMPLATE_PATH, "utf8"), body)
@@ -76,10 +90,10 @@ test("[AWSDEP-002|test|kept-on-delete] what holds a team's data is kept when the
 
 test("[AWSDEP-003|test|exact-statements] the gateway role holds exactly these statements", () => {
   assert.deepEqual(
-    gatewayRole().Properties.Policies[0].PolicyDocument,
+    { Version: "2012-10-17", Statement: statements() },
     JSON.parse(readFileSync(new URL("./gateway-policy.json", import.meta.url), "utf8")),
   )
-  assert.equal(gatewayRole().Properties.Policies.length, 1)
+  assert.equal(gatewayRole().Properties.Policies.length, 2)
   assert.equal(gatewayRole().Properties.ManagedPolicyArns, undefined)
 })
 
@@ -244,17 +258,155 @@ test("[AWSDEP-006|test|boots-the-named-release] the gateway's boot script fits i
   }
   collect(gateway.Properties.UserData)
   const literal = leaves.join("")
-  assert.ok(literal.length < 10_500, `${literal.length} bytes before values`)
+  assert.ok(literal.length < 4_000, `${literal.length} bytes before values`)
   assert.ok(literal.includes("[scripts-user, always]"))
   assert.ok(literal.includes("sha256sum --check"))
 })
 
-function sandboxSettings(image: string, compute = "ec2"): string[] {
-  const script = readFileSync(
-    new URL("../lib/boot/gateway-boot.sh", import.meta.url),
-    "utf8",
+test("[AWSDEP-024|test|setup-comes-with-the-release] the template installs the release it checked, and that release's own script sets the machine up", () => {
+  const steps = [
+    '$work/bundle.tar.zst" | sha256sum --check --status\n',
+    'ln -sfn "/opt/nessa/$NESSA_VERSION" /opt/nessa/current\n',
+    "/opt/nessa/current/nessa deployment aws-gateway-setup > /opt/nessa/gateway-setup\n",
+    "bash /opt/nessa/gateway-setup\n",
+  ].map((step) => bootScript.indexOf(step))
+  assert.ok(
+    steps.every((at) => at >= 0),
+    JSON.stringify(steps),
   )
-  const found = script.match(/^sandbox_settings\(\) \{\n[\s\S]*?\n\}(?=\n\n)/m)
+  assert.deepEqual(
+    steps,
+    [...steps].sort((a, b) => a - b),
+  )
+  assert.ok(bootScript.startsWith("set -euo pipefail\n"))
+  assert.ok(!body.includes("switch_front"))
+})
+
+function identitySettings(provider: string) {
+  const found = setupScript.match(/^identity_settings\(\) \{\n[\s\S]*?\n\}(?=\n\n)/m)
+  assert.ok(found, "identity_settings is in the setup script")
+  const run = spawnSync(
+    "bash",
+    ["-c", `set -euo pipefail\n${found[0]}\nidentity_settings\n`],
+    {
+      env: {
+        PATH: process.env.PATH,
+        NESSA_IDENTITY_PROVIDER: provider,
+        NESSA_IDENTITY_ISSUER: "https://login.example.com",
+        NESSA_IDENTITY_CLIENT_ID: "nessa-app",
+        NESSA_IDENTITY_USER_POOL_ID: provider === "cognito" ? "eu-west-1_Ab1" : "",
+        NESSA_IDENTITY_ADMIN_ROLE: "admins",
+        NESSA_ADMIN_EMAIL: "ada@example.com",
+      },
+      encoding: "utf8",
+    },
+  )
+  return { status: run.status, lines: run.stdout.split("\n").filter(Boolean) }
+}
+
+test("[AWSDEP-023|test|the-gateway-is-told-one-sign-in] the gateway is told the pool's settings or the company's, never both", () => {
+  const shared = [
+    "NESSA_IDENTITY_ISSUER=https://login.example.com",
+    "NESSA_IDENTITY_CLIENT_ID=nessa-app",
+  ]
+  assert.deepEqual(identitySettings("cognito"), {
+    status: 0,
+    lines: [
+      "NESSA_IDENTITY_PROVIDER=cognito",
+      ...shared,
+      "NESSA_IDENTITY_USER_POOL_ID=eu-west-1_Ab1",
+      "NESSA_IDENTITY_ADMIN_ROLE=admins",
+    ],
+  })
+  assert.deepEqual(identitySettings("oidc"), {
+    status: 0,
+    lines: [
+      "NESSA_IDENTITY_PROVIDER=oidc",
+      ...shared,
+      "NESSA_IDENTITY_MEMBERS=roster",
+      "NESSA_IDENTITY_FIRST_ADMIN=ada@example.com",
+    ],
+  })
+  assert.notEqual(identitySettings("other").status, 0)
+  assert.ok(setupScript.includes("\nidentity_settings >> /etc/nessa/gateway.env\n"))
+  assert.equal(setupScript.match(/NESSA_IDENTITY_PROVIDER=/g)?.length, 1)
+})
+
+test("[AWSDEP-023|test|a-companys-sign-in-makes-no-pool] with the company's sign-in nothing of Cognito is made, allowed or answered", () => {
+  assert.deepEqual(template.Conditions.MakesSignIn, {
+    "Fn::Equals": [{ Ref: "IdentityIssuer" }, ""],
+  })
+  const conditional = resources
+    .filter(([, resource]) => resource.Condition === "MakesSignIn")
+    .map(([id]) => id)
+  assert.deepEqual(
+    conditional,
+    resources
+      .filter(([, resource]) => resource.Type.startsWith("AWS::Cognito::"))
+      .map(([id]) => id),
+  )
+  assert.equal(conditional.length, 6)
+  assert.deepEqual(
+    people().map((statement) => statement.Sid),
+    ["InviteAndRemovePeople"],
+  )
+  const always = JSON.stringify(gatewayRole().Properties.Policies[0])
+  assert.ok(!always.includes("cognito"))
+
+  const without = (value: any): any => {
+    if (Array.isArray(value)) return value.map(without)
+    if (value === null || typeof value !== "object") return value
+    const chosen = value["Fn::If"]
+    if (chosen?.[0] === "MakesSignIn") return without(chosen[2])
+    return Object.fromEntries(
+      Object.entries(value).map(([key, each]) => [key, without(each)]),
+    )
+  }
+  const left = JSON.stringify([
+    resources
+      .filter(([id]) => !conditional.includes(id))
+      .map(([, each]) => without(each)),
+    Object.values(template.Outputs as Record<string, any>)
+      .filter((output) => output.Condition !== "MakesSignIn")
+      .map(without),
+  ])
+  for (const id of conditional) assert.ok(!left.includes(id), id)
+  assert.deepEqual(
+    Object.entries(template.Outputs as Record<string, any>)
+      .filter(([, output]) => output.Condition === "MakesSignIn")
+      .map(([name]) => name)
+      .sort(),
+    ["UserPoolClientId", "UserPoolDomain", "UserPoolId", "UserPoolIssuer"],
+  )
+})
+
+test("[AWSDEP-023|test|half-a-sign-in-is-refused] the stack takes the address and the client id together or not at all", () => {
+  assert.equal(template.Parameters.IdentityIssuer.Default, "")
+  assert.equal(template.Parameters.IdentityClientId.Default, "")
+  const holds = (value: any, given: Record<string, string>): any => {
+    if (typeof value === "string") return value
+    const [[kind, inner]] = Object.entries(value) as [string, any][]
+    if (kind === "Ref") return given[inner]
+    const each = inner.map((one: any) => holds(one, given))
+    if (kind === "Fn::Equals") return each[0] === each[1]
+    if (kind === "Fn::Not") return !each[0]
+    if (kind === "Fn::And") return each.every(Boolean)
+    assert.equal(kind, "Fn::Or")
+    return each.some(Boolean)
+  }
+  const takes = (IdentityIssuer: string, IdentityClientId: string) =>
+    holds(template.Rules.SignInIsWhole.Assertions[0].Assert, {
+      IdentityIssuer,
+      IdentityClientId,
+    })
+  assert.equal(takes("", ""), true)
+  assert.equal(takes("https://login.example.com", "nessa"), true)
+  assert.equal(takes("https://login.example.com", ""), false)
+  assert.equal(takes("", "nessa"), false)
+})
+
+function sandboxSettings(image: string, compute = "ec2"): string[] {
+  const found = setupScript.match(/^sandbox_settings\(\) \{\n[\s\S]*?\n\}(?=\n\n)/m)
   assert.ok(found, "sandbox_settings is in the boot script")
   const run = spawnSync(
     "bash",
@@ -294,22 +446,14 @@ test("[AWSDEP-006|test|no-sandboxes-without-an-image] the gateway is told to run
     `NESSA_SANDBOX_IMAGE=${image}`,
   ])
   assert.deepEqual(sandboxSettings("", "boat"), [])
-  const script = readFileSync(
-    new URL("../lib/boot/gateway-boot.sh", import.meta.url),
-    "utf8",
-  )
-  assert.equal(script.match(/NESSA_SANDBOX_PROVIDER=/g)?.length, 1)
-  assert.ok(/^NESSA_BLOB_REGION=\$NESSA_AWS_REGION$/m.test(script))
-  assert.ok(script.includes("\nsandbox_settings >> /etc/nessa/gateway.env\n"))
-  assert.ok(/^NESSA_BLOB_PREFIX=d_\$NESSA_DEPLOYMENT_ID\/$/m.test(script))
+  assert.equal(setupScript.match(/NESSA_SANDBOX_PROVIDER=/g)?.length, 1)
+  assert.ok(/^NESSA_BLOB_REGION=\$NESSA_AWS_REGION$/m.test(setupScript))
+  assert.ok(setupScript.includes("\nsandbox_settings >> /etc/nessa/gateway.env\n"))
+  assert.ok(/^NESSA_BLOB_PREFIX=d_\$NESSA_DEPLOYMENT_ID\/$/m.test(setupScript))
 })
 
 test("[AWSDEP-006|test|checks-the-database-before-it-starts] the gateway starts only after its database is checked against the release", () => {
-  const script = readFileSync(
-    new URL("../lib/boot/gateway-boot.sh", import.meta.url),
-    "utf8",
-  )
-  const unit = script.slice(script.indexOf("nessa-gateway.service <<"))
+  const unit = setupScript.slice(setupScript.indexOf("nessa-gateway.service <<"))
   const steps = [
     "ExecStartPre=/opt/nessa/database-env\n",
     "ExecStartPre=/opt/nessa/current/nessa deployment check\n",
@@ -323,16 +467,12 @@ test("[AWSDEP-006|test|checks-the-database-before-it-starts] the gateway starts 
     steps,
     [...steps].sort((a, b) => a - b),
   )
-  assert.ok(!script.includes("--provision-local"))
-  assert.ok(!script.includes("auth init"))
+  assert.ok(!setupScript.includes("--provision-local"))
+  assert.ok(!setupScript.includes("auth init"))
 })
 
 function sandboxRoot(provider: string, refusals = 0) {
-  const script = readFileSync(
-    new URL("../lib/boot/gateway-boot.sh", import.meta.url),
-    "utf8",
-  )
-  const found = script.match(
+  const found = setupScript.match(
     /^cat > \/opt\/nessa\/sandbox-root <<'SCRIPT'\n([\s\S]*?)\nSCRIPT$/m,
   )
   assert.ok(found, "the sandbox root step is in the boot script")
@@ -413,11 +553,7 @@ test("[AWSDEP-006|test|brings-in-a-sandbox-root-before-it-starts] a gateway told
   assert.equal(refused.waited, 5)
   assert.deepEqual(refused.left, [], "the key does not outlive a refused import")
 
-  const script = readFileSync(
-    new URL("../lib/boot/gateway-boot.sh", import.meta.url),
-    "utf8",
-  )
-  const unit = script.slice(script.indexOf("nessa-gateway.service <<"))
+  const unit = setupScript.slice(setupScript.indexOf("nessa-gateway.service <<"))
   const steps = [
     "ExecStartPre=/opt/nessa/current/nessa deployment check\n",
     "ExecStartPre=/opt/nessa/sandbox-root\n",
@@ -434,12 +570,8 @@ test("[AWSDEP-006|test|brings-in-a-sandbox-root-before-it-starts] a gateway told
 })
 
 function switched(gateway: string, health: string, start = "starts") {
-  const script = readFileSync(
-    new URL("../lib/boot/gateway-boot.sh", import.meta.url),
-    "utf8",
-  )
   const functions = ["serves_release", "switch_front"].map((name) => {
-    const found = script.match(
+    const found = setupScript.match(
       new RegExp(`^${name}\\(\\) \\{\\n[\\s\\S]*?\\n\\}(?=\\n\\n)`, "m"),
     )
     assert.ok(found, `${name} is in the boot script`)
@@ -530,13 +662,9 @@ test("[AWSDEP-011|test|the-health-answer-names-the-installed-release] the front 
   assert.ok(late.front?.includes('header @health X-Nessa-Release "0.3.0"'))
   assert.ok(late.front?.includes("reverse_proxy 127.0.0.1:7420"))
 
-  const [, gateway] = ofType("AWS::EC2::Instance").find(([id]) =>
-    id.startsWith("Gateway"),
-  )!
-  const script = JSON.stringify(gateway.Properties.UserData)
-  assert.ok(script.includes("switch_front() {"))
-  assert.ok(script.trimEnd().includes("nessa-gateway.service\\nswitch_front\\n"))
-  assert.ok(!script.includes("restart caddy.service nessa-gateway.service"))
+  assert.ok(setupScript.includes("switch_front() {"))
+  assert.ok(setupScript.endsWith("nessa-gateway.service\nswitch_front\n"))
+  assert.ok(!setupScript.includes("restart caddy.service nessa-gateway.service"))
 })
 
 test("[AWSDEP-002|test|private-and-encrypted] the database and the blobs are private, encrypted and reached over TLS", () => {
@@ -608,7 +736,7 @@ test("[AWSDEP-001|test|body-only] the template needs no Lambda, custom resource 
     assert.notEqual(type, "AWS::Lambda::Function")
     assert.notEqual(type, "AWS::CloudFormation::CustomResource")
   }
-  assert.equal(template.Rules, undefined)
+  assert.deepEqual(Object.keys(template.Rules), ["SignInIsWhole"])
   assert.ok(!Object.keys(template.Parameters).includes("BootstrapVersion"))
 })
 

@@ -2443,6 +2443,14 @@ pub struct AwsSetupForm {
     pub gateway_address: String,
     pub admin_email: String,
     pub sizes: AwsSetupSizes,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sign_in: Option<AwsSetupSignIn>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AwsSetupSignIn {
+    pub issuer: String,
+    pub client_id: String,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum AwsGatewaySize {
@@ -2583,6 +2591,8 @@ pub struct AwsSetupGetGatewayResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub point_at: Option<String>,
     pub recorded: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issuer: Option<String>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum AwsSignInStep {

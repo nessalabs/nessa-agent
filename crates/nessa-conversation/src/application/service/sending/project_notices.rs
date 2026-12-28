@@ -292,7 +292,10 @@ fn ids<'a>(notices: impl IntoIterator<Item = &'a WaitingNotice>) -> Vec<i64> {
 
 impl ConversationService {
     pub fn bind_project_notices(&self, store: Arc<dyn ProjectNoticeStore>) {
-        let _ = self.inner.sending.project_notices.store.set(store);
+        assert!(
+            self.inner.sending.project_notices.store.set(store).is_ok(),
+            "project_notices.store wired once"
+        );
     }
 
     fn project_notices(&self) -> Option<&Arc<dyn ProjectNoticeStore>> {

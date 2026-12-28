@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process"
 import { existsSync, readFileSync } from "node:fs"
 import { pathToFileURL } from "node:url"
 
-import { changedPaths, gitBase, gitOutput } from "./check-changed.mjs"
+import { changedPaths, gitBase, gitOutput } from "./diff-plan-support.mjs"
 import { canBuildTheHost } from "./desktop/host-build.mjs"
 
 const HOST = "src-tauri"

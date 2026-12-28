@@ -1,7 +1,7 @@
 use super::{
     reaches_route53, AwsDoors, AwsFiles, CloudFormationStacks, GatewayRelease, KeyExport, NoZones,
-    ProfileKeys, Reach, Route53Zones, SignedInKeys, SsmHostImages, Template, ROUTE53_ENDPOINT,
-    ROUTE53_REGION,
+    OpenIdSignIns, ProfileKeys, Reach, Route53Zones, SignedInKeys, SsmHostImages, Template,
+    ROUTE53_ENDPOINT, ROUTE53_REGION,
 };
 use crate::application::{Accounts, GatewayOrigin, Opened, Served, StackError, Zones};
 use crate::domain::Profile;
@@ -115,6 +115,13 @@ impl Accounts for ProfileAccounts {
             self.template.clone(),
             images,
             zones,
+            Arc::new(OpenIdSignIns::new(
+                self.timing.call,
+                match &self.reach {
+                    Reach::Aws => None,
+                    Reach::StandIn(endpoint) => Some(endpoint.clone()),
+                },
+            )?),
             self.timing.poll,
         ));
         let origin: Arc<dyn GatewayOrigin> = match &self.reach {

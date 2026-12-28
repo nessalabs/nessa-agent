@@ -112,8 +112,14 @@ const said =
 const assignedBefore =
   /(?<![\w$-])([A-Za-z][\w-]{0,63})["']?[ \t]{0,3}[=:][ \t]{0,3}["'`]?$/
 
-const secretWords = new Set(["KEY", "TOKEN", "SECRET", "PASSWORD", "APIKEY"])
-const plainNames = new Set([
+const secretWords: ReadonlySet<string> = new Set([
+  "KEY",
+  "TOKEN",
+  "SECRET",
+  "PASSWORD",
+  "APIKEY",
+])
+const plainNames: ReadonlySet<string> = new Set([
   "KEY",
   "TOKEN",
   "SECRET",

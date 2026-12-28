@@ -479,7 +479,10 @@ impl ConversationService {
     }
 
     pub fn bind_thread_reports(&self, store: Arc<dyn ThreadReportStore>) {
-        let _ = self.inner.sending.thread_reports.store.set(store);
+        assert!(
+            self.inner.sending.thread_reports.store.set(store).is_ok(),
+            "thread_reports.store wired once"
+        );
     }
 
     pub async fn report_thread_turn(

@@ -13,9 +13,15 @@ import {
 } from "./product-protocol/pairing-values.mjs"
 import { rustWireShapes } from "./product-protocol/rust-wire-shapes.mjs"
 import { validateRefusedNulls } from "./product-protocol/rust-types.mjs"
-import { eventAreas, placedByHand, shapeAreas } from "./product-protocol/areas.mjs"
+import {
+  eventAreas,
+  placedByHand,
+  SHARED,
+  shapeAreas,
+} from "./product-protocol/areas.mjs"
 import { gatewayMethodsRust } from "./product-protocol/gateway-methods.mjs"
 import { rustContract } from "./product-protocol/rust-contract.mjs"
+import { tsContract } from "./product-protocol/ts-contract.mjs"
 import { eventMetadataRules } from "./product-protocol/event-metadata.mjs"
 import { pairingDirectory, productOutputs } from "./product-protocol/outputs.mjs"
 import {
@@ -25,13 +31,10 @@ import {
   permissionsTs,
 } from "./product-protocol/permissions.mjs"
 import { buildSurfaceCatalog } from "./product-protocol/surface-catalog.mjs"
-import {
-  answerShapes,
-  answerShapesTypescript,
-} from "./product-protocol/answer-shapes.mjs"
+import { answerShapes } from "./product-protocol/answer-shapes.mjs"
 import { errorEnumsByMethod } from "./product-protocol/method-errors.mjs"
-import { methodGroups, typescriptGroups } from "./product-protocol/method-groups.mjs"
-import { methodFacts, typescriptMethodRules } from "./product-protocol/method-facts.mjs"
+import { methodGroups } from "./product-protocol/method-groups.mjs"
+import { methodFacts } from "./product-protocol/method-facts.mjs"
 import { commonTimeLimits, ownedTimeLimits } from "./product-protocol/time-limits.mjs"
 import {
   errorDetailShapes,
@@ -39,8 +42,6 @@ import {
   rustValues,
   sharedErrorEntries,
   sharedErrorFields,
-  typescriptMethodMap,
-  typescriptSharedErrors,
 } from "./product-protocol/method-types.mjs"
 import {
   appRightConversionsRust,
@@ -462,70 +463,82 @@ function nullableReference(node) {
 function doc(description) {
   return description ? `/** ${description.replaceAll("*/", "* /")} */\n` : ""
 }
-let ts =
-  "/* eslint-disable */\n/* Generated from protocol/product/v1.json and manifest.json. Do not edit. */\n"
 const areaTable = JSON.parse(
   readFileSync(resolve(root, "protocol/product/areas.json"), "utf8"),
 )
+const placedShapes = shapeAreas({
+  defs: schema.$defs,
+  methods: productMethods,
+  events: manifest.events,
+  names,
+  errorEnums,
+  errorDetails,
+  declared: placedByHand(areaTable.shapes, "shape"),
+})
+const placedEvents = eventAreas({
+  events: manifest.events,
+  names,
+  declared: placedByHand(areaTable.events, "event"),
+})
 const rustPieces = rustContract({
   defs: schema.$defs,
-  areas: shapeAreas({
-    defs: schema.$defs,
-    methods: productMethods,
-    events: manifest.events,
-    names,
-    errorEnums,
-    errorDetails,
-    declared: placedByHand(areaTable.shapes, "shape"),
-  }),
+  areas: placedShapes,
   limits: placedByHand(areaTable.limits, "limit"),
-  events: eventAreas({
-    events: manifest.events,
-    names,
-    declared: placedByHand(areaTable.events, "event"),
-  }),
+  events: placedEvents,
   errorEnums,
 })
+const tsPieces = tsContract({
+  defs: schema.$defs,
+  areas: placedShapes,
+  events: placedEvents,
+})
 for (const [name, def] of Object.entries(schema.$defs)) {
-  ts += doc(def.description)
+  let shapeTs = doc(def.description)
   if (def.enum) {
     const pascal = (value) =>
       value
         .split(/[_.-]/)
         .map((p) => p[0].toUpperCase() + p.slice(1))
         .join("")
-    ts += `export const ${name} = ${JSON.stringify(Object.fromEntries(def.enum.map((v) => [pascal(v), v])))} as const\nexport type ${name} = typeof ${name}[keyof typeof ${name}]\n`
+    shapeTs += `export const ${name} = ${JSON.stringify(Object.fromEntries(def.enum.map((v) => [pascal(v), v])))} as const\nexport type ${name} = typeof ${name}[keyof typeof ${name}]\n`
     let rust = `#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]\npub enum ${name} {${def.enum.map((value) => `#[serde(rename = ${JSON.stringify(value)})] ${pascal(value)}`).join(",")}}\n`
     rust += `impl ${name} { pub fn as_str(self) -> &'static str { match self {${def.enum.map((v) => `Self::${pascal(v)} => ${JSON.stringify(v)}`).join(",")} } } }\n`
     if (def["x-close-policy"]) {
-      ts += `export const sessionClosePolicy = ${JSON.stringify(def["x-close-policy"])} as const\n`
+      shapeTs += `export const sessionClosePolicy = ${JSON.stringify(def["x-close-policy"])} as const\n`
       rust += `impl ${name} { pub fn web_socket_code(self) -> u16 { match self {${def.enum.map((v) => `Self::${pascal(v)} => ${def["x-close-policy"][v].webSocketCode}`).join(",")} } } pub fn retryable(self) -> bool { match self {${def.enum.map((v) => `Self::${pascal(v)} => ${def["x-close-policy"][v].retryable}`).join(",")} } } }\n`
     }
+    tsPieces.shape(name, shapeTs)
     rustPieces.shape(name, rust)
     continue
   }
   if (def.type === "integer" && !def.properties) {
-    ts += `export type ${name} = ${type(def, false)}\n`
+    shapeTs += `export type ${name} = ${type(def, false)}\n`
+    tsPieces.shape(name, shapeTs)
     rustPieces.shape(name, `pub type ${name} = ${type(def, true)};\n`)
     continue
   }
   if (def.type === "string" && !def.properties) {
-    ts += `export type ${name} = string\n`
+    shapeTs += `export type ${name} = string\n`
+    tsPieces.shape(name, shapeTs)
     rustPieces.shape(name, `pub type ${name} = String;\n`)
     continue
   }
-  ts += `export interface ${name} {\n`
+  shapeTs += `export interface ${name} {\n`
   let rust = `#[derive(${detailShapes.has(name) ? "Debug, Clone, PartialEq, Eq, " : ""}Deserialize, Serialize)]\n#[serde(rename_all = "camelCase", deny_unknown_fields)]\npub struct ${name} {\n`
   for (const [field, node] of Object.entries(def.properties)) {
     const optional = !def.required.includes(field)
-    ts += doc(node.description)
-    ts += `  ${field}${optional ? "?" : ""}: ${type(node, false)}\n`
+    shapeTs += doc(node.description)
+    shapeTs += `  ${field}${optional ? "?" : ""}: ${type(node, false)}\n`
     rust += `${optional ? `#[serde(default, ${node["x-refuses-null"] || node["x-keeps-null"] ? 'deserialize_with = "PRESENT", ' : ""}skip_serializing_if = "Option::is_none")]\n` : Array.isArray(node.type) || nullableReference(node) ? '#[serde(deserialize_with = "Option::deserialize")]\n' : ""}pub ${rustField(field)}: ${optional ? optionalRust(node) : type(node, true)},\n`
   }
-  ts += "}\n"
+  shapeTs += "}\n"
+  tsPieces.shape(name, shapeTs)
   rustPieces.shape(name, `${rust}}\n`)
 }
-ts += `export const vmLifetimeSeconds = ${JSON.stringify({ minimum: schema.$defs.VmLifetimeSeconds.minimum, maximum: schema.$defs.VmLifetimeSeconds.maximum })} as const\n`
+tsPieces.constant(
+  "machines",
+  `export const vmLifetimeSeconds = ${JSON.stringify({ minimum: schema.$defs.VmLifetimeSeconds.minimum, maximum: schema.$defs.VmLifetimeSeconds.maximum })} as const\n`,
+)
 
 function arrayBound(field, kind, keyword) {
   const arrays = Object.entries(schema.$defs).flatMap(([name, def]) =>
@@ -564,14 +577,23 @@ if (
 rustPieces.limit(
   `pub const MAX_ISSUE_COUNTS_PROJECTS: usize = ${maxIssueCountsProjects};\n`,
 )
-ts += `export const maxIssueCountsProjects = ${maxIssueCountsProjects} as const\n`
-ts += `export const nessaRelay = ${JSON.stringify(nessaRelay)} as const\n`
+tsPieces.constant(
+  "work",
+  `export const maxIssueCountsProjects = ${maxIssueCountsProjects} as const\n`,
+)
+tsPieces.constant(
+  SHARED,
+  `export const nessaRelay = ${JSON.stringify(nessaRelay)} as const\n`,
+)
 const followLimits = schema["x-followLimits"]
 for (const name of ["follows", "readsAtOnce", "askAgainMs", "writeMs"])
   if (!Number.isSafeInteger(followLimits?.[name]) || followLimits[name] <= 0)
     throw new Error(`Invalid follow limit: ${name}`)
 if (Object.keys(followLimits).length !== 4) throw new Error("Unknown follow limit")
-ts += `export const maxConnectionFollows = ${followLimits.follows} as const\n`
+tsPieces.constant(
+  SHARED,
+  `export const maxConnectionFollows = ${followLimits.follows} as const\n`,
+)
 rustPieces.limit(`pub const MAX_CONNECTION_FOLLOWS: usize = ${followLimits.follows};\n`)
 rustPieces.limit(
   `pub const MAX_CONNECTION_FOLLOW_READS: usize = ${followLimits.readsAtOnce};\n`,
@@ -589,7 +611,10 @@ if (
   Object.keys(otherLiveFeed).length > 0
 )
   throw new Error("Invalid x-liveFeed")
-ts += `export const liveFeedWire = ${JSON.stringify({ feedsOfOne, closeCode, took })} as const\n`
+tsPieces.constant(
+  SHARED,
+  `export const liveFeedWire = ${JSON.stringify({ feedsOfOne, closeCode, took })} as const\n`,
+)
 rustPieces.limit(`pub const MAX_LIVE_FEEDS_OF_ONE: usize = ${feedsOfOne};\n`)
 rustPieces.limit(`pub const LIVE_FEED_CLOSE_CODE: u16 = ${closeCode};\n`)
 rustPieces.limit(`pub const LIVE_FEED_TOOK: &str = ${JSON.stringify(took)};\n`)
@@ -618,7 +643,10 @@ if (
   incarnation.maxLength < incarnation.minLength
 )
   throw new Error("Invalid view cursor publication")
-ts += `export const maxViewCursorIncarnationLength = ${incarnation.maxLength} as const\n`
+tsPieces.constant(
+  SHARED,
+  `export const maxViewCursorIncarnationLength = ${incarnation.maxLength} as const\n`,
+)
 rustPieces.limit(
   `pub const MIN_VIEW_CURSOR_INCARNATION_CHARACTERS: usize = ${incarnation.minLength};\n`,
 )
@@ -647,8 +675,14 @@ rustPieces.limit(
 rustPieces.limit(
   `pub const LIBRARY_PAGE_BYTES: usize = ${libraryResult["x-pageBytes"]};\n`,
 )
-ts += `export const maxLibraryPage = ${library.limit.maximum} as const\n`
-ts += `export const maxLibraryQueryCharacters = ${library.query.maxLength} as const\n`
+tsPieces.constant(
+  "work",
+  `export const maxLibraryPage = ${library.limit.maximum} as const\n`,
+)
+tsPieces.constant(
+  "work",
+  `export const maxLibraryQueryCharacters = ${library.query.maxLength} as const\n`,
+)
 const simulatorLimits = {
   dragMs: schema.$defs.SimulatorDragParams.properties.milliseconds.maximum,
   textBytes: schema.$defs.SimulatorTypeParams.properties.text["x-utf8MaxBytes"],
@@ -668,7 +702,10 @@ rustPieces.limit(`pub const MAX_SIMULATOR_KEYS: usize = ${simulatorLimits.keys};
 rustPieces.limit(
   `pub const MAX_SIMULATOR_TEXT_BYTES: usize = ${simulatorLimits.textBytes};\n`,
 )
-ts += `export const simulatorLimits = ${JSON.stringify(simulatorLimits)} as const\n`
+tsPieces.constant(
+  "machines",
+  `export const simulatorLimits = ${JSON.stringify(simulatorLimits)} as const\n`,
+)
 const transcriptStates = schema.$defs.SessionView.properties.transcriptState.enum
 if (
   !Array.isArray(transcriptStates) ||
@@ -677,7 +714,10 @@ if (
   new Set(transcriptStates).size !== transcriptStates.length
 )
   throw new Error("Invalid transcript state publication")
-ts += `export const transcriptStates = ${JSON.stringify(transcriptStates)} as const\n`
+tsPieces.constant(
+  "sessions",
+  `export const transcriptStates = ${JSON.stringify(transcriptStates)} as const\n`,
+)
 rustPieces.limit(
   `pub const TRANSCRIPT_STATES: &[&str] = &[${transcriptStates.map((state) => JSON.stringify(state)).join(", ")}];\n`,
 )
@@ -1239,24 +1279,42 @@ for (const name of ["deadlineMs", "maxToolPages", "maxUiReads", "maxConcurrent"]
 rustPieces.limit(
   `pub const MCP_RESOURCE_TICKET_MS: u64 = ${bounds.mcpResourceTicketMs};\n`,
 )
-ts += `${doc(
-  "Passive source and delivery deadlines. The minimum request deadline is their sum and the travel time of every method; clients raise shorter configured timeouts to this floor.",
-)}export const passiveReadTiming = ${JSON.stringify(passiveReadTiming)} as const\n`
-ts += `${doc(
-  "How long an MCP App's calls can take the gateway: a destructive tool's review waits up to reviewDeadlineMs for the person, then the call itself up to callTimeoutMs; a resource read up to readTimeoutMs; clientAllowanceMs covers audit writes, the response and scheduling. callDeadlineMs is reviewDeadlineMs + callTimeoutMs + clientAllowanceMs. callDeadlineMs is the time limit of the methods, and a client waits the travel time longer, for mcpApps.callTool and mcpApps.sendMessage, each of which can wait on a review, and for mcpApps.getResource and mcpApps.setModelContext too, whose own steps fit within it; giving up sooner would drop an answer the gateway may still send. These bound a request to an open conversation. A closed one is opened first, the agent's launch and startup, and only then does the request's own budget, a review's among them, begin. No published deadline covers that opening, so a client that gives up then may still drop an answer the gateway sends later.",
-)}export const mcpAppCallTiming = ${JSON.stringify(mcpAppCallTiming)} as const\n`
-ts += `${doc(
-  "How mcpServers.check is bounded: one inspection runs at most deadlineMs, reads at most maxToolPages pages of tools and maxUiReads UI resources, and at most maxConcurrent run at once. The method's time limit is requestDeadlineMs, the deadline plus clientAllowanceMs for stopping the server, the audit records and the response; a client waits the travel time longer.",
-)}export const mcpServerInspect = ${JSON.stringify(mcpServerInspect)} as const\n`
-ts += `${doc(
-  "The SDK's rules for a stored MCP server, as x-mcpServerRules publishes them: at most maxServers servers, the managed one included; a name of 1 to nameMaxBytes bytes; at most maxArgs arguments of at most argMaxBytes bytes each; a variable name of 1 to environmentNameMaxBytes bytes. The gateway refuses past them (mcp_server_invalid); a client may refuse early by reading these.",
-)}export const mcpServerRules = ${JSON.stringify(mcpServerRules)} as const\n`
-ts += `${doc(
-  "A channel's bounds, as x-channelRules publishes them: at most maxChannels per person; a name of 1 to maxNameChars characters once trimmed; notes of at most maxNotesBytes bytes; at most maxResources files and folders of at most maxResourceBytes bytes of paths in all; each path at most maxPathBytes bytes. The gateway refuses past them (invalid_request, project_limit_reached); a client may refuse early by reading these.",
-)}export const channelRules = ${JSON.stringify(channelRules)} as const\n`
-ts += `${doc(
-  "Bounds the product schema puts on attachments and conversations, generated from it so no copy of a number can drift.",
-)}export const bounds = ${JSON.stringify(bounds)} as const\n`
+tsPieces.constant(
+  SHARED,
+  `${doc(
+    "Passive source and delivery deadlines. The minimum request deadline is their sum and the travel time of every method; clients raise shorter configured timeouts to this floor.",
+  )}export const passiveReadTiming = ${JSON.stringify(passiveReadTiming)} as const\n`,
+)
+tsPieces.constant(
+  SHARED,
+  `${doc(
+    "How long an MCP App's calls can take the gateway: a destructive tool's review waits up to reviewDeadlineMs for the person, then the call itself up to callTimeoutMs; a resource read up to readTimeoutMs; clientAllowanceMs covers audit writes, the response and scheduling. callDeadlineMs is reviewDeadlineMs + callTimeoutMs + clientAllowanceMs. callDeadlineMs is the time limit of the methods, and a client waits the travel time longer, for mcpApps.callTool and mcpApps.sendMessage, each of which can wait on a review, and for mcpApps.getResource and mcpApps.setModelContext too, whose own steps fit within it; giving up sooner would drop an answer the gateway may still send. These bound a request to an open conversation. A closed one is opened first, the agent's launch and startup, and only then does the request's own budget, a review's among them, begin. No published deadline covers that opening, so a client that gives up then may still drop an answer the gateway sends later.",
+  )}export const mcpAppCallTiming = ${JSON.stringify(mcpAppCallTiming)} as const\n`,
+)
+tsPieces.constant(
+  SHARED,
+  `${doc(
+    "How mcpServers.check is bounded: one inspection runs at most deadlineMs, reads at most maxToolPages pages of tools and maxUiReads UI resources, and at most maxConcurrent run at once. The method's time limit is requestDeadlineMs, the deadline plus clientAllowanceMs for stopping the server, the audit records and the response; a client waits the travel time longer.",
+  )}export const mcpServerInspect = ${JSON.stringify(mcpServerInspect)} as const\n`,
+)
+tsPieces.constant(
+  SHARED,
+  `${doc(
+    "The SDK's rules for a stored MCP server, as x-mcpServerRules publishes them: at most maxServers servers, the managed one included; a name of 1 to nameMaxBytes bytes; at most maxArgs arguments of at most argMaxBytes bytes each; a variable name of 1 to environmentNameMaxBytes bytes. The gateway refuses past them (mcp_server_invalid); a client may refuse early by reading these.",
+  )}export const mcpServerRules = ${JSON.stringify(mcpServerRules)} as const\n`,
+)
+tsPieces.constant(
+  "sessions",
+  `${doc(
+    "A channel's bounds, as x-channelRules publishes them: at most maxChannels per person; a name of 1 to maxNameChars characters once trimmed; notes of at most maxNotesBytes bytes; at most maxResources files and folders of at most maxResourceBytes bytes of paths in all; each path at most maxPathBytes bytes. The gateway refuses past them (invalid_request, project_limit_reached); a client may refuse early by reading these.",
+  )}export const channelRules = ${JSON.stringify(channelRules)} as const\n`,
+)
+tsPieces.constant(
+  SHARED,
+  `${doc(
+    "Bounds the product schema puts on attachments and conversations, generated from it so no copy of a number can drift.",
+  )}export const bounds = ${JSON.stringify(bounds)} as const\n`,
+)
 const followedKinds = schema.$defs.SessionsFollowParams.properties.kinds
 if (
   !Number.isSafeInteger(followedKinds.minItems) ||
@@ -1272,18 +1330,10 @@ rustPieces.limit(
 rustPieces.limit(
   `pub const MAX_FOLLOWED_EVENT_KINDS: usize = ${followedKinds.maxItems};\n`,
 )
-ts += `/** Kind/metadata relationships derived from SessionEvent's JSON Schema conditionals. */\nexport const conversationEventMetadataRules = ${JSON.stringify(eventMetadataRules(schema))} as const\n`
-for (const [kind, entries] of [
-  ["Method", productMethods],
-  ["Event", manifest.events],
-]) {
-  const key = (name) =>
-    name
-      .split(".")
-      .map((part) => part[0].toUpperCase() + part.slice(1))
-      .join("")
-  ts += `export const Product${kind} = ${JSON.stringify(Object.fromEntries(Object.keys(entries).map((name) => [key(name), name])))} as const\n`
-}
+tsPieces.constant(
+  "sessions",
+  `/** Kind/metadata relationships derived from SessionEvent's JSON Schema conditionals. */\nexport const conversationEventMetadataRules = ${JSON.stringify(eventMetadataRules(schema))} as const\n`,
+)
 rustPieces.shared(
   rustWireShapes(schema.$defs, [
     "ConnectionChallenge",
@@ -1295,27 +1345,18 @@ rustPieces.limit(
   `pub const PRODUCT_HANDSHAKE_METHOD: &str = ${JSON.stringify(manifest.handshakeMethod)};\n`,
 )
 rustPieces.shape("PluginRight", appRightConversionsRust(rights))
-ts += appRightsIncludedTs(rights)
-ts += permissionsTs(permissions)
-ts += `export const ProductHandshakeMethod = ${JSON.stringify(manifest.handshakeMethod)} as const
-export const productReadyMethods = ${JSON.stringify(readyMethods)} as const
-`
-ts += `${doc(
-  "The grant each product method asks Cedar for, generated from protocol/product/manifest.json. null means another owner admits the method: the handshake or connection.get. What a person works with has a permission for each thing, such as sessions.change or issues.read; reading what is stored of a chat asks for sessions.history; administration has its own permission for each thing too, such as plugins.manage or machines.manage.",
-)}export const productMethodGrants = ${JSON.stringify(methodGrants(productMethods))} as const\n`
+tsPieces.shape("PluginRight", appRightsIncludedTs(rights))
+tsPieces.constant(SHARED, permissionsTs(permissions))
+tsPieces.constant(
+  SHARED,
+  `export const ProductHandshakeMethod = ${JSON.stringify(manifest.handshakeMethod)} as const\n`,
+)
 rustPieces.limit(`pub const PRODUCT_VERSION: u64 = ${manifest.version};\n`)
 rustPieces.limit(
   `pub const PRODUCT_SESSION_PATH: &str = ${JSON.stringify(manifest.path)};\n`,
 )
+const prettierConfig = await resolveConfig(resolve(root, "prettier.config.js"))
 const productAnswerShapes = answerShapes(schema.$defs, productMethods, manifest.events)
-const answerShapesTs = await format(answerShapesTypescript(productAnswerShapes), {
-  ...(await resolveConfig(resolve(root, "prettier.config.js"))),
-  parser: "typescript",
-})
-ts = await format(ts, {
-  ...(await resolveConfig(resolve(root, "prettier.config.js"))),
-  parser: "typescript",
-})
 const rustFiles = [
   ...rustPieces.files({
     methods: productMethods,
@@ -1349,20 +1390,6 @@ const formattedValues = spawnSync("rustfmt", ["--edition", "2021"], {
   encoding: "utf8",
 })
 if (formattedValues.status !== 0) throw new Error(formattedValues.stderr)
-const methodMapTs = await format(
-  `/* eslint-disable */\n/* Generated from protocol/product/manifest.json. Do not edit. */\n${typescriptMethodMap(productMethods, facts)}${typescriptSharedErrors(sharedErrors)}`,
-  {
-    ...(await resolveConfig(resolve(root, "prettier.config.js"))),
-    parser: "typescript",
-  },
-)
-const methodRulesTs = await format(
-  `/* eslint-disable */\n/* Generated from protocol/product/method-facts.json. Do not edit. */\n${typescriptMethodRules(facts, timeLimits.common)}`,
-  {
-    ...(await resolveConfig(resolve(root, "prettier.config.js"))),
-    parser: "typescript",
-  },
-)
 const formattedRights = spawnSync("rustfmt", ["--edition", "2021"], {
   input: appRightsRust(rights),
   encoding: "utf8",
@@ -1400,15 +1427,30 @@ const surfaceCatalog = buildSurfaceCatalog({
   hints: surfaceHints,
 })
 const surfaceCatalogJson = await format(JSON.stringify(surfaceCatalog), {
-  ...(await resolveConfig(resolve(root, "prettier.config.js"))),
+  ...prettierConfig,
   parser: "json",
 })
-const methodGroupsTs = await format(
-  `/* eslint-disable */\n/* Generated from protocol/product/manifest.json and names.json. Do not edit. */\n${typescriptGroups(methodGroups({ methods: manifest.methods, handshakeMethod: manifest.handshakeMethod, names }))}`,
-  {
-    ...(await resolveConfig(resolve(root, "prettier.config.js"))),
-    parser: "typescript",
-  },
+const productMethodGroups = methodGroups({
+  methods: manifest.methods,
+  handshakeMethod: manifest.handshakeMethod,
+  names,
+})
+const tsFiles = await Promise.all(
+  tsPieces
+    .files({
+      methods: productMethods,
+      readyMethods,
+      facts,
+      names,
+      sharedErrors,
+      commonTimeLimits: timeLimits.common,
+      answerShapes: productAnswerShapes,
+      groups: productMethodGroups,
+    })
+    .map(async ([path, source]) => [
+      path,
+      await format(source, { ...prettierConfig, parser: "typescript" }),
+    ]),
 )
 const outputs = [
   [productOutputs.surfaceCatalog, surfaceCatalogJson],
@@ -1417,16 +1459,12 @@ const outputs = [
   [
     productOutputs.pairingSchema,
     await format(JSON.stringify(pairing.schema), {
-      ...(await resolveConfig(resolve(root, "prettier.config.js"))),
+      ...prettierConfig,
       parser: "json",
     }),
   ],
   ...(schemaOutput === undefined ? [] : [[productOutputs.schema, schemaOutput]]),
-  [productOutputs.typescript, ts],
-  [productOutputs.answerShapes, answerShapesTs],
-  [productOutputs.methodMap, methodMapTs],
-  [productOutputs.methodRules, methodRulesTs],
-  [productOutputs.methodGroups, methodGroupsTs],
+  ...tsFiles,
   ...rustFiles,
   [productOutputs.rustValues, formattedValues.stdout],
   [productOutputs.appRights, formattedRights.stdout],
@@ -1512,10 +1550,4 @@ function methodCatalog(methods) {
     }
   }
   return catalog
-}
-
-function methodGrants(methods) {
-  return Object.fromEntries(
-    Object.entries(methods).map(([method, spec]) => [method, spec.grant]),
-  )
 }

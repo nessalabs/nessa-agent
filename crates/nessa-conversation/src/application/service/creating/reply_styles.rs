@@ -45,7 +45,10 @@ pub struct ReplyStyleBinding {
 
 impl ConversationService {
     pub fn bind_reply_styles(&self, store: std::sync::Arc<dyn ReplyStyleStore>) {
-        let _ = self.inner.creating.reply_styles.store.set(store);
+        assert!(
+            self.inner.creating.reply_styles.store.set(store).is_ok(),
+            "reply_styles.store wired once"
+        );
     }
 
     fn reply_style_store(&self) -> Option<&std::sync::Arc<dyn ReplyStyleStore>> {

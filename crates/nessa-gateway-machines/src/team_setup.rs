@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use nessa_aws_setup::application::{
-    Change, ChangeAction, Desk, DeskError, DeskView, Form, Press, Sizes, StackError,
+    Change, ChangeAction, Desk, DeskError, DeskView, Form, Press, SignInTyped, Sizes, StackError,
 };
 use nessa_aws_setup::domain::{
     Failure, Made, MadeState, Offer, Profile, ProfileKind, SignedIn, Step, REGIONS,
@@ -21,8 +21,8 @@ use nessa_contract_machines::shapes::{
     AwsSetupBeginParams, AwsSetupCloseParams, AwsSetupErrorCode, AwsSetupForm,
     AwsSetupGetGatewayParams, AwsSetupGetGatewayResult, AwsSetupGetResult,
     AwsSetupGetTemplateParams, AwsSetupGetTemplateResult, AwsSetupListProfilesResult,
-    AwsSetupOffer, AwsSetupPlanParams, AwsSetupPressParams, AwsSetupResult, AwsSetupSizes,
-    AwsSetupStep, AwsSetupTrouble, AwsSetupView,
+    AwsSetupOffer, AwsSetupPlanParams, AwsSetupPressParams, AwsSetupResult, AwsSetupSignIn,
+    AwsSetupSizes, AwsSetupStep, AwsSetupTrouble, AwsSetupView,
 };
 use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
 use nessa_product_values::shapes::EmptyResult;
@@ -153,6 +153,10 @@ impl Handle<AwsSetupPlan> for TeamSetupArea {
             gateway_address: form.gateway_address,
             admin_email: form.admin_email,
             sizes: sizes(form.sizes),
+            sign_in: form.sign_in.map(|sign_in| SignInTyped {
+                issuer: sign_in.issuer,
+                client_id: sign_in.client_id,
+            }),
         });
         let seen = AwsSetupPressParams {
             setup: params.setup,
@@ -291,6 +295,7 @@ impl Handle<AwsSetupGetGateway> for TeamSetupArea {
         Ok(AwsSetupGetGatewayResult {
             recorded: served.as_ref().is_some_and(|served| served.recorded),
             point_at: served.as_ref().and_then(|served| served.address.clone()),
+            issuer: served.as_ref().and_then(|served| served.issuer.clone()),
             origin: served.map(|served| served.origin),
         })
     }
@@ -333,6 +338,10 @@ fn form(form: Form) -> Option<AwsSetupForm> {
             database: named(form.sizes.database)?,
             two_zones: form.sizes.two_zones,
         },
+        sign_in: form.sign_in.map(|sign_in| AwsSetupSignIn {
+            issuer: sign_in.issuer,
+            client_id: sign_in.client_id,
+        }),
     })
 }
 

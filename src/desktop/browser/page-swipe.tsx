@@ -13,7 +13,7 @@ import {
   type TrailPage,
   type Ways,
 } from "./model/page-swipe"
-import { useBrowserOverlay } from "./overlay-hold"
+import { useBrowserOverlay } from "./browser-runtime"
 import { SiteIcon } from "./site-icon"
 import { restMs, useSwipeRest } from "./swipe-rest"
 import { swipeList, usePageSwipeMotion, type SwipeParts } from "./page-swipe-motion"

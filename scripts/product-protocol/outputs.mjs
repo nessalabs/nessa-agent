@@ -1,4 +1,4 @@
-import { productAreas } from "./areas.mjs"
+import { productAreas, SHARED } from "./areas.mjs"
 
 export const pairingDirectory = "crates/nessa-auth/src/domain/pairing/value_objects"
 
@@ -29,6 +29,20 @@ export const productOutputs = {
   appRights: "crates/nessa-types/src/app_rights.rs",
   permissions: "crates/nessa-types/src/permissions.rs",
 }
+
+export const clientAreaSource = (area) =>
+  `packages/nessa-client/src/generated/areas/${area}`
+
+export const clientAreaOutputs = [
+  ...["types", "shapes", "methods", "method-rules"].map(
+    (file) => `${clientAreaSource(SHARED)}/${file}.ts`,
+  ),
+  ...productAreas.flatMap((area) =>
+    ["types", "shapes", "methods", "method-rules", "groups"].map(
+      (file) => `${clientAreaSource(area)}/${file}.ts`,
+    ),
+  ),
+]
 
 export const contractSource = (area) => `crates/nessa-contract-${area}/src`
 

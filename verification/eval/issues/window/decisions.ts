@@ -27,15 +27,26 @@ export async function openDecisionsOn(
   askId: string,
   abort: AbortSignal,
 ): Promise<void> {
+  const trigger = page
+    .locator('button.issues-side-row[aria-label^="Needs you"], .decisions-entry')
+    .first()
   const view = page.locator("[data-decisions-view]")
+  const row = view.locator(`[data-decisions-row="${askId}"]`)
   const onAsk = view.locator(`[data-decisions-decide="${askId}"]`)
   await waitFor(
     async () => {
-      await page.evaluate(
-        (detail) =>
-          window.dispatchEvent(new CustomEvent("nessa:open-decisions", { detail })),
-        { askId },
-      )
+      if ((await view.count()) === 0) {
+        if ((await trigger.count()) === 0) return false
+        await trigger.click()
+        const opened = await view
+          .waitFor({ timeout: 2_000 })
+          .then(() => true)
+          .catch(() => false)
+        if (!opened) return false
+      }
+      if ((await onAsk.count()) === 0 && (await row.count()) > 0) {
+        await row.click()
+      }
       const shown = await onAsk
         .waitFor({ timeout: 2_000 })
         .then(() => true)

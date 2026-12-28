@@ -156,7 +156,10 @@ impl ConversationService {
     }
 
     pub fn bind_app_holdings(&self, holdings: Arc<dyn AppHoldings>) {
-        let _ = self.inner.tools.app_holdings.set(holdings);
+        assert!(
+            self.inner.tools.app_holdings.set(holdings).is_ok(),
+            "app_holdings wired once"
+        );
     }
 
     pub async fn may_start_due_workflow(
@@ -541,7 +544,10 @@ impl ConversationService {
     }
 
     pub fn bind_agent_tool_audit(&self, audit: Arc<dyn AgentToolAudit>) {
-        let _ = self.inner.tools.agent_tool_audit.set(audit);
+        assert!(
+            self.inner.tools.agent_tool_audit.set(audit).is_ok(),
+            "agent_tool_audit wired once"
+        );
     }
 
     pub async fn admit_agent_tool(
