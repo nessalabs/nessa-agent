@@ -523,9 +523,9 @@ async fn spec_sim_004_a_stop_cuts_a_start_and_what_waits_but_not_what_comes_afte
     sleep(Duration::from_millis(50)).await;
     world.change(|devices| devices["bootMs"] = json!(20));
     world.all.stop(new(), id(OFF)).await.unwrap();
-    let stopped = |perhaps_done| Err(SimulatorError::Stopped { perhaps_done });
-    assert_eq!(start.await.unwrap(), stopped(true));
-    assert_eq!(waits.await.unwrap(), stopped(false));
+    let stopped = |perhaps_done| SimulatorError::Stopped { perhaps_done };
+    assert_eq!(start.await.unwrap(), Err(stopped(true)));
+    assert_eq!(waits.await.unwrap(), Err(stopped(false)));
     assert_eq!(world.power(OFF).await, Power::Off);
     world.all.start(new(), id(OFF)).await.unwrap();
     assert_eq!(world.power(OFF).await, Power::On);
@@ -558,11 +558,8 @@ async fn spec_sim_006_an_element_is_tapped_by_name_and_one_that_is_gone_is_refus
         .iter()
         .find(|each| each.label.as_deref() == Some("General"));
     let tap = Ask::TapElement(general.unwrap().element.clone());
-    world
-        .all
-        .act(new(), phone.clone(), tap.clone())
-        .await
-        .unwrap();
+    let touched = world.all.tap(new(), phone.clone(), tap.clone()).await;
+    assert_eq!(touched, Ok(Spot::new(0.5, 0.275).unwrap()));
     world.shows(json!({ "nodes": [] }));
     let gone = world.all.act(new(), phone.clone(), tap.clone()).await;
     assert_eq!(gone, Err(SimulatorError::ElementGone));
@@ -810,7 +807,8 @@ async fn spec_sim_014_an_input_asked_again_is_done_once() {
     let world = world();
     let tap = |id: &str, by: &str| world.all.act(asked(id, by), self::id(ON), spot());
     let (first, again) = tokio::join!(tap("one", "person"), tap("one", "person"));
-    assert_eq!((first, again), (Ok(()), Ok(())));
+    assert!(matches!(first, Ok(Some(_))));
+    assert_eq!(first, again);
     tap("one", "person").await.unwrap();
     let taps = || {
         let down = |line: &&Value| line["type"] == "begin";

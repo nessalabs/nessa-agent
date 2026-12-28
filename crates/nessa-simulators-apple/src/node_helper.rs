@@ -15,7 +15,7 @@ use tokio::{
 
 use nessa_simulators::{
     application::{Helper, HelperFailure, Helpers, Picture},
-    domain::{Ask, Button, Element, Missing, SimulatorId, Spot},
+    domain::{Ask, Button, Element, Missing, SimulatorId, Spot, Told},
 };
 
 use crate::{
@@ -54,15 +54,22 @@ struct Opened {
 #[derive(Deserialize)]
 struct Answered {
     id: u64,
-    ok: Option<Told>,
+    ok: Option<Done>,
     why: Option<Why>,
     words: Option<String>,
 }
 
 #[derive(Default, Deserialize)]
-struct Told {
+struct Done {
     #[serde(default)]
     elements: Vec<ToldElement>,
+    at: Option<ToldSpot>,
+}
+
+#[derive(Deserialize)]
+struct ToldSpot {
+    x: f64,
+    y: f64,
 }
 
 #[derive(Deserialize)]
@@ -227,7 +234,7 @@ fn asked(ask: &Ask) -> Value {
 
 #[async_trait]
 impl Helper for NodeHelper {
-    async fn ask(&mut self, ask: &Ask) -> Result<Vec<Element>, HelperFailure> {
+    async fn ask(&mut self, ask: &Ask) -> Result<Told, HelperFailure> {
         let lost = |words: String| match ask {
             Ask::Describe => HelperFailure::NotDone(words),
             _ => HelperFailure::PerhapsDone(words),
@@ -239,7 +246,10 @@ impl Helper for NodeHelper {
         };
         let words = answered.words.unwrap_or_default();
         match (answered.ok, answered.why) {
-            (Some(told), _) => Ok(told.elements.into_iter().map(Element::from).collect()),
+            (Some(done), _) => Ok(Told {
+                elements: done.elements.into_iter().map(Element::from).collect(),
+                at: done.at.and_then(|at| Spot::new(at.x, at.y)),
+            }),
             (None, Some(Why::Gone)) => Err(HelperFailure::Gone),
             (None, Some(Why::Refused)) => Err(HelperFailure::Refused(words)),
             (None, Some(Why::NotDone)) => Err(HelperFailure::NotDone(words)),

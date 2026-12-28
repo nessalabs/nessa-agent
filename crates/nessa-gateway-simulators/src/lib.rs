@@ -211,14 +211,16 @@ impl Handle<SimulatorsTap> for SimulatorsArea {
         &self,
         caller: &Caller,
         params: SimulatorTapParams,
-    ) -> Result<EmptyResult, Refused<SimulatorsTapError>> {
-        let ask = match (params.element_id, params.spot) {
+    ) -> Result<SimulatorSpot, Refused<SimulatorsTapError>> {
+        let tap = match (params.element_id, params.spot) {
             (Some(element), None) => Ask::TapElement(element),
             (None, Some(at)) => Ask::TapSpot(spot(at)?),
             _ => return Err(Odd.into()),
         };
         let request = request(caller, params.request_id)?;
-        self.input(request, &params.simulator_id, ask).await
+        let simulator = id(&params.simulator_id)?;
+        let touched = self.simulators.tap(request, simulator, tap).await;
+        Ok(told::spot(touched.map_err(Failed)?))
     }
 }
 

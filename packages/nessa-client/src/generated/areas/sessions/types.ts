@@ -914,8 +914,10 @@ export interface SessionCompanionUse {
   tool: string
   /** The whole numbers the agent sent. What it sent as text is left out. */
   sent: SessionCompanionUseNumber[]
+  /** The whole numbers the tool answered, such as where it touched, as many as fit with those sent in 16. Absent until it has answered, and when there are none. */
+  answered?: SessionCompanionUseNumber[]
 }
-/** One whole number an agent sent with a tool. */
+/** One whole number an agent sent with a tool, or the tool answered. */
 export interface SessionCompanionUseNumber {
   /** What the tool calls it. */
   name: string

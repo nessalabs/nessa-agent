@@ -2603,6 +2603,12 @@
           "maxItems": 16,
           "items": { "$ref": "#/$defs/SessionCompanionUseNumber" },
           "description": "The whole numbers the agent sent. What it sent as text is left out."
+        },
+        "answered": {
+          "type": "array",
+          "maxItems": 16,
+          "items": { "$ref": "#/$defs/SessionCompanionUseNumber" },
+          "description": "The whole numbers the tool answered, such as where it touched, as many as fit with those sent in 16. Absent until it has answered, and when there are none."
         }
       },
       "required": ["number", "tool", "sent"]
@@ -2610,7 +2616,7 @@
     "SessionCompanionUseNumber": {
       "type": "object",
       "additionalProperties": false,
-      "description": "One whole number an agent sent with a tool.",
+      "description": "One whole number an agent sent with a tool, or the tool answered.",
       "properties": {
         "name": {
           "type": "string",

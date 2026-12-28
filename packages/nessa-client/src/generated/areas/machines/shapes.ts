@@ -181,6 +181,7 @@ export type AreaShapeName =
   | "SimulatorPicture"
   | "SimulatorPower"
   | "SimulatorScreen"
+  | "SimulatorSpot"
   | "Simulators"
   | "SimulatorsInstall"
   | "SimulatorsMissing"
@@ -528,6 +529,8 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
   SimulatorPower: '{"type":["string"],"enum":["off","starting","on","stopping"]}',
   SimulatorScreen:
     '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"items":{"$ref":"SimulatorElement"},"maxItems":2000},"complete":{"type":["boolean"]}},"required":["items","complete"]}',
+  SimulatorSpot:
+    '{"type":["object"],"additionalProperties":false,"properties":{"x":{"type":["integer"],"minimum":0,"maximum":10000},"y":{"type":["integer"],"minimum":0,"maximum":10000}},"required":["x","y"]}',
   Simulators:
     '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"items":{"$ref":"Simulator"},"maxItems":200},"complete":{"type":["boolean"]},"missing":{"$ref":"SimulatorsMissing"},"install":{"$ref":"SimulatorsInstall"},"freeMegabytes":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["items","complete"]}',
   SimulatorsInstall:
@@ -698,7 +701,7 @@ export const areaMethodResults: Readonly<Record<string, readonly string[]>> = {
   "simulators.watch": ["LiveFeed"],
   "simulators.start": ["EmptyResult"],
   "simulators.stop": ["EmptyResult"],
-  "simulators.tap": ["EmptyResult"],
+  "simulators.tap": ["SimulatorSpot"],
   "simulators.drag": ["EmptyResult"],
   "simulators.type": ["EmptyResult"],
   "simulators.press": ["EmptyResult"],

@@ -196,20 +196,33 @@ impl Companions {
         tool: &str,
         sent: Vec<CompanionUseNumber>,
         now_ms: u64,
-    ) -> bool {
+    ) -> Option<u64> {
         self.with(|chats| {
             let kept = chats.get_mut(chat).into_iter().flatten();
-            let Some(one) = kept.into_iter().find(|one| one.lends_as(read)) else {
-                return false;
-            };
+            let one = kept.into_iter().find(|one| one.lends_as(read))?;
             let number = now_ms.max(self.uses.load(Ordering::Relaxed) + 1);
             self.uses.store(number, Ordering::Relaxed);
             one.last_use = Some(CompanionUse {
                 number,
                 tool: tool.to_owned(),
                 sent,
+                answered: None,
             });
-            true
+            Some(number)
+        })
+    }
+
+    pub fn answered(
+        &self,
+        chat: &ConversationId,
+        number: u64,
+        answered: Vec<CompanionUseNumber>,
+    ) -> bool {
+        self.with(|chats| {
+            let kept = chats.get_mut(chat).into_iter().flatten();
+            let mut uses = kept.filter_map(|one| one.last_use.as_mut());
+            let this = uses.find(|one| one.number == number);
+            this.map(|this| this.answered = Some(answered)).is_some()
         })
     }
 
