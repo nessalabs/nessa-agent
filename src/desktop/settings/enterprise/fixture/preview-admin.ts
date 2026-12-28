@@ -1,6 +1,6 @@
 import { AdminRefusal, type EnterpriseAdmin } from "../adapters/enterprise-admin"
 import { cancelledCode } from "../model/admin-call"
-import type { DirectoryPerson } from "../model/enterprise-admin"
+import type { DirectoryPerson, InspectedInvite } from "../model/enterprise-admin"
 
 const people: readonly DirectoryPerson[] = [
   {
@@ -29,6 +29,14 @@ const people: readonly DirectoryPerson[] = [
 const pause = <T>(value: T) =>
   new Promise<T>((resolve) => setTimeout(() => resolve(value), 120))
 
+const invite: InspectedInvite = {
+  enterpriseName: "Acme Group",
+  organizationName: "Nessa Labs",
+  expiresAtMs: 0,
+  authorityOrigin: "https://acme.example",
+  fingerprint: "7KQ4-M2XP-9D3F-R8TW",
+}
+
 export const previewAdmin: EnterpriseAdmin = {
   invites: () =>
     pause({
@@ -54,13 +62,8 @@ export const previewAdmin: EnterpriseAdmin = {
   inspectInvite: (token) =>
     token.includes("bad")
       ? Promise.reject(new AdminRefusal("invite_token_invalid"))
-      : pause({
-          enterpriseName: "Acme Group",
-          organizationName: "Nessa Labs",
-          expiresAtMs: 0,
-          authorityOrigin: "https://acme.example",
-          fingerprint: "7KQ4-M2XP-9D3F-R8TW",
-        }),
+      : pause(invite),
+  waitingInvite: () => pause(null),
   join: () => pause(undefined),
   run: (change) =>
     pause(
@@ -83,5 +86,18 @@ export const confirmingAdmin: EnterpriseAdmin = {
     new Promise((_resolve, reject) => {
       signal.addEventListener("abort", () => reject(new AdminRefusal(cancelledCode)))
       signingIn(() => {})
+    }),
+}
+
+export const startingAdmin: EnterpriseAdmin = {
+  ...previewAdmin,
+  waitingInvite: () =>
+    pause({
+      token: "NESSA-INVITE-1.own",
+      invite: {
+        ...invite,
+        organizationName: "team.example.com",
+        authorityOrigin: "https://team.example.com:8443",
+      },
     }),
 }

@@ -1,8 +1,10 @@
 use super::*;
+use crate::application::ChangesAudit;
 use crate::application::{
-    ConversationFuture, ConversationLimits, RequestedConversation, VoiceReadFailure,
+    ConversationFuture, ConversationLimits, ConversationWiring, RequestedConversation,
+    VoiceReadFailure,
 };
-use crate::conversation_test_support::fixture;
+use crate::conversation_test_support::{fixture, fixture_with_wiring};
 use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use std::sync::Mutex;
 use uuid::Uuid;
@@ -56,7 +58,21 @@ async fn each_person_changes_decision_is_audited_before_it_is_served() {
     );
 
     let audit = Arc::new(Audit::default());
-    service.bind_changes_audit(audit.clone());
+    let (service, _, _, _) = fixture_with_wiring(
+        ConversationLimits::default(),
+        ConversationWiring {
+            changes_audit: Some(audit.clone()),
+            ..Default::default()
+        },
+    );
+    service
+        .create(
+            id.clone(),
+            caller("person"),
+            RequestedConversation::default(),
+        )
+        .await
+        .unwrap();
     let owner = caller("person");
     assert_eq!(
         service
@@ -83,7 +99,16 @@ async fn each_person_changes_decision_is_audited_before_it_is_served() {
 
 #[tokio::test]
 async fn an_audit_that_fails_refuses_the_changes_command() {
-    let (service, _, _, _) = fixture(ConversationLimits::default());
+    let (service, _, _, _) = fixture_with_wiring(
+        ConversationLimits::default(),
+        ConversationWiring {
+            changes_audit: Some(Arc::new(Audit {
+                fail: true,
+                ..Audit::default()
+            })),
+            ..Default::default()
+        },
+    );
     let id = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
     service
         .create(
@@ -93,10 +118,6 @@ async fn an_audit_that_fails_refuses_the_changes_command() {
         )
         .await
         .unwrap();
-    service.bind_changes_audit(Arc::new(Audit {
-        fail: true,
-        ..Audit::default()
-    }));
     assert_eq!(
         service.read_change_guide(&caller("person"), &id).await,
         Err(ChangesFailure::Unavailable)

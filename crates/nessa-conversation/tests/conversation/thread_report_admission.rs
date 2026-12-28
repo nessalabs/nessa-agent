@@ -9,10 +9,13 @@ async fn report_authorship_matches_exact_agent_origin_and_preserves_legacy_perso
     use nessa_agent_ports::agent_execution::sessions::SessionStorage;
     use nessa_session_store::RecordStorage;
 
-    let fixture = Fixture::new().await;
     let directory = tempfile::tempdir().unwrap();
     let commands = Arc::new(RecordStorage::new(directory.path().join("records")).unwrap());
-    fixture.service.bind_commands(commands.clone());
+    let fixture = Fixture::new_with_wiring(crate::application::ConversationWiring {
+        commands: Some(commands.clone()),
+        ..Default::default()
+    })
+    .await;
     let pending = PendingReport {
         child: ConversationId::new("8b547a4b-6974-49a4-b878-d13a9c031f16").unwrap(),
         execution: "watched-child-turn".into(),
@@ -109,10 +112,13 @@ async fn uploaded_person_turn_retains_its_exact_command_provenance() {
     use nessa_agent_ports::agent_execution::sessions::SessionStorage;
     use nessa_session_store::RecordStorage;
 
-    let fixture = Fixture::new().await;
     let directory = tempfile::tempdir().unwrap();
     let commands = Arc::new(RecordStorage::new(directory.path().join("records")).unwrap());
-    fixture.service.bind_commands(commands.clone());
+    let fixture = Fixture::new_with_wiring(crate::application::ConversationWiring {
+        commands: Some(commands.clone()),
+        ..Default::default()
+    })
+    .await;
     let file = fixture.keep(b"person receipt", "text/plain", "receipt.txt");
     fixture
         .service

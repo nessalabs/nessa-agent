@@ -134,6 +134,12 @@ impl Fixture {
     }
 }
 
+async fn fixture_with_wiring(
+    configure: impl FnOnce(&mut crate::application::ConversationWiring),
+) -> Fixture {
+    Fixture::with_wiring(configure).await
+}
+
 async fn on_record(fixture: &Fixture, from: usize, phase: &McpAppAuditPhase) {
     tokio::time::timeout(Duration::from_secs(5), async {
         while !fixture.audit.phases()[from..].contains(phase) {
@@ -712,7 +718,11 @@ async fn m7_always_allowing_an_app_sends_its_later_messages_unasked() {
 
 #[tokio::test]
 async fn m7c_an_app_untrusted_from_settings_is_asked_about_again() {
-    let fixture = Fixture::new().await;
+    let settings = Arc::new(crate::conversation_test_support::RecordingSettingsAudit::default());
+    let fixture = fixture_with_wiring(|wiring| {
+        wiring.settings_audit = Some(settings.clone());
+    })
+    .await;
     let (task, review) = fixture.held_message(INSTANCE, "first").await;
     fixture.answer(&review, ALLOW_APP).await;
     task.await.unwrap().unwrap();
@@ -721,8 +731,6 @@ async fn m7c_an_app_untrusted_from_settings_is_asked_about_again() {
         fixture.service.trusted_apps(),
         Some(vec![SERVER.to_owned()])
     );
-    let settings = Arc::new(crate::conversation_test_support::RecordingSettingsAudit::default());
-    fixture.service.bind_settings_audit(settings.clone());
     let person = fixture.caller("revoke");
     settings
         .failing
@@ -2605,7 +2613,18 @@ impl crate::application::DriveToolAudit for SilentDriveAudit {
 async fn c13_a_saved_steer_refused_after_save_does_not_drop_the_contexts_it_carried() {
     use nessa_agent_domain::agent_execution::executions::{GrantInitiator, Initiation};
     use std::sync::atomic::Ordering;
-    let fixture = Fixture::new().await;
+    let grants = Arc::new(SecondHoldRevokes {
+        holds: std::sync::atomic::AtomicUsize::new(0),
+        after_save: ConversationError::Revoked,
+    });
+    let fixture = fixture_with_wiring(|wiring| {
+        wiring.drive_tools = Some(crate::application::DriveTools {
+            grants: Arc::clone(&grants) as Arc<dyn crate::application::ShareGrants>,
+            evaluator: Arc::new(crate::infrastructure::CedarToolPolicyEvaluator::new().unwrap()),
+            audit: Arc::new(SilentDriveAudit),
+        });
+    })
+    .await;
     fixture.idle().await;
     fixture
         .update_context(INSTANCE, Some("ctx"), None)
@@ -2616,17 +2635,6 @@ async fn c13_a_saved_steer_refused_after_save_does_not_drop_the_contexts_it_carr
         .provider
         .native_steering
         .store(true, Ordering::SeqCst);
-    let grants = Arc::new(SecondHoldRevokes {
-        holds: std::sync::atomic::AtomicUsize::new(0),
-        after_save: ConversationError::Revoked,
-    });
-    fixture
-        .service
-        .bind_drive_tools(crate::application::DriveTools {
-            grants: Arc::clone(&grants) as Arc<dyn crate::application::ShareGrants>,
-            evaluator: Arc::new(crate::infrastructure::CedarToolPolicyEvaluator::new().unwrap()),
-            audit: Arc::new(SilentDriveAudit),
-        });
     let sent = fixture
         .service
         .submit_as(
@@ -2661,7 +2669,18 @@ async fn c13_a_saved_steer_refused_after_save_does_not_drop_the_contexts_it_carr
 async fn c13_a_saved_steer_unavailable_after_save_does_not_drop_the_contexts_it_carried() {
     use nessa_agent_domain::agent_execution::executions::{GrantInitiator, Initiation};
     use std::sync::atomic::Ordering;
-    let fixture = Fixture::new().await;
+    let grants = Arc::new(SecondHoldRevokes {
+        holds: std::sync::atomic::AtomicUsize::new(0),
+        after_save: ConversationError::Metadata,
+    });
+    let fixture = fixture_with_wiring(|wiring| {
+        wiring.drive_tools = Some(crate::application::DriveTools {
+            grants: Arc::clone(&grants) as Arc<dyn crate::application::ShareGrants>,
+            evaluator: Arc::new(crate::infrastructure::CedarToolPolicyEvaluator::new().unwrap()),
+            audit: Arc::new(SilentDriveAudit),
+        });
+    })
+    .await;
     fixture.idle().await;
     fixture
         .update_context(INSTANCE, Some("ctx"), None)
@@ -2672,17 +2691,6 @@ async fn c13_a_saved_steer_unavailable_after_save_does_not_drop_the_contexts_it_
         .provider
         .native_steering
         .store(true, Ordering::SeqCst);
-    let grants = Arc::new(SecondHoldRevokes {
-        holds: std::sync::atomic::AtomicUsize::new(0),
-        after_save: ConversationError::Metadata,
-    });
-    fixture
-        .service
-        .bind_drive_tools(crate::application::DriveTools {
-            grants: Arc::clone(&grants) as Arc<dyn crate::application::ShareGrants>,
-            evaluator: Arc::new(crate::infrastructure::CedarToolPolicyEvaluator::new().unwrap()),
-            audit: Arc::new(SilentDriveAudit),
-        });
     let sent = fixture
         .service
         .submit_as(

@@ -65,7 +65,7 @@ impl ConversationService {
             Some(_) => ReadOpening::LiveOnly,
             None => opening,
         };
-        let setup = self.inner.setup.get().cloned();
+        let setup = self.inner.setup.clone();
         let read = self
             .read_at_without_setup(id.clone(), caller.clone(), opening)
             .await;

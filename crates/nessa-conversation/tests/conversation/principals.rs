@@ -48,7 +48,12 @@ fn fixture(kept: u64, busy: u64) -> Fixture {
     let provider = Arc::new(ProviderFactory::default());
     let repository = Arc::new(MemoryRepository::default());
     let summaries = Arc::new(MemorySummaries::default());
-    let service = ConversationService::new(
+    let limits = Arc::new(Limits {
+        kept,
+        busy,
+        asked: StdMutex::default(),
+    });
+    let service = ConversationService::with_wiring(
         ConversationDependencies {
             input_files: None,
             access_policy: crate::conversation_test_support::access_policy(),
@@ -73,15 +78,13 @@ fn fixture(kept: u64, busy: u64) -> Fixture {
         },
         ConversationLimits::default(),
         None,
+        crate::application::ConversationWiring {
+            principal_admission: Some(limits.clone()),
+            ..Default::default()
+        },
     )
     .unwrap();
     service.disable_artifacts();
-    let limits = Arc::new(Limits {
-        kept,
-        busy,
-        asked: StdMutex::default(),
-    });
-    service.bind_principal_admission(limits.clone());
     Fixture {
         service,
         provider,

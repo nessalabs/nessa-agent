@@ -106,11 +106,12 @@ struct Setup {
 
 impl Setup {
     async fn new(looked: bool) -> Self {
-        let fixture = Fixture::new();
         let store = Arc::new(Picks::default());
-        fixture.service.bind_step_agents(store.clone());
         let found = Arc::new(Found(Mutex::new(looked.then(agents))));
-        fixture.service.bind_startable_agents(found.clone());
+        let fixture = Fixture::with_wiring(|_, _, wiring| {
+            wiring.step_agents = Some(store.clone());
+            wiring.startable_agents = Some(found.clone());
+        });
         let channel = fixture.channel("make", None).await;
         fixture.settings.records.lock().unwrap().clear();
         Self {

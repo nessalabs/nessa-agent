@@ -317,7 +317,10 @@ async fn gateway_child() {
     let provider = Arc::new(ProviderFactory::default());
     let (execution_release, execution_gate) = tokio::sync::oneshot::channel();
     *provider.execution_gate.lock().unwrap() = Some(execution_gate);
-    let service = ConversationService::new(
+    let commands = Arc::new(
+        nessa_session_store::RecordStorage::new(root.join("records")).expect("command store"),
+    );
+    let service = ConversationService::with_wiring(
         ConversationDependencies {
             input_files: None,
             access_policy: crate::conversation_test_support::access_policy(),
@@ -340,12 +343,12 @@ async fn gateway_child() {
         },
         ConversationLimits::default(),
         None,
+        crate::conversation::application::ConversationWiring {
+            commands: Some(commands),
+            ..Default::default()
+        },
     )
     .unwrap();
-    let commands = Arc::new(
-        nessa_session_store::RecordStorage::new(root.join("records")).expect("command store"),
-    );
-    service.bind_commands(commands);
     let (mut state, _) = fixture(MembershipRole::Member);
     state.verifier = owners.clone();
     state.access = owners.clone();

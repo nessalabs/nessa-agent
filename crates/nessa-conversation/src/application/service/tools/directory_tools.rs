@@ -155,30 +155,15 @@ impl ConversationService {
     pub(in crate::application::service) fn directory_files(
         &self,
     ) -> Option<Arc<dyn DirectoryFiles>> {
-        self.inner.tools.directory_files.get().cloned()
-    }
-
-    pub fn bind_directory_access(
-        &self,
-        directory: Arc<DirectoryAccess>,
-        files: Arc<dyn DirectoryFiles>,
-    ) {
-        assert!(
-            self.inner.directory.set(directory).is_ok(),
-            "directory wired once"
-        );
-        assert!(
-            self.inner.tools.directory_files.set(files).is_ok(),
-            "directory_files wired once"
-        );
+        self.inner.tools.directory_files.clone()
     }
 
     pub(super) fn directory(
         &self,
     ) -> Result<(Arc<DirectoryAccess>, Arc<dyn DirectoryFiles>), String> {
         match (
-            self.inner.directory.get().cloned(),
-            self.inner.tools.directory_files.get().cloned(),
+            self.inner.directory.clone(),
+            self.inner.tools.directory_files.clone(),
         ) {
             (Some(directory), Some(files)) => Ok((directory, files)),
             _ => Err("directory_unavailable".to_owned()),
@@ -221,7 +206,7 @@ impl ConversationService {
     }
 
     async fn stop_unkept_turns(&self, receiver: &str, actor: &ActionContext) {
-        let Some(drive) = self.inner.drive.get() else {
+        let Some(drive) = self.inner.drive.as_ref() else {
             return;
         };
         let open: Vec<ConversationId> = {

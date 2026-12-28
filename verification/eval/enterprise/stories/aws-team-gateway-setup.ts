@@ -255,6 +255,7 @@ export default story(
           .click()
         await page.locator('[data-aws-field="issuer"]').fill("https://login.example.com")
         await page.locator('[data-aws-field="client-id"]').fill("nessa-app")
+        await page.locator('[data-aws-field="enterprise-name"]').fill("Acme Group")
         await waitFor(
           () => page.locator("[data-aws-group]").count(),
           (groups) => groups === 5,
@@ -300,6 +301,7 @@ export default story(
         assert.equal(given?.HostedZoneId, AWS_ZONE.id)
         assert.equal(given?.IdentityIssuer, "https://login.example.com/")
         assert.equal(given?.IdentityClientId, "nessa-app")
+        assert.equal(given?.EnterpriseName, "Acme Group")
         await page
           .getByText("login.example.com · invite only")
           .waitFor({ timeout: STEP_TIMEOUT_MS })

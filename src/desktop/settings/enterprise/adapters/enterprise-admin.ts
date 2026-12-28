@@ -5,6 +5,7 @@ import type {
   InspectedInvite,
   InviteRows,
   PeoplePage,
+  WaitingInvite,
 } from "../model/enterprise-admin"
 
 export class AdminRefusal extends Error {
@@ -24,6 +25,7 @@ export interface EnterpriseAdmin {
   admins(): Promise<readonly AdminRow[]>
   people(query: string, after: string | null): Promise<PeoplePage>
   inspectInvite(token: string): Promise<InspectedInvite>
+  waitingInvite(): Promise<WaitingInvite | null>
   join(token: string): Promise<void>
   run(
     change: AdminChange,

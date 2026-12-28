@@ -13,7 +13,6 @@ struct CloudHook {
 
 impl CloudHook {
     fn over(fixture: &Fixture) -> Self {
-        fixture.service.bind_commands(fixture.commands.clone());
         let admitter = EventBindingTurnAdmitter::new(
             AudienceId::new("gateway").unwrap(),
             resource(),
@@ -54,7 +53,7 @@ fn started(fixture: &Fixture) -> usize {
 async fn spec_nchook_010_a_webhook_tried_again_after_a_restart_starts_no_second_turn() {
     let root = tempfile::tempdir().unwrap();
     let chat = id();
-    let fixture = Fixture::new(root.path(), chat.clone()).await;
+    let fixture = Fixture::with_commands(root.path(), chat.clone()).await;
     let hook = CloudHook::over(&fixture);
     let turn = hook.turn(&chat, "a webhook").await.unwrap();
     fixture.completed(&turn).await;
@@ -63,7 +62,7 @@ async fn spec_nchook_010_a_webhook_tried_again_after_a_restart_starts_no_second_
     drop(hook);
     fixture.shutdown().await;
 
-    let fixture = Fixture::new(root.path(), chat.clone()).await;
+    let fixture = Fixture::with_commands(root.path(), chat.clone()).await;
     let hook = CloudHook::over(&fixture);
     assert_eq!(hook.turn(&chat, "a webhook").await, Ok(turn));
     let other = hook.turn(&chat, "another webhook").await;
@@ -77,7 +76,7 @@ async fn spec_nchook_010_a_webhook_tried_again_after_a_restart_starts_no_second_
 async fn spec_nchook_010_a_stop_while_the_turn_starts_says_it_may_have_started() {
     let root = tempfile::tempdir().unwrap();
     let chat = id();
-    let fixture = Fixture::new(root.path(), chat.clone()).await;
+    let fixture = Fixture::with_commands(root.path(), chat.clone()).await;
     let hook = CloudHook::over(&fixture);
     let stops = &fixture.commands.fail_terminal;
     stops.store(true, Ordering::SeqCst);
@@ -97,7 +96,7 @@ async fn spec_nchook_010_a_stop_while_the_turn_starts_says_it_may_have_started()
     fixture.completed(&turn).await;
     fixture.shutdown().await;
 
-    let fixture = Fixture::new(root.path(), chat.clone()).await;
+    let fixture = Fixture::with_commands(root.path(), chat.clone()).await;
     let hook = CloudHook::over(&fixture);
     let again = hook.turn(&chat, "a webhook").await;
     assert_eq!(again, Err(NoTurn::Unconfirmed));
@@ -110,7 +109,7 @@ async fn spec_nchook_010_a_stop_while_the_turn_starts_says_it_may_have_started()
 async fn spec_nchook_010_only_what_can_pass_makes_a_webhook_wait() {
     let root = tempfile::tempdir().unwrap();
     let chat = id();
-    let fixture = Fixture::new(root.path(), chat.clone()).await;
+    let fixture = Fixture::with_commands(root.path(), chat.clone()).await;
     let hook = CloudHook::over(&fixture);
 
     fixture.commands.fail.store(true, Ordering::SeqCst);

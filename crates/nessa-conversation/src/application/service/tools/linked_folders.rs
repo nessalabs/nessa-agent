@@ -2,9 +2,9 @@ use super::directory_tools::{call_of, manage, FolderGrantError, Walk, LOCAL_ENVI
 use crate::application::{
     carry_out, fit_one_list, inside, is_link_of, link_of, AgentToolSource, Asked,
     ConversationCaller, ConversationError, ConversationService, DirectoryAccess, DirectoryApproval,
-    DirectoryCall, DirectoryChange, DirectoryFiles, DirectoryOperation, DirectoryTarget,
-    FarFolders, FolderAsk, FolderAskEnd, FolderRequest, LinkedFolder, WalkRefusal, FOLDER_ASK_WAIT,
-    MAX_FOLDER_WHY_CHARS, NOT_AWAY,
+    DirectoryCall, DirectoryChange, DirectoryFiles, DirectoryOperation, DirectoryTarget, FolderAsk,
+    FolderAskEnd, FolderRequest, LinkedFolder, WalkRefusal, FOLDER_ASK_WAIT, MAX_FOLDER_WHY_CHARS,
+    NOT_AWAY,
 };
 use crate::domain::{
     ChannelId, DirectoryCapabilities, DirectoryCapability, DirectoryConstraint, DirectoryGrant,
@@ -184,13 +184,6 @@ fn use_folder(
 }
 
 impl ConversationService {
-    pub fn bind_far_folders(&self, far: Arc<dyn FarFolders>) {
-        assert!(
-            self.inner.tools.far_folders.set(far).is_ok(),
-            "far_folders wired once"
-        );
-    }
-
     pub async fn ask_far_folder(
         &self,
         source: &AgentToolSource,
@@ -200,7 +193,7 @@ impl ConversationService {
         if !request.fits() {
             return Err(TOO_LONG.into());
         }
-        let far = self.inner.tools.far_folders.get().ok_or(NOT_AWAY)?;
+        let far = self.inner.tools.far_folders.as_ref().ok_or(NOT_AWAY)?;
         far.ask(source.conversation().clone(), request, stop).await
     }
 

@@ -50,9 +50,13 @@ mod refusals {
     #[tokio::test]
     async fn spec_sessarea_016_an_accepted_send_that_cannot_be_described_may_have_happened() {
         let sessions = Arc::new(Forgetful::default());
-        let (service, ..) =
-            conversation_support::mode_fixture_with_storage(Arc::default(), sessions.clone());
-        bind_command_store(&service);
+        let (service, ..) = mode_fixture_with_wiring(
+            sessions.clone(),
+            crate::conversation::application::ConversationWiring {
+                commands: Some(command_store()),
+                ..Default::default()
+            },
+        );
         let state = chat_state().with_conversations(Arc::new(service.clone()));
         let owner = chat_session(&state, "owner-panel").await;
         let ask = |method: &'static str, params| chat_request(&state, &owner, method, params);

@@ -114,6 +114,24 @@ async fn a_member_is_forbidden_to_rename_anyone_themselves_included() {
     }
 }
 
+#[tokio::test]
+async fn spec_entorg_035_a_member_is_refused_the_waiting_invite() {
+    let method = "enterprise.getWaitingInvite";
+    assert_eq!(
+        crate::product::method_list::action_for_method(method),
+        Some("organization.manage")
+    );
+    for (role, answer) in [
+        (MembershipRole::Member, "not_allowed"),
+        (MembershipRole::Admin, "not_supported"),
+    ] {
+        let directory = tempfile::tempdir().unwrap();
+        let (state, session) = session(role, registry(&directory)).await;
+        let said = code(call(&state, &session, method, json!(null)).await);
+        assert_eq!(said, answer, "{role:?}");
+    }
+}
+
 mod hosted {
     use super::super::groups::{call, code, registry, session_without_areas, with_people_area};
     use super::super::socket::{close_reason, current_identity};

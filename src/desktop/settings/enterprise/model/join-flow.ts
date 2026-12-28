@@ -1,4 +1,4 @@
-import type { InspectedInvite } from "./enterprise-admin"
+import type { InspectedInvite, WaitingInvite } from "./enterprise-admin"
 
 export type JoinState =
   | { readonly kind: "closed"; readonly next: number }
@@ -31,7 +31,7 @@ export type JoinState =
   | { readonly kind: "unavailable"; readonly next: number }
 
 export type JoinEvent =
-  | { readonly kind: "open" }
+  | { readonly kind: "open"; readonly waiting?: WaitingInvite }
   | { readonly kind: "type"; readonly token: string }
   | { readonly kind: "inspect" }
   | {
@@ -52,9 +52,10 @@ const trimmed = (token: string) => token.trim()
 export function joinFlow(state: JoinState, event: JoinEvent): JoinState {
   switch (event.kind) {
     case "open":
-      return state.kind === "closed"
-        ? { kind: "token", next: state.next, token: "" }
-        : state
+      if (state.kind !== "closed") return state
+      return event.waiting
+        ? { kind: "review", next: state.next, ...event.waiting }
+        : { kind: "token", next: state.next, token: "" }
     case "type":
       return state.kind === "token"
         ? { kind: "token", next: state.next, token: event.token }

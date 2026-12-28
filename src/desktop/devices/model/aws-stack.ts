@@ -105,12 +105,20 @@ function truth(stack: AwsStack, value: Json | undefined): boolean {
   return a !== undefined && b !== undefined && String(a) === String(b)
 }
 
-const MAKES_SIGN_IN = "MakesSignIn"
-
-export function withCompanySignIn(stack: AwsStack): AwsStack {
+export function madeFor(
+  stack: AwsStack,
+  form: { readonly company: boolean; readonly enterprise: boolean },
+): AwsStack {
+  const made: Readonly<Record<string, boolean>> = {
+    MakesSignIn: !form.company,
+    RunsEnterprise: form.company && form.enterprise,
+  }
   return {
     ...stack,
-    resources: stack.resources.filter(({ condition }) => condition !== MAKES_SIGN_IN),
+    resources: stack.resources.filter(
+      ({ condition }) =>
+        condition === undefined || !Object.hasOwn(made, condition) || made[condition],
+    ),
   }
 }
 
@@ -182,7 +190,7 @@ const groups: readonly (AwsGroup & { readonly starts: RegExp })[] = [
     says: "The server your team connects to, with its address and its own role.",
     glyph: "server",
     hue: "compute",
-    starts: /^Gateway/,
+    starts: /^(Gateway|Enterprise)/,
   },
   {
     id: "sandboxes",
@@ -296,7 +304,7 @@ const kinds: Readonly<Record<string, AwsKind>> = {
   "AWS::RDS::DBParameterGroup": kind("Database settings", "database", "database"),
   "AWS::RDS::DBSubnetGroup": kind("Database subnets", "database", "database"),
   "AWS::KMS::Key": kind("Encryption key", "key", "security"),
-  "AWS::SecretsManager::Secret": kind("Database password", "lock", "security"),
+  "AWS::SecretsManager::Secret": kind("Stored secret", "lock", "security"),
   "AWS::SecretsManager::SecretTargetAttachment": kind(
     "Password link",
     "lock",

@@ -11,7 +11,8 @@ use nessa_enterprise::application::{
 };
 use nessa_enterprise::domain::{
     Actor, AuthorityAddress, ClientId, EnterpriseId, EnterpriseName, IdentitySource, Issuer,
-    MembershipSource, Milliseconds, Operator, OrgName, ServedEnterprise, DEFAULT_MAX_AGE_MS,
+    MembershipSource, Milliseconds, Operator, OrgName, Refusal, ServedEnterprise,
+    DEFAULT_MAX_AGE_MS,
 };
 use nessa_enterprise::infrastructure::cedar::CedarEnterprisePolicy;
 use nessa_enterprise::infrastructure::served::caller::ServedCallerCheck;
@@ -446,7 +447,8 @@ async fn found(options: EnterpriseFoundOptions) -> Result<(), RunError> {
             founder: None,
         });
         let revision = match store.found(record, &Actor::Authority).await {
-            StoreAnswer::Committed(revision) => revision,
+            StoreAnswer::Committed(revision) => Some(revision),
+            StoreAnswer::Refused(Refusal::EnterpriseIdTaken) if options.if_absent => None,
             StoreAnswer::Refused(refusal) => {
                 return Err(RunError::Agent(format!(
                     "nessa enterprise found: refused ({})",
@@ -470,7 +472,7 @@ async fn found(options: EnterpriseFoundOptions) -> Result<(), RunError> {
         .await?;
         let output = serde_json::json!({
             "enterprise": enterprise_id.as_str(),
-            "revision": revision.get(),
+            "revision": revision.map(|revision| revision.get()),
             "invite": invite,
         });
         let line = format!("{output}\n");

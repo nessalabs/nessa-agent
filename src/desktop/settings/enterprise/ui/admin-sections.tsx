@@ -8,6 +8,7 @@ import {
   ReadFailure,
   TeamMark,
   useAnsweredTeamRead,
+  useTeamRead,
   type Shown,
 } from "../../../teams"
 import { IconButton } from "../../../ui/icon-button"
@@ -514,19 +515,40 @@ export function InviteAction({ revision }: { revision: number }) {
 
 export function JoinEnterprise({ onJoined }: { onJoined: () => void }) {
   const admin = useContext(EnterpriseAdminContext)
-  const [open, setOpen] = useState(false)
-  if (!admin) return null
+  return admin ? <JoinWith admin={admin} onJoined={onJoined} /> : null
+}
+
+function JoinWith({ admin, onJoined }: { admin: EnterpriseAdmin; onJoined: () => void }) {
+  const [open, setOpen] = useState<"start" | "join" | null>(null)
+  const [read, reread] = useTeamRead(
+    useCallback(() => admin.waitingInvite(), [admin]),
+    "waiting-invite",
+  )
+  const waiting = (read.kind === "read" && read.value) || undefined
   return (
     <>
-      <Button variant="inverse" size="30" onClick={() => setOpen(true)}>
+      <Button
+        variant={waiting ? "tinted" : "inverse"}
+        size="30"
+        onClick={() => setOpen("join")}
+      >
         Join an enterprise…
       </Button>
+      {waiting ? (
+        <Button variant="inverse" size="30" onClick={() => setOpen("start")}>
+          Start enterprise…
+        </Button>
+      ) : null}
       {open ? (
         <JoinDialog
           admin={admin}
+          {...(open === "start" && waiting && { waiting })}
           onChanged={onJoined}
-          onJoined={() => setOpen(false)}
-          onCancel={() => setOpen(false)}
+          onJoined={() => setOpen(null)}
+          onCancel={() => {
+            setOpen(null)
+            reread()
+          }}
         />
       ) : null}
     </>

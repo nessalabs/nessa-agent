@@ -417,8 +417,13 @@ it("spec_awsdep_023_sets up with the company's own sign-in", async () => {
   expect(document.activeElement?.getAttribute("data-aws-field")).toBe("client-id")
   expect(asked.some((each) => each.startsWith("plan"))).toBe(false)
   await type("client-id", "nessa")
+  await type("enterprise-name", "Acme Group")
   await press("plan")
-  const signIn = { issuer: "https://company.okta.com", clientId: "nessa" }
+  const signIn = {
+    issuer: "https://company.okta.com",
+    clientId: "nessa",
+    enterpriseName: "Acme Group",
+  }
   expect(asked.at(-1)).toBe(`plan ${JSON.stringify({ ...form, signIn })}`)
 
   state.open = view("shown", {
@@ -428,12 +433,26 @@ it("spec_awsdep_023_sets up with the company's own sign-in", async () => {
   })
   await settle()
   expect(confirming()?.textContent).toContain("company.okta.com")
+  expect(confirming()?.textContent).toContain("Acme Group")
   state.open = view("ready")
   await click('[data-aws-confirm] [data-aws-action="approve"]')
   state.open = view("ready")
   await settle()
   expect(container.textContent).toContain("company.okta.com · invite only")
   expect(container.textContent).toContain("Sign in with your company account")
+})
+
+it("spec_awsdep_025_sets up with the company's own sign-in and no enterprise", async () => {
+  const { gateway, asked } = gatewayAt(offering())
+  await show(gateway)
+  await choose("signs-in", "Your company’s sign-in")
+  await type("gateway-address", "team.example.com")
+  await type("admin-email", "admin@example.com")
+  await type("issuer", "https://company.okta.com")
+  await type("client-id", "nessa")
+  await press("plan")
+  const signIn = { issuer: "https://company.okta.com", clientId: "nessa" }
+  expect(asked.at(-1)).toBe(`plan ${JSON.stringify({ ...form, signIn })}`)
 })
 
 it("spec_awsdep_020_opens a part and shows what the file says about a resource", async () => {

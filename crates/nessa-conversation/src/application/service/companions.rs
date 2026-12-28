@@ -1,10 +1,10 @@
-use std::{collections::HashMap, slice, sync::Arc};
+use std::{collections::HashMap, slice};
 
 use super::{load_conversation, to_its_end, ConversationService};
 use crate::application::{
     AccessAction, AccessAsk, AccessDecision, AccessDenial, CompanionError, CompanionKey,
-    CompanionOf, CompanionOwner, CompanionViews, ConversationCaller, ConversationError,
-    KeptCompanion, PlacedCompanion,
+    CompanionOf, CompanionOwner, ConversationCaller, ConversationError, KeptCompanion,
+    PlacedCompanion,
 };
 use crate::domain::Conversation;
 use nessa_auth_ports::{
@@ -38,10 +38,6 @@ pub(in crate::application::service) fn with_companions(
 }
 
 impl ConversationService {
-    pub fn bind_companion_views(&self, views: Arc<dyn CompanionViews>) {
-        self.inner.companions.bind_views(views);
-    }
-
     pub fn companion_views_changed(&self) {
         self.inner.companions.wake(&self.inner.live_changes);
     }

@@ -648,9 +648,13 @@ fn the_first_session_database_is_absent_until_its_copy_finishes() {
 
 #[tokio::test]
 async fn a_missing_restored_source_does_not_open_a_fresh_session() {
-    let (service, provider, _, _) =
-        crate::conversation_test_support::fixture(ConversationLimits::default());
-    service.set_open_preparation(std::sync::Arc::new(MissingRestoredSource));
+    let (service, provider, _, _) = crate::conversation_test_support::fixture_with_wiring(
+        ConversationLimits::default(),
+        crate::conversation::application::ConversationWiring {
+            before_open: Some(std::sync::Arc::new(MissingRestoredSource)),
+            ..Default::default()
+        },
+    );
     let id = ConversationId::new(&uuid::Uuid::new_v4().to_string()).unwrap();
     let error = service
         .create(
@@ -697,8 +701,14 @@ impl OpenPreparation for CountedPreparation {
 
 #[tokio::test]
 async fn a_read_only_view_fetches_deferred_history_and_a_deleted_one_does_not() {
-    let (service, _, _, _) =
-        crate::conversation_test_support::fixture(ConversationLimits::default());
+    let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let (service, _, _, _) = crate::conversation_test_support::fixture_with_wiring(
+        ConversationLimits::default(),
+        crate::conversation::application::ConversationWiring {
+            before_open: Some(std::sync::Arc::new(CountedPreparation(calls.clone()))),
+            ..Default::default()
+        },
+    );
     service.disable_artifacts();
     let id = ConversationId::new(&uuid::Uuid::new_v4().to_string()).unwrap();
     let caller = ConversationCaller {
@@ -713,8 +723,7 @@ async fn a_read_only_view_fetches_deferred_history_and_a_deleted_one_does_not() 
         .await
         .unwrap();
     service.close(id.clone(), caller.clone()).await.unwrap();
-    let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
-    service.set_open_preparation(std::sync::Arc::new(CountedPreparation(calls.clone())));
+    calls.store(0, std::sync::atomic::Ordering::SeqCst);
     service
         .read_at(id.clone(), caller.clone(), ReadOpening::LiveOnly)
         .await
@@ -740,8 +749,14 @@ async fn a_read_only_view_fetches_deferred_history_and_a_deleted_one_does_not() 
 
 #[tokio::test]
 async fn an_unauthorized_open_does_not_fetch_deferred_history() {
-    let (service, _, _, _) =
-        crate::conversation_test_support::fixture(ConversationLimits::default());
+    let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let (service, _, _, _) = crate::conversation_test_support::fixture_with_wiring(
+        ConversationLimits::default(),
+        crate::conversation::application::ConversationWiring {
+            before_open: Some(std::sync::Arc::new(CountedPreparation(calls.clone()))),
+            ..Default::default()
+        },
+    );
     let id = ConversationId::new(&uuid::Uuid::new_v4().to_string()).unwrap();
     let owner = ConversationCaller {
         organization_id: OrganizationId::new("org").unwrap(),
@@ -755,8 +770,7 @@ async fn an_unauthorized_open_does_not_fetch_deferred_history() {
         .await
         .unwrap();
     service.close(id.clone(), owner).await.unwrap();
-    let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
-    service.set_open_preparation(std::sync::Arc::new(CountedPreparation(calls.clone())));
+    calls.store(0, std::sync::atomic::Ordering::SeqCst);
     let stranger = ConversationCaller {
         organization_id: OrganizationId::new("other").unwrap(),
         principal_id: PrincipalId::new("stranger").unwrap(),

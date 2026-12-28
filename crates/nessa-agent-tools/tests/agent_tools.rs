@@ -12,9 +12,10 @@ use nessa_agent_ports::agent_execution::sessions::{RuntimeMessageCommitClock, Se
 use nessa_agent_ports::agent_execution::subagents::OwnershipStore;
 use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_conversation::application::{
-    ConversationAccessPolicyEvaluator, ConversationCaller, ConversationDependencies,
-    ConversationError, ConversationLimits, ConversationRepository, ConversationService,
-    Environments, ProviderSessionErasers, RequestedConversation, SubmissionMode, SubmittedMessage,
+    ChannelsWiring, ConversationAccessPolicyEvaluator, ConversationCaller,
+    ConversationDependencies, ConversationError, ConversationLimits, ConversationRepository,
+    ConversationService, ConversationWiring, Environments, ProviderSessionErasers,
+    RequestedConversation, SubmissionMode, SubmittedMessage,
 };
 use nessa_conversation_core::ConversationId;
 use nessa_conversation_stores::conversation_test_support::{
@@ -85,10 +86,26 @@ fn fixture(
     Arc<RecordStorage>,
     Arc<LocalConversationStore>,
 ) {
-    fixture_in(
+    fixture_with_wiring(root, provider, |_| ConversationWiring::default())
+}
+
+fn fixture_with_wiring(
+    root: &Path,
+    provider: Arc<ProviderFactory>,
+    wiring: impl FnOnce(&Arc<RecordStorage>) -> ConversationWiring,
+) -> (
+    ConversationService,
+    Arc<RecordStorage>,
+    Arc<LocalConversationStore>,
+) {
+    fixture_saving_through_with_wiring(
         root,
         provider,
         nessa_conversation_stores::infrastructure::in_process_environment().into(),
+        nessa_conversation_stores::conversation_test_support::access_policy(),
+        ProviderSessionErasers::default(),
+        |storage| storage,
+        wiring,
     )
 }
 
@@ -161,6 +178,30 @@ fn fixture_saving_through(
     Arc<RecordStorage>,
     Arc<LocalConversationStore>,
 ) {
+    fixture_saving_through_with_wiring(
+        root,
+        provider,
+        environment,
+        policy,
+        provider_sessions,
+        sessions,
+        |_| ConversationWiring::default(),
+    )
+}
+
+fn fixture_saving_through_with_wiring(
+    root: &Path,
+    provider: Arc<ProviderFactory>,
+    environment: Environments,
+    policy: Arc<dyn ConversationAccessPolicyEvaluator>,
+    provider_sessions: ProviderSessionErasers,
+    sessions: impl FnOnce(Arc<RecordStorage>) -> Arc<dyn SessionStorage>,
+    wiring: impl FnOnce(&Arc<RecordStorage>) -> ConversationWiring,
+) -> (
+    ConversationService,
+    Arc<RecordStorage>,
+    Arc<LocalConversationStore>,
+) {
     nessa_local_storage::create_directory(root).unwrap();
     let storage = Arc::new(RecordStorage::new(root.join("records")).unwrap());
     let metadata = Arc::new(
@@ -170,7 +211,8 @@ fn fixture_saving_through(
                 nessa_conversation_stores::conversation_test_support::access_policy(),
             ),
     );
-    let service = ConversationService::new(
+    let wiring = wiring(&storage);
+    let service = ConversationService::with_wiring(
         ConversationDependencies {
             input_files: None,
             access_policy: policy,
@@ -193,6 +235,7 @@ fn fixture_saving_through(
         },
         ConversationLimits::default(),
         None,
+        wiring,
     )
     .unwrap();
     (service, storage, metadata)
@@ -342,11 +385,10 @@ mod parent_stop {
 
     pub async fn bind(
         service: &ConversationService,
-        storage: &Arc<RecordStorage>,
+        _storage: &Arc<RecordStorage>,
         root: &Path,
         cascade: bool,
     ) -> OwnershipCoordinator {
-        service.bind_commands(storage.clone());
         let coordinator = OwnershipCoordinator::new(OwnershipDependencies {
             store: Arc::new(SqliteOwnershipStore::open(&root.join("ownership.sqlite3")).unwrap()),
             audit: Arc::new(

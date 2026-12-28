@@ -180,6 +180,12 @@ pub struct EnterpriseGetInviteResult {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EnterpriseGetWaitingInviteResult {
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub token: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct EnterpriseJoinResult {
     pub state: String,
     pub enterprise: String,

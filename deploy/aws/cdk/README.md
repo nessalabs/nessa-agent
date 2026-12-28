@@ -57,6 +57,7 @@ Everything that differs between teams is a stack parameter:
 | `HostedZoneId` | The Route 53 zone holding that name. With it the stack makes the record. Empty, point the name at the `GatewayPublicAddress` output. |
 | `AdminEmail` | The first admin. Cognito emails them a one-time password. With the company's own sign-in they use their company account. |
 | `IdentityIssuer`, `IdentityClientId` | [The company's own sign-in](#the-companys-own-sign-in). Both empty, the stack makes a Cognito user pool. |
+| `EnterpriseName` | [The enterprise](#an-enterprise-for-several-organizations) this gateway starts. Empty starts none. Needs the company's own sign-in. |
 | `NessaVersion`, `BundleUrl`, `BundleSha256` | The release the gateway runs: the host bundle named in that release's signed `host-manifest.json`. The app checks the signature and passes the address and the sha256, and the instance checks the sha256 again. |
 | `HostImageId` | The Amazon Linux 2023 x86_64 image for the gateway and the NAT instance. Keep the previous value on an update. |
 | `SandboxArchiveUrl`, `SandboxArchiveSha256` | The release's sandbox archive, from its signed `sandbox-manifest.json`. The stack builds the sandbox image from it ([rules](../../../design/features/gateway/aws-sandbox-image.md)). Empty builds none. |
@@ -105,8 +106,8 @@ an older one, because the instance would have no script to set it up with.
 
 ## What is kept
 
-The database, both buckets, both keys, the user pool and the first admin
-are kept if the stack is deleted, and the database and the pool also refuse
+The database, both buckets, both keys, the enterprise server's key, the user
+pool and the first admin are kept if the stack is deleted, and the database and the pool also refuse
 deletion. A team that deletes the stack still has its data.
 
 A stack whose first creation fails is rolled back, and what is kept stays
@@ -128,7 +129,8 @@ makes again. What a team cares about is in the database and the bucket.
 
 Each line is held by a test in `test/stack.test.ts`.
 
-- Nothing is public but the gateway's ports 80 and 443. The database hears
+- Nothing is public but the gateway's ports 80 and 443, and 8443 in a stack that
+  names an enterprise. The database hears
   only the gateway, on 5432. A sandbox hears nothing. No subnet hands out
   public addresses by itself.
 - Everything at rest is encrypted: the blobs with the cell key (which
@@ -210,6 +212,28 @@ same address without a page. None of this has been tried on a real tenant yet.
 The provider must say that an email is verified, since an invite is for an
 email. Google needs a client secret for this kind of app, so it does not work
 here.
+
+## An enterprise for several organizations
+
+Several organizations, each with its own stack, can form one enterprise. The
+first one gives `EnterpriseName`, and its instance then runs the enterprise
+server beside the gateway, on port 8443 of `GatewayAddress` and in the same
+database under names of its own. All of them give the same `IdentityIssuer` and
+`IdentityClientId`; the app at the provider needs the return addresses of every
+gateway.
+
+1. In the first organization, an admin opens Settings, Organization, and presses
+   Start enterprise. They become its admin.
+2. On the Enterprise page they invite the next organization and send the invite.
+3. An admin there presses Join an enterprise and pastes it.
+
+The enterprise can only be named when the stack is first made. The first invite
+is kept in `/var/lib/nessa/enterprise/invite`, and the file is emptied once the
+invite is used. To get another one for the same enterprise, delete the file and
+restart `nessa-enterprise.service`. The server's key and certificate are made on
+the first start and kept in a secret of the stack, because every organization
+that joined trusts that certificate.
+None of this has been tried on a real account yet.
 
 ## What the gateway is handed
 

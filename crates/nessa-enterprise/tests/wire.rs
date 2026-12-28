@@ -708,3 +708,16 @@ fn encode_request_round_trips_every_valid_wire_request() {
     }
     assert!(tested >= 8);
 }
+
+#[test]
+fn spec_awsdep_025_an_enterprise_takes_the_longest_sign_in_an_aws_setup_takes() {
+    let spelled: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../protocol/defaults/company-sign-in.json"
+    ))
+    .unwrap();
+    let longest = |name: &str| spelled[name]["maxLength"].as_u64().unwrap() as usize;
+    let issuer = format!("{:a<1$}", "https://", longest("issuer"));
+    assert!(nessa_enterprise::domain::Issuer::new(issuer).is_ok());
+    let client = "a".repeat(longest("clientId"));
+    assert!(nessa_enterprise::domain::ClientId::new(client).is_ok());
+}

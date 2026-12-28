@@ -4651,6 +4651,11 @@
           "type": "string",
           "description": "The client id Nessa has there. It has no secret.",
           "minLength": 1
+        },
+        "enterpriseName": {
+          "type": "string",
+          "description": "The name of the enterprise this stack also starts, for several organizations with this sign-in. Absent: it starts none.",
+          "minLength": 1
         }
       },
       "required": ["issuer", "clientId"],

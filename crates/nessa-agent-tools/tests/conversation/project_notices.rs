@@ -29,13 +29,39 @@ struct Watched {
 
 impl Watched {
     async fn at_work() -> Self {
-        Self::over(Project::at_work().await)
+        Self::open(false, false).await
     }
 
-    fn over(project: Project) -> Self {
-        let store = project.fixture.project_notices();
-        project.fixture.service.bind_project_notices(store.clone());
-        Self { project, store }
+    async fn owned() -> Self {
+        Self::open(true, false).await
+    }
+
+    async fn owned_with_thread_reports() -> Self {
+        Self::open(true, true).await
+    }
+
+    async fn open(owned: bool, thread_reports: bool) -> Self {
+        let mut kept: Option<Arc<dyn ProjectNoticeStore>> = None;
+        let project = Project::at_work_with(owned, |root| {
+            let store: Arc<dyn ProjectNoticeStore> =
+                Arc::new(LocalProjectNotices::open(&root.join("project-notices.sqlite3")).unwrap());
+            kept = Some(store.clone());
+            ConversationWiring {
+                project_notices: Some(store),
+                thread_reports: thread_reports.then(|| {
+                    Arc::new(
+                        LocalThreadReports::open(&root.join("thread-reports.sqlite3")).unwrap(),
+                    )
+                        as Arc<dyn nessa_conversation::application::ThreadReportStore>
+                }),
+                ..ConversationWiring::default()
+            }
+        })
+        .await;
+        Self {
+            project,
+            store: kept.unwrap(),
+        }
     }
 
     async fn notices(&self) -> Vec<Notice> {
@@ -323,8 +349,11 @@ async fn spec_notice_004_after_a_restart_a_lead_is_told_what_it_was_not_and_noth
         .hand_over(vec![saved[1].id], "lost-with-the-crash")
         .await
         .unwrap();
+    project.fixture = project.fixture.reopen_with(|_| ConversationWiring {
+        project_notices: Some(store.clone()),
+        ..ConversationWiring::default()
+    });
     let service = project.fixture.service.clone();
-    service.bind_project_notices(store.clone());
     assert_eq!(service.resume_project_notices().await.unwrap(), 1);
     let watched = Watched { project, store };
     let notices = watched.told(1).await;
@@ -392,7 +421,7 @@ async fn spec_notice_001_a_message_still_being_sent_is_told_once_its_chat_has_it
 
 #[tokio::test]
 async fn spec_notice_003_a_message_taken_back_is_let_go() {
-    let mut watched = Watched::over(Project::at_work_in(Fixture::owned().await).await);
+    let mut watched = Watched::owned().await;
     let lead_is_done = watched.project.finish.take();
     let channel = watched.project.channel.clone();
     let service = watched.project.fixture.service.clone();
@@ -463,7 +492,7 @@ async fn spec_notice_003_a_lead_that_shows_everything_is_told_nothing() {
 
 #[tokio::test]
 async fn spec_notice_005_a_stopped_lead_is_told_nothing_until_the_person_writes_to_it() {
-    let mut watched = Watched::over(Project::at_work_in(Fixture::owned().await).await);
+    let mut watched = Watched::owned().await;
     let channel = watched.project.channel.clone();
     let lead = watched.project.lead.clone();
     let service = watched.project.fixture.service.clone();
@@ -507,10 +536,9 @@ async fn spec_notice_005_a_stopped_lead_is_told_nothing_until_the_person_writes_
 
 #[tokio::test]
 async fn spec_notice_005_a_stop_withdraws_a_notice_that_waits_in_the_leads_queue() {
-    let mut watched = Watched::over(Project::at_work_in(Fixture::owned().await).await);
+    let mut watched = Watched::owned_with_thread_reports().await;
     let lead = watched.project.lead.clone();
     let service = watched.project.fixture.service.clone();
-    watched.project.fixture.keeps_thread_reports();
     let chat = new_id();
     let delivery = project_notice_delivery_id_for_test(&lead, &chat.to_string(), "their turn");
     let source =

@@ -17,7 +17,7 @@ use nessa_agent_ports::agent_execution::hooks::HookError;
 use nessa_conversation_core::ConversationId;
 use nessa_types::agents::AgentId;
 use std::collections::VecDeque;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 
 pub struct DriveTools {
     pub grants: Arc<dyn ShareGrants>,
@@ -93,7 +93,7 @@ impl AdmittedPolicies {
 }
 
 pub fn decision(
-    drive: &OnceLock<DriveTools>,
+    drive: Option<&DriveTools>,
     admitted: &AdmittedPolicies,
     initiation: &Initiation,
     call: ToolCall<'_>,
@@ -120,7 +120,7 @@ pub fn decision(
             )),
         )
     };
-    let Some(drive) = drive.get() else {
+    let Some(drive) = drive else {
         return unavailable();
     };
     let Some(policy) = admitted.policy(name, revision) else {
@@ -149,7 +149,7 @@ pub fn decision(
 }
 
 pub fn refusal(
-    drive: &OnceLock<DriveTools>,
+    drive: Option<&DriveTools>,
     admitted: &AdmittedPolicies,
     initiation: &Initiation,
     call: ToolCall<'_>,
@@ -166,8 +166,8 @@ pub fn helper_tool_call<'a>(source: ToolSource, raw_name: &'a str) -> ToolCall<'
     }
 }
 
-pub fn helper_refusal(drive: &OnceLock<DriveTools>, call: ToolCall<'_>) -> Option<String> {
-    let Some(drive) = drive.get() else {
+pub fn helper_refusal(drive: Option<&DriveTools>, call: ToolCall<'_>) -> Option<String> {
+    let Some(drive) = drive else {
         return Some(format!(
             "the decision helper tool policy is unavailable, so {:?} is refused",
             call.name()
@@ -192,8 +192,8 @@ pub fn helper_refusal(drive: &OnceLock<DriveTools>, call: ToolCall<'_>) -> Optio
 }
 
 pub struct DriveToolHook {
-    pub drive: Arc<OnceLock<DriveTools>>,
-    pub directory: Arc<OnceLock<Arc<DirectoryAccess>>>,
+    pub drive: Option<Arc<DriveTools>>,
+    pub directory: Option<Arc<DirectoryAccess>>,
     pub conversation: String,
     pub admitted: Arc<AdmittedPolicies>,
     pub source: ToolSource,
@@ -234,7 +234,7 @@ impl InvocationHook for DriveToolHook {
     ) -> Result<ToolVerdict, HookError> {
         if self.is_helper {
             let normalized = helper_tool_call(self.source, call.name());
-            return Ok(match helper_refusal(&self.drive, normalized) {
+            return Ok(match helper_refusal(self.drive.as_deref(), normalized) {
                 None => ToolVerdict::Allow,
                 Some(reason) => ToolVerdict::refuse(reason, RefusalOutcome::Continue),
             });
@@ -251,7 +251,7 @@ impl InvocationHook for DriveToolHook {
                 return Ok(verdict);
             }
         }
-        if let Some(verdict) = self.directory.get().and_then(|directory| {
+        if let Some(verdict) = self.directory.as_ref().and_then(|directory| {
             directory_verdict(
                 directory,
                 &self.conversation,
@@ -268,7 +268,7 @@ impl InvocationHook for DriveToolHook {
         }
         Ok(
             match refusal(
-                &self.drive,
+                self.drive.as_deref(),
                 &self.admitted,
                 call.initiation(),
                 ToolCall::new(self.source, call.name()),
@@ -284,7 +284,8 @@ impl InvocationHook for DriveToolHook {
         context: &InvocationContext<'_>,
         _: &Result<ExecutionOutcome, AgentError>,
     ) -> Result<(), HookError> {
-        let (Some(directory), Some(initiation)) = (self.directory.get(), context.initiation) else {
+        let (Some(directory), Some(initiation)) = (self.directory.as_ref(), context.initiation)
+        else {
             return Ok(());
         };
         let Some(subject) = directory_subject(initiation) else {

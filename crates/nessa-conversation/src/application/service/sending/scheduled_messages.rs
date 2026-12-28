@@ -16,7 +16,7 @@ use super::super::{
     ConversationService,
 };
 use crate::application::usage_limit_policy::{
-    UsageLimitPreferenceDecision, UsageLimitPreferenceFacts, UsageLimitPreferencePolicyEvaluator,
+    UsageLimitPreferenceDecision, UsageLimitPreferenceFacts,
 };
 use crate::application::{ConversationFuture, Reader};
 use crate::domain::{ContinuationCause, ContinuationPlan};
@@ -531,43 +531,16 @@ fn replay_preference_command(
 }
 
 impl ConversationService {
-    pub fn bind_scheduled_messages(&self, store: Arc<dyn ScheduledMessageStore>) {
-        assert!(
-            self.inner.sending.scheduled_messages.set(store).is_ok(),
-            "scheduled_messages wired once"
-        );
-    }
-
-    pub fn bind_usage_limit_preference_policy(
-        &self,
-        policy: Arc<dyn UsageLimitPreferencePolicyEvaluator>,
-    ) {
-        assert!(
-            self.inner.sending.preference_policy.set(policy).is_ok(),
-            "preference_policy wired once"
-        );
-    }
-
-    pub fn bind_credential_devices(
-        &self,
-        devices: Arc<dyn nessa_auth_pairing::application::pairing::CredentialDeviceSource>,
-    ) {
-        assert!(
-            self.inner.sending.credential_devices.set(devices).is_ok(),
-            "credential_devices wired once"
-        );
-    }
-
     pub(in crate::application::service) fn credential_devices(
         &self,
     ) -> Option<Arc<dyn nessa_auth_pairing::application::pairing::CredentialDeviceSource>> {
-        self.inner.sending.credential_devices.get().cloned()
+        self.inner.sending.credential_devices.clone()
     }
 
     pub(in crate::application::service) fn scheduled_messages(
         &self,
     ) -> Option<Arc<dyn ScheduledMessageStore>> {
-        self.inner.sending.scheduled_messages.get().cloned()
+        self.inner.sending.scheduled_messages.clone()
     }
 
     pub async fn usage_limit_auto_continue(&self) -> Result<bool, ConversationError> {
@@ -605,7 +578,7 @@ impl ConversationService {
         let Some(store) = self.scheduled_messages() else {
             return Err(ConversationError::Unavailable);
         };
-        let Some(policy) = self.inner.sending.preference_policy.get().cloned() else {
+        let Some(policy) = self.inner.sending.preference_policy.clone() else {
             return Err(ConversationError::Unavailable);
         };
         if let Some(saved) = store.preference_command(&caller.action_id).await? {

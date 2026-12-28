@@ -585,16 +585,19 @@ async fn spec_follow_030_a_chat_that_moves_to_a_team_and_back_stays_listed() {
     let team = GroupId::new("team").unwrap();
     let closure = Arc::new(OneTeam(team.clone()));
     let groups = closure.clone();
-    let fixture = SubscriptionFixture::open_with(
+    let fixture = SubscriptionFixture::open_with_wiring(
         |metadata| metadata.clone(),
         |storage| storage.clone() as Arc<dyn CreationStorage>,
         move |_| {
             let policy = CedarConversationAccessPolicy::new().unwrap();
             Arc::new(policy.with_groups(groups))
         },
+        move |_, _| crate::conversation::application::ConversationWiring {
+            group_closure: Some(closure),
+            ..Default::default()
+        },
     )
     .await;
-    fixture.service.bind_group_closure(closure);
     fixture.service.disable_artifacts();
     let me = fixture.session.context().clone();
     let mine = Owner::person(me.organization_id().clone(), me.principal_id().clone());
@@ -642,13 +645,22 @@ async fn spec_follow_030_list_refresh_uses_bounded_bulk_reads_for_metadata_and_c
     };
     use nessa_conversation_stores::infrastructure::{LocalChannelFolders, LocalChannelStore};
 
-    let fixture = SubscriptionFixture::new().await;
+    let kept_channels = Arc::new(std::sync::OnceLock::new());
+    let store_channels = kept_channels.clone();
+    let fixture = SubscriptionFixture::new_with_wiring(move |private, _| {
+        let channels = Arc::new(LocalChannelStore::open(&private.join("channels.sqlite3")).unwrap());
+        let _ = store_channels.set(channels.clone());
+        crate::conversation::application::ConversationWiring {
+            channels: Some(crate::conversation::application::ChannelsWiring {
+                store: channels,
+                folders: Arc::new(LocalChannelFolders::new(private, None).unwrap()),
+            }),
+            ..Default::default()
+        }
+    })
+    .await;
     let private = fixture._directory.path().join("conversations");
-    let channels = Arc::new(LocalChannelStore::open(&private.join("channels.sqlite3")).unwrap());
-    fixture.service.bind_channels(
-        channels.clone(),
-        Arc::new(LocalChannelFolders::new(&private, None).unwrap()),
-    );
+    let channels = kept_channels.get().unwrap().clone();
     let channel_id = ChannelId::new("ch_aaaaaaaaaa").unwrap();
     channels
         .create(

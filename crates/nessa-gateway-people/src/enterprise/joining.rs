@@ -1,12 +1,13 @@
 use async_trait::async_trait;
 use nessa_auth::application::org_publication::LeaveRequest;
 use nessa_contract_people::methods::{
-    EnterpriseGetInvite, EnterpriseGetInviteError, EnterpriseJoin, EnterpriseJoinError,
-    EnterpriseLeave, EnterpriseLeaveError, EnterpriseRenewLink, EnterpriseRenewLinkError,
+    EnterpriseGetInvite, EnterpriseGetInviteError, EnterpriseGetWaitingInvite,
+    EnterpriseGetWaitingInviteError, EnterpriseJoin, EnterpriseJoinError, EnterpriseLeave,
+    EnterpriseLeaveError, EnterpriseRenewLink, EnterpriseRenewLinkError,
 };
 use nessa_contract_people::shapes::{
-    EnterpriseGetInviteResult, EnterpriseJoinResult, EnterpriseLeaveResult,
-    EnterpriseRevisionResult, EnterpriseTokenParams,
+    EnterpriseGetInviteResult, EnterpriseGetWaitingInviteResult, EnterpriseJoinResult,
+    EnterpriseLeaveResult, EnterpriseRevisionResult, EnterpriseTokenParams,
 };
 use nessa_enterprise::domain::Refusal;
 use nessa_enterprise::link::application::{
@@ -46,13 +47,41 @@ impl Handle<EnterpriseGetInvite> for EnterpriseArea {
 }
 
 #[async_trait]
+impl Handle<EnterpriseGetWaitingInvite> for EnterpriseArea {
+    async fn handle(
+        &self,
+        _: &Caller,
+        _: NoParams,
+    ) -> Result<EnterpriseGetWaitingInviteResult, Refused<EnterpriseGetWaitingInviteError>> {
+        let linked = self.linked()?;
+        let token = match &self.waiting {
+            Some(waiting) => waiting.token().await,
+            None => None,
+        };
+        let now = self.clock.unix_milliseconds();
+        Ok(EnterpriseGetWaitingInviteResult {
+            token: token.filter(|token| linked.waits(token, now)),
+        })
+    }
+}
+
+#[async_trait]
 impl Handle<EnterpriseJoin> for EnterpriseArea {
     async fn handle(
         &self,
         caller: &Caller,
         params: EnterpriseTokenParams,
     ) -> Result<EnterpriseJoinResult, Refused<EnterpriseJoinError>> {
-        match self.linked()?.join(&params.token, caller.principal()).await {
+        let joined = self.linked()?.join(&params.token, caller.principal());
+        let outcome = joined.await;
+        if let (
+            Some(waiting),
+            JoinOutcome::Joined { .. } | JoinOutcome::Refused(Refusal::InviteSpent),
+        ) = (&self.waiting, &outcome)
+        {
+            waiting.used(&params.token).await;
+        }
+        match outcome {
             JoinOutcome::Joined {
                 enterprise,
                 revision,

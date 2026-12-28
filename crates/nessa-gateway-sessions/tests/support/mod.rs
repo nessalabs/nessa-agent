@@ -72,12 +72,23 @@ pub struct OnDisk {
 
 impl OnDisk {
     pub fn new() -> Self {
+        Self::with_wiring(nessa_conversation::application::ConversationWiring::default())
+    }
+
+    pub fn with_wiring(mut wiring: nessa_conversation::application::ConversationWiring) -> Self {
         let directory = tempfile::tempdir().unwrap();
         let root = directory.path().join("gateway");
         nessa_local_storage::create_directory(&root).unwrap();
         let store = LocalConversationStore::open(&root.join("metadata.sqlite3")).unwrap();
         let store = Arc::new(store.with_access_policy(access_policy()));
-        let service = ConversationService::new(
+        let channels = LocalChannelStore::open(&root.join("channels.sqlite3")).unwrap();
+        let folders = LocalChannelFolders::with_system(&root, None, Vec::new()).unwrap();
+        wiring.app_reaches = Some(Arc::new(NotesApps));
+        wiring.channels = Some(nessa_conversation::application::ChannelsWiring {
+            store: Arc::new(channels),
+            folders: Arc::new(folders),
+        });
+        let service = ConversationService::with_wiring(
             ConversationDependencies {
                 input_files: None,
                 access_policy: access_policy(),
@@ -102,12 +113,9 @@ impl OnDisk {
             },
             ConversationLimits::default(),
             Some("/workspace".into()),
+            wiring,
         )
         .unwrap();
-        let channels = LocalChannelStore::open(&root.join("channels.sqlite3")).unwrap();
-        let folders = LocalChannelFolders::with_system(&root, None, Vec::new()).unwrap();
-        service.bind_app_reaches(Arc::new(NotesApps));
-        service.bind_channels(Arc::new(channels), Arc::new(folders));
         Self {
             service,
             store,

@@ -85,17 +85,28 @@ async fn stopped_source_reply_claim(resume_source: bool) {
     let root = directory.path().join("data");
     let provider = Arc::new(ProviderFactory::default());
     provider.turn_cancel.store(true, Ordering::SeqCst);
-    let (service, storage, metadata) = fixture(&root, provider.clone());
-    let receipts = Arc::new(Receipts {
-        storage: storage.clone(),
-        fail: AtomicBool::new(false),
-        failures: AtomicUsize::new(0),
+    let mut receipts = None;
+    let mut reports = None;
+    let (service, storage, metadata) = fixture_wired(&root, provider.clone(), |storage, _| {
+        let wrapped = Arc::new(Receipts {
+            storage: storage.clone(),
+            fail: AtomicBool::new(false),
+            failures: AtomicUsize::new(0),
+        });
+        let report_store =
+            Arc::new(LocalThreadReports::open(&root.join("reports.sqlite3")).unwrap());
+        receipts = Some(wrapped.clone());
+        reports = Some(report_store.clone());
+        crate::application::ConversationWiring {
+            commands: Some(wrapped),
+            agent_tool_audit: Some(Arc::new(Audit::default())),
+            thread_reports: Some(report_store),
+            ..Default::default()
+        }
     });
-    service.bind_commands(receipts.clone());
+    let receipts = receipts.unwrap();
+    let reports = reports.unwrap();
     super::parent_stop::bind(&service, &storage, &root, true).await;
-    service.bind_agent_tool_audit(Arc::new(Audit::default()));
-    let reports = Arc::new(LocalThreadReports::open(&root.join("reports.sqlite3")).unwrap());
-    service.bind_thread_reports(reports.clone());
     let parent = id();
     opened(&service, &provider, &parent).await;
     let release_parent = hold_turn(&service, &provider, &parent, "source-turn").await;

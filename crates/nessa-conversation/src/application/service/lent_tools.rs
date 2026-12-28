@@ -1,21 +1,12 @@
 use super::sending::telling::{Telling, ToldNotes};
 use super::{ConversationError, ConversationService, LiveConversation};
-use crate::application::LentToolNames;
 use crate::domain::{told_lent_tools, NOTHING_LENT};
 use nessa_agent_ports::agent_execution::sessions::NoteCandidates;
 use nessa_conversation_core::ConversationId;
-use std::sync::Arc;
 
 pub(in crate::application::service) const KEY: &str = "lent_tools";
 
 impl ConversationService {
-    pub fn bind_lent_tools(&self, names: Arc<dyn LentToolNames>) {
-        assert!(
-            self.inner.companions.lent_tools.set(names).is_ok(),
-            "lent_tools wired once"
-        );
-    }
-
     pub(in crate::application::service) async fn tell_lent_tools(
         &self,
         id: &ConversationId,
@@ -53,7 +44,7 @@ impl ConversationService {
         id: &ConversationId,
         live: &LiveConversation,
     ) -> Result<Option<String>, ConversationError> {
-        let Some(tools) = self.inner.companions.lent_tools.get() else {
+        let Some(tools) = self.inner.companions.lent_tools.as_ref() else {
             return Ok(None);
         };
         if !live.agent.about().model_limits().features().tool_use() {

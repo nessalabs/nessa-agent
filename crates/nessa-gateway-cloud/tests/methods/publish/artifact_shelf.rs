@@ -23,12 +23,12 @@ use nessa_builders::infrastructure::stand_in::{StandInKeys, StandInService, Stan
 use nessa_chat_artifacts::{ChatArtifacts, LibraryChange};
 use nessa_cloud_client::{stand_in::ACCOUNT_HEADER, CloudRequest, SignedCalls, Target};
 use nessa_conversation::application::{
-    ConversationCaller, ConversationLimits, ConversationService,
+    ChannelsWiring, ConversationCaller, ConversationLimits, ConversationService, ConversationWiring,
 };
 use nessa_conversation::domain::{
     ChannelDefaults, ChannelName, ChannelNotes, ChannelRequest, ChannelResources,
 };
-use nessa_conversation_stores::conversation_test_support::fixture as chats;
+use nessa_conversation_stores::conversation_test_support::fixture_with_wiring as chats;
 use nessa_conversation_stores::infrastructure::{LocalChannelFolders, LocalChannelStore};
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 
@@ -95,7 +95,18 @@ impl Here {
             audit: publishing.audit.clone(),
             entropy: Arc::new(Fixed),
         }));
-        let (conversations, ..) = chats(ConversationLimits::default());
+        let (conversations, ..) = chats(
+            ConversationLimits::default(),
+            ConversationWiring {
+                channels: Some(ChannelsWiring {
+                    store: Arc::new(
+                        LocalChannelStore::open(&private.join("channels.sqlite3")).unwrap(),
+                    ),
+                    folders: Arc::new(LocalChannelFolders::new(&private, None).unwrap()),
+                }),
+                ..ConversationWiring::default()
+            },
+        );
         let store = ArtifactStore::new(
             Arc::new(nessa_artifacts::infrastructure::MemoryRecords::default()),
             Arc::new(nessa_artifacts::infrastructure::MemoryBytes::default()),
@@ -109,10 +120,6 @@ impl Here {
             clock: Arc::new(WallClock),
             document_bytes: 1 << 20,
         }));
-        conversations.bind_channels(
-            Arc::new(LocalChannelStore::open(&private.join("channels.sqlite3")).unwrap()),
-            Arc::new(LocalChannelFolders::new(&private, None).unwrap()),
-        );
         let artifacts = Arc::new(nessa_chat_artifacts::ChatArtifacts::new(
             conversations.facts(),
         ));
@@ -635,7 +642,10 @@ async fn spec_pagebuild_012_a_copy_is_made_in_the_folder_that_was_chosen_or_not_
 #[tokio::test]
 async fn spec_pagebuild_022_a_gateway_without_a_store_says_so() {
     let here = Here::new().await;
-    let (conversations, ..) = chats(ConversationLimits::default());
+    let (conversations, ..) = chats(
+        ConversationLimits::default(),
+        nessa_conversation::application::ConversationWiring::default(),
+    );
     let shelf = ArtifactShelf::new(
         Arc::new(ChatArtifacts::new(conversations.facts())),
         here.publishing.pages.clone(),

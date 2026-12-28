@@ -2,7 +2,7 @@ use super::super::records::SelectionHeld;
 use super::super::{
     load_conversation, provider_approval_mode, ConversationService, LiveConversation,
 };
-use crate::application::{ConversationCaller, ConversationError, RevisionHold, UnfinishedTurns};
+use crate::application::{ConversationCaller, ConversationError, RevisionHold};
 use crate::timer::clock;
 use futures_util::{stream, StreamExt};
 use nessa_agent_domain::agent_execution::executions::Initiator;
@@ -117,7 +117,7 @@ impl ConversationService {
         &self,
         id: &ConversationId,
     ) -> Result<bool, ConversationError> {
-        let Some(marks) = self.inner.sending.unfinished_turns.get() else {
+        let Some(marks) = self.inner.sending.unfinished_turns.as_ref() else {
             return Ok(false);
         };
         Ok(marks
@@ -127,19 +127,8 @@ impl ConversationService {
             .any(|mark| mark.conversation_id == *id))
     }
 
-    pub fn bind_unfinished_turns(&self, marks: Arc<dyn UnfinishedTurns>, backoff: FailureBackoff) {
-        assert!(
-            self.inner.sending.unfinished_turns.set(marks).is_ok(),
-            "unfinished_turns wired once"
-        );
-        assert!(
-            self.inner.sending.failure_backoff.set(backoff).is_ok(),
-            "failure_backoff wired once"
-        );
-    }
-
     pub async fn resume_unfinished(&self) -> Result<usize, ConversationError> {
-        if self.inner.sending.unfinished_turns.get().is_none() {
+        if self.inner.sending.unfinished_turns.is_none() {
             return Ok(0);
         }
         let loaded = self.load_unfinished_marks().await?;
@@ -163,7 +152,7 @@ impl ConversationService {
             .sending
             .loaded_marks
             .get_or_try_init(|| async {
-                let Some(marks) = self.inner.sending.unfinished_turns.get() else {
+                let Some(marks) = self.inner.sending.unfinished_turns.as_ref() else {
                     return Ok(LoadedMarks::default());
                 };
                 let marked = marks.marked().await?;
@@ -201,7 +190,7 @@ impl ConversationService {
             .inner
             .sending
             .failure_backoff
-            .get()
+            .as_ref()
             .is_some_and(|backoff| {
                 self.marked(id)
                     .is_some_and(|retry| retry.failures >= backoff.attempts)
@@ -278,7 +267,7 @@ impl ConversationService {
         live: Arc<LiveConversation>,
     ) -> bool {
         self.save_known_endings(id, &live).await;
-        if self.inner.sending.unfinished_turns.get().is_none() || self.marked(id).is_none() {
+        if self.inner.sending.unfinished_turns.is_none() || self.marked(id).is_none() {
             return false;
         }
         if matches!(
@@ -474,7 +463,7 @@ impl ConversationService {
             Err(_) => return Decision::Unknown,
             Ok(Ok(())) => {}
         }
-        let Some(drive) = self.inner.drive.get() else {
+        let Some(drive) = self.inner.drive.as_ref() else {
             return Decision::Decline;
         };
         match drive
@@ -510,7 +499,7 @@ impl ConversationService {
         &self,
         id: &ConversationId,
     ) -> Result<(), ConversationError> {
-        let Some(marks) = self.inner.sending.unfinished_turns.get() else {
+        let Some(marks) = self.inner.sending.unfinished_turns.as_ref() else {
             return Ok(());
         };
         if self.marked(id).is_some() {
@@ -537,7 +526,7 @@ impl ConversationService {
         let Some(live) = self.park_after_turn(id, live).await else {
             return;
         };
-        if self.inner.sending.unfinished_turns.get().is_none()
+        if self.inner.sending.unfinished_turns.is_none()
             || self.inner.retirement.get().is_some()
             || self.marked(id).is_none()
         {
@@ -640,8 +629,8 @@ impl ConversationService {
         failed: bool,
     ) {
         let (Some(marks), Some(backoff)) = (
-            self.inner.sending.unfinished_turns.get(),
-            self.inner.sending.failure_backoff.get(),
+            self.inner.sending.unfinished_turns.as_ref(),
+            self.inner.sending.failure_backoff.as_ref(),
         ) else {
             return;
         };
@@ -722,7 +711,7 @@ impl ConversationService {
         &self,
         id: &ConversationId,
     ) -> Result<(), ConversationError> {
-        if self.inner.sending.unfinished_turns.get().is_none() {
+        if self.inner.sending.unfinished_turns.is_none() {
             return Ok(());
         }
         self.drop_mark(id).await
@@ -732,7 +721,7 @@ impl ConversationService {
         &self,
         id: &ConversationId,
     ) -> Result<(), ConversationError> {
-        let Some(marks) = self.inner.sending.unfinished_turns.get() else {
+        let Some(marks) = self.inner.sending.unfinished_turns.as_ref() else {
             return Ok(());
         };
         marks.clear(id).await?;
@@ -741,7 +730,7 @@ impl ConversationService {
     }
 
     pub fn failure_retry(&self, id: &ConversationId) -> Option<FailureRetry> {
-        self.inner.sending.failure_backoff.get()?;
+        self.inner.sending.failure_backoff.as_ref()?;
         if self.inner.retirement.get().is_some() {
             return None;
         }

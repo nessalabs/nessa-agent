@@ -25,7 +25,7 @@ pub use chat_grants::{
 pub use credentials::{
     BrowserLoginCodes, CredentialsArea, MintedCode, NotMinted, StillKept, TunnelSecrets, Withdrawn,
 };
-pub use enterprise::EnterpriseArea;
+pub use enterprise::{EnterpriseArea, WaitingInvite};
 pub use folders::{FolderAsk, FolderGrants, FoldersArea, LinkedFolders};
 pub use groups::{GroupsArea, WhoReaches};
 pub use guest_session::{GuestSessionArea, GuestSessions, VisitorSessions};

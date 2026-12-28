@@ -46,12 +46,15 @@ fn fold() -> WindowAction {
 #[tokio::test(start_paused = true)]
 async fn a_change_the_window_does_not_confirm_is_unconfirmed_not_refused() {
     let directory = tempfile::tempdir().unwrap();
-    let (service, _, _) = fixture(
+    let audit = Arc::new(Recorded::default());
+    let (service, _, _) = fixture_with_wiring(
         &directory.path().join("data"),
         Arc::new(ProviderFactory::default()),
+        crate::application::ConversationWiring {
+            window_control_audit: Some(audit.clone()),
+            ..Default::default()
+        },
     );
-    let audit = Arc::new(Recorded::default());
-    service.bind_window_control_audit(audit.clone());
     let person = caller("window");
     let (slot, mut commands) = service.workspace_windows().open(
         person.organization_id.clone(),
@@ -145,11 +148,14 @@ async fn a_change_that_cannot_be_written_down_is_a_no_only_until_the_window_was_
         (1, WindowAnswer::Refused(WindowCannot::NoRoom), true, false),
     ] {
         let directory = tempfile::tempdir().unwrap();
-        let (service, _, _) = fixture(
+        let (service, _, _) = fixture_with_wiring(
             &directory.path().join("data"),
             Arc::new(ProviderFactory::default()),
+            crate::application::ConversationWiring {
+                window_control_audit: Some(Arc::new(FullAfter(Mutex::new(records)))),
+                ..Default::default()
+            },
         );
-        service.bind_window_control_audit(Arc::new(FullAfter(Mutex::new(records))));
         let person = caller("window");
         let (slot, mut commands) = service.workspace_windows().open(
             person.organization_id.clone(),

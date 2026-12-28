@@ -6,7 +6,10 @@ const companySignIn = JSON.parse(
     new URL("../../../../protocol/defaults/company-sign-in.json", import.meta.url),
     "utf8",
   ),
-) as Record<"issuer" | "clientId", { pattern: string; maxLength: number }>
+) as Record<
+  "issuer" | "clientId" | "enterpriseName",
+  { pattern: string; maxLength: number }
+>
 
 const spelled = ({ pattern, maxLength }: { pattern: string; maxLength: number }) => ({
   allowedPattern: `^(${pattern})?$`,
@@ -54,6 +57,12 @@ export function declareParameters(stack: Stack) {
     default: "",
     ...spelled(companySignIn.clientId),
     description: "The client id Nessa has there. It has no secret.",
+  })
+  const enterpriseName = text("EnterpriseName", {
+    default: "",
+    ...spelled(companySignIn.enterpriseName),
+    description:
+      "The enterprise this gateway starts for several organizations. Empty starts none. It needs the company's own sign-in.",
   })
   const nessaVersion = text("NessaVersion", {
     allowedPattern: "^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?$",
@@ -156,6 +165,19 @@ export function declareParameters(stack: Stack) {
       },
     ],
   })
+  const namesNoEnterprise = Fn.conditionEquals(enterpriseName.valueAsString, "")
+  const runsEnterprise = new CfnCondition(stack, "RunsEnterprise", {
+    expression: Fn.conditionNot(namesNoEnterprise),
+  })
+  new CfnRule(stack, "EnterpriseHasCompanySignIn", {
+    assertions: [
+      {
+        assert: Fn.conditionOr(namesNoEnterprise, givesIssuer),
+        assertDescription:
+          "An enterprise needs the company's own sign-in: give IdentityIssuer and IdentityClientId.",
+      },
+    ],
+  })
   const isMultiAz = new CfnCondition(stack, "IsMultiAz", {
     expression: Fn.conditionEquals(databaseMultiAz.valueAsString, "true"),
   })
@@ -171,6 +193,7 @@ export function declareParameters(stack: Stack) {
           Label: { default: "Sign-in" },
           Parameters: ["IdentityIssuer", "IdentityClientId"],
         },
+        { Label: { default: "Enterprise" }, Parameters: ["EnterpriseName"] },
         {
           Label: { default: "Release" },
           Parameters: [
@@ -208,6 +231,7 @@ export function declareParameters(stack: Stack) {
     adminEmail: adminEmail.valueAsString,
     identityIssuer: identityIssuer.valueAsString,
     identityClientId: identityClientId.valueAsString,
+    enterpriseName: enterpriseName.valueAsString,
     nessaVersion: nessaVersion.valueAsString,
     bundleUrl: bundleUrl.valueAsString,
     bundleSha256: bundleSha256.valueAsString,
@@ -223,6 +247,7 @@ export function declareParameters(stack: Stack) {
     hasHostedZone,
     hasBudget,
     makesSignIn,
+    runsEnterprise,
     isMultiAz,
     buildsSandboxImage,
   }

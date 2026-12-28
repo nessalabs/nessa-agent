@@ -22,6 +22,7 @@ pub struct Form {
 pub struct SignInTyped {
     pub issuer: String,
     pub client_id: String,
+    pub enterprise_name: Option<String>,
 }
 
 pub trait StackFile: Send + Sync {

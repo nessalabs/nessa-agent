@@ -10,8 +10,9 @@ import {
   Validations,
 } from "aws-cdk-lib"
 import { Construct } from "constructs"
+import type { Enterprise } from "./enterprise.ts"
 import { hostImage } from "./host-image.ts"
-import { ADMIN_GROUP } from "./names.ts"
+import { ADMIN_GROUP, ENTERPRISE_PORT } from "./names.ts"
 
 const BOOT_SCRIPT = readFileSync(
   new URL("./boot/gateway-boot.sh", import.meta.url),
@@ -35,6 +36,7 @@ export interface GatewayProps {
   readonly statements: iam.PolicyStatement[]
   readonly people: iam.PolicyStatement
   readonly makesSignIn: CfnCondition
+  readonly enterprise: Enterprise
   readonly blobBucketLogicalId: string
   readonly environment: Record<string, string>
 }
@@ -85,6 +87,8 @@ export class Gateway extends Construct {
         Aws.NO_VALUE,
       ),
     )
+    madeRole.addPropertyOverride("Policies.2", props.enterprise.policy)
+    props.enterprise.openTo(this.securityGroup)
 
     const environment = Object.entries(props.environment).map(
       ([name, value]) => `${name}='${value}'`,
@@ -138,7 +142,7 @@ export class Gateway extends Construct {
     Validations.of(this.securityGroup).acknowledge({
       id: "AwsSolutions-EC23",
       reason:
-        "The gateway is the public origin people and phones sign in to. Only 80 and 443 are open.",
+        "The gateway is the public origin people and phones sign in to. Only 80 and 443 are open here; enterprise.ts opens the enterprise server's port.",
     })
     Validations.of(this.instance).acknowledge({
       id: "AwsSolutions-EC28",
@@ -216,6 +220,8 @@ export class Gateway extends Construct {
     provider: string
     issuer: string
     clientId: string
+    enterpriseName: string
+    enterpriseIdentitySecretArn: string
     userPoolId: string
     cellKeyArn: string
     organizationKeyArn: string
@@ -241,6 +247,9 @@ export class Gateway extends Construct {
       NESSA_IDENTITY_PROVIDER: values.provider,
       NESSA_IDENTITY_ISSUER: values.issuer,
       NESSA_IDENTITY_CLIENT_ID: values.clientId,
+      NESSA_ENTERPRISE_NAME: values.enterpriseName,
+      NESSA_ENTERPRISE_IDENTITY_SECRET_ARN: values.enterpriseIdentitySecretArn,
+      NESSA_ENTERPRISE_PORT: String(ENTERPRISE_PORT),
       NESSA_IDENTITY_USER_POOL_ID: values.userPoolId,
       NESSA_IDENTITY_ADMIN_ROLE: ADMIN_GROUP,
       NESSA_CELL_KEY_ARN: values.cellKeyArn,

@@ -23,6 +23,7 @@ import type {
   EnterpriseCreateInviteResult,
   EnterpriseGetInviteResult,
   EnterpriseGetResult,
+  EnterpriseGetWaitingInviteResult,
   EnterpriseJoinResult,
   EnterpriseLeaveResult,
   EnterpriseListAdminsResult,
@@ -504,6 +505,11 @@ export interface AreaMethods {
     result: EnterpriseGetInviteResult
     errors: "invite_token_invalid"
   }
+  "enterprise.getWaitingInvite": {
+    params: Record<string, never>
+    result: EnterpriseGetWaitingInviteResult
+    errors: never
+  }
   "enterprise.join": {
     params: EnterpriseTokenParams
     result: EnterpriseJoinResult
@@ -815,6 +821,7 @@ export const areaMethodNames = {
   EnterpriseGet: "enterprise.get",
   EnterpriseLeave: "enterprise.leave",
   EnterpriseGetInvite: "enterprise.getInvite",
+  EnterpriseGetWaitingInvite: "enterprise.getWaitingInvite",
   EnterpriseJoin: "enterprise.join",
   EnterpriseRenewLink: "enterprise.renewLink",
   EnterpriseListInvites: "enterprise.listInvites",
@@ -909,6 +916,7 @@ export const areaReadyMethods = [
   "enterprise.get",
   "enterprise.leave",
   "enterprise.getInvite",
+  "enterprise.getWaitingInvite",
   "enterprise.join",
   "enterprise.renewLink",
   "enterprise.listInvites",
@@ -1003,6 +1011,7 @@ export const areaMethodGrants = {
   "enterprise.get": "organization.read",
   "enterprise.leave": "organization.manage",
   "enterprise.getInvite": "organization.manage",
+  "enterprise.getWaitingInvite": "organization.manage",
   "enterprise.join": "organization.manage",
   "enterprise.renewLink": "organization.manage",
   "enterprise.listInvites": "organization.read",

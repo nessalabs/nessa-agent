@@ -2,7 +2,7 @@ use super::super::sending::running::running_invocation;
 use super::super::{load_conversation, ConversationError, ConversationService};
 use crate::application::{
     AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AccessSubject,
-    ConnectorUseAudit, ConnectorUseAuditRecord, ProfileFact, RequestShape,
+    ConnectorUseAuditRecord, ProfileFact, RequestShape,
 };
 use nessa_agent_domain::agent_execution::executions::{ExecutionId, Initiator};
 use nessa_auth_ports::domain::{OrganizationId, OwnerRef, PrincipalId};
@@ -12,7 +12,6 @@ use nessa_mcp_authorization::application::team_connectors::{
 };
 use nessa_mcp_servers::application::{TeamSession, TeamStandIn};
 use nessa_mcp_servers::domain::team_server_name;
-use std::sync::Arc;
 
 pub const GIT_CREDENTIAL_METHOD: &str = "git/credential";
 
@@ -261,8 +260,7 @@ impl ConversationService {
             .inner
             .sharing
             .connector_use_audit
-            .get()
-            .cloned()
+            .clone()
             .ok_or(ConversationError::Audit)?;
         let mut evidence = ConnectorUseAuditRecord {
             conversation: id.clone(),
@@ -451,13 +449,6 @@ impl ConversationService {
                 Err(ConversationError::Unavailable)
             }
         }
-    }
-
-    pub fn bind_connector_use_audit(&self, audit: Arc<dyn ConnectorUseAudit>) {
-        assert!(
-            self.inner.sharing.connector_use_audit.set(audit).is_ok(),
-            "connector_use_audit wired once"
-        );
     }
 }
 

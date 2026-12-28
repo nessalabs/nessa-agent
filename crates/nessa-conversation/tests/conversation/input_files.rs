@@ -34,6 +34,12 @@ pub(in crate::application) fn caller(action: &str) -> ConversationCaller {
 }
 impl Fixture {
     pub(in crate::application) async fn new() -> Self {
+        Self::new_with_wiring(crate::application::ConversationWiring::default()).await
+    }
+
+    pub(in crate::application) async fn new_with_wiring(
+        wiring: crate::application::ConversationWiring,
+    ) -> Self {
         #[cfg(unix)]
         let public_parent = tempfile::tempdir().unwrap();
         #[cfg(unix)]
@@ -53,7 +59,7 @@ impl Fixture {
         let repository = Arc::new(MemoryRepository::default());
         let summaries = Arc::new(MemorySummaries::default());
         let audit = Arc::new(RecordingFileLinkAudit::default());
-        let service = ConversationService::new(
+        let service = ConversationService::with_wiring(
             ConversationDependencies {
                 input_files: Some(Arc::new(crate::application::InputFileDelivery {
                     local: Arc::new(crate::infrastructure::LocalInputFiles),
@@ -90,6 +96,7 @@ impl Fixture {
                     .unwrap()
                     .into(),
             ),
+            wiring,
         )
         .unwrap();
         let id = ConversationId::new(&uuid::Uuid::new_v4().to_string()).unwrap();

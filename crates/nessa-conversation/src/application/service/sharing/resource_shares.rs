@@ -25,25 +25,11 @@ pub enum LinkOrgError<E> {
 }
 
 impl ConversationService {
-    pub fn bind_resource_shares(&self, shares: Arc<dyn ResourceShares>) {
-        assert!(
-            self.inner.sharing.resource_shares.set(shares).is_ok(),
-            "resource_shares wired once"
-        );
-    }
-
-    pub fn bind_org_links(&self, links: Arc<dyn OrgLinkStore>) {
-        assert!(
-            self.inner.sharing.org_links.set(links).is_ok(),
-            "org_links wired once"
-        );
-    }
-
     fn org_links(&self) -> Result<&Arc<dyn OrgLinkStore>, ConversationError> {
         self.inner
             .sharing
             .org_links
-            .get()
+            .as_ref()
             .ok_or(ConversationError::Metadata)
     }
 
@@ -103,18 +89,11 @@ impl ConversationService {
         self.shared_turns_changed();
     }
 
-    pub fn bind_issue_shares(&self, issues: Arc<dyn crate::application::IssueShareAdmission>) {
-        assert!(
-            self.inner.sharing.issue_shares.set(issues).is_ok(),
-            "issue_shares wired once"
-        );
-    }
-
     fn resource_shares(&self) -> Result<&Arc<dyn ResourceShares>, ConversationError> {
         self.inner
             .sharing
             .resource_shares
-            .get()
+            .as_ref()
             .ok_or(ConversationError::Metadata)
     }
 
@@ -182,7 +161,7 @@ impl ConversationService {
                     .inner
                     .sharing
                     .issue_shares
-                    .get()
+                    .as_ref()
                     .ok_or(ConversationError::NotFound)?;
                 issues
                     .admit_issue_share(&caller.organization_id, &caller.principal_id, id, grantee)
@@ -339,7 +318,7 @@ impl ConversationService {
                     None => None,
                 }
             }
-            SharedKind::Issue => match self.inner.sharing.issue_shares.get() {
+            SharedKind::Issue => match self.inner.sharing.issue_shares.as_ref() {
                 Some(issues) => issues
                     .shared_issue(&target.organization, &target.id)
                     .await?

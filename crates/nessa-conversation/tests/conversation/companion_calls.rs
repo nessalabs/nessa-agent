@@ -170,10 +170,19 @@ impl Beside {
     }
 
     async fn a_chat_with(asked: RequestedConversation) -> Self {
+        Self::a_chat_with_lent(asked, None).await
+    }
+
+    async fn a_chat_with_lent(
+        asked: RequestedConversation,
+        lent_tools: Option<Arc<dyn crate::application::LentToolNames>>,
+    ) -> Self {
         let views = Arc::new(Views::default());
-        let fixture = Fixture::knowing_apps(views.clone());
-        fixture.service.bind_companion_views(views.clone());
-        fixture.service.bind_app_holdings(views.clone());
+        let fixture = Fixture::knowing_apps_with_wiring(views.clone(), |_, _, wiring| {
+            wiring.companion_views = Some(views.clone());
+            wiring.app_holdings = Some(views.clone());
+            wiring.lent_tools = lent_tools;
+        });
         let chat = new_id();
         fixture
             .service
@@ -736,13 +745,13 @@ impl LentToolNames for Names {
 }
 
 async fn lending(tools: &[&str]) -> (Beside, Arc<Names>) {
-    lending_to(Beside::a_chat().await, tools)
+    lending_with(RequestedConversation::default(), tools).await
 }
 
-fn lending_to(beside: Beside, tools: &[&str]) -> (Beside, Arc<Names>) {
+async fn lending_with(asked: RequestedConversation, tools: &[&str]) -> (Beside, Arc<Names>) {
     let tools = tools.iter().map(|&tool| tool.to_owned()).collect();
     let names = Arc::new(Names(Mutex::new(tools)));
-    beside.fixture.service.bind_lent_tools(names.clone());
+    let beside = Beside::a_chat_with_lent(asked, Some(names.clone())).await;
     (beside, names)
 }
 
@@ -797,7 +806,7 @@ async fn spec_lent_007_an_agent_that_runs_no_tools_is_told_nothing() {
         model: Some(TOOLLESS_MODEL.to_owned()),
         ..RequestedConversation::default()
     };
-    let (beside, _names) = lending_to(Beside::a_chat_with(asked).await, &["phones/tap"]);
+    let (beside, _names) = lending_with(asked, &["phones/tap"]).await;
     beside.sets(PHONES, "phone", "iPhone").await.unwrap();
     let told = beside.fixture.says(&beside.chat, "first").await;
     assert!(told.is_empty(), "{told:?}");

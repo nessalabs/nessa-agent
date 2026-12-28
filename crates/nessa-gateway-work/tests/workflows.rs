@@ -5,8 +5,9 @@ use async_trait::async_trait;
 use nessa_agent_domain::agent_execution::sessions::SessionId;
 use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_conversation::application::{
-    AgentToolAudit, AgentToolAuditRecord, AppHoldings, ChannelStore, ConversationCaller,
-    ConversationFuture, ConversationService, RequestedConversation, SubmissionMode,
+    AgentToolAudit, AgentToolAuditRecord, AppHoldings, ChannelStore, ChannelsWiring,
+    ConversationCaller, ConversationDependencies, ConversationFuture, ConversationLimits,
+    ConversationService, ConversationWiring, RequestedConversation, SubmissionMode,
     SubmittedMessage, TurnOrigin,
 };
 use nessa_conversation::domain::{
@@ -96,12 +97,72 @@ struct Lab {
 }
 
 fn lab() -> Lab {
+    lab_with_projects(None).0
+}
+
+fn lab_with_projects(installed_in: Option<u8>) -> (Lab, Option<Arc<LocalChannelStore>>) {
     let folder = tempfile::tempdir().unwrap();
     let root = folder.path().join("private");
     nessa_local_storage::create_directory(&root).unwrap();
-    let (service, provider, _, _, _) = conversation_test_support::mode_fixture();
-    let commands = RecordStorage::new(root.join("records")).unwrap();
-    service.bind_commands(Arc::new(commands));
+    let commands = Arc::new(RecordStorage::new(root.join("records")).unwrap());
+    let audit = Arc::new(Audit::default());
+    let (channels, channels_wiring, app_holdings) = match installed_in {
+        Some(installed_in) => {
+            let channels =
+                Arc::new(LocalChannelStore::open(&root.join("channels.sqlite3")).unwrap());
+            let folders = Arc::new(LocalChannelFolders::new(&root, None).unwrap());
+            (
+                Some(channels.clone()),
+                Some(ChannelsWiring {
+                    store: channels,
+                    folders,
+                }),
+                Some(Arc::new(Installed(installed_in)) as Arc<dyn AppHoldings>),
+            )
+        }
+        None => (None, None, None),
+    };
+    let provider = Arc::new(ProviderFactory::default());
+    let repository = Arc::new(conversation_test_support::MemoryRepository::default());
+    let execution_audit =
+        Arc::new(conversation_test_support::RecordingModeExecutionAudit::default());
+    let mode_audit = Arc::new(conversation_test_support::RecordingModeAudit::default());
+    let service = ConversationService::with_wiring(
+        ConversationDependencies {
+            input_files: None,
+            access_policy: conversation_test_support::access_policy(),
+            agents: conversation_test_support::mode_agents(provider.clone(), execution_audit),
+            storage: Arc::new(nessa_session_store::InMemoryStorage::new()),
+            metadata: repository,
+            mode_audit,
+            creation_audit: Arc::new(conversation_test_support::AcceptingCreationAudit),
+            file_link_audit: Arc::new(conversation_test_support::RecordingFileLinkAudit::default()),
+            turn_origin_audit: Arc::new(
+                conversation_test_support::RecordingTurnOriginAudit::default(),
+            ),
+            deletion_audit: Arc::new(conversation_test_support::AcceptingDeletionAudit),
+            attachments: None,
+            summaries: Arc::new(conversation_test_support::MemorySummaries::default()),
+            listing: Arc::new(conversation_test_support::Unlisted),
+            provider_sessions: conversation_test_support::claude_erasers(),
+            deletion_budgets: conversation_test_support::DELETION_BUDGETS,
+            message_commit_clock: Arc::new(
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
+            ),
+            clock: Arc::new(conversation_test_support::TestClock),
+            environment: nessa_conversation_stores::infrastructure::in_process_environment().into(),
+        },
+        ConversationLimits::default(),
+        None,
+        ConversationWiring {
+            commands: Some(commands),
+            agent_tool_audit: Some(audit.clone()),
+            app_holdings,
+            channels: channels_wiring,
+            ..ConversationWiring::default()
+        },
+    )
+    .unwrap();
     service.disable_artifacts();
     let service = Arc::new(service);
     let database = WorkflowDatabase::open(&root.join("workflows.sqlite3")).unwrap();
@@ -125,19 +186,20 @@ fn lab() -> Lab {
     tokio::spawn(async move { due.keep_time().await });
     let tools = WorkflowTools::new();
     tools.attach(service.clone(), workflows.clone());
-    let audit = Arc::new(Audit::default());
-    service.bind_agent_tool_audit(audit.clone());
     let shown = ShownWorkflows(workflows.clone());
     let workflows = Some(workflows);
-    Lab {
-        _folder: folder,
-        provider,
-        service,
-        tools,
-        audit,
-        shown,
-        area: WayIn::new(WorkflowsArea { workflows }.routes(), StandInWire::default()),
-    }
+    (
+        Lab {
+            _folder: folder,
+            provider,
+            service,
+            tools,
+            audit,
+            shown,
+            area: WayIn::new(WorkflowsArea { workflows }.routes(), StandInWire::default()),
+        },
+        channels,
+    )
 }
 
 fn step(id: &str, kind: &str) -> Value {
@@ -517,14 +579,10 @@ async fn spec_workflow_017_a_plugin_works_with_its_persons_workflows() {
 const PLUGIN: &str = "app:owner:workflows";
 
 impl Lab {
-    async fn projects(&self, installed_in: u8) -> Arc<LocalChannelStore> {
-        self.service
-            .bind_app_holdings(Arc::new(Installed(installed_in)));
-        let root = self._folder.path().join("private");
-        let channels = LocalChannelStore::open(&root.join("channels.sqlite3")).unwrap();
-        let channels = Arc::new(channels);
-        let folders = Arc::new(LocalChannelFolders::new(&root, None).unwrap());
-        self.service.bind_channels(channels.clone(), folders);
+    async fn with_projects(installed_in: u8) -> (Self, Arc<LocalChannelStore>) {
+        let (lab, channels) = lab_with_projects(Some(installed_in));
+        let channels = channels.unwrap();
+        let root = lab._folder.path().join("private");
         for (at, plugin) in [
             (1, Some("app:owner:other")),
             (2, None),
@@ -550,7 +608,7 @@ impl Lab {
             let plugin = plugin.map(|plugin| PrincipalId::new(plugin).unwrap());
             channels.create(made.made_for(plugin)).await.unwrap();
         }
-        channels
+        (lab, channels)
     }
 
     async fn as_plugin(&self, method: &str, params: Value) -> Value {
@@ -588,8 +646,7 @@ impl Lab {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn spec_workflow_036_in_the_plugins_project() {
-    let lab = lab();
-    let channels = lab.projects(7).await;
+    let (lab, channels) = Lab::with_projects(7).await;
     let save =
         json!({ "requestId": "r1", "workflowId": "refunds", "form": form(), "ifRevision": 0 });
     lab.as_plugin("workflows.save", save).await;
@@ -600,8 +657,7 @@ async fn spec_workflow_036_in_the_plugins_project() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn spec_workflow_036_also_when_it_began_by_itself() {
-    let lab = lab();
-    let channels = lab.projects(7).await;
+    let (lab, channels) = Lab::with_projects(7).await;
     let mut due = form();
     let soon = std::time::SystemTime::now() + Duration::from_millis(1500);
     let soon = soon.duration_since(std::time::UNIX_EPOCH).unwrap();
@@ -614,8 +670,7 @@ async fn spec_workflow_036_also_when_it_began_by_itself() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn spec_workflow_036_fails_while_the_plugins_work_is_being_ended() {
-    let lab = lab();
-    lab.projects(7).await;
+    let (lab, _) = Lab::with_projects(7).await;
     let save =
         json!({ "requestId": "r1", "workflowId": "refunds", "form": form(), "ifRevision": 0 });
     lab.as_plugin("workflows.save", save).await;
@@ -637,8 +692,7 @@ async fn spec_workflow_036_fails_while_the_plugins_work_is_being_ended() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn spec_workflow_036_in_none_when_that_project_is_gone() {
-    let lab = lab();
-    let channels = lab.projects(9).await;
+    let (lab, channels) = Lab::with_projects(9).await;
     let save =
         json!({ "requestId": "r1", "workflowId": "refunds", "form": form(), "ifRevision": 0 });
     lab.as_plugin("workflows.save", save).await;
@@ -648,8 +702,7 @@ async fn spec_workflow_036_in_none_when_that_project_is_gone() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn spec_workflow_036_a_persons_in_none() {
-    let lab = lab();
-    let channels = lab.projects(7).await;
+    let (lab, channels) = Lab::with_projects(7).await;
     lab.started().await;
     assert_eq!(lab.project_of_the_step(&channels).await, None);
 }

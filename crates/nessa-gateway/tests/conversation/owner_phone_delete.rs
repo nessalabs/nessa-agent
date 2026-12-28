@@ -31,14 +31,14 @@ impl nessa_protocol::clock::Clock for FixedClock {
     }
 }
 
-fn bind_command_store(service: &crate::conversation::application::ConversationService) {
+fn command_store() -> Arc<nessa_session_store::RecordStorage> {
     let directory = tempfile::tempdir().expect("command store");
     let storage = Arc::new(
         nessa_session_store::RecordStorage::new(directory.path().join("records"))
             .expect("command store"),
     );
-    service.bind_commands(storage);
     std::mem::forget(directory);
+    storage
 }
 
 fn response(message: OutgoingMessage) -> ResponseFrame {
@@ -82,9 +82,13 @@ impl ConversationAccessPolicyEvaluator for RefuseAct {
 #[tokio::test]
 async fn owner_phone_delete_retry_returns_the_idempotent_receipt() {
     let phone = fixture().await;
-    let (service, _, repository, _) =
-        conversation_test_support::fixture(ConversationLimits::default());
-    bind_command_store(&service);
+    let (service, _, repository, _) = conversation_test_support::fixture_with_wiring(
+        ConversationLimits::default(),
+        crate::conversation::application::ConversationWiring {
+            commands: Some(command_store()),
+            ..Default::default()
+        },
+    );
     service.disable_artifacts();
     let clock = Arc::new(FixedClock);
     let policy = Arc::new(CedarPolicyEvaluator::new().unwrap());
@@ -175,8 +179,42 @@ async fn owner_phone_delete_retry_returns_the_idempotent_receipt() {
 #[tokio::test]
 async fn owner_phone_model_target_refusal_precedes_intent_and_native_control() {
     let phone = fixture().await;
-    let (service, provider, repository, _, _) = conversation_test_support::mode_fixture();
-    bind_command_store(&service);
+    let provider = Arc::new(conversation_test_support::ProviderFactory::default());
+    let repository = Arc::new(conversation_test_support::MemoryRepository::default());
+    let execution_audit =
+        Arc::new(conversation_test_support::RecordingModeExecutionAudit::default());
+    let mode_audit = Arc::new(conversation_test_support::RecordingModeAudit::default());
+    let service = crate::conversation::application::ConversationService::with_wiring(
+        crate::conversation::application::ConversationDependencies {
+            input_files: None,
+            access_policy: conversation_test_support::access_policy(),
+            agents: conversation_test_support::mode_agents(provider.clone(), execution_audit),
+            storage: Arc::new(conversation_test_support::InMemoryStorage::new()),
+            metadata: repository.clone(),
+            mode_audit,
+            creation_audit: Arc::new(conversation_test_support::AcceptingCreationAudit),
+            file_link_audit: Arc::new(conversation_test_support::RecordingFileLinkAudit::default()),
+            turn_origin_audit: Arc::new(
+                conversation_test_support::RecordingTurnOriginAudit::default(),
+            ),
+            deletion_audit: Arc::new(conversation_test_support::AcceptingDeletionAudit),
+            attachments: None,
+            summaries: Arc::new(conversation_test_support::MemorySummaries::default()),
+            listing: Arc::new(conversation_test_support::Unlisted),
+            provider_sessions: conversation_test_support::claude_erasers(),
+            deletion_budgets: conversation_test_support::DELETION_BUDGETS,
+            message_commit_clock: conversation_test_support::runtime_message_commit_clock(),
+            clock: Arc::new(conversation_test_support::TestClock),
+            environment: conversation_test_support::in_process_environment(),
+        },
+        ConversationLimits::default(),
+        None,
+        crate::conversation::application::ConversationWiring {
+            commands: Some(command_store()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     let clock = Arc::new(FixedClock);
     let state = ProductRouteState::new(
         ResourceId::new("gateway").unwrap(),

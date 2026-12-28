@@ -235,21 +235,25 @@ async fn a_lead_thread_the_phone_starts_or_names_keeps_its_creation_and_viewer_c
         Arc::new(CedarIssuePolicyEvaluator::new().unwrap()),
         Arc::new(SystemWallClock),
     ));
-    let (service, provider, repository, _) =
-        conversation_test_support::fixture(ConversationLimits::default());
-    super::channel::bind_command_store(&service);
-    service.disable_artifacts();
     let root = directory.path().join("gateway");
     nessa_local_storage::create_directory(&root).unwrap();
-    service.bind_channels(
-        Arc::new(
-            nessa_conversation_stores::infrastructure::LocalChannelStore::open(
-                &root.join("channels.sqlite3"),
-            )
-            .unwrap(),
-        ),
-        Arc::new(super::channel::AnyFolder),
+    let (service, provider, repository, _) = conversation_test_support::fixture_with_wiring(
+        ConversationLimits::default(),
+        crate::conversation::application::ConversationWiring {
+            commands: Some(super::channel::command_store()),
+            channels: Some(crate::conversation::application::ChannelsWiring {
+                store: Arc::new(
+                    nessa_conversation_stores::infrastructure::LocalChannelStore::open(
+                        &root.join("channels.sqlite3"),
+                    )
+                    .unwrap(),
+                ),
+                folders: Arc::new(super::channel::AnyFolder),
+            }),
+            ..Default::default()
+        },
     );
+    service.disable_artifacts();
     let service = Arc::new(service);
     let context = phone.session.context();
     let desktop = ConversationCaller {

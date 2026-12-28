@@ -39,20 +39,22 @@ pub struct PinnedStart {
 
 #[derive(Default)]
 pub struct ReplyStyleBinding {
-    store: std::sync::OnceLock<std::sync::Arc<dyn ReplyStyleStore>>,
+    store: Option<std::sync::Arc<dyn ReplyStyleStore>>,
     changes: tokio::sync::Mutex<()>,
 }
 
-impl ConversationService {
-    pub fn bind_reply_styles(&self, store: std::sync::Arc<dyn ReplyStyleStore>) {
-        assert!(
-            self.inner.creating.reply_styles.store.set(store).is_ok(),
-            "reply_styles.store wired once"
-        );
+impl ReplyStyleBinding {
+    pub(super) fn new(store: Option<std::sync::Arc<dyn ReplyStyleStore>>) -> Self {
+        Self {
+            store,
+            changes: tokio::sync::Mutex::new(()),
+        }
     }
+}
 
+impl ConversationService {
     fn reply_style_store(&self) -> Option<&std::sync::Arc<dyn ReplyStyleStore>> {
-        self.inner.creating.reply_styles.store.get()
+        self.inner.creating.reply_styles.store.as_ref()
     }
 
     async fn style_scope(

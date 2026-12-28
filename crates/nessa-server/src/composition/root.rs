@@ -266,14 +266,14 @@ impl CompositionRoot {
             )?;
         }
         let dependencies = runtime_dependencies(&config);
-        let composed =
-            super::local_auth::product_state(&config, dependencies.clock.clone(), bundle, &leader)
-                .await?;
-        if let Some(opener) = deferred_open {
-            if let Some(service) = &composed.routes.conversation.service {
-                service.set_open_preparation(super::preparation_for(opener));
-            }
-        }
+        let composed = super::local_auth::product_state(
+            &config,
+            dependencies.clock.clone(),
+            bundle,
+            &leader,
+            deferred_open.map(super::preparation_for),
+        )
+        .await?;
         let mut headless_vault_session = match options.vault_passphrase_file {
             Some(passphrase_file) => {
                 let vault = composed.vault.clone();

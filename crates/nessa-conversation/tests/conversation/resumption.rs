@@ -123,12 +123,30 @@ impl Durable {
     fn start_with(&self, backoff: FailureBackoff) -> ConversationService {
         self.start_on(self.storage.clone(), backoff)
     }
+    fn start_with_wiring(
+        &self,
+        wiring: crate::application::ConversationWiring,
+    ) -> ConversationService {
+        self.start_on_wired(self.storage.clone(), FailureBackoff::default(), wiring)
+    }
     fn start_on(
         &self,
         storage: Arc<dyn SessionStorage>,
         backoff: FailureBackoff,
     ) -> ConversationService {
-        self.start_at(storage, backoff, Arc::new(TestClock))
+        self.start_on_wired(
+            storage,
+            backoff,
+            crate::application::ConversationWiring::default(),
+        )
+    }
+    fn start_on_wired(
+        &self,
+        storage: Arc<dyn SessionStorage>,
+        backoff: FailureBackoff,
+        wiring: crate::application::ConversationWiring,
+    ) -> ConversationService {
+        self.start_at_wired(storage, backoff, Arc::new(TestClock), wiring)
     }
     fn start_at(
         &self,
@@ -136,8 +154,26 @@ impl Durable {
         backoff: FailureBackoff,
         clock: Arc<dyn nessa_auth_ports::application::ports::Clock>,
     ) -> ConversationService {
+        self.start_at_wired(
+            storage,
+            backoff,
+            clock,
+            crate::application::ConversationWiring::default(),
+        )
+    }
+    fn start_at_wired(
+        &self,
+        storage: Arc<dyn SessionStorage>,
+        backoff: FailureBackoff,
+        clock: Arc<dyn nessa_auth_ports::application::ports::Clock>,
+        mut wiring: crate::application::ConversationWiring,
+    ) -> ConversationService {
         let summaries = Arc::new(MemorySummaries::default());
-        let service = ConversationService::new(
+        wiring.unfinished_turns = Some(crate::application::UnfinishedTurnsWiring {
+            marks: self.marks.clone(),
+            backoff,
+        });
+        ConversationService::with_wiring(
             ConversationDependencies {
                 input_files: None,
                 access_policy: access_policy(),
@@ -165,10 +201,9 @@ impl Durable {
             },
             ConversationLimits::default(),
             None,
+            wiring,
         )
-        .unwrap();
-        service.bind_unfinished_turns(self.marks.clone(), backoff);
-        service
+        .unwrap()
     }
     fn texts(&self) -> Vec<String> {
         self.provider
@@ -746,8 +781,10 @@ async fn an_apps_turn_owed_a_retry_is_still_at_work_and_its_stop_ends_it() {
         ProviderSessionState::CleanupRequired,
     ] {
         let durable = Durable::new();
-        let service = durable.start();
-        service.bind_principal_admission(Arc::new(AdmitApps));
+        let service = durable.start_with_wiring(crate::application::ConversationWiring {
+            principal_admission: Some(Arc::new(AdmitApps)),
+            ..Default::default()
+        });
         let app = |action: &str| ConversationCaller {
             principal_id: PrincipalId::new("app:notes").unwrap(),
             ..caller(action)
@@ -812,8 +849,10 @@ async fn after_a_start_an_apps_owed_turn_is_at_work_before_resumption_reads_the_
     until(|| durable.marks.failures(&id) == Some(1)).await;
     first.shutdown().await.unwrap();
 
-    let second = durable.start();
-    second.bind_principal_admission(Arc::new(AdmitApps));
+    let second = durable.start_with_wiring(crate::application::ConversationWiring {
+        principal_admission: Some(Arc::new(AdmitApps)),
+        ..Default::default()
+    });
     assert_eq!(
         second.principal_activity(&app("activity")).await.unwrap(),
         PrincipalActivity { kept: 1, busy: 1 }
@@ -1198,11 +1237,11 @@ fn thread_reports(directory: &Path) -> Arc<dyn ThreadReportStore> {
     Arc::new(LocalThreadReports::open(&directory.join("reports.sqlite3")).unwrap())
 }
 
-async fn waited_on_by_a_parent(service: &ConversationService, child: &ConversationId) -> TempDir {
-    let directory = tempfile::tempdir().unwrap();
-    let private = directory.path().join("reports");
-    nessa_local_storage::create_directory(&private).unwrap();
-    let reports = thread_reports(&private);
+async fn waited_on_by_a_parent(
+    service: &ConversationService,
+    reports: &Arc<dyn ThreadReportStore>,
+    child: &ConversationId,
+) {
     let parent = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
     service
         .create(
@@ -1224,9 +1263,15 @@ async fn waited_on_by_a_parent(service: &ConversationService, child: &Conversati
         })
         .await
         .unwrap();
-    service.bind_thread_reports(reports);
     service.resume_thread_reports().await.unwrap();
-    directory
+}
+
+fn temp_thread_reports() -> (TempDir, Arc<dyn ThreadReportStore>) {
+    let directory = tempfile::tempdir().unwrap();
+    let private = directory.path().join("reports");
+    nessa_local_storage::create_directory(&private).unwrap();
+    let reports = thread_reports(&private);
+    (directory, reports)
 }
 
 async fn reported(durable: &Durable, outcome: &str) {
@@ -1245,8 +1290,12 @@ async fn a_parent_hears_how_a_thread_ended_though_the_process_died_first() {
     let durable = Durable::new();
     let child = finished_as_the_process_died(&durable).await;
 
-    let second = durable.start();
-    let _reports = waited_on_by_a_parent(&second, &child).await;
+    let (_reports_dir, reports) = temp_thread_reports();
+    let second = durable.start_with_wiring(crate::application::ConversationWiring {
+        thread_reports: Some(reports.clone()),
+        ..Default::default()
+    });
+    waited_on_by_a_parent(&second, &reports, &child).await;
     not_reported_yet(&durable).await;
 
     second.read(child, caller("read")).await.unwrap();
@@ -1279,8 +1328,12 @@ async fn closed_as_the_process_died(opened: bool) {
     durable.marks.clear(&child).await.unwrap();
     durable.marks.mark(&child).await.unwrap();
 
-    let second = durable.start();
-    let _reports = waited_on_by_a_parent(&second, &child).await;
+    let (_reports_dir, reports) = temp_thread_reports();
+    let second = durable.start_with_wiring(crate::application::ConversationWiring {
+        thread_reports: Some(reports.clone()),
+        ..Default::default()
+    });
+    waited_on_by_a_parent(&second, &reports, &child).await;
     not_reported_yet(&durable).await;
 
     if opened {
@@ -1316,9 +1369,13 @@ async fn a_parent_hears_that_a_thread_ended_when_its_agent_is_stopped_for_good()
     let _ = tokio::time::timeout(BOUND, stopping).await.unwrap();
     drop(first);
 
-    let second = durable.start();
+    let (_reports_dir, reports) = temp_thread_reports();
+    let second = durable.start_with_wiring(crate::application::ConversationWiring {
+        thread_reports: Some(reports.clone()),
+        ..Default::default()
+    });
     second.read(child.clone(), caller("read")).await.unwrap();
-    let _reports = waited_on_by_a_parent(&second, &child).await;
+    waited_on_by_a_parent(&second, &reports, &child).await;
     not_reported_yet(&durable).await;
 
     let slot = second.inner.conversations.lock().await[&child].clone();
@@ -1347,7 +1404,7 @@ mod turn_snapshot_clones {
     use crate::application::{
         AgentSignInReports, ConversationLimits, RequestedConversation, SubmittedMessage, TurnSignIn,
     };
-    use crate::conversation_test_support::fixture;
+    use crate::conversation_test_support::fixture_with_wiring;
     use nessa_agent_domain::agent_execution::executions::{Initiation, Initiator, MessageChunk};
     use nessa_agent_engine::handles::{HostTurn, NewTurn};
     use nessa_agent_ports::agent_execution::executions::ExecutionUpdate;
@@ -1404,9 +1461,14 @@ mod turn_snapshot_clones {
 
     #[tokio::test]
     async fn queued_turn_without_notes_clones_no_snapshot_on_delayed_and_immediate_settlement() {
-        let (service, provider, _, _) = fixture(ConversationLimits::default());
         let sign_in = Arc::new(RecordingSignIn::default());
-        service.bind_sign_in_reports(sign_in.clone());
+        let (service, provider, _, _) = fixture_with_wiring(
+            ConversationLimits::default(),
+            crate::application::ConversationWiring {
+                sign_in_reports: Some(sign_in.clone()),
+                ..Default::default()
+            },
+        );
 
         let id = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
         service
@@ -1475,9 +1537,14 @@ mod turn_snapshot_clones {
 
     #[tokio::test]
     async fn queued_turn_with_pending_notes_and_leave_note_clones_no_snapshot() {
-        let (service, provider, _, _) = fixture(ConversationLimits::default());
         let sign_in = Arc::new(RecordingSignIn::default());
-        service.bind_sign_in_reports(sign_in.clone());
+        let (service, provider, _, _) = fixture_with_wiring(
+            ConversationLimits::default(),
+            crate::application::ConversationWiring {
+                sign_in_reports: Some(sign_in.clone()),
+                ..Default::default()
+            },
+        );
 
         let id = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
         service
@@ -1533,9 +1600,14 @@ mod turn_snapshot_clones {
 
     #[tokio::test]
     async fn duplicate_submission_clones_no_snapshot_and_reuses_original() {
-        let (service, provider, _, _) = fixture(ConversationLimits::default());
         let sign_in = Arc::new(RecordingSignIn::default());
-        service.bind_sign_in_reports(sign_in.clone());
+        let (service, provider, _, _) = fixture_with_wiring(
+            ConversationLimits::default(),
+            crate::application::ConversationWiring {
+                sign_in_reports: Some(sign_in.clone()),
+                ..Default::default()
+            },
+        );
 
         let id = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
         service
@@ -1596,9 +1668,14 @@ mod turn_snapshot_clones {
 
     #[tokio::test]
     async fn queued_turn_with_unsaved_observations_clones_no_snapshot_and_reads_committed_state() {
-        let (service, provider, _, _) = fixture(ConversationLimits::default());
         let sign_in = Arc::new(RecordingSignIn::default());
-        service.bind_sign_in_reports(sign_in.clone());
+        let (service, provider, _, _) = fixture_with_wiring(
+            ConversationLimits::default(),
+            crate::application::ConversationWiring {
+                sign_in_reports: Some(sign_in.clone()),
+                ..Default::default()
+            },
+        );
 
         let id = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
         service

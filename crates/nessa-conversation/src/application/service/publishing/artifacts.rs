@@ -86,14 +86,7 @@ impl ConversationService {
     }
 
     pub(in crate::application::service) fn folder_files(&self) -> Option<Arc<dyn FolderFiles>> {
-        self.inner.publishing.folder_files.get().cloned()
-    }
-
-    pub fn bind_folder_files(&self, files: Arc<dyn FolderFiles>) {
-        assert!(
-            self.inner.publishing.folder_files.set(files).is_ok(),
-            "folder_files wired once"
-        );
+        self.inner.publishing.folder_files.clone()
     }
 
     pub async fn read_folder_file(

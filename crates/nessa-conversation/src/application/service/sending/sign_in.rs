@@ -28,7 +28,7 @@ impl ConversationService {
         agent: AgentId,
         settled: Option<(Option<u64>, TurnSignIn)>,
     ) {
-        let Some(reports) = self.inner.sending.sign_in_reports.get() else {
+        let Some(reports) = self.inner.sending.sign_in_reports.as_ref() else {
             return;
         };
         let Some((settled_at_ms, outcome)) = settled else {
@@ -36,16 +36,6 @@ impl ConversationService {
         };
         let settled_at_ms = settled_at_ms.unwrap_or_else(|| self.inner.clock.unix_milliseconds());
         reports.turn_settled(agent, settled_at_ms, outcome);
-    }
-
-    pub fn bind_sign_in_reports(
-        &self,
-        reports: std::sync::Arc<dyn crate::application::sign_in_reports::AgentSignInReports>,
-    ) {
-        assert!(
-            self.inner.sending.sign_in_reports.set(reports).is_ok(),
-            "sign_in_reports wired once"
-        );
     }
 }
 

@@ -404,6 +404,11 @@
       "repeat": "safe",
       "errors": ["invite_token_invalid"]
     },
+    "enterprise.getWaitingInvite": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
     "enterprise.join": {
       "answeredWithin": 120,
       "changes": true,

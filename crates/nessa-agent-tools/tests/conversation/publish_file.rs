@@ -95,7 +95,8 @@ async fn published_over(
     let mut provider_sessions = ProviderSessionErasers::default();
     provider_sessions.register(nessa_types::agents::AgentId::CODEX, Arc::new(Erased));
     provider_sessions.register(nessa_types::agents::AgentId::CLAUDE, Arc::new(Erased));
-    let service = ConversationService::new(
+    let audit = Arc::new(Audit::default());
+    let service = ConversationService::with_wiring(
         ConversationDependencies {
             input_files: None,
             access_policy: nessa_conversation_stores::conversation_test_support::access_policy(),
@@ -121,13 +122,15 @@ async fn published_over(
         },
         ConversationLimits::default(),
         Some(folder.path().to_string_lossy().into_owned()),
+        nessa_conversation::application::ConversationWiring {
+            folder_files: Some(Arc::new(LocalFolderFiles)),
+            agent_tool_audit: Some(audit.clone()),
+            ..nessa_conversation::application::ConversationWiring::default()
+        },
     )
     .unwrap();
-    service.bind_folder_files(Arc::new(LocalFolderFiles));
     let (store, artifacts) = bind(&service);
     artifacts.bind_folder_files(Arc::new(LocalFolderFiles));
-    let audit = Arc::new(Audit::default());
-    service.bind_agent_tool_audit(audit.clone());
     let source = id();
     attachments
         .ownership

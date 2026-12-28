@@ -198,11 +198,86 @@ fn project_owned_by(h: &Harness, owner: Owner, app: Option<PrincipalId>) -> Chan
     .made_for(app)
 }
 
-fn commands(h: &Harness) -> Arc<RecordStorage> {
-    let receipts = Arc::new(RecordStorage::new(h._dir.path().join("receipts")).unwrap());
-    h.service.bind_commands(receipts.clone());
-    h.provider.turn_cancel.store(true, Ordering::SeqCst);
-    receipts
+fn harness_with_commands() -> (Harness, Arc<RecordStorage>) {
+    let dir = tempfile::tempdir().unwrap();
+    let private = dir.path().join("conversations");
+    nessa_local_storage::create_directory(&private).unwrap();
+    let policy: Arc<dyn crate::application::ConversationAccessPolicyEvaluator> =
+        Arc::new(CedarConversationAccessPolicy::new().unwrap());
+    let store = Arc::new(
+        LocalConversationStore::open(&private.join("metadata.sqlite3"))
+            .unwrap()
+            .with_access_policy(Arc::clone(&policy)),
+    );
+    let channels = Arc::new(LocalChannelStore::open(&private.join("channels.sqlite3")).unwrap());
+    let provider = Arc::new(ProviderFactory::default());
+    provider.turn_cancel.store(true, Ordering::SeqCst);
+    let clock = Arc::new(TestClock);
+    let now_ms = clock.unix_milliseconds();
+    let agents = ConversationAgents::from_source(
+        std::collections::HashSet::from([AgentId::CLAUDE]),
+        AgentId::CLAUDE,
+        Arc::new(ChannelAwareAgentSource {
+            provider: Arc::clone(&provider),
+            audit: Arc::new(AcceptingAudit),
+        }),
+    )
+    .unwrap();
+    let project_file = Arc::new(Mutex::new(None));
+    let folders = Arc::new(ScriptedFolders {
+        local: LocalChannelFolders::with_system(dir.path(), None, vec![]).unwrap(),
+        project_file: Arc::clone(&project_file),
+    });
+    let hook = Arc::new(RecordingHook::default());
+    let receipts = Arc::new(RecordStorage::new(dir.path().join("receipts")).unwrap());
+    let service = ConversationService::with_wiring(
+        ConversationDependencies {
+            input_files: None,
+            access_policy: policy,
+            agents,
+            storage: Arc::new(InMemoryStorage::new()),
+            metadata: store.clone(),
+            mode_audit: Arc::new(AcceptingModeAudit),
+            creation_audit: Arc::new(AcceptingCreationAudit),
+            file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
+            turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
+            attachments: None,
+            summaries: store.clone(),
+            listing: store.clone(),
+            deletion_audit: Arc::new(AcceptingDeletionAudit),
+            provider_sessions: claude_erasers(),
+            deletion_budgets: DELETION_BUDGETS,
+            message_commit_clock: runtime_message_commit_clock(),
+            clock,
+            environment: in_process_environment(),
+        },
+        ConversationLimits::default(),
+        Some("/workspace".into()),
+        crate::application::ConversationWiring {
+            commands: Some(receipts.clone()),
+            channels: Some(crate::application::ChannelsWiring {
+                store: channels.clone(),
+                folders,
+            }),
+            decision_helper_hook: Some(hook.clone()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    service.disable_artifacts();
+    (
+        Harness {
+            _dir: dir,
+            store,
+            channels,
+            provider,
+            service,
+            hook,
+            now_ms,
+            project_file,
+        },
+        receipts,
+    )
 }
 
 fn stopped(h: &Harness, ask_id: &str) -> bool {
@@ -703,8 +778,7 @@ async fn spec_dhlp_003_a_helper_that_fails_or_says_nothing_shows_the_ask_at_once
 
 #[tokio::test]
 async fn spec_dhlp_003_an_ask_replaced_while_screening_stops_its_turn() {
-    let h = harness(None);
-    commands(&h);
+    let (h, _receipts) = harness_with_commands();
     let asking = chat(&h, 1, "owner").await;
     let (_release, held) = oneshot::channel();
     *h.provider.execution_gate.lock().unwrap() = Some(held);
@@ -736,8 +810,7 @@ async fn spec_dhlp_003_an_ask_replaced_while_screening_stops_its_turn() {
 
 #[tokio::test]
 async fn spec_dhlp_003_an_ask_withdrawn_while_screening_stops_its_turn() {
-    let h = harness(None);
-    commands(&h);
+    let (h, _receipts) = harness_with_commands();
     let asking = chat(&h, 1, "owner").await;
     let (_release, held) = oneshot::channel();
     *h.provider.execution_gate.lock().unwrap() = Some(held);
@@ -786,8 +859,7 @@ async fn spec_dhlp_004_one_failed_turn_does_not_hold_up_the_next() {
 
 #[tokio::test]
 async fn spec_dhlp_003_an_ask_settled_while_its_turn_is_being_sent_is_not_left_screening() {
-    let h = harness(None);
-    commands(&h);
+    let (h, _receipts) = harness_with_commands();
     let asking = chat(&h, 1, "owner").await;
     let (open, opening) = oneshot::channel();
     *h.provider.open_gate.lock().unwrap() = Some(opening);
@@ -1513,8 +1585,7 @@ async fn spec_dhlp_011_an_answer_after_the_ask_is_shown_or_on_a_changed_rule_is_
 
 #[tokio::test]
 async fn spec_dhlp_012_a_change_is_kept_once_and_leaves_the_waiting_ask_alone() {
-    let h = harness(None);
-    let receipts = commands(&h);
+    let (h, receipts) = harness_with_commands();
     let helper = helper_of(&h, "owner").await;
     easy_choices(&h, None, EasyChoices::Helper, 300)
         .await
@@ -1636,8 +1707,7 @@ async fn changes(h: &Harness) -> Vec<String> {
 
 #[tokio::test]
 async fn spec_dhlp_012_a_change_removed_before_the_agent_read_it_leaves_the_decision() {
-    let h = harness(None);
-    let receipts = commands(&h);
+    let (h, receipts) = harness_with_commands();
     let asking = answered_ask(&h).await;
     eventually("the answer is delivered", async || {
         sent(&h, "Answered for me by my decision helper") == 1
@@ -1690,8 +1760,7 @@ async fn spec_dhlp_012_a_change_removed_before_the_agent_read_it_leaves_the_deci
 
 #[tokio::test]
 async fn spec_dhlp_012_a_change_dropped_with_its_share_leaves_the_decision() {
-    let h = harness(None);
-    let receipts = commands(&h);
+    let (h, receipts) = harness_with_commands();
     let asking = answered_ask(&h).await;
     eventually("the answer is delivered", async || {
         sent(&h, "Answered for me by my decision helper") == 1
@@ -1741,8 +1810,7 @@ async fn spec_dhlp_012_a_change_dropped_with_its_share_leaves_the_decision() {
 
 #[tokio::test]
 async fn spec_dhlp_012_a_change_is_the_persons_own_turn() {
-    let h = harness(None);
-    let receipts = commands(&h);
+    let (h, receipts) = harness_with_commands();
     let asking = answered_ask(&h).await;
     follow_up(&h, &receipts, &asking, "owner", "change-1", &key('1'))
         .await

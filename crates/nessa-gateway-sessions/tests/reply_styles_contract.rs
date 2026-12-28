@@ -4,13 +4,16 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_conversation::application::{
-    ConversationCaller, ConversationLimits, ConversationService, SettingsOutcome,
+    ChannelsWiring, ConversationCaller, ConversationLimits, ConversationService,
+    ConversationWiring, SettingsOutcome,
 };
 use nessa_conversation::domain::{
     ChannelDefaults, ChannelId, ChannelName, ChannelNotes, ChannelRequest, ChannelResources,
     ReplyStyle, StyleRole,
 };
-use nessa_conversation_stores::conversation_test_support::{fixture, RecordingSettingsAudit};
+use nessa_conversation_stores::conversation_test_support::{
+    fixture_with_wiring, RecordingSettingsAudit,
+};
 use nessa_conversation_stores::infrastructure::{LocalChannelFolders, LocalChannelStore};
 use nessa_gateway_sessions::contract_tests::{reply_styles_contract, ReplyStylesHarness};
 use nessa_gateway_sessions::stand_ins::KeptReplyStyles;
@@ -39,13 +42,21 @@ impl Real {
         let directory = tempfile::tempdir().unwrap();
         let root = directory.path().join("gateway");
         nessa_local_storage::create_directory(&root).unwrap();
-        let (service, ..) = fixture(ConversationLimits::default());
         let kept = Arc::new(LocalChannelStore::open(&root.join("channels.sqlite3")).unwrap());
-        service.bind_reply_styles(kept.clone());
         let folders = LocalChannelFolders::with_system(&root, None, Vec::new()).unwrap();
-        service.bind_channels(kept, Arc::new(folders));
         let audit = Arc::new(RecordingSettingsAudit::default());
-        service.bind_settings_audit(audit.clone());
+        let (service, ..) = fixture_with_wiring(
+            ConversationLimits::default(),
+            ConversationWiring {
+                reply_styles: Some(kept.clone()),
+                channels: Some(ChannelsWiring {
+                    store: kept,
+                    folders: Arc::new(folders),
+                }),
+                settings_audit: Some(audit.clone()),
+                ..Default::default()
+            },
+        );
         Self {
             styles: ServiceReplyStyles(service.clone()),
             service,

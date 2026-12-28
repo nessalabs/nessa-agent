@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { beforeAll, afterEach, beforeEach, expect, it, vi } from "vitest"
 import * as React from "react"
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
@@ -67,6 +67,10 @@ const deferred = <T>() => {
   const promise = new Promise<T>((done) => (resolve = done))
   return { promise, resolve }
 }
+
+beforeAll(async () => {
+  await import("./attachment-preview")
+}, 30_000)
 
 beforeEach(async () => {
   announced.clear()

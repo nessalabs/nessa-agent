@@ -151,6 +151,62 @@ fn fixture_with_sessions(
     )
 }
 
+fn fixture_with_wiring(
+    root: &Path,
+    provider: Arc<ProviderFactory>,
+    wiring: crate::application::ConversationWiring,
+) -> (
+    ConversationService,
+    Arc<RecordStorage>,
+    Arc<LocalConversationStore>,
+) {
+    fixture_wired(root, provider, |_, _| wiring)
+}
+
+fn fixture_wired(
+    root: &Path,
+    provider: Arc<ProviderFactory>,
+    wiring: impl FnOnce(
+        &Arc<RecordStorage>,
+        &Arc<LocalConversationStore>,
+    ) -> crate::application::ConversationWiring,
+) -> (
+    ConversationService,
+    Arc<RecordStorage>,
+    Arc<LocalConversationStore>,
+) {
+    fixture_in_wired(
+        root,
+        provider,
+        crate::infrastructure::in_process_environment().into(),
+        wiring,
+    )
+}
+
+fn fixture_in_wired(
+    root: &Path,
+    provider: Arc<ProviderFactory>,
+    environment: crate::application::Environments,
+    wiring: impl FnOnce(
+        &Arc<RecordStorage>,
+        &Arc<LocalConversationStore>,
+    ) -> crate::application::ConversationWiring,
+) -> (
+    ConversationService,
+    Arc<RecordStorage>,
+    Arc<LocalConversationStore>,
+) {
+    fixture_saving_through_wired(
+        root,
+        provider,
+        environment,
+        crate::conversation_test_support::access_policy(),
+        ProviderSessionErasers::default(),
+        |storage| storage,
+        wiring,
+    )
+}
+
 fn fixture_saving_through(
     root: &Path,
     provider: Arc<ProviderFactory>,
@@ -163,6 +219,33 @@ fn fixture_saving_through(
     Arc<RecordStorage>,
     Arc<LocalConversationStore>,
 ) {
+    fixture_saving_through_wired(
+        root,
+        provider,
+        environment,
+        policy,
+        provider_sessions,
+        sessions,
+        |_, _| crate::application::ConversationWiring::default(),
+    )
+}
+
+fn fixture_saving_through_wired(
+    root: &Path,
+    provider: Arc<ProviderFactory>,
+    environment: crate::application::Environments,
+    policy: Arc<dyn ConversationAccessPolicyEvaluator>,
+    provider_sessions: ProviderSessionErasers,
+    sessions: impl FnOnce(Arc<RecordStorage>) -> Arc<dyn SessionStorage>,
+    wiring: impl FnOnce(
+        &Arc<RecordStorage>,
+        &Arc<LocalConversationStore>,
+    ) -> crate::application::ConversationWiring,
+) -> (
+    ConversationService,
+    Arc<RecordStorage>,
+    Arc<LocalConversationStore>,
+) {
     nessa_local_storage::create_directory(root).unwrap();
     let storage = Arc::new(RecordStorage::new(root.join("records")).unwrap());
     let metadata = Arc::new(
@@ -170,7 +253,11 @@ fn fixture_saving_through(
             .unwrap()
             .with_access_policy(crate::conversation_test_support::access_policy()),
     );
-    let service = ConversationService::new(
+    let mut wiring = wiring(&storage, &metadata);
+    if wiring.commands.is_none() {
+        wiring.commands = Some(storage.clone());
+    }
+    let service = ConversationService::with_wiring(
         ConversationDependencies {
             input_files: None,
             access_policy: policy,
@@ -193,6 +280,7 @@ fn fixture_saving_through(
         },
         ConversationLimits::default(),
         None,
+        wiring,
     )
     .unwrap();
     service.disable_artifacts();
@@ -558,7 +646,6 @@ async fn two_peers_keep_separate_sends_and_stops_under_one_request_id() {
         .await
         .unwrap();
     use nessa_agent_ports::agent_execution::commands::MutationOperation;
-    service.bind_commands(storage.clone());
     let found = service.ordered_mutations(&stop_access).await.unwrap();
     let principals: Vec<_> = found
         .iter()
@@ -1740,9 +1827,15 @@ async fn an_owner_turn_offers_remember_only_when_the_membership_may() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");
     let provider = Arc::new(ProviderFactory::default());
-    let (service, storage, metadata) = fixture(&root, provider.clone());
     let rules = Arc::new(RecordingRules::default());
-    service.bind_permission_rules(rules.clone());
+    let (service, storage, metadata) = fixture_with_wiring(
+        &root,
+        provider.clone(),
+        crate::application::ConversationWiring {
+            permission_rules: Some(rules.clone()),
+            ..Default::default()
+        },
+    );
     let target = id();
     let conversation = target.to_string();
     opened(&service, &provider, &target).await;
@@ -2135,14 +2228,72 @@ mod background_tasks;
 async fn a_replacement_during_preparation_refuses_the_answer() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");
-    let app = AppFixture::new().await;
+    let mut app = AppFixture::new().await;
+    let rules = Arc::new(RecordingRules::default());
+    let old_storage = app.service.inner.storage.clone();
+    let old_tool_uis = app.service.inner.tool_uis.clone();
+    app.service.shutdown().await.unwrap();
+    let service = ConversationService::with_wiring(
+        ConversationDependencies {
+            input_files: None,
+            access_policy: crate::conversation_test_support::access_policy(),
+            agents: crate::application::ConversationAgents::new(
+                std::collections::HashMap::from([(
+                    nessa_types::agents::AgentId::CLAUDE,
+                    crate::application::ConversationAgent {
+                        workspace: None,
+                        provider: Arc::new(Provider::new(app.provider.clone())),
+                        execution_audit: app.execution_audit.clone(),
+                        reserved_output_tokens: 4096,
+                        readiness: None,
+                        sandbox:
+                            nessa_agent_domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
+                    },
+                )]),
+                nessa_types::agents::AgentId::CLAUDE,
+            )
+            .unwrap(),
+            storage: old_storage,
+            metadata: app.repository.clone(),
+            mode_audit: Arc::new(crate::conversation_test_support::RecordingModeAudit::default()),
+            creation_audit: Arc::new(AcceptingCreationAudit),
+            file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
+            turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
+            attachments: None,
+            summaries: app.summaries.clone(),
+            listing: Arc::new(crate::conversation_test_support::Unlisted),
+            deletion_audit: Arc::new(AcceptingDeletionAudit),
+            provider_sessions: ProviderSessionErasers::default(),
+            deletion_budgets: DELETION_BUDGETS,
+            message_commit_clock: Arc::new(RuntimeMessageCommitClock::new()),
+            clock: Arc::new(TestClock),
+            environment: crate::infrastructure::in_process_environment().into(),
+        },
+        ConversationLimits::default(),
+        None,
+        crate::application::ConversationWiring {
+            tool_uis: Some(old_tool_uis),
+            mcp_apps: Some(crate::application::McpAppPorts {
+                apps: app.apps.clone(),
+                audit: app.audit.clone(),
+                tickets: app.tickets.clone(),
+                dropped: app.drops.clone(),
+                policy: Arc::new(
+                    crate::infrastructure::CedarAppCallPolicyEvaluator::new()
+                        .expect("the checked-in bundle validates"),
+                ),
+                trusted: app.trusted.clone(),
+            }),
+            permission_rules: Some(rules.clone()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    app.service = service.clone();
     app.update_context(INSTANCE, Some("April"), None)
         .await
         .unwrap();
-    let service = app.service.clone();
     let target = app.id.clone();
-    let rules = Arc::new(RecordingRules::default());
-    service.bind_permission_rules(rules.clone());
     nessa_local_storage::create_directory(&root).unwrap();
     let storage = Arc::new(RecordStorage::new(root.join("records")).unwrap());
     let owner = caller("answer");

@@ -27,6 +27,11 @@ export interface InspectedInvite {
   readonly fingerprint: string
 }
 
+export interface WaitingInvite {
+  readonly token: string
+  readonly invite: InspectedInvite
+}
+
 export type Standing = "active" | "suspended" | "removed"
 
 export interface DirectoryPerson {

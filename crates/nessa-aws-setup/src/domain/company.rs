@@ -9,7 +9,7 @@ include!(concat!(env!("OUT_DIR"), "/company_sign_in.rs"));
 
 impl Spelling {
     fn takes(&self, text: &str) -> bool {
-        text.len() <= self.longest
+        text.chars().count() <= self.longest
             && Regex::new(&format!("^(?:{})$", self.pattern))
                 .expect("the published pattern compiles")
                 .is_match(text)
@@ -20,12 +20,14 @@ impl Spelling {
 pub enum MisspeltSignIn {
     Issuer,
     ClientId,
+    EnterpriseName,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CompanySignIn {
     issuer: String,
     client_id: String,
+    enterprise_name: Option<String>,
 }
 
 impl CompanySignIn {
@@ -39,7 +41,22 @@ impl CompanySignIn {
         Ok(Self {
             issuer: issuer.to_owned(),
             client_id: client_id.to_owned(),
+            enterprise_name: None,
         })
+    }
+
+    pub fn starting(self, enterprise_name: Option<&str>) -> Result<Self, MisspeltSignIn> {
+        if enterprise_name.is_some_and(|name| !ENTERPRISE_NAME.takes(name)) {
+            return Err(MisspeltSignIn::EnterpriseName);
+        }
+        Ok(Self {
+            enterprise_name: enterprise_name.map(str::to_owned),
+            ..self
+        })
+    }
+
+    pub fn enterprise_name(&self) -> Option<&str> {
+        self.enterprise_name.as_deref()
     }
 
     pub fn issuer(&self) -> &str {
@@ -51,7 +68,7 @@ impl CompanySignIn {
     }
 
     pub fn as_the_provider_spells(&self, issuer: &str) -> Result<Self, MisspeltSignIn> {
-        Self::new(issuer, &self.client_id)
+        Self::new(issuer, &self.client_id)?.starting(self.enterprise_name())
     }
 
     pub fn is_the_same_place(&self, other: &Self) -> bool {

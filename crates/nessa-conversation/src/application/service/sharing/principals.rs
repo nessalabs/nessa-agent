@@ -41,8 +41,17 @@ type SharedGate = Arc<tokio::sync::Mutex<Gate>>;
 
 #[derive(Default)]
 pub(in crate::application::service) struct Principals {
-    admission: std::sync::OnceLock<Arc<dyn PrincipalAdmission>>,
+    admission: Option<Arc<dyn PrincipalAdmission>>,
     gates: Mutex<HashMap<(OrganizationId, PrincipalId), SharedGate>>,
+}
+
+impl Principals {
+    pub(super) fn new(admission: Option<Arc<dyn PrincipalAdmission>>) -> Self {
+        Self {
+            admission,
+            gates: Mutex::default(),
+        }
+    }
 }
 
 pub(in crate::application::service) struct Admitted {
@@ -66,18 +75,6 @@ pub struct Unfenced {
 }
 
 impl ConversationService {
-    pub fn bind_principal_admission(&self, admission: Arc<dyn PrincipalAdmission>) {
-        assert!(
-            self.inner
-                .sharing
-                .principals
-                .admission
-                .set(admission)
-                .is_ok(),
-            "admission wired once"
-        );
-    }
-
     async fn unfenced_gate(
         &self,
         caller: &ConversationCaller,
@@ -112,7 +109,7 @@ impl ConversationService {
         caller: &ConversationCaller,
         conversation: Option<&ConversationId>,
     ) -> Result<Option<Admitted>, ConversationError> {
-        let Some(admission) = self.inner.sharing.principals.admission.get().cloned() else {
+        let Some(admission) = self.inner.sharing.principals.admission.clone() else {
             return Ok(None);
         };
         if !admission.governs(&caller.principal_id) {

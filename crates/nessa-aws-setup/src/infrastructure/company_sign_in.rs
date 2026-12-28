@@ -52,7 +52,9 @@ impl OpenIdSignIns {
 #[async_trait]
 impl CompanySignIns for OpenIdSignIns {
     async fn checked(&self, typed: &SignInTyped) -> Result<CompanySignIn, StackError> {
-        let typed = CompanySignIn::new(&typed.issuer, &typed.client_id).map_err(|misspelt| {
+        let company = CompanySignIn::new(&typed.issuer, &typed.client_id)
+            .and_then(|company| company.starting(typed.enterprise_name.as_deref()));
+        let typed = company.map_err(|misspelt| {
             unusable(
                 match misspelt {
                     MisspeltSignIn::Issuer => {
@@ -60,6 +62,9 @@ impl CompanySignIns for OpenIdSignIns {
                     }
                     MisspeltSignIn::ClientId => {
                         "The client id has characters a client id can't have."
+                    }
+                    MisspeltSignIn::EnterpriseName => {
+                        "The enterprise name has to be one line of at most 64 characters, without a straight apostrophe."
                     }
                 }
                 .to_owned(),

@@ -30,9 +30,10 @@ use nessa_auth_pairing::{
 };
 use nessa_contract_people::methods::{SharesGetCandidates, SharesRevoke, SharesSet};
 use nessa_conversation::application::{
-    ConversationCaller, ConversationService, RequestedConversation,
+    ConversationCaller, ConversationLimits, ConversationService, ConversationWiring,
+    RequestedConversation,
 };
-use nessa_conversation_stores::conversation_test_support::{access_policy, fixture_with_policy};
+use nessa_conversation_stores::conversation_test_support::{access_policy, fixture_with_wiring};
 use nessa_conversation_stores::infrastructure::LocalConversationStore;
 use nessa_enterprise::application::{
     ApplyAnswer, AuthorityApply, AuthorityFeed, FeedAnswer, OrgBindAnswer,
@@ -181,9 +182,14 @@ impl Organization {
         nessa_local_storage::create_directory(&place).unwrap();
         let shares = LocalConversationStore::open(&place.join("metadata.sqlite3")).unwrap();
         let shares = Arc::new(shares.with_access_policy(access_policy()));
-        let (service, _) = fixture_with_policy(access_policy());
-        service.bind_org_links(shares.clone());
-        service.bind_resource_shares(shares);
+        let (service, _, _, _) = fixture_with_wiring(
+            ConversationLimits::default(),
+            ConversationWiring {
+                org_links: Some(shares.clone()),
+                resource_shares: Some(shares),
+                ..ConversationWiring::default()
+            },
+        );
         for number in 1..=3 {
             let by = ConversationCaller {
                 organization_id: org("o1"),

@@ -90,18 +90,32 @@ struct Chats {
 
 impl Chats {
     fn with(allowed: PluginRight) -> Self {
+        Self::with_wiring(allowed, |_, _, _| {})
+    }
+
+    fn with_wiring(
+        allowed: PluginRight,
+        configure: impl FnOnce(
+            &std::path::Path,
+            &Arc<LocalConversationStore>,
+            &mut crate::application::ConversationWiring,
+        ),
+    ) -> Self {
         let credentials = Arc::new(Credentials(Mutex::new(Credential::Live(AppRights::new(
             allowed,
             &[],
         )))));
-        let fixture = Fixture::built_with(
+        let fixture = Fixture::built_with_wiring(
             crate::conversation_test_support::claude_erasers(),
             None,
             |_| crate::infrastructure::in_process_environment().into(),
             policy(&credentials),
+            |root, metadata, wiring| {
+                wiring.app_reaches = Some(credentials.clone());
+                wiring.app_holdings = Some(credentials.clone());
+                configure(root, metadata, wiring);
+            },
         );
-        fixture.service.bind_app_reaches(credentials.clone());
-        fixture.service.bind_app_holdings(credentials.clone());
         Self {
             fixture,
             credentials,
@@ -109,10 +123,27 @@ impl Chats {
     }
 
     async fn restarted(self) -> Self {
+        self.restarted_with_wiring(|_, _, _| {}).await
+    }
+
+    async fn restarted_with_wiring(
+        self,
+        configure: impl FnOnce(
+            &std::path::Path,
+            &Arc<LocalConversationStore>,
+            &mut crate::application::ConversationWiring,
+        ),
+    ) -> Self {
         self.fixture.service.shutdown().await.unwrap();
-        let fixture = self.fixture.restarted_under(policy(&self.credentials));
-        fixture.service.bind_app_reaches(self.credentials.clone());
-        fixture.service.bind_app_holdings(self.credentials.clone());
+        let credentials = self.credentials.clone();
+        let fixture = self.fixture.restarted_under_with_wiring(
+            policy(&self.credentials),
+            |root, metadata, wiring| {
+                wiring.app_reaches = Some(credentials.clone());
+                wiring.app_holdings = Some(credentials);
+                configure(root, metadata, wiring);
+            },
+        );
         Self {
             fixture,
             credentials: self.credentials,
@@ -665,11 +696,9 @@ async fn spec_appchats_005_an_apps_message_is_kept_as_the_apps_and_never_the_per
 
 #[tokio::test]
 async fn spec_appchats_003_chats_an_app_starts_for_its_person_count_toward_its_limit() {
-    let chats = Chats::with(PluginRight::SessionsChangeEverywhere);
-    chats
-        .fixture
-        .service
-        .bind_principal_admission(Arc::new(AppKeeps(1)));
+    let chats = Chats::with_wiring(PluginRight::SessionsChangeEverywhere, |_, _, wiring| {
+        wiring.principal_admission = Some(Arc::new(AppKeeps(1)));
+    });
     chats.persons(ConversationApprovalMode::Auto).await;
     chats
         .started(APP, None, ConversationApprovalMode::Auto)
@@ -871,13 +900,16 @@ async fn spec_appchats_004_a_stop_ends_what_an_app_started_after_all_chats_is_of
         most: std::time::Duration::ZERO,
         attempts: 8,
     };
-    let chats = Chats::with(PluginRight::SessionsChangeEverywhere);
-    let bind = |chats: &Chats| {
-        let service = &chats.fixture.service;
-        service.bind_unfinished_turns(chats.fixture.metadata.clone(), backoff);
-        service.bind_principal_admission(Arc::new(AppKeeps(10)));
-    };
-    bind(&chats);
+    let chats = Chats::with_wiring(
+        PluginRight::SessionsChangeEverywhere,
+        |_, metadata, wiring| {
+            wiring.unfinished_turns = Some(crate::application::UnfinishedTurnsWiring {
+                marks: metadata.clone(),
+                backoff,
+            });
+            wiring.principal_admission = Some(Arc::new(AppKeeps(10)));
+        },
+    );
     let id = chats
         .started(APP, None, ConversationApprovalMode::Auto)
         .await
@@ -895,8 +927,15 @@ async fn spec_appchats_004_a_stop_ends_what_an_app_started_after_all_chats_is_of
         PluginRight::SessionsReadEverywhere,
         &[],
     )));
-    let chats = chats.restarted().await;
-    bind(&chats);
+    let chats = chats
+        .restarted_with_wiring(|_, metadata, wiring| {
+            wiring.unfinished_turns = Some(crate::application::UnfinishedTurnsWiring {
+                marks: metadata.clone(),
+                backoff,
+            });
+            wiring.principal_admission = Some(Arc::new(AppKeeps(10)));
+        })
+        .await;
     let stopped = chats
         .fixture
         .service
@@ -928,15 +967,27 @@ async fn reached(mut done: impl FnMut() -> bool) {
 
 impl Chats {
     fn with_steering() -> Self {
-        let chats = Self::with(PluginRight::SessionsChangeEverywhere);
+        Self::with_steering_and_wiring(|_, _, _| {})
+    }
+
+    fn with_steering_and_wiring(
+        configure: impl FnOnce(
+            &std::path::Path,
+            &Arc<LocalConversationStore>,
+            &mut crate::application::ConversationWiring,
+        ),
+    ) -> Self {
+        let chats = Self::with_wiring(
+            PluginRight::SessionsChangeEverywhere,
+            |root, metadata, wiring| {
+                wiring.agent_tool_audit = Some(Arc::new(AcceptingToolAudit));
+                configure(root, metadata, wiring);
+            },
+        );
         let factory = &chats.fixture.source.factory;
         for on in [&factory.inject_steers, &factory.native_steering] {
             on.store(true, std::sync::atomic::Ordering::SeqCst);
         }
-        chats
-            .fixture
-            .service
-            .bind_agent_tool_audit(Arc::new(AcceptingToolAudit));
         chats
     }
 
@@ -1057,12 +1108,12 @@ async fn spec_appchats_003_a_steered_turn_resumed_after_a_restart_stays_steered(
         most: std::time::Duration::ZERO,
         attempts: 8,
     };
-    let chats = Chats::with_steering();
-    let marks = |chats: &Chats| {
-        let service = &chats.fixture.service;
-        service.bind_unfinished_turns(chats.fixture.metadata.clone(), backoff);
-    };
-    marks(&chats);
+    let chats = Chats::with_steering_and_wiring(|_, metadata, wiring| {
+        wiring.unfinished_turns = Some(crate::application::UnfinishedTurnsWiring {
+            marks: metadata.clone(),
+            backoff,
+        });
+    });
     let factory = &chats.fixture.source.factory;
     *factory.execution_updates.lock().unwrap() =
         vec![ExecutionUpdate::Finished(ExecutionOutcome::Cancelled)];
@@ -1079,13 +1130,20 @@ async fn spec_appchats_003_a_steered_turn_resumed_after_a_restart_stays_steered(
         .await
         .unwrap();
     let live = chats.fixture.service.live(&id).await.unwrap();
-    let (chats, ()) = tokio::join!(chats.restarted(), async {
-        reached(|| live.agent.state().phase() != Phase::Ready).await;
-        cut_off.send(()).unwrap();
-    });
-    marks(&chats);
+    let (chats, ()) = tokio::join!(
+        chats.restarted_with_wiring(|_, metadata, wiring| {
+            wiring.unfinished_turns = Some(crate::application::UnfinishedTurnsWiring {
+                marks: metadata.clone(),
+                backoff,
+            });
+            wiring.agent_tool_audit = Some(Arc::new(AcceptingToolAudit));
+        }),
+        async {
+            reached(|| live.agent.state().phase() != Phase::Ready).await;
+            cut_off.send(()).unwrap();
+        }
+    );
     let service = &chats.fixture.service;
-    service.bind_agent_tool_audit(Arc::new(AcceptingToolAudit));
     let finish = chats.holds_the_next_turn();
     assert_eq!(service.resume_unfinished().await.unwrap(), 1);
     chats.ran(2).await;
@@ -1102,7 +1160,21 @@ async fn spec_appchats_003_a_steered_turn_continued_after_a_usage_limit_stays_st
         HistoryGeneration, ScheduleActor, ScheduleDraft, ScheduledMessageStore,
     };
     use crate::domain::ContinuationCause;
-    let chats = Chats::with_steering();
+    let directory = tempfile::tempdir().unwrap();
+    let private = directory.path().join("scheduled");
+    nessa_local_storage::create_directory(&private).unwrap();
+    let path = private.join("scheduled-chat-messages.sqlite3");
+    let store = Arc::new(crate::infrastructure::LocalScheduledMessages::open(&path).unwrap());
+    nessa_data::local::rusqlite::Connection::open(&path)
+        .unwrap()
+        .execute(
+            "INSERT INTO preference (id, enabled, revision, settled) VALUES (1, 1, 1, 1)",
+            [],
+        )
+        .unwrap();
+    let chats = Chats::with_steering_and_wiring(|_, _, wiring| {
+        wiring.scheduled_messages = Some(store.clone());
+    });
     let finish = chats.holds_the_next_turn();
     let id = chats.persons_said(ConversationApprovalMode::Auto).await;
     chats.ran(1).await;
@@ -1112,18 +1184,6 @@ async fn spec_appchats_003_a_steered_turn_continued_after_a_usage_limit_stays_st
         .unwrap();
     finish.send(()).unwrap();
 
-    let directory = tempfile::tempdir().unwrap();
-    let private = directory.path().join("scheduled");
-    nessa_local_storage::create_directory(&private).unwrap();
-    let path = private.join("scheduled-chat-messages.sqlite3");
-    let store = crate::infrastructure::LocalScheduledMessages::open(&path).unwrap();
-    nessa_data::local::rusqlite::Connection::open(&path)
-        .unwrap()
-        .execute(
-            "INSERT INTO preference (id, enabled, revision, settled) VALUES (1, 1, 1, 1)",
-            [],
-        )
-        .unwrap();
     store
         .accept(
             ScheduleDraft {
@@ -1156,10 +1216,6 @@ async fn spec_appchats_003_a_steered_turn_continued_after_a_usage_limit_stays_st
         .await
         .unwrap()
         .unwrap();
-    chats
-        .fixture
-        .service
-        .bind_scheduled_messages(Arc::new(store));
     for (turn, turns, stays_steered) in [("next", 2, true), ("unrelated", 3, false)] {
         let finish = chats.holds_the_next_turn();
         chats.says("person", &id, turn).await.unwrap();
@@ -1248,9 +1304,10 @@ fn spec_appchats_002_the_decision_helpers_chat_is_not_there_for_an_app() {
 
 #[tokio::test]
 async fn spec_appchats_003_work_in_a_persons_own_chat_is_not_counted_as_the_apps() {
-    let chats = Chats::with(PluginRight::SessionsChangeEverywhere);
+    let chats = Chats::with_wiring(PluginRight::SessionsChangeEverywhere, |_, _, wiring| {
+        wiring.principal_admission = Some(Arc::new(AppKeeps(10)));
+    });
     let service = &chats.fixture.service;
-    service.bind_principal_admission(Arc::new(AppKeeps(10)));
     let persons = chats.persons(ConversationApprovalMode::Auto).await;
     let own = chats
         .started(APP, None, ConversationApprovalMode::Auto)
@@ -1466,11 +1523,12 @@ async fn spec_appright_016_an_app_shares_its_own_work_or_its_persons_as_its_righ
         domain::OwnerRef,
     };
 
-    let chats = Chats::with(PluginRight::SessionsChange);
-    let auto = ConversationApprovalMode::Auto;
     let shares = Arc::new(Shares::default());
+    let chats = Chats::with_wiring(PluginRight::SessionsChange, |_, _, wiring| {
+        wiring.resource_shares = Some(shares.clone());
+    });
+    let auto = ConversationApprovalMode::Auto;
     let service = &chats.fixture.service;
-    service.bind_resource_shares(shares.clone());
     let own = chats.project_of(APP).await;
     let other_app = chats.project_of("app:person:other").await;
     let mine = chats.fixture.channel("project", None).await;
@@ -1632,10 +1690,11 @@ async fn spec_appright_014_an_app_sees_and_arranges_its_persons_window_only_with
     };
 
     const WINDOW: &str = "7d9f2a4e-1b3c-4d5e-8f60-718293a4b5c6";
-    let chats = Chats::with(PluginRight::WindowChange);
-    let service = &chats.fixture.service;
     let changes = Arc::new(WindowChanges::default());
-    service.bind_window_control_audit(changes.clone());
+    let chats = Chats::with_wiring(PluginRight::WindowChange, |_, _, wiring| {
+        wiring.window_control_audit = Some(changes.clone());
+    });
+    let service = &chats.fixture.service;
     let app = caller(APP, "window");
     let person = PrincipalId::new("person").unwrap();
     let other = PrincipalId::new("other").unwrap();

@@ -5,11 +5,12 @@ use nessa_agent_ports::agent_execution::providers::ApprovalMode;
 use nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock;
 use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_conversation::application::{
-    AgentBrief, AgentPlace, ChannelFolders, ChannelStore, ConversationAccessPolicyEvaluator,
-    ConversationAgent, ConversationAgentFuture, ConversationAgentSource, ConversationAgents,
-    ConversationCaller, ConversationDependencies, ConversationError, ConversationLimits,
-    ConversationService, Environments, FolderRefusal, ProjectNoticeStore, ProviderSessionErasers,
-    ReplyStyleStore, RequestedConversation, SubmissionMode, SubmittedMessage,
+    AgentBrief, AgentPlace, ChannelFolders, ChannelStore, ChannelsWiring,
+    ConversationAccessPolicyEvaluator, ConversationAgent, ConversationAgentFuture,
+    ConversationAgentSource, ConversationAgents, ConversationCaller, ConversationDependencies,
+    ConversationError, ConversationLimits, ConversationService, ConversationWiring, Environments,
+    FolderRefusal, ProjectNoticeStore, ProviderSessionErasers, ReplyStyleStore,
+    RequestedConversation, SubmissionMode, SubmittedMessage,
 };
 use nessa_conversation::domain::{
     Channel, ChannelDefaults, ChannelId, ChannelName, ChannelNotes, ChannelPath, ChannelRequest,
@@ -232,7 +233,24 @@ fn request(folder: Option<&str>) -> ChannelRequest {
 
 impl Fixture {
     fn new() -> Self {
+        Self::with_wiring(|_| ConversationWiring::default())
+    }
+
+    fn with_wiring(extra: impl FnOnce(&std::path::Path) -> ConversationWiring) -> Self {
         let directory = tempfile::tempdir().unwrap();
+        let folders = TableFolders::default();
+        Self::open_at(directory, folders, extra)
+    }
+
+    fn reopen_with(self, extra: impl FnOnce(&std::path::Path) -> ConversationWiring) -> Self {
+        Self::open_at(self._directory, self.folders, extra)
+    }
+
+    fn open_at(
+        directory: tempfile::TempDir,
+        folders: TableFolders,
+        extra: impl FnOnce(&std::path::Path) -> ConversationWiring,
+    ) -> Self {
         let root = &directory.path().join("gateway");
         nessa_local_storage::create_directory(root).unwrap();
         let source = Arc::new(RecordingSource {
@@ -241,7 +259,6 @@ impl Fixture {
             styles: Mutex::new(Vec::new()),
             briefs: Mutex::new(Vec::new()),
         });
-        let folders = TableFolders::default();
         let policy: Arc<dyn ConversationAccessPolicyEvaluator> =
             nessa_conversation_stores::conversation_test_support::access_policy();
         let environment: Environments =
@@ -259,12 +276,24 @@ impl Fixture {
         )
         .unwrap();
         let origins = Arc::new(RecordingTurnOriginAudit::default());
-        let service = ConversationService::new(
+        let kept: Arc<LocalChannelStore> =
+            Arc::new(LocalChannelStore::open(&root.join("channels.sqlite3")).unwrap());
+        let channel_store: Arc<dyn ChannelStore> = kept.clone();
+        let settings = Arc::new(RecordingSettingsAudit::default());
+        let mut wiring = extra(root);
+        wiring.commands = Some(storage.clone());
+        wiring.reply_styles = Some(kept);
+        wiring.channels = Some(ChannelsWiring {
+            store: channel_store,
+            folders: Arc::new(folders.clone()),
+        });
+        wiring.settings_audit = Some(settings.clone());
+        let service = ConversationService::with_wiring(
             ConversationDependencies {
                 input_files: None,
                 access_policy: policy,
                 agents,
-                storage: storage.clone(),
+                storage,
                 metadata: metadata.clone(),
                 mode_audit: Arc::new(AcceptingModeAudit),
                 creation_audit: Arc::new(AcceptingCreationAudit),
@@ -282,17 +311,10 @@ impl Fixture {
             },
             ConversationLimits::default(),
             Some(absolute("/work/default")),
+            wiring,
         )
         .unwrap();
         nessa_conversation_stores::conversation_test_support::bind_memory_artifacts(&service);
-        service.bind_commands(storage);
-        let kept: Arc<LocalChannelStore> =
-            Arc::new(LocalChannelStore::open(&root.join("channels.sqlite3")).unwrap());
-        service.bind_reply_styles(kept.clone());
-        let channel_store: Arc<dyn ChannelStore> = kept;
-        service.bind_channels(channel_store, Arc::new(folders.clone()));
-        let settings = Arc::new(RecordingSettingsAudit::default());
-        service.bind_settings_audit(settings.clone());
         Self {
             service,
             source,
@@ -315,14 +337,19 @@ impl Fixture {
             .await
             .unwrap()
     }
+
     async fn owned() -> Self {
+        Self::owned_with(|_| ConversationWiring::default()).await
+    }
+
+    async fn owned_with(extra: impl FnOnce(&std::path::Path) -> ConversationWiring) -> Self {
         use nessa_agent_engine::agent_execution::subagents::{
             LiveCapacity, OwnershipCoordinator, OwnershipDependencies,
         };
         use nessa_conversation_stores::infrastructure::DurableOwnershipAudit;
         use nessa_session_store::SqliteOwnershipStore;
 
-        let fixture = Self::new();
+        let fixture = Self::with_wiring(extra);
         fixture
             .source
             .factory
@@ -355,12 +382,6 @@ impl Fixture {
     fn reply_styles(&self) -> Arc<dyn ReplyStyleStore> {
         let path = self.kept_in("channels.sqlite3");
         Arc::new(LocalChannelStore::open(&path).unwrap())
-    }
-
-    fn keeps_thread_reports(&self) {
-        let path = self.kept_in("thread-reports.sqlite3");
-        self.service
-            .bind_thread_reports(Arc::new(LocalThreadReports::open(&path).unwrap()));
     }
 }
 
