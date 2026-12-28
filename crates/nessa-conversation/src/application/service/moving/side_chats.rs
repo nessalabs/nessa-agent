@@ -40,7 +40,8 @@ impl ConversationService {
             if side.creator != caller.principal_id {
                 continue;
             }
-            if side.begun || self.inner.records.forks().is_taken(&side.id) {
+            let starting = self.inner.records.forks().is_taken(&side.id);
+            if starting || self.inner.summaries.load(&side.id).await?.is_some() {
                 return Err(ConversationError::RequestConflict);
             }
             self.close_beside(side.id, caller.clone(), ChatArtifacts::Keep)
