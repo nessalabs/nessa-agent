@@ -4,6 +4,8 @@ import { FocusView, type FocusViewSideChat } from "@nessa-ui/react/focus-view"
 
 type Frame = {
   onClose: () => void
+  title?: string
+  source?: "provider"
   sidebarHidden: boolean
   onSidebarHiddenChange: (hidden: boolean) => void
   hideEmptyControls?: boolean
@@ -29,8 +31,8 @@ export function ChangeReview({
           onOpenChange={(open) => {
             if (!open) frame.onClose()
           }}
-          title="Changes"
-          data-changes-view=""
+          title={frame.title ?? "Changes"}
+          data-changes-view={frame.source ?? ""}
           data-changes-mode={changes.mode}
           sidebar={{
             content: controls ? sidebar : null,

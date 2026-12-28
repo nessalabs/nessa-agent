@@ -395,6 +395,10 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
 - `github-issues-preview.html` draws the GitHub issues page from
   `github-issues/fixture/`. The page makes its own feed adapter when it opens
   (`github-issues/ui/use-github-feed-gateway.ts`), so the window starts without it.
+  A pull request's code is read in parts and joined by the pure
+  `github-issues/model/pull-changes.ts`, and drawn by `github-issues/ui/github-pull-code.tsx`
+  in the review view chats use (`src/desktop/ui/change-review.tsx`). The sample
+  workspace's pull requests are in `github-issues/adapters/in-memory/`.
 - The desktop model picker stages a selection for the next message.
   `workspace/model/model-choice.ts` defines the target, request identity and
   usable selection check shared by the subscription and Retry.

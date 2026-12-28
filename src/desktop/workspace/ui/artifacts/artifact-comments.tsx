@@ -440,7 +440,7 @@ function CommentBody({
 }) {
   const name = artifactWriterName(author, agent)
   return (
-    <div className="artifact-comment">
+    <div className="artifact-comment" data-sending={at === undefined ? "" : undefined}>
       <div className="artifact-comment-by">
         <span
           className="artifact-avatar"

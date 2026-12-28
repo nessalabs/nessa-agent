@@ -482,6 +482,7 @@ function Revision({
   return (
     <ChangeReview
       frame={{
+        source: "provider",
         onClose: close,
         sidebarHidden: hidden,
         onSidebarHiddenChange: setHidden,

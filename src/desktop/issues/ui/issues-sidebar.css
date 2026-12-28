@@ -72,10 +72,12 @@
 
 .workspace-sidebar
   .issues-side
-  [data-slot="sidebar-menu-item-row"]:is(:hover, :has(:focus-visible))
-  [data-slot="sidebar-menu-item-trailing"]
-  button {
-  pointer-events: auto;
+  [data-slot="sidebar-menu-item-row"]:is(:hover, :has(:focus-visible)) {
+  --issues-side-press: auto;
+}
+
+.workspace-sidebar .issues-side [data-slot="sidebar-menu-item-trailing"] button {
+  pointer-events: var(--issues-side-press, none);
 }
 
 @media not ((hover: hover) and (pointer: fine)) {

@@ -286,6 +286,10 @@ html:not(.dark) [data-surface] {
   backdrop-filter: none;
 }
 
+[data-changes-view] [data-slot="focus-view-body"] {
+  padding: 0;
+}
+
 [data-surface] [data-slot="empty-state"] {
   font-family: inherit;
   letter-spacing: inherit;

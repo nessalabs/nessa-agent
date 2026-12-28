@@ -10,6 +10,7 @@ import {
   joinCardSources,
   libraryActions,
   githubIssues,
+  pullRequestCode,
   openGithubIssue,
   handoverScreens,
   ARTIFACTS,
@@ -906,6 +907,16 @@ export const screens = [
     size: { width: 760, height: 480 },
     sources: ["building-preview.html", "src/desktop/publish/ui/"],
   })),
+  pullRequestCode("diff", 1280, (page) =>
+    page.locator("[data-slot=diff-file] [data-column-number]").first().waitFor(),
+  ),
+  pullRequestCode("overview", 1280, async (page) => {
+    await page.getByRole("button", { name: "Overview", exact: true }).click()
+    await page.getByText("Changed files", { exact: true }).last().waitFor()
+  }),
+  pullRequestCode("small-window", 960, (page) =>
+    page.locator("[data-slot=diff-file] [data-column-number]").first().waitFor(),
+  ),
   githubIssues("list"),
   githubIssues("opened", openGithubIssue),
   githubIssues("diagram", async (page) => {
