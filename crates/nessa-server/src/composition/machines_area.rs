@@ -15,8 +15,8 @@ use nessa_gateway_machines::{
     machine_folders::infrastructure::LocalMachineFiles,
     AgentAccountsArea, AgentProgramsArea, AgentProgramsParts, AwsSignInArea, BudgetsArea,
     DeviceLinkingArea, Ledger, MachineFoldersArea, ModelAccountsArea, ModelKeys, OwnersPairing,
-    OwnersPeers, PeersArea, RentedMachinesArea, TeamSetupArea, ThisComputerArea, UsageSummaryArea,
-    WorkedOn,
+    OwnersPeers, PeersArea, PhoneAlertsArea, RentedMachinesArea, TeamSetupArea, ThisComputerArea,
+    UsageSummaryArea, WorkedOn,
 };
 #[cfg(unix)]
 use nessa_gateway_machines::{
@@ -60,6 +60,16 @@ pub(super) fn linked_devices(
         peers: peers.map(|commands| commands as Arc<dyn OwnersPeers>),
     };
     devices.routes().join(peers.routes())
+}
+
+pub(super) fn phone_alerts(product: &ProductRouteState) -> Routes {
+    let read = product.reads.passive_read.as_ref();
+    PhoneAlertsArea {
+        alerts: product.linking.phone_alerts.clone(),
+        devices: read.map(|(devices, _, _)| devices.clone()),
+        access: product.access.clone(),
+    }
+    .routes()
 }
 
 pub(super) fn model_spending(

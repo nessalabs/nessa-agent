@@ -2,6 +2,7 @@
 mod owner_phone;
 use super::owner_admission::{OwnerAdmission, OwnerAdmissionRefusal, OwnerLease};
 use super::{RegistrationError, RegistrationWorker};
+use crate::alerts::application::{AlertChange, Forgotten, PhoneAlerts};
 use crate::application::{
     Approval, CleanupError, DeviceStatusError, FreshStage, IntroducePhone, IntroductionAudit,
     IntroductionVerifier, OwnerError, PairingOwner, PairingReceivers, ReadDevicePairing,
@@ -76,6 +77,7 @@ pub struct PairingRuntimeDependencies {
     pub key_store: Arc<dyn GatewayKeyStore>,
     pub identity: NativeIdentity,
     pub tunnel_secrets: std::sync::Arc<dyn crate::tunnel::application::DeviceTunnelSecrets>,
+    pub phone_alerts: Arc<dyn PhoneAlerts>,
     pub introductions: Arc<dyn IntroductionStore>,
 }
 pub struct IntroductionWiring {
@@ -617,6 +619,9 @@ impl GatewayPairing {
     ) -> std::sync::Arc<dyn crate::tunnel::application::DeviceTunnelSecrets> {
         self.dependencies.tunnel_secrets.clone()
     }
+    pub fn phone_alerts(&self) -> Arc<dyn PhoneAlerts> {
+        self.dependencies.phone_alerts.clone()
+    }
     pub async fn owner_status(
         &self,
         session: &AuthenticatedSession,
@@ -703,17 +708,32 @@ impl GatewayPairing {
         .await?;
         self.announce_if_introduced(&record);
         if cancelled {
-            if let Some(credential) = record.credential() {
-                self.dependencies
-                    .tunnel_secrets
-                    .revoke(
+            let credential = record.credential().cloned();
+            let secrets = self.dependencies.tunnel_secrets.clone();
+            let alerts = self.dependencies.phone_alerts.clone();
+            let forgotten = nessa_telemetry::blocking(move || {
+                credential.is_none_or(|credential| {
+                    let secret = secrets.revoke(
                         credential.as_str(),
                         crate::tunnel::application::SecretRevocation::Unpaired,
                         &initiator,
-                    )
-                    .map_err(|_| PairingRuntimeError::Enrollment(PairingStoreError::Unavailable))?;
-            }
+                    );
+                    let change = AlertChange {
+                        credential: credential.as_str(),
+                        request: "pairings.cancel",
+                        by: &initiator,
+                    };
+                    let alerts = alerts.forget(change, Forgotten::Unpaired);
+                    secret.is_ok() && alerts.is_ok()
+                })
+            });
+            let forgotten = forgotten.await.unwrap_or(false);
             self.record_cancelled_credential().await;
+            if !forgotten {
+                return Err(PairingRuntimeError::Enrollment(
+                    PairingStoreError::Unavailable,
+                ));
+            }
         }
         Ok(record)
     }

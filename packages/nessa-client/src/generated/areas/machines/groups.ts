@@ -43,6 +43,8 @@ export const areaProductGroups = {
     getPhoneEndpoint: "phones.getEndpoint",
     authorizePhone: "phones.authorize",
     getPhoneAuthorization: "phones.getAuthorization",
+    setPhoneAlerts: "phoneAlerts.set",
+    removePhoneAlerts: "phoneAlerts.remove",
     createPairing: "pairings.create",
     listPairings: "pairings.list",
     getPairing: "pairings.get",

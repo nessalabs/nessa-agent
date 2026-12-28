@@ -23,7 +23,8 @@ pub use chat_grants::{
     ChatGrant, ChatGrants, ChatGrantsArea, ChatRevoke, Grants, GrantsFollow, WebhookGrants,
 };
 pub use credentials::{
-    BrowserLoginCodes, CredentialsArea, MintedCode, NotMinted, StillKept, TunnelSecrets, Withdrawn,
+    BrowserLoginCodes, CredentialsArea, KeptForCredential, MintedCode, NotMinted, StillKept,
+    Withdrawn,
 };
 pub use enterprise::{EnterpriseArea, WaitingInvite};
 pub use folders::{FolderAsk, FolderGrants, FoldersArea, LinkedFolders};

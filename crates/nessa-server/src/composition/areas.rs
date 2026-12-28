@@ -19,6 +19,7 @@ use nessa_contract_people::shapes::SharesListSessionsResult;
 use nessa_conversation::application::{
     ConversationCaller, ConversationError, ConversationService, GrantedShare, ReviewBoard,
 };
+use nessa_device_pairing::alerts::application::{AlertChange, Forgotten, PhoneAlerts};
 use nessa_device_pairing::tunnel::application::{DeviceTunnelSecrets, SecretRevocation};
 use nessa_gateway::browser_session::entrypoint::new_login_code;
 use nessa_gateway::guest_bridge::application::{DialRefusal, GuestBridges};
@@ -29,12 +30,12 @@ use nessa_gateway_frame::{Caller, Routes};
 use nessa_gateway_people::{
     AttestArea, BrowserLoginCodes, ChatGrant, ChatGrants, ChatGrantsArea, ChatRevoke,
     ConnectorSignIns, CredentialsArea, EnterpriseArea, EnterpriseOffers, FolderGrants, FoldersArea,
-    GatewayProver, GroupsArea, GuestSessionArea, GuestSessions, GuestVisits, LinkedFolders,
-    LinkingArea, MintedCode, NotMinted, NotShared, OrgAttest, OrgLinkKeeper, OrgPolicyArea,
-    OrganizationApp, OwnerTransfers, OwnersArea, PeopleArea, Roster, RuleFollower, SharedChats,
-    SharingArea, SignerSeal, StillKept, TeamArea, TeamGithub, TeamRegistry, ThisGateway,
-    TransferArea, TunnelSecrets, VisitRefusal, VisitorSessions, Voucher, VouchingArea,
-    WebhookGrants, WhoReaches, Withdrawn, WorkShares,
+    GatewayProver, GroupsArea, GuestSessionArea, GuestSessions, GuestVisits, KeptForCredential,
+    LinkedFolders, LinkingArea, MintedCode, NotMinted, NotShared, OrgAttest, OrgLinkKeeper,
+    OrgPolicyArea, OrganizationApp, OwnerTransfers, OwnersArea, PeopleArea, Roster, RuleFollower,
+    SharedChats, SharingArea, SignerSeal, StillKept, TeamArea, TeamGithub, TeamRegistry,
+    ThisGateway, TransferArea, VisitRefusal, VisitorSessions, Voucher, VouchingArea, WebhookGrants,
+    WhoReaches, Withdrawn, WorkShares,
 };
 
 pub(super) struct GroupWork {
@@ -301,17 +302,18 @@ impl WebhookGrants for RegisteredWebhooks {
 }
 
 pub(super) fn credentials(product: &ProductRouteState) -> Routes {
+    let linking = &product.linking;
+    let secrets = linking.tunnel_secrets.clone();
+    let secrets = secrets.map(|kept| Arc::new(PairedSecrets(kept)) as Arc<dyn KeptForCredential>);
+    let alerts = linking.phone_alerts.clone();
+    let alerts = alerts.map(|kept| Arc::new(PairedAlerts(kept)) as Arc<dyn KeptForCredential>);
     let area = CredentialsArea {
         admin: product.accounts.admin.clone(),
         windows: product.accounts.windows.clone(),
         access: product.access.clone(),
         audience: product.audience().clone(),
         login_codes: Arc::new(LoginPageCodes(product.browser.login_codes.clone())),
-        tunnel_secrets: product
-            .linking
-            .tunnel_secrets
-            .clone()
-            .map(|secrets| Arc::new(PairedSecrets(secrets)) as Arc<dyn TunnelSecrets>),
+        kept: secrets.into_iter().chain(alerts).collect(),
         linked: product.accounts.enterprise.clone(),
         clock: product.clock.clone(),
     };
@@ -430,14 +432,28 @@ impl BrowserLoginCodes for LoginPageCodes {
 
 struct PairedSecrets(Arc<dyn DeviceTunnelSecrets>);
 
-impl TunnelSecrets for PairedSecrets {
-    fn revoke(&self, credential: &CredentialId, by: &str) -> Result<(), StillKept> {
+impl KeptForCredential for PairedSecrets {
+    fn forget(&self, credential: &CredentialId, by: &str, _: &str) -> Result<(), StillKept> {
         let cause = SecretRevocation::CredentialRevoked;
         let revoked = self.0.revoke(credential.as_str(), cause, by);
         revoked.map_err(|error| {
             tracing::warn!(?error, "the device tunnel secret was not revoked");
             StillKept
         })
+    }
+}
+
+struct PairedAlerts(Arc<dyn PhoneAlerts>);
+
+impl KeptForCredential for PairedAlerts {
+    fn forget(&self, credential: &CredentialId, by: &str, request: &str) -> Result<(), StillKept> {
+        let change = AlertChange {
+            credential: credential.as_str(),
+            request,
+            by,
+        };
+        let forgotten = self.0.forget(change, Forgotten::CredentialRevoked);
+        forgotten.map_err(|_| StillKept)
     }
 }
 

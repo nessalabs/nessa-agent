@@ -3058,5 +3058,44 @@ export interface ComputeJobRead {
   /** How much output there is so far. */
   outputBytes: number
 }
+/** Why a phone's alerts were not changed. device_not_paired: the caller is not a paired device, and only a device asks for alerts for itself. unavailable: what the phone asked for could not be read or kept. audit_unavailable: the change could not be recorded, so it was not made. */
+export const PhoneAlertErrorCode = {
+  DeviceNotPaired: "device_not_paired",
+  Unavailable: "unavailable",
+  AuditUnavailable: "audit_unavailable",
+} as const
+export type PhoneAlertErrorCode =
+  (typeof PhoneAlertErrorCode)[keyof typeof PhoneAlertErrorCode]
+/** Which of Apple's two push services the phone's token belongs to: development for a build run from Xcode, production for one from TestFlight or the App Store. */
+export const PhoneAlertEnvironment = {
+  Development: "development",
+  Production: "production",
+} as const
+export type PhoneAlertEnvironment =
+  (typeof PhoneAlertEnvironment)[keyof typeof PhoneAlertEnvironment]
+/** What a phone can be told of. needsYou: a chat waits for an answer. finished: a chat ended its work. failed: a chat stopped on a failure. handoff: a person hands a chat over. */
+export const PhoneAlertKind = {
+  NeedsYou: "needsYou",
+  Finished: "finished",
+  Failed: "failed",
+  Handoff: "handoff",
+} as const
+export type PhoneAlertKind = (typeof PhoneAlertKind)[keyof typeof PhoneAlertKind]
+/** Say which alerts the calling phone wants and where Apple reaches it, replacing what it asked for before. The same values again change nothing. Only a paired device asks, and only for itself. They are kept with the phone's credential and go when it is revoked, or when the same phone asks again under another one. The gateway only keeps this: it sends no alert yet. An alert will carry the computer, the chat and the kind, and no text of the chat. */
+export interface PhoneAlertsSetParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The token Apple gave this phone for this app, as hexadecimal digits. It is never listed, logged or written to the audit record. */
+  deviceToken: string
+  /** Which push service the token belongs to. */
+  environment: PhoneAlertEnvironment
+  /** What the phone wants to be told of, in any order. None keeps the token and sends nothing. */
+  kinds: PhoneAlertKind[]
+}
+/** Forget the calling phone's token and the alerts it wants. A phone with none changes nothing. */
+export interface PhoneAlertsRemoveParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+}
 export const vmLifetimeSeconds = { minimum: 1, maximum: 4294967295 } as const
 export const simulatorLimits = { dragMs: 5000, textBytes: 16384, keys: 200 } as const

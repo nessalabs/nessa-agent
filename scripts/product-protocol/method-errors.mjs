@@ -289,6 +289,7 @@ export const methodErrorEnums = {
   ],
   PageErrorCode: ["pages."],
   PairingErrorCode: ["pairings.", "phones."],
+  PhoneAlertErrorCode: ["phoneAlerts."],
   PeerErrorCode: ["peerGateways."],
   PersonErrorCode: [
     "organization.getMembershipSource",

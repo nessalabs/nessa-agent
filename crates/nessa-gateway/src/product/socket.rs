@@ -2657,7 +2657,7 @@ mod tests {
             access: state.access.clone(),
             audience: state.audience().clone(),
             login_codes: Arc::new(NoLoginCodes),
-            tunnel_secrets: None,
+            kept: Vec::new(),
             linked: None,
             clock: state.clock.clone(),
         };

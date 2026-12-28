@@ -54,6 +54,13 @@
       "area": "machines",
       "client": "machines"
     },
+    "phoneAlerts": {
+      "one": "phoneAlerts",
+      "many": "phoneAlerts",
+      "area": "machines",
+      "client": "machines",
+      "permission": "sessions"
+    },
     "peerGateways": {
       "one": "peerGateway",
       "many": "peerGateways",
@@ -485,6 +492,18 @@
       "area": "machines",
       "client": "machines.getPhoneAuthorization",
       "permission": "machines.manage",
+      "right": null
+    },
+    "phoneAlerts.set": {
+      "area": "machines",
+      "client": "machines.setPhoneAlerts",
+      "permission": "sessions.read",
+      "right": null
+    },
+    "phoneAlerts.remove": {
+      "area": "machines",
+      "client": "machines.removePhoneAlerts",
+      "permission": "sessions.read",
       "right": null
     },
     "phones.getEndpoint": {
