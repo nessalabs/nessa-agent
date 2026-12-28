@@ -1,4 +1,4 @@
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Badge } from "@nessa-ui/react/badge"
 import { Button } from "@nessa-ui/react/button"
 import { Input } from "@nessa-ui/react/input"
@@ -88,6 +88,14 @@ export function DecisionsOverview({
   onAnswer: (askId: string) => boolean
 }) {
   const { read, retry } = useInsights(projectId)
+  const heading = useRef<HTMLHeadingElement>(null)
+  const opener = useRef<HTMLButtonElement>(null)
+  const shownHelper = useRef(helper)
+  useEffect(() => {
+    if (shownHelper.current === helper) return
+    shownHelper.current = helper
+    ;(helper ? heading : opener).current?.focus()
+  }, [helper])
   const insights = read.insights
   if (!insights)
     return (
@@ -128,7 +136,11 @@ export function DecisionsOverview({
       aria-busy={read.state === "reading" || undefined}
     >
       <div className="decisions-overview-head">
-        <h3 className="decisions-view-question decisions-overview-title">
+        <h3
+          ref={heading}
+          tabIndex={-1}
+          className="decisions-view-question decisions-overview-title"
+        >
           {helper ? "Decision helper" : project ? project.name : "All projects"}
         </h3>
         <div className="decisions-overview-tools">
@@ -137,6 +149,7 @@ export function DecisionsOverview({
               variant="plain"
               size="28"
               className="decisions-overview-filter-button"
+              ref={opener}
               data-decisions-helper-open=""
               onClick={onHelper}
             >

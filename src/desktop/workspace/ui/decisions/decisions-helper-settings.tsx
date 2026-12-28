@@ -2,6 +2,7 @@ import { useRef, useState, type ReactNode } from "react"
 import { Badge } from "@nessa-ui/react/badge"
 import { Button } from "@nessa-ui/react/button"
 import { SettingsGroup, SettingsRow } from "@nessa-ui/react/settings-group"
+import { Input } from "@nessa-ui/react/input"
 import { Switch } from "@nessa-ui/react/switch"
 import { DesktopIcon } from "../../../ui/icons"
 import { CatalogueModelPicker } from "../../../ui/catalogue-model-picker"
@@ -14,7 +15,11 @@ import { useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectActiveGatewayId, selectChannels } from "../../adapters/store/selectors"
 import { useRefreshDecisions } from "../chrome/decisions-source"
 import { gatewayModels } from "../../application/workspace-state"
-import { LOCAL_GATEWAY_ID, parseQualifiedId } from "../../model/gateway-id"
+import {
+  LOCAL_GATEWAY_ID,
+  isDefaultChannel,
+  parseQualifiedId,
+} from "../../model/gateway-id"
 import {
   agreementCount,
   easyChoiceOptions,
@@ -31,8 +36,10 @@ import {
   type HelperScopeState,
   type HelperSettingKey,
   type HelperSettings,
+  type RuleAnswer,
+  type RuleChange,
 } from "../../model/decision-insights"
-import { useInsightsSource } from "./decision-ports"
+import { useInsightsSource, useProjectRulesRead } from "./decision-ports"
 import { nearest, useRemovalFocus } from "./removal-focus"
 import { useSaving } from "./use-saving"
 
@@ -57,7 +64,13 @@ const settingWords: Readonly<
   },
 }
 
-type Part = "asks" | "easy" | "learning" | "model" | "notes"
+const ruleSaveWords: Readonly<Record<Exclude<RuleAnswer, "done">, string>> = {
+  stale: "Not saved: the rule changed meanwhile. The latest is shown.",
+  refused: "Not saved. Try fewer words, or check that you may change this project.",
+  unavailable: "Could not reach the gateway to save that. Try again.",
+}
+
+type Part = "asks" | "easy" | "learning" | "model" | "notes" | "rules"
 
 function asksWords(settings: HelperSettings): string {
   if (!settings.screen) return "Straight to you"
@@ -366,6 +379,7 @@ export function HelperSettingsPage({
         ) : null}
       </SettingsGroup>
       {projectName === undefined ? <NotesSection insights={insights} /> : null}
+      <RulesLine insights={insights} />
     </div>
   )
 }
@@ -447,5 +461,150 @@ function NotesSection({ insights }: { insights: DecisionInsights }) {
         </p>
       ) : null}
     </div>
+  )
+}
+
+const RULE_LENGTH = 240
+
+function RulesLine({ insights }: { insights: DecisionInsights }) {
+  const source = useInsightsSource()
+  const saving = useSaving()
+  const [open, setOpen] = useState(false)
+  const [picked, setPicked] = useState<string>()
+  const [text, setText] = useState("")
+  const input = useRef<HTMLInputElement>(null)
+  const projects = insights.projects.filter((each) => !isDefaultChannel(each.projectId))
+  const target = insights.projectId ?? picked
+  const { rules, truncated, failed, retry } = useProjectRulesRead(target)
+  const focus = useRemovalFocus(
+    rules?.map((rule) => rule.id) ?? [],
+    (at) => nearest("[data-decisions-helper-rules] li button", at) ?? input.current,
+  )
+  if (!source || (insights.projectId !== null && isDefaultChannel(insights.projectId)))
+    return null
+  const count =
+    insights.projectId !== null && rules !== undefined && !truncated
+      ? rules.length
+      : insights.totals.rules
+  const change = (next: RuleChange, after?: () => void) => {
+    if (target !== undefined) saving.run(source.changeRule(target, next), after)
+  }
+  const none = insights.projectId === null && projects.length === 0
+  return (
+    <SettingsGroup>
+      <Line
+        part="rules"
+        label="Rules you want followed"
+        value={
+          none
+            ? "No projects yet"
+            : count === 0
+              ? "None yet"
+              : count === 1
+                ? "1 rule"
+                : `${count} rules`
+        }
+        open={open && !none}
+        fixed={none}
+        onToggle={() => setOpen(!open)}
+      >
+        <form
+          className="decisions-helper-rule-add"
+          onSubmit={(event) => {
+            event.preventDefault()
+            const words = text.trim()
+            if (words && !saving.busy)
+              change({ kind: "confirm", text: words }, () => {
+                setText("")
+                input.current?.focus()
+              })
+          }}
+        >
+          <Input
+            ref={input}
+            className="decisions-overview-input"
+            aria-label="New rule"
+            placeholder="Never ship on Fridays"
+            maxLength={RULE_LENGTH}
+            value={text}
+            readOnly={saving.busy}
+            data-decisions-rule-text=""
+            onChange={(event) => setText(event.target.value)}
+          />
+          {insights.projectId === null ? (
+            <ChoiceMenu
+              label="Project"
+              value={picked}
+              placeholder="Choose project"
+              options={projects.map((each) => ({ id: each.projectId, label: each.name }))}
+              disabled={saving.busy}
+              data-decisions-rule-project=""
+              onChange={setPicked}
+            />
+          ) : null}
+          <Button
+            type="submit"
+            size="28"
+            disabled={saving.busy || target === undefined || !text.trim()}
+            data-decisions-rule-add=""
+          >
+            Add
+          </Button>
+        </form>
+        <p className="decisions-helper-rule-note">
+          The helper and every agent in the project read these before asking you.
+        </p>
+        {saving.failure ? (
+          <p
+            className="decisions-helper-rule-note"
+            role="status"
+            data-decisions-rule-failure={saving.failure}
+          >
+            {ruleSaveWords[saving.failure]}
+          </p>
+        ) : null}
+        {target === undefined ? null : rules === undefined ? (
+          <p className="decisions-helper-rule-note" role="status">
+            {failed ? (
+              <>
+                Could not read the rules.{" "}
+                <Button variant="plain" size="28" onClick={retry}>
+                  Try again
+                </Button>
+              </>
+            ) : (
+              "Reading the rules…"
+            )}
+          </p>
+        ) : (
+          <>
+            <ul className="decisions-overview-list" data-decisions-helper-rules="">
+              {rules.map((rule) => (
+                <li key={rule.id} {...focus(rule.id)}>
+                  <span className="decisions-overview-item">
+                    <span>{rule.text}</span>
+                    <span className="decisions-overview-faint">{rule.source}</span>
+                  </span>
+                  <Button
+                    variant="plain"
+                    size="28"
+                    disabled={saving.busy}
+                    aria-label={`Retire: ${rule.text}`}
+                    onClick={() =>
+                      change({ kind: "retire", ruleId: rule.id, baseRev: rule.rev })
+                    }
+                  >
+                    Retire
+                  </Button>
+                </li>
+              ))}
+            </ul>
+            {truncated ? (
+              <p className="decisions-helper-rule-note">Some rules could not be shown.</p>
+            ) : null}
+          </>
+        )}
+      </Line>
+    </SettingsGroup>
   )
 }

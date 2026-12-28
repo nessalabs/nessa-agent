@@ -1,6 +1,17 @@
 .decisions-view .decisions-view-places {
-  align-self: stretch;
-  margin: 0 0 14px;
+  align-self: flex-start;
+  width: fit-content;
+  gap: 4px;
+  margin: 0 0 16px;
+  padding: 4px;
+  border-radius: 12px;
+}
+
+.decisions-view .decisions-view-places > [data-slot="segmented-control-option"] {
+  height: 30px;
+  padding-inline: 14px;
+  border-color: transparent;
+  border-radius: 8px;
 }
 
 .decisions-view .decisions-talk-through {
@@ -737,6 +748,31 @@
   font-size: 13px;
 }
 
+.decisions-helper-notes {
+  margin: 0 0 12px;
+  outline: none;
+}
+
+.decisions-helper-rule-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 14px 0;
+}
+
+.decisions-helper-rule-add .decisions-overview-input {
+  flex: 1 1 200px;
+  height: 32px;
+  font-size: 13px;
+}
+
+.decisions-helper-rule-note {
+  margin: 8px 14px 4px;
+  color: var(--decisions-muted);
+  font-size: 12px;
+}
+
 .decisions-helper-line-in .decisions-overview-list {
   padding: 0 14px;
 }
@@ -759,6 +795,7 @@
 
 .decisions-overview-title.decisions-overview-title {
   margin: 0;
+  outline: none;
 }
 
 .decisions-overview-sub {
@@ -1038,29 +1075,6 @@ p.decisions-overview-faint {
 
 .decisions-overview-input:focus-visible {
   border-color: var(--decisions-ink);
-}
-
-.decisions-overview-inherited {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 6px 16px;
-  margin: 8px 0 0;
-}
-
-.decisions-overview-inherited div {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.decisions-overview-inherited dt {
-  color: var(--decisions-muted);
-}
-
-.decisions-overview-inherited dd {
-  margin: 0;
-  color: var(--decisions-ink);
-  font-weight: 500;
 }
 
 .decisions-view-sheet[data-transcript] + .decisions-transcript {

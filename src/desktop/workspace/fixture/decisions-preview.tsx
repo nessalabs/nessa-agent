@@ -348,14 +348,22 @@ async function play() {
     case "overview-filter":
     case "overview-project":
     case "overview-gateway":
-    case "overview-own":
+    case "helper-settings":
+    case "helper-project":
+    case "helper-rules":
       await click('[data-decisions-place="overview"]')
       if (base === "overview-filter") await click("[data-decisions-project-button]")
-      if (base === "overview-project" || base === "overview-own")
+      if (
+        base === "overview-project" ||
+        base === "helper-project" ||
+        base === "helper-rules"
+      )
         await click('[data-decisions-project-row="payments"] button')
       if (base === "overview-gateway")
         await click('[data-decisions-project-row="gateway"] button')
-      if (base === "overview-own") await click("[data-decisions-helper-inherit]")
+      if (base.startsWith("helper-")) await click("[data-decisions-helper-open]")
+      if (base === "helper-rules") await click('[data-decisions-helper-line="rules"]')
+      if (base === "helper-settings") await click('[data-decisions-helper-line="easy"]')
       return
     case "helper-change":
       await click("[data-decisions-helper-change]")

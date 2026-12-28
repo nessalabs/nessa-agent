@@ -293,6 +293,11 @@ async function click(selector: string) {
   await act(async () => settle(10))
 }
 
+async function openHelper(part?: string) {
+  await click("[data-decisions-helper-open]")
+  if (part) await click(`[data-decisions-helper-line="${part}"]`)
+}
+
 async function type(selector: string, text: string) {
   const field = find<HTMLInputElement>(selector)
   await act(async () => {
@@ -923,12 +928,27 @@ it("[DSCR-009|test|overview] the Overview shows totals, a per-day chart with key
   await click('[data-decisions-project-row="payments"] button')
   await act(async () => settle(10))
   expect(find("[data-decisions-overview]").dataset.decisionsOverview).toBe("payments")
-  expect(find("[data-decisions-helper-inherited]").textContent).toContain(
-    "Screens asksOn",
-  )
-  await click("[data-decisions-helper-inherit]")
+  expect(document.querySelector("[data-decisions-helper]")).toBeNull()
+  await openHelper()
+  expect(document.activeElement?.textContent).toBe("Decision helper")
+  expect(document.querySelector("[data-decisions-tiles]")).toBeNull()
+  const line = (part: string) => find(`[data-decisions-helper-line="${part}"]`)
+  expect(line("asks").textContent).toBe("New asksRead first, some sent back")
+  expect(line("asks").tagName).toBe("SPAN")
+  const scope = find("[data-decisions-helper-inherit]")
+  await act(async () => {
+    scope.focus()
+    scope.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+    )
+  })
+  await click('[role="menuitemradio"][data-value="own"]')
   expect(setHelper).toHaveBeenCalledWith("payments", { kind: "own" }, expect.any(Number))
   await act(async () => settle(10))
+  expect(line("easy").getAttribute("aria-expanded")).toBe("false")
+  expect(find("#decisions-helper-easy").hasAttribute("inert")).toBe(true)
+  await click('[data-decisions-helper-line="easy"]')
+  expect(find("#decisions-helper-easy").hasAttribute("inert")).toBe(false)
   expect(find("[data-decisions-helper-easy]").dataset.decisionsHelperEasy).toBe("wait")
   const easy = find<HTMLButtonElement>("[data-decisions-helper-easy]")
   await act(async () => {
@@ -960,12 +980,24 @@ it("[DSCR-009|test|overview] the Overview shows totals, a per-day chart with key
     expect.any(Number),
   )
   await act(async () => settle(10))
+  expect(line("easy").textContent).toContain("Helper answers")
+  await click('[data-decisions-helper-line="asks"]')
+  expect(line("easy").getAttribute("aria-expanded")).toBe("false")
   await click('[data-decisions-helper-setting="sendBack"]')
   expect(setHelper).toHaveBeenLastCalledWith(
     "payments",
     { kind: "set", key: "sendBack", on: false },
     expect.any(Number),
   )
+  await act(async () => settle(10))
+  await click('[data-decisions-helper-setting="screen"]')
+  await act(async () => settle(10))
+  expect(line("asks").textContent).toContain("Straight to you")
+  expect(line("easy").textContent).toContain("Picked after 1 hour")
+  expect(document.querySelector('[data-decisions-helper-setting="sendBack"]')).toBeNull()
+  await click("[data-decisions-back]")
+  expect(document.activeElement).toBe(find("[data-decisions-helper-open]"))
+  expect(find("[data-decisions-tiles]")).not.toBeNull()
 })
 
 it("[DSCR-007|test|project-filter-search] the project dropdown searches and picks a project, and Esc closes it", async () => {
@@ -2151,6 +2183,7 @@ it("[DHLP-009|test|helper-rev-from-save] a second toggle right after the first s
   const { source } = controlled({ read: () => Promise.resolve(stale), setHelper })
   await open({ insights: source })
   await click('[data-decisions-place="overview"]')
+  await openHelper("learning")
   await click('[data-decisions-helper-setting="askWhy"]')
   const askWhy = find('[data-decisions-helper-setting="askWhy"]')
   expect(askWhy.getAttribute("aria-checked")).toBe("false")
@@ -2169,6 +2202,7 @@ it("[DHLP-009|test|helper-save-says-why] says why a helper setting was not saved
   })
   await open({ insights: source })
   await click('[data-decisions-place="overview"]')
+  await openHelper("learning")
   const said = async () => {
     await click('[data-decisions-helper-setting="askWhy"]')
     const note = find("[data-decisions-helper-failure]")
@@ -2202,6 +2236,7 @@ it("[DHLP-009|test|notes-say-where-from] notes name their project and rule, say 
   })
   await open({ insights: source })
   await click('[data-decisions-place="overview"]')
+  await openHelper("notes")
   const items = [...document.querySelectorAll("[data-decisions-notes] li")]
   expect(items[0]?.textContent).toContain("payments · 6 decisions")
   expect(items[0]?.querySelector("[data-decisions-note-rule]")).toBeNull()
@@ -2217,7 +2252,7 @@ it("[DHLP-009|test|notes-say-where-from] notes name their project and rule, say 
   await click('[data-decisions-note-delete="n2"]')
   expect(document.body.textContent).toContain("That note was already gone.")
   await tell()
-  expect(document.activeElement).toBe(find("#decisions-notes"))
+  expect(document.activeElement).toBe(find(".decisions-helper-notes"))
 })
 
 it("[DHLP-009|test|helper-model-selectable] offers only models an agent can run, and keeps Reset with no models listed", async () => {
@@ -2251,6 +2286,7 @@ it("[DHLP-009|test|helper-model-selectable] offers only models an agent can run,
     },
   })
   await click('[data-decisions-place="overview"]')
+  await openHelper("model")
   await click("[data-decisions-helper-model] button")
   const offered = [
     ...document.querySelectorAll('[data-slot="model-level-picker-row-label"]'),
@@ -2263,6 +2299,7 @@ it("[DHLP-009|test|helper-model-selectable] offers only models an agent can run,
 
   await open({ insights: source })
   await click('[data-decisions-place="overview"]')
+  await openHelper("model")
   await click("[data-decisions-helper-model-reset]")
   expect(setHelper).toHaveBeenLastCalledWith(
     null,
@@ -2290,24 +2327,76 @@ it("[DHLP-009|test|helper-model-named] names the helper's model as its picker do
       },
     }).source
   const words = () => find("[data-decisions-helper]").textContent
-  const inherited = () => find("[data-decisions-helper-inherited]").textContent
+  const pickProject = async () => {
+    await click("[data-decisions-back]")
+    await click('[data-decisions-project-row="payments"] button')
+    await openHelper()
+  }
 
   await open({ insights: withModel(listed.modelId), catalog: fixtureCatalog })
   await click('[data-decisions-place="overview"]')
+  await openHelper()
   const short = listed.displayName.replace("Claude ", "")
-  expect(words()).toContain(`Uses ${short}.`)
+  expect(words()).toContain(`Model${short}`)
   expect(words()).not.toContain(listed.modelId)
-  await click('[data-decisions-project-row="payments"] button')
-  expect(inherited()).toContain(`Model${short}`)
+  await pickProject()
+  expect(words()).toContain(`Model${short}`)
   await act(async () => root.unmount())
   root = createRoot(host)
   resetOverviewProject()
 
   await open({ insights: withModel("old-model"), catalog: fixtureCatalog })
   await click('[data-decisions-place="overview"]')
-  expect(words()).toContain("Uses old-model.")
-  await click('[data-decisions-project-row="payments"] button')
-  expect(inherited()).toContain("Modelold-model")
+  await openHelper()
+  expect(words()).toContain("Modelold-model")
+  await pickProject()
+  expect(words()).toContain("Modelold-model")
+})
+
+it("[DHLP-009|test|add-rule] a person adds a rule to the project they choose, sees it listed, and hears why one was not added", async () => {
+  const sample = sampleDecisionInsights({ now: () => Date.UTC(2026, 11, 19) })
+  let refuse = false
+  const changeRule = vi.fn<DecisionInsightsSource["changeRule"]>((projectId, change) =>
+    refuse ? Promise.resolve("refused") : sample.changeRule(projectId, change),
+  )
+  await open({ insights: { ...sample, changeRule } })
+  await click('[data-decisions-place="overview"]')
+  await openHelper("rules")
+  const add = () => find<HTMLButtonElement>("[data-decisions-rule-add]")
+  await type("[data-decisions-rule-text]", "  Never ship on Fridays.  ")
+  expect(add().disabled).toBe(true)
+  const project = find("[data-decisions-rule-project]")
+  await act(async () => {
+    project.focus()
+    project.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+    )
+  })
+  await click('[role="menuitemradio"][data-value="payments"]')
+  expect(document.querySelectorAll("[data-decisions-helper-rules] li")).toHaveLength(2)
+  await click("[data-decisions-rule-add]")
+  expect(changeRule).toHaveBeenCalledWith("payments", {
+    kind: "confirm",
+    text: "Never ship on Fridays.",
+  })
+  expect(find<HTMLInputElement>("[data-decisions-rule-text]").value).toBe("")
+  expect(find("[data-decisions-helper-rules]").textContent).toContain(
+    "Never ship on Fridays.",
+  )
+
+  refuse = true
+  await type("[data-decisions-rule-text]", "Another.")
+  await click("[data-decisions-rule-add]")
+  expect(find("[data-decisions-rule-failure]").textContent).toContain("Not saved")
+  expect(find<HTMLInputElement>("[data-decisions-rule-text]").value).toBe("Another.")
+
+  refuse = false
+  await click("[data-decisions-helper-rules] li button")
+  expect(changeRule).toHaveBeenLastCalledWith(
+    "payments",
+    expect.objectContaining({ kind: "retire" }),
+  )
+  expect(find("[data-decisions-helper-rules]").textContent).not.toContain("Fridays")
 })
 
 const asksForFolder: OwnerAsk = {

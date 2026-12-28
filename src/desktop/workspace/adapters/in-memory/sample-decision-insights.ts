@@ -425,7 +425,7 @@ export function sampleDecisionInsights({
               id: `rule-${at}`,
               rev: 1,
               text: change.text,
-              source: "From your reason, just now",
+              source: change.from ? "From your reason, just now" : "Project rule",
               ...(change.from ? { from: change.from } : {}),
             },
             ...one.rules,
