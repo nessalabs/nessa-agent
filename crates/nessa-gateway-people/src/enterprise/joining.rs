@@ -50,13 +50,10 @@ impl Handle<EnterpriseGetInvite> for EnterpriseArea {
 impl Handle<EnterpriseGetWaitingInvite> for EnterpriseArea {
     async fn handle(
         &self,
-        caller: &Caller,
+        _: &Caller,
         _: NoParams,
     ) -> Result<EnterpriseGetWaitingInviteResult, Refused<EnterpriseGetWaitingInviteError>> {
         let linked = self.linked()?;
-        if !self.is_admin_here(caller).await? {
-            return Err(Refused::Shared(SharedRefusal::NotAllowed));
-        }
         let token = match &self.waiting {
             Some(waiting) => waiting.token().await,
             None => None,

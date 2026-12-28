@@ -198,7 +198,7 @@ impl WaitingInvite for Kept {
 }
 
 #[tokio::test]
-async fn spec_entorg_035_a_waiting_invite_is_only_for_an_admin_who_can_still_use_it() {
+async fn spec_entorg_035_a_waiting_invite_is_offered_only_while_it_can_still_be_used() {
     async fn waits(world: World, kept: Option<&'static str>) -> Result<Value, Said> {
         let mut area = world.area();
         area.waiting =
@@ -214,10 +214,6 @@ async fn spec_entorg_035_a_waiting_invite_is_only_for_an_admin_who_can_still_use
     joined.access = SignedIn::now(person(5).as_str(), "o1", MembershipRole::Admin);
     assert_eq!(waits(joined, Some(GOOD_TOKEN)).await, none);
     assert_eq!(waits(of_one(), Some(EXPIRED_TOKEN)).await, none);
-    let mut member = of_one();
-    member.access = SignedIn::now(person(5).as_str(), "o1", MembershipRole::Member);
-    let refused = waits(member, Some(GOOD_TOKEN)).await;
-    assert_eq!(refused, nothing("not_allowed"));
 }
 
 #[tokio::test]

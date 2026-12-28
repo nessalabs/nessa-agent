@@ -283,7 +283,8 @@ Models: `docs/state/services/enterprise/org-set.md` and `view.md`, controls in
   enterprise nobody has joined; `verification/eval/enterprise/stories/enterprise-join.ts`
   joins two gateways nobody registered with invites alone and finds the first
   admin running the enterprise, and `enterprise-admin-window.ts` does it in the window.
-- ENTORG-035: `spec_entorg_035_*` in `crates/nessa-gateway-people/tests/enterprise.rs`;
+- ENTORG-035: `spec_entorg_035_*` in `crates/nessa-gateway-people/tests/enterprise.rs`
+  and, for the member, `crates/nessa-gateway/tests/product/people.rs`;
   `model/join-flow.test.ts`, `adapters/enterprise-admin-gateway.test.ts` and
   `ui/admin-sections.test.tsx` under `src/desktop/settings/enterprise/`;
   `verification/eval/enterprise/stories/enterprise-start-waiting.ts` starts one
