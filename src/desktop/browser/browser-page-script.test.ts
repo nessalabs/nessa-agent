@@ -16,7 +16,10 @@ function pageAt(address: string, framed = false) {
   const sent: Sent[] = []
   const heard: [string, Listener][] = []
   const ticking: (() => void)[] = []
-  const waiting: (() => void)[] = []
+  let drawing: ((at: number) => void)[] = []
+  let now = 0
+  let mutated = () => undefined as void
+  let painted = () => undefined as void
   const shown: Record<string, unknown> = {
     addEventListener: () => undefined,
     title: "",
@@ -29,20 +32,36 @@ function pageAt(address: string, framed = false) {
     addEventListener: (kind: string, listener: Listener) => {
       heard.push([kind, listener])
     },
-    setTimeout: (run: () => void) => waiting.push(run),
+    requestAnimationFrame: (run: (at: number) => void) => drawing.push(run),
+    getComputedStyle: (element: HTMLElement) => element.style,
     setInterval: (run: () => void) => ticking.push(run),
     clearInterval: () => {
       ticking.length = 0
     },
   } as Record<string, unknown>
   frame.top = framed ? {} : frame
-  new Function("window", "document", "navigator", "location", "Notification", source)(
-    frame,
-    shown,
-    {},
-    at,
-    undefined,
-  )
+  class Mutations {
+    constructor(run: () => void) {
+      mutated = run
+    }
+    observe() {}
+  }
+  class Paints {
+    constructor(run: () => void) {
+      painted = run
+    }
+    observe() {}
+  }
+  new Function(
+    "window",
+    "document",
+    "navigator",
+    "location",
+    "Notification",
+    "MutationObserver",
+    "PerformanceObserver",
+    source,
+  )(frame, shown, {}, at, undefined, Mutations, Paints)
   const tell = (kind: string, event: Record<string, unknown>) => {
     for (const [each, listener] of heard)
       if (each === kind) listener({ isTrusted: true, target: frame, ...event })
@@ -51,10 +70,14 @@ function pageAt(address: string, framed = false) {
     sent,
     shown,
     tell,
-    pass: () => {
-      const due = waiting.splice(0)
-      for (const run of due) run()
-      return due.length
+    mutate: () => mutated(),
+    paint: () => painted(),
+    frame: (ms: number) => {
+      now += ms
+      const due = drawing
+      drawing = []
+      for (const run of due) run(now)
+      return due.length > 0
     },
     tick: () => {
       for (const run of [...ticking]) run()
@@ -236,41 +259,125 @@ it("[TABSPLIT-006|unit|frame-again] reports each return to the same frame, and n
   }
 })
 
-it("[BROWSERTINT-006|unit|page-asks] asks for a read when its top may have changed, at once, at most every 100ms, and again once it is still", () => {
-  const page = pageAt("https://example.com/")
-  page.shown.body = document.createElement("body")
-  const box = (top: number) => {
+type Painted = { top?: number; color?: string; image?: string }
+
+function topOf(framed = false) {
+  const page = pageAt("https://example.com/", framed)
+  const layer = ({ top = 0, color = "white", image = "none" }: Painted = {}) => {
     const element = document.createElement("div")
-    element.getBoundingClientRect = () => ({ top }) as DOMRect
+    element.getBoundingClientRect = () => ({ top, left: 0 }) as DOMRect
+    element.style.backgroundColor = color
+    element.style.backgroundImage = image
+    element.style.opacity = "1"
     return element
   }
+  const body = layer()
+  page.shown.body = body
+  const stack: Element[] = [body]
+  page.shown.contains = () => true
+  page.shown.elementsFromPoint = () => stack
   const asks = () => page.sent.filter((each) => each.kind === "repainted").length
-  for (let step = 0; step < 30; step += 1) page.tell("scroll", { target: page.shown })
-  expect(asks(), "the first step asks at once").toBe(1)
-  expect(page.pass(), "one rest is running").toBe(1)
-  expect(asks()).toBe(2)
-  page.tell("scroll", { target: page.shown })
-  for (let pass = 0; pass < 5; pass += 1) page.pass()
-  expect(asks(), "a step taken during a rest is asked for twice more").toBe(4)
-  expect(page.pass(), "no timer is left").toBe(0)
+  const frames = (count: number) => {
+    for (let at = 0; at < count; at += 1) page.frame(16)
+  }
+  const settle = () => {
+    for (let at = 0; at < 200 && page.frame(16); at += 1);
+  }
+  return { page, layer, body, stack, asks, frames, settle }
+}
+
+it("[BROWSERTINT-006|unit|page-asks] tells of any change at its top in the next frame, once more when it is still, and nothing else", () => {
+  const { page, layer, stack, asks, frames, settle } = topOf()
+  page.mutate()
+  settle()
+  const change = (what: string, make: () => void) => {
+    const before = asks()
+    make()
+    page.mutate()
+    frames(1)
+    expect(asks() - before, `${what} at once`).toBe(1)
+    settle()
+    expect(asks() - before, `${what} once still`).toBe(2)
+    expect(page.frame(16), "no frame is left").toBe(false)
+  }
+  const shade = layer({ color: "rgba(0, 0, 0, 0.5)" })
+  change("a box opening", () => stack.unshift(shade))
+  change("its colour", () => (shade.style.backgroundColor = "red"))
+  change("its fade", () => (shade.style.opacity = "0.5"))
+  change("a picture", () => (shade.style.backgroundImage = "url(a.png)"))
+  change("the box closing", () => stack.shift())
+  const quiet = asks()
+  page.mutate()
+  settle()
+  expect(asks(), "a change elsewhere is not told").toBe(quiet)
+})
+
+it("[BROWSERTINT-006|unit|fade] follows a fade in every frame, and an endless one at 20 a second", () => {
+  const { page, layer, stack, asks, frames, settle } = topOf()
+  const shade = layer({ color: "black" })
+  stack.unshift(shade)
+  page.mutate()
+  settle()
+  page.frame(4000)
+  const before = asks()
+  page.tell("animationstart", { target: shade })
+  let step = 0
+  const fade = (count: number) => {
+    for (let at = 0; at < count; at += 1) {
+      shade.style.opacity = String((++step % 90) / 100)
+      frames(1)
+    }
+  }
+  fade(12)
+  expect(asks() - before).toBe(12)
+  fade(300)
+  const burst = asks()
+  fade(125)
+  expect(asks() - burst).toBeGreaterThanOrEqual(38)
+  expect(asks() - burst).toBeLessThanOrEqual(42)
+})
+
+it("[BROWSERTINT-006|unit|unseen] reads at most every 100ms for what a look can't tell, such as a picture arriving", () => {
+  const { page, layer, asks, frames, settle } = topOf()
+  settle()
   for (const [kind, target, more] of [
-    ["scroll", box(300), 0],
-    ["scroll", box(0), 2],
-    ["transitionend", box(300), 0],
-    ["transitionend", box(-60), 2],
-    ["transitionend", page.shown.body, 2],
-    ["DOMContentLoaded", page.shown, 2],
+    ["scroll", layer({ top: 300 }), 0],
+    ["scroll", layer(), 2],
+    ["load", layer({ top: 300 }), 0],
+    ["load", layer(), 2],
     ["load", page.shown, 2],
+    ["transitionend", layer({ top: -60 }), 2],
+    ["animationend", layer(), 2],
+    ["DOMContentLoaded", page.shown, 2],
     ["pageshow", page.shown, 2],
   ] as const) {
+    page.mutate()
+    settle()
     const before = asks()
     page.tell(kind, { target, isTrusted: false })
     page.tell(kind, { target })
+    frames(1)
     expect(asks() - before, `${kind} at once`).toBe(Math.min(more, 1))
-    for (let pass = 0; pass < 5; pass += 1) page.pass()
+    settle()
     expect(asks() - before, `${kind} once still`).toBe(more)
   }
-  const framed = pageAt("https://example.com/", true)
-  framed.tell("scroll", { target: framed.shown })
-  expect(framed.sent).toEqual([])
+  const before = asks()
+  for (let step = 0; step < 60; step += 1) {
+    page.tell("scroll", { target: page.shown })
+    frames(1)
+  }
+  expect(asks() - before).toBeLessThanOrEqual(10)
+  const framed = topOf(true)
+  framed.page.tell("scroll", { target: framed.page.shown })
+  framed.settle()
+  expect(framed.page.sent).toEqual([])
+})
+
+it("[BROWSERTINT-006|unit|first-paint] reads when the page first shows something", () => {
+  const { page, asks, frames, settle } = topOf()
+  settle()
+  const before = asks()
+  page.paint()
+  frames(1)
+  expect(asks() - before).toBe(1)
 })
