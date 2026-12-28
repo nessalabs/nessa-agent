@@ -134,6 +134,16 @@ describe("telling the gateway what the browser shows", () => {
     expect(desk.timers.map(({ ms }) => ms)).toEqual([400])
   })
 
+  it("[BROWSERPAGES-007|test|moved-between-projects] says at once that a tab went to another project", async () => {
+    const desk = setup()
+    const page = tab("https://a.com/", "A")
+    desk.teller.show([page])
+    await desk.settle()
+    desk.teller.show([{ ...page, project: "ch_bbbbbbbbbb" }])
+    await desk.settle()
+    expect(desk.sent.at(-1)?.tabs[0]?.projectId).toBe("ch_bbbbbbbbbb")
+  })
+
   it("[BROWSERPAGES-007|test|cleared-after-a-title] says a cleared history at once, though only a title changed before", async () => {
     let rows: VisitPage["rows"] = [{ id: "1", url: "https://a.com/", title: "", at: 5 }]
     const desk = setup(async () => ({ rows, more: false }))

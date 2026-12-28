@@ -32,7 +32,7 @@ export function pageTeller(options: {
   let due: { readonly ms: number; readonly cancel: () => void } | undefined
   let read = 0
   let revision = 0
-  let addresses = ""
+  let listed = ""
   let titlesSince: number | undefined
   let wasRead = false
   let firstSeen = new Map<string, number>()
@@ -88,16 +88,17 @@ export function pageTeller(options: {
       titlesSince = undefined
       return
     }
-    const now = JSON.stringify(
-      [...pages.tabs, ...pages.visits].map((page) => page.address),
-    )
-    if (told !== undefined && now === addresses) {
+    const now = JSON.stringify([
+      pages.tabs.map((page) => [page.projectId, page.pageId, page.address]),
+      pages.visits.map((page) => page.address),
+    ])
+    if (told !== undefined && now === listed) {
       titlesSince ??= options.now()
       const left = titlesSince + titlesMs - options.now()
       if (left > 0) return soon(left)
     }
     titlesSince = undefined
-    addresses = now
+    listed = now
     told = said
     sender.put(pages)
   }
