@@ -48,6 +48,7 @@ import { storeOwnerFailures } from "./architecture/store-owners.mjs"
 import { radixIndexViolations } from "./architecture/radix-index.mjs"
 import { linkedPackages, tenantGlobalFailures } from "./architecture/tenant-globals.mjs"
 import { oldPlaceFailures, readOldPlaceInputs } from "./architecture/eval-old-places.mjs"
+import { workflowSecurityViolations } from "./architecture/workflow-security.mjs"
 import {
   CATALOG_REVISION,
   catalogFileFailures,
@@ -723,6 +724,30 @@ for (const failure of storeOwnerFailures(rustSources)) failures.push(failure)
   }))
     failures.push(failure)
   for (const failure of gatesFreshnessFailures(root)) failures.push(failure)
+}
+
+function yamlFiles(dir) {
+  if (!existsSync(dir)) return []
+  const result = []
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name)
+    if (entry.isDirectory()) result.push(...yamlFiles(full))
+    else if (entry.name.endsWith(".yml") || entry.name.endsWith(".yaml"))
+      result.push(full)
+  }
+  return result
+}
+
+for (const dir of [
+  join(root, ".github", "workflows"),
+  join(root, ".github", "actions"),
+]) {
+  for (const file of yamlFiles(dir)) {
+    const text = readFileSync(file, "utf8")
+    for (const violation of workflowSecurityViolations(rel(file), text)) {
+      failures.push(violation)
+    }
+  }
 }
 
 if (failures.length > 0) {

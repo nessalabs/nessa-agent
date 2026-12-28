@@ -65,10 +65,10 @@ jobs:
       BUILD_IMAGE: almalinux:8.10-20261114@sha256:768bedc30fe0a536adb0a65d2eddb7caad364e514fbddd0ae9e026975f590342
       STAGING: host-staging
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ inputs.sha || github.sha }}
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
       - uses: ./.github/actions/pnpm-install
@@ -100,7 +100,7 @@ jobs:
           set -euo pipefail
           node scripts/desktop/host-bundle.mjs pack --version "$VERSION" --target "$TARGET" --directory "$STAGING"
           ls -l "$STAGING"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: host-bundle-${{ matrix.key }}
           path: ${{ env.STAGING }}/
@@ -112,10 +112,10 @@ jobs:
     runs-on: ubuntu-22.04-arm
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ inputs.sha || github.sha }}
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
       - name: Pack the archive
@@ -129,7 +129,7 @@ jobs:
           ls -l sandbox-staging
       - name: Install it on the system the stack starts from
         run: sh deploy/sandbox-image/install-test.sh sandbox-staging/*.tar.gz
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: sandbox-archive
           path: sandbox-staging/
@@ -145,19 +145,19 @@ jobs:
       STAGING: host-staging
       SANDBOX: sandbox-staging
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ inputs.sha || github.sha }}
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
       - uses: ./.github/actions/pnpm-install
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: host-bundle-*
           path: ${{ env.STAGING }}
           merge-multiple: true
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: sandbox-archive
           path: ${{ env.SANDBOX }}
@@ -205,13 +205,13 @@ jobs:
           node scripts/desktop/sandbox-archive.mjs verify --version "$VERSION" --directory "$SANDBOX" \
             --public-key-file "$key.pub"
           rm -f "$key" "$key.pub"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: release-host
           path: ${{ env.STAGING }}/
           if-no-files-found: error
           retention-days: 7
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: release-sandbox
           path: ${{ env.SANDBOX }}/
