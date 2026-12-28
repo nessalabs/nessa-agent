@@ -18,6 +18,14 @@ export interface AskedModel {
   readonly level?: string
 }
 
+const accountServices = ["boat", "modal", "lambda"] as const
+
+export type AccountService = (typeof accountServices)[number]
+
+export interface PickedAccount {
+  readonly service: AccountService
+}
+
 export type AppPick =
   | {
       readonly kind: "folder"
@@ -26,6 +34,7 @@ export type AppPick =
       readonly here?: boolean
     }
   | { readonly kind: "model"; readonly value?: AskedModel }
+  | { readonly kind: "account"; readonly service: AccountService }
 
 export const longestAsk = 200
 const longestPart = 4_096
@@ -86,6 +95,10 @@ export function pickAskOf(params: unknown): AppPick | undefined {
     const value = given.value === undefined ? undefined : modelOf(given.value)
     if (given.value !== undefined && value === undefined) return undefined
     return { kind: "model", ...(value === undefined ? {} : { value }) }
+  }
+  if (given?.kind === "account" && onlyHas(given, ["kind", "service"])) {
+    const service = accountServices.find((each) => each === given.service)
+    return service === undefined ? undefined : { kind: "account", service }
   }
   return undefined
 }

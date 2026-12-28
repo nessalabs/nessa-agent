@@ -18,6 +18,7 @@ export interface BoatConnection {
   readonly reopen: () => void
   readonly disconnect: () => Promise<void>
   readonly unlock: () => Promise<void>
+  readonly look: () => void
 }
 
 export function signInFailureText(cause: string): string {
@@ -122,8 +123,9 @@ export function useBoatConnection(
     const url = status?.signIn?.state === "waiting" ? status.signIn.url : undefined
     if (gateway && url) gateway.open(url)
   }
+  const look = () => setRound((value) => value + 1)
   const unlock = async () => {
-    if (await ensure()) setRound((value) => value + 1)
+    if (await ensure()) look()
   }
   return {
     gateway,
@@ -136,6 +138,7 @@ export function useBoatConnection(
     reopen,
     disconnect,
     unlock,
+    look,
   }
 }
 
