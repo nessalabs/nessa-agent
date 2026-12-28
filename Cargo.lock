@@ -4343,6 +4343,7 @@ dependencies = [
  "nessa-data",
  "nessa-local-storage",
  "nessa-policy-table",
+ "nessa-session-view",
  "nessa-timer",
  "nessa-types",
  "serde",

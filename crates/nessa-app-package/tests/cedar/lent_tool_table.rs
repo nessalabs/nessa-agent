@@ -1,4 +1,4 @@
-use nessa_policy_table::{assert_scenario, check, Decision, Row};
+use nessa_policy_table::{assert_scenario, check, Change, Decision, Row};
 use nessa_session_view::view::CompanionLends;
 use nessa_types::app_rights::AppRightAccess;
 
@@ -61,5 +61,8 @@ fn every_lent_tool_policy_mutant_breaks_a_row() {
         &rows(),
         decide,
     )
-    .assert_every_policy_caught(&[]);
+    .assert_every_policy_caught(&[(
+        "lent_tool.reading",
+        Change::OperandDropped(0, "resource has access".into()),
+    )]);
 }
