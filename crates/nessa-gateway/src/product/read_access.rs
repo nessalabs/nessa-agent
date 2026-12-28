@@ -3,11 +3,11 @@ use std::sync::Arc;
 use super::{conversation::conversation_id, socket::admit_grant, state::ProductRouteState};
 use crate::conversation::application::PublishedReview;
 use crate::conversation::application::{
-    binding_of, load_conversation, paired_facts, AccessAction, AuditedReviewSelection,
-    CommandStanding, ConversationAccessPolicyEvaluator, ConversationError, GrantUse,
-    GrantedConversationRead, PairedAccess, PairedParty, PairedRefusal, Reader, ReceiverBinding,
-    RequestShape, ReviewNoticeAuditCause, ReviewNoticeAuditFailure, SelectReviewNotice,
-    SharedRefusal, SharedUse,
+    binding_of, load_conversation, load_conversations, paired_facts, AccessAction,
+    AuditedReviewSelection, CommandStanding, ConversationAccessPolicyEvaluator, ConversationError,
+    GrantUse, GrantedConversationRead, PairedAccess, PairedParty, PairedRefusal, Reader,
+    ReceiverBinding, RequestShape, ReviewNoticeAuditCause, ReviewNoticeAuditFailure,
+    SelectReviewNotice, SharedRefusal, SharedUse,
 };
 use crate::product::method_list::action_for_method;
 use nessa_agent_domain::agent_execution::{
@@ -344,11 +344,13 @@ pub(super) async fn admit_index_rows<'a>(
     let Some((_, repository, _)) = state.reads.passive_read.as_ref() else {
         return Err(ConversationError::Metadata);
     };
-    for id in ids {
-        let id = conversation_id(id)?;
-        let target = load_conversation(repository.as_ref(), &id)
-            .await?
-            .ok_or(ConversationError::Metadata)?;
+    let ids: Vec<ConversationId> = ids
+        .into_iter()
+        .map(conversation_id)
+        .collect::<Result<_, _>>()?;
+    let targets = load_conversations(repository.as_ref(), &ids).await?;
+    for target in targets {
+        let target = target.ok_or(ConversationError::Metadata)?;
         phone
             .admit_entry(
                 target.owner(),

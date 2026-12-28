@@ -632,3 +632,111 @@ async fn spec_follow_030_a_chat_that_moves_to_a_team_and_back_stays_listed() {
         later.close().await;
     }
 }
+
+#[tokio::test]
+async fn spec_follow_030_list_refresh_uses_bounded_bulk_reads_for_metadata_and_channels() {
+    use crate::conversation::application::ChannelStore;
+    use crate::conversation::domain::{
+        Channel, ChannelDefaults, ChannelFolder, ChannelId, ChannelName, ChannelNotes,
+        ChannelParts, ChannelPath, ChannelResources,
+    };
+    use nessa_conversation_stores::infrastructure::{LocalChannelFolders, LocalChannelStore};
+
+    let fixture = SubscriptionFixture::new().await;
+    let private = fixture._directory.path().join("conversations");
+    let channels = Arc::new(LocalChannelStore::open(&private.join("channels.sqlite3")).unwrap());
+    fixture.service.bind_channels(
+        channels.clone(),
+        Arc::new(LocalChannelFolders::new(&private, None).unwrap()),
+    );
+    let channel_id = ChannelId::new("ch_aaaaaaaaaa").unwrap();
+    channels
+        .create(
+            Channel::new(
+                channel_id.clone(),
+                Owner::person(
+                    fixture.session.context().organization_id().clone(),
+                    fixture.session.context().principal_id().clone(),
+                ),
+                ChannelParts {
+                    name: ChannelName::new("Bulk list").unwrap(),
+                    folder: ChannelFolder {
+                        path: ChannelPath::new(private).unwrap(),
+                        made: false,
+                    },
+                    defaults: ChannelDefaults {
+                        agent: AgentId::CLAUDE,
+                        model: ConversationModelId::new("test").unwrap(),
+                        mode: ConversationApprovalMode::Ask,
+                    },
+                    notes: ChannelNotes::new("").unwrap(),
+                    resources: ChannelResources::new(Vec::new()).unwrap(),
+                },
+                "bulk-channel".into(),
+                1,
+            )
+            .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    let mut active_ids = Vec::with_capacity(8);
+    for index in 1..=8u64 {
+        let id = stored_row(&fixture, index, false).await;
+        channels.place(&id, &channel_id).await.unwrap();
+        let reply = fixture
+            .call("sessions.get", json!({"sessionId": id.to_string()}))
+            .await;
+        assert_eq!(reply["ok"], true, "{reply}");
+        active_ids.push(id);
+    }
+    let mut archived_ids = Vec::with_capacity(4);
+    for index in 9..=12u64 {
+        let id = stored_row(&fixture, index, false).await;
+        channels.place(&id, &channel_id).await.unwrap();
+        archive(&fixture, &id, true).await;
+        archived_ids.push(id);
+    }
+
+    let _ = fixture.metadata.take_listed_query_count();
+    let _ = channels.take_channels_of_query_count();
+
+    let mut client = fixture.connect();
+    let active = client.follow_list(json!({})).await;
+    assert_eq!(active.starts, 1);
+    for id in &active_ids {
+        assert_eq!(
+            active.row(id)["projectId"],
+            channel_id.as_str(),
+            "active row keeps its channel placement"
+        );
+    }
+    assert!(
+        fixture.metadata.take_listed_query_count() <= 1,
+        "active list refresh should bulk-read open chat metadata"
+    );
+    assert!(
+        channels.take_channels_of_query_count() <= 2,
+        "active list refresh should bulk-read channel placements"
+    );
+
+    let archived = client.follow_list(json!({"archived": true})).await;
+    assert_eq!(archived.starts, 1);
+    for id in &archived_ids {
+        assert_eq!(
+            archived.row(id)["projectId"],
+            channel_id.as_str(),
+            "archived row keeps its channel placement"
+        );
+    }
+    assert!(
+        fixture.metadata.take_listed_query_count() <= 1,
+        "archived list refresh should bulk-read open chat metadata"
+    );
+    assert!(
+        channels.take_channels_of_query_count() <= 2,
+        "archived list refresh should bulk-read channel placements"
+    );
+    client.close().await;
+}
+
