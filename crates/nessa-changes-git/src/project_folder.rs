@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{mpsc, Mutex, PoisonError};
 use std::time::Duration;
+use tempfile::TempDir;
 
 const SEARCH_WAIT: Duration = Duration::from_secs(10);
 const MOST_LINES_OF_A_FILE: usize = 20;
@@ -126,10 +127,15 @@ impl Git {
                 size: (kind == EntryKind::File).then_some(metadata.len()),
             });
         }
-        if matches!(self.kept(&real)?, Kept::Repository) {
-            let ignored = self.ignored(&real, &entries)?;
-            entries.retain(|entry| !ignored.contains(&entry.name));
-        }
+        let ignored = match self.kept(&real)? {
+            Kept::Repository => self.ignored(self.command(&real, None), &entries)?,
+            Kept::Plain => {
+                let history = self.empty_history()?;
+                self.ignored(self.with_history(&history, &root, &real), &entries)?
+            }
+            Kept::Unknown => HashSet::new(),
+        };
+        entries.retain(|entry| !ignored.contains(&entry.name));
         if real_inside(folder, path)?.as_ref() != Some(&real) {
             return Err(FolderRefusal::NotFound);
         }
@@ -140,7 +146,25 @@ impl Git {
         })
     }
 
-    fn ignored(&self, real: &Path, entries: &[FoundEntry]) -> Told<HashSet<String>> {
+    fn empty_history(&self) -> Told<TempDir> {
+        let history = TempDir::new().map_err(|_| FolderRefusal::Unavailable)?;
+        let made = self
+            .command(history.path(), None)
+            .args(["init", "-q", "--template=", "."])
+            .output()
+            .is_ok_and(|output| output.status.success());
+        made.then_some(history).ok_or(FolderRefusal::Unavailable)
+    }
+
+    fn with_history(&self, history: &TempDir, root: &Path, at: &Path) -> Command {
+        let mut command = self.command(at, None);
+        command
+            .env("GIT_DIR", history.path().join(".git"))
+            .env("GIT_WORK_TREE", root);
+        command
+    }
+
+    fn ignored(&self, mut asking: Command, entries: &[FoundEntry]) -> Told<HashSet<String>> {
         if entries.is_empty() {
             return Ok(HashSet::new());
         }
@@ -149,8 +173,7 @@ impl Git {
             .flat_map(|entry| ["./", &entry.name, "\0"])
             .flat_map(str::bytes)
             .collect();
-        let mut child = self
-            .command(real, None)
+        let mut child = asking
             .args(["check-ignore", "-z", "--stdin"])
             .stdin(Stdio::piped())
             .stderr(Stdio::null())
@@ -177,8 +200,7 @@ impl Git {
             .collect())
     }
 
-    fn kept_names(&self, root: &Path, mut take: impl FnMut(&str) -> bool) -> Told<bool> {
-        let mut command = self.command(root, None);
+    fn kept_names(mut command: Command, mut take: impl FnMut(&str) -> bool) -> Told<bool> {
         command.args([
             "ls-files",
             "-co",
@@ -186,34 +208,54 @@ impl Git {
             "--deduplicate",
             "-z",
         ]);
-        let ended = records(command, 0, |name| {
+        let ended = records(command, &[0], |name| {
             std::str::from_utf8(name).map_or(true, &mut take)
         })?;
         ended.is_cut(&[0])
     }
 
-    fn walk(&self, root: &Path, with_git: bool, mut consider: impl FnMut(&str)) -> Told<bool> {
-        let mut folders = VecDeque::from([(root.to_path_buf(), String::new())]);
-        let (mut walked, mut more) = (0, false);
-        while let Some((folder, prefix)) = folders.pop_front() {
-            if with_git && !prefix.is_empty() && folder.join(".git").exists() {
-                more |= self.kept_names(&folder, |name| {
-                    walked += 1;
-                    consider(&format!("{prefix}{name}"));
-                    walked < MOST_WALKED
-                })?;
-                if walked >= MOST_WALKED {
-                    return Ok(true);
-                }
-                continue;
+    fn plain_names(&self, root: &Path, mut consider: impl FnMut(&str)) -> Told<bool> {
+        let history = self.empty_history()?;
+        let mut repositories = VecDeque::new();
+        let mut listed = 0;
+        let mut more = Self::kept_names(self.with_history(&history, root, root), |name| {
+            listed += 1;
+            match name.strip_suffix('/') {
+                Some(_) => repositories.push_back(name.to_owned()),
+                None => consider(name),
             }
+            listed < MOST_WALKED
+        })?;
+        while let Some(prefix) = repositories.pop_front() {
+            if listed >= MOST_WALKED {
+                return Ok(true);
+            }
+            let inside = self.command(&root.join(&prefix), None);
+            more |= Self::kept_names(inside, |name| {
+                listed += 1;
+                let path = format!("{prefix}{name}");
+                match name.strip_suffix('/') {
+                    Some(_) => repositories.push_back(path),
+                    None => consider(&path),
+                }
+                listed < MOST_WALKED
+            })
+            .unwrap_or(true);
+        }
+        Ok(more)
+    }
+
+    fn walk(root: &Path, mut consider: impl FnMut(&str)) -> bool {
+        let mut folders = VecDeque::from([(root.to_path_buf(), String::new())]);
+        let mut walked = 0;
+        while let Some((folder, prefix)) = folders.pop_front() {
             let Ok(read) = std::fs::read_dir(folder) else {
                 continue;
             };
             for entry in read.flatten() {
                 walked += 1;
                 if walked > MOST_WALKED {
-                    return Ok(true);
+                    return true;
                 }
                 let Ok(name) = entry.file_name().into_string() else {
                     continue;
@@ -231,7 +273,7 @@ impl Git {
                 }
             }
         }
-        Ok(more)
+        false
     }
 
     fn names_now(
@@ -250,12 +292,12 @@ impl Git {
             }
         };
         let mut more = match self.kept(&root)? {
-            Kept::Repository => self.kept_names(&root, |name| {
+            Kept::Repository => Self::kept_names(self.command(&root, None), |name| {
                 consider(name);
                 true
             })?,
-            Kept::Plain => self.walk(&root, true, consider)?,
-            Kept::Unknown => self.walk(&root, false, consider)?,
+            Kept::Plain => self.plain_names(&root, consider)?,
+            Kept::Unknown => Self::walk(&root, consider),
         };
         found.sort_by(|(rank, path), (other_rank, other)| {
             (rank, path.len(), path).cmp(&(other_rank, other.len(), other))
@@ -312,7 +354,7 @@ impl Git {
         let mut command = self.command(root, None);
         command.args(["ls-files", "-c", "-i", "--exclude-standard", "-z"]);
         let (mut paths, mut bytes) = (Vec::new(), 0);
-        let ended = records(command, 0, |name| {
+        let ended = records(command, &[0], |name| {
             paths.extend(std::str::from_utf8(name).ok().map(str::to_owned));
             bytes += name.len();
             paths.len() < MOST_IGNORED_SEARCHED && bytes < MOST_IGNORED_BYTES
@@ -453,7 +495,7 @@ fn metadata_inside(root: &Path, entry: &std::fs::DirEntry) -> Option<std::fs::Me
 
 fn lines_of(command: Command, most: usize, found: &mut Found<FoundLine>) -> Told<()> {
     let mut of_file = 0;
-    let ended = records(command, b'\n', |record| {
+    let ended = records(command, &[0, 0, b'\n'], |record| {
         let Some(line) = found_line(record) else {
             return true;
         };
@@ -504,7 +546,7 @@ impl Ended {
     }
 }
 
-fn records(mut command: Command, end: u8, mut take: impl FnMut(&[u8]) -> bool) -> Told<Ended> {
+fn records(mut command: Command, ends: &[u8], mut take: impl FnMut(&[u8]) -> bool) -> Told<Ended> {
     let mut child = command
         .stderr(Stdio::null())
         .spawn()
@@ -525,7 +567,7 @@ fn records(mut command: Command, end: u8, mut take: impl FnMut(&[u8]) -> bool) -
             }
             late
         });
-        let whole = each_record(&mut stdout, end, &mut take);
+        let whole = each_record(&mut stdout, ends, &mut take);
         drop(done);
         if whole != Ok(true) {
             stop();
@@ -543,7 +585,12 @@ fn records(mut command: Command, end: u8, mut take: impl FnMut(&[u8]) -> bool) -
     })
 }
 
-fn each_record(from: &mut impl Read, end: u8, take: &mut impl FnMut(&[u8]) -> bool) -> Told<bool> {
+fn each_record(
+    from: &mut impl Read,
+    ends: &[u8],
+    take: &mut impl FnMut(&[u8]) -> bool,
+) -> Told<bool> {
+    let mut field = 0;
     let mut buffer = vec![0_u8; 64 * 1024];
     let mut pending: Vec<u8> = Vec::new();
     loop {
@@ -554,7 +601,13 @@ fn each_record(from: &mut impl Read, end: u8, take: &mut impl FnMut(&[u8]) -> bo
             Err(_) => return Err(FolderRefusal::Unavailable),
         };
         let mut rest = &buffer[..read];
-        while let Some(at) = rest.iter().position(|byte| *byte == end) {
+        while let Some(at) = rest.iter().position(|byte| *byte == ends[field]) {
+            field = (field + 1) % ends.len();
+            if field > 0 {
+                keep_some(&mut pending, &rest[..=at]);
+                rest = &rest[at + 1..];
+                continue;
+            }
             keep_some(&mut pending, &rest[..at]);
             if !take(&pending) {
                 return Ok(false);

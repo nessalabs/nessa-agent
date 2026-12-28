@@ -390,6 +390,41 @@ async fn spec_sessarea_102_a_line_is_found_whatever_the_case_of_any_letter() {
 }
 
 #[tokio::test]
+async fn spec_sessarea_102_a_folder_without_a_repository_leaves_out_what_its_gitignore_names() {
+    let project = Project::plain();
+    project.put(".gitignore", "build/\n");
+    project.put("build/needle.txt", "needle");
+    project.put("src/needle.txt", "needle");
+    let found = project.search("needle").await;
+    assert_eq!(
+        told(&found),
+        [
+            ("src/needle.txt", None, None),
+            ("src/needle.txt", Some(1), Some("needle"))
+        ]
+    );
+    assert_eq!(project.paths("").await, ["src", ".gitignore"]);
+    assert!(!project.at(".git").exists());
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn spec_sessarea_102_a_line_break_in_a_name_is_part_of_the_name() {
+    for project in [Project::repository(), Project::plain()] {
+        project.put("alpha\nbeta.txt", "one\nneedle\n");
+        project.put("beta.txt", "needle\n");
+        let found = project.search("needle").await;
+        assert_eq!(
+            told(&found),
+            [
+                ("alpha\nbeta.txt", Some(2), Some("needle")),
+                ("beta.txt", Some(1), Some("needle"))
+            ]
+        );
+    }
+}
+
+#[tokio::test]
 async fn spec_sessarea_102_a_repository_inside_a_plain_folder_keeps_its_own_ignores() {
     let project = Project::plain();
     project.put("app/.gitignore", "node_modules\n");
