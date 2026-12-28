@@ -1728,6 +1728,8 @@ export interface GithubPullFile {
 export interface GithubListPullFilesResult {
   /** The files in GitHub's order. */
   items: GithubPullFile[]
+  /** The commit this part was read at. When it is not the head github.getPull told, the branch moved on and both are to be read again. Left out when this part has no file but deleted ones. */
+  head?: string
   /** Send it back as after to read on; left out when there is nothing more. GitHub lists at most 3000 files. */
   next?: number
 }

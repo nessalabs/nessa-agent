@@ -1944,6 +1944,8 @@ pub struct GithubPullFile {
 pub struct GithubListPullFilesResult {
     pub items: Vec<GithubPullFile>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub head: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next: Option<u64>,
 }
 #[derive(Deserialize, Serialize)]

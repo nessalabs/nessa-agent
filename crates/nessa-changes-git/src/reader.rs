@@ -36,9 +36,9 @@ const SCRUBBED_ENV: [&str; 8] = [
 ];
 
 #[derive(Clone)]
-pub struct GitRepositoryReader(Arc<Git>);
+pub struct GitRepositoryReader(pub(crate) Arc<Git>);
 
-struct Git {
+pub(crate) struct Git {
     program: PathBuf,
     version: OnceLock<Result<(), SourceError>>,
     filters: Mutex<HashMap<PathBuf, Vec<String>>>,
@@ -55,7 +55,7 @@ impl GitRepositoryReader {
 }
 
 impl Git {
-    fn command(&self, directory: &Path, format: Option<ObjectFormat>) -> Command {
+    pub(crate) fn command(&self, directory: &Path, format: Option<ObjectFormat>) -> Command {
         let mut command = Command::new(&self.program);
         for name in SCRUBBED_ENV {
             command.env_remove(name);
@@ -99,7 +99,7 @@ impl Git {
         command
     }
 
-    fn checked(&self) -> Result<(), SourceError> {
+    pub(crate) fn checked(&self) -> Result<(), SourceError> {
         self.version
             .get_or_init(|| {
                 let output = self
@@ -116,7 +116,7 @@ impl Git {
             .clone()
     }
 
-    fn run(
+    pub(crate) fn run(
         &self,
         directory: &Path,
         format: Option<ObjectFormat>,
@@ -163,7 +163,7 @@ impl Git {
             .flatten())
     }
 
-    fn open_now(&self, folder: &Path) -> Result<Opened, SourceError> {
+    pub(crate) fn open_now(&self, folder: &Path) -> Result<Opened, SourceError> {
         match std::fs::metadata(folder) {
             Ok(metadata) if metadata.is_dir() => {}
             Ok(_) => return Ok(Opened::FolderMissing),
@@ -206,6 +206,18 @@ impl Git {
         Ok(Opened::Repository(RepositoryRoot { root, format }))
     }
 
+    pub(crate) fn current_branch(
+        &self,
+        folder: &Path,
+        format: Option<ObjectFormat>,
+    ) -> Result<Option<String>, SourceError> {
+        let ran = self.run(folder, format, &["symbolic-ref", "-q", "HEAD"])?;
+        Ok(trimmed(&ran.stdout)
+            .strip_prefix("refs/heads/")
+            .filter(|_| ran.success)
+            .map(str::to_owned))
+    }
+
     fn base_now(&self, repository: &RepositoryRoot) -> Result<BaseFacts, SourceError> {
         let root = repository.root.as_path();
         let format = Some(repository.format);
@@ -213,11 +225,7 @@ impl Git {
             .file_name()
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_else(|| root.to_string_lossy().into_owned());
-        let branch = self.run(root, format, &["symbolic-ref", "-q", "--short", "HEAD"])?;
-        let branch = branch
-            .success
-            .then(|| trimmed(&branch.stdout).to_owned())
-            .filter(|branch| !branch.is_empty());
+        let branch = self.current_branch(root, format)?;
         let head = self.commit(root, format, "HEAD")?;
         let mut base = None;
         if head.is_some() {
@@ -505,9 +513,9 @@ impl Git {
     }
 }
 
-struct Ran {
-    success: bool,
-    stdout: Vec<u8>,
+pub(crate) struct Ran {
+    pub(crate) success: bool,
+    pub(crate) stdout: Vec<u8>,
     stderr: Vec<u8>,
 }
 
@@ -527,7 +535,7 @@ fn inside(repository: &RepositoryRoot, path: &RepoPath) -> Option<(PathBuf, std:
     Some((full, metadata))
 }
 
-fn open_file(full: &Path) -> Result<Option<std::fs::File>, SourceError> {
+pub(crate) fn open_file(full: &Path) -> Result<Option<std::fs::File>, SourceError> {
     let mut options = std::fs::OpenOptions::new();
     options.read(true);
     #[cfg(unix)]
@@ -584,7 +592,7 @@ fn failed(stderr: &[u8]) -> SourceError {
     )
 }
 
-fn trimmed(bytes: &[u8]) -> &str {
+pub(crate) fn trimmed(bytes: &[u8]) -> &str {
     std::str::from_utf8(bytes).unwrap_or("").trim()
 }
 
@@ -612,7 +620,7 @@ fn link_bytes(target: &OsStr) -> Vec<u8> {
     target.to_string_lossy().replace('\\', "/").into_bytes()
 }
 
-fn modified_nanos(metadata: &std::fs::Metadata) -> u64 {
+pub(crate) fn modified_nanos(metadata: &std::fs::Metadata) -> u64 {
     metadata
         .modified()
         .ok()

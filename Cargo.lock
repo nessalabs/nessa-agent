@@ -4827,6 +4827,7 @@ version = "0.1.0"
 dependencies = [
  "libc",
  "nessa-changes",
+ "nessa-local-storage",
  "serde_json",
  "tempfile",
  "tokio",
@@ -5528,6 +5529,7 @@ dependencies = [
  "nessa-gateway-frame",
  "nessa-gateway-machines",
  "nessa-gateway-people",
+ "nessa-gateway-project-files",
  "nessa-gateway-sessions",
  "nessa-gateway-work",
  "nessa-github",
@@ -5921,6 +5923,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-gateway-project-files"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "nessa-changes",
+ "nessa-contract-sessions",
+ "nessa-conversation",
+ "nessa-gateway-frame",
+ "nessa-gateway-project-files",
+ "nessa-issues",
+ "nessa-product-values",
+ "nessa-protocol",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "nessa-gateway-sessions"
 version = "0.1.0"
 dependencies = [
@@ -5941,6 +5962,7 @@ dependencies = [
  "nessa-gateway-follows",
  "nessa-gateway-frame",
  "nessa-gateway-frame-core",
+ "nessa-gateway-project-files",
  "nessa-gateway-sessions",
  "nessa-images",
  "nessa-issues",
@@ -6897,6 +6919,7 @@ dependencies = [
  "nessa-gateway-live",
  "nessa-gateway-machines",
  "nessa-gateway-people",
+ "nessa-gateway-project-files",
  "nessa-gateway-sessions",
  "nessa-gateway-simulators",
  "nessa-gateway-work",

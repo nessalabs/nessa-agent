@@ -4805,8 +4805,8 @@ mod admission {
         let (mut peer, ready) = gateway.sign_in_to(state).await;
         assert_eq!(
             ready["payload"]["methods"],
-            json!(["connection.get", "agents.list", "agents.listDetails",
-                "agents.follow", "agents.listRuntimes"])
+            json!(["agents.list", "agents.listDetails", "agents.follow",
+                "agents.listRuntimes", "connection.get"])
         );
         for method in ["agents.listDetails", "agents.listRuntimes"] {
             assert_eq!(

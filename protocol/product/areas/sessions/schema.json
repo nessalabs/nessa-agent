@@ -485,6 +485,308 @@
       ],
       "description": "Why the gateway refused a changes method. invalid_request: a value the method cannot take, or one that does not fit the listing it names: a page offset at or past its last row, a changes.readFile row that is not in that listing, a side the row does not have, or an offset at or past the side's size. session_not_found: no session by that id for this caller. not_a_repository: the session's folder is not in a git repository on this machine (elsewhere, missing, or not a repository); changes.list says which as its state. changes_git_unavailable: git 2.44 or newer is not installed where the folder is. changes_git_failed: git exited with an error; the message beside the code is git's first line of stderr. revision_moved: the guide's version is not the current listing's; the message names the current version. guide_unknown_path: a path the guide names is not a file of that version. guide_incomplete: a listed file is in no part and no group, and smaller has no rest; the message names at most 20 of them. guide_parts_out_of_range: fewer than 1 or more than 6 core parts. guide_bad_range: a line range ends before it starts, is outside its file (the old side for a deleted file), or points into a side over 524,288 bytes, the changes.readFile limit, which the app cannot read as text. The checks run in this order: revision_moved, guide_unknown_path, guide_incomplete, guide_parts_out_of_range, guide_bad_range, guide_bad_sequence, guide_too_large. guide_bad_sequence: a sequence step names an actor the sequence does not declare. guide_too_large: the changes.getGuide answer that would carry the guide is over 61,440 bytes as JSON, so it could not be read back in one frame."
     },
+    "ProjectFilePath": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4096,
+      "x-utf8MaxBytes": 4096,
+      "description": "Where a file or folder is, from the project's own folder, with / between parts."
+    },
+    "ProjectFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One file or folder of a project's folder.",
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/ProjectFilePath",
+          "description": "Where it is, from the project's own folder."
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["folder", "file"],
+          "description": "What it is. A link counts as what it leads to, and is left out when that is outside the project."
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "A file's bytes. Absent for a folder and for a deleted file."
+        },
+        "change": {
+          "type": "string",
+          "enum": ["added", "modified", "deleted"],
+          "description": "How it differs from the base the project's changes are measured from, as changes.list tells it; for a folder, modified when something in it does. A renamed file is added under its new name and deleted under its old one. Absent when it doesn't differ, when the folder is in no git repository, when the changes could not be read in 5 seconds, and for a file past the ones changes.list tells of."
+        }
+      },
+      "required": ["path", "kind"]
+    },
+    "ProjectFilesListParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "List one folder of a project (projectFiles.list).",
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 13,
+          "pattern": "^(default|ch_[a-z2-7]{10})$",
+          "description": "The project whose folder is read."
+        },
+        "path": {
+          "type": "string",
+          "maxLength": 4096,
+          "x-utf8MaxBytes": 4096,
+          "description": "The folder, from the project's own folder; empty for that folder itself."
+        },
+        "after": {
+          "type": "string",
+          "maxLength": 4097,
+          "x-utf8MaxBytes": 4097,
+          "minLength": 1,
+          "description": "The cursor an earlier page of this folder returned as next."
+        }
+      },
+      "required": ["projectId", "path"]
+    },
+    "ProjectFilesListResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One page of a folder: folders first, then files, each in the order of their names whatever their case. What git ignores there, .git, and names that are not UTF-8 or hold a backslash are left out. Without git 2.44 or newer nothing is known to be ignored.",
+      "properties": {
+        "items": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 1000,
+          "items": {
+            "$ref": "#/$defs/ProjectFile"
+          },
+          "description": "This page's files and folders, as many as fit one frame."
+        },
+        "next": {
+          "type": "string",
+          "maxLength": 4097,
+          "x-utf8MaxBytes": 4097,
+          "minLength": 1,
+          "description": "Present when more follows: send it back as after for the next page."
+        }
+      },
+      "required": ["items"]
+    },
+    "ProjectFilesSearchParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Look for files of a project by name and by text (projectFiles.search).",
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 13,
+          "pattern": "^(default|ch_[a-z2-7]{10})$",
+          "description": "The project whose folder is searched."
+        },
+        "words": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "One to sixteen words, whatever their case. A file is found by its path, or by one of its lines, when that holds all of them."
+        }
+      },
+      "required": ["projectId", "words"]
+    },
+    "ProjectFileMatch": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One place a search found.",
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/ProjectFilePath",
+          "description": "The file."
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The line the words are on. Absent when the file was found by its path."
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 240,
+          "description": "That line without the spaces around it; of a long one, the part around the first word. Present exactly when line is."
+        }
+      },
+      "required": ["path"]
+    },
+    "ProjectFilesSearchResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What a search found: at most 100 files by their path, the best names first, then lines, at most 20 of one file.",
+      "properties": {
+        "items": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 200,
+          "items": {
+            "$ref": "#/$defs/ProjectFileMatch"
+          },
+          "description": "The places found. What git ignores is not looked at."
+        },
+        "truncated": {
+          "type": "boolean",
+          "description": "There may be more: a limit was reached, the search was stopped after 10 seconds, or git is missing, so that only names were looked at."
+        }
+      },
+      "required": ["items", "truncated"]
+    },
+    "ProjectFilesReadParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Read one range of a file of a project (projectFiles.read). A reader asks the ranges in order from offset 0 until size, and starts again when version changes.",
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 13,
+          "pattern": "^(default|ch_[a-z2-7]{10})$",
+          "description": "The project the file is in."
+        },
+        "path": {
+          "type": "string",
+          "maxLength": 4096,
+          "x-utf8MaxBytes": 4096,
+          "description": "The file, from the project's own folder."
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "First byte of the range. At or past the end answers no bytes."
+        },
+        "maxBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 32768,
+          "description": "Most bytes to answer with. The answer carries fewer only at the end of the file."
+        }
+      },
+      "required": ["projectId", "path", "offset", "maxBytes"]
+    },
+    "ProjectFilesReadResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One range of a file. Any file inside the project's folder can be read, an ignored one too, except what is in .git.",
+      "x-maxEncodedBytes": 61440,
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": ["ready", "binary", "missing"],
+          "description": "ready: the range is here. binary: the file has a NUL among its first 8,000 bytes, and no bytes are told. missing: there is no such file in the project's folder; a folder, a path that leaves the folder, and a link that leads out of it are missing too."
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Bytes in the whole file; 0 when missing."
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "First byte of this range, as asked."
+        },
+        "version": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Another value means the file was changed between two reads. Empty when missing."
+        },
+        "data": {
+          "type": "string",
+          "maxLength": 43692,
+          "contentEncoding": "base64",
+          "description": "The range's bytes, base64 with padding. Present exactly when ready."
+        }
+      },
+      "required": ["state", "size", "offset", "version"]
+    },
+    "ProjectFilesGetBranchParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Read where a project's folder stands in git (projectFiles.getBranch).",
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 13,
+          "pattern": "^(default|ch_[a-z2-7]{10})$",
+          "description": "The project."
+        }
+      },
+      "required": ["projectId"]
+    },
+    "ProjectFilesGetBranchResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The branch of a project's folder and its repository on GitHub. Both are absent when the folder is in no git repository.",
+      "properties": {
+        "branch": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "description": "The branch that is checked out. Absent when none is."
+        },
+        "repository": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 256,
+          "description": "Its GitHub repository as owner/name: of the branch's remote, else of origin, else of the first remote on github.com."
+        }
+      },
+      "required": []
+    },
+    "ProjectsListBranchesParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "List the branches of a project's repository on this gateway's machine (projects.listBranches).",
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 13,
+          "pattern": "^(default|ch_[a-z2-7]{10})$",
+          "description": "The project."
+        }
+      },
+      "required": ["projectId"]
+    },
+    "ProjectsListBranchesResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The local branches of the repository a project's folder is in.",
+      "properties": {
+        "items": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 200,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "description": "The branch that is checked out first, then the one with the newest commit first."
+        },
+        "current": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "description": "The branch that is checked out, which is also the first item. Absent when none is, and before its first commit."
+        },
+        "truncated": {
+          "type": "boolean",
+          "description": "There are more branches than were told."
+        }
+      },
+      "required": ["items", "truncated"]
+    },
+    "ProjectFileErrorCode": {
+      "type": "string",
+      "enum": ["project_not_found", "path_not_found", "not_a_folder", "not_a_repository"],
+      "description": "Why the gateway refused to read a project's folder; nothing changed. project_not_found: the caller has no such project. path_not_found: the project's folder has no such folder in it, is itself missing on this machine, or the path leaves it, by .., by being absolute or through a link. not_a_folder: the path names a file. not_a_repository: the project's folder is missing or in no git repository."
+    },
     "ChangesErrorDetails": {
       "type": "object",
       "additionalProperties": false,

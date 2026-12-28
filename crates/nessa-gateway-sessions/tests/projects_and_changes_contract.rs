@@ -1,4 +1,5 @@
 use std::collections::HashSet;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
@@ -6,10 +7,13 @@ use nessa_conversation::application::{
     ChangesAudit, ChangesAuditRecord, ConversationCaller, ConversationFuture, ConversationWiring,
     HomeBoxHold, HomeBoxes,
 };
-use nessa_conversation::domain::{Channel, PlaceBox};
+use nessa_conversation::domain::{Channel, ChannelId, PlaceBox};
 use nessa_conversation_stores::conversation_test_support::RecordingSettingsAudit;
+use nessa_gateway_project_files::contract_tests::{project_files_contract, ProjectFilesHarness};
+use nessa_gateway_project_files::stand_ins::{KeptProjectFiles, SmallFolder};
+use nessa_gateway_project_files::{FilesOfProjects, ServiceProjectFiles};
 use nessa_gateway_sessions::contract_tests::{
-    changes_contract, projects_contract, ChangesHarness, ProjectsHarness,
+    a_project, changes_contract, projects_contract, ChangesHarness, ProjectsHarness,
 };
 use nessa_gateway_sessions::stand_ins::{KeptChanges, SmallRepository, StandInProjects};
 use nessa_gateway_sessions::{
@@ -200,4 +204,97 @@ async fn spec_sessarea_066_changes_are_told_the_same_by_the_real_service() {
 #[tokio::test]
 async fn spec_sessarea_066_changes_are_told_the_same_by_the_stand_in() {
     changes_contract(&FakeChanges(KeptChanges::default())).await;
+}
+
+struct RealFiles {
+    files: ServiceProjectFiles,
+    folder: Arc<SmallFolder>,
+    kept: OnDisk,
+}
+
+impl RealFiles {
+    fn new() -> Self {
+        let folder = Arc::new(SmallFolder::default());
+        let kept = OnDisk::with_wiring(ConversationWiring {
+            settings_audit: Some(Arc::new(RecordingSettingsAudit::default())),
+            project_files: Some(Arc::new(folder.service())),
+            ..Default::default()
+        });
+        Self {
+            files: ServiceProjectFiles(Some(kept.service.clone())),
+            folder,
+            kept,
+        }
+    }
+
+    async fn make(&self, owner: &ConversationCaller) -> (ChannelId, PathBuf) {
+        let projects = ServiceProjects(self.kept.service.clone());
+        let whose = projects.whose(owner).unwrap();
+        let asked = a_project("Notes");
+        let made = projects.make(owner.clone(), whose, "make".to_owned(), asked);
+        let made = made.await.unwrap();
+        let folder = made.folder().path.as_path().to_path_buf();
+        (made.id().clone(), folder)
+    }
+}
+
+#[async_trait]
+impl ProjectFilesHarness for RealFiles {
+    fn person(&self, principal: &str, request_id: &str) -> ConversationCaller {
+        person(principal, request_id)
+    }
+
+    fn files(&self) -> &dyn FilesOfProjects {
+        &self.files
+    }
+
+    fn folder(&self) -> &SmallFolder {
+        &self.folder
+    }
+
+    async fn project(&self, owner: &ConversationCaller) -> ChannelId {
+        self.make(owner).await.0
+    }
+}
+
+struct FakeFiles(KeptProjectFiles);
+
+#[async_trait]
+impl ProjectFilesHarness for FakeFiles {
+    fn person(&self, principal: &str, request_id: &str) -> ConversationCaller {
+        person(principal, request_id)
+    }
+
+    fn files(&self) -> &dyn FilesOfProjects {
+        &self.0
+    }
+
+    fn folder(&self) -> &SmallFolder {
+        &self.0.folder
+    }
+
+    async fn project(&self, owner: &ConversationCaller) -> ChannelId {
+        let project = ChannelId::from_random([1; 10]);
+        self.0.put(project.clone(), owner);
+        project
+    }
+}
+
+#[tokio::test]
+async fn spec_sessarea_106_a_projects_files_are_told_the_same_by_the_real_service() {
+    project_files_contract(&RealFiles::new()).await;
+}
+
+#[tokio::test]
+async fn spec_sessarea_106_a_projects_files_are_told_the_same_by_the_stand_in() {
+    project_files_contract(&FakeFiles(KeptProjectFiles::default())).await;
+}
+
+#[tokio::test]
+async fn spec_sessarea_106_the_folder_read_is_the_projects_own() {
+    let real = RealFiles::new();
+    let owner = person("person", "read");
+    let (project, folder) = real.make(&owner).await;
+    real.files.branch(&owner, &project).await.unwrap();
+    assert_eq!(real.folder.read_in(), [folder]);
 }

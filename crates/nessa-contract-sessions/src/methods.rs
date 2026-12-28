@@ -96,6 +96,11 @@ pub mod names {
     pub const CHANGES_READ_FILE: &str = "changes.readFile";
     pub const CHANGES_GET_GUIDE: &str = "changes.getGuide";
     pub const CHANGES_SET_GUIDE: &str = "changes.setGuide";
+    pub const PROJECT_FILES_LIST: &str = "projectFiles.list";
+    pub const PROJECT_FILES_SEARCH: &str = "projectFiles.search";
+    pub const PROJECT_FILES_READ: &str = "projectFiles.read";
+    pub const PROJECT_FILES_GET_BRANCH: &str = "projectFiles.getBranch";
+    pub const PROJECTS_LIST_BRANCHES: &str = "projects.listBranches";
     pub const SESSIONS_SET_PROFILE: &str = "sessions.setProfile";
     pub const ALL: &[&str] = &[
         SESSIONS_CREATE,
@@ -185,6 +190,11 @@ pub mod names {
         CHANGES_READ_FILE,
         CHANGES_GET_GUIDE,
         CHANGES_SET_GUIDE,
+        PROJECT_FILES_LIST,
+        PROJECT_FILES_SEARCH,
+        PROJECT_FILES_READ,
+        PROJECT_FILES_GET_BRANCH,
+        PROJECTS_LIST_BRANCHES,
         SESSIONS_SET_PROFILE,
     ];
 }
@@ -3921,6 +3931,115 @@ impl ReadBack for ChangesSetGuideError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProjectFilesListError {
+    ProjectNotFound,
+    PathNotFound,
+    NotAFolder,
+}
+impl ErrorCode for ProjectFilesListError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ProjectNotFound => "project_not_found",
+            Self::PathNotFound => "path_not_found",
+            Self::NotAFolder => "not_a_folder",
+        }
+    }
+}
+impl ReadBack for ProjectFilesListError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "project_not_found" => Some(Self::ProjectNotFound),
+            "path_not_found" => Some(Self::PathNotFound),
+            "not_a_folder" => Some(Self::NotAFolder),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProjectFilesSearchError {
+    ProjectNotFound,
+}
+impl ErrorCode for ProjectFilesSearchError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ProjectNotFound => "project_not_found",
+        }
+    }
+}
+impl ReadBack for ProjectFilesSearchError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "project_not_found" => Some(Self::ProjectNotFound),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProjectFilesReadError {
+    ProjectNotFound,
+}
+impl ErrorCode for ProjectFilesReadError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ProjectNotFound => "project_not_found",
+        }
+    }
+}
+impl ReadBack for ProjectFilesReadError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "project_not_found" => Some(Self::ProjectNotFound),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProjectFilesGetBranchError {
+    ProjectNotFound,
+}
+impl ErrorCode for ProjectFilesGetBranchError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ProjectNotFound => "project_not_found",
+        }
+    }
+}
+impl ReadBack for ProjectFilesGetBranchError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "project_not_found" => Some(Self::ProjectNotFound),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProjectsListBranchesError {
+    ProjectNotFound,
+    NotARepository,
+}
+impl ErrorCode for ProjectsListBranchesError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ProjectNotFound => "project_not_found",
+            Self::NotARepository => "not_a_repository",
+        }
+    }
+}
+impl ReadBack for ProjectsListBranchesError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "project_not_found" => Some(Self::ProjectNotFound),
+            "not_a_repository" => Some(Self::NotARepository),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SessionsSetProfileError {
     SessionNotFound,
     SessionDeleted,
@@ -4921,6 +5040,61 @@ impl Method for ChangesSetGuide {
     type Params = shapes::ChangesSetGuideParams;
     type Answer = shapes::ChangesSetGuideResult;
     type Error = WithDetails<ChangesSetGuideError, shapes::ChangesErrorDetails>;
+}
+pub struct ProjectFilesList;
+impl Method for ProjectFilesList {
+    const NAME: &'static str = names::PROJECT_FILES_LIST;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::ChangeReads;
+    const GRANT: Option<&'static str> = Some("projects.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ProjectFilesListParams;
+    type Answer = shapes::ProjectFilesListResult;
+    type Error = ProjectFilesListError;
+}
+pub struct ProjectFilesSearch;
+impl Method for ProjectFilesSearch {
+    const NAME: &'static str = names::PROJECT_FILES_SEARCH;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::ChangeReads;
+    const GRANT: Option<&'static str> = Some("projects.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ProjectFilesSearchParams;
+    type Answer = shapes::ProjectFilesSearchResult;
+    type Error = ProjectFilesSearchError;
+}
+pub struct ProjectFilesRead;
+impl Method for ProjectFilesRead {
+    const NAME: &'static str = names::PROJECT_FILES_READ;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::ChangeReads;
+    const GRANT: Option<&'static str> = Some("projects.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ProjectFilesReadParams;
+    type Answer = shapes::ProjectFilesReadResult;
+    type Error = ProjectFilesReadError;
+}
+pub struct ProjectFilesGetBranch;
+impl Method for ProjectFilesGetBranch {
+    const NAME: &'static str = names::PROJECT_FILES_GET_BRANCH;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::ChangeReads;
+    const GRANT: Option<&'static str> = Some("projects.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ProjectFilesGetBranchParams;
+    type Answer = shapes::ProjectFilesGetBranchResult;
+    type Error = ProjectFilesGetBranchError;
+}
+pub struct ProjectsListBranches;
+impl Method for ProjectsListBranches {
+    const NAME: &'static str = names::PROJECTS_LIST_BRANCHES;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::ChangeReads;
+    const GRANT: Option<&'static str> = Some("projects.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ProjectsListBranchesParams;
+    type Answer = shapes::ProjectsListBranchesResult;
+    type Error = ProjectsListBranchesError;
 }
 pub struct SessionsSetProfile;
 impl Method for SessionsSetProfile {

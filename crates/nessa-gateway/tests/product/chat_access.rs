@@ -17,6 +17,7 @@ use nessa_contract_sessions::shapes::{
 };
 use nessa_gateway_frame::testing::owner;
 use nessa_gateway_frame::{Allowed, Gate, Handle, NotAdmitted, Refused};
+use nessa_gateway_project_files::{ProjectFilesArea, ServiceProjectFiles};
 use nessa_gateway_sessions::{
     voice::application::VoiceCalls, Between, CallDoor, ChatDoor, ChatViews, FollowDoor,
     FollowListScope, Followed, FollowedView, LiveRoute, NotPlaced, Opened, PairedGrantEntry,
@@ -270,7 +271,15 @@ pub(crate) fn with_sessions_area(state: &ProductRouteState) -> ProductRouteState
                 .clone()
                 .map(|service| Arc::new(ServiceAppCalls(service)) as Arc<dyn AppCalls>),
         };
-        let routes = area(&state, None).routes().join(app_calls.routes());
+        let project_files = ProjectFilesArea {
+            files: Arc::new(ServiceProjectFiles(
+                state.conversation.service.as_deref().cloned(),
+            )),
+        };
+        let routes = area(&state, None)
+            .routes()
+            .join(app_calls.routes())
+            .join(project_files.routes());
         state.with_areas(routes)
     } else {
         state

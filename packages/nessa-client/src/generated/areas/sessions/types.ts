@@ -298,6 +298,117 @@ export const ChangesErrorCode = {
   GuideTooLarge: "guide_too_large",
 } as const
 export type ChangesErrorCode = (typeof ChangesErrorCode)[keyof typeof ChangesErrorCode]
+/** Where a file or folder is, from the project's own folder, with / between parts. */
+export type ProjectFilePath = string
+/** One file or folder of a project's folder. */
+export interface ProjectFile {
+  /** Where it is, from the project's own folder. */
+  path: ProjectFilePath
+  /** What it is. A link counts as what it leads to, and is left out when that is outside the project. */
+  kind: "folder" | "file"
+  /** A file's bytes. Absent for a folder and for a deleted file. */
+  size?: number
+  /** How it differs from the base the project's changes are measured from, as changes.list tells it; for a folder, modified when something in it does. A renamed file is added under its new name and deleted under its old one. Absent when it doesn't differ, when the folder is in no git repository, when the changes could not be read in 5 seconds, and for a file past the ones changes.list tells of. */
+  change?: "added" | "modified" | "deleted"
+}
+/** List one folder of a project (projectFiles.list). */
+export interface ProjectFilesListParams {
+  /** The project whose folder is read. */
+  projectId: string
+  /** The folder, from the project's own folder; empty for that folder itself. */
+  path: string
+  /** The cursor an earlier page of this folder returned as next. */
+  after?: string
+}
+/** One page of a folder: folders first, then files, each in the order of their names whatever their case. What git ignores there, .git, and names that are not UTF-8 or hold a backslash are left out. Without git 2.44 or newer nothing is known to be ignored. */
+export interface ProjectFilesListResult {
+  /** This page's files and folders, as many as fit one frame. */
+  items: ProjectFile[]
+  /** Present when more follows: send it back as after for the next page. */
+  next?: string
+}
+/** Look for files of a project by name and by text (projectFiles.search). */
+export interface ProjectFilesSearchParams {
+  /** The project whose folder is searched. */
+  projectId: string
+  /** One to sixteen words, whatever their case. A file is found by its path, or by one of its lines, when that holds all of them. */
+  words: string
+}
+/** One place a search found. */
+export interface ProjectFileMatch {
+  /** The file. */
+  path: ProjectFilePath
+  /** The line the words are on. Absent when the file was found by its path. */
+  line?: number
+  /** That line without the spaces around it; of a long one, the part around the first word. Present exactly when line is. */
+  text?: string
+}
+/** What a search found: at most 100 files by their path, the best names first, then lines, at most 20 of one file. */
+export interface ProjectFilesSearchResult {
+  /** The places found. What git ignores is not looked at. */
+  items: ProjectFileMatch[]
+  /** There may be more: a limit was reached, the search was stopped after 10 seconds, or git is missing, so that only names were looked at. */
+  truncated: boolean
+}
+/** Read one range of a file of a project (projectFiles.read). A reader asks the ranges in order from offset 0 until size, and starts again when version changes. */
+export interface ProjectFilesReadParams {
+  /** The project the file is in. */
+  projectId: string
+  /** The file, from the project's own folder. */
+  path: string
+  /** First byte of the range. At or past the end answers no bytes. */
+  offset: number
+  /** Most bytes to answer with. The answer carries fewer only at the end of the file. */
+  maxBytes: number
+}
+/** One range of a file. Any file inside the project's folder can be read, an ignored one too, except what is in .git. */
+export interface ProjectFilesReadResult {
+  /** ready: the range is here. binary: the file has a NUL among its first 8,000 bytes, and no bytes are told. missing: there is no such file in the project's folder; a folder, a path that leaves the folder, and a link that leads out of it are missing too. */
+  state: "ready" | "binary" | "missing"
+  /** Bytes in the whole file; 0 when missing. */
+  size: number
+  /** First byte of this range, as asked. */
+  offset: number
+  /** Another value means the file was changed between two reads. Empty when missing. */
+  version: string
+  /** The range's bytes, base64 with padding. Present exactly when ready. */
+  data?: string
+}
+/** Read where a project's folder stands in git (projectFiles.getBranch). */
+export interface ProjectFilesGetBranchParams {
+  /** The project. */
+  projectId: string
+}
+/** The branch of a project's folder and its repository on GitHub. Both are absent when the folder is in no git repository. */
+export interface ProjectFilesGetBranchResult {
+  /** The branch that is checked out. Absent when none is. */
+  branch?: string
+  /** Its GitHub repository as owner/name: of the branch's remote, else of origin, else of the first remote on github.com. */
+  repository?: string
+}
+/** List the branches of a project's repository on this gateway's machine (projects.listBranches). */
+export interface ProjectsListBranchesParams {
+  /** The project. */
+  projectId: string
+}
+/** The local branches of the repository a project's folder is in. */
+export interface ProjectsListBranchesResult {
+  /** The branch that is checked out first, then the one with the newest commit first. */
+  items: string[]
+  /** The branch that is checked out, which is also the first item. Absent when none is, and before its first commit. */
+  current?: string
+  /** There are more branches than were told. */
+  truncated: boolean
+}
+/** Why the gateway refused to read a project's folder; nothing changed. project_not_found: the caller has no such project. path_not_found: the project's folder has no such folder in it, is itself missing on this machine, or the path leaves it, by .., by being absolute or through a link. not_a_folder: the path names a file. not_a_repository: the project's folder is missing or in no git repository. */
+export const ProjectFileErrorCode = {
+  ProjectNotFound: "project_not_found",
+  PathNotFound: "path_not_found",
+  NotAFolder: "not_a_folder",
+  NotARepository: "not_a_repository",
+} as const
+export type ProjectFileErrorCode =
+  (typeof ProjectFileErrorCode)[keyof typeof ProjectFileErrorCode]
 /** What to fix, beside the code of a refused changes method. */
 export interface ChangesErrorDetails {
   /** What went wrong, in a sentence for a person or an agent. For changes_git_failed, git's first line of stderr. */

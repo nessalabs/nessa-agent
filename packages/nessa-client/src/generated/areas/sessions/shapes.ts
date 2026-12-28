@@ -74,6 +74,13 @@ export type AreaShapeName =
   | "PolicyEndTurnSupport"
   | "PreToolPolicySupport"
   | "Project"
+  | "ProjectFile"
+  | "ProjectFileMatch"
+  | "ProjectFilePath"
+  | "ProjectFilesGetBranchResult"
+  | "ProjectFilesListResult"
+  | "ProjectFilesReadResult"
+  | "ProjectFilesSearchResult"
   | "ProjectFolderPack"
   | "ProjectIcon"
   | "ProjectPlace"
@@ -86,6 +93,7 @@ export type AreaShapeName =
   | "ProjectsChangeRuleResult"
   | "ProjectsCreateResult"
   | "ProjectsGetIconResult"
+  | "ProjectsListBranchesResult"
   | "ProjectsListResult"
   | "ProjectsListRulesResult"
   | "ProjectsPackFolderResult"
@@ -372,6 +380,20 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
     '{"type":["string"],"enum":["unknown","unsupported_not_implemented","supported_at_permission_gate"]}',
   Project:
     '{"type":["object"],"additionalProperties":false,"properties":{"owner":{"$ref":"WorkOwner"},"projectId":{"type":["string"],"minLength":7,"maxLength":13,"pattern":"^(default|ch_[a-z2-7]{10})$"},"name":{"type":["string"],"minLength":1,"maxLength":80,"x-utf8MaxBytes":320},"folder":{"type":["string"],"minLength":1,"maxLength":4096,"x-utf8MaxBytes":4096},"folderMade":{"type":["boolean"]},"agent":{"type":["string","null"],"minLength":1,"maxLength":32,"x-utf8MaxBytes":32},"model":{"type":["string","null"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"approvalMode":{"$ref":"ApprovalMode"},"notes":{"type":["string"],"maxLength":8192,"x-utf8MaxBytes":8192},"createdAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"coordinatorSessionId":{"type":["string","null"]},"coordinatorOn":{"type":["boolean"]},"place":{"$ref":"ProjectPlace"},"twinOf":{"anyOf":[{"$ref":"ProjectTwinOf"},{"type":["null"]}]}},"required":["projectId","name","folder","folderMade","agent","model","approvalMode","notes","createdAtMs","coordinatorSessionId","coordinatorOn","place","twinOf","owner"]}',
+  ProjectFile:
+    '{"type":["object"],"additionalProperties":false,"properties":{"path":{"$ref":"ProjectFilePath"},"kind":{"type":["string"],"enum":["folder","file"]},"size":{"type":["integer"],"minimum":0},"change":{"type":["string"],"enum":["added","modified","deleted"]}},"required":["path","kind"]}',
+  ProjectFileMatch:
+    '{"type":["object"],"additionalProperties":false,"properties":{"path":{"$ref":"ProjectFilePath"},"line":{"type":["integer"],"minimum":1},"text":{"type":["string"],"maxLength":240}},"required":["path"]}',
+  ProjectFilePath:
+    '{"type":["string"],"minLength":1,"maxLength":4096,"x-utf8MaxBytes":4096}',
+  ProjectFilesGetBranchResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"branch":{"type":["string"],"minLength":1,"maxLength":1024},"repository":{"type":["string"],"minLength":3,"maxLength":256}},"required":[]}',
+  ProjectFilesListResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"minItems":0,"maxItems":1000,"items":{"$ref":"ProjectFile"}},"next":{"type":["string"],"maxLength":4097,"x-utf8MaxBytes":4097,"minLength":1}},"required":["items"]}',
+  ProjectFilesReadResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"state":{"type":["string"],"enum":["ready","binary","missing"]},"size":{"type":["integer"],"minimum":0},"offset":{"type":["integer"],"minimum":0},"version":{"type":["string"],"maxLength":64},"data":{"type":["string"],"maxLength":43692}},"required":["state","size","offset","version"]}',
+  ProjectFilesSearchResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"minItems":0,"maxItems":200,"items":{"$ref":"ProjectFileMatch"}},"truncated":{"type":["boolean"]}},"required":["items","truncated"]}',
   ProjectFolderPack:
     '{"type":["object"],"additionalProperties":false,"properties":{"size":{"type":["integer"],"minimum":1,"maximum":67108864},"digest":{"type":["string"],"minLength":71,"maxLength":71,"pattern":"^sha256:[0-9a-f]{64}$"},"history":{"type":["boolean"]}},"required":["size","digest","history"]}',
   ProjectIcon:
@@ -396,6 +418,8 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"project":{"$ref":"Project"},"issues":{"$ref":"IssueSourceView"}},"required":["project"]}',
   ProjectsGetIconResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"icon":{"anyOf":[{"$ref":"ProjectIcon"},{"type":["null"]}]}},"required":["icon"]}',
+  ProjectsListBranchesResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"minItems":0,"maxItems":200,"items":{"type":["string"],"minLength":1,"maxLength":1024}},"current":{"type":["string"],"minLength":1,"maxLength":1024},"truncated":{"type":["boolean"]}},"required":["items","truncated"]}',
   ProjectsListResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"minItems":0,"maxItems":1001,"items":{"$ref":"Project"}},"complete":{"type":["boolean"]},"next":{"type":["string"],"minLength":13,"maxLength":13,"pattern":"^ch_[a-z2-7]{10}$"}},"required":["items","complete"]}',
   ProjectsListRulesResult:
@@ -767,6 +791,11 @@ export const areaMethodResults: Readonly<Record<string, readonly string[]>> = {
   "changes.readFile": ["ChangesReadFileResult"],
   "changes.getGuide": ["ChangesGetGuideResult"],
   "changes.setGuide": ["ChangesSetGuideResult"],
+  "projectFiles.list": ["ProjectFilesListResult"],
+  "projectFiles.search": ["ProjectFilesSearchResult"],
+  "projectFiles.read": ["ProjectFilesReadResult"],
+  "projectFiles.getBranch": ["ProjectFilesGetBranchResult"],
+  "projects.listBranches": ["ProjectsListBranchesResult"],
   "sessions.setProfile": ["SessionMutationResult"],
 }
 export const areaMethodChanges = {

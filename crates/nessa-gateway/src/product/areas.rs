@@ -138,6 +138,11 @@ answered_by_areas! {
     ProjectsWriteFolderPack
     ChangesList
     ChangesReadFile
+    ProjectFilesList
+    ProjectFilesSearch
+    ProjectFilesRead
+    ProjectFilesGetBranch
+    ProjectsListBranches
     ChangesGetGuide
     ChangesSetGuide
     AttachmentsBeginUpload
