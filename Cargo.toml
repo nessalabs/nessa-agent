@@ -58,4 +58,4 @@ debug = "line-tables-only"
 opt-level = 2
 
 [patch.crates-io]
-wry = { git = "https://github.com/nessalabs/wry", rev = "8faabdaaec000325a996403f5e677e11236912fe" }
+wry = { git = "https://github.com/nessalabs/wry", rev = "c35f56ee1554a3119e275f98c67db57037cb532a" }
