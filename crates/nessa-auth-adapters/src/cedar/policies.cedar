@@ -50,7 +50,10 @@ permit (
 when {
     principal.active &&
     principal.role == "admin" &&
-    principal.grants.contains({ action: context.permission, resourceId: resource.id, organizationId: resource.organizationId })
+    (principal.grants.contains({ action: context.permission, resourceId: resource.id, organizationId: resource.organizationId }) ||
+     (principal.issuance == "app_issue" &&
+      resource has appRights &&
+      principal.grants.contains({ action: "app.identity", resourceId: resource.id, organizationId: resource.organizationId })))
 };
 
 @id("app_credential.issue")
@@ -127,7 +130,10 @@ permit (
 when {
     principal.active &&
     (principal.role == "member" || principal.role == "admin") &&
-    principal.grants.contains({ action: context.permission, resourceId: resource.id, organizationId: resource.organizationId })
+    (principal.grants.contains({ action: context.permission, resourceId: resource.id, organizationId: resource.organizationId }) ||
+     (principal.issuance == "app_issue" &&
+      resource has appRights &&
+      principal.grants.contains({ action: "app.identity", resourceId: resource.id, organizationId: resource.organizationId })))
 };
 
 @id("environment.serve")
@@ -273,7 +279,6 @@ permit (
 )
 when {
     principal.active &&
-    principal.role == "member" &&
     principal.issuance == "app_issue" &&
     principal.grants.contains({ action: "app.identity", resourceId: resource.id, organizationId: resource.organizationId })
 };

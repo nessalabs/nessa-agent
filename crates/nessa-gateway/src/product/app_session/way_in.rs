@@ -83,8 +83,14 @@ impl Asking {
         method: &str,
     ) -> Result<(), Stopped> {
         let Asked { reach, asks } = self.asked.as_ref().map_err(|stopped| *stopped)?;
+        let Some(grant) = crate::product::method_list::ProductMethod::parse(method)
+            .and_then(crate::product::method_list::ProductMethod::grant)
+        else {
+            return Err(Stopped::Denied("not_allowed"));
+        };
         let call = AppCallFacts {
             method,
+            grant,
             right: self.right,
             reach: *reach,
             asks,
@@ -182,13 +188,15 @@ impl AppCall {
 
 #[async_trait]
 impl AskAgain for AppCall {
-    async fn may_call(&self, _: &AuthenticatedSession, method: &'static str) -> bool {
+    async fn may_call(
+        &self,
+        _: &AuthenticatedSession,
+        method: &'static str,
+    ) -> Result<bool, AccessError> {
         let Some(right) = super::right_of(method) else {
-            return false;
+            return Ok(false);
         };
-        super::still_reaches(&self.state, &self.session, method, right.reach)
-            .await
-            .unwrap_or(false)
+        super::still_reaches(&self.state, &self.session, method, right.reach).await
     }
 
     async fn may_reach(&self, method: &'static str, project: &str) -> Result<bool, AccessError> {

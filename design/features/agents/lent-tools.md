@@ -30,6 +30,15 @@ Issue: [#2978](https://github.com/nessalabs/nessa-agent/issues/2978).
   reach another.
 - A use is the plugin's own call, checked as one, and never the person's. The
   agent asked for it, and the record says so.
+- A view of Nessa's own lends tools too, declared in the same words a manifest uses.
+  There is no plugin to make the call, so it is made as the person who put the view
+  there, with the sign-in they did it by, as it stands now. The record says the
+  agent asked. Rejected: a right of Nessa's own, which could outlive the person's.
+- How much a view lends is said with the companion: everything, only what reads, or
+  nothing. Whether a tool only reads follows from the right its call needs, so no
+  tool can claim it. Rejected: a switch for each tool.
+- An answer may carry a picture. The command saves it as a file and prints the path,
+  since an agent reads pictures from files and a picture as text fills its context.
 - The agent is told in one line of its next turn. Rejected: an MCP server in each
   chat, which every turn would pay for, used or not.
 - The command and an MCP server would be the same two operations, list and use,
@@ -55,6 +64,8 @@ Issue: [#2978](https://github.com/nessalabs/nessa-agent/issues/2978).
 | Order | Result |
 |---|---|
 | The companion goes, then its tool is used | Refused `not_lent` |
+| The person turns lending off while a use waits its turn | Refused `not_lent` |
+| The person who put Nessa's view there signs out, or loses the right | The tool is listed, and its use is refused `not_allowed`, or `not_signed_in` once the sign-in itself has run out |
 | It goes, or moves to another `at`, while a use waits its turn | The use goes by what is lent once its turn comes |
 | It goes while a use runs | The call that was sent finishes, and is answered |
 | The agent's session ends while a use waits its turn | The call is not made |
@@ -66,8 +77,8 @@ Issue: [#2978](https://github.com/nessalabs/nessa-agent/issues/2978).
 
 ## Requirements
 
-- **LENT-001**: A view with the place `focus` may declare 1 to 16 `tools`. Each has a `name` (`[a-z][a-z0-9-]*`, at most 32 bytes, unique in the plugin), a `description` (1 to 400 characters, no control or invisible character), and a `call`: a `method`, the `params` it always sends, and optionally `at`, the param that takes the companion's `at`. Its `input` names what the agent adds, at most 16 params, each with a `type` (`string`, `number`, `integer` or `boolean`), a `description` and whether it is `optional`. One param named in two of `params`, `at` and `input`, a name given twice in one of them, and tools on another view, are refused as an invalid manifest. The review names every tool and what it does.
-  Required scenarios: declared, wrong-place, param-named-twice, name-given-twice, seventeen-tools, shown-in-the-review
+- **LENT-001**: A view with the place `focus` may declare 1 to 16 `tools`. Each has a `name` (`[a-z][a-z0-9-]*`, at most 32 bytes, unique in the plugin), a `description` (1 to 400 characters, no control or invisible character), and a `call`: a `method`, the `params` it always sends, and optionally `at`, the param that takes the companion's `at`. Its `input` names what the agent adds, at most 16 params, each with a `type` (`string`, `number`, `integer` or `boolean`), a `description` whether it is `optional`, and optionally `as`, the param it is sent as, or a part of one, such as `spot.x`. One param named in two of `params`, `at` and `input`, a name given twice in one of them, and tools on another view, are refused as an invalid manifest. The review names every tool and what it does.
+  Required scenarios: declared, wrong-place, param-named-twice, name-given-twice, seventeen-tools, sent-as-a-part, shown-in-the-review
 - **LENT-002**: The tools lent to a chat are those of the companions its view lists, in that order, by full name. None is lent to another chat.
   Required scenarios: listed-with-the-companion, gone-with-it, other-chat-has-none
 - **LENT-003**: Using one makes its call as the plugin, for the person the companion was set for: the rights the plugin holds now, its own chats or everywhere, and one use at a time in a chat with at most 64 waiting, as for calls from one page. The answer or the refusal's code goes to the agent. What the agent adds is checked against `input` first, and more than it names is refused `invalid_input` with nothing sent. A companion without an `at` does not lend a tool that needs one. A call that carries the id of its request gets a new one for each use, unless the tool names it.
@@ -76,10 +87,14 @@ Issue: [#2978](https://github.com/nessalabs/nessa-agent/issues/2978).
   Required scenarios: recorded, denied, record-fails, gone-by-admission
 - **LENT-005**: An agent's shell has a pass for its chat that opens listing and using lent tools and no other server of Nessa's. It ends with the agent's session. It is never written to a log or a record.
   Required scenarios: opens-only-this, ends-with-the-session, not-in-the-fingerprint
-- **LENT-006**: `nessa tool` lists what is lent, a line each. `nessa tool NAME` shows what it takes, or uses it when it takes nothing. `nessa tool NAME JSON` uses it. The answer is JSON on stdout. A refusal is one line on stderr and a failing exit. Outside an agent's shell it says that it only works there.
-  Required scenarios: list, help, use, refused, outside
+- **LENT-006**: `nessa tool` lists what is lent, a line each. `nessa tool NAME` shows what it takes, or uses it when it takes nothing. `nessa tool NAME JSON` uses it. The answer is JSON on stdout. A refusal is one line on stderr and a failing exit. Outside an agent's shell it says that it only works there. A picture in the answer is saved in a new file only this person can read, and its path stands where the picture was.
+  Required scenarios: list, help, use, refused, outside, picture-saved
 - **LENT-007**: When the line about what is lent to a chat differs from the one its agent was last told, the next turn a person starts carries one line that names the command and the tools (32 at most, then how many more), or says that none are lent any more. A chat nothing was ever lent to is told nothing, and neither is an agent that runs no tools.
   Required scenarios: told-once, told-when-changed, told-when-gone, never-told
+- **LENT-009** [test]: A view of Nessa's own lends the tools Nessa declares for it, by the name `nessa/tool`. Its use is a call by the person who put it there, let through by the rights of the sign-in they used, read when the call is made, and only while that person may write in the chat. It is recorded as asked for by the chat's agent, also when it is refused.
+  Required scenarios: nessas-tools, signed-out, signed-out-of-the-browser, right-gone, chat-given-away, recorded-for-the-agent
+- **LENT-010** [test]: `sessions.setCompanion` may say what the view `lends`: `everything`, which it is when nothing is said, `reading`, only tools whose call needs a right that reads, or `nothing`. A tool that isn't lent is not listed, is refused `not_lent`, and is left out of what the agent is told.
+  Required scenarios: everything, reading, nothing, changed-while-waiting
 - **LENT-008**: A plugin puts its view beside a chat, and that chat's agent uses its tool from the shell with the page closed.
   Required scenarios: agent-uses-a-lent-tool
   Tier: pr
@@ -88,9 +103,11 @@ Issue: [#2978](https://github.com/nessalabs/nessa-agent/issues/2978).
 
 | Fact | Owner |
 |---|---|
-| Which tools a view has | the installed package |
+| Which tools a view has | the installed package, or for Nessa's own view `crates/nessa-gateway/src/product/lent_tools/` |
 | Whether they are lent now | the companion, by the rule that shows it |
-| Whether the call may be made | Cedar, as for the plugin's own call |
+| How much of them is lent | the companion, by its `lends` |
+| Whether a tool is lent to the agent | Cedar `lent_tool.*` in `crates/nessa-app-package`, from the companion's `lends` and the right the tool's call needs |
+| Whether the call may be made | Cedar, as for the plugin's own call, or the person's for Nessa's own view |
 | What the agent was last told | the notes saved with its session |
 | The pass | `ConversationGrants`, with what each pass opens |
 
@@ -102,5 +119,7 @@ Issue: [#2978](https://github.com/nessalabs/nessa-agent/issues/2978).
 - [x] `shell` The pass, the environment, and `nessa tool`.
 - [x] `tell` The line in the next turn.
 - [x] `story` LENT-008.
+- [x] `nessa` Nessa's own view lends too, by the person's sign-in.
+- [x] `lends` How much is lent, chosen with the companion.
 
 Listing is O(companions × tools), at most 8 × 16. A use reads the companions once.

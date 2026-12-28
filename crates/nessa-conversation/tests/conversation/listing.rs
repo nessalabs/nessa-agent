@@ -2126,6 +2126,7 @@ impl nessa_auth::application::group_admin::GroupClosureReader for InRootAndTeam 
         Ok(nessa_auth::application::group_admin::GroupClosure {
             revision: 1,
             groups: vec![GroupId::new("team").unwrap(), GroupId::new("root").unwrap()],
+            stands_for: None,
         })
     }
 }

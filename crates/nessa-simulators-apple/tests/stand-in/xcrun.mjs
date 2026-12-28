@@ -61,6 +61,15 @@ if (tool === "xcodebuild" && action === "-downloadPlatform") {
   write(now)
   process.exit(0)
 }
+if (tool === "sips") {
+  const said = (name) => rest[rest.indexOf(name) + 1]
+  const [side, quality] = [Number(said("-Z")), Number(said("formatOptions"))]
+  const bytes = Math.round((side * quality * (world.pictureBytes ?? 60_000)) / 60_000)
+  const jpeg = Buffer.alloc(Math.max(bytes, 4), readFileSync(said(said("-Z"))))
+  jpeg.set([0xff, 0xd8, 0xff])
+  writeFileSync(said("--out"), jpeg)
+  process.exit(0)
+}
 if (tool !== "simctl") refuse(`xcrun: error: unable to find utility "${tool}"`, 72)
 
 const phones = () => Object.values(read().devices).flat()

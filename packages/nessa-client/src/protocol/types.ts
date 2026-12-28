@@ -26,4 +26,5 @@ export type ClientEventMap = {
   "terminals.listChanged": import("../generated/product.js").TerminalListed
   "projects.ruleChanged": import("../generated/product.js").RuleChanged
   "window.agentTabsChanged": import("../generated/product.js").BrowserAgentChanged
+  "remoteGateways.listChanged": import("../generated/product.js").RemoteGatewaysChanged
 }

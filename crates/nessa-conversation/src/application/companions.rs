@@ -1,10 +1,12 @@
 use super::{ConversationError, ConversationFuture, LiveChanges};
+use nessa_auth::application::session::SignedIn;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
-use nessa_session_view::view::ConversationCompanion;
+use nessa_session_view::view::{CompanionLends, ConversationCompanion};
 use nessa_types::app_identity::ExtensionAppId;
 use std::{
     collections::HashMap,
+    fmt,
     sync::{Arc, Mutex, OnceLock, PoisonError},
 };
 
@@ -41,6 +43,7 @@ pub struct CompanionWords {
     pub at: Option<String>,
     pub title: String,
     pub status: Option<String>,
+    pub lends: CompanionLends,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -49,10 +52,43 @@ pub struct Companion {
     pub words: CompanionWords,
 }
 
+#[derive(Clone)]
+pub struct SetterSignIn(pub Arc<dyn SignedIn>);
+
+#[derive(Clone, Debug)]
+pub struct PlacedCompanion {
+    pub companion: Companion,
+    pub signed_in: SetterSignIn,
+}
+
+impl PlacedCompanion {
+    pub fn by(signed_in: impl SignedIn + 'static, companion: Companion) -> Self {
+        Self {
+            companion,
+            signed_in: SetterSignIn(Arc::new(signed_in)),
+        }
+    }
+}
+
+impl fmt::Debug for SetterSignIn {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("SetterSignIn")
+    }
+}
+
+impl PartialEq for SetterSignIn {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl Eq for SetterSignIn {}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KeptCompanion {
     pub companion: Companion,
     pub set_by: PrincipalId,
+    pub signed_in: SetterSignIn,
     pub set_for: PrincipalId,
     pub organization: OrganizationId,
 }
@@ -67,6 +103,7 @@ impl KeptCompanion {
     fn lends_as(&self, other: &Self) -> bool {
         self.companion.key == other.companion.key
             && self.companion.words.at == other.companion.words.at
+            && self.companion.words.lends == other.companion.words.lends
             && self.set_by == other.set_by
             && self.set_for == other.set_for
             && self.organization == other.organization
@@ -84,6 +121,7 @@ impl Companion {
             at: self.words.at,
             title: self.words.title,
             status: self.words.status,
+            lends: self.words.lends,
         }
     }
 }
@@ -115,7 +153,7 @@ pub struct Companions {
 
 impl Companions {
     pub fn bind_views(&self, views: Arc<dyn CompanionViews>) {
-        let _ = self.views.set(views);
+        assert!(self.views.set(views).is_ok(), "views wired once");
     }
 
     pub fn views(&self) -> Option<Arc<dyn CompanionViews>> {
@@ -159,7 +197,7 @@ impl Companions {
             let kept = chats.entry(chat.clone()).or_default();
             let key = &companion.companion.key;
             if let Some(one) = kept.iter_mut().find(|one| &one.companion.key == key) {
-                let changed = *one != companion;
+                let changed = one.companion != companion.companion || !one.lends_as(&companion);
                 *one = companion;
                 return Ok(changed);
             }
@@ -207,4 +245,4 @@ impl Companions {
 
 #[cfg(test)]
 #[path = "../../tests/conversation/companions.rs"]
-mod tests;
+pub(in crate::application) mod tests;

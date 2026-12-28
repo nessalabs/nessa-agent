@@ -2724,6 +2724,10 @@ mod admission {
         }
 
         fn started(&self) -> ProductRouteState {
+            self.started_for(fixture(MembershipRole::Admin).0)
+        }
+
+        fn started_for(&self, state: ProductRouteState) -> ProductRouteState {
             let apps = InstalledApps::new(
                 Box::new(SqliteAppStore::open(&self.database()).unwrap()),
                 Arc::new(Kept::default()),
@@ -2735,7 +2739,6 @@ mod admission {
                 Arc::new(local::AppStore::new(Arc::clone(&self.file))),
                 self.unreadable.clone(),
             )));
-            let (state, _) = fixture(MembershipRole::Admin);
             with_apps_area(
                 state
                     .with_apps(Arc::new(apps))
@@ -3525,7 +3528,7 @@ mod admission {
                     .find(|record| record.event == SessionEvent::Denied)
                     .unwrap();
                 assert_eq!(
-                    refused.app.as_ref().unwrap().target.as_deref(),
+                    refused.target.as_deref(),
                     Some("organization")
                 );
             }
@@ -3716,9 +3719,7 @@ mod admission {
             let computer = ThisComputerArea {
                 devices: Arc::new(Devices::new(Arc::new(Unread))),
             };
-            let kept_remotes = KeptRemotesArea {
-                remotes: Arc::new(remotes),
-            };
+            let kept_remotes = KeptRemotesArea::new(Arc::new(remotes));
             let cloud_boxes = CloudBoxesArea {
                 boxes: boxes_stand_in::boxes_over(
                     Arc::new(FileCloudBoxStore::new(place.path().join("cloud-boxes"))),
@@ -3956,7 +3957,7 @@ mod admission {
         assert_eq!(kept.method.as_deref(), Some("terminals.write"));
         let app = kept.app.as_ref().unwrap();
         assert_eq!(app.acts_for.as_str(), "owner");
-        assert_eq!(app.target.as_deref(), Some(unknown.as_str()));
+        assert_eq!(kept.target.as_deref(), Some(unknown.as_str()));
         assert!(!format!("{records:?}").contains("c2VjcmV0"));
         assert_eq!(denials(&records), ["terminals.write"]);
 
@@ -4161,8 +4162,8 @@ mod admission {
         assert_eq!(kept.method.as_deref(), Some("terminals.rename"));
         let app = kept.app.as_ref().unwrap();
         assert_eq!(app.acts_for.as_str(), "owner");
-        assert_eq!(app.target.as_deref(), Some(OPEN_TERMINAL));
-        let asked = app.asked_by.as_ref().unwrap();
+        assert_eq!(kept.target.as_deref(), Some(OPEN_TERMINAL));
+        let asked = kept.asked_by.as_ref().unwrap();
         assert_eq!((asked.chat.as_str(), asked.tool.as_str()), (lent::CHAT, "notes/name-it"));
         assert!(!format!("{records:?}").contains("secret words"));
 
@@ -4218,6 +4219,203 @@ mod admission {
             calls_kept(&gateway.journal.settled(1).await),
             [(SessionEvent::Denied, "terminals.rename".to_owned())]
         );
+    }
+
+    #[derive(Default)]
+    struct TapsBy(Mutex<Vec<(String, Value)>>);
+
+    #[async_trait::async_trait]
+    impl Handle<nessa_contract_machines::methods::SimulatorsTap> for TapsBy {
+        async fn handle(
+            &self,
+            caller: &Caller,
+            params: nessa_contract_machines::shapes::SimulatorTapParams,
+        ) -> Result<EmptyResult, Refused<nessa_contract_machines::methods::SimulatorsTapError>>
+        {
+            let spot = params.spot.unwrap();
+            let tapped = json!([params.simulator_id, spot.x, spot.y]);
+            let by = caller.principal().as_str().to_owned();
+            self.0.lock().unwrap().push((by, tapped));
+            Ok(EmptyResult {})
+        }
+    }
+
+    async fn lending_the_simulator() -> (
+        Gateway,
+        ProductRouteState,
+        Arc<super::route_fixture::Authority>,
+        Arc<TapsBy>,
+    ) {
+        let gateway = with_an_app_that(PluginRight::SessionsRead).await;
+        let (state, authority) = fixture(MembershipRole::Admin);
+        let taps = Arc::new(TapsBy::default());
+        let routes = Routes::new().on::<nessa_contract_machines::methods::SimulatorsTap, _>(&taps);
+        let state = gateway.started_for(state).with_areas(routes);
+        (gateway, state, authority, taps)
+    }
+
+    #[tokio::test]
+    async fn spec_lent_009_a_use_of_nessas_tool_is_the_persons_call_kept_as_the_agents_ask() {
+        use crate::product::lent_tools::tests::{self as lent, Held};
+        use crate::product::lent_tools::UseRefused;
+        use nessa_session_view::view::CompanionLends;
+
+        let (gateway, state, _authority, taps) = lending_the_simulator().await;
+        let session = authenticate(&state).await;
+        let phone = || lent::nessas_phone(Held::through(&session), CompanionLends::Everything);
+        let middle = json!({ "x": 5000, "y": 2500 });
+        let used = lent::uses(&state, phone(), "nessa/tap", middle.clone()).await;
+        assert_eq!(used, Ok(json!({})));
+        let tapped = ("principal".to_owned(), json!([lent::PHONE, 5000, 2500]));
+        assert_eq!(*taps.0.lock().unwrap(), [tapped]);
+        let records = gateway.journal.settled(1).await;
+        let kept = &records[0];
+        assert_eq!(kept.event, SessionEvent::Allowed);
+        assert_eq!(kept.method.as_deref(), Some("simulators.tap"));
+        assert_eq!(kept.target.as_deref(), Some(lent::PHONE));
+        assert_eq!(kept.principal.as_ref().unwrap().as_str(), "principal");
+        assert_eq!(kept.credential.as_ref().unwrap().as_str(), "credential");
+        let asked = kept.asked_by.as_ref().unwrap();
+        assert_eq!((asked.chat.as_str(), asked.tool.as_str()), (lent::CHAT, "nessa/tap"));
+
+        let broken = &gateway.journal.broken;
+        broken.store(true, std::sync::atomic::Ordering::SeqCst);
+        let used = lent::uses(&state, phone(), "nessa/tap", middle).await;
+        assert!(
+            matches!(&used, Err(UseRefused::Call { code, .. }) if code == "audit_unavailable"),
+            "{used:?}"
+        );
+        assert_eq!(taps.0.lock().unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn spec_lent_009_a_use_of_nessas_tool_no_longer_lent_is_denied_to_the_agent() {
+        use crate::product::lent_tools::tests::{self as lent, Held};
+        use crate::product::lent_tools::UseRefused;
+        use crate::product::session_journal::MayGoOn;
+        use nessa_session_view::view::CompanionLends;
+
+        let (gateway, state, _authority, taps) = lending_the_simulator().await;
+        let session = authenticate(&state).await;
+        let phone = lent::nessas_phone(Held::through(&session), CompanionLends::Everything);
+        let spot = json!({ "x": 1, "y": 1 });
+        let gone = || -> MayGoOn { Box::pin(async { Err("not_lent") }) };
+        let used = lent::uses_while(&state, phone, "nessa/tap", spot, gone).await;
+        assert_eq!(used, Err(UseRefused::NotLent));
+        assert!(taps.0.lock().unwrap().is_empty());
+        let records = gateway.journal.settled(2).await;
+        assert_eq!(denials(&records), ["simulators.tap"]);
+        let denied = |one: &&SessionRecord| one.event == SessionEvent::Denied;
+        let kept = records.iter().find(denied).unwrap();
+        assert_eq!(kept.asked_by.as_ref().unwrap().tool, "nessa/tap");
+    }
+
+    #[tokio::test]
+    async fn spec_lent_009_a_sign_in_that_cannot_be_read_now_is_not_kept_as_a_denial() {
+        use crate::product::lent_tools::tests::{self as lent, Held};
+        use crate::product::lent_tools::UseRefused;
+        use nessa_session_view::view::CompanionLends;
+
+        let (gateway, state, _authority, taps) = lending_the_simulator().await;
+        let mut held = Held::through(&authenticate(&state).await);
+        held.may_still = Err(AccessError::Unavailable);
+        let phone = lent::nessas_phone(held, CompanionLends::Everything);
+        let used = lent::uses(&state, phone, "nessa/tap", json!({ "x": 1, "y": 1 })).await;
+        assert!(
+            matches!(&used, Err(UseRefused::Call { code, .. }) if code == "busy"),
+            "{used:?}"
+        );
+        assert!(taps.0.lock().unwrap().is_empty());
+        let records = gateway.journal.settled(1).await;
+        assert!(denials(&records).is_empty());
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn spec_lent_009_signing_out_of_the_browser_ends_what_its_view_lends() {
+        use super::super::subscriptions::provider_probe::signed_in_browser;
+        use crate::product::lent_tools::{tests as lent, UseRefused};
+        use nessa_session_view::view::CompanionLends;
+
+        let (gateway, state, _authority, taps) = lending_the_simulator().await;
+        let session = authenticate(&state).await;
+        let (browser, present) = signed_in_browser(state.clone(), &session);
+        let standing = || {
+            let asks = crate::product::areas::standing_of(&browser);
+            nessa_gateway_frame::Standing::new(session.clone(), asks)
+        };
+        let tap = || {
+            let phone = lent::nessas_phone(standing(), CompanionLends::Everything);
+            lent::uses(&state, phone, "nessa/tap", json!({ "x": 1, "y": 1 }))
+        };
+        assert_eq!(tap().await, Ok(json!({})));
+        present.store(false, std::sync::atomic::Ordering::SeqCst);
+        let used = tap().await;
+        assert!(
+            matches!(&used, Err(UseRefused::Call { code, .. }) if code == "not_allowed"),
+            "{used:?}"
+        );
+        assert_eq!(taps.0.lock().unwrap().len(), 1);
+        let records = gateway.journal.settled(4).await;
+        assert_eq!(denials(&records), ["simulators.tap"]);
+    }
+
+    #[tokio::test]
+    async fn spec_lent_009_a_sign_in_that_ended_or_lost_the_right_uses_nothing() {
+        use crate::product::lent_tools::tests::{self as lent, Held};
+        use crate::product::lent_tools::UseRefused;
+        use nessa_auth::domain::MembershipStatus;
+        use nessa_session_view::view::CompanionLends;
+
+        let (gateway, state, authority, taps) = lending_the_simulator().await;
+        let not_allowed = |used: Result<Value, UseRefused>| {
+            let is_so = matches!(&used, Err(UseRefused::Call { code, .. }) if code == "not_allowed");
+            assert!(is_so, "{used:?}");
+        };
+        let taps_in = |phone| lent::uses(&state, phone, "nessa/tap", json!({ "x": 1, "y": 1 }));
+        let session = authenticate(&state).await;
+        let phone = || lent::nessas_phone(Held::through(&session), CompanionLends::Everything);
+
+        let grants = &nessa_types::permissions::person_and(&[]);
+        *authority.snapshot.lock().unwrap() =
+            snapshot_with(MembershipRole::Admin, MembershipStatus::Active, grants);
+        not_allowed(taps_in(phone()).await);
+        let records = gateway.journal.settled(1).await;
+        let kept = &records[0];
+        assert_eq!(kept.event, SessionEvent::Denied);
+        assert_eq!(kept.target.as_deref(), Some(lent::PHONE));
+        assert_eq!(kept.asked_by.as_ref().unwrap().tool, "nessa/tap");
+        assert_eq!(denials(&records), ["simulators.tap"]);
+
+        authority.now.store(201, std::sync::atomic::Ordering::SeqCst);
+        let used = taps_in(phone()).await;
+        let signed_out = matches!(&used, Err(UseRefused::Call { code, .. }) if code == "not_signed_in");
+        assert!(signed_out, "{used:?}");
+        let records = gateway.journal.settled(4).await;
+        assert_eq!(denials(&records), ["simulators.tap", "simulators.tap"]);
+        assert!(taps.0.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn spec_lent_010_what_is_lent_follows_what_the_view_lends() {
+        use crate::product::lent_tools::tests::{self as lent, Held};
+        use crate::product::lent_tools::UseRefused;
+        use nessa_session_view::view::CompanionLends;
+
+        let (_gateway, state, _authority, taps) = lending_the_simulator().await;
+        let session = authenticate(&state).await;
+        let phone = |lends| lent::nessas_phone(Held::through(&session), lends);
+        let names = |lends| lent::names(&state, phone(lends));
+        let reads = ["nessa/look", "nessa/items"];
+        let everything = names(CompanionLends::Everything).await;
+        assert_eq!(everything.len(), 7);
+        assert_eq!(everything[..2], reads);
+        assert_eq!(names(CompanionLends::Reading).await, reads);
+        assert!(names(CompanionLends::Nothing).await.is_empty());
+        let phone = phone(CompanionLends::Reading);
+        let used = lent::uses(&state, phone, "nessa/tap", json!({ "x": 1, "y": 1 })).await;
+        assert_eq!(used, Err(UseRefused::NotLent));
+        assert!(taps.0.lock().unwrap().is_empty());
     }
 
     fn calls_kept(records: &[SessionRecord]) -> Vec<(SessionEvent, String)> {
@@ -4320,10 +4518,7 @@ mod admission {
         assert_eq!(kept.0.lock().unwrap().len(), callers.len());
         let journaled = gateway.journal.settled(7).await;
         assert_eq!(denials(&journaled), ["voice.startCall"; 6]);
-        assert!(journaled.iter().any(|record| record
-            .app
-            .as_ref()
-            .is_some_and(|app| app.target.as_deref() == Some(PERSONS_CHAT))));
+        assert!(journaled.iter().any(|record| record.app.is_some() && record.target.as_deref() == Some(PERSONS_CHAT)));
     }
 
     #[tokio::test]
@@ -4455,7 +4650,7 @@ mod admission {
         {
             let app = record.app.as_ref().unwrap();
             assert_eq!(app.acts_for.as_str(), "owner");
-            assert_eq!(app.target.as_deref(), Some(PERSONS_CHAT));
+            assert_eq!(record.target.as_deref(), Some(PERSONS_CHAT));
         }
     }
 
@@ -4517,8 +4712,8 @@ mod admission {
         assert!(!audit.exists() || std::fs::read_dir(&audit).unwrap().next().is_none());
         let records = gateway.journal.settled(2).await;
         assert_eq!(denials(&records), ["agents.setNativeHooks"]);
-        let denied = records.last().unwrap().app.as_ref().unwrap();
-        assert_eq!(denied.acts_for.as_str(), "owner");
+        let denied = records.last().unwrap();
+        assert_eq!(denied.app.as_ref().unwrap().acts_for.as_str(), "owner");
         assert_eq!(denied.target.as_deref(), Some("claude"));
     }
 
@@ -4601,7 +4796,7 @@ mod admission {
             denials(&records),
             ["projects.listRules", "projects.setCoordinator"]
         );
-        let denied = records.last().unwrap().app.as_ref().unwrap();
+        let denied = records.last().unwrap();
         assert_eq!(denied.target.as_deref(), Some(board.own.as_str()));
     }
 
@@ -4653,7 +4848,7 @@ mod admission {
         );
         let records = gateway.journal.settled(5).await;
         assert_eq!(denials(&records), ["projects.create"; 4]);
-        let denied = records.last().unwrap().app.as_ref().unwrap();
+        let denied = records.last().unwrap();
         assert_eq!(denied.target.as_deref(), Some("/no/such/folder"));
     }
 
@@ -4991,7 +5186,7 @@ mod admission {
         let records = gateway.journal.settled(2).await;
         assert_eq!(denials(&records), [STOP]);
         let denied = records.last().unwrap();
-        let target = denied.app.as_ref().unwrap().target.as_deref();
+        let target = denied.target.as_deref();
         assert_eq!(target, Some(OWN_CHAT));
     }
 
@@ -5006,7 +5201,7 @@ mod admission {
         assert_eq!(denials(&records), [STOP]);
         let denied = records.last().unwrap();
         assert_eq!(
-            denied.app.as_ref().unwrap().target.as_deref(),
+            denied.target.as_deref(),
             Some(OWN_CHAT)
         );
     }

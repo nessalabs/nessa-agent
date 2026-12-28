@@ -6,9 +6,9 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use nessa_contract_machines::methods::{
-    SimulatorsCancelInstall, SimulatorsDrag, SimulatorsGetScreen, SimulatorsInstall,
-    SimulatorsList, SimulatorsPress, SimulatorsStart, SimulatorsStop, SimulatorsTap,
-    SimulatorsType, SimulatorsWatch,
+    SimulatorsCancelInstall, SimulatorsDrag, SimulatorsGetPicture, SimulatorsGetScreen,
+    SimulatorsInstall, SimulatorsList, SimulatorsPress, SimulatorsStart, SimulatorsStop,
+    SimulatorsTap, SimulatorsType, SimulatorsWatch,
 };
 use nessa_gateway_frame::testing::{ask, owner, person, Happened, Said};
 use nessa_gateway_frame::{Caller, Feeds, LiveReader};
@@ -78,6 +78,15 @@ impl Apple for Pretend {
     async fn turn_off(&self, _: &SimulatorId) -> Result<(), SimulatorError> {
         self.0.lock().unwrap().power = Power::Off;
         Ok(())
+    }
+
+    async fn picture(&self, _: &SimulatorId, most_bytes: usize) -> Result<Vec<u8>, SimulatorError> {
+        self.0
+            .lock()
+            .unwrap()
+            .fails
+            .clone()
+            .map_or(Ok(vec![255; most_bytes]), Err)
     }
 }
 
@@ -572,4 +581,27 @@ async fn spec_simsetup_008_a_cancel_whose_end_cannot_be_recorded_is_perhaps_done
     assert_eq!((happened, code), (Happened::Unknown, "simulator_failed"));
     let told = ask::<SimulatorsList>(&world.area, &caller, json!({})).await;
     assert!(told.unwrap()["install"]["failed"].is_string());
+}
+
+#[tokio::test]
+async fn spec_sim_017_a_picture_fits_one_answer_and_needs_no_elements() {
+    let world = world();
+    world.change(|phone| phone.helper = Some(HelperFailure::Refused("no elements".to_owned())));
+    let shown = ask::<SimulatorsGetPicture>(&world.area, &me(), phone()).await;
+    let shown = shown.unwrap();
+    assert_eq!(shown["mediaType"], "image/jpeg");
+    let data = shown["data"].as_str().unwrap();
+    assert!(data.starts_with("////"));
+    assert!(shown.to_string().len() < 64 * 1024);
+}
+
+#[tokio::test]
+async fn spec_sim_017_no_picture_of_one_that_is_off_or_not_there() {
+    let world = world();
+    world.change(|phone| phone.power = Power::Off);
+    let off = ask::<SimulatorsGetPicture>(&world.area, &me(), phone()).await;
+    assert_eq!(off, Err((Happened::Nothing, "simulator_off", None)));
+    let odd = json!({ "simulatorId": "booted" });
+    let odd = ask::<SimulatorsGetPicture>(&world.area, &me(), odd).await;
+    assert_eq!(odd, Err((Happened::Nothing, "invalid_request", None)));
 }

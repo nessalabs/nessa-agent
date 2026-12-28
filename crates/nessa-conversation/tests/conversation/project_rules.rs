@@ -62,6 +62,7 @@ impl GroupClosureReader for StaticGroupMembership {
         Ok(GroupClosure {
             revision: 1,
             groups,
+            stands_for: None,
         })
     }
 }

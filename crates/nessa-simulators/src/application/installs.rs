@@ -283,6 +283,10 @@ mod tests {
         async fn turn_off(&self, _: &SimulatorId) -> Result<(), SimulatorError> {
             Ok(())
         }
+
+        async fn picture(&self, _: &SimulatorId, _: usize) -> Result<Vec<u8>, SimulatorError> {
+            Ok(Vec::new())
+        }
     }
 
     #[async_trait]

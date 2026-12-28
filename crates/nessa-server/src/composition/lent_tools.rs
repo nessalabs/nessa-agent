@@ -7,6 +7,8 @@ use crate::mcp_servers::application::{
     LentToolsListed, LENT_TOOLS_SERVER, LIST_LENT_TOOLS, USE_LENT_TOOL,
 };
 #[cfg(unix)]
+use nessa_app_package::LentToolPolicyEvaluator;
+#[cfg(unix)]
 use nessa_gateway::product::lent_tools::lent_beside;
 use nessa_gateway::product::lent_tools::{Lent, LentTools, UseRefused};
 #[cfg(unix)]
@@ -30,13 +32,14 @@ impl LentToolsServer {
     }
 
     pub(super) fn attach(&self, lent: LentTools) {
-        let _ = self.lent.set(lent);
+        assert!(self.lent.set(lent).is_ok(), "lent wired once");
     }
 }
 
 #[cfg(unix)]
 pub(super) struct LentNames {
     pub(super) apps: Arc<InstalledApps>,
+    pub(super) policy: Arc<dyn LentToolPolicyEvaluator>,
     pub(super) command: String,
 }
 
@@ -48,7 +51,7 @@ impl LentToolNames for LentNames {
 
     fn names<'a>(&'a self, standing: &'a [KeptCompanion]) -> ConversationFuture<'a, Vec<String>> {
         Box::pin(async move {
-            let lent = lent_beside(&self.apps, standing.to_vec())
+            let lent = lent_beside(&self.apps, self.policy.as_ref(), standing.to_vec())
                 .await
                 .map_err(|_| ConversationError::Unavailable)?;
             Ok(lent.into_iter().map(|one| one.name).collect())

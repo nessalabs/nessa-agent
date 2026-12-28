@@ -45,11 +45,17 @@ pub enum ConversationChanges {
 
 impl ConversationService {
     pub fn bind_changes_audit(&self, audit: Arc<dyn ChangesAudit>) {
-        let _ = self.inner.reading.changes_audit.set(audit);
+        assert!(
+            self.inner.reading.changes_audit.set(audit).is_ok(),
+            "changes_audit wired once"
+        );
     }
 
     pub fn bind_changes(&self, changes: Arc<ChangesService>) {
-        let _ = self.inner.reading.changes.set(changes);
+        assert!(
+            self.inner.reading.changes.set(changes).is_ok(),
+            "changes wired once"
+        );
     }
 
     pub async fn read_changes(

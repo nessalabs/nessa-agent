@@ -3719,6 +3719,12 @@
       "permission": "simulators.manage",
       "right": "simulators.read.everywhere"
     },
+    "simulators.getPicture": {
+      "area": "machines",
+      "client": "simulators.getPicture",
+      "permission": "simulators.manage",
+      "right": "simulators.read.everywhere"
+    },
     "simulators.watch": {
       "area": "machines",
       "client": "simulators.watch",
@@ -3926,6 +3932,9 @@
     },
     "docs.followEnded": {
       "area": "cloud"
+    },
+    "remoteGateways.listChanged": {
+      "area": "machines"
     }
   },
   "permissions": {

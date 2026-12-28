@@ -448,9 +448,13 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   beside the chat.
   The tools it lends the chat's agent (LENT) are declared in
   `nessa-app-package/src/domain/lent_tool.rs` and called as the plugin by
-  `nessa-gateway/src/product/lent_tools.rs`. The agent's shell reaches them with
-  `nessa tool` (`nessa-gateway/src/cli/application/lent_tool.rs`) over the relay
-  socket, by the pass `ConversationGrants` gives it.
+  `nessa-gateway/src/product/lent_tools.rs`. Those of Nessa's own view are in
+  `lent_tools/simulator.json` beside it, and `lent_tools/as_person.rs` calls them by
+  the sign-in of whoever put the view there. The agent's shell reaches them with
+  `nessa tool` (`nessa-gateway-host/src/cli/application/lent_tool.rs`) over the relay
+  socket, by the pass `ConversationGrants` gives it, and saves a picture in the
+  answer to a file (`nessa-gateway-host/src/cli/infrastructure/pictures.rs`).
+  `simulators/ui/agent-access.tsx` is where a person says how much is lent.
   An installed app's page turns what it asked for in Nessa on or off
   (PLUGIN-019) through `installed-apps/ui/app-permissions.tsx`, over the states
   in `installed-apps/model/app-permissions.ts`; the cards it shares with the
@@ -1015,8 +1019,8 @@ the plugin in `packages/nessa-client/examples/workflows`: `app/desk.ts` holds it
 values and the order of a list; `application/simulators.rs` lets one thing
 happen at a time on one simulator, and a stop cut in. The programs it needs are
 behind the ports in `application/ports.rs`, and `crates/nessa-simulators-apple`
-runs them: `xcrun.rs` asks Apple's Simulator which there are and turns them on
-and off, `start_screen.rs` tells Apple's start screen from any other, `node_helper.rs` runs one Node program for each simulator in use, and `picture.rs`
+runs them: `xcrun.rs` asks Apple's Simulator which there are, turns them on
+and off and takes a small picture of one, `start_screen.rs` tells Apple's start screen from any other, `node_helper.rs` runs one Node program for each simulator in use, and `picture.rs`
 reads the live picture from it. What a Mac lacks and how Nessa installs it
 ([rules](../design/features/gateway/simulator-setup.md)) is in
 `application/installs.rs`, over `xcode.rs` (which Xcode is used), `xcrun.rs` (iOS

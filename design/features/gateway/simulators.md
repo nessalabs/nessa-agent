@@ -124,6 +124,8 @@ sequenceDiagram
   Required scenarios: done-once, nothing-done-tries-again, id-reused, still-running
 - **SIM-015** [test]: `simulators.watch` answers a ticket for the live picture of a simulator that is on ([live feeds](live-feeds.md)). Each packet is one byte that says what it is (1 how to read the pictures, 2 a whole one, 3 what changed, 4 a JPEG to show first) and then its bytes, as serve-sim made them. The picture ends with a stop and with its helper. An input or a second picture that is refused leaves it as it is. Watching keeps no other call waiting.
   Required scenarios: packets, off-refused, ends-with-a-stop, refused-leaves-it, others-go-on
+- **SIM-017** [test]: `simulators.getPicture` answers one picture of the screen as it is now, a JPEG whose long side is at most 1000 points and that fits one answer. Places in it are the same parts of the width and height as a tap's. It works when the screen's elements can't be read. One that is off is refused.
+  Required scenarios: picture, fits-one-answer, off-refused
 - **SIM-016** [eval]: A plugin's own page shows that the picture of a simulator arrives, and that it ends with a stop.
   Required scenarios: page-watches
 

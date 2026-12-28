@@ -13,11 +13,10 @@ use nessa_gateway_machines::{
     compute::application::ComputeDesk,
     devices::application::Devices,
     machine_folders::infrastructure::LocalMachineFiles,
-    remote_gateways::application::RemoteGateways,
     AgentAccountsArea, AgentProgramsArea, AgentProgramsParts, AwsSignInArea, BudgetsArea,
-    DeviceLinkingArea, KeptRemotesArea, Ledger, MachineFoldersArea, ModelAccountsArea, ModelKeys,
-    OwnersPairing, OwnersPeers, PeersArea, RentedMachinesArea, TeamSetupArea, ThisComputerArea,
-    UsageSummaryArea, WorkedOn,
+    DeviceLinkingArea, Ledger, MachineFoldersArea, ModelAccountsArea, ModelKeys, OwnersPairing,
+    OwnersPeers, PeersArea, RentedMachinesArea, TeamSetupArea, ThisComputerArea, UsageSummaryArea,
+    WorkedOn,
 };
 #[cfg(unix)]
 use nessa_gateway_machines::{
@@ -41,10 +40,6 @@ pub(super) fn cloud_accounts(workspaces: &Workspaces) -> Routes {
 #[cfg(unix)]
 pub(super) fn cloud_boxes(boxes: Arc<CloudBoxes>) -> Routes {
     CloudBoxesArea { boxes }.routes()
-}
-
-pub(super) fn kept_remotes(remotes: Arc<RemoteGateways>) -> Routes {
-    KeptRemotesArea { remotes }.routes()
 }
 
 pub(super) fn linked_devices(

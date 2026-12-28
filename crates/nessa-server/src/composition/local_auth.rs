@@ -675,6 +675,8 @@ pub(super) async fn product_state(
     let apps = super::installed_apps::compose(namespace);
     let record_tools = super::record_tools::RecordTools::new();
     let lent_tools = super::lent_tools::LentToolsServer::new();
+    let lending_policy: Arc<dyn nessa_app_package::LentToolPolicyEvaluator> =
+        Arc::new(nessa_app_package::CedarLentToolPolicy::new().map_err(RunError::Agent)?);
     let machine_tools = super::machine_tools::MachineTools::new(compute.clone());
     let secret_tools = super::secret_tools::SecretTools::new(named_secrets.clone());
     let workflow_tools = nessa_gateway_work::workflows::WorkflowTools::new();
@@ -1180,7 +1182,8 @@ pub(super) async fn product_state(
         cloud.copies = nessa_cloud.copies;
         shared_account = Some(nessa_cloud.account_key);
     }
-    product = product.with_areas(super::machines_area::kept_remotes(remote_gateways));
+    let kept_remotes = nessa_gateway_machines::KeptRemotesArea::new(remote_gateways);
+    product = product.with_areas(kept_remotes.routes());
     if let Some(apps) = apps {
         product = product.with_apps(apps);
     }
@@ -1532,6 +1535,7 @@ pub(super) async fn product_state(
             {
                 shared_service.bind_lent_tools(Arc::new(super::lent_tools::LentNames {
                     apps: by_principal.apps.clone(),
+                    policy: lending_policy.clone(),
                     command,
                 }));
             }
@@ -1745,6 +1749,7 @@ pub(super) async fn product_state(
     product = product.with_connection_work(
         OnConnections::default()
             .and("vault", vault)
+            .and("kept-remotes", kept_remotes)
             .and("terminals", desk.terminals)
             .and("windows", desk.windows)
             .and("work", work.transfers)
@@ -1768,6 +1773,7 @@ pub(super) async fn product_state(
     );
     lent_tools.attach(nessa_gateway::product::lent_tools::LentTools::new(
         product.clone(),
+        lending_policy,
     ));
     Ok(LocalProduct {
         vault: kept_vault,

@@ -586,12 +586,32 @@ impl GroupClosureReader for GroupStore {
             if membership.state != MembershipStateDto::Active {
                 return Err(AccessError::InactiveMembership);
             }
-            let membership = MembershipId::new(person_of(registry, &membership.id).to_owned())
+            let person_membership = person_of(registry, &membership.id);
+            let stands_for = if person_membership == membership.id {
+                None
+            } else {
+                registry
+                    .memberships
+                    .iter()
+                    .find(|candidate| {
+                        candidate.id == person_membership
+                            && candidate.organization_id == organization.as_str()
+                            && candidate.state == MembershipStateDto::Active
+                    })
+                    .map(|candidate| {
+                        PrincipalId::new(candidate.principal_id.clone())
+                            .map_err(|_| AccessError::Unavailable)
+                    })
+                    .transpose()?
+                    .filter(|owner| owner != principal)
+            };
+            let membership = MembershipId::new(person_membership.to_owned())
                 .map_err(|_| AccessError::Unavailable)?;
             let tree = tree(registry, organization).map_err(|_| AccessError::Unavailable)?;
             Ok(GroupClosure {
                 revision: registry.revision,
                 groups: tree.closure(&membership),
+                stands_for,
             })
         })
     }
@@ -742,5 +762,5 @@ fn transition_is_legal(registry: &Registry, transition: &StoredGroupTransition) 
 }
 
 #[cfg(test)]
-#[path = "groups_tests.rs"]
+#[path = "../../../tests/unit/groups_tests.rs"]
 mod tests;

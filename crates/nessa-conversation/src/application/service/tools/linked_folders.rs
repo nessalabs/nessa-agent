@@ -185,7 +185,10 @@ fn use_folder(
 
 impl ConversationService {
     pub fn bind_far_folders(&self, far: Arc<dyn FarFolders>) {
-        let _ = self.inner.tools.far_folders.set(far);
+        assert!(
+            self.inner.tools.far_folders.set(far).is_ok(),
+            "far_folders wired once"
+        );
     }
 
     pub async fn ask_far_folder(

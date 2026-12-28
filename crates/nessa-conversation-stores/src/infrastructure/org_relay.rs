@@ -103,5 +103,5 @@ impl OrgLinkStore for PublishedOrgLinks {
 
 #[cfg(feature = "own-tests")]
 #[cfg(test)]
-#[path = "org_relay_tests.rs"]
+#[path = "../../tests/unit/org_relay_tests.rs"]
 mod tests;

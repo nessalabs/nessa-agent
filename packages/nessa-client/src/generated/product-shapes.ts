@@ -165,6 +165,7 @@ export type ProductShapeName =
   | "CloudUsage"
   | "CloudUsageAmount"
   | "CompactionReportingSupport"
+  | "CompanionLends"
   | "ComputeAccount"
   | "ComputeAccounts"
   | "ComputeAddress"
@@ -646,6 +647,7 @@ export type ProductShapeName =
   | "RecordsSetResult"
   | "ReferenceKind"
   | "RemoteGateway"
+  | "RemoteGatewaysChanged"
   | "RemoteGatewaysGetCredentialResult"
   | "RemoteGatewaysListResult"
   | "ReplyStyleChoice"
@@ -803,6 +805,7 @@ export type ProductShapeName =
   | "SharesListSessionsResult"
   | "Simulator"
   | "SimulatorElement"
+  | "SimulatorPicture"
   | "SimulatorPower"
   | "SimulatorScreen"
   | "Simulators"
@@ -1442,6 +1445,7 @@ export const productMethodResults: Readonly<Record<string, readonly string[]>> =
   "computeJobs.stop": ["EmptyResult"],
   "simulators.list": ["Simulators"],
   "simulators.getScreen": ["SimulatorScreen"],
+  "simulators.getPicture": ["SimulatorPicture"],
   "simulators.watch": ["LiveFeed"],
   "simulators.start": ["EmptyResult"],
   "simulators.stop": ["EmptyResult"],
@@ -1498,6 +1502,7 @@ export const productEventPayloads: Readonly<Record<string, readonly string[] | n
   "docs.changed": ["DocChanged"],
   "docs.presenceChanged": ["DocPresence"],
   "docs.followEnded": ["DocEnded"],
+  "remoteGateways.listChanged": ["RemoteGatewaysChanged"],
 }
 /** The schema definitions an answer or event leads to, and those the client reads by name (namedByClient in scripts/product-protocol/answer-shapes.mjs), as JSON text, annotations left out; references name a definition. Parsed on first use (protocol/product-shape.ts). */
 export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
@@ -1738,7 +1743,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   BudgetScopeRef:
     '{"type":["object"],"additionalProperties":false,"required":["kind"],"properties":{"kind":{"type":["string"],"enum":["organization","team","person"]},"id":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256}}}',
   BudgetsListResult:
-    '{"type":["object"],"additionalProperties":false,"required":["revision","items"],"properties":{"revision":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"items":{"type":["array"],"maxItems":1024,"items":{"$ref":"BudgetLimitView"}}}}',
+    '{"type":["object"],"additionalProperties":false,"required":["revision","items"],"properties":{"revision":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"items":{"type":["array"],"maxItems":1024,"items":{"$ref":"BudgetLimitView"}},"next":{"type":["string"],"minLength":1,"maxLength":512}}}',
   CatalogSnapshotId: '{"type":["integer"],"minimum":1,"maximum":9007199254740991}',
   CatalogueDescriptor:
     '{"type":["object"],"additionalProperties":false,"properties":{"key":{"$ref":"CatalogueEntryKey"},"revision":{"type":["string"],"minLength":1,"maxLength":20,"pattern":"^(0|[1-9][0-9]{0,19})$"},"deleted":{"type":["boolean"]}},"required":["key","revision","deleted"]}',
@@ -1811,6 +1816,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"used":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"limit":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["used"]}',
   CompactionReportingSupport:
     '{"type":["string"],"enum":["unsupported_not_implemented","supported_with_invocation_correlation"]}',
+  CompanionLends: '{"type":["string"],"enum":["everything","reading","nothing"]}',
   ComputeAccount:
     '{"type":["object"],"additionalProperties":false,"properties":{"cloud":{"$ref":"ComputeCloud"},"connected":{"type":["boolean"]},"sweepProblem":{"type":["string"],"maxLength":600},"endsMachinesItself":{"type":["boolean"]}},"required":["cloud","connected","endsMachinesItself"]}',
   ComputeAccounts:
@@ -2723,6 +2729,8 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   ReferenceKind: '{"type":["string"],"enum":["session"]}',
   RemoteGateway:
     '{"type":["object"],"additionalProperties":false,"properties":{"remoteGatewayId":{"type":["string"],"minLength":1,"maxLength":64},"sshAlias":{"type":["string"],"minLength":1,"maxLength":255,"pattern":"^[A-Za-z0-9._@:][A-Za-z0-9._@:-]*$"},"gatewayId":{"type":["string"],"minLength":1,"maxLength":128,"pattern":"^[A-Za-z0-9._:-]+$"},"buildVersion":{"type":["string"],"minLength":1,"maxLength":128},"localPort":{"type":["integer"],"minimum":1,"maximum":65535},"addedAtSeconds":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["remoteGatewayId","sshAlias","gatewayId","buildVersion","localPort","addedAtSeconds"]}',
+  RemoteGatewaysChanged:
+    '{"type":["object"],"additionalProperties":false,"properties":{}}',
   RemoteGatewaysGetCredentialResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"remoteGatewayId":{"type":["string"],"minLength":1,"maxLength":64},"credential":{"type":["string"],"minLength":1,"maxLength":16384}},"required":["remoteGatewayId","credential"]}',
   RemoteGatewaysListResult:
@@ -2798,7 +2806,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   SessionCommandStage:
     '{"type":["string"],"enum":["accepted","attempted","ready","settled"]}',
   SessionCompanion:
-    '{"type":["object"],"additionalProperties":false,"properties":{"pluginId":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64,"pattern":"^[a-z0-9][a-z0-9_-]*$"},"view":{"type":["string"],"minLength":1,"maxLength":32,"x-utf8MaxBytes":32,"pattern":"^[a-z0-9][a-z0-9_-]*$"},"at":{"type":["string"],"minLength":1,"maxLength":512,"x-utf8MaxBytes":512},"title":{"type":["string"],"minLength":1,"maxLength":80,"x-utf8MaxBytes":320},"status":{"type":["string"],"minLength":1,"maxLength":120,"x-utf8MaxBytes":480}},"required":["view","title"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"pluginId":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64,"pattern":"^[a-z0-9][a-z0-9_-]*$"},"view":{"type":["string"],"minLength":1,"maxLength":32,"x-utf8MaxBytes":32,"pattern":"^[a-z0-9][a-z0-9_-]*$"},"at":{"type":["string"],"minLength":1,"maxLength":512,"x-utf8MaxBytes":512},"title":{"type":["string"],"minLength":1,"maxLength":80,"x-utf8MaxBytes":320},"status":{"type":["string"],"minLength":1,"maxLength":120,"x-utf8MaxBytes":480},"lends":{"$ref":"CompanionLends"}},"required":["view","title","lends"]}',
   SessionCopiesPackResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"card":{"$ref":"SessionCard"}},"required":["card"]}',
   SessionCopy:
@@ -3023,6 +3031,8 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"simulatorId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"},"name":{"type":["string"],"maxLength":1024},"system":{"type":["string"],"maxLength":64},"power":{"$ref":"SimulatorPower"}},"required":["simulatorId","name","system","power"]}',
   SimulatorElement:
     '{"type":["object"],"additionalProperties":false,"properties":{"elementId":{"type":["string"],"minLength":1,"maxLength":64},"role":{"type":["string"],"maxLength":256},"label":{"type":["string"],"maxLength":2048},"value":{"type":["string"],"maxLength":2048},"enabled":{"type":["boolean"]},"x":{"type":["integer"],"minimum":0,"maximum":10000},"y":{"type":["integer"],"minimum":0,"maximum":10000},"width":{"type":["integer"],"minimum":0,"maximum":10000},"height":{"type":["integer"],"minimum":0,"maximum":10000}},"required":["elementId","role","enabled","x","y","width","height"]}',
+  SimulatorPicture:
+    '{"type":["object"],"additionalProperties":false,"properties":{"mediaType":{"type":["string"],"enum":["image/jpeg"]},"data":{"type":["string"],"minLength":1,"maxLength":65536}},"required":["mediaType","data"]}',
   SimulatorPower: '{"type":["string"],"enum":["off","starting","on","stopping"]}',
   SimulatorScreen:
     '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"items":{"$ref":"SimulatorElement"},"maxItems":2000},"complete":{"type":["boolean"]}},"required":["items","complete"]}',

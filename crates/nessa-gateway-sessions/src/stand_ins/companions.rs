@@ -1,7 +1,7 @@
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
-use nessa_conversation::application::{Companion, CompanionKey};
+use nessa_conversation::application::{Companion, CompanionKey, PlacedCompanion};
 
 use crate::companions::{ChatCompanions, CompanionFailed};
 use crate::door::Opened;
@@ -37,13 +37,13 @@ impl KeptCompanions {
 
 #[async_trait]
 impl ChatCompanions for KeptCompanions {
-    async fn set(&self, _: Opened, companion: Companion) -> Result<bool, CompanionFailed> {
+    async fn set(&self, _: Opened, placed: PlacedCompanion) -> Result<bool, CompanionFailed> {
         let mut kept = self.admitted()?;
-        if kept.contains(&companion) {
+        if kept.contains(&placed.companion) {
             return Ok(false);
         }
-        kept.retain(|one| one.key != companion.key);
-        kept.push(companion);
+        kept.retain(|one| one.key != placed.companion.key);
+        kept.push(placed.companion);
         Ok(true)
     }
 

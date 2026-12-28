@@ -80,30 +80,30 @@ pub(super) fn summarize(
         UsageGrouping::Person { team: Some(team) } => group_of(owner) == Some(team.as_str()),
         _ => true,
     };
-    for creation in &sources.creations {
-        let owner = creation.owner.subject();
-        if !within(owner) {
-            continue;
-        }
+    for creation in sources
+        .creations
+        .iter()
+        .filter(|c| within(c.owner.subject()))
+    {
         total.made(creation.count);
         let key = match by {
             UsageGrouping::Organization => None,
-            UsageGrouping::Team => group_of(owner),
+            UsageGrouping::Team => group_of(creation.owner.subject()),
             UsageGrouping::Person { .. } => Some(creation.creator.as_str()),
         };
         if let Some(key) = key {
             rows.entry(key.to_owned()).or_default().made(creation.count);
         }
     }
-    for activity in &sources.activity {
-        let owner = activity.owner.subject();
-        if !within(owner) {
-            continue;
-        }
+    for activity in sources
+        .activity
+        .iter()
+        .filter(|a| within(a.owner.subject()))
+    {
         total.worked(activity);
         let key = match (by, &activity.actor) {
             (UsageGrouping::Organization, _) => None,
-            (UsageGrouping::Team, _) => group_of(owner),
+            (UsageGrouping::Team, _) => group_of(activity.owner.subject()),
             (UsageGrouping::Person { .. }, Actor::Person(person)) => Some(person.as_str()),
             (UsageGrouping::Person { .. }, _) => None,
         };
@@ -123,22 +123,6 @@ pub(super) fn summarize(
         UsageGrouping::Person { .. } => {}
     }
     Summary { rows, total }
-}
-
-pub(super) fn page<'a>(
-    rows: &'a BTreeMap<String, Counts>,
-    after: Option<&str>,
-    limit: usize,
-) -> (Vec<(&'a String, &'a Counts)>, Option<String>) {
-    let mut later = rows
-        .iter()
-        .filter(|(key, _)| after.is_none_or(|after| key.as_str() > after));
-    let found: Vec<_> = later.by_ref().take(limit).collect();
-    let next = later
-        .next()
-        .and(found.last())
-        .map(|(key, _)| (*key).clone());
-    (found, next)
 }
 
 pub(super) fn wire(subject: BudgetScopeRef, counts: &Counts) -> Option<UsageRow> {

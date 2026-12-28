@@ -25,11 +25,17 @@ pub enum LinkOrgError<E> {
 
 impl ConversationService {
     pub fn bind_resource_shares(&self, shares: Arc<dyn ResourceShares>) {
-        let _ = self.inner.sharing.resource_shares.set(shares);
+        assert!(
+            self.inner.sharing.resource_shares.set(shares).is_ok(),
+            "resource_shares wired once"
+        );
     }
 
     pub fn bind_org_links(&self, links: Arc<dyn OrgLinkStore>) {
-        let _ = self.inner.sharing.org_links.set(links);
+        assert!(
+            self.inner.sharing.org_links.set(links).is_ok(),
+            "org_links wired once"
+        );
     }
 
     fn org_links(&self) -> Result<&Arc<dyn OrgLinkStore>, ConversationError> {
@@ -97,7 +103,10 @@ impl ConversationService {
     }
 
     pub fn bind_issue_shares(&self, issues: Arc<dyn crate::application::IssueShareAdmission>) {
-        let _ = self.inner.sharing.issue_shares.set(issues);
+        assert!(
+            self.inner.sharing.issue_shares.set(issues).is_ok(),
+            "issue_shares wired once"
+        );
     }
 
     fn resource_shares(&self) -> Result<&Arc<dyn ResourceShares>, ConversationError> {

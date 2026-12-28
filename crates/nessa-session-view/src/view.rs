@@ -1674,6 +1674,16 @@ pub struct ConversationCompanion {
     pub title: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<String>,
+    pub lends: CompanionLends,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CompanionLends {
+    #[default]
+    Everything,
+    Reading,
+    Nothing,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]

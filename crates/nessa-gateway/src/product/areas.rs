@@ -314,6 +314,7 @@ answered_by_areas! {
     ComputeJobsStop
     SimulatorsList
     SimulatorsGetScreen
+    SimulatorsGetPicture
     SimulatorsWatch
     SimulatorsStart
     SimulatorsStop
@@ -583,10 +584,7 @@ pub(super) async fn answer(
 ) -> OutgoingMessage {
     let (request, place) = admitted.into_parts();
     let frame = request.into_frame();
-    let gate = SocketGate {
-        state,
-        well_formed: valid_product_request(&frame),
-    };
+    let gate = SocketGate::of(state, &frame);
     let ends = Arc::new(RunEnds {
         run: run.clone(),
         journaled: journal.map_or(Journaled::Nowhere, Journaled::Socket),
@@ -651,7 +649,7 @@ impl Journaled {
         match self {
             Self::Nowhere => {}
             Self::Socket(journal) if code == "not_allowed" => {
-                journal.denied(&end.session, end.method);
+                journal.denied(&end.session, end.method, None);
             }
             Self::Socket(_) => {}
             Self::App(call) => call.refused(end.method, code),
@@ -691,10 +689,16 @@ struct AsTheyStandNow(ProductRouteState);
 
 #[async_trait]
 impl AskAgain for AsTheyStandNow {
-    async fn may_call(&self, session: &AuthenticatedSession, method: &'static str) -> bool {
-        super::socket::admit_now(&self.0, session, method)
-            .await
-            .is_ok()
+    async fn may_call(
+        &self,
+        session: &AuthenticatedSession,
+        method: &'static str,
+    ) -> Result<bool, AccessError> {
+        match super::socket::admit_now(&self.0, session, method).await {
+            Ok(_) => Ok(true),
+            Err("busy") => Err(AccessError::Unavailable),
+            Err(_) => Ok(false),
+        }
     }
 
     async fn may_reach(&self, _: &'static str, _: &str) -> Result<bool, AccessError> {
@@ -706,9 +710,18 @@ pub(super) fn standing_of(state: &ProductRouteState) -> Arc<dyn AskAgain> {
     Arc::new(AsTheyStandNow(state.clone()))
 }
 
-struct SocketGate<'a> {
+pub(super) struct SocketGate<'a> {
     state: &'a ProductRouteState,
     well_formed: bool,
+}
+
+impl<'a> SocketGate<'a> {
+    pub(super) fn of(state: &'a ProductRouteState, frame: &RequestFrame) -> Self {
+        Self {
+            state,
+            well_formed: valid_product_request(frame),
+        }
+    }
 }
 
 #[async_trait]

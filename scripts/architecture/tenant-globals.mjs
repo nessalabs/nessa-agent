@@ -184,6 +184,12 @@ export const TENANT_GLOBALS = {
       "the product IssuesCallSlotParams schema, compiled once from the protocol file built into the binary",
     ),
   },
+  "crates/nessa-gateway/src/product/lent_tools/nessas.rs": {
+    SIMULATOR: fixed(
+      "LazyLock<Vec<LentTool>>",
+      "the tools of Nessa's own simulator view, compiled in and never changed",
+    ),
+  },
   "crates/nessa-gateway/src/product/passive_read/grants.rs": {
     PUBLISHED_PASSIVE_READ_GRANTS: fixed(
       "PublishedPassiveReadGrants",

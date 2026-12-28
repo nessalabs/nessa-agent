@@ -371,7 +371,7 @@ async fn spec_provider_007_lost_admission_after_intent_never_launches() {
     assert_eq!(launches.load(Ordering::SeqCst), 1);
 }
 
-fn signed_in_browser(
+pub(in crate::product) fn signed_in_browser(
     mut state: ProductRouteState,
     session: &AuthenticatedSession,
 ) -> (ProductRouteState, Arc<AtomicBool>) {

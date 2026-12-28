@@ -532,21 +532,30 @@ fn replay_preference_command(
 
 impl ConversationService {
     pub fn bind_scheduled_messages(&self, store: Arc<dyn ScheduledMessageStore>) {
-        let _ = self.inner.sending.scheduled_messages.set(store);
+        assert!(
+            self.inner.sending.scheduled_messages.set(store).is_ok(),
+            "scheduled_messages wired once"
+        );
     }
 
     pub fn bind_usage_limit_preference_policy(
         &self,
         policy: Arc<dyn UsageLimitPreferencePolicyEvaluator>,
     ) {
-        let _ = self.inner.sending.preference_policy.set(policy);
+        assert!(
+            self.inner.sending.preference_policy.set(policy).is_ok(),
+            "preference_policy wired once"
+        );
     }
 
     pub fn bind_credential_devices(
         &self,
         devices: Arc<dyn nessa_auth::application::pairing::CredentialDeviceSource>,
     ) {
-        let _ = self.inner.sending.credential_devices.set(devices);
+        assert!(
+            self.inner.sending.credential_devices.set(devices).is_ok(),
+            "credential_devices wired once"
+        );
     }
 
     pub(in crate::application::service) fn credential_devices(

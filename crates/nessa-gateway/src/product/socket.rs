@@ -807,7 +807,7 @@ async fn dispatch_on(
     let response = from_handler(&method, answered);
     super::conversation::trace_refused_command(&method, &response);
     if let Some(journal) = journal.filter(|_| refused_with(&response, "not_allowed")) {
-        journal.denied(session, &method);
+        journal.denied(session, &method, None);
     }
     response
 }
@@ -5852,9 +5852,12 @@ mod tests {
         state.browser.session_id = Some("a".repeat(64));
         state.browser.session_origin = Some(origin);
         let standing = crate::product::areas::standing_of(&state);
-        assert!(standing.may_call(&session, "gateway.drain").await);
+        assert_eq!(standing.may_call(&session, "gateway.drain").await, Ok(true));
         present.store(false, Ordering::SeqCst);
-        assert!(!standing.may_call(&session, "gateway.drain").await);
+        assert_eq!(
+            standing.may_call(&session, "gateway.drain").await,
+            Ok(false)
+        );
     }
 
     #[tokio::test]

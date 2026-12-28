@@ -318,7 +318,11 @@ async fn spec_feed_004_closing_is_heard_while_the_right_is_asked() {
     struct Slow;
     #[async_trait]
     impl crate::AskAgain for Slow {
-        async fn may_call(&self, _: &AuthenticatedSession, _: &'static str) -> bool {
+        async fn may_call(
+            &self,
+            _: &AuthenticatedSession,
+            _: &'static str,
+        ) -> Result<bool, AccessError> {
             pending().await
         }
         async fn may_reach(&self, _: &'static str, _: &str) -> Result<bool, AccessError> {

@@ -243,6 +243,8 @@ impl VisitorRoster {
             organization: Some(self.organization.clone()),
             initiator: None,
             method: None,
+            target: None,
+            asked_by: None,
             guest: None,
             visitor: None,
             bridge: None,
@@ -1172,6 +1174,8 @@ impl VisitorRoster {
             organization: Some(self.organization.clone()),
             initiator: principal,
             method: input.method.map(str::to_owned),
+            target: None,
+            asked_by: None,
             guest: None,
             visitor: Some(VisitorRecordFacts {
                 signer: statement.organization().clone(),
@@ -1270,6 +1274,8 @@ fn build_visitor_record(input: VisitorRecordInput<'_>) -> SessionRecord {
         organization: Some(input.organization.clone()),
         initiator: input.initiator,
         method: input.method,
+        target: None,
+        asked_by: None,
         guest: None,
         visitor: Some(VisitorRecordFacts {
             signer: input.claim.signer.clone(),
@@ -1489,6 +1495,7 @@ impl VisitorRoster {
         Some(Ok(nessa_auth::application::group_admin::GroupClosure {
             revision: snap.revision,
             groups: snap.groups.clone(),
+            stands_for: None,
         }))
     }
 }

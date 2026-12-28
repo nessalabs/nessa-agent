@@ -56,6 +56,7 @@ impl GroupClosureReader for NoGroups {
         Ok(GroupClosure {
             revision: 0,
             groups: vec![],
+            stands_for: None,
         })
     }
 }

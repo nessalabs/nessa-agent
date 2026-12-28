@@ -121,6 +121,7 @@ import type {
   BoxesWakeResult,
   BudgetChangeResult,
   BudgetsDeleteParams,
+  BudgetsListParams,
   BudgetsListResult,
   BudgetsSetParams,
   ChangesGetGuideParams,
@@ -681,6 +682,7 @@ import type {
   SharesSetParams,
   SimulatorDragParams,
   SimulatorParams,
+  SimulatorPicture,
   SimulatorPowerParams,
   SimulatorPressParams,
   SimulatorScreen,
@@ -4322,11 +4324,7 @@ export interface ProductMethods {
     result: VisitorsListOffersResult
     errors: "not_a_person" | "sharing_in_off" | "view_too_old"
   }
-  "budgets.list": {
-    params: Record<string, never>
-    result: BudgetsListResult
-    errors: never
-  }
+  "budgets.list": { params: BudgetsListParams; result: BudgetsListResult; errors: never }
   "budgets.set": {
     params: Omit<BudgetsSetParams, "requestId">
     result: BudgetChangeResult
@@ -5705,6 +5703,16 @@ export interface ProductMethods {
   "simulators.getScreen": {
     params: SimulatorParams
     result: SimulatorScreen
+    errors:
+      | "simulator_failed"
+      | "simulator_not_found"
+      | "simulator_off"
+      | "simulator_stopped"
+      | "simulators_not_ready"
+  }
+  "simulators.getPicture": {
+    params: SimulatorParams
+    result: SimulatorPicture
     errors:
       | "simulator_failed"
       | "simulator_not_found"

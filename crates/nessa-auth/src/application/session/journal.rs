@@ -127,8 +127,6 @@ pub struct VisitorRecordFacts {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AppRecordFacts {
     pub acts_for: PrincipalId,
-    pub target: Option<String>,
-    pub asked_by: Option<AgentAsk>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -147,6 +145,8 @@ pub struct SessionRecord {
     pub organization: Option<OrganizationId>,
     pub initiator: Option<PrincipalId>,
     pub method: Option<String>,
+    pub target: Option<String>,
+    pub asked_by: Option<AgentAsk>,
     pub guest: Option<GuestRecordFacts>,
     pub visitor: Option<VisitorRecordFacts>,
     pub bridge: Option<DeviceKey>,
@@ -170,6 +170,8 @@ impl SessionRecord {
             organization: Some(context.organization_id().clone()),
             initiator: None,
             method: None,
+            target: None,
+            asked_by: None,
             guest: None,
             visitor: None,
             bridge: None,

@@ -197,7 +197,9 @@ pub(super) async fn still_admits(
     reach: AppRightReach,
     asks: &[AppCallAsk],
 ) -> Result<bool, AccessError> {
-    let Some(right) = right_of(method) else {
+    let Some((grant, right)) =
+        ProductMethod::parse(method).and_then(|parsed| parsed.grant().zip(parsed.right()))
+    else {
         return Ok(false);
     };
     timeout(
@@ -207,6 +209,7 @@ pub(super) async fn still_admits(
             session,
             AppCallFacts {
                 method,
+                grant,
                 right,
                 reach,
                 asks,
@@ -362,7 +365,7 @@ fn keeps_each_call(method: &str) -> bool {
 
 const MAX_TARGET_BYTES: usize = 128;
 
-fn target(frame: &RequestFrame) -> Option<String> {
+pub(super) fn target(frame: &RequestFrame) -> Option<String> {
     let scope = |field: &str| {
         frame
             .params

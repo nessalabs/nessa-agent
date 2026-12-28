@@ -1,14 +1,15 @@
 import assert from "node:assert/strict"
 import { execFileSync, spawnSync } from "node:child_process"
-import { mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import test from "node:test"
 import { fileURLToPath } from "node:url"
 
-import { pushedFileProblems } from "./check-pushed-files.mjs"
+import { gatesCheckFailures, pushedFileProblems } from "./check-pushed-files.mjs"
 import { memberDirectory, packageName, rustCommands } from "./check-rust-changed.mjs"
 import { scriptTests } from "./check-scripts-changed.mjs"
+import { OUTPUT_PATH, renderGates, SOURCE_PATH } from "./generate-gates.mjs"
 import { ROWS, pushPlan } from "./push-plan.mjs"
 
 const commands = (...paths) => pushPlan(paths).commands
@@ -193,4 +194,29 @@ test("a push whose changed paths cannot be discovered is refused, not read as em
   assert.equal(result.status, 1)
   assert.match(result.stderr, /no merge base/)
   assert.equal(result.stdout, "")
+})
+
+test("a docs-only change to CODING_STANDARDS.md checks generated gates freshness", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "nessa-gates-push-"))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+
+  const standards = "# Coding standards\n\n## Gates\n\n1. **One.**\n\n## Next\n"
+  writeFileSync(join(root, SOURCE_PATH), standards, "utf8")
+  mkdirSync(join(root, "docs"), { recursive: true })
+  writeFileSync(join(root, OUTPUT_PATH), "stale\n", "utf8")
+
+  assert.deepEqual(commands(SOURCE_PATH), ["push:files"])
+  assert.deepEqual(gatesCheckFailures(["README.md"], root), [])
+
+  const staleFailures = gatesCheckFailures([SOURCE_PATH], root)
+  assert.equal(staleFailures.length, 1)
+  assert.match(staleFailures[0], /docs\/gates\.generated\.md is out of date/)
+  assert.deepEqual(
+    pushedFileProblems({ ignored: [""], diffCheck: "", gatesFailures: staleFailures }),
+    staleFailures,
+  )
+
+  writeFileSync(join(root, OUTPUT_PATH), renderGates(standards), "utf8")
+  assert.deepEqual(gatesCheckFailures([SOURCE_PATH], root), [])
+  assert.deepEqual(gatesCheckFailures([OUTPUT_PATH], root), [])
 })

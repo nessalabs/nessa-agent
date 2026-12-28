@@ -47,6 +47,7 @@ impl nessa_auth::application::group_admin::GroupClosureReader for Members {
         Ok(nessa_auth::application::group_admin::GroupClosure {
             revision: 1,
             groups: Vec::new(),
+            stands_for: None,
         })
     }
 }
@@ -993,4 +994,174 @@ async fn command_standing_distinguishes_comment_only_shares_from_other_drive_ref
     sub_service.shutdown().await.unwrap();
     combined_service.shutdown().await.unwrap();
     broken_service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn an_owners_window_lists_and_reads_a_chat_shared_with_the_owner_person() {
+    struct PanelStandingForOwner;
+    impl nessa_auth::application::group_admin::GroupClosureReader for PanelStandingForOwner {
+        fn closure(
+            &self,
+            _: &OrganizationId,
+            principal: &PrincipalId,
+        ) -> Result<nessa_auth::application::group_admin::GroupClosure, AccessError> {
+            let stands_for = if principal.as_str() == "surface:nessa-panel" {
+                Some(PrincipalId::new("pe_owner").unwrap())
+            } else {
+                None
+            };
+            Ok(nessa_auth::application::group_admin::GroupClosure {
+                revision: 1,
+                groups: Vec::new(),
+                stands_for,
+            })
+        }
+    }
+
+    struct OwnerPersonShares(Vec<ResourceShare>);
+    impl ShareRows for OwnerPersonShares {
+        fn reaching(
+            &self,
+            organization: &OrganizationId,
+            resource: SharedResource<'_>,
+        ) -> Result<Vec<ShareRow>, AccessError> {
+            Ok(self
+                .0
+                .iter()
+                .filter(|share| {
+                    &share.target.organization == organization
+                        && share.target.kind == resource.kind
+                        && share.target.id == resource.id
+                })
+                .map(|share| ShareRow {
+                    subject: share.subject.clone(),
+                    role: share.role,
+                    ends_at_ms: share.ends_at_ms,
+                })
+                .collect())
+        }
+    }
+
+    impl ResourceShares for OwnerPersonShares {
+        fn change_share(
+            &self,
+            _: ResourceShareChange,
+        ) -> ConversationFuture<'_, ResourceShareReceipt> {
+            Box::pin(async { Err(ConversationError::Unavailable) })
+        }
+
+        fn replayed<'a>(
+            &'a self,
+            _: &'a SharedTarget,
+            _: &'a PrincipalId,
+            _: &'a str,
+        ) -> ConversationFuture<'a, Option<ResourceShareReceipt>> {
+            Box::pin(async { Ok(None) })
+        }
+
+        fn shares_of<'a>(
+            &'a self,
+            target: &'a SharedTarget,
+        ) -> ConversationFuture<'a, Vec<ResourceShare>> {
+            let found = self
+                .0
+                .iter()
+                .filter(|share| &share.target == target)
+                .cloned()
+                .collect();
+            Box::pin(async move { Ok(found) })
+        }
+
+        fn shared_with<'a>(
+            &'a self,
+            organization: &'a OrganizationId,
+            subjects: &'a [OwnerRef],
+            _: Option<&'a ReceivedCursor>,
+            limit: usize,
+        ) -> ConversationFuture<'a, Vec<ResourceShare>> {
+            let found = self
+                .0
+                .iter()
+                .filter(|share| {
+                    &share.target.organization == organization && subjects.contains(&share.subject)
+                })
+                .take(limit)
+                .cloned()
+                .collect();
+            Box::pin(async move { Ok(found) })
+        }
+
+        fn live_org_qualified_subjects<'a>(
+            &'a self,
+            _: &'a OrganizationId,
+            _: u64,
+        ) -> ConversationFuture<'a, Vec<crate::application::OrgQualifiedShareSubject>> {
+            Box::pin(async { Ok(Vec::new()) })
+        }
+    }
+
+    let id = ConversationId::new(&uuid::Uuid::from_u128(99).to_string()).unwrap();
+    let share = ResourceShare {
+        target: SharedTarget {
+            organization: OrganizationId::new("org").unwrap(),
+            kind: SharedKind::Conversation,
+            id: id.to_string(),
+        },
+        subject: OwnerRef::Person(PrincipalId::new("pe_owner").unwrap()),
+        role: ShareRole::Read,
+        ends_at_ms: None,
+        shared_by: PrincipalId::new("pe_colleague").unwrap(),
+        shared_at_ms: 100,
+        revision: 1,
+    };
+    let shares = Arc::new(OwnerPersonShares(vec![share.clone()]));
+    let groups = Arc::new(PanelStandingForOwner);
+    let policy = CedarConversationAccessPolicy::new()
+        .unwrap()
+        .with_groups(groups.clone())
+        .with_shares(shares.clone());
+    let (service, provider) = fixture_with_policy(Arc::new(policy));
+    service.bind_group_closure(groups);
+    service.bind_resource_shares(shares);
+
+    service
+        .create(
+            id.clone(),
+            as_person("pe_colleague", "create"),
+            RequestedConversation::default(),
+        )
+        .await
+        .unwrap();
+    service
+        .close(id.clone(), as_person("pe_colleague", "close"))
+        .await
+        .unwrap();
+    let opens = provider.open_calls.load(Ordering::SeqCst);
+
+    let panel_received = service
+        .shares_received(&as_person("surface:nessa-panel", "received"), None)
+        .await
+        .unwrap();
+    assert_eq!(panel_received, vec![share]);
+
+    let stranger_received = service
+        .shares_received(&as_person("pe_stranger", "received"), None)
+        .await
+        .unwrap();
+    assert!(stranger_received.is_empty());
+
+    let read = service
+        .read(id.clone(), as_person("surface:nessa-panel", "read"))
+        .await;
+    assert!(read.is_ok(), "{read:?}");
+    assert_eq!(provider.open_calls.load(Ordering::SeqCst), opens);
+
+    assert!(matches!(
+        service
+            .read(id.clone(), as_person("pe_stranger", "read"))
+            .await,
+        Err(ConversationError::NotFound)
+    ));
+
+    service.shutdown().await.unwrap();
 }

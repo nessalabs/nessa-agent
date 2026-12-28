@@ -6142,6 +6142,11 @@
       },
       "required": ["server", "tool"]
     },
+    "CompanionLends": {
+      "type": "string",
+      "enum": ["everything", "reading", "nothing"],
+      "description": "Which of a view's lent tools an agent may use: all, only those whose call needs a right that reads, or none."
+    },
     "SessionCompanion": {
       "type": "object",
       "additionalProperties": false,
@@ -6183,9 +6188,13 @@
           "maxLength": 120,
           "x-utf8MaxBytes": 480,
           "description": "How it is doing now, in a few words. Absent when there is nothing to say."
+        },
+        "lends": {
+          "$ref": "#/$defs/CompanionLends",
+          "description": "How much of what the view lends the session's agent may use."
         }
       },
-      "required": ["view", "title"]
+      "required": ["view", "title", "lends"]
     },
     "SessionSetup": {
       "type": "object",
@@ -9912,6 +9921,10 @@
           "maxLength": 120,
           "x-utf8MaxBytes": 480,
           "description": "How it is doing now, in a few words. Absent when there is nothing to say."
+        },
+        "lends": {
+          "$ref": "#/$defs/CompanionLends",
+          "description": "How much of what the view lends the session's agent may use. Absent is everything."
         }
       },
       "required": ["sessionId", "requestId", "view", "title"]
@@ -27609,6 +27622,12 @@
       },
       "required": ["items"]
     },
+    "RemoteGatewaysChanged": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Notice that this gateway's remote gateways list changed (remoteGateways.listChanged). Sent to a connection that has called remoteGateways.list.",
+      "properties": {}
+    },
     "RemoteErrorCode": {
       "type": "string",
       "enum": [
@@ -28663,9 +28682,24 @@
         }
       }
     },
+    "BudgetsListParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Request one page of the organization's cost limits.",
+      "properties": {
+        "after": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "description": "The previous page's next cursor. Omit for the first page."
+        }
+      },
+      "required": []
+    },
     "BudgetsListResult": {
       "type": "object",
       "additionalProperties": false,
+      "description": "One page of the organization's cost limits.",
       "required": ["revision", "items"],
       "properties": {
         "revision": {
@@ -28675,10 +28709,15 @@
           "maximum": 9007199254740991
         },
         "items": {
-          "x-whole": "crates/nessa-egress-core/src/budget.rs#MAX_COST_LIMITS",
           "type": "array",
           "maxItems": 1024,
           "items": { "$ref": "#/$defs/BudgetLimitView" }
+        },
+        "next": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "description": "Send as after to read the next page. Absent on the last page."
         }
       }
     },
@@ -34711,6 +34750,25 @@
         "complete": { "type": "boolean", "description": "False when some did not fit." }
       },
       "required": ["items", "complete"]
+    },
+    "SimulatorPicture": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A picture of a simulator's screen (simulators.getPicture).",
+      "properties": {
+        "mediaType": {
+          "type": "string",
+          "enum": ["image/jpeg"],
+          "description": "How it is encoded."
+        },
+        "data": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 65536,
+          "description": "The picture, in base64."
+        }
+      },
+      "required": ["mediaType", "data"]
     },
     "LiveFeed": {
       "type": "object",

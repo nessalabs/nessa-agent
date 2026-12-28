@@ -261,6 +261,7 @@ impl TimeLimit {
             "computeGroups.runScript" => Self::Plus("seconds", Duration::from_millis(150000)),
             "simulators.list" => Self::Always(Duration::from_millis(65000)),
             "simulators.getScreen"
+            | "simulators.getPicture"
             | "simulators.watch"
             | "simulators.tap"
             | "simulators.drag"

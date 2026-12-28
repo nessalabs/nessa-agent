@@ -356,7 +356,10 @@ impl LeaderSandboxes {
 
     #[cfg_attr(not(unix), allow(dead_code))]
     pub(crate) fn attach(&self, service: &ConversationService) {
-        let _ = self.conversations.0.set(service.clone());
+        assert!(
+            self.conversations.0.set(service.clone()).is_ok(),
+            "conversations wired once"
+        );
     }
 
     pub(crate) fn router(&self, served: ServedOrigin) -> axum::Router {

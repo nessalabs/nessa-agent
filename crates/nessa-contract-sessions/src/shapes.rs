@@ -958,6 +958,24 @@ pub struct SessionMcpTool {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub arguments_json: Option<String>,
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum CompanionLends {
+    #[serde(rename = "everything")]
+    Everything,
+    #[serde(rename = "reading")]
+    Reading,
+    #[serde(rename = "nothing")]
+    Nothing,
+}
+impl CompanionLends {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Everything => "everything",
+            Self::Reading => "reading",
+            Self::Nothing => "nothing",
+        }
+    }
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SessionCompanion {
@@ -969,6 +987,7 @@ pub struct SessionCompanion {
     pub title: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub status: Option<String>,
+    pub lends: CompanionLends,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -2048,6 +2067,8 @@ pub struct SessionsSetCompanionParams {
     pub title: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub status: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lends: Option<CompanionLends>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

@@ -64,6 +64,6 @@ impl ConversationService {
     }
 
     pub fn bind_drive_tools(&self, drive: DriveTools) {
-        let _ = self.inner.drive.set(drive);
+        assert!(self.inner.drive.set(drive).is_ok(), "drive wired once");
     }
 }

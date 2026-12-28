@@ -420,7 +420,7 @@ it("[SIMVIEW-001,SIMVIEW-004,SIMVIEW-008|test|opens-from-the-menu,beside-the-cha
   expect(fake.calls).toContainEqual([
     "setCompanion",
     "a",
-    { ...companion, at: "17", title: "iPhone 17" },
+    { ...companion, at: "17", title: "iPhone 17", lends: "everything" },
     "person",
   ])
   expect(button()?.getAttribute("aria-label")).toBe("Open iPhone 17")

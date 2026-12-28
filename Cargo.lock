@@ -4343,6 +4343,7 @@ dependencies = [
  "nessa-data",
  "nessa-local-storage",
  "nessa-policy-table",
+ "nessa-session-view",
  "nessa-timer",
  "nessa-types",
  "serde",
@@ -5837,6 +5838,7 @@ name = "nessa-gateway-simulators"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "base64 0.22.1",
  "futures-util",
  "nessa-auth",
  "nessa-contract-machines",

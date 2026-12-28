@@ -2774,7 +2774,7 @@
     },
     {
       "name": "budgets.list",
-      "params": null,
+      "params": "BudgetsListParams",
       "grant": "usage.manage",
       "readOnly": true,
       "destructive": false
@@ -3257,6 +3257,13 @@
     },
     {
       "name": "simulators.getScreen",
+      "params": "SimulatorParams",
+      "grant": "simulators.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "simulators.getPicture",
       "params": "SimulatorParams",
       "grant": "simulators.manage",
       "readOnly": true,

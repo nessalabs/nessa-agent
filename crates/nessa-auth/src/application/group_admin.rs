@@ -38,6 +38,7 @@ pub struct GroupsView {
 pub struct GroupClosure {
     pub revision: u64,
     pub groups: Vec<GroupId>,
+    pub stands_for: Option<PrincipalId>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

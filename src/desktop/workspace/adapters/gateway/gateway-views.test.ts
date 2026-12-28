@@ -301,14 +301,37 @@ describe("a conversation view as a transcript", () => {
 
   it("[COMPANION-003|test|listed-in-order] keeps what stands beside a chat in the order the gateway lists it", () => {
     const companions = [
-      { pluginId: "phones", view: "phone", at: "udid-1", title: "iPhone 17e" },
-      { view: "simulator", title: "iPhone Air", status: "Running" },
+      {
+        pluginId: "phones",
+        view: "phone",
+        at: "udid-1",
+        title: "iPhone 17e",
+        lends: "everything" as const,
+      },
+      {
+        view: "simulator",
+        title: "iPhone Air",
+        status: "Running",
+        lends: "reading" as const,
+      },
     ]
-    const shown = (listed: typeof companions | undefined) =>
+    const shown = (listed: SessionView["companions"]) =>
       transcriptFrom(view("c", { companions: listed }), 1, at, GATEWAY_NOW_MS).companions
     expect(shown(companions)).toEqual([
-      { appId: "phones", view: "phone", at: "udid-1", title: "iPhone 17e" },
-      { appId: null, view: "simulator", title: "iPhone Air", status: "Running" },
+      {
+        appId: "phones",
+        view: "phone",
+        at: "udid-1",
+        title: "iPhone 17e",
+        lends: "everything",
+      },
+      {
+        appId: null,
+        view: "simulator",
+        title: "iPhone Air",
+        status: "Running",
+        lends: "reading",
+      },
     ])
     expect(shown(undefined)).toBeUndefined()
   })

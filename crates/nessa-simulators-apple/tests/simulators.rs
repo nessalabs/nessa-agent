@@ -1220,3 +1220,40 @@ async fn spec_simsetup_006_a_serve_sim_of_ones_own_is_left_alone() {
     until(failed).await;
     assert!(own.path().join("mine").is_file());
 }
+
+#[tokio::test]
+async fn spec_sim_017_a_picture_is_a_jpeg_of_the_screen_as_it_is_now() {
+    let world = world();
+    let picture = world.all.picture(&id(ON), 60_000).await.unwrap();
+    assert_eq!(picture.len(), 60_000);
+    assert_eq!(picture[..3], [0xff, 0xd8, 0xff]);
+    assert_eq!(world.asked("simctl io"), 1);
+    assert_eq!(
+        world.asked("sips -s format jpeg -s formatOptions 60 -Z 1000"),
+        1
+    );
+    world.change(|devices| devices["picturesFail"] = json!(2));
+    let failed = world.all.picture(&id(ON), 60_000).await;
+    let words = "Unable to take a picture";
+    assert_eq!(failed, Err(SimulatorError::failed(words)));
+}
+
+#[tokio::test]
+async fn spec_sim_017_a_picture_that_is_too_large_is_made_smaller_until_it_fits() {
+    let world = world();
+    for (most, side, quality) in [(59_999, 1000, 35), (30_000, 800, 35), (27_999, 600, 25)] {
+        let picture = world.all.picture(&id(ON), most).await.unwrap();
+        assert_eq!(picture.len(), side * quality);
+    }
+    let large = world.all.picture(&id(ON), 14_999).await;
+    let words = "The picture of its screen is too large";
+    assert_eq!(large, Err(SimulatorError::failed(words)));
+}
+
+#[tokio::test]
+async fn spec_sim_017_a_simulator_that_is_off_has_no_picture() {
+    let world = world();
+    let refused = world.all.picture(&id(OFF), 60_000).await;
+    assert_eq!(refused, Err(SimulatorError::Off));
+    assert_eq!(world.asked("simctl io"), 0);
+}

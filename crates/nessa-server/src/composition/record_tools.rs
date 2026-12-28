@@ -121,8 +121,11 @@ impl RecordTools {
     }
 
     pub(super) fn attach(&self, service: ConversationService, apps: Arc<AppsByPrincipal>) {
-        let _ = self.conversations.set(service);
-        let _ = self.apps.set(apps);
+        assert!(
+            self.conversations.set(service).is_ok(),
+            "conversations wired once"
+        );
+        assert!(self.apps.set(apps).is_ok(), "apps wired once");
     }
 }
 

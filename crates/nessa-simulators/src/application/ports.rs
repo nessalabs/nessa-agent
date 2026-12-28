@@ -47,6 +47,8 @@ pub trait Apple: Send + Sync + 'static {
     async fn read(&self) -> Result<Mac, SimulatorError>;
     async fn turn_on(&self, id: &SimulatorId) -> Result<(), SimulatorError>;
     async fn turn_off(&self, id: &SimulatorId) -> Result<(), SimulatorError>;
+    async fn picture(&self, id: &SimulatorId, most_bytes: usize)
+        -> Result<Vec<u8>, SimulatorError>;
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
