@@ -1,9 +1,8 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
-import { story, waitFor } from "../../src/index.ts"
+import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { settled } from "../conversations.ts"
 import { newChat, sendText } from "../../src/client-steps.ts"
-import { AGENT } from "../apps.ts"
 import { messageHint } from "../pages/composer.ts"
 
 const QUESTION = "Which test covers the retry?"
@@ -13,11 +12,12 @@ export default story(
     rule: "SIDECHAT-001",
     scenario: "opens-inside-its-chat",
     needs: ["world.local", "agent.mock", "world.window.chromium"],
+    world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
   async ({ people, abort }) => {
     const owner = await people.owner.app()
     const chat = randomUUID()
-    await newChat(owner, { sessionId: chat, agent: AGENT })
+    await newChat(owner, { sessionId: chat, agent: "codex" })
     await sendText(owner, chat, "Fix the retry.")
     assert.equal(await settled(owner, chat, "Fix the retry.", abort), "completed")
 
