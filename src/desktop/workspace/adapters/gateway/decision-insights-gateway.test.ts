@@ -1,5 +1,5 @@
 import { chatsStay } from "../../model/chat-place"
-import { describe, expect, it, vi } from "vitest"
+import { describe, expect, it, vi, type Mock } from "vitest"
 import {
   SessionErrorCode,
   NessaRpcError,
@@ -1766,9 +1766,12 @@ describe("decisionInsightsGateway", () => {
   })
 
   it("[DHLP-009|test|note-keeps-its-gateway] deletes a note at the gateway it was read from, whatever is read since", async () => {
-    const forgets: Record<string, ReturnType<typeof vi.fn>> = {
-      "org-a": vi.fn().mockResolvedValue({ deleted: true }),
-      "org-b": vi.fn().mockResolvedValue({ deleted: true }),
+    type DeleteHelperNote = NonNullable<
+      DecisionInsightsClient["sessions"]["deleteDecisionHelperNote"]
+    >
+    const forgets: Record<string, Mock<DeleteHelperNote>> = {
+      "org-a": vi.fn<DeleteHelperNote>().mockResolvedValue({ deleted: true }),
+      "org-b": vi.fn<DeleteHelperNote>().mockResolvedValue({ deleted: true }),
     }
     const note = { noteId: "note_1", text: "Prefers small steps.", source: "3 decisions" }
     const gateway = decisionInsightsGateway({
