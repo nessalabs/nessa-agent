@@ -416,6 +416,7 @@ export function BrowserSurface({
       await closePage(key)
       native.current = false
       navigation.current++
+      onUse({ memory: null, audible: false })
       tintStep({ kind: "gone" })
     },
     reopen: async () => {
