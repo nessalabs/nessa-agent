@@ -197,6 +197,9 @@ export interface AreaMethods {
       | "approval_mode_not_applied"
       | "model_change_not_applied"
       | "turn_running"
+      | "not_a_repository"
+      | "branch_not_found"
+      | "folder_on_other_branch"
   }
   "sessions.get": {
     params: SessionsGetParams

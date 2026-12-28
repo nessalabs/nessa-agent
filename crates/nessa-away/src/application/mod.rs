@@ -6,6 +6,7 @@ pub mod folders;
 mod heard;
 mod keeper;
 mod locks;
+mod own_copies;
 mod ports;
 mod steps;
 
@@ -16,7 +17,9 @@ pub use chats::{
     ParcelLock, Received, SignedInAs,
 };
 pub use folders::{Fetched, FolderCall, FolderCalls, FolderRunSettings, FolderRuns, FoldersHere};
+pub use own_copies::{AskForStart, NotStarted, OwnCopies};
 pub use ports::{
-    AskForSignIn, AsksFor, AwayAudit, AwayList, AwayRecords, CallsAs, FarMachine, Files, Machines,
-    MoveFailure, Opened, Project, SignIn, SignIns, ThreadStands, Threads, Told, Worktrees,
+    AskForSignIn, AsksFor, AwayAudit, AwayList, AwayRecords, CallsAs, CopyRecords, FarMachine,
+    Files, Machines, MoveFailure, Opened, Project, SignIn, SignIns, ThreadStands, Threads, Told,
+    Worktrees,
 };

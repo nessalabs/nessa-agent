@@ -228,6 +228,9 @@ pub enum SessionsCreateError {
     ApprovalModeNotApplied,
     ModelChangeNotApplied,
     TurnRunning,
+    NotARepository,
+    BranchNotFound,
+    FolderOnOtherBranch,
 }
 impl ErrorCode for SessionsCreateError {
     fn code(&self) -> &'static str {
@@ -270,6 +273,9 @@ impl ErrorCode for SessionsCreateError {
             Self::ApprovalModeNotApplied => "approval_mode_not_applied",
             Self::ModelChangeNotApplied => "model_change_not_applied",
             Self::TurnRunning => "turn_running",
+            Self::NotARepository => "not_a_repository",
+            Self::BranchNotFound => "branch_not_found",
+            Self::FolderOnOtherBranch => "folder_on_other_branch",
         }
     }
     fn details(&self) -> Option<Value> {
@@ -322,6 +328,9 @@ impl ReadBack for SessionsCreateError {
             "approval_mode_not_applied" => Some(Self::ApprovalModeNotApplied),
             "model_change_not_applied" => Some(Self::ModelChangeNotApplied),
             "turn_running" => Some(Self::TurnRunning),
+            "not_a_repository" => Some(Self::NotARepository),
+            "branch_not_found" => Some(Self::BranchNotFound),
+            "folder_on_other_branch" => Some(Self::FolderOnOtherBranch),
             _ => None,
         }
     }

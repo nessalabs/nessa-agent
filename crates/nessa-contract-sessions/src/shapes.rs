@@ -1095,6 +1095,14 @@ pub struct SessionsCreateParams {
     pub environment: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base: Option<SessionBase>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionBase {
+    pub branch: String,
+    pub own_copy: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1917,6 +1925,8 @@ pub struct SessionCommandReceipt {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SessionsGetReceiptParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base: Option<SessionBase>,
     pub session_id: String,
     pub of_request_id: String,
     pub operation: SessionCommandOperation,

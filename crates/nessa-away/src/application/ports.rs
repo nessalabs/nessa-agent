@@ -1,4 +1,4 @@
-use crate::domain::{AwayError, AwayEvent, AwayRecord, KnownMachine, LentKey};
+use crate::domain::{AwayError, AwayEvent, AwayRecord, KnownMachine, LentKey, OwnCopy};
 use async_trait::async_trait;
 use nessa_agent_ports::agent_execution::executions::ExecutionUpdate;
 use nessa_away_core::{Stands, Work};
@@ -118,6 +118,21 @@ pub trait Worktrees: Send + Sync {
         -> Result<bool, AwayError>;
     async fn project(&self, folder: &Path) -> Result<Project, AwayError>;
     async fn make(&self, project: &Path, folder: &Path, branch: &str) -> Result<(), AwayError>;
+    async fn has_branch(&self, project: &Path, branch: &str) -> Result<bool, AwayError>;
+    async fn has_folder(
+        &self,
+        project: &Path,
+        branch: &str,
+        within: &Path,
+    ) -> Result<bool, AwayError>;
+    async fn branch_there(&self, project: &Path) -> Result<Option<String>, AwayError>;
+    async fn make_from(
+        &self,
+        project: &Path,
+        folder: &Path,
+        branch: &str,
+        from: &str,
+    ) -> Result<(), AwayError>;
     async fn undo(&self, project: &Path, folder: &Path, branch: &str) -> Result<(), AwayError>;
     async fn remove_when_saved(&self, project: &Path, folder: &Path) -> Result<bool, AwayError>;
 }
@@ -135,6 +150,13 @@ pub trait AwayRecords: Send + Sync {
     fn remove(&self, thread: &str) -> Result<(), AwayError>;
 }
 
+pub trait CopyRecords: Send + Sync {
+    fn all(&self) -> Result<(Vec<OwnCopy>, Vec<String>), AwayError>;
+    fn read(&self, chat: &str) -> Result<Option<OwnCopy>, AwayError>;
+    fn save(&self, copy: &OwnCopy) -> Result<(), AwayError>;
+    fn remove(&self, chat: &str) -> Result<(), AwayError>;
+}
+
 pub trait AwayAudit: Send + Sync {
     fn record(&self, event: &AwayEvent) -> Result<(), AwayError>;
 }
@@ -143,6 +165,7 @@ pub trait AwayAudit: Send + Sync {
 pub enum ThreadStands {
     Open,
     Closed,
+    Deleting,
     Deleted,
     NeverMade,
     Moves,

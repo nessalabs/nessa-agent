@@ -1314,5 +1314,17 @@
     "parts": [{ "outcome": "leader" }],
     "text": "Leader-scoped",
     "note": "How far each one is stands in the chat's own record and in Nessa Cloud, and nothing is held only in memory. A new leader reads both and goes on. A step done twice changes nothing. The site itself only lets the work with a person's account key end once it began."
+  },
+  {
+    "id": "A56",
+    "item": "What was last written down about a chat's own copy that could not go (in memory, `OwnCopies.told`)",
+    "sites": ["crates/nessa-away/src/application/own_copies.rs"],
+    "parts": [
+      {
+        "outcome": "disabled"
+      }
+    ],
+    "text": "Disabled hosted",
+    "note": "A chat's own copy is a folder on the computer that runs Nessa, and a hosted gateway makes none. The memory only keeps the same failure from being written down every 30 seconds; a restart writes it once more. See design/features/gateway/chat-base.md."
   }
 ]

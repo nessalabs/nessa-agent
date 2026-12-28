@@ -125,18 +125,37 @@ pub struct Placed {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OwnCopy {
+    pub chat: String,
+    pub project: PathBuf,
+    pub within: PathBuf,
+    pub from: String,
+    pub branch: String,
+    pub folder: PathBuf,
+    pub made_by: String,
+    pub made_at_ms: u64,
+    pub is_made: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KnownMachine {
     pub id: String,
     pub name: String,
 }
 
-pub fn branch_of(thread: &str) -> String {
-    let short: String = thread
-        .chars()
+fn short(id: &str) -> String {
+    id.chars()
         .filter(char::is_ascii_alphanumeric)
         .take(8)
-        .collect();
-    format!("nessa/{short}")
+        .collect()
+}
+
+pub fn branch_of(thread: &str) -> String {
+    format!("nessa/{}", short(thread))
+}
+
+pub fn own_branch_of(chat: &str) -> String {
+    format!("nessa/chat-{}", short(chat))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

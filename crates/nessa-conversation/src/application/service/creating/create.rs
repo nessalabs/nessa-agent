@@ -127,6 +127,9 @@ impl ConversationService {
                 return Err(ConversationError::EnvironmentNotConfigured);
             }
         }
+        if requested.base.is_some() && (requested.fork || new_only) {
+            return Err(ConversationError::InvalidInput);
+        }
         let says = channel.as_ref().filter(|_| requested.begun_by.is_none());
         let defaults = says.map(|channel| channel.defaults());
         let agent_request = match requested.agent {
@@ -240,18 +243,28 @@ impl ConversationService {
         {
             return Err(ConversationError::Unavailable);
         }
-        let steady = service.inner.owner_moves.steady().await;
-        let owner = match channel.as_ref() {
-            Some(channel) => service.channel_owner_now(channel, &steady).await?,
-            None => service.unplaced_owner(&caller, proposed_under)?,
+        let admitted = async || {
+            let steady = service.inner.owner_moves.steady().await;
+            let owner = match channel.as_ref() {
+                Some(channel) => service.channel_owner_now(channel, &steady).await?,
+                None => service.unplaced_owner(&caller, proposed_under)?,
+            };
+            let proposed = proposed_under(owner)?
+                .in_project_made_for(channel.as_ref().and_then(|c| c.made_for_app().cloned()));
+            service.refuse_hosted_person_work(&proposed, &caller)?;
+            service
+                .access()
+                .admit(&proposed, &caller)
+                .map_err(ConversationError::from)?;
+            Ok::<_, ConversationError>((proposed, steady))
         };
-        let proposed = proposed_under(owner)?
-            .in_project_made_for(channel.as_ref().and_then(|c| c.made_for_app().cloned()));
-        service.refuse_hosted_person_work(&proposed, &caller)?;
-        service
-            .access()
-            .admit(&proposed, &caller)
-            .map_err(ConversationError::from)?;
+        if let Some(base) = requested.base.clone() {
+            drop(admitted().await?);
+            service
+                .start_from(&id, base, channel.as_ref(), &caller)
+                .await?;
+        }
+        let (proposed, steady) = admitted().await?;
         service.place_in_channel(&id, channel.as_ref()).await?;
         service
             .pin_reply_style(&id, &caller, channel.as_ref(), requested.effort.clone())

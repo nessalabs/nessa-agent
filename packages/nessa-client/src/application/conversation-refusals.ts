@@ -29,6 +29,12 @@ const REFUSALS: Partial<Record<SessionErrorCode, string>> = {
     "This conversation was started on another computer by an older version of Nessa. Every computer now runs its own agents, so nothing was sent. Its history is still here; start a new conversation to carry on.",
   environment_unavailable:
     "The workspace this conversation runs in could not be opened, so nothing was sent. Retry once it is available.",
+  not_a_repository:
+    "This project's folder is not a Git repository, so the chat could not start from a branch. Nothing was made.",
+  branch_not_found:
+    "The project's repository has no branch with that name, so no chat was made. List its branches and choose one of them.",
+  folder_on_other_branch:
+    "The project's folder is on another branch, so no chat was made. Switch it to that branch, or start the chat in its own copy.",
   deferred_source_unavailable:
     "This conversation’s recorded version is no longer at its source. Other conversations are unchanged.",
   deferred_source_changed:

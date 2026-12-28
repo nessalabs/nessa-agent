@@ -1,9 +1,9 @@
 use nessa_contract_sessions::shapes::{
-    ImageAttachment, LinkedFile, SessionArtifactReference, SessionExpectedSelection,
+    ImageAttachment, LinkedFile, SessionArtifactReference, SessionBase, SessionExpectedSelection,
     SessionSendParams, SessionsCreateParams, SessionsGetReceiptParams, UploadedFileAttachment,
 };
 use nessa_conversation::application::{
-    RequestedAgent, RequestedConversation, SentFrom, SubmittedArtifact, SubmittedFile,
+    Base, RequestedAgent, RequestedConversation, SentFrom, SubmittedArtifact, SubmittedFile,
     SubmittedImage, SubmittedMessage, SubmittedUpload,
 };
 use nessa_conversation::domain::ChannelId;
@@ -110,6 +110,7 @@ pub(super) fn asks_for_a_chat(params: &SessionsGetReceiptParams) -> bool {
         || params.model.is_some()
         || params.approval_mode.is_some()
         || params.environment.is_some()
+        || params.base.is_some()
 }
 
 pub(super) fn says_something(params: &SessionsGetReceiptParams) -> bool {
@@ -120,6 +121,13 @@ pub(super) fn says_something(params: &SessionsGetReceiptParams) -> bool {
         || params.attachments.is_some()
         || params.files.is_some()
         || params.uploads.is_some()
+}
+
+fn base(base: SessionBase) -> Base {
+    Base {
+        branch: base.branch,
+        own_copy: base.own_copy,
+    }
 }
 
 fn agent(name: &str) -> RequestedAgent {
@@ -143,6 +151,7 @@ pub(super) fn wanted(params: SessionsCreateParams) -> Result<RequestedConversati
         begun_by: None,
         fork: false,
         effort: None,
+        base: params.base.map(base),
     })
 }
 
@@ -161,5 +170,6 @@ pub(super) fn wanted_before(
         begun_by: None,
         fork: false,
         effort: None,
+        base: params.base.map(base),
     })
 }

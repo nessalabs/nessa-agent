@@ -289,6 +289,7 @@ async fn spec_ophone_002_a_lead_thread_the_phone_starts_or_names_keeps_its_viewe
                 begun_by: None,
                 fork: false,
                 effort: None,
+                base: None,
             },
         )
         .await

@@ -1,0 +1,235 @@
+use super::*;
+use crate::application::{
+    AgentPlace, AskForBase, Base, BaseRefused, ConversationFolder, EnvironmentFuture, WorkingCopies,
+};
+use nessa_agent_ports::agent_execution::commands::CreationFailure;
+use std::sync::Mutex as StdMutex;
+
+#[derive(Default)]
+struct Copies {
+    asked: StdMutex<Vec<AskForBase>>,
+    refuses: StdMutex<Option<BaseRefused>>,
+}
+
+const COPY: &str = "/own/copy";
+
+impl WorkingCopies for Copies {
+    fn start(&self, ask: AskForBase) -> EnvironmentFuture<'_, Result<(), BaseRefused>> {
+        Box::pin(async move {
+            if let Some(why) = *self.refuses.lock().unwrap() {
+                return Err(why);
+            }
+            self.asked.lock().unwrap().push(ask);
+            Ok(())
+        })
+    }
+
+    fn folder(&self, chat: &ConversationId) -> Result<Option<PathBuf>, ConversationError> {
+        let asked = self.asked.lock().unwrap();
+        let has_one = asked
+            .iter()
+            .any(|ask| ask.chat == *chat && ask.base.own_copy);
+        Ok(has_one.then(|| COPY.into()))
+    }
+}
+
+struct Placing {
+    agents: ConversationAgents,
+    opened_in: Arc<StdMutex<Vec<PathBuf>>>,
+}
+
+impl ConversationAgentSource for Placing {
+    fn resolve(&self, agent: AgentId) -> ConversationAgentFuture<'_> {
+        Box::pin(async move { self.agents.resolve(agent).await.map(Some) })
+    }
+
+    fn resolve_for<'a>(
+        &'a self,
+        agent: AgentId,
+        model: &'a str,
+        mode: ConversationApprovalMode,
+    ) -> ConversationAgentFuture<'a> {
+        Box::pin(async move {
+            let brief = Default::default();
+            let resolved = self.agents.resolve_for(agent, model, mode, &brief);
+            resolved.await.map(Some)
+        })
+    }
+
+    fn resolve_in<'a>(
+        &'a self,
+        agent: AgentId,
+        model: &'a str,
+        mode: ConversationApprovalMode,
+        place: &'a AgentPlace,
+    ) -> ConversationAgentFuture<'a> {
+        self.opened_in.lock().unwrap().push(place.folder.clone());
+        self.resolve_for(agent, model, mode)
+    }
+}
+
+fn from(branch: &str, own_copy: bool) -> RequestedConversation {
+    RequestedConversation {
+        base: Some(Base {
+            branch: branch.into(),
+            own_copy,
+        }),
+        ..Default::default()
+    }
+}
+
+struct Gateway {
+    service: ConversationService,
+    storage: Arc<RecordStorage>,
+    metadata: Arc<LocalConversationStore>,
+    copies: Arc<Copies>,
+    opened_in: Arc<StdMutex<Vec<PathBuf>>>,
+    _dir: tempfile::TempDir,
+}
+
+impl Gateway {
+    fn new() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let copies = Arc::new(Copies::default());
+        let here = here();
+        let opened_in = Arc::<StdMutex<Vec<PathBuf>>>::default();
+        let agents = only(Arc::new(Provider::new(
+            Arc::new(ProviderFactory::default()),
+        )));
+        let (service, storage, metadata) = fixture_in(
+            &dir.path().join("data"),
+            ConversationAgents::from_source(
+                [AgentId::CLAUDE].into(),
+                AgentId::CLAUDE,
+                Arc::new(Placing {
+                    agents,
+                    opened_in: opened_in.clone(),
+                }),
+            )
+            .unwrap(),
+            here.with_working_copies(copies.clone()),
+        );
+        Self {
+            service,
+            storage,
+            metadata,
+            copies,
+            opened_in,
+            _dir: dir,
+        }
+    }
+
+    async fn create(
+        &self,
+        id: &ConversationId,
+        request: &str,
+        wanted: RequestedConversation,
+    ) -> Result<CreationReceipt, CreationFailure<ConversationError>> {
+        self.service
+            .create_command(self.storage.clone(), id.clone(), caller(request), wanted)
+            .await
+    }
+
+    async fn end(self) {
+        retire(self.service, self.storage, self.metadata).await;
+    }
+}
+
+#[tokio::test]
+async fn spec_chatbase_001_a_refused_base_makes_no_chat() {
+    let gateway = Gateway::new();
+    let chat = id();
+    for (request, why) in [
+        ("one", BaseRefused::NotARepository),
+        ("two", BaseRefused::BranchNotFound),
+        ("three", BaseRefused::FolderOnOtherBranch),
+        ("four", BaseRefused::NotMade),
+    ] {
+        *gateway.copies.refuses.lock().unwrap() = Some(why);
+        let refused = gateway.create(&chat, request, from("main", true)).await;
+        let Err(CreationFailure::Target(ConversationError::BaseRefused(told))) = refused else {
+            panic!("{refused:?}");
+        };
+        assert_eq!(told, why);
+        assert!(gateway.metadata.load(&chat).await.unwrap().is_none());
+    }
+    *gateway.copies.refuses.lock().unwrap() = None;
+    let made = gateway.create(&chat, "five", from("main", true)).await;
+    assert_eq!(made.unwrap().stage(), CreationStage::Ready);
+    gateway.end().await;
+}
+
+#[tokio::test]
+async fn spec_chatbase_006_a_chat_works_in_its_own_copy() {
+    let gateway = Gateway::new();
+    let (own, shared) = (id(), id());
+    let copy = gateway.create(&own, "own", from("main", true)).await;
+    copy.unwrap();
+    let folder = gateway.create(&shared, "shared", from("main", false)).await;
+    folder.unwrap();
+    let works_in = |chat: ConversationId| {
+        let service = gateway.service.clone();
+        async move { service.conversation_folder(&chat).await.unwrap() }
+    };
+    assert_eq!(
+        works_in(own.clone()).await,
+        ConversationFolder::Folder(COPY.into())
+    );
+    assert_ne!(
+        works_in(shared.clone()).await,
+        ConversationFolder::Folder(COPY.into())
+    );
+    assert_eq!(*gateway.opened_in.lock().unwrap(), [PathBuf::from(COPY)]);
+    let again = gateway.create(&own, "again", from("later", true)).await;
+    assert_eq!(again.unwrap().stage(), CreationStage::Ready);
+    let asked = gateway.copies.asked.lock().unwrap().clone();
+    let asked: Vec<_> = asked
+        .iter()
+        .map(|ask| (&ask.chat, ask.initiator.as_str()))
+        .collect();
+    assert_eq!(asked, [(&own, "person"), (&shared, "person")]);
+    gateway.end().await;
+}
+
+#[tokio::test]
+async fn spec_chatbase_007_the_receipt_names_the_base() {
+    let gateway = Gateway::new();
+    let chat = id();
+    gateway
+        .create(&chat, "one", from("main", true))
+        .await
+        .unwrap();
+    let look = |wanted| {
+        gateway.service.lookup_creation(
+            gateway.storage.clone(),
+            chat.clone(),
+            caller("one"),
+            wanted,
+        )
+    };
+    assert!(look(from("main", true)).await.unwrap().is_some());
+    for other in [
+        from("main", false),
+        from("later", true),
+        RequestedConversation::default(),
+    ] {
+        assert!(matches!(look(other).await, Err(CreationFailure::Conflict)));
+    }
+    gateway.end().await;
+}
+
+#[tokio::test]
+async fn spec_chatbase_001_a_copy_and_a_base_do_not_mix() {
+    let gateway = Gateway::new();
+    let fork = RequestedConversation {
+        fork: true,
+        ..from("main", true)
+    };
+    let refused = gateway.create(&id(), "fork", fork).await;
+    assert!(matches!(
+        refused,
+        Err(CreationFailure::Target(ConversationError::InvalidInput))
+    ));
+    assert!(gateway.copies.asked.lock().unwrap().is_empty());
+    gateway.end().await;
+}

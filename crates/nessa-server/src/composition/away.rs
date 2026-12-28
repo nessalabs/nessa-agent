@@ -13,7 +13,9 @@ use self::{
 };
 use super::account_key::AccountKey;
 use crate::{
-    conversation::application::{ConversationRepository, ConversationService, OtherMachines},
+    conversation::application::{
+        ConversationRepository, ConversationService, OtherMachines, WorkingCopies,
+    },
     core::RunError,
     limits::ThreadLimits,
 };
@@ -22,12 +24,12 @@ use nessa_auth::domain::{OrganizationId, ResourceId};
 use nessa_away::{
     application::{
         AwaySettings, Aways, ChatCopies, ChatMoves, ChatRecords, FolderCalls, FolderRunSettings,
-        FolderRuns, Handed, Handovers, MoveSettings, ThreadStands, Threads,
+        FolderRuns, Handed, Handovers, MoveSettings, OwnCopies, ThreadStands, Threads,
     },
     domain::AwayError,
     infrastructure::{
-        AwayThreads, Carrier, DiskParcels, FileAwayAudit, FileAwayRecords, FileChatRecords,
-        GitWorktrees, MovedChats,
+        AwayThreads, Carrier, ChatWorkingCopies, DiskParcels, FileAwayAudit, FileAwayRecords,
+        FileChatRecords, FileCopyRecords, GitWorktrees, MovedChats,
     },
     presentation::{ChatCopiesArea, ChatPlacesArea, FolderCallsArea, HandoversArea},
 };
@@ -46,13 +48,14 @@ use std::{
 };
 
 const ANSWER_LOOK: Duration = Duration::from_secs(60);
-const LONGEST_LOOK: Duration = Duration::from_secs(30);
+pub(super) const LONGEST_LOOK: Duration = Duration::from_secs(30);
 const FIRST_WAIT: Duration = Duration::from_secs(5);
 const QUIET_AFTER: Duration = Duration::from_secs(90);
 const TOO_OLD_FOR: Duration = Duration::from_secs(600);
 
 pub(super) struct Away {
     pub(super) threads: Arc<Aways>,
+    pub(super) own: Arc<OwnCopies>,
     chats: Arc<FileChatRecords>,
     calls: Arc<FolderCalls>,
     pub(super) moved: Arc<MovedChats>,
@@ -84,11 +87,19 @@ pub(super) fn compose(
         audit.clone(),
         settings,
     ));
+    let root = namespace.join("own-copies");
+    let own = Arc::new(OwnCopies::new(
+        root.join("folders"),
+        Arc::new(GitWorktrees::default()),
+        Arc::new(FileCopyRecords::new(root.join("records"))),
+        audit.clone(),
+    ));
     let root = namespace.join("moved-chats");
     let chats = Arc::new(FileChatRecords::new(root.join("records")));
     let calls = Arc::new(FolderCalls::new(chats.clone()));
     Ok(Away {
         threads,
+        own,
         moved: Arc::new(MovedChats::new(chats.clone())),
         calls,
         chats,
@@ -145,15 +156,22 @@ impl Away {
         Arc::new(AwayThreads::new(self.threads.clone(), self.chats.clone()))
     }
 
+    pub(super) fn working_copies(&self) -> Arc<dyn WorkingCopies> {
+        Arc::new(ChatWorkingCopies(self.own.clone()))
+    }
+
     pub(super) fn far_folders(&self) -> Arc<dyn nessa_conversation::application::FarFolders> {
         self.calls.clone()
     }
 
     pub(super) fn serve(&self, served: ServedChats) -> Moving {
-        self.threads.bind_threads(Arc::new(SavedThreads {
+        let saved = Arc::new(SavedThreads {
             saved: served.saved.clone(),
             chats: self.chats.clone(),
-        }));
+            service: served.service.clone(),
+        });
+        self.threads.bind_threads(saved.clone());
+        self.own.bind_chats(saved);
         let calls = self.calls.clone();
         let folders = Arc::new(FolderRuns::new(
             self.threads.clone(),
@@ -236,6 +254,7 @@ pub(super) fn routes(moving: Option<Moving>) -> Routes {
 struct SavedThreads {
     saved: Arc<dyn ConversationRepository>,
     chats: Arc<dyn ChatRecords>,
+    service: ConversationService,
 }
 
 #[async_trait]
@@ -251,8 +270,12 @@ impl Threads for SavedThreads {
         let Some(saved) = saved else {
             return Ok(ThreadStands::NeverMade);
         };
-        if saved.deletion().is_some() {
-            return Ok(ThreadStands::Deleted);
+        if let Some(deletion) = saved.deletion() {
+            let is_over = deletion.erased() && !self.service.has_threads_at_work(&id).await;
+            return Ok(match is_over {
+                true => ThreadStands::Deleted,
+                false => ThreadStands::Deleting,
+            });
         }
         let moved = self.chats.read(thread)?;
         if moved.is_some_and(|chat| chat.began_here()) {

@@ -1,0 +1,58 @@
+# Feature: A chat that starts from a branch
+
+## User intent
+
+Saurav, 2026-12-28, on the iPhone app: "i want full support for nessa app". The
+phone's New chat screen lets a person choose the branch a chat begins at, and
+whether it works in the project's folder or in a copy of its own.
+
+The primitive is a chat's base: the branch it begins at and whose folder it works
+in. It is part of what `sessions.create` is asked, for every client, not of the
+phone.
+
+## Requirements
+
+- **CHATBASE-001**: A base is refused before anything is made, saying that the folder is not a repository, that the branch is not there or lacks the project's folder, or that the project's folder is on another branch. A copied chat takes no base.
+  Required scenarios: nothing-is-made-when-refused, a-refused-base-makes-no-chat, a-copy-and-a-base-do-not-mix
+- **CHATBASE-002**: Without a copy of its own, the chat works in the project's folder, which must be on the branch already. Nessa never changes the branch of a folder a person works in.
+  Required scenarios: the-projects-folder-on-its-branch
+- **CHATBASE-003**: A chat's own copy is a Git worktree on a new branch that begins at the last commit of the one asked for. Work in the project's folder that no commit has stays there. Asking again for the same chat keeps its copy.
+  Required scenarios: a-copy-begins-at-the-branch, another-branch-for-a-chat-that-was-not-made
+- **CHATBASE-004**: A copy that could not be made whole, or that no chat came to, leaves no folder, branch or record.
+  Required scenarios: a-copy-that-could-not-be-made-leaves-nothing, a-copy-no-chat-came-to, a-branch-that-can-not-go-is-tried-again
+- **CHATBASE-005**: A deleted chat's copy goes when each change in it has a commit, and stays on disk when one has not. Files Git ignores do not count, such as what a build made, and go with it. Its branch always stays. It never goes while a thread of the chat is at work. What became of it is written down before its record goes, and a folder that can not go is tried again and written down once.
+  Required scenarios: a-deleted-chats-copy, a-copy-goes-once-that-is-recorded, a-folder-that-can-not-go-is-recorded-once, a-copy-of-a-copy-goes-after-the-first
+- **CHATBASE-006**: The chat's agent, and each thread it starts, works in the chat's own copy.
+  Required scenarios: a-chat-works-in-its-own-copy, a-chats-threads-work-where-it-works
+- **CHATBASE-007**: `sessions.getReceipt` takes the base as it takes the model, and does not match a chat that was asked for with another one.
+  Required scenarios: the-receipt-names-the-base
+
+## Plan
+
+The chats' service has one port for this, `WorkingCopies`: start a chat from a
+base, and name the folder a chat has of its own. It asks after the chat is
+admitted and before its record is written, holding nothing that another chat waits
+for, and admits the chat again after, and the base is part of the creation
+binding, so the same request with another base is a conflict.
+
+`OwnCopies` in `nessa-away` answers it with the worktrees it already makes for
+chats that come home from another machine. It keeps one record for each copy,
+written before the folder is made, and looks every 30 seconds for copies whose
+chat was never made or was deleted. A copy younger than two minutes is left
+alone: its chat may still be on its way.
+
+Making, taking back and forgetting a copy each write one audit event with the
+branch and folder before and after, the cause and who asked. A chat still being
+deleted keeps its copy until the deletion has ended. A gateway that keeps
+no copies of its own (a hosted one, or on Windows) answers
+`environment_not_configured`.
+
+Each look reads one record and one chat for each copy, O(copies).
+
+## Verification
+
+- CHATBASE-001 to 005: `crates/nessa-away/tests/away/own_copies.rs`.
+- CHATBASE-001, 006 and 007: `crates/nessa-conversation/tests/conversation/chat_bases.rs`.
+- CHATBASE-006 for threads: `crates/nessa-conversation/tests/conversation/parent_stop/placement.rs`.
+- CHATBASE-006 through the whole server, with the refusals:
+  `verification/eval/turns/stories/chatbase-a-chat-in-its-own-copy.ts`.

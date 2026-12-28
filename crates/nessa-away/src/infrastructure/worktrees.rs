@@ -81,6 +81,18 @@ impl GitWorktrees {
         Ok(String::from_utf8_lossy(&ran.stdout).trim_end().to_owned())
     }
 
+    async fn home(&self, project: &Path, folder: &Path) -> PathBuf {
+        for place in [folder, project] {
+            let shared = ["rev-parse", "--path-format=absolute", "--git-common-dir"];
+            if place.is_dir() {
+                if let Ok(home) = self.run(place, None, words(shared)).await {
+                    return home.into();
+                }
+            }
+        }
+        project.to_owned()
+    }
+
     async fn as_it_is(&self, project: &Path) -> Result<String, AwayError> {
         let own = self
             .run(project, None, words(["rev-parse", "--git-path", "index"]))
@@ -128,11 +140,51 @@ impl GitWorktrees {
         Ok(ignored.map(str::to_owned).collect())
     }
 
-    async fn has_branch(&self, project: &Path, branch: &str) -> Result<bool, AwayError> {
-        let known = self
-            .run(project, None, words(["branch", "--list", branch]))
-            .await?;
-        Ok(!known.is_empty())
+    async fn answers(&self, at: &Path, args: &[&str]) -> Result<Option<String>, AwayError> {
+        let ran = self.git(at).args(args).output().await.map_err(git_failed)?;
+        match ran.status.code() {
+            Some(0) => Ok(Some(
+                String::from_utf8_lossy(&ran.stdout).trim_end().to_owned(),
+            )),
+            Some(1) => Ok(None),
+            _ => Err(refused(&ran.stderr)),
+        }
+    }
+
+    async fn add(
+        &self,
+        project: &Path,
+        folder: &Path,
+        branch: &str,
+        from: &str,
+    ) -> Result<(), AwayError> {
+        if let Some(parent) = folder.parent() {
+            nessa_local_storage::create_directory(parent).map_err(git_failed)?;
+        }
+        let new = [
+            OsStr::new("--quiet"),
+            OsStr::new("--no-track"),
+            OsStr::new("-b"),
+            OsStr::new(branch),
+            folder.as_os_str(),
+            OsStr::new(from),
+        ];
+        self.run(project, None, worktree("add", &new))
+            .await
+            .map(drop)
+    }
+
+    async fn secrets_missing(
+        &self,
+        project: &Path,
+        folder: &Path,
+    ) -> Result<Vec<String>, AwayError> {
+        let from = project.to_owned();
+        let secrets = tokio::task::spawn_blocking(move || ignored_secrets(&from))
+            .await
+            .map_err(git_failed)?
+            .map_err(git_failed)?;
+        self.ignored_there(folder, &secrets).await
     }
 
     async fn fill(&self, folder: &Path, tree: &str) -> Result<(), AwayError> {
@@ -205,46 +257,73 @@ impl Worktrees for GitWorktrees {
 
     async fn make(&self, project: &Path, folder: &Path, branch: &str) -> Result<(), AwayError> {
         let tree = self.as_it_is(project).await?;
-        if let Some(parent) = folder.parent() {
-            nessa_local_storage::create_directory(parent).map_err(git_failed)?;
-        }
-        let new = [
-            OsStr::new("--quiet"),
-            OsStr::new("-b"),
-            OsStr::new(branch),
-            folder.as_os_str(),
-            OsStr::new("HEAD"),
-        ];
-        self.run(project, None, worktree("add", &new)).await?;
+        self.add(project, folder, branch, "HEAD").await?;
         self.fill(folder, &tree).await?;
-        let from = project.to_owned();
-        let secrets = tokio::task::spawn_blocking(move || ignored_secrets(&from))
-            .await
-            .map_err(git_failed)?
-            .map_err(git_failed)?;
-        for path in self.ignored_there(folder, &secrets).await? {
+        for path in self.secrets_missing(project, folder).await? {
             put_beside(project, folder, &path)?;
         }
         Ok(())
     }
 
+    async fn has_branch(&self, project: &Path, branch: &str) -> Result<bool, AwayError> {
+        let named = format!("refs/heads/{branch}");
+        let known = ["show-ref", "--verify", "--quiet", &named];
+        Ok(self.answers(project, &known).await?.is_some())
+    }
+
+    async fn branch_there(&self, project: &Path) -> Result<Option<String>, AwayError> {
+        let named = self
+            .answers(project, &["symbolic-ref", "--quiet", "HEAD"])
+            .await?;
+        Ok(named.and_then(|name| name.strip_prefix("refs/heads/").map(str::to_owned)))
+    }
+
+    async fn has_folder(
+        &self,
+        project: &Path,
+        branch: &str,
+        within: &Path,
+    ) -> Result<bool, AwayError> {
+        let mut listed = words(["ls-tree", "-d", "--full-tree"]);
+        listed.push(format!("refs/heads/{branch}").into());
+        listed.push("--".into());
+        listed.push(within.as_os_str().to_owned());
+        let is_root = within.as_os_str().is_empty();
+        Ok(is_root || !self.run(project, None, listed).await?.is_empty())
+    }
+
+    async fn make_from(
+        &self,
+        project: &Path,
+        folder: &Path,
+        branch: &str,
+        from: &str,
+    ) -> Result<(), AwayError> {
+        self.add(project, folder, branch, &format!("refs/heads/{from}"))
+            .await?;
+        for path in self.secrets_missing(project, folder).await? {
+            if let Err(error) = put_beside(project, folder, &path) {
+                tracing::warn!(%error, path, "a file git ignores is not in the new copy");
+            }
+        }
+        Ok(())
+    }
+
     async fn undo(&self, project: &Path, folder: &Path, branch: &str) -> Result<(), AwayError> {
+        let home = self.home(project, folder).await;
         let force = OsStr::new("--force");
         let gone = [force, force, folder.as_os_str()];
-        if let Err(error) = self.run(project, None, worktree("remove", &gone)).await {
+        if let Err(error) = self.run(&home, None, worktree("remove", &gone)).await {
             tracing::warn!(%error, "git doesn't know the folder of a half made place");
         }
         if folder.exists() {
             std::fs::remove_dir_all(folder).map_err(git_failed)?;
         }
-        if !project.is_dir() || !self.has_branch(project, branch).await? {
+        if !home.is_dir() || !self.has_branch(&home, branch).await? {
             return Ok(());
         }
         let gone = words(["branch", "--quiet", "-D", branch]);
-        if let Err(error) = self.run(project, None, gone).await {
-            tracing::warn!(%error, branch, "the branch of a place that goes stays");
-        }
-        Ok(())
+        self.run(&home, None, gone).await.map(|_| ())
     }
 
     async fn remove_when_saved(&self, project: &Path, folder: &Path) -> Result<bool, AwayError> {
@@ -274,8 +353,9 @@ impl Worktrees for GitWorktrees {
         if !open.is_empty() || self.run(folder, None, named).await?.is_empty() {
             return Ok(false);
         }
+        let home = self.home(project, folder).await;
         let gone = [OsStr::new("--force"), folder.as_os_str()];
-        self.run(project, None, worktree("remove", &gone))
+        self.run(&home, None, worktree("remove", &gone))
             .await
             .map(|_| true)
     }
