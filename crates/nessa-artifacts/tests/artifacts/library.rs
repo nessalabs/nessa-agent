@@ -2,10 +2,11 @@ use crate::support::*;
 use nessa_agent_domain::common::value_objects::{MediaType, Sha256Digest};
 use nessa_agent_ports::agent_execution::sessions::{ArtifactId, ArtifactSource, PublishedFile};
 use nessa_artifacts::application::{
-    ArtifactStoreError, ArtifactWrite, ChatArtifacts, FacetsBound, LibraryOrder, LibraryPlace,
-    LibraryWalk, ListedArtifact, Marked, OpenedMark, RecordsError, UnlinkBy,
+    ArtifactOwner, ArtifactStoreError, ArtifactWrite, ChatArtifacts, FacetsBound, LibraryOrder,
+    LibraryPlace, LibraryWalk, ListedArtifact, Marked, OpenedMark, RecordsError, UnlinkBy,
 };
 use nessa_artifacts::domain::{FoldedName, Refusal};
+use nessa_auth_ports::domain::{OrganizationId, Owner, PrincipalId};
 use nessa_types::app_identity::ExtensionAppId;
 
 const MINUTE: u64 = 60_000;
@@ -330,10 +331,6 @@ async fn spec_artstore_006_a_chat_reads_only_the_files_of_artifacts_it_links() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn spec_artstore_034_walk_and_facets_isolate_organizations() {
-    use crate::support::{ann, publish_as};
-    use nessa_artifacts::application::ArtifactOwner;
-    use nessa_auth_ports::domain::{OrganizationId, Owner, PrincipalId};
-
     let org_a = OrganizationId::new("org-a").unwrap();
     let org_b = OrganizationId::new("org-b").unwrap();
     let app = ann().app;
