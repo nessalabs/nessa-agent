@@ -251,6 +251,18 @@
       "lane": "requests",
       "result": "PhoneAuthorizationStatus"
     },
+    "phoneAlerts.set": {
+      "params": "PhoneAlertsSetParams",
+      "grant": "sessions.read",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "phoneAlerts.remove": {
+      "params": "PhoneAlertsRemoveParams",
+      "grant": "sessions.read",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
     "pairings.create": {
       "params": "PairingsCreateParams",
       "grant": "machines.manage",

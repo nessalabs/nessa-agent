@@ -3998,3 +3998,75 @@ pub struct ComputeJobRead {
     pub output: String,
     pub output_bytes: u64,
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum PhoneAlertErrorCode {
+    #[serde(rename = "device_not_paired")]
+    DeviceNotPaired,
+    #[serde(rename = "unavailable")]
+    Unavailable,
+    #[serde(rename = "audit_unavailable")]
+    AuditUnavailable,
+}
+impl PhoneAlertErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::DeviceNotPaired => "device_not_paired",
+            Self::Unavailable => "unavailable",
+            Self::AuditUnavailable => "audit_unavailable",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for PhoneAlertErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum PhoneAlertEnvironment {
+    #[serde(rename = "development")]
+    Development,
+    #[serde(rename = "production")]
+    Production,
+}
+impl PhoneAlertEnvironment {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Development => "development",
+            Self::Production => "production",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum PhoneAlertKind {
+    #[serde(rename = "needsYou")]
+    NeedsYou,
+    #[serde(rename = "finished")]
+    Finished,
+    #[serde(rename = "failed")]
+    Failed,
+    #[serde(rename = "handoff")]
+    Handoff,
+}
+impl PhoneAlertKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::NeedsYou => "needsYou",
+            Self::Finished => "finished",
+            Self::Failed => "failed",
+            Self::Handoff => "handoff",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PhoneAlertsSetParams {
+    pub request_id: String,
+    pub device_token: String,
+    pub environment: PhoneAlertEnvironment,
+    pub kinds: Vec<PhoneAlertKind>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PhoneAlertsRemoveParams {
+    pub request_id: String,
+}

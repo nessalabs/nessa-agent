@@ -20,6 +20,8 @@ use crate::{
 };
 #[cfg(unix)]
 use nessa_conversation_stores::infrastructure::{LocalChannelStore, ShepherdBackgroundTasks};
+use nessa_device_pairing::alerts::application::PhoneAlerts;
+use nessa_device_pairing::alerts::infrastructure::FilePhoneAlerts;
 use nessa_enterprise::infrastructure::cedar::CedarEnterprisePolicy;
 use nessa_enterprise::link::application::ViewCachePersonNames;
 use nessa_gateway::providers::Probe;
@@ -510,6 +512,8 @@ pub(super) async fn product_state(
         })?;
     }
     let org_relay = nessa_conversation_stores::infrastructure::OrgRelayWatch::new();
+    let phone_alerts: Arc<dyn PhoneAlerts> =
+        Arc::new(FilePhoneAlerts::open(namespace, Arc::new(SystemClock)));
     let native = match (&settings.native, &receivers) {
         (Some(native), Some(receivers)) => {
             let (prepared, commands, peers) = super::native_pairing::prepare(
@@ -520,6 +524,7 @@ pub(super) async fn product_state(
                     registry: store.clone(),
                     policy: policy.clone(),
                     receivers: receivers.clone(),
+                    phone_alerts: phone_alerts.clone(),
                     clock: Arc::new(SystemClock),
                     deadline_clock: uptime.clone(),
                     gateway: Resource::new(organization.clone(), gateway.clone()),
@@ -1493,6 +1498,7 @@ pub(super) async fn product_state(
         }
         None => None,
     };
+    product = product.with_phone_alerts(phone_alerts);
     let linked = super::machines_area::linked_devices(&product, native_linking);
     product = product.with_areas(linked);
     let mut webhook_delivery = None;
@@ -1652,6 +1658,8 @@ pub(super) async fn product_state(
     ) {
         product = product.with_areas(people);
     }
+    let alerts = super::machines_area::phone_alerts(&product, device_store.clone());
+    product = product.with_areas(alerts);
     let (sessions, session_follows) = super::sessions_area::sessions(
         &product,
         voice.as_ref().map(|voice| voice.calls.clone()),

@@ -46,8 +46,8 @@ pub trait BrowserLoginCodes: Send + Sync {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StillKept;
 
-pub trait TunnelSecrets: Send + Sync {
-    fn revoke(&self, credential: &CredentialId, by: &str) -> Result<(), StillKept>;
+pub trait KeptForCredential: Send + Sync {
+    fn forget(&self, credential: &CredentialId, by: &str, request: &str) -> Result<(), StillKept>;
 }
 
 pub struct CredentialsArea {
@@ -56,7 +56,7 @@ pub struct CredentialsArea {
     pub access: Arc<dyn AccessReader>,
     pub audience: AudienceId,
     pub login_codes: Arc<dyn BrowserLoginCodes>,
-    pub tunnel_secrets: Option<Arc<dyn TunnelSecrets>>,
+    pub kept: Vec<Arc<dyn KeptForCredential>>,
     pub linked: Option<Arc<LinkedOrganization>>,
     pub clock: Arc<dyn Clock>,
 }

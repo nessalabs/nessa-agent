@@ -29,6 +29,7 @@ use nessa_auth_pairing::{
 };
 use nessa_client_core::retained::TranscriptAdvanced;
 use nessa_conversation_stores::infrastructure::LocalReceiverAuthority;
+use nessa_device_pairing::alerts::application::PhoneAlerts;
 use nessa_device_pairing::application::{Announced, LinkingAnnouncement, LinkingAnnouncer};
 use nessa_device_pairing::infrastructure::{
     restore_gateway_identity, GatewayIdSource, GatewayPairing, InvitationEntropy,
@@ -69,6 +70,7 @@ pub(super) struct NativeInputs {
     pub registry: Arc<SignInStore>,
     pub policy: Arc<dyn PolicyEvaluator>,
     pub receivers: Arc<LocalReceiverAuthority>,
+    pub phone_alerts: Arc<dyn PhoneAlerts>,
     pub clock: Arc<dyn Clock>,
     pub deadline_clock: Arc<dyn MonotonicClock>,
     pub gateway: Resource,
@@ -341,6 +343,7 @@ pub(super) async fn prepare(
                     }),
                     wall.clone(),
                 ),
+            phone_alerts: inputs.phone_alerts,
         })
         .map_err(|error| RunError::Native(NativeFailure::Open(error)))?,
     );

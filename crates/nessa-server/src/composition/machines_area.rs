@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use nessa_auth_pairing::application::pairing::CredentialDeviceSource;
 use nessa_aws_setup::application::{Desk, SignIn};
 
 use nessa_device_pairing::application::NativeLinking;
@@ -15,8 +16,8 @@ use nessa_gateway_machines::{
     machine_folders::infrastructure::LocalMachineFiles,
     AgentAccountsArea, AgentProgramsArea, AgentProgramsParts, AwsSignInArea, BudgetsArea,
     DeviceLinkingArea, Ledger, MachineFoldersArea, ModelAccountsArea, ModelKeys, OwnersPairing,
-    OwnersPeers, PeersArea, RentedMachinesArea, TeamSetupArea, ThisComputerArea, UsageSummaryArea,
-    WorkedOn,
+    OwnersPeers, PeersArea, PhoneAlertsArea, RentedMachinesArea, TeamSetupArea, ThisComputerArea,
+    UsageSummaryArea, WorkedOn,
 };
 #[cfg(unix)]
 use nessa_gateway_machines::{
@@ -60,6 +61,18 @@ pub(super) fn linked_devices(
         peers: peers.map(|commands| commands as Arc<dyn OwnersPeers>),
     };
     devices.routes().join(peers.routes())
+}
+
+pub(super) fn phone_alerts(
+    product: &ProductRouteState,
+    devices: Arc<dyn CredentialDeviceSource>,
+) -> Routes {
+    PhoneAlertsArea {
+        alerts: product.linking.phone_alerts.clone(),
+        devices,
+        access: product.access.clone(),
+    }
+    .routes()
 }
 
 pub(super) fn model_spending(
