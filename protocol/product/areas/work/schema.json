@@ -4496,7 +4496,7 @@
         },
         "reviewsTruncated": {
           "type": "boolean",
-          "description": "True when reviews were left out: older ones to fit the answer, or any past the thousandth.",
+          "description": "True when reviews were left out: older ones to fit the answer, or any past the thousandth. With more than a thousand, pull.review is required, since a later one may have changed it.",
           "x-continues": "reviews"
         },
         "mergeable": {

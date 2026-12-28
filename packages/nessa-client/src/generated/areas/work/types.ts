@@ -1689,7 +1689,7 @@ export interface GithubGetPullResult {
   bodyTruncated: boolean
   /** Submitted reviews, oldest first. */
   reviews: GithubPullReview[]
-  /** True when reviews were left out: older ones to fit the answer, or any past the thousandth. */
+  /** True when reviews were left out: older ones to fit the answer, or any past the thousandth. With more than a thousand, pull.review is required, since a later one may have changed it. */
   reviewsTruncated: boolean
   /** ready: GitHub would merge it now. blocked: a rule of the repository, a draft, or a pull request that is no longer open. conflicts: the branches do not fit together. checking: GitHub is still finding out; read again. */
   mergeable: "ready" | "blocked" | "conflicts" | "checking"

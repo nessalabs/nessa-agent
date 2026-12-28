@@ -176,7 +176,7 @@ async fn pull(
             reading.all(comments, rows).await.map_err(unopened)
         },
     )?;
-    if is_open(&detail) {
+    if is_open(&detail) && reviews.whole {
         apply_pull_reviews(&mut pull, &reviews.rows);
     }
 

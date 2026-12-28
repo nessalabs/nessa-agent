@@ -1582,6 +1582,29 @@ async fn spec_workarea_046_every_page_of_reviews_counts_and_no_right_to_push_lea
 }
 
 #[tokio::test]
+async fn spec_workarea_046_more_reviews_than_are_read_never_say_approved() {
+    let desk = Desk::signed_in().await;
+    pull_is(&desk.github, &open_pull());
+    for page in 1..=GithubReadKind::MAX_LIST_PAGES {
+        let first = u64::from(page - 1) * 100;
+        let rows: Vec<Value> = (first + 1..=first + 100)
+            .map(|id| {
+                let mut row = review(1, "maya", "APPROVED", "");
+                row["id"] = json!(id);
+                row
+            })
+            .collect();
+        let kind = GithubReadKind::PullReviews { number: 8, page };
+        desk.github.says(kind, Ok(json!(rows)));
+    }
+    let told = desk
+        .answer("github.getPull", params("github.getPull"))
+        .await;
+    assert_eq!(told["reviewsTruncated"], true);
+    assert_eq!(told["pull"]["review"], "required");
+}
+
+#[tokio::test]
 async fn spec_workarea_046_checks_that_cannot_be_read_leave_the_pull_request_readable() {
     let desk = Desk::signed_in().await;
     pull_is(&desk.github, &open_pull());
