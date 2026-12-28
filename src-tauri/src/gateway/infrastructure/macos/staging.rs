@@ -1421,7 +1421,10 @@ fn validate_private_tree(path: &Path) -> Result<(), String> {
         if metadata.permissions().mode() & 0o7777 != 0o700 {
             return Err("Published runtime directories must remain private".into());
         }
-        for (_, child) in children(path)? {
+        for (name, child) in children(path)? {
+            if is_finder_view_file(&name, &child)? {
+                continue;
+            }
             validate_private_tree(&child)?;
         }
     } else if metadata.is_file() {
@@ -1462,6 +1465,17 @@ fn publication_checks(directory: &Path, expected: &str) -> Result<(), String> {
     Ok(())
 }
 
+const FINDER_VIEW_FILE: &str = ".DS_Store";
+
+fn is_finder_view_file(name: &str, path: &Path) -> Result<bool, String> {
+    if name != FINDER_VIEW_FILE {
+        return Ok(false);
+    }
+    fs::symlink_metadata(path)
+        .map(|metadata| metadata.is_file())
+        .map_err(|error| error.to_string())
+}
+
 fn tree_fingerprint(directory: &Path) -> Result<String, String> {
     let root = directory
         .canonicalize()
@@ -1497,6 +1511,9 @@ fn plan_entry(
         plan.push(PlanStep::Bytes(framed(json!([name, "directory"]))?));
         for (child, path) in children(path)? {
             if name.is_empty() && child == "manifest.json" {
+                continue;
+            }
+            if is_finder_view_file(&child, &path)? {
                 continue;
             }
             let relative = if name.is_empty() {

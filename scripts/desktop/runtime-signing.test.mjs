@@ -51,11 +51,18 @@ test("node is the only executable with entitlements", () => {
     assert.equal(runtimeEntitlements(name), undefined, name)
 })
 
-test("entitlements are ignored without an identity", () => {
+test("a local build signs the entitlements a release build signs", () => {
   const args = signingArguments("/runtime/node", {
     entitlements: "/src-tauri/Entitlements.node.plist",
   })
-  assert.ok(!args.includes("--entitlements"), args.join(" "))
+  assert.deepEqual(args, [
+    "--force",
+    "--sign",
+    "-",
+    "--entitlements",
+    "/src-tauri/Entitlements.node.plist",
+    "/runtime/node",
+  ])
 })
 
 const SIGNED = `Executable=/Nessa.app/Contents/Resources/runtime/node

@@ -11,6 +11,12 @@ which cheaper copies are allowed, and how progress stays off that readiness.
 - **Date:** 2026-10-20
 - **Status:** accepted
 - **Issue:** [#109](https://github.com/nessalabs/nessa-agent/issues/109)
+- **Changed 2026-12-28:** setup no longer shows the copy. The person has nothing
+  to do about it and it does not hold them up, so the bar only made the first
+  launch look slow. The copy also starts only behind a gateway that registered:
+  when registration fails, nothing is planned or copied, so the failure shows at
+  once and Try again does not wait for the copy's lock. The sections below about
+  the bar describe the earlier screen.
 
 ## Context
 

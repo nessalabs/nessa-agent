@@ -1,7 +1,7 @@
 import { agentsDescribe, type ClientGroups } from "@nessa/client/internal"
 import {
   agentChoice,
-  agentChoices,
+  agentsStamp,
   learnAgents,
   supersedes,
   windowAgents,
@@ -165,7 +165,7 @@ export function httpAgentReadiness({
             })
           const readiness = ask(AGENTS_PATH)
           readiness.catch(() => undefined)
-          if (agentChoices().length === 0)
+          if (agentsStamp() === undefined)
             await ask(DESCRIBED_PATH)
               .then(async (answer) =>
                 answer.ok ? learnAgents(agentsDescribe(await answer.json())) : undefined,

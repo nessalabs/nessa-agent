@@ -122,7 +122,7 @@ mod tests {
     #[test]
     fn the_screen_reads_a_line_and_a_code_and_the_log_stays_a_sentence() {
         let said = line();
-        assert!(said.contains("couldn’t start"), "{said}");
+        assert!(said.contains("can’t start"), "{said}");
         assert!(!said.contains("just start"), "{said}");
         assert_eq!(code("document-unserved"), "STARTUP_PAGE");
         assert_eq!(code("not-listening"), "STARTUP_GATEWAY");

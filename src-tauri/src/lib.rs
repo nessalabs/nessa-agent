@@ -397,6 +397,10 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
                     }
                 }
             }
+            if matches!(event, WindowEvent::Focused(true)) && window.label() == panel::SETUP_WINDOW
+            {
+                panel::setup_window_focused(window.app_handle());
+            }
             if matches!(event, WindowEvent::Destroyed) && window.label() == panel::SETUP_WINDOW {
                 panel::setup_window_gone();
                 roles::setup_on_screen(window.app_handle(), false);

@@ -668,6 +668,36 @@ fn publish_ready_while_stage_finishes(
     Some(previous)
 }
 
+fn publish_runtime_behind_ready(
+    executor: &ReconciliationExecutor,
+    receipt: &Arc<AttemptReceipt>,
+    progress: &StartupProgress,
+    gateway: &ReconciledGateway,
+    deferred: &mut DeferredStageWait,
+) -> Result<(), GatewayError> {
+    plan_deferred_stage(progress, deferred)?;
+    let early = publish_ready_while_stage_finishes(executor, receipt, gateway);
+    let stage_result = if early.is_some() {
+        progress
+            .journal
+            .while_lock_yielded(&mut || deferred.publication_result(progress.events.as_ref()))
+    } else {
+        deferred.publication_result(progress.events.as_ref())
+    };
+    complete_deferred_stage(
+        progress,
+        executor.host.as_ref(),
+        deferred,
+        gateway,
+        stage_result,
+    )
+    .inspect_err(|_| {
+        if let Some(early) = early {
+            restore_startup(executor, early);
+        }
+    })
+}
+
 fn restore_startup(executor: &ReconciliationExecutor, previous: StartupRestore) {
     if let Ok(mut current) = executor.lifecycle.lock() {
         let revision = current.startup.revision().max(previous.startup.revision());
@@ -679,7 +709,6 @@ fn restore_startup(executor: &ReconciliationExecutor, previous: StartupRestore) 
 fn plan_deferred_stage(
     progress: &StartupProgress,
     deferred: &DeferredStageWait,
-    physical: &Result<ReconciledGateway, GatewayError>,
 ) -> Result<(), GatewayError> {
     let step = LifecyclePlanStep::new(
         deferred.step_id.clone(),
@@ -688,10 +717,10 @@ fn plan_deferred_stage(
         },
         LifecycleEffectPredicate::Always,
     )
-    .map_err(|error| audit_around(GatewayError::Registration(error.to_string()), physical))?;
+    .map_err(|error| audit_after_success(GatewayError::Registration(error.to_string())))?;
     progress
         .effect_planned(&deferred.plan_id, &step, &[])
-        .map_err(|error| audit_around(error, physical))?;
+        .map_err(audit_after_success)?;
     Ok(())
 }
 
@@ -699,7 +728,7 @@ fn complete_deferred_stage(
     progress: &StartupProgress,
     host: &dyn GatewayHost,
     deferred: &DeferredStageWait,
-    physical: &Result<ReconciledGateway, GatewayError>,
+    gateway: &ReconciledGateway,
     stage_result: Result<(), String>,
 ) -> Result<(), GatewayError> {
     let completion = match &stage_result {
@@ -708,43 +737,29 @@ fn complete_deferred_stage(
     };
     if let Err(error) = progress.effect_completed(&deferred.plan_id, &deferred.step_id, &completion)
     {
-        return Err(audit_around(error, physical));
+        return Err(audit_after_success(error));
     }
-    let incarnation = match physical {
-        Ok(gateway) => Some(
-            gateway
-                .audit_identity()
-                .map_err(|error| audit_around(error, physical))?,
-        ),
-        Err(_) => None,
-    };
+    let incarnation = gateway.audit_identity().map_err(audit_after_success)?;
     let present = host
         .published_runtime_is_present(&deferred.fingerprint)
-        .map_err(|error| audit_around(error, physical))?;
+        .map_err(audit_after_success)?;
     progress
         .physical_observed(
             &LifecycleObservationSource::Effect {
                 plan_id: deferred.plan_id.clone(),
                 step_id: deferred.step_id.clone(),
             },
-            incarnation,
+            Some(incarnation),
             present,
         )
-        .map_err(|error| audit_around(error, physical))?;
+        .map_err(audit_after_success)?;
     Ok(())
 }
 
-fn audit_around(
-    error: GatewayError,
-    physical: &Result<ReconciledGateway, GatewayError>,
-) -> GatewayError {
-    let physical = match physical {
-        Ok(_) => GatewayPhysicalResult::Succeeded,
-        Err(error) => GatewayPhysicalResult::Failed(Box::new(error.clone())),
-    };
+fn audit_after_success(error: GatewayError) -> GatewayError {
     GatewayError::Audit {
         audit: error.to_string(),
-        physical: Some(physical),
+        physical: Some(GatewayPhysicalResult::Succeeded),
     }
 }
 
@@ -1565,39 +1580,11 @@ fn execute_attempt(
             "gateway host panicked during reconciliation".into(),
         ))
     });
-    if let Some(mut deferred) = progress.take_deferred_stage() {
-        let planned = plan_deferred_stage(&progress, &deferred, &physical);
-        let recorded = match planned {
-            Err(error) => Err(error),
-            Ok(()) => {
-                let early = physical.as_ref().ok().and_then(|gateway| {
-                    publish_ready_while_stage_finishes(executor, receipt, gateway)
-                });
-                let stage_result = if early.is_some() {
-                    progress.journal.while_lock_yielded(&mut || {
-                        deferred.publication_result(progress.events.as_ref())
-                    })
-                } else {
-                    deferred.publication_result(progress.events.as_ref())
-                };
-                match complete_deferred_stage(
-                    &progress,
-                    executor.host.as_ref(),
-                    &deferred,
-                    &physical,
-                    stage_result,
-                ) {
-                    Ok(()) => Ok(()),
-                    Err(error) => {
-                        if let Some(early) = early {
-                            restore_startup(executor, early);
-                        }
-                        Err(error)
-                    }
-                }
-            }
-        };
-        if let Err(error) = recorded {
+    let deferred = progress.take_deferred_stage();
+    if let (Ok(gateway), Some(mut deferred)) = (&physical, deferred) {
+        if let Err(error) =
+            publish_runtime_behind_ready(executor, receipt, &progress, gateway, &mut deferred)
+        {
             physical = Err(error);
         }
     }

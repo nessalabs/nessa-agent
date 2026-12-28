@@ -24,14 +24,22 @@ Unsettled == Live /\ ~stage.settled
 NoStartupChange == UNCHANGED <<inputs, phase>>
 Working == Unsettled /\ NoStartupChange
 
+DropUnmatchedLaunch ==
+    /\ Working
+    /\ identity = "NoMatch"
+    /\ stage.plan = "Pending"
+    /\ stage' = [stage EXCEPT !.plan = "NotAsked", !.early = "Skipped", !.labelLock = FALSE]
+
 AcceptPlan ==
     /\ Working
+    /\ identity = "Match"
     /\ stage.plan = "Pending"
     /\ candidate = "Correlated"
     /\ stage' = [stage EXCEPT !.plan = "Accepted"]
 
 RefusePlan ==
     /\ Working
+    /\ identity = "Match"
     /\ stage.plan = "Pending"
     /\ stage' = [stage EXCEPT !.plan = "Refused", !.early = "Skipped", !.labelLock = FALSE]
 
@@ -40,7 +48,6 @@ PublishEarlyReady ==
     /\ UNCHANGED inputs
     /\ stage.early = "Undecided"
     /\ stage.plan = "Accepted"
-    /\ identity = "Match"
     /\ owner = "Current"
     /\ phase' = "Ready"
     /\ stage' = [stage EXCEPT !.early = "Published", !.revision = 1]
@@ -49,7 +56,7 @@ SkipEarlyReady ==
     /\ Working
     /\ stage.early = "Undecided"
     /\ stage.plan = "Accepted"
-    /\ (identity = "NoMatch" \/ owner = "Unavailable")
+    /\ owner = "Unavailable"
     /\ stage' = [stage EXCEPT !.early = "Skipped"]
 
 LaunchCopy ==
@@ -127,7 +134,7 @@ AuditFailed ==
 SettleAttempt ==
     /\ Unsettled
     /\ UNCHANGED inputs
-    /\ (AuditFailed \/ stage.outcome = "Acknowledged")
+    /\ (stage.plan = "NotAsked" \/ AuditFailed \/ stage.outcome = "Acknowledged")
     /\ phase' = IF owner = "Unavailable" THEN phase
                 ELSE IF identity = "Match" /\ ~AuditFailed THEN "Ready" ELSE "Failed"
     /\ stage' = [stage EXCEPT !.settled = TRUE,
@@ -150,7 +157,7 @@ RecoverStage ==
     /\ stage' = [stage EXCEPT !.recovery = "Observed"]
 
 Next ==
-    \/ AcceptPlan \/ RefusePlan \/ PublishEarlyReady \/ SkipEarlyReady \/ LaunchCopy
+    \/ DropUnmatchedLaunch \/ AcceptPlan \/ RefusePlan \/ PublishEarlyReady \/ SkipEarlyReady \/ LaunchCopy
     \/ ForwardProgress \/ ReceiveWorkerResult \/ LoseWorkerResult \/ ReleaseLabelLock
     \/ PruneUnderLabelLock \/ RecordCompletion \/ RecordObservation
     \/ RecordOutcome \/ SettleAttempt \/ InterruptStage \/ RecoverStage
@@ -160,6 +167,7 @@ Spec == Init /\ [][Next]_vars
 AcceptedPlanIsCorrelated == stage.plan = "Accepted" => candidate = "Correlated"
 ReadyNeedsPlan == stage.early = "Published" => stage.plan = "Accepted"
 ReadyNeedsIdentity == phase = "Ready" => identity = "Match" /\ owner = "Current"
+CopyNeedsIdentity == stage.launches > 0 => identity = "Match"
 PlanBeforeCopy == stage.launches > 0 => stage.plan = "Accepted"
 EarlyDecisionBeforeLaunch == stage.earlyAtLaunch # "Undecided"
 CompletionNeedsResult == stage.completion # "None" => stage.result # "None"

@@ -148,7 +148,13 @@ async function render({
                 </article>
                 <OwnWords />
               </IssueAnswering>
-              <DecisionsHost open={viewer} on={{ sessionId: "a" }} onClose={() => {}} />
+              <DecisionsHost
+                host="browser"
+                surface="browser"
+                open={viewer}
+                on={{ sessionId: "a" }}
+                onClose={() => {}}
+              />
             </DecisionAnswersProvider>
           </DecisionsProvider>
         </ClockProvider>
