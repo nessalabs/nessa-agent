@@ -213,13 +213,17 @@ export default function GithubIssuesView({
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set())
   const [stuck, setStuck] = useState(false)
   const [popover, setPopover] = useState<OpenPopover | null>(null)
-  const [modalRef, setModalRef] = useState<{
+  const [modalRef, showModal] = useState<{
     readonly kind: FeedKind
     readonly key: string
   } | null>(null)
 
   const [codeOf, setCodeOf] = useState<string | null>(null)
   const [cameFromCode, setCameFromCode] = useState(false)
+  const setModalRef = useCallback((ref: typeof modalRef) => {
+    showModal(ref)
+    setCameFromCode(false)
+  }, [])
 
   const rootRef = useRef<HTMLDivElement>(null)
   const stickyRef = useRef<HTMLDivElement>(null)
@@ -469,7 +473,7 @@ export default function GithubIssuesView({
     }
     window.addEventListener("keydown", onKeyDown)
     return () => window.removeEventListener("keydown", onKeyDown)
-  }, [codeShown, modalItem, visibleList, popover, openPopoverAt])
+  }, [codeShown, modalItem, setModalRef, visibleList, popover, openPopoverAt])
 
   const activeFilters = kind === "issue" ? issueFilters : prFilters
   const activeFilterEntries = Object.entries(activeFilters).filter(
@@ -1145,14 +1149,8 @@ export default function GithubIssuesView({
           linkedItem={modalLinkedItem}
           startOnCode={cameFromCode}
           onSeeCode={(pull) => setCodeOf(pull.key)}
-          onClose={() => {
-            setModalRef(null)
-            setCameFromCode(false)
-          }}
-          onJump={(target) => {
-            setModalRef({ kind: target.kind, key: target.key })
-            setCameFromCode(false)
-          }}
+          onClose={() => setModalRef(null)}
+          onJump={(target) => setModalRef({ kind: target.kind, key: target.key })}
           renderIssueThread={renderIssueThread}
           renderPullReview={renderPullReview}
         />

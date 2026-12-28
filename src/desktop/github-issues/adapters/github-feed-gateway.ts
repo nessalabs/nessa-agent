@@ -239,14 +239,11 @@ async function readPullOnce(
   { wanted, onPart }: PullFilesFollower,
 ): Promise<PullAnswer> {
   const at = { repository, number }
-  const [told, first] = await Promise.all([
-    issues.getGithubPull(at),
-    issues.listGithubPullFiles(at),
-  ])
+  const told = await issues.getGithubPull(at)
   const { head } = told
   const { additions, deletions } = told.pull
   const lines = { additions, deletions }
-  let answer = first
+  let answer = await issues.listGithubPullFiles(at)
   let read: PullRead<PullFile> = { head, files: [], sure: true }
   for (;;) {
     const items = await Promise.all(answer.items.map((file) => pullFile(file, head)))

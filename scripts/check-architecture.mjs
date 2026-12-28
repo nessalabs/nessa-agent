@@ -459,7 +459,10 @@ for (const violation of composerBudgetViolations(readFileSync(stylesheet, "utf8"
   fail(stylesheet, violation)
 }
 
-for (const file of walk(src))
+const stylesheets = readdirSync(src, { recursive: true }).filter((name) =>
+  name.endsWith(".css"),
+)
+for (const file of stylesheets.map((name) => join(src, name)))
   for (const violation of hasReachViolations(file, readText(file))) fail(file, violation)
 
 const architecture = join(root, "scripts", "architecture")

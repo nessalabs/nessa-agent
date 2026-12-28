@@ -18,6 +18,9 @@ test("a rule that ends in a tag, anything, or a slot after :has() is refused", (
     ".row:has(.pill) .chip > :is(span:not([aria-hidden]), svg)",
     ".a:has(.b) .c, .d:has(.e) p",
     ".a:has(.b) [role]",
+    ":is(.row:has(.menu) > span)",
+    ":where(.row:has(.menu) > span):hover",
+    ".row:has(.menu) > :is(.words, svg):hover",
   ])
     assert.equal(count(selector), 1, selector)
 })
@@ -36,6 +39,10 @@ test("a rule that ends in a name of its own passes", () => {
     "html:has(.page) body",
     ".row > span",
     ".row span:has(> .icon)",
+    ".row:has(.menu) > :is(.words, .icon):hover",
+    ".row:has(.menu) > :not(:last-child):is(.words, .icon)",
+    ":is(.row:has(.menu) > .words)",
+    ".row:has(.menu) > span:is(.words)",
   ])
     assert.equal(count(selector), 0, selector)
 })

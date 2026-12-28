@@ -46,7 +46,7 @@ Sources:
 - GHPAGE-001: `verification/eval/desktop/stories/github-issues-page.ts`
 - GHPAGE-002: `a packaged window keeps the inline styles its policy allows` in
   `scripts/desktop/config.test.mjs`
-- GHPAGE-003, GHPAGE-005: `verification/eval/desktop/pull-request-code.ts`, run
-  in Chromium and WebKit
+- GHPAGE-003, GHPAGE-005: `verification/eval/desktop/pull-request-code.ts`, a
+  story each, run in Chromium and WebKit
 - GHPAGE-004, GHPAGE-006: `src/desktop/github-issues/adapters/github-feed-gateway.test.ts`
   and `src/desktop/github-issues/model/pull-changes.test.ts`

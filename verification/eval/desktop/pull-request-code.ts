@@ -1,7 +1,8 @@
 import assert from "node:assert/strict"
-import type { Page } from "playwright"
+import type { Locator, Page } from "playwright"
 import { startPreviewServer } from "../enterprise/preview-server.ts"
 import type { CheckContext, WindowEngine } from "../src/api.ts"
+import { waitFor } from "../src/index.ts"
 
 const PAGE = "/desktop.html"
 const LARGE = "Give each running job a lease"
@@ -30,9 +31,12 @@ async function lineNumbers(page: Page, path: string) {
   )
 }
 
-export async function pullRequestCode(
+type Context = Pick<CheckContext, "people" | "abort">
+
+async function withLargePull(
   engine: WindowEngine,
-  { people, abort }: Pick<CheckContext, "people" | "abort">,
+  { people, abort }: Context,
+  look: (page: Page, seeCode: Locator) => Promise<void>,
 ) {
   const preview = await startPreviewServer(abort)
   try {
@@ -60,51 +64,7 @@ export async function pullRequestCode(
         assert.equal(await seeCode.count(), 0, "the code replaces the pull request")
 
         await page.getByText("271 files").first().waitFor()
-        for (const layout of ["Unified", "Split"]) {
-          await page.getByRole("button", { name: layout, exact: true }).click()
-          const cells = await lineNumbers(page, LONG_NUMBERS)
-          assert.ok(
-            cells.some(({ digits }) => digits === 6),
-            `${layout}: six digits`,
-          )
-          assert.deepEqual(
-            cells.filter(({ over }) => over > 0),
-            [],
-            `${layout}: every number fits its column`,
-          )
-          const places = new Set(
-            cells.map(({ top, left }) => `${Math.round(top)}:${left}`),
-          )
-          assert.equal(places.size, cells.length, `${layout}: no two on one spot`)
-          process.stderr.write(
-            `pull-request-code ${engine} ${layout}: ${cells.length} line numbers, none over its column\n`,
-          )
-        }
-
-        for (const [path, reason] of HELD_BACK) {
-          const file = page.locator(`[data-slot=diff-file][data-path="${path}"]`)
-          await file.evaluate((section) => section.scrollIntoView({ block: "end" }))
-          await file.getByText(reason).waitFor()
-        }
-
-        await page.setViewportSize({ width: 900, height: 700 })
-        const split = await page
-          .getByRole("button", { name: "Split", exact: true })
-          .boundingBox()
-        const close = await page.getByRole("button", { name: "Close" }).boundingBox()
-        assert.ok(split && close, "the layout switch and Close are drawn")
-        assert.ok(
-          split.x + split.width <= close.x,
-          `at 900 with the files open, Split ends at ${split.x + split.width} and Close starts at ${close.x}`,
-        )
-
-        await page.keyboard.press("Escape")
-        await page.locator("[data-changes-view]").waitFor({ state: "detached" })
-        await seeCode.waitFor()
-        assert.ok(
-          await seeCode.evaluate((button) => button === document.activeElement),
-          "Code has the focus again",
-        )
+        await look(page, seeCode)
       } finally {
         await context.close()
       }
@@ -114,4 +74,76 @@ export async function pullRequestCode(
   } finally {
     await preview.close()
   }
+}
+
+export function pullRequestLineNumbers(engine: WindowEngine, context: Context) {
+  return withLargePull(engine, context, async (page) => {
+    for (const layout of ["Unified", "Split"]) {
+      await page.getByRole("button", { name: layout, exact: true }).click()
+      const cells = await lineNumbers(page, LONG_NUMBERS)
+      assert.ok(
+        cells.some(({ digits }) => digits === 6),
+        `${layout}: six digits`,
+      )
+      assert.deepEqual(
+        cells.filter(({ over }) => over > 0),
+        [],
+        `${layout}: every number fits its column`,
+      )
+      const places = new Set(cells.map(({ top, left }) => `${Math.round(top)}:${left}`))
+      assert.equal(places.size, cells.length, `${layout}: no two on one spot`)
+      process.stderr.write(
+        `pull-request-code ${engine} ${layout}: ${cells.length} line numbers, none over its column\n`,
+      )
+    }
+  })
+}
+
+export function pullRequestCode(engine: WindowEngine, context: Context) {
+  return withLargePull(engine, context, async (page, seeCode) => {
+    const tree = page.locator("[data-slot=file-tree]")
+    const passed = () =>
+      tree.evaluate((held) =>
+        Math.max(
+          ...[...(held.firstElementChild?.shadowRoot?.querySelectorAll("*") ?? [])].map(
+            (node) => node.scrollTop,
+          ),
+        ),
+      )
+    await tree.hover()
+    await page.mouse.wheel(0, 400)
+    await waitFor(
+      passed,
+      (top) => top > 0,
+      context.abort,
+      "the wheel to move the file list",
+    )
+    await page.mouse.wheel(0, -800)
+    await waitFor(passed, (top) => top === 0, context.abort, "the wheel to move it back")
+
+    for (const [path, reason] of HELD_BACK) {
+      const file = page.locator(`[data-slot=diff-file][data-path="${path}"]`)
+      await file.evaluate((section) => section.scrollIntoView({ block: "end" }))
+      await file.getByText(reason).waitFor()
+    }
+
+    await page.setViewportSize({ width: 900, height: 700 })
+    const split = await page
+      .getByRole("button", { name: "Split", exact: true })
+      .boundingBox()
+    const close = await page.getByRole("button", { name: "Close" }).boundingBox()
+    assert.ok(split && close, "the layout switch and Close are drawn")
+    assert.ok(
+      split.x + split.width <= close.x,
+      `at 900 with the files open, Split ends at ${split.x + split.width} and Close starts at ${close.x}`,
+    )
+
+    await page.keyboard.press("Escape")
+    await page.locator("[data-changes-view]").waitFor({ state: "detached" })
+    await seeCode.waitFor()
+    assert.ok(
+      await seeCode.evaluate((button) => button === document.activeElement),
+      "Code has the focus again",
+    )
+  })
 }

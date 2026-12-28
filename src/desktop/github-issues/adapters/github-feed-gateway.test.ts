@@ -237,6 +237,24 @@ describe("a pull request's files", () => {
     expect(outcome.read.files.map((file) => file.path)).toEqual(["read-2"])
   })
 
+  it("asks for the files only once it knows the commit they should be of", async () => {
+    const heads = [commit(1), commit(2)]
+    let known = commit(1)
+    const { gateway } = over({
+      "github.getPull": async () => {
+        await Promise.resolve()
+        known = heads.shift() ?? commit(2)
+        return told(known)
+      },
+      "github.listPullFiles": () => ({
+        items: [changed(`of-${known}`, { status: "deleted" })],
+      }),
+    })
+    const outcome = await gateway.readPullFiles?.(agent, 90, follow().follower)
+    if (!outcome?.ok) throw new Error("refused")
+    expect(outcome.read.files.map((file) => file.path)).toEqual([`of-${commit(2)}`])
+  })
+
   it("says the list is not whole when lines are missing from it", async () => {
     const { gateway } = over({
       "github.getPull": () => told(commit(1), 400),
