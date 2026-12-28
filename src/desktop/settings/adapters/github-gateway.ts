@@ -1,3 +1,4 @@
+import { GITHUB_POLL_MS } from "./gateway-defaults"
 import {
   GithubConnectEnd,
   GithubRefusalCode,
@@ -121,7 +122,7 @@ export function githubGateway(options: {
     }
   }
   return {
-    pollMs: options.pollMs ?? 2_000,
+    pollMs: options.pollMs ?? GITHUB_POLL_MS,
     read: () => ask((issues) => issues.getGithubStatus()),
     connect: () => ask((issues) => issues.connectGithub()),
     cancel: () => ask((issues) => issues.cancelGithubConnect()),

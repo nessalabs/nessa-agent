@@ -4,6 +4,7 @@ import {
   type BoatStatus,
   type ClientGroups,
 } from "@nessa/client/internal"
+import { BOAT_POLL_MS } from "./gateway-defaults"
 export interface BoatGateway {
   read(): Promise<BoatStatus>
   signIn(): Promise<BoatStatus>
@@ -19,7 +20,7 @@ export function boatSignInUnavailable(cause: unknown): boolean {
 export function boatGateway(
   connected: () => Promise<Pick<ClientGroups, "machines">>,
   open: (url: string) => void,
-  pollMs = 2000,
+  pollMs = BOAT_POLL_MS,
 ): BoatGateway {
   return {
     read: async () => (await connected()).machines.getBoatStatus(),

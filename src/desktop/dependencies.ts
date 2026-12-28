@@ -1,5 +1,20 @@
 import type { CloudSources } from "./cloud"
 import { lazyCode } from "./lazy/lazy-code"
+import { cachedLoad, lazyAsyncGateway, lazySubscription } from "./lazy/lazy-gateway"
+import {
+  AWS_SETUP_POLL_MS,
+  AWS_SIGN_IN_OPENING_POLL_MS,
+  AWS_SIGN_IN_POLL_MS,
+} from "./devices/adapters/aws-setup-defaults"
+import {
+  BOAT_POLL_MS,
+  GITHUB_POLL_MS,
+  LINKED_DEVICES_POLL_MS,
+  LINKED_DEVICES_SWITCH_WAIT_MS,
+  MCP_SERVERS_LIMITS,
+  NESSA_CLOUD_POLL_MS,
+} from "./settings/adapters/gateway-defaults"
+import { CHANNEL_GATEWAY_ISSUE_SOURCES } from "./workspace/adapters/gateway/channel-gateway-defaults"
 import {
   gatewayStandings,
   loadedLiveDocs,
@@ -370,13 +385,15 @@ export function createDesktopDependencies(
   const terminalSignIn =
     options.terminalSignIn && gatewaySignIn(() => readinessClient, options.terminalSignIn)
   const localChannels = source
-    ? lazyAsyncGateway(() =>
-        settingsGatewaysCode.request().then((gateways) =>
-          gateways.channelGateway({
-            connected: () => source.connected(),
-            agents: () => source.agents(),
-          }),
-        ),
+    ? lazyAsyncGateway(
+        () =>
+          settingsGatewaysCode.request().then((gateways) =>
+            gateways.channelGateway({
+              connected: () => source.connected(),
+              agents: () => source.agents(),
+            }),
+          ),
+        { issueSources: CHANNEL_GATEWAY_ISSUE_SOURCES },
       )
     : undefined
   const localTerminals = source
@@ -593,13 +610,25 @@ export function createDesktopDependencies(
       })
     : undefined
   const linkedDevices = source
-    ? lazyAsyncGateway<LinkedDevicesGateway>(() =>
-        settingsGatewaysCode
-          .request()
-          .then((gateways) =>
-            gateways.linkedDevicesGateway({ connected: () => source.connected(), after }),
+    ? (() => {
+        const load = cachedLoad(() =>
+          settingsGatewaysCode
+            .request()
+            .then((gateways) =>
+              gateways.linkedDevicesGateway({
+                connected: () => source.connected(),
+                after,
+              }),
+            ),
+        )
+        return lazyAsyncGateway<LinkedDevicesGateway>(load, {
+          pollMs: LINKED_DEVICES_POLL_MS,
+          switchWaitMs: LINKED_DEVICES_SWITCH_WAIT_MS,
+          follow: lazySubscription((handler) =>
+            load().then((gateway) => gateway.follow(handler)),
           ),
-      )
+        })
+      })()
     : undefined
   const devices =
     source && linkedDevices
@@ -748,12 +777,18 @@ export function createDesktopDependencies(
   ): WorkspaceSettingsGateways => {
     const open = options.openInBrowser ?? openInBrowser(false)
     const calls = connected
+    const loadMcpServers = cachedLoad(() =>
+      settingsGatewaysCode
+        .request()
+        .then((gateways) => gateways.mcpServersGateway({ connected, after })),
+    )
     return {
-      mcpServers: lazyAsyncGateway<McpServersGateway>(() =>
-        settingsGatewaysCode
-          .request()
-          .then((gateways) => gateways.mcpServersGateway({ connected, after })),
-      ),
+      mcpServers: lazyAsyncGateway<McpServersGateway>(loadMcpServers, {
+        limits: MCP_SERVERS_LIMITS,
+        follow: lazySubscription((handler) =>
+          loadMcpServers().then((gateway) => gateway.follow(handler)),
+        ),
+      }),
       agentRuntimes: lazyAsyncGateway<AgentRuntimesGateway>(() =>
         settingsGatewaysCode
           .request()
@@ -771,7 +806,7 @@ export function createDesktopDependencies(
           settingsGatewaysCode
             .request()
             .then((gateways) => gateways.boatGateway(calls, open)),
-        { open },
+        { open, pollMs: BOAT_POLL_MS },
       ),
       nessaCloud: lazyAsyncGateway<NessaCloudGateway>(
         () =>
@@ -783,7 +818,7 @@ export function createDesktopDependencies(
               }
             }),
           ),
-        { open },
+        { open, pollMs: NESSA_CLOUD_POLL_MS },
       ),
       cloud: {
         usage: gatewayUsage({ connected: calls, changes: [windowReturns(window)] }),
@@ -861,10 +896,12 @@ export function createDesktopDependencies(
           .request()
           .then((gateways) => gateways.awayKeysGateway(calls)),
       ),
-      github: lazyAsyncGateway<GithubGateway>(() =>
-        settingsGatewaysCode
-          .request()
-          .then((gateways) => gateways.githubGateway({ connected: calls })),
+      github: lazyAsyncGateway<GithubGateway>(
+        () =>
+          settingsGatewaysCode
+            .request()
+            .then((gateways) => gateways.githubGateway({ connected: calls })),
+        { pollMs: GITHUB_POLL_MS },
       ),
     }
   }
@@ -925,13 +962,20 @@ export function createDesktopDependencies(
     cookieHelpers: options.cookieHelpers,
     launchSources:
       source && options.mockAgents !== false
-        ? lazyAsyncGateway<LaunchSourcesGateway>(() =>
-            settingsGatewaysCode
-              .request()
-              .then((gateways) =>
-                gateways.launchSourcesGateway({ connected: () => source.connected() }),
+        ? (() => {
+            const load = cachedLoad(() =>
+              settingsGatewaysCode
+                .request()
+                .then((gateways) =>
+                  gateways.launchSourcesGateway({ connected: () => source.connected() }),
+                ),
+            )
+            return lazyAsyncGateway<LaunchSourcesGateway>(load, {
+              onReconnected: lazySubscription((listener) =>
+                load().then((gateway) => gateway.onReconnected(listener)),
               ),
-          )
+            })
+          })()
         : undefined,
     terminalResume: source
       ? lazyAsyncGateway<TerminalResumeGateway>(() =>
@@ -1143,53 +1187,20 @@ const settingsGatewaysCode = lazyCode(
   () => import("./settings/adapters/lazy-settings-gateways"),
 )
 
-function lazyAsyncGateway<T extends object>(
-  load: () => Promise<T>,
-  overrides?: NoInfer<Partial<T>>,
-): T {
-  let loading: Promise<T> | undefined
-  const ready = () =>
-    (loading ??= load().catch((cause: unknown) => {
-      loading = undefined
-      throw cause
-    }))
-  return new Proxy({} as T, {
-    get(_target, key) {
-      if (key === "then" || typeof key === "symbol") return undefined
-      if (overrides && Object.hasOwn(overrides, key))
-        return (overrides as Record<string, unknown>)[key]
-      return (...args: unknown[]) =>
-        ready().then((gateway) => {
-          if (!Object.hasOwn(gateway, key))
-            throw new Error(`Missing lazy gateway method ${key}`)
-          const member = (gateway as Record<string, unknown>)[key]
-          if (typeof member !== "function")
-            throw new Error(`Lazy gateway member ${key} is not callable`)
-          return (member as (...callArgs: unknown[]) => unknown).apply(gateway, args)
-        })
-    },
-  })
-}
-
 function lazyAwsSetup(
   load: () => Promise<AwsSetupGateway>,
   timeZone: string,
   open: (url: string) => void,
 ): AwsSetupGateway {
-  let loading: Promise<AwsSetupGateway> | undefined
-  const ready = () =>
-    (loading ??= load().catch((cause: unknown) => {
-      loading = undefined
-      throw cause
-    }))
+  const ready = cachedLoad(load)
   return lazyAsyncGateway<AwsSetupGateway>(ready, {
-    pollMs: 2_000,
+    pollMs: AWS_SETUP_POLL_MS,
     signIn: lazyAsyncGateway<AwsSignInGateway>(
       () => ready().then((gateway) => gateway.signIn),
       {
         timeZone,
-        pollMs: 1_000,
-        openingPollMs: 250,
+        pollMs: AWS_SIGN_IN_POLL_MS,
+        openingPollMs: AWS_SIGN_IN_OPENING_POLL_MS,
         open,
       },
     ),
