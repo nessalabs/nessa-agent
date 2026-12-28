@@ -15,6 +15,9 @@ import {
 import {
   modelForNextTurn,
   paneShowingSession,
+  sessionOf,
+  withSession,
+  withSessions,
   type WorkspaceState,
 } from "../workspace-state"
 import { closePane, createDraft, openBeside, openSession } from "./panes"
@@ -1391,5 +1394,54 @@ describe("batched session summary updates", () => {
     const repeated = applyBatched(batched, chunks)
     expect(repeated).toBe(batched)
     expect(repeated.sessions).toBe(batched.sessions)
+  })
+
+  it("places summaries through one batch-capable owner across withSession, withSessions, and updatesReceived", () => {
+    const moving = chatPlacesHeard(loaded(), {
+      places: [
+        {
+          sessionId: "m1",
+          work: "here",
+          boxId: null,
+          trouble: null,
+          told: null,
+          folderAsk: { askId: "a1", path: "/tmp", why: "read" },
+        },
+      ],
+    })
+    const own = summary("m1", "desktop", 900, "idle", { revision: 2 })
+    const guest: SessionSummary = {
+      ...summary("g-place", "desktop", 901, "idle", { revision: 2 }),
+      access: "read",
+    }
+    const viaSingle = withSession(withSession(moving, own), guest)
+    const viaBatch = withSessions(moving, [own, guest])
+    const viaUpdates = updatesReceived(moving, { sessions: [own, guest] })
+    expect(viaBatch).toEqual(viaSingle)
+    expect(viaUpdates).toEqual(viaSingle)
+    expect(viaBatch.sessions.m1?.status).toBe("needs-you")
+    expect(viaBatch.sessions.m1?.statusWithoutAsk).toBe("idle")
+    expect(viaBatch.guests["g-place"]?.revision).toBe(2)
+    expect(
+      withSessions(viaBatch, [viaBatch.sessions.m1!, viaBatch.guests["g-place"]!]),
+    ).toBe(viaBatch)
+  })
+
+  it("preserves __proto__ as an own property in sessions and guests tables", () => {
+    const base = loaded()
+    const protoSession = summary("__proto__", "desktop", 900, "idle", { revision: 2 })
+    const afterSession = updatesReceived(base, { sessions: [protoSession] })
+    expect(Object.hasOwn(afterSession.sessions, "__proto__")).toBe(true)
+    expect(Object.getPrototypeOf(afterSession.sessions)).toBe(Object.prototype)
+    expect(sessionOf(afterSession, "__proto__")).toBe(protoSession)
+
+    const protoGuest: SessionSummary = {
+      ...summary("__proto__", "desktop", 905, "running", { revision: 3 }),
+      access: "read",
+    }
+    const afterGuest = updatesReceived(base, { sessions: [protoGuest] })
+    expect(Object.hasOwn(afterGuest.guests, "__proto__")).toBe(true)
+    expect(Object.getPrototypeOf(afterGuest.guests)).toBe(Object.prototype)
+    expect(sessionOf(afterGuest, "__proto__")).toBe(protoGuest)
   })
 })

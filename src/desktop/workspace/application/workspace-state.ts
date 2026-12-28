@@ -514,14 +514,20 @@ export function listedSessions(state: WorkspaceState): SessionSummary[] {
   return Object.values(state.sessions)
 }
 
+export function setOwn<T>(record: Record<string, T>, key: string, value: T): void {
+  Object.defineProperty(record, key, {
+    value,
+    enumerable: true,
+    writable: true,
+    configurable: true,
+  })
+}
+
 export function withSession(
   state: WorkspaceState,
   given: SessionSummary,
 ): WorkspaceState {
-  const session = askedStatus(given, placeOfChat(state.chatPlaces, given.id))
-  const list = session.access === undefined ? "sessions" : "guests"
-  if (entry(state[list], session.id) === session) return state
-  return { ...state, [list]: { ...state[list], [session.id]: session } }
+  return withSessions(state, [given])
 }
 
 export function withSessions(
@@ -533,10 +539,13 @@ export function withSessions(
   for (const given of givenList) {
     const session = askedStatus(given, placeOfChat(state.chatPlaces, given.id))
     if (session.access === undefined) {
-      if (entry(sessions ?? state.sessions, session.id) !== session)
-        (sessions ??= { ...state.sessions })[session.id] = session
+      if (entry(sessions ?? state.sessions, session.id) !== session) {
+        sessions ??= { ...state.sessions }
+        setOwn(sessions, session.id, session)
+      }
     } else if (entry(guests ?? state.guests, session.id) !== session) {
-      ;(guests ??= { ...state.guests })[session.id] = session
+      guests ??= { ...state.guests }
+      setOwn(guests, session.id, session)
     }
   }
   if (sessions === null && guests === null) return state
