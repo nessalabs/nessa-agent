@@ -2,7 +2,7 @@
 
 `nessa-backup-verify --bundle ABSOLUTE_PATH --mac-key-file ABSOLUTE_PATH`
 checks an existing export cut without starting the gateway. From a checkout, run
-`cargo run -p nessa-server --bin nessa-backup-verify -- --bundle ABSOLUTE_PATH --mac-key-file ABSOLUTE_PATH`.
+`cargo run -p nessa-server-backup --bin nessa-backup-verify -- --bundle ABSOLUTE_PATH --mac-key-file ABSOLUTE_PATH`.
 The command is a separate build target; this milestone does not change release packaging. Both paths are
 explicit. The key file contains the existing 32 raw HMAC key bytes; it is read,
 not created, recovered or copied into the bundle. The verifier has no profile,

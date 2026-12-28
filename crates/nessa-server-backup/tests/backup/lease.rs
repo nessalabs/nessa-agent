@@ -3,8 +3,8 @@ use std::time::Duration;
 
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 
-use crate::conversation::application::{ConversationCaller, ExportHoldFailure};
 use crate::conversation_test_support::image_fixture;
+use nessa_conversation::application::{ConversationCaller, ExportHoldFailure};
 
 #[tokio::test]
 async fn a_mutation_during_the_hold_waits_until_release() {

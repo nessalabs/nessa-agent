@@ -354,7 +354,7 @@
     "item": "`backup/` deletion inventory, inventory decisions, restore pointer, flocks",
     "sites": [
       "crates/nessa-backup/src/infrastructure/log.rs",
-      "crates/nessa-server/src/composition/backup/committed.rs"
+      "crates/nessa-server-backup/src/backup/committed.rs"
     ],
     "parts": [
       {
@@ -372,10 +372,10 @@
     "sites": [
       "crates/nessa-backup/src/infrastructure/snapshot.rs",
       "crates/nessa-backup/src/infrastructure/quarantine.rs",
-      "crates/nessa-server/src/composition/serving_restore.rs",
-      "crates/nessa-server/src/composition/stress_restore.rs",
-      "crates/nessa-server/src/composition/restore_command.rs",
-      "crates/nessa-server/src/composition/backup/gateway.rs",
+      "crates/nessa-server-backup/src/serving_restore.rs",
+      "crates/nessa-server-backup/src/stress_restore.rs",
+      "crates/nessa-server-backup/src/restore_command.rs",
+      "crates/nessa-server-backup/src/backup/gateway.rs",
       "crates/nessa-backup/src/infrastructure/snapshot_file.rs"
     ],
     "parts": [

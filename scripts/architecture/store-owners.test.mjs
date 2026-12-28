@@ -86,14 +86,8 @@ test("a store incarnation written outside its three writers is refused", () => {
       '"DELETE FROM r WHERE a = 1 AND r.store_incarnation = ?2"',
     ],
     ["crates/nessa-r/src/check.rs", "if lease.store_incarnation == other {"],
-    [
-      "crates/nessa-server/src/composition/restore_command.rs",
-      "write_fresh_incarnation(ns)",
-    ],
-    [
-      "crates/nessa-server/src/composition/serving_restore.rs",
-      "write_fresh_incarnation(ns)",
-    ],
+    ["crates/nessa-server-backup/src/restore_command.rs", "write_fresh_incarnation(ns)"],
+    ["crates/nessa-server-backup/src/serving_restore.rs", "write_fresh_incarnation(ns)"],
     ["crates/nessa-deployment/tests/leadership.rs", "lease.adopt_restore(store)"],
   ])
   assert.deepEqual(

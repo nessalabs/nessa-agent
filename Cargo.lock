@@ -6904,6 +6904,7 @@ dependencies = [
  "nessa-sandbox-host",
  "nessa-sdk",
  "nessa-secrets",
+ "nessa-server-backup",
  "nessa-session-view",
  "nessa-shared-docs",
  "nessa-simulators",
@@ -6936,6 +6937,36 @@ dependencies = [
  "uuid",
  "workspace_sdk",
  "zeroize",
+]
+
+[[package]]
+name = "nessa-server-backup"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "libc",
+ "nessa-artifacts",
+ "nessa-attachments",
+ "nessa-auth",
+ "nessa-backup",
+ "nessa-conversation",
+ "nessa-conversation-stores",
+ "nessa-data",
+ "nessa-gateway-host",
+ "nessa-issues",
+ "nessa-local-storage",
+ "nessa-sdk",
+ "nessa-session-view",
+ "nessa-telemetry",
+ "nessa-timer",
+ "nessa-types",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "time",
+ "tokio",
+ "uuid",
 ]
 
 [[package]]
