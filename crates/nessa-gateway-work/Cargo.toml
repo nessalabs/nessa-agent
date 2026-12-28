@@ -61,7 +61,7 @@ serde_json = "1"
 
 [dev-dependencies]
 axum = { version = "0.8", features = ["ws"] }
-rusqlite = { version = "0.40", default-features = false, features = ["bundled"] }
+rusqlite = { version = "0.44", default-features = false, features = ["bundled"] }
 nessa-artifacts = { path = "../nessa-artifacts", features = ["test-support"] }
 nessa-conversation = { path = "../nessa-conversation", features = ["test-support"] }
 nessa-conversation-local = { path = "../nessa-conversation-local", features = ["test-support"] }

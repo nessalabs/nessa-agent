@@ -5,5 +5,13 @@ max-threads = 2
 filter = 'package(nessa-acp) & test(/^tests::contracts::/)'
 test-group = 'acp-contracts'
 
+[profile.ci]
+fail-fast = false
+retries = 0
+slow-timeout = { period = "60s", terminate-after = 5 }
+status-level = "fail"
+final-status-level = "slow"
+failure-output = "immediate-final"
+
 [profile.spec.junit]
 path = "junit.xml"

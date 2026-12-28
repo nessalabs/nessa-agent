@@ -3416,14 +3416,14 @@ async fn an_unmarked_chat_cannot_be_read_and_can_be_deleted() {
     use std::task::{Context, Poll, Waker};
 
     fn notice(watch: &mut CommittedChangeWatch) -> ChangeWatchState {
-        let mut wait = Box::pin(watch.changed());
+        let mut wait = std::pin::pin!(watch.changed());
         match wait.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
             Poll::Ready(state) => state,
             Poll::Pending => panic!("expected a committed record notice"),
         }
     }
     fn quiet(watch: &mut CommittedChangeWatch) {
-        let mut wait = Box::pin(watch.changed());
+        let mut wait = std::pin::pin!(watch.changed());
         assert!(matches!(
             wait.as_mut().poll(&mut Context::from_waker(Waker::noop())),
             Poll::Pending

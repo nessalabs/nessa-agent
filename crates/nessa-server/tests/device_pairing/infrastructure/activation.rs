@@ -23,6 +23,9 @@ use nessa_auth_pairing::{
 };
 use nessa_client_core::pairing::{NativeClientError, NativeEnrollmentClient};
 use nessa_conversation_stores::infrastructure::LocalReceiverAuthority;
+use nessa_device_pairing::alerts::application::{
+    AlertChange, AlertKind, DeviceToken, PushService, WantedAlerts,
+};
 use nessa_device_pairing::{
     application::{
         ActivationError, Approval, CleanupError, PairingReceivers, PublicationGuard,
@@ -951,6 +954,36 @@ async fn terminal_status_ends_the_device_record_and_allows_a_new_enrollment() {
     .unwrap()
     .unwrap();
     assert!(matches!(again, NativePairingStatus::Claimed(_)));
+    claimed.finish(&fixture).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn spec_phonealerts_004_cancelling_a_paired_phone_forgets_its_alerts() {
+    let (fixture, _) = fixture().await;
+    let claimed = Claimed::new(&fixture, "device").await;
+    let active = approve(&fixture, &claimed).await;
+    let credential = active.credential().unwrap().as_str().to_owned();
+    let wants = WantedAlerts {
+        token: DeviceToken::new(&"ab".repeat(32)).unwrap(),
+        service: PushService::Development,
+        kinds: [AlertKind::NeedsYou].into(),
+    };
+    let phone = AlertChange {
+        credential: &credential,
+        request: "set",
+        by: "phone",
+    };
+    fixture.gateway.phone_alerts().set(phone, wants).unwrap();
+    let phones = fixture.directory.path().join("phone-alerts/phones.json");
+    assert!(std::fs::read_to_string(&phones)
+        .unwrap()
+        .contains(&credential));
+    fixture
+        .gateway
+        .decide(&fixture.session, claimed.id, OwnerDecision::Cancel)
+        .await
+        .unwrap();
+    assert_eq!(std::fs::read_to_string(&phones).unwrap(), "{}");
     claimed.finish(&fixture).await;
 }
 

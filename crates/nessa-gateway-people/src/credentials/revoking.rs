@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use async_trait::async_trait;
 use nessa_auth::application::credential_admin::RevokeCredentialRequest;
 use nessa_auth::application::ports::AccessError;
@@ -9,7 +11,7 @@ use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_product_values::SharedRefusal;
 
 use super::refusals::FromCredentials;
-use super::{invalid, CredentialsArea, MOST_REQUEST_ID_BYTES};
+use super::{invalid, CredentialsArea, KeptForCredential, MOST_REQUEST_ID_BYTES};
 
 #[async_trait]
 impl Handle<CredentialsRevoke> for CredentialsArea {
@@ -62,17 +64,24 @@ impl CredentialsArea {
         }
         let by = caller.principal().as_str();
         let request = RevokeCredentialRequest {
-            request_id: params.request_id,
+            request_id: params.request_id.clone(),
             issuer_principal_id: by.to_owned(),
             credential_id: params.credential_id.clone(),
             revoked_at: self.clock.unix_seconds(),
         };
         let revoked = self.admin()?.revoke(request).await;
         let revoked = revoked.map_err(CredentialsRevokeError::asked)?;
-        if let Some(secrets) = &self.tunnel_secrets {
-            secrets
-                .revoke(credential, by)
-                .map_err(|_| Refused::Unknown(CredentialsRevokeError::AuditUnavailable))?;
+        let (kept, credential) = (self.kept.clone(), credential.clone());
+        let (by, request_id) = (by.to_owned(), params.request_id);
+        let forgotten = nessa_telemetry::blocking(move || {
+            let forget = |kept: &Arc<dyn KeptForCredential>| {
+                kept.forget(&credential, &by, &request_id).is_ok()
+            };
+            let still_kept = kept.iter().filter(|kept| !forget(kept)).count();
+            still_kept == 0
+        });
+        if !forgotten.await.unwrap_or(false) {
+            return Err(Refused::Unknown(CredentialsRevokeError::AuditUnavailable));
         }
         Ok(CredentialsRevokeResult {
             credential_id: params.credential_id,

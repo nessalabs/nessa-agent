@@ -604,6 +604,8 @@ export const areaMethodResults: Readonly<Record<string, readonly string[]>> = {
   "phones.getEndpoint": ["PhoneDiscovery"],
   "phones.authorize": ["PhoneAuthorizationStatus"],
   "phones.getAuthorization": ["PhoneAuthorizationStatus"],
+  "phoneAlerts.set": ["EmptyResult"],
+  "phoneAlerts.remove": ["EmptyResult"],
   "pairings.create": ["PairingsCreateResult"],
   "pairings.list": ["PairingsListResult"],
   "pairings.get": ["PairingOwnerStatus"],

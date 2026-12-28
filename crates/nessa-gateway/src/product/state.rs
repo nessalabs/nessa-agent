@@ -165,6 +165,7 @@ pub struct LinkingRoutes {
     pub relay: Option<nessa_protocol::relay::RelayAddress>,
     pub tunnel_secrets:
         Option<std::sync::Arc<dyn nessa_device_pairing::tunnel::application::DeviceTunnelSecrets>>,
+    pub phone_alerts: Option<Arc<dyn nessa_device_pairing::alerts::application::PhoneAlerts>>,
     pub peers: Option<Arc<PeerCommands>>,
     pub shared_chats: Option<Arc<dyn super::shared_chat::SharedChats>>,
 }
@@ -652,6 +653,14 @@ impl ProductRouteState {
         secrets: std::sync::Arc<dyn nessa_device_pairing::tunnel::application::DeviceTunnelSecrets>,
     ) -> Self {
         self.linking.tunnel_secrets = Some(secrets);
+        self
+    }
+
+    pub fn with_phone_alerts(
+        mut self,
+        alerts: Arc<dyn nessa_device_pairing::alerts::application::PhoneAlerts>,
+    ) -> Self {
+        self.linking.phone_alerts = Some(alerts);
         self
     }
 

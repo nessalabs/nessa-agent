@@ -244,6 +244,12 @@ impl Fixture {
                 tunnel_secrets: Arc::new(
                     nessa_device_pairing::tunnel::application::MemoryDeviceSecrets::new(),
                 ),
+                phone_alerts: Arc::new(
+                    nessa_device_pairing::alerts::infrastructure::FilePhoneAlerts::open(
+                        directory.path(),
+                        time.clone(),
+                    ),
+                ),
             })
             .unwrap(),
         );
@@ -324,6 +330,12 @@ impl Fixture {
                 identity,
                 tunnel_secrets: Arc::new(
                     nessa_device_pairing::tunnel::application::MemoryDeviceSecrets::new(),
+                ),
+                phone_alerts: Arc::new(
+                    nessa_device_pairing::alerts::infrastructure::FilePhoneAlerts::open(
+                        directory.path(),
+                        time.clone(),
+                    ),
                 ),
             })
             .unwrap(),

@@ -5,6 +5,7 @@ use crate::conversation::application::{
 use nessa_auth::application::ports::AccessError;
 use nessa_auth_pairing::adapters::pairing::{GatewayTrust, NativeTransport};
 use nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator;
+use nessa_device_pairing::alerts::infrastructure::FilePhoneAlerts;
 use nessa_protocol::pairing::{
     encode_frame,
     wire::{encode_request, NativePairingRequest},
@@ -125,6 +126,11 @@ async fn spec_ophone_003_a_request_is_refused_before_its_handler_once_the_phone_
     let terminal_host = Arc::new(crate::terminal::SystemTerminalHost);
     let desk = crate::composition::desk_area::desk(&state, None, terminal_host, None);
     state = state.with_areas(desk.routes);
+    let alerts = FilePhoneAlerts::open(&namespace.root(), Arc::new(SystemClock));
+    state = state.with_phone_alerts(Arc::new(alerts));
+    let devices = Arc::new(DeviceStore::new(Arc::clone(&registry)));
+    let alerts = crate::composition::machines_area::phone_alerts(&state, devices);
+    state = state.with_areas(alerts);
     let bound = bind(
         prepared,
         RuntimeDependencies::default().clock,
@@ -175,6 +181,17 @@ async fn spec_ophone_003_a_request_is_refused_before_its_handler_once_the_phone_
             administration["error"]["code"], "not_allowed",
             "{administration}"
         );
+        let alerts = json!({
+            "requestId": "alerts", "deviceToken": "ab".repeat(32),
+            "environment": "development", "kinds": ["needsYou"],
+        });
+        for (method, params) in [
+            ("phoneAlerts.set", alerts),
+            ("phoneAlerts.remove", json!({"requestId": "none"})),
+        ] {
+            let kept = probe.call(method, params);
+            assert_eq!(kept["ok"], true, "{method}: {kept}");
+        }
         policy.refuses.store(true, Ordering::SeqCst);
         let denied = probe.call("gateway.getHealth", json!({}));
         assert_eq!(denied["error"]["code"], "not_allowed", "{denied}");

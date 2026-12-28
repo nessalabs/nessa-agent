@@ -169,6 +169,12 @@ async fn signed_owner_phone_lost_observer_retains_late_pair_and_first_expiry_unt
             tunnel_secrets: Arc::new(
                 nessa_device_pairing::tunnel::application::MemoryDeviceSecrets::new(),
             ),
+            phone_alerts: Arc::new(
+                nessa_device_pairing::alerts::infrastructure::FilePhoneAlerts::open(
+                    &private,
+                    clock.clone(),
+                ),
+            ),
         })
         .unwrap(),
     );

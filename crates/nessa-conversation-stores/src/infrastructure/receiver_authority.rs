@@ -302,7 +302,7 @@ fn map_write_error(error: nessa_data::local::rusqlite::Error) -> ReceiverChangeE
     match error {
         Error::SqliteFailure(code, _)
             if matches!(
-                code.extended_code,
+                code.extended_code.get(),
                 ffi::SQLITE_CONSTRAINT_PRIMARYKEY | ffi::SQLITE_CONSTRAINT_UNIQUE
             ) =>
         {

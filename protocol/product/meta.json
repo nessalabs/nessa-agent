@@ -540,7 +540,9 @@
       "docs.join": "Whoever may read a doc may be in it.",
       "docs.keep": "Whoever may read a doc may be in it.",
       "docs.setPresence": "Whoever may read a doc may be in it.",
-      "docs.leave": "Whoever may read a doc may be in it."
+      "docs.leave": "Whoever may read a doc may be in it.",
+      "phoneAlerts.set": "Whoever may read chats may be told of them, and it keeps only the caller's own wish.",
+      "phoneAlerts.remove": "It forgets only the caller's own wish."
     },
     "pairedReader": ["sessions.history", "artifacts.read"],
     "gatewayReader": ["machines.read", "agents.read"],

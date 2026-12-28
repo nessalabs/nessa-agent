@@ -548,6 +548,83 @@ impl RunnerTokenSigner for SignedRunnerTokens {
     }
 }
 
+const GITHUB_APP: &str = "github-app";
+
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct StoredGithubApp {
+    app_id: u64,
+    slug: String,
+    owner: String,
+    private_key: String,
+}
+
+#[async_trait]
+impl nessa_github_access::GithubAppRegistry for DeploymentSecrets {
+    async fn read(
+        &self,
+    ) -> Result<
+        Option<nessa_github_access::GithubAppRegistration>,
+        nessa_github_access::RegistryFailure,
+    > {
+        use nessa_github::application::AppPrivateKey;
+        use nessa_github_access::{GithubAppRegistration, RegistryFailure};
+        let secrets = self.clone();
+        let found = nessa_telemetry::blocking(move || {
+            let at = SecretRef::new(SecretScope::Org, GITHUB_APP).map_err(|_| ())?;
+            secrets.store.load(&at).map_err(|_| ())
+        })
+        .await
+        .map_err(|_| RegistryFailure::Unavailable)?
+        .map_err(|()| RegistryFailure::Unavailable)?;
+        let Some(stored) = found else {
+            return Ok(None);
+        };
+        let read: StoredGithubApp = serde_json::from_slice(stored.body.expose())
+            .map_err(|_| RegistryFailure::Unavailable)?;
+        let key = AppPrivateKey::new(read.private_key).ok_or(RegistryFailure::Unavailable)?;
+        Ok(Some(GithubAppRegistration {
+            app_id: read.app_id,
+            slug: read.slug,
+            owner: read.owner,
+            key,
+        }))
+    }
+
+    async fn create(
+        &self,
+        registration: &nessa_github_access::GithubAppRegistration,
+    ) -> Result<nessa_github_access::Registered, nessa_github_access::RegistryFailure> {
+        use nessa_github_access::{Registered, RegistryFailure};
+        let body = Zeroizing::new(
+            serde_json::to_vec(&StoredGithubApp {
+                app_id: registration.app_id,
+                slug: registration.slug.clone(),
+                owner: registration.owner.clone(),
+                private_key: registration.key.expose().to_owned(),
+            })
+            .map_err(|_| RegistryFailure::Unavailable)?,
+        );
+        let secrets = self.clone();
+        nessa_telemetry::blocking(move || {
+            let at = SecretRef::new(SecretScope::Org, GITHUB_APP).map_err(|_| ())?;
+            match secrets.store.apply(
+                secrets.epoch,
+                &at,
+                SecretRevision::ABSENT,
+                &SecretBody::new(&body),
+            ) {
+                Ok(SecretApplied::Applied(_)) => Ok(Registered::Created),
+                Ok(SecretApplied::Stale(_)) => Ok(Registered::AlreadyRegistered),
+                Ok(SecretApplied::Deposed) | Err(_) => Err(()),
+            }
+        })
+        .await
+        .map_err(|_| RegistryFailure::Unavailable)?
+        .map_err(|()| RegistryFailure::Unavailable)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -883,82 +960,5 @@ mod tests {
             second.read(&sandbox_root_ca()).unwrap().unwrap().as_slice(),
             made.as_slice()
         );
-    }
-}
-
-const GITHUB_APP: &str = "github-app";
-
-#[derive(serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct StoredGithubApp {
-    app_id: u64,
-    slug: String,
-    owner: String,
-    private_key: String,
-}
-
-#[async_trait]
-impl nessa_github_access::GithubAppRegistry for DeploymentSecrets {
-    async fn read(
-        &self,
-    ) -> Result<
-        Option<nessa_github_access::GithubAppRegistration>,
-        nessa_github_access::RegistryFailure,
-    > {
-        use nessa_github::application::AppPrivateKey;
-        use nessa_github_access::{GithubAppRegistration, RegistryFailure};
-        let secrets = self.clone();
-        let found = nessa_telemetry::blocking(move || {
-            let at = SecretRef::new(SecretScope::Org, GITHUB_APP).map_err(|_| ())?;
-            secrets.store.load(&at).map_err(|_| ())
-        })
-        .await
-        .map_err(|_| RegistryFailure::Unavailable)?
-        .map_err(|()| RegistryFailure::Unavailable)?;
-        let Some(stored) = found else {
-            return Ok(None);
-        };
-        let read: StoredGithubApp = serde_json::from_slice(stored.body.expose())
-            .map_err(|_| RegistryFailure::Unavailable)?;
-        let key = AppPrivateKey::new(read.private_key).ok_or(RegistryFailure::Unavailable)?;
-        Ok(Some(GithubAppRegistration {
-            app_id: read.app_id,
-            slug: read.slug,
-            owner: read.owner,
-            key,
-        }))
-    }
-
-    async fn create(
-        &self,
-        registration: &nessa_github_access::GithubAppRegistration,
-    ) -> Result<nessa_github_access::Registered, nessa_github_access::RegistryFailure> {
-        use nessa_github_access::{Registered, RegistryFailure};
-        let body = Zeroizing::new(
-            serde_json::to_vec(&StoredGithubApp {
-                app_id: registration.app_id,
-                slug: registration.slug.clone(),
-                owner: registration.owner.clone(),
-                private_key: registration.key.expose().to_owned(),
-            })
-            .map_err(|_| RegistryFailure::Unavailable)?,
-        );
-        let secrets = self.clone();
-        nessa_telemetry::blocking(move || {
-            let at = SecretRef::new(SecretScope::Org, GITHUB_APP).map_err(|_| ())?;
-            match secrets.store.apply(
-                secrets.epoch,
-                &at,
-                SecretRevision::ABSENT,
-                &SecretBody::new(&body),
-            ) {
-                Ok(SecretApplied::Applied(_)) => Ok(Registered::Created),
-                Ok(SecretApplied::Stale(_)) => Ok(Registered::AlreadyRegistered),
-                Ok(SecretApplied::Deposed) | Err(_) => Err(()),
-            }
-        })
-        .await
-        .map_err(|_| RegistryFailure::Unavailable)?
-        .map_err(|()| RegistryFailure::Unavailable)
     }
 }

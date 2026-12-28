@@ -54,8 +54,8 @@ uuid = { version = "1", features = ["v4"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
-pty-runtime = { git = "https://github.com/nessalabs/pty-runtime", rev = "c68837e2b7bf1c9009e1a4587a1a58107ec0425c", optional = true, default-features = false, features = ["ghostty"] }
-pty-runtime-infrastructure = { git = "https://github.com/nessalabs/pty-runtime", rev = "c68837e2b7bf1c9009e1a4587a1a58107ec0425c", optional = true, features = ["ghostty"] }
+pty-runtime = { git = "https://github.com/nessalabs/pty-runtime", rev = "4ad1c58c5fa4c7e639550c07764a0b84eaeb95a5", optional = true, default-features = false, features = ["ghostty"] }
+pty-runtime-infrastructure = { git = "https://github.com/nessalabs/pty-runtime", rev = "4ad1c58c5fa4c7e639550c07764a0b84eaeb95a5", optional = true, features = ["ghostty"] }
 # The terminal helper runs in a process scope of its own.
 shepherd = { git = "https://github.com/nessalabs/shepherd", rev = "85ee0d55acabf5f91b8cac2e925872d044514864" }
 

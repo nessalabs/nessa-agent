@@ -47,6 +47,8 @@ pub mod names {
     pub const PHONES_GET_ENDPOINT: &str = "phones.getEndpoint";
     pub const PHONES_AUTHORIZE: &str = "phones.authorize";
     pub const PHONES_GET_AUTHORIZATION: &str = "phones.getAuthorization";
+    pub const PHONE_ALERTS_SET: &str = "phoneAlerts.set";
+    pub const PHONE_ALERTS_REMOVE: &str = "phoneAlerts.remove";
     pub const PAIRINGS_CREATE: &str = "pairings.create";
     pub const PAIRINGS_LIST: &str = "pairings.list";
     pub const PAIRINGS_GET: &str = "pairings.get";
@@ -191,6 +193,8 @@ pub mod names {
         PHONES_GET_ENDPOINT,
         PHONES_AUTHORIZE,
         PHONES_GET_AUTHORIZATION,
+        PHONE_ALERTS_SET,
+        PHONE_ALERTS_REMOVE,
         PAIRINGS_CREATE,
         PAIRINGS_LIST,
         PAIRINGS_GET,
@@ -824,6 +828,34 @@ impl ErrorCode for PhonesGetAuthorizationError {
             Self::PairingNotFound => "pairing_not_found",
             Self::PairingConflict => "pairing_conflict",
             Self::PairingIneligible => "pairing_ineligible",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PhoneAlertsSetError {
+    DeviceNotPaired,
+    AuditUnavailable,
+}
+impl ErrorCode for PhoneAlertsSetError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::DeviceNotPaired => "device_not_paired",
+            Self::AuditUnavailable => "audit_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PhoneAlertsRemoveError {
+    DeviceNotPaired,
+    AuditUnavailable,
+}
+impl ErrorCode for PhoneAlertsRemoveError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::DeviceNotPaired => "device_not_paired",
+            Self::AuditUnavailable => "audit_unavailable",
         }
     }
 }
@@ -3480,6 +3512,28 @@ impl Method for PhonesGetAuthorization {
     type Params = shapes::PhonesGetAuthorizationParams;
     type Answer = shapes::PhoneAuthorizationStatus;
     type Error = PhonesGetAuthorizationError;
+}
+pub struct PhoneAlertsSet;
+impl Method for PhoneAlertsSet {
+    const NAME: &'static str = names::PHONE_ALERTS_SET;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("sessions.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::PhoneAlertsSetParams;
+    type Answer = nessa_product_values::shapes::EmptyResult;
+    type Error = PhoneAlertsSetError;
+}
+pub struct PhoneAlertsRemove;
+impl Method for PhoneAlertsRemove {
+    const NAME: &'static str = names::PHONE_ALERTS_REMOVE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("sessions.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::PhoneAlertsRemoveParams;
+    type Answer = nessa_product_values::shapes::EmptyResult;
+    type Error = PhoneAlertsRemoveError;
 }
 pub struct PairingsCreate;
 impl Method for PairingsCreate {
