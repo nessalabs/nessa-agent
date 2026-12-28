@@ -70,6 +70,22 @@ test("scanImplicitState counts OnceLock ignored sets, detached spawns, invokes, 
         "}",
       ].join("\n"),
     )
+    mkdirSync(join(dir, "crates/nessa-local-storage/src/read_workers"), {
+      recursive: true,
+    })
+    writeFileSync(
+      join(dir, "crates/nessa-local-storage/src/read_workers/mod.rs"),
+      ["pub fn run() {}", "#[cfg(test)]", "mod tests;"].join("\n"),
+    )
+    writeFileSync(
+      join(dir, "crates/nessa-local-storage/src/read_workers/tests.rs"),
+      [
+        "fn helper() {",
+        "  tokio::spawn(async move {});",
+        "  let _ = tokio::spawn(async {});",
+        "}",
+      ].join("\n"),
+    )
     writeFileSync(
       join(dir, "src/ui/bus.ts"),
       [

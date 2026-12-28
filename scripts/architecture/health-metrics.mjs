@@ -4,7 +4,9 @@ import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { dirname, join, relative } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 
+import { testCodeFiles, withoutTestItems } from "./policy-engine.mjs"
 import { crateSizes, rebuildCosts } from "./rebuild-cost.mjs"
+import { maskRustNonCode } from "./rust-boundaries.mjs"
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..")
 
@@ -117,183 +119,42 @@ function readGitCommitFiles(repoRoot, limit) {
   return commits
 }
 
-function skipRustNonCode(source, i) {
-  const n = source.length
-  const ch = source[i]
-  const next = source[i + 1]
-  if (ch === "/" && next === "/") {
-    let j = i + 2
-    while (j < n && source[j] !== "\n") j += 1
-    return j
-  }
-  if (ch === "/" && next === "*") {
-    let j = i + 2
-    let depth = 1
-    while (j < n && depth > 0) {
-      if (source[j] === "/" && source[j + 1] === "*") {
-        depth += 1
-        j += 2
-      } else if (source[j] === "*" && source[j + 1] === "/") {
-        depth -= 1
-        j += 2
-      } else {
-        j += 1
-      }
-    }
-    return j
-  }
-  if (ch === '"') {
-    let j = i + 1
-    while (j < n) {
-      if (source[j] === "\\") {
-        j += 2
-      } else if (source[j] === '"') {
-        return j + 1
-      } else {
-        j += 1
-      }
-    }
-    return n
-  }
-  if (ch === "r" && (next === '"' || next === "#")) {
-    let hashes = 0
-    let j = i + 1
-    while (j < n && source[j] === "#") {
-      hashes += 1
-      j += 1
-    }
-    if (source[j] === '"') {
-      j += 1
-      const closing = '"' + "#".repeat(hashes)
-      const end = source.indexOf(closing, j)
-      return end === -1 ? n : end + closing.length
-    }
-  }
-  if (ch === "'") {
-    if (source[i + 1] === "\\") {
-      const end = source.indexOf("'", i + 2)
-      if (end !== -1 && end - i <= 10) return end + 1
-    } else if (source[i + 2] === "'") {
-      return i + 3
-    }
-  }
-  return -1
-}
-
-export function stripCfgTestItems(source) {
-  const out = []
-  const n = source.length
-  let i = 0
-  while (i < n) {
-    const skipped = skipRustNonCode(source, i)
-    if (skipped !== -1) {
-      out.push(source.slice(i, skipped))
-      i = skipped
-      continue
-    }
-    if (source.startsWith("#[cfg(test)]", i)) {
-      let j = i + "#[cfg(test)]".length
-      while (j < n) {
-        while (j < n && /\s/.test(source[j])) j += 1
-        const c = skipRustNonCode(source, j)
-        if (c !== -1 && (source[j] === "/" || source[j] === "*")) {
-          j = c
-          continue
-        }
-        if (source[j] === "#" && source[j + 1] === "[") {
-          let bracket = 0
-          j += 1
-          while (j < n) {
-            const inner = skipRustNonCode(source, j)
-            if (inner !== -1) {
-              j = inner
-              continue
-            }
-            if (source[j] === "[") bracket += 1
-            else if (source[j] === "]") {
-              bracket -= 1
-              j += 1
-              if (bracket === 0) break
-              continue
-            }
-            j += 1
-          }
-          continue
-        }
-        break
-      }
-      let depth = 0
-      let sawBrace = false
-      while (j < n) {
-        const inner = skipRustNonCode(source, j)
-        if (inner !== -1) {
-          j = inner
-          continue
-        }
-        const ch = source[j]
-        if (ch === "{") {
-          depth += 1
-          sawBrace = true
-          j += 1
-        } else if (ch === "}") {
-          depth -= 1
-          j += 1
-          if (sawBrace && depth === 0) {
-            let k = j
-            while (k < n && /\s/.test(source[k])) k += 1
-            if (source[k] === ";") j = k + 1
-            break
-          }
-        } else if (ch === ";" && depth === 0) {
-          j += 1
-          break
-        } else {
-          j += 1
-        }
-      }
-      out.push(source.slice(i, j).replace(/[^\n]/g, ""))
-      i = j
-      continue
-    }
-    out.push(source[i])
-    i += 1
-  }
-  return out.join("")
-}
-
 export function scanImplicitState(repoRoot) {
   let onceLockIgnoredSetCount = 0
   let detachedTokioSpawnCount = 0
 
-  for (const base of ["crates/nessa-conversation/src", "crates/nessa-server/src"]) {
-    for (const file of walkFiles(join(repoRoot, base), (name) => name.endsWith(".rs"))) {
-      const text = readFileSync(file, "utf8")
-      for (const line of text.split("\n")) {
-        if (/let\s+_\s*=\s*.*\.set\(/.test(line)) onceLockIgnoredSetCount += 1
-      }
-    }
-  }
-
+  const rustSources = new Map()
   for (const base of ["crates", "src-tauri"]) {
     for (const file of walkFiles(join(repoRoot, base), (name, full) => {
       if (!name.endsWith(".rs")) return false
       const rel = relative(repoRoot, full).replace(/\\/g, "/")
-      return (
-        (rel.includes("/src/") || rel.startsWith("src-tauri/src/")) &&
-        !name.endsWith("_test.rs") &&
-        !name.endsWith("_tests.rs")
-      )
+      return rel.includes("/src/") || rel.startsWith("src-tauri/src/")
     })) {
-      const text = readFileSync(file, "utf8")
-      const prodOnly = stripCfgTestItems(text)
+      const rel = relative(repoRoot, file).replace(/\\/g, "/")
+      rustSources.set(rel, readFileSync(file, "utf8"))
+    }
+  }
+
+  const testOnlyFiles = testCodeFiles(rustSources)
+
+  for (const [rel, text] of rustSources) {
+    if (testOnlyFiles.has(rel)) continue
+    const prodOnly = withoutTestItems(maskRustNonCode(text))
+    if (
+      rel.startsWith("crates/nessa-conversation/src/") ||
+      rel.startsWith("crates/nessa-server/src/")
+    ) {
       for (const line of prodOnly.split("\n")) {
-        const trimmed = line.trim()
-        if (
-          trimmed.startsWith("tokio::spawn(") ||
-          trimmed.startsWith("let _ = tokio::spawn(")
-        ) {
-          detachedTokioSpawnCount += 1
-        }
+        if (/let\s+_\s*=\s*.*\.set\(/.test(line)) onceLockIgnoredSetCount += 1
+      }
+    }
+    for (const line of prodOnly.split("\n")) {
+      const trimmed = line.trim()
+      if (
+        trimmed.startsWith("tokio::spawn(") ||
+        trimmed.startsWith("let _ = tokio::spawn(")
+      ) {
+        detachedTokioSpawnCount += 1
       }
     }
   }
