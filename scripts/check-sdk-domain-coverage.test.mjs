@@ -50,7 +50,6 @@ test("the domain gate keeps its serial threads and 100% thresholds", () => {
 
 const workspaceTarget = path.join(repo, "target")
 
-/** Run the coverage script with a stand-in `cargo` that records `CARGO_TARGET_DIR`. */
 function runCoverage(cargo, target) {
   return spawnSync("bash", [script], {
     cwd: repo,
@@ -59,12 +58,6 @@ function runCoverage(cargo, target) {
   })
 }
 
-/**
- * Two directories a coverage run can be pointed at. One path is already
- * canonical. The other reaches its directory through a symlink, which is how
- * macOS spells `tmpdir()` (`/var` → `/private/var`). Linux CI has no such
- * symlink, so the test builds one.
- */
 function coverageTargetSpellings() {
   const canonical = realpathSync(mkdtempSync(path.join(tmpdir(), "coverage-canon-")))
   const real = realpathSync(mkdtempSync(path.join(tmpdir(), "coverage-real-")))
@@ -129,13 +122,10 @@ test("a named coverage target is kept and is not the workspace target", () => {
   }
 })
 
-/** Remove `directory` when it is empty. A directory that has gained a file stays. */
 function removeIfEmpty(directory) {
   try {
     rmdirSync(directory)
-  } catch {
-    // missing, not a directory, or not empty
-  }
+  } catch {}
 }
 
 test("a directory this test created is removed only while it is empty", () => {
@@ -162,8 +152,6 @@ test("the workspace target directory is refused before cargo runs", () => {
     assert.match(spelled.stderr, /refuses the workspace target directory/)
     assert.equal(spawnSync("test", ["!", "-e", marker]).status, 0)
 
-    // A dangling symlink is not a directory, so the alias is created only once
-    // the workspace target exists. Only this empty directory is ours to remove.
     if (spawnSync("test", ["-d", workspaceTarget]).status !== 0) {
       mkdirSync(workspaceTarget)
       createdByTest = true

@@ -1,24 +1,10 @@
 #!/usr/bin/env node
-/**
- * Turns on the checked-in hooks in `.githooks/` for this checkout. `pnpm
- * install` runs it (`prepare`), so a fresh clone, a worktree and a cloud
- * session all get the pre-push hook (`scripts/pre-push.mjs`).
- *
- * It sets `core.hooksPath` only when nothing has set it. A person who points
- * git at hooks of their own keeps them, and is told how to add ours. Outside a
- * git checkout of its own (a tarball, even one unpacked inside another
- * repository) it does nothing.
- */
 import { spawnSync } from "node:child_process"
 import { realpathSync } from "node:fs"
 import { fileURLToPath, pathToFileURL } from "node:url"
 
 export const HOOKS = ".githooks"
 
-/**
- * What to do, given `core.hooksPath` as git reports it (`null` when unset) and
- * whether this is a git checkout at all.
- */
 export function hooksAction({ inCheckout, hooksPath }) {
   if (!inCheckout) return { set: false }
   if (hooksPath === null) return { set: true }
@@ -39,7 +25,6 @@ function git(args) {
 
 const invoked = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href
 if (invoked) {
-  // Windows paths differ in slashes and drive-letter case between git and Node.
   const same = (path) => {
     const real = realpathSync.native(path)
     return process.platform === "win32" ? real.toLowerCase() : real

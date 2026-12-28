@@ -11,14 +11,6 @@ import {
 import { decimal, validPositiveReadEpoch } from "./passive-read-validate.js"
 import { wellFormedText } from "./unicode.js"
 
-/**
- * The product schema is the one authority for what an answer or an event
- * holds. Every answer a method declares a result for, and every event, is
- * checked here against the generated table before any validator reads it, so
- * no validator keeps its own list of an answer's keys.
- */
-
-// Every keyword the generator may emit is one this checker reads.
 type Unread = Exclude<ProductShapeKeyword, keyof ProductShapeNode>
 const everyKeywordRead: Unread extends never ? true : Unread = true
 void everyKeywordRead
@@ -26,7 +18,6 @@ void everyKeywordRead
 const UTF8 = new TextEncoder()
 const parsedShapes = new Map<ProductShapeName, ProductShapeNode>()
 
-/** The named definition, parsed from its JSON text the first time it is read. */
 export function productShape(name: ProductShapeName): ProductShapeNode {
   return shapeOf(name) as ProductShapeNode
 }
@@ -43,7 +34,6 @@ function shapeOf(name: string): ProductShapeNode | undefined {
 }
 
 const patterns = new Map<string, RegExp>()
-// A pattern can only say "digits"; these say the number also fits a u64.
 const refinements = new Map<string, (text: string) => boolean>([
   [bounds.decimalU64Pattern, decimal],
   [bounds.positiveEpochPattern, validPositiveReadEpoch],
@@ -79,7 +69,6 @@ function canonical(value: unknown): string {
   return JSON.stringify(value)
 }
 
-/** Where the first mismatch is, or undefined when the value fits. */
 export function mismatch(
   value: unknown,
   node: ProductShapeNode,
@@ -102,7 +91,6 @@ export function mismatch(
   )
     return `${at}: not one of the allowed values`
   if (typeof value === "string") {
-    // The gateway writes UTF-8: a surrogate alone is no text it could send.
     if (!wellFormedText(value)) return `${at}: not Unicode text`
     const length =
       node.minLength !== undefined || node.maxLength !== undefined ? [...value].length : 0
@@ -138,7 +126,6 @@ export function mismatch(
   }
   if (record(value)) {
     const properties = node.properties ?? {}
-    // JSON has no undefined: a key that holds it is a key the wire never sent.
     for (const key of node.required ?? [])
       if (value[key] === undefined) return `${at}: missing ${key}`
     for (const [key, item] of Object.entries(value)) {
@@ -172,12 +159,9 @@ export function mismatch(
   return undefined
 }
 
-/** An answer or event that does not fit the shape the product schema gives it. */
 export class NessaAnswerShapeError extends TypeError {
   constructor(
-    /** The method or event whose answer did not fit. */
     readonly answerOf: string,
-    /** Where it first differs from the schema, and how. */
     readonly detail: string,
     cause?: unknown,
   ) {
@@ -204,8 +188,6 @@ function fitting(
   shapes: readonly string[] | null | undefined,
 ) {
   if (!shapes) return answer
-  // One copy, read once: what was checked is what the caller reads, even
-  // from an adapter whose getters answer differently a second time.
   const value: unknown = structuredClone(answer)
   const misses: string[] = []
   for (const shape of shapes) {
@@ -218,13 +200,11 @@ function fitting(
   throw brokenAnswer(name, misses.join("; "))
 }
 
-/** Whether `value` fits the named schema definition. */
 export function fitsProductShape(value: unknown, shape: ProductShapeName): boolean {
   const target = shapeOf(shape)
   return target !== undefined && mismatch(value, target, shape) === undefined
 }
 
-/** `value`, once it fits the named definition: for a value the wire carries inside an answer, such as JSON put together from ranges. */
 export function checkedShape(
   answerOf: string,
   value: unknown,
@@ -244,7 +224,6 @@ export function checkedChange(
   return fitting(method, value, [productMethodChanges[method]])
 }
 
-/** The payload of `event`, once it fits the payload the manifest declares. */
 export function checkedEvent(event: string, payload: unknown): unknown {
   return fitting(event, payload, productEventPayloads[event])
 }

@@ -1,4 +1,3 @@
-/** Test-only subprocess behavior; not a provider recording or a Nessa runtime. */
 import { spawn } from "node:child_process"
 import { readFileSync, writeFileSync } from "node:fs"
 import { createInterface } from "node:readline"

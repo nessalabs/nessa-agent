@@ -1,9 +1,3 @@
-/**
- * These run under `pnpm lint:rules`, in the frontend job, because a rule tester
- * needs ESLint itself. The architecture script's tests run on the Rust jobs
- * with bare Node and must stay dependency-free; that is the whole reason this
- * rule is here and not there.
- */
 import test from "node:test"
 import { RuleTester } from "eslint"
 import tseslint from "typescript-eslint"
@@ -47,10 +41,6 @@ test("the shape that ships is allowed", () => {
 })
 
 test("valid code that used to disarm a bracket count is still valid", () => {
-  // The defect this rule replaced counted `<` and `>`. A fragment broke it in
-  // both directions — `<>` is not a tag to that kind of scan while `</>` looks
-  // like the end of one — and a generic argument and a `<` comparison each
-  // corrupted it as well. ESLint parses all of it.
   run({
     valid: [
       composer(`
@@ -97,9 +87,6 @@ test("a notice pasted in beside the box is caught twice", () => {
 })
 
 test("a fragment in the pill cannot end the scan and let a notice through", () => {
-  // The fail-open half of the defect, and the one that mattered: the bracket
-  // count reached zero on `</>` and stopped, so everything after it — a notice
-  // included — was never looked at, and the check passed.
   run({
     valid: [],
     invalid: [
@@ -123,9 +110,6 @@ test("a fragment in the pill cannot end the scan and let a notice through", () =
 })
 
 test("a notice handed to another child that renders it is still outside the box", () => {
-  // What the list of direct children alone cannot see: the queue is a permitted
-  // child, so a notice passed to it as a prop keeps the list correct and the
-  // column unbounded.
   run({
     valid: [],
     invalid: [

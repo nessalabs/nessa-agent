@@ -467,8 +467,6 @@ test("invalid credential floods stop at the edge without audit or user-budget ro
   const { page, db } = await fixture(t)
   let limited = false
   const started = Date.now()
-  // A fixed minute window can reset once during this bounded probe. Two
-  // complete 120-request budgets still cannot admit the 241st request.
   for (let n = 0; n < 241; n++) {
     const result = await page(0, { Authorization: "Bearer invalid_token_1234" })
     if (result.status === 429) {

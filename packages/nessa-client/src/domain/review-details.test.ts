@@ -33,7 +33,6 @@ function permission(id: string): SessionPermission {
     options: [{ id: "allow", label: "Allow", effect: "allow", remembers: false }],
   }
 }
-/** A clock the test moves: each wait is held until `fire` runs it. */
 function manualTimer() {
   const waits = new Map<number, { run: () => void; ms: number }>()
   let next = 0
@@ -77,7 +76,6 @@ it("reads a review that failed again with a doubling wait while it is listed, an
   }
   expect(waited).toEqual([1000, 2000, 4000, 8000, 16_000])
   expect(details.details()[0]!.state).toBe("failed")
-  // A person asks again: at once, and the wait starts over.
   details.retry(entry(1).reviewId)
   expect(details.details()[0]!.state).toBe("loading")
   expect(clock.waits.size).toBe(0)
@@ -107,7 +105,6 @@ it("never waits longer than the most, and lets a review go once it is no longer 
   }
   expect(last).toBe(REVIEW_RETRY_MOST_MS)
   expect(REVIEW_RETRY_FIRST_MS).toBe(1000)
-  // Answered elsewhere: not listed, not read again, nothing left waiting.
   details.follow([])
   expect(clock.waits.size).toBe(0)
   expect(details.details()).toEqual([])

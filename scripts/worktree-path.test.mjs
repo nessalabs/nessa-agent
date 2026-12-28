@@ -3,36 +3,15 @@ import { execFileSync, spawnSync } from "node:child_process"
 import { readFileSync } from "node:fs"
 import test from "node:test"
 
-/**
- * One branch, one directory, both ways.
- *
- * `scripts/worktree.sh` used to turn a slash into a dash to make a branch name
- * usable as a directory, which is lossy: a dash is an ordinary character in a
- * name, so `a/b` and `a-b` both arrived at `...-a-b`. Nothing downstream could
- * tell the two apart, and Claude Code's WorktreeCreate hook handed an agent a
- * checkout sitting on the other branch to commit to.
- *
- * The fix is not a collision check, it is a mapping that cannot collide: a
- * slash becomes a dot, and `check_name` does not admit a dot. These tests hold
- * that property rather than the spelling of it — the only thing that must stay
- * true is that no two accepted names reach one path.
- */
-
 const script = new URL("worktree.sh", import.meta.url).pathname
 const root = new URL("..", import.meta.url).pathname
 
-/** The path the script says a branch belongs at. */
 const pathFor = (name) =>
   execFileSync("bash", [script, "path", "--derived", name], {
     cwd: root,
     encoding: "utf8",
   }).trim()
 
-/**
- * Names that differ only in the characters the mapping has to touch, plus the
- * shapes a real branch takes here: Claude Code names branches `claude/<slug>`,
- * and people write `fix/thing` and `fix-thing`.
- */
 const names = [
   "a/b",
   "a-b",
@@ -65,16 +44,10 @@ test("no two names the script accepts reach one directory", () => {
   assert.equal(seen.size, names.length)
 })
 
-/** The specific pair that was reported, kept by name so it cannot come back. */
 test("the reported collision stays fixed", () => {
   assert.notEqual(pathFor("sel/collide"), pathFor("sel-collide"))
 })
 
-/**
- * The mapping is only unambiguous because a dot cannot arrive any other way.
- * Admitting one into `check_name` would silently make it lossy again, and the
- * comment saying so is easy to delete, so this reads the rule itself.
- */
 test("the name alphabet still excludes the character that stands for a slash", () => {
   const source = readFileSync(script, "utf8")
   const alphabet = source.match(/\[\[ "\$1" =~ \^\[([^\]]+)\]\+\$ \]\]/)
@@ -91,18 +64,6 @@ test("a name the alphabet rejects is refused rather than placed somewhere odd", 
   assert.throws(() => pathFor("has.dot"), /invalid name/)
 })
 
-/**
- * The slug rule is a different rule from `check_name`, for a different
- * alphabet: Claude Code accepts `[a-zA-Z0-9._-]` per slash-separated segment,
- * dots included, so names it makes without complaint — `v1.2`, `release/1.0` —
- * must not be refused. What the value is used as, though, is a path under
- * `.claude/worktrees/`, so the rule has to hold on the path side too.
- *
- * The glob cases are the reason this test exists. The check split the name with
- * an unquoted expansion, which is also a pathname expansion, so `*` was
- * replaced by the contents of whatever directory the hook ran in and then
- * matched the alphabet one innocent filename at a time.
- */
 const accepts = (name) => {
   const result = spawnSync("bash", [script, "check-hook-name", name], { cwd: root })
   return result.status === 0

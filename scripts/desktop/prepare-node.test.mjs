@@ -948,7 +948,6 @@ test("archive identities above Number precision distinguish replacements from ha
   const root = mkdtempSync(join(tmpdir(), "nessa-node-bigint-identity-"))
   t.after(() => rmSync(root, { recursive: true, force: true }))
   const identities = new Map()
-  // Distinct live inode IDs deliberately collapse when read as Number.
   let nextIdentity = 2n ** 60n
   for (const method of ["lstatSync", "fstatSync"]) {
     const original = fs[method]

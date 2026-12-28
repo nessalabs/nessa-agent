@@ -75,12 +75,8 @@ async function establishAttempt(
     requestTimeoutMs: resolved.config.requestTimeoutMs,
   })
 
-  // Subscribe before open so a fast challenge cannot race past the listener.
   const profile = resolved.profile
   const challengePromise = waitForSessionChallenge(wire, systemClock)
-  // If open fails we close the socket (rejecting challengePromise). Attach a
-  // no-op catch so that rejection cannot become an unhandled rejection before
-  // we await it on the success path.
   challengePromise.catch(() => {})
 
   const opening = new AbortController()
@@ -151,9 +147,6 @@ export async function establishManagedSession(options: NessaClientConnectOptions
     newRequestId: systemIds.requestId,
     requester,
     requestTimeoutMs: config.requestTimeoutMs,
-    // Uploads go to the gateway this session is connected to, and nowhere a
-    // caller names later. `fetch` is looked up per request, so a runtime
-    // without one fails at the upload, as a typed `unreachable`.
     upload: {
       put(request: AttachmentUploadRequest) {
         const url = managed.url
@@ -163,7 +156,6 @@ export async function establishManagedSession(options: NessaClientConnectOptions
         ).put(request)
       },
     },
-    // An app's resources come from the same gateway, on the same terms.
     resources: {
       get(request: McpResourceRequest) {
         const url = managed.url

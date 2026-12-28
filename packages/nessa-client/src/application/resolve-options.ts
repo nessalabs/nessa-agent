@@ -22,11 +22,6 @@ function productUrl(url: string): string {
   return parsed.toString()
 }
 
-/**
- * Validate stage/URL policy and resolve defaults. Product credentials are always
- * loaded before resolution.
- * Non-dev requires an explicit URL. Non-loopback connections require wss in every stage.
- */
 export function resolveConnectOptions(
   options: NessaClientConnectOptions,
   defaultUrl: string,

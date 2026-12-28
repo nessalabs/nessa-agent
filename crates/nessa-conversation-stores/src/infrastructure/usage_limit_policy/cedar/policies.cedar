@@ -1,5 +1,3 @@
-// Role, activity, organization, and grants are facts. No Rust verdict is copied in.
-// A forbid wins over the permit, so a member who holds the grant is still refused.
 
 @id("usage-limit-preference.member")
 forbid (

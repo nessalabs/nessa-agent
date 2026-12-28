@@ -10,8 +10,6 @@ import { relayLimits } from "../domain/cursor.js"
 export class D1RelayInbox implements RelayInbox {
   constructor(private readonly database: SqlDatabase) {}
   async page(repositoryId: string, after: number): Promise<RelayPage> {
-    // One read snapshot includes an empty-page watermark. Separate rows avoid
-    // D1's row-size limit when several maximum-size payloads share a page.
     const rows = await this.database
       .prepare(
         `WITH candidates AS (
@@ -72,7 +70,6 @@ export class D1RelayInbox implements RelayInbox {
       )
       .bind(before, relayLimits.sweepRows)
       .all()
-    // Audit is metadata only and bounded separately from payload retention.
     await this.database
       .prepare(
         `DELETE FROM relay_cleanup_audit WHERE cleanup_id <=

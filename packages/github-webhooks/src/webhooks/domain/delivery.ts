@@ -7,7 +7,6 @@ export const inboxLimits = Object.freeze({
 
 export type DeliveryIdentity = Readonly<{ id: string; event: string }>
 
-// Header syntax is bounded here; subscribed event selection belongs to GitHub.
 export function deliveryIdentity(
   id: string | null,
   event: string | null,

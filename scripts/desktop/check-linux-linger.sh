@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Prove SetUserLinger for a throwaway user. Never the account running this script.
 set -euo pipefail
 
 if [ "$(id -un)" = "lt" ]; then
@@ -83,10 +82,6 @@ sudo systemd-run --wait --pipe --collect \
   -p PAMName=login \
   /bin/bash -lc 'systemctl --user daemon-reload && systemctl --user enable --now nessa-gateway-dev.service'
 
-# systemd-run --wait returns when that PAM login session has ended.
-# A per-user systemctl machine match starts user@ itself, so it is not evidence.
-# TerminateUser stops user@ even while the linger file exists (ubuntu-latest
-# left state=closing and the user manager inactive), so it is not this proof.
 lt_uid="$(id -u lt)"
 linger_state=""
 user_unit=""

@@ -1,4 +1,3 @@
-/** Admission owner for the deliberately small current wire-schema grammar. */
 const annotations = ["description", "x-rust-type", "x-whole", "x-continues"]
 const owns = (value, key) => Object.hasOwn(value, key)
 const record = (value) =>
@@ -40,7 +39,6 @@ export function wireFunctionName(name) {
     refuse("definition identifier")
   return `wire_shape_${name.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`).slice(1)}`
 }
-/** Fully admit the reachable graph before a caller emits any output. */
 export function admitWireSchemas(definitions, roots, references = {}) {
   if (
     definitions === null ||
@@ -56,7 +54,6 @@ export function admitWireSchemas(definitions, roots, references = {}) {
     active = new Set()
   function definition(name) {
     if (!owns(definitions, name)) throw new Error(`Unknown owned wire schema ${name}`)
-    // The accepted name alphabet excludes underscores; capital markers preserve identity.
     wireFunctionName(name)
     if (active.has(name)) refuse("cyclic reference")
     if (admitted.has(name)) return

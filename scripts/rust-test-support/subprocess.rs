@@ -1,5 +1,3 @@
-//! Killable fault-isolation tests use Shepherd scopes and verify actual child execution.
-
 pub(crate) fn run(test: &str, child_env: &str, timeout: std::time::Duration, marker: Option<&str>) {
     tokio::runtime::Builder::new_current_thread()
         .enable_all()

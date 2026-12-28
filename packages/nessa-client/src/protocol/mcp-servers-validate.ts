@@ -13,11 +13,6 @@ import {
 import { fitsProductShape } from "./product-shape.js"
 import type { ProductShapeName } from "../generated/product-shapes.js"
 
-/**
- * Membership of a closed set of wire codes, the one way a raw code becomes
- * one of them: `Object.values` is the set's own members, so an inherited name
- * such as `constructor` is never one.
- */
 function member<T extends string>(
   table: Record<string, T>,
   value: unknown,
@@ -30,7 +25,6 @@ function member<T extends string>(
 export const mcpServersErrorCode = (code: unknown): McpServersErrorCode | undefined =>
   member(McpServersErrorCode, code)
 
-/** The kind decides which fields an entry carries. */
 function entry(item: McpServerListEntry): McpServerListEntry {
   const stdio = item.kind === McpServerKind.Stdio
   const local = [item.command, item.args, item.envNames]
@@ -43,7 +37,6 @@ function entry(item: McpServerListEntry): McpServerListEntry {
   return item
 }
 
-/** The answer to `mcpServers.list`: a revision, and each server in the gateway's order. */
 export function mcpServersListResult(value: unknown): McpServersListResult {
   const list = value as McpServersListResult
   list.items.forEach(entry)
@@ -70,12 +63,6 @@ export const mcpServersRevisionConflictDetails = (value: unknown) =>
 export const mcpServersConfigTooLargeDetails = (value: unknown) =>
   details<McpServersConfigTooLargeDetails>(value, "McpServersConfigTooLargeDetails")
 
-/**
- * `audit_unavailable`'s details from an mcpServers method, or undefined when
- * they are not that shape. A code this build does not know, or one that is
- * audit_unavailable (never the cause of itself), leaves the details without
- * it rather than wrong.
- */
 export function mcpServersAuditUnavailableDetails(
   value: unknown,
 ): McpServersAuditUnavailableDetails | undefined {

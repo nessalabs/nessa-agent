@@ -1,4 +1,3 @@
-/** Opt-in acceptance orchestration; no provider, Cargo, or host process probes. */
 import { spawn } from "node:child_process"
 import { StringDecoder } from "node:string_decoder"
 import { createHash, randomUUID } from "node:crypto"
@@ -18,7 +17,6 @@ export const scenarios = [
   },
 ].flatMap((scenario) => [false, true].map((init) => ({ ...scenario, init })))
 
-// Libtest panic evidence is correlated to the selected test, not arbitrary output.
 function selectedCleanupPanic(output, test) {
   const lines = output.split(/\r?\n/)
   const header = `thread '${test}'`
@@ -37,7 +35,6 @@ export async function publishAcceptance(entry, signal, recordEvidence) {
     await recordEvidence({ ...entry, accepted: false, failure })
     throw new Error(failure)
   }
-  // Removal remains independent; this owner settles its subsequent acceptance.
   if (signal.aborted) return interrupted()
   try {
     await recordEvidence({ ...entry, accepted: true })
@@ -179,7 +176,6 @@ export class DockerFailure extends Error {
   }
 }
 
-// Both Docker streams retain a decoded prefix under the same byte-budget rule.
 function boundedOutput(limit) {
   const decoder = new StringDecoder("utf8")
   let text = "",
@@ -208,8 +204,6 @@ function boundedOutput(limit) {
     append(data) {
       if (!ended && !overflow) {
         const buffer = Buffer.isBuffer(data) ? data : Buffer.from(data)
-        // Decode fixed slices so malformed input cannot expand one large chunk
-        // into an unbounded temporary diagnostic string before admission.
         for (let offset = 0; offset < buffer.length && !overflow; offset += 4096)
           retain(decoder.write(buffer.subarray(offset, offset + 4096)))
       }
@@ -310,7 +304,6 @@ export async function runScenario(options, scenario, run = docker) {
     )
     const output = await run(["start", "--attach", name], { signal: options.signal })
     evidence.output = output
-    // Persist diagnostics before validation can reject and before removal.
     await record()
     evidence.report = JSON.parse(output)
     await record()
@@ -324,7 +317,6 @@ export async function runScenario(options, scenario, run = docker) {
     await record()
     throw error
   } finally {
-    // Removal must not inherit an already-aborted signal.
     try {
       await run(["rm", "--force", name], { timeout: 10000 })
     } catch (error) {

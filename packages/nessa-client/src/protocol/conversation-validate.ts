@@ -82,10 +82,8 @@ const maxTranscriptStateBytes = Math.max(
   ...transcriptStates.map((state) => utf8.encode(state).byteLength),
 )
 
-/** A canonical lowercase hyphenated UUID: the schema's pattern for a conversation identity. */
 export const conversationIdPattern = new RegExp(bounds.conversationIdPattern)
 
-/** A pending review's deadline: the wait, when it is due, the outcome, and whether that refusal stops the turn. */
 function deadlineOf(value: unknown) {
   const deadline = record(value)
   const waitMs = deadline.waitMs
@@ -144,7 +142,6 @@ function items(
 function identity(item: Record<string, unknown>, key: string) {
   return text(item, key, 256, false)
 }
-/** Field order is the serializer's business; compare what the images are. */
 function imagesKey(images: readonly ImageAttachment[]) {
   return JSON.stringify(
     images.map((image) => [image.digest, image.mediaType, image.size]),
@@ -172,7 +169,6 @@ function pluginKey(value: unknown, otherWriter: boolean): string {
   return value
 }
 
-/** Agent origin has one source conversation and turn, separate from its words. */
 function agentSourceKey(value: unknown, what: string): string {
   if (value === undefined) return ""
   const source = record(value)
@@ -183,7 +179,6 @@ function agentSourceKey(value: unknown, what: string): string {
   return JSON.stringify([conversation, execution])
 }
 
-/** The same, for the paths a turn points at: the paths, in order. */
 function filesKey(files: readonly LinkedFile[]) {
   return JSON.stringify(files.map((file) => file.path))
 }
@@ -200,22 +195,14 @@ export function conversationId(
     throw new Error("Conversation response belongs to another conversation")
   return { conversationId: expected }
 }
-/** A review's key, as a view lists it and `permissionReview` reads it. */
 export const reviewKeyPattern = /^[0-9a-f]{32}$/
-/**
- * What one waiting review shows, read whole with `permissionReview`: who
- * asked, what it asks, its whole input, every choice, and any deadline.
- */
 export function conversationPermission(value: unknown): SessionPermission {
   const permission = record(value)
   if (!reviewKeyPattern.test(text(permission, "reviewId", 32)))
     throw new Error("Invalid conversation review key")
   for (const key of ["turnId", "permissionId", "toolId"]) identity(permission, key)
-  // What it asks the person to allow, a closed set: a surface words its
-  // review by it, so a value this build does not know refuses the review.
   const ask = text(permission, "ask", 16)
   oneOf(ask, Object.values(SessionPermissionAsk))
-  // Who asked: the agent, or an MCP App naming the tool it asked to call.
   const origin = record(permission.origin)
   const kind = text(origin, "kind", 16)
   oneOf(kind, ["harness", "mcpApp"])
@@ -225,15 +212,12 @@ export function conversationPermission(value: unknown): SessionPermission {
   } else if (origin.server !== undefined || origin.tool !== undefined) {
     throw new Error("A review the agent asked for names no app tool")
   } else if (ask === SessionPermissionAsk.Message) {
-    // Only an app sends a message as the person; the agent asks to run tools.
     throw new Error("A review the agent asked for asks to send a message")
   }
   text(permission, "title", 2048)
   const toolName = text(permission, "toolName", bounds.maxReviewToolNameBytes)
-  // The card names the app's tool; the answer approves toolName.
   if (kind === "mcpApp" && origin.tool !== toolName)
     throw new Error("An app's review names a tool other than the one it reviews")
-  // The agent's own text, whole, shown as it is; it need not be JSON.
   text(permission, "argumentsJson", bounds.maxReviewInputBytes)
   const options = items(permission, "options", bounds.maxReviewOptions)
   if (!options.length) throw new Error("Permission response has no choices")
@@ -249,13 +233,6 @@ export function conversationPermission(value: unknown): SessionPermission {
   if (permission.deadline !== undefined) deadlineOf(permission.deadline)
   return permission as unknown as SessionPermission
 }
-/**
- * All one waiting question asks, read whole with `questionReview`: the
- * agent's message and every question, with its options. A question is not a
- * review: nothing is authorised, and what comes back is the agent's own
- * input. It is checked as strictly all the same, because the panel renders
- * whatever survives this.
- */
 export function conversationQuestion(value: unknown): SessionQuestion {
   const question = record(value)
   if (!reviewKeyPattern.test(text(question, "questionSetId", 32)))
@@ -288,12 +265,6 @@ export function conversationQuestion(value: unknown): SessionQuestion {
   }
   return question as unknown as SessionQuestion
 }
-/**
- * One range of what a waiting review or question shows, held to the range asked: its
- * offset, the review's whole length, and canonical base64 of exactly the
- * bytes left up to `maxBytes`. `totalBytes`, when known from an earlier
- * range, must not change between ranges.
- */
 export function permissionReviewRange(
   value: unknown,
   offset: number,
@@ -317,7 +288,6 @@ export function permissionReviewRange(
     throw new Error("Review response is not the range asked for")
   return { totalBytes: total as number, bytes }
 }
-/** Authoritative local activity; unlike a replacement view this cannot truncate the parent. */
 export function conversationPeek(
   value: unknown,
   expected: string,
@@ -330,18 +300,8 @@ export function conversationPeek(
     throw new Error("Invalid active execution ID")
   return { sessionId: expected, turnId: executionId }
 }
-/**
- * The least policy revision a share answers or a grant is listed at: a
- * revision is the gateway's journal sequence, which starts at 1, so 0 only
- * ever names "no grant held" in what a change sends.
- */
 export const minPolicyRevision = 1
 
-/**
- * The turns `item` lists, checked as a view's: shared by a view and a page of
- * earlier turns. `targetsListed` says a steering message's target must be
- * listed too, as it must in a view that left nothing out.
- */
 function transcriptTurns(item: Record<string, unknown>, targetsListed: boolean) {
   const messages = items(item, "messages", 128)
   const messageIds = new Set<string>()
@@ -357,8 +317,6 @@ function transcriptTurns(item: Record<string, unknown>, targetsListed: boolean) 
   const noticePartIds = new Set<string>()
   for (const [index, message] of messages.entries()) {
     const executionId = identity(message, "turnId")
-    // Only the first turn listed can start partway: what comes before it is
-    // read as earlier turns.
     if (message.startsAt !== undefined) {
       if (index !== 0) throw new Error("Conversation turn starts partway after the first")
       const at = record(message.startsAt)
@@ -450,7 +408,6 @@ function transcriptTurns(item: Record<string, unknown>, targetsListed: boolean) 
       if (kind === "tool") {
         if (!toolId.length) throw new Error("Conversation tool part has no tool identity")
         const key = JSON.stringify([executionId, toolId])
-        // A tool call is one part, however many updates it has (#418).
         if (toolPartIds.has(key))
           throw new Error("Conversation response repeats a tool call part")
         toolPartIds.add(key)
@@ -482,10 +439,8 @@ function transcriptTurns(item: Record<string, unknown>, targetsListed: boolean) 
       message.turn > 4294967295
     )
       throw new Error("Conversation turn place is invalid")
-    // Present only on a turn the gateway sent again for the person, and then true.
     if (message.retried !== undefined && message.retried !== true)
       throw new Error("Conversation retried mark is not true")
-    // A turn sent again names the turn it carries on; only such a turn does.
     if (message.resumedFrom !== undefined) {
       if (message.retried !== true)
         throw new Error("Conversation resumedFrom is on a first try")
@@ -588,20 +543,14 @@ function transcriptTurns(item: Record<string, unknown>, targetsListed: boolean) 
   }
 }
 
-/**
- * The tool calls `item` lists, checked as a view's against the turns'
- * `toolPartIds`. `complete` says each call and each tool part has the other.
- */
 function transcriptTools(
   item: Record<string, unknown>,
   toolPartIds: ReadonlySet<string>,
   complete: boolean,
 ) {
   const toolIds = new Set<string>()
-  // One execution runs in one process, so its tools share that start's choice.
   const executionHooks = new Map<string, string>()
   for (const tool of items(item, "tools", 128)) {
-    // Absent when the process start the call ran under recorded no choice.
     if (Object.hasOwn(tool, "nativeHooks")) {
       const nativeHooks = text(tool, "nativeHooks", 3)
       if (nativeHooks !== "off" && nativeHooks !== "on")
@@ -636,18 +585,12 @@ function transcriptTools(
     text(tool, "status", 64)
     text(tool, "details", 16384)
     text(tool, "input", 32768)
-    // Present only once the harness named the MCP server and tool; which names
-    // are valid is the SDK's rule, and only the published bound is checked here.
     if (tool.mcp !== undefined) {
       const mcp = record(tool.mcp)
       text(mcp, "server", bounds.maxMcpNameBytes, false)
       text(mcp, "tool", bounds.maxMcpNameBytes, false)
-      // The UI the gateway read from the server itself; which URIs are valid is
-      // the SDK's rule, and only the published bound is checked here.
       if (mcp.resourceUri !== undefined)
         text(mcp, "resourceUri", bounds.maxUiResourceUriBytes, false)
-      // The arguments the connection saw, within the same published bound as
-      // a review and an app's own call. Absent when it could not match them.
       if (mcp.argumentsJson !== undefined)
         text(mcp, "argumentsJson", bounds.maxMcpArgumentsBytes)
     }
@@ -658,16 +601,11 @@ function transcriptTools(
     }
     if (tool.structuredContent !== undefined)
       text(tool, "structuredContent", bounds.maxToolStructuredContentBytes)
-    // When the gateway heard the call start and settle; absent on calls saved
-    // before it kept them, and the end absent while the call runs. Wall-clock
-    // times, so an end before its start (a clock step) is the reader's to clamp.
     for (const key of ["startedAtMs", "endedAtMs"]) {
       const at = tool[key]
       if (at !== undefined && (!Number.isSafeInteger(at) || (at as number) < 0))
         throw new Error(`Invalid conversation tool ${key}`)
     }
-    // The files the call changed, as the agent reported them; absent when it
-    // reported none. Each side is cut to its bound, and says so.
     if (tool.changes !== undefined) {
       for (const change of items(tool, "changes", 16)) {
         text(change, "path", 4096, false)
@@ -677,7 +615,6 @@ function transcriptTools(
           throw new Error("Invalid conversation tool change")
       }
     }
-    // Present only when changes leaves out files the call changed.
     if (tool.changesCut !== undefined && typeof tool.changesCut !== "boolean")
       throw new Error("Invalid conversation tool changesCut")
     if (tool.steps !== undefined) {
@@ -718,8 +655,6 @@ export function conversationView(value: unknown, expected: string): SessionView 
   if (identity(item, "sessionId") !== expected)
     throw new Error("Conversation response belongs to another conversation")
   identity(item, "revision")
-  // The gateway's time the view was sent at: what each deadline's `dueAtMs`
-  // is measured against (`clientDueAtMs`).
   const serverNowMs = item.serverNowMs
   if (
     typeof serverNowMs !== "number" ||
@@ -807,8 +742,6 @@ export function conversationView(value: unknown, expected: string): SessionView 
       pendingAgent !== "" || pending.mcpApp !== undefined,
     )
     oneOf(text(pending, "mode"), ["queued", "steering"])
-    // The waiting input and its queued message are one submission seen twice;
-    // the same text over different images is as contradictory as different text.
     if (
       !item.truncated &&
       item.queueComplete &&
@@ -822,11 +755,7 @@ export function conversationView(value: unknown, expected: string): SessionView 
     )
       throw new Error("Pending execution contradicts its queued message")
   }
-  // Each waiting question is listed by a small entry under its key: all it
-  // asks is read with `questionReview` and checked there.
   questionEntries(item)
-  // Each waiting review is listed by its key alone, small and of one size:
-  // what it shows is read with `permissionReview` and checked there.
   const reviewKeys = new Set<string>()
   for (const entry of items(item, "permissions", bounds.maxListedReviews)) {
     const key = text(entry, "reviewId", 32)
@@ -945,8 +874,6 @@ export function conversationView(value: unknown, expected: string): SessionView 
   return item as unknown as SessionView
 }
 
-// Each set is checked against the generated type both ways: a value the schema
-// gains or loses fails to compile here rather than being refused on the wire.
 const leaseValues = {
   state: {
     live: true,
@@ -995,7 +922,6 @@ type LeaseShape = Record<
   "revision" | "environment" | "sandbox" | "cause" | "cleanup" | "refusal" | "commands",
   LeaseField
 > & {
-  /** Whether events can have been dropped: only once it stopped accepting them. */
   dropped: boolean
 }
 
@@ -1007,13 +933,6 @@ const issued = {
   commands: "absent",
 } as const
 
-/** Which fields each state carries: exactly what the gateway's `lease_view`
- * can produce. A lease is issued with its terms and revision; a cause once it
- * is ending, a cleanup once that is reported (late, for an interrupted one);
- * events are dropped only after it stopped accepting them; commands are
- * counted only while it can still have them running. A refused lease
- * has its terms and refusal and nothing after; an unreadable one claims
- * nothing at all. */
 const leaseShapes = {
   live: {
     ...issued,
@@ -1055,7 +974,6 @@ const leaseShapes = {
   },
 } satisfies Record<SessionLease["state"], LeaseShape>
 
-/** Getting the conversation's cloud machine ready: its steps, in order. */
 function machineSetup(item: Record<string, unknown>) {
   if (!word(item, "state", ["running", "ready", "failed"]))
     throw new Error("Invalid conversation setup state")
@@ -1072,8 +990,6 @@ function machineSetup(item: Record<string, unknown>) {
   }
 }
 
-/** The view's lease: the published shape, and only the fields its state
- * carries, so a lease that contradicts itself is refused rather than shown. */
 function lease(value: unknown) {
   const item = record(value)
   for (const [key, values] of Object.entries(leaseValues)) {
@@ -1089,7 +1005,6 @@ function lease(value: unknown) {
   }
   if (item.revision !== undefined) count("revision", 1)
   count("droppedEvents", 0)
-  // At most the four commands a lease lets run at once.
   if (item.commands !== undefined) {
     count("commands", 1)
     if ((item.commands as number) > 4)
@@ -1111,9 +1026,6 @@ function lease(value: unknown) {
   }
   if (!shape.dropped && item.droppedEvents !== 0)
     throw new Error("Invalid conversation lease droppedEvents")
-  // The machine's name, exactly when the lease names a machine of its own:
-  // an SSH destination, or a paired environment's `peer:` and its key, 32
-  // bytes in lowercase hex, as the gateway writes it.
   if (item.environment === "ssh") text(item, "host", 253, false)
   else if (item.environment === "peer") {
     if (typeof item.host !== "string" || !PEER_ENVIRONMENT.test(item.host))
@@ -1121,13 +1033,10 @@ function lease(value: unknown) {
   } else if (item.host !== undefined) throw new Error("Invalid conversation lease host")
 }
 
-/** A paired environment's name: `peer:` and its 32-byte key in lowercase hex. */
 const PEER_ENVIRONMENT = /^peer:[0-9a-f]{64}$/
 
 const ARTIFACT_ID = /^[0-9a-f]{32}$/
 
-/** One artifact the view lists: the published shape, closed. The conversation
- * keeps an artifact as one of its uploads, so it is bounded as an upload is. */
 function conversationArtifact(item: Record<string, unknown>) {
   if (typeof item.artifactId !== "string" || !ARTIFACT_ID.test(item.artifactId))
     throw new Error("Invalid conversation artifact artifactId")
@@ -1183,8 +1092,6 @@ function conversationArtifact(item: Record<string, unknown>) {
     throw new Error("Invalid conversation artifact commentId")
 }
 
-/** Where a note stands, with the turn that took it and why it was retired
- * present exactly when its state says so. */
 function noteState(item: Record<string, unknown>) {
   const state = text(item, "deliveryState")
   oneOf(state, ["recorded", "pending", "assigned", "retired"])
@@ -1196,7 +1103,6 @@ function noteState(item: Record<string, unknown>) {
   if (item.retiredReason !== undefined)
     oneOf(text(item, "retiredReason"), ["expired", "permission_lost", "withdrawn"])
 }
-/** A note's text and its acceptance time, as its receipt and the view state them. */
 function noteAccepted(item: Record<string, unknown>) {
   text(item, "messageId", 64, false)
   const acceptedAtMs = item.acceptedAtMs
@@ -1208,7 +1114,6 @@ function noteAccepted(item: Record<string, unknown>) {
     throw new Error("Invalid conversation acceptedAtMs")
 }
 
-/** One record the view could not read: its position, and the turn it follows. */
 function conversationUnreadable(item: Record<string, unknown>): string {
   const id = text(item, "id", 20, false)
   if (!/^(0|[1-9][0-9]*)$/.test(id)) throw new Error("Invalid conversation unreadable id")
@@ -1216,10 +1121,6 @@ function conversationUnreadable(item: Record<string, unknown>): string {
   return id
 }
 
-/**
- * A handoff the view lists: a switch carries the agent and model either side
- * of it and no copied turns, a fork the copied turns and neither agent.
- */
 function conversationHandoff(item: Record<string, unknown>): string {
   const id = text(item, "handoffId", 64, false)
   const kind = text(item, "kind")
@@ -1255,7 +1156,6 @@ function conversationHandoff(item: Record<string, unknown>): string {
   return id
 }
 
-/** One note the view lists: the published shape, closed. */
 function conversationNote(item: Record<string, unknown>) {
   noteAccepted(item)
   text(item, "text", 8192, false)
@@ -1293,7 +1193,6 @@ export function conversationMessageStatus(value: unknown): SessionsGetNoteResult
   return item as unknown as SessionsGetNoteResult
 }
 
-/** Null, or text of 1 to `max` UTF-8 bytes: what a summary has not got is null, never "". */
 function optionalText(item: Record<string, unknown>, key: string, max: number) {
   return item[key] === null ? null : text(item, key, max, false)
 }
@@ -1304,11 +1203,6 @@ function time(item: Record<string, unknown>, key: string) {
   return value as number
 }
 
-/**
- * The waiting questions a view or a list row names, each by a small entry
- * under its own key: all it asks is read with `questionReview` and checked
- * there.
- */
 function questionEntries(
   item: Record<string, unknown>,
 ): { questionSetId: string; message: string }[] {
@@ -1325,7 +1219,6 @@ function questionEntries(
   })
 }
 
-/** One summary row, for a list and for an observation page. */
 function summaryRow(
   row: Record<string, unknown>,
   archived: boolean,
@@ -1393,12 +1286,6 @@ export function validOwnerAskId(value: unknown): value is string {
   return shape !== undefined && mismatch(value, shape, "askId") === undefined
 }
 
-/**
- * A decision an agent asked the owner, held to the schema's bounds: a short
- * question, two to four choices with distinct labels, the index of the one
- * recommended, and a one-line reason. An access request also names the mode
- * it would raise the chat to and the three lines of what that allows.
- */
 function ownerAsk(value: unknown): OwnerAsk {
   const ask = record(value)
   const askId = text(ask, "askId", 32, false)
@@ -1528,13 +1415,11 @@ function shapeBytes(shape: ProductShapeName, field: string): number {
   return bound
 }
 
-/** A control character other than a tab or a line break. */
 function controlBesidesLines(character: string): boolean {
   const code = character.charCodeAt(0)
   return (code < 0x20 && code !== 0x09 && code !== 0x0a) || code === 0x7f
 }
 
-/** Text of 1 to `max` UTF-8 bytes that may run over lines, as Markdown does. */
 function multiline(item: Record<string, unknown>, key: string, max: number): string {
   const value = item[key]
   if (
@@ -1547,7 +1432,6 @@ function multiline(item: Record<string, unknown>, key: string, max: number): str
   return value
 }
 
-/** What an access request would raise the chat to, and what that allows. */
 function askAccess(value: unknown): NonNullable<OwnerAsk["access"]> {
   const access = record(value)
   const mode = access.mode
@@ -1559,7 +1443,6 @@ function askAccess(value: unknown): NonNullable<OwnerAsk["access"]> {
   return { mode, grants }
 }
 
-/** An ask's optional one-word field, when it is there: one of `words`. */
 function word<const Word extends string>(
   item: Record<string, unknown>,
   key: string,
@@ -1570,7 +1453,6 @@ function word<const Word extends string>(
   return item[key] as Word
 }
 
-/** A choice's pros or cons, when there: one or two lines of 120 bytes. */
 function lines(
   item: Record<string, unknown>,
   key: string,
@@ -2116,14 +1998,6 @@ export function decisionShowAnyway(value: unknown): DecisionsShowAnywayResult {
   }
 }
 
-/**
- * The caller's conversations as the gateway listed them. Each row is checked
- * against the schema's bounds, and a conversation listed twice is refused: the
- * list is keyed by identity, and a second row for one conversation would be
- * two answers to what it is called. Every row must also be what was asked for
- * — archived or not — since a row on the wrong side of the filter is a list
- * that contradicts its own request.
- */
 export function conversationList(value: unknown, archived: boolean): SessionsListResult {
   const item = record(value)
   flag(item, "complete")
@@ -2230,7 +2104,6 @@ export function conversationObserve(
   }
 }
 
-/** The owner whose catalogue an observe cursor is in: a person or a group. */
 function observedOwner(value: unknown): { kind: "person" | "group"; id: string } {
   const owner = record(value)
   const kind = owner.kind
@@ -2239,24 +2112,11 @@ function observedOwner(value: unknown): { kind: "person" | "group"; id: string }
   return { kind, id: text(owner, "id", bounds.maxPrincipalIdBytes, false) }
 }
 
-/**
- * A Drive grant's tool policy bounds, as the product schema publishes them:
- * each of allow and deny holds at most `patterns` patterns of at most
- * `patternBytes` UTF-8 bytes. The gateway refuses
- * past them (`invalid_request`); a surface budgets its choices against these
- * rather than numbers of its own.
- */
 export const toolPolicyBounds = {
   patterns: bounds.maxToolPolicyPatterns,
   patternBytes: bounds.maxToolPatternBytes,
 } as const
 
-/**
- * How long a view's list entries may be, as the product schema publishes
- * them: a review entry's tool name holds at most `toolNameBytes` UTF-8 bytes,
- * and a question entry's message at most `messageBytes`. The gateway clips
- * each to fit; a view past them is refused.
- */
 export const viewEntryBounds = {
   toolNameBytes: bounds.maxReviewEntryToolNameBytes,
   messageBytes: bounds.maxQuestionEntryMessageBytes,
@@ -2267,7 +2127,6 @@ export const sharePage = {
   grants: bounds.maxShareGrants,
 } as const
 
-/** One list of a tool policy's names: at most `max`, each 1 to `bytes` UTF-8 bytes, each once. */
 function policyNames(
   item: Record<string, unknown>,
   key: string,
@@ -2308,7 +2167,6 @@ function toolPolicy(value: unknown) {
   }
 }
 
-/** The three cumulative capability sets, in any order, each name once. */
 function capabilitySet(item: Record<string, unknown>): SessionCapability[] {
   const value = item.capabilities
   if (!Array.isArray(value)) throw new Error("Invalid conversation capabilities")
@@ -2335,8 +2193,6 @@ function capabilitySet(item: Record<string, unknown>): SessionCapability[] {
 
 export function conversationShares(value: unknown): GrantsListResult {
   const result = record(value)
-  // Read with the grants. A later page belongs to the same read only when it
-  // names the same revision.
   time(result, "changeRevision")
   const seen = new Set<string>()
   let last: { credentialId: string; grantedAtMs: number } | undefined
@@ -2348,7 +2204,6 @@ export function conversationShares(value: unknown): GrantsListResult {
     if (granted.includes(SessionCapability.Drive) !== (item.policy !== undefined))
       throw new Error("Invalid conversation share policy")
     if (item.policy !== undefined) toolPolicy(item.policy)
-    // A listed grant holds a revision the journal gave, never 0 (no grant held).
     if (time(item, "revision") < minPolicyRevision)
       throw new Error("Invalid conversation share policy revision")
     last = { credentialId: credential, grantedAtMs: time(item, "grantedAtMs") }

@@ -3,7 +3,6 @@ import test from "node:test"
 
 import { MOVE_RANGE, choosePort } from "./free-gateway-port.mjs"
 
-/** A port table where only the listed ports are held, by something not ours. */
 function scenario({
   held = [],
   gateways = [],
@@ -44,7 +43,6 @@ test("a stage port held by something not ours moves to the next free one and say
   assert.equal(await choosePort(input), 7423)
   assert.match(said.join("\n"), /:7421 is held/)
   assert.match(said.join("\n"), /uses :7423 instead/)
-  // The spare it skipped is not explained at length; only the wanted one is.
   assert.doesNotMatch(said.join("\n"), /:7422 is held/)
 })
 

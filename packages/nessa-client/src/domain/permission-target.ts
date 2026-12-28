@@ -27,8 +27,6 @@ type PermissionView = {
   }[]
 }
 
-// Weak ownership retains no targets after their callers let them go. Identity
-// membership rejects copied/forged objects even when TypeScript is bypassed.
 const offered = new WeakMap<PermissionTarget, ReadonlySet<string>>()
 
 /**

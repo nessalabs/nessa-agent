@@ -1,7 +1,4 @@
 #!/usr/bin/env node
-/**
- * Validate protocol SSOT: manifest refs, schema files, fixtures, generated types.
- */
 import Ajv2020 from "ajv/dist/2020.js"
 import addFormats from "ajv-formats"
 import { execSync } from "node:child_process"

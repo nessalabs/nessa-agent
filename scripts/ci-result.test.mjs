@@ -316,8 +316,6 @@ test("the Windows split preserves full build flags, platform coverage, guards, c
     assert.ok(serverCommand)
     assert.equal(localCommand[1], "2")
     assert.equal(serverCommand[1], "2")
-    // The process pool and libtest each own a separate concurrency bound.
-    // Keep every case and its internal stress/deadline contract unchanged.
     assert.match(
       server,
       /env:\r?\n(?:[ \t]+#[^\r\n]*\r?\n)*[ \t]+RUST_TEST_THREADS: "2"\r?\n/,
@@ -332,9 +330,6 @@ test("the Windows split preserves full build flags, platform coverage, guards, c
       server,
       /name: Windows server library tests \(\$\{\{ matrix\.partition \}\}\)/,
     )
-    // Every leg builds the whole list, so features unify as on `main`. Only
-    // the Linux leg narrows, and only which binaries run; elsewhere the
-    // selection is empty, which runs all of them.
     assert.equal(serverCommand[3], undefined)
     assert.equal(serverCommand[4], "CRATES")
     assert.equal(
@@ -348,8 +343,6 @@ test("the Windows split preserves full build flags, platform coverage, guards, c
       ),
     )
     assert.match(local, /fail-fast: false/)
-    // The desktop CI harness owns the Linux release-baseline agreement. This
-    // check owns partition coverage for every runner the matrix declares.
     const matrix = local.match(/matrix:\s+os: \[([^\]]+)\]/)
     assert.ok(matrix)
     const runners = matrix[1].split(",").map((runner) => runner.trim())
@@ -370,8 +363,6 @@ test("the Windows split preserves full build flags, platform coverage, guards, c
     }
     assert.match(server, /runs-on: windows-latest/)
     for (const block of [local, server]) {
-      // Neither waits for another compile job: the Windows legs are the
-      // longest in a run, so a job in front of them is added to all of it.
       assert.match(block, /needs: changes\r?\n/)
       assert.match(
         block,
@@ -394,13 +385,11 @@ test("the Windows split preserves full build flags, platform coverage, guards, c
       checkout,
       /cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}/,
     )
-    // The release-profile compile uses the Mac the matrix already has.
     assert.match(
       local,
       /if: \$\{\{ !cancelled\(\) && runner\.os == 'macOS' \}\}\n\s+run: pnpm build\n(?:\s+#.*\n)*\s+- name: [^\n]+\n\s+if: \$\{\{ !cancelled\(\) && runner\.os == 'macOS' \}\}\n\s+run: cargo check -p nessa-app --release --all-targets\n/,
     )
     assert.equal(checkout.match(/runs-on: macos-latest/g), null)
-    // Windows test files go to the workspace drive in every Windows job.
     for (const block of [local, server])
       assert.match(
         block,

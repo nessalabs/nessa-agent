@@ -205,7 +205,6 @@ async function main() {
 }
 
 main().catch((error) => {
-  // SDK and server errors are redacted; never print command inputs or credential evidence.
   console.error(error instanceof Error ? error.message : "credential command failed")
   process.exitCode = 1
 })

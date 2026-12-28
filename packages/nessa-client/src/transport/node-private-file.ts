@@ -1,4 +1,3 @@
-/** A present local path cannot safely anchor private data. */
 export class NessaPrivateFileUnsafeError extends Error {
   constructor() {
     super("Local private-file path is unsafe")
@@ -55,20 +54,6 @@ async function validateAcquisition(
   return canonicalRoot
 }
 
-/**
- * Read one Unix private file through a namespace protected from other OS users.
- *
- * Every acquisition-path and namespace component must be a real directory;
- * symbolic-link roots and ancestors are unsupported. The selected root and
- * every namespace directory below it must be current-user, mode-0700 directories.
- * The leaf is opened nonblocking with `O_NOFOLLOW`, then its ownership, mode,
- * type, link count, and size are checked on that same handle.
- *
- * This boundary does not resist a privileged process or a concurrent process
- * running under the same uid. Such a process can already read a mode-0600
- * credential directly. Hosts requiring stronger namespace confinement inject
- * their own source; the native host uses the Rust `openat` adapter.
- */
 export async function readUnixPrivateFile(
   tools: NodeFileTools,
   root: string,

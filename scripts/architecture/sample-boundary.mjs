@@ -1,14 +1,3 @@
-/**
- * The desktop window's sample code — the in-memory workspace, its seeded
- * variant, and the fixture widgets and app — is loaded only for a window that
- * runs on it (`src/desktop/main.tsx`, `docs/design/startup-bundle.md`). A
- * production module that imports it, even through a barrel, puts it back in
- * the startup bundle, so only the sample's own composition reaches it:
- * `sample-workspace.ts`, `seeded-window.ts`, the sample barrels
- * (`<vertical>/sample.ts`), other sample modules, and tests.
- *
- * Pure text, like every rule here.
- */
 import { posix } from "node:path"
 
 const desktop = "src/desktop/"

@@ -1,4 +1,3 @@
-// Raw identity and receiver facts; no computed access verdict enters this bundle.
 @id("owner-phone.invalid-linkage")
 forbid (principal is NessaPhone::Phone, action, resource is NessaPhone::Scope)
 when {
@@ -102,7 +101,6 @@ when {
       ["agents.list", "agents.follow"].contains(context.method)))
 };
 
-// The service owns the default fact; Cedar owns which creation selections this purpose permits.
 @id("owner-phone.creation-approval")
 permit (principal is NessaPhone::Phone, action == NessaPhone::Action::"sessions.create", resource is NessaPhone::Scope)
 when {
@@ -114,8 +112,5 @@ when {
 permit (principal is NessaPhone::Phone, action == NessaPhone::Action::"conversation.input", resource is NessaPhone::Scope)
 when { context.linkedFiles == 0 };
 
-// A phone answer may be once. Remembering a permission rule is this action,
-// and this purpose does not grant it. A later permit would be the decision
-// that a phone may remember; this forbid is that decision today.
 @id("owner-phone.remember")
 forbid (principal is NessaPhone::Phone, action == NessaPhone::Action::"conversation.remember", resource is NessaPhone::Scope);

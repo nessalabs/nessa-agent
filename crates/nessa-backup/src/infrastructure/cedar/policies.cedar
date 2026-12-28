@@ -1,11 +1,4 @@
-// Who may write the deletion inventory. `kind` is who is asking: the
-// gateway recording a fence it already committed, a person, the gateway's
-// own surface, or a device, peer, environment peer, or worker. `context.cause`
-// is why: "committed-fence" after a deletion, unshare, or revocation, or
-// "operator" when that principal asks for a capture. Both are facts. The
-// permits and forbids below are the decision.
 
-// The gateway records a fence that a command already committed.
 @id("inventory.record.gateway")
 permit (
     principal is NessaBackup::Principal,
@@ -17,7 +10,6 @@ when {
     context.cause == "committed-fence"
 };
 
-// The owner asks for a capture.
 @id("inventory.capture.person")
 permit (
     principal is NessaBackup::Principal,
@@ -29,7 +21,6 @@ when {
     context.cause == "operator"
 };
 
-// The gateway's own surface asks for a capture.
 @id("inventory.capture.surface")
 permit (
     principal is NessaBackup::Principal,
@@ -73,9 +64,6 @@ forbid (
 )
 when { principal.kind == "worker" };
 
-// A person or the gateway surface may stage, accept, or fetch a deferred
-// conversation when they are the operator. A device, peer, environment
-// peer, or worker may not.
 
 @id("restore.stage.person")
 permit (

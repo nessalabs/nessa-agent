@@ -3,7 +3,6 @@ import type {
   AttachmentUploadTransport,
 } from "../ports/attachment-upload.js"
 
-/** The part of `fetch` this adapter uses, so a test passes a function and nothing else. */
 export type UploadFetch = (
   url: string,
   init: {
@@ -17,22 +16,8 @@ export type UploadFetch = (
 ) => Promise<{ status: number; text(): Promise<string> }>
 
 const TICKET_HEADER = "x-nessa-upload-ticket"
-// Both answers are one small JSON object: a stored reference, or `{"code":"…"}`.
-// Anything much longer is not one of ours, and is not parsed.
 const MAX_ANSWER_CHARS = 1024
 
-/**
- * `PUT /attachments` over `fetch`.
- *
- * The ticket is the whole authority for this request, so nothing else rides
- * along: no cookies, and a redirect is an error rather than a second origin
- * being handed the ticket. The body is the Blob itself — the runtime streams it
- * and sets its length; it is never read into a string here.
- *
- * This only fetches and parses. Whether a body is a stored reference, a refusal,
- * or neither is the caller's decision, so a body that is not small JSON comes
- * back as `undefined` rather than as a guess.
- */
 export function fetchAttachmentUpload(
   url: string,
   fetch: UploadFetch,

@@ -37,19 +37,12 @@ function boundedUtf8Length(text: string, maximum: number): number {
   return bytes
 }
 
-/** The configured deadline, raised for one request. */
 function boundedTimeout(configuredMs: number, deadline?: RequestDeadline): number {
   return deadline?.atLeastMs === undefined
     ? configuredMs
     : Math.min(Math.max(configuredMs, deadline.atLeastMs), longestTimerMs)
 }
 
-/**
- * Pushes that each carry the whole current state and replace the one before:
- * the gateway sends the first as soon as the socket is authenticated, before
- * any caller can have subscribed. The latest is kept and handed to each new
- * subscriber, so subscribing late cannot miss the state.
- */
 const REPLACING_EVENTS: ReadonlySet<string> = new Set([
   ProductEvent.ReviewsWaitingChanged,
   ProductEvent.PairingsWaitingChanged,
@@ -71,10 +64,6 @@ type PendingRequest = {
   hear: (news: SendNews) => void
 }
 
-/**
- * WebSocket transport: correlates req/res pairs and dispatches events.
- * Repository layer — knows wire I/O, not connect policy or public API shape.
- */
 export class WireSession implements SessionTransport {
   private readonly pending = new Map<string, PendingRequest>()
   private readonly forgottenReads = new Set<string>()
@@ -83,7 +72,6 @@ export class WireSession implements SessionTransport {
     Map<(payload: unknown) => void, symbol>
   >()
   private readonly closeListeners = new Set<(error: NessaConnectionClosedError) => void>()
-  /** The latest payload of each `REPLACING_EVENTS` push on this socket. */
   private readonly latest = new Map<string, unknown>()
   private closedError: NessaConnectionClosedError | undefined
   private readonly requestTimeoutMs: number
@@ -116,13 +104,6 @@ export class WireSession implements SessionTransport {
     return this.closedError
   }
 
-  /**
-   * Send an RPC and await the matching response frame.
-   *
-   * `deadline` bounds the configured timeout rather than replacing it, so a
-   * caller who raised `requestTimeoutMs` keeps the time they asked for on the
-   * very operations they raised it for.
-   */
   request(method: string, params: unknown, deadline?: RequestDeadline): Promise<unknown> {
     return new Promise((resolve, reject) => {
       let stopTimer = () => {}
@@ -193,11 +174,6 @@ export class WireSession implements SessionTransport {
     }
   }
 
-  /**
-   * Subscribe to a server push event by name. For a push that replaces the
-   * one before (`REPLACING_EVENTS`), a new subscriber is handed the latest
-   * one already received, after this returns.
-   */
   onEvent(event: string, handler: (payload: unknown) => void): () => void {
     const registrations =
       this.eventListeners.get(event) ?? new Map<(payload: unknown) => void, symbol>()
@@ -208,13 +184,12 @@ export class WireSession implements SessionTransport {
     if (!known && this.latest.has(event)) {
       const payload = this.latest.get(event)
       queueMicrotask(() => {
-        // Not if it was removed, or a newer push already reached it.
         if (this.closedError || registrations.get(handler) !== registration) return
         if (this.latest.get(event) !== payload) return
         try {
           handler(payload)
-        } catch {
-          // Consumer failures are isolated, as they are for live pushes.
+        } catch (ignored) {
+          void ignored
         }
       })
     }
@@ -228,7 +203,6 @@ export class WireSession implements SessionTransport {
     return () => this.closeListeners.delete(handler)
   }
 
-  /** @internal Test seam — inject a parsed frame without a socket. */
   dispatchFrame(frame: Frame): void {
     if (isEventFrame(frame)) {
       this.dispatchEvent(frame.event, frame.payload)
@@ -312,13 +286,12 @@ export class WireSession implements SessionTransport {
       if (registrations.get(handler) !== registration) continue
       try {
         handler(payload)
-      } catch {
-        // Consumer failures are isolated, as they are for close observers.
+      } catch (ignored) {
+        void ignored
       }
     }
   }
 
-  /** @internal Test seam for close behavior and pending-request cleanup. */
   dispatchClose(code = 1006, reason = ""): void {
     this.handleClose(code, reason)
   }
@@ -338,13 +311,11 @@ export class WireSession implements SessionTransport {
         error: new NessaConnectionClosedError(code, reason),
       })
     }
-    // Finish internal cleanup first. Consumer callbacks cannot keep other
-    // requests or close observers alive, even if they throw or close again.
     for (const handler of observers) {
       try {
         handler(this.closedError)
-      } catch {
-        // Observer failures must not interrupt transport teardown.
+      } catch (ignored) {
+        void ignored
       }
     }
   }

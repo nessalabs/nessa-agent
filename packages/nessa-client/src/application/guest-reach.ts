@@ -14,15 +14,12 @@ export const GUEST_REFRESH_MIN_MS = 1000
 export const GUEST_AWAY_PAUSE_MS = 15_000
 export const GUEST_RETRY_MAX_MS = 30_000
 
-/** What a window shows for one personal gateway it reaches through its own gateway. */
 export type GuestReachShown = "opening" | "live" | "away" | "ended"
 
 export type GuestReachView<S> = { shown: GuestReachShown; session?: S }
 
-/** What a reach does after a refusal or a close. */
 export type GuestReachOutcome = "ended" | "away" | "statement" | "retry"
 
-/** The window's own gateway, the organization's gateway, and how a bridged session opens and ends. */
 export type GuestReachPorts<S> = {
   guestKey(): Promise<string>
   attest(gatewayKey: string, guestKey: string): Promise<GuestStatement>
@@ -36,7 +33,6 @@ export type GuestReachPorts<S> = {
 
 export type GuestStatement = { statement: string; untilMs: number; serverNowMs: number }
 
-/** Sign again halfway through what is left of the statement, by the organization gateway's clock. */
 export function guestRefreshDelay(
   statement: Pick<GuestStatement, "untilMs" | "serverNowMs">,
 ): number {
@@ -86,11 +82,6 @@ export function guestReachOutcome(error: unknown): GuestReachOutcome {
 
 type Running = { done: Promise<void>; abort: AbortController }
 
-/**
- * One reach per personal gateway the window's newest offers read reaches, from that read until one
- * that no longer does (docs/state/services/auth/auth-guest-bridge.md, "The window"). A read that
- * still reaches an ended gateway does not start it again.
- */
 export class GuestReaches<S> {
   private readonly reaches = new Map<string, GuestReach<S>>()
   private readonly endings = new Map<string, Promise<void>>()

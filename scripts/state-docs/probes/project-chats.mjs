@@ -1,5 +1,3 @@
-// Finite safety weakenings for the Chats tab of a project page.
-// The harness resolves each document through the catalog and never edits its model.
 const document = "desktop-workspace-project-chats"
 
 export const probes = [

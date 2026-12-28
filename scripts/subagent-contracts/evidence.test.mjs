@@ -192,7 +192,6 @@ test("wait and close retain their admitted child before a matching completion ca
     ]
     rejects(records, "child_mismatch")
   }
-  // A coherent start can still be contradicted by a coherent completion.
   const completion = copy()
   const update = completion[3].frame.params.update
   update.rawInput.receiverThreadIds = ["foreign-child"]
@@ -201,7 +200,6 @@ test("wait and close retain their admitted child before a matching completion ca
     "foreign-child": { status: "completed", message: "CHILD_DONE" },
   }
   rejects(completion, "call_target_mismatch")
-  // Spawn can name its child up front, provided completion names that child.
   const upfront = copy()
   upfront[0].frame.params.update.rawInput.receiverThreadIds = ["identity-3"]
   upfront[0].frame.params.update._meta.codex.collaboration.receiverThreadIds = [

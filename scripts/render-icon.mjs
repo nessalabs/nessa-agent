@@ -1,26 +1,6 @@
-/**
- * Rasterises an SVG to a PNG with a genuinely transparent background.
- *
- * This exists because `qlmanage -t`, the obvious macOS one-liner, is a
- * QuickLook *thumbnailer*: it composites onto white. The PNG it produces has an
- * alpha channel — `sips -g hasAlpha` says yes — but every pixel is opaque, so
- * the icon carried a white square into the menu bar. resvg renders the SVG
- * itself, including the feTurbulence/feDisplacementMap filters the avatar is
- * painted with, and leaves everything outside the artwork transparent.
- *
- *   node scripts/render-icon.mjs <input.svg> <output.png> <size>
- */
 import { readFileSync, writeFileSync } from "node:fs"
 import { Resvg } from "@resvg/resvg-js"
 
-/**
- * resvg does not implement CSS Color 4, so an `oklch()` fill resolves to black
- * and the whole avatar renders as a solid disc. The design system paints in
- * oklch, so the colours are converted to sRGB before it ever sees them.
- *
- * oklch → oklab → LMS → linear sRGB → gamma-encoded sRGB, per the Oklab
- * definition. Hues outside 0–360 are fine: cos and sin are periodic.
- */
 function oklchToRgb(lightness, chroma, hueDegrees) {
   const h = (hueDegrees * Math.PI) / 180
   const a = chroma * Math.cos(h)
@@ -62,8 +42,6 @@ if (!input || !output || !size) {
 
 const png = new Resvg(toSrgb(readFileSync(input, "utf8")), {
   fitTo: { mode: "width", value: Number(size) },
-  // Nothing is painted behind the artwork; the transparent default is the
-  // whole point of not using qlmanage.
   font: { loadSystemFonts: false },
 })
   .render()

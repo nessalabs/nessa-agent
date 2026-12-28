@@ -22,8 +22,6 @@ test("a composition that puts the panel inside the gate passes", () => {
 })
 
 test("a composition that renders the panel on its own is rejected", () => {
-  // The deletion that leaves every suite green: the gate goes, the panel comes
-  // up, and the agent the user picked reaches nothing.
   const violations = setupGatePlacementViolations(
     PATH,
     `

@@ -11,7 +11,11 @@ import { noProseComments } from "./eslint/no-prose-comments.mjs"
 import { SDK_CRATES } from "./sdk-crates.mjs"
 import { productOutputs } from "./product-protocol/outputs.mjs"
 
+const scriptKinds = [".ts", ".tsx", ".mts", ".mjs", ".js"]
+
 export const cleanRust = [
+  "scripts/rust-test-support/",
+  "verification/external-events/",
   "src-tauri/",
   "crates/nessa-server/",
   "crates/nessa-gateway/",
@@ -127,45 +131,24 @@ export const cleanRust = [
 export const cleanCss = ["src/"]
 
 export const cleanScripts = [
-  "src/",
+  ".github/",
+  "crates/",
+  "deploy/",
+  "docs/",
+  "experiments/",
+  "packages/",
+  "scripts/",
   "src-tauri/",
-  "packages/modal-client/",
-  "packages/simulator-helper/",
-  "packages/nessa-client/src/protocol/issue-validate.ts",
-  "scripts/architecture/logical-gateway.mjs",
-  "scripts/architecture/phase-table.mjs",
-  "scripts/architecture/phase-table.test.mjs",
-  "scripts/architecture/teams-gateway-rules.mjs",
-  "scripts/architecture/teams-gateway-rules.test.mjs",
-  "scripts/source-comments.mjs",
-  "scripts/source-comments.test.mjs",
-  "scripts/state-docs/probes/issues-core.mjs",
-  "scripts/state-docs/probes/issues-desktop.mjs",
-  "scripts/state-docs/probes/issues-github.mjs",
-  "scripts/state-docs/probes/issues-source.mjs",
-  "scripts/state-docs/probes/model-egress.mjs",
-  "scripts/state-docs/probes/sandbox-turn.mjs",
-  "scripts/architecture/vendor-placement.mjs",
-  "scripts/architecture/vendor-placement.test.mjs",
-  "scripts/state-docs/model-copies.test.mjs",
-  "scripts/state-docs/probes/deployment-leader.mjs",
-  "scripts/architecture/fixtures/phase-table/built-step.mjs",
-  "scripts/architecture/fixtures/phase-table/placeholder-step.mjs",
-  "scripts/state-docs/adversary-actions.test.mjs",
-  "scripts/state-docs/probes/cell-routing.mjs",
-  "scripts/state-docs/probes/connector-refresh.mjs",
-  "scripts/state-docs/probes/cost-limits.mjs",
-  "scripts/state-docs/probes/hosted-restore.mjs",
-  "scripts/state-docs/probes/sandbox-lifecycle.mjs",
-  "scripts/state-docs/probes/sandbox-runner.mjs",
-  "scripts/state-docs/probes/team-profile.mjs",
-  "verification/eval/",
-  "scripts/architecture/eval-old-places.mjs",
-  "scripts/architecture/eval-old-places.test.mjs",
+  "src/",
+  "verification/",
+  "eslint.config.js",
+  "prettier.config.js",
+  "vite.config.ts",
+  "vitest.config.ts",
 ]
 
 export const eslintFiles = cleanScripts.map((path) =>
-  path.endsWith("/") ? `${path}**/*.{ts,tsx,mjs,js}` : path,
+  path.endsWith("/") ? `${path}**/*.{ts,tsx,mts,mjs,js}` : path,
 )
 
 const keptRust = /^\/\/\s*SAFETY:/u
@@ -202,7 +185,7 @@ function scriptComments(text, path) {
     text,
     [
       {
-        files: ["**/*.ts", "**/*.tsx", "**/*.mjs", "**/*.js"],
+        files: ["**/*.ts", "**/*.tsx", "**/*.mts", "**/*.mjs", "**/*.js"],
         linterOptions: { noInlineConfig: true, reportUnusedDisableDirectives: "off" },
         languageOptions: {
           parser: tseslint.parser,
@@ -415,7 +398,7 @@ export function commentRanges(text, path) {
   const kind = extname(path)
   if (kind === ".rs") return rustComments(text)
   if (kind === ".css") return cssComments(text)
-  if ([".ts", ".tsx", ".mjs", ".js"].includes(kind)) return scriptComments(text, path)
+  if (scriptKinds.includes(kind)) return scriptComments(text, path)
   if (kind === ".sh") return shellComments(text)
   if (kind === ".hcl") return hclComments(text)
   if (kind === ".cedar") return cedarComments(text)
@@ -452,17 +435,29 @@ function tracked(prefixes, kind) {
     .filter((path) => path.endsWith(kind) && existsSync(path))
 }
 
-const generatedFiles = new Set(Object.values(productOutputs))
+const filesOwnedElsewhere = new Set([
+  ...Object.values(productOutputs),
+  "crates/nessa-compute/src/infrastructure/modal/helper.mjs",
+  "crates/nessa-simulators-apple/src/helper.mjs",
+  "scripts/cloud/startup.test.mjs",
+  "scripts/subagent-contracts/acp-session.mjs",
+  "scripts/subagent-contracts/capture.mjs",
+  "scripts/subagent-contracts/evidence.mjs",
+  "scripts/subagent-contracts/metadata.mjs",
+  "scripts/subagent-contracts/processes.mjs",
+])
 
-export const isGenerated = (path) =>
-  generatedFiles.has(path) || /\/generated\/|(?:^|\/)[^/]*generated[^/]*$/u.test(path)
+export const isKeptAsWritten = (path) =>
+  filesOwnedElsewhere.has(path) ||
+  /\/generated\/|(?:^|\/)[^/]*generated[^/]*$/u.test(path)
 
 export function cleanFiles() {
   return [
     ...tracked(cleanRust, ".rs"),
     ...tracked(cleanCss, ".css"),
-    ...[".ts", ".tsx", ".mjs", ".js"].flatMap((kind) => tracked(cleanScripts, kind)),
-  ].filter((path) => !isGenerated(path))
+    ...scriptKinds.flatMap((kind) => tracked(cleanScripts, kind)),
+    ...[".sh", ".hcl", ".cedar"].flatMap((kind) => tracked(["."], kind)),
+  ].filter((path) => !isKeptAsWritten(path))
 }
 
 function addedLines(base, path) {
@@ -809,15 +804,35 @@ function rustModuleChain(normalized) {
   })
 }
 
-export const documentedByGate = [
+export const publishedClientFiles = [
+  "packages/nessa-client/src/application/client-config.ts",
+  "packages/nessa-client/src/application/connect-retry.ts",
+  "packages/nessa-client/src/application/events.ts",
+  "packages/nessa-client/src/application/managed-session.ts",
+  "packages/nessa-client/src/application/mcp-servers-error.ts",
+  "packages/nessa-client/src/application/options.ts",
+  "packages/nessa-client/src/application/protocol-compatibility-error.ts",
+  "packages/nessa-client/src/domain/execution-target.ts",
+  "packages/nessa-client/src/domain/permission-target.ts",
+  "packages/nessa-client/src/domain/question-target.ts",
+  "packages/nessa-client/src/domain/stage.ts",
   "packages/nessa-client/src/entrances/connected-client.ts",
   "packages/nessa-client/src/entrances/node.ts",
+  "packages/nessa-client/src/ports/connection-closed-error.ts",
+  "packages/nessa-client/src/ports/credential-source.ts",
+  "packages/nessa-client/src/ports/gateway-endpoint.ts",
+  "packages/nessa-client/src/ports/request-too-large-error.ts",
+  "packages/nessa-client/src/ports/rpc-error.ts",
+  "packages/nessa-client/src/presentation/conversation-read-tools.ts",
+  "packages/nessa-client/src/protocol/attachment-validate.ts",
+  "packages/nessa-client/src/protocol/mcp-app-validate.ts",
+  "packages/nessa-client/src/transport/local-credential-source.ts",
 ]
 
 export function keepsDocumentation(path, text, read = readCached) {
   const normalized = path.replaceAll("\\", "/")
   if (SDK_CRATES.some((name) => normalized.startsWith(`crates/${name}/`))) return true
-  if (documentedByGate.includes(normalized)) return true
+  if (publishedClientFiles.includes(normalized)) return true
   if (!normalized.endsWith(".rs")) return false
   if (moduleDeniesMissingDocs(text)) return true
   if (!/^(crates\/[^/]+|src-tauri)\//.exec(normalized)) return false
@@ -867,9 +882,7 @@ function changedSources(base) {
   })
     .split("\n")
     .filter((path) =>
-      [".rs", ".css", ".ts", ".tsx", ".mjs", ".js", ".sh", ".hcl", ".cedar"].includes(
-        extname(path),
-      ),
+      [".rs", ".css", ...scriptKinds, ".sh", ".hcl", ".cedar"].includes(extname(path)),
     )
     .filter((path) => !path.includes("/generated/"))
 }

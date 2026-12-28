@@ -122,7 +122,6 @@ it("rejects raw duplicates in the answers to reads and preserves unique foreign 
         await Promise.resolve()
         expect(settled).not.toHaveBeenCalled()
       }
-      // Exercise nested echo/descriptor/record identities through the APIs too.
       for (const token of JSON.stringify(sample.payload).matchAll(
         /"(?:\\.|[^"\\])*":"(?:\\.|[^"\\])*"/g,
       )) {
@@ -145,7 +144,6 @@ it("rejects raw duplicates in the answers to reads and preserves unique foreign 
         await Promise.resolve()
         expect(settled).not.toHaveBeenCalled()
       }
-      // Correlation itself must not collapse before the session sees it.
       deliver({
         data: raw.replace(
           `"id":"${correlation}"`,
@@ -154,7 +152,6 @@ it("rejects raw duplicates in the answers to reads and preserves unique foreign 
       })
       await Promise.resolve()
       expect(settled).not.toHaveBeenCalled()
-      // The API deliberately preserves one unambiguous foreign scope for core.
       deliver({ data: raw.replace('"receiver":"receiver"', '"receiver":"foreign"') })
       await pending
       expect(settled).toHaveBeenCalledOnce()

@@ -1,5 +1,3 @@
-// Finite safety weakenings for the gateway, native host and relay owners.
-// The harness resolves each document through the catalog and never edits its model.
 export const probes = [
   {
     document: "gateway-issue-lifecycle",
@@ -101,8 +99,6 @@ export const probes = [
     document: "gateway-app-principal-teardown",
     name: "Teardown does not wait for calls already admitted",
     expectedRules: ["UninstallLeavesNothing"],
-    // Fence and select both take the gate; either alone is enough, so the
-    // control removes the wait from both.
     mutate: (spec) =>
       spec
         .replace('/\\ tear = "revoked" /\\ holder = 0', '/\\ tear = "revoked"')
@@ -208,7 +204,6 @@ export const probes = [
     document: "gateway-peer-discovery",
     name: "Publish after observing the credential is noncurrent",
     expectedRules: ["PublishOnlyObservedCurrent"],
-    // Allow a bad publish while still letting the next refresh withdraw it.
     mutate: (spec) =>
       spec.replace(
         'phase = "Active" /\\ credential = "current")',

@@ -15,7 +15,6 @@ const upload = (name: string) => [
 const utf8 = new TextEncoder()
 const byteLength = (value: string) => utf8.encode(value).byteLength
 
-/** One more copy of `character` than fits in the published filename byte bound. */
 function pastTheBound(character: string): string {
   const unit = byteLength(character)
   return character.repeat(Math.floor(bounds.maxUploadedFileNameBytes / unit) + 1)

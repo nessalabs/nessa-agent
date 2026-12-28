@@ -24,7 +24,6 @@ export class NessaConnectionClosedError extends Error {
       this.closeReason !== "unknown" && sessionClosePolicy[this.closeReason].retryable
     try {
       const payload = JSON.parse(reason)
-      // Codes are authoritative: arbitrary server hints cannot make revocation retryable.
       if (
         payload.code === this.closeReason &&
         payload.retryable === this.retryable &&
@@ -34,8 +33,8 @@ export class NessaConnectionClosedError extends Error {
       ) {
         this.retryAfterMs = Math.min(payload.retryAfterMs, 60_000)
       }
-    } catch {
-      /* Empty and legacy close reasons use the numeric-code policy. */
+    } catch (ignored) {
+      void ignored
     }
   }
 }

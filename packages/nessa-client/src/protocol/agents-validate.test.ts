@@ -38,8 +38,6 @@ describe("the agent catalog", () => {
     expect(() => agentsList({ ...catalog, defaultAgent: "codex" })).toThrow(
       "Default agent is not configured",
     )
-    // Every gateway runs only its own agents (ADR 1417): an older gateway's
-    // places are not a catalog this client reads.
     expect(() =>
       agentsList(
         checkedShape(

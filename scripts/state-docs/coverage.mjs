@@ -1,5 +1,3 @@
-// Catalog metadata owns model identity. Prose links under Model coverage own
-// shared scope; this report never infers that a model verifies an entire page.
 import { posix } from "node:path"
 
 function checkEvidence(summary) {
@@ -75,7 +73,6 @@ export function modelCoverage(documents) {
       .map((key) => [key, entries.filter((entry) => entry.disposition === key).length]),
   )
   return {
-    // Index/contract/reference/boundary dispositions are not formal passes.
     ok: entries.every((entry) => entry.disposition !== "unmodeled"),
     counts,
     entries,

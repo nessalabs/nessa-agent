@@ -25,7 +25,6 @@ function knownStage(stage) {
   return stage
 }
 
-/** Resolve one stage for the UI, host, and gateway before a desktop command starts. */
 export function resolveDesktopStage({ environment, fallback, requested }) {
   const fromArgument = requested === undefined ? undefined : knownStage(requested)
   const host = explicitStage(environment, "NESSA_STAGE")
@@ -43,7 +42,6 @@ export function resolveDesktopStage({ environment, fallback, requested }) {
   return stage
 }
 
-/** Environment handed to Tauri and its before-build/dev frontend command. */
 export function desktopStageEnvironment(environment, stage) {
   return {
     ...environment,

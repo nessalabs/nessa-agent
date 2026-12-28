@@ -3,7 +3,6 @@ import type {
   McpResourceTransport,
 } from "../ports/mcp-resource-fetch.js"
 
-/** The part of `fetch` this adapter uses, so a test passes a function and nothing else. */
 export type ResourceFetch = (
   url: string,
   init: {
@@ -18,19 +17,6 @@ export type ResourceFetch = (
 
 const TICKET_HEADER = "x-nessa-resource-ticket"
 
-/**
- * `GET /mcp-resources` over `fetch`.
- *
- * The ticket rides in its header and nowhere else — never the URL, which logs,
- * history, and referrers keep. It is the whole authority for this request, so
- * nothing else rides along: no cookies, no cache, and a redirect is an error
- * rather than a second origin being handed the ticket.
- *
- * The body is read only for a `200`, and only up to one byte past `maxBytes`:
- * an answer longer than the bytes described is already wrong, and there is no
- * reason to hold the rest of it. Whether the bytes are the right ones is the
- * caller's decision.
- */
 export function fetchMcpResource(
   url: string,
   fetch: ResourceFetch,

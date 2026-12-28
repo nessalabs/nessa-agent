@@ -1,24 +1,5 @@
-/**
- * The ceiling over the composer's notices, and the ways it gets lost.
- *
- * Five independent producers say things above the pill and none of them
- * excludes the others, so without a bound that column pushed the composer out
- * of a short panel. `.nessa-composer-notices` in `src/styles.css` is the bound:
- * a third of the panel's own height, and it scrolls. Nothing else in the
- * architecture check reads CSS, so nothing else would notice that rule being
- * deleted, outweighed, or quietly turned off in a media query.
- *
- * This file is pure text on purpose. `scripts/check-architecture.mjs` runs on
- * the Rust jobs with bare Node and no `node_modules`, so nothing here may
- * import a parser. The other half of the budget — that every notice goes
- * through one box, which owns the order too — is about JSX, needs a real
- * parser, and is a lint rule instead: `scripts/eslint/composer-notices.mjs`.
- */
-
-/** How many times the panel's height the notices may be, at most. A third. */
 export const noticeShare = 3
 
-/** Comments may name a selector or a property; only declarations count. */
 const withoutComments = (styles) => styles.replace(/\/\*[\s\S]*?\*\//g, "")
 
 const capValue =
@@ -37,16 +18,6 @@ function declarations(body) {
   })
 }
 
-/**
- * Every rule that names the notice box, not merely the first one written.
- *
- * The cascade is what takes a ceiling away in practice: a later rule with a
- * heavier selector, a media query for short windows, a `min-height` that beats
- * the `max-height` outright. Reading one block and stopping would pass all
- * three. `:empty` is excluded because that rule is about the box not being
- * there at all. This reads selectors rather than resolving the cascade, so a
- * rule that reaches the box without naming it is beyond it.
- */
 export function noticeRules(styles) {
   return [...withoutComments(styles).matchAll(/([^{}]*)\{([^{}]*)\}/g)]
     .map((rule) => ({ selector: rule[1].trim(), body: rule[2] }))
@@ -57,7 +28,6 @@ export function noticeRules(styles) {
     )
 }
 
-/** What the box may be at a given panel height, taking the loosest ceiling declared. */
 export function declaredNoticeCap(styles) {
   const divisors = noticeRules(styles).flatMap((rule) =>
     declarations(rule.body).flatMap((declaration) => {
@@ -70,7 +40,6 @@ export function declaredNoticeCap(styles) {
   return (windowHeight) => windowHeight / Math.min(...divisors)
 }
 
-/** The fallback each ceiling uses before the host has reported a window size. */
 export function declaredCapFallbacks(styles) {
   return noticeRules(styles).flatMap((rule) =>
     declarations(rule.body).flatMap((declaration) => {
@@ -81,7 +50,6 @@ export function declaredCapFallbacks(styles) {
   )
 }
 
-/** The last word on whether the box scrolls, shorthand included. */
 function overflowY(body) {
   let value = null
   for (const declaration of declarations(body)) {

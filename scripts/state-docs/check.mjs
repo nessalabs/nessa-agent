@@ -1,6 +1,4 @@
 #!/usr/bin/env node
-// Developer composition only. Nessa Docs owns parsing, validation, TLC pins,
-// bounded execution and saved-result serialization; do not copy those rules here.
 import { modelCoverage } from "./coverage.mjs"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"

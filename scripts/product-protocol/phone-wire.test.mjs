@@ -1,4 +1,3 @@
-/** The phone wire envelope retains the whole original; Auth owns consent policy. */
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import test from "node:test"
@@ -124,7 +123,6 @@ test("phone wire bounds grant capacity without copying Auth ordered-action polic
     }),
     true,
   )
-  // Policy contradictions are rejected by Auth, not a second wire decision.
   assert.equal(
     validate("PhoneConsent", { ...consent, grants: [...consent.grants].reverse() }),
     true,
