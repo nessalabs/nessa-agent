@@ -655,6 +655,108 @@
   width: 100%;
 }
 
+.decisions-overview-tools {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+
+.decisions-view .decisions-view-crumb-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+
+.decisions-view .decisions-view-crumb-link:hover {
+  color: var(--decisions-ink);
+}
+
+.decisions-view .decisions-helper-line-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--decisions-ink);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+}
+
+.decisions-view button.decisions-helper-line-head {
+  cursor: pointer;
+}
+
+.decisions-view button.decisions-helper-line-head:focus-visible {
+  outline: var(--desktop-focus-outline);
+  outline-offset: -2px;
+}
+
+.decisions-helper-line-value {
+  margin-left: auto;
+  color: var(--decisions-muted);
+  text-align: right;
+}
+
+.decisions-helper-line-head svg {
+  flex: none;
+  color: var(--decisions-muted);
+  transition: transform var(--desktop-medium) var(--decisions-ease);
+}
+
+.decisions-helper-line[data-open] .decisions-helper-line-head svg {
+  transform: rotate(180deg);
+}
+
+.decisions-helper-line-more {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 200ms var(--decisions-ease);
+}
+
+.decisions-helper-line[data-open] > .decisions-helper-line-more {
+  grid-template-rows: 1fr;
+}
+
+.decisions-helper-line-more > div {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.decisions-helper-line-in {
+  padding: 0 0 8px;
+}
+
+.decisions-helper-line-in [data-slot="settings-row-label"] {
+  font-size: 13px;
+}
+
+.decisions-helper-line-in .decisions-overview-list {
+  padding: 0 14px;
+}
+
+.decisions-helper-line-in .decisions-overview-list li:last-child {
+  border-bottom: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .decisions-helper-line-more,
+  .decisions-helper-line-head svg {
+    transition: none;
+  }
+}
+
+:root[data-motion="reduced"] .decisions-helper-line-more,
+:root[data-motion="reduced"] .decisions-helper-line-head svg {
+  transition: none;
+}
+
 .decisions-overview-title.decisions-overview-title {
   margin: 0;
 }
