@@ -440,7 +440,7 @@ describe("the window", () => {
 
   async function openWindow(store: Store) {
     const shownPanel = await openTrail(store)
-    await click(button(shownPanel, "Open in Window"))
+    await click(button(shownPanel, "Open in window"))
     expect(content(store)).toEqual({ widget: sampleWidgets.trail })
     expect(host.querySelector(".workspace")?.getAttribute("data-content")).toBe("widget")
     expect(caret()).toBe(bodyOf(windowShown()))
@@ -454,7 +454,7 @@ describe("the window", () => {
     expect(windowShown()).toBeNull()
     expect(shown(store)).toEqual(["a"])
     expect(caret()?.tagName).toBe("TEXTAREA")
-    await click(button(inFront(), "Open in Window"))
+    await click(button(inFront(), "Open in window"))
     await click(button(theWindow(), "Close"))
     expect(content(store)).toBe("panes")
   })
@@ -466,13 +466,13 @@ describe("the window", () => {
     await frames()
     expect(content(store)).toBe("panes")
     expect(shown(store)).toEqual(["a"])
-    await click(button(inFront(), "Open in Window"))
+    await click(button(inFront(), "Open in window"))
     await act(async () => void store.dispatch(openBeside({ sessionId: "b" })))
     await frames()
     expect(content(store)).toBe("panes")
     await act(async () => void store.dispatch(focusPane({ pane: firstPane(store) })))
     await frames()
-    await click(button(inFront(), "Open in Window"))
+    await click(button(inFront(), "Open in window"))
     await act(async () => press("showOverview"))
     await frames()
     expect(content(store)).toBe("agents")
@@ -510,7 +510,7 @@ describe("the window", () => {
     present(row, "row").focus()
     await escape(row)
     expect(content(store)).toBe("panes")
-    await click(button(inFront(), "Open in Window"))
+    await click(button(inFront(), "Open in window"))
     const search = present(
       host.querySelector<HTMLInputElement>(".workspace-search input"),
       "search",

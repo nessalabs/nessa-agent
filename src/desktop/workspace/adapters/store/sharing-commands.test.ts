@@ -288,7 +288,7 @@ describe("sharing from the store", () => {
     ])
   })
 
-  it("D4: a failed read says why, and Try Again reads it", async () => {
+  it("D4: a failed read says why, and Try again reads it", async () => {
     let refuse = true
     const sharing = inMemorySharing({
       now: testNow,

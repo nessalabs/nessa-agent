@@ -40,8 +40,8 @@ import { OverviewLayer } from "./overview-layer"
 
 const sampleAnswers: readonly ApprovalOption[] = [
   { id: "deny", label: "Deny", choice: "deny" },
-  { id: "always", label: "Always Allow", choice: "always" },
-  { id: "once", label: "Allow Once", choice: "once" },
+  { id: "always", label: "Always allow", choice: "always" },
+  { id: "once", label: "Allow once", choice: "once" },
 ]
 
 let root: Root
@@ -1091,7 +1091,7 @@ describe("the agents overview", () => {
     await open()
     const row = card("first")
     expect(row?.querySelector("[data-answer='always']")).toBeNull()
-    expect(row?.textContent).not.toContain("Always Allow")
+    expect(row?.textContent).not.toContain("Always allow")
     expect(row?.hasAttribute("data-offers-always")).toBe(false)
     await press(row as HTMLElement, "Enter", { command: true, alt: true })
     expect(
@@ -1257,7 +1257,7 @@ describe("a heading shows its group alone", () => {
     expect(selectOverviewOpen(store.getState())).toBe(false)
   })
 
-  it("keeps the heading of a group that lists nothing at nought, says so, and Show All lists what the filter kept out of it", async () => {
+  it("keeps the heading of a group that lists nothing at nought, says so, and Show all lists what the filter kept out of it", async () => {
     const { store, filter } = await mount()
     await open()
     await act(async () => store.dispatch(showOverviewGroup({ group: "earlier" })))
@@ -1268,9 +1268,9 @@ describe("a heading shows its group alone", () => {
       ].map((line) => line.textContent?.trim())
     expect(resting()).toEqual([
       "Nothing from earlier",
-      "1 more chat outside this view · Show All",
+      "1 more chat outside this view · Show all",
     ])
-    await act(async () => button(host, "Show All")?.click())
+    await act(async () => button(host, "Show all")?.click())
     expect(filter.writes.at(-1)).toEqual({ scope: "all", range: "any", tags: [] })
     expect(row("rest")).not.toBeNull()
     expect(pressed()).toEqual(["Earlier 1"])
@@ -1844,16 +1844,16 @@ describe("a row keeps the keyboard as its session changes group", () => {
     expect(document.activeElement).toBe(row("run"))
   })
 
-  it("gives back focus Show All had when it goes, once nothing is left out (#317)", async () => {
+  it("gives back focus Show all had when it goes, once nothing is left out (#317)", async () => {
     const { store } = await mount()
     store.dispatch(followWorkspace())
     await open()
-    const showAll = button(host, "Show All")
+    const showAll = button(host, "Show all")
     if (!showAll) return expect(showAll).toBeDefined()
     await act(async () => showAll.focus())
     await act(async () => showAll.click())
     await nextFrame()
-    expect(button(host, "Show All")).toBeUndefined()
+    expect(button(host, "Show all")).toBeUndefined()
     expect(document.activeElement).toBe(card("first"))
   })
 

@@ -58,7 +58,7 @@ export default story(
     const before = await owner.sessions.get({ sessionId: chat })
     await page
       .locator(chatPane)
-      .getByRole("button", { name: "Pane Actions" })
+      .getByRole("button", { name: "Pane actions" })
       .first()
       .click()
     await page.getByRole("menuitem", { name: "Start side chat" }).click()

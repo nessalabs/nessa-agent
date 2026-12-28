@@ -201,7 +201,7 @@ export function WhereItRuns({ channelId }: { channelId: string }) {
           footer={
             <>
               <DialogClose asChild>
-                <Button variant="outline" data-place-action="cancel">
+                <Button variant="tinted" data-place-action="cancel">
                   Cancel
                 </Button>
               </DialogClose>

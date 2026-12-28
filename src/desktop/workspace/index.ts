@@ -143,7 +143,8 @@ export type {
 } from "./model/ssh-hosts"
 export {
   cloudBoxActions,
-  cloudBoxNote,
+  cloudBoxNotes,
+  mayCost,
   connectedBoxDetail,
   cloudBoxRefusalWords,
   hasNoCloudBoxes,

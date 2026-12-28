@@ -1686,6 +1686,7 @@ pub(super) async fn product_state(
         .and("kept-remotes", kept_remotes)
         .and("terminals", desk.terminals)
         .and("windows", desk.windows)
+        .and("local pages", desk.local_pages)
         .and("work", work.transfers)
         .and("documents", documents);
     #[cfg(unix)]

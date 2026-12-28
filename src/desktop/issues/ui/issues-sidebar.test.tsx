@@ -166,12 +166,12 @@ describe("the Issues sidebar", () => {
     await act(async () => root.unmount())
   })
 
-  it("shows Needs you only while a decision waits and opens the Needs you viewer from it", async () => {
+  it("shows Decisions only while one waits and opens the Decisions viewer from it", async () => {
     const { root, store } = await render({ waiting: true })
-    expect(rows()).toContain("Needs you, 1 waits on you")
+    expect(rows()).toContain("Decisions, 1 waits on you")
     const opened: unknown[] = []
     const stop = desktopEventBus.on("open-decisions", (target) => opened.push(target))
-    await act(async () => row("Needs you")?.click())
+    await act(async () => row("Decisions")?.click())
     stop()
     expect(opened).toEqual([{}])
     expect(store.getState().workspace.content).toBe("panes")

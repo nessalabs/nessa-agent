@@ -193,6 +193,22 @@
       "changes": false,
       "repeat": "safe",
       "errors": []
+    },
+    "localPages.request": {
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": 40,
+      "errors": [
+        "project_not_found",
+        "local_page_unreachable",
+        "local_page_timeout",
+        "local_page_port_refused"
+      ]
+    },
+    "localPages.read": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["local_page_answer_gone"]
     }
   },
   "errorDetails": {

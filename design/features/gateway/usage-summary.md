@@ -5,7 +5,7 @@
 An organization admin sees, for a window of whole UTC days, what model
 requests cost and how much work was done, for the organization, for each team
 and for each person, so they can tell where the spend goes before they set a
-cost limit. `usage.getSummary` answers it. The desktop "Usage & limits" tab
+cost limit. `usage.getSummary` answers it. The desktop "Usage and limits" tab
 (P3-3b) is its first reader.
 
 The spend comes from the egress ledger, which only the egress writes

@@ -96,7 +96,7 @@ export function NewCodeDialog({
       )
     return view.kind === "old_code" ? (
       <>
-        <Button variant="ghost" disabled={busy} onClick={() => show("lost")}>
+        <Button variant="tinted" disabled={busy} onClick={() => show("lost")}>
           I lost it
         </Button>
         <Button type="submit" form={formId(id)} disabled={busy || typed.trim() === ""}>
@@ -105,7 +105,7 @@ export function NewCodeDialog({
       </>
     ) : (
       <>
-        <Button variant="ghost" disabled={busy} onClick={() => show("old_code")}>
+        <Button variant="tinted" disabled={busy} onClick={() => show("old_code")}>
           Back
         </Button>
         <Button
@@ -120,7 +120,7 @@ export function NewCodeDialog({
   return (
     <Dialog
       open
-      size="sm"
+      size="md"
       title={
         view.kind === "lost" ? "Switch without your old code?" : "Switch to your new code"
       }
@@ -162,7 +162,7 @@ function aboutNewCode(view: Exclude<NewCodeView, { kind: "done" }>): string {
     case "unread":
       return view.text
     case "old_code":
-      return "Type the old one, so your other devices know it’s you."
+      return "Paste the old one, so your other devices know it’s you."
     case "lost":
       return "Your other devices will stop syncing and ask if this was you. Say yes on each of them."
   }

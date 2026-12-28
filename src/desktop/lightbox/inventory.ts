@@ -106,7 +106,7 @@ export const inventory: Inventory = {
     "Backlog",
     "Done",
     "All",
-    "Needs you",
+    "Decisions",
     "Every task",
     "Another project",
     "Project with no issues",

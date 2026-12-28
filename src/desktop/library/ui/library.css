@@ -23,7 +23,7 @@
   min-width: 120px;
   margin: 0;
   overflow: hidden;
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 600;
   letter-spacing: -0.01em;
   white-space: nowrap;
@@ -58,7 +58,7 @@
   background: none;
   color: inherit;
   font: inherit;
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 600;
   letter-spacing: -0.01em;
   white-space: nowrap;
@@ -117,6 +117,12 @@
 
 .library-filter[data-chosen] {
   color: var(--foreground);
+}
+
+.library-filter-chosen {
+  overflow: hidden;
+  max-width: 240px;
+  text-overflow: ellipsis;
 }
 
 .library-filter:active {
@@ -405,8 +411,8 @@
   flex: 1;
   min-width: 0;
   align-items: center;
-  gap: 16px;
-  height: 60px;
+  gap: 14px;
+  height: 48px;
   padding: 0 4px 0 14px;
 }
 
@@ -414,12 +420,22 @@
   display: grid;
   flex: none;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  width: 32px;
+  height: 32px;
 }
 
 .library-row-text {
   flex: 1;
+}
+
+.library-row-title {
+  font-size: var(--desktop-text-body);
+}
+
+.library-row-chat,
+.library-row-project,
+.library-row-when {
+  font-size: var(--desktop-text-footnote);
 }
 
 .library-row-project {
@@ -567,9 +583,9 @@
 }
 
 .library-own-folders .glass-folder {
-  width: 36px;
-  height: 30px;
-  margin-inline-end: 6px;
+  width: 30px;
+  height: 25px;
+  margin-inline: 1px 5px;
 }
 
 .library-folders-failed,
@@ -657,4 +673,14 @@
     width: auto;
     padding-left: 12px;
   }
+}
+
+.library-page:has([data-slot="empty-state"]) {
+  display: flex;
+  flex-direction: column;
+}
+
+.library-page [data-slot="empty-state"] {
+  flex: 1;
+  padding-block-end: 120px;
 }

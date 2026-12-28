@@ -1,5 +1,5 @@
-import { ConnectNote } from "./connect-note"
-import { Input } from "@nessa-ui/react/input"
+import { Button } from "@nessa-ui/react/button"
+import { Dialog } from "@nessa-ui/react/dialog"
 import { useContext, useEffect, useId, useRef, useState } from "react"
 import type {
   TerminalResumeRule,
@@ -7,7 +7,7 @@ import type {
   TerminalResumeState,
 } from "@nessa/client/internal"
 import type { TerminalResumeGateway } from "../adapters/terminal-resume-gateway"
-import { composing } from "../../ui/composing"
+import { DialogAlert } from "../../ui/dialog-alert"
 import { setting } from "../model/settings-catalogue"
 import {
   describeRule,
@@ -18,6 +18,7 @@ import {
   type RuleDraft,
 } from "../model/terminal-resume"
 import { Choice, Group, ItemRow, RowAction, Toggle } from "./settings-controls"
+import { ConnectNote } from "./connect-note"
 import { TerminalResumeContext } from "./settings-wiring"
 
 type Phase =
@@ -34,6 +35,12 @@ const actions = [
   { id: "never", label: "Never" },
 ] as const
 
+const fields = [
+  { part: "program", label: "Program", placeholder: "nvim, or /path/to/program" },
+  { part: "folder", label: "Only in folder", placeholder: "Any folder" },
+  { part: "args", label: "Only with arguments", placeholder: "Any arguments" },
+] as const
+
 const emptyDraft: RuleDraft = { program: "", folder: "", args: "", action: "allow" }
 
 export function TerminalResumeRows() {
@@ -43,7 +50,9 @@ export function TerminalResumeRows() {
   const [retry, setRetry] = useState(0)
   const [draft, setDraft] = useState<RuleDraft>(emptyDraft)
   const [problem, setProblem] = useState("")
-  const problemId = useId()
+  const [adding, setAdding] = useState(false)
+  const formId = useId()
+  const program = useRef<HTMLInputElement>(null)
   const revision = useRef(0)
   useEffect(() => {
     if (!gateway) return
@@ -86,6 +95,7 @@ export function TerminalResumeRows() {
           setProblem(refusalMessage(cause.part))
           return
         }
+        setAdding(false)
         setFailed(true)
         setRetry((value) => value + 1)
       },
@@ -93,6 +103,7 @@ export function TerminalResumeRows() {
   }
   const save = (settings: TerminalsSetResumeSettingsParams, kept?: () => void) => {
     if (phase.kind !== "ready") return
+    setProblem("")
     change((each) => each.set(settings), { ...phase.state, settings }, kept)
   }
   const forget = (terminalId: string) => {
@@ -116,10 +127,28 @@ export function TerminalResumeRows() {
 
   const add = () => {
     if (!settings) return
-    setProblem("")
     save({ ...settings, rules: [...settings.rules, draftRule(draft)] }, () =>
-      setDraft(emptyDraft),
+      setAdding(false),
     )
+  }
+  const open = () => {
+    setDraft(emptyDraft)
+    setProblem("")
+    setAdding(true)
+  }
+  const close = () => {
+    if (busy) return
+    setProblem("")
+    setAdding(false)
+  }
+  const decide = (at: number, action: TerminalResumeRule["action"]) => {
+    if (!settings) return
+    save({
+      ...settings,
+      rules: settings.rules.map((rule, index) =>
+        index === at ? { ...rule, action } : rule,
+      ),
+    })
   }
   const remove = (at: number) => {
     if (!settings) return
@@ -149,25 +178,29 @@ export function TerminalResumeRows() {
         title={programs.label}
         note="Matches Allow and not Never rules, by program name or path."
       >
-        {rules.length === 0 && (
-          <ItemRow
-            label="No programs yet"
-            detail={on ? "Add a program below." : undefined}
-            unavailable={!ready}
-          />
-        )}
+        {rules.length === 0 && <ItemRow label="No programs yet" unavailable={!ready} />}
         {rules.map((rule: TerminalResumeRule, at) => (
           <ItemRow
-            key={`${at}:${rule.action}:${rule.program}:${rule.folder ?? ""}:${(rule.args ?? []).join(" ")}`}
+            key={`${at}:${rule.program}:${rule.folder ?? ""}:${(rule.args ?? []).join(" ")}`}
             label={<code className="settings-terminal-program">{rule.program}</code>}
             detail={describeRule(rule)}
             unavailable={!ready}
             data-terminal-resume-rule={rule.program}
             data-terminal-resume-action={rule.action}
             control={
-              <RowAction disabled={busy} onClick={() => remove(at)}>
-                Remove
-              </RowAction>
+              <span className="settings-row-actions" data-paired-actions="">
+                <Choice
+                  label={`Rule for ${rule.program}`}
+                  value={rule.action}
+                  options={actions}
+                  disabled={busy}
+                  data-terminal-resume-choice=""
+                  onChange={(action) => decide(at, action)}
+                />
+                <RowAction disabled={busy} onClick={() => remove(at)}>
+                  Remove
+                </RowAction>
+              </span>
             }
           />
         ))}
@@ -175,74 +208,25 @@ export function TerminalResumeRows() {
           label="Add a program"
           setting="terminal-resume-programs"
           unavailable={!ready}
-          describedBy={problem ? problemId : undefined}
           data-terminal-resume-add=""
           control={
-            <RowAction disabled={busy} onClick={add} data-terminal-resume-add-button="">
-              Add
+            <RowAction disabled={busy} onClick={open} data-terminal-resume-open="">
+              Add…
             </RowAction>
           }
-        >
-          <span className="settings-terminal-rule-form">
-            <Input
-              className="settings-terminal-rule-field"
-              type="text"
-              aria-label="Program"
-              placeholder="nvim, or /path/to/program"
-              aria-invalid={problem ? true : undefined}
-              aria-describedby={problem ? problemId : undefined}
-              data-terminal-resume-program=""
-              disabled={!ready}
-              value={draft.program}
-              onChange={(event) => {
-                setDraft({ ...draft, program: event.target.value })
-                if (problem) setProblem("")
-              }}
-              onKeyDown={(event) => {
-                if (event.key !== "Enter" || composing(event)) return
-                event.preventDefault()
-                add()
-              }}
-            />
-            <Input
-              className="settings-terminal-rule-field"
-              type="text"
-              aria-label="Only in folder"
-              placeholder="Any folder"
-              data-terminal-resume-folder=""
-              disabled={!ready}
-              value={draft.folder}
-              onChange={(event) => setDraft({ ...draft, folder: event.target.value })}
-            />
-            <Input
-              className="settings-terminal-rule-field"
-              type="text"
-              aria-label="Only with arguments"
-              placeholder="Any arguments"
-              data-terminal-resume-args=""
-              disabled={!ready}
-              value={draft.args}
-              onChange={(event) => setDraft({ ...draft, args: event.target.value })}
-            />
-            <Choice
-              label="Rule"
-              value={draft.action}
-              options={actions}
-              data-terminal-resume-choice=""
-              onChange={(action) => setDraft({ ...draft, action })}
-            />
-          </span>
-        </ItemRow>
-        {problem && (
-          <p id={problemId} role="alert" className="settings-boat-note">
+        />
+        {problem && !adding ? (
+          <p role="alert" className="settings-boat-note">
             {problem}
           </p>
-        )}
+        ) : null}
       </Group>
-      <Group title={kept.label} note={kept.detail}>
-        {state?.more && (
-          <p className="settings-boat-note">Older kept programs are hidden.</p>
-        )}
+      <Group
+        title={kept.label}
+        note={
+          state?.more ? `${kept.detail} Older kept programs are hidden.` : kept.detail
+        }
+      >
         {(state?.saved.length ?? 0) === 0 && (
           <ItemRow
             label="Nothing kept"
@@ -266,6 +250,68 @@ export function TerminalResumeRows() {
           />
         ))}
       </Group>
+      <Dialog
+        open={adding}
+        size="md"
+        title="Add a program"
+        initialFocus={program}
+        onOpenChange={close}
+        className="settings-mcp-dialog"
+        data-terminal-resume-dialog=""
+        footer={
+          <>
+            <Button type="button" variant="tinted" disabled={busy} onClick={close}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form={formId}
+              disabled={busy || draft.program.trim() === ""}
+              data-terminal-resume-add-button=""
+            >
+              Add
+            </Button>
+          </>
+        }
+      >
+        <form
+          id={formId}
+          noValidate
+          className="settings-form"
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (!busy && draft.program.trim() !== "") add()
+          }}
+        >
+          {problem ? <DialogAlert id={`${formId}-problem`}>{problem}</DialogAlert> : null}
+          <div className="settings-form-section">
+            {fields.map(({ part, label, placeholder }) => (
+              <div key={part} className="settings-field">
+                <label htmlFor={`${formId}-${part}`}>{label}</label>
+                <input
+                  ref={part === "program" ? program : undefined}
+                  id={`${formId}-${part}`}
+                  type="text"
+                  className="settings-input"
+                  placeholder={placeholder}
+                  autoComplete="off"
+                  spellCheck={false}
+                  aria-invalid={problem && part === "program" ? true : undefined}
+                  aria-describedby={
+                    problem && part === "program" ? `${formId}-problem` : undefined
+                  }
+                  data-terminal-resume-field={part}
+                  value={draft[part]}
+                  onChange={(event) => {
+                    setDraft({ ...draft, [part]: event.target.value })
+                    setProblem("")
+                  }}
+                />
+              </div>
+            ))}
+          </div>
+        </form>
+      </Dialog>
       {(phase.kind === "unread" || failed) && gateway && (
         <p role="alert" className="settings-boat-note">
           {failed ? "Couldn’t confirm the change." : "Couldn’t read this."}{" "}

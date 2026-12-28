@@ -2,7 +2,7 @@ import type { SettingsPageShape } from "../settings-shape"
 
 export const privacyPage = {
   id: "privacy",
-  label: "Privacy & Permissions",
+  label: "Privacy and permissions",
   scope: "general",
   kind: "device",
   group: "Account",

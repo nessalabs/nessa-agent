@@ -5651,6 +5651,7 @@ dependencies = [
  "nessa-gateway-frame",
  "nessa-host-core",
  "nessa-host-release",
+ "nessa-local-pages",
  "nessa-login-shell",
  "nessa-processes",
  "nessa-product-values",
@@ -6279,6 +6280,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-local-pages"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "bytes",
+ "futures-util",
+ "http",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "libc",
+ "nessa-contract-desk",
+ "nessa-protocol",
+ "nessa-telemetry",
+ "nessa-timer",
+ "serde_json",
+ "socket2",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "nessa-local-storage"
 version = "0.1.0"
 dependencies = [
@@ -6887,6 +6912,7 @@ dependencies = [
  "nessa-keychain",
  "nessa-kms-aws",
  "nessa-lambda-client",
+ "nessa-local-pages",
  "nessa-local-storage",
  "nessa-machine-keys",
  "nessa-mcp-authorization",

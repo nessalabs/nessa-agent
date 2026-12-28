@@ -80,7 +80,7 @@ export function VaultChangeDialog({
                 : "Your password changed. Your vault is locked; unlock with the new password."}
             </p>
             <div className="vault-actions">
-              <Button variant="ghost" onClick={onClose}>
+              <Button variant="tinted" onClick={onClose}>
                 Close
               </Button>
               <Button onClick={onUnlock}>Unlock vault</Button>
@@ -97,7 +97,7 @@ export function VaultChangeDialog({
             </p>
             <Refusals mismatch={fields.mismatch} failure={view.failure} />
             <div className="vault-actions">
-              <Button type="button" variant="ghost" onClick={onClose} disabled={busy}>
+              <Button type="button" variant="tinted" onClick={onClose} disabled={busy}>
                 Cancel
               </Button>
               <Button

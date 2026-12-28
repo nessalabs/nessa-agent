@@ -70,7 +70,7 @@ export default story(
         await page.locator("[data-overview-listed]").waitFor({ timeout: 30_000 })
         const item = page.locator(`[data-overview-item="${chatId}"]`).first()
         if ((await item.count()) === 0)
-          await page.getByRole("button", { name: "Show All" }).click()
+          await page.getByRole("button", { name: "Show all" }).click()
         await item.waitFor({ timeout: 30_000 })
         await item.click()
         const field = page.locator(

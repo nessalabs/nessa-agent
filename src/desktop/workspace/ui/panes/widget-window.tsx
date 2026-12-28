@@ -84,7 +84,7 @@ function WindowParts({
           <>
             <IconButton
               icon="restore"
-              label="Back to Panel"
+              label="Back to panel"
               onClick={() => host.open("panel")}
             />
             <IconButton

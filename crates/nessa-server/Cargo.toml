@@ -114,6 +114,7 @@ nessa-sync = { workspace = true }
 nessa-images = { path = "../nessa-images" }
 nessa-data = { path = "../nessa-data", features = ["encryption", "postgres"] }
 zeroize = "=1.9.0"
+nessa-local-pages = { path = "../nessa-local-pages" }
 nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
 nessa-gateway-endpoint = { path = "../nessa-gateway-endpoint" }
 nessa-browser-session-store = { path = "../nessa-browser-session-store" }

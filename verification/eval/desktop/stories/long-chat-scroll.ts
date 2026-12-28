@@ -203,17 +203,17 @@ export default story(
       transcript,
       -500,
       async () =>
-        (await page.getByRole("button", { name: "Jump to Latest" }).count()) > 0 &&
-        (await page.getByRole("button", { name: "Jump to Latest" }).first().isVisible()),
+        (await page.getByRole("button", { name: "Jump to latest" }).count()) > 0 &&
+        (await page.getByRole("button", { name: "Jump to latest" }).first().isVisible()),
       abort,
-      "Jump to Latest button to appear after scrolling up",
+      "Jump to latest button to appear after scrolling up",
     )
-    await page.getByRole("button", { name: "Jump to Latest" }).first().click()
+    await page.getByRole("button", { name: "Jump to latest" }).first().click()
     await waitFor(
       () => isAtEnd(transcript),
       (end) => end,
       abort,
-      "Jump to Latest to land at the end of the transcript",
+      "Jump to latest to land at the end of the transcript",
     )
 
     const box = await transcript.boundingBox()
@@ -230,7 +230,7 @@ export default story(
       },
       (moved) => moved,
       abort,
-      "fresh wheel after Jump to Latest to move away from end",
+      "fresh wheel after Jump to latest to move away from end",
     )
 
     await wheelUntil(
@@ -238,12 +238,12 @@ export default story(
       transcript,
       -500,
       async () =>
-        (await page.getByRole("button", { name: "Jump to Latest" }).count()) > 0 &&
-        (await page.getByRole("button", { name: "Jump to Latest" }).first().isVisible()),
+        (await page.getByRole("button", { name: "Jump to latest" }).count()) > 0 &&
+        (await page.getByRole("button", { name: "Jump to latest" }).first().isVisible()),
       abort,
-      "Jump to Latest button to appear again before end-following checks",
+      "Jump to latest button to appear again before end-following checks",
     )
-    await page.getByRole("button", { name: "Jump to Latest" }).first().click()
+    await page.getByRole("button", { name: "Jump to latest" }).first().click()
     await waitFor(
       () => isAtEnd(transcript),
       (end) => end,

@@ -630,7 +630,7 @@ export default function AgentsOverview({
             </div>
             {split && peeked !== null ? (
               <ResizeEdge
-                label="Resize Agents List"
+                label="Resize agents list"
                 className="agents-overview-edge"
                 value={{ now: widths.list, min: listMin, max: listMax(widths.surface) }}
                 onStart={() => {
@@ -952,7 +952,7 @@ function Groups({
           {glance.hidden} more {glance.hidden === 1 ? "chat" : "chats"} outside this view
           {" · "}
           <button type="button" onClick={onShowAll}>
-            Show All
+            Show all
           </button>
         </p>
       ) : null}

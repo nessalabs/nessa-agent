@@ -19,7 +19,7 @@ const views: Record<string, (context: PlayContext) => Promise<void>> = {
   Backlog: ({ press }) => press(/^Backlog/),
   Done: ({ press }) => press(/^Done/),
   All: ({ press }) => press(/^All/),
-  "Needs you": ({ press }) => press(/^Needs you/),
+  Decisions: ({ press }) => press(/^Decisions/),
   "Every task": ({ press }) => press(/^Tasks/),
   "Another project": ({ press }) => press(/^gateway/),
   "Project with no issues": ({ press }) => press(/^sdk$/),

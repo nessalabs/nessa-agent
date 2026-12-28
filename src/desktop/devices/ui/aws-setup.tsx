@@ -759,9 +759,7 @@ export function AwsSetup({
     const planning = (view.step === "planning" && !stopped) || pressed === "plan"
     body = (
       <>
-        <Heading title="Nessa is already in this account">
-          {where(view)}. Nessa found its stack, so nothing new is created.
-        </Heading>
+        <Heading title="Nessa is already in this account">{where(view)}</Heading>
         <SettingsGroup surface="flat">
           <SettingsRow label="Stack" detail={`Nessa · ${view.region}`} />
           <SettingsRow
@@ -1067,7 +1065,7 @@ export function AwsSetup({
 }
 
 function where(view: AwsSetupView): string {
-  return `${view.profile} · ${view.region}`
+  return `${view.profile}, ${view.region}`
 }
 
 function Heading({

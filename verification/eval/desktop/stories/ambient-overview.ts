@@ -80,19 +80,19 @@ export default story(
       "Agents overview initial list to finish within 10s",
     )
 
-    const showAll = page.getByRole("button", { name: "Show All", exact: true })
+    const showAll = page.getByRole("button", { name: "Show all", exact: true })
     await waitFor(
       () => showAll.count(),
       (count) => count > 0,
       AbortSignal.any([abort, AbortSignal.timeout(DEADLINE_MS)]),
-      "Show All button to be offered within 10s",
+      "Show all button to be offered within 10s",
     )
     await showAll.click()
     await waitFor(
       () => page.locator(OVERVIEW_LISTED).count(),
       (count) => count > 0,
       AbortSignal.any([abort, AbortSignal.timeout(DEADLINE_MS)]),
-      "Agents overview Show All to finish within 10s",
+      "Agents overview Show all to finish within 10s",
     )
     await waitFor(
       () => page.locator(OVERVIEW_ITEM).count(),

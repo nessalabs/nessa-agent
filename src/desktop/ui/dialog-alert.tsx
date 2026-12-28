@@ -6,6 +6,7 @@ export function DialogAlert({
   ...data
 }: {
   children: ReactNode
+  id?: string
   [data: `data-${string}`]: string | undefined
 }) {
   return (

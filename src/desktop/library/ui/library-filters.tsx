@@ -13,6 +13,10 @@ import {
   MenuRadioGroup,
   MenuRadioItem,
   MenuSeparator,
+  MenuShortcut,
+  MenuSub,
+  MenuSubContent,
+  MenuSubTrigger,
 } from "../../ui/menu"
 import {
   appChoiceName,
@@ -51,40 +55,58 @@ export function LibraryFilters({
   shelf: LibraryShelf
 }) {
   const apps = appOffers(feed.apps, rowsDrawn(feed), question.app)
+  const offersWhere = shelf.places.offered || shelf.place.where !== "any"
+  const chosen = [
+    question.type === "any" ? undefined : typeNames[question.type],
+    question.app === null ? undefined : appChoiceName(question.app),
+    question.from === "anyone" ? undefined : fromNames[question.from],
+    shelf.place.where === "any" ? undefined : whereNames[shelf.place.where],
+  ].filter((name) => name !== undefined)
   return (
     <div className="library-filters">
-      <FilterMenu
-        label={typeNames[question.type]}
-        name="Type"
-        value={question.type}
-        choices={typeOffers(feed.kinds, question.type)}
-        nameOf={(type) => typeNames[type]}
-        icons={typeIcons}
-        onChoose={(type: LibraryType) => onQuestion({ ...question, type })}
-      />
-      {apps.length > 0 ? (
-        <FilterMenu
-          label={appChoiceName(question.app ?? anyApp)}
-          name="App"
-          value={question.app ?? anyApp}
-          choices={apps}
-          nameOf={appChoiceName}
-          onChoose={(choice: string) =>
-            onQuestion({ ...question, app: appOfChoice(choice) })
-          }
-        />
-      ) : null}
-      <FilterMenu
-        label={fromNames[question.from]}
-        name="From"
-        value={question.from}
-        choices={fromChoices}
-        nameOf={(from) => fromNames[from]}
-        onChoose={(from: LibraryFrom) => onQuestion({ ...question, from })}
-      />
-      {shelf.places.offered || shelf.place.where !== "any" ? (
-        <WhereMenu shelf={shelf} />
-      ) : null}
+      <DropdownMenu modal={false}>
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            className="library-filter"
+            aria-label={["Filter", chosen.join(", ")].filter(Boolean).join(": ")}
+            data-chosen={chosen.length > 0 || undefined}
+            data-library-filters=""
+          >
+            <span className="library-filter-chosen">{chosen.join(", ") || "Filter"}</span>
+            <DesktopIcon name="chevronDown" size={12} />
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="library-filter-menu">
+          <FilterChoices
+            name="Type"
+            value={question.type}
+            choices={typeOffers(feed.kinds, question.type)}
+            nameOf={(type) => typeNames[type]}
+            icons={typeIcons}
+            onChoose={(type: LibraryType) => onQuestion({ ...question, type })}
+          />
+          {apps.length > 0 ? (
+            <FilterChoices
+              name="App"
+              value={question.app ?? anyApp}
+              choices={apps}
+              nameOf={appChoiceName}
+              onChoose={(choice: string) =>
+                onQuestion({ ...question, app: appOfChoice(choice) })
+              }
+            />
+          ) : null}
+          <FilterChoices
+            name="From"
+            value={question.from}
+            choices={fromChoices}
+            nameOf={(from) => fromNames[from]}
+            onChoose={(from: LibraryFrom) => onQuestion({ ...question, from })}
+          />
+          {offersWhere ? <WhereChoices shelf={shelf} /> : null}
+        </DropdownMenuContent>
+      </DropdownMenu>
       <SegmentedControl
         mode="radio"
         aria-label="Show artifacts as"
@@ -103,11 +125,10 @@ export function LibraryFilters({
   )
 }
 
-function WhereMenu({ shelf: { place, go, places } }: { shelf: LibraryShelf }) {
+function WhereChoices({ shelf: { place, go, places } }: { shelf: LibraryShelf }) {
   const { syncing } = places
   return (
-    <FilterMenu
-      label={whereNames[place.where]}
+    <FilterChoices
       name="Where"
       value={place.where}
       choices={whereChoices(places.known, place.where)}
@@ -122,12 +143,11 @@ function WhereMenu({ shelf: { place, go, places } }: { shelf: LibraryShelf }) {
           </MenuItem>
         </>
       )}
-    </FilterMenu>
+    </FilterChoices>
   )
 }
 
-function FilterMenu<T extends string>({
-  label,
+function FilterChoices<T extends string>({
   name,
   value,
   choices,
@@ -136,7 +156,6 @@ function FilterMenu<T extends string>({
   onChoose,
   children,
 }: {
-  label: string
   name: string
   value: T
   choices: readonly T[]
@@ -146,19 +165,12 @@ function FilterMenu<T extends string>({
   children?: ReactNode
 }) {
   return (
-    <DropdownMenu modal={false}>
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          className="library-filter"
-          aria-label={`${name}: ${label}`}
-          data-library-filter={name.toLowerCase()}
-        >
-          <span>{label}</span>
-          <DesktopIcon name="chevronDown" size={12} />
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="library-filter-menu">
+    <MenuSub>
+      <MenuSubTrigger data-library-filter={name.toLowerCase()}>
+        {name}
+        <MenuShortcut>{nameOf(value)}</MenuShortcut>
+      </MenuSubTrigger>
+      <MenuSubContent sideOffset={4} className="library-filter-menu">
         <MenuRadioGroup
           value={value}
           onValueChange={(next) => {
@@ -174,8 +186,8 @@ function FilterMenu<T extends string>({
           ))}
         </MenuRadioGroup>
         {children}
-      </DropdownMenuContent>
-    </DropdownMenu>
+      </MenuSubContent>
+    </MenuSub>
   )
 }
 

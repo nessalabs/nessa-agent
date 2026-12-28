@@ -32,7 +32,7 @@ function refusalOf(promise: Promise<unknown>): Promise<string> {
 async function assertNoOwnerControls(page: Page, chat: Locator, access: string) {
   const pane = page.locator("[data-pane-key][data-pane-focused]")
   for (const [label, locator] of [
-    ["pane actions menu", pane.locator('[aria-label^="Pane Actions"]')],
+    ["pane actions menu", pane.locator('[aria-label^="Pane actions"]')],
     ["Stop button", chat.getByRole("button", { name: "Stop", exact: true })],
     ["model picker", chat.locator(".desktop-chip-model")],
     ["access shield", chat.locator("[data-access-mode]")],

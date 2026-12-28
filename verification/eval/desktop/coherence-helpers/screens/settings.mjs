@@ -27,10 +27,7 @@ export const screens = [
     ready: ".settings",
     size: { width: 1280, height: 900 },
     open: async (page) => {
-      await page.getByText("Older kept programs are hidden.", { exact: true }).waitFor()
-      await page
-        .getByText("Older kept programs are hidden.", { exact: true })
-        .scrollIntoViewIfNeeded()
+      await page.locator("[data-terminal-resume-kept]").first().scrollIntoViewIfNeeded()
     },
     sources: ["src/desktop/settings/ui/terminal-resume-rows.tsx"],
   },
@@ -81,7 +78,7 @@ export const screens = [
     size: { width: 1280, height: 900 },
     open: async (page) => {
       await page.getByRole("button", { name: /^Hide Sidebar/ }).click()
-      await page.getByRole("button", { name: "Close Settings" }).waitFor()
+      await page.getByRole("button", { name: "Close settings" }).waitFor()
     },
     sources: [
       "src/desktop/settings/ui/settings-layout.tsx",
@@ -842,6 +839,7 @@ export const screens = [
     size: { width: 1440, height: 900 },
     sources: [
       "src/desktop/settings/ui/privacy-tab.tsx",
+      "src/desktop/settings/ui/native-hooks-rows.tsx",
       "src/desktop/settings/ui/permission-rule-rows.tsx",
     ],
   },
@@ -1174,7 +1172,7 @@ export const screens = [
     ready: "[data-people-page]",
     size: { width: 1440, height: 900 },
     open: async (page) => {
-      await page.locator(".settings-nav-item", { hasText: "Usage & limits" }).click()
+      await page.locator(".settings-nav-item", { hasText: "Usage and limits" }).click()
       await page.getByText("Deleted team").waitFor()
     },
     sources: [
@@ -1189,7 +1187,7 @@ export const screens = [
     ready: "[data-people-alone]",
     size: { width: 1440, height: 900 },
     open: async (page) => {
-      await page.locator(".settings-nav-item", { hasText: "Usage & limits" }).click()
+      await page.locator(".settings-nav-item", { hasText: "Usage and limits" }).click()
       await page.locator("[data-usage-total]").waitFor()
     },
     sources: [

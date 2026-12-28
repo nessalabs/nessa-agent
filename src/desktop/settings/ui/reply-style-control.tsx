@@ -241,7 +241,7 @@ function StyleWriter({
       }}
       footer={
         <>
-          <Button variant="ghost" type="button" disabled={saving} onClick={onClose}>
+          <Button variant="tinted" type="button" disabled={saving} onClick={onClose}>
             Cancel
           </Button>
           <Button

@@ -713,3 +713,75 @@ export const TabErrorCode = {
   Busy: "busy",
 } as const
 export type TabErrorCode = (typeof TabErrorCode)[keyof typeof TabErrorCode]
+/** Why a page of this computer was not answered. project_not_found: the caller has no such project. local_page_unreachable: nothing answers HTTP on that port, or it broke off. local_page_timeout: the page took too long. local_page_port_refused: the gateway itself listens there. local_page_answer_gone: the rest of that answer is no longer kept, or this connection never had it. */
+export const LocalPageErrorCode = {
+  ProjectNotFound: "project_not_found",
+  LocalPageUnreachable: "local_page_unreachable",
+  LocalPageTimeout: "local_page_timeout",
+  LocalPagePortRefused: "local_page_port_refused",
+  LocalPageAnswerGone: "local_page_answer_gone",
+} as const
+export type LocalPageErrorCode =
+  (typeof LocalPageErrorCode)[keyof typeof LocalPageErrorCode]
+/** The HTTP method a page is asked with. */
+export const LocalPageMethod = {
+  GET: "GET",
+  HEAD: "HEAD",
+  POST: "POST",
+  PUT: "PUT",
+  PATCH: "PATCH",
+  DELETE: "DELETE",
+  OPTIONS: "OPTIONS",
+} as const
+export type LocalPageMethod = (typeof LocalPageMethod)[keyof typeof LocalPageMethod]
+/** One HTTP header. A name can come more than once, as set-cookie does. */
+export interface LocalPageHeader {
+  /** The header's name. */
+  name: string
+  /** The header's value. Bytes outside ASCII are read as Latin-1. */
+  value: string
+}
+/** Ask a page that runs on this computer (localPages.request), for a device that cannot reach it: one HTTP request to a port on this computer's own loopback address, never to another machine and never to a port the gateway listens on. Admitted as opening a terminal in the project is. A redirect is answered as it is, never followed. Streams of events and WebSockets are not carried. */
+export interface LocalPagesRequestParams {
+  /** Names this request in the gateway's log. A page is asked once for each call, a repeated id included. */
+  requestId: string
+  /** The project the page is opened from, one projects.list returns. */
+  projectId: string
+  /** The port the page answers on. */
+  port: number
+  /** The HTTP method. */
+  method: LocalPageMethod
+  /** The path and query, starting with /, percent-encoded as in an address. */
+  path: string
+  /** The headers to send. host, content-length, accept-encoding, expect and the ones that concern one connection are left out: the gateway sets its own, and always asks for the page unpacked. */
+  headers: LocalPageHeader[]
+  /** What to send, standard base64 with padding: at most 32 KiB of bytes. Absent sends nothing. */
+  body?: string
+}
+/** What the page answered (localPages.request), with the first part of its body. When size is more than that part, answerId names the rest: read it with localPages.read until size bytes are there. The rest is kept for this connection until each part was read, or 30 seconds after the last read. */
+export interface LocalPagesRequestResult {
+  /** The HTTP status. */
+  status: number
+  /** The headers as the page sent them, without the ones that concern one connection. */
+  headers: LocalPageHeader[]
+  /** How many bytes of the body the gateway holds, in all parts together. */
+  size: number
+  /** Whether the page sent more than that: past 4 MiB the rest is left out, and a stream of events is left out whole. */
+  truncated: boolean
+  /** The first part of the body, standard base64 with padding. */
+  body: string
+  /** Names the rest of the body. Present exactly when size is more than the first part. */
+  answerId?: string
+}
+/** Read the next part of a page's body (localPages.read). Only the connection that asked for the page can. */
+export interface LocalPagesReadParams {
+  /** The answer, as localPages.request named it. */
+  answerId: string
+  /** Where the part starts: the end of the part before it. Any other place is refused invalid_request. */
+  offset: number
+}
+/** One part of a page's body. */
+export interface LocalPagesReadResult {
+  /** The part's bytes, standard base64 with padding. The next part starts where it ends. */
+  body: string
+}

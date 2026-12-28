@@ -67,10 +67,17 @@
   box-shadow: var(--desktop-card-rim);
 }
 
+.workspace-approval-browser-steps {
+  display: grid;
+  grid-template-columns: fit-content(40%) minmax(0, 1fr);
+  column-gap: 16px;
+}
+
 .workspace-approval-browser-steps li {
-  display: flex;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: baseline;
-  gap: 8px;
   padding: 2px 0;
   min-width: 0;
   color: var(--desktop-ink-2);
@@ -78,10 +85,7 @@
 }
 
 .workspace-approval-browser-verb {
-  flex: none;
-  width: 44px;
-  color: var(--desktop-faint);
-  font-size: var(--desktop-text-caption);
+  color: var(--desktop-muted);
 }
 
 .workspace-approval-browser-value {

@@ -96,7 +96,7 @@ export function newCodeView(
     busy: outcome.kind === "busy",
     alert:
       outcome.kind === "refused" && outcome.refusal.kind === "wrong_code"
-        ? "That’s not your old recovery code. Check it and try again."
+        ? "That’s not your old recovery code."
         : alertFor(outcome),
     runId: runAfter(outcome),
     again: againAfter(outcome),

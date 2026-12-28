@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 
-const PANE_ACTIONS = 'button[aria-label="Pane Actions"]'
+const PANE_ACTIONS = 'button[aria-label="Pane actions"]'
 const BROWSER_TOOLBAR = ".workspace-browser-toolbar"
 const ADDRESS_BAR = 'input[aria-label="Web address"]'
 
@@ -28,16 +28,16 @@ export default story(
       () => menu.count(),
       (count) => count === 1,
       abort,
-      "Pane Actions button to appear",
+      "Pane actions button to appear",
     )
     await menu.click()
 
-    const openBrowserItem = page.getByRole("menuitem", { name: /Open Browser Tab/ })
+    const openBrowserItem = page.getByRole("menuitem", { name: /Open browser tab/ })
     await waitFor(
       () => openBrowserItem.count(),
       (count) => count === 1,
       abort,
-      "Open Browser Tab menu item to appear",
+      "Open browser tab menu item to appear",
     )
     await openBrowserItem.click()
 

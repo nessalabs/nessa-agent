@@ -645,7 +645,7 @@ export function sheetReducer(state: SheetState, event: SheetEvent): SheetState {
 const TRUST_WORDS: Readonly<Record<Trust, string>> = {
   nessa: "Made by Nessa",
   team: "Approved by your team",
-  local: "Local app · not checked by Nessa",
+  local: "A local app. Nessa hasn’t checked it.",
   blocked: "Blocked by your team",
 }
 

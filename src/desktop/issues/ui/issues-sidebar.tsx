@@ -158,7 +158,7 @@ export function IssuesSidebar({ open }: { open: boolean }) {
           {needs > 0 ? (
             <PlaceRow
               glyph="needsYou"
-              label="Needs you"
+              label="Decisions"
               current={false}
               count={String(needs)}
               countLabel={`${needs} ${needs === 1 ? "waits" : "wait"} on you`}

@@ -254,7 +254,7 @@ describe("the share dialog", () => {
     expect(state.share?.draft).toEqual({ ...draft, basis: 4 })
   })
 
-  it("D10: a read that fails after any settled change keeps the list as it was, held until Try Again", () => {
+  it("D10: a read that fails after any settled change keeps the list as it was, held until Try again", () => {
     for (const settled of [
       { outcome: "done", held: null },
       { outcome: "changed" },
@@ -389,7 +389,7 @@ describe("the share dialog", () => {
     expect(state.share?.draft).toEqual(draft)
   })
 
-  it("D10: Start Again starts a draft changed under it from what its device holds", () => {
+  it("D10: Start again starts a draft changed under it from what its device holds", () => {
     let state = read(opened(), [grant("a")])
     const draft: ShareDraft = { ...emptyDraft("a"), basis: 1, role: "comment" }
     state = shareDrafted(state, { opening: "o1", draft })

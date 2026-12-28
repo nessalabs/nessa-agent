@@ -103,7 +103,7 @@ export default story(
           ).length === 0,
     )
     const before = await screen(page)
-    const edge = page.locator('[role="separator"][aria-label="Resize Sidebar"]')
+    const edge = page.locator('[role="separator"][aria-label="Resize sidebar"]')
     const box = await edge.boundingBox()
     assert.ok(box)
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)

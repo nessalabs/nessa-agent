@@ -69,8 +69,9 @@ import {
   type SettingsTabId,
 } from "../model/settings-catalogue"
 import { helperLabels, helperReady, useCookieHelpers } from "./browser-settings"
-import { hooksChoiceWords, useNativeHooksChoice } from "./native-hooks-rows"
+import { useNativeHooksChoice } from "./native-hooks-rows"
 import {
+  SettingsHeaderAction,
   SettingsOpenTab,
   SettingsPageChosen,
   settingsHeadingId,
@@ -129,7 +130,7 @@ function useHooksReading(): Reading<HooksFacts> {
       .map((agent) => ({
         agent: agent.id,
         name: agent.name,
-        state: phase.choice[agent.id] ? hooksChoiceWords.on : hooksChoiceWords.off,
+        on: phase.choice[agent.id] ?? false,
       })),
   }
 }
@@ -289,14 +290,7 @@ export function PluginsTab() {
       }}
       data-installed-app-changing={running?.change}
     >
-      <div className="settings-plugins-bar">
-        <SearchField
-          className="settings-plugins-search"
-          aria-label="Search plugins"
-          placeholder="Search plugins"
-          value={query}
-          onValueChange={setQuery}
-        />
+      <SettingsHeaderAction>
         {addFolder ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -331,6 +325,15 @@ export function PluginsTab() {
             </span>
           </Button>
         )}
+      </SettingsHeaderAction>
+      <div className="settings-plugins-bar">
+        <SearchField
+          className="settings-plugins-search"
+          aria-label="Search plugins"
+          placeholder="Search plugins"
+          value={query}
+          onValueChange={setQuery}
+        />
       </div>
       {fromFolder ? <Refusal words={fromFolder.words} /> : null}
       {cards.length > 0 || sections.length === 0 || query.trim() === "" ? (
@@ -375,7 +378,7 @@ export function PluginsTab() {
       ))}
       {listing.unread.includes("app") ? (
         <div className="settings-plugins-again">
-          <Button variant="outline" size="sm" onClick={refresh} data-plugins-again="">
+          <Button variant="tinted" size="sm" onClick={refresh} data-plugins-again="">
             Try again
           </Button>
         </div>

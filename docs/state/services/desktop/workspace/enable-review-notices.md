@@ -27,7 +27,7 @@ diagramDetails:
 
 # Enable waiting-review notifications
 
-Settings → Privacy & Permissions → Access can ask permission to show notifications for reviews waiting on a person. In a browser the browser owns that permission; native composition can bind the host's permission source. Permission to notify is not approval of the agent's tool request.
+Settings → Privacy and permissions → Access can ask permission to show notifications for reviews waiting on a person. In a browser the browser owns that permission; native composition can bind the host's permission source. Permission to notify is not approval of the agent's tool request.
 
 The chart follows the Settings access projection. The waiting-review snapshot and the system notification have separate lifetimes. Reading access on mount does not display a permission prompt; Allow initiates the prompt from the person's own gesture.
 

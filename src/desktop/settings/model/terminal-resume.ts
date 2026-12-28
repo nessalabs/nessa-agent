@@ -53,17 +53,14 @@ export function refusalMessage(part: RefusedPart): string {
   }
 }
 
-export function describeRule(rule: ResumeRule): string {
-  const parts: string[] = [rule.action === "never" ? "Never" : "Allow"]
-  if (rule.program === "*") parts[0] += " every program"
-  if (rule.folder) parts.push(`in ${rule.folder}`)
-  if (rule.args?.length) parts.push(`with ${rule.args.join(" ")}`)
-  return parts.join(" · ")
+export function describeRule(rule: ResumeRule): string | undefined {
+  const parts: string[] = []
+  if (rule.program === "*") parts.push("Every program")
+  if (rule.folder) parts.push(`In ${rule.folder}`)
+  if (rule.args?.length) parts.push(`With ${rule.args.join(" ")}`)
+  return parts.join(" · ") || undefined
 }
 
 export function savedProgramDetail(saved: KeptProgram): string {
-  const fate = saved.comesBack
-    ? "Comes back after a restart"
-    : "Won’t come back: no rule allows it, or resume is off"
-  return `${saved.command} · ${fate}`
+  return saved.comesBack ? saved.command : `${saved.command} · Won’t come back`
 }

@@ -104,7 +104,7 @@ export default story(
       abort,
       "Agents overview to open on seeded workspace",
     )
-    await page.getByRole("button", { name: "Show All", exact: true }).click()
+    await page.getByRole("button", { name: "Show all", exact: true }).click()
     await waitFor(
       () => page.locator(OVERVIEW_ITEM).count(),
       (count) => count > 0,

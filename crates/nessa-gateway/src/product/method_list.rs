@@ -539,6 +539,8 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "terminals.getResumeSettings",
     "terminals.setResumeSettings",
     "terminals.deleteSaved",
+    "localPages.request",
+    "localPages.read",
 ];
 
 pub fn action_for_method(method: &str) -> Option<&'static str> {
@@ -1085,6 +1087,8 @@ pub enum ProductMethod {
     TerminalsGetResumeSettings,
     TerminalsSetResumeSettings,
     TerminalsDeleteSaved,
+    LocalPagesRequest,
+    LocalPagesRead,
 }
 
 impl ProductMethod {
@@ -1628,6 +1632,8 @@ impl ProductMethod {
         ProductMethod::TerminalsGetResumeSettings,
         ProductMethod::TerminalsSetResumeSettings,
         ProductMethod::TerminalsDeleteSaved,
+        ProductMethod::LocalPagesRequest,
+        ProductMethod::LocalPagesRead,
     ];
 
     pub fn parse(method: &str) -> Option<Self> {
@@ -2173,6 +2179,8 @@ impl ProductMethod {
             "terminals.getResumeSettings" => Some(ProductMethod::TerminalsGetResumeSettings),
             "terminals.setResumeSettings" => Some(ProductMethod::TerminalsSetResumeSettings),
             "terminals.deleteSaved" => Some(ProductMethod::TerminalsDeleteSaved),
+            "localPages.request" => Some(ProductMethod::LocalPagesRequest),
+            "localPages.read" => Some(ProductMethod::LocalPagesRead),
             _ => None,
         }
     }
@@ -2718,6 +2726,8 @@ impl ProductMethod {
             ProductMethod::TerminalsGetResumeSettings => "terminals.getResumeSettings",
             ProductMethod::TerminalsSetResumeSettings => "terminals.setResumeSettings",
             ProductMethod::TerminalsDeleteSaved => "terminals.deleteSaved",
+            ProductMethod::LocalPagesRequest => "localPages.request",
+            ProductMethod::LocalPagesRead => "localPages.read",
         }
     }
 
@@ -3262,6 +3272,8 @@ impl ProductMethod {
             ProductMethod::TerminalsGetResumeSettings => Some("terminals.manage"),
             ProductMethod::TerminalsSetResumeSettings => Some("terminals.manage"),
             ProductMethod::TerminalsDeleteSaved => Some("terminals.manage"),
+            ProductMethod::LocalPagesRequest => Some("terminals.manage"),
+            ProductMethod::LocalPagesRead => Some("terminals.manage"),
         }
     }
 
@@ -4460,6 +4472,8 @@ impl ProductMethod {
             ProductMethod::TerminalsGetResumeSettings => None,
             ProductMethod::TerminalsSetResumeSettings => None,
             ProductMethod::TerminalsDeleteSaved => None,
+            ProductMethod::LocalPagesRequest => None,
+            ProductMethod::LocalPagesRead => None,
         }
     }
 
@@ -5004,6 +5018,8 @@ impl ProductMethod {
             ProductMethod::TerminalsGetResumeSettings => false,
             ProductMethod::TerminalsSetResumeSettings => false,
             ProductMethod::TerminalsDeleteSaved => false,
+            ProductMethod::LocalPagesRequest => false,
+            ProductMethod::LocalPagesRead => false,
         }
     }
 
@@ -5548,6 +5564,8 @@ impl ProductMethod {
             ProductMethod::TerminalsGetResumeSettings => false,
             ProductMethod::TerminalsSetResumeSettings => false,
             ProductMethod::TerminalsDeleteSaved => false,
+            ProductMethod::LocalPagesRequest => false,
+            ProductMethod::LocalPagesRead => false,
         }
     }
 
@@ -6092,6 +6110,8 @@ impl ProductMethod {
             ProductMethod::TerminalsGetResumeSettings => false,
             ProductMethod::TerminalsSetResumeSettings => true,
             ProductMethod::TerminalsDeleteSaved => true,
+            ProductMethod::LocalPagesRequest => true,
+            ProductMethod::LocalPagesRead => false,
         }
     }
 
@@ -6636,6 +6656,8 @@ impl ProductMethod {
             ProductMethod::TerminalsGetResumeSettings => false,
             ProductMethod::TerminalsSetResumeSettings => false,
             ProductMethod::TerminalsDeleteSaved => false,
+            ProductMethod::LocalPagesRequest => true,
+            ProductMethod::LocalPagesRead => false,
         }
     }
 
@@ -7180,6 +7202,8 @@ impl ProductMethod {
             ProductMethod::TerminalsGetResumeSettings => ProductLane::Requests,
             ProductMethod::TerminalsSetResumeSettings => ProductLane::Requests,
             ProductMethod::TerminalsDeleteSaved => ProductLane::Requests,
+            ProductMethod::LocalPagesRequest => ProductLane::Requests,
+            ProductMethod::LocalPagesRead => ProductLane::Requests,
         }
     }
 
@@ -7580,6 +7604,9 @@ impl ProductMethod {
             ProductMethod::PagesCopy => within::<nessa_contract_cloud::methods::PagesCopy>(),
             ProductMethod::PagesCreateArtifact => {
                 within::<nessa_contract_cloud::methods::PagesCreateArtifact>()
+            }
+            ProductMethod::LocalPagesRequest => {
+                within::<nessa_contract_desk::methods::LocalPagesRequest>()
             }
             _ => TimeLimit::Ordinary,
         }
@@ -9186,6 +9213,12 @@ impl ProductMethod {
             }
             ProductMethod::TerminalsDeleteSaved => {
                 decodes::<nessa_contract_desk::methods::TerminalsDeleteSaved>(params)
+            }
+            ProductMethod::LocalPagesRequest => {
+                decodes::<nessa_contract_desk::methods::LocalPagesRequest>(params)
+            }
+            ProductMethod::LocalPagesRead => {
+                decodes::<nessa_contract_desk::methods::LocalPagesRead>(params)
             }
         }
     }

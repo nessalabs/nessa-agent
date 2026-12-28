@@ -44,12 +44,12 @@ Sources:
 
 - The hold covers answers to an agent's ask. Question pages (an agent's own
   question tool) keep lock and Change; Accept all and the per-chat decisions
-  dialog send without a hold.
+  view send without a hold.
 - Holding a second decision's answer sends the one already held first, so
   only one is held and moving on never drops an answer.
-- The panel's ask card, the per-chat decisions dialog and the native
-  question card in chat keep their compact form: they show neither the
-  background nor the write-ups. The voice call's brief reads both.
+- The panel's ask card and the native question card in chat keep their
+  compact form: they show neither the background nor the write-ups. The
+  per-chat decisions view shows the write-ups, not the background. The voice call's brief reads both.
 - The Decisions list keeps the app sidebar's columns (heading at 24 px,
   row text at 48 px) rather than the mock's single edge.
 - No keyboard legend under the pill: the app teaches shortcuts through

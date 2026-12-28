@@ -12,4 +12,4 @@ From [open-resize-expand-and-restore-the-right-panel.md](../../../docs/state/ser
 
 ## Scenarios
 
-- `preview-conversation-streams-and-cleans-up-on-delete` (`CLOUDPREV-001`): serve a local HTTP preview fixture, complete a conversation turn referencing its URL, open a browser tab from Pane Actions and submit the preview URL, delete the conversation, and confirm its sidebar row detaches with zero window errors.
+- `preview-conversation-streams-and-cleans-up-on-delete` (`CLOUDPREV-001`): serve a local HTTP preview fixture, complete a conversation turn referencing its URL, open a browser tab from Pane actions and submit the preview URL, delete the conversation, and confirm its sidebar row detaches with zero window errors.

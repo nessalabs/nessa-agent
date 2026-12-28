@@ -61,73 +61,79 @@ export function recordedStateOf(state: CloudBoxState): CloudBoxRecordedState {
 export type CloudBoxAction = "tryAgain" | "connect" | "delete" | "takeOff"
 
 const MAY_EXIST = "A machine may exist and cost money."
-const STILL_RUNS = " It may still run and cost money."
-const ASKING = `No clear answer yet. ${MAY_EXIST}`
-
-function costs(box: CloudBox): string {
-  return box.mayRun ? STILL_RUNS : ""
-}
+const ASKING = "Checking for a machine"
+const STILL_RUNS = "May still run"
+const BETWEEN = " · "
 
 function refusedNote(box: CloudBox, cloud: string): string | undefined {
   switch (box.refusedFor) {
     case "another_machine":
-      return `Its own machine is gone, and ${cloud} has another one under its name.${costs(box)}`
+      return `Its machine is gone, and ${cloud} has another one under its name`
     case "not_as_agreed":
-      return `Its machine isn’t what Nessa asked for. It’s kept, because it may hold your work.${costs(box)}`
+      return "Not the machine Nessa asked for. Kept, because it may hold your work"
     case "lost_its_label":
       return undefined
     default:
-      return "Its machine is gone."
+      return "Its machine is gone"
   }
 }
 
 function troubleOf(box: CloudBox, cloud: string): string | undefined {
-  if (box.onAnotherAccount)
-    return `Made with another ${cloud} account, which isn’t connected.${costs(box)}`
+  if (box.onAnotherAccount) return "From an account you’re not signed in to"
   switch (box.state) {
     case "asking":
       return ASKING
     case "setting_up":
-      return `Nessa isn’t set up on its machine yet.${costs(box)}`
+      return "Nessa isn’t set up on it yet"
     case "refused":
       return refusedNote(box, cloud)
     case "removing":
-      return `Being removed. Nessa asks ${cloud} again until nothing is left of it.${costs(box)}`
+      return "Being removed"
     case "failed":
-      return "It has no machine."
+      return "No machine"
     case "stopping":
-      return `${cloud} was asked to stop it and hasn’t said that it did.${costs(box)}`
+      return `${cloud} hasn’t stopped it yet`
     case "running":
     case "sleeping":
       return undefined
   }
 }
 
-export function cloudBoxNote(box: CloudBox, cloud: string): string | undefined {
+const mayRunUnseen: ReadonlySet<CloudBoxState> = new Set([
+  "setting_up",
+  "refused",
+  "removing",
+  "stopping",
+])
+
+export function cloudBoxNotes(box: CloudBox, cloud: string): readonly string[] {
   const notes = [troubleOf(box, cloud)]
   if (box.lostItsLabel)
+    notes.push(`Delete ${box.machine ?? "its machine"} on ${cloud}’s site`)
+  else if (box.mayRun && (box.onAnotherAccount || mayRunUnseen.has(box.state)))
+    notes.push(STILL_RUNS)
+  if (box.extraMachines.length > 0)
     notes.push(
-      `Nessa can’t delete its machine${box.machine ? ` (${box.machine})` : ""} any more. Delete it on ${cloud}’s site; it costs money until then.`,
+      `Also has ${box.extraMachines.length > 1 ? "unused machines" : "an unused machine"}: ${box.extraMachines.join(", ")}`,
     )
-  if (box.extraMachines.length > 0) {
-    const several = box.extraMachines.length > 1
-    notes.push(
-      `${cloud} has ${several ? "more machines" : "another machine"} for it: ${box.extraMachines.join(", ")}. ${several ? "Each" : "It"} may cost money. Deleting the box deletes ${several ? "them" : "it"} too.`,
-    )
-  }
-  const said = notes.filter((note) => note !== undefined)
-  return said.length > 0 ? said.join(" ") : undefined
+  return notes.filter((note) => note !== undefined)
+}
+
+export function mayCost(box: CloudBox): boolean {
+  return box.state !== "failed" || box.mayRun || box.extraMachines.length > 0
 }
 
 export function connectedBoxDetail(
   detail: string | undefined,
-  note: string | undefined,
+  notes: readonly string[],
 ): string {
   const vague = detail === GONE_DETAIL || detail === REFUSED_BY_CLOUD_DETAIL
   const said = detail?.includes(MAY_EXIST)
-    ? note?.replace(ASKING, "").replace(STILL_RUNS, "")
-    : note
-  return [note && vague ? undefined : detail, said].filter(Boolean).join(" ")
+    ? notes.filter((note) => note !== ASKING && note !== STILL_RUNS)
+    : notes
+  if (!detail || (vague && said.length > 0)) return said.join(BETWEEN)
+  if (said.length === 0) return detail
+  return [detail.replace(/\.$/, ""), ...said].join(BETWEEN)
 }
 
 export function cloudBoxActions(box: CloudBox): readonly CloudBoxAction[] {

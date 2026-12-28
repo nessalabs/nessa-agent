@@ -372,8 +372,8 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
               <button
                 type="button"
                 className="settings-titlebar-button settings-bar-close"
-                aria-label="Close Settings"
-                {...tooltip("Close Settings")}
+                aria-label="Close settings"
+                {...tooltip("Close settings")}
                 onClick={onClose}
               >
                 <DesktopIcon name="close" />

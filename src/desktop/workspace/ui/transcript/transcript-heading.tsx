@@ -49,7 +49,7 @@ export function TranscriptHeading({
         key="channel"
         type="button"
         className="workspace-heading-channel"
-        {...tooltip("Show in Sidebar")}
+        {...tooltip("Show in sidebar")}
         onClick={() => {
           dispatch(revealSession({ sessionId }))
           frame.showRow(sessionId)
