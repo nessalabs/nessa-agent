@@ -271,7 +271,7 @@ begin meanwhile, and how the save ended is still recorded.
 | `ShownMatchesForm` | The change set on screen was planned for the form on screen. |
 | `NeverDeleteHeld` | The app never deletes a stack that was ever created. |
 | `ForeignUntouched` | The app plans nothing against a stack named Nessa that Nessa did not make. |
-| `ReadyIsReal` | Ready means termination protection is on and the gateway serves the release. |
+| `ReadyIsReal` | Ready means termination protection is on and the gateway serves the release. In a stack that names an enterprise, the gateway says so only once the enterprise server runs that release too. |
 
 ## What the model leaves out
 
