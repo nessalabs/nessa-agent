@@ -92,6 +92,15 @@ an organization accepts E1 and E2, joins E1 and later leaves, it is alone in
 a new enterprise of one, and its old acceptance of E2 no longer names where
 it is. E2 can take it only after its admin signs again.
 
+The authority may never have seen the organization: its enterprise of one is
+then its own gateway's, and the invite is what lets it in (see
+[the caller proof](caller-proof.md)). The authority cannot compare the
+enterprise the acceptance names with one it does not hold; the invite, used
+once, still keeps an old acceptance from joining twice.
+
+A new enterprise names no admin. Its first join makes the person who accepted
+it the admin.
+
 Every change names the revision its writer read. The store decides in one
 step:
 

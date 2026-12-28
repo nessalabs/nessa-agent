@@ -565,9 +565,11 @@
                   "issuer": "https://sign-in.example",
                   "client": "nessa",
                   "subject": "sub-1"
-                }
+                },
+                "standing": "active"
               }
-            ]
+            ],
+            "acceptedBy": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
           }
         },
         "proof": {
@@ -602,9 +604,11 @@
                   "issuer": "https://sign-in.example",
                   "client": "nessa",
                   "subject": "sub-1"
-                }
+                },
+                "standing": "active"
               }
             ],
+            "acceptedBy": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
             "proof": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw"
           }
         },
@@ -756,9 +760,11 @@
                   "issuer": "https://sign-in.example",
                   "client": "nessa",
                   "subject": "sub-1"
-                }
+                },
+                "standing": "active"
               }
-            ]
+            ],
+            "acceptedBy": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
           }
         },
         "proof": {
@@ -793,7 +799,8 @@
                   "issuer": "https://sign-in.example",
                   "client": "nessa",
                   "subject": "sub-1"
-                }
+                },
+                "standing": "active"
               },
               {
                 "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -801,9 +808,11 @@
                   "issuer": "https://sign-in.example",
                   "client": "nessa",
                   "subject": "sub-1"
-                }
+                },
+                "standing": "active"
               }
-            ]
+            ],
+            "acceptedBy": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
           }
         },
         "proof": {
@@ -838,7 +847,8 @@
                   "issuer": "https://sign-in.example",
                   "client": "nessa",
                   "subject": "sub-1"
-                }
+                },
+                "standing": "active"
               },
               {
                 "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -846,9 +856,11 @@
                   "issuer": "https://sign-in.example",
                   "client": "nessa",
                   "subject": "sub-2"
-                }
+                },
+                "standing": "active"
               }
-            ]
+            ],
+            "acceptedBy": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
           }
         },
         "proof": {
@@ -882,9 +894,135 @@
                   "issuer": "https://sign-in.example",
                   "client": "nessa",
                   "subject": "sub-1"
-                }
+                },
+                "standing": "active"
+              }
+            ],
+            "acceptedBy": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
+        }
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "join that does not say who accepted is refused",
+      "def": "Request",
+      "value": {
+        "id": "1",
+        "method": "enterprise.join",
+        "params": {
+          "acceptance": {
+            "invite": "i1",
+            "enterprise": "ent-e",
+            "organization": "o1",
+            "currentEnterprise": "solo-o1",
+            "keys": [
+              "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+              "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+            ],
+            "origin": null,
+            "people": [
+              {
+                "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "binding": {
+                  "issuer": "https://sign-in.example",
+                  "client": "nessa",
+                  "subject": "sub-1"
+                },
+                "standing": "active"
               }
             ]
+          }
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
+        }
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "join bringing a suspended person",
+      "def": "Request",
+      "value": {
+        "id": "1",
+        "method": "enterprise.join",
+        "params": {
+          "acceptance": {
+            "invite": "i1",
+            "enterprise": "ent-e",
+            "organization": "o1",
+            "currentEnterprise": "solo-o1",
+            "keys": [
+              "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+              "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+            ],
+            "origin": null,
+            "people": [
+              {
+                "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "binding": {
+                  "issuer": "https://sign-in.example",
+                  "client": "nessa",
+                  "subject": "sub-1"
+                },
+                "standing": "active"
+              },
+              {
+                "person": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "binding": {
+                  "issuer": "https://sign-in.example",
+                  "client": "nessa",
+                  "subject": "sub-2"
+                },
+                "standing": "suspended"
+              }
+            ],
+            "acceptedBy": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "join that leaves out a person's standing is refused",
+      "def": "Request",
+      "value": {
+        "id": "1",
+        "method": "enterprise.join",
+        "params": {
+          "acceptance": {
+            "invite": "i1",
+            "enterprise": "ent-e",
+            "organization": "o1",
+            "currentEnterprise": "solo-o1",
+            "keys": [
+              "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+              "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+            ],
+            "origin": null,
+            "people": [
+              {
+                "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "binding": {
+                  "issuer": "https://sign-in.example",
+                  "client": "nessa",
+                  "subject": "sub-1"
+                }
+              }
+            ],
+            "acceptedBy": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
           }
         },
         "proof": {

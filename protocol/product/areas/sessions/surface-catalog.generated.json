@@ -1,0 +1,607 @@
+{
+  "excluded": [
+    {
+      "method": "attachments.writeUpload",
+      "reason": "One piece of an upload's bytes for a surface that cannot reach PUT /attachments. The action is attachments.beginUpload; the bytes are not a JSON call."
+    },
+    {
+      "method": "sessions.followView",
+      "reason": "Follows one conversation by a stream of events after the answer. One call would drop the stream."
+    },
+    {
+      "method": "turns.followView",
+      "reason": "Follows how one message stands by a stream of events after the answer. One call would drop the stream."
+    },
+    {
+      "method": "sessions.followList",
+      "reason": "Follows the conversation list by a stream of events after the answer. One call would drop the stream."
+    },
+    {
+      "method": "sessions.follow",
+      "reason": "Follows one conversation's events by a stream after the answer. One call would drop the stream."
+    }
+  ],
+  "methods": [
+    {
+      "name": "sessions.create",
+      "params": "SessionsCreateParams",
+      "grant": "sessions.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "sessions.get",
+      "params": "SessionsGetParams",
+      "grant": "sessions.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "sessions.getRecordsHead",
+      "params": "SessionsGetRecordsHeadParams",
+      "grant": "sessions.history",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "sessions.listRecords",
+      "params": "SessionsListRecordsParams",
+      "grant": "sessions.history",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "sessions.list",
+      "params": "SessionsListParams",
+      "grant": "sessions.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "sessions.listAll",
+      "params": "SessionsListAllParams",
+      "grant": "sessions.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "sessions.send",
+      "params": "SessionSendParams",
+      "grant": "sessions.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "sessions.steer",
+      "params": "SessionSendParams",
+      "grant": "sessions.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "turns.remove",
+      "params": "TurnsRemoveParams",
+      "grant": "sessions.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "turns.stop",
+      "params": "TurnsStopParams",
+      "grant": "sessions.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "sessions.getReceipt",
+      "params": "SessionsGetReceiptParams",
+      "grant": "sessions.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "sessions.addNote",
+      "params": "SessionsAddNoteParams",
+      "grant": "sessions.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "sessions.getNote",
+      "params": "SessionsGetNoteParams",
+      "grant": "sessions.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "reviews.answer",
+      "params": "ReviewsAnswerParams",
+      "grant": "sessions.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "reviews.read",
+      "params": "ReviewsReadParams",
+      "grant": "sessions.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "questions.read",
+      "params": "QuestionsReadParams",
+      "grant": "sessions.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "questions.answer",
+      "params": "QuestionsAnswerParams",
+      "grant": "sessions.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "reviews.cancel",
+      "params": "ReviewsCancelParams",
+      "grant": "sessions.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "sessions.close",
+      "params": "SessionsCloseParams",
+      "grant": "sessions.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "sessions.archive",
+      "params": "SessionsArchiveParams",
+      "grant": "sessions.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "sessions.unarchive",
+      "params": "SessionsArchiveParams",
+      "grant": "sessions.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "sessions.setCompanion",
+      "params": "SessionsSetCompanionParams",
+      "grant": "sessions.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "sessions.removeCompanion",
+      "params": "SessionsRemoveCompanionParams",
+      "grant": "sessions.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "sessions.rename",
+      "params": "SessionsRenameParams",
+      "grant": "sessions.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "sessions.listDecisions",
+      "params": "SessionsListDecisionsParams",
+      "grant": "sessions.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "decisions.setAutoPick",
+      "params": "DecisionsSetAutoPickParams",
+      "grant": "sessions.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "decisions.explain",
+      "params": "DecisionsExplainParams",
+      "grant": "sessions.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "decisions.listSettled",
+      "params": "DecisionsListSettledParams",
+      "grant": "sessions.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "decisions.getOverview",
+      "params": "DecisionsGetOverviewParams",
+      "grant": "sessions.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "decisions.getHelper",
+      "params": "DecisionsGetHelperParams",
+      "grant": "sessions.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "decisions.setHelper",
+      "params": "DecisionsSetHelperParams",
+      "grant": "sessions.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "decisions.getHelperQueue",
+      "params": "DecisionsGetHelperQueueParams",
+      "grant": "sessions.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "decisions.showAnyway",
+      "params": "DecisionsShowAnywayParams",
+      "grant": "sessions.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "decisions.deleteHelperNote",
+      "params": "DecisionsDeleteHelperNoteParams",
+      "grant": "sessions.change",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "projects.listRules",
+      "params": "ProjectsListRulesParams",
+      "grant": "projects.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "projects.changeRule",
+      "params": "ProjectsChangeRuleParams",
+      "grant": "projects.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "sessions.delete",
+      "params": "SessionsDeleteParams",
+      "grant": "sessions.change",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "sessions.reorderTurns",
+      "params": "SessionsReorderTurnsParams",
+      "grant": "sessions.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "attachments.beginUpload",
+      "params": "AttachmentsBeginUploadParams",
+      "grant": "artifacts.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "sessions.setApprovalMode",
+      "params": "SessionsSetApprovalModeParams",
+      "grant": "sessions.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "sessions.getCatalogHead",
+      "params": "SessionsGetCatalogHeadParams",
+      "grant": "sessions.history",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "sessions.listCatalog",
+      "params": "SessionsListCatalogParams",
+      "grant": "sessions.history",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "sessions.getCatalogEntry",
+      "params": "SessionsGetCatalogEntryParams",
+      "grant": "sessions.history",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "permissionRules.list",
+      "params": "PermissionRulesListParams",
+      "grant": "sessions.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "permissionRules.revoke",
+      "params": "PermissionRulesRevokeParams",
+      "grant": "sessions.change",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "projects.create",
+      "params": "ProjectsCreateParams",
+      "grant": "projects.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "projects.list",
+      "params": "ProjectsListParams",
+      "grant": "projects.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "projects.setCoordinator",
+      "params": "ProjectsSetCoordinatorParams",
+      "grant": "projects.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "projects.setDefaults",
+      "params": "ProjectsSetDefaultsParams",
+      "grant": "projects.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "projects.setHome",
+      "params": "ProjectsSetHomeParams",
+      "grant": "projects.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "projects.packFolder",
+      "params": "ProjectsPackFolderParams",
+      "grant": "projects.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "projects.readFolderPack",
+      "params": "ProjectsReadFolderPackParams",
+      "grant": "projects.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "projects.getIcon",
+      "params": "ProjectsGetIconParams",
+      "grant": "projects.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "projects.writeFolderPack",
+      "params": "ProjectsWriteFolderPackParams",
+      "grant": "projects.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "replyStyles.get",
+      "params": "ReplyStylesGetParams",
+      "grant": "projects.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "replyStyles.set",
+      "params": "ReplyStylesSetParams",
+      "grant": "projects.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "stepAgents.get",
+      "params": "StepAgentsGetParams",
+      "grant": "projects.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "stepAgents.set",
+      "params": "StepAgentsSetParams",
+      "grant": "projects.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "sessions.getEarlier",
+      "params": "SessionsGetEarlierParams",
+      "grant": "sessions.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "sessions.getIdentity",
+      "params": "SessionsGetIdentityParams",
+      "grant": "sessions.history",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "sessions.getTranscript",
+      "params": "SessionsGetTranscriptParams",
+      "grant": "sessions.history",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "sessions.searchTranscript",
+      "params": "SessionsSearchTranscriptParams",
+      "grant": "sessions.history",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "attachments.read",
+      "params": "AttachmentsReadParams",
+      "grant": "sessions.history",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "sessions.getActiveTurn",
+      "params": "SessionsGetParams",
+      "grant": "sessions.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "sessions.setModel",
+      "params": "SessionsSetModelParams",
+      "grant": "sessions.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "sessions.setAgent",
+      "params": "SessionsSetAgentParams",
+      "grant": "sessions.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "sessions.startFresh",
+      "params": "SessionsStartFreshParams",
+      "grant": "sessions.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "sessions.fork",
+      "params": "SessionsForkParams",
+      "grant": "sessions.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "sessions.getWebhookCursor",
+      "params": "SessionsGetWebhookCursorParams",
+      "grant": "sessions.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "sessions.resetWebhookCursor",
+      "params": "SessionsResetWebhookCursorParams",
+      "grant": "sessions.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "sessions.resetSandbox",
+      "params": "SessionsResetSandboxParams",
+      "grant": "sessions.change",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "voice.getStatus",
+      "params": null,
+      "grant": "voice.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "voice.setKey",
+      "params": "VoiceSetKeyParams",
+      "grant": "voice.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "voice.deleteKey",
+      "params": null,
+      "grant": "voice.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "voice.startCall",
+      "params": "VoiceStartCallParams",
+      "grant": "voice.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "voice.callTool",
+      "params": "VoiceCallToolParams",
+      "grant": "voice.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "voice.renewCall",
+      "params": "VoiceCallLeaseParams",
+      "grant": "voice.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "voice.endCall",
+      "params": "VoiceCallLeaseParams",
+      "grant": "voice.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "changes.list",
+      "params": "ChangesListParams",
+      "grant": "projects.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "changes.readFile",
+      "params": "ChangesReadFileParams",
+      "grant": "projects.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "changes.getGuide",
+      "params": "ChangesGetGuideParams",
+      "grant": "projects.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "changes.setGuide",
+      "params": "ChangesSetGuideParams",
+      "grant": "projects.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "sessions.setProfile",
+      "params": "SessionsSetProfileParams",
+      "grant": "sessions.change",
+      "readOnly": false,
+      "destructive": false
+    }
+  ]
+}

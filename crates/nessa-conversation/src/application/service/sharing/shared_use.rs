@@ -136,7 +136,7 @@ impl ConversationService {
             }
         }
         let service = self.downgrade();
-        tokio::spawn(settle_shared_turns(service));
+        self.spawn_task(settle_shared_turns(service));
     }
 
     pub async fn shared_steady(&self) -> Result<SharedSteady, ConversationError> {

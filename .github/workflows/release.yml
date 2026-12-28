@@ -169,11 +169,11 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "${TAG} builds ${sha} (tag exists: ${tagged})"
       - if: steps.resolve.outputs.build == 'true'
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ steps.resolve.outputs.sha }}
       - if: steps.resolve.outputs.build == 'true'
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
       - id: agree
@@ -202,16 +202,12 @@ jobs:
     # The pairing test finished in at most 2.6 minutes on those runs. Thirty
     # minutes covers a cold compile of the one test.
     timeout-minutes: 30
-    env:
-      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-      NESSA_REQUIRE_UPDATER_KEY_PAIRING: "1"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ needs.version.outputs.sha }}
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: actions/setup-node@v4
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
       # The gate signs with `pnpm exec tauri signer sign` — the same command a
@@ -219,7 +215,11 @@ jobs:
       - uses: ./.github/actions/pnpm-install
         with:
           save: ${{ github.ref == 'refs/heads/main' }}
-      - run: cargo test -p nessa-app --test updater_key_pairing --no-default-features
+      - env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          NESSA_REQUIRE_UPDATER_KEY_PAIRING: "1"
+        run: cargo test -p nessa-app --test updater_key_pairing --no-default-features
 
   build:
     name: Build ${{ matrix.updater-target }}
@@ -254,22 +254,17 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 240
     env:
-      # Produces each update artifact's .sig beside it — the .app.tar.gz or the
-      # .deb. Without it the bundle is built and signs nothing,
-      # and staging refuses it.
-      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
       # Where the App Store Connect key is written. Not a secret, and read by
       # the cleanup step as well as by the credentials step.
       APPLE_API_KEY_FILE: ${{ github.workspace }}/.apple-api-key.p8
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ needs.version.outputs.sha }}
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           targets: ${{ matrix.target }}
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
       - uses: ./.github/actions/pnpm-install
@@ -336,13 +331,13 @@ jobs:
         run: bash scripts/desktop/install-linux-build-deps.sh
         timeout-minutes: 65
       - name: Take the signed Linux host bundles into the app
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: release-host
           path: src-tauri/host-bundles
       - id: ghostty-pin
         run: echo "rev=$(scripts/terminal/ghostty.sh --pin)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: .vendor/pty-runtime
           key: ghostty-${{ matrix.target }}-${{ steps.ghostty-pin.outputs.rev }}-${{ hashFiles('scripts/terminal/ghostty.sh') }}
@@ -368,6 +363,8 @@ jobs:
       - name: Build, sign and verify the bundle
         env:
           NESSA_REQUIRE_HOST_BUNDLES: "1"
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: pnpm app:build --target ${{ matrix.target }} ${{ matrix.bundles && format('--bundles {0}', matrix.bundles) || '' }}
       - name: Remove the App Store Connect key and the signing keychain
         if: always() && runner.os == 'macOS'
@@ -383,7 +380,7 @@ jobs:
       # the manifest will point at before they leave the runner.
       - name: Stage the published assets
         run: node scripts/desktop/release-assets.mjs stage --target ${{ matrix.target }} --into release-staging
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: release-${{ matrix.updater-target }}
           path: release-staging/
@@ -413,16 +410,16 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ needs.version.outputs.sha }}
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
       # Every platform lands in one directory. `needs: build` already means
       # none is missing; the manifest step checks again anyway, because the
       # thing it is preventing is invisible after the fact.
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: release-*
           path: release-assets

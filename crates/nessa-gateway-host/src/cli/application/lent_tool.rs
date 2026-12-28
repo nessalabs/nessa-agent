@@ -1,8 +1,8 @@
 use async_trait::async_trait;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use nessa_mcp_servers::application::{
-    LentToolAnswer, LentToolUse, LentToolWords, LentToolsFailure, LentToolsListed, LIST_LENT_TOOLS,
-    USE_LENT_TOOL,
+    lent_tool_named, LentToolAnswer, LentToolUse, LentToolWords, LentToolsFailure, LentToolsListed,
+    LIST_LENT_TOOLS, USE_LENT_TOOL,
 };
 use serde::de::DeserializeOwned;
 use serde_json::{json, Map, Value};
@@ -52,7 +52,8 @@ pub async fn lent_tool(
         LentToolCommand::Named(name) => {
             let chat = beside()?;
             let tools = lent(chat).await?;
-            match tools.iter().find(|tool| tool.name == name) {
+            let found = lent_tool_named(&name, tools.iter().map(|tool| tool.name.as_str()));
+            match found.map(|found| &tools[found]) {
                 Some(tool) if !tool.input.is_empty() => Ok(printed(about(tool))),
                 _ => used(chat, pictures, name, Map::new()).await,
             }

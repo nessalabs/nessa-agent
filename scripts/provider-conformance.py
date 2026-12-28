@@ -19,7 +19,20 @@ from referencing import Registry, Resource
 from websockets.sync.client import connect
 
 ROOT = Path(__file__).resolve().parents[1]
-PRODUCT = json.loads((ROOT / "protocol/product/v1.json").read_text())
+
+
+def load_product_schema():
+    meta = json.loads((ROOT / "protocol/product/meta.json").read_text())
+    defs = {}
+    for area in ["shared", *meta["names"]["areas"].keys()]:
+        part = json.loads(
+            (ROOT / "protocol/product/areas" / area / "schema.json").read_text()
+        )
+        defs.update(part["$defs"])
+    return {**meta["schema"], "$defs": defs}
+
+
+PRODUCT = load_product_schema()
 WIRE = Draft202012Validator(
     json.loads((ROOT / "protocol/providers/v1.json").read_text()),
     registry=Registry().with_resource(PRODUCT["$id"], Resource.from_contents(PRODUCT)),

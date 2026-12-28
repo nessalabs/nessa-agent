@@ -13,7 +13,7 @@ export interface Box {
   readonly height: number
 }
 
-const whole = 10_000
+export const whole = 10_000
 const stillPixels = 6
 const heldMs = 450
 

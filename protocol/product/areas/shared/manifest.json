@@ -1,0 +1,7 @@
+{
+  "methods": {},
+  "events": {
+    "connection.challenged": "ConnectionChallenge",
+    "connection.ended": "ConnectionEnded"
+  }
+}

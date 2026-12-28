@@ -644,11 +644,7 @@ async fn spec_plugin_013_an_unfinished_setup_is_listed_at_its_recorded_step() {
 fn spec_apppane_001_the_schema_carries_the_bounds_a_view_is_checked_against() {
     use nessa_types::app_identity::{AppViewId, MAX_APP_VIEW_ID_BYTES};
     let schema: Value = serde_json::from_str(
-        &std::fs::read_to_string(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../protocol/product/v1.json"
-        ))
-        .unwrap(),
+        nessa_product_values::schema::V1_JSON,
     )
     .unwrap();
     let view = &schema["$defs"]["PluginView"]["properties"];
@@ -675,11 +671,7 @@ fn spec_apppane_001_the_schema_carries_the_bounds_a_view_is_checked_against() {
 #[test]
 fn spec_plugcmd_001_the_schema_carries_the_bounds_a_command_is_checked_against() {
     let schema: Value = serde_json::from_str(
-        &std::fs::read_to_string(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../protocol/product/v1.json"
-        ))
-        .unwrap(),
+        nessa_product_values::schema::V1_JSON,
     )
     .unwrap();
     let view = &schema["$defs"]["PluginView"]["properties"];
@@ -697,11 +689,7 @@ fn spec_lent_001_the_schema_carries_the_bounds_a_tool_is_checked_against() {
         MAX_TOOLS, MAX_TOOL_DESCRIPTION_CHARS, MAX_TOOL_NAME_BYTES, MAX_VIEWS,
     };
     let schema: Value = serde_json::from_str(
-        &std::fs::read_to_string(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../protocol/product/v1.json"
-        ))
-        .unwrap(),
+        nessa_product_values::schema::V1_JSON,
     )
     .unwrap();
     let tool = &schema["$defs"]["PluginTool"]["properties"];
@@ -2543,7 +2531,7 @@ mod catalogue {
         let text = answer.to_wire_text().unwrap();
         assert!(text.len() <= MAX_PAYLOAD_BYTES as usize, "{}", text.len());
         let schema: Value =
-            serde_json::from_str(include_str!("../../../../../protocol/product/v1.json")).unwrap();
+            serde_json::from_str(nessa_product_values::schema::V1_JSON).unwrap();
         let entry = &schema["$defs"]["PluginCatalogueEntry"]["properties"];
         let bound = |field: &str| entry[field]["x-utf8MaxBytes"].as_u64().unwrap() as usize;
         assert_eq!(bound("name"), MAX_SHIPPED_NAME_BYTES);
@@ -4286,6 +4274,84 @@ mod admission {
             "{used:?}"
         );
         assert_eq!(taps.0.lock().unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn spec_lent_011_a_view_hears_the_numbers_of_a_use_once_it_is_recorded() {
+        use crate::product::lent_tools::tests::{self as lent, Held};
+        use crate::product::session_journal::MayGoOn;
+        use nessa_session_view::view::CompanionLends;
+
+        let (gateway, state, _authority, _taps) = lending_the_simulator().await;
+        let session = authenticate(&state).await;
+        let (terminals, of_app, _) = lending_a_terminal(PluginRight::TerminalsChangeEverywhere).await;
+        let principal = app_principal(&terminals, &of_app).await;
+        let heard = Arc::new(Mutex::new(Vec::new()));
+        let phone = || lent::nessas_phone(Held::through(&session), CompanionLends::Everything);
+        let using = |state: &ProductRouteState, beside, name: &'static str, added, may: Result<(), &'static str>| {
+            let (state, heard) = (state.clone(), heard.clone());
+            async move {
+                let may_go_on = move || -> MayGoOn { Box::pin(async move { may.map(|()| None) }) };
+                let hears = move |sent: Vec<nessa_session_view::view::CompanionUseNumber>| {
+                    let sent = sent.into_iter().map(|one| (one.name, one.value));
+                    heard.lock().unwrap().push(sent.collect::<Vec<_>>());
+                };
+                lent::uses_told(&state, beside, name, added, may_go_on, hears).await
+            }
+        };
+        let middle = || json!({ "x": 5000, "y": 2500 });
+        using(&state, phone(), "nessa/tap", middle(), Ok(())).await.unwrap();
+        let place = lent::phone(Some(OPEN_TERMINAL), &principal);
+        let secret = json!({ "title": "secret words" });
+        using(&of_app, place, "notes/name-it", secret, Ok(())).await.unwrap();
+        let told = vec![vec![("x".to_owned(), 5000), ("y".to_owned(), 2500)], vec![]];
+        assert_eq!(*heard.lock().unwrap(), told);
+
+        let gone = using(&state, phone(), "nessa/tap", middle(), Err("not_lent"));
+        gone.await.unwrap_err();
+        let broken = &gateway.journal.broken;
+        broken.store(true, std::sync::atomic::Ordering::SeqCst);
+        let unkept = using(&state, phone(), "nessa/tap", middle(), Ok(()));
+        unkept.await.unwrap_err();
+        assert_eq!(*heard.lock().unwrap(), told);
+    }
+
+    struct Sideways;
+
+    #[async_trait::async_trait]
+    impl Handle<nessa_contract_machines::methods::SimulatorsTap> for Sideways {
+        async fn handle(
+            &self,
+            _: &Caller,
+            _: nessa_contract_machines::shapes::SimulatorTapParams,
+        ) -> Result<EmptyResult, Refused<nessa_contract_machines::methods::SimulatorsTapError>>
+        {
+            use nessa_contract_machines::{methods::SimulatorsTapError, shapes};
+            let reason = "Turn it upright and try again.".to_owned();
+            let details = shapes::SimulatorFailedDetails { reason };
+            Err(Refused::Because(SimulatorsTapError::SimulatorFailed(details)))
+        }
+    }
+
+    #[tokio::test]
+    async fn spec_lent_003_a_refusals_reason_goes_to_the_agent() {
+        use crate::product::lent_tools::tests::{self as lent, Held};
+        use crate::product::lent_tools::UseRefused;
+        use nessa_session_view::view::CompanionLends;
+
+        let gateway = with_an_app_that(PluginRight::SessionsRead).await;
+        let (state, _authority) = fixture(MembershipRole::Admin);
+        let routes = Routes::new()
+            .on::<nessa_contract_machines::methods::SimulatorsTap, _>(&Arc::new(Sideways));
+        let state = gateway.started_for(state).with_areas(routes);
+        let session = authenticate(&state).await;
+        let phone = lent::nessas_phone(Held::through(&session), CompanionLends::Everything);
+        let at = json!({ "x": 1, "y": 2 });
+        let refused = UseRefused::Call {
+            code: "simulator_failed".to_owned(),
+            message: "Turn it upright and try again.".to_owned(),
+        };
+        assert_eq!(lent::uses(&state, phone, "nessa/tap", at).await, Err(refused));
     }
 
     #[tokio::test]

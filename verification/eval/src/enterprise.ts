@@ -55,6 +55,7 @@ export const PAUSED_CALL_TIMEOUT_MS = 400
 export const INVITE_LIFETIME_MS = 86_400_000
 
 const FOUNDER_SUBJECT = "founder"
+const FOUNDER = `pe_${"f".repeat(26)}`
 const CALL_STATEMENT_LIFE_MS = 60_000
 const CALLER_TAG = "nessa-enterprise-caller/v1"
 const ADMIN_INTENT_TAG = "nessa-enterprise-admin-intent/v1"
@@ -133,7 +134,6 @@ export type RotationResult = {
 export type FixtureOrg = {
   readonly organization: string
   readonly key: string
-  readonly ofOne: string
 }
 
 export type SecondOrg = {
@@ -180,10 +180,9 @@ type PreparedInvite = {
 type Health = {
   readonly boot: string
   readonly enterprise: string
-  readonly founder: string
   readonly refusals: readonly string[]
   readonly maxAgeMs: number
-  readonly orgs: readonly { readonly organization: string; readonly ofOne: string }[]
+  readonly orgs: readonly { readonly organization: string }[]
 }
 
 type Authority = {
@@ -196,7 +195,6 @@ type Authority = {
   readonly serverCaPem: Buffer
   readonly orgs: ReadonlyMap<string, OrgCredential>
   readonly orgList: readonly OrgCredential[]
-  readonly founder: string
   readonly idp: HostedIdentityProvider
   readonly initialInvites: readonly PreparedInvite[]
   readonly joined: boolean
@@ -406,7 +404,6 @@ function writeMtlsBundle(
   path: string,
 ): {
   readonly serverDir: string
-  readonly caPath: string
   readonly caPem: Buffer
   readonly certs: ReadonlyMap<
     string,
@@ -525,7 +522,7 @@ function writeMtlsBundle(
       keyPem: readFileSync(join(orgDir, "key.pem")),
     })
   }
-  return { serverDir, caPath, caPem, certs }
+  return { serverDir, caPem, certs }
 }
 
 async function control(
@@ -739,13 +736,9 @@ async function readHealth(authority: Authority): Promise<Health> {
   return {
     boot: text(health, "boot"),
     enterprise: SERVED_ENTERPRISE,
-    founder: authority.founder,
     refusals: refusals as string[],
     maxAgeMs,
-    orgs: authority.orgList.map((org) => ({
-      organization: org.organization,
-      ofOne: org.ofOne,
-    })),
+    orgs: authority.orgList.map(({ organization }) => ({ organization })),
   }
 }
 
@@ -782,8 +775,34 @@ function committed(answer: Answer, what: string): number {
   return answer.revision
 }
 
+function operatorInvite(
+  run: ProcessContext["run"],
+  executable: string,
+  env: Readonly<Record<string, string>>,
+  enterprise: string,
+  organizationName: string,
+): unknown {
+  const result = run(
+    executable,
+    [
+      "enterprise",
+      "invite",
+      "--enterprise",
+      enterprise,
+      "--organization-name",
+      organizationName,
+    ],
+    env,
+  )
+  if (result.status !== 0)
+    throw new Error(
+      `nessa enterprise invite ${organizationName} failed: ${result.stderr}`,
+    )
+  return JSON.parse(result.stdout)
+}
+
 async function joinAll(authority: Authority, health: Health): Promise<void> {
-  for (const prepared of authority.initialInvites) {
+  for (const [at, prepared] of authority.initialInvites.entries()) {
     const org = orgOf(authority, prepared.organization)
     committed(
       await send(authority, org.organization, "enterprise.join", {
@@ -794,7 +813,21 @@ async function joinAll(authority: Authority, health: Health): Promise<void> {
           currentEnterprise: org.ofOne,
           keys: [org.key],
           origin: null,
-          people: [],
+          people:
+            at === 0
+              ? [
+                  {
+                    person: FOUNDER,
+                    binding: {
+                      issuer: authority.idp.issuer,
+                      client: HOSTED_OIDC_CLIENT,
+                      subject: FOUNDER_SUBJECT,
+                    },
+                    standing: "active",
+                  },
+                ]
+              : [],
+          acceptedBy: FOUNDER,
         },
       }),
       `join ${org.organization}`,
@@ -805,7 +838,7 @@ async function joinAll(authority: Authority, health: Health): Promise<void> {
           organization: org.organization,
           revision: 1,
           policy: null,
-          members: [health.founder],
+          members: [FOUNDER],
           admins: [],
           teams: [],
           teamMembers: [],
@@ -935,7 +968,6 @@ export function enterprise(options: EnterpriseOptions = {}): HarnessVariant {
               skipOwnerProvision: true,
               environment: {
                 ...idp.environment(),
-                NESSA_ENTERPRISE_IDENTITY_DIR: join(tlsDir, orgNames[0]!),
                 ...fronts[0]?.environment(),
                 ...options.local?.environment,
               },
@@ -952,7 +984,6 @@ export function enterprise(options: EnterpriseOptions = {}): HarnessVariant {
                 skipOwnerProvision: true,
                 environment: {
                   ...idp.environment(),
-                  NESSA_ENTERPRISE_IDENTITY_DIR: join(tlsDir, orgNames[1]!),
                   ...fronts[1]?.environment(),
                 },
               }
@@ -983,7 +1014,6 @@ export function enterprise(options: EnterpriseOptions = {}): HarnessVariant {
           NESSA_ENTERPRISE_IDENTITY_DIR: bundle.serverDir,
           NESSA_ENTERPRISE_LISTEN: `127.0.0.1:${callPort}`,
           NESSA_ENTERPRISE_PUBLIC_ORIGIN: origin,
-          NESSA_ENTERPRISE_CLIENT_ROOTS: bundle.caPath,
           NESSA_ENTERPRISE_EVAL_LISTEN: `127.0.0.1:${controlPort}`,
           NESSA_ENTERPRISE_EVAL_BOOT: evalBoot,
           NESSA_EVAL_CONTROL: context.controlDir,
@@ -1008,16 +1038,14 @@ export function enterprise(options: EnterpriseOptions = {}): HarnessVariant {
             HOSTED_OIDC_CLIENT,
             "--membership",
             "claim",
-            "--founder-subject",
-            FOUNDER_SUBJECT,
-            ...orgList.flatMap((org) => ["--of-one", `${org.organization}=${org.key}`]),
+            "--first-organization-name",
+            orgList[0]!.organization,
           ],
           baseEnv,
         )
         if (foundResult.status !== 0)
           throw new Error(`nessa enterprise found failed: ${foundResult.stderr}`)
         const founded = JSON.parse(foundResult.stdout) as Record<string, unknown>
-        const founder = text(founded, "founder")
 
         const joined = options.joined ?? true
         const initialInvites: PreparedInvite[] = []
@@ -1026,26 +1054,19 @@ export function enterprise(options: EnterpriseOptions = {}): HarnessVariant {
         if (joined) {
           const expectedRoot = certSpkiSha256(bundle.caPem).toString("base64url")
           for (const org of orgList) {
-            const inviteResult = context.run(
-              executable,
-              [
-                "enterprise",
-                "invite",
-                "--enterprise",
-                SERVED_ENTERPRISE,
-                "--organization-name",
-                org.organization,
-              ],
-              baseEnv,
-            )
-            if (inviteResult.status !== 0)
-              throw new Error(
-                `nessa enterprise invite ${org.organization} failed: ${inviteResult.stderr}`,
-              )
-            const invited = JSON.parse(inviteResult.stdout) as Record<string, unknown>
+            const invited =
+              org === orgList[0]
+                ? field(founded, "invite")
+                : operatorInvite(
+                    context.run,
+                    executable,
+                    baseEnv,
+                    SERVED_ENTERPRISE,
+                    org.organization,
+                  )
             const revision = field(invited, "revision")
             if (typeof revision !== "number")
-              throw new Error(`invite returned no revision: ${inviteResult.stdout}`)
+              throw new Error("the invite has no revision")
             const inviteRef = text(invited, "invite")
             const token = text(invited, "token")
             const decoded = decodeInviteToken(token)
@@ -1078,7 +1099,6 @@ export function enterprise(options: EnterpriseOptions = {}): HarnessVariant {
           serverCaPem: bundle.caPem,
           orgs: new Map(orgList.map((org) => [org.organization, org])),
           orgList,
-          founder,
           idp,
           initialInvites,
           joined,
@@ -1122,7 +1142,6 @@ export function enterprise(options: EnterpriseOptions = {}): HarnessVariant {
 
 export type EnterpriseHarness = {
   readonly enterprise: string
-  readonly founder: string
   readonly maxAgeMs: number
   readonly orgs: readonly FixtureOrg[]
   readonly secondOrg: SecondOrg | undefined
@@ -1140,14 +1159,7 @@ export type EnterpriseHarness = {
     after?: { readonly revision: number; readonly issuedAtMs: number },
   ): Promise<Answer>
   publish(organization: string, revision: number): Promise<Answer>
-  invite(
-    organizationName: string,
-    register?: {
-      readonly organization: string
-      readonly key: string
-      readonly ofOne?: string
-    },
-  ): Promise<{
+  invite(organizationName: string): Promise<{
     readonly revision: number
     readonly invite: string
     readonly inviteId: string
@@ -1183,7 +1195,6 @@ export function enterpriseOf(world: World): EnterpriseHarness {
   const health = current()
   const harness: EnterpriseHarness = {
     enterprise: health.enterprise,
-    founder: health.founder,
     maxAgeMs: health.maxAgeMs,
     orgs: health.orgs.map((org) => ({
       ...org,
@@ -1218,7 +1229,7 @@ export function enterpriseOf(world: World): EnterpriseHarness {
           organization,
           revision: revision + 1,
           policy: null,
-          members: [current().founder],
+          members: [FOUNDER],
           admins: [],
           teams: [],
           teamMembers: [],
@@ -1227,59 +1238,23 @@ export function enterpriseOf(world: World): EnterpriseHarness {
           origin: null,
         },
       }),
-    async invite(organizationName, register) {
+    async invite(organizationName) {
       await world.faults.kill(AUTHORITY_PROCESS, "SIGTERM")
-      let inviteResult
+      let invited: unknown
       try {
-        if (register !== undefined) {
-          const encodedKey = /^[0-9a-f]{64}$/i.test(register.key)
-            ? Buffer.from(register.key, "hex").toString("base64url")
-            : register.key
-          const registerArgs = [
-            "enterprise",
-            "register-org",
-            "--enterprise",
-            current().enterprise,
-            "--organization",
-            register.organization,
-            "--key",
-            encodedKey,
-            ...(register.ofOne === undefined ? [] : ["--of-one", register.ofOne]),
-          ]
-          const registerResult = authority.run(
-            authority.executable,
-            registerArgs,
-            authority.baseEnv,
-          )
-          if (registerResult.status !== 0)
-            throw new Error(
-              `nessa enterprise register-org ${register.organization} failed: ${registerResult.stderr}`,
-            )
-        }
-        inviteResult = authority.run(
+        invited = operatorInvite(
+          authority.run,
           authority.executable,
-          [
-            "enterprise",
-            "invite",
-            "--enterprise",
-            current().enterprise,
-            "--organization-name",
-            organizationName,
-          ],
           authority.baseEnv,
+          current().enterprise,
+          organizationName,
         )
       } finally {
         await world.faults.restart(AUTHORITY_PROCESS)
         authority.paused = false
       }
-      if (inviteResult.status !== 0)
-        throw new Error(
-          `nessa enterprise invite ${organizationName} failed: ${inviteResult.stderr}`,
-        )
-      const invited = JSON.parse(inviteResult.stdout) as Record<string, unknown>
       const revision = field(invited, "revision")
-      if (typeof revision !== "number")
-        throw new Error(`invite returned no revision: ${inviteResult.stdout}`)
+      if (typeof revision !== "number") throw new Error("the invite has no revision")
       const inviteRef = text(invited, "invite")
       const token = text(invited, "token")
       const decoded = decodeInviteToken(token)

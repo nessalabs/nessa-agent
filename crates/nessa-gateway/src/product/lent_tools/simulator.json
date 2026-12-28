@@ -30,7 +30,7 @@
     "name": "tap-item",
     "description": "Taps one of what items listed.",
     "input": {
-      "id": { "type": "string", "description": "Its id in items", "as": "elementId" }
+      "elementId": { "type": "string", "description": "From items" }
     },
     "call": { "method": "simulators.tap", "at": "simulatorId" }
   },

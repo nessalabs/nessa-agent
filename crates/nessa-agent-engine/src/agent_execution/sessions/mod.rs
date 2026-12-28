@@ -38,9 +38,10 @@ mod manager;
 pub use manager::probe::{ProbedEvidence, SessionManagerProbe};
 pub(crate) use manager::{AttachedProvider, AttachmentOpenFailureSource, NoteIntake};
 pub use manager::{LeaseCommit, LeaseRecordError, NoteRecordError, NoteWithdrawal, SessionManager};
+#[cfg(test)]
+use nessa_agent_ports::agent_execution::sessions::queue_validation;
 use nessa_agent_ports::agent_execution::sessions::{
-    app_sources, artifacts, authorship, handoffs, notes, queue_validation, steering_position,
-    turn_outcomes,
+    app_sources, artifacts, authorship, handoffs, notes, steering_position, turn_outcomes,
 };
 #[doc(hidden)]
 pub use nessa_agent_ports::agent_execution::sessions::{
@@ -70,5 +71,5 @@ pub use nessa_agent_ports::agent_execution::sessions::{
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
 pub use nessa_agent_ports::agent_execution::sessions::{
-    SNAPSHOT_ACCOUNTING_CALLS, VALIDATION_CALLS,
+    QUEUE_REPLAY_CALLS, SNAPSHOT_ACCOUNTING_CALLS, VALIDATION_CALLS,
 };

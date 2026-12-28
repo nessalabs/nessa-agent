@@ -28,6 +28,7 @@ pub(super) struct ConfigLinking {
     restart: Arc<SelfRestart>,
     tunnel_files: Option<TunnelFiles>,
     running_tunnel: watch::Receiver<Option<TunnelSetting>>,
+    tasks: nessa_deployment::infrastructure::TermTasks,
 }
 
 #[derive(Clone)]
@@ -65,6 +66,7 @@ impl ConfigLinking {
             restart,
             tunnel_files: None,
             running_tunnel: watch::channel(None).1,
+            tasks: nessa_deployment::infrastructure::TermTasks::new(),
         }
     }
 
@@ -163,7 +165,7 @@ impl ConfigLinking {
                 .schedule(self.restart_report(operation_id, caller, change))
         {
             let restart = self.restart.clone();
-            tokio::spawn(async move {
+            self.tasks.spawn_future(async move {
                 clock::sleep(ANSWER_GRACE).await;
                 restart.request();
             });

@@ -2,7 +2,7 @@ use jsonschema::{Registry, Resource, Validator};
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 
-const PRODUCT: &str = include_str!("../../../../protocol/product/v1.json");
+const PRODUCT: &str = nessa_product_values::schema::V1_JSON;
 const PROVIDER: &str = include_str!("../../../../protocol/providers/mcp/v1.json");
 const PROVIDER_ID: &str = "nessa://protocol/providers/mcp/v1";
 

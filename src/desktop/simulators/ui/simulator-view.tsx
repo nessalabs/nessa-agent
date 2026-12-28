@@ -3,6 +3,7 @@ import { Button } from "@nessa-ui/react/button"
 import { EmptyState } from "@nessa-ui/react/empty-state"
 import { useElapsed, useNow } from "../../../clock"
 import { IconButton } from "../../ui/icon-button"
+import type { AgentUse } from "../model/agent-touch"
 import type { Trouble } from "../model/phone-session"
 import type { Phone } from "../model/phones"
 import { setupOf } from "../model/setup-steps"
@@ -31,6 +32,7 @@ function useIsSlow(isStarting: boolean): boolean {
 function PhoneOn({
   here,
   phone,
+  agentUse,
   onEnded,
   onTrouble,
   onWorked,
@@ -38,6 +40,7 @@ function PhoneOn({
 }: {
   here: SimulatorsHere
   phone: Phone
+  agentUse: AgentUse | undefined
   onEnded: () => void
   onTrouble: (trouble: Trouble) => void
   onWorked: () => void
@@ -54,6 +57,7 @@ function PhoneOn({
       <LivePhone
         here={here}
         phone={phone}
+        agentUse={agentUse}
         onInput={press}
         onPasted={paste}
         onEnded={onEnded}
@@ -102,6 +106,7 @@ export function SimulatorView({
   here,
   isChatKnown,
   beside,
+  agentUse,
   onBeside,
   onTurnedOff,
   children,
@@ -109,6 +114,7 @@ export function SimulatorView({
   here: SimulatorsHere
   isChatKnown: boolean
   beside: string | undefined
+  agentUse?: AgentUse
   onBeside: (phone: Phone) => Promise<boolean>
   onTurnedOff: (phoneId: string) => void
   children: (parts: { toolbar: ReactNode; page: ReactNode }) => ReactNode
@@ -203,6 +209,7 @@ export function SimulatorView({
             key={shown.phone.phoneId}
             here={here}
             phone={shown.phone}
+            agentUse={shown.phone.phoneId === beside ? agentUse : undefined}
             onEnded={() => void phone.look()}
             onTrouble={phone.onTrouble}
             onWorked={phone.onWorked}

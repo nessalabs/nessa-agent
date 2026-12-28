@@ -211,7 +211,7 @@ pub struct AuthorityCalls {
     leave_wake: Option<LeaveWake>,
 }
 
-fn refused(refusal: Refusal) -> Answer {
+pub(crate) fn refused(refusal: Refusal) -> Answer {
     error(ErrorCode::Refused(refusal), refusal.as_str())
 }
 

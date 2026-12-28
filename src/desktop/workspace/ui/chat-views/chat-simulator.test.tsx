@@ -216,3 +216,14 @@ it("[SIMVIEW-010|test|removed-while-saving] is taken away after what was still b
   await act(settle)
   expect(removals()).toHaveLength(1)
 })
+
+it("[SIMVIEW-012|test|tap] shows where the chat's agent tapped once its companion says so", async () => {
+  const fake = await open([iphone])
+  const sent = [
+    { name: "x", value: 2_000 },
+    { name: "y", value: 4_000 },
+  ]
+  await fake.stands([{ ...iphone, lastUse: { number: 1, tool: "tap", sent } }], 1_002)
+  const arrow = document.querySelector<HTMLElement>("[data-agent-arrow]")
+  expect(arrow?.style.transform).toBe("translate(20%, 40%)")
+})

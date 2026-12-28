@@ -1,0 +1,86 @@
+{
+  "cloud.getStatus": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "cloud.signIn": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "cloud.cancelSignIn": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "cloud.disconnect": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "webhooks.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "webhooks.create": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "webhooks.setSigningSecret": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "webhooks.revoke": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "webhooks.listDeadLetters": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "webhooks.removeDeadLetter": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "pages.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "pages.findByArtifact": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "pages.get": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "pages.listReleases": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "pages.listSaves": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "pages.getStanding": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "pages.listVisits": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "copies.getStatus": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "copies.listComputers": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "copies.find": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "cloud.getUsage": {
+    "readOnly": true,
+    "destructive": false
+  }
+}

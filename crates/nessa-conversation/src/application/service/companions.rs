@@ -13,7 +13,7 @@ use nessa_auth::{
 };
 use nessa_conversation_core::ConversationId;
 use nessa_projection::bound_view;
-use nessa_session_view::view::{ConversationCompanion, ConversationView};
+use nessa_session_view::view::{CompanionUseNumber, ConversationCompanion, ConversationView};
 use nessa_types::app_rights::PluginRight;
 
 struct CompanionFacts {
@@ -229,7 +229,7 @@ impl ConversationService {
         kept.into_iter()
             .zip(standing)
             .filter(|(_, stands)| *stands)
-            .map(|(one, _)| one.companion.view())
+            .map(|(one, _)| one.view())
             .collect()
     }
 
@@ -272,6 +272,19 @@ impl ConversationService {
         Ok(lends.then_some(steady))
     }
 
+    pub fn companion_used(
+        &self,
+        id: &ConversationId,
+        read: &KeptCompanion,
+        tool: &str,
+        sent: Vec<CompanionUseNumber>,
+    ) {
+        let now = self.inner.clock.unix_milliseconds();
+        if self.inner.companions.used(id, read, tool, sent, now) {
+            self.inner.live_changes.publish(id);
+        }
+    }
+
     pub async fn set_companion(
         &self,
         id: ConversationId,
@@ -293,6 +306,7 @@ impl ConversationService {
                 organization: caller.organization_id.clone(),
                 set_by: caller.principal_id.clone(),
                 signed_in: placed.signed_in,
+                last_use: None,
             };
             let facts = service.companion_facts(slice::from_ref(&kept)).await?;
             let others = if companions.has_no_room(&id, &kept.companion.key) {

@@ -1,0 +1,265 @@
+{
+  "nouns": {
+    "follows": {
+      "one": "follow",
+      "many": "follows",
+      "area": "desk",
+      "client": "connection"
+    },
+    "window": {
+      "one": "window",
+      "many": "window",
+      "area": "desk",
+      "client": "window"
+    },
+    "terminals": {
+      "one": "terminal",
+      "many": "terminals",
+      "area": "desk",
+      "client": "window",
+      "permission": "terminals"
+    },
+    "previews": {
+      "one": "preview",
+      "many": "previews",
+      "area": "desk",
+      "client": "window"
+    },
+    "connection": {
+      "one": "connection",
+      "many": "connection",
+      "area": "desk",
+      "client": "connection"
+    },
+    "gateway": {
+      "one": "gateway",
+      "many": "gateway",
+      "area": "desk",
+      "client": "connection",
+      "permission": "machines"
+    }
+  },
+  "methods": {
+    "follows.stop": {
+      "area": "desk",
+      "client": "connection.stopFollow",
+      "permission": null,
+      "right": null
+    },
+    "window.answer": {
+      "area": "desk",
+      "client": "window.answer",
+      "permission": "window.change",
+      "right": null
+    },
+    "window.arrange": {
+      "area": "desk",
+      "client": "window.arrange",
+      "permission": "window.change",
+      "right": "window.change.everywhere"
+    },
+    "window.closePane": {
+      "area": "desk",
+      "client": "window.closePane",
+      "permission": "window.change",
+      "right": "window.change.everywhere"
+    },
+    "window.openTab": {
+      "area": "desk",
+      "client": "window.openTab",
+      "permission": "window.change",
+      "right": "window.change",
+      "calledBy": ["experiments"]
+    },
+    "window.publish": {
+      "area": "desk",
+      "client": "window.publish",
+      "permission": "window.change",
+      "right": null
+    },
+    "window.show": {
+      "area": "desk",
+      "client": "window.show",
+      "permission": "window.change",
+      "right": "window.change",
+      "calledBy": ["side-chat", "experiments"]
+    },
+    "terminals.attach": {
+      "area": "desk",
+      "client": "window.attachTerminal",
+      "permission": "terminals.manage",
+      "right": null
+    },
+    "terminals.close": {
+      "area": "desk",
+      "client": "window.closeTerminal",
+      "permission": "terminals.manage",
+      "right": "terminals.change.everywhere"
+    },
+    "terminals.deleteSaved": {
+      "area": "desk",
+      "client": "window.deleteSavedTerminal",
+      "permission": "terminals.manage",
+      "right": null
+    },
+    "terminals.detach": {
+      "area": "desk",
+      "client": "window.detachTerminal",
+      "permission": "terminals.manage",
+      "right": null
+    },
+    "terminals.fit": {
+      "area": "desk",
+      "client": "window.fitTerminal",
+      "permission": "terminals.manage",
+      "right": null
+    },
+    "terminals.focus": {
+      "area": "desk",
+      "client": "window.focusTerminal",
+      "permission": "terminals.manage",
+      "right": null
+    },
+    "terminals.getHistory": {
+      "area": "desk",
+      "client": "window.getTerminalHistory",
+      "permission": "terminals.manage",
+      "right": null
+    },
+    "terminals.getText": {
+      "area": "desk",
+      "client": "window.getTerminalText",
+      "permission": "terminals.manage",
+      "right": "terminals.read.everywhere"
+    },
+    "terminals.getResumeSettings": {
+      "area": "desk",
+      "client": "window.getTerminalResumeSettings",
+      "permission": "terminals.manage",
+      "right": null
+    },
+    "terminals.list": {
+      "area": "desk",
+      "client": "window.listTerminals",
+      "permission": "terminals.manage",
+      "right": "terminals.read.everywhere"
+    },
+    "terminals.open": {
+      "area": "desk",
+      "client": "window.openTerminal",
+      "permission": "terminals.manage",
+      "right": "terminals.change.everywhere"
+    },
+    "terminals.rename": {
+      "area": "desk",
+      "client": "window.renameTerminal",
+      "permission": "terminals.manage",
+      "right": "terminals.change.everywhere"
+    },
+    "terminals.setResumeSettings": {
+      "area": "desk",
+      "client": "window.setTerminalResumeSettings",
+      "permission": "terminals.manage",
+      "right": null
+    },
+    "terminals.write": {
+      "area": "desk",
+      "client": "window.writeTerminal",
+      "permission": "terminals.manage",
+      "right": "terminals.change.everywhere"
+    },
+    "previews.open": {
+      "area": "desk",
+      "client": "window.openPreview",
+      "permission": "window.manage",
+      "right": null
+    },
+    "connection.authenticate": {
+      "area": "desk",
+      "client": "connection.authenticate",
+      "permission": null,
+      "right": null
+    },
+    "connection.get": {
+      "area": "desk",
+      "client": "connection.get",
+      "permission": null,
+      "right": null
+    },
+    "connection.refresh": {
+      "area": "desk",
+      "client": "connection.refresh",
+      "permission": null,
+      "right": null
+    },
+    "gateway.drain": {
+      "area": "desk",
+      "client": "connection.drainGateway",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "gateway.getActivity": {
+      "area": "desk",
+      "client": "connection.getGatewayActivity",
+      "permission": "machines.manage",
+      "right": "machines.read.everywhere"
+    },
+    "gateway.getHealth": {
+      "area": "desk",
+      "client": "connection.getGatewayHealth",
+      "permission": "machines.read",
+      "right": "machines.read.everywhere",
+      "calledBy": ["outside-dashboard", "product-client"]
+    },
+    "gateway.getReach": {
+      "area": "desk",
+      "client": "connection.getGatewayReach",
+      "permission": "machines.read",
+      "right": "machines.read.everywhere"
+    },
+    "gateway.reopen": {
+      "area": "desk",
+      "client": "connection.reopenGateway",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "gateway.setAutoContinue": {
+      "area": "desk",
+      "client": "connection.setGatewayAutoContinue",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "window.get": {
+      "area": "desk",
+      "client": "window.get",
+      "permission": "window.read",
+      "right": "window.read.everywhere"
+    }
+  },
+  "events": {
+    "connection.challenged": {
+      "area": "desk"
+    },
+    "connection.ended": {
+      "area": "desk"
+    },
+    "follows.changed": {
+      "area": "desk"
+    },
+    "follows.ended": {
+      "area": "desk"
+    },
+    "window.asked": {
+      "area": "desk"
+    },
+    "terminals.outputAdded": {
+      "area": "desk"
+    },
+    "window.agentTabsChanged": {
+      "area": "desk"
+    },
+    "terminals.listChanged": {
+      "area": "desk"
+    }
+  }
+}

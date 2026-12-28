@@ -19,6 +19,7 @@ nessa-conversation = { path = "../nessa-conversation" }
 nessa-conversation-core = { path = "../nessa-conversation-core" }
 nessa-docs-core = { path = "../nessa-docs-core" }
 nessa-mcp-servers = { path = "../nessa-mcp-servers" }
+nessa-product-values = { path = "../nessa-product-values" }
 nessa-projection = { path = "../nessa-projection" }
 nessa-projection-core = { path = "../nessa-projection-core" }
 nessa-publish-core = { path = "../nessa-publish-core" }

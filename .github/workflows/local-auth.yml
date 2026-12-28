@@ -57,7 +57,7 @@ jobs:
     # minutes. Ten minutes bounds a hung actionlint download.
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Install actionlint
         env:
           VERSION: 1.7.12
@@ -123,7 +123,7 @@ jobs:
       stress: ${{ steps.decide.outputs.stress }}
       stress_shards: ${{ steps.decide.outputs.stress_shards }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           sparse-checkout: |
             /scripts/documentation-only.mjs
@@ -139,7 +139,7 @@ jobs:
           sparse-checkout-cone-mode: false
           fetch-depth: 1
           filter: blob:none
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
       - id: decide
@@ -192,8 +192,8 @@ jobs:
     # a thirty-minute run, so forty-five minutes covers a cold graph.
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           components: clippy, rustfmt
       # Every job in this workflow compiled the same 600-crate dependency graph
@@ -205,12 +205,12 @@ jobs:
       # Nothing about what gets checked changes. Cargo decides what to rebuild
       # from its own fingerprints; this only supplies artifacts it would
       # otherwise regenerate, and `Cargo.lock` is part of the key.
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.rust-cache != 'cold' }}
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
           cache-on-failure: true
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
       - name: Check portable Rust dependency graphs
@@ -384,8 +384,8 @@ jobs:
     # and still ends a hang.
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
       - uses: ./.github/actions/pnpm-install
@@ -395,7 +395,7 @@ jobs:
       # `pnpm scripts:test` (#476). They are not run again from another job.
       # Two of the script tests execute the public launch recipes, so install
       # their real command boundary here before the static checks run.
-      - uses: taiki-e/install-action@just
+      - uses: taiki-e/install-action@d48787785cf9b909edfea8985f37cd2b12f09e4e # just
       - name: Fetch the base branch for the old-places comparison
         uses: ./.github/actions/fetch-base
       - name: Plan TypeScript test scope
@@ -439,7 +439,7 @@ jobs:
         run: pnpm build && pnpm bundle:check
       - name: Upload Vitest JUnit artifact
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: vitest-junit-${{ github.run_attempt }}
           path: ${{ runner.temp }}/vitest-junit/vitest-junit.xml
@@ -458,9 +458,9 @@ jobs:
       # write it. The bins are the default `nessa` and the `fake` feature of
       # the key service; the terminals feature pulls in Ghostty, which these
       # tests never execute.
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         if: ${{ !cancelled() }}
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         if: ${{ !cancelled() && (github.event_name != 'workflow_dispatch' || github.event.inputs.rust-cache != 'cold') }}
         with:
           shared-key: eval-core
@@ -500,7 +500,7 @@ jobs:
     # browser mirror (45 minutes) still end before 75.
     timeout-minutes: 75
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: ./.github/actions/eval-world
         with:
           rust-cache: ${{ github.event.inputs.rust-cache || 'restore' }}
@@ -540,7 +540,7 @@ jobs:
     env:
       STRESS_EVIDENCE: ${{ github.workspace }}-stress-evidence
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - id: gateway-build
         uses: ./.github/actions/eval-world
         with:
@@ -574,7 +574,7 @@ jobs:
         timeout-minutes: 67
       - name: Keep the evidence of a failed run
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: evals-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ env.STRESS_EVIDENCE }}
@@ -607,7 +607,7 @@ jobs:
     env:
       STRESS_EVIDENCE: ${{ github.workspace }}-stress-evidence
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - id: gateway-build
         uses: ./.github/actions/eval-world
         with:
@@ -653,7 +653,7 @@ jobs:
         timeout-minutes: 20
       - name: Keep the evidence of a failed run
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: conversation-checks-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ env.STRESS_EVIDENCE }}
@@ -670,15 +670,15 @@ jobs:
     # minutes to build on this runner.
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: ./.github/actions/native-crypto
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.rust-cache != 'cold' }}
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
           cache-on-failure: true
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
       - name: Compile every crate and its tests
@@ -706,7 +706,7 @@ jobs:
     # The test step's 90 plus at most 4 minutes of setup.
     timeout-minutes: 95
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: ./.github/actions/native-crypto
         if: runner.os == 'Windows'
       # Windows runs these tests many times slower than Linux (run 43811777001:
@@ -723,10 +723,10 @@ jobs:
           directory="$(cygpath -w "$RUNNER_TEMP/nessa-tests")"
           echo "TEMP=$directory" >> "$GITHUB_ENV"
           echo "TMP=$directory" >> "$GITHUB_ENV"
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           components: clippy,rustfmt
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.rust-cache != 'cold' }}
         with:
           # Restore the existing Windows matrix cache. It remains the sole
@@ -734,7 +734,7 @@ jobs:
           shared-key: local-auth
           save-if: false
           cache-on-failure: true
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
       - shell: bash
@@ -776,18 +776,18 @@ jobs:
     # apt bound fire before the job does, as the release build's 120 does.
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           components: clippy,rustfmt
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.rust-cache != 'cold' }}
         with:
           # Rust's host triple does not distinguish Ubuntu's glibc baseline.
           key: ubuntu-22.04
           save-if: ${{ github.ref == 'refs/heads/main' }}
           cache-on-failure: true
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
       # The desktop host's tests are not macOS-only, and one of them asserted
@@ -840,7 +840,7 @@ jobs:
       - id: ghostty-pin
         if: ${{ !cancelled() }}
         run: echo "rev=$(scripts/terminal/ghostty.sh --pin)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         if: ${{ !cancelled() }}
         with:
           path: .vendor/pty-runtime
@@ -898,7 +898,7 @@ jobs:
         run: xvfb-run --auto-servernum pnpm eval --only APPGRANT-004
       - name: Upload native desktop smoke failure evidence
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: native-window-smoke-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/nessa-native-smoke-artifacts
@@ -922,7 +922,7 @@ jobs:
     # Windows, which does not install these packages, took at most 27.9.
     timeout-minutes: 140
     steps: &platform-steps
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: ./.github/actions/native-crypto
         if: runner.os == 'Windows'
       # Windows runs these tests many times slower than Linux (run 43811777001:
@@ -939,17 +939,17 @@ jobs:
           directory="$(cygpath -w "$RUNNER_TEMP/nessa-tests")"
           echo "TEMP=$directory" >> "$GITHUB_ENV"
           echo "TMP=$directory" >> "$GITHUB_ENV"
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           components: clippy,rustfmt
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.rust-cache != 'cold' }}
         with:
           # Rust's host triple does not distinguish Ubuntu's glibc baseline.
           key: ${{ runner.os == 'Linux' && matrix.os || '' }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
           cache-on-failure: true
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
       # Opt-in evidence uses the Mac already allocated to this matrix leg.
@@ -1254,11 +1254,11 @@ jobs:
     # before the job does.
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           components: llvm-tools-preview
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.rust-cache != 'cold' }}
         with:
           prefix-key: sdk-domain-coverage
@@ -1295,7 +1295,7 @@ jobs:
       contents: read
       pull-requests: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - id: scope
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1336,13 +1336,13 @@ jobs:
               ;;
           esac
           node scripts/spec-scope.mjs changed.txt | tee -a "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         if: ${{ steps.scope.outputs.evidence == 'true' }}
         with:
           repository: nessalabs/nessa-docs
           ref: 81825fe626f856c4b72ef42052e7b828c85ad079
           path: .nessa-docs
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         if: ${{ steps.scope.outputs.evidence == 'true' }}
         with:
           node-version: 24
@@ -1367,7 +1367,7 @@ jobs:
           jq '{ok, tracesPerModel, depth, models: [.models[] | {name, seed, traces, stepsReplayed, ok, controls: [.controls[] | {name, caught}]}]}' replay.json
       - name: Cache Kani verifier
         if: ${{ !cancelled() && steps.scope.outputs.kani_crates != '' }}
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
             ~/.kani
@@ -1386,7 +1386,7 @@ jobs:
       - name: Keep the rule evidence for the rule coverage page
         if: ${{ !cancelled() && (steps.scope.outputs.evidence == 'true' || steps.scope.outputs.kani_crates != '') }}
         continue-on-error: true
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: rule-evidence-${{ github.run_attempt }}
           path: ${{ runner.temp }}/rule-evidence/*.json
@@ -1403,19 +1403,19 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: nessalabs/nessa-docs
           ref: 81825fe626f856c4b72ef42052e7b828c85ad079
           path: .nessa-docs
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
       - name: Build the checker
         working-directory: .nessa-docs
         run: npm ci && npm run build:server
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         if: ${{ !cancelled() }}
         continue-on-error: true
         with:
@@ -1427,11 +1427,11 @@ jobs:
           NESSA_DOCS_ROOT: ${{ github.workspace }}/.nessa-docs
         run: |
           node scripts/state-docs/probe-models.mjs --install --registered > probes.json || { cat probes.json; exit 1; }
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         if: ${{ !cancelled() && github.event.inputs.rust-cache != 'cold' }}
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - uses: taiki-e/install-action@v2
+      - uses: taiki-e/install-action@b36b4e6350e00acc48a8ae693c5e5a637a0b4786 # v2
         if: ${{ !cancelled() }}
         continue-on-error: true
         timeout-minutes: 3
@@ -1450,7 +1450,7 @@ jobs:
       - name: Keep the rule evidence for the rule coverage page
         if: ${{ !cancelled() }}
         continue-on-error: true
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: rule-controls-${{ github.run_attempt }}
           path: ${{ runner.temp }}/rule-evidence/*.json
@@ -1477,7 +1477,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 1
       - name: Fail unless every fast PR check ran and passed
@@ -1505,7 +1505,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 1
       - name: Fail unless every owned check ran and passed
@@ -1538,7 +1538,7 @@ jobs:
     # page adds a pipx install of spec-test, about two minutes.
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 1
       - name: Fail unless every owned check ran and passed
@@ -1547,19 +1547,19 @@ jobs:
         run: node scripts/ci-result.mjs
       # The rule coverage page waits for the eval checks, so it rides here
       # after the verdict; it is advisory and cannot change it.
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         if: ${{ !cancelled() && needs.conversation-checks.result != 'skipped' }}
         continue-on-error: true
         with:
           node-version: 24
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         if: ${{ !cancelled() && needs.conversation-checks.result != 'skipped' }}
         continue-on-error: true
         with:
           pattern: rule-*-${{ github.run_attempt }}
           merge-multiple: true
           path: ${{ runner.temp }}/rule-evidence
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         if: ${{ !cancelled() && needs.conversation-checks.result != 'skipped' }}
         continue-on-error: true
         with:
@@ -1578,7 +1578,7 @@ jobs:
           verification/eval/rule-coverage/run.sh || status=$?
           if [ -f "$PAGE" ]; then cat "$PAGE" >> "$GITHUB_STEP_SUMMARY"; fi
           exit "$status"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: ${{ !cancelled() && needs.conversation-checks.result != 'skipped' }}
         continue-on-error: true
         with:

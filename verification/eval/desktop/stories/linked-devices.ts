@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import type { Page } from "playwright"
-import productProtocol from "../../../../protocol/product/v1.json" with { type: "json" }
+import productMeta from "../../../../protocol/product/meta.json" with { type: "json" }
 import { gateway, mock, openSettings, story, waitFor } from "../../src/index.ts"
 import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
 import { managePermissions, pairedReaderPermissions } from "../../src/permissions.ts"
@@ -28,7 +28,7 @@ const WIRE_CODES = [
   "invalid_request",
 ]
 
-const NESSA_RELAY = productProtocol["x-nessaRelay"]
+const NESSA_RELAY = productMeta.schema["x-nessaRelay"]
 const INVITATION_ID = Array.from({ length: 16 }, (_, i) => i + 1)
 
 function linkedAction(name: string): string {

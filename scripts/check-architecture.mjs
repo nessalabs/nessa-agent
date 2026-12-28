@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
 import { execFileSync } from "node:child_process"
 import { dirname, join, relative } from "node:path"
 import { fileURLToPath } from "node:url"
+import { loadProductProtocol } from "./product-protocol/load-product.mjs"
 import {
   hasImmediateDesktopCfg,
   hasNoImmediateCfg,
@@ -32,6 +33,10 @@ import { teamsGatewayRuleViolations } from "./architecture/teams-gateway-rules.m
 import { personNameViolations } from "./architecture/person-names.mjs"
 import { streamOwnerViolations } from "./architecture/stream-owners.mjs"
 import { windowCustomEventViolations } from "./architecture/window-custom-events.mjs"
+import {
+  rawTauriInvokeViolations,
+  tauriIpcParityFailures,
+} from "./architecture/tauri-ipc.mjs"
 import { answerListViolations } from "./architecture/answer-lists.mjs"
 import { AREA_HANDLERS, areaHandlerFailures } from "./architecture/area-handlers.mjs"
 import { CRATE_INCLUDES, crateIncludeFailures } from "./architecture/crate-includes.mjs"
@@ -48,6 +53,7 @@ import { storeOwnerFailures } from "./architecture/store-owners.mjs"
 import { radixIndexViolations } from "./architecture/radix-index.mjs"
 import { linkedPackages, tenantGlobalFailures } from "./architecture/tenant-globals.mjs"
 import { oldPlaceFailures, readOldPlaceInputs } from "./architecture/eval-old-places.mjs"
+import { workflowSecurityViolations } from "./architecture/workflow-security.mjs"
 import {
   CATALOG_REVISION,
   catalogFileFailures,
@@ -369,6 +375,10 @@ for (const file of walk(src)) {
     fail(file, violation)
   }
 
+  for (const violation of rawTauriInvokeViolations(path, text)) {
+    fail(file, violation)
+  }
+
   if (!path.startsWith("src/session/") && !path.endsWith(".test.ts")) {
     for (const item of imports) {
       if (!/(?:^|\/)session(?:\/|$)/.test(item) && !item.endsWith("/session")) continue
@@ -400,8 +410,8 @@ for (const file of walk(src)) {
     /from\s+["']@tauri-apps(?:\/[^"']*)?["']/.test(text) ||
     /import\(\s*["']@tauri-apps/.test(text)
   ) {
-    if (path !== "src/host/window.ts") {
-      fail(file, "only src/host/window.ts may import @tauri-apps")
+    if (path !== "src/host/window.ts" && path !== "src/host/ipc.ts") {
+      fail(file, "only src/host/window.ts and src/host/ipc.ts may import @tauri-apps")
     }
   }
 
@@ -600,14 +610,17 @@ for (const failure of storeOwnerFailures(rustSources)) failures.push(failure)
 }
 
 {
-  const product = (name) =>
-    JSON.parse(readFileSync(join(root, "protocol/product", name), "utf8"))
-  for (const violation of answerListViolations(
-    root,
-    product("v1.json"),
-    product("manifest.json"),
-  ))
-    failures.push(`protocol/product/v1.json: ${violation}`)
+  const { schema, manifest } = loadProductProtocol(root)
+  for (const violation of answerListViolations(root, schema, manifest))
+    failures.push(`protocol/product/areas/*/schema.json: ${violation}`)
+}
+
+{
+  const libRs = readFileSync(join(root, "src-tauri/src/lib.rs"), "utf8")
+  const contract = readFileSync(join(root, "src/host/ipc-contract.ts"), "utf8")
+  for (const failure of tauriIpcParityFailures(libRs, contract)) {
+    failures.push(failure)
+  }
 }
 
 {
@@ -723,6 +736,30 @@ for (const failure of storeOwnerFailures(rustSources)) failures.push(failure)
   }))
     failures.push(failure)
   for (const failure of gatesFreshnessFailures(root)) failures.push(failure)
+}
+
+function yamlFiles(dir) {
+  if (!existsSync(dir)) return []
+  const result = []
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name)
+    if (entry.isDirectory()) result.push(...yamlFiles(full))
+    else if (entry.name.endsWith(".yml") || entry.name.endsWith(".yaml"))
+      result.push(full)
+  }
+  return result
+}
+
+for (const dir of [
+  join(root, ".github", "workflows"),
+  join(root, ".github", "actions"),
+]) {
+  for (const file of yamlFiles(dir)) {
+    const text = readFileSync(file, "utf8")
+    for (const violation of workflowSecurityViolations(rel(file), text)) {
+      failures.push(violation)
+    }
+  }
 }
 
 if (failures.length > 0) {

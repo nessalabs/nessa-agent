@@ -5,23 +5,19 @@ use rustls::client::WebPkiServerVerifier;
 use rustls::crypto::{verify_tls12_signature, verify_tls13_signature, CryptoProvider};
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName, UnixTime};
+use rustls::server::danger::{ClientCertVerified, ClientCertVerifier};
 use rustls::server::WebPkiClientVerifier;
 use rustls::{
-    CertificateError, ClientConfig, CommonState, DigitallySignedStruct, Error as TlsError,
-    RootCertStore, ServerConfig, SignatureScheme,
+    CertificateError, ClientConfig, CommonState, DigitallySignedStruct, DistinguishedName,
+    Error as TlsError, RootCertStore, ServerConfig, SignatureScheme,
 };
 use sha2::{Digest as Sha2Digest, Sha256};
-use std::collections::BTreeSet;
 use std::fmt;
 use std::io;
 use std::sync::Arc;
 use x509_parser::prelude::{FromDer, X509Certificate};
 
-struct ClientMaterial {
-    chain: Vec<CertificateDer<'static>>,
-    key: PrivateKeyDer<'static>,
-    roots: Vec<CertificateDer<'static>>,
-}
+const CLIENT_NAME: &str = "nessa-organization";
 
 struct PeerMaterial {
     chain: Vec<CertificateDer<'static>>,
@@ -38,7 +34,7 @@ fn provider() -> Arc<CryptoProvider> {
     Arc::new(rustls::crypto::ring::default_provider())
 }
 
-fn client_material(credentials: &WorkloadCredentials) -> io::Result<ClientMaterial> {
+fn peer_material(credentials: &WorkloadCredentials) -> io::Result<PeerMaterial> {
     let chain = CertificateDer::pem_slice_iter(&credentials.certificate_chain_pem)
         .collect::<Result<Vec<_>, _>>()
         .map_err(|error| invalid("workload certificate", error))?;
@@ -47,20 +43,9 @@ fn client_material(credentials: &WorkloadCredentials) -> io::Result<ClientMateri
     }
     let key = PrivateKeyDer::from_pem_slice(&credentials.private_key_pem)
         .map_err(|error| invalid("workload key", error))?;
-    let roots = if credentials.trust_roots_pem.is_empty() {
-        Vec::new()
-    } else {
-        CertificateDer::pem_slice_iter(&credentials.trust_roots_pem)
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|error| invalid("trust roots", error))?
-    };
-    Ok(ClientMaterial { chain, key, roots })
-}
-
-fn peer_material(credentials: &WorkloadCredentials) -> io::Result<PeerMaterial> {
-    let base = client_material(credentials)?;
     let mut store = RootCertStore::empty();
-    for root in base.roots {
+    for root in CertificateDer::pem_slice_iter(&credentials.trust_roots_pem) {
+        let root = root.map_err(|error| invalid("trust roots", error))?;
         store
             .add(root)
             .map_err(|error| invalid("trust roots", error))?;
@@ -71,8 +56,8 @@ fn peer_material(credentials: &WorkloadCredentials) -> io::Result<PeerMaterial> 
     let name = ServerName::try_from(credentials.peer_name.clone())
         .map_err(|error| invalid("peer name", error))?;
     Ok(PeerMaterial {
-        chain: base.chain,
-        key: base.key,
+        chain,
+        key,
         roots: Arc::new(store),
         name,
     })
@@ -170,11 +155,10 @@ pub fn root_spki_sha256(pem: &[u8]) -> io::Result<Digest> {
     spki_sha256(root)
 }
 
-pub fn accepting_with_client_roots(
+pub fn accepting_any_client(
     serving_chain_pem: &[u8],
     serving_key_pem: &[u8],
-    client_roots_pem: &[u8],
-) -> io::Result<(Accepting, Digest)> {
+) -> io::Result<(Arc<ServerConfig>, Digest)> {
     let chain = CertificateDer::pem_slice_iter(serving_chain_pem)
         .collect::<Result<Vec<_>, _>>()
         .map_err(|error| invalid("serving certificate", error))?;
@@ -184,34 +168,71 @@ pub fn accepting_with_client_roots(
     let root_spki = spki_sha256(root)?;
     let key = PrivateKeyDer::from_pem_slice(serving_key_pem)
         .map_err(|error| invalid("serving key", error))?;
-    let mut store = RootCertStore::empty();
-    for cert in CertificateDer::pem_slice_iter(client_roots_pem) {
-        let cert = cert.map_err(|error| invalid("client roots", error))?;
-        store
-            .add(cert)
-            .map_err(|error| invalid("client roots", error))?;
-    }
-    if store.is_empty() {
-        return Err(invalid("client roots", "no certificate"));
-    }
-    let verifier = WebPkiClientVerifier::builder_with_provider(Arc::new(store), provider())
-        .build()
-        .map_err(|error| invalid("client verifier", error))?;
     let config = ServerConfig::builder_with_provider(provider())
         .with_safe_default_protocol_versions()
         .map_err(|error| invalid("protocol versions", error))?
-        .with_client_cert_verifier(verifier)
+        .with_client_cert_verifier(Arc::new(AnyClient {
+            provider: provider(),
+        }))
         .with_single_cert(chain, key)
         .map_err(|error| invalid("serving certificate", error))?;
-    let name = ServerName::try_from("localhost".to_owned())
-        .map_err(|error| invalid("server name", error))?;
-    Ok((
-        Accepting {
-            config: Arc::new(config),
-            name,
-        },
-        root_spki,
-    ))
+    Ok((Arc::new(config), root_spki))
+}
+
+#[derive(Debug)]
+struct AnyClient {
+    provider: Arc<CryptoProvider>,
+}
+
+impl ClientCertVerifier for AnyClient {
+    fn root_hint_subjects(&self) -> &[DistinguishedName] {
+        &[]
+    }
+
+    fn verify_client_cert(
+        &self,
+        end_entity: &CertificateDer<'_>,
+        _: &[CertificateDer<'_>],
+        _: UnixTime,
+    ) -> Result<ClientCertVerified, TlsError> {
+        spki_sha256(end_entity)
+            .map(|_| ClientCertVerified::assertion())
+            .map_err(|_| TlsError::InvalidCertificate(CertificateError::BadEncoding))
+    }
+
+    fn verify_tls12_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, TlsError> {
+        verify_tls12_signature(
+            message,
+            cert,
+            dss,
+            &self.provider.signature_verification_algorithms,
+        )
+    }
+
+    fn verify_tls13_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, TlsError> {
+        verify_tls13_signature(
+            message,
+            cert,
+            dss,
+            &self.provider.signature_verification_algorithms,
+        )
+    }
+
+    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+        self.provider
+            .signature_verification_algorithms
+            .supported_schemes()
+    }
 }
 
 pub struct DialingPeer {
@@ -238,12 +259,15 @@ pub struct Dialing {
     pub leaf_spki_sha256: Digest,
 }
 
-pub fn dialing_pinned(credentials: &WorkloadCredentials, pins: TlsRootPins) -> io::Result<Dialing> {
-    let material = client_material(credentials)?;
-    let leaf_spki_sha256 = spki_sha256(&material.chain[0])?;
+pub fn dialing_pinned(pins: TlsRootPins) -> io::Result<Dialing> {
+    let rcgen::CertifiedKey { cert, signing_key } =
+        rcgen::generate_simple_self_signed([CLIENT_NAME.to_owned()])
+            .map_err(|error| invalid("client certificate", error))?;
+    let leaf = cert.der().clone();
+    let leaf_spki_sha256 = spki_sha256(&leaf)?;
+    let key = PrivateKeyDer::Pkcs8(signing_key.serialize_der().into());
     let verifier = Arc::new(PinnedRootVerifier {
         pins,
-        extra_roots: material.roots,
         provider: provider(),
     });
     let config = ClientConfig::builder_with_provider(provider())
@@ -251,8 +275,8 @@ pub fn dialing_pinned(credentials: &WorkloadCredentials, pins: TlsRootPins) -> i
         .map_err(|error| invalid("protocol versions", error))?
         .dangerous()
         .with_custom_certificate_verifier(verifier)
-        .with_client_auth_cert(material.chain, material.key)
-        .map_err(|error| invalid("workload certificate", error))?;
+        .with_client_auth_cert(vec![leaf], key)
+        .map_err(|error| invalid("client certificate", error))?;
     Ok(Dialing {
         config: Arc::new(config),
         leaf_spki_sha256,
@@ -261,7 +285,6 @@ pub fn dialing_pinned(credentials: &WorkloadCredentials, pins: TlsRootPins) -> i
 
 struct PinnedRootVerifier {
     pins: TlsRootPins,
-    extra_roots: Vec<CertificateDer<'static>>,
     provider: Arc<CryptoProvider>,
 }
 
@@ -284,17 +307,9 @@ impl ServerCertVerifier for PinnedRootVerifier {
     ) -> Result<ServerCertVerified, TlsError> {
         let current = self.pins.current();
         let mut store = RootCertStore::empty();
-        let mut local_digests = BTreeSet::new();
-        for cert in &self.extra_roots {
-            if let Ok(digest) = spki_sha256(cert) {
-                if current.contains(&digest) && store.add(cert.clone().into_owned()).is_ok() {
-                    local_digests.insert(digest);
-                }
-            }
-        }
         for cert in intermediates.iter().chain(std::iter::once(end_entity)) {
             if let Ok(digest) = spki_sha256(cert) {
-                if current.contains(&digest) && !local_digests.contains(&digest) {
+                if current.contains(&digest) {
                     let _ = store.add(cert.clone().into_owned());
                 }
             }

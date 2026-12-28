@@ -15,7 +15,7 @@ import { publish, writeFile } from "../steps/artifacts.ts"
 import { everyVersion } from "../../src/client-steps.ts"
 
 const MAX_VERSIONS: number = JSON.parse(
-  readFileSync(join(repoRoot, "protocol/product/v1.json"), "utf8"),
+  readFileSync(join(repoRoot, "protocol/product/areas/shared/schema.json"), "utf8"),
 ).$defs.ArtifactVersion.maximum
 
 const NAME = `${"log-".repeat(60)}.md`

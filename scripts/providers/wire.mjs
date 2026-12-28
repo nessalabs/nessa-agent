@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs"
 import Ajv2020 from "ajv/dist/2020.js"
+import { loadProductProtocol } from "../product-protocol/load-product.mjs"
 
 function load(path) {
   return JSON.parse(
@@ -8,7 +9,7 @@ function load(path) {
 }
 
 const ajv = new Ajv2020({ strict: false })
-ajv.addSchema(load("product/v1.json"))
+ajv.addSchema(loadProductProtocol().schema)
 const validateFrame = ajv.compile(load("providers/v1.json"))
 const validateContent = ajv.getSchema("nessa://protocol/providers/v1#/$defs/content")
 const { frames, content } = load("providers/vectors.json")

@@ -22,6 +22,7 @@ pub(crate) const TERM_ENDED_EXIT: i32 = 75;
 pub(crate) struct Leader {
     term: Term,
     tasks: Arc<TermTasks>,
+    deposed: TermTasks,
     records: Records,
     relay: Option<Relay>,
     sql: std::collections::BTreeMap<&'static str, OpenedStore>,
@@ -223,6 +224,7 @@ struct Relay {
     route: Arc<dyn LeaderRoute>,
     address: RelayAddress,
     retry: Duration,
+    _tasks: TermTasks,
 }
 
 #[cfg_attr(not(unix), allow(dead_code))]
@@ -385,7 +387,8 @@ async fn stand_by_for(
         .map_err(|error| RunError::Runtime(error.to_string()))?;
     let timing = RelayTiming::for_lease(shared.lease_ttl);
     let (serving, watching) = tokio::sync::watch::channel(Serving::Standby);
-    tokio::spawn(relay_endpoint(relay, identity.clone(), watching, timing));
+    let relay_tasks = TermTasks::new();
+    relay_tasks.spawn_future(relay_endpoint(relay, identity.clone(), watching, timing));
     tracing::info!(
         listen_addr = %product.local_addr().map_err(RunError::Serve)?,
         relay_address = address.as_str(),
@@ -407,6 +410,7 @@ async fn stand_by_for(
             route,
             address,
             retry: shared.lease_ttl / RETRY_SHARE,
+            _tasks: relay_tasks,
         },
     ))
 }
@@ -497,6 +501,7 @@ impl Leader {
         Self {
             term,
             tasks: Arc::new(TermTasks::new()),
+            deposed: TermTasks::new(),
             records,
             relay: None,
             sql: std::collections::BTreeMap::new(),
@@ -619,6 +624,10 @@ impl Leader {
         Arc::new(NamedJobs(self.tasks.clone()))
     }
 
+    pub(crate) fn tasks(&self) -> Arc<TermTasks> {
+        self.tasks.clone()
+    }
+
     #[cfg_attr(not(unix), allow(dead_code))]
     pub(crate) fn record_storage(
         &self,
@@ -687,7 +696,7 @@ impl Leader {
         let ended = self.term.ended();
         let tasks = self.tasks.clone();
         let epoch = self.epoch().get();
-        tokio::spawn(async move {
+        self.deposed.spawn_future(async move {
             let end = ended.await;
             tasks.end();
             let Some(message) = format_lease_end(&end) else {

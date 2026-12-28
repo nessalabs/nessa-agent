@@ -48,8 +48,7 @@ fn background_matches_both_current_provider_inputs_and_rejects_contradictions() 
 
 #[test]
 fn background_identity_schema_and_domain_consume_the_product_contract() {
-    let product: Value =
-        serde_json::from_str(include_str!("../../../../protocol/product/v1.json")).unwrap();
+    let product: Value = serde_json::from_str(nessa_product_values::schema::V1_JSON).unwrap();
     let identity = &product["$defs"]["SessionTool"]["properties"]["backgroundTaskId"];
     for tool in BackgroundTools::new().tools() {
         let offered = &tool["inputSchema"]["properties"]["taskId"];

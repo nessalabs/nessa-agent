@@ -376,6 +376,8 @@ async fn faulted_listener_join_reports_the_fault_without_reconciling() {
         announced: None,
         lan: None,
         tunnel: None,
+        tasks: nessa_deployment::infrastructure::TermTasks::new(),
+        cleanup_tasks: nessa_deployment::infrastructure::TermTasks::new(),
     };
     assert_eq!(
         tokio::time::timeout(WAIT, running.join()).await.unwrap(),

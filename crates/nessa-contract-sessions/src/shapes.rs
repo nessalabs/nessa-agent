@@ -988,6 +988,21 @@ pub struct SessionCompanion {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub status: Option<String>,
     pub lends: CompanionLends,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_use: Option<SessionCompanionUse>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionCompanionUse {
+    pub number: u64,
+    pub tool: String,
+    pub sent: Vec<SessionCompanionUseNumber>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionCompanionUseNumber {
+    pub name: String,
+    pub value: i64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

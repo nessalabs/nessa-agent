@@ -146,17 +146,33 @@ fn facts_that_name_no_person_or_do_not_fit_are_never_written() {
 
 #[test]
 fn the_profile_id_rule_is_the_product_wire_pattern() {
-    let wire = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../protocol/product/v1.json"),
-    )
-    .unwrap();
-    let patterns: std::collections::BTreeSet<&str> = wire
-        .lines()
-        .filter_map(|line| line.trim().strip_prefix(r#""pattern": "^pf_"#))
-        .collect();
+    fn collect(value: &serde_json::Value, out: &mut std::collections::BTreeSet<String>) {
+        match value {
+            serde_json::Value::Object(map) => {
+                if let Some(pattern) = map.get("pattern").and_then(|v| v.as_str()) {
+                    if let Some(rest) = pattern.strip_prefix("^pf_") {
+                        out.insert(rest.to_owned());
+                    }
+                }
+                for child in map.values() {
+                    collect(child, out);
+                }
+            }
+            serde_json::Value::Array(items) => {
+                for item in items {
+                    collect(item, out);
+                }
+            }
+            _ => {}
+        }
+    }
+    let wire: serde_json::Value =
+        serde_json::from_str(nessa_product_values::schema::V1_JSON).unwrap();
+    let mut patterns = std::collections::BTreeSet::new();
+    collect(&wire, &mut patterns);
     assert_eq!(
         patterns,
-        std::collections::BTreeSet::from([r#"[a-z2-7]{10}$","#])
+        std::collections::BTreeSet::from(["[a-z2-7]{10}$".to_owned()])
     );
 }
 
