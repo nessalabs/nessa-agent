@@ -8,14 +8,17 @@ use tokio::task::JoinSet;
 pub struct TermTasks {
     tasks: Mutex<Option<JoinSet<()>>>,
     shutdown: watch::Sender<bool>,
+    drained: watch::Sender<bool>,
 }
 
 impl TermTasks {
     pub fn new() -> Self {
         let (shutdown, _) = watch::channel(false);
+        let (drained, _) = watch::channel(false);
         Self {
             tasks: Mutex::new(Some(JoinSet::new())),
             shutdown,
+            drained,
         }
     }
 
@@ -38,25 +41,35 @@ impl TermTasks {
     }
 
     pub fn end(&self) {
-        let _ = self.shutdown.send(true);
+        self.shutdown.send_replace(true);
         let tasks = self
             .tasks
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .take();
         drop(tasks);
+        self.drained.send_replace(true);
     }
 
     pub async fn drain(&self, timeout: Duration) -> usize {
-        let _ = self.shutdown.send(true);
+        self.shutdown.send_replace(true);
         let Some(mut tasks) = self
             .tasks
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .take()
         else {
+            let mut drained = self.drained.subscribe();
+            let _ = drained.wait_for(|done| *done).await;
             return 0;
         };
+        struct FinishDrain<'a>(&'a watch::Sender<bool>);
+        impl Drop for FinishDrain<'_> {
+            fn drop(&mut self) {
+                self.0.send_replace(true);
+            }
+        }
+        let _finish = FinishDrain(&self.drained);
         while tasks.try_join_next().is_some() {}
         if tasks.is_empty() {
             return 0;
@@ -155,5 +168,52 @@ mod tests {
         assert!(!finished.load(Ordering::SeqCst));
         assert_eq!(tasks.running(), 0);
         assert_eq!(tasks.drain(Duration::from_millis(20)).await, 0);
+    }
+
+    #[tokio::test]
+    async fn shutdown_signal_persists_without_prior_subscribers() {
+        let drained = TermTasks::new();
+        assert_eq!(drained.drain(Duration::from_millis(20)).await, 0);
+        assert!(*drained.shutdown_signal().borrow());
+
+        let ended = TermTasks::new();
+        ended.end();
+        assert!(*ended.shutdown_signal().borrow());
+    }
+
+    #[tokio::test]
+    async fn concurrent_drain_waits_for_in_progress_drain() {
+        let tasks = Arc::new(TermTasks::new());
+        let (started_tx, started_rx) = tokio::sync::oneshot::channel();
+        let (release_tx, release_rx) = tokio::sync::oneshot::channel();
+        let completed = Arc::new(AtomicBool::new(false));
+        let completed_flag = Arc::clone(&completed);
+
+        tasks.spawn_future(async move {
+            let _ = started_tx.send(());
+            let _ = release_rx.await;
+            completed_flag.store(true, Ordering::SeqCst);
+        });
+
+        let _ = started_rx.await;
+
+        let first_tasks = Arc::clone(&tasks);
+        let first = tokio::spawn(async move { first_tasks.drain(Duration::from_secs(2)).await });
+        while !*tasks.shutdown_signal().borrow() {
+            tokio::task::yield_now().await;
+        }
+
+        let second_tasks = Arc::clone(&tasks);
+        let second = tokio::spawn(async move { second_tasks.drain(Duration::from_secs(2)).await });
+        for _ in 0..10 {
+            tokio::task::yield_now().await;
+        }
+        assert!(!second.is_finished());
+
+        let _ = release_tx.send(());
+        assert_eq!(first.await.unwrap(), 0);
+        assert_eq!(second.await.unwrap(), 0);
+        assert!(completed.load(Ordering::SeqCst));
+        assert_eq!(tasks.running(), 0);
     }
 }
