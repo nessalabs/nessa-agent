@@ -73,12 +73,12 @@ export function latestSender<Client extends WatchedClient, Value>(options: {
         }
       } while (owed)
     } catch {
+      owed = false
       retry()
     } finally {
       sending = false
     }
-    if (owed) void flush()
-    else options.rested?.()
+    options.rested?.()
   }
   return {
     put(value) {

@@ -15,7 +15,7 @@ const tab = (url: string, title = ""): OpenTab => ({
 
 function setup(
   history: () => Promise<VisitPage | null> = async () => null,
-  open: Promise<void> = Promise.resolve(),
+  open: () => Promise<void> = () => Promise.resolve(),
 ) {
   const sent: Sent[] = []
   const timers: { ms: number; run: () => void }[] = []
@@ -38,7 +38,7 @@ function setup(
   }
   const teller = pageTeller({
     windowId: "w",
-    connected: () => open.then(() => client),
+    connected: () => open().then(() => client),
     after(ms, run) {
       const timer = { ms, run }
       timers.push(timer)
@@ -141,7 +141,8 @@ describe("telling the gateway what the browser shows", () => {
 
   it("[BROWSERPAGES-007|test|while-connecting] sends once what came while it was still connecting", async () => {
     let connect = () => {}
-    const desk = setup(undefined, new Promise<void>((resolve) => (connect = resolve)))
+    const opened = new Promise<void>((resolve) => (connect = resolve))
+    const desk = setup(undefined, () => opened)
     desk.teller.show([tab("https://a.com/")])
     await desk.settle()
     desk.teller.show([tab("https://b.com/")])
@@ -149,6 +150,25 @@ describe("telling the gateway what the browser shows", () => {
     connect()
     await desk.settle()
     expect(desk.sent.map(addresses)).toEqual([["https://b.com/"]])
+  })
+
+  it("[BROWSERPAGES-007|test|no-connection] waits before it tries again, also when a page came while it tried", async () => {
+    let tries = 0
+    let fail = () => {}
+    const desk = setup(undefined, () => {
+      tries += 1
+      if (tries > 3) return new Promise(() => {})
+      if (tries > 1) return Promise.reject(new Error("offline"))
+      return new Promise((_, reject) => (fail = () => reject(new Error("offline"))))
+    })
+    desk.teller.show([tab("https://a.com/")])
+    await desk.settle()
+    desk.teller.show([tab("https://b.com/")])
+    await desk.settle()
+    fail()
+    await desk.settle()
+    expect(tries).toBe(1)
+    expect(desk.timers.map(({ ms }) => ms)).toEqual([9])
   })
 
   it("[BROWSERPAGES-007|test|only-titles] waits longer while only titles change, and not for a new page", async () => {
