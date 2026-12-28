@@ -2050,6 +2050,7 @@ fn list_entries(
 struct LiveTurn {
     running: bool,
     since_ms: Option<u64>,
+    ended_ms: Option<u64>,
     plan: Option<ListedPlan>,
     questions: Vec<ConversationQuestionEntry>,
     reviews: Vec<AwaitedReview>,

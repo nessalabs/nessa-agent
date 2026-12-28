@@ -12,6 +12,7 @@ pub struct Waiting {
 pub struct Moment {
     pub waiting: BTreeSet<Waiting>,
     pub running: BTreeSet<String>,
+    pub ended: BTreeMap<String, u64>,
     pub offered: Option<BTreeSet<String>>,
 }
 
@@ -25,25 +26,32 @@ pub enum News {
 #[derive(Debug)]
 pub struct Watched {
     now: Moment,
+    looked_ms: u64,
     known_waiting: BTreeSet<Waiting>,
     known_offers: Option<BTreeSet<String>>,
     resting: BTreeMap<String, u64>,
 }
 
 impl Watched {
-    pub fn starting_with(now: Moment) -> Self {
+    pub fn starting_with(now: Moment, now_ms: u64) -> Self {
         Self {
             known_waiting: now.waiting.clone(),
             known_offers: now.offered.clone(),
             resting: BTreeMap::new(),
+            looked_ms: now_ms,
             now,
         }
     }
 
     pub fn sees(&mut self, now: Moment, now_ms: u64) {
         let stopped = self.now.running.difference(&now.running);
-        self.resting
-            .extend(stopped.map(|chat| (chat.clone(), now_ms)));
+        let ended = now.ended.iter().filter(|(chat, at)| {
+            let before = self.now.ended.get(*chat);
+            before.map_or(**at > self.looked_ms, |before| before != *at)
+        });
+        for chat in stopped.chain(ended.map(|(chat, _)| chat)) {
+            self.resting.entry(chat.clone()).or_insert(now_ms);
+        }
         let waits_in: BTreeSet<_> = now.waiting.iter().map(|one| &one.chat).collect();
         self.resting
             .retain(|chat, _| !now.running.contains(chat) && !waits_in.contains(chat));
@@ -53,6 +61,7 @@ impl Watched {
             known.retain(|one| offered.contains(one));
         }
         self.now = now;
+        self.looked_ms = now_ms;
     }
 
     pub fn next(&self, now_ms: u64) -> Option<News> {

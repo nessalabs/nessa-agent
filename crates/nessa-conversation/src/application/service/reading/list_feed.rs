@@ -28,6 +28,7 @@ pub struct AwaitedReview {
 pub struct OpenRow {
     pub entry: ConversationListEntry,
     pub reviews: Vec<AwaitedReview>,
+    pub ended_ms: Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -187,19 +188,24 @@ impl ConversationService {
         let asks_for = self.asks_for_list(&caller);
         let entries = list_entries(&admitted, &running, &channels, scope.reader, &asks_for);
         let owners = !matches!(scope.reader, Reader::PairedDevice { .. });
-        let reviews = admitted.iter().map(|row| {
-            running
-                .get(row.conversation.id())
+        let rest = admitted.iter().map(|row| {
+            let turn = running.get(row.conversation.id());
+            let reviews = turn
                 .filter(|turn| {
                     owners
                         && (answers_any_review(&caller, turn.of_a_guest)
                             || asks_for(&row.conversation, turn.initiator.as_deref()))
                 })
-                .map_or_else(Vec::new, |turn| turn.reviews.clone())
+                .map_or_else(Vec::new, |turn| turn.reviews.clone());
+            (reviews, turn.and_then(|turn| turn.ended_ms))
         });
-        let rows = entries.into_iter().zip(reviews);
+        let rows = entries.into_iter().zip(rest);
         Ok(rows
-            .map(|(entry, reviews)| OpenRow { entry, reviews })
+            .map(|(entry, (reviews, ended_ms))| OpenRow {
+                entry,
+                reviews,
+                ended_ms,
+            })
             .collect())
     }
 }

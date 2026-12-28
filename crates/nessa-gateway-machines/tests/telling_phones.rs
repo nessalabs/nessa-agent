@@ -389,6 +389,29 @@ async fn spec_phonealerts_010_a_chat_that_rests_is_told_once() {
     assert_eq!(stage.look(9_000).await, NOTHING);
 }
 
+fn last_ended(chats: &[(&str, u64)]) -> Moment {
+    let one = |(chat, at): &(&str, u64)| ((*chat).to_owned(), *at);
+    Moment {
+        ended: chats.iter().map(one).collect(),
+        ..Moment::default()
+    }
+}
+
+#[tokio::test]
+async fn spec_phonealerts_010_a_turn_no_look_saw_running_is_told() {
+    let mut stage = Stage::new();
+    *stage.world.ends.lock().unwrap() = Some(AlertKind::Failed);
+    stage.at(1_000, last_ended(&[("a", 500)])).await;
+    let quick = last_ended(&[("a", 1_400), ("new", 1_500), ("opened", 700)]);
+    assert_eq!(stage.at(2_000, quick.clone()).await, NOTHING);
+    assert_eq!(stage.at(3_000, quick.clone()).await, NOTHING);
+    assert_eq!(
+        stage.at(4_000, quick.clone()).await,
+        ["Failed a", "Failed new"]
+    );
+    assert_eq!(stage.at(9_000, quick).await, NOTHING);
+}
+
 #[tokio::test]
 async fn spec_phonealerts_010_a_chat_that_goes_on_has_not_ended() {
     let mut stage = Stage::new();

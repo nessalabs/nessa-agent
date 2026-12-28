@@ -1,6 +1,6 @@
 use super::held_reports::{Desk, RESET_AFTER_MS};
 use super::*;
-use crate::application::TurnStanding;
+use crate::application::{ListScope, Reader, TurnStanding};
 
 const WORKING: TurnStanding = TurnStanding::Working {
     waits_for_person: false,
@@ -84,6 +84,18 @@ async fn spec_phonealerts_010_how_the_last_turn_ended_is_told() {
         let (service, id) = (service.clone(), id.clone());
         async move { service.last_turn_standing(&id, &who).await }
     };
+    let who = caller("look");
+    let scope = ListScope {
+        reader: &Reader::Owner,
+        owner: &who.principal_id,
+        policy: None,
+    };
+    let ids = [id.clone()];
+    let ended_ms = || async {
+        let rows = service.open_rows(who.clone(), false, &scope, &ids);
+        rows.await.unwrap().remove(0).ended_ms
+    };
+    assert_eq!(ended_ms().await, None);
     assert_eq!(last(caller("answer")).await.unwrap(), WORKING);
     let stranger = ConversationCaller {
         principal_id: PrincipalId::new("stranger").unwrap(),
@@ -95,6 +107,7 @@ async fn spec_phonealerts_010_how_the_last_turn_ended_is_told() {
     release.send(()).unwrap();
     let end = ended(&service, &id).await;
     assert_eq!(last(caller("answer")).await.unwrap(), end);
+    assert!(ended_ms().await.is_some());
     service.shutdown().await.unwrap();
 }
 

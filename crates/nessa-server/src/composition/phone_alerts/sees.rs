@@ -205,6 +205,9 @@ impl PhoneSees for OwnerSees {
                 chat: id.clone(),
                 asked,
             }));
+            if let Some(ended_ms) = row.ended_ms {
+                moment.ended.insert(id.clone(), ended_ms);
+            }
             if chat.running {
                 moment.running.insert(id);
             }

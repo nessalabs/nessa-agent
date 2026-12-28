@@ -157,6 +157,7 @@ impl TellsPhones {
     }
 
     async fn told_one(&mut self, phone: &str, credential: &CredentialId) -> bool {
+        let now_ms = self.clock.unix_milliseconds();
         let moment = match self.sees.moment(credential).await {
             Ok(Some(moment)) => moment,
             Ok(None) => {
@@ -165,10 +166,9 @@ impl TellsPhones {
             }
             Err(Unreadable) => return false,
         };
-        let now_ms = self.clock.unix_milliseconds();
         let Some(told) = self.told.get_mut(phone) else {
             let told = Told {
-                watched: Watched::starting_with(moment),
+                watched: Watched::starting_with(moment, now_ms),
                 quiet_until_ms: 0,
                 failed: 0,
             };
