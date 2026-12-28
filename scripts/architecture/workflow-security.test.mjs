@@ -151,3 +151,27 @@ test("rejects flow-style env mappings with secrets at workflow and job scope", (
   assert.match(violations[1], /job-level env/)
   assert.match(violations[2], /job-level env/)
 })
+
+test("detects job-level env secrets regardless of indentation width", () => {
+  const workflow = [
+    "jobs:",
+    "    four_space_flow:",
+    "        runs-on: ubuntu-latest",
+    "        env: { TOKEN: '${{ secrets.TOKEN }}' }",
+    "        steps:",
+    "            - run: echo ok",
+    "    four_space_block:",
+    "        runs-on: ubuntu-latest",
+    "        env:",
+    "            TOKEN: ${{ secrets.TOKEN }}",
+    "        steps:",
+    "            - env:",
+    "                STEP_TOKEN: ${{ secrets.STEP_TOKEN }}",
+    "              run: echo ok",
+  ].join("\n")
+
+  const violations = workflowSecurityViolations(".github/workflows/release.yml", workflow)
+  assert.equal(violations.length, 2)
+  assert.match(violations[0], /job-level env/)
+  assert.match(violations[1], /job-level env/)
+})

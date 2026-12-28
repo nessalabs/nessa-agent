@@ -40,6 +40,8 @@ export function workflowSecurityViolations(relativePath, text) {
   const isWorkflow = relativePath.startsWith(".github/workflows/")
 
   let inJobs = false
+  let jobKeyIndent = -1
+  let jobPropIndent = -1
   let envScope = null
   let envIndent = -1
   let envKeyIndent = -1
@@ -71,9 +73,11 @@ export function workflowSecurityViolations(relativePath, text) {
       envKeyIndent = -1
     }
 
-    if (isWorkflow) {
+    if (isWorkflow && envScope === null) {
       if (indent === 0) {
         inJobs = trimmed === "jobs:"
+        jobKeyIndent = -1
+        jobPropIndent = -1
         const envMatch = /^env:(?:\s+(.*))?$/.exec(trimmed)
         if (envMatch) {
           envScope = "workflow"
@@ -88,18 +92,26 @@ export function workflowSecurityViolations(relativePath, text) {
             }
           }
         }
-      } else if (inJobs && indent === 4) {
-        const envMatch = /^env:(?:\s+(.*))?$/.exec(trimmed)
-        if (envMatch) {
-          envScope = "job"
-          envIndent = 4
-          envKeyIndent = -1
-          if (envMatch[1]) {
-            envEntry = {
-              scope: envScope,
-              lineNumber,
-              lines: [envMatch[1]],
-              blockScalar: false,
+      } else if (inJobs) {
+        if (jobKeyIndent === -1) jobKeyIndent = indent
+        if (indent === jobKeyIndent) {
+          jobPropIndent = -1
+        } else if (indent > jobKeyIndent) {
+          if (jobPropIndent === -1) jobPropIndent = indent
+          if (indent === jobPropIndent) {
+            const envMatch = /^env:(?:\s+(.*))?$/.exec(trimmed)
+            if (envMatch) {
+              envScope = "job"
+              envIndent = jobPropIndent
+              envKeyIndent = -1
+              if (envMatch[1]) {
+                envEntry = {
+                  scope: envScope,
+                  lineNumber,
+                  lines: [envMatch[1]],
+                  blockScalar: false,
+                }
+              }
             }
           }
         }
