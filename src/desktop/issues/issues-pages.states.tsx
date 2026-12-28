@@ -55,7 +55,7 @@ const tabs: Record<string, Play> = {
   "Project chat": then(project),
   "Add menu": then(project, "Add"),
   "Chat details": then(project, /^Chat details/),
-  "Pane actions": then(project, "Pane Actions"),
+  "Pane actions": then(project, "Pane actions"),
   "Composer more": then(project, "More"),
 }
 

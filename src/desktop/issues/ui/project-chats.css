@@ -162,8 +162,14 @@
   font-size: inherit;
 }
 
+.project-chats-in:has(> .project-chats-empty) {
+  display: flex;
+  flex-direction: column;
+}
+
 .project-chats-empty {
-  padding-top: 64px;
+  flex: 1;
+  padding-block-end: 120px;
 }
 
 @media (hover: hover) {

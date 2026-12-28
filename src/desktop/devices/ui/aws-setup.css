@@ -16,6 +16,10 @@
   transition: none;
 }
 
+.aws-page [data-slot="settings-row"] {
+  padding-inline: 0;
+}
+
 .aws-page:focus {
   outline: none;
 }

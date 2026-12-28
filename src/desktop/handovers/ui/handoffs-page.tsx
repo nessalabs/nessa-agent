@@ -7,6 +7,8 @@ import {
   type ReactNode,
 } from "react"
 import { Button } from "@nessa-ui/react/button"
+import { EmptyArt } from "@nessa-ui/react/empty-art"
+import { EmptyState } from "@nessa-ui/react/empty-state"
 import { formatFileSize } from "@nessa-ui/react/file-preview"
 import { RandomAvatar } from "@nessa-ui/react/random-avatar"
 import { useNow } from "../../../clock"
@@ -19,7 +21,6 @@ import {
   DropdownMenuTrigger,
   MenuItem,
   MenuLabel,
-  MenuSeparator,
 } from "../../ui/menu"
 import { QuietNote } from "../../ui/quiet-note"
 import {
@@ -96,7 +97,7 @@ export default function HandoffsPage({ channel }: { channel?: string }) {
           <QuietNote>That chat was taken back before it arrived.</QuietNote>
         ) : null}
         {count === 0 && opening.length === 0 && !isOver && trouble === null ? (
-          <p className="handoffs-empty">Nothing is being handed over.</p>
+          <EmptyState media={<EmptyArt scene="handoffs" />} title="No handoffs yet" />
         ) : null}
         {opening.map((each) => (
           <OpensOnceHere key={each} sessionId={each} onSettled={settled} />
@@ -293,27 +294,38 @@ function Answer({
   )
   const here = projects.find(({ id }) => id === channel)?.id ?? null
   const isPlaced = here !== null || (channel !== undefined && isDefaultChannel(channel))
+  const isDirect = isPlaced || projects.length === 0
+  const accept = (
+    <Button
+      variant="inverse"
+      size="28"
+      aria-label={`Accept ${title}`}
+      aria-disabled={isWaiting}
+      onClick={isDirect && !isWaiting ? () => onAccept(here) : undefined}
+    >
+      Accept
+    </Button>
+  )
   return (
-    <DropdownMenu open={isOpen} onOpenChange={(opens) => setOpen(opens && !isWaiting)}>
-      <DropdownMenuTrigger asChild>
-        <Button
-          variant="tinted"
-          size="28"
-          aria-label={`Answer ${title}`}
-          aria-disabled={isWaiting}
+    <>
+      <Button
+        variant="tinted"
+        size="28"
+        aria-label={`Decline ${title}`}
+        aria-disabled={isWaiting}
+        onClick={isWaiting ? undefined : onDecline}
+      >
+        Decline
+      </Button>
+      {isDirect ? (
+        accept
+      ) : (
+        <DropdownMenu
+          open={isOpen}
+          onOpenChange={(opens) => setOpen(opens && !isWaiting)}
         >
-          Answer
-          <DesktopIcon name="chevronDown" size={12} />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="handoffs-projects">
-        {isPlaced || projects.length === 0 ? (
-          <MenuItem onSelect={() => onAccept(here)}>
-            <DesktopIcon name="check" />
-            Accept
-          </MenuItem>
-        ) : (
-          <>
+          <DropdownMenuTrigger asChild>{accept}</DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="handoffs-projects">
             <MenuLabel>Accept into</MenuLabel>
             <MenuItem onSelect={() => onAccept(null)}>
               <DesktopIcon name="ownWords" />
@@ -325,15 +337,10 @@ function Answer({
                 {name}
               </MenuItem>
             ))}
-          </>
-        )}
-        <MenuSeparator />
-        <MenuItem onSelect={onDecline}>
-          <DesktopIcon name="close" />
-          Decline
-        </MenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+    </>
   )
 }
 
@@ -365,11 +372,11 @@ function Handed({
     >
       {wish ? (
         <Button
-          variant="plain"
+          variant="tinted"
           size="28"
           onClick={() => dispatch(askOrEnd({ sessionId, wish }))}
         >
-          {wish === "cancel" ? "Cancel" : "Take Back"}
+          {wish === "cancel" ? "Cancel" : "Take back"}
         </Button>
       ) : null}
     </Row>
