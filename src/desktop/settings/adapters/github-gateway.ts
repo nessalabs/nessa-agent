@@ -32,6 +32,11 @@ const refusals: Record<GithubRefusal, string> = {
   [GithubRefusalCode.GithubNotConnected]: "Connect GitHub first, then try again.",
   [GithubRefusalCode.GithubRejected]:
     "GitHub refused the Nessa app. Update Nessa and try again.",
+  [GithubRefusalCode.GithubNotFound]: "GitHub couldn't find that, or you may not see it.",
+  [GithubRefusalCode.GithubHeadMoved]:
+    "The branch has new commits. Look at them, then try again.",
+  [GithubRefusalCode.GithubNotMergeable]:
+    "GitHub can't merge this pull request as it is.",
   [GithubRefusalCode.Unavailable]:
     "Couldn't remove the sign-in. It is still in use; try again.",
   [GithubRefusalCode.AuditUnavailable]:
