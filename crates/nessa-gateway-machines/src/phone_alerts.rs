@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use nessa_auth_pairing::application::pairing::{CredentialDevice, CredentialDeviceSource};
 use nessa_auth_ports::application::ports::{AccessError, AccessReader};
 use nessa_contract_machines::methods::{
     PhoneAlertsRemove, PhoneAlertsRemoveError, PhoneAlertsSet, PhoneAlertsSetError,
@@ -8,18 +9,16 @@ use nessa_contract_machines::methods::{
 use nessa_contract_machines::shapes::{
     PhoneAlertEnvironment, PhoneAlertKind, PhoneAlertsRemoveParams, PhoneAlertsSetParams,
 };
-use nessa_conversation::application::{binding_of, ReceiverAuthority};
 use nessa_device_pairing::alerts::application::{
     AlertChange, AlertKind, AlertsRefused, DeviceToken, Forgotten, PhoneAlerts, PushService,
     WantedAlerts,
 };
 use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
 use nessa_product_values::{shapes::EmptyResult, SharedRefusal, MAX_REQUEST_ID_BYTES};
-use nessa_session_view::read_scope::ReadRefusal;
 
 pub struct PhoneAlertsArea {
     pub alerts: Option<Arc<dyn PhoneAlerts>>,
-    pub devices: Option<Arc<dyn ReceiverAuthority>>,
+    pub devices: Arc<dyn CredentialDeviceSource>,
     pub access: Arc<dyn AccessReader>,
 }
 
@@ -55,49 +54,15 @@ impl PhoneAlertsArea {
         if !(1..=MAX_REQUEST_ID_BYTES).contains(&request.len()) {
             return Err(Refused::Shared(SharedRefusal::InvalidRequest));
         }
-        let (Some(alerts), Some(devices)) = (&self.alerts, &self.devices) else {
+        let Some(alerts) = &self.alerts else {
             return Err(Refused::Shared(SharedRefusal::NotSupported));
         };
-        match paired(devices.as_ref(), caller).await {
-            Ok(Standing::Paired) => Ok(alerts.clone()),
-            Ok(Standing::NotPaired) => Err(Refused::Because(E::NOT_PAIRED)),
-            Ok(Standing::Revoked) => Err(Refused::Shared(SharedRefusal::NotSignedIn)),
-            Err(StandingUnread) => Err(Refused::Shared(SharedRefusal::Unavailable)),
+        let device = self.devices.credential_device(caller.credential()).await;
+        match device {
+            Ok(Some(CredentialDevice::Phone)) => Ok(alerts.clone()),
+            Ok(_) => Err(Refused::Because(E::NOT_PAIRED)),
+            Err(_) => Err(Refused::Shared(SharedRefusal::Unavailable)),
         }
-    }
-
-    async fn standing(&self, caller: &Caller) -> Result<Standing, StandingUnread> {
-        let kept = self.access.read(caller.credential()).await;
-        match kept {
-            Ok(kept) if kept.credential.revoked_at().is_some() => return Ok(Standing::Revoked),
-            Ok(_) => {}
-            Err(AccessError::CredentialRevoked) => return Ok(Standing::Revoked),
-            Err(_) => return Err(StandingUnread),
-        }
-        match &self.devices {
-            Some(devices) => paired(devices.as_ref(), caller).await,
-            None => Ok(Standing::NotPaired),
-        }
-    }
-}
-
-enum Standing {
-    Paired,
-    NotPaired,
-    Revoked,
-}
-
-struct StandingUnread;
-
-async fn paired(
-    devices: &dyn ReceiverAuthority,
-    caller: &Caller,
-) -> Result<Standing, StandingUnread> {
-    match binding_of(devices, caller.session().context()).await {
-        Ok(Some(_)) => Ok(Standing::Paired),
-        Ok(None) => Ok(Standing::NotPaired),
-        Err(ReadRefusal::Unauthorized) => Ok(Standing::Revoked),
-        Err(_) => Err(StandingUnread),
     }
 }
 
@@ -156,23 +121,14 @@ impl Handle<PhoneAlertsSet> for PhoneAlertsArea {
         let request = params.request_id;
         let set = phones.clone();
         let answer = change(caller, &request, move |by| set.set(by, wanted)).await;
-        let (cause, refused) = match self.standing(caller).await {
-            Ok(Standing::Paired) => return answer,
-            Ok(Standing::Revoked) => (
-                Forgotten::CredentialRevoked,
-                Refused::Shared(SharedRefusal::NotSignedIn),
-            ),
-            Ok(Standing::NotPaired) => (
-                Forgotten::Unpaired,
-                Refused::Because(PhoneAlertsSetError::DeviceNotPaired),
-            ),
-            Err(StandingUnread) => {
-                return Err(Refused::UnknownShared(SharedRefusal::Unavailable));
-            }
-        };
-        let forget = move |by: AlertChange<'_>| phones.forget(by, cause);
+        match self.access.read(caller.credential()).await {
+            Ok(kept) if kept.credential.revoked_at().is_none() => return answer,
+            Ok(_) | Err(AccessError::CredentialRevoked) => {}
+            Err(_) => return Err(Refused::UnknownShared(SharedRefusal::Unavailable)),
+        }
+        let forget = move |by: AlertChange<'_>| phones.forget(by, Forgotten::CredentialRevoked);
         change::<PhoneAlertsSetError>(caller, &request, forget).await?;
-        Err(refused)
+        Err(Refused::Shared(SharedRefusal::NotSignedIn))
     }
 }
 

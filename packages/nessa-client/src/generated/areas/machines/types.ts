@@ -3058,7 +3058,7 @@ export interface ComputeJobRead {
   /** How much output there is so far. */
   outputBytes: number
 }
-/** Why a phone's alerts were not changed. device_not_paired: the caller is not a paired device, and only a device asks for alerts for itself. unavailable: what the phone asked for could not be read or kept. audit_unavailable: the change could not be recorded, so it was not made. */
+/** Why a phone's alerts were not changed. device_not_paired: the caller is not the owner's paired phone, and only a phone asks for alerts for itself. unavailable: what the phone asked for could not be read or kept. audit_unavailable: the change could not be recorded, so it was not made. */
 export const PhoneAlertErrorCode = {
   DeviceNotPaired: "device_not_paired",
   Unavailable: "unavailable",

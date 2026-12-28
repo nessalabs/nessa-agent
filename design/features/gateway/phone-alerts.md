@@ -12,14 +12,14 @@ only with the owner's yes.
 
 ## Requirements
 
-- **PHONEALERTS-001**: A paired device asks for itself only. Anyone else is refused, and nothing is kept.
+- **PHONEALERTS-001**: The owner's paired phone asks for itself only. Anyone else is refused, also another device paired only to read, and nothing is kept.
   Required scenarios: a-phone-asks-for-itself, who-is-not-a-paired-phone
 - **PHONEALERTS-002**: Setting replaces what the phone asked for before. The same values again change nothing and record nothing, since a phone sets them on every connection.
   Required scenarios: set-replaces-and-the-same-again-does-nothing
 - **PHONEALERTS-003**: One phone is kept once. When it is paired again and sets its alerts, what it asked for under its earlier credential goes.
   Required scenarios: one-phone-is-kept-once
 - **PHONEALERTS-004**: What a phone asked for goes when it says so, when its credential is revoked and when its pairing is cancelled, also while device linking is off or while it is asking.
-  Required scenarios: forgotten-when-asked-or-revoked, revoking-forgets-all-that-is-kept, cancelling-a-paired-phone-forgets-its-alerts, a-phone-revoked-while-it-asks-is-forgotten, a-phone-that-can-not-be-asked-about-is-kept
+  Required scenarios: forgotten-when-asked-or-revoked, revoking-forgets-all-that-is-kept, cancelling-a-paired-phone-forgets-its-alerts, a-phone-that-changes-while-it-asks
 - **PHONEALERTS-005**: Each change is recorded before it is made, and again with how it ended, with the phone, before and after, cause and who asked, and never with the token. A change that can't be recorded is not made, and an answer says when a change may have been made.
   Required scenarios: a-change-is-recorded-without-the-token, what-can-not-be-recorded-or-kept-is-not-changed, a-change-that-was-not-written-is-recorded-so, a-change-that-was-not-made-says-so
 - **PHONEALERTS-006**: Only a whole token of hexadecimal digits is taken, and only a request id of 1 to 256 bytes.
@@ -28,16 +28,17 @@ only with the owner's yes.
 ## Plan
 
 `phone_alerts.rs` in `nessa-gateway-machines` answers `phoneAlerts.set` and
-`phoneAlerts.remove`. Whether the caller is a paired device is asked of the same
-`ReceiverAuthority` that shared chats use. The grant is `sessions.read`: an alert
+`phoneAlerts.remove`. Whether the caller is the owner's paired
+phone is asked of `CredentialDeviceSource`, which knows what each credential was
+issued to. The grant is `sessions.read`: an alert
 says that something happened in a chat, so whoever may read chats may be told.
 
 `alerts/` in `nessa-device-pairing` keeps them, in one private file beside the
 gateway's state, and writes the record. `credentials.revoke` forgets everything
 kept for a credential through `KeptForCredential`, which the device tunnel's secret
 already used; `pairings.cancel` forgets both in the pairing runtime. A phone that
-was revoked while its request was being written is asked about once more after, in
-the credentials' own store too, and forgotten. When that can't be read, what was
+was revoked while its request was being written is looked up once more after, in
+the credentials' own store, and forgotten. When that can't be read, what was
 written stays and the answer says it may have been.
 
 An alert will carry the computer, the chat and the kind, and no text of the chat.

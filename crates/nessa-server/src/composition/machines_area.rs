@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use nessa_auth_pairing::application::pairing::CredentialDeviceSource;
 use nessa_aws_setup::application::{Desk, SignIn};
 
 use nessa_device_pairing::application::NativeLinking;
@@ -62,11 +63,13 @@ pub(super) fn linked_devices(
     devices.routes().join(peers.routes())
 }
 
-pub(super) fn phone_alerts(product: &ProductRouteState) -> Routes {
-    let read = product.reads.passive_read.as_ref();
+pub(super) fn phone_alerts(
+    product: &ProductRouteState,
+    devices: Arc<dyn CredentialDeviceSource>,
+) -> Routes {
     PhoneAlertsArea {
         alerts: product.linking.phone_alerts.clone(),
-        devices: read.map(|(devices, _, _)| devices.clone()),
+        devices,
         access: product.access.clone(),
     }
     .routes()

@@ -1658,7 +1658,7 @@ pub(super) async fn product_state(
     ) {
         product = product.with_areas(people);
     }
-    let alerts = super::machines_area::phone_alerts(&product);
+    let alerts = super::machines_area::phone_alerts(&product, device_store.clone());
     product = product.with_areas(alerts);
     let (sessions, session_follows) = super::sessions_area::sessions(
         &product,

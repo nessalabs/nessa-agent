@@ -1,18 +1,15 @@
-use std::future::Future;
-use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 
-use nessa_auth_ports::application::ports::{AccessError, AccessReader};
-use nessa_auth_ports::domain::{CredentialId, MembershipRole, OrganizationId, PrincipalId};
+use nessa_auth_pairing::application::pairing::{CredentialDevice, CredentialDeviceSource};
+use nessa_auth_ports::application::ports::{AccessError, PortFuture};
+use nessa_auth_ports::domain::{CredentialId, MembershipRole};
 use nessa_contract_machines::methods::{PhoneAlertsRemove, PhoneAlertsSet};
-use nessa_conversation::{application::ReceiverAuthority, domain::ReceiverBinding};
 use nessa_device_pairing::alerts::application::{
     AlertChange, AlertsRefused, Forgotten, PhoneAlerts, WantedAlerts,
 };
 use nessa_gateway_frame::testing::{ask, owner, person, Happened, Said, SignedIn};
 use nessa_gateway_frame::Caller;
 use nessa_gateway_machines::PhoneAlertsArea;
-use nessa_session_view::read_scope::ReadRefusal;
 use serde_json::{json, Value};
 
 #[derive(Default)]
@@ -45,37 +42,23 @@ impl PhoneAlerts for Kept {
     }
 }
 
-type Read = Result<Option<ReceiverBinding>, ReadRefusal>;
+type Read = Result<Option<CredentialDevice>, AccessError>;
 
-struct Devices {
-    first: Mutex<Option<Read>>,
-    then: Read,
-}
+struct Devices(Read);
 
-impl ReceiverAuthority for Devices {
-    fn resolve<'a>(
+impl CredentialDeviceSource for Devices {
+    fn credential_device<'a>(
         &'a self,
         _: &'a CredentialId,
-    ) -> Pin<Box<dyn Future<Output = Result<Option<ReceiverBinding>, ReadRefusal>> + Send + 'a>>
-    {
-        let first = self.first.lock().unwrap().take();
-        Box::pin(async { first.unwrap_or_else(|| self.then.clone()) })
+    ) -> PortFuture<'a, Option<CredentialDevice>> {
+        Box::pin(async { self.0 })
     }
 }
+
+const PHONE: Read = Ok(Some(CredentialDevice::Phone));
 
 fn ada() -> Caller {
     owner(person("ada", "acme"))
-}
-
-fn paired(active: bool) -> ReceiverBinding {
-    ReceiverBinding {
-        receiver_id: "phone".into(),
-        credential_id: ada().credential().clone(),
-        organization_id: OrganizationId::new("acme").unwrap(),
-        owner_id: PrincipalId::new("ada").unwrap(),
-        access_epoch: 1,
-        active,
-    }
 }
 
 fn signed_in() -> Arc<SignedIn> {
@@ -85,10 +68,7 @@ fn signed_in() -> Arc<SignedIn> {
 fn area(kept: &Arc<Kept>, device: Read) -> PhoneAlertsArea {
     PhoneAlertsArea {
         alerts: Some(kept.clone()),
-        devices: Some(Arc::new(Devices {
-            first: Mutex::new(None),
-            then: device,
-        })),
+        devices: Arc::new(Devices(device)),
         access: signed_in(),
     }
 }
@@ -109,7 +89,7 @@ async fn both(area: &PhoneAlertsArea) -> [Result<Value, Said>; 2] {
 #[tokio::test]
 async fn spec_phonealerts_001_a_phone_asks_for_itself() {
     let kept = Arc::<Kept>::default();
-    let area = area(&kept, Ok(Some(paired(true))));
+    let area = area(&kept, PHONE);
     assert_eq!(both(&area).await, [Ok(json!({})), Ok(json!({}))]);
     let (caller, asked) = (ada(), kept.asked.lock().unwrap());
     let credential = caller.credential().as_str();
@@ -127,8 +107,13 @@ async fn spec_phonealerts_001_who_is_not_a_paired_phone() {
     let kept = Arc::<Kept>::default();
     for (device, code) in [
         (Ok(None), "device_not_paired"),
-        (Ok(Some(paired(false))), "not_signed_in"),
-        (Err(ReadRefusal::Unverifiable), "unavailable"),
+        (
+            Ok(Some(CredentialDevice::PairedDevice)),
+            "device_not_paired",
+        ),
+        (Ok(Some(CredentialDevice::Peer)), "device_not_paired"),
+        (Ok(Some(CredentialDevice::Token)), "device_not_paired"),
+        (Err(AccessError::Unavailable), "unavailable"),
     ] {
         let refused = Err((Happened::Nothing, code, None));
         assert!(both(&area(&kept, device))
@@ -137,8 +122,8 @@ async fn spec_phonealerts_001_who_is_not_a_paired_phone() {
             .all(|said| *said == refused));
     }
     let without = PhoneAlertsArea {
-        alerts: Some(kept.clone()),
-        devices: None,
+        alerts: None,
+        devices: Arc::new(Devices(PHONE)),
         access: signed_in(),
     };
     let refused = Err((Happened::Nothing, "not_supported", None));
@@ -164,7 +149,7 @@ async fn spec_phonealerts_005_a_change_that_was_not_made_says_so() {
     ] {
         *kept.refuses.lock().unwrap() = Some(why);
         let refused = Err((happened, code, None));
-        let area = area(&kept, Ok(Some(paired(true))));
+        let area = area(&kept, PHONE);
         assert!(both(&area).await.iter().all(|said| *said == refused));
     }
 }
@@ -172,7 +157,7 @@ async fn spec_phonealerts_005_a_change_that_was_not_made_says_so() {
 #[tokio::test]
 async fn spec_phonealerts_006_what_is_no_token_is_refused() {
     let kept = Arc::<Kept>::default();
-    let area = area(&kept, Ok(Some(paired(true))));
+    let area = area(&kept, PHONE);
     let refused = ask::<PhoneAlertsSet>(&area, &ada(), wants(&"zz".repeat(32))).await;
     assert_eq!(refused, Err((Happened::Nothing, "invalid_request", None)));
     assert!(kept.asked.lock().unwrap().is_empty());
@@ -184,7 +169,7 @@ async fn spec_phonealerts_006_a_token_is_as_long_as_the_contract_says() {
     let token = &schema["$defs"]["PhoneAlertsSetParams"]["properties"]["deviceToken"];
     let length = |bound: &str| usize::try_from(token[bound].as_u64().unwrap()).unwrap();
     let (least, most) = (length("minLength"), length("maxLength"));
-    let area = area(&Arc::default(), Ok(Some(paired(true))));
+    let area = area(&Arc::default(), PHONE);
     for (digits, taken) in [
         (least - 2, false),
         (least, true),
@@ -196,62 +181,36 @@ async fn spec_phonealerts_006_a_token_is_as_long_as_the_contract_says() {
     }
 }
 
-async fn set_and_then(
-    access: Arc<dyn AccessReader>,
-    then: Read,
-) -> (Result<Value, Said>, Vec<String>) {
-    let kept = Arc::<Kept>::default();
-    let area = PhoneAlertsArea {
-        alerts: Some(kept.clone()),
-        devices: Some(Arc::new(Devices {
-            first: Mutex::new(Some(Ok(Some(paired(true))))),
-            then,
-        })),
-        access,
-    };
-    let set = ask::<PhoneAlertsSet>(&area, &ada(), wants(&"ab".repeat(32))).await;
-    let asked = kept.asked.lock().unwrap().clone();
-    (set, asked)
-}
-
 #[tokio::test]
-async fn spec_phonealerts_004_a_phone_revoked_while_it_asks_is_forgotten() {
-    let revoked = Arc::new(SignedIn::unreadable(AccessError::CredentialRevoked));
-    let still = || Ok(Some(paired(true)));
-    for (access, then, cause, code) in [
-        (revoked, still(), "CredentialRevoked", "not_signed_in"),
+async fn spec_phonealerts_004_a_phone_that_changes_while_it_asks() {
+    for (why, happened, code, last) in [
         (
-            signed_in(),
-            Ok(Some(paired(false))),
-            "CredentialRevoked",
+            AccessError::CredentialRevoked,
+            Happened::Nothing,
             "not_signed_in",
+            "CredentialRevoked",
         ),
-        (signed_in(), Ok(None), "Unpaired", "device_not_paired"),
+        (
+            AccessError::Unavailable,
+            Happened::Unknown,
+            "unavailable",
+            "Development",
+        ),
     ] {
-        let (set, asked) = set_and_then(access, then).await;
-        assert_eq!(set, Err((Happened::Nothing, code, None)));
-        assert!(asked.last().unwrap().starts_with(cause), "{asked:?}");
-        assert_eq!(asked.len(), 2);
-    }
-}
-
-#[tokio::test]
-async fn spec_phonealerts_004_a_phone_that_can_not_be_asked_about_is_kept() {
-    let unread = Arc::new(SignedIn::unreadable(AccessError::Unavailable));
-    for (access, then) in [
-        (unread, Ok(Some(paired(true)))),
-        (signed_in(), Err(ReadRefusal::Unverifiable)),
-    ] {
-        let (set, asked) = set_and_then(access, then).await;
-        assert_eq!(set, Err((Happened::Unknown, "unavailable", None)));
-        assert_eq!(asked.len(), 1);
+        let kept = Arc::<Kept>::default();
+        let mut area = area(&kept, PHONE);
+        area.access = Arc::new(SignedIn::unreadable(why));
+        let set = ask::<PhoneAlertsSet>(&area, &ada(), wants(&"ab".repeat(32))).await;
+        assert_eq!(set, Err((happened, code, None)));
+        let asked = kept.asked.lock().unwrap();
+        assert!(asked.last().unwrap().starts_with(last), "{asked:?}");
     }
 }
 
 #[tokio::test]
 async fn spec_phonealerts_006_a_request_id_is_bounded() {
     let kept = Arc::<Kept>::default();
-    let area = area(&kept, Ok(Some(paired(true))));
+    let area = area(&kept, PHONE);
     for (length, taken) in [(0, false), (1, true), (256, true), (257, false)] {
         let mut set = wants(&"ab".repeat(32));
         set["requestId"] = json!("r".repeat(length));
