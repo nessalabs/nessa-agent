@@ -169,6 +169,7 @@ pub enum ThreadStands {
     Deleting,
     Deleted,
     NeverMade,
+    BeingMade,
     Moves,
 }
 

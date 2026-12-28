@@ -264,13 +264,11 @@ async fn spec_chatbase_004_a_copy_that_could_not_be_made_leaves_nothing() {
 #[tokio::test]
 async fn spec_chatbase_004_a_copy_no_chat_came_to() {
     let copies = Copies::new();
-    *copies.chat.0.lock().unwrap() = ThreadStands::NeverMade;
+    *copies.chat.0.lock().unwrap() = ThreadStands::BeingMade;
     copies.own.start(copies.ask("main", true)).await.unwrap();
     copies.own.look().await;
     assert!(copies.own.folder(CHAT).unwrap().is_some());
-    let mut copy = copies.records().read(CHAT).unwrap().unwrap();
-    copy.made_at_ms = 1;
-    copies.records().save(&copy).unwrap();
+    *copies.chat.0.lock().unwrap() = ThreadStands::NeverMade;
     copies.own.look().await;
     assert_eq!(copies.own.folder(CHAT), Ok(None));
     assert_eq!(copies.branches(), "");
@@ -283,9 +281,6 @@ async fn spec_chatbase_004_a_branch_that_can_not_go_is_tried_again() {
     let copies = Copies::new();
     *copies.chat.0.lock().unwrap() = ThreadStands::NeverMade;
     copies.own.start(copies.ask("main", true)).await.unwrap();
-    let mut copy = copies.records().read(CHAT).unwrap().unwrap();
-    copy.made_at_ms = 1;
-    copies.records().save(&copy).unwrap();
     let held = copies.world.project.join(".git/packed-refs.lock");
     std::fs::write(&held, "").unwrap();
     copies.own.look().await;
@@ -341,9 +336,6 @@ async fn spec_chatbase_005_a_copy_goes_once_that_is_recorded() {
     ] {
         let copies = Copies::new();
         copies.own.start(copies.ask("main", true)).await.unwrap();
-        let mut copy = copies.records().read(CHAT).unwrap().unwrap();
-        copy.made_at_ms = 1;
-        copies.records().save(&copy).unwrap();
         *copies.chat.0.lock().unwrap() = stands;
         *copies.notes.1.lock().unwrap() = Some(action);
         copies.own.look().await;

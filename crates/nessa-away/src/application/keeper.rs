@@ -9,7 +9,7 @@ use nessa_away_core::{Machine, Quiet, Seen, Step, Work};
 use nessa_timer::clock;
 use std::{sync::Arc, time::Duration};
 
-pub(super) const JUST_MADE: Duration = Duration::from_secs(2 * 60);
+const JUST_MADE: Duration = Duration::from_secs(2 * 60);
 const NO_THREAD: &str = "no thread came to it";
 const STEPS: usize = 8;
 const AT_ONCE: usize = 4;
@@ -95,7 +95,7 @@ impl Aways {
                 return self.take_back(&mut record, NO_THREAD, NESSA).await;
             }
             ThreadStands::NeverMade | ThreadStands::Deleting => ThreadStands::Deleted,
-            ThreadStands::Moves => return Ok(()),
+            ThreadStands::BeingMade | ThreadStands::Moves => return Ok(()),
             stands => stands,
         };
         let mut hand = Hand::new(record, NESSA);

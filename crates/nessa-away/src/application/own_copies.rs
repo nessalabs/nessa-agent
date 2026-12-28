@@ -1,6 +1,5 @@
 use super::{
     aways::{now_ms, NESSA},
-    keeper::JUST_MADE,
     locks::Locks,
     AwayAudit, CopyRecords, ThreadStands, Threads, Worktrees,
 };
@@ -115,14 +114,12 @@ impl OwnCopies {
             branch: own_branch_of(&ask.chat),
             folder: self.root.join(&ask.chat),
             made_by: ask.who,
-            made_at_ms: now_ms(),
             is_made: false,
             chat: ask.chat,
         };
         if let Some(mut kept) = self.records.read(&copy.chat)? {
             let is_the_same = kept.project == copy.project && kept.from == copy.from;
             if kept.is_made && is_the_same && self.worktrees.is_there(&kept.folder).await {
-                kept.made_at_ms = copy.made_at_ms;
                 kept.within = copy.within;
                 return Ok(self.records.save(&kept)?);
             }
@@ -145,7 +142,9 @@ impl OwnCopies {
     async fn make_way(&self, kept: &OwnCopy, cause: &str, who: &str) -> Result<(), AwayError> {
         let chats = self.chats.get().ok_or(AwayError::AtWork)?;
         match chats.stands(&kept.chat).await? {
-            ThreadStands::NeverMade => self.take_back(kept, cause, who).await,
+            ThreadStands::NeverMade | ThreadStands::BeingMade => {
+                self.take_back(kept, cause, who).await
+            }
             ThreadStands::Deleted => self.forget(kept).await,
             ThreadStands::Open
             | ThreadStands::Closed
@@ -172,7 +171,6 @@ impl OwnCopies {
             .make_from(&copy.project, &copy.folder, &copy.branch, &copy.from)
             .await;
         copy.is_made = made.is_ok();
-        copy.made_at_ms = now_ms();
         let kept = made.and_then(|()| self.records.save(&copy)).and_then(|()| {
             let after = standing(&copy);
             let moved = ("none", after.as_str());
@@ -252,12 +250,11 @@ impl OwnCopies {
         let (Some(copy), Some(chats)) = (self.records.read(chat)?, self.chats.get()) else {
             return Ok(());
         };
-        let age = Duration::from_millis(now_ms().saturating_sub(copy.made_at_ms));
         match chats.stands(chat).await? {
-            ThreadStands::NeverMade if age < JUST_MADE => Ok(()),
             ThreadStands::NeverMade => self.take_back(&copy, "no chat came to it", NESSA).await,
             ThreadStands::Deleted => self.forget(&copy).await,
-            ThreadStands::Open
+            ThreadStands::BeingMade
+            | ThreadStands::Open
             | ThreadStands::Closed
             | ThreadStands::Moves
             | ThreadStands::Deleting => Ok(()),

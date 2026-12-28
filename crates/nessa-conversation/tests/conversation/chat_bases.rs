@@ -9,6 +9,9 @@ use std::sync::Mutex as StdMutex;
 struct Copies {
     asked: StdMutex<Vec<AskForBase>>,
     refuses: StdMutex<Option<BaseRefused>>,
+    holds: AtomicBool,
+    entered: Notify,
+    goes_on: Notify,
 }
 
 const COPY: &str = "/own/copy";
@@ -20,6 +23,10 @@ impl WorkingCopies for Copies {
                 return Err(why);
             }
             self.asked.lock().unwrap().push(ask);
+            if self.holds.load(Ordering::SeqCst) {
+                self.entered.notify_one();
+                self.goes_on.notified().await;
+            }
             Ok(())
         })
     }
@@ -187,6 +194,25 @@ async fn spec_chatbase_006_a_chat_works_in_its_own_copy() {
         .map(|ask| (&ask.chat, ask.initiator.as_str()))
         .collect();
     assert_eq!(asked, [(&own, "person"), (&shared, "person")]);
+    gateway.end().await;
+}
+
+#[tokio::test]
+async fn spec_chatbase_004_a_chat_that_is_still_being_made() {
+    let gateway = Gateway::new();
+    let chat = id();
+    assert!(!gateway.service.is_creating(&chat));
+    gateway.copies.holds.store(true, Ordering::SeqCst);
+    let making = gateway.create(&chat, "one", from("main", true));
+    let looking = async {
+        gateway.copies.entered.notified().await;
+        assert!(gateway.metadata.load(&chat).await.unwrap().is_none());
+        assert!(gateway.service.is_creating(&chat));
+        gateway.copies.goes_on.notify_one();
+    };
+    let (made, ()) = tokio::join!(making, looking);
+    made.unwrap();
+    assert!(!gateway.service.is_creating(&chat));
     gateway.end().await;
 }
 

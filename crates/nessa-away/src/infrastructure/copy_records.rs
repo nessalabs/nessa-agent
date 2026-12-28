@@ -16,7 +16,6 @@ struct Stored {
     branch: String,
     folder: PathBuf,
     made_by: String,
-    made_at_ms: u64,
     is_made: bool,
 }
 
@@ -42,7 +41,6 @@ impl CopyRecords for FileCopyRecords {
             branch: stored.branch,
             folder: stored.folder,
             made_by: stored.made_by,
-            made_at_ms: stored.made_at_ms,
             is_made: stored.is_made,
         }))
     }
@@ -56,7 +54,6 @@ impl CopyRecords for FileCopyRecords {
             branch,
             folder,
             made_by,
-            made_at_ms,
             is_made,
         } = copy.clone();
         let stored = Stored {
@@ -67,7 +64,6 @@ impl CopyRecords for FileCopyRecords {
             branch,
             folder,
             made_by,
-            made_at_ms,
             is_made,
         };
         self.0.save(&copy.chat, &stored)

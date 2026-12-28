@@ -133,7 +133,6 @@ pub struct OwnCopy {
     pub branch: String,
     pub folder: PathBuf,
     pub made_by: String,
-    pub made_at_ms: u64,
     pub is_made: bool,
 }
 

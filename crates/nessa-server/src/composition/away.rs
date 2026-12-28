@@ -262,13 +262,17 @@ impl Threads for SavedThreads {
     async fn stands(&self, thread: &str) -> Result<ThreadStands, AwayError> {
         let unread = |error: String| AwayError::Record(error);
         let id = ConversationId::new(thread).map_err(|error| unread(format!("{error:?}")))?;
+        let is_being_made = self.service.is_creating(&id);
         let saved = self
             .saved
             .load(&id)
             .await
             .map_err(|error| unread(error.to_string()))?;
         let Some(saved) = saved else {
-            return Ok(ThreadStands::NeverMade);
+            return Ok(match is_being_made {
+                true => ThreadStands::BeingMade,
+                false => ThreadStands::NeverMade,
+            });
         };
         if let Some(deletion) = saved.deletion() {
             let is_over = deletion.erased() && self.service.has_let_go(&id);

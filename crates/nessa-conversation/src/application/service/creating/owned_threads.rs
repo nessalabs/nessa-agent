@@ -1325,6 +1325,10 @@ pub(in crate::application::service) fn creation_request(
 }
 
 impl ConversationService {
+    pub fn is_creating(&self, id: &ConversationId) -> bool {
+        self.inner.records.creation().is_taken(id)
+    }
+
     pub fn has_let_go(&self, id: &ConversationId) -> bool {
         self.inner.ownership.as_ref().is_none_or(|ownership| {
             let session = conversation_session(id);
