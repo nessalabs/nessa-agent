@@ -120,6 +120,20 @@ test("staging reads the paths a targeted build actually writes", () => {
       published: "Nessa_0.1.0_amd64.deb.sig",
     },
   ])
+  for (const target of RELEASE_TARGETS) {
+    const unsigned = unsignedStagedAssets("Nessa", "0.1.0", target)
+    const updaterPublished = new Set(
+      updaterArtifacts("Nessa", "0.1.0", target).map((artifact) => artifact.published),
+    )
+    assert.deepEqual(
+      stagedAssets("Nessa", "0.1.0", target),
+      unsigned.flatMap((asset) =>
+        updaterPublished.has(asset.published)
+          ? [asset, { built: `${asset.built}.sig`, published: `${asset.published}.sig` }]
+          : [asset],
+      ),
+    )
+  }
 })
 
 test("artifact URLs point at the release the tag creates", () => {

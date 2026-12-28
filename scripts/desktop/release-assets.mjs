@@ -74,31 +74,38 @@ export function diskImageAssetName(productName, version, target) {
   return `${productName}_${version}_${bundleArchitecture(target, undefined)}.dmg`
 }
 
-export function unsignedStagedAssets(productName, version, target) {
+function releaseAssetInventory(productName, version, target) {
   const updates = updaterArtifacts(productName, version, target).map(
-    ({ built, published }) => ({ built, published }),
+    ({ built, published }) => ({ built, published, updater: true }),
   )
   if (targetPlatform(target).platform !== "darwin") return updates
   const image = diskImageAssetName(productName, version, target)
   return [
     ...updates,
-    { built: `${bundleDirectory(target)}/dmg/${image}`, published: image },
+    {
+      built: `${bundleDirectory(target)}/dmg/${image}`,
+      published: image,
+      updater: false,
+    },
   ]
 }
 
-export function stagedAssets(productName, version, target) {
-  const updates = updaterArtifacts(productName, version, target).flatMap(
-    ({ built, published }) => [
-      { built, published },
-      { built: `${built}.sig`, published: `${published}.sig` },
-    ],
+export function unsignedStagedAssets(productName, version, target) {
+  return releaseAssetInventory(productName, version, target).map(
+    ({ built, published }) => ({ built, published }),
   )
-  if (targetPlatform(target).platform !== "darwin") return updates
-  const image = diskImageAssetName(productName, version, target)
-  return [
-    ...updates,
-    { built: `${bundleDirectory(target)}/dmg/${image}`, published: image },
-  ]
+}
+
+export function stagedAssets(productName, version, target) {
+  return releaseAssetInventory(productName, version, target).flatMap(
+    ({ built, published, updater }) =>
+      updater
+        ? [
+            { built, published },
+            { built: `${built}.sig`, published: `${published}.sig` },
+          ]
+        : [{ built, published }],
+  )
 }
 
 export const CHECKSUMS_SCHEMA = 1

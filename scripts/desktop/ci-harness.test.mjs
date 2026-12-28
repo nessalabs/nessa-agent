@@ -170,7 +170,7 @@ test("the Linux desktop job uniquely owns direct runtime assembly", () => {
   )
   assert.match(
     releaseWorkflow,
-    /run: pnpm app:build --target \$\{\{ matrix\.target \}\} \$\{\{ matrix\.bundles && format\('--bundles \{0\}', matrix\.bundles\) \|\| '' \}\}/,
+    /run: pnpm app:build --unsigned-updater --target \$\{\{ matrix\.target \}\} \$\{\{ matrix\.bundles && format\('--bundles \{0\}', matrix\.bundles\) \|\| '' \}\}/,
   )
 })
 
@@ -1035,6 +1035,7 @@ test("the release build job never sees the updater signing key and hands unsigne
     /TAURI_SIGNING_PRIVATE_KEY/,
     "build job must contain zero references to TAURI_SIGNING_PRIVATE_KEY",
   )
+  assert.match(jobs.build, /run: pnpm app:build --unsigned-updater\b/)
   assert.match(jobs.build, /name: unsigned-release-\$\{\{ matrix\.updater-target \}\}/)
   assert.match(jobs["sign-updater"], /runs-on: ubuntu-latest\r?\n/)
   assert.match(jobs["sign-updater"], /pattern: unsigned-release-\*/)

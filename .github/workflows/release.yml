@@ -365,7 +365,7 @@ jobs:
       - name: Build and verify the bundle
         env:
           NESSA_REQUIRE_HOST_BUNDLES: "1"
-        run: pnpm app:build --target ${{ matrix.target }} ${{ matrix.bundles && format('--bundles {0}', matrix.bundles) || '' }}
+        run: pnpm app:build --unsigned-updater --target ${{ matrix.target }} ${{ matrix.bundles && format('--bundles {0}', matrix.bundles) || '' }}
       - name: Remove the App Store Connect key and the signing keychain
         if: always() && runner.os == 'macOS'
         run: |
