@@ -217,6 +217,33 @@ export function createArtifactDrafts({
     return { kind: "unknown" }
   }
 
+  const MAX_IDLE_LANDED = 16
+
+  const isIdle = (at: Held) =>
+    at.listeners.size === 0 &&
+    at.draft === undefined &&
+    at.loading === undefined &&
+    at.committing === undefined &&
+    at.cancelTimer === undefined
+
+  const prune = (key: ArtifactKey, at: Held) => {
+    if (!isIdle(at)) return
+    const id = artifactIdentity(key)
+    if (at.landed === undefined) {
+      held.delete(id)
+      return
+    }
+    let idleLanded = 0
+    for (const [entryId, candidate] of held) {
+      if (isIdle(candidate) && candidate.landed !== undefined) {
+        idleLanded += 1
+        if (idleLanded > MAX_IDLE_LANDED && entryId !== id) {
+          held.delete(entryId)
+        }
+      }
+    }
+  }
+
   return {
     current(key) {
       return held.get(artifactIdentity(key))?.draft
@@ -227,9 +254,10 @@ export function createArtifactDrafts({
     follow(key, listener) {
       const at = entry(key)
       at.listeners.add(listener)
-      void load(key, at)
+      void load(key, at).finally(() => prune(key, at))
       return () => {
         at.listeners.delete(listener)
+        prune(key, at)
       }
     },
     edit(key, base, text) {
@@ -248,7 +276,9 @@ export function createArtifactDrafts({
       const at = entry(key)
       await load(key, at)
       while (at.committing) await at.committing
-      return commit(key, at)
+      const result = await commit(key, at)
+      prune(key, at)
+      return result
     },
     async discard(key) {
       const at = entry(key)
@@ -256,6 +286,7 @@ export function createArtifactDrafts({
       if (at.committing) await at.committing
       set(key, at, undefined)
       await at.saving
+      prune(key, at)
     },
   }
 }
