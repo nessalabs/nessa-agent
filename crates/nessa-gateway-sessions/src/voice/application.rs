@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, UNIX_EPOCH};
 
 use async_trait::async_trait;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_telemetry::Run;
 use tokio::sync::Notify;
 use uuid::Uuid;

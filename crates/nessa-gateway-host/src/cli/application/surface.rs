@@ -2,9 +2,15 @@ use serde_json::{json, Map, Value};
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{Mutex, OnceLock};
 
-const CATALOG_JSON: &str =
-    include_str!("../../../../../protocol/product/surface-catalog.generated.json");
-const SCHEMA_JSON: &str = include_str!("../../../../../protocol/product/v1.json");
+const CATALOG_JSONS: &[&str] = &[
+    include_str!("../../../../../protocol/product/areas/people/surface-catalog.generated.json"),
+    include_str!("../../../../../protocol/product/areas/machines/surface-catalog.generated.json"),
+    include_str!("../../../../../protocol/product/areas/sessions/surface-catalog.generated.json"),
+    include_str!("../../../../../protocol/product/areas/work/surface-catalog.generated.json"),
+    include_str!("../../../../../protocol/product/areas/cloud/surface-catalog.generated.json"),
+    include_str!("../../../../../protocol/product/areas/desk/surface-catalog.generated.json"),
+];
+const SCHEMA_JSON: &str = nessa_product_values::schema::V1_JSON;
 
 struct Method {
     name: String,
@@ -23,30 +29,32 @@ struct Catalog {
 fn catalog() -> &'static Catalog {
     static CATALOG: OnceLock<Catalog> = OnceLock::new();
     CATALOG.get_or_init(|| {
-        let document: Value = serde_json::from_str(CATALOG_JSON).expect("surface catalog is JSON");
         let schema: Value = serde_json::from_str(SCHEMA_JSON).expect("product schema is JSON");
         let defs = schema["$defs"]
             .as_object()
             .expect("product schema defines $defs")
             .clone();
-        let methods = document["methods"]
-            .as_array()
-            .expect("surface catalog lists methods")
-            .iter()
-            .map(|method| Method {
-                name: method["name"].as_str().expect("method name").to_owned(),
-                params: method["params"].as_str().map(str::to_owned),
-                grant: method["grant"].as_str().map(str::to_owned),
-                read_only: method["readOnly"].as_bool().expect("readOnly"),
-                destructive: method["destructive"].as_bool().expect("destructive"),
-            })
-            .collect();
-        let excluded = document["excluded"]
-            .as_array()
-            .expect("surface catalog lists exclusions")
-            .iter()
-            .map(|entry| {
-                (
+        let mut methods = Vec::new();
+        let mut excluded = HashMap::new();
+        for raw in CATALOG_JSONS {
+            let document: Value = serde_json::from_str(raw).expect("surface catalog is JSON");
+            for method in document["methods"]
+                .as_array()
+                .expect("surface catalog lists methods")
+            {
+                methods.push(Method {
+                    name: method["name"].as_str().expect("method name").to_owned(),
+                    params: method["params"].as_str().map(str::to_owned),
+                    grant: method["grant"].as_str().map(str::to_owned),
+                    read_only: method["readOnly"].as_bool().expect("readOnly"),
+                    destructive: method["destructive"].as_bool().expect("destructive"),
+                });
+            }
+            for entry in document["excluded"]
+                .as_array()
+                .expect("surface catalog lists exclusions")
+            {
+                excluded.insert(
                     entry["method"]
                         .as_str()
                         .expect("excluded method")
@@ -55,9 +63,9 @@ fn catalog() -> &'static Catalog {
                         .as_str()
                         .expect("exclusion reason")
                         .to_owned(),
-                )
-            })
-            .collect();
+                );
+            }
+        }
         Catalog {
             methods,
             excluded,

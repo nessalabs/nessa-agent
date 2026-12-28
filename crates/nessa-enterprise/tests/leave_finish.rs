@@ -67,13 +67,6 @@ impl EnterpriseIdSource for SeqIds {
         EnterpriseId::new(format!("ent-seq-{n}")).unwrap()
     }
 
-    fn person_id(&self) -> PersonId {
-        let n = self.0.fetch_add(1, Ordering::SeqCst);
-        let mut bytes = [0u8; 17];
-        bytes[..8].copy_from_slice(&n.to_be_bytes());
-        PersonId::from_random(bytes)
-    }
-
     fn invite_id(&self) -> InviteId {
         let n = self.0.fetch_add(1, Ordering::SeqCst);
         InviteId::new(format!("inv-seq-{n}")).unwrap()
@@ -161,6 +154,7 @@ async fn seed_joined_org(
         keys: keys(1),
         origin: None,
         people: JoiningPeople::new(Vec::new()).unwrap(),
+        accepted_by: person(1),
     };
     let rev = match authority
         .apply(

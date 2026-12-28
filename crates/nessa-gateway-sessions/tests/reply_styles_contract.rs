@@ -2,7 +2,7 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_conversation::application::{
     ConversationCaller, ConversationLimits, ConversationService, SettingsOutcome,
 };

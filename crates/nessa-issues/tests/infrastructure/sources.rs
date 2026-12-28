@@ -1,6 +1,6 @@
 use super::*;
 use crate::application::MirrorStore;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 
 fn store() -> (tempfile::TempDir, LocalIssueStore) {
     let directory = tempfile::tempdir().unwrap();

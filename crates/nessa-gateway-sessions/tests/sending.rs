@@ -3,8 +3,8 @@ use std::sync::Arc;
 
 use nessa_agent_domain::agent_execution::leases::LeaseRefusal;
 use nessa_agent_ports::agent_execution::agents::AgentError;
-use nessa_auth::application::ports::AccessError;
-use nessa_auth::domain::{MembershipRole, PrincipalId};
+use nessa_auth_ports::application::ports::AccessError;
+use nessa_auth_ports::domain::{MembershipRole, PrincipalId};
 use nessa_contract_sessions::methods::{
     SessionsAddNote, SessionsCreate, SessionsFork, SessionsGetNote, SessionsGetReceipt,
     SessionsSend, SessionsSetProfile, SessionsSteer, TurnsStop,

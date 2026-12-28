@@ -7,7 +7,7 @@ use crate::{
     domain::{ArtifactId, Attachment},
     infrastructure::hold_record::{HoldRecord, RecordState},
 };
-use nessa_auth::domain::OrganizationId;
+use nessa_auth_ports::domain::OrganizationId;
 use nessa_conversation_core::ConversationId;
 use nessa_local_storage::read_workers::{ReadWorkerError, ReadWorkers};
 use nessa_local_storage::{open_beneath, sync_directory_beneath, OpenMode};

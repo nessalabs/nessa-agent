@@ -1,10 +1,11 @@
 use nessa_app_package::{
     lent_call_params, InputRefused, LentTool, LentToolDecision, LentToolFacts,
-    LentToolPolicyEvaluator,
+    LentToolPolicyEvaluator, MAX_TOOL_INPUTS,
 };
 use nessa_auth::application::session::{AgentAsk, ScopedAppSession, SessionKind};
 use nessa_auth::domain::PrincipalId;
 use nessa_installed_apps::application::InstalledApps;
+use nessa_mcp_servers::application::lent_tool_named;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use serde_json::{Map, Value};
 use std::collections::HashMap;
@@ -20,12 +21,14 @@ use super::socket::FULL;
 use super::state::{note_limit, ProductRouteState};
 use crate::conversation::application::{CompanionOwner, KeptCompanion, SetterSignIn};
 use nessa_session_view::domain::ConversationId;
+use nessa_session_view::view::CompanionUseNumber;
 
 mod as_person;
 mod nessas;
 
 const CLIENT: &str = "lent-tool";
 const NESSA: &str = "nessa";
+const MOST_EXACT: u64 = (1 << 53) - 1;
 const NOT_LENT: &str = "not_lent";
 const UNAVAILABLE: &str = "unavailable";
 
@@ -48,6 +51,12 @@ pub struct Lent {
     pub name: String,
     pub tool: LentTool,
     beside: KeptCompanion,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Numbers {
+    Sent(Vec<CompanionUseNumber>),
+    Answered(Vec<CompanionUseNumber>),
 }
 
 enum As {
@@ -97,7 +106,7 @@ impl LentTools {
         let line = self.line(chat, &asked.beside.set_by);
         let stopped = stop.clone();
         in_turn(&line, stop, async {
-            let now = self.one(chat, name).await?;
+            let now = self.one(chat, &asked.name).await?;
             let session = self.session(&now).await?;
             if now.beside.set_by != asked.beside.set_by {
                 return Err(UseRefused::NotLent);
@@ -120,14 +129,18 @@ impl LentTools {
                     Ok(Some(steady))
                 })
             };
-            self.call(chat, now, session, added, may_go_on).await
+            let tells = self.tells_the_view(chat, &now);
+            self.call(chat, now, session, added, may_go_on, tells).await
         })
         .await
     }
 
     async fn one(&self, chat: &ConversationId, name: &str) -> Result<Lent, UseRefused> {
-        let mut lent = self.lent_to(chat).await?.into_iter();
-        lent.find(|one| one.name == name).ok_or(UseRefused::NotLent)
+        let mut lent = self.lent_to(chat).await?;
+        let found = lent_tool_named(name, lent.iter().map(|one| one.name.as_str()));
+        found
+            .map(|found| lent.swap_remove(found))
+            .ok_or(UseRefused::NotLent)
     }
 
     fn line(&self, chat: &ConversationId, app: &PrincipalId) -> Arc<Line> {
@@ -156,6 +169,30 @@ impl LentTools {
         })
     }
 
+    fn tells_the_view(
+        &self,
+        chat: &ConversationId,
+        lent: &Lent,
+    ) -> impl Fn(Numbers) + Send + Sync + 'static {
+        let service = self.state.conversation.service.clone();
+        let (chat, lent) = (chat.clone(), lent.clone());
+        let this_use = Mutex::new(None);
+        move |numbers| {
+            let Some(service) = &service else { return };
+            let mut this_use = this_use.lock().expect("the number of this use");
+            match numbers {
+                Numbers::Sent(sent) => {
+                    *this_use = service.companion_used(&chat, &lent.beside, lent.tool.name(), sent);
+                }
+                Numbers::Answered(answered) => {
+                    if let Some(number) = *this_use {
+                        service.companion_answered(&chat, number, answered);
+                    }
+                }
+            }
+        }
+    }
+
     async fn call(
         &self,
         chat: &ConversationId,
@@ -163,7 +200,12 @@ impl LentTools {
         session: As,
         added: Map<String, Value>,
         may_go_on: impl Fn() -> MayGoOn + Send + Sync + 'static,
+        tells: impl Fn(Numbers) + Send + Sync + 'static,
     ) -> Result<Value, UseRefused> {
+        let tells = Arc::new(tells);
+        let goes_ahead = tells.clone();
+        let sent = numbers_in(&added);
+        let room = MAX_TOOL_INPUTS.saturating_sub(sent.len());
         let place = lent.beside.companion.words.at.as_deref();
         let mut params = lent_call_params(&lent.tool, place, added).map_err(UseRefused::Input)?;
         let takes_an_id =
@@ -179,6 +221,7 @@ impl LentTools {
                 tool: lent.name,
             },
             may_go_on: Box::new(may_go_on),
+            goes_ahead: Box::new(move || goes_ahead(Numbers::Sent(sent.clone()))),
         };
         let frame = RequestFrame {
             kind: "req".to_owned(),
@@ -187,7 +230,7 @@ impl LentTools {
             params: Value::Object(params),
         };
         let state = &self.state;
-        answered(match session {
+        let answer = answered(match session {
             As::App(session) => {
                 let identity = session.app_identity().clone();
                 let journal = SocketJournal::lent(state, SessionKind::App, identity, asked_by);
@@ -200,8 +243,25 @@ impl LentTools {
                 let journal = SocketJournal::lent(state, SessionKind::Person, identity, asked_by);
                 as_person::call(state, signed_in, journal, CLIENT, frame).await
             }
-        })
+        })?;
+        let mut numbers = answer.as_object().map(numbers_in).unwrap_or_default();
+        numbers.truncate(room);
+        if !numbers.is_empty() {
+            tells(Numbers::Answered(numbers));
+        }
+        Ok(answer)
     }
+}
+
+fn numbers_in(told: &Map<String, Value>) -> Vec<CompanionUseNumber> {
+    told.iter()
+        .filter_map(|(name, value)| {
+            Some(CompanionUseNumber {
+                name: name.clone(),
+                value: value.as_i64().filter(|n| n.unsigned_abs() <= MOST_EXACT)?,
+            })
+        })
+        .collect()
 }
 
 impl Line {
@@ -309,8 +369,14 @@ fn answered(answer: OutgoingMessage) -> Result<Value, UseRefused> {
         Some(error) if error.code == NOT_LENT => Err(UseRefused::NotLent),
         Some(error) if error.code == UNAVAILABLE => Err(UseRefused::Unavailable),
         Some(error) => Err(UseRefused::Call {
+            message: match &error.details {
+                Some(details) => match details.get("reason").and_then(Value::as_str) {
+                    Some(reason) => reason.to_owned(),
+                    None => details.to_string(),
+                },
+                None => error.message,
+            },
             code: error.code,
-            message: error.message,
         }),
         None => Ok(frame.payload.unwrap_or(Value::Null)),
     }
@@ -383,6 +449,7 @@ pub(super) mod tests {
             signed_in: SetterSignIn(Arc::new(Held::by(set_by.as_str()))),
             set_for: PrincipalId::new("owner").unwrap(),
             organization: OrganizationId::new("organization").unwrap(),
+            last_use: None,
         }
     }
 
@@ -430,6 +497,17 @@ pub(super) mod tests {
         added: Value,
         may_go_on: impl Fn() -> MayGoOn + Send + Sync + 'static,
     ) -> Result<Value, UseRefused> {
+        uses_told(state, beside, name, added, may_go_on, |_| ()).await
+    }
+
+    pub(in crate::product) async fn uses_told(
+        state: &ProductRouteState,
+        beside: KeptCompanion,
+        name: &str,
+        added: Value,
+        may_go_on: impl Fn() -> MayGoOn + Send + Sync + 'static,
+        tells: impl Fn(Numbers) + Send + Sync + 'static,
+    ) -> Result<Value, UseRefused> {
         let apps = state.accounts.apps.as_ref().unwrap();
         let lent = lent_beside(apps, policy().as_ref(), vec![beside]).await?;
         let one = lent.into_iter().find(|one| one.name == name);
@@ -440,7 +518,8 @@ pub(super) mod tests {
         let tools = LentTools::new(state.clone(), policy());
         let session = tools.session(&one).await?;
         let chat = ConversationId::new(CHAT).unwrap();
-        tools.call(&chat, one, session, added, may_go_on).await
+        let used = tools.call(&chat, one, session, added, may_go_on, tells);
+        used.await
     }
 
     #[tokio::test]

@@ -149,9 +149,10 @@ export async function openPagePlugin(
     readonly title: string
     readonly html: string
     readonly rights: readonly string[]
+    readonly views?: readonly object[]
   },
 ) {
-  const { appId, title, html, rights } = plugin
+  const { appId, title, html, rights, views = [] } = plugin
   const manifest = {
     schemaVersion: 1,
     appId,
@@ -159,7 +160,7 @@ export async function openPagePlugin(
     entrypoint: "index.html",
     icon: null,
     requestedCapabilities: rights,
-    views: [{ id: "home", title, places: ["sidebar"] }],
+    views: [{ id: "home", title, places: ["sidebar"] }, ...views],
     assets: [
       {
         path: "index.html",

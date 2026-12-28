@@ -1,8 +1,8 @@
 use super::source_tests::{physical, read_limits, registered};
 use super::*;
 use crate::webhooks::application::{ReadWebhookRecords, ShareWebhookConversation};
-use nessa_auth::application::credential_admin::CredentialAdmin;
-use nessa_auth::application::ports::AccessAdmission;
+use nessa_auth_ports::application::credential_admin::CredentialAdmin;
+use nessa_auth_ports::application::ports::AccessAdmission;
 use nessa_conversation::application::{
     ConversationError, GrantedShare, RecordReadOperation, RecordReadValue, ShareGrantReceipt,
 };

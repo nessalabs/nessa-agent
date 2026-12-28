@@ -34,6 +34,7 @@ struct Visiting {
 pub(super) struct AgentsUse {
     pub(super) ask: AgentAsk,
     pub(super) may_go_on: Box<dyn Fn() -> MayGoOn + Send + Sync>,
+    pub(super) goes_ahead: Box<dyn Fn() + Send + Sync>,
 }
 
 pub(super) type MayGoOn =
@@ -105,6 +106,12 @@ impl SocketJournal {
         match &self.asked_by {
             Some(used) => (used.may_go_on)().await,
             None => Ok(None),
+        }
+    }
+
+    pub(super) fn goes_ahead(&self) {
+        if let Some(used) = &self.asked_by {
+            (used.goes_ahead)();
         }
     }
 

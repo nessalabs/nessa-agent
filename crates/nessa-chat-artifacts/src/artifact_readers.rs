@@ -3,7 +3,7 @@ use crate::artifacts::{app_from_namespace, store_error};
 use crate::ChatArtifacts;
 use nessa_agent_ports::agent_execution::sessions::{ArtifactId, PublishedFile};
 use nessa_artifacts::application::{Artifact, ArtifactOwner, ArtifactVersion};
-use nessa_auth::application::app_credential::is_app_principal;
+use nessa_auth_ports::application::app_credential::is_app_principal;
 use nessa_chat_ports::{ChatArtifactAction, ChatCaller, ChatOwnersSteady, ChatPortError};
 use nessa_conversation_core::ConversationId;
 

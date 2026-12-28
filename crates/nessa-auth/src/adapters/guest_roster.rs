@@ -154,7 +154,7 @@ impl GuestRoster {
             principal: session.principal().clone(),
             generation: ticket.generation,
         };
-        let session = session.bound_to(ticket.credential);
+        let session = nessa_auth_ports::for_stores::bind_guest_session(session, ticket.credential);
         held.last.insert(
             slot.generation,
             Last {
@@ -187,7 +187,10 @@ impl GuestRoster {
         {
             return false;
         }
-        let session = session.bound_to(current.identity().context().credential_id().clone());
+        let session = nessa_auth_ports::for_stores::bind_guest_session(
+            session,
+            current.identity().context().credential_id().clone(),
+        );
         *current = session.clone();
         if let Some(last) = held.last.get_mut(&slot.generation) {
             last.session = session;

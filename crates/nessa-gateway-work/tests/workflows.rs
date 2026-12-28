@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use nessa_agent_domain::agent_execution::sessions::SessionId;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_conversation::application::{
     AgentToolAudit, AgentToolAuditRecord, AppHoldings, ChannelStore, ConversationCaller,
     ConversationFuture, ConversationService, RequestedConversation, SubmissionMode,

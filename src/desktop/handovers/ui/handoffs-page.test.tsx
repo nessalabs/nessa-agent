@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act } from "react"
+import { act, type ReactNode } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { selectFocusedSessionId } from "../../workspace/adapters/store/selectors"
@@ -9,6 +9,7 @@ import type { HandoverAsks } from "../../workspace/model/handover"
 import type { WorkspaceIndex } from "../../workspace/model/workspace-index"
 import { settle, testIndex } from "../../workspace/testing"
 import { handedWindow } from "../../workspace/ui/handover/testing/handed-window"
+import { keyless } from "../../workspace/ui/handover/testing/keyless"
 import { useHandoffs } from "../../workspace/ui/handover/use-handoffs"
 import HandoffsPage from "./handoffs-page"
 
@@ -33,8 +34,16 @@ const waiting: HandoverAsks = {
   ],
 }
 
-async function asked(index?: WorkspaceIndex, channel?: string) {
-  const page = await handedWindow(root, () => <HandoffsPage channel={channel} />, index)
+async function asked(
+  index?: WorkspaceIndex,
+  channel?: string,
+  around: (view: ReactNode) => ReactNode = (view) => view,
+) {
+  const page = await handedWindow(
+    root,
+    () => around(<HandoffsPage channel={channel} />),
+    index,
+  )
   await act(async () => {
     page.store.dispatch(
       workspaceActions.handoverAsksHeard({
@@ -190,6 +199,20 @@ describe("the Handoffs of one project", () => {
     const { accept } = await asked(undefined, project)
     await answer("Accept")
     await vi.waitFor(() => expect(accept).toHaveBeenCalledWith("i1", project))
+  })
+
+  it("[HANDOVER-020|test|accepting-opens-the-key] makes the account key first when there is none, and then accepts into the chosen project", async () => {
+    const project = testIndex().sessions[0]?.channelId
+    const { accountKey, around } = keyless({ hasRecoveryCode: true })
+    const { accept } = await asked(undefined, project, around)
+    const kinds: string[] = []
+    accept.mockImplementation(async () => {
+      kinds.push((await accountKey.standing()).kind)
+      return { sessionId: null, stays: "That agent isn’t set up on this computer" }
+    })
+    await answer("Accept")
+    await vi.waitFor(() => expect(accept.mock.calls).toEqual([["i1", project]]))
+    expect(kinds).toEqual(["open"])
   })
 
   it("the keyboard stays on Answer while it waits and once it is answered", async () => {

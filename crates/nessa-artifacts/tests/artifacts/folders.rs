@@ -8,7 +8,7 @@ use nessa_artifacts::{
     domain::{FolderId, Place, ProjectId, Refusal, MAX_FOLDERS, MAX_FOLDER_DEPTH},
     infrastructure::{RecordsFault, SqlArtifactRecords},
 };
-use nessa_auth::{application::group_admin::GroupResources, domain::GroupRefusal};
+use nessa_auth_ports::{application::group_admin::GroupResources, domain::GroupRefusal};
 
 type Answer = Result<Arranged, ArtifactStoreError>;
 

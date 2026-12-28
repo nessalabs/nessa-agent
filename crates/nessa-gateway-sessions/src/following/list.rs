@@ -8,7 +8,7 @@ use super::{
 use async_trait::async_trait;
 use futures_util::{future::select_all, FutureExt};
 use nessa_agent_ports::agent_execution::sessions::{ChangeWatchState, CommittedChangeWatch};
-use nessa_auth::{
+use nessa_auth_ports::{
     application::{ports::Clock, session::AuthenticatedSession},
     domain::Owner,
 };

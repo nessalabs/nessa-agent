@@ -10,6 +10,8 @@ import { useElapsed } from "../../../clock"
 import { inputOfKey, type PhoneInput } from "../model/phone-inputs"
 import type { Phone } from "../model/phones"
 import { inputOfTouch, type Finger } from "../model/touch"
+import type { AgentUse } from "../model/agent-touch"
+import { AgentArrow } from "./agent-arrow"
 import { PhoneBody } from "./phone-body"
 import type { PictureState } from "../model/picture-retry"
 import type { SimulatorsHere } from "./simulators-context"
@@ -23,6 +25,7 @@ export interface ShownPicture {
 export function LivePhone({
   here,
   phone,
+  agentUse,
   onInput,
   onPasted,
   onEnded,
@@ -30,6 +33,7 @@ export function LivePhone({
 }: {
   here: SimulatorsHere
   phone: Phone
+  agentUse: AgentUse | undefined
   onInput: (input: PhoneInput, isRepeat?: boolean) => void
   onPasted: (text: string) => void
   onEnded: () => void
@@ -114,6 +118,7 @@ export function LivePhone({
             style={{ left: touch.x, top: touch.y }}
           />
         ) : null}
+        <AgentArrow use={agentUse} limits={here.source.limits} />
       </div>
       {state.is === "opening" && state.failures === 0 ? (
         <p className="phone-picture-first" role="status">

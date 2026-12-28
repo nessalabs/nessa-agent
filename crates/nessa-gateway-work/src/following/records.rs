@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use nessa_app_package::{AppRecord, RecordPage, RecordPrefix};
-use nessa_auth::application::session::AuthenticatedSession;
+use nessa_auth_ports::application::session::AuthenticatedSession;
 use nessa_contract_work::shapes::PluginRecord;
 use nessa_gateway_follows::{Followed, NotRead, Place, Read, Row, Then, Woken};
 use nessa_installed_apps::{

@@ -127,6 +127,8 @@ export type AreaShapeName =
   | "SessionCommandReceipt"
   | "SessionCommandStage"
   | "SessionCompanion"
+  | "SessionCompanionUse"
+  | "SessionCompanionUseNumber"
   | "SessionCreateResult"
   | "SessionDisposition"
   | "SessionEarlier"
@@ -474,7 +476,11 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
   SessionCommandStage:
     '{"type":["string"],"enum":["accepted","attempted","ready","settled"]}',
   SessionCompanion:
-    '{"type":["object"],"additionalProperties":false,"properties":{"pluginId":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64,"pattern":"^[a-z0-9][a-z0-9_-]*$"},"view":{"type":["string"],"minLength":1,"maxLength":32,"x-utf8MaxBytes":32,"pattern":"^[a-z0-9][a-z0-9_-]*$"},"at":{"type":["string"],"minLength":1,"maxLength":512,"x-utf8MaxBytes":512},"title":{"type":["string"],"minLength":1,"maxLength":80,"x-utf8MaxBytes":320},"status":{"type":["string"],"minLength":1,"maxLength":120,"x-utf8MaxBytes":480},"lends":{"$ref":"CompanionLends"}},"required":["view","title","lends"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"pluginId":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64,"pattern":"^[a-z0-9][a-z0-9_-]*$"},"view":{"type":["string"],"minLength":1,"maxLength":32,"x-utf8MaxBytes":32,"pattern":"^[a-z0-9][a-z0-9_-]*$"},"at":{"type":["string"],"minLength":1,"maxLength":512,"x-utf8MaxBytes":512},"title":{"type":["string"],"minLength":1,"maxLength":80,"x-utf8MaxBytes":320},"status":{"type":["string"],"minLength":1,"maxLength":120,"x-utf8MaxBytes":480},"lends":{"$ref":"CompanionLends"},"lastUse":{"$ref":"SessionCompanionUse"}},"required":["view","title","lends"]}',
+  SessionCompanionUse:
+    '{"type":["object"],"additionalProperties":false,"properties":{"number":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"tool":{"type":["string"],"minLength":1,"maxLength":32,"x-utf8MaxBytes":32},"sent":{"type":["array"],"maxItems":16,"items":{"$ref":"SessionCompanionUseNumber"}},"answered":{"type":["array"],"maxItems":16,"items":{"$ref":"SessionCompanionUseNumber"}}},"required":["number","tool","sent"]}',
+  SessionCompanionUseNumber:
+    '{"type":["object"],"additionalProperties":false,"properties":{"name":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"value":{"type":["integer"],"minimum":-9007199254740991,"maximum":9007199254740991}},"required":["name","value"]}',
   SessionCreateResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"sessionId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"}},"required":["sessionId"]}',
   SessionDisposition: '{"type":["string"],"enum":["queued","injected","settled"]}',

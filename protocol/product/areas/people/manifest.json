@@ -1,0 +1,566 @@
+{
+  "methods": {
+    "credentials.issue": {
+      "params": "CredentialsIssueParams",
+      "grant": "organization.manage",
+      "lane": "requests",
+      "result": ["IssuedCredentialResult", "CredentialsIssueResult"]
+    },
+    "credentials.issueForWindow": {
+      "params": "CredentialsIssueForWindowParams",
+      "grant": "organization.manage",
+      "lane": "requests",
+      "result": "IssuedCredentialResult"
+    },
+    "credentials.list": {
+      "params": "CredentialsListParams",
+      "grant": "organization.manage",
+      "lane": "requests",
+      "result": "CredentialsListResult"
+    },
+    "credentials.revoke": {
+      "params": "CredentialsRevokeParams",
+      "grant": "organization.manage",
+      "lane": "requests",
+      "result": "CredentialsRevokeResult"
+    },
+    "groups.list": {
+      "params": null,
+      "grant": "organization.manage",
+      "lane": "requests",
+      "result": "GroupsListResult"
+    },
+    "groups.listMembers": {
+      "params": "GroupsListMembersParams",
+      "grant": "organization.manage",
+      "lane": "requests",
+      "result": "GroupsListMembersResult"
+    },
+    "groups.create": {
+      "params": "GroupsCreateParams",
+      "grant": "organization.manage",
+      "lane": "requests",
+      "result": "GroupChangeResult"
+    },
+    "people.rename": {
+      "params": "PeopleRenameParams",
+      "grant": "organization.manage",
+      "lane": "requests",
+      "result": "PeopleRenameResult"
+    },
+    "organization.getMembershipSource": {
+      "params": null,
+      "grant": "organization.manage",
+      "lane": "requests",
+      "result": "OrganizationGetMembershipSourceResult"
+    },
+    "invites.create": {
+      "params": "InvitesCreateParams",
+      "grant": "organization.manage",
+      "lane": "requests",
+      "result": "InvitesCreateResult"
+    },
+    "invites.list": {
+      "params": "InvitesListParams",
+      "grant": "organization.manage",
+      "lane": "requests",
+      "result": "InvitesListResult"
+    },
+    "invites.revoke": {
+      "params": "InvitesRevokeParams",
+      "grant": "organization.manage",
+      "lane": "requests",
+      "result": "PersonChangeResult"
+    },
+    "people.remove": {
+      "params": "PeopleRemoveParams",
+      "grant": "organization.manage",
+      "lane": "requests",
+      "result": "PersonChangeResult"
+    },
+    "people.restore": {
+      "params": "PeopleRestoreParams",
+      "grant": "organization.manage",
+      "lane": "requests",
+      "result": "PersonChangeResult"
+    },
+    "people.setRole": {
+      "params": "PeopleSetRoleParams",
+      "grant": "organization.manage",
+      "lane": "requests",
+      "result": "PersonChangeResult"
+    },
+    "groups.rename": {
+      "params": "GroupsRenameParams",
+      "grant": "organization.manage",
+      "lane": "requests",
+      "result": "GroupChangeResult"
+    },
+    "groups.move": {
+      "params": "GroupsMoveParams",
+      "grant": "organization.manage",
+      "lane": "requests",
+      "result": "GroupChangeResult"
+    },
+    "groups.delete": {
+      "params": "GroupsDeleteParams",
+      "grant": "organization.manage",
+      "lane": "requests",
+      "result": "GroupChangeResult"
+    },
+    "groups.addMember": {
+      "params": "GroupMemberParams",
+      "grant": "organization.manage",
+      "lane": "requests",
+      "result": "GroupChangeResult"
+    },
+    "groups.removeMember": {
+      "params": "GroupMemberParams",
+      "grant": "organization.manage",
+      "lane": "requests",
+      "result": "GroupChangeResult"
+    },
+    "credentials.createLoginCode": {
+      "params": null,
+      "grant": "organization.manage",
+      "lane": "requests",
+      "result": "CredentialsCreateLoginCodeResult"
+    },
+    "grants.follow": {
+      "params": "GrantsFollowParams",
+      "grant": "sharing.read",
+      "lane": "requests",
+      "result": "EmptyResult",
+      "change": "GrantFollowed"
+    },
+    "grants.set": {
+      "params": "GrantsSetParams",
+      "grant": "sharing.manage",
+      "lane": "requests",
+      "result": "GrantsSetResult"
+    },
+    "grants.revoke": {
+      "params": "GrantsRevokeParams",
+      "grant": "sharing.manage",
+      "lane": "requests",
+      "result": "SessionMutationResult"
+    },
+    "grants.list": {
+      "params": "GrantsListParams",
+      "grant": "sharing.manage",
+      "lane": "requests",
+      "result": "GrantsListResult"
+    },
+    "linkedFolders.add": {
+      "params": "LinkedFoldersAddParams",
+      "grant": "sharing.manage",
+      "lane": "requests",
+      "result": "LinkedFolder"
+    },
+    "linkedFolders.remove": {
+      "params": "LinkedFoldersRemoveParams",
+      "grant": "sharing.manage",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "linkedFolders.list": {
+      "params": "LinkedFoldersListParams",
+      "grant": "sharing.manage",
+      "lane": "requests",
+      "result": "LinkedFolderList"
+    },
+    "folderAsks.answer": {
+      "params": "FolderAsksAnswerParams",
+      "grant": "sharing.manage",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "folderGrants.set": {
+      "params": "FolderGrantsSetParams",
+      "grant": "sharing.manage",
+      "lane": "requests",
+      "result": "FolderGrantsSetResult"
+    },
+    "folderGrants.revoke": {
+      "params": "FolderGrantsRevokeParams",
+      "grant": "sharing.manage",
+      "lane": "requests",
+      "result": "FolderGrantsRevokeResult"
+    },
+    "folderGrants.list": {
+      "params": "FolderGrantsListParams",
+      "grant": "sharing.manage",
+      "lane": "requests",
+      "result": "FolderGrantsListResult"
+    },
+    "owners.set": {
+      "params": "OwnersSetParams",
+      "grant": "organization.change",
+      "lane": "requests",
+      "result": "OwnersSetResult"
+    },
+    "owners.list": {
+      "params": null,
+      "grant": "organization.read",
+      "lane": "requests",
+      "result": "OwnersListResult"
+    },
+    "owners.listPeople": {
+      "params": "OwnersListPeopleParams",
+      "grant": "organization.read",
+      "lane": "requests",
+      "result": "OwnersListPeopleResult"
+    },
+    "shares.set": {
+      "params": "SharesSetParams",
+      "grant": "sharing.change",
+      "right": "sharing.change",
+      "lane": "requests",
+      "result": "ShareChangeResult"
+    },
+    "shares.revoke": {
+      "params": "SharesRevokeParams",
+      "grant": "sharing.change",
+      "right": "sharing.change",
+      "lane": "requests",
+      "result": "ShareChangeResult"
+    },
+    "shares.list": {
+      "params": "SharesListParams",
+      "grant": "sharing.read",
+      "right": "sharing.read",
+      "lane": "requests",
+      "result": "SharesListResult"
+    },
+    "shares.listReceived": {
+      "guest": true,
+      "params": "SharesListReceivedParams",
+      "grant": "sharing.read",
+      "right": "sharing.read.everywhere",
+      "lane": "requests",
+      "result": "SharesListReceivedResult"
+    },
+    "shares.listSessions": {
+      "guest": true,
+      "params": "SharesListSessionsParams",
+      "grant": "sharing.read",
+      "lane": "requests",
+      "result": "SharesListSessionsResult"
+    },
+    "shares.getCandidates": {
+      "params": "SharesGetCandidatesParams",
+      "grant": "sharing.read",
+      "right": "sharing.read.everywhere",
+      "lane": "requests",
+      "result": "SharesGetCandidatesResult"
+    },
+    "organization.listKeys": {
+      "params": null,
+      "grant": "organization.read",
+      "lane": "requests",
+      "result": "OrganizationListKeysResult"
+    },
+    "organization.attestGateway": {
+      "params": "OrganizationAttestGatewayParams",
+      "grant": "organization.change",
+      "lane": "requests",
+      "result": "OrganizationStatementResult"
+    },
+    "organization.attestGuest": {
+      "params": "OrganizationAttestGuestParams",
+      "grant": "organization.change",
+      "lane": "requests",
+      "result": "OrganizationStatementResult"
+    },
+    "shareOffers.create": {
+      "params": "ShareOffersCreateParams",
+      "grant": "sharing.change",
+      "lane": "requests",
+      "result": "ShareOffersCreateResult"
+    },
+    "shareOffers.revoke": {
+      "params": "ShareOffersRevokeParams",
+      "grant": "sharing.change",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "shareOffers.list": {
+      "params": "ShareOffersListParams",
+      "grant": "sharing.read",
+      "lane": "requests",
+      "result": "ShareOffersListResult"
+    },
+    "organization.link": {
+      "params": "OrganizationLinkParams",
+      "grant": "organization.manage",
+      "lane": "requests",
+      "result": "OrganizationLinkStatusResult"
+    },
+    "organization.proveGateway": {
+      "params": "OrganizationProveGatewayParams",
+      "grant": "organization.manage",
+      "lane": "requests",
+      "result": "OrganizationProveGatewayResult"
+    },
+    "organization.unlink": {
+      "params": null,
+      "grant": "organization.manage",
+      "lane": "requests",
+      "result": "OrganizationUnlinkResult"
+    },
+    "enterprise.get": {
+      "params": null,
+      "grant": "organization.read",
+      "lane": "requests",
+      "result": "EnterpriseGetResult"
+    },
+    "enterprise.leave": {
+      "params": null,
+      "grant": "organization.manage",
+      "lane": "requests",
+      "result": "EnterpriseLeaveResult"
+    },
+    "enterprise.getInvite": {
+      "params": "EnterpriseTokenParams",
+      "grant": "organization.manage",
+      "lane": "requests",
+      "result": "EnterpriseGetInviteResult"
+    },
+    "enterprise.join": {
+      "params": "EnterpriseTokenParams",
+      "grant": "organization.manage",
+      "lane": "requests",
+      "result": "EnterpriseJoinResult"
+    },
+    "enterprise.renewLink": {
+      "params": "EnterpriseTokenParams",
+      "grant": "organization.manage",
+      "lane": "requests",
+      "result": "EnterpriseRevisionResult"
+    },
+    "enterprise.listInvites": {
+      "params": null,
+      "grant": "organization.read",
+      "lane": "requests",
+      "result": "EnterpriseListInvitesResult"
+    },
+    "enterprise.listAdmins": {
+      "params": null,
+      "grant": "organization.read",
+      "lane": "requests",
+      "result": "EnterpriseListAdminsResult"
+    },
+    "enterprise.prepareChange": {
+      "params": "EnterprisePrepareChangeParams",
+      "grant": "organization.read",
+      "lane": "requests",
+      "result": "EnterprisePrepareChangeResult"
+    },
+    "enterprise.createInvite": {
+      "params": "EnterpriseCreateInviteParams",
+      "grant": "organization.change",
+      "lane": "requests",
+      "result": "EnterpriseCreateInviteResult"
+    },
+    "enterprise.revokeInvite": {
+      "params": "EnterpriseRevokeInviteParams",
+      "grant": "organization.change",
+      "lane": "requests",
+      "result": "EnterpriseRevisionResult"
+    },
+    "enterprise.removeOrganization": {
+      "params": "EnterpriseRemoveOrganizationParams",
+      "grant": "organization.change",
+      "lane": "requests",
+      "result": "EnterpriseRevisionResult"
+    },
+    "enterprise.setPolicy": {
+      "params": "EnterpriseSetPolicyParams",
+      "grant": "organization.change",
+      "lane": "requests",
+      "result": "EnterpriseRevisionResult"
+    },
+    "enterprise.setIdentity": {
+      "params": "EnterpriseSetIdentityParams",
+      "grant": "organization.change",
+      "lane": "requests",
+      "result": "EnterpriseRevisionResult"
+    },
+    "enterprise.setAdmins": {
+      "params": "EnterpriseSetAdminsParams",
+      "grant": "organization.change",
+      "lane": "requests",
+      "result": "EnterpriseRevisionResult"
+    },
+    "enterprise.renamePerson": {
+      "params": "EnterpriseRenamePersonParams",
+      "grant": "organization.change",
+      "lane": "requests",
+      "result": "EnterpriseRevisionResult"
+    },
+    "enterprise.suspendPerson": {
+      "params": "EnterprisePersonStandingParams",
+      "grant": "organization.change",
+      "lane": "requests",
+      "result": "EnterpriseRevisionResult"
+    },
+    "enterprise.removePerson": {
+      "params": "EnterprisePersonStandingParams",
+      "grant": "organization.change",
+      "lane": "requests",
+      "result": "EnterpriseRevisionResult"
+    },
+    "enterprise.restorePerson": {
+      "params": "EnterprisePersonStandingParams",
+      "grant": "organization.change",
+      "lane": "requests",
+      "result": "EnterpriseRevisionResult"
+    },
+    "enterprise.listPeople": {
+      "params": "EnterpriseListPeopleParams",
+      "grant": "organization.read",
+      "lane": "requests",
+      "result": "EnterpriseListPeopleResult"
+    },
+    "organization.getPolicy": {
+      "params": null,
+      "grant": "organization.read",
+      "lane": "requests",
+      "result": "OrganizationGetPolicyResult"
+    },
+    "organization.setPolicy": {
+      "params": "OrganizationSetPolicyParams",
+      "grant": "organization.manage",
+      "lane": "requests",
+      "result": "OrganizationSetPolicyResult"
+    },
+    "enterprise.searchPeople": {
+      "params": "EnterpriseSearchPeopleParams",
+      "grant": "organization.read",
+      "lane": "requests",
+      "result": "EnterpriseSearchPeopleResult"
+    },
+    "enterprise.listTeams": {
+      "params": "EnterpriseListTeamsParams",
+      "grant": "organization.read",
+      "lane": "requests",
+      "result": "EnterpriseListTeamsResult"
+    },
+    "organization.getLink": {
+      "params": null,
+      "grant": "organization.read",
+      "lane": "requests",
+      "result": "OrganizationLinkStatusResult"
+    },
+    "guests.refresh": {
+      "guest": true,
+      "params": "GuestsRefreshParams",
+      "grant": "sharing.change",
+      "lane": "requests",
+      "result": "GuestsRefreshResult"
+    },
+    "guests.getKey": {
+      "params": null,
+      "grant": "sharing.manage",
+      "lane": "requests",
+      "result": "GuestsGetKeyResult"
+    },
+    "guests.dial": {
+      "params": "GuestsDialParams",
+      "grant": "sharing.manage",
+      "lane": "requests",
+      "result": "GuestsDialResult"
+    },
+    "guests.hangUp": {
+      "params": "GuestsHangUpParams",
+      "grant": "sharing.manage",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "visitors.attest": {
+      "params": "VisitorsAttestParams",
+      "grant": "organization.visit",
+      "lane": "requests",
+      "result": "VisitorsAttestResult"
+    },
+    "visitors.listOffers": {
+      "params": null,
+      "grant": "organization.visit",
+      "lane": "requests",
+      "result": "VisitorsListOffersResult"
+    },
+    "agentProfiles.list": {
+      "params": "AgentProfilesListParams",
+      "grant": "organization.read",
+      "lane": "requests",
+      "result": "AgentProfilesListResult"
+    },
+    "agentProfiles.save": {
+      "params": "AgentProfilesSaveParams",
+      "grant": "organization.change",
+      "lane": "requests",
+      "result": "ProfileChangeResult"
+    },
+    "agentProfiles.delete": {
+      "params": "AgentProfilesDeleteParams",
+      "grant": "organization.change",
+      "lane": "requests",
+      "result": "ProfileChangeResult"
+    },
+    "agentProfiles.addConnector": {
+      "params": "ProfileConnectorParams",
+      "grant": "organization.change",
+      "lane": "requests",
+      "result": "ProfileChangeResult"
+    },
+    "agentProfiles.removeConnector": {
+      "params": "ProfileConnectorParams",
+      "grant": "organization.change",
+      "lane": "requests",
+      "result": "ProfileChangeResult"
+    },
+    "connectors.list": {
+      "params": "ConnectorsListParams",
+      "grant": "organization.read",
+      "lane": "requests",
+      "result": "ConnectorsListResult"
+    },
+    "connectors.create": {
+      "params": "ConnectorsCreateParams",
+      "grant": "organization.change",
+      "lane": "requests",
+      "result": "ConnectorChangeResult"
+    },
+    "connectors.delete": {
+      "params": "ConnectorRefParams",
+      "grant": "organization.change",
+      "lane": "requests",
+      "result": "ConnectorChangeResult"
+    },
+    "connectors.authorize": {
+      "params": "ConnectorRefParams",
+      "grant": "organization.change",
+      "lane": "requests",
+      "result": "ConnectorsAuthorizeResult"
+    },
+    "connectors.revoke": {
+      "params": "ConnectorRefParams",
+      "grant": "organization.change",
+      "lane": "requests",
+      "result": "ConnectorChangeResult"
+    },
+    "githubApp.get": {
+      "params": "GithubAppGetParams",
+      "grant": "organization.read",
+      "lane": "requests",
+      "result": "GithubAppGetResult"
+    },
+    "githubApp.register": {
+      "params": "GithubAppRegisterParams",
+      "grant": "organization.change",
+      "lane": "requests",
+      "result": "GithubAppRegisterResult"
+    }
+  },
+  "events": {}
+}

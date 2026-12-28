@@ -1,4 +1,4 @@
-use nessa_auth::domain::Owner;
+use nessa_auth_ports::domain::Owner;
 use nessa_contract_sessions::shapes::{
     Project as WireChannel, ProjectPlace as WirePlace, ProjectTwin as WireTwin,
     ProjectTwinOf as WireTwinOf,

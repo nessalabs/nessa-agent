@@ -3,7 +3,7 @@ use super::{
 };
 use async_trait::async_trait;
 use nessa_agent_ports::agent_execution::sessions::{ChangeWatchState, CommittedChangeWatch};
-use nessa_auth::application::session::AuthenticatedSession;
+use nessa_auth_ports::application::session::AuthenticatedSession;
 use nessa_contract_sessions::{methods::names::SESSIONS_FOLLOW_VIEW, shapes::SessionViewFollowed};
 use nessa_conversation::application::{
     error_code, ConversationCaller, ConversationError, ConversationService,

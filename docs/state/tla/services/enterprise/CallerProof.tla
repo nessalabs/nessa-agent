@@ -19,6 +19,11 @@
 \* than the one the token was asked for. The store holds each organization's
 \* keys (for a join, those of the joining organization's enterprise of one);
 \* EnterpriseOrgSet owns which keys a row holds, so here they are fixed.
+\* A third organization N is honest and unknown to the store. It brings an
+\* invite the authority issued and joins with the keys in its own acceptance.
+\* The hostile party holds an issued invite as well, may name an invite nobody
+\* issued, and may name N or A in a join it signs itself. A run follows A or N,
+\* never both: the check shares nothing between two organizations.
 \* Proving who calls is this model's; whether that caller may act is Cedar's.
 EXTENDS Naturals, FiniteSets, TLC
 
@@ -28,11 +33,16 @@ CheckAudience == TRUE           \* FALSE: the proof's audience is not compared w
 KeyFromClaimedOrg == TRUE       \* FALSE: the signer is looked up among every organization's keys
 CheckIntent == TRUE             \* FALSE: the ID token's nonce is not compared with the change's intent
 CheckVia == TRUE                \* FALSE: the admin need not be a member of the relaying organization
-JoinKeysFromAcceptance == FALSE \* TRUE: a join is checked against the keys its acceptance brings
+JoinKeysFromAcceptance == FALSE \* TRUE: a known organization's join is checked against the keys its acceptance brings
+NewcomerNeedsInvite == TRUE     \* FALSE: an unknown organization joins without an issued invite
+NewcomerSignsAsItself == TRUE   \* FALSE: an unknown organization's signer is not compared with its acceptance's keys
 NonceCache == TRUE              \* FALSE: no seen set of (organization, nonce)
 ClaimMatches == TRUE            \* FALSE: the frame's request, nonce and change are not compared with the claim
 
-Orgs == {"A", "B"}
+Orgs == {"A", "B", "N"}
+Known == {"A", "B"}
+Issued == {"iN", "iM"}
+NoInvite == "none"
 Here == "auth1"
 Auds == {"auth1", "auth2"}
 Reqs == {"r1"}
@@ -42,9 +52,9 @@ NoChange == "none"
 NoToken == [person |-> "none", aud |-> "none", change |-> "none"]
 Terms == 0..1
 
-ChanOf == [k \in {"kA", "kB", "kM"} |->
-             IF k = "kM" THEN "cM" ELSE "cA"]
-StoreKeys == [o \in Orgs |-> IF o = "A" THEN {"kA"} ELSE {"kB"}]
+ChanOf == [k \in {"kA", "kB", "kM", "kN"} |->
+             IF k = "kM" THEN "cM" ELSE IF k = "kN" THEN "cN" ELSE "cA"]
+StoreKeys == [o \in Orgs |-> IF o = "A" THEN {"kA"} ELSE IF o = "B" THEN {"kB"} ELSE {}]
 AllStoreKeys == {"kA", "kB"}
 Members == [o \in Orgs |-> IF o = "A" THEN {"pA"} ELSE {}]
 HostileKeys == {"kB", "kM"}
@@ -52,9 +62,12 @@ HostileKeys == {"kB", "kM"}
 Proof(signer, org, chan, aud, req, n, intent) ==
   [signer |-> signer, org |-> org, chan |-> chan, aud |-> aud,
    req |-> req, nonce |-> n, intent |-> intent]
+JoinFrame(p, chan, n, akeys, invite) ==
+  [kind |-> "join", proof |-> p, chan |-> chan, req |-> "rj", n |-> n,
+   change |-> NoChange, tok |-> NoToken, akeys |-> akeys, invite |-> invite]
 Frame(kind, p, chan, req, n, change, tok, akeys) ==
   [kind |-> kind, proof |-> p, chan |-> chan, req |-> req, n |-> n,
-   change |-> change, tok |-> tok, akeys |-> akeys]
+   change |-> change, tok |-> tok, akeys |-> akeys, invite |-> NoInvite]
 Token(person, aud, change) == [person |-> person, aud |-> aud, change |-> change]
 
 VARIABLES
@@ -64,9 +77,14 @@ VARIABLES
   term,      \* the replica's term; a new leader starts empty owner: the lease
   accepted,  \* ghost: frames the authority accepted
   count,     \* ghost: acceptances per (organization, nonce, term)
-  asked      \* ghost: changes A's admin asked for
+  asked,     \* ghost: changes A's admin asked for
+  honest     \* the organization this run follows, "A" or "N"
 
-vars == <<sent, used, seen, term, accepted, count, asked>>
+vars == <<sent, used, seen, term, accepted, count, asked, honest>>
+
+NewcomerFrame ==
+  JoinFrame(Proof("kN", "N", "cN", Here, "rj", "n1", NoChange), "cN", "n1",
+            {"kN"}, "iN")
 
 Tokens == {f.tok : f \in {g \in sent : g.kind = "admin"}}
 
@@ -75,34 +93,45 @@ Tokens == {f.tok : f \in {g \in sent : g.kind = "admin"}}
 \* changed nonce or change is refused by the seen set and the ID token as
 \* well, so another request is the one the claim alone stops), and
 \* calls it signs itself naming A (B acting as itself is B's own business),
-\* joins M signs as A listing M's key in the acceptance,
+\* joins M signs as A listing M's key in the acceptance, joins M signs as N
+\* with its own key or N's, under its own invite or one nobody issued,
 \* and admin frames carrying any token it saw, relayed by B for either
 \* organization.
 Replayed ==
   sent \cup
   {[f EXCEPT !.chan = "cM"] : f \in sent} \cup
-  {[f EXCEPT !.req = "r2"] : f \in sent}
-Forged ==
+  {[f EXCEPT !.req = "r2"] : f \in sent} \cup
+  (IF honest = "N"
+   THEN {NewcomerFrame, [NewcomerFrame EXCEPT !.chan = "cM"]}
+   ELSE {})
+ForgedNewcomer ==
+  {JoinFrame(Proof("kM", "N", "cM", Here, "rj", "n2", NoChange), "cM", "n2", k,
+             i) : k \in {{"kM"}, {"kN"}}, i \in {"iM", "iX"}}
+ForgedKnown ==
   {Frame("call", Proof(k, o, ChanOf[k], Here, r, n, NoChange), ChanOf[k], r, n,
          NoChange, NoToken, {}) :
      k \in HostileKeys, o \in {"A"}, r \in {"r1"}, n \in Nonces} \cup
-  {Frame("join", Proof("kM", "A", "cM", Here, "rj", n, NoChange), "cM", "rj", n,
-         NoChange, NoToken, {"kM"}) : n \in Nonces} \cup
+  {JoinFrame(Proof("kM", "A", "cM", Here, "rj", n, NoChange), "cM", n, {"kM"},
+             "iM") : n \in Nonces} \cup
   {Frame("admin", Proof("kB", o, "cA", Here, "r1", n, t.change), "cA", "r1", n,
          t.change, t, {}) :
      o \in Orgs, n \in Nonces, t \in Tokens}
+Forged == IF honest = "N" THEN ForgedNewcomer ELSE ForgedKnown
 Arriving == Replayed \cup Forged
 
 ChannelOK(f) == ~CheckChannel \/ f.proof.chan = f.chan
 AudienceOK(f) == ~CheckAudience \/ f.proof.aud = Here
 KeyOK(f) ==
-  IF f.kind = "join"
-  THEN IF JoinKeysFromAcceptance
-       THEN f.proof.signer \in f.akeys
-       ELSE f.proof.signer \in StoreKeys[f.proof.org]
-  ELSE IF KeyFromClaimedOrg
+  IF f.kind # "join"
+  THEN IF KeyFromClaimedOrg
        THEN f.proof.signer \in StoreKeys[f.proof.org]
        ELSE f.proof.signer \in AllStoreKeys
+  ELSE IF f.proof.org \in Known
+       THEN IF JoinKeysFromAcceptance
+            THEN f.proof.signer \in f.akeys
+            ELSE f.proof.signer \in StoreKeys[f.proof.org]
+       ELSE /\ (~NewcomerNeedsInvite \/ f.invite \in Issued)
+            /\ (~NewcomerSignsAsItself \/ f.proof.signer \in f.akeys)
 ClaimOK(f) ==
   ~ClaimMatches \/
   /\ f.proof.req = f.req
@@ -124,16 +153,18 @@ Init ==
   /\ accepted = {}
   /\ count = [k \in Orgs \X Nonces \X Terms |-> 0]
   /\ asked = {}
+  /\ honest \in {"A", "N"}
 
 \* A draws its nonces in a fixed order; which one it draws first changes nothing.
 NextNonce == IF "n1" \in used THEN "n2" ELSE "n1"
 
 Draw(f, n) ==
+  /\ honest = "A"
   /\ n = NextNonce
   /\ n \notin used
   /\ sent' = sent \cup {f}
   /\ used' = used \cup {n}
-  /\ UNCHANGED <<seen, term, accepted, count>>
+  /\ UNCHANGED <<seen, term, accepted, count, honest>>
 
 Send(f, n) == Draw(f, n) /\ UNCHANGED asked
 
@@ -147,8 +178,8 @@ MakeAdminCall(aud, c, n) ==
   /\ asked' = asked \cup {<<"pA", c>>}
 
 Join(aud, n) ==
-  Send(Frame("join", Proof("kA", "A", "cA", aud, "rj", n, NoChange), "cA", "rj",
-             n, NoChange, NoToken, {"kA"}), n)
+  Send(JoinFrame(Proof("kA", "A", "cA", aud, "rj", n, NoChange), "cA", n,
+                 {"kA"}, "iN"), n)
 
 RelayForOtherChange(f, c, n) ==
   /\ f.kind = "admin"
@@ -167,13 +198,13 @@ Accept(f) ==
   /\ seen' = seen \cup {<<f.proof.org, f.n>>}
   /\ accepted' = accepted \cup {f}
   /\ count' = [count EXCEPT ![<<f.proof.org, f.n, term>>] = @ + 1]
-  /\ UNCHANGED <<sent, used, term, asked>>
+  /\ UNCHANGED <<sent, used, term, asked, honest>>
 
 NewTerm ==
   /\ term < 1
   /\ term' = term + 1
   /\ seen' = {}
-  /\ UNCHANGED <<sent, used, accepted, count, asked>>
+  /\ UNCHANGED <<sent, used, accepted, count, asked, honest>>
 
 Next ==
   \/ \E aud \in Auds, n \in Nonces : MakeCall(aud, "r1", n)
@@ -186,6 +217,7 @@ Next ==
 Spec == Init /\ [][Next]_vars
 
 TypeOK ==
+  /\ honest \in {"A", "N"}
   /\ used \subseteq Nonces
   /\ term \in Terms
   /\ seen \subseteq Orgs \X Nonces
@@ -207,12 +239,22 @@ AdminIntentBound ==
 \* member of.
 AdminRelayedByOwnOrg ==
   \A f \in accepted : f.kind = "admin" => f.tok.person \in Members[f.proof.org]
+\* An organization the store does not hold is let in only to join, and only
+\* under an invite the authority issued.
+NewcomerInvited ==
+  \A f \in accepted : f.proof.org \notin Known =>
+    f.kind = "join" /\ f.invite \in Issued
+\* Whoever joins as an unknown organization installs only a key it holds, so
+\* nobody joins an organization's keys on its behalf.
+NewcomerKeysProven ==
+  \A f \in accepted : f.proof.org \notin Known => f.proof.signer \in f.akeys
 \* No (organization, nonce) is accepted twice in one term.
 OnceWithinTerm == \A k \in DOMAIN count : count[k] <= 1
 
 WitnessCall == ~\E f \in accepted : f.kind = "call"
-WitnessJoin == ~\E f \in accepted : f.kind = "join"
+WitnessJoin == ~\E f \in accepted : f.kind = "join" /\ f.proof.org = "A"
+WitnessNewcomer == NewcomerFrame \notin accepted
 WitnessAdmin == ~\E f \in accepted : f.kind = "admin"
-WitnessReplayNewTerm == ~(\E k \in DOMAIN count : k[3] = 1 /\ count[k] = 1 /\ count[<<k[1], k[2], 0>>] = 1)
+WitnessReplayNewTerm == ~(\E k \in DOMAIN count : k[1] = "A" /\ k[3] = 1 /\ count[k] = 1 /\ count[<<k[1], k[2], 0>>] = 1)
 Witness == TRUE
 ================================================================================

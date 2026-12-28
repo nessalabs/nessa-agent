@@ -1,8 +1,8 @@
 use super::authority::Authority;
-use super::ports::{EnterpriseIdSource, StoreAnswer};
+use super::ports::StoreAnswer;
 use crate::domain::{
-    Actor, Binding, Change, EnterpriseId, FeedCursor, ListedPerson, Milliseconds, ProviderRole,
-    VerifiedEmail,
+    Actor, Binding, Change, EnterpriseId, FeedCursor, ListedPerson, Milliseconds, PersonId,
+    ProviderRole, VerifiedEmail,
 };
 use async_trait::async_trait;
 use nessa_auth::domain::PersonName;
@@ -47,12 +47,11 @@ pub trait EnterpriseDirectorySync: Send + Sync {
 
 pub struct AuthorityDirectorySync {
     authority: Arc<Authority>,
-    ids: Arc<dyn EnterpriseIdSource>,
 }
 
 impl AuthorityDirectorySync {
-    pub fn new(authority: Arc<Authority>, ids: Arc<dyn EnterpriseIdSource>) -> Self {
-        Self { authority, ids }
+    pub fn new(authority: Arc<Authority>) -> Self {
+        Self { authority }
     }
 }
 
@@ -65,13 +64,13 @@ impl EnterpriseDirectorySync for AuthorityDirectorySync {
         cursor: Option<FeedCursor>,
     ) -> StoreAnswer {
         let change = Change::SyncPerson {
+            minted: PersonId::of(&fact.binding),
             binding: fact.binding,
             listed: fact.listed,
             provider_role: fact.provider_role,
             email: fact.email,
             display_name: fact.display_name,
             cursor,
-            minted: self.ids.person_id(),
         };
         self.authority
             .apply_current(enterprise, &Actor::Authority, &change)
@@ -88,11 +87,11 @@ impl EnterpriseDirectorySync for AuthorityDirectorySync {
         let listed = listed
             .into_iter()
             .map(|entry| ListedPerson {
+                minted: PersonId::of(&entry.binding),
                 binding: entry.binding,
                 provider_role: entry.provider_role,
                 email: entry.email,
                 display_name: entry.display_name,
-                minted: self.ids.person_id(),
             })
             .collect();
         let change = Change::Resync {

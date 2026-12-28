@@ -1,4 +1,12 @@
-import { memo, useLayoutEffect, useRef } from "react"
+import {
+  memo,
+  Suspense,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+} from "react"
+import { lazySurface, SurfaceBoundary } from "../../../lazy/lazy-surface"
 import { PANEL_MAX_WIDTH, PANEL_MIN_WIDTH } from "../../../model/right-panel"
 import { IconButton } from "../../../ui/icon-button"
 import { ResizeEdge } from "../../../ui/resize-edge"
@@ -8,8 +16,13 @@ import {
   performanceFocusClock,
 } from "../../adapters/dom/focus"
 import { useWorkspaceFrame } from "../workspace-frame"
-import { PanelContent } from "./panel-content"
+import type { PanelContent } from "./panel-content"
 import "./right-panel.css"
+
+const panelContentSurface = lazySurface<ComponentProps<typeof PanelContent>>(
+  "Panel",
+  () => import("./panel-content").then((module) => ({ default: module.PanelContent })),
+)
 
 export const PANEL_ID = "workspace-panel"
 
@@ -67,6 +80,8 @@ export const WorkspacePanel = memo(function WorkspacePanel({
   onDragStart: () => void
   onDragMove: (delta: number) => void
 }) {
+  const [opened, setOpened] = useState(open)
+  if (open && !opened) setOpened(true)
   const panel = useRef<HTMLElement>(null)
   const holds = useRef(false)
   const covering = maximized && !hidden
@@ -112,7 +127,13 @@ export const WorkspacePanel = memo(function WorkspacePanel({
             holds.current = false
         }}
       >
-        <PanelContent open={open} />
+        {opened ? (
+          <SurfaceBoundary place="inline">
+            <Suspense fallback={null}>
+              <panelContentSurface.Surface open={open} />
+            </Suspense>
+          </SurfaceBoundary>
+        ) : null}
       </aside>
     </>
   )

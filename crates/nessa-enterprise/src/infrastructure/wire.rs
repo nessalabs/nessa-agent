@@ -183,6 +183,7 @@ pub(crate) struct WirePublication {
 pub(crate) struct WireJoiningPerson {
     person: String,
     binding: WireBinding,
+    standing: String,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -196,6 +197,7 @@ struct WireAcceptance {
     #[serde(deserialize_with = "nullable")]
     origin: Option<String>,
     people: Vec<WireJoiningPerson>,
+    accepted_by: String,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -876,6 +878,7 @@ pub(crate) struct AcceptanceParts {
     pub(crate) keys: Vec<String>,
     pub(crate) origin: Option<String>,
     pub(crate) people: Vec<WireJoiningPerson>,
+    pub(crate) accepted_by: String,
 }
 
 pub(crate) fn acceptance_of(parts: AcceptanceParts) -> Result<Acceptance, WireError> {
@@ -887,6 +890,7 @@ pub(crate) fn acceptance_of(parts: AcceptanceParts) -> Result<Acceptance, WireEr
                 Ok(JoiningPerson {
                     person: person_id(joining.person)?,
                     binding: binding(joining.binding)?,
+                    standing: parse_enum(&Standing::ALL, &joining.standing, Standing::as_str)?,
                 })
             })
             .collect::<Result<_, WireError>>()?,
@@ -899,6 +903,7 @@ pub(crate) fn acceptance_of(parts: AcceptanceParts) -> Result<Acceptance, WireEr
         keys: org_keys(parts.keys)?,
         origin: origin(parts.origin)?,
         people,
+        accepted_by: person_id(parts.accepted_by)?,
     })
 }
 
@@ -909,6 +914,7 @@ pub(crate) fn wire_joining(acceptance: &Acceptance) -> Vec<WireJoiningPerson> {
         .map(|joining| WireJoiningPerson {
             person: joining.person.as_str().to_owned(),
             binding: wire_binding(&joining.binding),
+            standing: joining.standing.as_str().to_owned(),
         })
         .collect()
 }
@@ -922,6 +928,7 @@ fn acceptance(wire: WireAcceptance) -> Result<Acceptance, WireError> {
         keys: wire.keys,
         origin: wire.origin,
         people: wire.people,
+        accepted_by: wire.accepted_by,
     })
 }
 
@@ -1078,6 +1085,7 @@ fn wire_acceptance(acceptance: &Acceptance) -> WireAcceptance {
         keys: wire_keys(&acceptance.keys),
         origin: acceptance.origin.as_ref().map(|o| o.as_str().to_owned()),
         people: wire_joining(acceptance),
+        accepted_by: acceptance.accepted_by.as_str().to_owned(),
     }
 }
 

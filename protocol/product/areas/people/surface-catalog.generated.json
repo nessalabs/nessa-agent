@@ -1,0 +1,644 @@
+{
+  "excluded": [
+    {
+      "method": "grants.follow",
+      "reason": "Follows this receiver's grants by a stream of events after the answer. One call would drop the stream."
+    },
+    {
+      "method": "credentials.issueForWindow",
+      "reason": "Mints a credential on the host's catalogue-owner principal for `nessa service credential` during `nessa host add`. No agent, CLI call or MCP tool mints one directly."
+    }
+  ],
+  "methods": [
+    {
+      "name": "credentials.issue",
+      "params": "CredentialsIssueParams",
+      "grant": "organization.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "credentials.list",
+      "params": "CredentialsListParams",
+      "grant": "organization.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "credentials.revoke",
+      "params": "CredentialsRevokeParams",
+      "grant": "organization.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "groups.list",
+      "params": null,
+      "grant": "organization.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "groups.listMembers",
+      "params": "GroupsListMembersParams",
+      "grant": "organization.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "groups.create",
+      "params": "GroupsCreateParams",
+      "grant": "organization.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "people.rename",
+      "params": "PeopleRenameParams",
+      "grant": "organization.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "organization.getMembershipSource",
+      "params": null,
+      "grant": "organization.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "invites.create",
+      "params": "InvitesCreateParams",
+      "grant": "organization.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "invites.list",
+      "params": "InvitesListParams",
+      "grant": "organization.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "invites.revoke",
+      "params": "InvitesRevokeParams",
+      "grant": "organization.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "people.remove",
+      "params": "PeopleRemoveParams",
+      "grant": "organization.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "people.restore",
+      "params": "PeopleRestoreParams",
+      "grant": "organization.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "people.setRole",
+      "params": "PeopleSetRoleParams",
+      "grant": "organization.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "groups.rename",
+      "params": "GroupsRenameParams",
+      "grant": "organization.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "groups.move",
+      "params": "GroupsMoveParams",
+      "grant": "organization.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "groups.delete",
+      "params": "GroupsDeleteParams",
+      "grant": "organization.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "groups.addMember",
+      "params": "GroupMemberParams",
+      "grant": "organization.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "groups.removeMember",
+      "params": "GroupMemberParams",
+      "grant": "organization.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "credentials.createLoginCode",
+      "params": null,
+      "grant": "organization.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "grants.set",
+      "params": "GrantsSetParams",
+      "grant": "sharing.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "grants.revoke",
+      "params": "GrantsRevokeParams",
+      "grant": "sharing.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "grants.list",
+      "params": "GrantsListParams",
+      "grant": "sharing.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "linkedFolders.add",
+      "params": "LinkedFoldersAddParams",
+      "grant": "sharing.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "linkedFolders.remove",
+      "params": "LinkedFoldersRemoveParams",
+      "grant": "sharing.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "linkedFolders.list",
+      "params": "LinkedFoldersListParams",
+      "grant": "sharing.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "folderAsks.answer",
+      "params": "FolderAsksAnswerParams",
+      "grant": "sharing.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "folderGrants.set",
+      "params": "FolderGrantsSetParams",
+      "grant": "sharing.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "folderGrants.revoke",
+      "params": "FolderGrantsRevokeParams",
+      "grant": "sharing.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "folderGrants.list",
+      "params": "FolderGrantsListParams",
+      "grant": "sharing.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "owners.set",
+      "params": "OwnersSetParams",
+      "grant": "organization.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "owners.list",
+      "params": null,
+      "grant": "organization.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "owners.listPeople",
+      "params": "OwnersListPeopleParams",
+      "grant": "organization.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "shares.set",
+      "params": "SharesSetParams",
+      "grant": "sharing.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "shares.revoke",
+      "params": "SharesRevokeParams",
+      "grant": "sharing.change",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "shares.list",
+      "params": "SharesListParams",
+      "grant": "sharing.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "shares.listReceived",
+      "params": "SharesListReceivedParams",
+      "grant": "sharing.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "shares.listSessions",
+      "params": "SharesListSessionsParams",
+      "grant": "sharing.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "shares.getCandidates",
+      "params": "SharesGetCandidatesParams",
+      "grant": "sharing.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "organization.listKeys",
+      "params": null,
+      "grant": "organization.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "organization.attestGateway",
+      "params": "OrganizationAttestGatewayParams",
+      "grant": "organization.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "organization.attestGuest",
+      "params": "OrganizationAttestGuestParams",
+      "grant": "organization.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "shareOffers.create",
+      "params": "ShareOffersCreateParams",
+      "grant": "sharing.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "shareOffers.revoke",
+      "params": "ShareOffersRevokeParams",
+      "grant": "sharing.change",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "shareOffers.list",
+      "params": "ShareOffersListParams",
+      "grant": "sharing.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "organization.link",
+      "params": "OrganizationLinkParams",
+      "grant": "organization.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "organization.proveGateway",
+      "params": "OrganizationProveGatewayParams",
+      "grant": "organization.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "organization.unlink",
+      "params": null,
+      "grant": "organization.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "enterprise.get",
+      "params": null,
+      "grant": "organization.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "enterprise.leave",
+      "params": null,
+      "grant": "organization.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "enterprise.getInvite",
+      "params": "EnterpriseTokenParams",
+      "grant": "organization.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "enterprise.join",
+      "params": "EnterpriseTokenParams",
+      "grant": "organization.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "enterprise.renewLink",
+      "params": "EnterpriseTokenParams",
+      "grant": "organization.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "enterprise.listInvites",
+      "params": null,
+      "grant": "organization.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "enterprise.listAdmins",
+      "params": null,
+      "grant": "organization.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "enterprise.prepareChange",
+      "params": "EnterprisePrepareChangeParams",
+      "grant": "organization.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "enterprise.createInvite",
+      "params": "EnterpriseCreateInviteParams",
+      "grant": "organization.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "enterprise.revokeInvite",
+      "params": "EnterpriseRevokeInviteParams",
+      "grant": "organization.change",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "enterprise.removeOrganization",
+      "params": "EnterpriseRemoveOrganizationParams",
+      "grant": "organization.change",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "enterprise.setPolicy",
+      "params": "EnterpriseSetPolicyParams",
+      "grant": "organization.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "enterprise.setIdentity",
+      "params": "EnterpriseSetIdentityParams",
+      "grant": "organization.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "enterprise.setAdmins",
+      "params": "EnterpriseSetAdminsParams",
+      "grant": "organization.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "enterprise.renamePerson",
+      "params": "EnterpriseRenamePersonParams",
+      "grant": "organization.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "enterprise.suspendPerson",
+      "params": "EnterprisePersonStandingParams",
+      "grant": "organization.change",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "enterprise.removePerson",
+      "params": "EnterprisePersonStandingParams",
+      "grant": "organization.change",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "enterprise.restorePerson",
+      "params": "EnterprisePersonStandingParams",
+      "grant": "organization.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "enterprise.listPeople",
+      "params": "EnterpriseListPeopleParams",
+      "grant": "organization.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "organization.getPolicy",
+      "params": null,
+      "grant": "organization.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "organization.setPolicy",
+      "params": "OrganizationSetPolicyParams",
+      "grant": "organization.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "enterprise.searchPeople",
+      "params": "EnterpriseSearchPeopleParams",
+      "grant": "organization.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "enterprise.listTeams",
+      "params": "EnterpriseListTeamsParams",
+      "grant": "organization.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "organization.getLink",
+      "params": null,
+      "grant": "organization.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "guests.refresh",
+      "params": "GuestsRefreshParams",
+      "grant": "sharing.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "guests.getKey",
+      "params": null,
+      "grant": "sharing.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "guests.dial",
+      "params": "GuestsDialParams",
+      "grant": "sharing.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "guests.hangUp",
+      "params": "GuestsHangUpParams",
+      "grant": "sharing.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "visitors.attest",
+      "params": "VisitorsAttestParams",
+      "grant": "organization.visit",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "visitors.listOffers",
+      "params": null,
+      "grant": "organization.visit",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "agentProfiles.list",
+      "params": "AgentProfilesListParams",
+      "grant": "organization.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "agentProfiles.save",
+      "params": "AgentProfilesSaveParams",
+      "grant": "organization.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "agentProfiles.delete",
+      "params": "AgentProfilesDeleteParams",
+      "grant": "organization.change",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "agentProfiles.addConnector",
+      "params": "ProfileConnectorParams",
+      "grant": "organization.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "agentProfiles.removeConnector",
+      "params": "ProfileConnectorParams",
+      "grant": "organization.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "connectors.list",
+      "params": "ConnectorsListParams",
+      "grant": "organization.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "connectors.create",
+      "params": "ConnectorsCreateParams",
+      "grant": "organization.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "connectors.delete",
+      "params": "ConnectorRefParams",
+      "grant": "organization.change",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "connectors.authorize",
+      "params": "ConnectorRefParams",
+      "grant": "organization.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "connectors.revoke",
+      "params": "ConnectorRefParams",
+      "grant": "organization.change",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "githubApp.get",
+      "params": "GithubAppGetParams",
+      "grant": "organization.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "githubApp.register",
+      "params": "GithubAppRegisterParams",
+      "grant": "organization.change",
+      "readOnly": false,
+      "destructive": false
+    }
+  ]
+}

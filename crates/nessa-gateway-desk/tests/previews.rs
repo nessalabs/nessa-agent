@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use nessa_auth::application::session::AuthenticatedSession;
+use nessa_auth_ports::application::session::AuthenticatedSession;
 use nessa_gateway_desk::previews::{
     preview_routes, AttachedWorkers, ConnectedPeer, Held, NoPreview, NotShown, PreviewArea,
     PreviewConnections, PreviewStream, Previews, StreamPlace,

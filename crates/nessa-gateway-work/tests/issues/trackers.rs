@@ -1,7 +1,7 @@
 use std::sync::Mutex;
 
 use async_trait::async_trait;
-use nessa_auth::application::owner_moves::OwnerMoves;
+use nessa_auth_ports::application::owner_moves::OwnerMoves;
 use nessa_contract_work::shapes::{
     IssueErrorCode, IssueProvidersCheckParams, IssueProvidersCloseIssueParams, IssueSlotName,
     IssueSyncStatus, IssuesCallSlotParams, IssuesCallSlotResult, IssuesOpenSlotResult,

@@ -4,7 +4,7 @@ use nessa_artifacts::{
     application::{Arranged, Artifact, WriteRequest},
     domain::{FolderId, Place, ProjectId},
 };
-use nessa_auth::domain::OwnerRef;
+use nessa_auth_ports::domain::OwnerRef;
 use nessa_chat_artifacts::{AppArtifactSave, LibraryChange, NewArtifact};
 use nessa_conversation::application::AccessDenial;
 use nessa_conversation::domain::{

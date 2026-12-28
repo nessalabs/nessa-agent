@@ -903,6 +903,26 @@ export interface SessionCompanion {
   status?: string
   /** How much of what the view lends the session's agent may use. */
   lends: CompanionLends
+  /** Which of the view's tools the session's agent used last. Absent until it uses one, and again once the view shows something else. */
+  lastUse?: SessionCompanionUse
+}
+/** One use of a tool that a view lends, made by the session's agent. */
+export interface SessionCompanionUse {
+  /** New for each use, and higher than the ones before. */
+  number: number
+  /** The tool, by the name its view gives it. */
+  tool: string
+  /** The whole numbers the agent sent. What it sent as text is left out. */
+  sent: SessionCompanionUseNumber[]
+  /** The whole numbers the tool answered, such as where it touched, as many as fit with those sent in 16. Absent until it has answered, and when there are none. */
+  answered?: SessionCompanionUseNumber[]
+}
+/** One whole number an agent sent with a tool, or the tool answered. */
+export interface SessionCompanionUseNumber {
+  /** What the tool calls it. */
+  name: string
+  /** The number. */
+  value: number
 }
 /** One opening of a session's cloud machine: each step it took, while it runs and once it ended. */
 export interface SessionSetup {

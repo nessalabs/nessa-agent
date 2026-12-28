@@ -5,7 +5,7 @@ use std::{
 };
 
 use async_trait::async_trait;
-use nessa_auth::{application::session::AuthenticatedSession, domain::Owner};
+use nessa_auth_ports::{application::session::AuthenticatedSession, domain::Owner};
 use nessa_contract_work::{
     limits::MAX_ISSUE_COUNTS_PROJECTS,
     methods::names::{ISSUES_FOLLOW, ISSUES_GET_GITHUB, ISSUES_GET_SOURCE},

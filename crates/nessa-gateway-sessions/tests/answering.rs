@@ -5,8 +5,8 @@ use nessa_agent_ports::agent_execution::agents::AgentError;
 use nessa_agent_ports::agent_execution::permissions::{
     PermissionCaller, PermissionSelectionState, REMEMBER_ALLOW,
 };
-use nessa_auth::application::ports::AccessError;
-use nessa_auth::domain::{MembershipRole, PrincipalId};
+use nessa_auth_ports::application::ports::AccessError;
+use nessa_auth_ports::domain::{MembershipRole, PrincipalId};
 use nessa_contract_sessions::methods::{
     QuestionsAnswer, QuestionsRead, ReviewsAnswer, ReviewsCancel, ReviewsRead,
 };

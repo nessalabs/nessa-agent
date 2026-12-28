@@ -64,4 +64,10 @@ pub mod leases {
 pub mod mcp {
     /// The environment variable a stand-in carries its session token in.
     pub const SESSION_VARIABLE: &str = "NESSA_MCP_SESSION";
+    /// Where an agent's shell finds the gateway to use the tools its chat is
+    /// lent, and the chat's pass there. Nessa's own shell server keeps these
+    /// for its commands and nothing else it is given that is secret.
+    pub const LENT_TOOLS_SOCKET_VARIABLE: &str = "NESSA_TOOL_SOCKET";
+    /// See [`LENT_TOOLS_SOCKET_VARIABLE`].
+    pub const LENT_TOOLS_PASS_VARIABLE: &str = "NESSA_TOOL_PASS";
 }

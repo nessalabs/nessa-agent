@@ -186,7 +186,10 @@ pub fn dropped_on_desktop(app: &AppHandle, event: &DragDropEvent) {
     if paths.is_empty() {
         return;
     }
-    let Some(deps) = crate::composition::resolve(app) else {
+    let Some(files) = app
+        .try_state::<crate::composition::AttachmentDeps>()
+        .map(|deps| deps.files.clone())
+    else {
         return;
     };
     let drop = next_drop();
@@ -199,7 +202,7 @@ pub fn dropped_on_desktop(app: &AppHandle, event: &DragDropEvent) {
     let paths = paths.clone();
     tauri::async_runtime::spawn(async move {
         let (looked, unread) = within_bound(paths);
-        let paths = described(looked, deps.files.clone(), KIND_WAIT).await;
+        let paths = described(looked, files, KIND_WAIT).await;
         let _ = app.emit_to(
             DESKTOP_WINDOW,
             PATHS_DROPPED,

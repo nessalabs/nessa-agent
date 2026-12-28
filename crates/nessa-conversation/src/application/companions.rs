@@ -2,11 +2,14 @@ use super::{ConversationError, ConversationFuture, LiveChanges};
 use nessa_auth::application::session::SignedIn;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
-use nessa_session_view::view::{CompanionLends, ConversationCompanion};
+use nessa_session_view::view::{
+    CompanionLends, CompanionUse, CompanionUseNumber, ConversationCompanion,
+};
 use nessa_types::app_identity::ExtensionAppId;
 use std::{
     collections::HashMap,
     fmt,
+    sync::atomic::{AtomicU64, Ordering},
     sync::{Arc, Mutex, OnceLock, PoisonError},
 };
 
@@ -91,6 +94,7 @@ pub struct KeptCompanion {
     pub signed_in: SetterSignIn,
     pub set_for: PrincipalId,
     pub organization: OrganizationId,
+    pub last_use: Option<CompanionUse>,
 }
 
 impl CompanionKey {
@@ -100,6 +104,13 @@ impl CompanionKey {
 }
 
 impl KeptCompanion {
+    pub fn view(self) -> ConversationCompanion {
+        ConversationCompanion {
+            last_use: self.last_use,
+            ..self.companion.view()
+        }
+    }
+
     fn lends_as(&self, other: &Self) -> bool {
         self.companion.key == other.companion.key
             && self.companion.words.at == other.companion.words.at
@@ -111,7 +122,7 @@ impl KeptCompanion {
 }
 
 impl Companion {
-    pub fn view(self) -> ConversationCompanion {
+    fn view(self) -> ConversationCompanion {
         ConversationCompanion {
             plugin_id: match self.key.owner {
                 CompanionOwner::Nessa => None,
@@ -122,6 +133,7 @@ impl Companion {
             title: self.words.title,
             status: self.words.status,
             lends: self.words.lends,
+            last_use: None,
         }
     }
 }
@@ -146,6 +158,7 @@ type ByChat = HashMap<ConversationId, Vec<KeptCompanion>>;
 #[derive(Default)]
 pub struct Companions {
     by_chat: Mutex<ByChat>,
+    uses: AtomicU64,
     order: tokio::sync::Mutex<()>,
     views: OnceLock<Arc<dyn CompanionViews>>,
     pub(super) lent_tools: OnceLock<Arc<dyn LentToolNames>>,
@@ -176,6 +189,43 @@ impl Companions {
         })
     }
 
+    pub fn used(
+        &self,
+        chat: &ConversationId,
+        read: &KeptCompanion,
+        tool: &str,
+        sent: Vec<CompanionUseNumber>,
+        now_ms: u64,
+    ) -> Option<u64> {
+        self.with(|chats| {
+            let kept = chats.get_mut(chat).into_iter().flatten();
+            let one = kept.into_iter().find(|one| one.lends_as(read))?;
+            let number = now_ms.max(self.uses.load(Ordering::Relaxed) + 1);
+            self.uses.store(number, Ordering::Relaxed);
+            one.last_use = Some(CompanionUse {
+                number,
+                tool: tool.to_owned(),
+                sent,
+                answered: None,
+            });
+            Some(number)
+        })
+    }
+
+    pub fn answered(
+        &self,
+        chat: &ConversationId,
+        number: u64,
+        answered: Vec<CompanionUseNumber>,
+    ) -> bool {
+        self.with(|chats| {
+            let kept = chats.get_mut(chat).into_iter().flatten();
+            let mut uses = kept.filter_map(|one| one.last_use.as_mut());
+            let this = uses.find(|one| one.number == number);
+            this.map(|this| this.answered = Some(answered)).is_some()
+        })
+    }
+
     pub async fn in_order(&self) -> tokio::sync::MutexGuard<'_, ()> {
         self.order.lock().await
     }
@@ -191,13 +241,16 @@ impl Companions {
     pub fn set(
         &self,
         chat: &ConversationId,
-        companion: KeptCompanion,
+        mut companion: KeptCompanion,
     ) -> Result<bool, CompanionsFull> {
         self.with(|chats| {
             let kept = chats.entry(chat.clone()).or_default();
             let key = &companion.companion.key;
             if let Some(one) = kept.iter_mut().find(|one| &one.companion.key == key) {
                 let changed = one.companion != companion.companion || !one.lends_as(&companion);
+                if one.companion.words.at == companion.companion.words.at {
+                    companion.last_use = one.last_use.take();
+                }
                 *one = companion;
                 return Ok(changed);
             }

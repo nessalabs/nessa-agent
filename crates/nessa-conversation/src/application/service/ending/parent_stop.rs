@@ -131,7 +131,7 @@ impl ConversationService {
             .await
             .map_err(MutationFailure::Target)?;
         let service = self.clone();
-        tokio::spawn(async move {
+        let task = tokio::spawn(async move {
             let admission = service.thread_admission(&id).await;
             let _service_admission = service.admit().await.map_err(|_| unavailable())?;
             let selection = service
@@ -184,9 +184,10 @@ impl ConversationService {
                 });
             }
             root_result.ok_or_else(unavailable)
-        })
-        .await
-        .map_err(|error| MutationFailure::TaskFault(CreationTaskFault::from_join_error(error)))?
+        });
+        task.await.map_err(|error| {
+            MutationFailure::TaskFault(CreationTaskFault::from_join_error(error))
+        })?
     }
 
     async fn select_stop(
@@ -684,7 +685,7 @@ impl ConversationService {
         }
         let count = retry.len();
         let service = self.clone();
-        tokio::spawn(async move {
+        self.spawn_task(async move {
             for (id, access, command, execution) in retry {
                 if service.inner.retirement.get().is_some() {
                     break;

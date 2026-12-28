@@ -95,10 +95,10 @@ impl Authority {
         display_name: PersonName,
     ) -> Result<(PersonId, Revision), BindAnswer> {
         let change = Change::Bind {
+            minted: PersonId::of(&binding),
             binding: binding.clone(),
             email,
             display_name,
-            minted: self.ids.person_id(),
         };
         let mut answer = StoreAnswer::Conflict;
         for _ in 0..MAX_ATTEMPTS {

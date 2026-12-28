@@ -52,20 +52,74 @@ fn turns_read(snapshot: &SessionSnapshot) -> Vec<&ExecutionId> {
         .collect()
 }
 
-pub(in crate::application::service) fn told_before(
-    snapshot: &SessionSnapshot,
-    key: &str,
-) -> Option<String> {
-    if !snapshot.notes.iter().any(|note| tells(note, key)) {
-        return None;
+pub(in crate::application::service) struct ToldNotes {
+    pending: Vec<NoteRecord>,
+    told: Vec<(&'static str, Option<String>)>,
+}
+
+impl ToldNotes {
+    pub(in crate::application::service) fn told_before(&self, key: &str) -> Option<String> {
+        self.told
+            .iter()
+            .find(|(entry, _)| *entry == key)
+            .and_then(|(_, text)| text.clone())
     }
-    let read = turns_read(snapshot);
-    let mut notes = snapshot.notes.iter().zip(snapshot.note_states()).rev();
-    notes
-        .find(|(note, state)| {
-            tells(note, key) && matches!(state, NoteState::Assigned(turn) if read.contains(&turn))
-        })
-        .map(|(note, _)| note.text.as_str().to_owned())
+}
+
+pub(in crate::application::service) fn read_notes(
+    snapshot: &SessionSnapshot,
+    keys: &[&'static str],
+) -> (Vec<NoteRecord>, Vec<NoteRecord>, ToldNotes) {
+    if snapshot.notes.is_empty() {
+        return (
+            Vec::new(),
+            Vec::new(),
+            ToldNotes {
+                pending: Vec::new(),
+                told: Vec::new(),
+            },
+        );
+    }
+    let states = snapshot.note_states();
+    let mut marked = Vec::new();
+    let mut waiting = Vec::new();
+    let mut pending = Vec::new();
+    for (note, state) in snapshot.notes.iter().zip(&states) {
+        if *state != NoteState::Pending {
+            continue;
+        }
+        if note.from_nessa() {
+            pending.push(note.clone());
+        } else if note.mark.is_some() {
+            marked.push(note.clone());
+        } else {
+            waiting.push(note.clone());
+        }
+    }
+    let told = if keys
+        .iter()
+        .any(|key| snapshot.notes.iter().any(|note| tells(note, key)))
+    {
+        let read = turns_read(snapshot);
+        keys.iter()
+            .map(|&key| {
+                let text = snapshot
+                    .notes
+                    .iter()
+                    .zip(&states)
+                    .rev()
+                    .find(|(note, state)| {
+                        tells(note, key)
+                            && matches!(state, NoteState::Assigned(turn) if read.contains(&turn))
+                    })
+                    .map(|(note, _)| note.text.as_str().to_owned());
+                (key, text)
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+    (marked, waiting, ToldNotes { pending, told })
 }
 
 impl ConversationService {
@@ -73,7 +127,7 @@ impl ConversationService {
         &self,
         id: &ConversationId,
         live: &LiveConversation,
-        snapshot: &SessionSnapshot,
+        told_notes: &ToldNotes,
         telling: Telling,
         candidates: &mut NoteCandidates,
     ) -> Result<(), ConversationError> {
@@ -81,10 +135,7 @@ impl ConversationService {
         let told = told.as_deref();
         let now_ms = self.inner.clock.unix_milliseconds();
         let mut waiting = Vec::new();
-        let pending = snapshot.notes.iter().zip(snapshot.note_states());
-        let pending = pending
-            .filter(|(note, state)| *state == NoteState::Pending && tells(note, key))
-            .map(|(note, _)| note);
+        let pending = told_notes.pending.iter().filter(|note| tells(note, key));
         for note in pending {
             let text = note.text.as_str();
             let says = current.as_deref().is_some_and(|current| {

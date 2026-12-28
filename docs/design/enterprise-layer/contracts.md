@@ -52,7 +52,10 @@ the session journal, Cedar `Person` entities, group membership rows, and
 ```
 EnterpriseId        opaque bounded string, minted with the enterprise
 Revision            u64, 1 ..= 2^53-1, one sequence per enterprise
-PersonId            opaque bounded string, minted by the enterprise ("pe_" + 26 base32)
+PersonId            "pe_" + 26 base32: `PersonId::of(binding)`, SHA-256 of the binding with
+                      which the person was first seen, under the tag `nessa-person-id/v1`.
+                      Every gateway and authority derives the same id for the same sign-in.
+                      Once a record holds a person, their id is read from it, never derived again
 Binding             { issuer: Issuer, client: ClientId, subject: Subject }
 VerifiedEmail       an email the provider marked verified, lower-cased
 Standing            Active | Suspended | Removed
@@ -66,10 +69,14 @@ Invite              { id: InviteId, enterprise, organization_name, issued_by: Pe
                       expires_at_ms, state: Open | Used | Withdrawn | Expired }
 Acceptance          { invite: InviteId, enterprise: EnterpriseId, organization,
                       current_enterprise: EnterpriseId, keys, origin,
-                      people: [{ person: PersonId, binding: Binding }] }
-                    (until ENT-1c-iii a proof by one of `keys` travels beside it; from then
-                    the frame's caller proof, signed by a key the store holds for
-                    `current_enterprise`, section 6, is the only one)
+                      people: [{ person: PersonId, binding: Binding, standing: Standing }],
+                      accepted_by: PersonId }
+                    (`accepted_by` is the person who joined, one of `people` when they are
+                    the enterprise's first admin; the frame's caller proof, section 6, is
+                    the only proof. A person listed as Removed joins Suspended)
+Admins              FirstToJoin | Named([PersonId]) | OfOrganization(OrganizationId):
+                    a new served enterprise waits for the first join (`FirstToJoin`), which
+                    makes its `accepted_by` the only named admin
 ShareSubject        Person(PersonId) | Team { organization: OrganizationId, group: GroupId }
 OrgPublication      { organization, revision: u64, policy: Option<OrgPolicy>,
                       members: [PersonId], admins: [PersonId], teams: [{ group: GroupId, name }],
@@ -186,7 +193,7 @@ Active member of the signer. A share to a person matches on that attribute.
 Each is one pure function in `nessa-enterprise::domain`, called by every
 adapter inside its transaction.
 
-- `decide(record, expected_revision, change, facts) -> Committed { record', retire, create } | Unchanged | Conflict | Refused(reason)`. `facts` carries the actor, the Cedar answer with the revision it was checked at, the time, and who holds an organization now (the store answers that inside the same transaction: alone in its enterprise of one, with each person that enterprise holds and their standing there; held by a served enterprise; or unknown). Order: conflict (expected is not the record's revision, or the Cedar answer was checked at another revision), forbidden (Cedar said no), then per change: enterprise of one (invite, withdraw invite, leave, remove organization, set the default rule, set the sign-in source, set admins and recover an admin have no meaning there; renaming, suspending, restoring and removing a person do), organization not free, invite unknown, spent or expired, acceptance stale, identity source mismatch, a standing the join would relax (`standing_relaxed`), not joined or not leaving, person unknown or removed, enterprise id taken, last enterprise admin, `Unchanged` when the change would write nothing (a publication no newer than the kept one included, unless it is as new and names another address), organization keys not rotated (a publication whose keys differ from the organization's row: keys change only through a signed rotation, E2), and only then `revision_exhausted` past 2^53-1, else committed with the next revision. The commit holds every write, so a store only persists it: `retire` is the enterprise of one a joining organization leaves; `create` is the enterprise of one a finished leave makes. That new enterprise of one has the organization's name, the old enterprise's sign-in source, the organization's last publication (with no needs) and the unchanged records of every person the organization carries (its carried set: everyone it bound in this enterprise, everyone its join listed, and every member of the publication it held when it started leaving or was removed), so person ids are never remapped (from that commit on, each enterprise is the one writer of its own copy of those records: the copies are deliberate, and a later rejoin needs them to resolve to the same person again); the leaving organization's publication, recovery, its offers and offers to its teams leave the old record in the same commit, and the other organizations' needs are trimmed to the offers left. A join is an identity source mismatch unless every person the acceptance lists carries a distinct binding held by the enterprise's current sign-in source that either resolves to the same person id or is new with an unused person id (adopted in the same commit without relaxing any standing held in the retiring enterprise of one), and the acceptance lists every person the retiring enterprise of one holds; it is `standing_relaxed` while any of those people is less restricted here than in the enterprise of one (Active, then Suspended, then Removed), so a suspension or removal made after the acceptance is never undone. A bind by an organization in a served enterprise adds the person to its carried set (an existing person not yet carried by it commits only that; an enterprise of one keeps no carried set); Cedar `org.bind` decides which organizations may bind (Joined or Leaving). A join sets the carried set to the people it listed. A leave or removal adds the kept publication's members in the same commit. Nothing else changes the carried set, so a member dropped before the last publication, or a person another organization bound, is not carried. A Leaving organization cannot publish (`enterprise_not_joined`). An organization's link publishes its current membership before it asks to leave (E2). An acceptance is void once its invite is used, withdrawn or expired, or once it no longer names the organization's current enterprise. An organization that leaves or is removed goes through Leaving, and becomes an enterprise of one in the commit that finishes the leave.
+- `decide(record, expected_revision, change, facts) -> Committed { record', retire, create } | Unchanged | Conflict | Refused(reason)`. `facts` carries the actor, the Cedar answer with the revision it was checked at, the time, and who holds an organization now (the store answers that inside the same transaction: alone in its enterprise of one, with each person that enterprise holds and their standing there; held by a served enterprise; or unknown). Order: conflict (expected is not the record's revision, or the Cedar answer was checked at another revision), forbidden (Cedar said no), then per change: enterprise of one (invite, withdraw invite, leave, remove organization, set the default rule, set the sign-in source, set admins and recover an admin have no meaning there; renaming, suspending, restoring and removing a person do), organization not free, invite unknown, spent or expired, acceptance stale, identity source mismatch, a standing the join would relax (`standing_relaxed`), a founding join whose `accepted_by` is not a listed person with Active standing (acceptance stale again), not joined or not leaving, person unknown or removed, enterprise id taken, last enterprise admin, `Unchanged` when the change would write nothing (a publication no newer than the kept one included, unless it is as new and names another address), organization keys not rotated (a publication whose keys differ from the organization's row: keys change only through a signed rotation, E2), and only then `revision_exhausted` past 2^53-1, else committed with the next revision. The commit holds every write, so a store only persists it: `retire` is the enterprise of one a joining organization leaves; `create` is the enterprise of one a finished leave makes. That new enterprise of one has the organization's name, the old enterprise's sign-in source, the organization's last publication (with no needs) and the unchanged records of every person the organization carries (its carried set: everyone it bound in this enterprise, everyone its join listed, and every member of the publication it held when it started leaving or was removed), so person ids are never remapped (from that commit on, each enterprise is the one writer of its own copy of those records: the copies are deliberate, and a later rejoin needs them to resolve to the same person again); the leaving organization's publication, recovery, its offers and offers to its teams leave the old record in the same commit, and the other organizations' needs are trimmed to the offers left. A join is an identity source mismatch unless every person the acceptance lists carries a distinct binding held by the enterprise's current sign-in source that either resolves to the same person id or is new with an unused person id (adopted in the same commit without relaxing any standing held in the retiring enterprise of one), and the acceptance lists every person the retiring enterprise of one holds; it is `standing_relaxed` while any of those people is less restricted here than in the enterprise of one (Active, then Suspended, then Removed; the standing is the enterprise of one's when the store holds it, else the one the acceptance brings), so a suspension or removal made after the acceptance is never undone. A bind by an organization in a served enterprise adds the person to its carried set (an existing person not yet carried by it commits only that; an enterprise of one keeps no carried set); Cedar `org.bind` decides which organizations may bind (Joined or Leaving). A join sets the carried set to the people it listed. A leave or removal adds the kept publication's members in the same commit. Nothing else changes the carried set, so a member dropped before the last publication, or a person another organization bound, is not carried. A Leaving organization cannot publish (`enterprise_not_joined`). An organization's link publishes its current membership before it asks to leave (E2). An acceptance is void once its invite is used, withdrawn or expired, or once it no longer names the organization's current enterprise. An organization that leaves or is removed goes through Leaving, and becomes an enterprise of one in the commit that finishes the leave.
 - `view_for(record, org) -> EnterpriseView`. Sends a person record to X if the person is a member of X, or of a Joined Listed organization, or is in X's accepted needs (as a person, or as a member of a needed team of a Joined organization) and a member of a Joined organization. Sends a membership row for X, for Joined Listed organizations, and for Joined Hidden organizations only for those needed people. Sends `team_members` only for X's accepted team needs on Joined organizations. Never sends a Hidden organization's team names to another organization. Every Joined or Leaving organization's own entry (name, keys, state, rule) is sent, Listed or Hidden. Offers to X are person offers to X's members and team offers to X's teams; `recovery` is X's own.
 - `accept_needs(record, org, needs)` keeps a need only while the record holds a live offer from that organization to that person or team.
 - Offers keep a withdrawal mark per (resource organization, subject): a withdrawal at offer revision r ends any live offer at or below r and records r. With no live offer it records r only while the resource organization is held (Joined or Leaving) and the subject could be offered (otherwise `Unchanged`), so an organization cannot grow the record with made-up subjects; that still covers a withdrawal that arrives before its offer. An offer is `Unchanged` unless its revision is above both the live offer and the mark, and a mark never goes down. A finished leave turns the offers it ends into marks, so a replayed old offer never brings back a need. The marks live in one enterprise record: they are not copied into the enterprise of one a leave makes, so after an organization joins again it re-sends each share it still holds with a new share revision.
@@ -224,7 +231,7 @@ Track G does today, and the new cross-organization permits add the
 | `EnterpriseStore` | authority | `found(record, actor, now)`, `read(enterprise)`, `holder_of(org)`, `apply(enterprise, expected_revision, change, facts)`, and from ENT-1c-vii `leaving()`, each Leaving row's `(enterprise, organization, leave_due_at_ms)` as the record holds it, for the finisher to rebuild its queue from; reads answer `StoreUnavailable` when the store cannot be read, so a store that is down is never reported as an unknown enterprise; a publication is the change `Publish`. It persists the commit `decide` returns (record, retired and created enterprise of one) in one transaction, and refuses a created id that is taken (`enterprise_id_taken`); `found` creates an enterprise with the domain's `found` check and answers `Committed(revision)`, `Refused(enterprise_id_taken | org_already_in_enterprise)` or `Unavailable`. Every store runs the same steps, `application::transaction` (`apply_in`, `found_in`, `holder_of_in`, `view_in`), over its own `StoreTransaction`: it reads, decides, picks the audit entries and settles the answer once, and a store only says how to read records, whether an id was used, and how to write a commit. Which enterprise holds an organization is the pure rule `holder_among(org, records)` over the records that name it, sorted by id. A retire names the revision the decision read, and the store refuses it if the record moved. Every founding, commit and refusal appends its `AuditEntry` values in the same transaction, so no change is reported without its evidence and a failed audit write fails the commit (`Unchanged` and `Conflict` change no record, version or entry): a join also appends `RetiredInto` to the retired enterprise of one, and a finished leave appends `SplitFrom` to the enterprise of one it makes, both naming the same request. `audit(enterprise)` reads them back, and `record_at(enterprise, revision)` returns the record as it stood at any revision an entry names, so each entry's `before` and resulting revisions show what changed. A store that cannot write a change together with its entries answers `Unavailable` and commits nothing; the authority reports it (`unavailable` on the wire) and never reports success. The in-memory store writes both under one lock and cannot fail that way, and it keeps nothing past the process: durability is the SQL store (`infrastructure::sql`, SQLite or Postgres through `nessa-data`), which takes the store's one write row first, checks the fence, reads what `decide` needs (the record and every record that names an organization the change asks about) and writes the record, its version, the retired and created enterprises, the organization index and the entries in that same transaction (model `AuthorityStoreWrite`). Records and audit entries are stored as one JSON body each by `infrastructure::sql::codec`, which reuses the wire's value shapes. An enterprise id is never used twice: an id that ever held a record or an entry is taken (`enterprise_id_taken`), so a retired enterprise keeps its log alone | `Committed(revision)`, `Unchanged`, `Conflict`, `Refused(reason)`, `UnknownEnterprise`, `Unavailable` |
 | `EnterpriseFeed` | authority | `view(org, after: { enterprise, revision, issued_at_ms }?, now)`; `watch(org)` comes after E1, which polls (the link refreshes at a quarter of the view's maximum age, and a caller proof made per request does not cover a long-lived stream; its own issue is opened first) | `View`, `NotModified` (only when `after` names the organization's current enterprise and its current revision, and was issued less than half the maximum age ago, so a quiet enterprise re-signs before a view ages out: `not_modified` in `view.rs`), `NotHeld`, `Unavailable` (the store could not be read) |
 | `EnterprisePolicyEvaluator` | authority | `evaluate(actor, change, record)` | allow or refuse, from Cedar |
-| `EnterpriseIdSource` | authority | `person_id()`, `enterprise_id()`, `invite_id()` | a fresh id |
+| `EnterpriseIdSource` | authority | `enterprise_id()`, `invite_id()` | a fresh id |
 | `EnterpriseSigner` | authority | `sign(view)`, `current_key()`; signs the canonical bytes of the view (schema `Signing`, checked against the known Ed25519 answer in the vectors; a signed view is sent exactly as its canonical bytes, every list in the order the encoder writes it, and `decode_response` refuses a view that would decode to other bytes than were sent) under `SigningDomain` `nessa-enterprise-view/v1`, rotations over the canonical bytes of `{ from, to }` under `nessa-enterprise-rotation/v1`. `AuthoritySigner` sits on `nessa_secrets::RotatingSigner`, made with a fixed `RotationPolicy` (that domain, that body, `MAX_KEPT_ROTATIONS` kept): the private key and the kept rotations in one reserved deployment secret (`rotating-signer`, which no caller of the secret store can read, write or remove and a verify-only KMS grant cannot decrypt), written by compare-and-set under the deployment fence and opened again only when its revision moves. Rotation is not on the port: `AuthoritySigner::rotate(epoch, from)` answers no rotation when the keyring no longer holds `from` or moved before the write, and otherwise `KeyRotated { epoch, rotation, before, after }` (the keyring revisions), which `nessa enterprise rotate-key` (E1c) records with its initiator in the authority's audit | `SignedView { view, signature, rotations }`; `SignerFault::Unavailable` (the store or key service did not answer, or the leader was deposed) or `SignerFault::Damaged` (the keyring is missing or does not open) |
 | `ViewCache` | organization | `held()`, `offer(signed view)` (through the `SignedViewCheck` port, whose `Ed25519ViewCheck` adapter is `signer::receive`, keeping the pinned keys it answers) | `Applied`, `Dropped(reason)` |
 | `PersonDirectory` | organization | `resolve(binding)`, `person(id)`, `search(query, after)`, `teams(org)` | reads the held view only; `teams` of the organization's own reads its registry for who is in each team (ENT-5: `directory_page`, `directory_teams` and `EnterpriseLink::own_teams`) |
@@ -401,9 +408,10 @@ request hash covers it: a join has no separate proof.
 
 `CallerCheck` runs one order:
 
-1. **Channel.** TLS has verified the peer chain against
-   `NESSA_ENTERPRISE_CLIENT_ROOTS` and that the leaf names a gateway workload;
-   no client certificate means no handshake. Serve takes the leaf's SPKI hash.
+1. **Channel.** Serve accepts any client certificate; the handshake proves the
+   caller holds its key, and no client certificate means no handshake. A gateway
+   makes a new self-signed one for each connection. It names nobody: serve takes
+   the leaf's SPKI hash, which the claim binds the call to.
 2. **Envelope.** The statement opens, is of kind `EnterpriseCall`, is current,
    and `until - issued <= MAX_CALL_LIFE_MS`.
 3. **Key.** The signer is in the key set the store holds for the acting
@@ -411,8 +419,15 @@ request hash covers it: a join has no separate proof.
    holds it, in state Joined or Leaving; for `join`, the `OrgRow.keys` of the
    enterprise of one that holds `acceptance.organization`, which must be
    `acceptance.current_enterprise`. Never `acceptance.keys`: those are what the
-   join installs. No holder, or one of the wrong kind, is `unauthenticated`; a
-   store that cannot be read is `unavailable`.
+   join installs. An organization the store does not hold may only `join`: the
+   record of `acceptance.enterprise` must have `acceptance.invite`, in any state,
+   and the signer must be one of `acceptance.keys`, since the store has no other
+   key for it. A used, withdrawn or expired
+   invite is then refused with its own reason once the proof passes, before
+   the join is decided or audited.
+   No such invite, no holder for another call, or a holder of the wrong kind is
+   `unauthenticated` and writes nothing; a store that cannot be read is
+   `unavailable`.
 4. **Claim.** The statement's claim equals `claim(&CallerProof::expected(
    observed, organization, issued_at_ms, nonce))`, with organization and issue
    time from the envelope; this compares channel, audience, request, nonce and
@@ -433,18 +448,16 @@ request hash covers it: a join has no separate proof.
    `session_invalid`, or `unavailable` when the verifier cannot be reached.
 
 The result is `Caller::Organization(org)` or `Caller::Admin { person, via,
-enterprise }`. Whether that caller may act stays in Cedar. Before a joining
-organization sends `enterprise.join`, the authority operator registers its
-enterprise of one (`of-one-<org>` and its statement verification key) in the
-served store via `nessa enterprise found --of-one` or `nessa enterprise
-register-org` (alongside adding the organization's workload root to
-`NESSA_ENTERPRISE_CLIENT_ROOTS`); an unregistered organization's join answers
-`unauthenticated` (fail closed), preserving `CallerProof`'s rule that a join
-never trusts keys supplied in `acceptance.keys`. Model
+enterprise }`. Whether that caller may act stays in Cedar. An invite is all
+a joining organization needs: nobody registers it, its keys or its certificates
+first. Whoever holds an invite can join as any organization the store does not
+hold, so an invite is a secret until it is used, and it can never take over an
+organization the store holds. Model
 `CallerProof` (`docs/state/services/enterprise/caller-proof.md`): ChannelBound,
 OrganizationBound (stated over what the organization sent: audience, key, join
 key and claim comparison each have a control that breaks it),
-AdminIntentBound, AdminRelayedByOwnOrg and OnceWithinTerm.
+AdminIntentBound, AdminRelayedByOwnOrg, NewcomerInvited, NewcomerKeysProven and
+OnceWithinTerm.
 
 ## 7. Product methods
 
@@ -630,42 +643,35 @@ old one. An organization that fetched no view in that window fails TLS
   Signer: `AuthoritySigner::ensure` on the deployment secrets. Settings:
   `NESSA_ENTERPRISE_LISTEN` (address), `NESSA_ENTERPRISE_PUBLIC_ORIGIN` (the
   `AuthorityAddress.origin`, also the caller proof's audience: one origin
-  setting), `NESSA_ENTERPRISE_CLIENT_ROOTS` (PEM bundle of member deployments'
-  workload roots), optional `NESSA_ENTERPRISE_NEXT_TLS_ROOT` (PEM). The serving
+  setting), optional `NESSA_ENTERPRISE_NEXT_TLS_ROOT` (PEM). The serving
   chain comes from the deployment's workload credentials, and its root's SPKI
   hash is `AuthorityAddress.tls_root_sha256`. `POST /call` decodes the frame,
   runs `CallerCheck` with the connection's leaf hash, then `AuthorityCalls`.
   HTTP answers: a body that is not a request frame is 400 with a plain-text
   reason; a response that does not encode is 500; every decoded request gets a
   200 frame with its id, so `unauthenticated`, `not_allowed` and `unavailable` (a
-  store fault, or the lease lost mid-call) are frames. A missing or untrusted
-  client certificate fails the handshake. Losing the lease closes the listener.
+  store fault, or the lease lost mid-call) are frames. A missing client
+  certificate fails the handshake. Losing the lease closes the listener.
+  Anyone may connect, so serve holds a bounded number of connections, each for a
+  bounded time, and a bounded number of request bytes at once (`ServeLimits`).
   Each term start begins the leave finisher (ENT-1c-vii), reconciles the
   rotation audit and empties the nonce seen set. Serve neither reads nor
   refuses `NESSA_IDENTITY_*`; section 1's refusal is a served enterprise's
   gateway's.
 - `nessa enterprise found --id --name --issuer --client --membership
-  --founder-subject`: an operator one-shot under the lease that founds one
+  --first-organization-name`: an operator one-shot under the lease that founds one
   served enterprise through `EnterpriseStore::found` with `Actor::Authority`
-  and prints the `Founded` answer as JSON on stdout. It refuses an id already
+  and prints `{ enterprise, revision, invite }` as JSON on stdout. It refuses an id already
   used. A product process never founds on start. A new enterprise holds no
-  organization, so no admin can relay a change yet (section 6, step 6 needs
-  the admin to be a member of the relaying organization): `found
-  --first-organization-name <name>` therefore also commits the first invite in
-  the same run, as `Actor::Authority` with the operator as initiator in its
-  audit, and prints its invite token and fingerprint. The founder's own
-  organization joins with that token (`enterprise.join`); its join lists the
-  founder, who resolves through the founder binding to the founder's person,
-  and from then on the founder relays admin changes through that organization.
+  organization and names no admin, so the same run commits the first invite, as
+  `Actor::Authority` with the operator as initiator in its audit, and prints its
+  invite token and fingerprint as `invite`. The person who joins with it
+  (`enterprise.join`), or with any other invite the operator issued before
+  anyone joined, becomes the enterprise's admin and relays admin changes through
+  their organization from then on.
   `nessa enterprise invite --organization-name <name>` (same lease and audit)
   issues another invite while no admin can, for example after the last admin's
   organization left.
-- `nessa enterprise register-org --enterprise <id> --organization <org> --key
-  <base64url> [--of-one <id>]`: an operator one-shot under the lease that
-  registers a joining organization's enterprise of one (defaulting to
-  `of-one-<org>`) and its statement verification key in the served store before
-  the organization sends `enterprise.join` (also available at founding via
-  `nessa enterprise found --of-one <org>=<key>`).
 - `nessa enterprise rotate-key`: runs only with every serve replica stopped
   (the leader and every standby); it takes the lease with
   `leader::lead_now(Wait::No)` and otherwise fails with "another replica leads
@@ -699,9 +705,9 @@ old one. An organization that fetched no view in that window fails TLS
   fixture organization, signs every call with a caller proof, dials over mTLS
   and pins the server root from the invite token. Admin calls carry an ID token
   from the eval OIDC issuer with `nonce = base64url(intent)`.
-- The fixture organizations' enterprises of one are registered with `nessa
-  enterprise found --of-one <org>=<key>` (the same operator command used in
-  production).
+- The fixture founds with `nessa enterprise found` and joins its organizations
+  with operator invites, as in production; its first organization's join names
+  the eval admin.
 
 ### Crate layout
 

@@ -1,0 +1,205 @@
+{
+  "methods": {
+    "connection.authenticate": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "connection.get": {
+      "changes": false,
+      "repeat": "safe"
+    },
+    "connection.refresh": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "gateway.getHealth": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
+    "gateway.getReach": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
+    "gateway.getActivity": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
+    "gateway.drain": {
+      "changes": true,
+      "repeat": "once",
+      "errors": []
+    },
+    "gateway.reopen": {
+      "changes": true,
+      "repeat": "once",
+      "errors": []
+    },
+    "window.openTab": {
+      "changes": true,
+      "repeat": "once"
+    },
+    "window.show": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["not_found"]
+    },
+    "follows.stop": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
+    "gateway.setAutoContinue": {
+      "changes": true,
+      "repeat": "once",
+      "errors": []
+    },
+    "window.publish": {
+      "changes": true,
+      "repeat": "once",
+      "errors": []
+    },
+    "window.answer": {
+      "changes": true,
+      "repeat": "once",
+      "errors": []
+    },
+    "window.arrange": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "session_not_found",
+        "window_unavailable",
+        "window_busy",
+        "window_not_answering",
+        "audit_unavailable",
+        "session_not_listed",
+        "not_on_screen",
+        "tab_not_found",
+        "no_session_list",
+        "no_session_focused",
+        "no_room",
+        "covered"
+      ]
+    },
+    "window.closePane": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "session_not_found",
+        "window_unavailable",
+        "window_busy",
+        "window_not_answering",
+        "audit_unavailable",
+        "session_not_listed",
+        "not_on_screen",
+        "tab_not_found",
+        "no_session_list",
+        "no_session_focused",
+        "no_room",
+        "covered"
+      ]
+    },
+    "previews.open": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["preview_unavailable", "preview_service_unavailable", "preview_limit"]
+    },
+    "terminals.open": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "project_not_found",
+        "session_not_found",
+        "terminal_folder_missing",
+        "terminal_limit_reached",
+        "terminal_start_failed",
+        "terminal_not_found"
+      ]
+    },
+    "terminals.list": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
+    "terminals.attach": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["terminal_not_found", "terminal_limit_reached"]
+    },
+    "terminals.focus": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["terminal_not_found"]
+    },
+    "terminals.fit": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["terminal_not_found"]
+    },
+    "terminals.detach": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["terminal_not_found"]
+    },
+    "terminals.write": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["terminal_not_found"]
+    },
+    "terminals.getHistory": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["terminal_not_found"]
+    },
+    "terminals.getText": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["terminal_not_found", "terminal_limit_reached"]
+    },
+    "terminals.close": {
+      "changes": true,
+      "repeat": "safe",
+      "ends": "terminalId",
+      "errors": ["terminal_not_found", "terminal_resume_unavailable"]
+    },
+    "terminals.rename": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["terminal_not_found", "terminal_closing", "terminal_resume_unavailable"]
+    },
+    "terminals.getResumeSettings": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
+    "terminals.setResumeSettings": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "terminal_resume_unavailable",
+        "terminal_resume_rule_limit_reached",
+        "terminal_resume_rule_invalid"
+      ]
+    },
+    "terminals.deleteSaved": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["terminal_not_found", "terminal_resume_unavailable"]
+    },
+    "window.get": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    }
+  },
+  "errorDetails": {
+    "terminal_resume_rule_invalid": {
+      "shape": "TerminalResumeRuleDetails",
+      "always": true
+    }
+  },
+  "errorGroups": {}
+}

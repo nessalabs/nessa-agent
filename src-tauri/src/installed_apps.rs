@@ -13,12 +13,11 @@ use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 
 use crate::app_grant_audit::FileGrantAudit;
 use crate::app_launchers::AppLaunchers;
-use crate::composition::HostDependencies;
+use crate::composition::InstalledAppDeps;
 use crate::desktop_window::DESKTOP_WINDOW;
 use crate::host;
 
 const WATCH_EVERY: Duration = Duration::from_millis(750);
-const RENEW_BEFORE: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 pub struct HandedPackage {
@@ -87,7 +86,6 @@ pub trait Launchers: Send + Sync {
     fn placed(&self) -> Vec<String>;
     fn running(&self) -> Vec<String>;
     fn keep_credential(&self, app: &str, record: &[u8]) -> Result<(), String>;
-    fn credential(&self, app: &str) -> Option<Vec<u8>>;
     fn record(&self, app: &str) -> Option<VerifiedPackage>;
     fn forget_credential(&self, app: &str) -> Result<(), String>;
     fn keep_grants(&self, app: &str, grants: &[u8]) -> Result<(), String>;
@@ -176,7 +174,6 @@ pub struct InstalledApps {
     policy: Arc<dyn AppDesktopPolicyEvaluator>,
     audit: Arc<dyn GrantAudit>,
     gateway: GatewayPlace,
-    clock: Arc<dyn WallClock>,
     changing: Mutex<()>,
 }
 
@@ -187,7 +184,6 @@ impl InstalledApps {
         policy: Arc<dyn AppDesktopPolicyEvaluator>,
         audit: Arc<dyn GrantAudit>,
         gateway: GatewayPlace,
-        clock: Arc<dyn WallClock>,
     ) -> Self {
         Self {
             launchers,
@@ -195,7 +191,6 @@ impl InstalledApps {
             policy,
             audit,
             gateway,
-            clock,
             changing: Mutex::new(()),
         }
     }
@@ -568,18 +563,6 @@ impl InstalledApps {
         self.launchers.keep_credential(app_id, &bytes)
     }
 
-    pub fn has_credential(&self, app_id: &str) -> bool {
-        let Some(now) = self.clock.now() else {
-            return false;
-        };
-        is_app(app_id)
-            && self
-                .launchers
-                .credential(app_id)
-                .and_then(|bytes| AppCredentialRecord::decode(&bytes).ok())
-                .is_some_and(|record| record.lasts_past(now, RENEW_BEFORE.as_secs()))
-    }
-
     pub fn watch(self: &Arc<Self>) {
         let apps = Arc::downgrade(self);
         thread::Builder::new()
@@ -660,7 +643,6 @@ pub fn native_installed_apps(
         Arc::new(policy),
         Arc::new(FileGrantAudit::new(config.clone(), Arc::new(SystemClock))),
         gateway,
-        Arc::new(SystemClock),
     ));
     apps.watch();
     Some(apps)
@@ -674,7 +656,7 @@ pub(crate) fn only_desktop(window: &WebviewWindow) -> Result<(), String> {
     }
 }
 
-fn installed(deps: &HostDependencies) -> Result<Arc<InstalledApps>, String> {
+fn installed(deps: &InstalledAppDeps) -> Result<Arc<InstalledApps>, String> {
     deps.installed_apps
         .clone()
         .ok_or_else(|| "apps can't be placed on this computer".into())
@@ -683,7 +665,7 @@ fn installed(deps: &HostDependencies) -> Result<Arc<InstalledApps>, String> {
 #[tauri::command]
 pub async fn installed_app_accept(
     window: WebviewWindow,
-    deps: State<'_, HostDependencies>,
+    deps: State<'_, InstalledAppDeps>,
     app_id: String,
     package: HandedPackage,
     digest: String,
@@ -720,7 +702,7 @@ fn runs_sentence(manifest: &PackageManifest) -> String {
 }
 
 async fn blocking<T: Send + 'static>(
-    deps: &HostDependencies,
+    deps: &InstalledAppDeps,
     work: impl FnOnce(&InstalledApps) -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
     let apps = installed(deps)?;
@@ -732,7 +714,7 @@ async fn blocking<T: Send + 'static>(
 #[tauri::command]
 pub async fn installed_app_place(
     window: WebviewWindow,
-    deps: State<'_, HostDependencies>,
+    deps: State<'_, InstalledAppDeps>,
     app_id: String,
     package: HandedPackage,
     digest: String,
@@ -744,7 +726,7 @@ pub async fn installed_app_place(
 #[tauri::command]
 pub async fn installed_app_open(
     window: WebviewWindow,
-    deps: State<'_, HostDependencies>,
+    deps: State<'_, InstalledAppDeps>,
     app_id: String,
     package: HandedPackage,
     digest: String,
@@ -756,7 +738,7 @@ pub async fn installed_app_open(
 #[tauri::command]
 pub async fn installed_app_stop(
     window: WebviewWindow,
-    deps: State<'_, HostDependencies>,
+    deps: State<'_, InstalledAppDeps>,
     app_id: String,
 ) -> Result<(), String> {
     only_desktop(&window)?;
@@ -766,7 +748,7 @@ pub async fn installed_app_stop(
 #[tauri::command]
 pub async fn installed_app_remove(
     window: WebviewWindow,
-    deps: State<'_, HostDependencies>,
+    deps: State<'_, InstalledAppDeps>,
     app_id: String,
 ) -> Result<(), String> {
     only_desktop(&window)?;
@@ -776,7 +758,7 @@ pub async fn installed_app_remove(
 #[tauri::command]
 pub async fn installed_app_keep_only(
     window: WebviewWindow,
-    deps: State<'_, HostDependencies>,
+    deps: State<'_, InstalledAppDeps>,
     app_ids: Vec<String>,
 ) -> Result<Vec<String>, String> {
     only_desktop(&window)?;
@@ -786,7 +768,7 @@ pub async fn installed_app_keep_only(
 #[tauri::command]
 pub async fn installed_app_credential(
     window: WebviewWindow,
-    deps: State<'_, HostDependencies>,
+    deps: State<'_, InstalledAppDeps>,
     app_id: String,
     credential: String,
     expires_at: Option<u64>,
@@ -799,19 +781,9 @@ pub async fn installed_app_credential(
 }
 
 #[tauri::command]
-pub async fn installed_app_has_credential(
-    window: WebviewWindow,
-    deps: State<'_, HostDependencies>,
-    app_id: String,
-) -> Result<bool, String> {
-    only_desktop(&window)?;
-    blocking(&deps, move |apps| Ok(apps.has_credential(&app_id))).await
-}
-
-#[tauri::command]
 pub async fn installed_app_grants(
     window: WebviewWindow,
-    deps: State<'_, HostDependencies>,
+    deps: State<'_, InstalledAppDeps>,
     app_id: String,
 ) -> Result<GrantsView, String> {
     only_desktop(&window)?;
@@ -821,7 +793,7 @@ pub async fn installed_app_grants(
 #[tauri::command]
 pub async fn installed_app_set_grant(
     window: WebviewWindow,
-    deps: State<'_, HostDependencies>,
+    deps: State<'_, InstalledAppDeps>,
     app_id: String,
     request: String,
     on: bool,
@@ -844,7 +816,7 @@ pub async fn installed_app_set_grant(
 #[tauri::command]
 pub async fn installed_app_running(
     window: WebviewWindow,
-    deps: State<'_, HostDependencies>,
+    deps: State<'_, InstalledAppDeps>,
 ) -> Result<Vec<String>, String> {
     only_desktop(&window)?;
     blocking(&deps, |apps| Ok(apps.running())).await
@@ -977,7 +949,7 @@ mod tests {
     #[test]
     fn every_grant_change_is_kept_with_why_and_who() {
         let kept = Arc::new(Kept::default());
-        let (_dir, _system, apps) = host_kept(clock(), kept.clone());
+        let (_dir, _system, apps) = host_kept(kept.clone());
         let (package, digest) = asking("notes", "1.0.0");
         place_installed(&apps, "notes", package.clone(), &digest);
         apps.set_grant("notes", "tray", false, None).unwrap();
@@ -1016,7 +988,7 @@ mod tests {
     #[test]
     fn a_grant_whose_record_is_not_kept_is_undone_and_a_revoke_stays() {
         let kept = Arc::new(Kept::default());
-        let (_dir, _system, apps) = host_kept(clock(), kept.clone());
+        let (_dir, _system, apps) = host_kept(kept.clone());
         let (package, digest) = asking("notes", "1.0.0");
         apps.place("notes", package, &digest).unwrap();
         apps.set_grant("notes", "tray", true, None).unwrap();
@@ -1158,20 +1130,6 @@ mod tests {
         }
     }
 
-    const NOW: u64 = 1_795_852_800;
-
-    struct Fixed(Option<u64>);
-
-    impl WallClock for Fixed {
-        fn now(&self) -> Option<u64> {
-            self.0
-        }
-    }
-
-    fn clock() -> Arc<dyn WallClock> {
-        Arc::new(Fixed(Some(NOW)))
-    }
-
     fn place() -> GatewayPlace {
         GatewayPlace {
             stage: "dev".into(),
@@ -1233,31 +1191,17 @@ mod tests {
     }
 
     fn host() -> (tempfile::TempDir, Arc<System>, InstalledApps) {
-        host_at(clock())
+        host_kept(Arc::new(Kept::default()))
     }
 
-    fn host_at(clock: Arc<dyn WallClock>) -> (tempfile::TempDir, Arc<System>, InstalledApps) {
-        host_kept(clock, Arc::new(Kept::default()))
-    }
-
-    fn host_kept(
-        clock: Arc<dyn WallClock>,
-        kept: Arc<Kept>,
-    ) -> (tempfile::TempDir, Arc<System>, InstalledApps) {
+    fn host_kept(kept: Arc<Kept>) -> (tempfile::TempDir, Arc<System>, InstalledApps) {
         let dir = tempfile::tempdir().unwrap();
         let built = dir.path().join("nessa-app-host");
         std::fs::write(&built, b"host").unwrap();
         let launchers =
             AppLaunchers::new(Layout::Folder, dir.path().join("apps"), None, built, None);
         let system = Arc::new(System::default());
-        let apps = InstalledApps::new(
-            Arc::new(launchers),
-            system.clone(),
-            policy(),
-            kept,
-            place(),
-            clock,
-        );
+        let apps = InstalledApps::new(Arc::new(launchers), system.clone(), policy(), kept, place());
         (dir, system, apps)
     }
 
@@ -1284,9 +1228,6 @@ mod tests {
         }
         fn keep_credential(&self, app: &str, record: &[u8]) -> Result<(), String> {
             self.0.keep_credential(app, record)
-        }
-        fn credential(&self, app: &str) -> Option<Vec<u8>> {
-            self.0.credential(app)
         }
         fn record(&self, app: &str) -> Option<VerifiedPackage> {
             self.0.record(app)
@@ -1334,7 +1275,6 @@ mod tests {
             policy(),
             Arc::new(Kept::default()),
             place(),
-            clock(),
         );
         assert!(apps.set_grant("notes", "localCode", false, None).is_err());
         assert!(apps.grants("notes").unwrap().granted.is_empty());
@@ -1362,16 +1302,6 @@ mod tests {
     }
 
     #[test]
-    fn a_clock_that_cannot_be_read_has_the_credential_issued_again() {
-        let (_dir, _system, apps) = host_at(Arc::new(Fixed(None)));
-        let (package, digest) = starter_with("notes", Some(ServerRuntime::Node));
-        place_installed(&apps, "notes", package, &digest);
-        apps.hand_credential("notes", "secret".into(), Some(NOW + 365 * 24 * 60 * 60))
-            .unwrap();
-        assert!(!apps.has_credential("notes"));
-    }
-
-    #[test]
     fn a_dynamic_app_keeps_its_credential_private() {
         let (dir, _system, apps) = host();
         assert!(apps
@@ -1379,17 +1309,8 @@ mod tests {
             .is_err());
         let (package, digest) = starter_with("notes", Some(ServerRuntime::Node));
         place_installed(&apps, "notes", package.clone(), &digest);
-        assert!(!apps.has_credential("notes"));
-        let month = RENEW_BEFORE.as_secs();
-        apps.hand_credential("notes", "soon".into(), Some(NOW + month))
+        apps.hand_credential("notes", "secret".into(), Some(1_827_388_800))
             .unwrap();
-        assert!(!apps.has_credential("notes"));
-        apps.hand_credential("notes", "later".into(), Some(NOW + month + 1))
-            .unwrap();
-        assert!(apps.has_credential("notes"));
-        apps.hand_credential("notes", "secret".into(), Some(NOW + 365 * 24 * 60 * 60))
-            .unwrap();
-        assert!(apps.has_credential("notes"));
         let kept = dir
             .path()
             .join("apps")
@@ -1415,8 +1336,6 @@ mod tests {
         let (plain, plain_digest) = starter("notes");
         apps.place("notes", plain, &plain_digest).unwrap();
         assert!(!kept.exists());
-        assert!(!apps.has_credential("notes"));
-        assert!(!apps.has_credential("Not An App"));
     }
 
     #[test]
@@ -1496,9 +1415,6 @@ mod tests {
         fn keep_credential(&self, _app: &str, _record: &[u8]) -> Result<(), String> {
             Ok(())
         }
-        fn credential(&self, _app: &str) -> Option<Vec<u8>> {
-            None
-        }
         fn record(&self, _app: &str) -> Option<VerifiedPackage> {
             None
         }
@@ -1531,7 +1447,6 @@ mod tests {
             policy(),
             Arc::new(Kept::default()),
             place(),
-            clock(),
         );
         (launchers, system, apps)
     }

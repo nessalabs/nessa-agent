@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_auth::domain::Owner;
+use nessa_auth_ports::domain::Owner;
 use nessa_contract_work::methods::{
     IssuesGetSource, IssuesGetSourceError, IssuesSetSource, IssuesSetSourceError, IssuesSyncSource,
     IssuesSyncSourceError,

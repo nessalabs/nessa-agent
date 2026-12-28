@@ -11,8 +11,8 @@ use nessa_artifacts::{
     domain::{Place, ProjectId},
     infrastructure::{MemoryBytes, MemoryRecords},
 };
-use nessa_auth::domain::AppNamespace;
 use nessa_auth_core::{OrganizationId, Owner, PrincipalId};
+use nessa_auth_ports::domain::AppNamespace;
 use nessa_chat_artifacts::ChatArtifacts;
 use nessa_chat_ports::{
     ChatAdmission, ChatArtifactAction, ChatCaller, ChatDeleted, ChatDeletionDisposition, ChatFacts,

@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_auth::application::ports::{AccessReader, Clock};
+use nessa_auth_ports::application::ports::{AccessReader, Clock};
 use nessa_conversation::application::RulePrincipal;
 use nessa_gateway_frame::Caller;
 use nessa_product_values::SharedRefusal;

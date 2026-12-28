@@ -42,6 +42,7 @@ fn companion(app: Option<&str>, view: &str, title: &str) -> KeptCompanion {
         signed_in: someones(),
         set_for: PrincipalId::new("person").unwrap(),
         organization: OrganizationId::new("org").unwrap(),
+        last_use: None,
     }
 }
 
@@ -64,6 +65,19 @@ fn spec_companion_001_set_again_keeps_the_place() {
     }
     assert_eq!(titles(&companions, &chat(1)), ["A2", "B"]);
     assert!(companions.kept(&chat(2)).is_empty());
+}
+
+#[test]
+fn spec_lent_011_a_uses_number_is_the_time_or_one_more_than_the_last() {
+    let companions = Companions::default();
+    let phone = companion(None, "phone", "Phone");
+    companions.set(&chat(1), phone.clone()).unwrap();
+    for (now, number) in [(500, 500), (500, 501), (400, 502), (900, 900)] {
+        let used = companions.used(&chat(1), &phone, "tap", Vec::new(), now);
+        assert_eq!(used, Some(number));
+        let last = companions.kept(&chat(1)).remove(0).last_use.unwrap();
+        assert_eq!(last.number, number);
+    }
 }
 
 #[test]

@@ -12,6 +12,7 @@ use futures_util::{
 use tokio::task::AbortHandle;
 
 use super::SimulatorError;
+use crate::domain::Spot;
 
 const REMEMBERED: usize = 1_000;
 
@@ -21,7 +22,8 @@ pub struct Request {
     pub by: String,
 }
 
-type Work = BoxFuture<'static, Result<(), SimulatorError>>;
+type Touched = Result<Option<Spot>, SimulatorError>;
+type Work = BoxFuture<'static, Touched>;
 type Answer = Shared<Work>;
 
 struct Asked {
@@ -55,6 +57,16 @@ impl Requests {
         asked: &str,
         work: impl Future<Output = Result<(), SimulatorError>> + Send + 'static,
     ) -> Result<(), SimulatorError> {
+        let work = async { work.await.map(|()| None) };
+        self.touch_once(request, asked, work).await.map(drop)
+    }
+
+    pub(super) async fn touch_once(
+        &self,
+        request: Request,
+        asked: &str,
+        work: impl Future<Output = Touched> + Send + 'static,
+    ) -> Touched {
         self.answer(&request, self.hasher.hash_one(asked), work)?
             .await
     }
@@ -63,7 +75,7 @@ impl Requests {
         &self,
         request: &Request,
         fingerprint: u64,
-        work: impl Future<Output = Result<(), SimulatorError>> + Send + 'static,
+        work: impl Future<Output = Touched> + Send + 'static,
     ) -> Result<Answer, SimulatorError> {
         let mut all = self.asked.lock().unwrap_or_else(PoisonError::into_inner);
         all.retain(|each| each.request != *request || !each.did_nothing());
@@ -92,9 +104,7 @@ impl Requests {
     }
 }
 
-fn whole(
-    work: impl Future<Output = Result<(), SimulatorError>> + Send + 'static,
-) -> (Option<AbortHandle>, Work) {
+fn whole(work: impl Future<Output = Touched> + Send + 'static) -> (Option<AbortHandle>, Work) {
     let mut work = work.boxed();
     if let Some(done) = (&mut work).now_or_never() {
         return (None, ready(done).boxed());

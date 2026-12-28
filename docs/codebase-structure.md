@@ -175,16 +175,17 @@ These additional Nessa-specific invariants must stay true:
 1. `domain/` contains no `tauri`, `serde`-transport, async-runtime, or
    filesystem import.
 2. `main.rs` is the app composition root, and `composition.rs` is what it
-   assembles: one `HostDependencies` holding the settings file, the shortcut
-   cache, the surface credential, the registered gateway, and the release
-   source. Resolution happens at entry points — `setup`, a command's
-   `State<HostDependencies>`, a handler that captured the bundle or resolves it
-   once at the top — and the logic below them takes explicit parameters. OS-specific
-   hosts are injected by `platform::current()`; shared modules never construct a
-   macOS or Linux host. Live objects (menu items, the summon registration slot,
-   the pending update, the announced release, the startup settings snapshot)
-   stay managed state: they
-   are not read from outside the process and have nothing to substitute.
+   assembles: `HostComposition`, which registers narrow domain-scoped Tauri
+   managed states (`GatewayDeps`, `CredentialDeps`, `VaultDeps`,
+   `AttachmentDeps`, `SavingDeps`, `BrowserDeps`, `InstalledAppDeps`,
+   `ShellDeps`, and `UpdateDeps`) at startup via `manage_all`. Resolution
+   happens at entry points — `setup`, a command's narrow `State<'_, *Deps>`,
+   or an event handler that resolves only the slice it needs once at the top —
+   and the logic below them takes explicit parameters. OS-specific hosts are
+   injected by `platform::current()`; shared modules never construct a macOS or
+   Linux host. Live objects (menu items, the summon registration slot, the
+   startup settings snapshot) stay managed state: they are not read from
+   outside the process and have nothing to substitute.
 3. The panel frame is reapplied on every show. Nothing caches a frame across
    shows — that is the bug the design exists to prevent.
 4. The right sidebar’s browser tabs use the workspace chat-panel model. Their address bar and native view placement live in `src/desktop/browser/`. The native child webview is owned by `src-tauri/src/preview_pane.rs`. Enterprise allowlists are `browser-policy.json` in the profile directory, enforced by `EnforcementGate` in `crates/nessa-browser-policy`. The same file is published into the agent read desk and the effect bridge, and a profile wipe reloads it. Any component can mount `BrowserView` and supply an optional stable `BrowserForwardSource`. The Linux gateway checks conversation access and socket ownership in `crates/nessa-gateway-desk/src/previews/`. The desktop owns the laptop listener in `src-tauri/src/preview_forward.rs`. A link pop-up is the same view in a dialog: `browser/model/link-click.ts` decides what a click does, `browser/model/link-preview.ts` holds the one open pop-up, and `browser/live-pages.ts` hands its live page to the tab that keeps it (`browser/model/page-handover.ts`). Each arrangement says where a kept page lands through `LinkLanding`: the project view in `issues/adapters/store/link-landing.ts`, the three-pane view in `workspace/adapters/store/link-commands.ts`. A window a page opens is framed by `browser/popup-window.tsx`; its views are held by `src-tauri/src/preview_pane/popup.rs`. Both kinds of page are swapped for a picture by `browser/use-page-cover.ts`. In the project view a browser tab is drawn by the panes (`workspace/ui/panes/browser-pane.tsx`), and `browser/page-slot.tsx` moves its one mounted view between them. Native host calls go through `src/host/window.ts`. The one line under the bar (a notice, a site's or an agent's question) is `browser-notices.tsx`, and `browser/model/browser-notice.ts` says which notice it is. Bookmarks are decided by `browser/model/bookmarks.ts` and kept by `browser/bookmarks.ts` in the window's storage; `browser/bookmark-button.tsx` saves a page from the bar and from a Recents row's card (`issues/ui/page-row-card.tsx`), and `browser/bookmark-menu.tsx` lists them under More. A card that points at its control is `ui/pointed-card.tsx`. The per-view failure screen lives in `browser-failure.tsx`. The native host observes each renderer’s termination in `preview_pane/content_process.rs`. Enterprise TLS challenges and the passkey fallback are decided in `preview_pane/enterprise.rs`. A swipe between pages is read by `src-tauri/src/preview_pane/swipe.rs` with the page's own answer from `src-tauri/src/browser-swipe.js`, decided by `GestureDesk` in `crates/nessa-browser-contracts`, and given its meaning by `browser/model/page-swipe.ts`; `browser/page-swipe.tsx` draws it. Native host calls go through `src/host/window.ts`. The per-view failure screen lives in `browser-failure.tsx`. The native host observes each renderer’s termination in `preview_pane/content_process.rs`. Enterprise TLS challenges and the passkey fallback are decided in `preview_pane/enterprise.rs`.
@@ -231,10 +232,15 @@ The one boundary that already exists, and the one most likely to rot silently.
 - **One definition of every payload shape, imported by both sides.** Never
   redeclare the shape of a command argument or event on the receiving side. Two
   declarations of the same contract drift with no error anywhere — the compiler
-  is happy on both sides right up until runtime. The names and `PanelSize` live
-  in `host.rs` and `src/host/window.ts`; a test in `host.rs` fails if a name on
-  the host is missing from the shell. Generating one side from the other is the
-  next step if this list grows.
+  is happy on both sides right up until runtime. Command signatures and process
+  roles (`nessa` / `panel` / `both`) live in `src/host/ipc-contract.ts`
+  (`HostCommands`, `HostEvents`), and all Tauri `invoke` / typed `listen` calls
+  go through `invokeHost` / `invokeHostBinary` / `listenHost` in
+  `src/host/ipc.ts` (enforced by `scripts/architecture/tauri-ipc.mjs`, which
+  checks 1:1 parity with `src-tauri/src/lib.rs` and forbids raw `invoke(` calls
+  outside `src/host/ipc.ts`). Event names and `PanelSize` live in `host.rs` and
+  `src/host/window.ts`; a test in `host.rs` fails if a name on the host is
+  missing from the shell.
 - **Every new host call goes through the existing seam and no-ops outside the
   desktop host**, or `pnpm dev` breaks quietly for whoever does design work next.
 - **Pass the first payload in, do not make the shell ask for it.** State the
@@ -2769,8 +2775,14 @@ Cloud auth is reserved but not implemented. See [local auth](guides/local-auth.m
 
 ### Product wire generation
 
-`protocol/product/v1.json` owns product transport shapes and `x-passiveReadTiming`
-phase budgets. Generation publishes the read/delivery phases and their sum with
+`protocol/product/meta.json` and `protocol/product/areas/{shared,people,machines,sessions,work,cloud,desk}/{schema,manifest,names,method-facts,surface-hints}.json`
+own product transport shapes, `x-passiveReadTiming` phase budgets, method/event declarations,
+names, method facts, and surface hints (with generated per-area `surface-catalog.generated.json`
+files alongside each product area). `scripts/product-protocol/load-product.mjs` is the single
+JavaScript loader that assembles the sharded files and rejects duplicate keys across areas.
+`crates/nessa-product-values/build.rs` assembles `meta.json` and `areas/*/{schema,manifest}.json`
+in pure Rust at build time and exports `nessa_product_values::schema::{V1_JSON, MANIFEST_JSON}`.
+Generation publishes the read/delivery phases and their sum with
 the client allowance to both languages. The socket consumes those phases;
 TypeScript passive APIs and the default Rust example consume the request floor.
 Actual API/socket timing and larger-response correlation evidence lives in
@@ -2790,14 +2802,16 @@ refuses a stale schema. The adjacent core-contract tests run through the existin
 product protocol check. Cargo's reported target directory owns artifact location;
 the export builds in its `wire-contract` subdirectory.
 
-`protocol/product/names.json` lists every method, event and permission, the client
+`protocol/product/meta.json` (`names`) and `protocol/product/areas/*/names.json`
+list every method, event and permission, the client
 call of each method, and the words a name may use
 ([one set of names](../design/features/gateway/product-names.md)). A method or
 event without a row there fails the product protocol check.
 `scripts/product-protocol/names.mjs` holds the rules, and `names-input.mjs` reads
 what they compare.
 
-`protocol/product/manifest.json` currently generates method-name constants, the
+`protocol/product/meta.json` (`manifest`) and `protocol/product/areas/*/manifest.json`
+currently generate method-name constants, the
 advertised ready-method list and grant lookup. It does not generate a closed Rust
 method identity or prove gateway dispatch. [ADR 921](adr/todo/921-close-product-method-classification.md)
 proposes that identity while keeping routing, response lanes, execution capacity and paired-admission
@@ -2843,10 +2857,10 @@ the client's static barrel aggregating the per-area method maps under
 `scripts/generate-product-protocol.mjs` writes the generated Rust and TypeScript
 files through `scripts/product-protocol/rust-contract.mjs` and
 `scripts/product-protocol/ts-contract.mjs`, using `method-types.mjs` for method
-row shapes, `method-facts.mjs` to check `protocol/product/method-facts.json`
+row shapes, `method-facts.mjs` to check `protocol/product/areas/*/method-facts.json`
 (what a method changes, what a repeat does, and which errors are its own) for
 `product-method-rules.ts` and `areas/*/method-rules.ts`, `method-groups.mjs` for
-which group and action each method is from `protocol/product/names.json` (and
+which group and action each method is from `protocol/product/areas/*/names.json` (and
 which a plugin may call) in `product-groups.ts` and `areas/*/groups.ts`, and
 `method-errors.mjs` for the enum each handler takes its codes from: the error
 type of a method that does not list its own, and the limit for one that does.

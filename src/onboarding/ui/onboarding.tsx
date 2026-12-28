@@ -1,4 +1,5 @@
 import * as React from "react"
+import "./setup.css"
 import type { AgentApiKeySink } from "../application/ports"
 import { AgentApiKeyAuditWarning, useAgentApiKeySave } from "./agent-api-key-save"
 import { AgentApiKeyForm } from "./agent-api-key-form"

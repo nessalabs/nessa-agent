@@ -10,9 +10,10 @@ summary: "Every call to a served authority carries one proof: an organization
   fresh nonce and, for an enterprise admin, the change at its revision. The
   authority rebuilds the claim from what it observed and checks, in one order,
   the channel, the statement, a key the store already holds for that
-  organization (for a join, its enterprise of one's), the claim, the nonce and
-  the admin's ID token, whose nonce is that change's intent and whose person is
-  a member of the relaying organization."
+  organization (for a join, its enterprise of one's; an organization it does not
+  hold joins with an issued invite and the keys it brings), the claim, the nonce
+  and the admin's ID token, whose nonce is that change's intent and whose person
+  is a member of the relaying organization."
 sources:
   - docs/state/tla/services/enterprise/CallerProof.tla
   - docs/design/enterprise-layer/contracts.md
@@ -27,7 +28,8 @@ model:
   config: tla/services/enterprise/CallerProof.cfg
   steps:
     Init: "No call has been made; the store holds A's key and B's key; A and B share
-      one deployment's connection."
+      one deployment's connection. The run follows A, or N, which the store does
+      not hold."
     MakeCall: "A signs a proof over its channel, an authority, a request and a fresh
       nonce, and sends the call to that authority."
     MakeAdminCall: "A's admin asks for a change and an ID token whose nonce is its
@@ -37,20 +39,23 @@ model:
     RelayForOtherChange: "A's gateway relays its admin's token with another change,
       under a fresh proof of its own over that change."
     Accept: "The authority runs the check on a frame A sent, a frame the hostile
-      party altered or resent, or one it built and signed itself."
+      party altered or resent, one it built and signed itself, or the join of an
+      organization the store does not hold."
     NewTerm: "A new leader starts with an empty seen set."
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-18T03:05:59.644Z
+  date: 2026-12-28T03:49:42.475Z
   config: tla/services/enterprise/CallerProof.cfg
-  modelDigest: 2c5e4dbd06a23c5c3915d77bc1b25ee8aa358330c8f7cfba7e71955f1d1957a9
-  states: 246
+  modelDigest: 126f465d390299fdd19aed97b84a800c4ca094d3d8e11c217b6ae5adfe6e430c
+  states: 266
   held:
     - TypeOK
     - ChannelBound
     - OrganizationBound
     - AdminIntentBound
     - AdminRelayedByOwnOrg
+    - NewcomerInvited
+    - NewcomerKeysProven
     - OnceWithinTerm
     - Witness
   broke: []
@@ -58,9 +63,11 @@ modelCheck:
 ---
 # Accept a call to the served authority only from who it proves to be
 
-A served authority answers organization gateways over mutual TLS. TLS proves
-that the caller is a member deployment's workload. It does not say which
-organization acts, and one deployment can host many organizations. This page
+A served authority answers organization gateways over mutual TLS. It accepts
+any client certificate: the handshake proves only that the caller holds that
+certificate's key, which gives the connection an identity the proof can name.
+It says nothing about which organization acts, and one deployment can host many
+organizations. This page
 owns how the authority decides who a call is from: the claim an organization
 signs, and the order in which the authority checks it.
 
@@ -94,9 +101,9 @@ connection, authority, organization, request and change.
 ```mermaid
 stateDiagram-v2
     [*] --> Channel
-    Channel --> Statement: client certificate under the member roots
+    Channel --> Statement: any client certificate whose key the handshake proves
     Statement --> Key: envelope opens, kind EnterpriseCall, current, at most 60 s
-    Key --> Claim: signer in the keys the store holds for the organization
+    Key --> Claim: signer in the keys the store holds for the organization, or an unknown one joins with an issued invite and its own keys
     Claim --> Nonce: expected claim matches
     Nonce --> Session: (organization, nonce) not seen this term
     Session --> Accepted: admin token checks, or not an admin call
@@ -115,6 +122,14 @@ stateDiagram-v2
   enterprise of one that holds the joining organization now, which must be the
   one the acceptance names. Never the keys the acceptance brings: those are
   what the join installs.
+- **An organization nobody holds.** It may only join, only the enterprise its
+  acceptance names, and only when that enterprise's record has the invite it
+  brings. Its proof is then checked against the keys it brings, so it installs
+  only keys it can sign with. The invite is what lets it in: whoever holds one
+  chooses which unknown organization to join as, and cannot touch one the
+  store already holds. A used, withdrawn or expired invite passes this check
+  and is refused by the join itself, which leaves that refusal in the audit. A
+  caller with no invite writes nothing.
 - **Nonce.** The seen set is in memory, one per term, and drops an entry once
   its statement has expired. A new leader starts empty. Within the statement's
   60 seconds a replay to the new leader can only come over the same
@@ -142,6 +157,9 @@ the check's own inputs, so each one says what the check is for.
   ID token asked for.
 - `AdminRelayedByOwnOrg`: every accepted admin change was relayed by an
   organization the admin is a member of.
+- `NewcomerInvited`: an organization the store does not hold is accepted only to
+  join, and only with an invite the authority issued.
+- `NewcomerKeysProven`: such a join is signed by one of the keys it brings.
 - `OnceWithinTerm`: no (organization, nonce) is accepted twice in one term.
 
 ## What the model shows
@@ -155,9 +173,13 @@ the check's own inputs, so each one says what the check is for.
   A's proof and sends it with another request or change.
 - **The key comes from the organization the call names.** Looked up among
   every organization's keys, B signs a call naming A.
-- **A join is checked against the store, not the acceptance.** Checked against
-  the keys the acceptance brings, the hostile workload joins as A with a key it
-  made.
+- **A known organization's join is checked against the store, not the
+  acceptance.** Checked against the keys the acceptance brings, the hostile
+  workload joins as A with a key it made, even though its own invite is good.
+- **An unknown organization needs an invite.** Without that, anyone who can
+  reach the authority joins.
+- **An unknown organization signs with the keys it brings.** Without that, the
+  hostile workload installs N's key in a join N never made.
 - **The token's nonce binds the change.** Without the comparison, A's gateway
   relays its admin's token for another change.
 - **The admin must be a member of the relaying organization.** Without it, B
@@ -178,6 +200,13 @@ also refused by the seen set or the ID token, so another request is the case
 only the claim stops), calls it signs itself naming A, joins M signs as A
 listing its own key in the acceptance, and
 admin frames carrying any token it saw, relayed by B for either organization.
+A third organization N is honest and unknown to the store: it brings an issued
+invite and signs its join with the key it brings, over its own connection. The
+hostile party resends that join over M's connection, and signs joins of its own
+as N, with its own key or N's in the acceptance and with its own issued invite
+or one nobody issued. The store stays fixed, so N does not become known here;
+what a join writes is the organization set's. A run follows A or N, never both,
+because the check keeps nothing that two organizations share.
 B acting as itself is B's own business and is not followed. Each frame's
 request, parameters and intent are abstract values. The store's keys are
 fixed: A's row holds A's key, B's holds B's. Two terms. Statement expiry and
@@ -199,9 +228,12 @@ Each control breaks only its own rule.
 | Do not compare the ID token's nonce with the change's intent | `AdminIntentBound` |
 | Accept an admin relayed by an organization they are not a member of | `AdminRelayedByOwnOrg` |
 | Check a join against the keys its acceptance brings | `OrganizationBound` |
+| Let an organization the store does not hold join without an issued invite | `NewcomerInvited` |
+| Do not compare an unknown organization's signer with the keys it brings | `NewcomerKeysProven` |
 | Keep no seen set of (organization, nonce) | `OnceWithinTerm` |
 | Do not compare the frame's request, nonce and change with the claim | `OrganizationBound` |
 | Witness: an honest call is accepted | `Witness` |
 | Witness: an honest join is accepted | `Witness` |
+| Witness: an organization the store does not hold joins with an invite | `Witness` |
 | Witness: an admin change is accepted | `Witness` |
 | Witness: a call accepted in one term is accepted again after a new leader | `Witness` |

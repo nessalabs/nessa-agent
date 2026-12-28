@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_auth::domain::{OrganizationId, Owner as WorkOwner, PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, Owner as WorkOwner, PrincipalId};
 use nessa_conversation::application::{ConversationCaller, ConversationError, ConversationService};
 use nessa_session_view::domain::ConversationId;
 use nessa_workflows::{

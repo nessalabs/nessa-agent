@@ -119,6 +119,22 @@ pub fn checked_load(
     load.into_checked(id)
 }
 
+/// The checked continuation of an unfinished load too, which
+/// [`SessionLoad::into_published`] refuses. Only an exact retry of the original
+/// save may use it.
+pub fn checked_load_continuation(
+    load: SessionLoad,
+    id: &SessionId,
+) -> Result<
+    (
+        crate::agent_execution::sessions::records::continuation::Continuation,
+        SessionSaveGeneration,
+    ),
+    StorageError,
+> {
+    load.into_checked_continuation(id)
+}
+
 /// A review's answer as the controller records it, for a test that plays the
 /// provider. Production code gets one from the controller.
 #[cfg(feature = "test-support")]

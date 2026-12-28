@@ -1,7 +1,7 @@
 use std::{sync::Arc, time::Duration};
 
 use async_trait::async_trait;
-use nessa_auth::application::session::AuthenticatedSession;
+use nessa_auth_ports::application::session::AuthenticatedSession;
 use nessa_gateway_follows::{Followed, NotRead, Place, Read, Woken};
 use nessa_gateway_frame::not_admitted;
 use nessa_product_values::SharedRefusal;

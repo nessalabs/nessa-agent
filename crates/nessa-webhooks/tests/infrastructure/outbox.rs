@@ -5,7 +5,9 @@ use crate::application::{
 };
 use crate::domain::{Destination, Observation, Outcome};
 use crate::infrastructure::outbox::stop::SavedStop;
-use nessa_auth::domain::{CredentialId, Initiator, OrganizationId, PrincipalId, RevocationCause};
+use nessa_auth_ports::domain::{
+    CredentialId, Initiator, OrganizationId, PrincipalId, RevocationCause,
+};
 use nessa_conversation_core::ConversationId;
 use nessa_data::local::rusqlite::{Error, ErrorCode};
 use nessa_sync::replication::domain::{Id, Scope};

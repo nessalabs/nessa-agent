@@ -1,4 +1,4 @@
-use super::super::sending::telling::{told_before, Telling};
+use super::super::sending::telling::{Telling, ToldNotes};
 use super::super::{ConversationCaller, ConversationError, ConversationService, LiveConversation};
 use crate::application::{
     AccessAction, ConversationFuture, SettingsAuditRecord, SettingsChange, SettingsOutcome,
@@ -6,7 +6,7 @@ use crate::application::{
 use crate::domain::{
     startable, Channel, ChannelId, StartableAgent, StepAgents, StepPick, StepPicks,
 };
-use nessa_agent_ports::agent_execution::sessions::{NoteCandidates, SessionSnapshot};
+use nessa_agent_ports::agent_execution::sessions::NoteCandidates;
 use nessa_conversation_core::{step_agents::Step, ConversationId};
 use std::sync::{Arc, OnceLock};
 
@@ -41,7 +41,7 @@ pub struct StepAgentBinding {
     changes: tokio::sync::Mutex<()>,
 }
 
-const KEY: &str = "who_does_what";
+pub(in crate::application::service) const KEY: &str = "who_does_what";
 
 impl ConversationService {
     pub fn bind_step_agents(&self, store: Arc<dyn StepAgentStore>) {
@@ -211,10 +211,10 @@ impl ConversationService {
         &self,
         id: &ConversationId,
         live: &LiveConversation,
-        snapshot: &SessionSnapshot,
+        told_notes: &ToldNotes,
         candidates: &mut NoteCandidates,
     ) {
-        if let Err(error) = self.try_tell_steps(id, live, snapshot, candidates).await {
+        if let Err(error) = self.try_tell_steps(id, live, told_notes, candidates).await {
             tracing::warn!(conversation_id = %id, %error, "the main agent was not told who does what");
         }
     }
@@ -223,7 +223,7 @@ impl ConversationService {
         &self,
         id: &ConversationId,
         live: &LiveConversation,
-        snapshot: &SessionSnapshot,
+        told_notes: &ToldNotes,
         candidates: &mut NoteCandidates,
     ) -> Result<(), ConversationError> {
         if self.inner.creating.step_agents.bound().is_none() {
@@ -239,13 +239,13 @@ impl ConversationService {
                 told: None,
             };
             return self
-                .tell_latest(id, live, snapshot, telling, candidates)
+                .tell_latest(id, live, told_notes, telling, candidates)
                 .await;
         }
         let Some(current) = self.told_steps(&channel).await else {
             return Ok(());
         };
-        let told = match told_before(snapshot, KEY) {
+        let told = match told_notes.told_before(KEY) {
             Some(told) => Some(told),
             None if live.agent.settings().instructed() => self.pinned_steps(id).await?,
             None => None,
@@ -255,7 +255,7 @@ impl ConversationService {
             current: Some(current),
             told,
         };
-        self.tell_latest(id, live, snapshot, telling, candidates)
+        self.tell_latest(id, live, told_notes, telling, candidates)
             .await
     }
 }

@@ -78,7 +78,7 @@ async fn channel(endpoint: &Url, ticket: &str, kind: &str) -> Result<Socket, Str
 pub async fn start_forward(
     window: WebviewWindow,
     state: State<'_, Forwards>,
-    dependencies: State<'_, crate::composition::HostDependencies>,
+    dependencies: State<'_, crate::composition::BrowserDeps>,
     key: String,
     endpoint: Url,
     ticket: String,

@@ -11,7 +11,7 @@ use tauri::ipc::{InvokeBody, Request};
 use tauri::{AppHandle, State};
 use tauri_plugin_dialog::DialogExt;
 
-use crate::composition::HostDependencies;
+use crate::composition::SavingDeps;
 pub(crate) use rule::suggested_name;
 pub use rule::SaveDestination;
 use rule::{Begun, Chosen, FileNotSaved, NotSavedReason, LARGEST_PART_BYTES};
@@ -155,7 +155,7 @@ fn let_go_when_idle(sessions: Arc<SaveSessions>, token: String) {
 #[tauri::command]
 pub async fn save_file_begin(
     name: String,
-    deps: State<'_, HostDependencies>,
+    deps: State<'_, SavingDeps>,
 ) -> Result<Begun, FileNotSaved> {
     let token = new_token()?;
     let sessions = deps.save_sessions.clone();
@@ -176,7 +176,7 @@ pub async fn save_file_begin(
 #[tauri::command]
 pub async fn save_file_part(
     request: Request<'_>,
-    deps: State<'_, HostDependencies>,
+    deps: State<'_, SavingDeps>,
 ) -> Result<(), FileNotSaved> {
     let outcome = async {
         let token = request
@@ -196,7 +196,7 @@ pub async fn save_file_part(
 #[tauri::command]
 pub async fn save_file_finish(
     token: String,
-    deps: State<'_, HostDependencies>,
+    deps: State<'_, SavingDeps>,
 ) -> Result<(), FileNotSaved> {
     let sessions = deps.save_sessions.clone();
     logged(on_disk(move || sessions.finish(&token)).await)
@@ -205,7 +205,7 @@ pub async fn save_file_finish(
 #[tauri::command]
 pub async fn save_file_abort(
     token: String,
-    deps: State<'_, HostDependencies>,
+    deps: State<'_, SavingDeps>,
 ) -> Result<(), FileNotSaved> {
     let sessions = deps.save_sessions.clone();
     on_disk(move || {

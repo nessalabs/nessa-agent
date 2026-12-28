@@ -1,3 +1,4 @@
+import { LINKED_DEVICES_POLL_MS, LINKED_DEVICES_SWITCH_WAIT_MS } from "./gateway-defaults"
 import {
   PairingEnrollee,
   PairingRefusalCode,
@@ -242,8 +243,8 @@ export function linkedDevicesGateway(options: {
   const retryMs = options.retryMs ?? 2_000
   const client = () => connected()
   return {
-    pollMs: options.pollMs ?? 4_000,
-    switchWaitMs: options.switchWaitMs ?? 60_000,
+    pollMs: options.pollMs ?? LINKED_DEVICES_POLL_MS,
+    switchWaitMs: options.switchWaitMs ?? LINKED_DEVICES_SWITCH_WAIT_MS,
     follow(handler) {
       let stopped = false
       let off = () => {}

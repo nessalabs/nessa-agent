@@ -60,7 +60,7 @@ export default story(
       assert.match(first.told, /nessa\/look, nessa\/items, nessa\/tap,/)
       const nessa = /`([^`]+) tool`/.exec(first.told)?.[1]
       assert.ok(nessa, "the agent is told the command")
-      const tap = `${nessa} tool nessa/tap '{"x":5000,"y":2500}'`
+      const tap = `${nessa} tool tap '{"x":5000,"y":2500}'`
 
       const used = await turn(
         "Look at it, then tap",
@@ -90,6 +90,39 @@ export default story(
         ],
       )
 
+      const arrow = big.locator("[data-agent-arrow]")
+      await waitFor(
+        async () => (await arrow.count()) && (await arrow.getAttribute("style")),
+        (style) => String(style).includes("translate(50%, 25%)"),
+        abort,
+        "the agent's arrow to show where it tapped",
+      )
+      await turn(
+        "Now tap General",
+        [
+          `items=$(${nessa} tool nessa/items)`,
+          `id=$(echo "$items" | grep -o '[0-9a-f]\\{8\\}-e2')`,
+          `${nessa} tool nessa/tap-item "{\\"elementId\\":\\"$id\\"}"`,
+        ].join("\n"),
+      )
+      assert.deepEqual(phone.did().at(-1), { tapped: "@e2" })
+      await waitFor(
+        async () => (await arrow.count()) && (await arrow.getAttribute("style")),
+        (style) => String(style).includes("translate(50%, 27.5%)"),
+        abort,
+        "the agent's arrow to show where the item was",
+      )
+
+      const glassMoves = () =>
+        arrow
+          .locator("svg")
+          .evaluate((glass) => getComputedStyle(glass).animationName !== "none")
+      await big.locator('[data-agent-arrow="resting"]').waitFor()
+      assert.equal(await glassMoves(), true)
+      await page.emulateMedia({ reducedMotion: "reduce" })
+      assert.equal(await glassMoves(), false)
+      await page.emulateMedia({ reducedMotion: "no-preference" })
+
       await access.click()
       await page.getByRole("menuitemradio", { name: /^Can look/ }).click()
       await big.getByRole("button", { name: "Agent can look" }).waitFor()
@@ -108,7 +141,10 @@ export default story(
       )
       assert.match(looks.told, /nessa\/look, nessa\/items\./)
       assert.match(looks.said, /^looked\n/)
-      assert.match(looks.said, /\nnot_lent: [^\n]*\nrefused\n/)
+      assert.match(
+        looks.said,
+        /\nnot_lent: [^\n]*, it has nessa\/look, nessa\/items\nrefused\n/,
+      )
       assert.equal(phone.did().filter(({ input }) => input === 3).length, 2)
     } finally {
       if (picture) rmSync(picture, { force: true })

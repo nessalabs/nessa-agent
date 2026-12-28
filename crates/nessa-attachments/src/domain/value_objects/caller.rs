@@ -1,5 +1,5 @@
 use crate::domain::AttachmentError;
-use nessa_auth::domain::PrincipalId;
+use nessa_auth_ports::domain::PrincipalId;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Caller {

@@ -49,25 +49,11 @@ export default story(
       const ownerA = sessionA.client
       const ownerB = sessionB.client
 
-      const beforeA = await ownerA.organization.getEnterprise()
-      const beforeB = await ownerB.organization.getEnterprise()
       const keysA = await ownerA.organization.listKeys()
       const keysB = await ownerB.organization.listKeys()
-      const keyA = keysA.items[0]
-      const keyB = keysB.items[0]
-      assert.ok(keyA, "org A exposes a signing key")
-      assert.ok(keyB, "org B exposes a signing key")
 
-      const inviteA = await harness.invite(keysA.organizationName, {
-        organization: keysA.organizationId,
-        key: keyA,
-        ofOne: beforeA.enterpriseId,
-      })
-      const inviteB = await harness.invite(keysB.organizationName, {
-        organization: keysB.organizationId,
-        key: keyB,
-        ofOne: beforeB.enterpriseId,
-      })
+      const inviteA = await harness.invite(keysA.organizationName)
+      const inviteB = await harness.invite(keysB.organizationName)
       const joinedA = await ownerA.organization.joinEnterprise({
         token: inviteA.token,
       })

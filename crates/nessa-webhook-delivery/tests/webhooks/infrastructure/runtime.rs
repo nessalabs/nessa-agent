@@ -1,11 +1,11 @@
 use super::*;
-use nessa_auth::application::credential_admin::CredentialIssuePurpose;
-use nessa_auth::application::dto::{
+use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
+use nessa_auth_adapters::local::{BootstrapRequest, SignInStore};
+use nessa_auth_ports::application::credential_admin::CredentialIssuePurpose;
+use nessa_auth_ports::application::dto::{
     CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
     OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
 };
-use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
-use nessa_auth_adapters::local::{BootstrapRequest, SignInStore};
 use nessa_webhooks::application::{MacKey, RegistrationIntents};
 use nessa_webhooks::domain::Destination;
 use std::task::{Context, Poll, Wake, Waker};

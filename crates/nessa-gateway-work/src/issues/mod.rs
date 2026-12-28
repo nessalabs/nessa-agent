@@ -12,8 +12,8 @@ mod trackers;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_auth::application::owner_moves::OwnerMoves;
-use nessa_auth::domain::Owner;
+use nessa_auth_ports::application::owner_moves::OwnerMoves;
+use nessa_auth_ports::domain::Owner;
 use nessa_contract_work::methods::{
     IssueProvidersCheck, IssueProvidersCloseIssue, IssuesAddComment, IssuesCallSlot,
     IssuesCloseSlot, IssuesCreate, IssuesGet, IssuesGetGithub, IssuesGetSource, IssuesGetText,

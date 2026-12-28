@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_conversation::domain::{
     ChannelDefaults, ChannelFolder, ChannelName, ChannelNotes, ChannelParts, ChannelPath,
     ChannelResources, ChannelTwin, PlaceBox, TwinOf,
@@ -14,7 +14,7 @@ use super::*;
 fn stored(n: u8, notes: &str) -> Channel {
     Channel::new(
         ChannelId::from_random([n; 10]),
-        nessa_auth::domain::Owner::person(
+        nessa_auth_ports::domain::Owner::person(
             OrganizationId::new("org").unwrap(),
             PrincipalId::new("person").unwrap(),
         ),

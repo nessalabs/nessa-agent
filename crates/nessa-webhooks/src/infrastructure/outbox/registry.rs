@@ -8,7 +8,7 @@ use crate::application::{
     RegistrationStop, RegistrationStops, StopFact, StopReason, Target,
 };
 use crate::domain::{Destination, LifecycleChange, RegistrationLifecycle, RegistrationPhase};
-use nessa_auth::domain::{CredentialId, OrganizationId, PrincipalId};
+use nessa_auth_ports::domain::{CredentialId, OrganizationId, PrincipalId};
 use nessa_data::local::rusqlite::{
     params, Connection, OptionalExtension, Result as SqlResult, Row, Transaction,
 };
@@ -268,7 +268,7 @@ impl StoredRegistration {
             row,
             offset..offset + 10,
             super::audit::AUDIT_BYTES
-                + 4 * nessa_auth::domain::MAX_IDENTIFIER_BYTES
+                + 4 * nessa_auth_ports::domain::MAX_IDENTIFIER_BYTES
                 + crate::domain::MAX_DESTINATION_BYTES
                 + 128,
         )?;

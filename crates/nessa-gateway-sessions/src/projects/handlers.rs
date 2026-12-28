@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use base64::{engine::general_purpose::STANDARD, Engine as _};
-use nessa_auth::domain::Owner;
+use nessa_auth_ports::domain::Owner;
 use nessa_contract_sessions::methods::{
     ProjectsCreate, ProjectsGetIcon, ProjectsList, ProjectsPackFolder, ProjectsReadFolderPack,
     ProjectsSetCoordinator, ProjectsSetDefaults, ProjectsSetHome, ProjectsWriteFolderPack,

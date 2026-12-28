@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use nessa_auth::application::ports::{AccessError, Clock};
-use nessa_auth::domain::MembershipRole;
+use nessa_auth_ports::application::ports::{AccessError, Clock};
+use nessa_auth_ports::domain::MembershipRole;
 use nessa_contract_sessions::methods::{PermissionRulesList, PermissionRulesRevoke};
 use nessa_contract_sessions::shapes::{
     PermissionRuleEffect, PermissionRulesListParams, PermissionRulesListResult,

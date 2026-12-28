@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use nessa_artifacts::application::ChatArtifacts;
-use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, Owner, PrincipalId};
 use nessa_conversation::application::{
     ConversationCaller, ConversationLimits, ConversationService,
 };

@@ -1,0 +1,922 @@
+{
+  "methods": {
+    "cloud.getStatus": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["vault_locked", "cloud_not_set_up"]
+    },
+    "cloud.signIn": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "vault_locked",
+        "cloud_not_set_up",
+        "audit_unavailable",
+        "cloud_sign_in_unavailable"
+      ]
+    },
+    "cloud.cancelSignIn": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["vault_locked", "cloud_not_set_up", "audit_unavailable"]
+    },
+    "cloud.disconnect": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["vault_locked", "cloud_not_set_up", "audit_unavailable"]
+    },
+    "webhooks.list": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": [
+        "cloud_not_set_up",
+        {
+          "group": "reachingNessaCloud"
+        }
+      ]
+    },
+    "webhooks.create": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "cloud_not_set_up",
+        {
+          "group": "reachingNessaCloud"
+        },
+        "audit_unavailable",
+        "hook_limit_reached",
+        "session_not_found",
+        "webhooks_paused"
+      ]
+    },
+    "webhooks.revoke": {
+      "changes": true,
+      "repeat": "safe",
+      "errors": [
+        "cloud_not_set_up",
+        {
+          "group": "reachingNessaCloud"
+        },
+        "audit_unavailable",
+        "hook_limit_reached",
+        "hook_not_found",
+        "webhooks_paused"
+      ],
+      "ends": "hookId"
+    },
+    "webhooks.setSigningSecret": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "cloud_not_set_up",
+        {
+          "group": "reachingNessaCloud"
+        },
+        "audit_unavailable",
+        "hook_limit_reached",
+        "hook_not_found"
+      ]
+    },
+    "webhooks.listDeadLetters": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": [
+        "cloud_not_set_up",
+        {
+          "group": "reachingNessaCloud"
+        }
+      ]
+    },
+    "webhooks.removeDeadLetter": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "cloud_not_set_up",
+        {
+          "group": "reachingNessaCloud"
+        },
+        "audit_unavailable",
+        "dead_letter_not_found"
+      ]
+    },
+    "docs.join": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "artifact_not_found",
+        "not_a_document",
+        "missing_changes",
+        "invalid_change",
+        "doc_too_large",
+        "live_limit_reached",
+        "live_ended",
+        "version_limit_reached"
+      ]
+    },
+    "docs.keep": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "artifact_not_found",
+        "not_a_document",
+        "doc_too_large",
+        "live_limit_reached",
+        "live_ended",
+        "version_limit_reached"
+      ]
+    },
+    "docs.getPersonKey": {
+      "changes": true,
+      "repeat": "once",
+      "errors": []
+    },
+    "docs.getPart": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["live_ended"]
+    },
+    "docs.change": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "artifact_not_found",
+        "read_only",
+        "missing_changes",
+        "invalid_change",
+        "doc_too_large",
+        "live_limit_reached",
+        "live_ended",
+        "version_limit_reached"
+      ]
+    },
+    "docs.setPresence": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "artifact_not_found",
+        "read_only",
+        "doc_too_large",
+        "live_limit_reached",
+        "live_ended"
+      ]
+    },
+    "docs.saveVersion": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "artifact_not_found",
+        "read_only",
+        "doc_too_large",
+        "live_ended",
+        "version_limit_reached"
+      ]
+    },
+    "docs.leave": {
+      "changes": true,
+      "repeat": "once",
+      "errors": []
+    },
+    "pages.list": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": [
+        "cloud_not_set_up",
+        {
+          "group": "reachingNessaCloud"
+        },
+        {
+          "group": "readingAPage"
+        }
+      ]
+    },
+    "pages.findByArtifact": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": [
+        "cloud_not_set_up",
+        {
+          "group": "reachingNessaCloud"
+        },
+        {
+          "group": "readingAPage"
+        },
+        "artifact_not_found"
+      ]
+    },
+    "pages.get": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": [
+        "cloud_not_set_up",
+        {
+          "group": "reachingNessaCloud"
+        },
+        {
+          "group": "readingAPage"
+        }
+      ]
+    },
+    "pages.listReleases": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": [
+        "cloud_not_set_up",
+        {
+          "group": "reachingNessaCloud"
+        },
+        {
+          "group": "readingAPage"
+        }
+      ]
+    },
+    "pages.listSaves": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": [
+        {
+          "group": "reachingNessaCloud"
+        },
+        {
+          "group": "readingAPage"
+        },
+        "save_not_found"
+      ]
+    },
+    "pages.listVisits": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": [
+        "cloud_not_set_up",
+        {
+          "group": "reachingNessaCloud"
+        },
+        {
+          "group": "readingAPage"
+        }
+      ]
+    },
+    "pages.publish": {
+      "changes": true,
+      "repeat": "remembered",
+      "errors": [
+        "cloud_not_set_up",
+        {
+          "group": "reachingNessaCloud"
+        },
+        {
+          "group": "changingAPage"
+        },
+        "account_key_missing",
+        "artifact_not_found",
+        "not_publishable",
+        "page_too_large",
+        "release_not_found",
+        "username_needed",
+        "address_taken",
+        "shared_content_stays",
+        "already_published"
+      ],
+      "proofs": [
+        "crates/nessa-publish/tests/pages/publishing.rs::spec_pagepub_006_one_request_id_means_one_thing"
+      ],
+      "answeredWithin": 120
+    },
+    "pages.restoreRelease": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "cloud_not_set_up",
+        {
+          "group": "reachingNessaCloud"
+        },
+        {
+          "group": "changingAPage"
+        },
+        "account_key_missing",
+        "artifact_not_found",
+        "not_publishable",
+        "page_too_large",
+        "release_not_found",
+        "shared_content_stays",
+        "not_live"
+      ]
+    },
+    "pages.restoreSave": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        {
+          "group": "reachingNessaCloud"
+        },
+        {
+          "group": "changingAPage"
+        },
+        "account_key_missing",
+        "artifact_not_found",
+        "save_not_found"
+      ]
+    },
+    "pages.setAccess": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "cloud_not_set_up",
+        {
+          "group": "reachingNessaCloud"
+        },
+        {
+          "group": "changingAPage"
+        },
+        "account_key_missing",
+        "artifact_not_found",
+        "not_publishable",
+        "page_too_large",
+        "release_not_found",
+        "username_needed",
+        "address_taken",
+        "shared_content_stays",
+        "not_live"
+      ],
+      "answeredWithin": 120
+    },
+    "pages.replaceLink": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "cloud_not_set_up",
+        {
+          "group": "reachingNessaCloud"
+        },
+        {
+          "group": "changingAPage"
+        },
+        "not_live"
+      ]
+    },
+    "pages.setOptions": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "cloud_not_set_up",
+        {
+          "group": "reachingNessaCloud"
+        },
+        {
+          "group": "changingAPage"
+        },
+        "shared_content_stays"
+      ]
+    },
+    "pages.setLive": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "cloud_not_set_up",
+        {
+          "group": "reachingNessaCloud"
+        },
+        {
+          "group": "changingAPage"
+        },
+        "artifact_not_found"
+      ]
+    },
+    "pages.setServerUnlock": {
+      "changes": true,
+      "repeat": "once",
+      "errors": []
+    },
+    "pages.unpublish": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "cloud_not_set_up",
+        {
+          "group": "reachingNessaCloud"
+        },
+        {
+          "group": "changingAPage"
+        },
+        "not_live"
+      ]
+    },
+    "pages.delete": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "cloud_not_set_up",
+        {
+          "group": "reachingNessaCloud"
+        },
+        {
+          "group": "changingAPage"
+        }
+      ]
+    },
+    "pages.invite": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        {
+          "group": "reachingNessaCloud"
+        },
+        {
+          "group": "changingAPage"
+        },
+        "account_key_missing",
+        "artifact_not_found",
+        "person_not_found",
+        "already_invited"
+      ]
+    },
+    "pages.setRole": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        {
+          "group": "reachingNessaCloud"
+        },
+        {
+          "group": "changingAPage"
+        },
+        "account_key_missing",
+        "artifact_not_found",
+        "person_not_found"
+      ]
+    },
+    "pages.removePerson": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        {
+          "group": "reachingNessaCloud"
+        },
+        {
+          "group": "changingAPage"
+        },
+        "account_key_missing",
+        "person_not_found"
+      ]
+    },
+    "pages.publishDraft": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        {
+          "group": "reachingNessaCloud"
+        },
+        {
+          "group": "changingAPage"
+        },
+        "account_key_missing",
+        "artifact_not_found",
+        "not_publishable",
+        "page_too_large",
+        "draft_not_found",
+        "release_not_found",
+        "person_not_found"
+      ],
+      "answeredWithin": 120
+    },
+    "pages.closeDraft": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        {
+          "group": "reachingNessaCloud"
+        },
+        {
+          "group": "changingAPage"
+        },
+        "draft_not_found",
+        "release_not_found"
+      ]
+    },
+    "pages.listPeople": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": [
+        {
+          "group": "reachingNessaCloud"
+        },
+        {
+          "group": "readingAPage"
+        }
+      ]
+    },
+    "pages.copy": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        {
+          "group": "reachingNessaCloud"
+        },
+        {
+          "group": "changingAPage"
+        },
+        "account_key_missing",
+        "artifact_not_found",
+        "not_publishable",
+        "page_too_large",
+        "folder_not_found",
+        "project_not_found",
+        "library_limit_reached",
+        "version_limit_reached",
+        "release_not_found",
+        "copies_off"
+      ],
+      "answeredWithin": 120
+    },
+    "pages.createArtifact": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        {
+          "group": "reachingNessaCloud"
+        },
+        {
+          "group": "changingAPage"
+        },
+        "account_key_missing",
+        "artifact_not_found",
+        "not_publishable",
+        "page_too_large",
+        "folder_not_found",
+        "project_not_found",
+        "library_limit_reached",
+        "version_limit_reached",
+        "unpublished_versions",
+        "release_not_found",
+        "copies_off"
+      ],
+      "answeredWithin": 120
+    },
+    "pages.getStanding": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": [
+        {
+          "group": "reachingNessaCloud"
+        },
+        {
+          "group": "readingAPage"
+        },
+        "artifact_not_found",
+        "release_not_found",
+        "page_changed"
+      ]
+    },
+    "copies.getStatus": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": [
+        "cloud_not_set_up",
+        {
+          "group": "reachingNessaCloud"
+        }
+      ]
+    },
+    "copies.set": {
+      "changes": true,
+      "repeat": "remembered",
+      "errors": [
+        "cloud_not_set_up",
+        {
+          "group": "reachingNessaCloud"
+        },
+        "account_key_missing"
+      ],
+      "proofs": [
+        "crates/nessa-copies/tests/copies/changes.rs::the_same_request_gives_the_same_answer_and_a_reused_one_is_refused"
+      ]
+    },
+    "copies.setArtifact": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "cloud_not_set_up",
+        {
+          "group": "reachingNessaCloud"
+        },
+        "account_key_missing",
+        "artifact_not_found",
+        "not_copyable"
+      ]
+    },
+    "copies.listComputers": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": [
+        "cloud_not_set_up",
+        {
+          "group": "reachingNessaCloud"
+        },
+        "account_key_missing"
+      ]
+    },
+    "copies.list": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": [
+        "cloud_not_set_up",
+        {
+          "group": "reachingNessaCloud"
+        },
+        "account_key_missing",
+        "computer_not_found"
+      ]
+    },
+    "copies.find": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": [
+        "cloud_not_set_up",
+        {
+          "group": "reachingNessaCloud"
+        }
+      ]
+    },
+    "copies.read": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": [
+        "cloud_not_set_up",
+        {
+          "group": "reachingNessaCloud"
+        },
+        "account_key_missing",
+        "computer_not_found",
+        "copy_not_found",
+        "copy_unreadable"
+      ]
+    },
+    "accountKey.getStatus": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": [
+        "cloud_not_set_up",
+        {
+          "group": "reachingNessaCloud"
+        },
+        "audit_unavailable"
+      ]
+    },
+    "accountKey.create": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "cloud_not_set_up",
+        {
+          "group": "reachingNessaCloud"
+        },
+        {
+          "group": "changingTheAccountKey"
+        },
+        "account_key_exists",
+        "recovery_code_missing"
+      ]
+    },
+    "accountKey.requestApproval": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "cloud_not_set_up",
+        {
+          "group": "reachingNessaCloud"
+        },
+        {
+          "group": "changingTheAccountKey"
+        },
+        "account_key_exists",
+        "approval_not_found"
+      ]
+    },
+    "accountKey.confirmRequest": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "cloud_not_set_up",
+        {
+          "group": "reachingNessaCloud"
+        },
+        {
+          "group": "changingTheAccountKey"
+        },
+        "approval_not_found",
+        "approval_number_wrong"
+      ]
+    },
+    "accountKey.cancelRequest": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "cloud_not_set_up",
+        {
+          "group": "reachingNessaCloud"
+        },
+        {
+          "group": "changingTheAccountKey"
+        },
+        "approval_not_found"
+      ]
+    },
+    "accountKey.listApprovals": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": [
+        "cloud_not_set_up",
+        {
+          "group": "reachingNessaCloud"
+        },
+        "account_key_missing",
+        "account_key_replaced",
+        "audit_unavailable"
+      ]
+    },
+    "accountKey.approve": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "cloud_not_set_up",
+        {
+          "group": "reachingNessaCloud"
+        },
+        {
+          "group": "changingTheAccountKey"
+        },
+        "approval_not_found",
+        "approval_number_wrong",
+        "recovery_code_needed"
+      ]
+    },
+    "accountKey.deny": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "cloud_not_set_up",
+        {
+          "group": "reachingNessaCloud"
+        },
+        {
+          "group": "changingTheAccountKey"
+        },
+        "approval_not_found",
+        "recovery_code_needed"
+      ]
+    },
+    "accountKey.recover": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "cloud_not_set_up",
+        {
+          "group": "reachingNessaCloud"
+        },
+        {
+          "group": "changingTheAccountKey"
+        },
+        "account_key_exists",
+        "recovery_code_missing",
+        "recovery_code_wrong"
+      ]
+    },
+    "accountKey.listDevices": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": [
+        "cloud_not_set_up",
+        {
+          "group": "reachingNessaCloud"
+        },
+        "audit_unavailable"
+      ]
+    },
+    "accountKey.removeDevice": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "cloud_not_set_up",
+        {
+          "group": "reachingNessaCloud"
+        },
+        {
+          "group": "changingTheAccountKey"
+        },
+        "device_not_found",
+        "last_device",
+        "recovery_code_missing",
+        "recovery_code_needed",
+        "recovery_code_wrong"
+      ]
+    },
+    "accountKey.signOutDevice": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "cloud_not_set_up",
+        {
+          "group": "reachingNessaCloud"
+        },
+        "audit_unavailable"
+      ]
+    },
+    "accountKey.replaceCode": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "cloud_not_set_up",
+        {
+          "group": "reachingNessaCloud"
+        },
+        {
+          "group": "changingTheAccountKey"
+        },
+        "recovery_code_missing",
+        "recovery_code_needed",
+        "recovery_code_wrong"
+      ]
+    },
+    "accountKey.acceptReplaced": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "cloud_not_set_up",
+        {
+          "group": "reachingNessaCloud"
+        },
+        {
+          "group": "changingTheAccountKey"
+        },
+        "account_key_exists"
+      ]
+    },
+    "accountKey.setServerAccess": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "cloud_not_set_up",
+        {
+          "group": "reachingNessaCloud"
+        },
+        {
+          "group": "changingTheAccountKey"
+        },
+        "not_confirmed",
+        "recovery_code_missing"
+      ]
+    },
+    "accountKey.listUnlocks": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
+    "cloud.getUsage": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": [
+        "cloud_not_set_up",
+        {
+          "group": "reachingNessaCloud"
+        }
+      ]
+    }
+  },
+  "errorDetails": {
+    "PageErrorCode.page_changed": {
+      "shape": "PageChangedDetails",
+      "always": false
+    },
+    "already_published": {
+      "shape": "PageChangedDetails",
+      "always": false
+    },
+    "page_limit_reached": {
+      "shape": "CloudLimitDetails",
+      "always": false
+    },
+    "publishing_paused": {
+      "shape": "PublishingPausedDetails",
+      "always": false
+    }
+  },
+  "errorGroups": {
+    "reachingNessaCloud": ["vault_locked", "cloud_not_connected", "cloud_unreachable"],
+    "readingAPage": ["page_not_found", "page_role_too_low"],
+    "changingAPage": [
+      "page_not_found",
+      "page_role_too_low",
+      "page_changed",
+      "access_changed",
+      "page_limit_reached",
+      "publishing_paused",
+      "page_stopped",
+      "publish_unconfirmed",
+      "audit_unavailable"
+    ],
+    "changingTheAccountKey": [
+      "account_key_missing",
+      "account_key_replaced",
+      "audit_unavailable"
+    ]
+  }
+}

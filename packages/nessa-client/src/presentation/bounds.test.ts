@@ -1,5 +1,6 @@
 import { expect, it } from "vitest"
-import protocol from "../../../../protocol/product/v1.json"
+import cloudSchema from "../../../../protocol/product/areas/cloud/schema.json"
+import deskSchema from "../../../../protocol/product/areas/desk/schema.json"
 import { toBase64 } from "../application/base64.js"
 import {
   conversationTitle,
@@ -8,10 +9,10 @@ import {
   terminalInputLimit,
 } from "./bounds.js"
 
-const shapes = protocol.$defs as unknown as Record<
-  string,
-  { properties: Record<string, { maxLength?: number }> }
->
+const shapes = {
+  ...cloudSchema.$defs,
+  ...deskSchema.$defs,
+} as unknown as Record<string, { properties: Record<string, { maxLength?: number }> }>
 
 it.each([
   ["DocsChangeParams", "data"],

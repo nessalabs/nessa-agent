@@ -1,4 +1,9 @@
 import {
+  AWS_SETUP_POLL_MS,
+  AWS_SIGN_IN_OPENING_POLL_MS,
+  AWS_SIGN_IN_POLL_MS,
+} from "./aws-setup-defaults"
+import {
   AwsSetupErrorCode,
   refusalAmong,
   type AwsProfile,
@@ -91,11 +96,11 @@ export function awsSetupGateway(options: {
     ) => Promise<{ readonly signIn: AwsSignInView }>,
   ) => answer(async (machines) => (await run(machines)).signIn)
   return {
-    pollMs: options.pollMs ?? 2_000,
+    pollMs: options.pollMs ?? AWS_SETUP_POLL_MS,
     signIn: {
       timeZone: options.timeZone,
-      pollMs: 1_000,
-      openingPollMs: 250,
+      pollMs: AWS_SIGN_IN_POLL_MS,
+      openingPollMs: AWS_SIGN_IN_OPENING_POLL_MS,
       read: () => answer(async (machines) => (await machines.getAwsSignIn()).signIn),
       begin: (region, startUrl) =>
         sign((machines) =>

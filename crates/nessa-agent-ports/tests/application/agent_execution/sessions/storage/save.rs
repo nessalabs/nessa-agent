@@ -112,3 +112,63 @@ fn snapshot_binding_uses_one_revision_for_load_and_acknowledgement() {
         }
     }
 }
+
+#[test]
+fn checked_continuation_preserves_binding_and_identity_refusals() {
+    let id = SessionId::new("conversation").unwrap();
+    let other = SessionId::new("other").unwrap();
+
+    let (empty, binding) = SessionLoad::new(None, record(0, 0), SessionLoadState::Published)
+        .into_checked_continuation(&id)
+        .unwrap();
+    assert!(empty.snapshot.is_none());
+    assert!(empty.queue_is_empty());
+    assert_eq!(binding, record(0, 0));
+
+    assert!(matches!(
+        SessionLoad::new(
+            None,
+            snapshot("other", [1; 16], 0),
+            SessionLoadState::Published
+        )
+        .into_checked_continuation(&id),
+        Err(StorageError::IdentityMismatch)
+    ));
+
+    assert!(matches!(
+        SessionLoad::new(None, record(1, 1), SessionLoadState::Published)
+            .into_checked_continuation(&id),
+        Err(StorageError::Corrupt(_))
+    ));
+
+    let foreign_snapshot = SessionSnapshot {
+        id: other,
+        provider: crate::agent_execution::providers::ProviderIdentity::new(
+            "fixture",
+            "model",
+            "workspace",
+        )
+        .unwrap(),
+        provider_context: crate::agent_execution::sessions::ProviderContext::Absent,
+        model_change: None,
+        current_configuration: None,
+        invocations: Vec::new(),
+        queue_history: Vec::new(),
+        lease: None,
+        notes: Vec::new(),
+        handoffs: Vec::new(),
+        plan: None,
+        earlier_plans: Vec::new(),
+        turn_outcomes: Vec::new(),
+        posts: None,
+    };
+    assert!(matches!(
+        SessionLoad::new(
+            Some(foreign_snapshot),
+            record(1, 1),
+            SessionLoadState::Published
+        )
+        .into_checked_continuation(&id),
+        Err(StorageError::IdentityMismatch)
+    ));
+}

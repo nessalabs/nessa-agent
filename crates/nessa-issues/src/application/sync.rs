@@ -4,8 +4,8 @@ use super::source_ports::{
     GithubRepos, GithubSource, SourceError, SourceKind, SourceRow, SourceState, SourceStore,
 };
 use crate::domain::{GithubRepo, ProjectId};
-use nessa_auth::application::owner_moves::OwnersSteady;
-use nessa_auth::domain::Owner;
+use nessa_auth_ports::application::owner_moves::OwnersSteady;
+use nessa_auth_ports::domain::Owner;
 use std::{
     collections::HashMap,
     future::Future,

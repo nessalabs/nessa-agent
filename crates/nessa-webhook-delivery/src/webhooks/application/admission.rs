@@ -1,7 +1,7 @@
-use nessa_auth::application::ports::{
+use nessa_auth_ports::application::ports::{
     AccessAdmission, AccessError, AccessHold, AccessSnapshot, Clock,
 };
-use nessa_auth::domain::Resource;
+use nessa_auth_ports::domain::Resource;
 use nessa_conversation::application::{
     load_conversation, AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource,
     AccessSubject, ConversationAccessPolicyEvaluator, ConversationError, ConversationRepository,

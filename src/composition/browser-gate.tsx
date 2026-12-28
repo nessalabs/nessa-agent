@@ -1,6 +1,9 @@
-import { SetupGate } from "../onboarding"
+import { lazy, Suspense, type ReactNode } from "react"
 import type { AppDependencies } from "./dependencies"
-import type { ReactNode } from "react"
+
+const SetupGate = lazy(() =>
+  import("../onboarding/ui/setup-gate").then((module) => ({ default: module.SetupGate })),
+)
 
 export function BrowserSetupGate({
   dependencies,
@@ -10,8 +13,13 @@ export function BrowserSetupGate({
   children: ReactNode
 }) {
   return (
-    <SetupGate agents={dependencies.agents} onHandOver={dependencies.rememberChosenAgent}>
-      {children}
-    </SetupGate>
+    <Suspense fallback={null}>
+      <SetupGate
+        agents={dependencies.agents}
+        onHandOver={dependencies.rememberChosenAgent}
+      >
+        {children}
+      </SetupGate>
+    </Suspense>
   )
 }
