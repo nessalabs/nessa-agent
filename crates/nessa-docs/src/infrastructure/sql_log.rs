@@ -5,20 +5,28 @@ use crate::domain::{
     Author, AuthorKind, DocId, PersonId, RequestId, SessionNumber, ThreadId, WriterId,
 };
 use async_trait::async_trait;
-use nessa_data::{params, Row, SqlError, SqlSchema, SqlStore, Tx};
+use nessa_data::{params, Dialect, Row, SqlError, SqlSchema, SqlStep, SqlStore, Tx};
 use nessa_docs_core::admission::{number_from, FIRST_PERSON_NUMBER};
 use nessa_docs_core::version_ledger::{OwedVersion, VersionBy};
 use nessa_sync::shared_log::domain::FIRST_OUTSIDE_WRITER;
 use std::sync::Arc;
 use tokio::sync::Semaphore;
 
-const MAX_BLOCKING: usize = 4;
+const SQLITE_BLOCKING: usize = 4;
+const POSTGRES_BLOCKING: usize = 16;
 const NUMBER_DRAWS: usize = 8;
 const _: () = assert!(2 * FIRST_PERSON_NUMBER == FIRST_OUTSIDE_WRITER);
 
+const TO_SECOND: SqlStep = SqlStep {
+    from: 1,
+    sqlite: "CREATE INDEX IF NOT EXISTS docs_by_dropped ON docs(dropped, doc);
+PRAGMA user_version = 2;",
+    postgres: "CREATE INDEX IF NOT EXISTS docs_by_dropped ON docs(dropped, doc);",
+};
+
 pub const SCHEMA: SqlSchema = SqlSchema {
     name: "live_docs",
-    sqlite: "PRAGMA user_version = 1;
+    sqlite: "PRAGMA user_version = 2;
 CREATE TABLE docs(
     doc TEXT PRIMARY KEY,
     dropped INTEGER NOT NULL CHECK(dropped IN (0, 1)),
@@ -27,6 +35,7 @@ CREATE TABLE docs(
     versioned INTEGER NOT NULL,
     copied INTEGER NOT NULL,
     version INTEGER NOT NULL);
+CREATE INDEX docs_by_dropped ON docs(dropped, doc);
 CREATE TABLE changes(
     doc TEXT NOT NULL,
     seq INTEGER NOT NULL,
@@ -68,6 +77,7 @@ CREATE INDEX receipts_by_seq ON receipts(doc, seq);",
     versioned bigint NOT NULL,
     copied bigint NOT NULL,
     version bigint NOT NULL);
+CREATE INDEX docs_by_dropped ON docs(dropped, doc);
 CREATE TABLE changes(
     doc text NOT NULL,
     seq bigint NOT NULL,
@@ -101,7 +111,7 @@ CREATE TABLE receipts(
     version bigint,
     PRIMARY KEY(doc, person, request));
 CREATE INDEX receipts_by_seq ON receipts(doc, seq);",
-    steps: &[],
+    steps: &[TO_SECOND],
 };
 
 #[derive(Clone)]
@@ -125,10 +135,14 @@ impl From<SqlError> for Failure {
 
 impl SqlDocLog {
     pub fn new(store: SqlStore, draws: Arc<dyn Draws>) -> Self {
+        let blocking = match store.dialect() {
+            Dialect::Postgres => POSTGRES_BLOCKING,
+            Dialect::Sqlite => SQLITE_BLOCKING,
+        };
         Self {
             store,
             draws,
-            blocking: Arc::new(Semaphore::new(MAX_BLOCKING)),
+            blocking: Arc::new(Semaphore::new(blocking)),
         }
     }
 

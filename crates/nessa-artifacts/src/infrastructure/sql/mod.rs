@@ -33,7 +33,7 @@ use nessa_auth_ports::{
     domain::{GroupRefusal, Owner},
 };
 use nessa_conversation_core::ConversationId;
-use nessa_data::{params, SqlError, SqlStore, Tx};
+use nessa_data::{params, Dialect, SqlError, SqlStore, Tx};
 use rows::{Head, Kept};
 use std::{
     collections::{HashMap, HashSet},
@@ -41,7 +41,8 @@ use std::{
 };
 use tokio::sync::Semaphore;
 
-const CONCURRENT: usize = 4;
+const SQLITE_CONCURRENT: usize = 4;
+const POSTGRES_CONCURRENT: usize = 16;
 
 #[derive(Clone)]
 pub struct SqlArtifactRecords {
@@ -61,9 +62,13 @@ impl From<SqlError> for RecordsError {
 
 impl SqlArtifactRecords {
     pub fn new(store: SqlStore) -> Self {
+        let concurrent = match store.dialect() {
+            Dialect::Postgres => POSTGRES_CONCURRENT,
+            Dialect::Sqlite => SQLITE_CONCURRENT,
+        };
         Self {
             store,
-            blocking: Arc::new(Semaphore::new(CONCURRENT)),
+            blocking: Arc::new(Semaphore::new(concurrent)),
         }
     }
 

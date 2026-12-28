@@ -916,12 +916,20 @@ function MarkdownArtifact({
   )
   const nodes = useCallback(() => {
     const found = [...(scroller.current?.querySelectorAll("h1, h2, h3") ?? [])]
-    return headings.map((heading) =>
-      found.find((node) => node.textContent?.trim() === heading.text),
-    )
+    let cursor = 0
+    return headings.map((heading) => {
+      for (let i = cursor; i < found.length; i += 1) {
+        if (found[i]?.textContent?.trim() === heading.text) {
+          cursor = i + 1
+          return found[i]
+        }
+      }
+      return found.find((node) => node.textContent?.trim() === heading.text)
+    })
   }, [headings])
   useEffect(() => {
     let chosen: number | undefined
+    let frame: number | undefined
     const root = scroller.current
     goTo.current = (index) => {
       chosen = index
@@ -939,22 +947,30 @@ function MarkdownArtifact({
       })
       onCurrent(index)
     }
+    const scheduleTrack = () => {
+      if (chosen !== undefined || frame !== undefined) return
+      frame = requestAnimationFrame(() => {
+        frame = undefined
+        track()
+      })
+    }
     const settle = () => {
       chosen = undefined
     }
     const release = () => {
       if (chosen === undefined) return
       chosen = undefined
-      track()
+      scheduleTrack()
     }
     track()
-    root.addEventListener("scroll", track, { passive: true })
+    root.addEventListener("scroll", scheduleTrack, { passive: true })
     root.addEventListener("scrollend", settle)
     root.addEventListener("wheel", release, { passive: true })
     root.addEventListener("touchmove", release, { passive: true })
     root.addEventListener("keydown", release)
     return () => {
-      root.removeEventListener("scroll", track)
+      if (frame !== undefined) cancelAnimationFrame(frame)
+      root.removeEventListener("scroll", scheduleTrack)
       root.removeEventListener("scrollend", settle)
       root.removeEventListener("wheel", release)
       root.removeEventListener("touchmove", release)
