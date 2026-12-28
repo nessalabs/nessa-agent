@@ -3,7 +3,6 @@ import { storedPreference } from "./stored-preference"
 
 const workspaceLayoutPreference = storedPreference({
   key: "nessa.desktop.workspace-layout",
-  event: "nessa:workspace-layout",
   parse: parseWorkspaceLayout,
 })
 

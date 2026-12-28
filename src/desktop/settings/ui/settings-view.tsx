@@ -1,19 +1,15 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from "react"
 import type { HostKind } from "../../../host/features"
+import { desktopEventBus } from "../../adapters/desktop-event-bus"
 import type { SettingsTabId } from "../model/settings-catalogue"
 import { isSettingsKey } from "../model/settings-keys"
 import { lazySurface, SurfaceBoundary } from "../../lazy/lazy-surface"
 
-const openEvent = "nessa:open-settings"
-export const settingsClosedEvent = "nessa:close-settings"
-
 export function openSettings(tab?: SettingsTabId, environment?: string) {
-  window.dispatchEvent(
-    new CustomEvent<SettingsOpening>(openEvent, { detail: { tab, environment } }),
-  )
+  desktopEventBus.emit("open-settings", { tab, environment })
 }
 
-interface SettingsOpening {
+export interface SettingsOpening {
   readonly tab?: SettingsTabId | undefined
   readonly environment?: string | undefined
 }
@@ -34,21 +30,17 @@ export function useSettingsOpening(): {
   const [at, setAt] = useState(plainOpening)
   const close = useCallback(() => {
     setOpen(false)
-    window.dispatchEvent(new CustomEvent(settingsClosedEvent))
+    desktopEventBus.emit("close-settings")
   }, [])
   const openRef = useRef(open)
   useEffect(() => {
     openRef.current = open
   }, [open])
   useEffect(() => {
-    const show = (event: Event) => {
-      setAt(
-        event instanceof CustomEvent
-          ? ((event.detail as SettingsOpening | null) ?? plainOpening)
-          : plainOpening,
-      )
+    const stopOpen = desktopEventBus.on("open-settings", (opening) => {
+      setAt(opening ?? plainOpening)
       setOpen(true)
-    }
+    })
     const onKeyDown = (event: KeyboardEvent) => {
       if (isSettingsKey(event)) {
         event.preventDefault()
@@ -65,10 +57,9 @@ export function useSettingsOpening(): {
         setOpen(true)
       }
     }
-    window.addEventListener(openEvent, show)
     window.addEventListener("keydown", onKeyDown)
     return () => {
-      window.removeEventListener(openEvent, show)
+      stopOpen()
       window.removeEventListener("keydown", onKeyDown)
     }
   }, [close])

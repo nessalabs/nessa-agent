@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest"
+import { desktopEventBus } from "../../../adapters/desktop-event-bus"
 import {
   applyReviewSnapshot,
   bindConversationTitles,
@@ -7,7 +8,7 @@ import {
   browserReviewNotifier,
   hostReviewNotices,
   mergedNotices,
-  reviewToOpen,
+  openReview,
   reviewWaitsIn,
   waitingAsk,
   waitingReviewNotices,
@@ -165,12 +166,17 @@ describe("browserReviewNotifier names the conversation", () => {
   })
 })
 
-describe("reviewToOpen", () => {
-  it("reads the conversation a notice click names", () => {
-    const event = new CustomEvent("nessa-open-review", { detail: "conversation" })
-    expect(reviewToOpen(event)).toBe("conversation")
-    expect(reviewToOpen(new CustomEvent("nessa-open-review", { detail: "" }))).toBeNull()
-    expect(reviewToOpen(new Event("click"))).toBeNull()
+describe("openReview", () => {
+  it("emits the conversation a notice click names and ignores empty ids", () => {
+    const opened: string[] = []
+    const stop = desktopEventBus.on("open-review", (id) => opened.push(id))
+    try {
+      openReview("conversation")
+      openReview("")
+      expect(opened).toEqual(["conversation"])
+    } finally {
+      stop()
+    }
   })
 })
 

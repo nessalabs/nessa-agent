@@ -11,7 +11,6 @@ import { storedPreference } from "../../adapters/stored-preference"
 
 const appModePreference = storedPreference<FeatureSettings>({
   key: "nessa.desktop.app-mode",
-  event: "nessa:desktop-app-mode",
   parse: parseFeatureSettings,
   serialize: serializeFeatureSettings,
 })

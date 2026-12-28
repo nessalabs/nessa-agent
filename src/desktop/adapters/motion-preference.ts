@@ -4,7 +4,6 @@ import { storedPreference } from "./stored-preference"
 
 const motionPreference = storedPreference({
   key: "nessa.desktop.motion",
-  event: "nessa:desktop-motion",
   parse: parseMotionChoice,
 })
 

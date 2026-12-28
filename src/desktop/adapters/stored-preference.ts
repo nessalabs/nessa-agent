@@ -9,17 +9,16 @@ export interface StoredPreference<T> {
 
 export function storedPreference<T>({
   key,
-  event,
   parse,
   serialize = String,
   storage = () => window.localStorage,
 }: {
   key: string
-  event: string
   parse: (stored: unknown) => T
   serialize?: (value: T) => string
   storage?: () => Pick<Storage, "getItem" | "setItem">
 }): StoredPreference<T> {
+  const listeners = new Set<(value: T) => void>()
   const read = (): T => {
     try {
       return parse(storage().getItem(key))
@@ -36,25 +35,27 @@ export function storedPreference<T>({
 
   const choose = (next: T) => {
     const stored = serialize(next)
+    const parsed = parse(stored)
     try {
       storage().setItem(key, stored)
       unkept = undefined
     } catch {
-      unkept = { value: parse(stored) }
+      unkept = { value: parsed }
     }
-    window.dispatchEvent(new CustomEvent(event, { detail: stored }))
+    for (const listener of [...listeners]) {
+      listener(parsed)
+    }
   }
 
   const follow = (listener: (value: T) => void) => {
-    const heard = (change: Event) => {
-      if (change instanceof StorageEvent && change.key !== null && change.key !== key)
-        return
-      listener(change instanceof CustomEvent ? parse(change.detail) : read())
+    listeners.add(listener)
+    const heard = (change: StorageEvent) => {
+      if (change.key !== null && change.key !== key) return
+      listener(read())
     }
-    window.addEventListener(event, heard)
     window.addEventListener("storage", heard)
     return () => {
-      window.removeEventListener(event, heard)
+      listeners.delete(listener)
       window.removeEventListener("storage", heard)
     }
   }
