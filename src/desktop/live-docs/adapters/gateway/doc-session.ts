@@ -235,13 +235,19 @@ function connect(
   const tellLost = async (from: Outbox, lost: readonly Aside[], reason: string) => {
     const ids = lost.map(({ id }) => id)
     ids.forEach((id) => telling.add(id))
+    let dropped = false
     try {
       const words = await wordsOf(lost)
       const shown = { id: ids[0] ?? "", reason: reasonOf(reason), words: words ?? "" }
       await options.notSaved(shown)
-      if (words !== undefined) from.dropAside(ids)
+      if (words !== undefined) {
+        from.dropAside(ids)
+        dropped = true
+      }
     } catch (cause) {
       console.error("Typing that was lost could not be shown", cause)
+    } finally {
+      if (!dropped) ids.forEach((id) => telling.delete(id))
     }
   }
 
@@ -387,12 +393,22 @@ function connect(
     }
   }
 
+  const leaveTimers = new Map<string, () => void>()
+
   const leave = async (liveId: string, tries = LEAVE_TRIES) => {
+    leaveTimers.delete(liveId)
+    if (isGone) return
     try {
       await docs?.leave(liveId)
     } catch (cause) {
-      if (saveFailure(cause) !== "again" || !answered(cause) || tries === 1) return
-      after(LEAVE_WAIT_MS, () => void leave(liveId, tries - 1))
+      if (isGone || saveFailure(cause) !== "again" || !answered(cause) || tries === 1)
+        return
+      leaveTimers.set(
+        liveId,
+        after(LEAVE_WAIT_MS, () => {
+          void leave(liveId, tries - 1)
+        }),
+      )
     }
   }
 
@@ -449,6 +465,8 @@ function connect(
   const removed = () => {
     if (!quiet || ended || box?.view().isKept === false) return
     isGone = true
+    leaveTimers.forEach((cancel) => cancel())
+    leaveTimers.clear()
     close()
   }
 
