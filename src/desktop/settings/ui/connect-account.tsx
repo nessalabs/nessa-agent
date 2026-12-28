@@ -15,6 +15,8 @@ import { ServiceDialog } from "./connect-dialog"
 import { RentedMachinesContext } from "./settings-wiring"
 import { useComputeAccounts, useComputeAct } from "./use-rented-machines"
 
+const boatTitle = "Sign in to Boat"
+
 type Done = (connected: boolean) => void
 
 export default function ConnectAccount({
@@ -37,16 +39,21 @@ export default function ConnectAccount({
   )
 }
 
-function useUnlockedFirst(locked: boolean, look: () => void, onDone: Done) {
+function useUnlockedFirst(refusal: object | undefined, look: () => void, onDone: Done) {
   const ensure = useVaultUnlock()
-  const latest = useRef({ ensure, look, onDone })
-  latest.current = { ensure, look, onDone }
+  const [opened, setOpened] = useState<object>()
+  const unlock = async () => {
+    if (!(await ensure())) return latest.current.onDone(false)
+    setOpened(latest.current.refusal)
+    latest.current.look()
+  }
+  const latest = useRef({ unlock, refusal, look, onDone })
+  latest.current = { unlock, refusal, look, onDone }
+  const locked = refusal !== undefined
   useEffect(() => {
-    if (!locked) return
-    void latest.current
-      .ensure()
-      .then((open) => (open ? latest.current.look() : latest.current.onDone(false)))
+    if (locked) void latest.current.unlock()
   }, [locked])
+  return { unlock, stillLocked: locked && opened !== undefined && opened !== refusal }
 }
 
 function useDoneOnce(connected: boolean, onDone: Done) {
@@ -71,7 +78,7 @@ function Unread({
   return (
     <ServiceDialog
       service={cloud.id}
-      title={`Connect ${cloud.name}`}
+      title={cloud.id === "boat" ? boatTitle : `Connect ${cloud.name}`}
       onClose={() => onDone(false)}
       data-connect-account={cloud.id}
     >
@@ -85,16 +92,22 @@ function Unread({
 
 function ConnectBoat({ onDone }: { onDone: Done }) {
   const connection = useBoatConnection()
-  const { status, unread, busy, error } = connection
+  const { status, unread, readFailed, busy, error } = connection
   const waiting = status?.signIn?.state === "waiting"
   useDoneOnce(status?.state === "connected", onDone)
-  useUnlockedFirst(status?.state === "locked", connection.look, onDone)
-  if (unread)
+  const locked = status?.state === "locked"
+  const vault = useUnlockedFirst(locked ? status : undefined, connection.look, onDone)
+  const leave = useRef(connection.leaveSignIn)
+  leave.current = connection.leaveSignIn
+  useEffect(() => () => leave.current(), [])
+  if (unread || (locked && readFailed) || vault.stillLocked)
     return (
       <Unread
         cloud={boatMachines}
-        says={error || "Nessa didn’t answer. Try again."}
-        onAgain={connection.look}
+        says={
+          error || (locked ? "Unlock Nessa first." : "Nessa didn’t answer. Try again.")
+        }
+        onAgain={locked ? () => void vault.unlock() : connection.look}
         onDone={onDone}
       />
     )
@@ -102,17 +115,14 @@ function ConnectBoat({ onDone }: { onDone: Done }) {
   return (
     <ServiceDialog
       service="boat"
-      title="Sign in to Boat"
+      title={boatTitle}
       description={
         waiting
           ? "Finish in your browser. This closes by itself."
           : "Boat runs the work on a computer in the cloud."
       }
       facts={waiting ? [] : [{ icon: "tag", says: "Boat bills you for the machines." }]}
-      onClose={() => {
-        if (waiting) void connection.cancelSignIn()
-        onDone(false)
-      }}
+      onClose={() => onDone(false)}
       data-connect-account="boat"
       data-boat-sign-in={waiting ? "waiting" : undefined}
     >
@@ -143,7 +153,14 @@ function ConnectCloud({ cloud: id, onDone }: { cloud: RentingCloudId; onDone: Do
   const { act, busy, refused } = useComputeAct(gateway, accounts.look)
   const [asked, setAsked] = useState(false)
   useDoneOnce(!locked && !busy && account?.connected === true, onDone)
-  useUnlockedFirst(locked && !asked, () => void accounts.look(), onDone)
+  const vault = useUnlockedFirst(
+    locked && !asked ? accounts.refused : undefined,
+    () => void accounts.look(),
+    onDone,
+  )
+  const [closing, setClosing] = useState(false)
+  const closed = useRef(false)
+  if (closing) return null
   if (account && (!account.connected || asked))
     return (
       <ConnectCloudDialog
@@ -155,13 +172,19 @@ function ConnectCloud({ cloud: id, onDone }: { cloud: RentingCloudId; onDone: Do
             (each) => each.connect(params),
             () => onDone(true),
           )
+          if (closed.current) onDone(false)
         }}
         busy={busy}
         refused={refused}
-        onClose={() => onDone(false)}
+        onClose={() => {
+          if (!busy) return onDone(false)
+          closed.current = true
+          setClosing(true)
+        }}
       />
     )
-  if (account || locked || (!accounts.refused && !accounts.value)) return null
+  if (account || (locked && !vault.stillLocked) || (!accounts.refused && !accounts.value))
+    return null
   return (
     <Unread
       cloud={cloud}
@@ -169,7 +192,7 @@ function ConnectCloud({ cloud: id, onDone }: { cloud: RentingCloudId; onDone: Do
         cloud,
         accounts.refused ?? { refusal: "compute_not_configured" },
       )}
-      onAgain={() => void accounts.look()}
+      onAgain={() => void (locked ? vault.unlock() : accounts.look())}
       onDone={onDone}
     />
   )

@@ -15,6 +15,8 @@ export interface BoatConnection {
   readonly error: string
   readonly signIn: () => Promise<void>
   readonly cancelSignIn: () => Promise<void>
+  readonly leaveSignIn: () => void
+  readonly readFailed: boolean
   readonly reopen: () => void
   readonly disconnect: () => Promise<void>
   readonly unlock: () => Promise<void>
@@ -55,11 +57,11 @@ export function useBoatConnection(
   useEffect(() => {
     let current = true
     const revision = ++reads.current
-    setReadFailed(false)
     void gateway
       ?.read()
       .then((value) => {
         if (!current || revision !== reads.current) return
+        setReadFailed(false)
         setStatus((before) => {
           if (before?.state !== value.state) heard.current?.(value)
           return value
@@ -69,10 +71,7 @@ export function useBoatConnection(
         else if (value.state === "connected") setError("")
       })
       .catch(() => {
-        if (current && revision === reads.current) {
-          setReadFailed(true)
-          setError("Boat status could not be read.")
-        }
+        if (current && revision === reads.current) setReadFailed(true)
       })
     return () => {
       current = false
@@ -86,6 +85,7 @@ export function useBoatConnection(
     refreshOnVisible: true,
   })
   const answered = (value: BoatStatus) => {
+    setReadFailed(false)
     setStatus(value)
     onChange?.(value)
   }
@@ -105,13 +105,27 @@ export function useBoatConnection(
       setBusy(false)
     }
   }
-  const signIn = () =>
-    act(async (gateway) => {
+  const left = useRef(false)
+  const giveUp = (gateway: BoatGateway) =>
+    gateway.cancelSignIn().then(
+      () => undefined,
+      () => undefined,
+    )
+  const leaveSignIn = () => {
+    left.current = true
+    if (gateway && waiting) void giveUp(gateway)
+  }
+  const signIn = () => {
+    left.current = false
+    return act(async (gateway) => {
+      if (left.current) return
       const value = await gateway.signIn()
+      if (left.current) return giveUp(gateway)
       answered(value)
       if (value.signIn?.state === "waiting" && value.signIn.url)
         gateway.open(value.signIn.url)
     }, "Boat sign-in could not start. Try again.")
+  }
   const cancelSignIn = () =>
     act(async (gateway) => answered(await gateway.cancelSignIn()), "Try again.")
   const disconnect = () =>
@@ -131,10 +145,12 @@ export function useBoatConnection(
     gateway,
     status,
     unread: status === undefined && (!gateway || readFailed),
+    readFailed,
     busy,
-    error,
+    error: readFailed ? "Boat status could not be read." : error,
     signIn,
     cancelSignIn,
+    leaveSignIn,
     reopen,
     disconnect,
     unlock,

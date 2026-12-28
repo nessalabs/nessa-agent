@@ -33,4 +33,9 @@ describe("what a page may ask the person for (APPPICK-002)", () => {
   ])("refuses %j", (ask) => {
     expect(pickAskOf(ask)).toBeUndefined()
   })
+
+  it("[APPPICK-007|test|unknown-service] refuses an account Nessa can't connect", () => {
+    expect(pickAskOf({ kind: "account", service: "github" })).toBeUndefined()
+    expect(pickAskOf({ kind: "account", service: "toString" })).toBeUndefined()
+  })
 })

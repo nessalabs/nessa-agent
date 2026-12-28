@@ -51,6 +51,23 @@ export const screens = [
       "src/desktop/ui/catalogue-model-picker.tsx",
     ],
   },
+  ...[
+    ["app-account-pick-boat", "boat", 1280],
+    ["app-account-pick-boat-waiting", "boat-waiting", 1280],
+    ["app-account-pick-boat-unread", "boat-unread", 480],
+    ["app-account-pick-lambda", "lambda", 1280],
+  ].map(([name, state, width]) => ({
+    name,
+    page: `/__lightbox/?state=settings-connect-an-account--${state}`,
+    ready: '[role="dialog"]',
+    size: { width, height: 800 },
+    sources: [
+      "src/desktop/settings/ui/connect-account.",
+      "src/desktop/settings/ui/connect-cloud-dialog.tsx",
+      "src/desktop/settings/ui/boat-row.tsx",
+      "src/desktop/installed-apps/ui/app-pick.tsx",
+    ],
+  })),
   {
     name: "app-pane-narrow",
     page: "/desktop.html",

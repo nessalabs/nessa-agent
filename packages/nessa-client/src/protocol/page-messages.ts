@@ -1,3 +1,4 @@
+import type { ComputeCloud } from "../generated/areas/machines/types.js"
 import type { WindowShowParams } from "../generated/product.js"
 import type { LiveFeedEnd } from "../domain/live-feed-end.js"
 
@@ -71,7 +72,7 @@ export interface PagePickedModel extends PageModel {
   readonly agent: string
 }
 
-export type PageAccountService = "boat" | "modal" | "lambda"
+export type PageAccountService = ComputeCloud
 
 export interface PagePickedAccount {
   readonly service: PageAccountService

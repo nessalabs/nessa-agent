@@ -41,18 +41,20 @@ export function useAppPicks() {
     }),
     [],
   )
-  return { picks, picking, closed: () => setPicking(null) }
+  const closed = (mine: Picking) => setPicking((now) => (now === mine ? null : now))
+  return { picks, picking, closed }
 }
 
 export function AppPick({
-  picking: { ask, answer },
+  picking,
   closed,
 }: {
   picking: Picking
-  closed: () => void
+  closed: (picking: Picking) => void
 }) {
+  const { ask, answer } = picking
   const settle = (given: PickAnswer) => {
-    closed()
+    closed(picking)
     answer(given)
   }
   return (

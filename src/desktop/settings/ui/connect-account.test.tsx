@@ -79,7 +79,7 @@ async function ask(
   service: "boat" | "lambda",
   given: { boat?: BoatGateway; machines?: RentedMachinesGateway },
 ) {
-  const onDone = vi.fn<(connected: boolean) => void>()
+  const onDone = vi.fn<(connected: boolean) => void>(() => root.render(null))
   await act(async () =>
     root.render(
       <VaultProvider source={vaultAt("unlocked")} dialog={VaultDialog}>
@@ -175,6 +175,48 @@ it("[APPPICK-007|test|closed-is-null] says it is not connected, and gives up a s
   await escape()
   expect(gateway.cancelSignIn).toHaveBeenCalledOnce()
   expect(forBoat.mock.calls).toEqual([[false]])
+})
+
+it("[APPPICK-007|test|closed-is-null] gives up a sign-in that starts after the dialog closed", async () => {
+  const { gateway } = boat(out)
+  let started: (status: BoatStatus) => void = () => undefined
+  gateway.signIn.mockImplementation(() => new Promise((resolve) => (started = resolve)))
+  const onDone = await ask("boat", { boat: gateway })
+  await press("Sign in with Boat")
+  await escape()
+  expect(onDone.mock.calls).toEqual([[false]])
+  await act(async () => started(waiting))
+  expect(gateway.open).not.toHaveBeenCalled()
+  expect(gateway.cancelSignIn).toHaveBeenCalledOnce()
+})
+
+it("[APPPICK-007|test|closed-is-null] tells what became of a key that was on its way", async () => {
+  let answered: (told: Told<object>) => void = () => undefined
+  const connect = () => new Promise<Told<object>>((resolve) => (answered = resolve))
+  const onDone = await ask("lambda", { machines: machines({ connect }) })
+  await fill("right")
+  await press("Connect Lambda")
+  await escape()
+  expect(dialog()).toBeNull()
+  expect(onDone).not.toHaveBeenCalled()
+  await act(async () => answered(ok({})))
+  expect(onDone.mock.calls).toEqual([[true]])
+})
+
+it("[APPPICK-007|test|cannot-be-read] never leaves the page waiting on Boat with nothing shown", async () => {
+  const { gateway } = boat({ state: "locked" })
+  gateway.read
+    .mockResolvedValueOnce({ state: "locked" })
+    .mockRejectedValue(new Error("away"))
+  await ask("boat", { boat: gateway })
+  expect(dialog()?.textContent).toContain("Boat status could not be read.")
+  gateway.read.mockImplementation(async () => ({ state: "locked" }))
+  await press("Try again")
+  expect(dialog()?.textContent).toContain("Unlock Nessa first.")
+  gateway.read.mockResolvedValue(out)
+  await press("Try again")
+  expect(dialog()?.textContent).toContain("Sign in with Boat")
+  expect(dialog()?.textContent).not.toContain("could not be read")
 })
 
 it("[APPPICK-007|test|locked-first] unlocks and then looks again", async () => {

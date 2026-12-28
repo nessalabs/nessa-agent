@@ -1,3 +1,5 @@
+import type { ComputeCloud } from "@nessa/client/internal"
+
 export interface AskedFolder {
   readonly machine: string
   readonly path: string
@@ -18,12 +20,14 @@ export interface AskedModel {
   readonly level?: string
 }
 
-const accountServices = ["boat", "modal", "lambda"] as const
-
-export type AccountService = (typeof accountServices)[number]
+const accountServices: Readonly<Record<ComputeCloud, ComputeCloud>> = {
+  boat: "boat",
+  modal: "modal",
+  lambda: "lambda",
+}
 
 export interface PickedAccount {
-  readonly service: AccountService
+  readonly service: ComputeCloud
 }
 
 export type AppPick =
@@ -34,7 +38,7 @@ export type AppPick =
       readonly here?: boolean
     }
   | { readonly kind: "model"; readonly value?: AskedModel }
-  | { readonly kind: "account"; readonly service: AccountService }
+  | { readonly kind: "account"; readonly service: ComputeCloud }
 
 export const longestAsk = 200
 const longestPart = 4_096
@@ -97,7 +101,7 @@ export function pickAskOf(params: unknown): AppPick | undefined {
     return { kind: "model", ...(value === undefined ? {} : { value }) }
   }
   if (given?.kind === "account" && onlyHas(given, ["kind", "service"])) {
-    const service = accountServices.find((each) => each === given.service)
+    const service = Object.values(accountServices).find((each) => each === given.service)
     return service === undefined ? undefined : { kind: "account", service }
   }
   return undefined

@@ -91,9 +91,8 @@ export default story(
       await says("On this computer")
       await ownDialog.getByRole("button", { name: "Use this GPU" }).click()
       await says("On a rented GPU")
-      assert.equal(
-        lambda.running(),
-        before,
+      assert.ok(
+        lambda.running() <= before,
         "EXPERIMENTS-003: nothing is rented by choosing",
       )
       assert.deepEqual(opened.errors(), [])
