@@ -2,11 +2,8 @@ use std::cmp::Reverse;
 use std::collections::{BTreeSet, HashMap};
 
 use async_trait::async_trait;
-use nessa_auth::{
-    application::group_admin::GroupAdminError, application::group_admin::GroupsView,
-    application::group_admin::ReachingPerson,
-};
-use nessa_auth::{domain::GroupId, domain::GroupStatus, domain::PrincipalId};
+use nessa_auth::application::group_admin::{GroupAdminError, GroupsView, ReachingPerson};
+use nessa_auth::domain::{GroupId, GroupStatus, PrincipalId};
 use nessa_contract_people::methods::SharesGetCandidates;
 use nessa_contract_people::methods::SharesGetCandidatesError;
 use nessa_contract_people::shapes::{

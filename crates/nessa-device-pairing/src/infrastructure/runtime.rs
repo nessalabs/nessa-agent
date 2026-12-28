@@ -8,27 +8,27 @@ use crate::application::{
     ReadOwnerPhoneRecovery, ReceiverError, SettleCleanup, WaitingIntroductions,
 };
 use nessa_auth_pairing::{
-    adapters::pairing::credential_request_fingerprint, adapters::pairing::CryptoRng,
-    adapters::pairing::ManualCode, adapters::pairing::NativeIdentity,
-    adapters::pairing::NativeTransport, adapters::pairing::PairingCryptoError,
-    adapters::pairing::RngCore, adapters::pairing::ServerAttempt,
-    adapters::pairing::ServerInvitation, application::pairing::AttemptReservation,
-    application::pairing::AuthorizePairing, application::pairing::GatewayKeyStore,
-    application::pairing::Introduced, application::pairing::IntroductionStore,
-    application::pairing::OwnerDecision, application::pairing::OwnerPhoneStore,
-    application::pairing::PairingStore, application::pairing::PairingStoreError,
-    application::pairing::PairingWorkerFault, application::pairing::RuntimeEnd,
-    domain::pairing::AttemptFailure, domain::pairing::AttemptId, domain::pairing::ConsentClass,
-    domain::pairing::ConsentIntentId, domain::pairing::DeviceKey,
-    domain::pairing::IntroductionRefusal, domain::pairing::InvitationId,
-    domain::pairing::OwnerPhoneRequest, domain::pairing::OwnerPhoneRequestId,
-    domain::pairing::PairingPhase, domain::pairing::PairingPolicy, domain::pairing::PairingRecord,
-    domain::pairing::PublicIntent,
+    adapters::pairing::{
+        credential_request_fingerprint, CryptoRng, ManualCode, NativeIdentity, NativeTransport,
+        PairingCryptoError, RngCore, ServerAttempt, ServerInvitation,
+    },
+    application::pairing::{
+        AttemptReservation, AuthorizePairing, GatewayKeyStore, Introduced, IntroductionStore,
+        OwnerDecision, OwnerPhoneStore, PairingStore, PairingStoreError, PairingWorkerFault,
+        RuntimeEnd,
+    },
+    domain::pairing::{
+        AttemptFailure, AttemptId, ConsentClass, ConsentIntentId, DeviceKey, IntroductionRefusal,
+        InvitationId, OwnerPhoneRequest, OwnerPhoneRequestId, PairingPhase, PairingPolicy,
+        PairingRecord, PublicIntent,
+    },
 };
 use nessa_auth_ports::{
-    application::ports::AccessReader, application::ports::Clock,
-    application::ports::PolicyEvaluator, application::ports::PortFuture,
-    application::session::AuthenticatedSession, domain::CredentialId, domain::Resource,
+    application::{
+        ports::{AccessReader, Clock, PolicyEvaluator, PortFuture},
+        session::AuthenticatedSession,
+    },
+    domain::{CredentialId, Resource},
 };
 use nessa_protocol::pairing::socket::worker_fault;
 use nessa_protocol::pairing::wire::PhoneOnListIntroduction;

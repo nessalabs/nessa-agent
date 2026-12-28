@@ -1,5 +1,5 @@
 use super::*;
-use nessa_auth::{application::session::SessionEnd, application::session::SessionEvent, application::session::SessionJournal, application::session::SessionRecord};
+use nessa_auth::application::session::{SessionEnd, SessionEvent, SessionJournal, SessionRecord};
 
 #[derive(Default)]
 pub(super) struct Journal {
@@ -239,8 +239,7 @@ async fn a_window_refused_a_bridge_is_journaled_as_a_denied_dial_before_the_brid
 #[tokio::test]
 async fn a_bridge_journals_its_end_by_the_cause_its_lease_ended_with() {
     use crate::guest_bridge::application::BridgeEnd;
-    use nessa_auth::application::ports::CredentialEvidence;
-    use nessa_auth::{application::session::AuthenticateSession, application::session::SessionKind};
+    use nessa_auth::application::{ports::CredentialEvidence, session::{AuthenticateSession, SessionKind}};
     use nessa_auth_pairing::domain::pairing::DeviceKey;
     let kai = PrincipalId::new("kai").unwrap();
     for (end, journaled_end, initiator) in [

@@ -1,17 +1,16 @@
 use super::support::{pending, sockets, FaultyStore, Fixture, WAIT};
-use nessa_auth::{domain::CredentialId, domain::ResourceId};
+use nessa_auth::domain::{CredentialId, ResourceId};
 use nessa_auth_adapters::local::{DeviceStore, RegistryFile};
-use nessa_auth_pairing::domain::pairing::ConsentClass;
 use nessa_auth_pairing::{
-    adapters::pairing::rand::Error as EntropyError, adapters::pairing::CryptoRng,
-    adapters::pairing::FilePairingState, adapters::pairing::GatewayTrust,
-    adapters::pairing::ManualCode, adapters::pairing::NativeIdentity,
-    adapters::pairing::NativeTransport, adapters::pairing::OsEntropy, adapters::pairing::RngCore,
-    application::pairing::ClientPendingStore, application::pairing::DeviceCredential,
-    application::pairing::PairingStore, application::pairing::PairingWorkerFault,
-    application::pairing::PendingEnrollment, application::pairing::PrivateKeyMaterial,
-    application::pairing::PrivateStateError, domain::pairing::InvitationId,
-    domain::pairing::PublicIntent,
+    adapters::pairing::{
+        rand::Error as EntropyError, CryptoRng, FilePairingState, GatewayTrust, ManualCode,
+        NativeIdentity, NativeTransport, OsEntropy, RngCore,
+    },
+    application::pairing::{
+        ClientPendingStore, DeviceCredential, PairingStore, PairingWorkerFault, PendingEnrollment,
+        PrivateKeyMaterial, PrivateStateError,
+    },
+    domain::pairing::{ConsentClass, InvitationId, PublicIntent},
 };
 use nessa_client_core::pairing::{NativeClientError, NativeEnrollmentClient};
 use nessa_device_pairing::infrastructure::{

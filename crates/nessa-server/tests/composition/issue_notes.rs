@@ -1,5 +1,5 @@
 use super::*;
-use nessa_auth::{domain::OrganizationId, domain::PrincipalId};
+use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_issues::application::{IssueFuture, OpenLead, Reowed};
 use nessa_issues::domain::{CommentBody, IssueNumber};
 use std::sync::Mutex;

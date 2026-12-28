@@ -11,7 +11,7 @@ use crate::conversation_test_support::{
     TestClock, Unlisted, DELETION_BUDGETS,
 };
 use crate::infrastructure::ObservedExecutionAudit;
-use nessa_auth_ports::{domain::OrganizationId, domain::PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
 use nessa_session_store::InMemoryStorage;
 use nessa_session_view::view::AUTO_PICK_SURFACE;

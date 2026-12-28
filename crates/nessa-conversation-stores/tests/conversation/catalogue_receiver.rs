@@ -4,7 +4,7 @@ use crate::{
     application::{ConversationRepository, ConversationSummaries},
     domain::{Conversation, ConversationDeletion},
 };
-use nessa_auth_ports::{domain::OrganizationId, domain::PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
 use nessa_session_view::domain::{
     ConversationApprovalMode, ConversationModelId, ConversationSummary,

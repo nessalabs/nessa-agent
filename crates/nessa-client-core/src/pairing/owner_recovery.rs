@@ -5,16 +5,13 @@ use super::{NativeClientError, NativeEnrollmentClient};
 #[cfg(feature = "joined-record-pilot")]
 use crate::retained::joined_status::{JoinedEpisode, JoinedStatusPlan};
 use nessa_auth_pairing::{
-    adapters::pairing::GatewayTrust, adapters::pairing::NativeIdentity,
-    adapters::pairing::NativeTransport, application::pairing::ClientPendingStore,
-    application::pairing::DeviceCredential, application::pairing::OwnerPhoneAdoption,
-    application::pairing::OwnerPhoneAdoptionFailure,
-    application::pairing::OwnerPhoneEnrollmentKind,
-    application::pairing::OwnerPhoneEnrollmentStore, application::pairing::OwnerPhoneOriginalStore,
-    application::pairing::PendingEnrollment, application::pairing::PrivateKeyMaterial,
-    application::pairing::PrivateStateError, domain::pairing::DisclosedConsent,
-    domain::pairing::OwnerPhoneRequest, domain::pairing::PairingError,
-    domain::pairing::PublicIntent,
+    adapters::pairing::{GatewayTrust, NativeIdentity, NativeTransport},
+    application::pairing::{
+        ClientPendingStore, DeviceCredential, OwnerPhoneAdoption, OwnerPhoneAdoptionFailure,
+        OwnerPhoneEnrollmentKind, OwnerPhoneEnrollmentStore, OwnerPhoneOriginalStore,
+        PendingEnrollment, PrivateKeyMaterial, PrivateStateError,
+    },
+    domain::pairing::{DisclosedConsent, OwnerPhoneRequest, PairingError, PublicIntent},
 };
 #[cfg(feature = "joined-record-pilot")]
 use nessa_protocol::pairing::socket::WakeEndpoint;

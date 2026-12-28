@@ -1,6 +1,6 @@
 use super::*;
 use crate::application::{ConnectorFact, ProfileFact};
-use nessa_auth_ports::{domain::AppNamespace, domain::GroupId, domain::Owner, domain::OwnerRef};
+use nessa_auth_ports::domain::{AppNamespace, GroupId, Owner, OwnerRef};
 
 const PERMITS_EVERYTHING: &str = r#"
 @id("widened")

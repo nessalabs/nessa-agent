@@ -4,13 +4,18 @@ use nessa_auth_adapters::{
     local::{BootstrapRequest, DeviceStore, RegistryFile, SignInStore},
 };
 use nessa_auth_pairing::{
-    adapters::pairing::verify_owner_phone_request, adapters::pairing::GatewayTrust,
-    adapters::pairing::NativeIdentity, adapters::pairing::NativeTransport, application::pairing::*,
+    adapters::pairing::{
+        verify_owner_phone_request, GatewayTrust, NativeIdentity, NativeTransport,
+    },
+    application::pairing::*,
     domain::pairing::*,
 };
 use nessa_auth_ports::{
-    application::dto::*, application::ports::Clock, application::ports::CredentialEvidence,
-    application::session::AuthenticateSession, application::session::AuthenticatedSession,
+    application::{
+        dto::*,
+        ports::{Clock, CredentialEvidence},
+        session::{AuthenticateSession, AuthenticatedSession},
+    },
     domain::*,
 };
 use std::{

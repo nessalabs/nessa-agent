@@ -1,27 +1,23 @@
 use super::owner_phone_original::StoredOwnerPhoneOriginal;
 use nessa_auth::{
-    application::dto::CredentialMetadataDto, application::dto::CredentialTransitionDto,
-    application::dto::InitiatorDto, application::dto::IssuanceCauseDto,
-    application::dto::TransitionCauseDto,
-};
-use nessa_auth::{
-    domain::AudienceId, domain::CredentialId, domain::CredentialTransition, domain::MembershipId,
-    domain::OrganizationId, domain::PrincipalId, domain::Resource, domain::ResourceId,
-};
-use nessa_auth_pairing::for_stores::PairingEventKind as Event;
-use nessa_auth_pairing::{
-    application::pairing::OwnerPhoneOriginalReceipt,
-    application::pairing::VerifiedOwnerPhoneDeviceProof,
+    application::dto::{
+        CredentialMetadataDto, CredentialTransitionDto, InitiatorDto, IssuanceCauseDto,
+        TransitionCauseDto,
+    },
+    domain::{
+        AudienceId, CredentialId, CredentialTransition, MembershipId, OrganizationId, PrincipalId,
+        Resource, ResourceId,
+    },
 };
 use nessa_auth_pairing::{
-    domain::pairing::AccountIntroduction, domain::pairing::AttemptFailure,
-    domain::pairing::AttemptId, domain::pairing::ConsentClass, domain::pairing::ConsentIntent,
-    domain::pairing::ConsentIntentId, domain::pairing::DeviceKey, domain::pairing::InvitationId,
-    domain::pairing::OwnerPhoneRequest, domain::pairing::OwnerPhoneRequestId,
-    domain::pairing::PairingError, domain::pairing::PairingEvent,
-    domain::pairing::PairingInitiator, domain::pairing::PairingPhase,
-    domain::pairing::PairingPolicy, domain::pairing::PairingRecord,
-    domain::pairing::PairingTransition, domain::pairing::TerminalCause,
+    application::pairing::{OwnerPhoneOriginalReceipt, VerifiedOwnerPhoneDeviceProof},
+    domain::pairing::{
+        AccountIntroduction, AttemptFailure, AttemptId, ConsentClass, ConsentIntent,
+        ConsentIntentId, DeviceKey, InvitationId, OwnerPhoneRequest, OwnerPhoneRequestId,
+        PairingError, PairingEvent, PairingInitiator, PairingPhase, PairingPolicy, PairingRecord,
+        PairingTransition, TerminalCause,
+    },
+    for_stores::PairingEventKind as Event,
 };
 use serde::{Deserialize, Serialize};
 

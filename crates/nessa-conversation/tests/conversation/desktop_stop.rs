@@ -13,7 +13,7 @@ use crate::conversation_test_support::{
 use nessa_agent_engine::handles::CloseError;
 use nessa_agent_ports::agent_execution::agents::AgentError;
 use nessa_agent_ports::agent_execution::providers::ApprovalMode;
-use nessa_auth_ports::{domain::OrganizationId, domain::PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_session_store::InMemoryStorage;
 use nessa_session_view::domain::ConversationApprovalMode;
 use nessa_session_view::view::ConversationMessageStatus;

@@ -1,7 +1,7 @@
 use super::*;
 use nessa_auth::{
-    application::credential_admin::RevokeCredentialRequest, domain::CredentialId,
-    domain::PrincipalId,
+    application::credential_admin::RevokeCredentialRequest,
+    domain::{CredentialId, PrincipalId},
 };
 use tokio::task::JoinHandle;
 async fn mounted(state: ProductRouteState) -> (SocketAddr, JoinHandle<()>) {

@@ -2,9 +2,9 @@ use super::person_keys::{PersonKey, PersonKeys};
 use super::wire::{signals, DocSignal, Told, PIECE_BYTES};
 use async_trait::async_trait;
 use nessa_auth_ports::{
-    application::people_admin::PersonAdmin, application::people_admin::PersonAdminError,
+    application::people_admin::{PersonAdmin, PersonAdminError},
+    domain::{AppNamespace, OrganizationId, PrincipalId},
 };
-use nessa_auth_ports::{domain::AppNamespace, domain::OrganizationId, domain::PrincipalId};
 use nessa_contract_cloud::shapes::DocPersonKind;
 use nessa_docs::application::{KeptDoc, LiveDocs, LiveEvent, LiveEvents, LiveId, Piece, WhenEnded};
 use nessa_docs::domain::{Author, AuthorKind, Caller, DocId, DocRefusal, PersonId, WriterId};

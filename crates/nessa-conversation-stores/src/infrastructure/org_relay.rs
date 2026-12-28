@@ -1,10 +1,12 @@
 use crate::application::{
     ConversationError, ConversationFuture, HeldOrgLink, OrgLinkShares, OrgLinkStore,
 };
-use nessa_auth_ports::application::org_link::OrgLink;
-use nessa_auth_ports::domain::PrincipalId;
 use nessa_auth_ports::{
-    application::org_relay::OrgRelayCredential, application::org_relay::OrgRelayServe,
+    application::{
+        org_link::OrgLink,
+        org_relay::{OrgRelayCredential, OrgRelayServe},
+    },
+    domain::PrincipalId,
 };
 use std::sync::Arc;
 use tokio::sync::watch;

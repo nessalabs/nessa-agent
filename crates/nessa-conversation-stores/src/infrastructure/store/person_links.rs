@@ -1,10 +1,10 @@
 use super::LocalConversationStore;
 use crate::application::ConversationError;
 use nessa_auth_pairing::{
-    application::pairing::PairingLinkEvidence, application::pairing::PairingLinkSource,
-    application::pairing::PairingPersonLinks, application::pairing::PersonLinkError,
-    domain::pairing::PairingRecord, domain::pairing::PersonLinkCause,
-    domain::pairing::PersonLinkChange, domain::pairing::PersonLinkInitiator,
+    application::pairing::{
+        PairingLinkEvidence, PairingLinkSource, PairingPersonLinks, PersonLinkError,
+    },
+    domain::pairing::{PairingRecord, PersonLinkCause, PersonLinkChange, PersonLinkInitiator},
 };
 use nessa_auth_ports::application::ports::Clock;
 use nessa_data::local::rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};

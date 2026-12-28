@@ -1,5 +1,5 @@
 use super::*;
-use nessa_auth::{domain::GroupId, domain::OwnerRef, domain::PrincipalId};
+use nessa_auth::domain::{GroupId, OwnerRef, PrincipalId};
 
 fn who(id: &str) -> PrincipalId {
     PrincipalId::new(id).unwrap()

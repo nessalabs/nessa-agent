@@ -6,8 +6,10 @@ use std::{
 };
 
 use nessa_account_key::application::{Holding, SignedIn};
-use nessa_auth_pairing::application::pairing::VerifiedIntroduction;
-use nessa_auth_pairing::{domain::pairing::DeviceKey, domain::pairing::IntroductionRefusal};
+use nessa_auth_pairing::{
+    application::pairing::VerifiedIntroduction,
+    domain::pairing::{DeviceKey, IntroductionRefusal},
+};
 use nessa_auth_ports::application::ports::PortFuture;
 use nessa_cloud_contract::{DeviceKind, DeviceList};
 use nessa_cloud_sealing::{from_text_32, introduction_statement, signed_by, IntroductionStatement};

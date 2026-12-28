@@ -3,9 +3,9 @@ use super::{
     support::{pending, Fixture, WAIT},
 };
 use nessa_auth_pairing::{
-    adapters::pairing::ManualCode, adapters::pairing::OsEntropy,
-    application::pairing::PairingStore, application::pairing::RuntimeEnd,
-    domain::pairing::ConsentClass, domain::pairing::PairingPhase,
+    adapters::pairing::{ManualCode, OsEntropy},
+    application::pairing::{PairingStore, RuntimeEnd},
+    domain::pairing::{ConsentClass, PairingPhase},
 };
 use nessa_client_core::pairing::NativeEnrollmentClient;
 use nessa_device_pairing::application::{

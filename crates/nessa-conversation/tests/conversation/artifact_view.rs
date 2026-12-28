@@ -1,6 +1,6 @@
 use super::*;
 use nessa_agent_domain::agent_execution::{executions::ExecutionId, leases::LeaseId};
-use nessa_auth_ports::{domain::AppNamespace, domain::OrganizationId};
+use nessa_auth_ports::domain::{AppNamespace, OrganizationId};
 
 fn shown(source: ArtifactSource, comment: Option<ArtifactId>) -> serde_json::Value {
     let version = ArtifactVersion {

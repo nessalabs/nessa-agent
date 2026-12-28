@@ -2,12 +2,10 @@ use super::*;
 use crate::application::{PeerAudit, PeerAuditFuture, PeerAuditRecord, PeerConnectFuture};
 use crate::infrastructure::audit::DurablePeerAudit;
 use crate::infrastructure::{AUDIT_HEADROOM, AUDIT_QUEUE};
-use nessa_auth_pairing::{
-    application::pairing::ClientPendingStore, application::pairing::GatewayKeyStore,
-    application::pairing::PrivateKeyMaterial,
+use nessa_auth_pairing::application::pairing::{
+    ClientPendingStore, GatewayKeyStore, PrivateKeyMaterial,
 };
-use nessa_auth_ports::application::ports::Clock as WallClock;
-use nessa_auth_ports::domain::AudienceId;
+use nessa_auth_ports::{application::ports::Clock as WallClock, domain::AudienceId};
 use nessa_protocol::pairing::socket::WAKE_TICK;
 use nessa_protocol::relay::{GatewayKey, DIRECT_HEAD_START};
 use std::path::Path;
@@ -749,11 +747,9 @@ impl PeerConnector for ThroughRelay {
 }
 
 fn relayed_record() -> (tempfile::TempDir, Arc<PeerRecords>, PeerRecord, GatewayKey) {
-    use nessa_auth_pairing::{adapters::pairing::NativeIdentity, adapters::pairing::OsEntropy};
     use nessa_auth_pairing::{
-        domain::pairing::AttemptId, domain::pairing::ConsentClass,
-        domain::pairing::ConsentIntentId, domain::pairing::InvitationId,
-        domain::pairing::PublicIntent,
+        adapters::pairing::{NativeIdentity, OsEntropy},
+        domain::pairing::{AttemptId, ConsentClass, ConsentIntentId, InvitationId, PublicIntent},
     };
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("root");

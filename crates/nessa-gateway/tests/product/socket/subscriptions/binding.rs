@@ -1,6 +1,6 @@
 use super::super::issues::issues_with_source;
 use super::*;
-use nessa_auth::{application::ports::AccessReader, application::ports::PortFuture};
+use nessa_auth::application::ports::{AccessReader, PortFuture};
 use nessa_issues::infrastructure::cedar::CedarIssuePolicyEvaluator;
 use std::path::PathBuf;
 

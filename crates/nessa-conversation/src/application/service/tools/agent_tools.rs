@@ -14,9 +14,9 @@ use crate::application::{
 use crate::domain::Channel;
 use nessa_agent_domain::agent_execution::executions::Initiator;
 use nessa_agent_ports::agent_execution::sessions::SubmissionEffect;
-use nessa_auth_ports::application::app_credential::is_app_principal;
 use nessa_auth_ports::{
-    domain::AppNamespace, domain::Owner, domain::OwnerRef, domain::PrincipalId,
+    application::app_credential::is_app_principal,
+    domain::{AppNamespace, Owner, OwnerRef, PrincipalId},
 };
 use nessa_conversation_core::ConversationId;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationSummary};

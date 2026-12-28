@@ -4,11 +4,9 @@ use super::*;
 fn people_store(store: &crate::local::SignInStore) -> PeopleStore {
     PeopleStore::new(Arc::clone(store.file()))
 }
+use nessa_auth::application::identity_verifier::{Admission, Admitted};
 use nessa_auth::application::people_admin::PersonAdmin;
 use nessa_auth::domain::MembershipRole;
-use nessa_auth::{
-    application::identity_verifier::Admission, application::identity_verifier::Admitted,
-};
 
 const ISSUER: &str = "https://idp.example";
 const DAY: u64 = 24 * 60 * 60;

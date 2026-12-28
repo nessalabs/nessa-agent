@@ -5,8 +5,7 @@ use crate::application::{
 };
 use crate::domain::ChannelId;
 use nessa_agent_domain::agent_execution::leases::EnvironmentRef;
-use nessa_auth_ports::application::app_credential::is_app_principal;
-use nessa_auth_ports::domain::Owner;
+use nessa_auth_ports::{application::app_credential::is_app_principal, domain::Owner};
 use nessa_conversation_core::ConversationId;
 use std::collections::HashMap;
 use std::path::PathBuf;

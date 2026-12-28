@@ -1,4 +1,4 @@
-use nessa_auth_pairing::{domain::pairing::DeviceKey, domain::pairing::PublicIntent};
+use nessa_auth_pairing::domain::pairing::{DeviceKey, PublicIntent};
 use nessa_auth_ports::domain::CredentialId;
 
 #[derive(Clone, Debug, Eq, PartialEq)]

@@ -6,7 +6,7 @@ fn people_store(store: &SignInStore) -> PeopleStore {
 }
 use super::*;
 use nessa_auth::application::credential_admin::IssueCredentialRequest;
-use nessa_auth::{domain::OrganizationId, domain::PrincipalId};
+use nessa_auth::domain::{OrganizationId, PrincipalId};
 
 fn organization() -> OrganizationId {
     OrganizationId::new("org-1").unwrap()

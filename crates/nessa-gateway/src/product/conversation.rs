@@ -5,7 +5,7 @@ use crate::conversation::application::{
     Reader, RequestedAgent,
 };
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_auth::{domain::GroupId, domain::OwnerRef, domain::PrincipalId};
+use nessa_auth::domain::{GroupId, OwnerRef, PrincipalId};
 use nessa_chat_artifacts::artifact_wire::{artifact_people, name_artifacts};
 use nessa_contract_sessions::shapes::{
     SessionObserveCursor, SessionView as WireConversationView, SessionsListAllResult,
@@ -829,7 +829,7 @@ mod wire_observe_room;
 #[cfg(test)]
 mod note_names {
     use super::{artifact_people, name_artifacts, name_notes};
-    use nessa_auth::{domain::PersonName, domain::PrincipalId};
+    use nessa_auth::domain::{PersonName, PrincipalId};
     use nessa_contract_sessions::shapes::{
         SessionMessageDelivery, SessionMessageState, SessionNote, SessionNoteAuthor,
         SessionNoteAuthorKind,

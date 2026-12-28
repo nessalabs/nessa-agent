@@ -1,12 +1,15 @@
 use nessa_auth::{
-    application::ports::AccessError, application::ports::AccessReader,
-    application::ports::AccessSnapshot, application::ports::Clock,
-    application::ports::CredentialEvidence, application::ports::CredentialVerifier,
-    application::ports::PortFuture, application::ports::VerifiedCredential,
-    application::session::AuthenticateSession, application::session::AuthenticatedSession,
-    domain::Action, domain::AudienceId, domain::Credential, domain::CredentialId, domain::Grant,
-    domain::Membership, domain::MembershipId, domain::MembershipRole, domain::MembershipStatus,
-    domain::OrganizationId, domain::PrincipalId, domain::Resource, domain::ResourceId,
+    application::{
+        ports::{
+            AccessError, AccessReader, AccessSnapshot, Clock, CredentialEvidence,
+            CredentialVerifier, PortFuture, VerifiedCredential,
+        },
+        session::{AuthenticateSession, AuthenticatedSession},
+    },
+    domain::{
+        Action, AudienceId, Credential, CredentialId, Grant, Membership, MembershipId,
+        MembershipRole, MembershipStatus, OrganizationId, PrincipalId, Resource, ResourceId,
+    },
 };
 use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
 use std::{
@@ -226,9 +229,9 @@ fn snapshot(role: MembershipRole, status: MembershipStatus, grants: Vec<Grant>) 
     }
 }
 
-use nessa_auth_pairing::application::pairing::AuthorizePairing;
 use nessa_auth_pairing::{
-    domain::pairing::ConsentClass, domain::pairing::ConsentIntent, domain::pairing::ConsentIntentId,
+    application::pairing::AuthorizePairing,
+    domain::pairing::{ConsentClass, ConsentIntent, ConsentIntentId},
 };
 fn owner_phone_intent() -> ConsentIntent {
     ConsentIntent::new(
@@ -350,10 +353,7 @@ fn current_revision_deadline_membership_and_original_identity_still_fence_consen
 }
 #[test]
 fn owner_phone_capabilities_can_be_redeemed_by_code() {
-    use nessa_auth_pairing::{
-        domain::pairing::InvitationId, domain::pairing::PairingPolicy,
-        domain::pairing::PairingRecord,
-    };
+    use nessa_auth_pairing::domain::pairing::{InvitationId, PairingPolicy, PairingRecord};
     let phone = PairingRecord::new(
         InvitationId::new([1; 16]),
         owner_phone_intent(),

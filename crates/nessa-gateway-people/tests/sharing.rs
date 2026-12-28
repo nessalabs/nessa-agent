@@ -2,25 +2,17 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
-use nessa_auth::{
-    application::group_admin::GroupAdmin, application::group_admin::GroupAdminError,
-    application::group_admin::GroupChangeOutcome, application::group_admin::GroupChangeRequest,
-    application::group_admin::GroupMember, application::group_admin::GroupsView,
-    application::group_admin::OwnerReach, application::group_admin::OwnerWorkStores,
-    application::group_admin::ReachedGroup, application::group_admin::ReachingPerson,
+use nessa_auth::application::group_admin::{
+    GroupAdmin, GroupAdminError, GroupChangeOutcome, GroupChangeRequest, GroupMember, GroupsView,
+    OwnerReach, OwnerWorkStores, ReachedGroup, ReachingPerson,
 };
-use nessa_auth::{
-    application::ports::AccessAdmission, application::ports::AccessError,
-    application::ports::AccessHold, application::ports::AccessReader, application::ports::Clock,
-    application::ports::PortFuture,
+use nessa_auth::application::ports::{
+    AccessAdmission, AccessError, AccessHold, AccessReader, Clock, PortFuture,
 };
-use nessa_auth::{
-    application::resource_shares::ShareRole, application::resource_shares::SharedKind,
-};
-use nessa_auth::{
-    domain::CredentialId, domain::Group, domain::GroupId, domain::GroupName, domain::GroupStatus,
-    domain::MembershipRole, domain::OrganizationId, domain::Owner, domain::OwnerRef,
-    domain::PersonName, domain::PrincipalId,
+use nessa_auth::application::resource_shares::{ShareRole, SharedKind};
+use nessa_auth::domain::{
+    CredentialId, Group, GroupId, GroupName, GroupStatus, MembershipRole, OrganizationId, Owner,
+    OwnerRef, PersonName, PrincipalId,
 };
 use nessa_contract_people::methods::{
     SharesGetCandidates, SharesList, SharesListReceived, SharesListSessions, SharesRevoke,

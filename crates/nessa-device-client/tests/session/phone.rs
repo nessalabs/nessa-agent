@@ -1,12 +1,11 @@
 use super::*;
 use crate::test_support::PrivateFixture;
 use nessa_auth_pairing::{
-    adapters::pairing::FilePairingState, adapters::pairing::NativeIdentity,
-    application::pairing::ClientPendingStore, application::pairing::PrivateKeyMaterial,
-    domain::pairing::AttemptId, domain::pairing::ConsentClass, domain::pairing::ConsentIntentId,
-    domain::pairing::InvitationId, domain::pairing::PublicIntent,
+    adapters::pairing::{FilePairingState, NativeIdentity},
+    application::pairing::{ClientPendingStore, PrivateKeyMaterial},
+    domain::pairing::{AttemptId, ConsentClass, ConsentIntentId, InvitationId, PublicIntent},
 };
-use nessa_auth_ports::{domain::CredentialId, domain::ResourceId};
+use nessa_auth_ports::domain::{CredentialId, ResourceId};
 use nessa_client_core::retained::{
     ArtifactFault, ArtifactFaultKind, ArtifactFetch, ArtifactFileStep, ArtifactFiles,
     ArtifactFreshness, ArtifactOpenError, ArtifactRequest, FetchFiles, FileStep,
@@ -554,14 +553,11 @@ fn a_local_match_reports_the_session_clock() {
 #[test]
 fn refresh_follow_and_artifact_pass_the_sessions_relay_and_report_away_when_offline_and_dial_none_once_forgotten(
 ) {
-    use nessa_auth_pairing::{
-        domain::pairing::ConsentIntent, domain::pairing::PairingEvent,
-        domain::pairing::PairingInitiator, domain::pairing::PairingPolicy,
-        domain::pairing::PairingRecord,
+    use nessa_auth_pairing::domain::pairing::{
+        ConsentIntent, PairingEvent, PairingInitiator, PairingPolicy, PairingRecord,
     };
-    use nessa_auth_ports::{
-        domain::AudienceId, domain::MembershipId, domain::OrganizationId, domain::PrincipalId,
-        domain::Resource,
+    use nessa_auth_ports::domain::{
+        AudienceId, MembershipId, OrganizationId, PrincipalId, Resource,
     };
     use nessa_protocol::{
         pairing::{

@@ -4,7 +4,8 @@ use crate::domain::ReceiverBinding;
 use crate::owner_phone_test_support::{fixture, ActualHolding, Fixture, Time};
 use nessa_auth_pairing::application::pairing::*;
 use nessa_auth_ports::{
-    application::ports::Clock, application::session::AuthenticatedSession, domain::*,
+    application::{ports::Clock, session::AuthenticatedSession},
+    domain::*,
 };
 use std::sync::Arc;
 fn decide(

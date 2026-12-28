@@ -1,30 +1,27 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
-use nessa_auth::adapters::guest_roster::GuestRoster;
 use nessa_auth::{
-    application::group_admin::GroupClosure, application::group_admin::GroupClosureReader,
+    adapters::guest_roster::GuestRoster,
+    application::{
+        group_admin::{GroupClosure, GroupClosureReader},
+        org_link::{OrgLink, OrgLinkParts, OrgLinks},
+        ports::{AccessError, Clock, PortFuture},
+        session::{EnterGuestSession, GuestEntry, SessionEvent, SessionJournal, SessionRecord},
+    },
+    domain::{
+        org_statement::{OrgStatement, StatementBody},
+        AudienceId, CredentialId, OrganizationId, PrincipalId,
+    },
 };
-use nessa_auth::{
-    application::org_link::OrgLink, application::org_link::OrgLinkParts,
-    application::org_link::OrgLinks,
+use nessa_auth_pairing::{
+    adapters::{
+        org_statement::{open, seal},
+        pairing::NativeIdentity,
+    },
+    application::pairing::PrivateKeyMaterial,
+    domain::pairing::DeviceKey,
 };
-use nessa_auth::{
-    application::ports::AccessError, application::ports::Clock, application::ports::PortFuture,
-};
-use nessa_auth::{
-    application::session::EnterGuestSession, application::session::GuestEntry,
-    application::session::SessionEvent, application::session::SessionJournal,
-    application::session::SessionRecord,
-};
-use nessa_auth::{domain::org_statement::OrgStatement, domain::org_statement::StatementBody};
-use nessa_auth::{
-    domain::AudienceId, domain::CredentialId, domain::OrganizationId, domain::PrincipalId,
-};
-use nessa_auth_pairing::adapters::pairing::NativeIdentity;
-use nessa_auth_pairing::application::pairing::PrivateKeyMaterial;
-use nessa_auth_pairing::domain::pairing::DeviceKey;
-use nessa_auth_pairing::{adapters::org_statement::open, adapters::org_statement::seal};
 use nessa_contract_people::methods::GuestsRefresh;
 use nessa_gateway_frame::testing::{ask, Happened, Said};
 use nessa_gateway_frame::testing::{owner, person};

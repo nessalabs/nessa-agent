@@ -1,12 +1,11 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_auth::application::ports::Clock;
-use nessa_auth::{
-    application::org_publication::OrganizationRegistry,
-    application::org_publication::RuleChangeError, application::org_publication::RuleChangeRequest,
+use nessa_auth::application::org_publication::{
+    OrganizationRegistry, RuleChangeError, RuleChangeRequest,
 };
-use nessa_auth::{domain::DirectoryListing, domain::OrganizationRule as Rule};
+use nessa_auth::application::ports::Clock;
+use nessa_auth::domain::{DirectoryListing, OrganizationRule as Rule};
 use nessa_contract_people::methods::{
     OrganizationGetPolicy, OrganizationGetPolicyError, OrganizationSetPolicy,
     OrganizationSetPolicyError,

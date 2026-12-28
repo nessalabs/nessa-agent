@@ -9,20 +9,19 @@ use crate::domain::Conversation;
 use crate::domain::Creation;
 use crate::infrastructure::LocalConversationStore;
 use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
-use nessa_auth_ports::application::authorization::AuthorizeAction;
-use nessa_auth_ports::application::session::AuthenticateSession;
 use nessa_auth_ports::{
-    application::ports::AccessError, application::ports::AccessReader,
-    application::ports::AccessSnapshot, application::ports::Clock,
-    application::ports::CredentialEvidence, application::ports::CredentialVerifier,
-    application::ports::Decision, application::ports::PolicyEvaluator,
-    application::ports::PortFuture, application::ports::VerifiedCredential,
-};
-use nessa_auth_ports::{
-    domain::Action, domain::AudienceId, domain::AuthContext, domain::Credential,
-    domain::CredentialId, domain::Grant, domain::Membership, domain::MembershipId,
-    domain::MembershipRole, domain::MembershipStatus, domain::OrganizationId, domain::PrincipalId,
-    domain::Resource, domain::ResourceId,
+    application::{
+        authorization::AuthorizeAction,
+        ports::{
+            AccessError, AccessReader, AccessSnapshot, Clock, CredentialEvidence,
+            CredentialVerifier, Decision, PolicyEvaluator, PortFuture, VerifiedCredential,
+        },
+        session::AuthenticateSession,
+    },
+    domain::{
+        Action, AudienceId, AuthContext, Credential, CredentialId, Grant, Membership, MembershipId,
+        MembershipRole, MembershipStatus, OrganizationId, PrincipalId, Resource, ResourceId,
+    },
 };
 use nessa_conversation_core::ConversationId;
 use nessa_session_view::domain::{

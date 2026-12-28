@@ -2,10 +2,12 @@ use super::*;
 use crate::infrastructure::CedarConversationAccessPolicy;
 use nessa_agent_engine::handles::Phase;
 use nessa_agent_ports::agent_execution::commands::MutationFailure;
-use nessa_auth_ports::domain::OrganizationId;
 use nessa_auth_ports::{
-    application::app_credential::AppReach, application::app_credential::AppReaches,
-    application::app_credential::AppRights, application::ports::AccessError,
+    application::{
+        app_credential::{AppReach, AppReaches, AppRights},
+        ports::AccessError,
+    },
+    domain::OrganizationId,
 };
 use nessa_types::{app_identity::ExtensionAppId, app_rights::PluginRight};
 
@@ -161,8 +163,10 @@ impl Chats {
 
     async fn gives_to_a_team(&self, id: &ConversationId) {
         use crate::application::{ConversationRepository, OwnerTransfer};
-        use nessa_auth_ports::application::owner_moves::OwnerMoves;
-        use nessa_auth_ports::{domain::GroupId, domain::Owner, domain::OwnerRef};
+        use nessa_auth_ports::{
+            application::owner_moves::OwnerMoves,
+            domain::{GroupId, Owner, OwnerRef},
+        };
         let person = caller("person", "give");
         let team = OwnerRef::Group(GroupId::new("team").unwrap());
         let transfer = OwnerTransfer {
@@ -1457,9 +1461,9 @@ impl crate::application::ResourceShares for Shares {
 #[tokio::test]
 async fn spec_appright_016_an_app_shares_its_own_work_or_its_persons_as_its_right_says() {
     use crate::application::{ResourceShareTransition, ShareAsk};
-    use nessa_auth_ports::domain::OwnerRef;
     use nessa_auth_ports::{
-        application::resource_shares::ShareRole, application::resource_shares::SharedKind,
+        application::resource_shares::{ShareRole, SharedKind},
+        domain::OwnerRef,
     };
 
     let chats = Chats::with(PluginRight::SessionsChange);

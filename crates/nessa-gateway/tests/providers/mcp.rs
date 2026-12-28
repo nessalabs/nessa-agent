@@ -4,7 +4,7 @@ use super::super::writes::{ProviderWrite, WriteJob, WriteOutcome, WriteRefusal};
 use super::super::McpConnections;
 use super::*;
 use nessa_agent_ports::local_programs::ProgramStart;
-use nessa_auth::{domain::OrganizationId, domain::Owner, domain::PrincipalId};
+use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
 use nessa_issues::application::{
     IssueStore, ProviderWriteJournal, SourceKind, SourceStore, WriteAct,
 };

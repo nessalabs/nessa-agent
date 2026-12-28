@@ -29,7 +29,7 @@ use nessa_agent_ports::agent_execution::sessions::{
     CommittedSession, SessionLoad, SessionSaveGeneration, SessionSaveReceipt, SessionSaveUnit,
     SessionStorage, SessionStorageLease, StorageError, StorageFuture,
 };
-use nessa_auth_ports::{domain::OrganizationId, domain::PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
 use nessa_projection::tool_uis::McpToolUis;
 use nessa_session_store::InMemoryStorage;

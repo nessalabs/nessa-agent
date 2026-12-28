@@ -1,4 +1,4 @@
-use nessa_auth_ports::{domain::OrganizationId, domain::PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use ring::hmac;
 
 const PURPOSE: &str = "nessa live documents on a person's computer";

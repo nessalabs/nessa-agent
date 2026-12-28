@@ -6,27 +6,17 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
-use nessa_auth::{
-    application::credential_admin::CredentialAdmin,
-    application::credential_admin::CredentialAdminError,
-    application::credential_admin::CredentialListing,
-    application::credential_admin::IssueCredentialOutcome,
-    application::credential_admin::IssueCredentialRequest,
-    application::credential_admin::IssueWindowRequest,
-    application::credential_admin::ListCredentialsRequest,
-    application::credential_admin::RevokeCredentialOutcome,
-    application::credential_admin::RevokeCredentialRequest,
-    application::credential_admin::WindowCredentials,
+use nessa_auth::application::credential_admin::{
+    CredentialAdmin, CredentialAdminError, CredentialListing, IssueCredentialOutcome,
+    IssueCredentialRequest, IssueWindowRequest, ListCredentialsRequest, RevokeCredentialOutcome,
+    RevokeCredentialRequest, WindowCredentials,
 };
-use nessa_auth::{
-    application::dto::CredentialGrantDto, application::dto::CredentialMetadataDto,
-    application::dto::MembershipInputDto, application::dto::MembershipRoleDto,
-    application::dto::MembershipStateDto, application::dto::OrganizationInputDto,
-    application::dto::PrincipalInputDto, application::dto::PrincipalKindDto,
-    application::dto::ResourceDto,
+use nessa_auth::application::dto::{
+    CredentialGrantDto, CredentialMetadataDto, MembershipInputDto, MembershipRoleDto,
+    MembershipStateDto, OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
 };
-use nessa_auth::{application::ports::Clock, application::ports::PortFuture};
-use nessa_auth::{domain::AudienceId, domain::CredentialId};
+use nessa_auth::application::ports::{Clock, PortFuture};
+use nessa_auth::domain::{AudienceId, CredentialId};
 use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth_adapters::local::{BootstrapRequest, SignInStore};
 use nessa_contract_people::methods::{

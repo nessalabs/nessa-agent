@@ -1,9 +1,8 @@
 use nessa_auth_pairing::{
-    adapters::pairing::CryptoRng, adapters::pairing::NativeIdentity,
-    adapters::pairing::PairingCryptoError, adapters::pairing::RngCore,
-    application::pairing::GatewayKeyStore, application::pairing::PairingStore,
-    application::pairing::PairingStoreError, application::pairing::PairingWorkerFault,
-    application::pairing::PrivateStateError,
+    adapters::pairing::{CryptoRng, NativeIdentity, PairingCryptoError, RngCore},
+    application::pairing::{
+        GatewayKeyStore, PairingStore, PairingStoreError, PairingWorkerFault, PrivateStateError,
+    },
 };
 use nessa_auth_ports::{application::ports::Clock, domain::AudienceId};
 use nessa_protocol::pairing::socket::worker_fault;
@@ -93,20 +92,18 @@ mod tests {
         StaticGatewayIdSource,
     };
     use nessa_auth_pairing::{
-        adapters::pairing::OsEntropy, application::pairing::AttemptReservation,
-        application::pairing::ConfirmedClaim, application::pairing::DeviceConnectionProof,
-        application::pairing::GatewayKeyStore, application::pairing::NoReceiverCleanupProof,
-        application::pairing::OwnerDecision, application::pairing::PairingAdmission,
-        application::pairing::PairingStore, application::pairing::PairingStoreError,
-        application::pairing::PrivateKeyMaterial, application::pairing::PrivateStateError,
-        application::pairing::ReceiverOutcome, application::pairing::RuntimeEnd,
-        application::pairing::StageOwnership, domain::pairing::AttemptFailure,
-        domain::pairing::AttemptId, domain::pairing::ConsentIntent, domain::pairing::InvitationId,
-        domain::pairing::PairingRecord,
+        adapters::pairing::OsEntropy,
+        application::pairing::{
+            AttemptReservation, ConfirmedClaim, DeviceConnectionProof, GatewayKeyStore,
+            NoReceiverCleanupProof, OwnerDecision, PairingAdmission, PairingStore,
+            PairingStoreError, PrivateKeyMaterial, PrivateStateError, ReceiverOutcome, RuntimeEnd,
+            StageOwnership,
+        },
+        domain::pairing::{AttemptFailure, AttemptId, ConsentIntent, InvitationId, PairingRecord},
     };
     use nessa_auth_ports::{
-        application::ports::Clock, application::ports::PortFuture, domain::AudienceId,
-        domain::CredentialId,
+        application::ports::{Clock, PortFuture},
+        domain::{AudienceId, CredentialId},
     };
     use std::sync::{
         atomic::{AtomicUsize, Ordering},

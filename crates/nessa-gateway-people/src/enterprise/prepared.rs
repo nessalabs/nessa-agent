@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use async_trait::async_trait;
-use nessa_auth::{domain::OrganizationId, domain::PersonName};
+use nessa_auth::domain::{OrganizationId, PersonName};
 use nessa_contract_people::methods::{EnterprisePrepareChange, EnterprisePrepareChangeError};
 use nessa_contract_people::shapes::{
     EnterpriseIdentitySource, EnterpriseMembershipSource, EnterprisePrepareAdminPayload,

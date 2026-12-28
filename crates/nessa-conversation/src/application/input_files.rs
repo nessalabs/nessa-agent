@@ -13,7 +13,10 @@ use nessa_agent_ports::agent_execution::{
     providers::{InputFileFuture, InputFileResolver, PreparedInputFile, UserFileError},
     sessions::PublishedFile,
 };
-use nessa_auth_ports::{application::ports::Clock, domain::OrganizationId, domain::PrincipalId};
+use nessa_auth_ports::{
+    application::ports::Clock,
+    domain::{OrganizationId, PrincipalId},
+};
 use nessa_conversation_core::ConversationId;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::{

@@ -157,7 +157,7 @@ fn cause(value: ConversationCreationCause) -> &'static str {
 mod tests {
     use super::*;
     use crate::application::ConversationOwnershipState;
-    use nessa_auth_ports::{domain::OrganizationId, domain::PrincipalId};
+    use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
     use nessa_conversation_core::ConversationId;
 
     fn creation(observed_at_ms: u64) -> ConversationCreationAuditRecord {

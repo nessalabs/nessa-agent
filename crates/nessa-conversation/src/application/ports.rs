@@ -8,9 +8,9 @@ use nessa_agent_domain::agent_execution::executions::ExecutionId;
 use nessa_agent_domain::agent_execution::{prompts::ImageReference, sessions::ExecutionSessionId};
 use nessa_agent_ports::agent_execution::permissions::ActionContext;
 use nessa_agent_ports::agent_execution::sessions::PublishedFile;
-use nessa_auth_ports::application::owner_moves::OwnerMoving;
 use nessa_auth_ports::{
-    domain::AppNamespace, domain::OrganizationId, domain::Owner, domain::PrincipalId,
+    application::owner_moves::OwnerMoving,
+    domain::{AppNamespace, OrganizationId, Owner, PrincipalId},
 };
 use nessa_conversation_core::decision_helper::EasyChoices;
 use nessa_conversation_core::selection::Cause;

@@ -1,9 +1,6 @@
 use super::*;
 use crate::infrastructure::{Monotonic, Wall};
-use nessa_auth_pairing::{
-    adapters::pairing::NativeIdentity, adapters::pairing::NativeTransport,
-    adapters::pairing::OsEntropy,
-};
+use nessa_auth_pairing::adapters::pairing::{NativeIdentity, NativeTransport, OsEntropy};
 use nessa_client_core::retained::{ReaderAccess, ReaderRole, RetainedCache};
 use nessa_contract_sessions::shapes::{
     CompactionReportingSupport, ElicitationForwardingSupport, IncomingElicitationSupport,

@@ -1,7 +1,6 @@
 use super::*;
 use nessa_auth_pairing::domain::pairing::DeviceKey;
-use nessa_auth_ports::application::org_link::OrgLinkParts;
-use nessa_auth_ports::domain::OrganizationId;
+use nessa_auth_ports::{application::org_link::OrgLinkParts, domain::OrganizationId};
 use std::sync::Mutex;
 
 #[derive(Default)]

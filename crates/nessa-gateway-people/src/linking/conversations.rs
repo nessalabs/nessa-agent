@@ -1,8 +1,8 @@
 use async_trait::async_trait;
+use nessa_auth::application::org_link::{LinkRefusal, OrgLink};
 use nessa_auth::application::ports::AccessError;
 use nessa_auth::domain::org_statement::StatementRefusal;
 use nessa_auth::domain::PrincipalId;
-use nessa_auth::{application::org_link::LinkRefusal, application::org_link::OrgLink};
 use nessa_conversation::application::{ConversationError, ConversationService, LinkOrgError};
 
 use super::{LinkAndShares, LinkDecision, NotLinked, OrgLinkKeeper};

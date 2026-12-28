@@ -8,13 +8,12 @@ use nessa_artifacts::application::{
 use nessa_artifacts::infrastructure::{
     Faults, FaultyRecords, MemoryBytes, MemoryRecords, RecordsFault,
 };
-use nessa_auth_ports::application::ports::AccessError;
 use nessa_auth_ports::{
-    application::group_admin::GroupClosure, application::group_admin::GroupClosureReader,
-};
-use nessa_auth_ports::{
-    domain::AppNamespace, domain::GroupId, domain::OrganizationId, domain::Owner, domain::OwnerRef,
-    domain::PrincipalId,
+    application::{
+        group_admin::{GroupClosure, GroupClosureReader},
+        ports::AccessError,
+    },
+    domain::{AppNamespace, GroupId, OrganizationId, Owner, OwnerRef, PrincipalId},
 };
 use nessa_conversation_stores::infrastructure::CedarConversationAccessPolicy;
 use nessa_docs::application::{AccessAsk, DocAccess};

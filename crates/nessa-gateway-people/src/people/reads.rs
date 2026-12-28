@@ -1,9 +1,6 @@
 use async_trait::async_trait;
+use nessa_auth::application::hosted_people::{InviteId, InvitedBy, WaitingInvite};
 use nessa_auth::application::identity_verifier::MembershipSource;
-use nessa_auth::{
-    application::hosted_people::InviteId, application::hosted_people::InvitedBy,
-    application::hosted_people::WaitingInvite,
-};
 use nessa_contract_people::methods::{
     InvitesList, InvitesListError, OrganizationGetMembershipSource,
     OrganizationGetMembershipSourceError,

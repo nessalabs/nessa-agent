@@ -5,9 +5,7 @@ use nessa_agent_domain::agent_execution::{
 };
 use nessa_agent_launch::protocol::OriginKind;
 use nessa_agent_ports::agent_execution::sessions::InvocationRecord;
-use nessa_auth_pairing::{
-    application::pairing::CredentialDevice, application::pairing::CredentialDeviceSource,
-};
+use nessa_auth_pairing::application::pairing::{CredentialDevice, CredentialDeviceSource};
 use nessa_auth_ports::domain::CredentialId;
 use nessa_conversation_core::ConversationId;
 use nessa_session_view::{

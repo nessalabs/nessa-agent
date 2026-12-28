@@ -3,8 +3,10 @@ use crate::application::pairing::{
     PairingStore, StageOwnership,
 };
 use crate::domain::pairing::{OwnerPhoneRequest, PairingEvent, PairingRecord};
-use nessa_auth_ports::application::ports::AccessError;
-use nessa_auth_ports::domain::{AuthContext, CredentialId};
+use nessa_auth_ports::{
+    application::ports::AccessError,
+    domain::{AuthContext, CredentialId},
+};
 use std::sync::Arc;
 
 pub use crate::application::pairing::stage::{StageGate, StagePermit};

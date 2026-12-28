@@ -3,7 +3,8 @@ use crate::domain::Conversation;
 use futures_util::FutureExt;
 use nessa_agent_domain::agent_execution::{executions::ExecutionId, permissions::PermissionId};
 use nessa_auth_ports::{
-    application::ports::AccessSnapshot, domain::AuthContext, domain::MembershipRole, domain::Owner,
+    application::ports::AccessSnapshot,
+    domain::{AuthContext, MembershipRole, Owner},
 };
 use nessa_conversation_core::ConversationId;
 use std::{

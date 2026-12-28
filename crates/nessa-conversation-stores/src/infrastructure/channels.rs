@@ -8,9 +8,9 @@ use crate::domain::{
     StepPick, StepPicks, StyleRole, StyleText, TwinOf,
 };
 use nessa_agent_domain::model_metadata::value_objects::EffortLevel;
-use nessa_auth_ports::application::owner_moves::OwnerMoving;
 use nessa_auth_ports::{
-    domain::OrganizationId, domain::Owner, domain::OwnerRef, domain::PrincipalId,
+    application::owner_moves::OwnerMoving,
+    domain::{OrganizationId, Owner, OwnerRef, PrincipalId},
 };
 use nessa_conversation_core::{step_agents::Step, ConversationId};
 use nessa_data::local::{

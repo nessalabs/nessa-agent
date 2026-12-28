@@ -5,7 +5,7 @@ use crate::application::{
 };
 use crate::infrastructure::NessaCatalogueReadSource;
 use mpsc::{Receiver, RecvError, Sender, TryRecvError};
-use nessa_auth_ports::{domain::OrganizationId, domain::PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_session_view::read_scope::CatalogueReadScope;
 use std::future::Future;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};

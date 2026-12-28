@@ -1,4 +1,4 @@
-use nessa_auth_ports::{domain::OrganizationId, domain::Owner, domain::PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, Owner, PrincipalId};
 use nessa_issues::domain::ThreadId;
 use nessa_model_egress::domain::CostMicros;
 

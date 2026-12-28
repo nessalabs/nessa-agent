@@ -4,14 +4,12 @@ use crate::application::{
 };
 use crate::infrastructure::LocalConversationStore;
 use crate::infrastructure::LocalShareRows;
-use nessa_auth_ports::application::group_admin::GroupResources;
 use nessa_auth_ports::{
-    application::resource_shares::ShareRole, application::resource_shares::ShareRows,
-    application::resource_shares::SharedKind, application::resource_shares::SharedResource,
-};
-use nessa_auth_ports::{
-    domain::GroupId, domain::GroupRefusal, domain::OrganizationId, domain::Owner, domain::OwnerRef,
-    domain::PrincipalId,
+    application::{
+        group_admin::GroupResources,
+        resource_shares::{ShareRole, ShareRows, SharedKind, SharedResource},
+    },
+    domain::{GroupId, GroupRefusal, OrganizationId, Owner, OwnerRef, PrincipalId},
 };
 use nessa_data::local::rusqlite::Connection;
 use std::path::PathBuf;

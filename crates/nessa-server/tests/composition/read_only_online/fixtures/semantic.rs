@@ -11,7 +11,7 @@ use crate::conversation_test_support::{
     Provider, ProviderFactory, RecordingFileLinkAudit, RecordingTurnOriginAudit, TestClock,
     DELETION_BUDGETS,
 };
-use nessa_auth::{domain::OrganizationId, domain::PrincipalId};
+use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_contract_machines::shapes::AgentsListResult;
 use nessa_conversation_stores::infrastructure::LocalConversationStore;
 use nessa_projection::retained_view;

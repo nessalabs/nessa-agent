@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use nessa_auth::application::resource_shares::SharedKind;
-use nessa_auth::{domain::OrganizationId, domain::OwnerRef, domain::PrincipalId};
+use nessa_auth::domain::{OrganizationId, OwnerRef, PrincipalId};
 use nessa_conversation::application::{
     ConversationCaller, ConversationError, ConversationService, OrgQualifiedShareSubject,
     ReceivedCursor, ResourceShare, ShareAnswer, ShareAsk, SharedTarget, SharedWork,

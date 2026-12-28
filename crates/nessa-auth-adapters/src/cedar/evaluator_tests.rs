@@ -1,9 +1,8 @@
 use super::*;
 use nessa_auth::application::ports::IssuePath;
-use nessa_auth::{
-    domain::AudienceId, domain::Credential, domain::CredentialId, domain::Grant,
-    domain::Membership, domain::MembershipId, domain::MembershipRole, domain::MembershipStatus,
-    domain::OrganizationId, domain::PrincipalId, domain::PrincipalKind, domain::ResourceId,
+use nessa_auth::domain::{
+    AudienceId, Credential, CredentialId, Grant, Membership, MembershipId, MembershipRole,
+    MembershipStatus, OrganizationId, PrincipalId, PrincipalKind, ResourceId,
 };
 use nessa_types::permissions::{owner, person_and, work_and, MANAGE, WORK};
 
@@ -420,8 +419,8 @@ fn webhook_path_holds_only_an_integration_conversation_read_grant() {
 #[test]
 fn session_entry_uses_original_issuance_and_current_identity() {
     use nessa_auth::{
-        application::dto::CredentialTransitionDto, application::origin::CredentialOrigin,
-        domain::Initiator, domain::IssuanceCause,
+        application::{dto::CredentialTransitionDto, origin::CredentialOrigin},
+        domain::{Initiator, IssuanceCause},
     };
     let policy = CedarPolicyEvaluator::new().unwrap();
     let (context, _, resource, mut snapshot) = request_values();
@@ -559,8 +558,8 @@ fn only_an_active_admin_holding(action: &str) {
 #[test]
 fn owner_surface_refuses_device_pairing_and_allows_active_non_paired_actors() {
     use nessa_auth::{
-        application::dto::CredentialTransitionDto, application::origin::CredentialOrigin,
-        domain::Initiator, domain::IssuanceCause,
+        application::{dto::CredentialTransitionDto, origin::CredentialOrigin},
+        domain::{Initiator, IssuanceCause},
     };
     let evaluator = CedarPolicyEvaluator::new().unwrap();
     let (context, _, resource, mut snapshot) = request_values();
@@ -626,8 +625,8 @@ fn owner_surface_refuses_device_pairing_and_allows_active_non_paired_actors() {
 #[test]
 fn visiting_refuses_a_paired_device_that_holds_the_permission() {
     use nessa_auth::{
-        application::dto::CredentialTransitionDto, application::origin::CredentialOrigin,
-        domain::Initiator, domain::IssuanceCause,
+        application::{dto::CredentialTransitionDto, origin::CredentialOrigin},
+        domain::{Initiator, IssuanceCause},
     };
     let evaluator = CedarPolicyEvaluator::new().unwrap();
     let (context, _, resource, mut snapshot) = request_values();

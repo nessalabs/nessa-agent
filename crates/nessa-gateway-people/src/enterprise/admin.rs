@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use nessa_auth::{domain::OrganizationId, domain::PersonName};
+use nessa_auth::domain::{OrganizationId, PersonName};
 use nessa_contract_people::methods::{
     EnterpriseCreateInvite, EnterpriseCreateInviteError, EnterpriseRemoveOrganization,
     EnterpriseRemoveOrganizationError, EnterpriseRemovePerson, EnterpriseRemovePersonError,

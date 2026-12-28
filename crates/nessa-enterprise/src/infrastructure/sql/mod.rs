@@ -13,8 +13,7 @@ use crate::domain::{
     Actor, AuditEntry, Change, EnterpriseId, EnterpriseRecord, HeldMark, Permission, Revision,
 };
 use async_trait::async_trait;
-use nessa_auth::application::ports::Clock;
-use nessa_auth::domain::OrganizationId;
+use nessa_auth::{application::ports::Clock, domain::OrganizationId};
 use nessa_data::{params, Dialect, SqlError, SqlSchema, SqlStore, Tx};
 use std::sync::Arc;
 

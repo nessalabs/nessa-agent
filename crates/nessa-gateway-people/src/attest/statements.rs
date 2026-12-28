@@ -1,12 +1,17 @@
 use nessa_auth::{
-    application::org_offers::GatewayRegistration, application::org_offers::GuestAdmission,
-    application::org_offers::GuestStatementSeal, application::org_offers::OfferPolicyEvaluator,
-    application::org_offers::OfferRefusal, application::org_offers::OfferRequest,
-    application::org_offers::OrgOffers, application::org_offers::Reaching,
-    application::org_offers::SealedStatement, application::org_offers::ShareOffer,
-    application::ports::Clock, domain::org_statement::OrgStatement,
-    domain::org_statement::StatementBody, domain::org_statement::MAX_REGISTRATION_LIFE_MS,
-    domain::org_statement::MAX_SESSION_LIFE_MS, domain::OrganizationId, domain::PrincipalId,
+    application::{
+        org_offers::{
+            GatewayRegistration, GuestAdmission, GuestStatementSeal, OfferPolicyEvaluator,
+            OfferRefusal, OfferRequest, OrgOffers, Reaching, SealedStatement, ShareOffer,
+        },
+        ports::Clock,
+    },
+    domain::{
+        org_statement::{
+            OrgStatement, StatementBody, MAX_REGISTRATION_LIFE_MS, MAX_SESSION_LIFE_MS,
+        },
+        OrganizationId, PrincipalId,
+    },
 };
 use nessa_auth_pairing::domain::pairing::DeviceKey;
 use std::sync::Arc;

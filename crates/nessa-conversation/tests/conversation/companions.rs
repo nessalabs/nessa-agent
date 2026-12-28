@@ -1,6 +1,5 @@
 use super::*;
-use nessa_auth_ports::application::ports::PortFuture;
-use nessa_auth_ports::application::session::AuthenticatedSession;
+use nessa_auth_ports::application::{ports::PortFuture, session::AuthenticatedSession};
 
 struct Someone;
 

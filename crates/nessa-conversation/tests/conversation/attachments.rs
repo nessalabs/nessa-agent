@@ -36,7 +36,7 @@ use nessa_attachments::{
     },
     infrastructure::ModelImageNormalizer,
 };
-use nessa_auth_ports::{domain::OrganizationId, domain::PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
 use nessa_session_store::InMemoryStorage;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};

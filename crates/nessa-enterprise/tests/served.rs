@@ -4,18 +4,17 @@ use async_trait::async_trait;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use common::*;
-use nessa_auth::{
-    domain::org_statement::OrgStatement, domain::org_statement::StatementBody,
-    domain::org_statement::StatementKind, domain::org_statement::CLOCK_SKEW_MS,
-    domain::org_statement::MAX_CALL_LIFE_MS,
+use nessa_auth::domain::{
+    org_statement::{OrgStatement, StatementBody, StatementKind, CLOCK_SKEW_MS, MAX_CALL_LIFE_MS},
+    OrganizationId, PrincipalId,
 };
-use nessa_auth::{domain::OrganizationId, domain::PrincipalId};
-use nessa_auth_pairing::adapters::pairing::NativeIdentity;
-use nessa_auth_pairing::application::pairing::PrivateKeyMaterial;
-use nessa_auth_pairing::domain::pairing::DeviceKey;
 use nessa_auth_pairing::{
-    adapters::org_statement::seal, adapters::org_statement::SignerError,
-    adapters::org_statement::StatementSigner,
+    adapters::{
+        org_statement::{seal, SignerError, StatementSigner},
+        pairing::NativeIdentity,
+    },
+    application::pairing::PrivateKeyMaterial,
+    domain::pairing::DeviceKey,
 };
 use nessa_enterprise::application::{
     AdminChange, AdminSessions, Answer, AuthorityCalls, Call, Caller, CallerCheck, CallerRefused,

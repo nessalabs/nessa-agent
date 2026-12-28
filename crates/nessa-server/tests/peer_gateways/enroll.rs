@@ -2,23 +2,28 @@ use super::product_client::ProductClient;
 use super::support::{private_root, Fixture, Time, WAIT};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use nessa_auth::{
-    application::credential_admin::CredentialIssuePurpose,
-    application::credential_admin::IssueCredentialOutcome,
-    application::credential_admin::IssueCredentialRequest, application::dto::CredentialGrantDto,
-    application::dto::MembershipInputDto, application::dto::MembershipRoleDto,
-    application::dto::MembershipStateDto, application::dto::PrincipalInputDto,
-    application::dto::PrincipalKindDto, application::dto::ResourceDto, domain::AudienceId,
-    domain::OrganizationId, domain::ResourceId,
+    application::{
+        credential_admin::{
+            CredentialIssuePurpose, IssueCredentialOutcome, IssueCredentialRequest,
+        },
+        dto::{
+            CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
+            PrincipalInputDto, PrincipalKindDto, ResourceDto,
+        },
+    },
+    domain::{AudienceId, OrganizationId, ResourceId},
 };
 use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth_pairing::{
-    adapters::pairing::FilePairingState, adapters::pairing::GatewayTrust,
-    adapters::pairing::NativeIdentity, adapters::pairing::NativeTransport,
-    adapters::pairing::OsEntropy, application::pairing::ClientPendingStore,
-    application::pairing::GatewayKeyStore, application::pairing::OwnerDecision,
-    application::pairing::PairingStore, application::pairing::PrivateStateError,
-    domain::pairing::AttemptId, domain::pairing::ConsentClass, domain::pairing::ConsentIntentId,
-    domain::pairing::DeviceKey, domain::pairing::InvitationId, domain::pairing::PublicIntent,
+    adapters::pairing::{
+        FilePairingState, GatewayTrust, NativeIdentity, NativeTransport, OsEntropy,
+    },
+    application::pairing::{
+        ClientPendingStore, GatewayKeyStore, OwnerDecision, PairingStore, PrivateStateError,
+    },
+    domain::pairing::{
+        AttemptId, ConsentClass, ConsentIntentId, DeviceKey, InvitationId, PublicIntent,
+    },
 };
 use nessa_client_core::pairing::NativeEnrollmentClient;
 use nessa_peer_gateways::{

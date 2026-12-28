@@ -11,9 +11,9 @@ use super::profile::Profile;
 use crate::composition::clock::MonotonicClock;
 use crate::pairing::{NativeClientError, NativeEnrollmentClient};
 use nessa_auth_pairing::{
-    adapters::pairing::ManualCode, adapters::pairing::OsEntropy,
-    application::pairing::ClientPendingStore, domain::pairing::AttemptOutcome,
-    domain::pairing::ConsentClass, domain::pairing::TerminalCause,
+    adapters::pairing::{ManualCode, OsEntropy},
+    application::pairing::ClientPendingStore,
+    domain::pairing::{AttemptOutcome, ConsentClass, TerminalCause},
 };
 use nessa_protocol::pairing::wire::NativePairingStatus;
 use serde_json::{json, Value};

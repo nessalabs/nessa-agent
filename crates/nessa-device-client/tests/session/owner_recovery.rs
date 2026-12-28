@@ -6,24 +6,19 @@ use crate::{
     test_support::PrivateFixture,
 };
 use nessa_auth_pairing::{
-    adapters::pairing::NativeTransport, application::pairing::DeviceCredential,
-    application::pairing::OwnerPhoneAdoption, application::pairing::OwnerPhoneAdoptionFailure,
-    application::pairing::OwnerPhoneEnrollmentKind,
-    application::pairing::OwnerPhoneEnrollmentStore,
-    application::pairing::OwnerPhoneOriginalCreation,
-    application::pairing::OwnerPhonePrivateOriginal, application::pairing::PendingEnrollment,
-    application::pairing::PrivateKeyMaterial, domain::pairing::AttemptId,
-    domain::pairing::ConsentClass, domain::pairing::ConsentIntent,
-    domain::pairing::ConsentIntentId, domain::pairing::InvitationId,
-    domain::pairing::OwnerPhoneContext, domain::pairing::OwnerPhoneRequest,
-    domain::pairing::OwnerPhoneRequestId, domain::pairing::OwnerPhoneSource,
-    domain::pairing::PairingEvent, domain::pairing::PairingInitiator,
-    domain::pairing::PairingPolicy, domain::pairing::PairingRecord,
+    adapters::pairing::NativeTransport,
+    application::pairing::{
+        DeviceCredential, OwnerPhoneAdoption, OwnerPhoneAdoptionFailure, OwnerPhoneEnrollmentKind,
+        OwnerPhoneEnrollmentStore, OwnerPhoneOriginalCreation, OwnerPhonePrivateOriginal,
+        PendingEnrollment, PrivateKeyMaterial,
+    },
+    domain::pairing::{
+        AttemptId, ConsentClass, ConsentIntent, ConsentIntentId, InvitationId, OwnerPhoneContext,
+        OwnerPhoneRequest, OwnerPhoneRequestId, OwnerPhoneSource, PairingEvent, PairingInitiator,
+        PairingPolicy, PairingRecord,
+    },
 };
-use nessa_auth_ports::{
-    domain::AudienceId, domain::MembershipId, domain::OrganizationId, domain::PrincipalId,
-    domain::Resource,
-};
+use nessa_auth_ports::domain::{AudienceId, MembershipId, OrganizationId, PrincipalId, Resource};
 use nessa_client_core::pairing::{OwnerPhoneSettlement, OwnerPhoneSettlementFailure};
 #[cfg(feature = "joined-record-pilot")]
 use nessa_client_core::retained::{

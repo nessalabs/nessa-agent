@@ -1,5 +1,5 @@
 use super::*;
-use nessa_auth::{domain::OrganizationId, domain::Owner, domain::PrincipalId};
+use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
 use nessa_issues::domain::{AssignmentId, Description, IssueId, IssueNumber, ThreadId, Title};
 use nessa_session_view::domain::ConversationTitle;
 

@@ -8,23 +8,24 @@ use crate::relay::gateway::{
     infrastructure::{IdentityKey, OrgRelayDial, RelayedAccept, TcpRelayDial},
 };
 use crate::timer::TokioTimer;
-use nessa_auth::application::org_relay::OrgRelayCredential;
-use nessa_auth::domain::org_statement::StatementKind;
 use nessa_auth::{
-    application::ports::AccessError, application::ports::Clock,
-    application::ports::CredentialEvidence, application::ports::CredentialVerifier,
-    application::ports::PolicyEvaluator, application::ports::PortFuture,
-    application::ports::VerifiedCredential, domain::AudienceId, domain::Resource,
+    application::{
+        org_relay::OrgRelayCredential,
+        ports::{
+            AccessError, Clock, CredentialEvidence, CredentialVerifier, PolicyEvaluator,
+            PortFuture, VerifiedCredential,
+        },
+    },
+    domain::{org_statement::StatementKind, AudienceId, Resource},
 };
 use nessa_auth_adapters::local::{DeviceStore, SignInStore};
-use nessa_auth_pairing::domain::pairing::DeviceKey;
 use nessa_auth_pairing::{
-    adapters::org_statement::SignerError, adapters::org_statement::StatementSigner,
-};
-use nessa_auth_pairing::{
-    adapters::pairing::FilePairingState, adapters::pairing::OsEntropy,
-    application::pairing::DeviceConnectionProof, application::pairing::PairingStoreError,
-    application::pairing::PairingWorkerFault, domain::pairing::OwnerPhoneRequest,
+    adapters::{
+        org_statement::{SignerError, StatementSigner},
+        pairing::{FilePairingState, OsEntropy},
+    },
+    application::pairing::{DeviceConnectionProof, PairingStoreError, PairingWorkerFault},
+    domain::pairing::{DeviceKey, OwnerPhoneRequest},
 };
 use nessa_client_core::retained::TranscriptAdvanced;
 use nessa_conversation_stores::infrastructure::LocalReceiverAuthority;

@@ -1,7 +1,6 @@
 use crate::nessa_cloud::copies::infrastructure::{ChatFacts, CopiedComments};
 use async_trait::async_trait;
-use nessa_auth_ports::application::people_admin::PersonAdmin;
-use nessa_auth_ports::domain::OrganizationId;
+use nessa_auth_ports::{application::people_admin::PersonAdmin, domain::OrganizationId};
 use nessa_chat_artifacts::artifact_wire::{comments_told, people_in};
 use nessa_chat_artifacts::ShownThread;
 use nessa_conversation::application::ConversationService;

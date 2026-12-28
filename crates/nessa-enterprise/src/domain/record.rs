@@ -4,7 +4,7 @@ use super::values::{
     OrgName, OrgPolicy, OrgState, PersonId, ProviderRole, Revision, Standing, VerifiedEmail,
 };
 use nessa_auth::domain::org_statement::CLOCK_SKEW_MS;
-use nessa_auth::{domain::OrganizationId, domain::PersonName};
+use nessa_auth::domain::{OrganizationId, PersonName};
 use nessa_types::http_origin::HttpOrigin;
 use std::collections::{BTreeMap, BTreeSet};
 

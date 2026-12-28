@@ -4,12 +4,10 @@ mod refusals;
 
 use std::sync::Arc;
 
+use nessa_auth::application::hosted_people::{HostedAct, HostedPeople};
+use nessa_auth::application::identity_verifier::{ExternalRole, MembershipSource};
 use nessa_auth::application::people_admin::PersonAdmin;
 use nessa_auth::application::ports::Clock;
-use nessa_auth::{application::hosted_people::HostedAct, application::hosted_people::HostedPeople};
-use nessa_auth::{
-    application::identity_verifier::ExternalRole, application::identity_verifier::MembershipSource,
-};
 use nessa_contract_people::methods::{
     InvitesCreate, InvitesList, InvitesRevoke, OrganizationGetMembershipSource, PeopleRemove,
     PeopleRename, PeopleRestore, PeopleSetRole,

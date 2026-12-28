@@ -16,8 +16,11 @@ use nessa_agent_ports::agent_execution::{
 };
 use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth_ports::{
-    application::ports::*, application::session::AuthenticateSession,
-    application::session::AuthenticatedSession, domain::*,
+    application::{
+        ports::*,
+        session::{AuthenticateSession, AuthenticatedSession},
+    },
+    domain::*,
 };
 use nessa_conversation::application::*;
 use nessa_conversation_stores::conversation_test_support::{

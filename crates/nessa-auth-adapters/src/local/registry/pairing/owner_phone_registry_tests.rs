@@ -1,9 +1,9 @@
 use super::*;
 use nessa_auth::application::ports::IssuePath;
 use nessa_auth_pairing::{
-    adapters::pairing::verify_owner_phone_request, application::pairing::OwnerPhoneStore,
-    domain::pairing::OwnerPhoneRequest, domain::pairing::OwnerPhoneRequestId,
-    domain::pairing::OwnerPhoneSource,
+    adapters::pairing::verify_owner_phone_request,
+    application::pairing::OwnerPhoneStore,
+    domain::pairing::{OwnerPhoneRequest, OwnerPhoneRequestId, OwnerPhoneSource},
 };
 struct SignedFixture {
     directory: TempDir,

@@ -4,19 +4,12 @@ use crate::conversation::application::{
 };
 use crate::product::GuestRoutes;
 use nessa_auth::adapters::guest_roster::GuestRoster;
-use nessa_auth_pairing::{adapters::org_statement::seal, adapters::org_statement::SignerError, adapters::org_statement::StatementSigner};
-use nessa_auth_pairing::adapters::pairing::NativeIdentity;
-use nessa_auth::{application::group_admin::GroupClosure, application::group_admin::GroupClosureReader};
-use nessa_auth::{application::org_link::OrgLink, application::org_link::OrgLinkParts, application::org_link::OrgLinks};
+use nessa_auth_pairing::adapters::{org_statement::{SignerError, StatementSigner, seal}, pairing::NativeIdentity};
+use nessa_auth::application::{group_admin::{GroupClosure, GroupClosureReader}, org_link::{OrgLink, OrgLinkParts, OrgLinks}};
 use nessa_auth_pairing::application::pairing::PrivateKeyMaterial;
-use nessa_auth::application::ports::Clock;
-use nessa_auth::application::ports::CredentialEvidence;
-use nessa_auth::{application::ports::CredentialVerifier, application::ports::PortFuture, application::ports::VerifiedCredential};
-use nessa_auth::{application::resource_shares::ShareRole, application::resource_shares::SharedKind};
-use nessa_auth::{domain::org_statement::OrgStatement, domain::org_statement::StatementBody, domain::org_statement::StatementKind};
+use nessa_auth::{application::{ports::{Clock, CredentialEvidence, CredentialVerifier, PortFuture, VerifiedCredential}, resource_shares::{ShareRole, SharedKind}}, domain::org_statement::{OrgStatement, StatementBody, StatementKind}};
 use nessa_auth_pairing::domain::pairing::DeviceKey;
-use nessa_auth::domain::AudienceId;
-use nessa_auth::{domain::GroupId, domain::OwnerRef};
+use nessa_auth::domain::{AudienceId, GroupId, OwnerRef};
 use nessa_contract_people::shapes::SharesListSessionsResult;
 use nessa_conversation_stores::infrastructure::{
     CedarConversationAccessPolicy, DurableSessionJournal, LocalChannelStore, LocalShareRows,
@@ -1132,8 +1125,7 @@ async fn concurrent_links_each_decide_against_the_link_the_other_wrote() {
 
 #[tokio::test]
 async fn someone_from_outside_reaches_a_shared_issue_only_through_its_share_and_owns_no_board() {
-    use nessa_auth::application::owner_moves::OwnerMoves;
-    use nessa_auth::domain::Owner;
+    use nessa_auth::{application::owner_moves::OwnerMoves, domain::Owner};
     use nessa_issues::application::{CreateIssue, IssuesService};
     use nessa_issues::domain::{Actor, Description, Labels, Priority, ProjectId, Title};
     use nessa_issues::infrastructure::{

@@ -4,13 +4,11 @@ use crate::application::{
 };
 use nessa_auth_pairing::domain::pairing::DeviceKey;
 use nessa_auth_ports::{
-    application::org_link::OrgLink, application::org_link::OrgLinkParts,
-    application::org_link::OrgLinks, application::ports::AccessError,
-    application::ports::PortFuture,
-};
-use nessa_auth_ports::{
-    domain::org_statement::ORG_SUBJECT_PREFIX, domain::OrganizationId, domain::OwnerRef,
-    domain::PrincipalId,
+    application::{
+        org_link::{OrgLink, OrgLinkParts, OrgLinks},
+        ports::{AccessError, PortFuture},
+    },
+    domain::{org_statement::ORG_SUBJECT_PREFIX, OrganizationId, OwnerRef, PrincipalId},
 };
 use nessa_data::local::rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 

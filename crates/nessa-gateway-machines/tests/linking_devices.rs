@@ -2,17 +2,16 @@ use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use nessa_auth_pairing::{
-    application::pairing::OwnerDecision, application::pairing::PairingStoreError,
+    application::pairing::{OwnerDecision, PairingStoreError},
+    domain::pairing::{
+        ConsentClass, DeviceKey, InvitationId, OwnerPhoneRequest, OwnerPhoneRequestId,
+        OwnerPhoneSource, PairingError, PairingRecord,
+    },
 };
-use nessa_auth_pairing::{
-    domain::pairing::ConsentClass, domain::pairing::DeviceKey, domain::pairing::InvitationId,
-    domain::pairing::OwnerPhoneRequest, domain::pairing::OwnerPhoneRequestId,
-    domain::pairing::OwnerPhoneSource, domain::pairing::PairingError,
-    domain::pairing::PairingRecord,
+use nessa_auth_ports::{
+    application::{ports::AccessError, session::AuthenticatedSession},
+    domain::{OrganizationId, Resource, ResourceId},
 };
-use nessa_auth_ports::application::ports::AccessError;
-use nessa_auth_ports::application::session::AuthenticatedSession;
-use nessa_auth_ports::{domain::OrganizationId, domain::Resource, domain::ResourceId};
 use nessa_contract_machines::methods::{
     PairingsApprove, PairingsCancel, PairingsCreate, PairingsDeny, PairingsGet, PairingsGetTunnel,
     PairingsList, PairingsSetLinking, PairingsSetTunnel, PhonesGetEndpoint,

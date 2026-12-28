@@ -28,7 +28,7 @@ use nessa_agent_ports::agent_execution::{
     },
     sessions::{SessionSnapshot, SessionStorage, StorageError},
 };
-use nessa_auth_ports::{domain::OrganizationId, domain::PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_session_store::RecordStorage;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_types::agents::AgentId;

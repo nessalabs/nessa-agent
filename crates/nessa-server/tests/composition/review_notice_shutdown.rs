@@ -6,9 +6,9 @@ use crate::conversation::application::{
 use crate::conversation_test_support::RecordingReviewNoticeAudit;
 use crate::core::{Outcome, ShutdownStage};
 use crate::product::HostProductFixture;
-use nessa_auth::{
-    application::ports::Clock, application::ports::CredentialEvidence,
-    application::session::AuthenticateSession,
+use nessa_auth::application::{
+    ports::{Clock, CredentialEvidence},
+    session::AuthenticateSession,
 };
 use nessa_conversation_stores::infrastructure::{
     DurableReviewNoticeAudit, MonotonicReviewNoticeClock,

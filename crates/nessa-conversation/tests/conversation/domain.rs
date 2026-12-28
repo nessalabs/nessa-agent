@@ -4,7 +4,7 @@ use super::{
 };
 use crate::domain::Creation;
 use nessa_agent_domain::agent_execution::sessions::ExecutionSessionId;
-use nessa_auth_ports::{domain::OrganizationId, domain::PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_types::agents::AgentId;

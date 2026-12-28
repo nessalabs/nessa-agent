@@ -1,7 +1,7 @@
 use super::support::{sockets, WAIT};
 use nessa_auth_pairing::{
-    adapters::pairing::GatewayTrust, adapters::pairing::NativeIdentity,
-    adapters::pairing::NativeTransport, adapters::pairing::OsEntropy, domain::pairing::AttemptId,
+    adapters::pairing::{GatewayTrust, NativeIdentity, NativeTransport, OsEntropy},
+    domain::pairing::AttemptId,
 };
 use nessa_protocol::pairing::{
     wire::{decode_request, encode_refused, encode_request, NativePairingRequest, NativeWireError},

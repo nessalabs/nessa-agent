@@ -1,6 +1,6 @@
 use super::*;
 use crate::domain::ChannelId;
-use nessa_auth_ports::{domain::AppNamespace, domain::GroupId, domain::OwnerRef};
+use nessa_auth_ports::domain::{AppNamespace, GroupId, OwnerRef};
 
 #[derive(Clone, Copy)]
 enum Ends {

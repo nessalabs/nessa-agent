@@ -1,9 +1,10 @@
 use super::super::{DeviceProofBinding, Registry, StoredCredential, StoredProof};
 use super::DeviceStore;
 use nessa_auth::{
-    application::ports::AccessError, application::ports::CredentialEvidence,
-    application::ports::CredentialVerifier, application::ports::PortFuture,
-    application::ports::VerifiedCredential, domain::AudienceId, domain::CredentialId,
+    application::ports::{
+        AccessError, CredentialEvidence, CredentialVerifier, PortFuture, VerifiedCredential,
+    },
+    domain::{AudienceId, CredentialId},
 };
 use nessa_auth_pairing::{application::pairing::DeviceConnectionProof, domain::pairing::DeviceKey};
 pub struct DeviceCredentialVerifier<'a> {

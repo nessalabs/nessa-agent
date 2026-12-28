@@ -61,7 +61,7 @@ use crate::read_only_sync::infrastructure::cache::{last_present, ReadOnlyCache};
 use crate::read_only_sync::infrastructure::gateway::{
     read_named, CatalogueReader, DeviceEvidence, GatewayConnection, GrantDelivery, Session,
 };
-use nessa_auth_pairing::{adapters::pairing::relay_key, adapters::pairing::NativeIdentity};
+use nessa_auth_pairing::adapters::pairing::{relay_key, NativeIdentity};
 use nessa_auth_ports::application::ports::Clock as WallClock;
 use nessa_contract_people::shapes::GrantFollowed;
 use nessa_contract_sessions::limits::{MAX_RECORD_PAGE_PAYLOAD_BYTES, MAX_RECORD_PAGE_RECORDS};

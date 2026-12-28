@@ -9,7 +9,7 @@ use crate::domain::ProfileId;
 use crate::infrastructure::agent_profiles::{TeamProfileStore, SCHEMA};
 use nessa_agent_domain::agent_execution::executions::Initiation;
 use nessa_agent_ports::agent_execution::commands::MutationFailure;
-use nessa_auth_ports::{domain::GroupId, domain::MembershipRole};
+use nessa_auth_ports::domain::{GroupId, MembershipRole};
 use nessa_deployment_core::Revision;
 use nessa_mcp_authorization::application::team_connectors::{
     ConnectorApplied, ConnectorChange, ConnectorId, ConnectorKind, ConnectorName, ConnectorSet,
@@ -827,7 +827,7 @@ async fn spec_tprof_003_inherit_profile() {
 
 #[tokio::test]
 async fn spec_tprof_003_transfer_moves_then_binds() {
-    use nessa_auth_ports::{domain::Owner, domain::OwnerRef};
+    use nessa_auth_ports::domain::{Owner, OwnerRef};
     let team = team(crate::infrastructure::CedarConversationAccessPolicy::new().unwrap());
     team.stored.service.disable_artifacts();
     let ours = profile(1, "team");
@@ -910,7 +910,7 @@ async fn spec_tprof_003_transfer_moves_then_binds() {
 #[tokio::test]
 async fn a_profile_that_goes_after_the_chat_moved_does_not_say_that_nothing_moved() {
     use crate::application::{ChannelError, TransferredWork};
-    use nessa_auth_ports::{domain::Owner, domain::OwnerRef};
+    use nessa_auth_ports::domain::{Owner, OwnerRef};
     let policy = crate::infrastructure::CedarConversationAccessPolicy::new().unwrap();
     let team = team_binding(policy, |store| Arc::new(GoneWhenMoved(store)));
     team.stored.service.disable_artifacts();
@@ -974,7 +974,7 @@ async fn half_moved() -> HalfMoved {
         application::ArtifactStore,
         infrastructure::{Faults, FaultyRecords, MemoryBytes, MemoryRecords, RecordsFault},
     };
-    use nessa_auth_ports::{domain::Owner, domain::OwnerRef};
+    use nessa_auth_ports::domain::{Owner, OwnerRef};
     let team = team(crate::infrastructure::CedarConversationAccessPolicy::new().unwrap());
     let faults = Faults::default();
     let store = ArtifactStore::new(

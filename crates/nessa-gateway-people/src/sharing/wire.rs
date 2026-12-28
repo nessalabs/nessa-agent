@@ -1,11 +1,6 @@
-use nessa_auth::{
-    application::resource_shares::ShareRole, application::resource_shares::SharedKind,
-};
-use nessa_auth::{
-    domain::org_statement::is_org_qualified, domain::org_statement::org_qualified,
-    domain::org_statement::split_org_qualified,
-};
-use nessa_auth::{domain::OrganizationId, domain::OwnerRef};
+use nessa_auth::application::resource_shares::{ShareRole, SharedKind};
+use nessa_auth::domain::org_statement::{is_org_qualified, org_qualified, split_org_qualified};
+use nessa_auth::domain::{OrganizationId, OwnerRef};
 use nessa_contract_people::shapes::{
     ShareAccessLevel, ShareSubjectRef, ShareView, SharedResourceRef,
 };

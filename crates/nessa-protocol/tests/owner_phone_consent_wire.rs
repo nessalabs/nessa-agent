@@ -89,13 +89,9 @@ fn device_and_peer_wire_carry_their_exact_actions_and_never_accept_widening() {
 }
 #[test]
 fn foreign_public_scope_never_correlates_as_the_original_full_consent() {
-    use nessa_auth_pairing::{
-        domain::pairing::ConsentClass, domain::pairing::ConsentIntent,
-        domain::pairing::ConsentIntentId,
-    };
-    use nessa_auth_ports::{
-        domain::AudienceId, domain::MembershipId, domain::OrganizationId, domain::PrincipalId,
-        domain::Resource, domain::ResourceId,
+    use nessa_auth_pairing::domain::pairing::{ConsentClass, ConsentIntent, ConsentIntentId};
+    use nessa_auth_ports::domain::{
+        AudienceId, MembershipId, OrganizationId, PrincipalId, Resource, ResourceId,
     };
     let expected = ConsentIntent::new(
         ConsentIntentId::new([3; 16]),
@@ -124,16 +120,12 @@ fn foreign_public_scope_never_correlates_as_the_original_full_consent() {
 }
 #[test]
 fn protected_encoder_keeps_device_bytes_and_adds_only_the_peer_choice() {
-    use nessa_auth_pairing::{
-        domain::pairing::AttemptId, domain::pairing::ConsentClass, domain::pairing::ConsentIntent,
-        domain::pairing::ConsentIntentId, domain::pairing::DeviceKey,
-        domain::pairing::InvitationId, domain::pairing::PairingEvent,
-        domain::pairing::PairingInitiator, domain::pairing::PairingPolicy,
-        domain::pairing::PairingRecord,
+    use nessa_auth_pairing::domain::pairing::{
+        AttemptId, ConsentClass, ConsentIntent, ConsentIntentId, DeviceKey, InvitationId,
+        PairingEvent, PairingInitiator, PairingPolicy, PairingRecord,
     };
-    use nessa_auth_ports::{
-        domain::AudienceId, domain::MembershipId, domain::OrganizationId, domain::PrincipalId,
-        domain::Resource, domain::ResourceId,
+    use nessa_auth_ports::domain::{
+        AudienceId, MembershipId, OrganizationId, PrincipalId, Resource, ResourceId,
     };
     use nessa_protocol::pairing::{wire::encode_status, DevicePairingStatus};
     for class in [

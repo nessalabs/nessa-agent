@@ -1,13 +1,12 @@
 use super::support::{sockets, Fixture, NOW_MS, WAIT};
 use nessa_auth::application::ports::PortFuture;
 use nessa_auth_pairing::{
-    adapters::pairing::GatewayTrust, adapters::pairing::NativeIdentity,
-    adapters::pairing::NativeTransport, adapters::pairing::OsEntropy,
-    application::pairing::OwnerDecision, application::pairing::PairingStore,
-    application::pairing::PrivateKeyMaterial, application::pairing::VerifiedIntroduction,
-    domain::pairing::AttemptId, domain::pairing::ConsentClass, domain::pairing::DeviceKey,
-    domain::pairing::IntroductionRefusal, domain::pairing::PairingInitiator,
-    domain::pairing::PairingPhase, domain::pairing::TerminalCause,
+    adapters::pairing::{GatewayTrust, NativeIdentity, NativeTransport, OsEntropy},
+    application::pairing::{OwnerDecision, PairingStore, PrivateKeyMaterial, VerifiedIntroduction},
+    domain::pairing::{
+        AttemptId, ConsentClass, DeviceKey, IntroductionRefusal, PairingInitiator, PairingPhase,
+        TerminalCause,
+    },
 };
 use nessa_device_pairing::{
     application::{

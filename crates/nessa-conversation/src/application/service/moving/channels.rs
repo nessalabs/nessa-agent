@@ -12,9 +12,9 @@ use nessa_agent_domain::model_metadata::value_objects::EffortLevel;
 use nessa_agent_ports::agent_execution::permissions::ActionContext;
 use nessa_artifacts::application::ChatArtifacts;
 use nessa_auth_ports::{
-    application::app_credential::is_app_principal, application::owner_moves::OwnerMoving,
+    application::{app_credential::is_app_principal, owner_moves::OwnerMoving},
+    domain::{Owner, PrincipalId},
 };
-use nessa_auth_ports::{domain::Owner, domain::PrincipalId};
 use nessa_conversation_core::ConversationId;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_types::agents::AgentId;

@@ -5,12 +5,11 @@ use crate::application::{
     ResourceShareReceipt, ResourceShareTransition, ResourceShares, SharedTarget,
     MAX_RESOURCE_SHARES,
 };
-use nessa_auth_ports::domain::org_statement::is_org_qualified;
 use nessa_auth_ports::{
-    application::resource_shares::ShareRole, application::resource_shares::SharedKind,
-};
-use nessa_auth_ports::{
-    domain::GroupId, domain::OrganizationId, domain::Owner, domain::OwnerRef, domain::PrincipalId,
+    application::resource_shares::{ShareRole, SharedKind},
+    domain::{
+        org_statement::is_org_qualified, GroupId, OrganizationId, Owner, OwnerRef, PrincipalId,
+    },
 };
 use nessa_data::local::rusqlite::{
     params, Connection, OptionalExtension, Row, TransactionBehavior,

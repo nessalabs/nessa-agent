@@ -2,10 +2,7 @@
 use super::{ReadFailure, ReadStop, RetainedCache, StopSocket};
 use crate::pairing::NativeClientError;
 use crate::read_only_sync::infrastructure::cache::RecordCommitIntent;
-use nessa_auth_pairing::{
-    adapters::pairing::relay_key, adapters::pairing::GatewayTrust,
-    adapters::pairing::NativeTransport,
-};
+use nessa_auth_pairing::adapters::pairing::{relay_key, GatewayTrust, NativeTransport};
 use nessa_auth_ports::domain::CredentialId;
 use nessa_protocol::{
     clock::Clock,
@@ -520,7 +517,7 @@ fn deadline_io(error: nessa_protocol::pairing::socket::DeadlineError) -> Error {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nessa_auth_pairing::{adapters::pairing::NativeIdentity, adapters::pairing::OsEntropy};
+    use nessa_auth_pairing::adapters::pairing::{NativeIdentity, OsEntropy};
     use nessa_protocol::relay::{read_frame, write_frame, RelayFrame};
     use std::{net::TcpListener, thread};
 

@@ -1,12 +1,7 @@
 use super::*;
-use nessa_auth::{
-    application::hosted_people::HostedAct, application::hosted_people::HostedPeople,
-    application::hosted_people::HostedPeopleError, application::hosted_people::HostedSubject,
-    application::hosted_people::InviteId, application::hosted_people::InviteRequest,
-    application::hosted_people::InvitedBy, application::hosted_people::ProviderRequest,
-    application::hosted_people::ProviderRequests, application::hosted_people::WaitingInvite,
-    application::hosted_people::INVITE_LIFETIME_SECONDS,
-    application::hosted_people::MAX_WAITING_INVITES,
+use nessa_auth::application::hosted_people::{
+    HostedAct, HostedPeople, HostedPeopleError, HostedSubject, InviteId, InviteRequest, InvitedBy,
+    ProviderRequest, ProviderRequests, WaitingInvite, INVITE_LIFETIME_SECONDS, MAX_WAITING_INVITES,
 };
 
 fn keeps_roster(source: MembershipSource) -> bool {

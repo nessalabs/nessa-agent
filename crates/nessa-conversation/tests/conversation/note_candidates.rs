@@ -5,7 +5,7 @@ use crate::domain::Creation;
 use nessa_agent_domain::agent_execution::executions::{AgentSource, ExecutionId, GrantInitiator};
 use nessa_agent_ports::agent_execution::permissions::ActionContext;
 use nessa_agent_ports::agent_execution::sessions::{NoteDelivery, NoteId, NoteText};
-use nessa_auth_ports::{domain::OrganizationId, domain::PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_types::agents::AgentId;
 use std::sync::Mutex;

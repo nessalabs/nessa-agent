@@ -1,6 +1,5 @@
-use nessa_auth_pairing::application::pairing::PairingStoreError;
-use nessa_auth_pairing::domain::pairing::PairingError;
-use nessa_auth_ports::{application::ports::AccessError, application::ports::AccessRefusal};
+use nessa_auth_pairing::{application::pairing::PairingStoreError, domain::pairing::PairingError};
+use nessa_auth_ports::application::ports::{AccessError, AccessRefusal};
 use nessa_contract_machines::methods::{
     PairingsApproveError, PairingsCancelError, PairingsCreateError, PairingsDenyError,
     PairingsGetError, PairingsGetTunnelError, PairingsListError, PairingsSetLinkingError,

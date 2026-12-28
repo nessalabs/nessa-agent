@@ -2,8 +2,8 @@ use std::{path::Path, sync::Arc};
 
 use nessa_account_key::{application::SignedIn, infrastructure::cloud::CloudCalls};
 use nessa_auth::{
-    application::ports::AccessReader, application::ports::PolicyEvaluator, domain::AudienceId,
-    domain::Resource,
+    application::ports::{AccessReader, PolicyEvaluator},
+    domain::{AudienceId, Resource},
 };
 use nessa_cloud_client::{CloudClient, HttpTransport, ServiceAddress};
 use nessa_device_pairing::infrastructure::HostMachineName;

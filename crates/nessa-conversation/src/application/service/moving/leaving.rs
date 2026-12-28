@@ -9,7 +9,7 @@ use crate::application::{
     PlaceRefused, RequestShape,
 };
 use nessa_agent_ports::agent_execution::sessions::HandoffKind;
-use nessa_auth_ports::{domain::AppNamespace, domain::Owner};
+use nessa_auth_ports::domain::{AppNamespace, Owner};
 use nessa_conversation_core::ConversationId;
 use std::{fmt, future::Future};
 

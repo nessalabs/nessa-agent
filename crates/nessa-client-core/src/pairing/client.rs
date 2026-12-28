@@ -2,15 +2,16 @@
 #[cfg(feature = "joined-record-pilot")]
 use crate::retained::joined_status::{JoinedEpisode, JoinedStatusPlan};
 use nessa_auth_pairing::{
-    adapters::pairing::spki_of, adapters::pairing::ClientAttempt, adapters::pairing::CryptoRng,
-    adapters::pairing::GatewayTrust, adapters::pairing::ManualCode,
-    adapters::pairing::NativeIdentity, adapters::pairing::NativeTransport,
-    adapters::pairing::PairingCryptoError, adapters::pairing::RngCore,
-    application::pairing::ClientPendingStore, application::pairing::PairingWorkerFault,
-    application::pairing::PendingEnrollment, application::pairing::PrivateStateError,
-    domain::pairing::AttemptId, domain::pairing::ConsentClass, domain::pairing::DeviceKey,
-    domain::pairing::DisclosedConsent, domain::pairing::IntroductionRefusal,
-    domain::pairing::PublicIntent,
+    adapters::pairing::{
+        spki_of, ClientAttempt, CryptoRng, GatewayTrust, ManualCode, NativeIdentity,
+        NativeTransport, PairingCryptoError, RngCore,
+    },
+    application::pairing::{
+        ClientPendingStore, PairingWorkerFault, PendingEnrollment, PrivateStateError,
+    },
+    domain::pairing::{
+        AttemptId, ConsentClass, DeviceKey, DisclosedConsent, IntroductionRefusal, PublicIntent,
+    },
 };
 use nessa_auth_ports::domain::CredentialId;
 use nessa_cloud_sealing::{introduction_statement, IntroductionStatement};

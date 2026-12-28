@@ -126,7 +126,7 @@ async fn a_mutation_during_the_hold_waits_until_release() {
 async fn a_read_and_a_send_finish_while_the_export_is_still_reading() {
     use std::time::Duration;
 
-    use nessa_auth::{domain::OrganizationId, domain::PrincipalId};
+    use nessa_auth::domain::{OrganizationId, PrincipalId};
     use nessa_session_view::domain::ConversationId;
 
     use crate::composition::backup::ConversationAdmission;

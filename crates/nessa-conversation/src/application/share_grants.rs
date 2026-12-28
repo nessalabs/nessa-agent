@@ -11,9 +11,9 @@ use crate::domain::{
 };
 use nessa_agent_domain::agent_execution::executions::Initiator;
 use nessa_agent_ports::agent_execution::sessions::{NoteCandidates, NoteRecord};
-use nessa_auth_ports::{application::ports::AccessHold, application::ports::AccessReader};
 use nessa_auth_ports::{
-    domain::AuthContext, domain::CredentialId, domain::PrincipalId, domain::Resource,
+    application::ports::{AccessHold, AccessReader},
+    domain::{AuthContext, CredentialId, PrincipalId, Resource},
 };
 use nessa_conversation_core::ConversationId;
 use nessa_session_view::fence_capture::FenceCapture;

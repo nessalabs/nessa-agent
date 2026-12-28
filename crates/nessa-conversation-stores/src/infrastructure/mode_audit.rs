@@ -296,7 +296,7 @@ mod tests {
         ConversationAgentSwitchState, ConversationModeRequestState, SwitchOrigin,
     };
     use nessa_agent_ports::agent_execution::providers::ProviderIdentity;
-    use nessa_auth_ports::{domain::OrganizationId, domain::PrincipalId};
+    use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
     use nessa_product_values::shapes::SessionErrorCode;
     use nessa_session_view::domain::{
         ConversationApprovalMode, ConversationId, ConversationModelId,

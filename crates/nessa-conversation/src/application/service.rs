@@ -68,11 +68,9 @@ use nessa_agent_ports::agent_execution::{
     providers::{AgentProvider, ApprovalMode as ProviderApprovalMode, ProviderIdentity},
     sessions::{InvocationRecord, MessageCommitClock, SessionSnapshot, SessionStorage},
 };
-use nessa_auth_ports::application::owner_moves::OwnerMoves;
-use nessa_auth_ports::application::ports::Clock;
 use nessa_auth_ports::{
-    domain::AppNamespace, domain::AuthContext, domain::OrganizationId, domain::Owner,
-    domain::OwnerRef, domain::PrincipalId,
+    application::{owner_moves::OwnerMoves, ports::Clock},
+    domain::{AppNamespace, AuthContext, OrganizationId, Owner, OwnerRef, PrincipalId},
 };
 use nessa_conversation_core::ConversationId;
 use nessa_product_values::limits::MAX_MCP_MESSAGE_BYTES;

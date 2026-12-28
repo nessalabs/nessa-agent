@@ -1,6 +1,6 @@
 use super::*;
 use nessa_auth::domain::CredentialId;
-use nessa_auth_pairing::{adapters::pairing::GatewayTrust, adapters::pairing::NativeTransport};
+use nessa_auth_pairing::adapters::pairing::{GatewayTrust, NativeTransport};
 use nessa_protocol::pairing::{
     wire::{
         decode_reply, encode_request, NativePairingReply, NativePairingRequest, NativePairingStatus,

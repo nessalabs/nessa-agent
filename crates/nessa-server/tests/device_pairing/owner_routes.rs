@@ -1,20 +1,22 @@
 use super::product_client::ProductClient;
 use super::support::{pending, Fixture, Time, WAIT};
 use nessa_auth::{
-    application::credential_admin::CredentialIssuePurpose,
-    application::credential_admin::IssueCredentialOutcome,
-    application::credential_admin::IssueCredentialRequest, application::dto::CredentialGrantDto,
-    application::dto::MembershipInputDto, application::dto::MembershipRoleDto,
-    application::dto::MembershipStateDto, application::dto::PrincipalInputDto,
-    application::dto::PrincipalKindDto, application::dto::ResourceDto, domain::AudienceId,
-    domain::OrganizationId, domain::ResourceId,
+    application::{
+        credential_admin::{
+            CredentialIssuePurpose, IssueCredentialOutcome, IssueCredentialRequest,
+        },
+        dto::{
+            CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
+            PrincipalInputDto, PrincipalKindDto, ResourceDto,
+        },
+    },
+    domain::{AudienceId, OrganizationId, ResourceId},
 };
 use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
-use nessa_auth_pairing::domain::pairing::ConsentClass;
 use nessa_auth_pairing::{
-    adapters::pairing::ManualCode, adapters::pairing::OsEntropy,
-    application::pairing::PairingStore, domain::pairing::InvitationId,
-    domain::pairing::PairingPhase,
+    adapters::pairing::{ManualCode, OsEntropy},
+    application::pairing::PairingStore,
+    domain::pairing::{ConsentClass, InvitationId, PairingPhase},
 };
 use nessa_client_core::pairing::NativeEnrollmentClient;
 use nessa_device_pairing::tunnel::application::TunnelMode;

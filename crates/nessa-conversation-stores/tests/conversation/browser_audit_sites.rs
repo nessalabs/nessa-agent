@@ -1,4 +1,4 @@
-use nessa_auth_ports::{domain::OrganizationId, domain::PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
 
 use super::{stored, DurableBrowserAudit};

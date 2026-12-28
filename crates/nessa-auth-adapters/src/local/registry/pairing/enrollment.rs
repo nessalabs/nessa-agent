@@ -5,27 +5,27 @@ use super::super::{
 use super::projection::StoredPairing;
 use super::DeviceStore;
 use nessa_auth::{
-    application::dto::CredentialGrantDto, application::dto::CredentialMetadataDto,
-    application::dto::MembershipInputDto, application::dto::MembershipRoleDto,
-    application::dto::MembershipStateDto, application::dto::PrincipalInputDto,
-    application::dto::PrincipalKindDto, application::dto::ResourceDto, application::ports::Clock,
-    application::ports::PortFuture, domain::AudienceId, domain::CredentialId, domain::Initiator,
-    domain::IssuanceCause, domain::OrganizationId, domain::PrincipalId,
+    application::{
+        dto::{
+            CredentialGrantDto, CredentialMetadataDto, MembershipInputDto, MembershipRoleDto,
+            MembershipStateDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
+        },
+        ports::{Clock, PortFuture},
+    },
+    domain::{AudienceId, CredentialId, Initiator, IssuanceCause, OrganizationId, PrincipalId},
 };
-use nessa_auth_pairing::for_stores::StageGate;
 use nessa_auth_pairing::{
-    application::pairing::AttemptReservation, application::pairing::ConfirmedClaim,
-    application::pairing::DeviceConnectionProof, application::pairing::GatewayKeyStore,
-    application::pairing::NoReceiverCleanupProof, application::pairing::OwnerDecision,
-    application::pairing::PairingAdmission, application::pairing::PairingStore,
-    application::pairing::PairingStoreError, application::pairing::PrivateKeyMaterial,
-    application::pairing::ReceiverOutcome, application::pairing::RuntimeEnd,
-    application::pairing::StageOwnership, domain::pairing::validate_pairing_collection,
-    domain::pairing::AttemptFailure, domain::pairing::AttemptId, domain::pairing::AttemptOutcome,
-    domain::pairing::ConsentClass, domain::pairing::InvitationId, domain::pairing::PairingError,
-    domain::pairing::PairingEvent, domain::pairing::PairingInitiator,
-    domain::pairing::PairingPhase, domain::pairing::PairingRecord,
-    domain::pairing::PairingTransition, domain::pairing::TerminalCause,
+    application::pairing::{
+        AttemptReservation, ConfirmedClaim, DeviceConnectionProof, GatewayKeyStore,
+        NoReceiverCleanupProof, OwnerDecision, PairingAdmission, PairingStore, PairingStoreError,
+        PrivateKeyMaterial, ReceiverOutcome, RuntimeEnd, StageOwnership,
+    },
+    domain::pairing::{
+        validate_pairing_collection, AttemptFailure, AttemptId, AttemptOutcome, ConsentClass,
+        InvitationId, PairingError, PairingEvent, PairingInitiator, PairingPhase, PairingRecord,
+        PairingTransition, TerminalCause,
+    },
+    for_stores::StageGate,
 };
 use std::sync::Arc;
 impl PairingStore for DeviceStore {

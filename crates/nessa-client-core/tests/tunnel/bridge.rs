@@ -217,15 +217,12 @@ impl nessa_auth_pairing::application::pairing::ClientPendingStore for Paired {
         nessa_auth_pairing::application::pairing::PrivateStateError,
     > {
         use nessa_auth_pairing::{
-            application::pairing::DeviceCredential, application::pairing::PendingEnrollment,
-            application::pairing::PrivateKeyMaterial,
+            application::pairing::{DeviceCredential, PendingEnrollment, PrivateKeyMaterial},
+            domain::pairing::{
+                AttemptId, ConsentClass, ConsentIntentId, InvitationId, PublicIntent,
+            },
         };
-        use nessa_auth_pairing::{
-            domain::pairing::AttemptId, domain::pairing::ConsentClass,
-            domain::pairing::ConsentIntentId, domain::pairing::InvitationId,
-            domain::pairing::PublicIntent,
-        };
-        use nessa_auth_ports::{domain::CredentialId, domain::ResourceId};
+        use nessa_auth_ports::domain::{CredentialId, ResourceId};
         let intent = PublicIntent::new(
             InvitationId::new([1; InvitationId::LENGTH]),
             AttemptId::new([2; AttemptId::LENGTH]),
@@ -327,8 +324,9 @@ fn scripted_relay_seen(
 }
 
 fn gateway() -> nessa_auth_pairing::adapters::pairing::NativeIdentity {
-    use nessa_auth_pairing::adapters::pairing::NativeIdentity;
-    use nessa_auth_pairing::application::pairing::PrivateKeyMaterial;
+    use nessa_auth_pairing::{
+        adapters::pairing::NativeIdentity, application::pairing::PrivateKeyMaterial,
+    };
     NativeIdentity::restore(PrivateKeyMaterial::new(zeroize::Zeroizing::new([4; 32]))).unwrap()
 }
 

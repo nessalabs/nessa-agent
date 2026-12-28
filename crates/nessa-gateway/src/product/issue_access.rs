@@ -5,7 +5,7 @@ use nessa_agent_ports::agent_execution::sessions::StorageError;
 use nessa_artifacts::application::ChatArtifacts;
 use nessa_auth::application::ports::AccessError;
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_auth::{domain::GroupId, domain::Owner, domain::OwnerRef, domain::PrincipalId};
+use nessa_auth::domain::{GroupId, Owner, OwnerRef, PrincipalId};
 use nessa_contract_work::shapes::IssueErrorCode;
 use nessa_conversation::refused_command::{applied, ChatCommand};
 use nessa_gateway_frame::{AdmittedAs, Caller, Standing};

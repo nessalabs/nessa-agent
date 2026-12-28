@@ -9,12 +9,13 @@ use crate::read_only_sync::application::{
 };
 use crate::retained::{ReadFailure, ReadStop, ReaderAccess, ReaderRole, RetainedCache};
 use nessa_agent_domain::agent_execution::executions::ExecutionId;
-use nessa_auth_pairing::{
-    adapters::pairing::NativeIdentity, adapters::pairing::NativeTransport,
-    adapters::pairing::OsEntropy, adapters::pairing::PairingCryptoError,
+use nessa_auth_pairing::adapters::pairing::{
+    NativeIdentity, NativeTransport, OsEntropy, PairingCryptoError,
 };
-use nessa_auth_ports::application::ports::Clock as WallClock;
-use nessa_auth_ports::{domain::CredentialId, domain::OrganizationId, domain::PrincipalId};
+use nessa_auth_ports::{
+    application::ports::Clock as WallClock,
+    domain::{CredentialId, OrganizationId, PrincipalId},
+};
 use nessa_contract_sessions::shapes::{CatalogueReadErrorCode, RecordReadErrorCode};
 use nessa_product_codecs::catalogue_read::wire_descriptor;
 use nessa_product_values::shapes::ConnectionCloseReason;

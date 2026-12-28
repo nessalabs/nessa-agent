@@ -1,13 +1,16 @@
 use nessa_auth::{
-    application::authorization::AuthorizeAction, application::ports::AccessError,
-    application::ports::AccessReader, application::ports::AccessSnapshot,
-    application::ports::Clock, application::ports::CredentialEvidence,
-    application::ports::CredentialVerifier, application::ports::Decision,
-    application::ports::PortFuture, application::ports::VerifiedCredential,
-    application::session::AuthenticateSession, application::session::AuthenticatedSession,
-    domain::Action, domain::AudienceId, domain::Credential, domain::CredentialId, domain::Grant,
-    domain::Membership, domain::MembershipId, domain::MembershipRole, domain::MembershipStatus,
-    domain::OrganizationId, domain::PrincipalId, domain::Resource, domain::ResourceId,
+    application::{
+        authorization::AuthorizeAction,
+        ports::{
+            AccessError, AccessReader, AccessSnapshot, Clock, CredentialEvidence,
+            CredentialVerifier, Decision, PortFuture, VerifiedCredential,
+        },
+        session::{AuthenticateSession, AuthenticatedSession},
+    },
+    domain::{
+        Action, AudienceId, Credential, CredentialId, Grant, Membership, MembershipId,
+        MembershipRole, MembershipStatus, OrganizationId, PrincipalId, Resource, ResourceId,
+    },
 };
 use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
 use std::{

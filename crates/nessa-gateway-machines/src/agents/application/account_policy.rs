@@ -1,5 +1,4 @@
-use nessa_auth_ports::domain::OwnerRef;
-use nessa_auth_ports::domain::PrincipalId;
+use nessa_auth_ports::domain::{OwnerRef, PrincipalId};
 use nessa_types::agents::accounts::AgentAccountId;
 use nessa_types::agents::{AccountKind, AgentId};
 

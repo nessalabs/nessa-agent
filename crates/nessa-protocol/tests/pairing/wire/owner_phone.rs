@@ -11,19 +11,14 @@ use crate::pairing::{
     },
     DevicePairingStatus,
 };
-use nessa_auth_pairing::{
-    domain::pairing::AttemptFailure, domain::pairing::AttemptId, domain::pairing::AttemptOutcome,
-    domain::pairing::ConsentClass, domain::pairing::ConsentIntent,
-    domain::pairing::ConsentIntentId, domain::pairing::DeviceKey,
-    domain::pairing::DisclosedConsent, domain::pairing::InvitationId,
-    domain::pairing::OwnerPhoneRequestId, domain::pairing::PairingError,
-    domain::pairing::PairingEvent, domain::pairing::PairingInitiator,
-    domain::pairing::PairingPhase, domain::pairing::PairingPolicy, domain::pairing::PairingRecord,
-    domain::pairing::PublicIntent, domain::pairing::TerminalCause,
+use nessa_auth_pairing::domain::pairing::{
+    AttemptFailure, AttemptId, AttemptOutcome, ConsentClass, ConsentIntent, ConsentIntentId,
+    DeviceKey, DisclosedConsent, InvitationId, OwnerPhoneRequestId, PairingError, PairingEvent,
+    PairingInitiator, PairingPhase, PairingPolicy, PairingRecord, PublicIntent, TerminalCause,
 };
-use nessa_auth_ports::{
-    domain::AudienceId, domain::CredentialId, domain::MembershipId, domain::OrganizationId,
-    domain::PrincipalId, domain::Resource, domain::ResourceId, domain::MAX_IDENTIFIER_BYTES,
+use nessa_auth_ports::domain::{
+    AudienceId, CredentialId, MembershipId, OrganizationId, PrincipalId, Resource, ResourceId,
+    MAX_IDENTIFIER_BYTES,
 };
 use serde_json::{json, Value};
 

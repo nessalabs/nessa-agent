@@ -3,18 +3,14 @@ use std::time::Duration;
 
 use crate::product::method_list::{action_for_method, ProductMethod};
 use nessa_auth::application::authorization::AuthorizeAction;
+use nessa_auth::application::ports::{
+    AccessError, AccessRefusal, AccessSnapshot, Decision, SessionEvidence,
+};
+use nessa_auth::application::session::{
+    AuthenticatedSession, GuestCallFacts, GuestCallPolicy, ReadCurrentSession, ResumeSession,
+    SessionEnd, GUEST_CREDENTIAL_PREFIX, VISITOR_CREDENTIAL_PREFIX,
+};
 use nessa_auth::domain::Action;
-use nessa_auth::{
-    application::ports::AccessError, application::ports::AccessRefusal,
-    application::ports::AccessSnapshot, application::ports::Decision,
-    application::ports::SessionEvidence,
-};
-use nessa_auth::{
-    application::session::AuthenticatedSession, application::session::GuestCallFacts,
-    application::session::GuestCallPolicy, application::session::ReadCurrentSession,
-    application::session::ResumeSession, application::session::SessionEnd,
-    application::session::GUEST_CREDENTIAL_PREFIX, application::session::VISITOR_CREDENTIAL_PREFIX,
-};
 use nessa_product_values::shapes::ConnectionCloseReason;
 use nessa_timer::clock::timeout;
 

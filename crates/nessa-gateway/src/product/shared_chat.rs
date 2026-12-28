@@ -1042,15 +1042,17 @@ mod tests {
 
     use async_trait::async_trait;
     use nessa_agent_domain::agent_execution::executions::Initiation;
-    use nessa_auth::application::ports::Clock;
-    use nessa_auth::application::session::AuthenticateSession;
     use nessa_auth::{
-        application::dto::CredentialGrantDto, application::dto::MembershipInputDto,
-        application::dto::MembershipRoleDto, application::dto::MembershipStateDto,
-        application::dto::OrganizationInputDto, application::dto::PrincipalInputDto,
-        application::dto::PrincipalKindDto, application::dto::ResourceDto,
+        application::{
+            dto::{
+                CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
+                OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
+            },
+            ports::Clock,
+            session::AuthenticateSession,
+        },
+        domain::{AudienceId, OrganizationId, ResourceId},
     };
-    use nessa_auth::{domain::AudienceId, domain::OrganizationId, domain::ResourceId};
     use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
     use nessa_auth_adapters::local::{BootstrapRequest, DeviceStore, RegistryFile, SignInStore};
     use nessa_product_values::shapes::SessionSummary;

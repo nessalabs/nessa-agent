@@ -1,11 +1,9 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use nessa_auth::application::ports::{AccessReader, AccessSnapshot, Clock};
 use nessa_auth::application::session::ReadCurrentSession;
-use nessa_auth::{
-    application::ports::AccessReader, application::ports::AccessSnapshot, application::ports::Clock,
-};
-use nessa_auth::{domain::MembershipRole, domain::Resource};
+use nessa_auth::domain::{MembershipRole, Resource};
 use nessa_conversation::application::{
     ConversationCaller, ConversationError, ConversationService, PreferenceUpdate,
     UsageLimitPreferenceFacts, UsageLimitPreferenceGrant,

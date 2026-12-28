@@ -11,13 +11,13 @@ impl PeopleStore {
     }
 }
 use nessa_auth::{
-    application::credential_registry::CredentialRegistryFault,
-    application::credential_registry::RegistryInvariant, application::dto::InitiatorDto,
-    application::dto::MembershipStateDto, application::dto::PrincipalInputDto,
-    application::dto::PrincipalKindDto, application::people_admin::PersonAdmin,
-    application::people_admin::PersonAdminError, application::people_admin::PersonRenameRequest,
-    application::ports::PortFuture, domain::OrganizationId, domain::PersonName,
-    domain::PrincipalId,
+    application::{
+        credential_registry::{CredentialRegistryFault, RegistryInvariant},
+        dto::{InitiatorDto, MembershipStateDto, PrincipalInputDto, PrincipalKindDto},
+        people_admin::{PersonAdmin, PersonAdminError, PersonRenameRequest},
+        ports::PortFuture,
+    },
+    domain::{OrganizationId, PersonName, PrincipalId},
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;

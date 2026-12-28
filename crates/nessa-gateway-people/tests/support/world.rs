@@ -4,18 +4,14 @@ use std::sync::{Arc, Mutex, RwLock};
 
 use async_trait::async_trait;
 use nessa_auth::{
-    application::org_publication::LeaveOutcome, application::org_publication::LeaveRequest,
-    application::org_publication::OrganizationRegistry,
-    application::org_publication::OrganizationSnapshot,
-    application::org_publication::RegistryPerson, application::org_publication::RegistryTeam,
-    application::org_publication::RuleChangeError, application::org_publication::RuleChangeRequest,
-};
-use nessa_auth::{
-    application::ports::AccessError, application::ports::Clock, application::ports::PortFuture,
-    application::ports::RegistryFence,
-};
-use nessa_auth::{
-    domain::MembershipRole, domain::OrganizationId, domain::PersonName, domain::PrincipalId,
+    application::{
+        org_publication::{
+            LeaveOutcome, LeaveRequest, OrganizationRegistry, OrganizationSnapshot, RegistryPerson,
+            RegistryTeam, RuleChangeError, RuleChangeRequest,
+        },
+        ports::{AccessError, Clock, PortFuture, RegistryFence},
+    },
+    domain::{MembershipRole, OrganizationId, PersonName, PrincipalId},
 };
 use nessa_auth_pairing::domain::pairing::DeviceKey;
 use nessa_enterprise::application::{

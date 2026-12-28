@@ -10,8 +10,10 @@ use crate::application::{
     MAX_POLICY_REVISION, MAX_SHARE_GRANTS_PER_CONVERSATION,
 };
 use crate::domain::{Capabilities, ShareAccess, ToolChoice, ToolPolicy, ToolPreset, ToolRules};
-use nessa_auth_ports::application::ports::AccessHold;
-use nessa_auth_ports::{domain::CredentialId, domain::PrincipalId, domain::MAX_IDENTIFIER_BYTES};
+use nessa_auth_ports::{
+    application::ports::AccessHold,
+    domain::{CredentialId, PrincipalId, MAX_IDENTIFIER_BYTES},
+};
 use nessa_conversation_core::ConversationId;
 use nessa_data::local::rusqlite::{params, OptionalExtension, Transaction, TransactionBehavior};
 use nessa_local_storage::{create_directory, open, sync_directory, OpenMode, PrivateTempFile};

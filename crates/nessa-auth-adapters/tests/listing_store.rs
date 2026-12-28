@@ -1,22 +1,15 @@
+use nessa_auth::adapters::listing::test_support::{
+    listed, FixedClock, MemoryList, Scripted, LIST_ISSUER,
+};
 use nessa_auth::adapters::listing::ListingFeed;
-use nessa_auth::{
-    adapters::listing::test_support::listed, adapters::listing::test_support::FixedClock,
-    adapters::listing::test_support::MemoryList, adapters::listing::test_support::Scripted,
-    adapters::listing::test_support::LIST_ISSUER,
+use nessa_auth::application::directory_feed::{
+    DirectoryFeed, DirectoryRead, FeedCursor, FollowDirectory, PollReport, SnapshotKind,
 };
-use nessa_auth::{
-    application::directory_feed::DirectoryFeed, application::directory_feed::DirectoryRead,
-    application::directory_feed::FeedCursor, application::directory_feed::FollowDirectory,
-    application::directory_feed::PollReport, application::directory_feed::SnapshotKind,
+use nessa_auth::application::identity_verifier::{
+    Admission, Admitted, ExternalIdentity, ExternalMembers, ExternalProfile, ExternalRole,
+    MembershipSource,
 };
-use nessa_auth::{
-    application::identity_verifier::Admission, application::identity_verifier::Admitted,
-    application::identity_verifier::ExternalIdentity,
-    application::identity_verifier::ExternalMembers,
-    application::identity_verifier::ExternalProfile, application::identity_verifier::ExternalRole,
-    application::identity_verifier::MembershipSource,
-};
-use nessa_auth::{application::ports::AccessError, application::ports::AccessReader};
+use nessa_auth::application::ports::{AccessError, AccessReader};
 use nessa_auth_adapters::local::contract_store::{fresh_store, shared_stores, FreshStore};
 use nessa_auth_adapters::local::PeopleStore;
 use std::sync::atomic::Ordering;

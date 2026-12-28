@@ -28,8 +28,10 @@ use nessa_agent_ports::agent_execution::{
     executions::{ExecutionUpdate, PlanProgress},
     sessions::{CommittedSession, SessionStorage, SessionStorageLease, StorageFuture},
 };
-use nessa_auth_ports::application::owner_moves::OwnerMoves;
-use nessa_auth_ports::{domain::OrganizationId, domain::PrincipalId};
+use nessa_auth_ports::{
+    application::owner_moves::OwnerMoves,
+    domain::{OrganizationId, PrincipalId},
+};
 use nessa_conversation_core::ConversationId;
 use nessa_data::local::rusqlite::{params, Connection};
 use nessa_session_store::InMemoryStorage;
@@ -2133,7 +2135,7 @@ impl nessa_auth_ports::application::group_admin::GroupClosureReader for InRootAn
 
 #[tokio::test]
 async fn an_observation_walks_the_callers_catalogue_then_each_group_they_are_in() {
-    use nessa_auth_ports::{domain::GroupId, domain::OwnerRef};
+    use nessa_auth_ports::domain::{GroupId, OwnerRef};
     let closure = Arc::new(InRootAndTeam);
     let policy: Arc<dyn ConversationAccessPolicyEvaluator> = Arc::new(
         crate::infrastructure::CedarConversationAccessPolicy::new()
@@ -2500,7 +2502,7 @@ async fn an_unreadable_row_counts_toward_its_page_so_the_rows_after_it_are_still
 #[tokio::test]
 async fn a_pending_change_outlives_a_transfer_to_a_group_its_initiator_is_in() {
     use crate::application::OwnerTransfer;
-    use nessa_auth_ports::{domain::GroupId, domain::Owner, domain::OwnerRef};
+    use nessa_auth_ports::domain::{GroupId, Owner, OwnerRef};
     let closure = Arc::new(InRootAndTeam);
     let policy: Arc<dyn ConversationAccessPolicyEvaluator> = Arc::new(
         crate::infrastructure::CedarConversationAccessPolicy::new()

@@ -3,7 +3,8 @@ use crate::core::RunError;
 use crate::webhooks::infrastructure::{ConfiguredWebhook, WebhookRuntime};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use nessa_auth::{
-    application::credential_admin::CredentialAdmin, application::ports::Clock, domain::PrincipalId,
+    application::{credential_admin::CredentialAdmin, ports::Clock},
+    domain::PrincipalId,
 };
 use nessa_auth_adapters::local::SignInStore;
 use nessa_webhooks::application::{MacKey, RegistrationConfig, MAX_REGISTRATIONS};

@@ -1,13 +1,14 @@
 use std::sync::Arc;
 
 use nessa_account_key::application::{Holding, Over, Session, SignedIn, StoreProblem};
-use nessa_auth_ports::application::authorization::AuthorizeAction;
-use nessa_auth_ports::application::session::AuthenticatedSession;
 use nessa_auth_ports::{
-    application::ports::AccessReader, application::ports::Clock, application::ports::Decision,
-    application::ports::PolicyEvaluator,
+    application::{
+        authorization::AuthorizeAction,
+        ports::{AccessReader, Clock, Decision, PolicyEvaluator},
+        session::AuthenticatedSession,
+    },
+    domain::{Action, PrincipalId, Resource},
 };
-use nessa_auth_ports::{domain::Action, domain::PrincipalId, domain::Resource};
 use nessa_product_values::Method;
 
 #[derive(Clone)]

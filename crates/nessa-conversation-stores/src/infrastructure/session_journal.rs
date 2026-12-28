@@ -2,11 +2,11 @@ use super::mode_audit::write_once;
 use crate::application::ConversationError;
 use nessa_auth_pairing::domain::pairing::DeviceKey;
 use nessa_auth_ports::{
-    application::ports::AccessError, application::ports::Clock, application::ports::PortFuture,
-    application::session::SessionJournal, application::session::SessionRecord,
-};
-use nessa_auth_ports::{
-    domain::CredentialId, domain::GroupId, domain::OrganizationId, domain::PrincipalId,
+    application::{
+        ports::{AccessError, Clock, PortFuture},
+        session::{SessionJournal, SessionRecord},
+    },
+    domain::{CredentialId, GroupId, OrganizationId, PrincipalId},
 };
 use nessa_local_storage::create_directory;
 use serde_json::{json, Value};
@@ -92,10 +92,9 @@ impl SessionJournal for DurableSessionJournal {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nessa_auth_ports::domain::org_statement::StatementRefusal;
     use nessa_auth_ports::{
-        application::session::GuestRecordFacts, application::session::SessionEnd,
-        application::session::SessionEvent, application::session::SessionKind,
+        application::session::{GuestRecordFacts, SessionEnd, SessionEvent, SessionKind},
+        domain::org_statement::StatementRefusal,
     };
 
     struct ClockAt(u64);

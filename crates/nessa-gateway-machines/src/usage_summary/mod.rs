@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_auth_ports::domain::GroupId;
 use nessa_auth_ports::{
-    application::group_admin::GroupAdmin, application::group_admin::GroupsView,
+    application::group_admin::{GroupAdmin, GroupsView},
+    domain::GroupId,
 };
 use nessa_contract_machines::methods::{UsageGetSummary, UsageGetSummaryError};
 use nessa_contract_machines::shapes::{

@@ -113,7 +113,7 @@ fn origin_value(conversation: &str, origin: &TurnOrigin) -> Value {
 mod tests {
     use super::*;
     use crate::application::{Device, SentFrom};
-    use nessa_auth_ports::{domain::OrganizationId, domain::PrincipalId};
+    use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
     use nessa_conversation_core::ConversationId;
 
     fn record(origin: Option<TurnOrigin>, request: &str) -> ConversationTurnOriginAuditRecord {

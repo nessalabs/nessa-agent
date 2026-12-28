@@ -18,7 +18,7 @@ use crate::{
     limits::ThreadLimits,
 };
 use async_trait::async_trait;
-use nessa_auth::{domain::OrganizationId, domain::ResourceId};
+use nessa_auth::domain::{OrganizationId, ResourceId};
 use nessa_away::{
     application::{
         AwaySettings, Aways, ChatCopies, ChatMoves, ChatRecords, FolderCalls, FolderRunSettings,

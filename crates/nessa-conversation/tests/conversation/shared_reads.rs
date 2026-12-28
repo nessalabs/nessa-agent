@@ -9,13 +9,13 @@ use crate::conversation_test_support::fixture_with_policy;
 use crate::infrastructure::CedarConversationAccessPolicy;
 use nessa_agent_domain::agent_execution::executions::{Initiator, SharedInitiator};
 use nessa_agent_ports::agent_execution::sessions::NoteDelivery;
-use nessa_auth_ports::application::ports::AccessError;
-use nessa_auth_ports::application::resource_shares::SharedKind;
 use nessa_auth_ports::{
-    application::resource_shares::ShareRole, application::resource_shares::ShareRow,
-    application::resource_shares::ShareRows, application::resource_shares::SharedResource,
+    application::{
+        ports::AccessError,
+        resource_shares::{ShareRole, ShareRow, ShareRows, SharedKind, SharedResource},
+    },
+    domain::{OrganizationId, OwnerRef, PrincipalId},
 };
-use nessa_auth_ports::{domain::OrganizationId, domain::OwnerRef, domain::PrincipalId};
 use std::sync::atomic::Ordering;
 use std::sync::Mutex;
 use uuid::Uuid;

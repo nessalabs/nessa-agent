@@ -14,7 +14,7 @@
 use crate::infrastructure::Monotonic;
 use crate::native_product::NativeProductSession;
 use crate::session::SessionProduct;
-use nessa_auth_pairing::{adapters::pairing::OsEntropy, adapters::pairing::RngCore};
+use nessa_auth_pairing::adapters::pairing::{OsEntropy, RngCore};
 use nessa_client_core::hosted::http::ReqwestHttp;
 use nessa_client_core::hosted::kept::{process_turn, SlotTokenStore, TokenSlots, Turn};
 use nessa_client_core::hosted::{

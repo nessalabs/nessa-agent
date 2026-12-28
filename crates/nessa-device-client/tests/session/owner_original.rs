@@ -4,16 +4,14 @@ use super::*;
 mod isolated;
 use crate::test_support::PrivateFixture;
 use nessa_auth_pairing::{
-    adapters::pairing::verify_owner_phone_request, application::pairing::DeviceCredential,
-    application::pairing::OwnerPhoneOriginalCreation,
-    application::pairing::OwnerPhonePrivateOriginal, application::pairing::PendingEnrollment,
-    application::pairing::PrivateKeyMaterial, domain::pairing::OwnerPhoneContext,
-    domain::pairing::OwnerPhoneRequestId, domain::pairing::OwnerPhoneSource,
+    adapters::pairing::verify_owner_phone_request,
+    application::pairing::{
+        DeviceCredential, OwnerPhoneOriginalCreation, OwnerPhonePrivateOriginal, PendingEnrollment,
+        PrivateKeyMaterial,
+    },
+    domain::pairing::{OwnerPhoneContext, OwnerPhoneRequestId, OwnerPhoneSource},
 };
-use nessa_auth_ports::{
-    domain::AudienceId, domain::MembershipId, domain::OrganizationId, domain::PrincipalId,
-    domain::Resource,
-};
+use nessa_auth_ports::domain::{AudienceId, MembershipId, OrganizationId, PrincipalId, Resource};
 use nessa_local_storage::create_directory_beneath;
 use std::{
     fs,

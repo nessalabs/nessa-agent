@@ -1,38 +1,20 @@
+use nessa_auth::adapters::listing::test_support::{listed, FixedClock, MemoryList};
 use nessa_auth::adapters::listing::ListingFeed;
+use nessa_auth::adapters::oidc::test_support::{Provider, Signer, ISSUER};
+use nessa_auth::adapters::oidc::{
+    default_name_claims, EmailTrust, OidcSettings, OidcVerifier, Tenancy,
+};
+use nessa_auth::adapters::workos::{ApiAnswer, WorkosApi, WorkosDirectory, WorkosSettings};
+use nessa_auth::application::contract_tests::{
+    identity_provider_contract, HostedStore, ProviderChange, ProviderHarness, ProviderRole, Tenant,
+    TokenRequest, CONTRACT_NOW,
+};
 use nessa_auth::application::directory_feed::DirectoryFeed;
+use nessa_auth::application::identity_verifier::{
+    ExternalRole, IdentityVerifier, ListingNudge, MembershipSource, PresentedToken,
+};
 use nessa_auth::application::managed_people::ManagedPeople;
-use nessa_auth::{
-    adapters::listing::test_support::listed, adapters::listing::test_support::FixedClock,
-    adapters::listing::test_support::MemoryList,
-};
-use nessa_auth::{
-    adapters::oidc::default_name_claims, adapters::oidc::EmailTrust, adapters::oidc::OidcSettings,
-    adapters::oidc::OidcVerifier, adapters::oidc::Tenancy,
-};
-use nessa_auth::{
-    adapters::oidc::test_support::Provider, adapters::oidc::test_support::Signer,
-    adapters::oidc::test_support::ISSUER,
-};
-use nessa_auth::{
-    adapters::workos::ApiAnswer, adapters::workos::WorkosApi, adapters::workos::WorkosDirectory,
-    adapters::workos::WorkosSettings,
-};
-use nessa_auth::{
-    application::contract_tests::identity_provider_contract,
-    application::contract_tests::HostedStore, application::contract_tests::ProviderChange,
-    application::contract_tests::ProviderHarness, application::contract_tests::ProviderRole,
-    application::contract_tests::Tenant, application::contract_tests::TokenRequest,
-    application::contract_tests::CONTRACT_NOW,
-};
-use nessa_auth::{
-    application::identity_verifier::ExternalRole, application::identity_verifier::IdentityVerifier,
-    application::identity_verifier::ListingNudge, application::identity_verifier::MembershipSource,
-    application::identity_verifier::PresentedToken,
-};
-use nessa_auth::{
-    application::ports::AccessError, application::ports::CredentialEvidence,
-    application::ports::PortFuture,
-};
+use nessa_auth::application::ports::{AccessError, CredentialEvidence, PortFuture};
 use nessa_auth_adapters::local::contract_store::{fresh_store, FreshStore};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;

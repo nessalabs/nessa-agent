@@ -7,10 +7,12 @@ use super::{
 use crate::domain::ReceiverBinding;
 use nessa_auth_pairing::application::pairing::OwnerPhonePurposeSource;
 use nessa_auth_ports::{
-    application::authorization::AuthorizeAction, application::ports::AccessError,
-    application::ports::AccessRefusal, application::ports::Decision,
-    application::session::AuthenticatedSession, domain::Action, domain::CredentialId,
-    domain::OwnerRef, domain::Resource,
+    application::{
+        authorization::AuthorizeAction,
+        ports::{AccessError, AccessRefusal, Decision},
+        session::AuthenticatedSession,
+    },
+    domain::{Action, CredentialId, OwnerRef, Resource},
 };
 use nessa_conversation_core::ConversationId;
 use nessa_session_view::read_scope::{CatalogueReadScope, ReadRefusal, ReceiverReadScope};

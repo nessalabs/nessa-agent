@@ -8,9 +8,8 @@ use crate::{
     NativeProductFailure, NativeProductFailureKind, NativeProductSession,
 };
 use fixtures::{CleanupConnector, Held, HeldConnector};
-use nessa_auth_pairing::{
-    application::pairing::DeviceCredential, application::pairing::PendingEnrollment,
-    application::pairing::PrivateKeyMaterial,
+use nessa_auth_pairing::application::pairing::{
+    DeviceCredential, PendingEnrollment, PrivateKeyMaterial,
 };
 use nessa_client_core::product::{ConnectedProduct, ProductConnector};
 use nessa_protocol::{

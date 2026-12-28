@@ -1,9 +1,8 @@
 use super::*;
 use crate::test_support::PrivateFixture;
 use nessa_auth_pairing::{
-    application::pairing::DeviceCredential, application::pairing::PendingEnrollment,
-    application::pairing::PrivateKeyMaterial, domain::pairing::AttemptId,
-    domain::pairing::ConsentClass, domain::pairing::ConsentIntentId, domain::pairing::InvitationId,
+    application::pairing::{DeviceCredential, PendingEnrollment, PrivateKeyMaterial},
+    domain::pairing::{AttemptId, ConsentClass, ConsentIntentId, InvitationId},
 };
 use nessa_local_storage::create_directory_beneath;
 use std::sync::{

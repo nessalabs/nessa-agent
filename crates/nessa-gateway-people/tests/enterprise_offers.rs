@@ -9,23 +9,25 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use nessa_auth::{
-    application::group_admin::GroupAdmin, application::group_admin::GroupAdminError,
-    application::group_admin::GroupChangeOutcome, application::group_admin::GroupChangeRequest,
-    application::group_admin::GroupsView, application::group_admin::OwnerReach,
-    application::group_admin::OwnerWorkStores, application::group_admin::ReachedGroup,
+    application::{
+        group_admin::{
+            GroupAdmin, GroupAdminError, GroupChangeOutcome, GroupChangeRequest, GroupsView,
+            OwnerReach, OwnerWorkStores, ReachedGroup,
+        },
+        ports::{AccessError, PortFuture},
+    },
+    domain::{
+        org_statement::{OrgStatement, StatementBody, MAX_SESSION_LIFE_MS},
+        AudienceId, GroupId, GroupName, OrganizationId, PersonName, PrincipalId,
+    },
 };
-use nessa_auth::{application::ports::AccessError, application::ports::PortFuture};
-use nessa_auth::{
-    domain::org_statement::OrgStatement, domain::org_statement::StatementBody,
-    domain::org_statement::MAX_SESSION_LIFE_MS,
+use nessa_auth_pairing::{
+    adapters::{
+        org_statement::{open, seal},
+        pairing::NativeIdentity,
+    },
+    application::pairing::PrivateKeyMaterial,
 };
-use nessa_auth::{
-    domain::AudienceId, domain::GroupId, domain::GroupName, domain::OrganizationId,
-    domain::PersonName, domain::PrincipalId,
-};
-use nessa_auth_pairing::adapters::pairing::NativeIdentity;
-use nessa_auth_pairing::application::pairing::PrivateKeyMaterial;
-use nessa_auth_pairing::{adapters::org_statement::open, adapters::org_statement::seal};
 use nessa_contract_people::methods::{SharesGetCandidates, SharesRevoke, SharesSet};
 use nessa_conversation::application::{
     ConversationCaller, ConversationService, RequestedConversation,

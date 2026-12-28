@@ -12,9 +12,8 @@ use nessa_artifacts::application::{
 use nessa_artifacts::infrastructure::{
     Faults, FaultyRecords, MemoryBytes, MemoryRecords, RecordsFault,
 };
-use nessa_auth_ports::{
-    domain::AppNamespace, domain::GroupId, domain::OrganizationId, domain::Owner, domain::OwnerRef,
-    domain::PrincipalId,
+use nessa_auth_ports::domain::{
+    AppNamespace, GroupId, OrganizationId, Owner, OwnerRef, PrincipalId,
 };
 use nessa_cloud_client::DeviceToken;
 use nessa_cloud_contract::{Mode, PageKind, PageReach, PageRole};

@@ -55,8 +55,10 @@ use nessa_agent_ports::agent_execution::sessions::SessionStorage;
 use nessa_agent_ports::agent_execution::tools::ToolReviewInput;
 use nessa_agent_ports::agent_execution::traces::LocalTraceStore;
 use nessa_agent_ports::dto::{ImageInputLimitsDto, ModalitiesDto, ModelMetadataDto, ReasoningDto};
-use nessa_auth_ports::application::owner_moves::OwnerMoving;
-use nessa_auth_ports::{domain::OrganizationId, domain::PrincipalId};
+use nessa_auth_ports::{
+    application::owner_moves::OwnerMoving,
+    domain::{OrganizationId, PrincipalId},
+};
 use nessa_conversation_core::selection::Cause;
 use nessa_conversation_core::ConversationId;
 use nessa_product_values::shapes::SessionErrorCode;

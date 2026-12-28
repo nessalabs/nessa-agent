@@ -9,9 +9,8 @@ use nessa_account_key::{
     infrastructure::cloud::CloudCalls,
 };
 use nessa_auth_pairing::{
-    application::pairing::PairingStoreError, application::pairing::VerifiedIntroduction,
-    domain::pairing::AttemptId, domain::pairing::DeviceKey, domain::pairing::IntroductionRefusal,
-    domain::pairing::InvitationId,
+    application::pairing::{PairingStoreError, VerifiedIntroduction},
+    domain::pairing::{AttemptId, DeviceKey, IntroductionRefusal, InvitationId},
 };
 use nessa_auth_ports::application::ports::PortFuture;
 use nessa_cloud_client::{

@@ -1,5 +1,5 @@
 use super::{RecordReadFuture, RecordReadLease, RecordReadOperation, RecordReadResponse};
-use nessa_auth_ports::{domain::OrganizationId, domain::PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
 use nessa_session_view::read_scope::ReadRefusal;
 use nessa_sync::replication::domain::{Id, Scope};

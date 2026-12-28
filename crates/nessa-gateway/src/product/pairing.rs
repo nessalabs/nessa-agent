@@ -1,5 +1,5 @@
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_auth_pairing::{domain::pairing::PairingPhase, domain::pairing::PairingRecord};
+use nessa_auth_pairing::domain::pairing::{PairingPhase, PairingRecord};
 use nessa_contract_machines::shapes::PairingWaiting;
 use nessa_device_pairing::application::OwnerError;
 use nessa_device_pairing::infrastructure::PairingRuntimeError;

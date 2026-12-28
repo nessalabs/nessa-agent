@@ -3,15 +3,18 @@ use crate::application::{
 };
 use base64::{engine::general_purpose::STANDARD, Engine};
 use nessa_auth_pairing::{
-    adapters::pairing::NativeIdentity, application::pairing::ClientPendingStore,
-    application::pairing::DeviceCredential, application::pairing::GatewayKeyStore,
-    application::pairing::PendingEnrollment, application::pairing::PrivateKeyMaterial,
-    application::pairing::PrivateStateError, domain::pairing::AttemptId,
-    domain::pairing::ConsentClass, domain::pairing::ConsentIntentId, domain::pairing::DeviceKey,
-    domain::pairing::InvitationId, domain::pairing::PublicIntent,
+    adapters::pairing::NativeIdentity,
+    application::pairing::{
+        ClientPendingStore, DeviceCredential, GatewayKeyStore, PendingEnrollment,
+        PrivateKeyMaterial, PrivateStateError,
+    },
+    domain::pairing::{
+        AttemptId, ConsentClass, ConsentIntentId, DeviceKey, InvitationId, PublicIntent,
+    },
 };
 use nessa_auth_ports::{
-    application::ports::Clock, domain::AudienceId, domain::CredentialId, domain::ResourceId,
+    application::ports::Clock,
+    domain::{AudienceId, CredentialId, ResourceId},
 };
 use nessa_client_core::retained::FollowRule;
 use nessa_contract_machines::limits::MAX_PEERS;

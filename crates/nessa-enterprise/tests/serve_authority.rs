@@ -6,16 +6,17 @@ use http_body_util::{BodyExt, Full};
 use hyper::body::Bytes;
 use hyper::client::conn::http1;
 use hyper_util::rt::TokioIo;
-use nessa_auth::domain::org_statement::StatementKind;
-use nessa_auth::domain::OrganizationId;
 use nessa_auth::{
-    adapters::oidc::test_support::Provider, adapters::oidc::test_support::Signer as OidcSigner,
+    adapters::oidc::test_support::{Provider, Signer as OidcSigner},
+    domain::{org_statement::StatementKind, OrganizationId},
 };
-use nessa_auth_pairing::adapters::pairing::NativeIdentity;
-use nessa_auth_pairing::application::pairing::PrivateKeyMaterial;
-use nessa_auth_pairing::domain::pairing::DeviceKey;
 use nessa_auth_pairing::{
-    adapters::org_statement::SignerError, adapters::org_statement::StatementSigner,
+    adapters::{
+        org_statement::{SignerError, StatementSigner},
+        pairing::NativeIdentity,
+    },
+    application::pairing::PrivateKeyMaterial,
+    domain::pairing::DeviceKey,
 };
 use nessa_data::SqlStore;
 use nessa_deployment::Epoch;

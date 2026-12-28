@@ -1,4 +1,4 @@
-use nessa_auth::{domain::DomainError, domain::NormalizedEmail};
+use nessa_auth::domain::{DomainError, NormalizedEmail};
 pub use nessa_enterprise_core::{OrgState, MAX_REVISION};
 use sha2::{Digest as _, Sha256};
 use std::collections::BTreeSet;

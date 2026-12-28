@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use nessa_agent_domain::agent_execution::executions::Initiator;
-use nessa_auth_ports::{domain::OrganizationId, domain::PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::decision_explain::{cut_utf8_prefix, day_bucket_start, DAY_MS};
 use nessa_conversation_core::decision_helper::MAX_DECISION_CHANGE_BYTES;
 use nessa_conversation_core::project_rules::{RuleState, MAX_OVERVIEW_GUESSES};
@@ -1902,7 +1902,7 @@ mod tests {
             Provider, ProviderFactory, RecordingFileLinkAudit, RecordingTurnOriginAudit, TestClock,
             DELETION_BUDGETS,
         };
-        use nessa_auth_ports::{domain::OrganizationId, domain::PrincipalId};
+        use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 
         let (entered_tx, entered_rx) = tokio::sync::oneshot::channel();
         let (release_tx, release_rx) = tokio::sync::oneshot::channel();
@@ -1995,7 +1995,7 @@ mod tests {
             Provider, ProviderFactory, RecordingFileLinkAudit, RecordingTurnOriginAudit, TestClock,
             DELETION_BUDGETS,
         };
-        use nessa_auth_ports::{domain::OrganizationId, domain::PrincipalId};
+        use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 
         let provider = Arc::new(ProviderFactory::default());
         let repository = Arc::new(MemoryRepository::default());

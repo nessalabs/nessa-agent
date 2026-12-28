@@ -5,11 +5,10 @@ fn group_store(store: &SignInStore) -> GroupStore {
     GroupStore::new(Arc::clone(store.file()))
 }
 use super::*;
-use nessa_auth::domain::MembershipRole;
-use nessa_auth::{
-    application::group_admin::GroupAdmin, application::group_admin::GroupResources,
-    application::group_admin::OwnerWorkStores, application::group_admin::WorkStore,
+use nessa_auth::application::group_admin::{
+    GroupAdmin, GroupResources, OwnerWorkStores, WorkStore,
 };
+use nessa_auth::domain::MembershipRole;
 use std::sync::{Arc, Mutex};
 
 fn organization() -> OrganizationId {

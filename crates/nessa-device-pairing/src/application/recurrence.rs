@@ -1,9 +1,9 @@
 use super::receivers::ReceiverError;
 use nessa_auth_pairing::{
-    application::pairing::PairingStoreError, application::pairing::PrivateStateError,
-    domain::pairing::PairingError, domain::pairing::PairingPhase,
+    application::pairing::{PairingStoreError, PrivateStateError},
+    domain::pairing::{PairingError, PairingPhase},
 };
-use nessa_auth_ports::{application::ports::AccessError, application::ports::AccessRefusal};
+use nessa_auth_ports::application::ports::{AccessError, AccessRefusal};
 use nessa_routing_core::pairing::{
     self as core, AccessRefusalKind, PairingPhaseKind, ReceiverErrorKind, StoreErrorKind,
 };

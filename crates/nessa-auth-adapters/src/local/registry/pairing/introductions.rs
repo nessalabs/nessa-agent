@@ -2,19 +2,21 @@ use super::super::Registry;
 use super::DeviceStore;
 use super::{super::windows::catalogue_membership, projection::StoredPairing};
 use nessa_auth::{
-    application::dto::MembershipStateDto, application::dto::PrincipalKindDto,
-    application::ports::Clock, application::ports::PortFuture, domain::MembershipId,
-    domain::PrincipalId,
+    application::{
+        dto::{MembershipStateDto, PrincipalKindDto},
+        ports::{Clock, PortFuture},
+    },
+    domain::{MembershipId, PrincipalId},
 };
 use nessa_auth_pairing::{
-    application::pairing::admit_introduction, application::pairing::Introduced,
-    application::pairing::IntroductionEvidence, application::pairing::IntroductionFailure,
-    application::pairing::IntroductionOwner, application::pairing::IntroductionStore,
-    application::pairing::PairingStoreError, application::pairing::VerifiedIntroduction,
-    domain::pairing::validate_pairing_collection, domain::pairing::DeviceKey,
-    domain::pairing::IntroductionRefusal, domain::pairing::PairingError,
-    domain::pairing::PairingEvent, domain::pairing::PairingInitiator,
-    domain::pairing::PairingPhase, domain::pairing::PairingRecord,
+    application::pairing::{
+        admit_introduction, Introduced, IntroductionEvidence, IntroductionFailure,
+        IntroductionOwner, IntroductionStore, PairingStoreError, VerifiedIntroduction,
+    },
+    domain::pairing::{
+        validate_pairing_collection, DeviceKey, IntroductionRefusal, PairingError, PairingEvent,
+        PairingInitiator, PairingPhase, PairingRecord,
+    },
 };
 
 fn store(error: PairingError) -> IntroductionFailure {

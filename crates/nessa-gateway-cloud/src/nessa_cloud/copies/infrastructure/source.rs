@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_artifacts::application::{Artifact, ArtifactStore, ArtifactStoreError, ArtifactVersion};
 use nessa_artifacts::domain::{anchorable, outdated, CommentReply, CommentThread, VersionText};
-use nessa_auth_ports::{domain::OrganizationId, domain::Owner, domain::PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, Owner, PrincipalId};
 use nessa_copies::application::{CopySource, OwnedArtifact, SourceArtifact, SourceVersion};
 use nessa_copies::domain::SourceProblem;
 use nessa_session_view::domain::ConversationId;

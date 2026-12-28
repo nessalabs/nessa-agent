@@ -16,9 +16,8 @@ use crate::{
     },
 };
 use nessa_auth_pairing::{
-    adapters::pairing::ManualCode, domain::pairing::AttemptFailure,
-    domain::pairing::AttemptOutcome, domain::pairing::ConsentClass, domain::pairing::PublicIntent,
-    domain::pairing::TerminalCause,
+    adapters::pairing::ManualCode,
+    domain::pairing::{AttemptFailure, AttemptOutcome, ConsentClass, PublicIntent, TerminalCause},
 };
 use nessa_client_core::{
     pairing::{NativeClientError, NativeRetryOutcome},

@@ -18,8 +18,10 @@ use crate::infrastructure::cedar::CedarEnterprisePolicy;
 use crate::infrastructure::memory::MemoryAuthority;
 use crate::infrastructure::signer::{AuthoritySigner, Ed25519ViewCheck};
 use async_trait::async_trait;
-use nessa_auth::application::ports::Clock;
-use nessa_auth::{domain::OrganizationId, domain::PersonName};
+use nessa_auth::{
+    application::ports::Clock,
+    domain::{OrganizationId, PersonName},
+};
 use nessa_auth_pairing::domain::pairing::DeviceKey;
 use std::collections::{BTreeSet, VecDeque};
 use std::sync::atomic::{AtomicU64, Ordering};

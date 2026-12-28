@@ -1,22 +1,23 @@
 use super::support::{pending, private_root, Fixture, WAIT};
 use nessa_auth::{
-    application::credential_admin::RevokeCredentialRequest, application::ports::AccessError,
-    application::ports::AccessReader, application::ports::AccessSnapshot,
-    application::ports::CredentialEvidence, application::ports::CredentialVerifier,
-    application::ports::PortFuture, application::ports::VerifiedCredential, domain::AudienceId,
-    domain::Credential, domain::CredentialId, domain::Grant, domain::OrganizationId,
-    domain::Resource, domain::ResourceId,
+    application::{
+        credential_admin::RevokeCredentialRequest,
+        ports::{
+            AccessError, AccessReader, AccessSnapshot, CredentialEvidence, CredentialVerifier,
+            PortFuture, VerifiedCredential,
+        },
+    },
+    domain::{AudienceId, Credential, CredentialId, Grant, OrganizationId, Resource, ResourceId},
 };
 use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth_pairing::{
-    adapters::pairing::FilePairingState, adapters::pairing::GatewayTrust,
-    adapters::pairing::ManualCode, adapters::pairing::NativeIdentity,
-    adapters::pairing::NativeTransport, adapters::pairing::OsEntropy,
-    application::pairing::ClientPendingStore, application::pairing::DeviceConnectionProof,
-    application::pairing::PairingStore, application::pairing::PrivateKeyMaterial,
-};
-use nessa_auth_pairing::{
-    domain::pairing::peer_principal, domain::pairing::ConsentClass, domain::pairing::DeviceKey,
+    adapters::pairing::{
+        FilePairingState, GatewayTrust, ManualCode, NativeIdentity, NativeTransport, OsEntropy,
+    },
+    application::pairing::{
+        ClientPendingStore, DeviceConnectionProof, PairingStore, PrivateKeyMaterial,
+    },
+    domain::pairing::{peer_principal, ConsentClass, DeviceKey},
 };
 use nessa_client_core::pairing::NativeEnrollmentClient;
 use nessa_conversation_stores::infrastructure::{

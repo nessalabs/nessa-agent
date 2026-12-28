@@ -1,7 +1,7 @@
 use base64::Engine;
 use hkdf::Hkdf;
 use hmac::{Hmac, Mac};
-use nessa_auth_pairing::{domain::pairing::DeviceKey, domain::pairing::PublicIntent};
+use nessa_auth_pairing::domain::pairing::{DeviceKey, PublicIntent};
 use nessa_auth_ports::domain::CredentialId;
 use serde::{Deserialize, Serialize};
 use sha2::Sha256;

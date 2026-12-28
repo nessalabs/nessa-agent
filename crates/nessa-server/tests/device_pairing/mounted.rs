@@ -2,22 +2,24 @@ use super::product_client::ProductClient;
 use super::support::{pending, WAIT};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use nessa_auth::{
-    application::authorization::AuthorizeAction, application::ports::AccessError,
-    application::ports::AccessReader, application::ports::Clock,
-    application::ports::CredentialEvidence, application::ports::CredentialVerifier,
-    application::ports::Decision, application::session::AuthenticateSession, domain::Action,
-    domain::AudienceId, domain::OrganizationId, domain::Resource, domain::ResourceId,
+    application::{
+        authorization::AuthorizeAction,
+        ports::{
+            AccessError, AccessReader, Clock, CredentialEvidence, CredentialVerifier, Decision,
+        },
+        session::AuthenticateSession,
+    },
+    domain::{Action, AudienceId, OrganizationId, Resource, ResourceId},
 };
 use nessa_auth_adapters::{
     cedar::CedarPolicyEvaluator,
     local::{DeviceStore, RegistryFile, SignInStore},
 };
 use nessa_auth_pairing::{
-    adapters::pairing::FilePairingState, adapters::pairing::GatewayTrust,
-    adapters::pairing::ManualCode, adapters::pairing::NativeIdentity,
-    adapters::pairing::NativeTransport, adapters::pairing::OsEntropy,
-    application::pairing::ClientPendingStore, application::pairing::DeviceCredential,
-    application::pairing::GatewayKeyStore, application::pairing::PairingStore,
+    adapters::pairing::{
+        FilePairingState, GatewayTrust, ManualCode, NativeIdentity, NativeTransport, OsEntropy,
+    },
+    application::pairing::{ClientPendingStore, DeviceCredential, GatewayKeyStore, PairingStore},
     domain::pairing::TerminalCause,
 };
 use nessa_client_core::pairing::NativeEnrollmentClient;

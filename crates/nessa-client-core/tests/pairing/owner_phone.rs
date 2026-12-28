@@ -1,16 +1,17 @@
 use super::*;
 use nessa_auth_pairing::{
-    adapters::pairing::rand::Error as RngError, adapters::pairing::FilePairingState,
-    application::pairing::ClientPendingStore, application::pairing::OwnerPhoneOriginalCreation,
-    application::pairing::OwnerPhonePrivateOriginal, application::pairing::PrivateKeyMaterial,
-    domain::pairing::AttemptId, domain::pairing::ConsentClass, domain::pairing::ConsentIntentId,
-    domain::pairing::InvitationId, domain::pairing::OwnerPhoneContext,
-    domain::pairing::OwnerPhoneRequestId, domain::pairing::OwnerPhoneSource,
-    domain::pairing::PublicIntent,
+    adapters::pairing::{rand::Error as RngError, FilePairingState},
+    application::pairing::{
+        ClientPendingStore, OwnerPhoneOriginalCreation, OwnerPhonePrivateOriginal,
+        PrivateKeyMaterial,
+    },
+    domain::pairing::{
+        AttemptId, ConsentClass, ConsentIntentId, InvitationId, OwnerPhoneContext,
+        OwnerPhoneRequestId, OwnerPhoneSource, PublicIntent,
+    },
 };
-use nessa_auth_ports::{
-    domain::AudienceId, domain::CredentialId, domain::MembershipId, domain::OrganizationId,
-    domain::PrincipalId, domain::Resource, domain::ResourceId,
+use nessa_auth_ports::domain::{
+    AudienceId, CredentialId, MembershipId, OrganizationId, PrincipalId, Resource, ResourceId,
 };
 use std::{
     fs,

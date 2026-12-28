@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
-use nessa_auth_ports::domain::GroupStatus;
 use nessa_auth_ports::{
-    application::group_admin::GroupAdmin, application::group_admin::GroupsView,
+    application::group_admin::{GroupAdmin, GroupsView},
+    domain::GroupStatus,
 };
 use nessa_contract_machines::methods::{
     BudgetsDelete, BudgetsList, BudgetsSet, UsageListModelRequests,

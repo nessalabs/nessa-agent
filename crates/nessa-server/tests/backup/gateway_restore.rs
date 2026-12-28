@@ -21,7 +21,7 @@ use crate::conversation::application::{
 };
 use crate::conversation::domain::Conversation;
 use crate::core::RunError;
-use nessa_auth::{domain::OrganizationId, domain::PrincipalId};
+use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_backup::application::{
     deliver_historical_commands, AcceptedBinding, AdmissionFailure, AdmissionLease,
     DeferredConversationOpen, DeferredOpenFailure, ExportClock, MutationAdmission,
@@ -1779,7 +1779,7 @@ async fn spec_artstore_014_a_restored_gateway_starts_with_the_backups_artifacts(
         },
         infrastructure::{ArtifactFiles, SqlArtifactRecords, SCHEMA},
     };
-    use nessa_auth::{domain::AppNamespace, domain::Owner};
+    use nessa_auth::domain::{AppNamespace, Owner};
     use nessa_sdk::{
         permissions::ActionContext,
         sessions::{ArtifactId, ArtifactName, ArtifactSource},

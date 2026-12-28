@@ -4,9 +4,9 @@ use crate::{
     native_owner_phone::{NativeOwnerPhonePreparation, NativeOwnerPreparationFailure},
     native_session::{NativeEnrollmentReceipt, NativePublicIntent, NativePurge},
 };
-use nessa_auth_pairing::{
-    application::pairing::OwnerPhoneAdoption, application::pairing::OwnerPhoneAdoptionFailure,
-    application::pairing::OwnerPhoneAdoptionPhase, application::pairing::OwnerPhoneEnrollmentKind,
+use nessa_auth_pairing::application::pairing::{
+    OwnerPhoneAdoption, OwnerPhoneAdoptionFailure, OwnerPhoneAdoptionPhase,
+    OwnerPhoneEnrollmentKind,
 };
 use nessa_client_core::{
     pairing::{

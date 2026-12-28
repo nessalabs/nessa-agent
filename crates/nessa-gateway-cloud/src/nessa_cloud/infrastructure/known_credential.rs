@@ -1,7 +1,8 @@
 use nessa_auth_ports::{
-    application::ports::AccessError, application::ports::PortFuture,
-    application::ports::SessionEvidence, application::ports::SessionVerifier,
-    application::ports::VerifiedSessionCredential, domain::AudienceId, domain::CredentialId,
+    application::ports::{
+        AccessError, PortFuture, SessionEvidence, SessionVerifier, VerifiedSessionCredential,
+    },
+    domain::{AudienceId, CredentialId},
 };
 
 pub(crate) struct KnownCredential {

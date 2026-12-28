@@ -1,9 +1,10 @@
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
-use nessa_auth::{
-    application::credential_registry::CredentialRegistryAuditError,
-    application::credential_registry::CredentialRegistryFault,
-    application::credential_registry::CredentialRegistryRefusal,
-    application::credential_registry::CredentialRegistryRefusalAudit, application::ports::Clock,
+use nessa_auth::application::{
+    credential_registry::{
+        CredentialRegistryAuditError, CredentialRegistryFault, CredentialRegistryRefusal,
+        CredentialRegistryRefusalAudit,
+    },
+    ports::Clock,
 };
 use nessa_local_storage::{
     create_private_directory_tree_beneath, sync_directory_beneath, PrivateTempFile,
@@ -147,9 +148,8 @@ fn non_utf8_path_value(path: &Path) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nessa_auth::{
-        application::credential_registry::CredentialRegistryRefusalCause,
-        application::credential_registry::CredentialRegistryRefusalInitiator,
+    use nessa_auth::application::credential_registry::{
+        CredentialRegistryRefusalCause, CredentialRegistryRefusalInitiator,
     };
     use std::fs;
 

@@ -1,4 +1,4 @@
-use nessa_auth::{domain::CredentialId, domain::OrganizationId, domain::PrincipalId};
+use nessa_auth::domain::{CredentialId, OrganizationId, PrincipalId};
 use nessa_conversation_stores::infrastructure::{
     CedarConversationAccessPolicy, LocalConversationStore, NessaCatalogueSource,
 };

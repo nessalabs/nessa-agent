@@ -11,7 +11,7 @@ use crate::{
         Capabilities, Conversation, ConversationDeletion, ShareAccess, ToolPolicy, ToolPreset,
     },
 };
-use nessa_auth_ports::{domain::OrganizationId, domain::PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_types::agents::AgentId;
 use std::sync::atomic::{AtomicUsize, Ordering};

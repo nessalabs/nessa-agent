@@ -10,14 +10,12 @@ use crate::domain::{
 use nessa_agent_domain::agent_execution::executions::{
     AgentSource, ExecutionId, GrantInitiator, Initiator, SharedInitiator,
 };
-use nessa_auth_ports::application::resource_shares::ShareRole;
 use nessa_auth_ports::{
-    application::app_credential::AppReach, application::app_credential::AppReaches,
-    application::app_credential::AppRights,
-};
-use nessa_auth_ports::{
-    domain::Action, domain::Grant, domain::MembershipRole, domain::OrganizationId,
-    domain::PrincipalId, domain::Resource, domain::ResourceId,
+    application::{
+        app_credential::{AppReach, AppReaches, AppRights},
+        resource_shares::ShareRole,
+    },
+    domain::{Action, Grant, MembershipRole, OrganizationId, PrincipalId, Resource, ResourceId},
 };
 use nessa_conversation_core::ConversationId;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
@@ -1426,9 +1424,7 @@ fn spec_workflow_024_an_agent_reaches_workflows_only_for_its_person_and_as_far_a
 
 #[test]
 fn spec_workflow_024_an_agent_reaches_no_workflows_from_a_groups_chat() {
-    use nessa_auth_ports::{
-        domain::AppNamespace, domain::GroupId, domain::Owner, domain::OwnerRef,
-    };
+    use nessa_auth_ports::domain::{AppNamespace, GroupId, Owner, OwnerRef};
     let policy = policy().with_groups(std::sync::Arc::new(Closures));
     let (org, member, app) = (
         organization("org"),
@@ -1480,9 +1476,7 @@ fn spec_workflow_024_an_agent_reaches_no_workflows_from_a_groups_chat() {
 
 #[test]
 fn spec_workflow_031_a_due_workflow_starts_as_its_maker_may_now() {
-    use nessa_auth_ports::{
-        domain::AppNamespace, domain::GroupId, domain::Owner, domain::OwnerRef,
-    };
+    use nessa_auth_ports::domain::{AppNamespace, GroupId, Owner, OwnerRef};
     let ask = |policy: &CedarConversationAccessPolicy, person: &str, owner: OwnerRef, app_holds| {
         let (org, who) = (organization("org"), principal(person));
         policy.evaluate(&AccessAsk {
@@ -3339,9 +3333,7 @@ fn a_turn_publishes_a_file_only_to_its_owners_live_conversation() {
 
 #[test]
 fn content_is_allowed_only_to_its_person_owner_and_never_to_a_group_yet() {
-    use nessa_auth_ports::{
-        domain::AppNamespace, domain::GroupId, domain::Owner, domain::OwnerRef,
-    };
+    use nessa_auth_ports::domain::{AppNamespace, GroupId, Owner, OwnerRef};
     let policy = policy();
     let me = principal("owner");
     let home = organization("org");
@@ -3446,8 +3438,7 @@ impl nessa_auth_ports::application::group_admin::GroupClosureReader for Closures
         nessa_auth_ports::application::group_admin::GroupClosure,
         nessa_auth_ports::application::ports::AccessError,
     > {
-        use nessa_auth_ports::application::ports::AccessError;
-        use nessa_auth_ports::domain::GroupId;
+        use nessa_auth_ports::{application::ports::AccessError, domain::GroupId};
         match principal.as_str() {
             "owner" => Ok(nessa_auth_ports::application::group_admin::GroupClosure {
                 revision: 1,
@@ -3470,9 +3461,7 @@ impl nessa_auth_ports::application::group_admin::GroupClosureReader for Closures
 
 #[test]
 fn a_groups_work_is_reached_through_its_members_closure_read_now() {
-    use nessa_auth_ports::{
-        domain::AppNamespace, domain::GroupId, domain::Owner, domain::OwnerRef,
-    };
+    use nessa_auth_ports::domain::{AppNamespace, GroupId, Owner, OwnerRef};
     let policy = policy().with_groups(std::sync::Arc::new(Closures));
     let home = organization("org");
     let team = Owner::new(home.clone(), OwnerRef::Group(GroupId::new("team").unwrap()));
@@ -3644,7 +3633,7 @@ const LATER: u64 = 32_503_680_000_000;
 
 #[test]
 fn a_share_lets_its_subject_read_until_it_ends_and_nothing_more() {
-    use nessa_auth_ports::{domain::GroupId, domain::OwnerRef};
+    use nessa_auth_ports::domain::{GroupId, OwnerRef};
     let kai = OwnerRef::Person(principal("kai"));
     let team = OwnerRef::Group(GroupId::new("team").unwrap());
     let live = conversation("org", "boss", false);
@@ -3863,7 +3852,7 @@ impl nessa_auth_ports::application::group_admin::GroupClosureReader for KaiInTea
 
 #[test]
 fn every_share_state_answers_as_resource_share_tla_says() {
-    use nessa_auth_ports::{domain::GroupId, domain::OwnerRef};
+    use nessa_auth_ports::domain::{GroupId, OwnerRef};
     #[derive(Clone, Copy, Debug)]
     enum End {
         Never,
@@ -4112,10 +4101,12 @@ fn a_share_reaches_no_one_whose_membership_ended() {
 
 #[test]
 fn a_surface_standing_for_a_person_reaches_chats_shared_with_that_person() {
-    use nessa_auth_ports::application::ports::AccessError;
-    use nessa_auth_ports::domain::OwnerRef;
     use nessa_auth_ports::{
-        application::group_admin::GroupClosure, application::group_admin::GroupClosureReader,
+        application::{
+            group_admin::{GroupClosure, GroupClosureReader},
+            ports::AccessError,
+        },
+        domain::OwnerRef,
     };
 
     struct PanelForOwner;
@@ -4250,7 +4241,7 @@ fn a_shared_turns_tools_are_decided_by_its_persons_share() {
 #[test]
 fn sandbox_egress_admits_a_default_or_connector_host_of_the_conversations_organization() {
     use crate::application::{EgressAsk, SandboxEgressPolicyEvaluator};
-    use nessa_auth_ports::{domain::GroupId, domain::Owner, domain::OwnerRef};
+    use nessa_auth_ports::domain::{GroupId, Owner, OwnerRef};
     let policy = policy();
     let owners = [
         Owner::person(organization("org"), principal("owner")),
@@ -4629,12 +4620,12 @@ fn spec_dset_010_explain_cedar_policy_matrix() {
 #[test]
 fn spec_prul_002_rule_change_cedar_matrix() {
     use crate::application::{RuleChangeActor, RuleChangeFact, RuleChangeOp};
-    use nessa_auth_ports::application::ports::AccessError;
     use nessa_auth_ports::{
-        application::group_admin::GroupClosure, application::group_admin::GroupClosureReader,
-    };
-    use nessa_auth_ports::{
-        domain::AppNamespace, domain::GroupId, domain::Owner, domain::OwnerRef,
+        application::{
+            group_admin::{GroupClosure, GroupClosureReader},
+            ports::AccessError,
+        },
+        domain::{AppNamespace, GroupId, Owner, OwnerRef},
     };
 
     struct OnlyMemberInTeam(PrincipalId, GroupId);
@@ -5356,9 +5347,7 @@ fn spec_dhlp_001_helper_access_and_tool_isolation() {
 
 #[test]
 fn spec_artstore_011_only_the_owner_in_its_app_reads_and_edits_an_artifact() {
-    use nessa_auth_ports::{
-        domain::AppNamespace, domain::GroupId, domain::Owner, domain::OwnerRef,
-    };
+    use nessa_auth_ports::domain::{AppNamespace, GroupId, Owner, OwnerRef};
     let policy = policy().with_groups(std::sync::Arc::new(Closures));
     let home = organization("org");
     let elsewhere = organization("elsewhere");

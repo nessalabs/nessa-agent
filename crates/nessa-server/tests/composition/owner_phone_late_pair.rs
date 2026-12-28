@@ -1,12 +1,12 @@
 use super::*;
 use crate::composition::conversation_receivers::ConversationReceivers;
 use nessa_auth::{
-    application::ports::AccessError, application::ports::AccessReader, application::ports::Clock,
+    application::ports::{AccessError, AccessReader, Clock},
     domain::ResourceId,
 };
 use nessa_auth_pairing::{
-    adapters::pairing::FilePairingState, adapters::pairing::OsEntropy,
-    application::pairing::PairingStoreError, application::pairing::ReceiverOutcome,
+    adapters::pairing::{FilePairingState, OsEntropy},
+    application::pairing::{PairingStoreError, ReceiverOutcome},
     domain::pairing::PairingPhase,
 };
 use nessa_device_pairing::{

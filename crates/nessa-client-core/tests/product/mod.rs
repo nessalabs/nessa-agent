@@ -7,7 +7,7 @@ use crate::product::{
     ProductInterrupt, ProductLimits, ProductSession, ProductStream, ProductWake, ThreadProductWake,
 };
 use fixtures::{open, peer, prepare, receive, signal};
-use nessa_auth_pairing::{adapters::pairing::NativeIdentity, adapters::pairing::OsEntropy};
+use nessa_auth_pairing::adapters::pairing::{NativeIdentity, OsEntropy};
 use nessa_product_values::shapes::ConnectionCloseReason;
 use nessa_product_values::shapes::ConnectionEnded;
 use nessa_protocol::clock::Clock;

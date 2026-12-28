@@ -1,6 +1,6 @@
 use crate::domain::ProfileId;
 use async_trait::async_trait;
-use nessa_auth_ports::{domain::GroupId, domain::OrganizationId, domain::PrincipalId};
+use nessa_auth_ports::domain::{GroupId, OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
 use nessa_deployment_core::Revision;
 use nessa_mcp_authorization::application::team_connectors::{ConnectorId, TeamStoreError};

@@ -1,20 +1,14 @@
 use super::*;
 use crate::test_support::PrivateFixture;
-use nessa_auth_pairing::adapters::pairing::NativeTransport;
 use nessa_auth_pairing::{
-    application::pairing::ClientPendingStore, application::pairing::PrivateKeyMaterial,
+    adapters::pairing::NativeTransport,
+    application::pairing::{ClientPendingStore, PrivateKeyMaterial},
+    domain::pairing::{
+        AttemptId, ConsentClass, ConsentIntent, ConsentIntentId, IntroductionRefusal, InvitationId,
+        PairingEvent, PairingInitiator, PairingPolicy, PairingRecord,
+    },
 };
-use nessa_auth_pairing::{
-    domain::pairing::AttemptId, domain::pairing::ConsentClass, domain::pairing::ConsentIntent,
-    domain::pairing::ConsentIntentId, domain::pairing::IntroductionRefusal,
-    domain::pairing::InvitationId, domain::pairing::PairingEvent,
-    domain::pairing::PairingInitiator, domain::pairing::PairingPolicy,
-    domain::pairing::PairingRecord,
-};
-use nessa_auth_ports::{
-    domain::AudienceId, domain::MembershipId, domain::OrganizationId, domain::PrincipalId,
-    domain::Resource,
-};
+use nessa_auth_ports::domain::{AudienceId, MembershipId, OrganizationId, PrincipalId, Resource};
 use nessa_client_core::pairing::IntroducingKey;
 use nessa_local_storage::create_directory_beneath;
 use nessa_protocol::pairing::wire::{

@@ -12,7 +12,7 @@ use crate::infrastructure::wire::{
     wire_subject, AcceptanceParts, WireBinding, WireError, WireIdentity, WireJoiningPerson,
     WirePolicy, WirePublication, WireSubject,
 };
-use nessa_auth::{domain::OrganizationId, domain::PersonName};
+use nessa_auth::domain::{OrganizationId, PersonName};
 use nessa_types::http_origin::HttpOrigin;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -1129,7 +1129,7 @@ mod tests {
     use crate::domain::{
         JoiningPeople, JoiningPerson, Milliseconds, Revision, MAX_PUBLISHED_PEOPLE, MAX_REVISION,
     };
-    use nessa_auth::{domain::GroupId, domain::GroupName};
+    use nessa_auth::domain::{GroupId, GroupName};
     use nessa_auth_pairing::domain::pairing::DeviceKey;
 
     fn org(name: &str) -> OrganizationId {

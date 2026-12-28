@@ -161,10 +161,7 @@ async fn signed_setup_from_empty_ledger_activates_once_and_reads_exact_original(
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn exact_replay_returns_the_stored_original_when_entropy_is_unavailable() {
-    use nessa_auth_pairing::{
-        adapters::pairing::rand::Error, adapters::pairing::CryptoRng, adapters::pairing::OsEntropy,
-        adapters::pairing::RngCore,
-    };
+    use nessa_auth_pairing::adapters::pairing::{rand::Error, CryptoRng, OsEntropy, RngCore};
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     struct RefuseEntropy(Arc<AtomicUsize>);

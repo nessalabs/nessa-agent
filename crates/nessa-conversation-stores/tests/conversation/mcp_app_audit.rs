@@ -1,6 +1,6 @@
 use super::*;
 use crate::application::{ContextDrop, McpAppRef, TicketEnd};
-use nessa_auth_ports::{domain::OrganizationId, domain::PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
 use nessa_product_values::shapes::SessionErrorCode;
 use std::sync::atomic::{AtomicU64, Ordering};

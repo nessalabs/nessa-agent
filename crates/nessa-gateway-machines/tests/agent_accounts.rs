@@ -2,8 +2,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use nessa_auth_ports::application::ports::AccessError;
-use nessa_auth_ports::domain::MembershipRole;
+use nessa_auth_ports::{application::ports::AccessError, domain::MembershipRole};
 use nessa_contract_machines::methods::{
     AgentAccountsAdd, AgentAccountsDelete, AgentAccountsGetSignInCommand, AgentAccountsList,
     AgentAccountsRename, AgentAccountsSetDefault, AgentAccountsSetKey,

@@ -1,8 +1,6 @@
 use nessa_account_key::application::RecoveryCodes;
 use nessa_account_key::domain::CodeHalves;
-use nessa_auth::{
-    domain::AudienceId, domain::OrganizationId, domain::Resource, domain::ResourceId,
-};
+use nessa_auth::domain::{AudienceId, OrganizationId, Resource, ResourceId};
 use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth_adapters::local::SignInStore;
 use nessa_contract_machines::methods::VaultCreate;

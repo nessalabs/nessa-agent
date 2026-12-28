@@ -7,7 +7,7 @@ use crate::application::{
 };
 use crate::infrastructure::ConversationStoreOpenError;
 use nessa_agent_ports::agent_execution::providers::ProviderIdentity;
-use nessa_auth_ports::{domain::OrganizationId, domain::PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::selection::Cause;
 use nessa_conversation_core::ConversationId;
 use nessa_data::local::OpenError;

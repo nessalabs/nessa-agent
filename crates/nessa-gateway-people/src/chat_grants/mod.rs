@@ -9,8 +9,8 @@ pub use follow::{Grants, GrantsFollow};
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_auth::{application::ports::AccessReader, application::ports::Clock};
-use nessa_auth::{domain::CredentialId, domain::Resource};
+use nessa_auth::application::ports::{AccessReader, Clock};
+use nessa_auth::domain::{CredentialId, Resource};
 use nessa_contract_people::methods::{GrantsList, GrantsRevoke, GrantsSet};
 use nessa_conversation::application::{
     paired_owner_may, AccessAction, ConversationAccessPolicyEvaluator, ConversationCaller,

@@ -1,6 +1,6 @@
 use super::mcp::{Client, Failure};
 use super::slots::{SlotError, SlotName, SlotPage};
-use nessa_auth::{application::ports::Clock, application::session::AuthenticatedSession};
+use nessa_auth::application::{ports::Clock, session::AuthenticatedSession};
 use serde_json::{json, Value};
 use std::future::Future;
 

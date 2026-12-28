@@ -76,11 +76,9 @@ mod tests {
     use super::{failed, stopped, Ending, Launch, RunError};
     use crate::core::launch::Managed;
     use crate::env::{EnvironmentError, HOST};
-    use nessa_auth::{
-        application::credential_registry::CredentialRegistryAuditError,
-        application::credential_registry::CredentialRegistryFault,
-        application::credential_registry::CredentialRegistryStorageRole,
-        application::credential_registry::LocalStoreError,
+    use nessa_auth::application::credential_registry::{
+        CredentialRegistryAuditError, CredentialRegistryFault, CredentialRegistryStorageRole,
+        LocalStoreError,
     };
     use std::io::{Error, ErrorKind};
     use std::path::{Path, PathBuf};

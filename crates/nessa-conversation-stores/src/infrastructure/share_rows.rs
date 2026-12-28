@@ -1,9 +1,10 @@
-use nessa_auth_ports::application::ports::AccessError;
 use nessa_auth_ports::{
-    application::resource_shares::ShareRole, application::resource_shares::ShareRow,
-    application::resource_shares::ShareRows, application::resource_shares::SharedResource,
+    application::{
+        ports::AccessError,
+        resource_shares::{ShareRole, ShareRow, ShareRows, SharedResource},
+    },
+    domain::{OrganizationId, OwnerRef},
 };
-use nessa_auth_ports::{domain::OrganizationId, domain::OwnerRef};
 use nessa_data::local::rusqlite::{params, Connection, OpenFlags};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock, PoisonError};

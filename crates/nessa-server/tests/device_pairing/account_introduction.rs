@@ -7,18 +7,17 @@ use nessa_account_key::{
     application::{Holding, SignedIn},
     infrastructure::stand_in::{sign_in_of, StandInSignIns},
 };
-use nessa_auth::{
-    application::credential_admin::CredentialIssuePurpose,
-    application::credential_admin::IssueCredentialOutcome,
-    application::credential_admin::IssueCredentialRequest, application::dto::CredentialGrantDto,
-    application::dto::MembershipInputDto, application::dto::MembershipRoleDto,
-    application::dto::MembershipStateDto, application::dto::PrincipalInputDto,
-    application::dto::PrincipalKindDto, application::dto::ResourceDto,
+use nessa_auth::application::{
+    credential_admin::{CredentialIssuePurpose, IssueCredentialOutcome, IssueCredentialRequest},
+    dto::{
+        CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
+        PrincipalInputDto, PrincipalKindDto, ResourceDto,
+    },
 };
 use nessa_auth_pairing::{
-    adapters::pairing::OsEntropy, application::pairing::PairingStore, domain::pairing::AttemptId,
-    domain::pairing::PairingInitiator, domain::pairing::PairingPhase,
-    domain::pairing::TerminalCause,
+    adapters::pairing::OsEntropy,
+    application::pairing::PairingStore,
+    domain::pairing::{AttemptId, PairingInitiator, PairingPhase, TerminalCause},
 };
 use nessa_cloud_client::{
     contract::{Device, DeviceKind, DeviceList},

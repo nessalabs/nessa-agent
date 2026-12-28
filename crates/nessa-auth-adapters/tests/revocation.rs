@@ -1,12 +1,15 @@
 use nessa_auth::{
-    application::credential_admin::CredentialIssuePurpose,
-    application::credential_admin::IssueCredentialOutcome,
-    application::credential_admin::IssueCredentialRequest,
-    application::credential_admin::RevokeCredentialRequest, application::dto::*,
-    application::origin::CredentialOrigin, application::ports::AccessAdmission,
-    application::ports::AccessError, application::ports::AccessReader,
-    application::ports::AccessSnapshot, application::revocation::CredentialRevocation,
-    application::revocation::RevocationRecord, domain::*,
+    application::{
+        credential_admin::{
+            CredentialIssuePurpose, IssueCredentialOutcome, IssueCredentialRequest,
+            RevokeCredentialRequest,
+        },
+        dto::*,
+        origin::CredentialOrigin,
+        ports::{AccessAdmission, AccessError, AccessReader, AccessSnapshot},
+        revocation::{CredentialRevocation, RevocationRecord},
+    },
+    domain::*,
 };
 use nessa_auth_adapters::{
     cedar::CedarPolicyEvaluator,

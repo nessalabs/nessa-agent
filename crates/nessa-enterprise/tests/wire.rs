@@ -1,9 +1,8 @@
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
-use nessa_auth::{domain::org_statement::MAX_ORG_KEYS, domain::org_statement::MAX_STATEMENT_BYTES};
-use nessa_auth::{
-    domain::MAX_EMAIL_BYTES, domain::MAX_GROUP_NAME_CHARS, domain::MAX_IDENTIFIER_BYTES,
-    domain::MAX_PERSON_NAME_CHARS,
+use nessa_auth::domain::{
+    org_statement::{MAX_ORG_KEYS, MAX_STATEMENT_BYTES},
+    MAX_EMAIL_BYTES, MAX_GROUP_NAME_CHARS, MAX_IDENTIFIER_BYTES, MAX_PERSON_NAME_CHARS,
 };
 use nessa_auth_pairing::domain::pairing::DeviceKey;
 use nessa_enterprise::application::{

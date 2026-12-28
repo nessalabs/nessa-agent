@@ -5,9 +5,9 @@ use super::commands::{
 use super::records::{PeerEntry, PeerPhase, PeerRecord, PeerRecords, SlotOutcome, SlotTransition};
 use crate::application::{PeerHolding, PollerCause, WITHDRAWN_PER_RECORD};
 use nessa_auth_pairing::{
-    adapters::pairing::NativeIdentity, adapters::pairing::PairingCryptoError,
-    application::pairing::ClientPendingStore, domain::pairing::DeviceKey,
-    domain::pairing::PublicIntent,
+    adapters::pairing::{NativeIdentity, PairingCryptoError},
+    application::pairing::ClientPendingStore,
+    domain::pairing::{DeviceKey, PublicIntent},
 };
 use nessa_auth_ports::application::ports::Clock as WallClock;
 use nessa_client_core::pairing::{NativeClientError, NativeEnrollmentClient};

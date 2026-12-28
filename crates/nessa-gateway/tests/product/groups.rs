@@ -3,27 +3,15 @@ use super::socket::{
     route_fixture::{fixture, snapshot_with},
 };
 use super::state::ProductRouteState;
-use nessa_auth::{
-    application::credential_admin::CredentialIssuePurpose,
-    application::credential_admin::IssueCredentialRequest,
+use nessa_auth::application::credential_admin::{CredentialIssuePurpose, IssueCredentialRequest};
+use nessa_auth::application::dto::{
+    CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
+    OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
 };
-use nessa_auth::{
-    application::dto::CredentialGrantDto, application::dto::MembershipInputDto,
-    application::dto::MembershipRoleDto, application::dto::MembershipStateDto,
-    application::dto::OrganizationInputDto, application::dto::PrincipalInputDto,
-    application::dto::PrincipalKindDto, application::dto::ResourceDto,
-};
-use nessa_auth::{
-    application::group_admin::GroupResources, application::group_admin::OwnerWorkStores,
-    application::group_admin::WorkStore,
-};
-use nessa_auth::{application::ports::AccessError, application::ports::CredentialEvidence};
-use nessa_auth::{
-    application::session::AuthenticateSession, application::session::AuthenticatedSession,
-};
-use nessa_auth::{
-    domain::GroupRefusal, domain::MembershipRole, domain::MembershipStatus, domain::Owner,
-};
+use nessa_auth::application::group_admin::{GroupResources, OwnerWorkStores, WorkStore};
+use nessa_auth::application::ports::{AccessError, CredentialEvidence};
+use nessa_auth::application::session::{AuthenticateSession, AuthenticatedSession};
+use nessa_auth::domain::{GroupRefusal, MembershipRole, MembershipStatus, Owner};
 use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth_adapters::local::{
     BootstrapRequest, GroupStore, PeopleStore, RegistryFile, SignInStore,
@@ -422,7 +410,7 @@ async fn a_member_is_forbidden_every_group_method() {
 
 #[test]
 fn the_largest_answers_fit_one_frame() {
-    use nessa_auth::{domain::MAX_GROUP_NAME_CHARS, domain::MAX_IDENTIFIER_BYTES};
+    use nessa_auth::domain::{MAX_GROUP_NAME_CHARS, MAX_IDENTIFIER_BYTES};
     use nessa_product_values::limits::MAX_PAYLOAD_BYTES;
     let escaped = "\\".repeat(MAX_IDENTIFIER_BYTES);
     let list = GroupsListResult {

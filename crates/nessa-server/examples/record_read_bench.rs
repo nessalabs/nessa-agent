@@ -1,4 +1,4 @@
-use nessa_auth::{domain::OrganizationId, domain::PrincipalId};
+use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_stores::infrastructure::NessaRecordReadSource;
 use nessa_sdk::session_storage::queued_turn;
 use nessa_sdk::{

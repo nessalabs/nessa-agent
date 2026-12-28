@@ -6,10 +6,11 @@ use nessa_agent_ports::agent_execution::{
     sessions::StorageError,
 };
 use nessa_auth_ports::{
-    application::ports::AccessError, application::ports::AccessReader, application::ports::Clock,
-    application::ports::PolicyEvaluator, application::ports::SessionEvidence,
-    application::session::AuthenticatedSession, application::session::ResumeSession,
-    domain::AudienceId, domain::Resource,
+    application::{
+        ports::{AccessError, AccessReader, Clock, PolicyEvaluator, SessionEvidence},
+        session::{AuthenticatedSession, ResumeSession},
+    },
+    domain::{AudienceId, Resource},
 };
 use nessa_session_view::domain::ConversationId;
 

@@ -1,15 +1,11 @@
 use super::*;
+use nessa_auth::application::dto::{
+    CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
+    OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
+};
 use nessa_auth::application::ports::CredentialEvidence;
+use nessa_auth::application::session::{AuthenticateAppSession, AuthenticateSession};
 use nessa_auth::domain::AudienceId;
-use nessa_auth::{
-    application::dto::CredentialGrantDto, application::dto::MembershipInputDto,
-    application::dto::MembershipRoleDto, application::dto::MembershipStateDto,
-    application::dto::OrganizationInputDto, application::dto::PrincipalInputDto,
-    application::dto::PrincipalKindDto, application::dto::ResourceDto,
-};
-use nessa_auth::{
-    application::session::AuthenticateAppSession, application::session::AuthenticateSession,
-};
 use nessa_auth_adapters::local::{BootstrapRequest, RegistryFile};
 use nessa_types::app_rights::PluginRight;
 

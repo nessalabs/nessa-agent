@@ -15,11 +15,13 @@
 //! ends nothing and purges nothing (design rows PC2–PC5).
 use super::{CacheError, FollowRefusal, GatewayError, HeldFileRefusal};
 use nessa_auth_pairing::{
-    application::pairing::ClientPendingStore, application::pairing::DeviceCredential,
-    application::pairing::PendingEnrollment, application::pairing::PrivateKeyMaterial,
-    application::pairing::PrivateStateError, domain::pairing::PublicIntent,
+    application::pairing::{
+        ClientPendingStore, DeviceCredential, PendingEnrollment, PrivateKeyMaterial,
+        PrivateStateError,
+    },
+    domain::pairing::PublicIntent,
 };
-use nessa_auth_ports::{domain::CredentialId, domain::ResourceId};
+use nessa_auth_ports::domain::{CredentialId, ResourceId};
 use nessa_contract_sessions::shapes::{CatalogueReadErrorCode, RecordReadErrorCode};
 use nessa_protocol::pairing::wire::NativePairingStatus;
 use nessa_protocol::product_contract::ConnectionOutcome;

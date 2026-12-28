@@ -38,9 +38,7 @@ mod tests {
     use nessa_artifacts::application::{
         ArtifactOwner, ArtifactWrite, VersionAsk, VersionDraft, WriteTarget,
     };
-    use nessa_auth::{
-        domain::AppNamespace, domain::OrganizationId, domain::Owner, domain::PrincipalId,
-    };
+    use nessa_auth::domain::{AppNamespace, OrganizationId, Owner, PrincipalId};
     use nessa_conversation_stores::infrastructure::CedarConversationAccessPolicy;
     use nessa_docs::application::{DocMerge, LiveEvent, Piece};
     use nessa_docs::domain::{

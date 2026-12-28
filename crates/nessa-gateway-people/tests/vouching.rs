@@ -6,33 +6,25 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
 use nessa_auth::{
-    application::org_publication::LeaveOutcome, application::org_publication::LeaveRequest,
-    application::org_publication::OrganizationRegistry,
-    application::org_publication::OrganizationSnapshot,
-    application::org_publication::RuleChangeError, application::org_publication::RuleChangeRequest,
+    application::{
+        org_publication::{
+            LeaveOutcome, LeaveRequest, OrganizationRegistry, OrganizationSnapshot,
+            RuleChangeError, RuleChangeRequest,
+        },
+        people_admin::{PersonAdmin, PersonAdminError, PersonRenameRequest},
+        ports::{AccessError, Clock, PortFuture},
+        session::{SessionEvent, SessionJournal, SessionRecord},
+    },
+    domain::{
+        org_statement::{StatementBody, MAX_SESSION_LIFE_MS},
+        DirectoryListing, OrganizationId, OrganizationRule, PersonName, PrincipalId,
+    },
 };
-use nessa_auth::{
-    application::people_admin::PersonAdmin, application::people_admin::PersonAdminError,
-    application::people_admin::PersonRenameRequest,
+use nessa_auth_pairing::{
+    adapters::{org_statement::open, pairing::NativeIdentity},
+    application::pairing::PrivateKeyMaterial,
+    domain::pairing::DeviceKey,
 };
-use nessa_auth::{
-    application::ports::AccessError, application::ports::Clock, application::ports::PortFuture,
-};
-use nessa_auth::{
-    application::session::SessionEvent, application::session::SessionJournal,
-    application::session::SessionRecord,
-};
-use nessa_auth::{
-    domain::org_statement::StatementBody, domain::org_statement::MAX_SESSION_LIFE_MS,
-};
-use nessa_auth::{
-    domain::DirectoryListing, domain::OrganizationId, domain::OrganizationRule, domain::PersonName,
-    domain::PrincipalId,
-};
-use nessa_auth_pairing::adapters::org_statement::open;
-use nessa_auth_pairing::adapters::pairing::NativeIdentity;
-use nessa_auth_pairing::application::pairing::PrivateKeyMaterial;
-use nessa_auth_pairing::domain::pairing::DeviceKey;
 use nessa_contract_people::methods::{VisitorsAttest, VisitorsListOffers};
 use nessa_enterprise::application::{VisitorDecision, VisitorPolicyEvaluator};
 use nessa_enterprise::domain::{

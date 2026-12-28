@@ -2,8 +2,10 @@ use crate::application::{ReceiverAuthority, ReceiverBinding};
 use crate::domain::{
     PairedReceiver, ReceiverInitiator, ReceiverIntent, ReceiverTransition, ReceiverTransitionError,
 };
-use nessa_auth_ports::application::ports::Clock;
-use nessa_auth_ports::{domain::CredentialId, domain::OrganizationId, domain::PrincipalId};
+use nessa_auth_ports::{
+    application::ports::Clock,
+    domain::{CredentialId, OrganizationId, PrincipalId},
+};
 use nessa_data::local::{
     rusqlite::{
         params, Connection, Error, OpenFlags, OptionalExtension, Transaction, TransactionBehavior,

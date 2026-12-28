@@ -3,7 +3,7 @@ use crate::workspaces::{
     cloud_boxes_tests::world::{signed_in, World},
     domain::{CloudBoxState, Failure},
 };
-use nessa_auth_ports::{domain::OrganizationId, domain::PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_conversation::application::{
     ChannelError, ChannelStore, ConversationCaller, PlacedChannel,
 };

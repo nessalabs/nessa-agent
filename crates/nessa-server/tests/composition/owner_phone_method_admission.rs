@@ -3,7 +3,7 @@ use crate::conversation::application::{
     OwnerPhoneDecision, OwnerPhoneOperation, OwnerPhonePolicyEvaluator, OwnerPhonePolicyFacts,
 };
 use nessa_auth::application::ports::AccessError;
-use nessa_auth_pairing::{adapters::pairing::GatewayTrust, adapters::pairing::NativeTransport};
+use nessa_auth_pairing::adapters::pairing::{GatewayTrust, NativeTransport};
 use nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator;
 use nessa_protocol::pairing::{
     encode_frame,

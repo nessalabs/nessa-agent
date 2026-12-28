@@ -9,20 +9,18 @@ use crate::conversation_test_support::mode_fixture;
 use crate::product::ProductDependencies;
 use nessa_agent_domain::agent_execution::questions::MAX_OPEN_QUESTIONS;
 use nessa_agent_ports::agent_execution::permissions::ActionContext;
-use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::{
-    application::ports::AccessReader, application::ports::AccessSnapshot,
-    application::ports::Clock, application::ports::CredentialEvidence,
-    application::ports::CredentialVerifier, application::ports::PortFuture,
-    application::ports::VerifiedCredential,
-};
-use nessa_auth::{
-    domain::AudienceId, domain::CredentialId, domain::OrganizationId, domain::ResourceId,
+    application::{
+        ports::{
+            AccessReader, AccessSnapshot, Clock, CredentialEvidence, CredentialVerifier,
+            PortFuture, VerifiedCredential,
+        },
+        session::AuthenticatedSession,
+    },
+    domain::{AudienceId, CredentialId, OrganizationId, ResourceId},
 };
 use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
-use nessa_auth_pairing::{
-    application::pairing::OwnerPhonePurpose, application::pairing::OwnerPhonePurposeSource,
-};
+use nessa_auth_pairing::application::pairing::{OwnerPhonePurpose, OwnerPhonePurposeSource};
 use nessa_contract_machines::shapes::AgentsListResult;
 use nessa_projection::{
     bound_view, question_entry, review_entry, Projection, MAX_LISTED_REVIEWS, MAX_VIEW_BYTES,

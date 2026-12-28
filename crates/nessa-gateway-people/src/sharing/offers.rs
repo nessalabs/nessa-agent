@@ -4,11 +4,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use nessa_auth::application::ports::Clock;
-use nessa_auth::{
-    domain::org_statement::org_of_qualified, domain::org_statement::org_qualified,
-    domain::org_statement::split_org_qualified,
-};
-use nessa_auth::{domain::GroupId, domain::OrganizationId, domain::OwnerRef, domain::PrincipalId};
+use nessa_auth::domain::org_statement::{org_of_qualified, org_qualified, split_org_qualified};
+use nessa_auth::domain::{GroupId, OrganizationId, OwnerRef, PrincipalId};
 use nessa_contract_people::shapes::{
     DirectoryOrganization, ShareCandidateOrganization, ShareCandidateOutsideTeam,
     ShareCandidatePerson,

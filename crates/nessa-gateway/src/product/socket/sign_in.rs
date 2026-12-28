@@ -1,23 +1,23 @@
-use nessa_auth::application::ports::AccessError;
-use nessa_auth::application::session::EnterGuestSession;
-use nessa_auth::application::session::GuestEntry;
-use nessa_auth::application::session::GuestRefusal;
+use nessa_auth::application::{
+    ports::AccessError,
+    session::{EnterGuestSession, GuestEntry, GuestRefusal},
+};
 use std::sync::Arc;
 
 use crate::product::method_list::PRODUCT_READY_METHODS;
 use axum::extract::ws::Message;
 use axum::Error;
 use futures_util::{Sink, Stream, StreamExt};
-use nessa_auth::domain::AudienceId;
 use nessa_auth::{
-    application::ports::CredentialEvidence, application::ports::CredentialVerifier,
-    application::ports::PortFuture, application::ports::SessionEvidence,
-    application::ports::VerifiedCredential,
-};
-use nessa_auth::{
-    application::session::AuthenticateSession, application::session::AuthenticatedSession,
-    application::session::ResumeSession, application::session::ScopedAppSession,
-    application::session::SessionKind,
+    application::{
+        ports::{
+            CredentialEvidence, CredentialVerifier, PortFuture, SessionEvidence, VerifiedCredential,
+        },
+        session::{
+            AuthenticateSession, AuthenticatedSession, ResumeSession, ScopedAppSession, SessionKind,
+        },
+    },
+    domain::AudienceId,
 };
 use nessa_auth_pairing::domain::pairing::DeviceKey;
 use nessa_product_codecs::owner_pairing::product_grant;

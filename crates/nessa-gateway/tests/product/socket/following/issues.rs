@@ -8,8 +8,12 @@ use crate::product::IssueAccess;
 use async_trait::async_trait;
 use nessa_gateway_frame::follows::Admitted;
 use nessa_gateway_work::following::{IssueBoardAccess, Issues};
-use nessa_auth::{application::owner_moves::OwnerMoves, application::ports::AccessError, application::resource_shares::ShareRole, application::resource_shares::ShareRow, application::resource_shares::ShareRows, application::resource_shares::SharedKind, application::resource_shares::SharedResource};
-use nessa_auth::{domain::Owner, domain::OwnerRef, domain::PrincipalId};
+use nessa_auth::application::{
+    owner_moves::OwnerMoves,
+    ports::AccessError,
+    resource_shares::{ShareRole, ShareRow, ShareRows, SharedKind, SharedResource},
+};
+use nessa_auth::domain::{Owner, OwnerRef, PrincipalId};
 use nessa_contract_work::{
     limits::MAX_ISSUE_COUNTS_PROJECTS,
     shapes::{IssueCounts, IssueProjectCount, IssuesFollowParams, IssuesFollowed},

@@ -54,9 +54,8 @@ use cached::CachedSql;
 use nessa_agent_domain::agent_execution::executions::ExecutionId;
 use nessa_agent_domain::agent_execution::sessions::ExecutionSessionId;
 use nessa_agent_ports::agent_execution::permissions::ActionContext;
-use nessa_auth_ports::{
-    domain::AppNamespace, domain::OrganizationId, domain::Owner, domain::OwnerRef,
-    domain::PrincipalId, domain::MAX_IDENTIFIER_BYTES,
+use nessa_auth_ports::domain::{
+    AppNamespace, OrganizationId, Owner, OwnerRef, PrincipalId, MAX_IDENTIFIER_BYTES,
 };
 use nessa_conversation_core::ConversationId;
 use nessa_data::local::rusqlite::{

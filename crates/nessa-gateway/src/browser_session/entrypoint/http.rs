@@ -5,9 +5,9 @@ use axum::{
     response::{IntoResponse, Response},
     Json,
 };
-use nessa_auth::{
-    application::ports::AccessError, application::ports::SessionEvidence,
-    application::session::AuthenticateSession, application::session::ResumeSession,
+use nessa_auth::application::{
+    ports::{AccessError, SessionEvidence},
+    session::{AuthenticateSession, ResumeSession},
 };
 use nessa_browser_sessions::served_origin::{PageOrigin, ServedOrigin};
 use nessa_browser_sessions::{

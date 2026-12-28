@@ -2,10 +2,8 @@ use super::groups::{call, code, registry, with_people_area};
 use super::socket::route_fixture::{fixture, snapshot_with};
 use super::state::ProductRouteState;
 use nessa_auth::application::ports::CredentialEvidence;
-use nessa_auth::{
-    application::session::AuthenticateSession, application::session::AuthenticatedSession,
-};
-use nessa_auth::{domain::MembershipRole, domain::MembershipStatus};
+use nessa_auth::application::session::{AuthenticateSession, AuthenticatedSession};
+use nessa_auth::domain::{MembershipRole, MembershipStatus};
 use serde_json::{json, Value};
 
 async fn session(

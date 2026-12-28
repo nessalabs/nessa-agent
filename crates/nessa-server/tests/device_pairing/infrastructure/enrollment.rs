@@ -1,25 +1,23 @@
 use super::one_thread::{run, runtime, Completion, Phase};
 use super::support::{pending, sockets, Fault, FaultyStore, Fixture, Time, NOW_MS, WAIT};
 use nessa_auth::{
-    application::ports::AccessError, application::session::ReadCurrentSession,
-    domain::CredentialId, domain::ResourceId,
+    application::{ports::AccessError, session::ReadCurrentSession},
+    domain::{CredentialId, ResourceId},
 };
-use nessa_auth_pairing::domain::pairing::ConsentClass;
 use nessa_auth_pairing::{
-    adapters::pairing::ClientAttempt, adapters::pairing::FilePairingState,
-    adapters::pairing::GatewayTrust, adapters::pairing::ManualCode,
-    adapters::pairing::NativeIdentity, adapters::pairing::NativeTransport,
-    adapters::pairing::OsEntropy, adapters::pairing::PairingCryptoError,
-    adapters::pairing::ServerInvitation, application::pairing::ClientPendingStore,
-    application::pairing::DeviceCredential, application::pairing::OwnerDecision,
-    application::pairing::PairingStore, application::pairing::PairingStoreError,
-    application::pairing::PendingEnrollment, application::pairing::PrivateKeyMaterial,
-    application::pairing::PrivateStateError, domain::pairing::AttemptFailure,
-    domain::pairing::AttemptId, domain::pairing::AttemptOutcome, domain::pairing::DeviceKey,
-    domain::pairing::InvitationId, domain::pairing::PairingError,
-    domain::pairing::PairingInitiator, domain::pairing::PairingPhase,
-    domain::pairing::PairingPolicy, domain::pairing::PairingRecord, domain::pairing::PublicIntent,
-    domain::pairing::TerminalCause,
+    adapters::pairing::{
+        ClientAttempt, FilePairingState, GatewayTrust, ManualCode, NativeIdentity, NativeTransport,
+        OsEntropy, PairingCryptoError, ServerInvitation,
+    },
+    application::pairing::{
+        ClientPendingStore, DeviceCredential, OwnerDecision, PairingStore, PairingStoreError,
+        PendingEnrollment, PrivateKeyMaterial, PrivateStateError,
+    },
+    domain::pairing::{
+        AttemptFailure, AttemptId, AttemptOutcome, ConsentClass, DeviceKey, InvitationId,
+        PairingError, PairingInitiator, PairingPhase, PairingPolicy, PairingRecord, PublicIntent,
+        TerminalCause,
+    },
 };
 use nessa_client_core::pairing::{NativeClientError, NativeEnrollmentClient};
 use nessa_device_pairing::{

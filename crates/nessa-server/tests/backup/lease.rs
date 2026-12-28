@@ -1,7 +1,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use nessa_auth::{domain::OrganizationId, domain::PrincipalId};
+use nessa_auth::domain::{OrganizationId, PrincipalId};
 
 use crate::conversation::application::{ConversationCaller, ExportHoldFailure};
 use crate::conversation_test_support::image_fixture;

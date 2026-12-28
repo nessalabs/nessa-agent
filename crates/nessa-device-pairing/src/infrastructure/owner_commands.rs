@@ -1,11 +1,12 @@
 use super::{CreatedInvitation, GatewayPairing, PairingRuntimeError};
 use crate::application::Approval;
 use nessa_auth_pairing::{
-    adapters::pairing::rand, adapters::pairing::CryptoRng, adapters::pairing::RngCore,
-    application::pairing::OwnerDecision, domain::pairing::ConsentClass, domain::pairing::DeviceKey,
-    domain::pairing::InvitationId, domain::pairing::OwnerPhoneRequest,
-    domain::pairing::OwnerPhoneRequestId, domain::pairing::OwnerPhoneSource,
-    domain::pairing::PairingRecord,
+    adapters::pairing::{rand, CryptoRng, RngCore},
+    application::pairing::OwnerDecision,
+    domain::pairing::{
+        ConsentClass, DeviceKey, InvitationId, OwnerPhoneRequest, OwnerPhoneRequestId,
+        OwnerPhoneSource, PairingRecord,
+    },
 };
 use nessa_auth_ports::application::session::AuthenticatedSession;
 use std::{net::SocketAddr, sync::Arc};

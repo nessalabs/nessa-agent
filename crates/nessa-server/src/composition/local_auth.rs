@@ -69,19 +69,18 @@ use nessa_attachments::application::{AttachmentService, HeldReads};
 #[cfg(unix)]
 use nessa_attachments::infrastructure::ModelImageNormalizer;
 use nessa_auth::{
-    application::credential_admin::CredentialAdmin,
-    application::credential_admin::CredentialAdminError,
-    application::credential_admin::CredentialListing,
-    application::credential_admin::IssueCredentialOutcome,
-    application::credential_admin::IssueCredentialRequest,
-    application::credential_admin::ListCredentialsRequest,
-    application::credential_admin::RevokeCredentialOutcome,
-    application::credential_admin::RevokeCredentialRequest,
-    application::credential_registry::LocalStoreError, application::dto::OrganizationInputDto,
-    application::group_admin::OwnerWorkStores, application::group_admin::WorkStore,
-    application::ports::AccessError, application::ports::Clock, application::ports::PortFuture,
-    domain::AudienceId, domain::OrganizationId, domain::Owner, domain::OwnerRef, domain::Resource,
-    domain::ResourceId,
+    application::{
+        credential_admin::{
+            CredentialAdmin, CredentialAdminError, CredentialListing, IssueCredentialOutcome,
+            IssueCredentialRequest, ListCredentialsRequest, RevokeCredentialOutcome,
+            RevokeCredentialRequest,
+        },
+        credential_registry::LocalStoreError,
+        dto::OrganizationInputDto,
+        group_admin::{OwnerWorkStores, WorkStore},
+        ports::{AccessError, Clock, PortFuture},
+    },
+    domain::{AudienceId, OrganizationId, Owner, OwnerRef, Resource, ResourceId},
 };
 use nessa_auth_adapters::{
     cedar::CedarPolicyEvaluator,

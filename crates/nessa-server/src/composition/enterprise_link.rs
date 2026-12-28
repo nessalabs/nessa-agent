@@ -1,8 +1,10 @@
 use super::leader::{Leader, ENTERPRISE_LINK, ENTERPRISE_OF_ONE, SECRETS};
 use super::stores::secrets::key_wraps;
 use crate::core::RunError;
-use nessa_auth::application::ports::Clock;
-use nessa_auth::{domain::OrganizationId, domain::PersonName, domain::PrincipalId};
+use nessa_auth::{
+    application::ports::Clock,
+    domain::{OrganizationId, PersonName, PrincipalId},
+};
 use nessa_auth_pairing::domain::pairing::DeviceKey;
 use nessa_enterprise::application::{
     Authority, AuthorityCalls, AuthorityDirectorySync, EnterpriseDirectorySync, EnterpriseFeed,
@@ -736,9 +738,9 @@ impl nessa_enterprise::link::application::AuthorityConnector for ServedAuthority
 mod tests {
     use super::*;
     use nessa_auth::domain::org_statement::StatementKind;
-    use nessa_auth_pairing::domain::pairing::DeviceKey;
     use nessa_auth_pairing::{
-        adapters::org_statement::SignerError, adapters::org_statement::StatementSigner,
+        adapters::org_statement::{SignerError, StatementSigner},
+        domain::pairing::DeviceKey,
     };
     use nessa_enterprise::domain::{
         AuthorityAddress, EnterpriseId, EnterpriseName, InviteId, InviteToken, Milliseconds,

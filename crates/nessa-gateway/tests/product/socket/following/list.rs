@@ -12,9 +12,9 @@ use crate::product::shared_chat::{
 use nessa_gateway_sessions::{ConversationList, LIST_GATHERS};
 use async_trait::async_trait;
 use nessa_agent_ports::agent_execution::commands::CreationStorage;
-use nessa_auth::{application::group_admin::GroupClosure, application::group_admin::GroupClosureReader};
+use nessa_auth::application::group_admin::{GroupClosure, GroupClosureReader};
 use nessa_auth::application::owner_moves::OwnerMoves;
-use nessa_auth::{domain::GroupId, domain::Owner, domain::OwnerRef};
+use nessa_auth::domain::{GroupId, Owner, OwnerRef};
 use nessa_conversation_stores::infrastructure::CedarConversationAccessPolicy;
 use nessa_gateway_follows::{
     contract_tests::{log_contract, LogHarness, SourceHarness},

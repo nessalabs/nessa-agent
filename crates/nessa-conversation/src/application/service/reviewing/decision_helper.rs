@@ -3,7 +3,7 @@ use std::time::Duration;
 use nessa_agent_domain::agent_execution::executions::{ExecutionId, Resumption};
 use nessa_agent_ports::agent_execution::commands::MutationFailure;
 use nessa_artifacts::application::ChatArtifacts;
-use nessa_auth_ports::{domain::OrganizationId, domain::Owner, domain::PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, Owner, PrincipalId};
 use nessa_conversation_core::decision_explain::{cut_utf8_prefix, utf8_floor_boundary};
 use nessa_conversation_core::decision_helper::{
     apply_screening_verdict, initial_screening_state, next_helper_turn_step,

@@ -10,9 +10,10 @@ use crate::application::{
     MAX_RECEIVED_PAGE,
 };
 use crate::domain::ChannelId;
-use nessa_auth_ports::application::org_link::OrgLink;
-use nessa_auth_ports::application::resource_shares::SharedKind;
-use nessa_auth_ports::{domain::AppNamespace, domain::OwnerRef, domain::PrincipalId};
+use nessa_auth_ports::{
+    application::{org_link::OrgLink, resource_shares::SharedKind},
+    domain::{AppNamespace, OwnerRef, PrincipalId},
+};
 use nessa_conversation_core::ConversationId;
 use std::future::Future;
 use std::sync::Arc;

@@ -4,8 +4,10 @@ use crate::domain::ConversationRefusal;
 use nessa_agent_ports::agent_execution::commands::CreationFailure;
 use nessa_agent_ports::agent_execution::sessions::SessionSnapshot;
 use nessa_artifacts::application::ChatArtifacts;
-use nessa_auth_ports::application::ports::PortFuture;
-use nessa_auth_ports::{domain::OrganizationId, domain::PrincipalId};
+use nessa_auth_ports::{
+    application::ports::PortFuture,
+    domain::{OrganizationId, PrincipalId},
+};
 use nessa_conversation_core::ConversationId;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};

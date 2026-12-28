@@ -1,7 +1,5 @@
 use nessa_auth::application::credential_registry::LocalStoreError;
-use nessa_auth_pairing::{
-    application::pairing::PairingStoreError, application::pairing::PrivateStateError,
-};
+use nessa_auth_pairing::application::pairing::{PairingStoreError, PrivateStateError};
 use nessa_device_pairing::infrastructure::{GatewayIdentityError, PairingRuntimeError};
 
 use super::{error::NativeFailure, RunError};

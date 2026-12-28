@@ -1,12 +1,14 @@
 use super::super::{DeviceProofBinding, StoredProof};
 use super::DeviceStore;
-use nessa_auth::{
-    application::ports::AccessError, application::ports::Clock, application::ports::PortFuture,
-    application::session::AuthenticatedSession, application::session::ReadCurrentSession,
-    application::session::GUEST_CREDENTIAL_PREFIX, application::session::VISITOR_CREDENTIAL_PREFIX,
+use nessa_auth::application::{
+    ports::{AccessError, Clock, PortFuture},
+    session::{
+        AuthenticatedSession, ReadCurrentSession, GUEST_CREDENTIAL_PREFIX,
+        VISITOR_CREDENTIAL_PREFIX,
+    },
 };
 use nessa_auth_pairing::{
-    application::pairing::OwnerPhonePurpose, application::pairing::OwnerPhonePurposeSource,
+    application::pairing::{OwnerPhonePurpose, OwnerPhonePurposeSource},
     domain::pairing::ConsentClass,
 };
 impl OwnerPhonePurposeSource for DeviceStore {

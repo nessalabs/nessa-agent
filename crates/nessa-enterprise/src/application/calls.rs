@@ -7,7 +7,7 @@ use crate::domain::{
     EnterpriseId, HeldMark, IdentitySource, InviteId, InviteRef, InviteToken, Milliseconds,
     OrgName, OrgPolicy, OrgPublication, PersonId, Refusal, Revision, ShareSubject, VerifiedEmail,
 };
-use nessa_auth::{domain::DomainError, domain::OrganizationId, domain::PersonName};
+use nessa_auth::domain::{DomainError, OrganizationId, PersonName};
 use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

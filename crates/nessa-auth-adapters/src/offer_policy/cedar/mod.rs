@@ -2,10 +2,9 @@ use cedar_policy::{
     Authorizer, Context, Decision as CedarDecision, Entities, EntityUid, PolicySet, Request,
     Schema, ValidationMode, Validator,
 };
-use nessa_auth::{
-    application::org_offers::OfferAction, application::org_offers::OfferPolicyEvaluator,
-    application::org_offers::OfferPolicyFacts, application::ports::AccessError,
-    application::ports::Decision,
+use nessa_auth::application::{
+    org_offers::{OfferAction, OfferPolicyEvaluator, OfferPolicyFacts},
+    ports::{AccessError, Decision},
 };
 use serde_json::json;
 

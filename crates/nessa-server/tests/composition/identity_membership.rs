@@ -1,18 +1,15 @@
 use super::*;
-use nessa_auth::adapters::listing::ListedMember;
-use nessa_auth::domain::PrincipalId;
 use nessa_auth::{
-    application::dto::CredentialGrantDto, application::dto::MembershipInputDto,
-    application::dto::MembershipRoleDto, application::dto::MembershipStateDto,
-    application::dto::OrganizationInputDto, application::dto::PrincipalInputDto,
-    application::dto::PrincipalKindDto, application::dto::ResourceDto,
-};
-use nessa_auth::{
-    application::hosted_people::HostedAct, application::hosted_people::InviteRequest,
-    application::hosted_people::InvitedBy,
-};
-use nessa_auth::{
-    application::identity_verifier::ExternalProfile, application::identity_verifier::ExternalRole,
+    adapters::listing::ListedMember,
+    application::{
+        dto::{
+            CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
+            OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
+        },
+        hosted_people::{HostedAct, InviteRequest, InvitedBy},
+        identity_verifier::{ExternalProfile, ExternalRole},
+    },
+    domain::PrincipalId,
 };
 use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth_adapters::local::BootstrapRequest;

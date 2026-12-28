@@ -1,8 +1,7 @@
 mod common;
 
 use common::*;
-use nessa_auth::application::ports::Clock;
-use nessa_auth::domain::OrganizationId;
+use nessa_auth::{application::ports::Clock, domain::OrganizationId};
 use nessa_data::SqlStore;
 use nessa_deployment::Epoch;
 use nessa_enterprise::application::{

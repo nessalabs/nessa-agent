@@ -7,19 +7,16 @@ use crate::application::{
 use crate::infrastructure::{PeerRecords, AUDIT_DEADLINE};
 use futures_util::FutureExt;
 use nessa_auth_pairing::{
-    application::pairing::GatewayKeyStore, application::pairing::PrivateKeyMaterial,
-    application::pairing::PrivateStateError,
+    application::pairing::{GatewayKeyStore, PrivateKeyMaterial, PrivateStateError},
+    domain::pairing::{
+        AttemptId, AttemptOutcome, ConsentClass, ConsentIntentId, DisclosedConsent, InvitationId,
+        PublicIntent, TerminalCause,
+    },
 };
-use nessa_auth_pairing::{
-    domain::pairing::AttemptId, domain::pairing::AttemptOutcome, domain::pairing::ConsentClass,
-    domain::pairing::ConsentIntentId, domain::pairing::DisclosedConsent,
-    domain::pairing::InvitationId, domain::pairing::PublicIntent, domain::pairing::TerminalCause,
-};
-use nessa_auth_ports::application::ports::Clock;
 use nessa_auth_ports::{
-    domain::AudienceId, domain::OrganizationId, domain::Resource, domain::ResourceId,
+    application::ports::Clock,
+    domain::{AudienceId, CredentialId, OrganizationId, PrincipalId, Resource, ResourceId},
 };
-use nessa_auth_ports::{domain::CredentialId, domain::PrincipalId};
 use nessa_protocol::pairing::wire::NativePairingStatus;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex};

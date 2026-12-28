@@ -2,10 +2,7 @@ use crate::product::{
     ConnectedProduct, LocalProductConnector, ProductConnector, ProductLimits, ProductSession,
     ProductStream, ProductWake, ThreadProductWake,
 };
-use nessa_auth_pairing::{
-    adapters::pairing::NativeIdentity, adapters::pairing::NativeTransport,
-    adapters::pairing::OsEntropy,
-};
+use nessa_auth_pairing::adapters::pairing::{NativeIdentity, NativeTransport, OsEntropy};
 use nessa_product_values::{
     limits::PRODUCT_VERSION,
     shapes::{ConnectionChallenge, ConnectionReady},

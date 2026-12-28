@@ -139,7 +139,7 @@ mod tests {
         CatalogueHead, CataloguePage, CataloguePageRequest, CatalogueValue, ConversationError,
         ConversationFuture,
     };
-    use nessa_auth_ports::{domain::OrganizationId, domain::PrincipalId};
+    use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
     use nessa_conversation_core::ConversationId;
     use nessa_session_view::domain::conversation_catalogue_stream;
     use nessa_session_view::read_scope::ReadRefusal;

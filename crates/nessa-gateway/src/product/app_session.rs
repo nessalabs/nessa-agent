@@ -2,13 +2,12 @@ use std::sync::Arc;
 
 use crate::product::method_list::ProductMethod;
 use nessa_auth::application::app_credential::AppCredentialBinding;
-use nessa_auth::{application::ports::AccessError, application::ports::CredentialEvidence};
-use nessa_auth::{
-    application::session::AdmitAppCall, application::session::AppCallAsk,
-    application::session::AppCallFacts, application::session::AuthenticateAppSession,
-    application::session::ReadCurrentAppSession, application::session::ScopedAppSession,
+use nessa_auth::application::ports::{AccessError, CredentialEvidence};
+use nessa_auth::application::session::{
+    AdmitAppCall, AppCallAsk, AppCallFacts, AuthenticateAppSession, ReadCurrentAppSession,
+    ScopedAppSession,
 };
-use nessa_auth::{domain::OrganizationId, domain::PrincipalId};
+use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_contract_machines::shapes::{
     AgentRuntimeCommandErrorCode, ComputeErrorCode, SimulatorErrorCode,
 };

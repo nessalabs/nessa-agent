@@ -15,8 +15,9 @@ use crate::pairing::{
 use crate::read_only_sync::application::device::{CachePurges, PurgeBeforeEnd, PurgeReceipt};
 use crate::read_only_sync::infrastructure::cache::ReadOnlyCache;
 use nessa_auth_pairing::{
-    adapters::pairing::CryptoRng, adapters::pairing::ManualCode, adapters::pairing::RngCore,
-    application::pairing::ClientPendingStore, domain::pairing::DisclosedConsent,
+    adapters::pairing::{CryptoRng, ManualCode, RngCore},
+    application::pairing::ClientPendingStore,
+    domain::pairing::DisclosedConsent,
 };
 use nessa_auth_ports::{application::ports::Clock as WallClock, domain::ResourceId};
 use nessa_protocol::{

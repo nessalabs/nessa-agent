@@ -1,11 +1,11 @@
-use nessa_auth::{
-    domain::AudienceId, domain::CredentialId, domain::MembershipId, domain::OrganizationId,
-    domain::PrincipalId, domain::Resource, domain::ResourceId,
+use nessa_auth::domain::{
+    AudienceId, CredentialId, MembershipId, OrganizationId, PrincipalId, Resource, ResourceId,
 };
 use nessa_auth_pairing::{
-    application::pairing::VerifiedOwnerPhoneDeviceProof, domain::pairing::DeviceKey,
-    domain::pairing::OwnerPhoneRequest, domain::pairing::OwnerPhoneRequestId,
-    domain::pairing::OwnerPhoneSource, domain::pairing::PairingError,
+    application::pairing::VerifiedOwnerPhoneDeviceProof,
+    domain::pairing::{
+        DeviceKey, OwnerPhoneRequest, OwnerPhoneRequestId, OwnerPhoneSource, PairingError,
+    },
 };
 use ring::digest::{digest, SHA256};
 use serde::{Deserialize, Serialize};

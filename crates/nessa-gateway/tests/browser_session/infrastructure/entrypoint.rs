@@ -6,7 +6,7 @@ use axum::{
     http::{header, HeaderMap, StatusCode},
     Json,
 };
-use nessa_auth::{application::ports::SessionEvidence, application::ports::SessionVerifier};
+use nessa_auth::application::ports::{SessionEvidence, SessionVerifier};
 use nessa_browser_session_store::{
     journal_fixture::{journal, journal_text, private_directory, write_journal},
     MemorySessions, PersistentSessions,

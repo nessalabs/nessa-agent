@@ -1,31 +1,17 @@
+use nessa_auth::adapters::listing::{ListingFeed, MemberList};
+use nessa_auth::adapters::oidc::{
+    default_name_claims, EmailTrust, JsonFetch, OidcSettings, OidcVerifier, Tenancy,
+};
+use nessa_auth::adapters::workos::{ApiAnswer, WorkosApi, WorkosDirectory, WorkosSettings};
 use nessa_auth::application::directory_feed::DirectoryFeed;
+use nessa_auth::application::hosted_people::{HostedPeople, HostedPeopleError, MemberManagement};
+use nessa_auth::application::identity_verifier::{
+    EitherCredential, HostedCredentials, IdentityVerifier, ListingNudge, MembershipSource,
+    PresentedToken, SignInDescriptor,
+};
 use nessa_auth::application::managed_people::ManagedPeople;
+use nessa_auth::application::ports::{AccessError, Clock, CredentialVerifier, PortFuture};
 use nessa_auth::domain::NormalizedEmail;
-use nessa_auth::{adapters::listing::ListingFeed, adapters::listing::MemberList};
-use nessa_auth::{
-    adapters::oidc::default_name_claims, adapters::oidc::EmailTrust, adapters::oidc::JsonFetch,
-    adapters::oidc::OidcSettings, adapters::oidc::OidcVerifier, adapters::oidc::Tenancy,
-};
-use nessa_auth::{
-    adapters::workos::ApiAnswer, adapters::workos::WorkosApi, adapters::workos::WorkosDirectory,
-    adapters::workos::WorkosSettings,
-};
-use nessa_auth::{
-    application::hosted_people::HostedPeople, application::hosted_people::HostedPeopleError,
-    application::hosted_people::MemberManagement,
-};
-use nessa_auth::{
-    application::identity_verifier::EitherCredential,
-    application::identity_verifier::HostedCredentials,
-    application::identity_verifier::IdentityVerifier, application::identity_verifier::ListingNudge,
-    application::identity_verifier::MembershipSource,
-    application::identity_verifier::PresentedToken,
-    application::identity_verifier::SignInDescriptor,
-};
-use nessa_auth::{
-    application::ports::AccessError, application::ports::Clock,
-    application::ports::CredentialVerifier, application::ports::PortFuture,
-};
 use nessa_auth_adapters::local::PeopleStore;
 use nessa_cognito_aws::{CognitoConfig, CognitoUsers};
 use nessa_deployment::application::Scheduler;
@@ -441,7 +427,9 @@ impl HostedSignIn {
         scheduler.spawn(
             "directory_feed",
             Box::pin(async move {
-                use nessa_auth::{application::directory_feed::DirectoryRead, application::directory_feed::FeedCursor, application::directory_feed::MembershipChange};
+                use nessa_auth::application::directory_feed::{
+                    DirectoryRead, FeedCursor, MembershipChange,
+                };
                 use nessa_auth::application::identity_verifier::ExternalRole;
                 use nessa_enterprise::application::{
                     DirectoryPersonFact, DirectoryResyncPerson, StoreAnswer,

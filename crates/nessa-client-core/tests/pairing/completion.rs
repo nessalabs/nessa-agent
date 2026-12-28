@@ -3,14 +3,16 @@ use super::{NativeClientError, NativeEnrollmentClient};
 use crate::retained::joined_status::JoinedRecordFixture;
 use crate::retained::RetainedEnrollmentClient;
 use nessa_auth_pairing::{
-    application::pairing::ClientPendingStore, application::pairing::DeviceCredential,
-    application::pairing::PendingEnrollment, application::pairing::PrivateKeyMaterial,
-    application::pairing::PrivateStateError, domain::pairing::AttemptId,
-    domain::pairing::ConsentClass, domain::pairing::ConsentIntentId, domain::pairing::InvitationId,
-    domain::pairing::PublicIntent,
+    application::pairing::{
+        ClientPendingStore, DeviceCredential, PendingEnrollment, PrivateKeyMaterial,
+        PrivateStateError,
+    },
+    domain::pairing::{AttemptId, ConsentClass, ConsentIntentId, InvitationId, PublicIntent},
 };
-use nessa_auth_ports::application::ports::Clock as WallClock;
-use nessa_auth_ports::{domain::CredentialId, domain::ResourceId};
+use nessa_auth_ports::{
+    application::ports::Clock as WallClock,
+    domain::{CredentialId, ResourceId},
+};
 use nessa_protocol::clock::Clock;
 use std::{
     io::Read,
@@ -409,9 +411,8 @@ async fn discovery_refuses_replaced_enrollment_before_any_tls_or_exchange_bytes(
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn joined_pinned_status_delivers_one_authenticated_refusal_without_replay() {
     use crate::retained::{joined_status::JoinedStatusRoute, ReadStop, TokioJoinedDial};
-    use nessa_auth_pairing::{
-        adapters::pairing::relay_key, adapters::pairing::NativeIdentity,
-        adapters::pairing::NativeTransport, adapters::pairing::OsEntropy,
+    use nessa_auth_pairing::adapters::pairing::{
+        relay_key, NativeIdentity, NativeTransport, OsEntropy,
     };
     use nessa_protocol::{
         pairing::{
@@ -514,7 +515,7 @@ async fn joined_selected_owner_injects_one_dial_and_drains_on_stop() {
         joined_status::{JoinedDialFuture, JoinedStatusDial, JoinedStatusRoute},
         ReadStop,
     };
-    use nessa_auth_pairing::{adapters::pairing::NativeIdentity, adapters::pairing::OsEntropy};
+    use nessa_auth_pairing::adapters::pairing::{NativeIdentity, OsEntropy};
     use std::{
         future::poll_fn,
         io::{Error, ErrorKind},
@@ -621,11 +622,10 @@ async fn joined_record_selection_admits_one_dial_only_for_current_matching_autho
         ReadFailure, ReadStop, TokioJoinedDial,
     };
     use nessa_auth_pairing::{
-        adapters::pairing::relay_key, adapters::pairing::NativeIdentity,
-        adapters::pairing::NativeTransport, adapters::pairing::OsEntropy,
+        adapters::pairing::{relay_key, NativeIdentity, NativeTransport, OsEntropy},
         domain::pairing::DisclosedConsent,
     };
-    use nessa_auth_ports::{domain::AudienceId, domain::OrganizationId, domain::Resource};
+    use nessa_auth_ports::domain::{AudienceId, OrganizationId, Resource};
     use nessa_protocol::{
         pairing::{
             socket::WakeEndpoint,

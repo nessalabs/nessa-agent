@@ -26,8 +26,10 @@ use nessa_agent_ports::agent_execution::sessions::queued_turn;
 use nessa_agent_ports::agent_execution::sessions::HandoffKind;
 use nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock;
 use nessa_agent_ports::agent_execution::sessions::StorageError;
-use nessa_auth_ports::application::ports::Clock;
-use nessa_auth_ports::{domain::OrganizationId, domain::PrincipalId};
+use nessa_auth_ports::{
+    application::ports::Clock,
+    domain::{OrganizationId, PrincipalId},
+};
 use nessa_data::local::rusqlite::Connection;
 use nessa_product_values::shapes::SessionErrorCode;
 use nessa_session_store::RecordStorage;

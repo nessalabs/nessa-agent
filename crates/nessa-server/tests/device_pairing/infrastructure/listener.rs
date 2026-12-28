@@ -1,8 +1,7 @@
 use super::support::{sockets, FaultyStore, Fixture, WAIT};
-use nessa_auth_pairing::domain::pairing::ConsentClass;
 use nessa_auth_pairing::{
-    adapters::pairing::GatewayTrust, adapters::pairing::NativeIdentity,
-    adapters::pairing::NativeTransport, adapters::pairing::OsEntropy, domain::pairing::AttemptId,
+    adapters::pairing::{GatewayTrust, NativeIdentity, NativeTransport, OsEntropy},
+    domain::pairing::{AttemptId, ConsentClass},
 };
 use nessa_device_pairing::infrastructure::{
     Accepted, EnrollmentAccept, NativeConnectionFailure, NativeEnrollmentConnections,

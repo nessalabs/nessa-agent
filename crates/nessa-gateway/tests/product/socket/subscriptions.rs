@@ -1418,7 +1418,7 @@ async fn grant_gateway(
     transition: crate::conversation::application::ShareGrantTransition,
 ) -> Option<u64> {
     use crate::conversation::application::{ConversationCaller, ShareGrantChange, ShareGrants};
-    use nessa_auth::{domain::CredentialId, domain::OrganizationId, domain::PrincipalId};
+    use nessa_auth::domain::{CredentialId, OrganizationId, PrincipalId};
     let receipt = fixture
         .metadata
         .change(ShareGrantChange {

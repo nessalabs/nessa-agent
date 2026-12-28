@@ -7,7 +7,7 @@ use crate::domain::{
 };
 use async_trait::async_trait;
 use nessa_auth::application::ports::Clock;
-use nessa_auth::{domain::OrganizationId, domain::PersonName};
+use nessa_auth::domain::{OrganizationId, PersonName};
 use std::sync::Arc;
 
 pub struct InProcessFeed {

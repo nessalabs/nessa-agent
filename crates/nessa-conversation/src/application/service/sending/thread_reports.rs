@@ -19,7 +19,7 @@ use nessa_agent_domain::agent_execution::executions::{AgentSource, ExecutionId};
 use nessa_agent_domain::agent_execution::prompts::MessageSender;
 #[cfg(test)]
 use nessa_agent_ports::agent_execution::{executions::ExecutionUpdate, sessions::InvocationRecord};
-use nessa_auth_ports::{domain::OrganizationId, domain::PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
 use std::{
     collections::{HashMap, HashSet},

@@ -2,10 +2,12 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use nessa_auth_ports::{
-    application::authorization::AuthorizeAction, application::ports::AccessReader,
-    application::ports::Clock, application::ports::Decision, application::ports::PolicyEvaluator,
-    application::ports::SessionEvidence, application::session::ResumeSession, domain::Action,
-    domain::AudienceId, domain::Resource,
+    application::{
+        authorization::AuthorizeAction,
+        ports::{AccessReader, Clock, Decision, PolicyEvaluator, SessionEvidence},
+        session::ResumeSession,
+    },
+    domain::{Action, AudienceId, Resource},
 };
 use nessa_cloud_contract::{PageKind, PageOptions, PageReach, PageStanding, ReachedLimit};
 use nessa_publish::{

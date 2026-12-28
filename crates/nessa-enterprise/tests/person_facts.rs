@@ -1,5 +1,7 @@
-use nessa_auth::application::ports::Clock;
-use nessa_auth::{domain::OrganizationId, domain::PersonName};
+use nessa_auth::{
+    application::ports::Clock,
+    domain::{OrganizationId, PersonName},
+};
 use nessa_auth_pairing::domain::pairing::DeviceKey;
 use nessa_enterprise::application::{
     Authority, AuthorityDirectorySync, BindAnswer, DirectoryPersonFact, DirectoryResyncPerson,

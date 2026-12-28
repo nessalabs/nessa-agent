@@ -4,9 +4,9 @@ use async_trait::async_trait;
 use nessa_account_key::application::Holding;
 use nessa_auth::application::ports::Clock;
 use nessa_auth_pairing::{
-    adapters::pairing::OsEntropy, application::pairing::ClientPendingStore,
-    application::pairing::PairingStore, domain::pairing::DeviceKey,
-    domain::pairing::IntroductionRefusal, domain::pairing::PairingPhase,
+    adapters::pairing::OsEntropy,
+    application::pairing::{ClientPendingStore, PairingStore},
+    domain::pairing::{DeviceKey, IntroductionRefusal, PairingPhase},
 };
 use nessa_client_core::{
     nessa_cloud::{

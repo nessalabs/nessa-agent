@@ -8,7 +8,7 @@ use crate::application::model_accounts::{
 use crate::domain::ProfileId;
 use async_trait::async_trait;
 use nessa_agent_launch::spec::EgressProvider;
-use nessa_auth_ports::{domain::GroupId, domain::OrganizationId};
+use nessa_auth_ports::domain::{GroupId, OrganizationId};
 use nessa_conversation_core::ConversationId;
 use nessa_data::{params, Dialect, SqlError, SqlSchema, SqlStore, Tx};
 use nessa_deployment_core::Revision;

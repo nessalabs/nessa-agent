@@ -30,7 +30,7 @@ use nessa_agent_ports::agent_execution::{
         SessionSnapshot, SubmissionEffect,
     },
 };
-use nessa_auth_ports::{domain::OrganizationId, domain::PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_session_records::UNMARKED_SESSION_BATCH;
 use nessa_session_store::RecordStorage;
 use nessa_session_view::domain::ConversationSummary;

@@ -8,12 +8,9 @@ mod wire;
 
 use std::sync::Arc;
 
+use nessa_auth::application::ports::{AccessAdmission, AccessHold, AccessReader, Clock};
 use nessa_auth::application::session::ReadCurrentSession;
 use nessa_auth::domain::MembershipRole;
-use nessa_auth::{
-    application::ports::AccessAdmission, application::ports::AccessHold,
-    application::ports::AccessReader, application::ports::Clock,
-};
 use nessa_contract_people::methods::{
     AgentProfilesAddConnector, AgentProfilesDelete, AgentProfilesList,
     AgentProfilesRemoveConnector, AgentProfilesSave, ConnectorsAuthorize, ConnectorsCreate,

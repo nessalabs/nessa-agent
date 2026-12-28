@@ -1,8 +1,6 @@
-use nessa_auth::{
-    application::dto::CredentialGrantDto, application::dto::CredentialMetadataDto,
-    application::dto::MembershipInputDto, application::dto::MembershipRoleDto,
-    application::dto::MembershipStateDto, application::dto::PrincipalInputDto,
-    application::dto::PrincipalKindDto, application::dto::ResourceDto,
+use nessa_auth::application::dto::{
+    CredentialGrantDto, CredentialMetadataDto, MembershipInputDto, MembershipRoleDto,
+    MembershipStateDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
 };
 use nessa_contract_people::shapes::{
     MembershipRole, MembershipState, PrincipalKind, ProductCredentialMetadata, ProductMembership,

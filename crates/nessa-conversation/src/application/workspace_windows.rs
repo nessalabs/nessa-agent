@@ -1,4 +1,4 @@
-use nessa_auth_ports::{domain::OrganizationId, domain::PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
 use nessa_workspace_windows::{
     PaneContent, PublishedWindow, WindowAction, WindowAnswer, WindowCommand, WindowPublished,

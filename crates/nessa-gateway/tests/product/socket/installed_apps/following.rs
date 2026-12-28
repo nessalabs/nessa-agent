@@ -550,7 +550,7 @@ async fn spec_follow_044_a_board_that_can_not_be_looked_up_is_no_denial() {
 
 async fn issue_made(board: &Board, title: &str) {
     use nessa_auth::application::owner_moves::OwnerMoves;
-    use nessa_auth::{domain::Owner, domain::OwnerRef};
+    use nessa_auth::domain::{Owner, OwnerRef};
     use nessa_issues::application::CreateIssue;
     use nessa_issues::domain::{Actor, Description, Labels, Priority, ProjectId, Title};
     let person = PrincipalId::new("owner").unwrap();

@@ -50,8 +50,10 @@ use nessa_agent_ports::agent_execution::commands::{
     MutationFailure, MutationOutcome, MutationReceipt, MutationStage,
 };
 use nessa_agent_ports::agent_execution::sessions::{SessionStorage, StorageError, StorageFuture};
-use nessa_auth_ports::{application::ports::AccessError, application::ports::Clock};
-use nessa_auth_ports::{domain::OrganizationId, domain::PrincipalId};
+use nessa_auth_ports::{
+    application::ports::{AccessError, Clock},
+    domain::{OrganizationId, PrincipalId},
+};
 use nessa_data::local::rusqlite::Connection;
 
 use super::{

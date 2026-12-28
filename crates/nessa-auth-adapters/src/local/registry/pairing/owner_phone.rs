@@ -1,16 +1,17 @@
 use super::{
     super::DeviceStore, enrollment::validate_pairing_admission, projection::StoredPairing,
 };
-use nessa_auth::{application::ports::Clock, application::ports::PortFuture};
+use nessa_auth::application::ports::{Clock, PortFuture};
 use nessa_auth_pairing::{
-    application::pairing::DeviceConnectionProof, application::pairing::OwnerPhoneOriginalReceipt,
-    application::pairing::OwnerPhoneStore, application::pairing::PairingAdmission,
-    application::pairing::PairingStoreError, application::pairing::VerifiedOwnerPhoneDeviceProof,
-    domain::pairing::validate_pairing_collection, domain::pairing::ConsentClass,
-    domain::pairing::OwnerPhoneRequest, domain::pairing::OwnerPhoneRequestId,
-    domain::pairing::OwnerPhoneSource, domain::pairing::PairingError,
-    domain::pairing::PairingEvent, domain::pairing::PairingInitiator,
-    domain::pairing::PairingPhase, domain::pairing::PairingRecord,
+    application::pairing::{
+        DeviceConnectionProof, OwnerPhoneOriginalReceipt, OwnerPhoneStore, PairingAdmission,
+        PairingStoreError, VerifiedOwnerPhoneDeviceProof,
+    },
+    domain::pairing::{
+        validate_pairing_collection, ConsentClass, OwnerPhoneRequest, OwnerPhoneRequestId,
+        OwnerPhoneSource, PairingError, PairingEvent, PairingInitiator, PairingPhase,
+        PairingRecord,
+    },
 };
 
 fn binding(

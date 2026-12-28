@@ -1,9 +1,10 @@
 use super::support::{pending, Fixture, WAIT};
 use futures_util::FutureExt;
 use nessa_auth_pairing::{
-    adapters::pairing::FilePairingState, adapters::pairing::GatewayTrust,
-    adapters::pairing::NativeIdentity, adapters::pairing::NativeTransport,
-    adapters::pairing::OsEntropy, domain::pairing::ConsentClass,
+    adapters::pairing::{
+        FilePairingState, GatewayTrust, NativeIdentity, NativeTransport, OsEntropy,
+    },
+    domain::pairing::ConsentClass,
 };
 use nessa_device_pairing::infrastructure::{NativeEnrollmentConnections, PairingRuntimeError};
 use nessa_protocol::pairing::{EnrollmentChannel, NativeFrameError};

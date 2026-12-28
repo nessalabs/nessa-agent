@@ -112,7 +112,7 @@ async fn retained_source_head_behind_reaches_the_grant_loop() {
         cache_path, plan, source_records, FixedClock,
     };
     use crate::retained::ReaderRole;
-    use nessa_auth_pairing::{adapters::pairing::NativeIdentity, adapters::pairing::OsEntropy};
+    use nessa_auth_pairing::adapters::pairing::{NativeIdentity, OsEntropy};
 
     struct Still;
     impl MonotonicClock for Still {

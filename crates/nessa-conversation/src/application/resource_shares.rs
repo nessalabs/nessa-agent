@@ -1,10 +1,10 @@
 use super::ConversationFuture;
-use nessa_auth_ports::application::org_link::OrgLink;
 use nessa_auth_ports::{
-    application::resource_shares::ShareRole, application::resource_shares::SharedKind,
-};
-use nessa_auth_ports::{
-    domain::OrganizationId, domain::Owner, domain::OwnerRef, domain::PrincipalId,
+    application::{
+        org_link::OrgLink,
+        resource_shares::{ShareRole, SharedKind},
+    },
+    domain::{OrganizationId, Owner, OwnerRef, PrincipalId},
 };
 
 pub const MAX_RESOURCE_SHARES: i64 = 64;

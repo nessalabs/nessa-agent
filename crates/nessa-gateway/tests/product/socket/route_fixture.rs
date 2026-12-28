@@ -6,8 +6,7 @@ use crate::conversation::application::{
 use crate::conversation::domain::Conversation;
 use crate::product::ProductDependencies;
 use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
-use nessa_auth::{application::ports::AccessReader, application::ports::AccessSnapshot, application::ports::Clock, application::ports::CredentialEvidence, application::ports::CredentialVerifier, application::ports::PortFuture, application::ports::VerifiedCredential};
-use nessa_auth::{domain::Action, domain::AudienceId, domain::Credential, domain::CredentialId, domain::Grant, domain::Membership, domain::MembershipId, domain::MembershipRole, domain::MembershipStatus, domain::OrganizationId, domain::PrincipalId, domain::Resource, domain::ResourceId};
+use nessa_auth::{application::ports::{AccessReader, AccessSnapshot, Clock, CredentialEvidence, CredentialVerifier, PortFuture, VerifiedCredential}, domain::{Action, AudienceId, Credential, CredentialId, Grant, Membership, MembershipId, MembershipRole, MembershipStatus, OrganizationId, PrincipalId, Resource, ResourceId}};
 use nessa_contract_desk::shapes::{
     GatewayDrainResult, GatewayGetActivityResult, GatewayGetReachResult, GatewayRuntimeStatus,
     ServerHealthResult,

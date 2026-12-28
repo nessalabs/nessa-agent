@@ -5,7 +5,7 @@ use nessa_agent_ports::agent_execution::{
     providers::ProviderIdentity,
     sessions::{ProviderContext, SessionChange, SessionSaveUnit, SessionStorage},
 };
-use nessa_auth_ports::{domain::OrganizationId, domain::PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
 use nessa_session_records::{
     RecordReadStatus, RecordStreamFuture, MAX_PHYSICAL_RECORD_PAYLOAD_BYTES,

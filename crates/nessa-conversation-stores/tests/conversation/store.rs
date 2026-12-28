@@ -15,8 +15,10 @@ use crate::{
     },
 };
 use nessa_agent_domain::agent_execution::sessions::ExecutionSessionId;
-use nessa_auth_ports::application::owner_moves::OwnerMoves;
-use nessa_auth_ports::{domain::OrganizationId, domain::PrincipalId, domain::MAX_IDENTIFIER_BYTES};
+use nessa_auth_ports::{
+    application::owner_moves::OwnerMoves,
+    domain::{OrganizationId, PrincipalId, MAX_IDENTIFIER_BYTES},
+};
 use nessa_conversation_core::ConversationId;
 use nessa_data::local::rusqlite::{params, Connection, StatementStatus};
 use nessa_data::local::{OpenError, Schema};
@@ -5436,7 +5438,7 @@ async fn a_cancelled_grant_change_keeps_its_permit_until_the_write_finishes() {
 #[tokio::test]
 async fn creations_count_each_creators_new_conversations_under_the_owner_they_were_made_for() {
     use crate::application::{ConversationCreations, CreationCount};
-    use nessa_auth_ports::{domain::Owner, domain::OwnerRef};
+    use nessa_auth_ports::domain::{Owner, OwnerRef};
     let Opened { store, path, .. } = &opened();
     let own = |name: &str| Owner::person(org(), PrincipalId::new(name).unwrap());
     let red = Owner::new(org(), OwnerRef::parse("group", "grp_red").unwrap());
@@ -5521,7 +5523,7 @@ async fn head_of(store: &LocalConversationStore, owner: &nessa_auth_ports::domai
 #[tokio::test]
 async fn an_owner_transfer_moves_one_conversation_between_catalogues_and_both_heads() {
     use crate::application::OwnerTransfer;
-    use nessa_auth_ports::{domain::GroupId, domain::Owner, domain::OwnerRef};
+    use nessa_auth_ports::domain::{GroupId, Owner, OwnerRef};
     let opened = opened();
     let mine = Owner::person(org(), alice());
     let team = Owner::new(org(), OwnerRef::Group(GroupId::new("team").unwrap()));
@@ -5608,7 +5610,7 @@ async fn a_chat_that_moves_away_is_a_change_only_its_readers_are_told() {
     use crate::application::{
         Catalogue, ChangeCursor, Changed, ConversationListing, OwnerTransfer,
     };
-    use nessa_auth_ports::{domain::GroupId, domain::Owner, domain::OwnerRef};
+    use nessa_auth_ports::domain::{GroupId, Owner, OwnerRef};
     let opened = opened();
     let store = &opened.store;
     let mine = Owner::person(org(), alice());
@@ -5670,7 +5672,7 @@ async fn a_chat_that_moves_away_is_a_change_only_its_readers_are_told() {
 #[tokio::test]
 async fn spec_answer_006_an_app_reads_its_part_of_a_catalogue_and_no_other_row() {
     use crate::application::{Catalogue, Changed, ConversationListing, OwnerTransfer};
-    use nessa_auth_ports::{domain::GroupId, domain::Owner, domain::OwnerRef};
+    use nessa_auth_ports::domain::{GroupId, Owner, OwnerRef};
     let opened = opened();
     let store = &opened.store;
     let mine = Owner::person(org(), alice());

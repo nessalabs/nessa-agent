@@ -6,49 +6,47 @@ use super::DeviceStore;
 use crate::cedar::CedarPolicyEvaluator;
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use nessa_auth::{
-    application::authorization::AuthorizeAction, application::credential_admin::AuthRevisionSource,
-    application::credential_admin::CredentialIssuePurpose,
-    application::credential_admin::IssueCredentialOutcome,
-    application::credential_admin::IssueCredentialRequest,
-    application::credential_admin::RevokeCredentialRequest,
-    application::credential_registry::CredentialRegistryFault,
-    application::credential_registry::RegistryInvariant, application::dto::InitiatorDto,
-    application::dto::IssuanceCauseDto, application::dto::MembershipInputDto,
-    application::dto::MembershipRoleDto, application::dto::MembershipStateDto,
-    application::dto::PrincipalInputDto, application::dto::PrincipalKindDto,
-    application::dto::TransitionCauseDto, application::ports::AccessError,
-    application::ports::AccessReader, application::ports::AccessSnapshot,
-    application::ports::Clock, application::ports::CredentialEvidence,
-    application::ports::CredentialVerifier, application::ports::Decision,
-    application::ports::PolicyEvaluator, application::ports::PortFuture,
-    application::ports::VerifiedCredential, application::session::AuthenticateSession,
-    application::session::AuthenticatedSession, application::session::ReadCurrentSession,
-    domain::Action, domain::AudienceId, domain::AuthContext, domain::CredentialId,
-    domain::MembershipId, domain::MembershipRole, domain::OrganizationId, domain::PrincipalId,
-    domain::Resource, domain::ResourceId,
+    application::{
+        authorization::AuthorizeAction,
+        credential_admin::{
+            AuthRevisionSource, CredentialIssuePurpose, IssueCredentialOutcome,
+            IssueCredentialRequest, RevokeCredentialRequest,
+        },
+        credential_registry::{CredentialRegistryFault, RegistryInvariant},
+        dto::{
+            InitiatorDto, IssuanceCauseDto, MembershipInputDto, MembershipRoleDto,
+            MembershipStateDto, PrincipalInputDto, PrincipalKindDto, TransitionCauseDto,
+        },
+        ports::{
+            AccessError, AccessReader, AccessSnapshot, Clock, CredentialEvidence,
+            CredentialVerifier, Decision, PolicyEvaluator, PortFuture, VerifiedCredential,
+        },
+        session::{AuthenticateSession, AuthenticatedSession, ReadCurrentSession},
+    },
+    domain::{
+        Action, AudienceId, AuthContext, CredentialId, MembershipId, MembershipRole,
+        OrganizationId, PrincipalId, Resource, ResourceId,
+    },
 };
 use nessa_auth_pairing::adapters::pairing::test_io::Entropy;
 #[cfg(unix)]
 use nessa_auth_pairing::{
-    adapters::pairing::test_io::message_lengths, adapters::pairing::test_io::CryptoFixtureTransport,
-};
-use nessa_auth_pairing::{
-    adapters::pairing::ClientAttempt, adapters::pairing::FilePairingState,
-    adapters::pairing::GatewayTrust, adapters::pairing::ManualCode,
-    adapters::pairing::NativeIdentity, adapters::pairing::NativeTransport,
-    adapters::pairing::ServerInvitation, application::pairing::resolve_terminal_stage,
-    application::pairing::AttemptReservation, application::pairing::AuthorizePairing,
-    application::pairing::GatewayKeyStore, application::pairing::OwnerDecision,
-    application::pairing::PairingAdmission, application::pairing::PairingStore,
-    application::pairing::PairingStoreError, application::pairing::PrivateKeyMaterial,
-    application::pairing::PrivateStateError, application::pairing::ReceiverOutcome,
-    application::pairing::RuntimeEnd, application::pairing::StageOwnership,
-    application::pairing::StageReceiptLookup, application::pairing::StageResolution,
-    domain::pairing::peer_principal, domain::pairing::AttemptId, domain::pairing::AttemptOutcome,
-    domain::pairing::ConsentClass, domain::pairing::ConsentIntent,
-    domain::pairing::ConsentIntentId, domain::pairing::InvitationId, domain::pairing::PairingError,
-    domain::pairing::PairingPhase, domain::pairing::PairingPolicy, domain::pairing::PairingRecord,
-    domain::pairing::PublicIntent, domain::pairing::TerminalCause,
+    adapters::pairing::{
+        test_io::{message_lengths, CryptoFixtureTransport},
+        ClientAttempt, FilePairingState, GatewayTrust, ManualCode, NativeIdentity, NativeTransport,
+        ServerInvitation,
+    },
+    application::pairing::{
+        resolve_terminal_stage, AttemptReservation, AuthorizePairing, GatewayKeyStore,
+        OwnerDecision, PairingAdmission, PairingStore, PairingStoreError, PrivateKeyMaterial,
+        PrivateStateError, ReceiverOutcome, RuntimeEnd, StageOwnership, StageReceiptLookup,
+        StageResolution,
+    },
+    domain::pairing::{
+        peer_principal, AttemptId, AttemptOutcome, ConsentClass, ConsentIntent, ConsentIntentId,
+        InvitationId, PairingError, PairingPhase, PairingPolicy, PairingRecord, PublicIntent,
+        TerminalCause,
+    },
 };
 use sha2::{Digest, Sha256};
 use std::{

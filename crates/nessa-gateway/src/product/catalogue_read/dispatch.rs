@@ -4,9 +4,7 @@ use crate::conversation::application::{
     AdmitPassiveRead, CatalogueReadError, CatalogueReadOperation, CatalogueReadValue,
     ReadCatalogue, RecordReadLease,
 };
-use nessa_auth::{
-    application::authorization::AuthorizeAction, application::session::AuthenticatedSession,
-};
+use nessa_auth::application::{authorization::AuthorizeAction, session::AuthenticatedSession};
 use nessa_contract_sessions::shapes::CatalogueReadErrorCode;
 use nessa_contract_sessions::shapes::{
     SessionsGetCatalogEntryParams, SessionsGetCatalogHeadParams, SessionsListCatalogParams,
