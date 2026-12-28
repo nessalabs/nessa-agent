@@ -171,7 +171,10 @@ async fn spec_ophone_003_a_request_is_refused_before_its_handler_once_the_phone_
             assert_ne!(read["error"]["code"], "not_allowed", "{method}: {read}");
         }
         let administration = probe.call("agentAccounts.add", json!({}));
-        assert_ne!(administration["error"]["code"], "not_allowed", "{administration}");
+        assert_ne!(
+            administration["error"]["code"], "not_allowed",
+            "{administration}"
+        );
         policy.refuses.store(true, Ordering::SeqCst);
         let denied = probe.call("gateway.getHealth", json!({}));
         assert_eq!(denied["error"]["code"], "not_allowed", "{denied}");

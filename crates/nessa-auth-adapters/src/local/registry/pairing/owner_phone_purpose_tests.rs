@@ -140,11 +140,7 @@ fn spec_authz_009_a_phone_whose_signed_words_changed_loads_and_is_refused() {
     let mut more = current.clone();
     phone_grants(
         &mut more,
-        &[
-            &nessa_types::permissions::OWNER_PHONE[..],
-            &["nobody.used"],
-        ]
-        .concat(),
+        &[&nessa_types::permissions::OWNER_PHONE[..], &["nobody.used"]].concat(),
     );
     let mut unsigned = current.clone();
     unsigned["pairings"]
