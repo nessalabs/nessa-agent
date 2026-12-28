@@ -1,7 +1,7 @@
 use super::{MacKey, OutboxError, Registration, RegistrationStop, RegistrationStops, Target};
 use crate::domain::{Destination, ExpiryObserver};
 use async_trait::async_trait;
-use nessa_auth::application::{
+use nessa_auth_ports::application::{
     credential_admin::{
         CredentialAdmin, CredentialAdminError, CredentialIssuePurpose, IssueCredentialOutcome,
         IssueCredentialRequest, ListCredentialsRequest,
@@ -9,7 +9,7 @@ use nessa_auth::application::{
     dto::{CredentialMetadataDto, CredentialTransitionDto},
     ports::{AccessAdmission, AccessError, Clock},
 };
-use nessa_auth::domain::{
+use nessa_auth_ports::domain::{
     Credential, CredentialId, CredentialLifecycle, CredentialTransition, Initiator, IssuanceCause,
     Membership, OrganizationId, PrincipalId, TransitionCause,
 };

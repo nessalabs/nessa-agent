@@ -110,7 +110,7 @@ describe("which areas a change reaches", () => {
   test("a change nothing recognises reaches every area", () => {
     for (const file of [
       "src/conversation/x.ts",
-      "protocol/product/v1.json",
+      "protocol/product/meta.json",
       "pnpm-lock.yaml",
       ".github/workflows/local-auth.yml",
       "scripts/ci-plan.mjs",
@@ -177,7 +177,7 @@ describe("the real workspace and reach.json files fail closed", () => {
       "crates/nessa-gateway/src/socket.rs",
       "crates/nessa-conversation/src/lib.rs",
       "src/conversation/x.ts",
-      "protocol/product/v1.json",
+      "protocol/product/meta.json",
       "pnpm-lock.yaml",
       ".github/workflows/local-auth.yml",
       "scripts/ci-plan.mjs",

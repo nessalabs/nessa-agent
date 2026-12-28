@@ -3,7 +3,7 @@ use crate::{
     domain::{Attachment, Caller, Hold, MediaType, RetiredFrom},
 };
 use nessa_agent_domain::common::value_objects::Sha256Digest;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 

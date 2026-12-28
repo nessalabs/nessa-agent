@@ -2,7 +2,7 @@ use crate::domain::{
     Actor, AskedFor, AssignmentId, AssignmentRecord, Change, Entry, EntryId, Issue, IssueId,
     IssueNumber, ProjectId, Role, Status, ThreadId,
 };
-use nessa_auth::domain::{OrganizationId, Owner, OwnerRef, PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, Owner, OwnerRef, PrincipalId};
 use std::{future::Future, pin::Pin};
 
 pub type IssueFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, StoreError>> + Send + 'a>>;

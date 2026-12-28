@@ -4,7 +4,7 @@ use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 
 use super::*;
-use nessa_auth::application::{ports::AccessError, session::AuthenticatedSession};
+use nessa_auth_ports::application::{ports::AccessError, session::AuthenticatedSession};
 
 use crate::testing::{person, StandInStanding};
 use nessa_product_values::{ErrorCode, Method, ProductLane, TimeLimit};

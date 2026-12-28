@@ -3,17 +3,19 @@ import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import test from "node:test"
 import { buildSurfaceCatalog } from "./surface-catalog.mjs"
+import { loadProductProtocol } from "./load-product.mjs"
 
 const root = fileURLToPath(new URL("../../", import.meta.url))
 const read = (name) =>
   JSON.parse(readFileSync(new URL(`../../${name}`, import.meta.url), "utf8"))
 
 function sources() {
+  const { manifest, schema, surfaceHints } = loadProductProtocol(root)
   return {
-    manifest: read("protocol/product/manifest.json"),
-    schema: read("protocol/product/v1.json"),
+    manifest,
+    schema,
     exclusions: read("protocol/product/surface-exclusions.json"),
-    hints: read("protocol/product/surface-hints.json"),
+    hints: surfaceHints,
   }
 }
 

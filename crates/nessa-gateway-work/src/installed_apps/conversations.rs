@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use nessa_auth::application::ports::PortFuture;
-use nessa_auth::domain::{OrganizationId, OwnerRef, PrincipalId};
+use nessa_auth_ports::application::ports::PortFuture;
+use nessa_auth_ports::domain::{OrganizationId, OwnerRef, PrincipalId};
 
 use nessa_conversation::application::{ConversationCaller, ConversationError, ConversationService};
 use nessa_conversation::domain::{

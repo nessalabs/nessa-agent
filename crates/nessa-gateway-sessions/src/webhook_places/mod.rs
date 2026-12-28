@@ -3,7 +3,7 @@ mod handlers;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_auth::domain::CredentialId;
+use nessa_auth_ports::domain::CredentialId;
 use nessa_contract_sessions::methods::{SessionsGetWebhookCursor, SessionsResetWebhookCursor};
 use nessa_contract_sessions::shapes::{
     SessionsGetWebhookCursorResult, SessionsResetWebhookCursorResult,

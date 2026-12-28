@@ -301,8 +301,7 @@ mod tests {
 
     #[test]
     fn each_read_tool_takes_the_arguments_voice_read_takes() {
-        let schema: Value =
-            serde_json::from_str(include_str!("../../../../protocol/product/v1.json")).unwrap();
+        let schema: Value = serde_json::from_str(nessa_product_values::schema::V1_JSON).unwrap();
         let arguments = &schema["$defs"]["VoiceReadArguments"]["properties"];
         let read_params = &schema["$defs"]["VoiceCallToolParams"]["properties"];
         let read_names = [

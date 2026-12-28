@@ -3,11 +3,11 @@ use crate::application::{
     ObserveRegistrationStop, RegistrationStop, StopFailure, UninstalledCancellation,
 };
 use crate::infrastructure::outbox::{audit, retirement, stop::SavedStop};
-use nessa_auth::application::{
+use nessa_auth_ports::application::{
     credential_admin::{CredentialAdmin, CredentialListing, RevokeCredentialOutcome},
     ports::{AccessAdmission, AccessHold, AccessReader, AccessSnapshot, PortFuture},
 };
-use nessa_auth::domain::Credential;
+use nessa_auth_ports::domain::Credential;
 use std::collections::BTreeMap;
 use std::io::Write;
 use tokio::sync::Notify;
@@ -633,7 +633,7 @@ async fn disabled_membership_does_not_restore_install_authority_or_block_canonic
             .unwrap();
         let mut disabled = intent.issue.membership.clone();
         disabled.state = MembershipStateDto::Disabled;
-        snapshot.membership = nessa_auth::domain::Membership::try_from(disabled).unwrap();
+        snapshot.membership = nessa_auth_ports::domain::Membership::try_from(disabled).unwrap();
         let supplied = SuppliedSnapshot(snapshot);
         let mut command = f.command(&f.store);
         command.admission = &supplied;

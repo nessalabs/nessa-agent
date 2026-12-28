@@ -24,7 +24,7 @@ nessa-mcp-servers = { path = "../nessa-mcp-servers" }
 nessa-types = { path = "../nessa-types" }
 nessa-agent-domain = { path = "../nessa-agent-domain" }
 nessa-agent-ports = { path = "../nessa-agent-ports" }
-nessa-auth = { path = "../nessa-auth" }
+nessa-auth-ports = { path = "../nessa-auth-ports" }
 nessa-https-archives = { path = "../nessa-https-archives" }
 nessa-local-storage = { path = "../nessa-local-storage" }
 nessa-mcp-client = { path = "../nessa-mcp-client", optional = true }

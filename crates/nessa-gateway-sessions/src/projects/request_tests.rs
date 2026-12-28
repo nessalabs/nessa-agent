@@ -1,4 +1,4 @@
-use nessa_auth::domain::PrincipalId;
+use nessa_auth_ports::domain::PrincipalId;
 use nessa_conversation::domain::ChannelId;
 use serde_json::json;
 
@@ -79,7 +79,7 @@ fn spec_sessarea_063_a_home_or_a_root_that_is_not_one_is_refused_before_the_serv
 
 #[test]
 fn spec_sessarea_061_an_owner_and_a_repository_are_read_or_refused() {
-    let organization = nessa_auth::domain::OrganizationId::new("org").unwrap();
+    let organization = nessa_auth_ports::domain::OrganizationId::new("org").unwrap();
     let whose = Owner::person(organization, PrincipalId::new("person").unwrap());
     let named = |kind: &str| WorkOwner {
         kind: kind.to_owned(),

@@ -1,6 +1,6 @@
 use super::IssueFuture;
 use crate::domain::{AssignmentId, CommentBody, EntryId, IssueId, IssueNumber, ThreadId};
-use nessa_auth::domain::{Owner, PrincipalId};
+use nessa_auth_ports::domain::{Owner, PrincipalId};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OutboxState {

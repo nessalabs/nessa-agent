@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use nessa_auth::domain::{AppNamespace, OrganizationId};
+use nessa_auth_ports::domain::{AppNamespace, OrganizationId};
 use nessa_cloud_contract::{KeyRef, Mode};
 use nessa_docs::application::{
     AccessAsk, DocMerge, DocPorts, JoinedDoc, LiveDocs, LiveEvent, MergedDoc, Piece,

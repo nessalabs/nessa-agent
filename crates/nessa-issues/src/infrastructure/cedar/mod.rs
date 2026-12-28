@@ -7,13 +7,13 @@ use cedar_policy::{
     Authorizer, Context, Decision, Entities, Entity, EntityUid, PolicySet, Request,
     RestrictedExpression, Schema, ValidationMode, Validator,
 };
-use nessa_auth::application::{
+use nessa_auth_ports::application::{
     group_admin::GroupClosureReader,
     ports::AccessError,
     resource_shares::{ShareRow, ShareRows, SharedKind, SharedResource},
 };
-use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_auth::domain::{Owner, OwnerRef};
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::domain::{Owner, OwnerRef};
 use serde_json::json;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -378,7 +378,7 @@ mod shares_tests;
 mod tests {
     use super::*;
     use crate::domain::Role;
-    use nessa_auth::domain::{GroupId, OrganizationId, PrincipalId};
+    use nessa_auth_ports::domain::{GroupId, OrganizationId, PrincipalId};
 
     fn decide(action: ThreadAction, role: Option<Role>, closed: bool) -> PolicyAnswer {
         CedarIssuePolicyEvaluator::new()
@@ -552,9 +552,9 @@ mod tests {
             &self,
             _: &OrganizationId,
             principal: &PrincipalId,
-        ) -> Result<nessa_auth::application::group_admin::GroupClosure, AccessError> {
+        ) -> Result<nessa_auth_ports::application::group_admin::GroupClosure, AccessError> {
             match principal.as_str() {
-                "p" => Ok(nessa_auth::application::group_admin::GroupClosure {
+                "p" => Ok(nessa_auth_ports::application::group_admin::GroupClosure {
                     revision: 1,
                     groups: vec![GroupId::new("g").unwrap()],
                     stands_for: None,

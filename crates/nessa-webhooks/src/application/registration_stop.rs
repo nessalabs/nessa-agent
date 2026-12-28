@@ -1,6 +1,6 @@
 use super::OutboxError;
 use crate::domain::{ExpiryObserver, StopObservation, StopReason};
-use nessa_auth::{
+use nessa_auth_ports::{
     application::{
         ports::{AccessAdmission, AccessError, Clock},
         revocation::{CredentialRevocation, RevocationRecord},

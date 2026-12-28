@@ -20,7 +20,7 @@ use crate::application::{
 use crate::domain::{Delivery, Phase};
 use async_trait::async_trait;
 use fs2::FileExt;
-use nessa_auth::application::ports::Clock;
+use nessa_auth_ports::application::ports::Clock;
 use nessa_data::local::{
     rusqlite::{params, Connection, OptionalExtension},
     Schema,

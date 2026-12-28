@@ -1,5 +1,5 @@
-use nessa_auth::application::ports::{AccessError, PortFuture};
-use nessa_auth::domain::CredentialId;
+use nessa_auth_ports::application::ports::{AccessError, PortFuture};
+use nessa_auth_ports::domain::CredentialId;
 use nessa_browser_sessions::{
     application::SessionStore,
     domain::value_objects::{BrowserSessionOrigin, BrowserSessionState, RemovalReason},

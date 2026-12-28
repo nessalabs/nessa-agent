@@ -1,9 +1,9 @@
 use crate::domain::value_objects::{BrowserSessionOrigin, BrowserSessionState, RemovalReason};
-use nessa_auth::application::ports::{
+use nessa_auth_ports::application::ports::{
     AccessError, AccessRefusal, CredentialEvidence, PortFuture, SessionEvidence, SessionVerifier,
     VerifiedSessionCredential,
 };
-use nessa_auth::domain::CredentialId;
+use nessa_auth_ports::domain::CredentialId;
 
 pub trait TrustedOrigins: Send + Sync {
     fn admits_session_origin(&self, origin: &BrowserSessionOrigin) -> bool;
@@ -81,7 +81,7 @@ impl SessionVerifier for BrowserSessionVerifier<'_> {
     fn verify_session<'a>(
         &'a self,
         evidence: &'a SessionEvidence,
-        _: &'a nessa_auth::domain::AudienceId,
+        _: &'a nessa_auth_ports::domain::AudienceId,
     ) -> PortFuture<'a, VerifiedSessionCredential> {
         Box::pin(async move {
             let expected_origin = BrowserSessionOrigin::new(self.expected_origin.to_owned())
@@ -104,9 +104,9 @@ impl SessionVerifier for BrowserSessionVerifier<'_> {
 }
 
 pub struct SignIn<'a> {
-    pub authentication: nessa_auth::application::session::AuthenticateSession<'a>,
+    pub authentication: nessa_auth_ports::application::session::AuthenticateSession<'a>,
     pub store: &'a dyn SessionStore,
-    pub audience: &'a nessa_auth::domain::AudienceId,
+    pub audience: &'a nessa_auth_ports::domain::AudienceId,
     pub served: &'a dyn TrustedOrigins,
 }
 impl SignIn<'_> {

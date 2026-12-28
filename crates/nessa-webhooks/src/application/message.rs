@@ -1,6 +1,6 @@
 use std::fmt;
 
-use nessa_auth::application::ports::CredentialEvidence;
+use nessa_auth_ports::application::ports::CredentialEvidence;
 use uuid::Uuid;
 
 pub const MAX_BODY_BYTES: usize = 128 * 1024;

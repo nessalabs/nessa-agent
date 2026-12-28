@@ -25,7 +25,7 @@ nessa-cloud-sealing = { path = "../nessa-cloud-sealing" }
 nessa-account-key = { path = "../nessa-account-key" }
 nessa-telemetry = { path = "../nessa-telemetry" }
 nessa-timer = { path = "../nessa-timer" }
-nessa-auth = { path = "../nessa-auth" }
+nessa-auth-core = { path = "../nessa-auth-core" }
 async-trait = "0.1"
 rquickjs = { version = "0.15", default-features = false, features = ["std"] }
 ring = "=0.17.14"
@@ -36,6 +36,7 @@ tracing = "0.1"
 zeroize = "=1.9.0"
 
 [dev-dependencies]
+nessa-auth-ports = { path = "../nessa-auth-ports" }
 hex = "0.4"
 tempfile = "3"
 yrs = "0.28.2"

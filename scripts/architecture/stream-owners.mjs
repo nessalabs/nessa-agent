@@ -1,9 +1,7 @@
-import { readFileSync } from "node:fs"
 import { clientCall } from "../product-protocol/names.mjs"
+import { loadProductProtocol } from "../product-protocol/load-product.mjs"
 
-const names = JSON.parse(
-  readFileSync(new URL("../../protocol/product/names.json", import.meta.url), "utf8"),
-)
+const { names } = loadProductProtocol()
 
 export const streamOwners = [
   {

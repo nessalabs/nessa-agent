@@ -4,19 +4,19 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
 use futures_util::FutureExt;
-use nessa_auth::application::dto::CredentialTransitionDto;
-use nessa_auth::application::origin::CredentialOrigin;
-use nessa_auth::application::ports::{
+use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
+use nessa_auth_ports::application::dto::CredentialTransitionDto;
+use nessa_auth_ports::application::origin::CredentialOrigin;
+use nessa_auth_ports::application::ports::{
     AccessError, AccessReader, AccessSnapshot, Clock, CredentialEvidence, CredentialVerifier,
     PersonStanding, PortFuture, VerifiedCredential,
 };
-use nessa_auth::application::session::{AuthenticateSession, AuthenticatedSession};
-use nessa_auth::domain::{
+use nessa_auth_ports::application::session::{AuthenticateSession, AuthenticatedSession};
+use nessa_auth_ports::domain::{
     Action, AudienceId, Credential, CredentialId, Grant, Initiator, IssuanceCause, Membership,
     MembershipId, MembershipRole, MembershipStatus, OrganizationId, PrincipalId, PrincipalKind,
     Resource,
 };
-use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
 use nessa_product_values::{ErrorCode, Method};
 use serde_json::Value;
 use tokio::sync::Semaphore;

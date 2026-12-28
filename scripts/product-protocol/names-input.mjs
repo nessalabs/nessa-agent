@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs"
+import { loadProductProtocol } from "./load-product.mjs"
 import { fileURLToPath } from "node:url"
 import { callsIn } from "./names.mjs"
 
@@ -75,8 +76,7 @@ export function secondChecksIn(sources) {
 }
 
 export function namesInput() {
-  const names = json("protocol/product/names.json")
-  const manifest = json("protocol/product/manifest.json")
+  const { names, manifest, schema } = loadProductProtocol()
   const methods = new Set(Object.keys(manifest.methods))
   const cedar = "crates/nessa-auth-adapters/src/cedar"
   const policies = read(`${cedar}/policies.cedar`)
@@ -87,7 +87,7 @@ export function namesInput() {
   return {
     names,
     manifest,
-    definitions: json("protocol/product/v1.json").$defs,
+    definitions: schema.$defs,
     policyActions: Object.keys(json(`${cedar}/schema.json`).Nessa.actions),
     policy: policyIn(policies),
     paired: pairedIn(read(`${product}/read_access.rs`)),

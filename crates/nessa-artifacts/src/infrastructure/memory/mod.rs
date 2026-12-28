@@ -27,7 +27,7 @@ use nessa_artifacts_core::{
     LinkDecision, LinkFacts, PlaceFacts, Receipt, Release, ReleaseFacts, Room, RoomLeft, Standing,
     Target, WriteDecision,
 };
-use nessa_auth::domain::Owner;
+use nessa_auth_ports::domain::Owner;
 use nessa_conversation_core::ConversationId;
 use std::{
     collections::{BTreeMap, HashMap, HashSet, VecDeque},

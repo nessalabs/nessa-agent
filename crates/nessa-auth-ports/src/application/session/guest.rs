@@ -12,8 +12,8 @@ use crate::{
             accept_guest_session, org_qualified, GuestSessionFacts, StatementBody,
             StatementRefusal, VerifiedStatement,
         },
-        pairing::DeviceKey,
-        AudienceId, AuthContext, CredentialId, MembershipId, OrganizationId, PrincipalId,
+        AudienceId, AuthContext, CredentialId, DeviceKey, MembershipId, OrganizationId,
+        PrincipalId,
     },
 };
 

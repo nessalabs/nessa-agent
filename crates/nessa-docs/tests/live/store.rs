@@ -13,7 +13,7 @@ use nessa_artifacts::infrastructure::{
     ArtifactFiles, Faults, FaultyBytes, FaultyRecords, Gate, MemoryBytes, MemoryRecords,
     RecordsFault, SqlArtifactRecords, SCHEMA,
 };
-use nessa_auth::domain::{AppNamespace, OrganizationId, Owner, PrincipalId};
+use nessa_auth_ports::domain::{AppNamespace, OrganizationId, Owner, PrincipalId};
 use nessa_data::{BlockingDatabase, Epoch, PoolOptions, PostgresTarget, SqlStore};
 use nessa_docs::application::{DocVersions, LiveDocs, NewVersion, VersionRefusal};
 use nessa_docs::domain::{Author, DocId, DocRefusal, NoRoom, ThreadId};

@@ -1,4 +1,4 @@
-use nessa_auth::domain::{AppNamespace, OrganizationId};
+use nessa_auth_ports::domain::{AppNamespace, OrganizationId};
 use nessa_data::{Epoch, SqlStore};
 use nessa_docs::application::{
     AccessAsk, DocLog, DocMerge, DocPorts, Draws, JoinedDoc, LiveDocs, LiveEvent, LiveId,

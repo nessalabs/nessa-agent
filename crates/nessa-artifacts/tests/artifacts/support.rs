@@ -17,7 +17,9 @@ use nessa_artifacts::{
         RecordsFault, SqlArtifactRecords, SCHEMA,
     },
 };
-use nessa_auth::domain::{AppNamespace, GroupId, OrganizationId, Owner, OwnerRef, PrincipalId};
+use nessa_auth_ports::domain::{
+    AppNamespace, GroupId, OrganizationId, Owner, OwnerRef, PrincipalId,
+};
 use nessa_conversation_core::ConversationId;
 use nessa_data::{BlockingDatabase, Epoch, PoolOptions, PostgresTarget, SqlStore};
 use std::sync::{

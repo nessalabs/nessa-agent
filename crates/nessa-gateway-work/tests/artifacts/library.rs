@@ -5,7 +5,7 @@ use nessa_agent_ports::agent_execution::sessions::{
 };
 use nessa_artifacts::application::{ArtifactOwner, LibraryPlace, ListedArtifact};
 use nessa_artifacts::domain::{FolderId, Heading, Opening, Place};
-use nessa_auth::domain::{AppNamespace, OrganizationId, Owner, PrincipalId};
+use nessa_auth_ports::domain::{AppNamespace, OrganizationId, Owner, PrincipalId};
 use nessa_protocol::protocol::{OutgoingMessage, ResponseFrame};
 use nessa_session_view::domain::ConversationId;
 

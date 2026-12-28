@@ -10,7 +10,7 @@ use nessa_agent_engine::handles::Turn;
 use nessa_agent_ports::agent_execution::agents::AgentError;
 use nessa_agent_ports::agent_execution::sessions::{RuntimeMessageCommitClock, SessionStorage};
 use nessa_agent_ports::agent_execution::subagents::OwnershipStore;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_conversation::application::{
     ConversationAccessPolicyEvaluator, ConversationCaller, ConversationDependencies,
     ConversationError, ConversationLimits, ConversationRepository, ConversationService,

@@ -36,8 +36,7 @@ async fn call(
     let answer = super::groups::call(state, session, method, params).await;
     let shape = RESULTS.iter().find(|(name, _)| *name == method);
     if let (Ok(payload), Some((_, result))) = (&answer, shape) {
-        let wire: Value =
-            serde_json::from_str(include_str!("../../../../protocol/product/v1.json")).unwrap();
+        let wire: Value = serde_json::from_str(nessa_product_values::schema::V1_JSON).unwrap();
         let schema = json!({ "$defs": wire["$defs"], "$ref": format!("#/$defs/{result}") });
         let validator = jsonschema::validator_for(&schema).unwrap();
         let errors: Vec<String> = validator
@@ -50,8 +49,7 @@ async fn call(
         );
     }
     if let Err((code, _)) = &answer {
-        let wire: Value =
-            serde_json::from_str(include_str!("../../../../protocol/product/v1.json")).unwrap();
+        let wire: Value = serde_json::from_str(nessa_product_values::schema::V1_JSON).unwrap();
         let codes = wire["$defs"]["ModelAccountErrorCode"]["enum"]
             .as_array()
             .unwrap();

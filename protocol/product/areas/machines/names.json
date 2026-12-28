@@ -1,0 +1,1060 @@
+{
+  "nouns": {
+    "machines": {
+      "one": "machine",
+      "many": "machines",
+      "area": "machines",
+      "client": "machines"
+    },
+    "boxes": {
+      "one": "box",
+      "many": "boxes",
+      "area": "machines",
+      "client": "machines"
+    },
+    "boat": {
+      "one": "boat",
+      "many": "boat",
+      "area": "machines",
+      "client": "machines"
+    },
+    "agent37": {
+      "one": "agent37",
+      "many": "agent37",
+      "area": "machines",
+      "client": "machines"
+    },
+    "machineFolders": {
+      "one": "machineFolder",
+      "many": "machineFolders",
+      "area": "machines",
+      "client": "machines"
+    },
+    "awsSetup": {
+      "one": "awsSetup",
+      "many": "awsSetup",
+      "area": "machines",
+      "client": "machines"
+    },
+    "awsSignIn": {
+      "one": "awsSignIn",
+      "many": "awsSignIn",
+      "area": "machines",
+      "client": "machines"
+    },
+    "pairings": {
+      "one": "pairing",
+      "many": "pairings",
+      "area": "machines",
+      "client": "machines"
+    },
+    "phones": {
+      "one": "phone",
+      "many": "phones",
+      "area": "machines",
+      "client": "machines"
+    },
+    "peerGateways": {
+      "one": "peerGateway",
+      "many": "peerGateways",
+      "area": "machines",
+      "client": "machines"
+    },
+    "remoteGateways": {
+      "one": "remoteGateway",
+      "many": "remoteGateways",
+      "area": "machines",
+      "client": "machines"
+    },
+    "computeAccounts": {
+      "one": "computeAccount",
+      "many": "computeAccounts",
+      "area": "machines",
+      "client": "machines",
+      "permission": "compute"
+    },
+    "computeOffers": {
+      "one": "computeOffer",
+      "many": "computeOffers",
+      "area": "machines",
+      "client": "machines",
+      "permission": "compute"
+    },
+    "computePrices": {
+      "one": "computePrice",
+      "many": "computePrices",
+      "area": "machines",
+      "client": "machines",
+      "permission": "compute"
+    },
+    "computeGroups": {
+      "one": "computeGroup",
+      "many": "computeGroups",
+      "area": "machines",
+      "client": "machines",
+      "permission": "compute"
+    },
+    "computeJobs": {
+      "one": "computeJob",
+      "many": "computeJobs",
+      "area": "machines",
+      "client": "machines",
+      "permission": "compute"
+    },
+    "simulators": {
+      "one": "simulator",
+      "many": "simulators",
+      "area": "machines",
+      "client": "simulators"
+    },
+    "agents": {
+      "one": "agent",
+      "many": "agents",
+      "area": "machines",
+      "client": "agents"
+    },
+    "agentAccounts": {
+      "one": "account",
+      "many": "accounts",
+      "area": "machines",
+      "client": "agents"
+    },
+    "awayKeys": {
+      "one": "awayKey",
+      "many": "awayKeys",
+      "area": "machines",
+      "client": "agents",
+      "permission": "machines"
+    },
+    "sessionCopies": {
+      "one": "sessionCopy",
+      "many": "sessionCopies",
+      "area": "machines",
+      "client": "machines",
+      "permission": "machines"
+    },
+    "folderCalls": {
+      "one": "folderCall",
+      "many": "folderCalls",
+      "area": "machines",
+      "client": "machines",
+      "permission": "machines"
+    },
+    "sessionPlaces": {
+      "one": "sessionPlace",
+      "many": "sessionPlaces",
+      "area": "machines",
+      "client": "machines",
+      "permission": "machines"
+    },
+    "handovers": {
+      "one": "handover",
+      "many": "handovers",
+      "area": "machines",
+      "client": "machines",
+      "permission": "machines"
+    },
+    "budgets": {
+      "one": "budget",
+      "many": "budgets",
+      "area": "machines",
+      "client": "account",
+      "permission": "usage"
+    },
+    "usage": {
+      "one": "usage",
+      "many": "usage",
+      "area": "machines",
+      "client": "account"
+    },
+    "modelKeys": {
+      "one": "modelKey",
+      "many": "modelKeys",
+      "area": "machines",
+      "client": "account"
+    },
+    "secrets": {
+      "one": "secret",
+      "many": "secrets",
+      "area": "machines",
+      "client": "account"
+    },
+    "vault": {
+      "one": "vault",
+      "many": "vault",
+      "area": "machines",
+      "client": "account"
+    }
+  },
+  "methods": {
+    "machines.getOverview": {
+      "area": "machines",
+      "client": "machines.getOverview",
+      "permission": "machines.read",
+      "right": "machines.read.everywhere"
+    },
+    "boxes.create": {
+      "area": "machines",
+      "client": "machines.createBox",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "boxes.delete": {
+      "area": "machines",
+      "client": "machines.deleteBox",
+      "permission": "machines.manage",
+      "right": "machines.change.everywhere"
+    },
+    "boxes.remove": {
+      "area": "machines",
+      "client": "machines.removeBox",
+      "permission": "machines.manage",
+      "right": "machines.change.everywhere"
+    },
+    "boxes.ensure": {
+      "area": "machines",
+      "client": "machines.ensureBox",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "boxes.getProvider": {
+      "area": "machines",
+      "client": "machines.getBoxProvider",
+      "permission": "machines.manage",
+      "right": "machines.read.everywhere"
+    },
+    "boxes.list": {
+      "area": "machines",
+      "client": "machines.listBoxes",
+      "permission": "machines.manage",
+      "right": "machines.read.everywhere"
+    },
+    "boxes.rename": {
+      "area": "machines",
+      "client": "machines.renameBox",
+      "permission": "machines.manage",
+      "right": "machines.change.everywhere"
+    },
+    "boxes.setProvider": {
+      "area": "machines",
+      "client": "machines.setBoxProvider",
+      "permission": "machines.manage",
+      "right": "machines.change.everywhere"
+    },
+    "boxes.sleep": {
+      "area": "machines",
+      "client": "machines.sleepBox",
+      "permission": "machines.manage",
+      "right": "machines.change.everywhere"
+    },
+    "boxes.wake": {
+      "area": "machines",
+      "client": "machines.wakeBox",
+      "permission": "machines.manage",
+      "right": "machines.change.everywhere"
+    },
+    "boat.cancelSignIn": {
+      "area": "machines",
+      "client": "machines.cancelBoatSignIn",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "boat.connect": {
+      "area": "machines",
+      "client": "machines.connectBoat",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "boat.disconnect": {
+      "area": "machines",
+      "client": "machines.disconnectBoat",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "boat.getStatus": {
+      "area": "machines",
+      "client": "machines.getBoatStatus",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "boat.signIn": {
+      "area": "machines",
+      "client": "machines.signInBoat",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "agent37.connect": {
+      "area": "machines",
+      "client": "machines.connectAgent37",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "agent37.disconnect": {
+      "area": "machines",
+      "client": "machines.disconnectAgent37",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "agent37.getStatus": {
+      "area": "machines",
+      "client": "machines.getAgent37Status",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "awsSetup.approve": {
+      "area": "machines",
+      "client": "machines.approveAwsSetup",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "awsSetup.begin": {
+      "area": "machines",
+      "client": "machines.beginAwsSetup",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "awsSetup.close": {
+      "area": "machines",
+      "client": "machines.closeAwsSetup",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "awsSetup.delete": {
+      "area": "machines",
+      "client": "machines.deleteAwsSetup",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "awsSetup.get": {
+      "area": "machines",
+      "client": "machines.getAwsSetup",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "awsSetup.getGateway": {
+      "area": "machines",
+      "client": "machines.getAwsSetupGateway",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "awsSetup.getTemplate": {
+      "area": "machines",
+      "client": "machines.getAwsSetupTemplate",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "awsSetup.goBack": {
+      "area": "machines",
+      "client": "machines.goBackAwsSetup",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "machineFolders.listPlaces": {
+      "area": "machines",
+      "client": "machines.listMachineFolderPlaces",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "machineFolders.list": {
+      "area": "machines",
+      "client": "machines.listMachineFolders",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "machineFolders.search": {
+      "area": "machines",
+      "client": "machines.searchMachineFolder",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "machineFolders.create": {
+      "area": "machines",
+      "client": "machines.createMachineFolder",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "awsSetup.listProfiles": {
+      "area": "machines",
+      "client": "machines.listAwsSetupProfiles",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "awsSetup.plan": {
+      "area": "machines",
+      "client": "machines.planAwsSetup",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "awsSetup.retry": {
+      "area": "machines",
+      "client": "machines.retryAwsSetup",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "awsSignIn.begin": {
+      "area": "machines",
+      "client": "machines.beginAwsSignIn",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "awsSignIn.cancel": {
+      "area": "machines",
+      "client": "machines.cancelAwsSignIn",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "awsSignIn.answer": {
+      "area": "machines",
+      "client": "machines.answerAwsSignIn",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "awsSignIn.get": {
+      "area": "machines",
+      "client": "machines.getAwsSignIn",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "awsSignIn.renew": {
+      "area": "machines",
+      "client": "machines.renewAwsSignIn",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "pairings.approve": {
+      "area": "machines",
+      "client": "machines.approvePairing",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "pairings.cancel": {
+      "area": "machines",
+      "client": "machines.cancelPairing",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "pairings.create": {
+      "area": "machines",
+      "client": "machines.createPairing",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "pairings.deny": {
+      "area": "machines",
+      "client": "machines.denyPairing",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "pairings.get": {
+      "area": "machines",
+      "client": "machines.getPairing",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "pairings.getTunnel": {
+      "area": "machines",
+      "client": "machines.getPairingTunnel",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "pairings.list": {
+      "area": "machines",
+      "client": "machines.listPairings",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "pairings.setLinking": {
+      "area": "machines",
+      "client": "machines.setPairingLinking",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "pairings.setTunnel": {
+      "area": "machines",
+      "client": "machines.setPairingTunnel",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "phones.authorize": {
+      "area": "machines",
+      "client": "machines.authorizePhone",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "phones.getAuthorization": {
+      "area": "machines",
+      "client": "machines.getPhoneAuthorization",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "phones.getEndpoint": {
+      "area": "machines",
+      "client": "machines.getPhoneEndpoint",
+      "permission": "machines.read",
+      "right": null
+    },
+    "peerGateways.add": {
+      "area": "machines",
+      "client": "machines.addPeerGateway",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "peerGateways.list": {
+      "area": "machines",
+      "client": "machines.listPeerGateways",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "peerGateways.remove": {
+      "area": "machines",
+      "client": "machines.removePeerGateway",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "peerGateways.setCopied": {
+      "area": "machines",
+      "client": "machines.setPeerGatewayCopied",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "peerGateways.setRelay": {
+      "area": "machines",
+      "client": "machines.setPeerGatewayRelay",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "remoteGateways.add": {
+      "area": "machines",
+      "client": "machines.addRemoteGateway",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "remoteGateways.getCredential": {
+      "area": "machines",
+      "client": "machines.getRemoteGatewayCredential",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "remoteGateways.list": {
+      "area": "machines",
+      "client": "machines.listRemoteGateways",
+      "permission": "machines.read",
+      "right": "machines.read.everywhere"
+    },
+    "remoteGateways.remove": {
+      "area": "machines",
+      "client": "machines.removeRemoteGateway",
+      "permission": "machines.manage",
+      "right": "machines.change.everywhere"
+    },
+    "agents.applyLaunchSources": {
+      "area": "machines",
+      "client": "agents.applyLaunchSources",
+      "permission": "agents.manage",
+      "right": "agents.change.everywhere"
+    },
+    "agents.checkRuntimes": {
+      "area": "machines",
+      "client": "agents.checkRuntimes",
+      "permission": "agents.manage",
+      "right": "agents.change.everywhere"
+    },
+    "agents.follow": {
+      "area": "machines",
+      "client": "agents.follow",
+      "permission": "agents.read",
+      "right": "agents.read"
+    },
+    "sessionCopies.get": {
+      "area": "machines",
+      "client": "machines.getSessionCopy",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "sessionCopies.add": {
+      "area": "machines",
+      "client": "machines.addSessionCopy",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "sessionCopies.open": {
+      "area": "machines",
+      "client": "machines.openSessionCopy",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "sessionCopies.close": {
+      "area": "machines",
+      "client": "machines.closeSessionCopy",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "sessionCopies.pack": {
+      "area": "machines",
+      "client": "machines.packSessionCopy",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "sessionCopies.delete": {
+      "area": "machines",
+      "client": "machines.deleteSessionCopy",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "folderCalls.take": {
+      "area": "machines",
+      "client": "machines.takeFolderCall",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "folderCalls.answer": {
+      "area": "machines",
+      "client": "machines.answerFolderCall",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "sessionPlaces.list": {
+      "area": "machines",
+      "client": "machines.listSessionPlaces",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "sessionPlaces.move": {
+      "area": "machines",
+      "client": "machines.moveSessionPlace",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "handovers.list": {
+      "area": "machines",
+      "client": "machines.listHandovers",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "handovers.listAsks": {
+      "area": "machines",
+      "client": "machines.listHandoverAsks",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "handovers.start": {
+      "area": "machines",
+      "client": "machines.startHandover",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "handovers.accept": {
+      "area": "machines",
+      "client": "machines.acceptHandover",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "handovers.decline": {
+      "area": "machines",
+      "client": "machines.declineHandover",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "handovers.end": {
+      "area": "machines",
+      "client": "machines.endHandover",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "agents.list": {
+      "area": "machines",
+      "client": "agents.list",
+      "permission": "agents.read",
+      "right": "agents.read"
+    },
+    "agents.listDetails": {
+      "area": "machines",
+      "client": "agents.listDetails",
+      "permission": "agents.read",
+      "right": "agents.read"
+    },
+    "agents.listRuntimes": {
+      "area": "machines",
+      "client": "agents.listRuntimes",
+      "permission": "agents.read",
+      "right": "agents.read"
+    },
+    "agents.setEnabled": {
+      "area": "machines",
+      "client": "agents.setEnabled",
+      "permission": "agents.manage",
+      "right": "agents.change.everywhere"
+    },
+    "agents.setExecutablePath": {
+      "area": "machines",
+      "client": "agents.setExecutablePath",
+      "permission": "agents.manage",
+      "right": "agents.change.everywhere"
+    },
+    "agents.setLaunchSource": {
+      "area": "machines",
+      "client": "agents.setLaunchSource",
+      "permission": "agents.manage",
+      "right": "agents.change.everywhere"
+    },
+    "agents.setNativeHooks": {
+      "area": "machines",
+      "client": "agents.setNativeHooks",
+      "permission": "agents.manage",
+      "right": "agents.change.everywhere"
+    },
+    "agentAccounts.add": {
+      "area": "machines",
+      "client": "agents.addAccount",
+      "permission": "agents.change",
+      "right": null
+    },
+    "agentAccounts.delete": {
+      "area": "machines",
+      "client": "agents.deleteAccount",
+      "permission": "agents.change",
+      "right": null
+    },
+    "agentAccounts.getSignInCommand": {
+      "area": "machines",
+      "client": "agents.getAccountSignInCommand",
+      "permission": "agents.change",
+      "right": null
+    },
+    "awayKeys.list": {
+      "area": "machines",
+      "client": "agents.listAwayKeys",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "awayKeys.set": {
+      "area": "machines",
+      "client": "agents.setAwayKey",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "awayKeys.delete": {
+      "area": "machines",
+      "client": "agents.deleteAwayKey",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "awayKeys.lend": {
+      "area": "machines",
+      "client": "agents.lendAwayKey",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "agentAccounts.list": {
+      "area": "machines",
+      "client": "agents.listAccounts",
+      "permission": "agents.read",
+      "right": null
+    },
+    "agentAccounts.rename": {
+      "area": "machines",
+      "client": "agents.renameAccount",
+      "permission": "agents.change",
+      "right": null
+    },
+    "agentAccounts.setDefault": {
+      "area": "machines",
+      "client": "agents.setAccountDefault",
+      "permission": "agents.change",
+      "right": null
+    },
+    "agentAccounts.setKey": {
+      "area": "machines",
+      "client": "agents.setAccountKey",
+      "permission": "agents.change",
+      "right": null
+    },
+    "budgets.delete": {
+      "area": "machines",
+      "client": "account.deleteBudget",
+      "permission": "usage.manage",
+      "right": "usage.change.everywhere"
+    },
+    "budgets.list": {
+      "area": "machines",
+      "client": "account.listBudgets",
+      "permission": "usage.manage",
+      "right": "usage.read.everywhere"
+    },
+    "budgets.set": {
+      "area": "machines",
+      "client": "account.setBudget",
+      "permission": "usage.manage",
+      "right": "usage.change.everywhere"
+    },
+    "usage.getSummary": {
+      "area": "machines",
+      "client": "account.getUsageSummary",
+      "permission": "usage.manage",
+      "right": "usage.read.everywhere"
+    },
+    "usage.listModelRequests": {
+      "area": "machines",
+      "client": "account.listUsageModelRequests",
+      "permission": "usage.manage",
+      "right": "usage.read.everywhere"
+    },
+    "modelKeys.delete": {
+      "area": "machines",
+      "client": "account.deleteModelKey",
+      "permission": "account.manage",
+      "right": null
+    },
+    "modelKeys.list": {
+      "area": "machines",
+      "client": "account.listModelKeys",
+      "permission": "account.manage",
+      "right": null
+    },
+    "modelKeys.set": {
+      "area": "machines",
+      "client": "account.setModelKey",
+      "permission": "account.manage",
+      "right": null
+    },
+    "secrets.list": {
+      "area": "machines",
+      "client": "account.listSecrets",
+      "permission": "account.manage",
+      "right": null
+    },
+    "secrets.set": {
+      "area": "machines",
+      "client": "account.setSecret",
+      "permission": "account.manage",
+      "right": null
+    },
+    "secrets.lend": {
+      "area": "machines",
+      "client": "account.lendSecret",
+      "permission": "account.manage",
+      "right": null
+    },
+    "secrets.delete": {
+      "area": "machines",
+      "client": "account.deleteSecret",
+      "permission": "account.manage",
+      "right": null
+    },
+    "vault.confirmRecoveryCode": {
+      "area": "machines",
+      "client": "account.confirmVaultRecoveryCode",
+      "permission": "account.manage",
+      "right": null
+    },
+    "vault.create": {
+      "area": "machines",
+      "client": "account.createVault",
+      "permission": "account.manage",
+      "right": null
+    },
+    "vault.createRecoveryCode": {
+      "area": "machines",
+      "client": "account.createVaultRecoveryCode",
+      "permission": "account.manage",
+      "right": null
+    },
+    "vault.getStatus": {
+      "area": "machines",
+      "client": "account.getVaultStatus",
+      "permission": "account.manage",
+      "right": null
+    },
+    "vault.lock": {
+      "area": "machines",
+      "client": "account.lockVault",
+      "permission": "account.manage",
+      "right": null
+    },
+    "vault.setPassphrase": {
+      "area": "machines",
+      "client": "account.setVaultPassphrase",
+      "permission": "account.manage",
+      "right": null
+    },
+    "vault.unlock": {
+      "area": "machines",
+      "client": "account.unlockVault",
+      "permission": "account.manage",
+      "right": null
+    },
+    "vault.unlockWithRecoveryCode": {
+      "area": "machines",
+      "client": "account.unlockVaultWithRecoveryCode",
+      "permission": "account.manage",
+      "right": null
+    },
+    "computeAccounts.list": {
+      "area": "machines",
+      "client": "machines.listComputeAccounts",
+      "permission": "compute.manage",
+      "right": "compute.read.everywhere"
+    },
+    "computeAccounts.connect": {
+      "area": "machines",
+      "client": "machines.connectComputeAccount",
+      "permission": "compute.manage",
+      "right": null
+    },
+    "computeAccounts.disconnect": {
+      "area": "machines",
+      "client": "machines.disconnectComputeAccount",
+      "permission": "compute.manage",
+      "right": null
+    },
+    "computePrices.list": {
+      "area": "machines",
+      "client": "machines.listComputePrices",
+      "permission": "compute.manage",
+      "right": "compute.read.everywhere"
+    },
+    "computeOffers.list": {
+      "area": "machines",
+      "client": "machines.listComputeOffers",
+      "permission": "compute.manage",
+      "right": "compute.read.everywhere"
+    },
+    "computeGroups.list": {
+      "area": "machines",
+      "client": "machines.listComputeGroups",
+      "permission": "compute.manage",
+      "right": "compute.read.everywhere"
+    },
+    "computeGroups.get": {
+      "area": "machines",
+      "client": "machines.getComputeGroup",
+      "permission": "compute.manage",
+      "right": "compute.read.everywhere"
+    },
+    "computeGroups.start": {
+      "area": "machines",
+      "client": "machines.startComputeGroup",
+      "permission": "compute.manage",
+      "right": "compute.change.everywhere"
+    },
+    "computeGroups.stop": {
+      "area": "machines",
+      "client": "machines.stopComputeGroup",
+      "permission": "compute.manage",
+      "right": "compute.change.everywhere"
+    },
+    "computeGroups.listAddresses": {
+      "area": "machines",
+      "client": "machines.listComputeGroupAddresses",
+      "permission": "compute.manage",
+      "right": "compute.read.everywhere"
+    },
+    "computeGroups.runScript": {
+      "area": "machines",
+      "client": "machines.runComputeGroupScript",
+      "permission": "compute.manage",
+      "right": "compute.change.everywhere"
+    },
+    "computeJobs.start": {
+      "area": "machines",
+      "client": "machines.startComputeJob",
+      "permission": "compute.manage",
+      "right": "compute.change.everywhere"
+    },
+    "computeJobs.get": {
+      "area": "machines",
+      "client": "machines.getComputeJob",
+      "permission": "compute.manage",
+      "right": "compute.read.everywhere"
+    },
+    "computeJobs.stop": {
+      "area": "machines",
+      "client": "machines.stopComputeJob",
+      "permission": "compute.manage",
+      "right": "compute.change.everywhere"
+    },
+    "simulators.list": {
+      "area": "machines",
+      "client": "simulators.list",
+      "permission": "simulators.manage",
+      "right": "simulators.read.everywhere"
+    },
+    "simulators.getScreen": {
+      "area": "machines",
+      "client": "simulators.getScreen",
+      "permission": "simulators.manage",
+      "right": "simulators.read.everywhere"
+    },
+    "simulators.getPicture": {
+      "area": "machines",
+      "client": "simulators.getPicture",
+      "permission": "simulators.manage",
+      "right": "simulators.read.everywhere"
+    },
+    "simulators.watch": {
+      "area": "machines",
+      "client": "simulators.watch",
+      "permission": "simulators.manage",
+      "right": "simulators.read.everywhere"
+    },
+    "simulators.start": {
+      "area": "machines",
+      "client": "simulators.start",
+      "permission": "simulators.manage",
+      "right": "simulators.change.everywhere"
+    },
+    "simulators.stop": {
+      "area": "machines",
+      "client": "simulators.stop",
+      "permission": "simulators.manage",
+      "right": "simulators.change.everywhere"
+    },
+    "simulators.tap": {
+      "area": "machines",
+      "client": "simulators.tap",
+      "permission": "simulators.manage",
+      "right": "simulators.change.everywhere"
+    },
+    "simulators.drag": {
+      "area": "machines",
+      "client": "simulators.drag",
+      "permission": "simulators.manage",
+      "right": "simulators.change.everywhere"
+    },
+    "simulators.type": {
+      "area": "machines",
+      "client": "simulators.type",
+      "permission": "simulators.manage",
+      "right": "simulators.change.everywhere"
+    },
+    "simulators.press": {
+      "area": "machines",
+      "client": "simulators.press",
+      "permission": "simulators.manage",
+      "right": "simulators.change.everywhere"
+    },
+    "simulators.install": {
+      "area": "machines",
+      "client": "simulators.install",
+      "permission": "simulators.manage",
+      "right": "simulators.change.everywhere"
+    },
+    "simulators.cancelInstall": {
+      "area": "machines",
+      "client": "simulators.cancelInstall",
+      "permission": "simulators.manage",
+      "right": "simulators.change.everywhere"
+    }
+  },
+  "events": {
+    "pairings.waitingChanged": {
+      "area": "machines"
+    },
+    "remoteGateways.listChanged": {
+      "area": "machines"
+    },
+    "handovers.listChanged": {
+      "area": "machines"
+    }
+  }
+}

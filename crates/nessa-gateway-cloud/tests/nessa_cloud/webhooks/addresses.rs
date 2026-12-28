@@ -392,8 +392,7 @@ fn spec_nchook_003_a_full_vault_is_told_as_that_and_only_once() {
 
 #[test]
 fn spec_nchook_003_the_protocol_names_the_same_limits() {
-    let schema: Value =
-        serde_json::from_str(include_str!("../../../../../protocol/product/v1.json")).unwrap();
+    let schema: Value = serde_json::from_str(nessa_product_values::schema::V1_JSON).unwrap();
     let definition = |name: &str, field: &str| schema["$defs"][name]["properties"][field].clone();
     let hooks = definition("NessaCloudHooksListResult", "items");
     assert_eq!(hooks["maxItems"].as_u64(), Some(MAX_CLOUD_HOOKS as u64));

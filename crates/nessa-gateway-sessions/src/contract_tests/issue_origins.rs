@@ -1,4 +1,4 @@
-use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, Owner, PrincipalId};
 use nessa_conversation::domain::ChannelId;
 use nessa_issues::application::{SourceKind, SourceState};
 use nessa_issues::domain::GithubRepo;

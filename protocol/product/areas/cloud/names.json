@@ -1,0 +1,455 @@
+{
+  "nouns": {
+    "cloud": {
+      "one": "cloud",
+      "many": "cloud",
+      "area": "cloud",
+      "client": "cloud"
+    },
+    "webhooks": {
+      "one": "webhook",
+      "many": "webhooks",
+      "area": "cloud",
+      "client": "cloud"
+    },
+    "docs": {
+      "one": "doc",
+      "many": "docs",
+      "area": "cloud",
+      "client": "cloud"
+    },
+    "pages": {
+      "one": "page",
+      "many": "pages",
+      "area": "cloud",
+      "client": "cloud"
+    },
+    "copies": {
+      "one": "copy",
+      "many": "copies",
+      "area": "cloud",
+      "client": "cloud"
+    },
+    "accountKey": {
+      "one": "accountKey",
+      "many": "accountKey",
+      "area": "cloud",
+      "client": "cloud"
+    }
+  },
+  "methods": {
+    "cloud.cancelSignIn": {
+      "area": "cloud",
+      "client": "cloud.cancelSignIn",
+      "permission": "cloud.manage",
+      "right": null
+    },
+    "cloud.disconnect": {
+      "area": "cloud",
+      "client": "cloud.disconnect",
+      "permission": "cloud.manage",
+      "right": null
+    },
+    "cloud.getStatus": {
+      "area": "cloud",
+      "client": "cloud.getStatus",
+      "permission": "cloud.manage",
+      "right": null
+    },
+    "cloud.getUsage": {
+      "area": "cloud",
+      "client": "cloud.getUsage",
+      "permission": "cloud.manage",
+      "right": null
+    },
+    "cloud.signIn": {
+      "area": "cloud",
+      "client": "cloud.signIn",
+      "permission": "cloud.manage",
+      "right": null
+    },
+    "webhooks.create": {
+      "area": "cloud",
+      "client": "cloud.createWebhook",
+      "permission": "cloud.manage",
+      "right": null
+    },
+    "webhooks.list": {
+      "area": "cloud",
+      "client": "cloud.listWebhooks",
+      "permission": "cloud.manage",
+      "right": null
+    },
+    "webhooks.listDeadLetters": {
+      "area": "cloud",
+      "client": "cloud.listWebhookDeadLetters",
+      "permission": "cloud.manage",
+      "right": null
+    },
+    "webhooks.removeDeadLetter": {
+      "area": "cloud",
+      "client": "cloud.removeWebhookDeadLetter",
+      "permission": "cloud.manage",
+      "right": null
+    },
+    "webhooks.revoke": {
+      "area": "cloud",
+      "client": "cloud.revokeWebhook",
+      "permission": "cloud.manage",
+      "right": null
+    },
+    "webhooks.setSigningSecret": {
+      "area": "cloud",
+      "client": "cloud.setWebhookSigningSecret",
+      "permission": "cloud.manage",
+      "right": null
+    },
+    "docs.change": {
+      "area": "cloud",
+      "client": "cloud.changeDoc",
+      "permission": "docs.change",
+      "right": null
+    },
+    "docs.getPart": {
+      "area": "cloud",
+      "client": "cloud.getDocPart",
+      "permission": "docs.read",
+      "right": null
+    },
+    "docs.getPersonKey": {
+      "area": "cloud",
+      "client": "cloud.getDocPersonKey",
+      "permission": "docs.read",
+      "right": null
+    },
+    "docs.join": {
+      "area": "cloud",
+      "client": "cloud.joinDoc",
+      "permission": "docs.read",
+      "right": null
+    },
+    "docs.keep": {
+      "area": "cloud",
+      "client": "cloud.keepDoc",
+      "permission": "docs.read",
+      "right": null
+    },
+    "docs.leave": {
+      "area": "cloud",
+      "client": "cloud.leaveDoc",
+      "permission": "docs.read",
+      "right": null
+    },
+    "docs.saveVersion": {
+      "area": "cloud",
+      "client": "cloud.saveDocVersion",
+      "permission": "docs.change",
+      "right": null
+    },
+    "docs.setPresence": {
+      "area": "cloud",
+      "client": "cloud.setDocPresence",
+      "permission": "docs.read",
+      "right": null
+    },
+    "pages.closeDraft": {
+      "area": "cloud",
+      "client": "cloud.closePageDraft",
+      "permission": "pages.publish",
+      "right": null
+    },
+    "pages.copy": {
+      "area": "cloud",
+      "client": "cloud.copyPage",
+      "permission": "pages.publish",
+      "right": null
+    },
+    "pages.createArtifact": {
+      "area": "cloud",
+      "client": "cloud.createPageArtifact",
+      "permission": "pages.publish",
+      "right": null
+    },
+    "pages.delete": {
+      "area": "cloud",
+      "client": "cloud.deletePage",
+      "permission": "pages.publish",
+      "right": null
+    },
+    "pages.findByArtifact": {
+      "area": "cloud",
+      "client": "cloud.findPageByArtifact",
+      "permission": "pages.read",
+      "right": null
+    },
+    "pages.get": {
+      "area": "cloud",
+      "client": "cloud.getPage",
+      "permission": "pages.read",
+      "right": null
+    },
+    "pages.getStanding": {
+      "area": "cloud",
+      "client": "cloud.getPageStanding",
+      "permission": "pages.read",
+      "right": null
+    },
+    "pages.invite": {
+      "area": "cloud",
+      "client": "cloud.invitePage",
+      "permission": "pages.share",
+      "right": null
+    },
+    "pages.list": {
+      "area": "cloud",
+      "client": "cloud.listPages",
+      "permission": "pages.read",
+      "right": null
+    },
+    "pages.listPeople": {
+      "area": "cloud",
+      "client": "cloud.listPagePeople",
+      "permission": "pages.read",
+      "right": null
+    },
+    "pages.listReleases": {
+      "area": "cloud",
+      "client": "cloud.listPageReleases",
+      "permission": "pages.read",
+      "right": null
+    },
+    "pages.listSaves": {
+      "area": "cloud",
+      "client": "cloud.listPageSaves",
+      "permission": "pages.read",
+      "right": null
+    },
+    "pages.listVisits": {
+      "area": "cloud",
+      "client": "cloud.listPageVisits",
+      "permission": "pages.read",
+      "right": null
+    },
+    "pages.publish": {
+      "area": "cloud",
+      "client": "cloud.publishPage",
+      "permission": "pages.publish",
+      "right": null
+    },
+    "pages.publishDraft": {
+      "area": "cloud",
+      "client": "cloud.publishPageDraft",
+      "permission": "pages.publish",
+      "right": null
+    },
+    "pages.removePerson": {
+      "area": "cloud",
+      "client": "cloud.removePagePerson",
+      "permission": "pages.share",
+      "right": null
+    },
+    "pages.restoreRelease": {
+      "area": "cloud",
+      "client": "cloud.restorePageRelease",
+      "permission": "pages.publish",
+      "right": null
+    },
+    "pages.restoreSave": {
+      "area": "cloud",
+      "client": "cloud.restorePageSave",
+      "permission": "pages.publish",
+      "right": null
+    },
+    "pages.replaceLink": {
+      "area": "cloud",
+      "client": "cloud.replacePageLink",
+      "permission": "pages.share",
+      "right": null
+    },
+    "pages.setAccess": {
+      "area": "cloud",
+      "client": "cloud.setPageAccess",
+      "permission": "pages.share",
+      "right": null
+    },
+    "pages.setLive": {
+      "area": "cloud",
+      "client": "cloud.setPageLive",
+      "permission": "pages.share",
+      "right": null
+    },
+    "pages.setOptions": {
+      "area": "cloud",
+      "client": "cloud.setPageOptions",
+      "permission": "pages.share",
+      "right": null
+    },
+    "pages.setRole": {
+      "area": "cloud",
+      "client": "cloud.setPageRole",
+      "permission": "pages.share",
+      "right": null
+    },
+    "pages.setServerUnlock": {
+      "area": "cloud",
+      "client": "cloud.setPageServerUnlock",
+      "permission": "pages.share",
+      "right": null
+    },
+    "pages.unpublish": {
+      "area": "cloud",
+      "client": "cloud.unpublishPage",
+      "permission": "pages.publish",
+      "right": null
+    },
+    "copies.find": {
+      "area": "cloud",
+      "client": "cloud.findCopies",
+      "permission": "copies.read",
+      "right": null
+    },
+    "copies.getStatus": {
+      "area": "cloud",
+      "client": "cloud.getCopyStatus",
+      "permission": "copies.read",
+      "right": null
+    },
+    "copies.list": {
+      "area": "cloud",
+      "client": "cloud.listCopies",
+      "permission": "copies.read",
+      "right": null
+    },
+    "copies.listComputers": {
+      "area": "cloud",
+      "client": "cloud.listCopyComputers",
+      "permission": "copies.read",
+      "right": null
+    },
+    "copies.read": {
+      "area": "cloud",
+      "client": "cloud.readCopy",
+      "permission": "copies.read",
+      "right": null
+    },
+    "copies.set": {
+      "area": "cloud",
+      "client": "cloud.setCopy",
+      "permission": "copies.change",
+      "right": null
+    },
+    "copies.setArtifact": {
+      "area": "cloud",
+      "client": "cloud.setCopyArtifact",
+      "permission": "copies.change",
+      "right": null
+    },
+    "accountKey.acceptReplaced": {
+      "area": "cloud",
+      "client": "cloud.acceptAccountKeyReplaced",
+      "permission": "accountKey.change",
+      "right": null
+    },
+    "accountKey.approve": {
+      "area": "cloud",
+      "client": "cloud.approveAccountKey",
+      "permission": "accountKey.change",
+      "right": null
+    },
+    "accountKey.cancelRequest": {
+      "area": "cloud",
+      "client": "cloud.cancelAccountKeyRequest",
+      "permission": "accountKey.change",
+      "right": null
+    },
+    "accountKey.confirmRequest": {
+      "area": "cloud",
+      "client": "cloud.confirmAccountKeyRequest",
+      "permission": "accountKey.change",
+      "right": null
+    },
+    "accountKey.create": {
+      "area": "cloud",
+      "client": "cloud.createAccountKey",
+      "permission": "accountKey.change",
+      "right": null
+    },
+    "accountKey.deny": {
+      "area": "cloud",
+      "client": "cloud.denyAccountKey",
+      "permission": "accountKey.change",
+      "right": null
+    },
+    "accountKey.getStatus": {
+      "area": "cloud",
+      "client": "cloud.getAccountKeyStatus",
+      "permission": "accountKey.read",
+      "right": null
+    },
+    "accountKey.listApprovals": {
+      "area": "cloud",
+      "client": "cloud.listAccountKeyApprovals",
+      "permission": "accountKey.read",
+      "right": null
+    },
+    "accountKey.listDevices": {
+      "area": "cloud",
+      "client": "cloud.listAccountKeyDevices",
+      "permission": "accountKey.read",
+      "right": null
+    },
+    "accountKey.listUnlocks": {
+      "area": "cloud",
+      "client": "cloud.listAccountKeyUnlocks",
+      "permission": "accountKey.read",
+      "right": null
+    },
+    "accountKey.recover": {
+      "area": "cloud",
+      "client": "cloud.recoverAccountKey",
+      "permission": "accountKey.change",
+      "right": null
+    },
+    "accountKey.removeDevice": {
+      "area": "cloud",
+      "client": "cloud.removeAccountKeyDevice",
+      "permission": "accountKey.change",
+      "right": null
+    },
+    "accountKey.signOutDevice": {
+      "area": "cloud",
+      "client": "cloud.signOutAccountKeyDevice",
+      "permission": "accountKey.change",
+      "right": null
+    },
+    "accountKey.replaceCode": {
+      "area": "cloud",
+      "client": "cloud.replaceAccountKeyCode",
+      "permission": "accountKey.change",
+      "right": null
+    },
+    "accountKey.requestApproval": {
+      "area": "cloud",
+      "client": "cloud.requestAccountKeyApproval",
+      "permission": "accountKey.change",
+      "right": null
+    },
+    "accountKey.setServerAccess": {
+      "area": "cloud",
+      "client": "cloud.setAccountKeyServerAccess",
+      "permission": "accountKey.change",
+      "right": null
+    }
+  },
+  "events": {
+    "docs.changed": {
+      "area": "cloud"
+    },
+    "docs.presenceChanged": {
+      "area": "cloud"
+    },
+    "docs.followEnded": {
+      "area": "cloud"
+    }
+  }
+}

@@ -264,7 +264,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ["src/host/window.ts"],
+    files: ["src/host/window.ts", "src/host/ipc.ts"],
     rules: {
       "no-restricted-imports": "off",
     },

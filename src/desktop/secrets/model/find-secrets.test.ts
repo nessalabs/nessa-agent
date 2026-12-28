@@ -166,7 +166,7 @@ it("keeps names to letters, digits and underscores", () => {
 
 it("keeps to the limits the gateway has for a name and a key", () => {
   const schema = JSON.parse(
-    readFileSync(resolve("protocol/product/v1.json"), "utf8"),
+    readFileSync(resolve("protocol/product/areas/machines/schema.json"), "utf8"),
   ) as { $defs: Record<string, { properties: Record<string, Limits> }> }
   const { name, value } = schema.$defs.SecretSetParams.properties
   expect(name.maxLength).toBe(64)

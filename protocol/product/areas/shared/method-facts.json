@@ -1,0 +1,18 @@
+{
+  "methods": {},
+  "errorDetails": {
+    "mcp_remote_error": {
+      "shape": "McpRemoteErrorDetails",
+      "always": false
+    },
+    "mcp_server_remote_error": {
+      "shape": "McpRemoteErrorDetails",
+      "always": false
+    },
+    "agent_exited": {
+      "shape": "SessionAgentExit",
+      "always": false
+    }
+  },
+  "errorGroups": {}
+}

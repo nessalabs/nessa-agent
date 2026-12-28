@@ -1,10 +1,8 @@
-import { readFileSync } from "node:fs"
+import { loadProductAreaNames, SHARED_AREA } from "./load-product.mjs"
 
-export const SHARED = "shared"
+export const SHARED = SHARED_AREA
 
-const names = new URL("../../protocol/product/names.json", import.meta.url)
-
-export const productAreas = Object.keys(JSON.parse(readFileSync(names, "utf8")).areas)
+export const productAreas = loadProductAreaNames()
 
 export function shapesNamedBy(node, found = new Set()) {
   if (Array.isArray(node)) for (const value of node) shapesNamedBy(value, found)

@@ -5,7 +5,7 @@ use crate::application::{
 };
 use crate::infrastructure::DurableAttachmentAudit;
 use crate::test_support::Fixture;
-use nessa_auth::domain::MAX_IDENTIFIER_BYTES;
+use nessa_auth_ports::domain::MAX_IDENTIFIER_BYTES;
 use serde_json::Value;
 use std::sync::Mutex;
 

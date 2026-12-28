@@ -13,7 +13,7 @@ use crate::{
     domain::{ArtifactId, Attachment, Hold, MediaType, RetiredFrom},
 };
 use nessa_agent_domain::common::value_objects::Sha256Digest;
-use nessa_auth::{
+use nessa_auth_ports::{
     application::ports::Clock,
     domain::{OrganizationId, PrincipalId},
 };

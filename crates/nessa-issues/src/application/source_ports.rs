@@ -1,6 +1,6 @@
 use super::ports::IssueFuture;
 use crate::domain::{GithubRepo, ProjectId};
-use nessa_auth::domain::Owner;
+use nessa_auth_ports::domain::Owner;
 use std::{future::Future, pin::Pin};
 
 #[derive(Debug, Clone, PartialEq, Eq)]

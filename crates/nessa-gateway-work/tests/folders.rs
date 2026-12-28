@@ -7,7 +7,7 @@ use nessa_artifacts::domain::{FolderId, Place, ProjectId};
 use nessa_artifacts::infrastructure::{
     Faults, FaultyRecords, Gate, MemoryBytes, MemoryRecords, RecordsFault,
 };
-use nessa_auth::domain::{GroupId, OrganizationId, Owner, OwnerRef};
+use nessa_auth_ports::domain::{GroupId, OrganizationId, Owner, OwnerRef};
 use nessa_chat_artifacts::{FoldersPage, LibraryChange};
 use nessa_conversation::application::{ConversationCaller, ConversationLimits};
 use nessa_conversation::domain::ChannelId;

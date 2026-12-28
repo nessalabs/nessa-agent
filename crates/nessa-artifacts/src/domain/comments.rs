@@ -22,7 +22,7 @@ impl ArtifactCommentLimits {
     pub const PAGE_REPLIES: usize = 16;
     pub const THREAD_FRAME_BYTES: usize = 640;
     pub const REPLY_FRAME_BYTES: usize = 384;
-    pub const AUTHOR_NAME_BYTES: usize = nessa_auth::domain::MAX_PERSON_NAME_CHARS * 6;
+    pub const AUTHOR_NAME_BYTES: usize = nessa_auth_ports::domain::MAX_PERSON_NAME_CHARS * 6;
     pub const MAX_ANCHORED_VERSION_BYTES: u64 = 4 * 1024 * 1024;
 }
 
