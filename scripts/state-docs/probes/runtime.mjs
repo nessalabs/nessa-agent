@@ -1,7 +1,3 @@
-// Each mutation removes one real safety boundary from its owning finite model.
-// Literal replacements fail closed when a model changes; they never weaken a
-// different action silently or substitute source-code execution for model evidence.
-
 function replaceExactlyOnce(spec, before, after) {
   const first = spec.indexOf(before)
   if (first < 0 || spec.indexOf(before, first + before.length) >= 0)

@@ -19,9 +19,6 @@ import tailwindcss from "@tailwindcss/vite"
 import { build, createServer } from "vite"
 import WebSocket from "ws"
 
-// Exercise the real compiler and Vite hotUpdate hooks, without modifying the
-// checkout or shared UI dependency. Copy its CSS verbatim so its @source paths
-// and the application's import options decide which fixture files are scanned.
 for (const entry of ["src/styles.css", "src/desktop/styles.css"]) {
   test(
     `${entry} watches UI sources without reloading for backend edits`,
@@ -90,9 +87,6 @@ for (const entry of ["src/styles.css", "src/desktop/styles.css"]) {
               watching = once(starting.watcher, "ready")
             },
             hotUpdate({ file, timestamp }) {
-              // Tailwind sends its direct full-reload inside hotUpdate, before
-              // this fence on the same socket. Ordinary Vite updates may also
-              // arrive; this fence does not attribute or exclude those (#937).
               this.environment.hot.send({
                 type: "custom",
                 event: "watch-event",
@@ -110,8 +104,6 @@ for (const entry of ["src/styles.css", "src/desktop/styles.css"]) {
       const packets = []
       const updates = () =>
         packets.flatMap((packet) => (packet.type === "update" ? packet.updates : []))
-      // Vite serves ?import CSS as a JavaScript module; its update entry is
-      // js-update. The stylesheet identity, not a css-update label, owns this check.
       const isStylesheetUpdate = (update) =>
         update.type === "js-update" &&
         update.path === `/${entry}` &&
@@ -139,9 +131,6 @@ for (const entry of ["src/styles.css", "src/desktop/styles.css"]) {
         assert.ok(initial.includes(`z-index: ${value};`), `registered UI source ${value}`)
 
       const changed = async (file, effect) => {
-        // The initial ready event can precede registration of nested paths.
-        // Observe this fixture's watch before touching it; keep the event and
-        // stylesheet assertions below as the proof that the edit was handled.
         while (!server.watcher.getWatched()[dirname(file)]?.includes(basename(file)))
           await setTimeout(5, undefined, { signal: context.signal })
         packets.length = 0
@@ -160,8 +149,6 @@ for (const entry of ["src/styles.css", "src/desktop/styles.css"]) {
       }
       const before = await readFile(backend, "utf8")
       await changed(backend, async () => {
-        // A normal CSS update preserves the document. Exercise it beside the
-        // backend event so the reload assertion cannot reject all HMR packets.
         const client = server.environments.client
         const modules = client.moduleGraph.getModulesByFile(join(root, entry))
         assert.ok(modules?.size, "loaded stylesheet module")

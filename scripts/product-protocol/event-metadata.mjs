@@ -1,4 +1,3 @@
-/** Publish the event schema's conditional metadata contract for runtime clients. */
 export function eventMetadataRules(schema) {
   const event = schema.$defs.SessionEvent
   const kinds = schema.$defs.SessionEventKind.enum

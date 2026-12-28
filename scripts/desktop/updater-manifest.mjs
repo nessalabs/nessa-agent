@@ -1,15 +1,5 @@
-/**
- * The parts of a release manifest a local harness has to get exactly right.
- */
-
 import { linuxBundles } from "./bundle-architecture.mjs"
 
-/** The `{os}-{arch}` key `tauri-plugin-updater` looks up in `platforms`.
- *
- * The plugin's own `updater_os`/`updater_arch` decide this, and they do not
- * spell things the way Node does: macOS is `darwin`, not `macos`, and the
- * architectures are Rust's. A key that looks right but is not makes the
- * manifest simply not apply, which reads as "already up to date". */
 export function updaterTarget(platform, arch) {
   const os = { darwin: "darwin", linux: "linux", win32: "windows" }[platform]
   const cpu = {
@@ -24,17 +14,6 @@ export function updaterTarget(platform, arch) {
   return `${os}-${cpu}`
 }
 
-/** The release manifest, in the shape the plugin's `RemoteRelease` reads.
- *
- * `version`, `notes` and `pub_date` describe the release; `platforms.<target>`
- * is what a machine downloads and the signature it is checked against.
- * `pub_date` must be RFC 3339 or the plugin rejects the whole manifest while
- * parsing it, before it ever looks at the platform.
- *
- * `platforms` is a map because one published manifest answers every machine
- * that asks: a real release builds Apple Silicon and Intel on separate runners
- * and puts both keys in one file. The local harness serves one. Same builder,
- * so there is exactly one place that knows this shape. */
 export function releaseManifest({ version, notes, platforms, published }) {
   const targets = Object.keys(platforms)
   if (targets.length === 0)
@@ -57,25 +36,10 @@ export function releaseManifest({ version, notes, platforms, published }) {
   }
 }
 
-/** The `signature` field a check-only run puts in the manifest.
- *
- * The plugin reads this field while parsing and only *uses* it once bytes have
- * been downloaded, so a check succeeds with any string here. It says in plain
- * words what it is, so a manifest captured from this mode can never be mistaken
- * for one that was signed. */
 export const CHECK_ONLY_SIGNATURE = Buffer.from(
   "check-only harness: not a signature, and never verified",
 ).toString("base64")
 
-/** Where `createUpdaterArtifacts` leaves the thing an update installs.
- *
- * Per platform, because the plugin installs a different kind of thing on each:
- * an archived app bundle on macOS, the `.deb` on Linux (the one Linux package
- * a release publishes; `release-assets.mjs` says why), the NSIS installer on
- * Windows. Candidates, not a name — the caller serves the first that exists.
- * A `.deb` install finds the harness's plain `{os}-{arch}` key, because the
- * plugin falls back to it after `{os}-{arch}-deb`.
- */
 export function defaultArtifacts(platform, version, targetDirectory = "target") {
   const artifacts = {
     darwin: ["macos/Nessa.app.tar.gz"],

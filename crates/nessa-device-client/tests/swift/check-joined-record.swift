@@ -39,8 +39,6 @@ import Foundation
                     return try session.joinedRecordVerifierPage(stamp: stamp, stop: stop)
                 }
                 precondition(downloaded == before.downloaded + step)
-                // The joined operation released the SQLite owner. Let the host
-                // read the durable prefix before this worker reopens it.
                 try send("JOINED \(downloaded)")
                 let acknowledgement = readLine()
                 precondition(acknowledgement == "CHECKED")

@@ -2,8 +2,6 @@ import { URL } from "node:url"
 import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 
-/** Deployment names and secrets are per stage. Missing rollout data is a refusal,
- * never an invitation to inherit the development database or namespace. */
 export function deployment(stage, targets) {
   if (!Object.hasOwn(targets, stage) || targets[stage] === null)
     throw new Error(`GitHub relay stage ${stage} has not been provisioned`)
@@ -37,7 +35,6 @@ export function deployment(stage, targets) {
 export function configuredDevelopment() {
   const path = fileURLToPath(new URL("../wrangler.jsonc", import.meta.url))
   const text = readFileSync(path, "utf8")
-  // Wrangler's checked-in file has trailing commas, with no comment syntax.
   return JSON.parse(text.replace(/,\s*([}\]])/g, "$1"))
 }
 

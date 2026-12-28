@@ -14,7 +14,6 @@ export async function receive(
   try {
     return await store.retain(delivery)
   } catch {
-    // A lost answer is not acceptance. Redelivery uses the same delivery ID.
     return "unavailable"
   }
 }

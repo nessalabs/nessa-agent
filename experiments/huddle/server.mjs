@@ -1,15 +1,4 @@
 #!/usr/bin/env node
-/**
- * Huddle spike: a stdio MCP server whose MCP App is a voice call with a model
- * around files. Throwaway code to answer two questions inside Nessa's app
- * sandbox on the Mac: does the microphone reach an app, and does a WebRTC
- * call to OpenAI's realtime API connect from it. See README.md beside it.
- *
- *   OPENAI_API_KEY=… HUDDLE_ROOT=/path/to/repo node experiments/huddle/server.mjs
- *
- * No dependencies. The real Huddle server lives in its own repo and reaches
- * the gateway as a client; this one only reads files under HUDDLE_ROOT.
- */
 import { appendFileSync, lstatSync, readFileSync, readdirSync, renameSync, rmSync, statSync, realpathSync } from "node:fs"
 import { createHash } from "node:crypto"
 import { tmpdir } from "node:os"
@@ -48,7 +37,6 @@ const object = (properties, required = []) => ({
   additionalProperties: false,
 })
 
-/** A path under ROOT, or an error message. Symlinks out of ROOT are refused. */
 function inRoot(path) {
   if (typeof path !== "string" || path === "") return { error: "No path given." }
   let full
@@ -64,11 +52,6 @@ function inRoot(path) {
 const text = (value) => ({ content: [{ type: "text", text: value }] })
 const failed = (value) => ({ content: [{ type: "text", text: value }], isError: true })
 
-/**
- * The key's header, or none when a proxy adds the key on the way out
- * (HUDDLE_KEY_FROM_PROXY=1, as a cloud sandbox's network secret does), or
- * `undefined` when there is no key at all.
- */
 function keyHeaders() {
   if (process.env.HUDDLE_KEY_FROM_PROXY === "1") return {}
   const key = process.env.OPENAI_API_KEY
@@ -94,11 +77,6 @@ async function startCall() {
   return { ...text("A short-lived key for one call."), structuredContent: { clientSecret: value, expiresAt, model: MODEL } }
 }
 
-/**
- * The fallback for a page whose own request to OpenAI is refused (its origin
- * is opaque): this server sends the call's offer with the real key, and the
- * page gets the answer. The audio still flows between the page and OpenAI.
- */
 async function connect({ sdp }) {
   const auth = keyHeaders()
   if (!auth) return failed(NO_KEY)
@@ -138,7 +116,6 @@ function listFiles({ dir = "." }) {
     for (const name of readdirSync(at).sort()) {
       if (entries.length >= MAX_ENTRIES || SKIP.has(name) || name.startsWith(".")) continue
       const full = join(at, name)
-      // A link is never followed: it could lead outside the root, or nowhere.
       const stat = lstatSync(full)
       if (stat.isSymbolicLink()) continue
       const isDir = stat.isDirectory()
@@ -150,13 +127,9 @@ function listFiles({ dir = "." }) {
   return { ...text(entries.join("\n")), structuredContent: { entries } }
 }
 
-// Reports from the agent a Huddle handed a task to, held until the app collects them.
-// A file, not memory: the agent's copy of this server and the app's are separate
-// processes, started by different hosts with the same environment.
 const INBOX = join(tmpdir(), `huddle-inbox-${createHash("sha256").update(ROOT).digest("hex").slice(0, 16)}.jsonl`)
 const MAX_REPORTS = 20
 
-// A request id names the Huddle task a report answers, so each Huddle collects only its own.
 const REQUEST = /^[A-Za-z0-9-]{8,64}$/
 
 function report({ request, summary, agents }) {
@@ -173,8 +146,6 @@ function report({ request, summary, agents }) {
 function collect({ requests }) {
   const mine = new Set((Array.isArray(requests) ? requests : []).filter((id) => typeof id === "string" && REQUEST.test(id)))
   if (!mine.size) return { ...text("0 report(s)."), structuredContent: { reports: [] } }
-  // Taken by renaming, so a report appended meanwhile lands in a new file.
-  // Another Huddle's reports are put back for it.
   const taken = `${INBOX}.${process.pid}.${Date.now()}`
   try {
     renameSync(INBOX, taken)
@@ -208,7 +179,6 @@ const TOOLS = {
     _meta: { ui: { resourceUri: APP_URI } },
     call: ({ path }) => ({
       ...text("Huddle is open."),
-      // openedAt lets the app tell a fresh open from an old card drawn again.
       structuredContent: { root: ROOT, path: typeof path === "string" ? path : null, openedAt: Date.now() },
     }),
   },

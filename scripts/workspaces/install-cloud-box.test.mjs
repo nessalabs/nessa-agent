@@ -21,7 +21,6 @@ const installer = fileURLToPath(
 
 const sha256 = (file) => createHash("sha256").update(readFileSync(file)).digest("hex")
 
-/** A released bundle holding a stand-in `nessa`, a tunnel stand-in, and a home. */
 function release(t) {
   const root = mkdtempSync(join(tmpdir(), "nessa-install-"))
   t.after(() => rmSync(root, { recursive: true, force: true }))

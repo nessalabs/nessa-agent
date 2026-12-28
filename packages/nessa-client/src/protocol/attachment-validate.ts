@@ -162,12 +162,6 @@ export function linkedFileProblem(item: unknown): string | undefined {
   if (typeof file.path !== "string") return "a linked file must name a path"
   if (new TextEncoder().encode(file.path).length > MAX_FILE_PATH_BYTES)
     return `a path is at most ${MAX_FILE_PATH_BYTES} bytes`
-  // One rule, compiled from the published pattern rather than restated: every
-  // component below the root is a name, with no control character in it (C0 or
-  // C1), not empty, and not `.` or `..`. Restating it here is how the client
-  // came to accept `\u0085` that the gateway refused — and a message refused as
-  // `invalid_request` shows no sentence of its own, on the grounds that the
-  // client already said something, so that gap was silent.
   if (!filePathPattern.test(file.path))
     return "every part of a path must be a name: absolute, no control character, and not . or .."
   return undefined
@@ -254,8 +248,6 @@ export function artifactReadRange(
   const item = value as Record<string, unknown>
   if (item.offset !== offset)
     throw new Error("Artifact read response is for another range")
-  // Canonical base64 of at most `length` bytes; the exact count is checked
-  // after, so a short range is told from a malformed one.
   const bytes = canonicalBase64(item.data, length)
   if (bytes.byteLength !== length)
     throw new Error("Artifact read response is not the range asked for")

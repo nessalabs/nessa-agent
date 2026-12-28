@@ -161,7 +161,6 @@ test("workspace preparation preserves package links inside owned node_modules di
 const PIN = "a".repeat(40)
 const OTHER = "b".repeat(40)
 
-/** A repo root with a pin and, optionally, a vendor that looks like a workspace. */
 function makeRoot(context, { vendor = true } = {}) {
   const root = mkdtempSync(join(tmpdir(), "nessa-vendor-"))
   context.after(() => rmSync(root, { recursive: true, force: true }))
@@ -178,7 +177,6 @@ function makeRoot(context, { vendor = true } = {}) {
   return root
 }
 
-/** Fake git: answers rev-parse with `head` and status with `status`. */
 function fakeGit({ head, status = "" }) {
   return (args) => {
     if (args[0] === "rev-parse") return head
@@ -245,7 +243,6 @@ test("prepare leaves a clone with local edits alone", (context) => {
   assert.deepEqual(calls, [])
 })
 
-/** Simulate Git checkout and builders while recording their exact owner. */
 function privateBuilder(vendor, calls) {
   let head = OTHER
   return {
@@ -291,7 +288,6 @@ function borrowedWorkspace(context, root) {
 }
 
 test("prepare clones privately even when a matching sibling exists", (context) => {
-  // Put the calling checkout and its candidate sibling under one private fixture.
   const parent = mkdtempSync(join(tmpdir(), "nessa-siblings-"))
   context.after(() => rmSync(parent, { recursive: true, force: true }))
   const root = join(parent, "agent")
@@ -365,7 +361,6 @@ for (const head of [PIN, OTHER]) {
         run: builder.run,
         git: (args, cwd) => {
           assert.notEqual(resolve(cwd), resolve(sibling))
-          // If preparation follows the vendor link, it sees the borrowed state.
           if (lstatSync(vendor).isSymbolicLink())
             return args[0] === "status" ? dirty : head
           return builder.git(args, cwd)

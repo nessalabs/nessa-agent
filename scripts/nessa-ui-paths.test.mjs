@@ -28,7 +28,6 @@ import {
   viteAliases,
 } from "./nessa-ui-paths.mjs"
 
-/** Each shared package's types, as `tsconfig.json` points at them. */
 const sharedTypes = {
   react: ["./node_modules/@types/react"],
   "react/*": ["./node_modules/@types/react/*"],
@@ -36,7 +35,6 @@ const sharedTypes = {
   "react-dom/*": ["./node_modules/@types/react-dom/*"],
 }
 
-/** Where Vite's aliases send `specifier`: the first RegExp that matches, applied with String.replace as Vite does. */
 function resolveWith(aliases, specifier) {
   for (const { find, replacement } of aliases) {
     if (find.test(specifier)) return specifier.replace(find, replacement)
@@ -89,12 +87,10 @@ test("a whole specifier is exact in Vite and TypeScript alike: a path under it i
     resolveWith(aliases, "@nessa-ui/react/app-shell/app-shell-dock"),
     "/ui/src/components/app-shell/app-shell-dock",
   )
-  // The stylesheet names are exact too: a path under one is a component, not the sheet.
   assert.equal(
     resolveWith(aliases, "@nessa-ui/react/app.css/extra"),
     "/ui/src/components/app.css/extra",
   )
-  // TypeScript: no `app-shell/*` key, so the same import falls to `@nessa-ui/react/*`.
   const keys = Object.keys(tsconfigPaths())
   assert.ok(keys.includes("@nessa-ui/react/app-shell"))
   assert.ok(!keys.includes("@nessa-ui/react/app-shell/*"))
@@ -107,7 +103,6 @@ test("an import the table does not cover is left to the resolver", () => {
   const aliases = viteAliases("/ui/src")
   assert.equal(resolveWith(aliases, "@/hooks/use-thing"), null)
   assert.equal(resolveWith(aliases, "@nessa/client"), null)
-  // A prefix match is on the path, not the characters: app-shell-extra is a component.
   assert.equal(
     resolveWith(aliases, "@nessa-ui/react/app-shell-extra"),
     "/ui/src/components/app-shell-extra",
@@ -163,11 +158,8 @@ test("tsconfig disagreeing with the table is reported: an entry missing, or else
 test("any entry the table does not write is reported, whatever it is", () => {
   const agreed = tsconfigPaths()
   for (const [key, targets] of [
-    // A package name Vite and Vitest resolve another way (to its build).
     ["@nessa-ui/react", ["./node_modules/@nessa-ui/react/src/index.ts"]],
-    // An alias that only type imports would use, which no build would load.
     ["@ui/*", ["./node_modules/@nessa-ui/react/src/components/*"]],
-    // The app's own, leading nowhere near the design system.
     ["@/app/*", ["./src/app/*"]],
   ]) {
     const violations = tsconfigPathViolations({ ...agreed, [key]: targets })
@@ -273,11 +265,6 @@ test("the writer refuses text that is not plain JSON with a sentence", () => {
   )
 })
 
-/**
- * A copy of the writer, its table and tsconfig.json in a fresh directory whose
- * name has a space. `parent` is kept as given, so a symlink in it stays in the
- * path the test holds.
- */
 function scratchCheckout(parent = tmpdir()) {
   const root = mkdtempSync(join(parent, "nessa ui paths "))
   const here = (name) => fileURLToPath(new URL(name, import.meta.url))
@@ -295,12 +282,6 @@ function scratchCheckout(parent = tmpdir()) {
   return { root, tsconfig: join(root, "tsconfig.json"), run }
 }
 
-/**
- * Two parents for a scratch checkout. One path is already canonical. The other
- * reaches its directory through a symlink, which is how macOS spells
- * `tmpdir()` (`/var` → `/private/var`). Linux CI has no such symlink, so the
- * test builds one. Removing a parent removes the checkout made under it.
- */
 function scratchParents() {
   const canonical = realpathSync(mkdtempSync(join(tmpdir(), "nessa-ui-canon-")))
   const real = realpathSync(mkdtempSync(join(tmpdir(), "nessa-ui-real-")))
@@ -358,8 +339,6 @@ test("pnpm ui:paths, refused, says why in one line naming the file, exits 1, and
       const reason = ": tsconfig.json is not plain JSON"
       assert.ok(line.includes(reason), refused.stderr)
       const named = line.slice(0, line.indexOf(reason))
-      // The checkout path and the path in the message can be two spellings
-      // of one file. The message is the writer's; the comparison is by file.
       assert.equal(
         realpathSync(named),
         realpathSync(tsconfig),
@@ -391,7 +370,6 @@ test("a byte-order mark is accepted, and kept", () => {
   assert.equal(withTsconfigPaths(text), text)
 })
 
-/** An in-memory file for `writeTsconfigPaths`, recording what is written. */
 function memoryFile(bytes, { readError, writeError } = {}) {
   const writes = []
   return {

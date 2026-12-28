@@ -1,6 +1,3 @@
-// Finite safety weakenings for how a person's comment reaches an issue's lead
-// thread and how the issues store takes a thread's write (nessa-agent#1540).
-// The harness resolves each document through the catalog and never edits its model.
 export const probes = [
   {
     document: "gateway-issue-agent-delivery",

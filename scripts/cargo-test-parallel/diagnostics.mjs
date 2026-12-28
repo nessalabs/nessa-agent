@@ -5,7 +5,6 @@ const PREVIEW_LIMIT = 1024
 const PART_LIMIT = 3300
 const hash = (text) => createHash("sha256").update(text).digest("hex")
 
-// Do not split a valid surrogate pair at an annotation or preview boundary.
 function prefix(text, limit) {
   let end = Math.min(text.length, limit)
   const left = text.charCodeAt(end - 1)
@@ -31,8 +30,6 @@ function parts(text) {
   return result
 }
 
-// Workflow command data escapes keep test output inside one annotation, including
-// literal workflow commands. diagnostics.test.mjs exercises percent/CR/LF input.
 function annotation(message) {
   const data = message
     .replaceAll("%", "%25")
@@ -41,11 +38,6 @@ function annotation(message) {
   return `::error title=Cargo test process failed::${data}\n`
 }
 
-/** Decorate execution with bounded diagnostics; the child owns its exit/result.
- * Commands, arguments, callbacks and rejected errors pass through unchanged.
- * Only a failed process emits an annotation. Unit and real-Cargo tests enforce
- * that diagnostics do not decide whether a test passed or which tests run.
- */
 export function withFailureAnnotations(run, write) {
   return async (command, args, io) => {
     let tail = ""
@@ -62,17 +54,13 @@ export function withFailureAnnotations(run, write) {
           `${truncated ? "Output truncated; last" : "Captured output; at most"} ${OUTPUT_LIMIT} characters:\n${tail}`
         const digest = hash(text)
         const chunks = parts(text)
-        // Emit the last report part first so the retained tail has priority.
         for (let index = chunks.length - 1; index >= 0; index--)
           write(
             annotation(
               `Retained report ${digest} part ${index + 1}/${chunks.length}\n${chunks[index]}`,
             ),
           )
-      } catch {
-        // Reporting must not replace the failed child's result or rejection.
-        // diagnostics.test.mjs exercises throwing writers and rejection getters.
-      }
+      } catch {}
     }
     let code
     try {

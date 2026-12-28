@@ -23,6 +23,7 @@ instead of creating a competing copy.
 | [Your first plugin](guides/your-first-plugin.md) | From an empty folder to a page inside Nessa that asks an agent, in about ten minutes. |
 | [Agent SDK](../crates/nessa-sdk/docs/agent_execution/README.md) | How nessa-sdk works inside: sessions, hooks, the queue, steering and retries. |
 | [Runtime architecture](design/runtime-architecture.md) | Read this to learn how Nessa runs agents on one machine and then on many: the words, the picture, seven situations (laptop, phone, home server, SSH host, someone else's machine, build on the Mac mini and run it here, share one conversation with a friend), leases, the mesh, sandboxes, sharing, directional sync, artifacts, build order and what was borrowed from Tailscale, Syncthing, VS Code and Codex; companion to ADR 252. |
+| [Which comments stay](design/remaining-comments.md) | The comments left in the source after the sweep of #1518, and why each kind stays. |
 | [Module notes](design/module-notes/) | What the opening comments of single modules explained and no other page did, one page per area; moved out of the source under #1518. |
 | [Agent execution design](design/agent_execution/README.md) | Ownership review and separately labeled future gateway/conversation proposals. |
 | [Authentication](design/auth/README.md) | Design references; [local usage](guides/local-auth.md) and [gateway review](reviews/local-auth-gateway.md). |

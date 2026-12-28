@@ -15,7 +15,6 @@ export class D1DeliveryStore implements DeliveryStore {
   constructor(private readonly database: SqlDatabase) {}
 
   async retain(delivery: Delivery): Promise<StoreResult> {
-    // One SQLite statement owns capacity, deduplication and the durable receipt.
     const inserted = await this.database
       .prepare(
         `INSERT INTO deliveries

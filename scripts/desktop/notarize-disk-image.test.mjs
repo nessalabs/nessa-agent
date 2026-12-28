@@ -9,10 +9,6 @@ const KEY = {
   issuer: "1234-5678",
 }
 
-/**
- * `--wait` is the whole reason this is safe to follow with a staple: without
- * it the submission returns an id and the ticket does not exist yet.
- */
 test("a submission waits for the ticket it is about to staple", () => {
   const args = submissionArguments("/bundle/dmg/Nessa_0.1.0_aarch64.dmg", KEY)
   assert.deepEqual(args.slice(0, 2), ["submit", "/bundle/dmg/Nessa_0.1.0_aarch64.dmg"])
@@ -27,16 +23,11 @@ test("a submission waits for the ticket it is about to staple", () => {
   )
 })
 
-/** Half a credential set fails here, naming the half that is missing. */
 test("an incomplete key is refused by name", () => {
   assert.throws(() => submissionArguments("/x.dmg", { ...KEY, issuer: "  " }), /issuer/)
   assert.throws(() => submissionArguments("/x.dmg", {}), /keyPath.*keyId.*issuer/)
 })
 
-/**
- * No key means the app was not notarized either, so there is no ticket for the
- * disk image to be missing. Nothing to do is not a failure.
- */
 test("a build with no App Store Connect key has nothing to staple", () => {
   assert.equal(
     diskImageToNotarize({
@@ -48,7 +39,6 @@ test("a build with no App Store Connect key has nothing to staple", () => {
   )
 })
 
-/** A build that produced no disk image has none to notarize. */
 test("a build of only the app has no disk image", () => {
   assert.equal(
     diskImageToNotarize({
@@ -60,14 +50,6 @@ test("a build of only the app has no disk image", () => {
   )
 })
 
-/**
- * The path is the one the bundler wrote, per architecture.
- *
- * Compared as path segments, not as a string with slashes in it. This file
- * runs on the Windows CI job too, where `resolve` separates with backslashes,
- * and a regex full of `/` fails there for a reason that has nothing to do with
- * notarization.
- */
 test("the disk image is found where the bundler put it", () => {
   const image = diskImageToNotarize({
     environment: {

@@ -1,4 +1,3 @@
-// Real Git, synthetic repositories only; bare Node, no registry or host files.
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
@@ -17,7 +16,6 @@ test("workflow evidence uses a sibling path accepted by artifact upload", () => 
   const evidence = workflow
     .match(/^\s+BROWSER_EVIDENCE: (.+)$/m)[1]
     .replace("${{ github.workspace }}", workspace)
-  // upload-artifact rejects literal dot segments even in absolute paths.
   assert.ok(!evidence.split("/").some((part) => part === "." || part === ".."))
   assert.equal(dirname(evidence), dirname(workspace))
   assert.notEqual(evidence, workspace)

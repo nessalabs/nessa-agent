@@ -1,8 +1,3 @@
-// Who may see, rename, choose, sign in and remove an agent account. The owner and the role
-// are facts; the account with no owner is the agent's shared default.
-// The store's queries hand this policy only default and the caller's own
-// rows (registry.rs owned_row, visible): a rule that widens what a person
-// may reach needs those queries widened too.
 
 @id("agent-account.inactive")
 forbid (principal is NessaAgentAccount::Caller, action, resource is NessaAgentAccount::Account)

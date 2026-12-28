@@ -4,8 +4,6 @@ import { appendFileSync, mkdtempSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-// This VM owns its session bus and unlocked disposable collection. Credentials
-// still use the production Secret Service adapter; there is no file-store switch.
 const runtime = mkdtempSync(join(tmpdir(), "nessa-secret-service-"))
 const bus = spawnSync("dbus-daemon", ["--session", "--fork", "--print-address=1"], {
   encoding: "utf8",

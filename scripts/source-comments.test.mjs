@@ -68,6 +68,13 @@ test("script comments go through the ESLint rule's own reading", () => {
   )
 })
 
+test("a declaration module is read as a script", () => {
+  assert.equal(
+    stripped("/** a */\nexport declare const a: string\n", "scripts/a.d.mts"),
+    "export declare const a: string\n",
+  )
+})
+
 test("a JSX comment goes with its braces and an empty function body keeps its own", () => {
   assert.equal(
     stripped(

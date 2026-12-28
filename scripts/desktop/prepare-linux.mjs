@@ -1,4 +1,3 @@
-// Build the Linux runtime resource the systemd gateway adapter stages and runs.
 import { execFileSync, spawnSync } from "node:child_process"
 import { resolve, join } from "node:path"
 import { pathToFileURL } from "node:url"
@@ -25,7 +24,6 @@ function stagedName(executables, name) {
   return name
 }
 
-/** Verify the native entry points without starting a service. */
 export function verifyLinuxRuntimeExecutables({ executables, out, probe = spawnSync }) {
   const options = { encoding: "utf8", timeout: PROBE_TIMEOUT_MS }
   const nodeName = stagedName(executables, "node")

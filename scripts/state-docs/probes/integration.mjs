@@ -1,4 +1,3 @@
-// Independent order, correlation and evidence controls for the integration owners.
 export const probes = [
   {
     document: "mcp-resource-tickets",

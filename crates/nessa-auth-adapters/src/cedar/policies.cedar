@@ -82,8 +82,6 @@ forbid (
     action == Nessa::Action::"appCredential.issue",
     resource is Nessa::Resource
 )
-// The owner's desktop window (the provisioned panel surface) is the owner's
-// own: Settings issues an installed app its credential from there.
 unless {
     resource has ownerMembershipId &&
     (principal.membershipId == resource.ownerMembershipId ||
@@ -144,12 +142,6 @@ when {
     principal.grants.contains({ action: "environment.serve", resourceId: resource.id, organizationId: resource.organizationId })
 };
 
-// Which grants a credential may carry at all (`GrantPolicyEvaluator::may_hold`).
-// A person, agent or integration may hold anything but serving as an
-// environment; a peer gateway may only read what it is granted and serve as an
-// environment, never the conversation authority's actions. `context.path` is
-// the way the credential comes in: "bootstrap", "product", "app", "provision",
-// "recovery", "webhook", or "stored" for one already in the registry.
 @id("hold.person")
 permit (
     principal is Nessa::Holder,
@@ -173,8 +165,6 @@ when {
     ].contains(context.action)
 };
 
-// An app marker records identity, not a callable request or a grant to a
-// Product handler. Generic issuance cannot mint it; app issuance holds only it.
 @id("hold.app_identity")
 permit (
     principal is Nessa::Holder,
@@ -209,8 +199,6 @@ when {
     ["sessions.history", "artifacts.read", "environment.serve"].contains(context.action)
 };
 
-// An administrator signed in over the product protocol may not hand out
-// administration: only the local operator's offline paths may.
 @id("hold.administration")
 forbid (
     principal is Nessa::Holder,
@@ -224,16 +212,6 @@ when {
     ].contains(context.action)
 };
 
-// Who a new credential may be issued to (`GrantPolicyEvaluator::may_issue`).
-// A peer gateway is never issued one: it is enrolled only by pairing, which
-// binds its credential to the key it pinned, and an issued bearer secret
-// would be a second way in. The webhook path further restricts members to
-// integrations. An admin requires the local operator's path (bootstrap, surface
-// provisioning and owner recovery) or a browser window's claim, which the store
-// issues only to the principal the desktop window lists chats as, from a login
-// code a live operator session minted; never over the product protocol. On
-// a hosted gateway the identity provider's sign-in ("external") may also
-// create an admin: the provider, not Nessa, decides the role (ADR 1705).
 @id("issue.member")
 permit (
     principal is Nessa::Recipient,
@@ -257,9 +235,6 @@ when {
     ["bootstrap", "provision", "recovery", "window", "external"].contains(context.path)
 };
 
-// Outbound registration asks the same credential owner with its issuing path.
-// It cannot turn a person, agent or paired peer into a webhook principal, or
-// give that credential administration, catalogue, write or serving authority.
 @id("hold.webhook_read_only")
 forbid (
     principal is Nessa::Holder,
@@ -279,7 +254,6 @@ forbid (
 )
 when { context.path == "webhook" && principal.kind != "integration" };
 
-// Issuance purpose is the original journal fact, not current registration presence.
 @id("session.product_origin")
 permit (
     principal is Nessa::Actor,
@@ -291,8 +265,6 @@ when {
     ["bootstrap", "admin_issue", "device_pairing", "surface_provision", "owner_recovery", "window_issue", "external_sign_in"].contains(principal.issuance)
 };
 
-// A registry-proven app can enter only the separate app session. The marker
-// establishes identity at this audience; it does not admit any app operation.
 @id("session.app_origin")
 permit (
     principal is Nessa::Actor,
@@ -354,14 +326,6 @@ when {
      resource.appRights.contains({ group: resource.appGroup, access: "change", reach: "everywhere" }))
 };
 
-// How much one app may keep and run at once, so one runaway app cannot
-// crowd out the owner's own work or another app's. The defaults are high,
-// to stop a runaway rather than to ration ordinary use: an app keeps at
-// most 10000 conversations, and at most 32 of them run at a time. A call
-// that would start a 33rd run, or make a 10001st conversation, is refused
-// until one ends or is deleted. Tighten them here. The conversation service
-// counts the app's own conversations where each create or send takes
-// effect, and asks here; the limits are here alone.
 @id("app_use.limits")
 permit (
     principal is Nessa::Actor,

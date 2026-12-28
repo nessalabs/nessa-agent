@@ -8,7 +8,6 @@ import {
   type ConnectedClient,
 } from "../src/entrances/node.js"
 
-/** Caller loads credential evidence from its own private storage. */
 export async function checkHealth(credential: string) {
   const client = await connect({
     profile: ConnectionProfile.Product,

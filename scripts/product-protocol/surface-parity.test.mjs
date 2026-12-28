@@ -1,4 +1,3 @@
-/** A manifest method is a CLI and MCP entry, or an exclusion with a reason. */
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"

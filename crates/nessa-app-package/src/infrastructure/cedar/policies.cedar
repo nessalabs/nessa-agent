@@ -1,6 +1,3 @@
-// An installed app acts on this computer only on itself, only for what its
-// manifest asks, and only while this computer's grants name the exact bytes
-// that run. Anything else matches no policy and is denied.
 
 @id("app.notify.granted")
 permit (principal, action == NessaApp::Action::"notify", resource)

@@ -1,20 +1,6 @@
 #!/usr/bin/env node
-/**
- * GitHub counts a skipped required check as a success. The `changes` job
- * therefore skips compile work only by writing an explicit `false`, and this
- * job is what makes a missing or skipped check visible when that did not
- * happen. A documentation-only change may skip the compile jobs. A code change
- * may skip a job in `PLANNED_SKIPS` only when the plan output named beside it
- * is an explicit `false` (`scripts/ci-plan.mjs`). Nothing may skip the jobs in
- * `ALWAYS_RUN`, and a failure is a failure either way.
- *
- * The decision is `evaluateChecks`. The process prints that result as JSON on
- * stdout and the failures on stderr, and exits non-zero when the result is not
- * ok. `NEEDS` is `toJSON(needs)` from the workflow.
- */
 import { pathToFileURL } from "node:url"
 
-/** Jobs that have no documentation-only guard. A skip here is a missed check. */
 export const ALWAYS_RUN = ["changes", "state-models", "workflows"]
 
 export const PLANNED_SKIPS = {
@@ -43,10 +29,6 @@ function jobResult(outcome) {
   return typeof outcome.result === "string" ? outcome.result : "missing"
 }
 
-/**
- * @param {unknown} needs GitHub's `needs` context for this job.
- * @returns {{ ok: boolean, failures: { job: string, result: string, reason: string }[] }}
- */
 export function evaluateChecks(needs) {
   if (needs === null || typeof needs !== "object" || Array.isArray(needs)) {
     return {

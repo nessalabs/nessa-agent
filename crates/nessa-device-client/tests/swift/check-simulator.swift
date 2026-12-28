@@ -1,7 +1,6 @@
 import Foundation
 import SwiftUI
 
-/// Disposable verification app. No gateway connection, enrollment or user data.
 @main struct NativeSessionCheckApp: App {
     var body: some Scene { WindowGroup { NativeSessionCheckView() } }
 }

@@ -1,13 +1,11 @@
 import type { ConnectedClient, NessaConnectionClosedError } from "@nessa/client"
 import { link, standalone, type Link, type LinkEvent } from "./link.js"
 
-/** What the dashboard needs of a connected client. */
 export type DashboardClient = Pick<
   ConnectedClient,
   "connection" | "sessions" | "close" | "onClose"
 >
 
-/** What the dashboard shows: its own count, and Nessa's when linked. */
 export interface Summary {
   readonly link: Link["phase"]
   readonly tasks: number
@@ -21,10 +19,6 @@ export function revokedError(error: unknown): boolean {
   return closeReason === "credential_revoked" || revokedError(cause)
 }
 
-/**
- * A small program that works on its own and, given a key, also shows what
- * Nessa says. It holds at most one client: the one its current link opened.
- */
 export class Dashboard {
   #link: Link = standalone
   #client?: DashboardClient

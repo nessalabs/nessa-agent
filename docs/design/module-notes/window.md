@@ -704,3 +704,43 @@ worse: a percentage that changes a hundred times would be announced a hundred
 times, over whatever else is being read. The two endings are the parts worth
 interrupting for, and only the refusal is one this tab shows — success is the
 app restarting.
+
+## `src/desktop/widgets/app/sandbox/proxy.html`
+
+The sandbox proxy for MCP Apps (MCP Apps 2026-01-26, *Sandbox proxy*).
+
+Served on an origin of its own, never the window's: by a listener of its
+own in the browser build (`app/sandbox/serve.ts`) and by the
+`nessa-sandbox` scheme in the desktop app (`src-tauri/src/app_sandbox.rs`).
+The window frames it with `sandbox="allow-scripts allow-same-origin"`.
+
+It decides no policy: the host writes it (`app/model/csp.ts`). It says it is
+ready; it applies the policy the host hands it to its own document, before
+anything else, so its `frame-src` holds the app's frame wherever the app
+navigates it; it loads the one document the host hands it into the app's
+frame, with `sandbox="allow-scripts"` (an opaque origin: the app reaches
+neither this document, nor any other app's, nor storage), which inherits
+the policy and carries it too; and it relays messages between the two. What
+it enforces itself is the relay: only the host (its parent) and the app (its
+frame) are heard; nothing is relayed before the document; methods under
+`ui/notifications/sandbox-` are the host's and this proxy's — none is
+relayed from the host to the app, and of the app's only the CSP reporter's
+is passed on; and the app's departure, after which nothing more is relayed
+and the frame is removed. The departure is the proxy's own reading of the
+frame (design L32). Each document of the frame says which it is — its
+reporter, first in it, mints an id the document cannot read and says it
+at once and in answer to each numbered check (only one the browser
+delivered from this proxy) — and the first is pinned: a document naming
+itself as another (a reload) is a departure. At every `load` of the frame,
+heard here where nothing the app runs can reach, the proxy sends a check;
+a document that does not answer it as the pinned one by the time the host
+gives (an error page, a blank one, a rewritten one) is a departure. A
+`load` alone is not one: WebKit fires one for a move to a fragment. Every
+answer carries the token this proxy minted for the frame and wrote into
+the reporter alone, as does the reporter's word on `pagehide` (the browser
+no longer names the sender of a document that has gone), which says it
+sooner while the app leaves the reporter in place. What its own policy
+blocks, it reports the same way.
+`verification/desktop/scripts/mcp-apps.mjs --only
+escape-navigate,escape-refresh,escape-rewrite,departures,departures-back,forge`
+holds each.

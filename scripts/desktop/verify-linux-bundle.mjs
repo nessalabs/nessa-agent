@@ -1,13 +1,3 @@
-/**
- * What a Linux build must hold before it is published.
- *
- * The `.deb` carries the fingerprinted runtime where the app looks for it —
- * `usr/lib/<productName>/runtime`, the Linux `resource_dir` in tauri-utils —
- * and declares the libraries the app needs at run time. It is the one Linux
- * bundle built (`release-assets.mjs` says why there is no AppImage). Nothing
- * is code-signed on Linux; the updater's `.sig` is checked when a release is
- * staged.
- */
 import { execFileSync } from "node:child_process"
 import {
   existsSync,
@@ -25,20 +15,10 @@ import { verifyRuntimeFingerprint } from "./runtime-fingerprint.mjs"
 import { verifyRuntimeLayout } from "./runtime-layout.mjs"
 import { PANEL_BINARY } from "./panel-bundle.mjs"
 
-/** What an installed `.deb` cannot run without, stated here rather than read
- * from the config under test: the WebKitGTK the app links (wry's
- * `webkit2gtk-4.1`), without which it cannot open a window, and the indicator
- * library the tray loads with `dlopen`, without which it cannot make a tray. */
 export const REQUIRED_DEB_PACKAGES = ["libwebkit2gtk-4.1-0", "libayatana-appindicator3-1"]
 
-/** The binary each installed app runs in, beside Nessa's own. */
 export const APP_HOST = "nessa-app-host"
 
-/** The package names a `Depends` field requires, alternatives included.
- *
- * `a (>= 1) | b, c` requires `a` or `b`, and `c`. Each clause is kept as the
- * list of names that satisfy it, versions dropped: this check is about what
- * is declared, and the version is the bundler's business. */
 export function dependencyClauses(field) {
   return field
     .split(",")
@@ -51,18 +31,11 @@ export function dependencyClauses(field) {
     .filter((clause) => clause.length > 0)
 }
 
-/** Each required package no clause of `field` names. */
 export function missingDependencies(field, required) {
   const declared = new Set(dependencyClauses(field).flat())
   return required.filter((name) => !declared.has(name))
 }
 
-/** The one candidate this build wrote: modified no earlier than the second
- * the build started. The version is not predicted: a build can merge another
- * one through `--config` (the updater harness builds an older app that way),
- * and a package an earlier build left under another version is not this
- * build's, whatever it is named. Which names are candidates is
- * `packageBuiltIn`'s to decide. */
 export function builtPackage(candidates, startedAt, pattern) {
   if (!Number.isFinite(startedAt))
     throw new Error(`The build's start is not a time: ${startedAt}`)
@@ -76,9 +49,6 @@ export function builtPackage(candidates, startedAt, pattern) {
   return built[0].name
 }
 
-/** The package this build wrote under `bundle`, for a `linuxBundles` pattern
- * whose version is `*`. Only names that could be the package are examined, so
- * an unrelated entry that vanishes mid-listing cannot fail the check. */
 export function packageBuiltIn(bundle, pattern, startedAt) {
   const directory = resolve(bundle, dirname(pattern))
   const [prefix, suffix] = basename(pattern).split("*")
@@ -88,11 +58,6 @@ export function packageBuiltIn(bundle, pattern, startedAt) {
   return join(directory, builtPackage(entries, startedAt, basename(pattern)))
 }
 
-/** What the build that ran this made, and when it began.
- *
- * Only as part of a build: `pnpm app:build` says both, and which package is
- * this build's is decided by when it was written (`builtPackage`), whatever
- * its version. It verifies the .deb alone, and refuses to be told otherwise. */
 export function buildSelection(environment) {
   const selected = environment.NESSA_BUILD_BUNDLES
   const started = environment.NESSA_BUILD_STARTED
@@ -126,9 +91,6 @@ function dpkgDeb(run, args, options) {
   }
 }
 
-/** Check one `.deb`: it declares what the app needs to run, and the runtime
- * inside it matches its fingerprint. `run` is `dpkg-deb`'s runner, a stand-in
- * in tests. */
 export function verifyDeb(path, { productName, run = execFileSync }) {
   const field = dpkgDeb(run, ["--field", path, "Depends"], { encoding: "utf8" })
   const missing = missingDependencies(field, REQUIRED_DEB_PACKAGES)
