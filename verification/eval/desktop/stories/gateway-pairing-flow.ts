@@ -89,7 +89,7 @@ export default story(
     await samePersonCheckbox.uncheck()
     assert.equal(await samePersonCheckbox.isChecked(), false)
 
-    await page.getByRole("button", { name: "Back", exact: true }).click()
+    await page.getByRole("button", { name: "Devices", exact: true }).click()
     await waitFor(
       () => page.locator(DEVICES_ADD_ACTION).count(),
       (count) => count === 1,

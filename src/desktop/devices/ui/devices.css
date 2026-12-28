@@ -360,30 +360,46 @@ button.devices-tile:focus-visible,
   max-width: 720px;
 }
 
-.devices-gateway-field {
-  display: grid;
-  gap: 8px;
-  margin-block: 16px;
+.devices-gateway-page {
+  outline: none;
 }
+
+.devices-gateway-step {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.devices-gateway-page [data-slot="settings-row-content"] {
+  padding-inline-start: 46px;
+}
+
+.devices-gateway-page .mark-tile {
+  color: var(--desktop-muted);
+}
+
+.devices-gateway-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
 .devices-gateway-command {
+  margin: 0;
+  font-family: var(--nessa-font-mono);
+  font-size: var(--desktop-text-footnote);
+  line-height: 1.5;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
-.devices-gateway-page > button {
-  align-self: flex-start;
-}
-.devices-gateway-input {
-  width: 100%;
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--desktop-radius-sm);
-  background: var(--background);
-  color: var(--foreground);
-}
-.devices-gateway-input:focus-visible {
-  outline: var(--desktop-focus-outline);
-  outline-offset: 2px;
+.devices-gateway-code {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--nessa-font-mono);
 }
 
 .devices-tile-figure.cloud-mark {

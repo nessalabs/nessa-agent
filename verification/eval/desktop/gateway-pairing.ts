@@ -98,8 +98,8 @@ export async function invitationLifecycle(
   )
   const choiceText = (await page.locator(GATEWAY_PAIRING_CHOICE).textContent()) ?? ""
   assert.ok(
-    choiceText.includes("no person link"),
-    `default invitation must show no person link, got: ${choiceText}`,
+    choiceText.includes("Not marked as yours"),
+    `default invitation must show it is not marked as yours, got: ${choiceText}`,
   )
 
   await page.getByRole("button", { name: "Cancel invitation", exact: true }).click()
@@ -110,7 +110,7 @@ export async function invitationLifecycle(
     "cancelling invitation to clear pending list",
   )
 
-  await page.getByRole("button", { name: "Back", exact: true }).click()
+  await page.getByRole("button", { name: "Devices", exact: true }).click()
   await waitFor(
     () => page.locator(DEVICES_ADD_ACTION).count(),
     (count) => count === 1,
@@ -174,14 +174,10 @@ export async function invitationLifecycle(
 
   await page.reload()
   await enterAddGateway()
-  await page
-    .getByRole("button", { name: "Resume owner invitations", exact: true })
-    .click()
+  await page.getByRole("checkbox", { name: "Both gateways belong to me" }).check()
   await page.getByLabel("Owner access token").fill(ownerToken)
   await page.getByRole("button", { name: "Continue", exact: true }).click()
-  const resumeBtn = page.getByRole("button", {
-    name: new RegExp(`Resume ${invitationHex}`),
-  })
+  const resumeBtn = page.locator(`[data-gateway-pending="${invitationHex}"] button`)
   await waitFor(
     () => resumeBtn.count(),
     (count) => count === 1,
@@ -197,7 +193,7 @@ export async function invitationLifecycle(
   )
   const resumedChoice = (await page.locator(GATEWAY_PAIRING_CHOICE).textContent()) ?? ""
   assert.ok(
-    resumedChoice.includes("same person"),
+    resumedChoice.includes("Both gateways are yours"),
     `resumed invitation kept same person choice, got: ${resumedChoice}`,
   )
   assert.equal(

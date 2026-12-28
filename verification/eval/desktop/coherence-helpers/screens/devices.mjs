@@ -1,5 +1,18 @@
 import { TOASTS, SSH_HOSTS, advancedDevices } from "../shared.mjs"
 
+const GATEWAY_PAIRING = [
+  "src/desktop/devices/ui/add-gateway.tsx",
+  "src/desktop/devices/ui/add-gateway-cards.tsx",
+  "src/desktop/devices/ui/devices.css",
+  "src/desktop/devices/fixture/preview.tsx",
+]
+
+async function openGatewayPairing(page) {
+  await page.locator('[data-devices-action="add"]').click()
+  await page.locator('[data-devices-add="gateway"]').click()
+  await page.locator('[data-devices-page="add-gateway"]').waitFor()
+}
+
 export const screens = [
   {
     name: "devices-introduced",
@@ -105,6 +118,55 @@ export const screens = [
       await page.locator("[data-ssh-host-page]").first().waitFor()
     },
     sources: SSH_HOSTS,
+  },
+  {
+    name: "devices-gateway-choice",
+    page: "/devices-preview.html?pairing=off",
+    ready: '[data-devices-action="add"]',
+    size: { width: 1280, height: 860 },
+    open: async (page) => {
+      await openGatewayPairing(page)
+      await page.getByRole("checkbox").check()
+    },
+    sources: GATEWAY_PAIRING,
+  },
+  {
+    name: "devices-gateway-unfinished",
+    page: "/devices-preview.html?pairing=unfinished",
+    ready: '[data-devices-action="add"]',
+    size: { width: 1280, height: 860 },
+    open: async (page) => {
+      await openGatewayPairing(page)
+      await page.getByRole("button", { name: "Continue" }).click()
+      await page.locator("[data-gateway-pending]").first().waitFor()
+    },
+    sources: GATEWAY_PAIRING,
+  },
+  {
+    name: "devices-gateway-invitation",
+    page: "/devices-preview.html?pairing",
+    ready: '[data-devices-action="add"]',
+    size: { width: 1280, height: 860 },
+    open: async (page) => {
+      await openGatewayPairing(page)
+      await page.getByRole("button", { name: "Continue" }).click()
+      await page.getByRole("button", { name: "Create invitation" }).click()
+      await page.locator("[data-gateway-code]").waitFor()
+    },
+    sources: GATEWAY_PAIRING,
+  },
+  {
+    name: "devices-gateway-fingerprint",
+    page: "/devices-preview.html?pairing=unfinished",
+    ready: '[data-devices-action="add"]',
+    size: { width: 1280, height: 860 },
+    open: async (page) => {
+      await openGatewayPairing(page)
+      await page.getByRole("button", { name: "Continue" }).click()
+      await page.locator("[data-gateway-pending] button").first().click()
+      await page.locator("[data-gateway-fingerprint]").waitFor()
+    },
+    sources: GATEWAY_PAIRING,
   },
   {
     name: "devices-phone-notice",

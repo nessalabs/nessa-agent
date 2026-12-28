@@ -178,6 +178,7 @@ export default function DevicesView() {
         gateway={gateway.gatewayPairing}
         onBack={list}
         port={listeningPort(devices.listening)}
+        linking={devices.hub === undefined || devices.listening !== undefined}
       />
     )
   if (page.kind === "ssh-host") return <SshHostPage alias={page.alias} onBack={list} />

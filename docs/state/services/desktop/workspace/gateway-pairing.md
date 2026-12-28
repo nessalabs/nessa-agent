@@ -8,6 +8,7 @@ parent: desktop-workspace
 summary: Choose before creating a code, authenticate the Human separately, and recover canonical invitations after uncertain replies.
 sources:
   - src/desktop/devices/ui/add-gateway.tsx
+  - src/desktop/devices/ui/add-gateway-cards.tsx
   - src/desktop/devices/ui/add-gateway.test.tsx
   - src/desktop/devices/ui/gateway-invitation.ts
   - src/desktop/devices/ui/gateway-invitation.test.ts
@@ -36,30 +37,36 @@ is Human. An administrator role or a caller label cannot supply that fact.
 ```mermaid
 stateDiagram-v2
     [*] --> Choosing
-    Choosing --> SigningIn: New true or Resume owner [explicit token]
-    Choosing --> PairingPage: New false or Resume panel
+    Choosing --> SigningIn: Continue, both mine [explicit token]
+    Choosing --> PairingPage: Continue, not marked
     SigningIn --> PairingPage: Same gateway, organization and audience
     SigningIn --> Choosing: Refused or closed
     state "Pairing page" as PairingPage {
         [*] --> Reading
         Reading --> Ready: Pending invitations answered
         Reading --> Unconfirmed: Read unavailable
-        Ready --> Creating: Explicit create [new only]
+        Ready --> Creating: Explicit create
         Creating --> Invitation: Canonical invitation and one-use code
         Creating --> Unconfirmed: Answer lost or refused
-        Unconfirmed --> Reading: Read pending invitations
+        Unconfirmed --> Reading: Try again
         Ready --> Invitation: Resume and read fresh nonterminal status
         Ready --> Removing: Resume fresh unfinished terminal
         Invitation --> Invitation: Read or retryable approval
         Invitation --> CannotComplete: Permanent approval outcome
     }
-    PairingPage --> Choosing: Back, End, pagehide or UI deadline
+    PairingPage --> Choosing: Back, Start over, pagehide or UI deadline
     Ready --> Receipt: Resume fresh complete terminal
     Invitation --> Receipt: Approval completes or terminal observed
     CannotComplete --> Receipt: Explicit cancel answered
     Removing --> Receipt: Explicit Finish removal answered
     Receipt --> [*]
 ```
+
+Continue is the only action before sign-in. The gateway lists pending invitations
+to the identity that created them, so the same choice that made an invitation
+finds it again under Unfinished. Resuming never asks for or changes its saved
+choice. When the gateway reports no pairing listener, the page says linking is
+off and opens Settings.
 
 The chart follows the page’s operation, not the registry phase machine. An
 uncertain read does not change the canonical phase.
@@ -73,7 +80,7 @@ not claim the native cleanup committed.
 Status, one-use code, exact approval outcome and the keyed fingerprint are one
 immutable selected-invitation value. Create and explicit resume replace it; reads
 carry details only for the same invitation, and fingerprints match both the
-invitation and claimed key. End, pagehide and the UI deadline clear the whole
+invitation and claimed key. Start over, pagehide and the UI deadline clear the whole
 value, preventing a later invitation from inheriting an old permanent outcome.
 This is UI presentation data, not a second registry or admission lifecycle.
 
@@ -106,7 +113,7 @@ The existing Linked devices credential revoke removes attribution.
 The page clears its token input on submission and retains no application storage
 or URL credential. Its separate client disables reconnect. Completion, observed
 terminal status,
-End pairing sign-in, navigation, pagehide and the scheduled ten-minute UI timer
+Start over, navigation, pagehide and the scheduled ten-minute UI timer
 close that client. The timer depends on the browser event loop and does not
 expire credentials or impose a server session TTL. Aborting connection or
 identity reads promptly detaches this scope from shared panel work; late owned
