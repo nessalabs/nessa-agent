@@ -126,3 +126,28 @@ test("rejects multiline folded and literal YAML secret expressions in env blocks
   assert.match(violations[1], /job-level env/)
   assert.match(violations[2], /job-level env/)
 })
+
+test("rejects flow-style env mappings with secrets at workflow and job scope", () => {
+  const workflow = [
+    "env: { TOP_TOKEN: '${{ secrets.TOP_TOKEN }}' }",
+    "jobs:",
+    "  inline:",
+    "    runs-on: ubuntu-latest",
+    "    env: { JOB_TOKEN: '${{ secrets.JOB_TOKEN }}' }",
+    "    steps:",
+    "      - run: echo ok",
+    "  multiline_flow:",
+    "    runs-on: ubuntu-latest",
+    "    env: {",
+    "      MULTI_TOKEN: '${{ secrets.MULTI_TOKEN }}'",
+    "    }",
+    "    steps:",
+    "      - run: echo ok",
+  ].join("\n")
+
+  const violations = workflowSecurityViolations(".github/workflows/release.yml", workflow)
+  assert.equal(violations.length, 3)
+  assert.match(violations[0], /workflow-level env/)
+  assert.match(violations[1], /job-level env/)
+  assert.match(violations[2], /job-level env/)
+})

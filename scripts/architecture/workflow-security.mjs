@@ -74,30 +74,54 @@ export function workflowSecurityViolations(relativePath, text) {
     if (isWorkflow) {
       if (indent === 0) {
         inJobs = trimmed === "jobs:"
-        if (trimmed === "env:") {
+        const envMatch = /^env:(?:\s+(.*))?$/.exec(trimmed)
+        if (envMatch) {
           envScope = "workflow"
           envIndent = 0
           envKeyIndent = -1
+          if (envMatch[1]) {
+            envEntry = {
+              scope: envScope,
+              lineNumber,
+              lines: [envMatch[1]],
+              blockScalar: false,
+            }
+          }
         }
-      } else if (inJobs && indent === 4 && trimmed === "env:") {
-        envScope = "job"
-        envIndent = 4
-        envKeyIndent = -1
+      } else if (inJobs && indent === 4) {
+        const envMatch = /^env:(?:\s+(.*))?$/.exec(trimmed)
+        if (envMatch) {
+          envScope = "job"
+          envIndent = 4
+          envKeyIndent = -1
+          if (envMatch[1]) {
+            envEntry = {
+              scope: envScope,
+              lineNumber,
+              lines: [envMatch[1]],
+              blockScalar: false,
+            }
+          }
+        }
       }
     }
 
     if (envScope !== null && indent > envIndent) {
-      if (envKeyIndent === -1) envKeyIndent = indent
-      if (indent <= envKeyIndent) {
-        flushEnvEntry()
-        envEntry = {
-          scope: envScope,
-          lineNumber,
-          lines: [stripped],
-          blockScalar: /:\s*[|>][+-]?\d*\s*$/.test(stripped),
+      if (envEntry && envKeyIndent === -1) {
+        envEntry.lines.push(stripped)
+      } else {
+        if (envKeyIndent === -1) envKeyIndent = indent
+        if (indent <= envKeyIndent) {
+          flushEnvEntry()
+          envEntry = {
+            scope: envScope,
+            lineNumber,
+            lines: [stripped],
+            blockScalar: /:\s*[|>][+-]?\d*\s*$/.test(stripped),
+          }
+        } else if (envEntry) {
+          envEntry.lines.push(envEntry.blockScalar ? raw : stripped)
         }
-      } else if (envEntry) {
-        envEntry.lines.push(envEntry.blockScalar ? raw : stripped)
       }
     }
 
