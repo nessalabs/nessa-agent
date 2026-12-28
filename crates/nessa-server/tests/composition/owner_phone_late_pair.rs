@@ -1,5 +1,6 @@
 use super::*;
 use crate::composition::conversation_receivers::ConversationReceivers;
+use crate::test_common::{clock::AtomicClock, http::ServedProduct};
 use nessa_auth::{
     application::ports::{AccessError, AccessReader, Clock},
     domain::ResourceId,
@@ -22,17 +23,11 @@ use nessa_device_pairing::{
 use std::{
     net::{Shutdown, TcpStream},
     sync::{
-        atomic::{AtomicU64, AtomicUsize, Ordering},
+        atomic::{AtomicUsize, Ordering},
         mpsc, Mutex,
     },
 };
 use tokio::sync::oneshot;
-struct Time(AtomicU64);
-impl Clock for Time {
-    fn unix_milliseconds(&self) -> u64 {
-        self.0.load(Ordering::SeqCst)
-    }
-}
 struct HeldPair {
     real: ConversationReceivers,
     entered: Mutex<Option<oneshot::Sender<ReceiverOutcome>>>,
@@ -121,7 +116,7 @@ async fn signed_owner_phone_lost_observer_retains_late_pair_and_first_expiry_unt
     let sign_in = Arc::new(SignInStore::new(Arc::clone(&registry)));
     let devices = Arc::new(DeviceStore::new(Arc::clone(&registry)));
     let token = credential(&registry);
-    let clock = Arc::new(Time(AtomicU64::new(SystemClock.unix_milliseconds())));
+    let clock = AtomicClock::arc(SystemClock.unix_milliseconds());
     #[cfg(windows)]
     let parent = namespace.root();
     #[cfg(not(windows))]
@@ -198,13 +193,8 @@ async fn signed_owner_phone_lost_observer_retains_late_pair_and_first_expiry_unt
         Arc::new(|| Box::new(OsEntropy)),
     ));
     let state = paired(product(registry.clone()), commands);
-    let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = socket.local_addr().unwrap();
-    let serving = tokio::spawn(async move {
-        axum::serve(socket, crate::server::entrypoint::http::router(state))
-            .await
-            .unwrap()
-    });
+    let serving = ServedProduct::start(state).await;
+    let address = serving.address();
     let params = tokio::task::block_in_place(|| {
         let mut client = ProductClient::connect(address, &token);
         signed(&mut client, 81)
@@ -239,7 +229,7 @@ async fn signed_owner_phone_lost_observer_retains_late_pair_and_first_expiry_unt
         devices.clone().acquire_stage(original_id),
         Err(PairingStoreError::StageOccupied)
     ));
-    clock.0.store(staging.expires_at_ms() + 1, Ordering::SeqCst);
+    clock.set(staging.expires_at_ms() + 1);
     let terminal = tokio::task::block_in_place(|| {
         let mut client = ProductClient::connect(address, &token);
         client.ok("phones.authorize", params.clone())
@@ -305,6 +295,5 @@ async fn signed_owner_phone_lost_observer_retains_late_pair_and_first_expiry_unt
         .unwrap()
         .unwrap()
         .unwrap();
-    serving.abort();
-    let _ = serving.await;
+    serving.shutdown().await;
 }

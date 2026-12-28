@@ -1,12 +1,9 @@
 use super::*;
-use nessa_auth::application::dto::{
-    CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
-    OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
-};
+use crate::test_common::bootstrap::OwnerBootstrap;
 use nessa_auth::application::ports::CredentialEvidence;
 use nessa_auth::application::session::{AuthenticateAppSession, AuthenticateSession};
 use nessa_auth::domain::AudienceId;
-use nessa_auth_adapters::local::{BootstrapRequest, RegistryFile};
+use nessa_auth_adapters::local::RegistryFile;
 use nessa_types::app_rights::PluginRight;
 
 struct Registry {
@@ -72,32 +69,7 @@ async fn registry() -> Registry {
     let file = Arc::new(RegistryFile::open(&auth, "credentials.json", policy.clone()).unwrap());
     let store = Arc::new(SignInStore::new(Arc::clone(&file)));
     let bootstrap = store
-        .bootstrap(BootstrapRequest {
-            gateway_id: "gateway".into(),
-            organization: OrganizationInputDto { id: "org".into() },
-            principal: PrincipalInputDto {
-                id: "owner".into(),
-                kind: PrincipalKindDto::Human,
-                display_name: Some("Ada".to_owned()),
-            },
-            membership: MembershipInputDto {
-                id: "member".into(),
-                principal_id: "owner".into(),
-                organization_id: "org".into(),
-                role: MembershipRoleDto::Admin,
-                state: MembershipStateDto::Active,
-            },
-            credential_id: "credential".into(),
-            issued_at: SystemClock.unix_seconds() - 1,
-            expires_at: None,
-            grants: vec![CredentialGrantDto {
-                action: "plugins.manage".into(),
-                resource: ResourceDto {
-                    organization_id: "org".into(),
-                    id: "gateway".into(),
-                },
-            }],
-        })
+        .bootstrap(OwnerBootstrap::new(SystemClock.unix_seconds() - 1, ["plugins.manage"]).build())
         .unwrap();
     let owner = AuthenticateSession {
         policy: policy.as_ref(),

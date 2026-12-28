@@ -1,6 +1,6 @@
 use super::*;
 use crate::conversation::application::background_tasks::BackgroundRun;
-use nessa_auth::application::ports::Clock;
+use crate::test_common::clock::FixedClock;
 use nessa_conversation_stores::infrastructure::ShepherdBackgroundTasks;
 use nessa_gateway_machines::named_secrets::{
     application::{Asked, KeptIn, NewSecret, Progress, SecretAct, SecretAudit, SecretEvent},
@@ -12,14 +12,6 @@ use std::sync::Mutex;
 const KEY: &str = "sk-made-up-0123456789-abcdef-0123";
 const NEXT: &str = "el-made-up-fedcba9876543210-32100";
 const CHAT: &str = "11111111-1111-4111-8111-111111111111";
-
-struct Noon;
-
-impl Clock for Noon {
-    fn unix_milliseconds(&self) -> u64 {
-        43_200_000
-    }
-}
 
 struct NoVault;
 
@@ -66,7 +58,7 @@ async fn holding(keys: &[(&str, &str)]) -> (NamedSecrets, Arc<Record>) {
         Arc::new(StoredRing::new(Arc::new(NoVault))),
         policy,
         record.clone(),
-        Arc::new(Noon),
+        Arc::new(FixedClock(43_200_000)),
     );
     for (key, value) in keys {
         let new = NewSecret {

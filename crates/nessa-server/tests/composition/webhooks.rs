@@ -1,12 +1,7 @@
 use super::*;
+use crate::test_common::clock::FixedClock;
 use nessa_auth_adapters::cedar::CedarPolicyEvaluator;
 use serde_json::{json, Value};
-struct Time;
-impl Clock for Time {
-    fn unix_milliseconds(&self) -> u64 {
-        2_000
-    }
-}
 struct Fixture {
     _root: tempfile::TempDir,
     directory: std::path::PathBuf,
@@ -40,7 +35,7 @@ impl Fixture {
             &self.directory,
             self.credentials.clone(),
             self.credentials.clone(),
-            Arc::new(Time),
+            Arc::new(FixedClock(2_000)),
         )
         .await
     }
