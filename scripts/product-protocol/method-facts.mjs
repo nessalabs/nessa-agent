@@ -161,8 +161,8 @@ export function changesWithoutRequestId(facts) {
   )
 }
 
-export function typescriptMethodRules(facts, { ordinaryMs, travelMs }) {
-  const rows = Object.entries(facts)
+export function typescriptMethodRuleRows(facts) {
+  return Object.entries(facts)
     .filter(
       ([, { changes, repeat, requestId, errors, answeredWithin }]) =>
         !changes ||
@@ -175,6 +175,10 @@ export function typescriptMethodRules(facts, { ordinaryMs, travelMs }) {
       ([method, { anyErrorDetails: _, ...rule }]) =>
         `  ${JSON.stringify(method)}: ${JSON.stringify(rule)},`,
     )
+}
+
+export function typescriptMethodRules(facts, { ordinaryMs, travelMs }) {
+  const rows = typescriptMethodRuleRows(facts)
   return `/** What a caller may do about a method when its answer is lost. */
 export interface ProductMethodRule {
   readonly changes: boolean

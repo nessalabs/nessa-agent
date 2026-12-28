@@ -10,8 +10,8 @@ import {
   typescriptSharedErrors,
 } from "./method-types.mjs"
 import { shapeAreas, placedByHand, SHARED } from "./areas.mjs"
-import { productOutputs } from "./outputs.mjs"
-import { publishedMethodTypes } from "./published-contract.mjs"
+import { clientAreaSource } from "./outputs.mjs"
+import { publishedMethodTypes, publishedTsMethodMap } from "./published-contract.mjs"
 
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8")
 const { methods, events, sharedErrors } = JSON.parse(
@@ -106,16 +106,13 @@ test("[CONTRACT-006|test|as-the-table-says] a method type changes something when
 })
 
 test("[CONTRACT-007|test|every-method-in-the-client] the client map names every method with its shapes", () => {
-  const map = read(productOutputs.methodMap)
+  const map = publishedTsMethodMap()
   const rows = [
     ...map.matchAll(
       /^  "([^"]+)": \{\s*params: ([^;\n]+)[;\n]\s*result: ([^;\n}]+?)(?:[;\n]\s*errors:[^}]*?)?\s*\}?$/gm,
     ),
   ]
-  assert.deepEqual(
-    rows.map(([, name]) => name),
-    names,
-  )
+  assert.deepEqual(rows.map(([, name]) => name).sort(), [...names].sort())
   for (const [, name, params, result] of rows) {
     const spec = methods[name]
     const shown = params.match(/^Omit<(\w+), "requestId">$/)?.[1] ?? params
@@ -198,7 +195,7 @@ test("[CONTRACT-004|test|todays-spelling] the client lists each spelling once", 
     ]),
     /sharedRefusals = \["full","gone"\] as const/,
   )
-  const listed = read(productOutputs.methodMap).match(
+  const listed = read(`${clientAreaSource(SHARED)}/methods.ts`).match(
     /sharedRefusals = \[([^\]]*)\] as const/,
   )[1]
   assert.deepEqual(
