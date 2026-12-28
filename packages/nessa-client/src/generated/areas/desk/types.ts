@@ -813,7 +813,7 @@ export interface BrowserVisitedPage {
   /** When the page was last visited. */
   visitedAtMs: number
 }
-/** What the desktop's browser has open and visited last (window.publishBrowserPages), sent by the desktop window whenever it changes. Each call replaces what the same connection said before, and all of it is forgotten when the connection ends. Private tabs are never sent. */
+/** What the desktop's browser has open and visited last (window.publishBrowserPages), sent by the desktop window whenever it changes. Each call replaces what the same window said before, and all of it is forgotten when the connection ends. Private tabs are never sent. */
 export interface WindowPublishBrowserPagesParams {
   /** Names this call. A repeat says the same again. */
   requestId: string
@@ -828,7 +828,7 @@ export interface WindowPublishBrowserPagesParams {
   /** False when tabs or visits were left out. */
   complete: boolean
 }
-/** List a project's browser pages (browserPages.list): its open tabs, then what the browser visited last, for the caller's own desktop. Empty while no desktop window is connected. */
+/** List a project's browser pages (browserPages.list): its open tabs, then what the browser visited last, for the caller's own desktop. Empty while Nessa isn't running there; a window that is only hidden still counts. */
 export interface BrowserPagesListParams {
   /** The project, one projects.list returns. */
   projectId: string

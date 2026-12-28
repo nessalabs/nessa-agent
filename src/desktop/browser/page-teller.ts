@@ -1,4 +1,4 @@
-import type { ClientGroups } from "@nessa/client/internal"
+import { browserPageBounds, type ClientGroups } from "@nessa/client/internal"
 import {
   latestSender,
   type WatchedClient,
@@ -81,6 +81,7 @@ export function pageTeller(options: {
       visits: rows,
       more: history?.more ?? true,
       firstSeen: (tab) => seen.get(`${tab.key} ${tab.url}`) ?? since,
+      limits: browserPageBounds,
     })
     const said = JSON.stringify(pages)
     if (said === told) {

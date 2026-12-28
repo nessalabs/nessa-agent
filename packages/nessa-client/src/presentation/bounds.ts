@@ -20,6 +20,13 @@ export const issueBounds = {
   textBytes: bounds.maxIssueTextBytes,
 } as const
 
+export const browserPageBounds = {
+  pages: bounds.maxBrowserPages,
+  idCharacters: bounds.maxBrowserPageIdCharacters,
+  titleCharacters: bounds.maxBrowserPageTitleCharacters,
+  addressCharacters: bounds.maxBrowserPageAddressCharacters,
+} as const
+
 export const artifactBounds = {
   nameBytes: bounds.maxArtifactNameBytes,
   quoteBytes: bounds.maxArtifactQuoteBytes,

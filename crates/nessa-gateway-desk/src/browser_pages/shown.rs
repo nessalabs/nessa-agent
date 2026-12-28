@@ -2,16 +2,15 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
+use nessa_contract_desk::limits::{
+    MAX_BROWSER_PAGES, MAX_BROWSER_PAGE_ADDRESS_CHARACTERS, MAX_BROWSER_PAGE_ID_CHARACTERS,
+    MAX_BROWSER_PAGE_TITLE_CHARACTERS,
+};
 use nessa_contract_desk::shapes::WindowPublishBrowserPagesParams;
 use nessa_conversation_core::channel_id::is_valid_channel_id;
 use nessa_gateway_frame::{ConnectionId, Opened, UntilItEnds};
 
-use super::MOST_PAGES;
 use crate::window_methods::{names_a_window, LARGEST_WHOLE_NUMBER};
-
-const LONGEST_ID: usize = 256;
-const LONGEST_TITLE: usize = 256;
-const LONGEST_ADDRESS: usize = 2048;
 
 type Told = Arc<WindowPublishBrowserPagesParams>;
 
@@ -90,15 +89,15 @@ fn held(kept: &Kept) -> MutexGuard<'_, HashMap<ConnectionId, OfConnection>> {
 pub(super) fn is_shown(told: &WindowPublishBrowserPagesParams) -> bool {
     let page = |id: &str, title: &str, address: &str, visited_at_ms: u64| {
         let length = |text: &str| text.chars().count();
-        (1..=LONGEST_ID).contains(&length(id))
-            && length(title) <= LONGEST_TITLE
-            && (1..=LONGEST_ADDRESS).contains(&length(address))
+        (1..=MAX_BROWSER_PAGE_ID_CHARACTERS).contains(&length(id))
+            && length(title) <= MAX_BROWSER_PAGE_TITLE_CHARACTERS
+            && (1..=MAX_BROWSER_PAGE_ADDRESS_CHARACTERS).contains(&length(address))
             && visited_at_ms <= LARGEST_WHOLE_NUMBER
     };
     names_a_window(&told.window_id)
         && told.revision <= LARGEST_WHOLE_NUMBER
-        && told.tabs.len() <= MOST_PAGES
-        && told.visits.len() <= MOST_PAGES
+        && told.tabs.len() <= MAX_BROWSER_PAGES
+        && told.visits.len() <= MAX_BROWSER_PAGES
         && told.tabs.iter().all(|tab| {
             is_valid_channel_id(&tab.project_id)
                 && page(&tab.page_id, &tab.title, &tab.address, tab.visited_at_ms)

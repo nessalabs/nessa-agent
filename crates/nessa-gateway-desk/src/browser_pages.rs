@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
+use nessa_contract_desk::limits::MAX_BROWSER_PAGES;
 use nessa_contract_desk::methods::{
     BrowserPagesList, BrowserPagesListError, WindowPublishBrowserPages,
     WindowPublishBrowserPagesError,
@@ -20,8 +21,6 @@ use nessa_product_values::{shapes::EmptyResult, SharedRefusal, MAX_REQUEST_ID_BY
 use nessa_protocol::protocol::LISTED_ROOM_BYTES;
 
 use shown::{is_shown, Shown};
-
-pub const MOST_PAGES: usize = 200;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NoProject {
@@ -83,7 +82,7 @@ impl BrowserPagesArea {
         let mut listed: HashSet<String> = pages.iter().map(|page| page.address.clone()).collect();
         visited.retain(|page| listed.insert(page.address.clone()));
         pages.append(&mut visited);
-        let (pages, all) = fit(pages, MOST_PAGES, LISTED_ROOM_BYTES);
+        let (pages, all) = fit(pages, MAX_BROWSER_PAGES, LISTED_ROOM_BYTES);
         (pages, complete && all)
     }
 }

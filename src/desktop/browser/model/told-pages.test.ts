@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { mostPages, toldPages, type OpenTab, type VisitedPage } from "./told-pages"
+import { browserPageBounds } from "@nessa/client/internal"
+import { toldPages, type OpenTab, type VisitedPage } from "./told-pages"
 
 const project = "ch_aaaaaaaaaa"
 const tab = (url: string, title = "", key = `${project}/web:1`): OpenTab => ({
@@ -15,7 +16,14 @@ const visit = (id: number, url: string, title = ""): VisitedPage => ({
   at: id,
 })
 const told = (tabs: OpenTab[], visits: VisitedPage[], more = false) =>
-  toldPages({ windowId: "w", tabs, visits, more, firstSeen: () => 7 })
+  toldPages({
+    windowId: "w",
+    tabs,
+    visits,
+    more,
+    firstSeen: () => 7,
+    limits: browserPageBounds,
+  })
 const size = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length
 
 describe("what the browser tells the gateway", () => {
@@ -66,7 +74,7 @@ describe("what the browser tells the gateway", () => {
     expect(pages.visits[0]?.visitedAtMs).toBe(299)
     expect(pages.complete).toBe(false)
     const short = Array.from({ length: 300 }, (_, at) => visit(at, `https://a.com/${at}`))
-    expect(told([], short).visits).toHaveLength(mostPages)
+    expect(told([], short).visits).toHaveLength(browserPageBounds.pages)
     const everyTab = short.map((page) => tab(page.url, "", page.id))
     expect(told(everyTab, short).tabs[0]?.visitedAtMs).toBe(299)
     expect(told([], [], true).complete).toBe(false)
