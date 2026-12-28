@@ -12,7 +12,7 @@ use nessa_protocol::protocol::LISTED_ROOM_BYTES;
 
 use super::area::{Desk, Github};
 use super::refusals::{malformed, repository_named, unread};
-use super::rows::parse_issue;
+use super::rows::{parse_issue, within};
 
 const PER_PAGE: u32 = GithubReadKind::ISSUES_PER_PAGE;
 
@@ -115,19 +115,4 @@ async fn description(
     }
     let (body, truncated) = within(answer["body"].as_str().unwrap_or(""), LISTED_ROOM_BYTES);
     Ok(GithubGetDescriptionResult { body, truncated })
-}
-
-fn within(text: &str, room: usize) -> (String, bool) {
-    let mut used = 0;
-    for (at, letter) in text.char_indices() {
-        used += match letter {
-            '"' | '\\' | '\n' | '\r' | '\t' | '\u{8}' | '\u{c}' => 2,
-            '\0'..='\u{1f}' => 6,
-            _ => letter.len_utf8(),
-        };
-        if used > room {
-            return (text[..at].to_owned(), true);
-        }
-    }
-    (text.to_owned(), false)
 }

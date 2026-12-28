@@ -98,3 +98,106 @@ async fn cancelled_http_read_and_queued_read_release_disconnect() {
     );
     assert!(futures_util::poll!(Box::pin(listener.accept())).is_pending());
 }
+
+#[tokio::test]
+async fn spec_workarea_048_a_merge_is_put_to_github_with_the_head_and_the_method() {
+    use nessa_github::domain::{CommitSha, MergeMethod, PullMerge};
+    use nessa_github_access::{GithubChangeError, GithubNotChanged};
+    use tokio::io::AsyncWriteExt;
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}/", listener.local_addr().unwrap());
+    let app = GithubApp::parse(
+        &serde_json::to_vec(&serde_json::json!({
+            "clientId":"Iv1.disposable", "slug":"disposable", "webUrl":base, "apiUrl":base,
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    let fixture = Fixture::new();
+    *fixture.store.held.lock().unwrap() = Some(GithubSignIn {
+        account: octo(),
+        token: token("ghu_synthetic_http"),
+        refresh_token: None,
+    });
+    let connections = GithubConnections::load(
+        Arc::new(GithubHttps::new(app).unwrap()),
+        fixture.store.clone(),
+        fixture.store.clone(),
+        fixture.audit.clone(),
+        fixture.timer.clone(),
+        Arc::new(RunTasks),
+    )
+    .await;
+    let head = "0123456789abcdef0123456789abcdef01234567";
+    let answers = tokio::spawn(async move {
+        let mut asked = Vec::new();
+        for (status, body) in [
+            (
+                "409 Conflict",
+                serde_json::json!({"message": "Head branch was modified."}),
+            ),
+            (
+                "200 OK",
+                serde_json::json!({"head": {"sha": "f".repeat(40)}, "merged": false}),
+            ),
+        ] {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut request = Vec::new();
+            while !request.ends_with(b"\r\n\r\n") {
+                request.push(socket.read_u8().await.unwrap());
+            }
+            let headers = String::from_utf8(request).unwrap();
+            let length = headers
+                .lines()
+                .filter_map(|line| line.split_once(": "))
+                .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
+                .map_or(0, |(_, length)| length.parse().unwrap());
+            let mut sent = vec![0; length];
+            socket.read_exact(&mut sent).await.unwrap();
+            asked.push((
+                headers.lines().next().unwrap().to_owned(),
+                String::from_utf8(sent).unwrap(),
+            ));
+            let body = body.to_string();
+            let answer = format!(
+                "HTTP/1.1 {status}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            socket.write_all(answer.as_bytes()).await.unwrap();
+        }
+        asked
+    });
+    let merged = connections
+        .merge_pull(
+            caller("phone"),
+            "tap".into(),
+            GithubRepository::new("nessalabs", "nessa-agent").unwrap(),
+            PullMerge {
+                number: 8,
+                head: CommitSha::parse(head).unwrap(),
+                method: MergeMethod::Rebase,
+            },
+        )
+        .await;
+    assert_eq!(
+        merged,
+        Err(GithubChangeError::NotChanged(GithubNotChanged::HeadMoved))
+    );
+    let asked = tokio::time::timeout(Duration::from_secs(5), answers)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        asked[0].0,
+        "PUT /repos/nessalabs/nessa-agent/pulls/8/merge HTTP/1.1"
+    );
+    assert_eq!(
+        serde_json::from_str::<Value>(&asked[0].1).unwrap(),
+        serde_json::json!({"sha": head, "merge_method": "rebase"})
+    );
+    assert_eq!(
+        asked[1].0,
+        "GET /repos/nessalabs/nessa-agent/pulls/8 HTTP/1.1"
+    );
+}

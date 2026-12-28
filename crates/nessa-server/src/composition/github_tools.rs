@@ -85,7 +85,8 @@ fn error(error: GithubReadError) -> &'static str {
         GithubReadError::Api(
             GithubReadFailure::Moved
             | GithubReadFailure::TooLarge
-            | GithubReadFailure::InvalidAnswer,
+            | GithubReadFailure::InvalidAnswer
+            | GithubReadFailure::NotWritten(_),
         ) => "github_invalid_answer",
     }
 }

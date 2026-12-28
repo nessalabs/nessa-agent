@@ -223,6 +223,7 @@
       "list": "Read many things, a page at a time.",
       "lock": "Close until unlocked.",
       "mark": "Record that something happened.",
+      "merge": "Take a pull request's changes into its base branch.",
       "move": "Put it somewhere else.",
       "open": "Show or start something for the person.",
       "pack": "Bundle a folder to send it.",

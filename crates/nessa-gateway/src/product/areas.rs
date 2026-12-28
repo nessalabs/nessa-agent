@@ -167,6 +167,10 @@ answered_by_areas! {
     GithubGetFeed
     GithubListIssues
     GithubGetDescription
+    GithubGetPull
+    GithubListPullFiles
+    GithubMergePull
+    GithubCreateIssue
     GithubListComments
     GithubAddComment
     GithubAddReaction

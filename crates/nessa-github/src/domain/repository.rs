@@ -54,6 +54,14 @@ pub enum GithubReadKind {
         number: u64,
         page: u32,
     },
+    PullComments {
+        number: u64,
+        page: u32,
+    },
+    PullFiles {
+        number: u64,
+        page: u32,
+    },
     Issues {
         state: GithubListedState,
         page: u32,
@@ -89,6 +97,8 @@ pub enum GithubWriteKind {
     IssueComment { number: u64 },
     CommentReaction { comment_id: u64 },
     DeleteCommentReaction { comment_id: u64, reaction_id: u64 },
+    PullMerge { number: u64 },
+    Issue,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -114,19 +124,20 @@ impl GithubReadKind {
     pub const MAX_ISSUE_ENTRIES: u32 = 100_000;
     pub const LIST_PER_PAGE: usize = 100;
     pub const MAX_LIST_PAGES: u32 = 10;
+    pub const PULL_FILES_PER_PAGE: u32 = 30;
+    pub const MAX_PULL_FILES: u32 = 3000;
 
     pub fn answer_limit(self) -> usize {
         match self {
+            Self::PullFiles { .. } => 16 * 1024 * 1024,
+            Self::PullReviews { .. } | Self::PullComments { .. } => 8 * 1024 * 1024,
             Self::IssuesSince { .. }
             | Self::IssueTimeline { .. }
             | Self::CheckRuns { .. }
             | Self::Issues { .. }
             | Self::Pulls { .. }
             | Self::IssueComments { .. } => 4 * 1024 * 1024,
-            Self::Issue(_)
-            | Self::PullRequest(_)
-            | Self::PullReviews { .. }
-            | Self::CombinedStatus { .. } => 1024 * 1024,
+            Self::Issue(_) | Self::PullRequest(_) | Self::CombinedStatus { .. } => 1024 * 1024,
             _ => 64 * 1024,
         }
     }
@@ -186,6 +197,13 @@ impl GithubRepository {
         }
     }
 
+    pub fn label(&self) -> String {
+        match &self.address {
+            Address::Named { owner, name } => format!("{owner}/{name}"),
+            Address::Id(id) => format!("#{id}"),
+        }
+    }
+
     pub fn path(&self, kind: GithubReadKind) -> Result<String, GithubReadInputError> {
         let root = match &self.address {
             Address::Named { owner, name } => format!("repos/{owner}/{name}"),
@@ -237,6 +255,22 @@ impl GithubRepository {
             {
                 format!("{root}/pulls/{number}/reviews?per_page=100&page={page}")
             }
+            GithubReadKind::PullComments { number, page }
+                if number > 0 && (1..=GithubReadKind::MAX_LIST_PAGES).contains(&page) =>
+            {
+                format!("{root}/pulls/{number}/comments?per_page=100&page={page}")
+            }
+            GithubReadKind::PullFiles { number, page }
+                if number > 0
+                    && page >= 1
+                    && (page - 1).saturating_mul(GithubReadKind::PULL_FILES_PER_PAGE)
+                        < GithubReadKind::MAX_PULL_FILES =>
+            {
+                format!(
+                    "{root}/pulls/{number}/files?per_page={}&page={page}",
+                    GithubReadKind::PULL_FILES_PER_PAGE
+                )
+            }
             GithubReadKind::CombinedStatus { sha } => {
                 format!("{root}/commits/{}/status?per_page=100", sha.as_str())
             }
@@ -287,6 +321,10 @@ impl GithubRepository {
             } if comment_id > 0 && reaction_id > 0 => {
                 format!("{root}/issues/comments/{comment_id}/reactions/{reaction_id}")
             }
+            GithubWriteKind::PullMerge { number } if number > 0 => {
+                format!("{root}/pulls/{number}/merge")
+            }
+            GithubWriteKind::Issue => format!("{root}/issues"),
             _ => return Err(GithubReadInputError::Number),
         })
     }
@@ -494,6 +532,44 @@ mod tests {
                 Err(GithubReadInputError::Repository)
             );
         }
+    }
+
+    #[test]
+    fn a_pull_request_is_read_and_merged_at_fixed_paths() {
+        let repo = GithubRepository::new("nessalabs", "nessa-agent").unwrap();
+        let files = |number, page| GithubReadKind::PullFiles { number, page };
+        let comments = |number, page| GithubReadKind::PullComments { number, page };
+        assert_eq!(
+            repo.path(files(9, 100)).unwrap(),
+            "repos/nessalabs/nessa-agent/pulls/9/files?per_page=30&page=100"
+        );
+        assert_eq!(
+            repo.path(comments(9, 2)).unwrap(),
+            "repos/nessalabs/nessa-agent/pulls/9/comments?per_page=100&page=2"
+        );
+        for kind in [
+            files(0, 1),
+            files(9, 0),
+            files(9, 101),
+            comments(0, 1),
+            comments(9, 0),
+            comments(9, 11),
+        ] {
+            assert_eq!(repo.path(kind), Err(GithubReadInputError::Number));
+        }
+        assert_eq!(
+            repo.write_path(GithubWriteKind::PullMerge { number: 9 })
+                .unwrap(),
+            "repos/nessalabs/nessa-agent/pulls/9/merge"
+        );
+        assert_eq!(
+            repo.write_path(GithubWriteKind::PullMerge { number: 0 }),
+            Err(GithubReadInputError::Number)
+        );
+        assert_eq!(
+            repo.write_path(GithubWriteKind::Issue).unwrap(),
+            "repos/nessalabs/nessa-agent/issues"
+        );
     }
 
     #[test]
