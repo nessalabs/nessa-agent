@@ -446,7 +446,7 @@ pub(super) async fn of_one(
             let own = OwnFacts {
                 keys: nessa_enterprise::domain::OrgKeys::new(vec![start.key])
                     .map_err(|error| RunError::Agent(error.to_string()))?,
-                origin: None,
+                origin: start.origin,
                 local_issuer: None,
             };
             let link = Arc::new(EnterpriseLink::new(
@@ -751,6 +751,7 @@ mod tests {
         AuthorityAddress, EnterpriseId, EnterpriseName, InviteId, InviteToken, Milliseconds,
         OrgKeys, OrgName,
     };
+    use nessa_enterprise::link::application::PersistedLinkState;
 
     struct DummyIdentity;
 
@@ -1107,6 +1108,45 @@ mod tests {
         assert_eq!(restarted.link.cache().enterprise(), ent_id);
         assert!(restarted.link.cache().held().is_some());
         let _ = l2.release().await;
+    }
+
+    #[tokio::test]
+    async fn spec_visit_018_restart_keeps_the_address() {
+        let fx = DurableFixture::new();
+        let leader = fx.lead().await;
+        fx.open_link(&leader)
+            .save(&PersistedLinkState {
+                pinned: PinnedKeys::new(
+                    EnterpriseId::new("ent-1").unwrap(),
+                    fx.org.clone(),
+                    [fx.key],
+                ),
+                tls_root: Some([0x11; 32]),
+                authority_origin: Some("https://127.0.0.1:1".to_owned()),
+                last_view: None,
+            })
+            .unwrap();
+        let address = HttpOrigin::parse("https://team.example.com").unwrap();
+        let started = of_one(
+            OfOne {
+                organization: &fx.org,
+                organization_name: Some("Org A"),
+                key: fx.key,
+                hosted: None,
+                gateway: "gw-1",
+                origin: Some(address.clone()),
+                clock: fx.clock.clone(),
+                registry_members: &[],
+            },
+            &leader,
+            &fx.config(),
+            Some(Arc::new(DummyIdentity)),
+            Arc::new(DummySigner(fx.key)),
+        )
+        .await
+        .unwrap();
+        let _ = leader.release().await;
+        assert_eq!(started.link.own().origin, Some(address));
     }
 
     #[tokio::test]
