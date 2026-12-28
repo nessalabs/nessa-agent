@@ -172,7 +172,6 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
             installed_apps::installed_app_accept,
             installed_apps::installed_app_place,
             installed_apps::installed_app_credential,
-            installed_apps::installed_app_has_credential,
             installed_apps::installed_app_open,
             installed_apps::installed_app_stop,
             installed_apps::installed_app_remove,

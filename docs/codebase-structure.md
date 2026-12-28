@@ -231,10 +231,15 @@ The one boundary that already exists, and the one most likely to rot silently.
 - **One definition of every payload shape, imported by both sides.** Never
   redeclare the shape of a command argument or event on the receiving side. Two
   declarations of the same contract drift with no error anywhere — the compiler
-  is happy on both sides right up until runtime. The names and `PanelSize` live
-  in `host.rs` and `src/host/window.ts`; a test in `host.rs` fails if a name on
-  the host is missing from the shell. Generating one side from the other is the
-  next step if this list grows.
+  is happy on both sides right up until runtime. Command signatures and process
+  roles (`nessa` / `panel` / `both`) live in `src/host/ipc-contract.ts`
+  (`HostCommands`, `HostEvents`), and all Tauri `invoke` / typed `listen` calls
+  go through `invokeHost` / `invokeHostBinary` / `listenHost` in
+  `src/host/ipc.ts` (enforced by `scripts/architecture/tauri-ipc.mjs`, which
+  checks 1:1 parity with `src-tauri/src/lib.rs` and forbids raw `invoke(` calls
+  outside `src/host/ipc.ts`). Event names and `PanelSize` live in `host.rs` and
+  `src/host/window.ts`; a test in `host.rs` fails if a name on the host is
+  missing from the shell.
 - **Every new host call goes through the existing seam and no-ops outside the
   desktop host**, or `pnpm dev` breaks quietly for whoever does design work next.
 - **Pass the first payload in, do not make the shell ask for it.** State the
