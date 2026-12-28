@@ -5,66 +5,109 @@ export function normalizedPath(path) {
   return path.replaceAll("\\", "/")
 }
 
+const RUST_CHAR =
+  /(?:b)?'(?:\\(?:u\{[0-9a-fA-F_]+\}|x[0-9a-fA-F]{2}|[\s\S])|[^'\\\r\n])'/uy
+const RUST_RAW = /(?:br|rb|r)(#*)"/y
+const maskCache = new Map()
+const MAX_MASK_CACHE = 16384
+
+function blankSpan(source, start, end) {
+  const slice = source.slice(start, end)
+  return slice.includes("\n") || slice.includes("\r")
+    ? slice.replace(/[^\r\n]/g, " ")
+    : " ".repeat(end - start)
+}
+
 export function maskRustNonCode(source) {
-  const masked = source.split("")
-  const blank = (index) => {
-    if (masked[index] !== "\n" && masked[index] !== "\r") masked[index] = " "
+  const cached = maskCache.get(source)
+  if (cached !== undefined) return cached
+  const len = source.length
+  const parts = []
+  let copyFrom = 0
+  const pushBlank = (start, stop) => {
+    if (start > copyFrom) parts.push(source.slice(copyFrom, start))
+    parts.push(blankSpan(source, start, stop))
+    copyFrom = stop
   }
-  for (let index = 0; index < source.length;) {
-    if (source.startsWith("//", index)) {
-      while (index < source.length && source[index] !== "\n") blank(index++)
-      continue
-    }
-    if (source.startsWith("/*", index)) {
-      let depth = 0
-      while (index < source.length) {
-        if (source.startsWith("/*", index)) {
-          blank(index++)
-          blank(index++)
-          depth += 1
-        } else if (source.startsWith("*/", index)) {
-          blank(index++)
-          blank(index++)
-          depth -= 1
-          if (depth === 0) break
-        } else blank(index++)
+  for (let index = 0; index < len;) {
+    const ch = source.charCodeAt(index)
+    if (ch === 47) {
+      const next = source.charCodeAt(index + 1)
+      if (next === 47) {
+        const end = source.indexOf("\n", index + 2)
+        const stop = end === -1 ? len : end
+        pushBlank(index, stop)
+        index = stop
+        continue
       }
+      if (next === 42) {
+        const start = index
+        let depth = 1
+        index += 2
+        while (index < len && depth > 0) {
+          const c = source.charCodeAt(index)
+          if (c === 47 && source.charCodeAt(index + 1) === 42) {
+            depth += 1
+            index += 2
+          } else if (c === 42 && source.charCodeAt(index + 1) === 47) {
+            depth -= 1
+            index += 2
+          } else index += 1
+        }
+        pushBlank(start, index)
+        continue
+      }
+      index += 1
       continue
     }
-    const character = source
-      .slice(index)
-      .match(/^(?:b)?'(?:\\(?:u\{[0-9a-fA-F_]+\}|x[0-9a-fA-F]{2}|[\s\S])|[^'\\\r\n])'/u)
-    if (character) {
-      for (let count = 0; count < character[0].length; count += 1) blank(index++)
-      continue
+    if (ch === 39 || (ch === 98 && source.charCodeAt(index + 1) === 39)) {
+      RUST_CHAR.lastIndex = index
+      const character = RUST_CHAR.exec(source)
+      if (character) {
+        const stop = index + character[0].length
+        pushBlank(index, stop)
+        index = stop
+        continue
+      }
     }
-    const raw = source.slice(index).match(/^(?:br|rb|r)(#*)"/)
-    if (raw) {
-      const closing = `"${raw[1]}`
-      for (let count = 0; count < raw[0].length; count += 1) blank(index++)
-      while (index < source.length && !source.startsWith(closing, index)) blank(index++)
-      for (let count = 0; count < closing.length && index < source.length; count += 1)
-        blank(index++)
-      continue
+    if (ch === 114 || ch === 98) {
+      RUST_RAW.lastIndex = index
+      const raw = RUST_RAW.exec(source)
+      if (raw) {
+        const closing = `"${raw[1]}`
+        const end = source.indexOf(closing, index + raw[0].length)
+        const stop = end === -1 ? len : end + closing.length
+        pushBlank(index, stop)
+        index = stop
+        continue
+      }
     }
-    const prefix = source[index] === "b" && source[index + 1] === '"' ? 1 : 0
-    if (source[index + prefix] === '"') {
-      if (prefix) blank(index++)
-      blank(index++)
-      while (index < source.length) {
-        if (source[index] === "\\") {
-          blank(index++)
-          if (index < source.length) blank(index++)
-        } else if (source[index] === '"') {
-          blank(index++)
+    if (ch === 34 || (ch === 98 && source.charCodeAt(index + 1) === 34)) {
+      const start = index
+      index += ch === 98 ? 2 : 1
+      while (index < len) {
+        const c = source.charCodeAt(index)
+        if (c === 92) {
+          index += index + 1 < len ? 2 : 1
+        } else if (c === 34) {
+          index += 1
           break
-        } else blank(index++)
+        } else index += 1
       }
+      pushBlank(start, index)
       continue
     }
     index += 1
   }
-  return masked.join("")
+  let result
+  if (parts.length === 0) result = source
+  else {
+    if (copyFrom < len) parts.push(source.slice(copyFrom))
+    result = parts.join("")
+  }
+  if (maskCache.size >= MAX_MASK_CACHE) maskCache.clear()
+  maskCache.set(source, result)
+  return result
 }
 
 function findTauriRoots(root) {

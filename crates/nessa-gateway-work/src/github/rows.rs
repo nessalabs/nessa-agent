@@ -241,11 +241,19 @@ pub(super) fn apply_pull_reviews(pull: &mut GithubFeedPull, reviews: &[Value]) {
     .to_owned();
 }
 
+fn severity(status: &str) -> u8 {
+    match status {
+        "fail" => 2,
+        "pending" => 1,
+        _ => 0,
+    }
+}
+
 pub(super) fn apply_checks_and_statuses(
     pull: &mut GithubFeedPull,
     checks_payload: Option<&Value>,
     status_payload: Option<&Value>,
-) {
+) -> bool {
     let mut latest_runs: HashMap<String, (u64, GithubFeedCheckRun)> = HashMap::new();
     if let Some(runs) = checks_payload.and_then(|v| v["check_runs"].as_array()) {
         for run in runs {
@@ -318,15 +326,18 @@ pub(super) fn apply_checks_and_statuses(
                 continue;
             }
             let key = name.to_ascii_lowercase();
-            if latest_runs.contains_key(&key) {
-                continue;
-            }
             let state = status_item["state"].as_str().unwrap_or("pending");
             let status = match state {
                 "success" => "pass",
                 "failure" | "error" => "fail",
                 _ => "pending",
             };
+            if latest_runs
+                .get(&key)
+                .is_some_and(|(_, run)| severity(&run.status) >= severity(status))
+            {
+                continue;
+            }
             let detail = status_item["description"]
                 .as_str()
                 .map(|s| truncate_chars(s, MAX_DETAIL_CHARS))
@@ -355,8 +366,6 @@ pub(super) fn apply_checks_and_statuses(
 
     let mut parsed: Vec<GithubFeedCheckRun> =
         latest_runs.into_values().map(|(_, run)| run).collect();
-    parsed.sort_by(|a, b| a.name.cmp(&b.name));
-    parsed.truncate(MAX_CHECK_RUNS);
 
     if parsed.is_empty() {
         let combined = status_payload
@@ -375,7 +384,12 @@ pub(super) fn apply_checks_and_statuses(
     } else {
         pull.checks = "pass".to_owned();
     }
+    parsed.sort_by(|a, b| (a.status != "fail", &a.name).cmp(&(b.status != "fail", &b.name)));
+    let all_told = parsed.len() <= MAX_CHECK_RUNS;
+    parsed.truncate(MAX_CHECK_RUNS);
+    parsed.sort_by(|a, b| a.name.cmp(&b.name));
     pull.check_runs = parsed;
+    all_told
 }
 
 fn parse_labels(value: &Value) -> Vec<String> {
@@ -392,12 +406,27 @@ fn parse_labels(value: &Value) -> Vec<String> {
         .unwrap_or_default()
 }
 
-fn parse_ts_ms(value: Option<&str>) -> u64 {
+pub(super) fn parse_ts_ms(value: Option<&str>) -> u64 {
     value
         .and_then(parse_rfc3339)
         .and_then(|secs| u64::try_from(secs).ok())
         .map(|secs| secs.saturating_mul(1000))
         .unwrap_or(0)
+}
+
+pub(super) fn within(text: &str, room: usize) -> (String, bool) {
+    let mut used = 0;
+    for (at, letter) in text.char_indices() {
+        used += match letter {
+            '"' | '\\' | '\n' | '\r' | '\t' | '\u{8}' | '\u{c}' => 2,
+            '\0'..='\u{1f}' => 6,
+            _ => letter.len_utf8(),
+        };
+        if used > room {
+            return (text[..at].to_owned(), true);
+        }
+    }
+    (text.to_owned(), false)
 }
 
 fn truncate_chars(text: &str, max_chars: usize) -> String {

@@ -104,7 +104,7 @@ examples.
   written.
 - [Adding a check to CI](CODING_STANDARDS.md#adding-a-check-to-ci) — CI rules,
   how a new crate joins the shared steps, and diff-scoped local checks
-  (`just test plan|unit|ci|kani|models`).
+  (`just test plan|unit|spec|ci|kani|models`).
 
 A desktop pull request puts its verification on the PR as text: no
 screenshots, only the short log lines that prove the check. Which lines to

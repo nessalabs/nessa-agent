@@ -11,6 +11,7 @@ export const screens = [
       "src/desktop/browser/browser-surface.tsx",
       "src/desktop/browser/browser-view.css",
       "src/desktop/browser/browser-view.tsx",
+      "src/desktop/browser/browser-failure.tsx",
       "src/desktop/browser/sample-browser.tsx",
     ],
   },
@@ -169,9 +170,9 @@ export const screens = [
       await page.setViewportSize({ width: 800, height: 800 })
       const bar = page.locator(".workspace-browser-pane .workspace-browser-toolbar")
       const add = page.locator(".workspace-titlebar-extra .issues-add")
-      await bar.getByRole("button", { name: "Close Pane" }).hover()
+      await bar.getByRole("button", { name: "Close pane" }).hover()
       const [close, corner] = await Promise.all([
-        bar.getByRole("button", { name: "Close Pane" }).boundingBox(),
+        bar.getByRole("button", { name: "Close pane" }).boundingBox(),
         add.boundingBox(),
       ])
       if (close.x + close.width > corner.x)

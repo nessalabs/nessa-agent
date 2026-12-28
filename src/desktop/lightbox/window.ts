@@ -96,7 +96,11 @@ export async function pickLayout(context: PlayContext, layout: string): Promise<
     settingsCategory("workspace").label,
     settingsTab("layout").label,
   )
-  await context.click({ text: exactly(layout), among: '#settings-panel [role="radio"]' })
+  await context.click('#settings-panel [aria-haspopup="menu"]')
+  await context.click({
+    text: exactly(layout),
+    among: '[role="menuitemradio"], [role="option"], [role="menuitem"]',
+  })
   await context.press("Back to nessa Studio")
   await context.gone("#settings-panel")
 }

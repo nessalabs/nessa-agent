@@ -57,6 +57,12 @@ one issue or pull request says (`github.getDescription`). They are GETs for the
 person, with no source turn to admit, and share the sign-in's budget and answers
 ([GitHub budget](github-read-budget.md)).
 
+One pull request is read the same way: what it says, its reviews, checks and whether
+it can be merged (`github.getPull`), and the files it changes thirty at a time
+(`github.listPullFiles`). Merging it (`github.mergePull`) and making an issue
+(`github.createIssue`) are a person's writes, outside this chart: rules WORKAREA-048
+and 049 in [the work area](../../../../design/features/gateway/work-area.md).
+
 This chart follows one brokered read. It starts after parsing the fixed operation
 and repository arguments; invalid input is refused before source admission.
 

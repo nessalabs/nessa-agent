@@ -44,15 +44,23 @@ import type {
   GithubAddReactionParams,
   GithubAddReactionResult,
   GithubConnection,
+  GithubCreateIssueParams,
+  GithubCreateIssueResult,
   GithubGetDescriptionParams,
   GithubGetDescriptionResult,
   GithubGetFeedParams,
   GithubGetFeedResult,
+  GithubGetPullParams,
+  GithubGetPullResult,
   GithubListCommentsParams,
   GithubListCommentsResult,
   GithubListIssuesParams,
   GithubListIssuesResult,
+  GithubListPullFilesParams,
+  GithubListPullFilesResult,
   GithubListRepositoriesResult,
+  GithubMergePullParams,
+  GithubMergePullResult,
   GithubRemoveReactionParams,
   GithubRemoveReactionResult,
   GithubSetLiveEventsParams,
@@ -808,6 +816,52 @@ export interface AreaMethods {
     result: GithubGetDescriptionResult
     errors: "vault_locked" | "github_not_connected" | "github_unreachable"
   }
+  "github.getPull": {
+    params: GithubGetPullParams
+    result: GithubGetPullResult
+    errors:
+      | "vault_locked"
+      | "github_not_connected"
+      | "github_not_found"
+      | "github_rejected"
+      | "github_unreachable"
+  }
+  "github.listPullFiles": {
+    params: GithubListPullFilesParams
+    result: GithubListPullFilesResult
+    errors:
+      | "vault_locked"
+      | "github_not_connected"
+      | "github_not_found"
+      | "github_rejected"
+      | "github_unreachable"
+  }
+  "github.mergePull": {
+    params: Omit<GithubMergePullParams, "requestId">
+    result: GithubMergePullResult
+    requestId: true
+    errors:
+      | "vault_locked"
+      | "github_not_connected"
+      | "github_not_found"
+      | "github_rejected"
+      | "github_unreachable"
+      | "github_head_moved"
+      | "github_not_mergeable"
+      | "audit_unavailable"
+  }
+  "github.createIssue": {
+    params: Omit<GithubCreateIssueParams, "requestId">
+    result: GithubCreateIssueResult
+    requestId: true
+    errors:
+      | "vault_locked"
+      | "github_not_connected"
+      | "github_not_found"
+      | "github_rejected"
+      | "github_unreachable"
+      | "audit_unavailable"
+  }
   "github.listComments": {
     params: GithubListCommentsParams
     result: GithubListCommentsResult
@@ -1207,6 +1261,10 @@ export const areaMethodNames = {
   GithubGetFeed: "github.getFeed",
   GithubListIssues: "github.listIssues",
   GithubGetDescription: "github.getDescription",
+  GithubGetPull: "github.getPull",
+  GithubListPullFiles: "github.listPullFiles",
+  GithubMergePull: "github.mergePull",
+  GithubCreateIssue: "github.createIssue",
   GithubListComments: "github.listComments",
   GithubAddComment: "github.addComment",
   GithubAddReaction: "github.addReaction",
@@ -1321,6 +1379,10 @@ export const areaReadyMethods = [
   "github.getFeed",
   "github.listIssues",
   "github.getDescription",
+  "github.getPull",
+  "github.listPullFiles",
+  "github.mergePull",
+  "github.createIssue",
   "github.listComments",
   "github.addComment",
   "github.addReaction",
@@ -1435,6 +1497,10 @@ export const areaMethodGrants = {
   "github.getFeed": "issues.manage",
   "github.listIssues": "issues.manage",
   "github.getDescription": "issues.manage",
+  "github.getPull": "issues.manage",
+  "github.listPullFiles": "issues.manage",
+  "github.mergePull": "issues.manage",
+  "github.createIssue": "issues.manage",
   "github.listComments": "issues.manage",
   "github.addComment": "issues.manage",
   "github.addReaction": "issues.manage",

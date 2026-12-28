@@ -7,6 +7,7 @@ import {
 const MAY_NAME_IT = ["crates/nessa-acp/", "crates/nessa-sdk/"]
 
 function namesTheAdapter(source) {
+  if (!source.includes("nessa_acp")) return false
   return /\bnessa_acp\b/.test(withoutRustCommentsAndStrings(source))
 }
 

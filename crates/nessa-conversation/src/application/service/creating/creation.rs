@@ -295,6 +295,7 @@ impl ConversationService {
                 begun_by: None,
                 fork: false,
                 effort: requested.effort.clone(),
+                base: None,
             },
         )
         .await
@@ -439,6 +440,14 @@ fn binding(
     if let Some(level) = &requested.effort {
         digest.update(b"\0effort\0");
         digest.update(level.as_str());
+    }
+    if let Some(base) = &requested.base {
+        digest.update(if base.own_copy {
+            b"\0own-copy-of\0".as_slice()
+        } else {
+            b"\0on-branch\0".as_slice()
+        });
+        digest.update(&base.branch);
     }
     Ok(CreationBinding::new(
         caller.actor()?,

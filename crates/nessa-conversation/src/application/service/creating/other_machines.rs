@@ -1,5 +1,5 @@
 use super::super::{ConversationCaller, ConversationError, ConversationId, ConversationService};
-use crate::application::{AskForPlace, PlaceRefused, PlacedThread};
+use crate::application::{AskForBase, AskForPlace, Base, PlaceRefused, PlacedThread};
 use crate::domain::Channel;
 use nessa_types::agents::AgentId;
 use std::path::PathBuf;
@@ -9,7 +9,7 @@ impl ConversationService {
         &self,
         id: &ConversationId,
         place: &str,
-        channel: Option<&Channel>,
+        folder: Option<PathBuf>,
         agent: AgentId,
         caller: &ConversationCaller,
     ) -> Result<PlacedThread, ConversationError> {
@@ -18,10 +18,6 @@ impl ConversationService {
                 "this Nessa has no other machines to run a thread on".into(),
             ))
         })?;
-        let folder = match channel.filter(|channel| !channel.id().is_default()) {
-            Some(channel) => Some(channel.folder().path.as_path().to_path_buf()),
-            None => self.inner.workspace.as_ref().map(PathBuf::from),
-        };
         machines
             .admit(AskForPlace {
                 thread: id.clone(),
@@ -32,6 +28,43 @@ impl ConversationService {
             })
             .await
             .map_err(ConversationError::PlaceRefused)
+    }
+
+    pub(super) async fn start_from(
+        &self,
+        id: &ConversationId,
+        base: Option<Base>,
+        channel: Option<&Channel>,
+        caller: &ConversationCaller,
+    ) -> Result<(), ConversationError> {
+        let copies = self
+            .inner
+            .environment
+            .working_copies()
+            .ok_or(ConversationError::EnvironmentNotConfigured)?;
+        copies
+            .start(AskForBase {
+                chat: id.clone(),
+                folder: self.start_folder(channel),
+                base,
+                initiator: caller.principal_id.as_str().to_owned(),
+            })
+            .await
+            .map_err(ConversationError::BaseRefused)
+    }
+
+    pub(super) fn has_own_copy(&self, id: &ConversationId) -> Result<bool, ConversationError> {
+        match self.inner.environment.working_copies() {
+            Some(copies) => copies.keeps(id),
+            None => Ok(false),
+        }
+    }
+
+    pub(super) fn start_folder(&self, channel: Option<&Channel>) -> Option<PathBuf> {
+        match channel.filter(|channel| !channel.id().is_default()) {
+            Some(channel) => Some(channel.folder().path.as_path().to_path_buf()),
+            None => self.inner.workspace.as_ref().map(PathBuf::from),
+        }
     }
 
     pub(super) fn agent_to_start(
@@ -47,8 +80,19 @@ impl ConversationService {
         &self,
         id: &ConversationId,
     ) -> Result<Option<PathBuf>, ConversationError> {
-        match self.inner.environment.other_machines() {
-            Some(machines) => machines.own_folder(id),
+        let returned = |chat: &ConversationId| match self.inner.environment.other_machines() {
+            Some(machines) => machines.own_folder(chat),
+            None => Ok(None),
+        };
+        if let Some(folder) = returned(id)? {
+            return Ok(Some(folder));
+        }
+        let Some(copies) = self.inner.environment.working_copies() else {
+            return Ok(None);
+        };
+        let family = self.thread_family(id);
+        match copies.folder(&family)? {
+            Some(copy) => Ok(Some(returned(&family)?.unwrap_or(copy))),
             None => Ok(None),
         }
     }

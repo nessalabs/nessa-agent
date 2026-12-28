@@ -10,7 +10,7 @@ use crate::{
     {
         application::{
             ConversationAgentFuture, ConversationAgentSource, ConversationAgents,
-            ConversationDependencies, ConversationLimits, ConversationRepository,
+            ConversationDependencies, ConversationLimits, ConversationRepository, Environments,
             ProviderSessionErasers, RuntimeReadiness,
         },
         domain::{Conversation, ConversationDeletion},
@@ -46,6 +46,8 @@ use std::{
 };
 use tokio::sync::{oneshot, Mutex as AsyncMutex, Notify};
 
+mod chat_bases;
+
 fn caller(request: &str) -> ConversationCaller {
     ConversationCaller {
         organization_id: OrganizationId::new("org").unwrap(),
@@ -78,6 +80,20 @@ fn fixture_with_agents(
     Arc<RecordStorage>,
     Arc<LocalConversationStore>,
 ) {
+    fixture_in(root, agents, here())
+}
+fn here() -> Environments {
+    crate::infrastructure::in_process_environment().into()
+}
+fn fixture_in(
+    root: &Path,
+    agents: ConversationAgents,
+    environment: Environments,
+) -> (
+    ConversationService,
+    Arc<RecordStorage>,
+    Arc<LocalConversationStore>,
+) {
     nessa_local_storage::create_directory(root).unwrap();
     let storage = Arc::new(RecordStorage::new(root.join("records")).unwrap());
     let metadata = Arc::new(
@@ -104,7 +120,7 @@ fn fixture_with_agents(
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(RuntimeMessageCommitClock::new()),
             clock: Arc::new(TestClock),
-            environment: crate::infrastructure::in_process_environment().into(),
+            environment,
         },
         ConversationLimits::default(),
         None,

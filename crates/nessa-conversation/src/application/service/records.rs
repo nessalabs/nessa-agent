@@ -239,7 +239,10 @@ impl Gates<'_> {
         self.records.gate_lock(id, self.gate)
     }
 
-    #[cfg(test)]
+    pub(super) fn is_taken(&self, id: &ConversationId) -> bool {
+        self.holders_and_waiters(id) > 0
+    }
+
     pub(super) fn holders_and_waiters(&self, id: &ConversationId) -> usize {
         self.records.read(id, |record| {
             record.map_or(0, |record| record.gates[self.gate.index()].strong_count())

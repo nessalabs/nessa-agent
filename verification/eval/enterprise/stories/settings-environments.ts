@@ -187,7 +187,7 @@ export default story(
 
       await page.keyboard.press("ControlOrMeta+KeyB")
       await page
-        .getByRole("button", { name: "Close Settings", exact: true })
+        .getByRole("button", { name: "Close settings", exact: true })
         .click({ timeout: UI_MS })
       await page.locator(".settings").waitFor({ state: "detached", timeout: UI_MS })
       const stopped = `ws://${new URL(org.url).host}/`

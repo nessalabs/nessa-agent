@@ -5,7 +5,7 @@ import { EmptyState } from "@nessa-ui/react/empty-state"
 import { FailureArt, FailureState } from "@nessa-ui/react/failure-art"
 import { hasNativeHost, saveFile } from "../../../host"
 import { openInBrowser } from "../../settings/adapters/boat-gateway"
-import { CopyErrorDetails } from "../../ui/copy-error-details"
+import { CopyDetailsButton } from "../../ui/copy-error-details"
 import { appPageFonts } from "./app-page-fonts"
 import { SandboxedDocumentFrame } from "../../widgets/app/ui/sandboxed-document-frame"
 import { useSidebarView } from "../../workspace/ui/chrome/sidebar-view"
@@ -163,8 +163,8 @@ export function MountedAppPage({
           kind: "unshowable",
           message:
             prepared.reason === "digest_mismatch"
-              ? "This app failed package integrity verification."
-              : "This app cannot be displayed inside Nessa.",
+              ? "Its files changed since you added it. Remove it and add it again."
+              : "It can’t be shown inside Nessa.",
           details: prepared.reason,
         })
       })
@@ -237,7 +237,7 @@ export function MountedAppPage({
             onTimeout={() =>
               setPhase({
                 kind: "unshowable",
-                message: "This app timed out while starting its sandbox.",
+                message: "It took too long to start. Restart Nessa and try again.",
                 details: "sandbox_proxy_timeout",
               })
             }
@@ -261,9 +261,9 @@ export function MountedAppPage({
             data-mounted-app-state="no_sandbox"
           >
             <FailureState
-              title="Sandbox unavailable"
-              description="Mounted apps need an isolated sandbox origin to open in this window."
-              copy={<CopyErrorDetails details="no_sandbox" />}
+              title="This app can’t open here"
+              description="Restart Nessa and try again."
+              action={<CopyDetailsButton variant="tinted" details="no_sandbox" />}
             />
           </div>
         ) : phase.kind === "dynamic_standalone_only" ? (
@@ -281,7 +281,7 @@ export function MountedAppPage({
               action={
                 installable ? (
                   <Button
-                    variant="outline"
+                    variant="tinted"
                     size="sm"
                     disabled={openingStandalone}
                     onClick={handleOpenStandalone}
@@ -301,7 +301,9 @@ export function MountedAppPage({
             <FailureState
               title="App is no longer installed"
               description="This app was removed from the gateway."
-              copy={<CopyErrorDetails details="plugin_not_installed" />}
+              action={
+                <CopyDetailsButton variant="tinted" details="plugin_not_installed" />
+              }
             />
           </div>
         ) : phase.kind === "view_removed" ? (
@@ -313,7 +315,7 @@ export function MountedAppPage({
             <FailureState
               title="This page is no longer in the app"
               description={`${appName(appId)} was updated and doesn’t have this page any more.`}
-              copy={<CopyErrorDetails details="app_view_removed" />}
+              action={<CopyDetailsButton variant="tinted" details="app_view_removed" />}
             />
           </div>
         ) : phase.kind === "took_keyboard" ? (
@@ -325,15 +327,17 @@ export function MountedAppPage({
             <FailureState
               title="Nessa stopped this page"
               description="It kept taking the keyboard while you were working elsewhere."
-              copy={<CopyErrorDetails details="app_took_keyboard" />}
               action={
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setReloadNonce((n) => n + 1)}
-                >
-                  Reload
-                </Button>
+                <div className="mounted-app-actions">
+                  <CopyDetailsButton details="app_took_keyboard" />
+                  <Button
+                    variant="tinted"
+                    size="sm"
+                    onClick={() => setReloadNonce((n) => n + 1)}
+                  >
+                    Reload
+                  </Button>
+                </div>
               }
             />
           </div>
@@ -345,16 +349,18 @@ export function MountedAppPage({
           >
             <FailureState
               title="This app stopped unexpectedly"
-              description="Reload to start a fresh sandbox."
-              copy={<CopyErrorDetails details="sandbox_app_left" />}
+              description="Reload to start it again."
               action={
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setReloadNonce((n) => n + 1)}
-                >
-                  Reload
-                </Button>
+                <div className="mounted-app-actions">
+                  <CopyDetailsButton details="sandbox_app_left" />
+                  <Button
+                    variant="tinted"
+                    size="sm"
+                    onClick={() => setReloadNonce((n) => n + 1)}
+                  >
+                    Reload
+                  </Button>
+                </div>
               }
             />
           </div>
@@ -371,17 +377,21 @@ export function MountedAppPage({
                   : "Couldn’t reach this app"
               }
               description={phase.message}
-              copy={<CopyErrorDetails details={phase.details} />}
               action={
                 phase.kind === "unavailable" ? (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setReloadNonce((n) => n + 1)}
-                  >
-                    Try again
-                  </Button>
-                ) : undefined
+                  <div className="mounted-app-actions">
+                    <CopyDetailsButton details={phase.details} />
+                    <Button
+                      variant="tinted"
+                      size="sm"
+                      onClick={() => setReloadNonce((n) => n + 1)}
+                    >
+                      Try again
+                    </Button>
+                  </div>
+                ) : (
+                  <CopyDetailsButton variant="tinted" details={phase.details} />
+                )
               }
             />
           </div>

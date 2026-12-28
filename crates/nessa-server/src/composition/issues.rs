@@ -183,7 +183,8 @@ mod github_source {
             | GithubReadError::Api(
                 GithubReadFailure::Unreachable
                 | GithubReadFailure::TooLarge
-                | GithubReadFailure::InvalidAnswer,
+                | GithubReadFailure::InvalidAnswer
+                | GithubReadFailure::NotWritten(_),
             ) => SourceError::Unreachable,
         }
     }

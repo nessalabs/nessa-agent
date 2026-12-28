@@ -89,11 +89,10 @@ export function CheckReplaced({
       )
     return view.kind === "ask" ? (
       <>
-        <RestedButton variant="outline" disabled={busy} onClick={() => show("code")}>
+        <RestedButton variant="tinted" disabled={busy} onClick={() => show("code")}>
           No, take it back
         </RestedButton>
         <RestedButton
-          variant="outline"
           disabled={busy}
           onClick={() => {
             setStep("ask")
@@ -105,7 +104,7 @@ export function CheckReplaced({
       </>
     ) : (
       <>
-        <Button variant="ghost" disabled={busy} onClick={() => show("ask")}>
+        <Button variant="tinted" disabled={busy} onClick={() => show("ask")}>
           Back
         </Button>
         <Button type="submit" form={formId(id)} disabled={busy || typed.trim() === ""}>
@@ -117,7 +116,7 @@ export function CheckReplaced({
   return (
     <Dialog
       open
-      size="sm"
+      size="md"
       title={view.kind === "code" ? "Take your key back" : "Did you replace your key?"}
       description={aboutReplaced(view)}
       data-account-key-replaced={view.kind}
@@ -158,8 +157,8 @@ function aboutReplaced(
     case "unread":
       return view.text
     case "ask":
-      return "Switching recovery codes without the old one does this. If that wasn’t you, someone else may have one of your devices."
+      return "A new recovery code was made without the old one. If that wasn’t you, someone may have one of your devices."
     case "code":
-      return "Type your recovery code. Only this computer keeps the key. You let your other devices in again afterwards."
+      return "Paste your recovery code. Only this computer keeps the key. You let your other devices in again afterwards."
   }
 }

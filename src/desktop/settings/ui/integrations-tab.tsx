@@ -70,7 +70,7 @@ export function IntegrationsTab() {
         <div className="settings-empty">
           <DesktopIcon name="connections" />
           <p>{sentences.empty}</p>
-          <PendingAction>Add Server…</PendingAction>
+          <PendingAction>Add server…</PendingAction>
         </div>
       </SettingGroup>
     )
@@ -270,7 +270,7 @@ function ServersBody({
             disabled={state.connection !== "connected" || state.pending !== null}
             onClick={() => dispatch({ type: "retry" })}
           >
-            Try Again
+            Try again
           </button>
         </div>
       </>
@@ -289,7 +289,7 @@ function ServersBody({
       <span className="settings-tile" aria-hidden="true">
         <DesktopIcon name="add" />
       </span>
-      Add Server…
+      Add server…
     </button>
   )
   if (list.phase === "loading")
@@ -504,7 +504,7 @@ function ServerMenu({
           onSelect={() => dispatch({ type: "inspect", name: server.name })}
         >
           <DesktopIcon name="search" />
-          Show Tools…
+          Show tools…
         </MenuItem>
         <MenuSeparator />
         <MenuItem
@@ -669,7 +669,7 @@ function RemoveDialog({
       footer={
         <>
           <Button
-            variant="outline"
+            variant="tinted"
             data-mcp-action="cancel"
             disabled={busy}
             onClick={() => dispatch({ type: "cancelRemove" })}
@@ -781,7 +781,7 @@ function FormDialog({
     <Dialog
       open
       size="lg"
-      title={adding ? "Add Server" : form.editing}
+      title={adding ? "Add server" : form.editing}
       description={
         adding ? undefined : form.kind === "remote" ? "Remote server" : "Local server"
       }
@@ -796,7 +796,7 @@ function FormDialog({
       footer={
         <>
           <Button
-            variant="outline"
+            variant="tinted"
             data-mcp-action="cancel"
             disabled={busy}
             onClick={() => dispatch({ type: "cancelForm" })}
@@ -928,7 +928,7 @@ function FormDialog({
                   onClick={() => addArgument()}
                 >
                   <DesktopIcon name="add" />
-                  Add Argument
+                  Add argument
                 </Button>
               </div>
               <FieldProblem form={form} field="args" id={problems.args} />
@@ -1002,7 +1002,7 @@ function FormDialog({
                 }}
               >
                 <DesktopIcon name="add" />
-                Add Variable
+                Add variable
               </Button>
             </div>
             <p
@@ -1053,7 +1053,7 @@ function CommandRow({
       control={
         openConfig ? (
           <Button
-            variant="outline"
+            variant="tinted"
             size="sm"
             data-mcp-action="open-config"
             onClick={() => {

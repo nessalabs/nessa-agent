@@ -70,7 +70,7 @@ pub use launched_deletions::LaunchedDeletions;
 mod mcp_apps;
 mod metadata_target;
 mod setup_steps;
-pub use metadata_target::{load_conversation, load_conversations};
+pub use metadata_target::load_conversation;
 mod agent_switches;
 mod model_changes;
 mod owner_phone_policy;
@@ -90,6 +90,7 @@ mod org_sandbox;
 pub use local_team::LocalTeamRuns;
 mod other_machines;
 mod placement;
+mod working_copies;
 pub use org_sandbox::{
     OrgSandboxes, SandboxFuture, SandboxOpen, SandboxPhase, SandboxResetError, SandboxRun,
     SandboxView,
@@ -203,8 +204,8 @@ pub use nessa_conversation_core::decision_voice_lease;
 pub use nessa_conversation_core::selection::Cause as SwitchFailureCause;
 pub use other_machines::{AskForPlace, OtherMachines, PlaceRefused, PlacedThread};
 pub use owner_phone_policy::{
-    AdmitOwnerPhoneReader, OwnerPhoneDecision, OwnerPhoneOperation, OwnerPhonePolicyEvaluator,
-    OwnerPhonePolicyFacts, OwnerPhoneReader, OwnerPhoneReceiverAuthority,
+    AdmitOwnerPhoneReader, OwnerPhoneDecision, OwnerPhonePolicyEvaluator, OwnerPhonePolicyFacts,
+    OwnerPhoneReader, OwnerPhoneReceiverAuthority,
 };
 pub use passive_read::access_refusal;
 pub use passive_read::{AdmitPassiveRead, PassiveRead, PassiveReadGrants, ReceiverAuthority};
@@ -307,9 +308,9 @@ pub use service::{
     HostNoteVerdicts, McpAppCall, McpAppContextUpdate, McpAppMessage, McpAppRead, McpAppResource,
     NotLeft, OwnerTransferred, OwnershipWiring, PendingReport, PersonMessage, PinnedStart,
     PlaceWrite, PlacedChannel, PlanToken, PreferenceCommandOutcome, PreferenceCommandReceipt,
-    PreferenceReading, PreferenceUpdate, ProjectNoticeStore, QuestionChoiceInput, ReadOpening,
-    ReconcileRetry, RecordedPreference, ReplyStyleStore, ReportRegistration, RequestedAgent,
-    RequestedConversation, ScheduleActor, ScheduleDraft, ScheduleSettlement,
+    PreferenceReading, PreferenceUpdate, ProjectFolder, ProjectNoticeStore, QuestionChoiceInput,
+    ReadOpening, ReconcileRetry, RecordedPreference, ReplyStyleStore, ReportRegistration,
+    RequestedAgent, RequestedConversation, ScheduleActor, ScheduleDraft, ScheduleSettlement,
     ScheduledCommandEvidence, ScheduledMessage, ScheduledMessageStore, SeedChunk, SeedState,
     SelectionChange, SelectionRequest, SharedUseWiring, StartableAgents, StepAgentStore,
     SubmissionMode, ThreadReport, ThreadReportStore, ThreadTurn, TransferredWork, TurnStanding,
@@ -353,6 +354,7 @@ pub use share_grants::{
     MAX_DRIVE_GRANTS_PER_CONVERSATION, MAX_POLICY_REVISION, MAX_SHARE_GRANTS_PER_CONVERSATION,
 };
 pub use stop_fault::{StopCause, StopFault};
+pub use working_copies::{AskForBase, Base, BaseRefused, WorkingCopies};
 pub use workspace_windows::{
     CommandRefusal, FocusedConversation, WindowFocus, WindowFocusHold, WindowSlot,
     WorkspaceWindows, MAX_WINDOW_COMMANDS,

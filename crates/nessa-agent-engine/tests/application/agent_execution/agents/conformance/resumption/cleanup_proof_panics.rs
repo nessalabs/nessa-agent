@@ -28,20 +28,6 @@ async fn review_retirement_panic_probe(
         task::{Context, Poll},
     };
 
-    struct NoFactory;
-    #[async_trait::async_trait]
-    impl ChildFactory for NoFactory {
-        async fn prepare(&self, _: PrepareRequest) -> Result<PreparedChild, PrepareFailure> {
-            panic!("root-only review probe does not prepare a child")
-        }
-    }
-    struct Accept;
-    #[async_trait::async_trait]
-    impl OwnershipAudit for Accept {
-        async fn record(&self, _: &OwnershipEvidence) -> Result<(), PortFailure> {
-            Ok(())
-        }
-    }
     struct PanickingStorage {
         backing: MemoryStorage,
         mode: ReviewRetirementPanic,
@@ -148,7 +134,7 @@ async fn review_retirement_panic_probe(
     let storage = MemoryStorage::default();
     let armed = Arc::new(AtomicBool::new(false));
     let reached = Arc::new(tokio::sync::Notify::new());
-    let manager = SessionManager::open(
+    let manager = open_session_manager(
         Some(SessionId::new("conversation").unwrap()),
         Arc::new(PanickingStorage {
             backing: storage.clone(),
@@ -156,10 +142,8 @@ async fn review_retirement_panic_probe(
             armed: armed.clone(),
             reached: reached.clone(),
         }),
-        Arc::new(nessa_agent_engine::agent_execution::sessions::RuntimeMessageCommitClock::new()),
     )
-    .await
-    .unwrap();
+    .await;
     let backend = workflow_backend();
     let agent = Agent::prepare(
         Arc::new(WorkflowProvider(backend.clone())),
@@ -170,8 +154,8 @@ async fn review_retirement_panic_probe(
     .unwrap();
     let coordinator = OwnershipCoordinator::new(OwnershipDependencies {
         store: Arc::new(MemoryOwnershipStore::new()),
-        audit: Arc::new(Accept),
-        factory: Arc::new(NoFactory),
+        audit: Arc::new(AcceptingOwnershipAudit),
+        factory: Arc::new(NoChildFactory),
         room: Arc::new(LiveCapacity::new(1)),
     });
     let root = coordinator
@@ -302,136 +286,36 @@ async fn review_retirement_panic_probe(
 }
 
 #[tokio::test]
-async fn cycle10_retirement_panic_abandon_construction() {
-    review_retirement_panic_probe(
-        ReviewRetirementPanic::Construction,
-        ReviewAttachmentAction::Abandon,
-    )
-    .await;
-}
-
-#[tokio::test]
-async fn cycle10_retirement_panic_abandon_poll_before_commit() {
-    review_retirement_panic_probe(
-        ReviewRetirementPanic::PollBeforeCommit,
-        ReviewAttachmentAction::Abandon,
-    )
-    .await;
-}
-
-#[tokio::test]
-async fn cycle10_retirement_panic_abandon_poll_after_commit() {
-    review_retirement_panic_probe(
-        ReviewRetirementPanic::PollAfterCommit,
-        ReviewAttachmentAction::Abandon,
-    )
-    .await;
-}
-
-#[tokio::test]
-async fn cycle10_retirement_panic_abandon_drop_before_commit() {
-    review_retirement_panic_probe(
-        ReviewRetirementPanic::DropBeforeCommit,
-        ReviewAttachmentAction::Abandon,
-    )
-    .await;
-}
-
-#[tokio::test]
-async fn cycle10_retirement_panic_abandon_drop_after_commit() {
-    review_retirement_panic_probe(
-        ReviewRetirementPanic::DropAfterCommit,
-        ReviewAttachmentAction::Abandon,
-    )
-    .await;
-}
-
-#[tokio::test]
-async fn cycle10_retirement_panic_authorized_close_construction() {
-    review_retirement_panic_probe(
-        ReviewRetirementPanic::Construction,
-        ReviewAttachmentAction::AuthorizedClose,
-    )
-    .await;
-}
-
-#[tokio::test]
-async fn cycle10_retirement_panic_authorized_close_poll_before_commit() {
-    review_retirement_panic_probe(
-        ReviewRetirementPanic::PollBeforeCommit,
-        ReviewAttachmentAction::AuthorizedClose,
-    )
-    .await;
-}
-
-#[tokio::test]
-async fn cycle10_retirement_panic_authorized_close_poll_after_commit() {
-    review_retirement_panic_probe(
-        ReviewRetirementPanic::PollAfterCommit,
-        ReviewAttachmentAction::AuthorizedClose,
-    )
-    .await;
-}
-
-#[tokio::test]
-async fn cycle10_retirement_panic_authorized_close_drop_before_commit() {
-    review_retirement_panic_probe(
-        ReviewRetirementPanic::DropBeforeCommit,
-        ReviewAttachmentAction::AuthorizedClose,
-    )
-    .await;
-}
-
-#[tokio::test]
-async fn cycle10_retirement_panic_authorized_close_drop_after_commit() {
-    review_retirement_panic_probe(
-        ReviewRetirementPanic::DropAfterCommit,
-        ReviewAttachmentAction::AuthorizedClose,
-    )
-    .await;
-}
-
-#[tokio::test]
-async fn cycle10_retirement_panic_start_construction() {
-    review_retirement_panic_probe(
-        ReviewRetirementPanic::Construction,
-        ReviewAttachmentAction::Start,
-    )
-    .await;
-}
-
-#[tokio::test]
-async fn cycle10_retirement_panic_start_poll_before_commit() {
-    review_retirement_panic_probe(
-        ReviewRetirementPanic::PollBeforeCommit,
-        ReviewAttachmentAction::Start,
-    )
-    .await;
-}
-
-#[tokio::test]
-async fn cycle10_retirement_panic_start_poll_after_commit() {
-    review_retirement_panic_probe(
-        ReviewRetirementPanic::PollAfterCommit,
-        ReviewAttachmentAction::Start,
-    )
-    .await;
-}
-
-#[tokio::test]
-async fn cycle10_retirement_panic_start_drop_before_commit() {
-    review_retirement_panic_probe(
-        ReviewRetirementPanic::DropBeforeCommit,
-        ReviewAttachmentAction::Start,
-    )
-    .await;
-}
-
-#[tokio::test]
-async fn cycle10_retirement_panic_start_drop_after_commit() {
-    review_retirement_panic_probe(
-        ReviewRetirementPanic::DropAfterCommit,
-        ReviewAttachmentAction::Start,
-    )
-    .await;
+async fn cycle10_retirement_panic_matrix() {
+    let actions = [
+        ("abandon", ReviewAttachmentAction::Abandon),
+        ("authorized_close", ReviewAttachmentAction::AuthorizedClose),
+        ("start", ReviewAttachmentAction::Start),
+    ];
+    let modes = [
+        ("construction", ReviewRetirementPanic::Construction),
+        (
+            "poll_before_commit",
+            ReviewRetirementPanic::PollBeforeCommit,
+        ),
+        ("poll_after_commit", ReviewRetirementPanic::PollAfterCommit),
+        (
+            "drop_before_commit",
+            ReviewRetirementPanic::DropBeforeCommit,
+        ),
+        ("drop_after_commit", ReviewRetirementPanic::DropAfterCommit),
+    ];
+    let mut failures = Vec::new();
+    for (action_name, action) in actions {
+        for (mode_name, mode) in modes {
+            if let Err(error) = tokio::spawn(review_retirement_panic_probe(mode, action)).await {
+                failures.push(format!("{action_name}/{mode_name}: {error}"));
+            }
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "retirement panic matrix failures:\n{}",
+        failures.join("\n")
+    );
 }

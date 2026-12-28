@@ -49,7 +49,6 @@ impl SendingArea {
 
     async fn may_remember(&self, caller: &Caller) -> bool {
         matches!(self.standings.of(caller).await, Ok(RulePrincipal::Owner))
-            && self.phone.may_remember(caller).await.is_ok()
     }
 
     async fn submit<M: Method>(
@@ -64,10 +63,6 @@ impl SendingArea {
         let by = self
             .commanded::<M>(caller, &params.session_id, &params.request_id)
             .await?;
-        self.phone
-            .may_link_files(caller, params.files.len())
-            .await
-            .map_err(shut)?;
         let id = params.turn_id.clone();
         let queued =
             matches!(mode, SubmissionMode::Queue).then(|| self.times.asked_now(&by.chat.chat, &id));
@@ -96,13 +91,6 @@ impl Handle<SessionsCreate> for SendingArea {
             .await?
             .chat;
         let wanted = message::wanted(params).map_err(malformed)?;
-        let project = wanted.channel.as_ref();
-        let otherwise = self.chats.starts_in(&chat.acting, project).await;
-        let otherwise = otherwise.map_err(refused)?;
-        self.phone
-            .may_start_in(caller, wanted.approval_mode, otherwise)
-            .await
-            .map_err(shut)?;
         self.chats.create(chat, wanted).await.map_err(refused)?;
         Ok(SessionCreateResult { session_id: id })
     }

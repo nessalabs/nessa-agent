@@ -61,7 +61,7 @@ export default story(
     await sheet.waitFor()
     assert.equal(
       await sheet.locator("[data-setup-trust]").innerText(),
-      "Local app · not checked by Nessa",
+      "A local app. Nessa hasn’t checked it.",
     )
     await answerSetup(page, abort, appId, true)
     const live = await waitFor(

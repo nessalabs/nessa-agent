@@ -1,25 +1,16 @@
-import {
-  refusalCode,
-  type ClientGroups,
-  type ConnectionState,
-  type WorkspacePaneItem,
-  type WorkspaceWidget,
-  type WorkspaceWindow,
+import type {
+  ClientGroups,
+  WorkspacePaneItem,
+  WorkspaceWidget,
+  WorkspaceWindow,
 } from "@nessa/client/internal"
 import type { WindowPublisher } from "../../application/ports"
+import { latestSender, type WatchedClient } from "./latest-sender"
 import type { ShownItem, ShownPanel, ShownWindow } from "../../model/shown-window"
 
-export interface WindowPublishClient {
+export interface WindowPublishClient extends WatchedClient {
   readonly window: Pick<ClientGroups["window"], "publish">
-  onConnectionStateChange(handler: (state: ConnectionState) => void): () => void
 }
-
-const refusedForGood: ReadonlySet<string> = new Set([
-  "invalid_request",
-  "not_allowed",
-  "not_supported",
-  "not_supported",
-])
 
 const conversationId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
@@ -30,85 +21,43 @@ export function windowPublisher(options: {
   windowId?: string
 }): WindowPublisher {
   const windowId = options.windowId ?? crypto.randomUUID()
-  let latest: ShownWindow | null | undefined
   let revision = 0
-  let sending = false
-  let owed = false
-  let watched: WindowPublishClient | undefined
-  let unwatch: (() => void) | undefined
-  let cancelRetry: (() => void) | undefined
   let held: number | undefined
   let waiting: Array<(revision: number) => void> = []
   const settle = () => {
-    if (held === undefined || sending || owed) return
+    if (held === undefined || !sender.resting()) return
     const revision = held
     const settled = waiting
     waiting = []
     for (const resolve of settled) resolve(revision)
   }
-
-  const retry = () => {
-    if (cancelRetry) return
-    cancelRetry = options.after(options.retryMs, () => {
-      cancelRetry = undefined
-      void flush()
-    })
-  }
-  const watch = (client: WindowPublishClient) => {
-    if (watched === client) return
-    unwatch?.()
-    watched = client
-    unwatch = client.onConnectionStateChange((state) => {
-      if (state.status === "connected") void flush()
-      else if (state.status === "closed") retry()
-    })
-  }
-  const flush = async (): Promise<void> => {
-    if (latest === undefined) return
-    if (sending) {
-      owed = true
-      return
-    }
-    held = undefined
-    sending = true
-    try {
-      do {
-        owed = false
-        const client = await options.connected()
-        watch(client)
-        const window: ShownWindow | null | undefined = latest
-        revision += 1
-        try {
-          const published = await client.window.publish({
-            windowId,
-            revision,
-            ...(window ? { window: wire(window) } : {}),
-          })
-          held = latest === window ? published.revision : undefined
-        } catch (error) {
-          const code = refusalCode(error)
-          if (code === undefined || !refusedForGood.has(code)) throw error
-          console.warn("The gateway refused what the window shows", error)
-          if (window && latest === window) {
-            latest = null
-            owed = true
-          }
-        }
-      } while (owed)
-    } catch {
-      retry()
-    } finally {
-      sending = false
-    }
-    if (owed) void flush()
-    else settle()
-  }
+  const sender = latestSender<WindowPublishClient, ShownWindow | null>({
+    connected: options.connected,
+    after: options.after,
+    retryMs: options.retryMs,
+    starting() {
+      held = undefined
+    },
+    async send(client, window) {
+      revision += 1
+      const published = await client.window.publish({
+        windowId,
+        revision,
+        ...(window ? { window: wire(window) } : {}),
+      })
+      held = sender.isLatest(window) ? published.revision : undefined
+    },
+    refused(window, error) {
+      console.warn("The gateway refused what the window shows", error)
+      if (window && sender.isLatest(window)) sender.put(null)
+    },
+    rested: settle,
+  })
   return {
     windowId,
     publish(window) {
-      if (latest !== window) held = undefined
-      latest = window
-      void flush()
+      if (!sender.isLatest(window)) held = undefined
+      sender.put(window)
     },
     settled() {
       return new Promise((resolve) => {

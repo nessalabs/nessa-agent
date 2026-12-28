@@ -31,6 +31,7 @@ import {
   SettingsOpenTab,
   SettingsOwnHeader,
   SettingsPageChosen,
+  SettingsHeaderPlace,
 } from "./settings-controls"
 import { McpServersProvider, NativeHooksProvider } from "./settings-wiring"
 import { wholeAppView } from "../../installed-apps/model/app-views"
@@ -55,12 +56,16 @@ vi.mock("../../../host", async (original) => ({
 
 let root: Root
 let host: HTMLDivElement
+let header: HTMLElement | null
 
 beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   host = document.createElement("div")
   document.body.append(host)
-  root = createRoot(host)
+  header = document.createElement("div")
+  const page = document.createElement("div")
+  host.append(header, page)
+  root = createRoot(page)
   for (const mocked of Object.values(hostWindow)) mocked.mockClear()
 })
 
@@ -193,7 +198,9 @@ function Harness({
           <SettingsOpenTab.Provider value={(tab) => opened.push(tab)}>
             <SettingsOwnHeader.Provider value={(own) => owned.push(own)}>
               <SettingsPageChosen.Provider value={chosen}>
-                <PluginsTab />
+                <SettingsHeaderPlace.Provider value={header}>
+                  <PluginsTab />
+                </SettingsHeaderPlace.Provider>
                 <Probe />
               </SettingsPageChosen.Provider>
             </SettingsOwnHeader.Provider>
@@ -228,11 +235,11 @@ const open = async (id: string) =>
 it("[PLUGIN-017|test|lists-every-owner] lists each installed app, server and agent's hooks through its owner", async () => {
   await act(async () => root.render(<Harness mcp={listed} opened={[]} />))
   expect(cards()).toEqual([
-    ["hooks:claude", "Hooks · On"],
+    ["hooks:claude", "Hooks"],
     ["hooks:codex", "Hooks · Off"],
-    ["mcpServer:name:github", `MCP server · ${sentences.local}`],
+    ["mcpServer:name:github", "MCP server"],
     ["app:repo-butler", "App · Setup didn’t finish"],
-    ["app:student-workspace", "App · Ready"],
+    ["app:student-workspace", "App"],
   ])
   expect(host.querySelector("[data-plugins-unread]")).toBeNull()
   expect(host.querySelector("[data-plugins-reading]")).toBeNull()
@@ -439,6 +446,7 @@ it("[PLUGIN-017|test|unread-source-said] says nothing is installed only once eve
 })
 
 it("[PLUGIN-017|test|unread-source-said] starts as reading each source this window has, before any answer", () => {
+  header = null
   const markup = renderToStaticMarkup(
     <Harness mcp={listed} opened={[]} helpers={twoHelpers} />,
   )
@@ -511,8 +519,8 @@ it("[PLUGIN-017|test|unread-source-said] keeps the hooks and helpers of the sour
   expect(host.querySelector("[data-plugins-unread]")).toBeNull()
   expect(cards()).toEqual(
     expect.arrayContaining([
-      ["hooks:claude", "Hooks · On"],
-      ["cookieHelper:0", "Cookie helper · Ready"],
+      ["hooks:claude", "Hooks"],
+      ["cookieHelper:0", "Cookie helper"],
     ]),
   )
 })
@@ -549,7 +557,7 @@ it("[PLUGIN-017|test|lists-every-owner] gives two cookie helpers for the same ho
     root.render(<Harness mcp={listed} opened={[]} helpers={twoHelpers} />),
   )
   expect(cards().filter(([id]) => id?.startsWith("cookieHelper:"))).toEqual([
-    ["cookieHelper:0", "Cookie helper · Ready"],
+    ["cookieHelper:0", "Cookie helper"],
     ["cookieHelper:1", "Cookie helper · Helper not found"],
   ])
 })
@@ -694,7 +702,11 @@ function Catalogued({
       chooseAppFolder={chooseAppFolder}
       requestId={() => "r"}
     >
-      {elsewhere ? null : <PluginsTab />}
+      {elsewhere ? null : (
+        <SettingsHeaderPlace.Provider value={header}>
+          <PluginsTab />
+        </SettingsHeaderPlace.Provider>
+      )}
       <Probe />
     </InstalledAppsProvider>
   )
@@ -1555,7 +1567,9 @@ it("[PLUGIN-023|test|folder-through-setup-sheet] adds an app from a folder throu
     await settle()
     expect(sheet()).not.toBeNull()
   })
-  expect(sheet()?.querySelector("[data-setup-trust]")?.textContent).toContain("Local app")
+  expect(sheet()?.querySelector("[data-setup-trust]")?.textContent).toContain(
+    "A local app",
+  )
   expect(gateway.install).not.toHaveBeenCalled()
   await answer("accept")
   await settle()
@@ -1974,7 +1988,7 @@ it("[PLUGIN-020|test|update-pressed-not-automatic] updates an app Nessa made to 
   expect(page()?.textContent).not.toContain("is ready")
   expect(document.activeElement).toBe(page()?.querySelector("#settings-heading"))
   await act(async () => back())
-  expect(card()?.textContent).toContain("Ready")
+  expect(card()?.textContent).toContain("App")
 })
 
 it("[PLUGIN-022|test|replaced-gateway-changes-nothing] updates on a new gateway when the one before never answered an update", async () => {

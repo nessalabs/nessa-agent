@@ -351,6 +351,8 @@ async fn owned_preparation_cannot_adopt_an_existing_unowned_conversation() {
                 ..Default::default()
             },
         );
+        recover_owned(&service, &root).await;
+        let coordinator = built.lock().unwrap().take().unwrap();
         let unrelated = id();
         if ordinary_ready {
             service
@@ -367,8 +369,9 @@ async fn owned_preparation_cannot_adopt_an_existing_unowned_conversation() {
         }
         let original = metadata.load(&unrelated).await.unwrap().unwrap();
         let u = hold_turn(&service, &provider, &unrelated, "unrelated").await;
-        recover_owned(&service, &root).await;
-        let coordinator = built.lock().unwrap().take().unwrap();
+        let own = coordinator
+            .active_lifetime_for_session(&conversation_session(&unrelated))
+            .unwrap();
         let parent = id();
         opened(&service, &provider, &parent).await;
         let p = hold_turn(&service, &provider, &parent, "parent").await;
@@ -380,12 +383,18 @@ async fn owned_preparation_cannot_adopt_an_existing_unowned_conversation() {
             )
             .await
             .is_err());
-        assert!(
-            coordinator
-                .active_lifetime_for_session(&conversation_session(&unrelated))
-                .is_none(),
+        assert_eq!(
+            coordinator.active_lifetime_for_session(&conversation_session(&unrelated)),
+            Some(own.clone()),
             "a rejected preparation cannot adopt the unrelated target"
         );
+        let asked = caller("colliding-child");
+        assert!(coordinator.spawn_binding_for_lifetime(&own).is_none());
+        assert!(!service.creation_spawned(
+            asked.principal_id.as_str(),
+            &asked.surface_id,
+            &asked.action_id
+        ));
         service
             .stop_command(
                 storage.clone(),
@@ -1779,6 +1788,45 @@ async fn deleting_an_owned_child_releases_ownership_and_does_not_block_parent_st
 }
 
 #[tokio::test]
+async fn spec_chatbase_005_a_chat_has_let_go_once_its_threads_have_stopped() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("data");
+    let provider = Arc::new(ProviderFactory::default());
+    let (service, storage, metadata, coordinator) =
+        bound_fixture(&root, provider.clone(), true).await;
+    let parent = id();
+    opened(&service, &provider, &parent).await;
+    let turn = hold_turn(&service, &provider, &parent, "parent").await;
+    let thread = child(&service, &parent, "parent", "child").await;
+    opened(&service, &provider, &thread).await;
+    drop(turn);
+    let lifetime = coordinator
+        .active_lifetime_for_session(&conversation_session(&parent))
+        .unwrap();
+    let end = |wait: Duration| {
+        coordinator.end_lifetime(CloseCommand {
+            lifetime: lifetime.clone(),
+            cause: LifetimeCause::Deletion,
+            initiator: Initiator::Host(HostActor::new("person", "desktop", "end").unwrap()),
+            external_attachment: false,
+            timeout: Some(wait),
+        })
+    };
+    let (stops, gate) = oneshot::channel();
+    *provider.close_gate.lock().unwrap() = Some(gate);
+    assert!(end(Duration::from_millis(200)).await.is_err());
+    assert_eq!(
+        coordinator.lifetime_state(&lifetime),
+        Some(LifetimeState::Closing)
+    );
+    assert!(!service.has_let_go(&parent));
+    stops.send(()).unwrap();
+    end(Duration::from_secs(10)).await.unwrap();
+    assert!(service.has_let_go(&parent));
+    retire(service, storage, metadata).await;
+}
+
+#[tokio::test]
 async fn deleting_a_cold_owned_tree_reconciles_confirmed_leases_and_cannot_reparent_children() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");
@@ -2567,6 +2615,19 @@ async fn failed_child_preparation_cannot_claim_a_foreign_live_slot_during_storag
     for busy in [false, true] {
         let directory = tempfile::tempdir().unwrap();
         let root = directory.path().join("data");
+        let (service, storage, metadata) = fixture(&root, Arc::new(ProviderFactory::default()));
+        let unrelated = id();
+        let mut foreign = caller("foreign-create");
+        foreign.principal_id = PrincipalId::new("foreign").unwrap();
+        service
+            .create(
+                unrelated.clone(),
+                foreign.clone(),
+                RequestedConversation::default(),
+            )
+            .await
+            .unwrap();
+        retire(service, storage, metadata).await;
         let provider = Arc::new(ProviderFactory::default());
         provider.turn_cancel.store(true, Ordering::SeqCst);
         let audit = Arc::new(HoldPreparationAdmission {
@@ -2610,33 +2671,8 @@ async fn failed_child_preparation_cannot_claim_a_foreign_live_slot_during_storag
             },
         );
         let coordinator = built_coordinator.lock().unwrap().take().unwrap();
-        service.resume_owned_threads().await.unwrap();
-        let unrelated = id();
-        let mut foreign = caller("foreign-create");
-        foreign.principal_id = PrincipalId::new("foreign").unwrap();
-        service
-            .create(
-                unrelated.clone(),
-                foreign.clone(),
-                RequestedConversation::default(),
-            )
-            .await
-            .unwrap();
+        recover_owned(&service, &root).await;
         let original = metadata.load(&unrelated).await.unwrap().unwrap();
-        let (unrelated_release, gate) = oneshot::channel();
-        *provider.execution_gate.lock().unwrap() = Some(gate);
-        let started = provider.execution_started.notified();
-        service
-            .submit(
-                unrelated.clone(),
-                foreign.clone(),
-                "foreign-active".into(),
-                message("foreign work"),
-                SubmissionMode::Queue,
-            )
-            .await
-            .unwrap();
-        tokio::time::timeout(TURN_HOLD_HANG, started).await.unwrap();
         let parent = id();
         opened(&service, &provider, &parent).await;
         let parent_release = hold_turn(&service, &provider, &parent, "parent").await;
@@ -2657,6 +2693,10 @@ async fn failed_child_preparation_cannot_claim_a_foreign_live_slot_during_storag
         tokio::time::timeout(TURN_HOLD_HANG, audit.entered.notified())
             .await
             .unwrap();
+        assert!(
+            service.resolve(&unrelated, &foreign).await.is_err(),
+            "a reservation in flight holds the conversation closed"
+        );
         let principal_lease = if busy {
             storage
                 .open_creation("person".into(), "foreign-collision".into(), true)
@@ -2675,7 +2715,7 @@ async fn failed_child_preparation_cannot_claim_a_foreign_live_slot_during_storag
         assert_eq!(
             provider.close_calls.load(Ordering::SeqCst),
             0,
-            "a failure diagnostic cannot transfer another caller's live slot"
+            "a failure diagnostic cannot transfer another caller's conversation"
         );
         assert!(coordinator
             .active_lifetime_for_session(&conversation_session(&unrelated))
@@ -2691,17 +2731,6 @@ async fn failed_child_preparation_cannot_claim_a_foreign_live_slot_during_storag
             "parent cleanup owns only the parent attachment"
         );
         assert_eq!(metadata.load(&unrelated).await.unwrap().unwrap(), original);
-        let live = service.resolve(&unrelated, &foreign).await.unwrap();
-        assert_eq!(
-            live.agent.state().running().cloned().unwrap().as_str(),
-            "foreign-active"
-        );
-        drop(live);
-        drop(unrelated_release);
-        service
-            .close(unrelated.clone(), foreign.clone())
-            .await
-            .unwrap();
         service
             .create(
                 unrelated.clone(),

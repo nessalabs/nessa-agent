@@ -220,20 +220,29 @@ async fn exact_clone_attachments() {
 }
 
 #[tokio::test]
-async fn hook_normalization_model_preflight_refuses() {
-    model_hook_refusal(false).await;
-}
-#[tokio::test]
-async fn hook_normalization_post_ack_fences() {
-    model_hook_refusal(true).await;
-}
-#[tokio::test]
-async fn hook_normalization_approval_preflight_refuses() {
-    settings_hook_refusal(true).await;
-}
-#[tokio::test]
-async fn hook_normalization_effort_preflight_refuses() {
-    settings_hook_refusal(false).await;
+async fn hook_normalization_refusal_matrix() {
+    let mut failures = Vec::new();
+    for (name, adjusted) in [
+        ("model_preflight_refuses", false),
+        ("post_ack_fences", true),
+    ] {
+        if let Err(error) = tokio::spawn(model_hook_refusal(adjusted)).await {
+            failures.push(format!("{name}: {error}"));
+        }
+    }
+    for (name, approval) in [
+        ("approval_preflight_refuses", true),
+        ("effort_preflight_refuses", false),
+    ] {
+        if let Err(error) = tokio::spawn(settings_hook_refusal(approval)).await {
+            failures.push(format!("{name}: {error}"));
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "hook normalization refusal matrix failures:\n{}",
+        failures.join("\n")
+    );
 }
 
 #[tokio::test]

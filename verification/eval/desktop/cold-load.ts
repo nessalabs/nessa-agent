@@ -92,9 +92,9 @@ export async function browserTabColdLoad(
   const openBrowserTab = async () => {
     await page
       .locator(FOCUSED_PANE)
-      .getByRole("button", { name: "Pane Actions", exact: true })
+      .getByRole("button", { name: "Pane actions", exact: true })
       .click()
-    await page.getByRole("menuitem", { name: "Open Browser Tab" }).click()
+    await page.getByRole("menuitem", { name: "Open browser tab" }).click()
   }
 
   await openBrowserTab()

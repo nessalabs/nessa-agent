@@ -1,5 +1,6 @@
 use super::{
     ConversationError, Environment, EnvironmentFuture, OrgSandboxes, OtherMachines, PlaceRefused,
+    WorkingCopies,
 };
 use nessa_conversation_core::ConversationId;
 use std::sync::Arc;
@@ -46,6 +47,7 @@ pub struct Environments {
     sandboxes: Option<(Arc<dyn OrgSandboxes>, Arc<dyn SandboxEnvironments>)>,
     team_here: Option<Arc<dyn SandboxEnvironments>>,
     other_machines: Option<Arc<dyn OtherMachines>>,
+    working_copies: Option<Arc<dyn WorkingCopies>>,
     moved: Option<Arc<dyn ConversationPlaces>>,
 }
 
@@ -92,6 +94,7 @@ impl Environments {
             sandboxes: None,
             team_here: None,
             other_machines: None,
+            working_copies: None,
             moved: None,
         }
     }
@@ -113,6 +116,15 @@ impl Environments {
     pub fn with_other_machines(mut self, machines: Arc<dyn OtherMachines>) -> Self {
         self.other_machines = Some(machines);
         self
+    }
+
+    pub fn with_working_copies(mut self, copies: Arc<dyn WorkingCopies>) -> Self {
+        self.working_copies = Some(copies);
+        self
+    }
+
+    pub fn working_copies(&self) -> Option<&Arc<dyn WorkingCopies>> {
+        self.working_copies.as_ref()
     }
 
     pub fn with_moved_chats(mut self, moved: Arc<dyn ConversationPlaces>) -> Self {

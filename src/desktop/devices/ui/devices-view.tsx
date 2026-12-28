@@ -362,7 +362,7 @@ function DelayedLoading() {
     return () => window.clearTimeout(timer)
   }, [])
   return long ? (
-    <LoadingText className="devices-loading">Loading Devices</LoadingText>
+    <LoadingText className="devices-loading">Loading devices</LoadingText>
   ) : null
 }
 

@@ -14,7 +14,26 @@ Existing device pairing deliberately delegates one read capability and requires 
 
 ## Decision
 
-Auth owns a separate OwnerPhoneReadWrite class, its complete ordered capability set, signed exact device request and durable original-request ledger. The exact original bootstrap credential admits creation, replay, staging and publication. The issued device uses its private native key with its public credential ID for protected product and native read connections. Canonical Auth enrollment and its remembered receiver receipt durably own purpose once; current delegated Auth and current receiver agreement establish the distinct OwnerPhone reader. The purpose Cedar policy consumes published method/action facts and default-denies ancillary administration; it also preserves configured Ask approval and refuses owner-local path links. Current signed purpose and original receiver holding admit a first-party reader only after the canonical linkage policy passes. The shared ConversationAccessPolicyEvaluator then decides actual conversation Read/Act/Locate and catalogue List from current metadata, including deletion. Device and peer readers remain separate paired subjects with their existing share roles. Existing peer/device share roles, tool approval and revocation remain separate authorities.
+Auth owns a separate OwnerPhoneReadWrite class, its complete ordered capability set, signed exact device request and durable original-request ledger. The exact original bootstrap credential admits creation, replay, staging and publication. The issued device uses its private native key with its public credential ID for protected product and native read connections. Canonical Auth enrollment and its remembered receiver receipt durably own purpose once; current delegated Auth and current receiver agreement establish the distinct OwnerPhone reader. The purpose Cedar policy decided methods, approval mode and linked files until the [amendment of 2026-12-28](#the-phone-is-its-owner). Current signed purpose and original receiver holding admit a first-party reader only after the canonical linkage policy passes. The shared ConversationAccessPolicyEvaluator then decides actual conversation Read/Act/Locate and catalogue List from current metadata, including deletion. Device and peer readers remain separate paired subjects with their existing share roles. Existing peer/device share roles, tool approval and revocation remain separate authorities.
+
+## The phone is its owner
+
+Amended 2026-12-28 by [#3101](https://github.com/nessalabs/nessa-agent/issues/3101).
+The boundary this record first drew, chats and tasks without administration, is
+gone: a paired phone may do whatever its owner may. `OwnerPhoneReadWrite` gives
+every permission the owner holds, and the purpose Cedar policy answers one
+question, `phone.act`: does the pairing still name this owner, organization,
+membership, gateway and receiver. It has no list of methods, no Ask-only start,
+no refusal of linked files and no `conversation.remember`. Which chat, board or
+machine the phone reaches is decided by the policies that decide it for the
+desktop, for the same principal.
+
+A list of what a phone may call was a second authority beside the permissions.
+Each new part of Nessa was closed to the phone until someone added it there, and
+the owner could do nothing about it. The price is that a phone someone else can
+unlock is the owner until it is removed in Devices, and that a paired phone may
+approve another device. A phone paired before signed fewer permissions, is named
+among the credentials to make again, and is paired once more.
 
 ## Pairing by code
 
@@ -24,7 +43,7 @@ pairing, not only by a signed original request. The owner's window creates
 the pinned, channel-bound PAKE as any device does; the owner compares the
 claimed key's fingerprint on the desktop and approves that exact key. The
 issued credential holds the class's complete capability set, and the same
-purpose, Cedar allowlist and receiver checks below apply to it.
+purpose, Cedar policy and receiver checks below apply to it.
 
 `PairingRecord::owner_approved_key` is the one place that says an
 enrollment's key is owner-approved: the signed original's key, or the claimed
@@ -62,7 +81,7 @@ This table is the order for authorizing an owner phone and for the connection th
 
 A wildcard listener is published as the configured `native.advertisedAddress` on the configured port. A specific bind is published as itself only after the same Auth endpoint validation. An absent listener, a configured port of zero, an unspecified address, or a wildcard with no advertised address discloses nothing. Binding port zero assigns an ephemeral port; that port is not published and is not stored in an authorization. An advertised address is a unicast host a phone can open TCP to. An IPv6 link-local address is refused for both bind paths: its numeric scope is local to the gateway and cannot identify an interface on the phone. Auth owns host validation for discovery, context construction, and signed request construction; composition adds only the wildcard family and non-loopback requirements. Concrete loopback remains available for local clients. IPv4-mapped IPv6 addresses are checked by their IPv4 host meaning. The IPv4 this-network block `0.0.0.0/8` and the IPv4 limited broadcast `255.255.255.255` are refused because a phone cannot open TCP to them. The process does not look up a route.
 
-A phone `conversation.answer` may be one shot. Remembering a permission rule (`nessa.remember.allow`, `nessa.remember.deny`) is a separate purpose decision, `conversation.remember`, and this purpose forbids it. The same decision is what a phone send asks before it offers those choices. A desktop owner is not this purpose and keeps the permission-rule catalog.
+A phone's answer may be remembered (`nessa.remember.allow`, `nessa.remember.deny`) as its owner's may: the permission-rule catalog reads the phone as the owner.
 
 | From | Event | Who | Client | Evidence |
 | --- | --- | --- | --- | --- |
@@ -86,12 +105,10 @@ A phone `conversation.answer` may be one shot. Remembering a permission rule (`n
 | retained conversation records | discovery or page reading ends with a published connection outcome | physical connection owner, before per-conversation error handling | the projected failure ends the whole refresh; it cannot become successful incomplete conversation progress | the typed connection cause stays distinct from a conversation's source/shape failure |
 | any session | EOF and no valid `session.terminated` | transport | retryable; not a revoke | none; the client does not invent a reason |
 | any session | a malformed `session.terminated` | peer | not a client class; a protocol failure; the authorization is unchanged and the event is not queued | none |
-| owned conversation | `conversation.setModel` reaches its typed target handler | phone | after ordinary method-purpose admission, current target Act admission precedes intent, provider opening and native model control; an Act refusal preserves the journal and model | `owner_phone_model_target_refusal_precedes_intent_and_native_control` checks refused Act and an allowed target through the dispatch boundary. The current purpose policy still default-denies this method at the socket; this row does not grant it |
+| owned conversation | `conversation.setModel` reaches its typed target handler | phone | after the linkage check, the conversation access policy answers for the owner's principal before intent, provider opening and native model control; another person's chat is refused and the journal and model stay | `owner_phone_model_target_refusal_precedes_intent_and_native_control` checks another person's chat and the owner's through the dispatch boundary. |
 | owned conversation | `conversation.delete` | owner or the phone | success; the session stays up | `ConversationDeletionAuditRecord`: conversation, before Owned, after Deleted, `CallerRequested`, initiator, surface, correlation |
 | tombstone committed | the same delete | that caller | idempotent success | the first audit record; a contradicting record is refused; erasure resumes from the tombstone |
-| owned conversation | phone `conversation.answer` once | phone | the review is answered; this is not a remembered rule | method `conversation.answer` stays permitted. A failed membership read still answers once |
-| owned conversation | phone `conversation.answer` with `nessa.remember.allow` or `nessa.remember.deny` | phone | refused; no rule is stored and the answerer is not noted | Cedar forbid `owner-phone.remember` on `conversation.remember` |
-| owned conversation | phone `conversation.send` or `conversation.steer` | phone | the turn is not offered a remember choice | the same `conversation.remember` decision |
+| owned conversation | phone `conversation.answer`, once or to be remembered | phone | the review is answered, and a rule is kept as the owner's when it was asked for | the permission-rule catalog |
 | listener | wildcard bind, a fixed port, and a routable `native.advertisedAddress` of that family | configuration | that address and the configured port may be authorized | the signed request stores the endpoint it was shown |
 | listener | a specific unicast bind on a fixed port | configuration | that bound address may be authorized after Auth endpoint validation. An advertised address is accepted only for a wildcard of the same family, and only when it is unicast, not loopback, not multicast, not in the IPv4 this-network block, not the IPv4 limited broadcast, and not IPv6 link-local | config parse refusal is the evidence that the setting does not apply |
 | listener | no listener, a configured port of zero, or a wildcard with no advertised address | configuration | nothing is disclosed, including after the socket is given an ephemeral port; a new original that names another endpoint conflicts | none |
@@ -104,7 +121,7 @@ The retained refresh and follow reader uses that same projection for both a nati
 
 The connection/conversation boundary must run before coarsening the error to a `ReadFailure`. A coarse `Protocol` alone cannot distinguish a terminal protocol close from a conversation that could not be read. The record reader therefore preserves published connection outcomes as failures of the whole refresh, and applies its existing incomplete-conversation handling only afterward. This removes the classification loss rather than adding a second reason list or a new recovery state. `source_preparing` still leaves the conversation unread on its usable connection.
 
-`connection_outcome` is the only close-class projection. `connection_outcome_is_the_only_close_class` names every `SessionCloseReason` and a missing reason. The command and endpoint rows stay with `exact_replay_returns_the_stored_original_when_entropy_is_unavailable` (Active, no draw), `owner_phone_delete_retry_returns_the_idempotent_receipt`, `endpoint_publishes_the_configured_address_for_a_wildcard_bind`, `advertised_address_is_a_routable_host_for_a_wildcard_listen`, `owner_phone_remember_is_refused_and_a_once_answer_stays_admitted`, `owner_phone_remember_answer_stores_no_rule`, `session_terminated_is_the_close_reason_and_is_not_queued`, `terminated_session_is_the_close_reason_and_a_malformed_one_is_protocol`, and `plain_eof_stays_an_untyped_close_and_a_bad_termination_is_protocol`.
+`connection_outcome` is the only close-class projection. `connection_outcome_is_the_only_close_class` names every `SessionCloseReason` and a missing reason. The command and endpoint rows stay with `exact_replay_returns_the_stored_original_when_entropy_is_unavailable` (Active, no draw), `owner_phone_delete_retry_returns_the_idempotent_receipt`, `endpoint_publishes_the_configured_address_for_a_wildcard_bind`, `advertised_address_is_a_routable_host_for_a_wildcard_listen`, `session_terminated_is_the_close_reason_and_is_not_queued`, `terminated_session_is_the_close_reason_and_a_malformed_one_is_protocol`, and `plain_eof_stays_an_untyped_close_and_a_bad_termination_is_protocol`.
 
 ## Native product settlement ordering
 
@@ -130,7 +147,7 @@ immutable completion and the physical owner's dispatch record remain authority.
 
 - Bulk sharing existing conversations misses future/empty targets and changes the meaning of shared access.
 - A persistent bootstrap credential proxy gives the phone the wrong authority and prevents retirement of setup-only secrets.
-- Inferring purpose from coarse grants admits ancillary runtime/workspace administration.
+- Inferring purpose from grants would make any credential that holds them a phone; the signed purpose and the remembered receiver say which phone this is.
 - Copying purpose into a changed receiver schema creates a second authority and would require replacing or migrating existing approved receiver history. The canonical Auth consent, issued device proof and remembered receiver already retain the exact linkage.
 
 ## Consequences

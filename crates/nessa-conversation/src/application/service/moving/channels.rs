@@ -1199,15 +1199,12 @@ impl ConversationService {
         }
     }
 
-    pub async fn creation_default_mode(
+    pub async fn may_start_in(
         &self,
         caller: &ConversationCaller,
         channel: Option<&ChannelId>,
-    ) -> Result<ConversationApprovalMode, ConversationError> {
-        Ok(Self::starting_mode(
-            None,
-            self.channel_for_creation(caller, channel).await?.as_ref(),
-        ))
+    ) -> Result<(), ConversationError> {
+        self.channel_for_creation(caller, channel).await.map(|_| ())
     }
 
     pub(in crate::application::service) fn starting_mode(

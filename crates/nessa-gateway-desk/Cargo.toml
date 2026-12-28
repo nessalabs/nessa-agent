@@ -21,6 +21,7 @@ nessa-client-core = { path = "../nessa-client-core", default-features = false }
 nessa-gateway-frame = { path = "../nessa-gateway-frame" }
 nessa-host-core = { path = "../nessa-host-core" }
 nessa-host-release = { path = "../nessa-host-release" }
+nessa-local-pages = { path = "../nessa-local-pages" }
 nessa-login-shell = { path = "../nessa-login-shell" }
 nessa-processes = { path = "../nessa-processes" }
 nessa-product-values = { path = "../nessa-product-values" }
@@ -30,6 +31,7 @@ nessa-ssh-forward = { path = "../nessa-ssh-forward" }
 nessa-telemetry = { path = "../nessa-telemetry" }
 nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
 nessa-types = { path = "../nessa-types" }
+nessa-conversation-core = { path = "../nessa-conversation-core" }
 nessa-workspace-windows = { path = "../nessa-workspace-windows" }
 async-trait = "0.1"
 axum = { version = "0.8", features = ["ws"] }

@@ -68,7 +68,7 @@ export function OpenHere({
   }
   const stop = () => send({ kind: "stop_asking" })
   const useCode = (
-    <Button variant="ghost" disabled={busy} onClick={() => showCode(true)}>
+    <Button variant="tinted" disabled={busy} onClick={() => showCode(true)}>
       Use recovery code
     </Button>
   )
@@ -96,7 +96,7 @@ export function OpenHere({
       case "code":
         return (
           <>
-            <Button variant="ghost" disabled={busy} onClick={() => showCode(false)}>
+            <Button variant="tinted" disabled={busy} onClick={() => showCode(false)}>
               Back
             </Button>
             <Button
@@ -111,7 +111,7 @@ export function OpenHere({
       case "compare":
         return (
           <>
-            <RestedButton variant="outline" disabled={busy} onClick={stop}>
+            <RestedButton variant="tinted" disabled={busy} onClick={stop}>
               No, it’s different
             </RestedButton>
             <RestedButton
@@ -133,7 +133,7 @@ export function OpenHere({
         return (
           <>
             {useCode}
-            <Button variant="outline" disabled={busy} onClick={stop}>
+            <Button variant="tinted" disabled={busy} onClick={stop}>
               Stop asking
             </Button>
           </>
@@ -143,7 +143,7 @@ export function OpenHere({
   return (
     <Dialog
       open
-      size="sm"
+      size="md"
       title={
         view.kind === "compare"
           ? "Do the numbers match?"
@@ -191,7 +191,7 @@ function aboutOpening(view: Exclude<OpeningView, { kind: "done" }>): string {
     case "ask":
       return `Approve this computer on ${anyOf(view.devices)}, or use your recovery code.`
     case "code":
-      return "Type or paste the recovery code from where you saved it."
+      return "Paste the recovery code you saved."
     case "asking":
       return `Open Nessa on ${anyOf(view.devices)}. It will show a number to compare.`
     case "compare":

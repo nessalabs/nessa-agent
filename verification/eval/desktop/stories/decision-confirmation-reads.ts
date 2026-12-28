@@ -147,7 +147,7 @@ export default story(
         .locator('[data-chat-context-open="decisions"]')
         .click({ timeout: STEP_MS })
       const dialog = page.locator("[data-decisions-dialog]")
-      await dialog.locator('[data-decisions-pick="0"]').click({ timeout: STEP_MS })
+      await dialog.locator("[data-decisions-choice]").first().click({ timeout: STEP_MS })
       holding = true
       await dialog.locator("[data-decisions-send]").click({ timeout: STEP_MS })
       await waitFor(

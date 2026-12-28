@@ -157,11 +157,11 @@ export function openedOrShut(
 export function wishText(wish: HandoverWish, username: string): string {
   switch (wish) {
     case "cancel":
-      return "Cancel Handoff"
+      return "Cancel handoff"
     case "take_back":
-      return `Take Back from ${username}…`
+      return `Take back from ${username}…`
     case "hand_back":
-      return `Hand Back to ${username}`
+      return `Hand back to ${username}`
   }
 }
 

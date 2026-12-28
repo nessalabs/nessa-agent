@@ -128,13 +128,13 @@ export default function ShareDialog({ dialog }: { dialog: ShareDialogState }) {
                   <>
                     {" "}
                     <Button
-                      variant="outline"
+                      variant="tinted"
                       size="sm"
                       data-share-action="restart"
                       disabled={held}
                       onClick={() => void dispatch(restartShare())}
                     >
-                      Start Again
+                      Start again
                     </Button>
                   </>
                 ) : null}
@@ -168,13 +168,13 @@ export default function ShareDialog({ dialog }: { dialog: ShareDialogState }) {
                 : choicesFailureCopy[dialog.readFailure.reason]}
             </p>
             <Button
-              variant="outline"
+              variant="tinted"
               size="sm"
               data-share-action="retry"
               disabled={dialog.reading !== null}
               onClick={() => void dispatch(readShares())}
             >
-              Try Again
+              Try again
             </Button>
           </div>
         ) : null}
@@ -281,7 +281,7 @@ function Grants({
                     Cancel
                   </Button>
                   <Button
-                    variant="outline"
+                    variant="tinted"
                     size="sm"
                     className="share-revoke"
                     data-share-action="confirm-revoke"
@@ -305,7 +305,7 @@ function Grants({
                     </Button>
                   ) : null}
                   <Button
-                    variant="outline"
+                    variant="tinted"
                     size="sm"
                     className="share-revoke"
                     data-share-action="revoke"
@@ -339,7 +339,7 @@ function NoDevices() {
           openSettings("devices")
         }}
       >
-        Link a Device
+        Link a device
       </Button>
     </p>
   )

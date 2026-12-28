@@ -47,7 +47,7 @@ export function MountedAppMenu({ appId }: { appId: string }) {
         {openBeside ? (
           <MenuItem onSelect={openBeside}>
             <DesktopIcon name="openBeside" />
-            Open Beside
+            Open beside
           </MenuItem>
         ) : null}
         <MenuItem disabled={unpinning} onSelect={unpin}>

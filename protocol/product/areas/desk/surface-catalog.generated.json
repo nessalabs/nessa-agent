@@ -83,6 +83,22 @@
     {
       "method": "terminals.deleteSaved",
       "reason": "Which terminal programs come back after a restart, and which kept ones are forgotten, is the person's own choice in Settings. No agent, CLI or MCP call reads or changes it."
+    },
+    {
+      "method": "localPages.request",
+      "reason": "A page that runs on this computer, for the person's own phone. An agent or a command line on this computer asks the page itself."
+    },
+    {
+      "method": "localPages.read",
+      "reason": "A page that runs on this computer, for the person's own phone. An agent or a command line on this computer asks the page itself."
+    },
+    {
+      "method": "window.publishBrowserPages",
+      "reason": "What a desktop window's browser shows, which only that window knows."
+    },
+    {
+      "method": "browserPages.list",
+      "reason": "The person's own browsing, for their own phone. An agent asks for the tabs it was given."
     }
   ],
   "methods": [

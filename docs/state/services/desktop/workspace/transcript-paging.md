@@ -90,7 +90,7 @@ removed or the client finds itself ahead of the gateway and starts over.
 | Replacement history arrives before the old read answers | The old page or refusal is dropped. The replacement's unread turns can be read. |
 | The gateway refuses the read before the replacement history arrives | The old history's unread turns are marked omitted. The replacement starts with its own unread turns available to read. |
 
-Jump to Latest lands first and then lets the window hold it. A trackpad's
+Jump to latest lands first and then lets the window hold it. A trackpad's
 momentum keeps sending wheel events after a fling. The transcript records
 wheel event timestamps before the jump so it can tell whether a stream was
 active at the press. A wheel queued during the stream can still continue it

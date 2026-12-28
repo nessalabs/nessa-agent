@@ -104,12 +104,25 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..")
 const src = join(root, "src")
 const failures = []
 
+const fileTextCache = new Map()
+
+function readText(path) {
+  const cached = fileTextCache.get(path)
+  if (cached !== undefined) return cached
+  const text = readFileSync(path, "utf8")
+  fileTextCache.set(path, text)
+  return text
+}
+
 function walk(dir) {
   const files = []
-  for (const name of readdirSync(dir)) {
-    const path = join(dir, name)
-    if (statSync(path).isDirectory()) files.push(...walk(path))
-    else if (/\.(ts|tsx|js|mjs)$/.test(name)) files.push(path)
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name)
+    const isDir = entry.isSymbolicLink()
+      ? statSync(path).isDirectory()
+      : entry.isDirectory()
+    if (isDir) files.push(...walk(path))
+    else if (/\.(ts|tsx|js|mjs)$/.test(entry.name)) files.push(path)
   }
   return files
 }
@@ -118,7 +131,7 @@ function featureFiles() {
   return readdirSync(join(root, "design/features"), { recursive: true })
     .filter((name) => name.endsWith(".md"))
     .map((name) => join("design/features", name))
-    .map((file) => [file, readFileSync(join(root, file), "utf8")])
+    .map((file) => [file, readText(join(root, file))])
 }
 
 function rel(path) {
@@ -131,10 +144,13 @@ function fail(path, rule) {
 
 function rustFiles(directory) {
   const files = []
-  for (const name of readdirSync(directory)) {
-    const path = join(directory, name)
-    if (statSync(path).isDirectory()) files.push(...rustFiles(path))
-    else if (name.endsWith(".rs")) files.push(path)
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    const path = join(directory, entry.name)
+    const isDir = entry.isSymbolicLink()
+      ? statSync(path).isDirectory()
+      : entry.isDirectory()
+    if (isDir) files.push(...rustFiles(path))
+    else if (entry.name.endsWith(".rs")) files.push(path)
   }
   return files
 }
@@ -145,12 +161,12 @@ const metadata = JSON.parse(
     encoding: "utf8",
   }),
 )
+const rustRoots = workspaceRustSourceRoots(root, metadata)
 const rustSources = new Map()
-for (const rustRoot of workspaceRustSourceRoots(root, metadata)) {
+for (const rustRoot of rustRoots) {
   const source = join(rustRoot, "src")
   if (!existsSync(source)) continue
-  for (const file of rustFiles(source))
-    rustSources.set(rel(file), readFileSync(file, "utf8"))
+  for (const file of rustFiles(source)) rustSources.set(rel(file), readText(file))
 }
 const rustTargetRoots = metadata.packages.flatMap((pkg) =>
   pkg.targets.map((target) => rel(target.src_path)),
@@ -164,41 +180,26 @@ for (const pkg of metadata.packages) {
 }
 for (const failure of coreCrateViolations(metadata.packages, rustSources, root))
   failures.push(failure)
-for (const rustRoot of workspaceRustSourceRoots(root, metadata)) {
-  const source = join(rustRoot, "src")
-  if (!existsSync(source)) continue
-  for (const file of rustFiles(source)) {
-    const text = readFileSync(file, "utf8")
-    for (const violation of rustBoundaryViolations(rel(file), text)) {
-      fail(file, violation)
-    }
-    for (const violation of overlayPlacementViolations(rel(file), text)) {
-      fail(file, violation)
-    }
-    for (const violation of cloudAddressViolations(
-      rel(file),
-      text,
-      rustTests.has(rel(file)),
-    )) {
-      fail(file, violation)
-    }
-    for (const violation of relayLegViolations(
-      rel(file),
-      text,
-      rustTests.has(rel(file)),
-    )) {
-      fail(file, violation)
-    }
-    for (const violation of policyEngineViolations(
-      rel(file),
-      text,
-      rustTests.has(rel(file)),
-    )) {
-      fail(file, violation)
-    }
-    for (const violation of radixIndexViolations(text)) {
-      fail(file, violation)
-    }
+for (const [path, text] of rustSources) {
+  const file = join(root, path)
+  const isTest = rustTests.has(path)
+  for (const violation of rustBoundaryViolations(path, text)) {
+    fail(file, violation)
+  }
+  for (const violation of overlayPlacementViolations(path, text)) {
+    fail(file, violation)
+  }
+  for (const violation of cloudAddressViolations(path, text, isTest)) {
+    fail(file, violation)
+  }
+  for (const violation of relayLegViolations(path, text, isTest)) {
+    fail(file, violation)
+  }
+  for (const violation of policyEngineViolations(path, text, isTest)) {
+    fail(file, violation)
+  }
+  for (const violation of radixIndexViolations(text)) {
+    fail(file, violation)
   }
 }
 
@@ -223,17 +224,13 @@ for (const name of readdirSync(src)) {
 for (const file of walk(join(root, "packages/nessa-client/src"))) {
   const path = rel(file)
   const isTest = /\.test\.tsx?$/.test(path)
-  for (const violation of cloudAddressViolations(
-    path,
-    readFileSync(file, "utf8"),
-    isTest,
-  )) {
+  for (const violation of cloudAddressViolations(path, readText(file), isTest)) {
     fail(file, violation)
   }
 }
 
 for (const file of walk(src)) {
-  const text = readFileSync(file, "utf8")
+  const text = readText(file)
   const path = rel(file)
   const imports = importedPaths(text)
   const inComposition = path.startsWith("src/composition/")
@@ -359,15 +356,16 @@ for (const file of walk(src)) {
     fail(file, violation)
   }
 
-  for (const violation of teamsGatewayRuleViolations(path, withoutComments(text))) {
+  const stripped = withoutComments(text)
+  for (const violation of teamsGatewayRuleViolations(path, stripped)) {
     fail(file, violation)
   }
 
-  for (const violation of personNameViolations(path, withoutComments(text))) {
+  for (const violation of personNameViolations(path, stripped)) {
     fail(file, violation)
   }
 
-  for (const violation of streamOwnerViolations(path, withoutComments(text))) {
+  for (const violation of streamOwnerViolations(path, stripped)) {
     fail(file, violation)
   }
 
@@ -555,7 +553,7 @@ const portableRuntimeBoundaries = [
 
 for (const boundary of portableRuntimeBoundaries) {
   const file = join(root, boundary.path)
-  const text = readFileSync(file, "utf8")
+  const text = readText(file)
   if (!hasNoImmediateCfg(text, boundary.declaration)) {
     fail(
       file,
@@ -568,7 +566,7 @@ for (const crate of readdirSync(join(root, "crates"))) {
   const source = join(root, "crates", crate, "src")
   if (!existsSync(source)) continue
   for (const file of rustFiles(source)) {
-    const text = readFileSync(file, "utf8")
+    const text = readText(file)
     for (const violation of [
       ...environmentPortViolations(rel(file), text),
       ...agentProgramViolations(rel(file), text),
@@ -580,13 +578,12 @@ for (const crate of readdirSync(join(root, "crates"))) {
 
 {
   const file = join(root, "tsconfig.json")
-  for (const violation of tsconfigTextViolations(readFileSync(file, "utf8")))
-    fail(file, violation)
+  for (const violation of tsconfigTextViolations(readText(file))) fail(file, violation)
 }
 
 {
   const file = join(root, "scripts/dev-agent-config.mjs")
-  const text = readFileSync(file, "utf8")
+  const text = readText(file)
   for (const violation of standDownPlacementViolations(rel(file), text)) {
     fail(file, violation)
   }
@@ -616,8 +613,8 @@ for (const failure of storeOwnerFailures(rustSources)) failures.push(failure)
 }
 
 {
-  const libRs = readFileSync(join(root, "src-tauri/src/lib.rs"), "utf8")
-  const contract = readFileSync(join(root, "src/host/ipc-contract.ts"), "utf8")
+  const libRs = readText(join(root, "src-tauri/src/lib.rs"))
+  const contract = readText(join(root, "src/host/ipc-contract.ts"))
   for (const failure of tauriIpcParityFailures(libRs, contract)) {
     failures.push(failure)
   }
@@ -637,9 +634,7 @@ for (const failure of storeOwnerFailures(rustSources)) failures.push(failure)
     .filter((file) => file && existsSync(join(root, file)))
   for (const failure of oldPlaceFailures(readOldPlaceInputs(root, files)))
     failures.push(failure)
-  for (const failure of evalBuildFailures(files, (path) =>
-    readFileSync(join(root, path), "utf8"),
-  ))
+  for (const failure of evalBuildFailures(files, (path) => readText(join(root, path))))
     failures.push(failure)
   const authForStoresNames = []
   const mcpClientNames = []
@@ -647,9 +642,10 @@ for (const failure of storeOwnerFailures(rustSources)) failures.push(failure)
   const rustProduct = []
   const catalogSources = {}
   for (const file of files) {
-    if (!/\.(rs|mjs|js|ts|tsx|sh)$/.test(file) || !statSync(join(root, file)).isFile())
-      continue
-    const text = readFileSync(join(root, file), "utf8")
+    if (!/\.(rs|mjs|js|ts|tsx|sh)$/.test(file)) continue
+    const full = join(root, file)
+    if (!fileTextCache.has(full) && !statSync(full).isFile()) continue
+    const text = readText(full)
     if (readsCatalogFile(file, text)) catalogSources[file] = text
     if (namesAuthForStores(file, text)) authForStoresNames.push(file)
     if (namesMcpClient(file, text, rustTests.has(file))) mcpClientNames.push(file)
@@ -673,14 +669,25 @@ for (const failure of storeOwnerFailures(rustSources)) failures.push(failure)
       return undefined
     }
   }
-  const headText = (path) =>
-    existsSync(join(root, path)) ? readFileSync(join(root, path), "utf8") : undefined
+  const headText = (path) => {
+    const full = join(root, path)
+    if (fileTextCache.has(full)) return fileTextCache.get(full)
+    return existsSync(full) ? readText(full) : undefined
+  }
   const crateLayers = JSON.parse(headText(CRATE_LAYERS))
   const placedPackages = metadata.packages.map((pkg) => ({
     ...pkg,
     manifest: relative(root, pkg.manifest_path).replaceAll("\\", "/"),
   }))
-  const localBase = () => gitBase((args) => show(args) ?? null)
+  let cachedLocalBase
+  let hasLocalBase = false
+  const localBase = () => {
+    if (!hasLocalBase) {
+      cachedLocalBase = gitBase((args) => show(args) ?? null)
+      hasLocalBase = true
+    }
+    return cachedLocalBase
+  }
   for (const failure of crateLayerFailures(
     placedPackages,
     crateLayers,
@@ -708,7 +715,7 @@ for (const failure of storeOwnerFailures(rustSources)) failures.push(failure)
     crateLayerBase(process.env, show, localBase, CRATE_INCLUDES)?.table,
   ))
     failures.push(failure)
-  const sizes = crateSizes(metadata.packages)
+  const sizes = crateSizes(metadata.packages, rustSources, root)
   for (const failure of rebuildBudgetFailures(
     rebuildCosts(metadata.packages, sizes),
     JSON.parse(headText(REBUILD_BUDGETS)),
@@ -755,7 +762,7 @@ for (const dir of [
   join(root, ".github", "actions"),
 ]) {
   for (const file of yamlFiles(dir)) {
-    const text = readFileSync(file, "utf8")
+    const text = readText(file)
     for (const violation of workflowSecurityViolations(rel(file), text)) {
       failures.push(violation)
     }

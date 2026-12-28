@@ -246,7 +246,7 @@ describe("the Hand off dialog", () => {
     await act(() => settle())
     expect(page.start).not.toHaveBeenCalled()
     expect(dialog()?.querySelector("input")?.value).toBe("alex")
-    expect(dialog()?.textContent).toContain("Hand Off")
+    expect(dialog()?.textContent).toContain("Hand off")
   })
 
   it("[HANDOVER-020|test|leaving-while-the-key-is-read] can be left while the key is looked up, and then sends nothing", async () => {

@@ -7,7 +7,7 @@ import { sendText } from "../../src/client-steps.ts"
 
 const PANE = "[data-pane-key]"
 const CONVERSATION_DOCK = ".workspace-conversation .workspace-dock"
-const PANE_ACTIONS = '[aria-label^="Pane Actions"]'
+const PANE_ACTIONS = '[aria-label^="Pane actions"]'
 const MENU = '[role="menu"]'
 const TRANSCRIPT = ".workspace-transcript"
 const MESSAGE = ".workspace-message[data-role]"

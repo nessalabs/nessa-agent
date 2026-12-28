@@ -103,7 +103,7 @@ export function SessionMenuItems({
           </MenuItem>
           <MenuItem onSelect={() => beside(sessionId)}>
             <DesktopIcon name="openBeside" />
-            Open Beside
+            Open beside
             {besideKey.on ? (
               <MenuShortcut>{commandLabel(isMac)}Click</MenuShortcut>
             ) : null}
@@ -111,7 +111,7 @@ export function SessionMenuItems({
           {shown && count > 1 ? (
             <MenuItem onSelect={() => dispatch(closePane({ pane }))}>
               <DesktopIcon name="closePane" />
-              Close Pane
+              Close pane
             </MenuItem>
           ) : null}
           <MenuSeparator />

@@ -2,20 +2,18 @@ use async_trait::async_trait;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_contract_sessions::{methods::names, shapes::*};
 use nessa_conversation::application::{
-    AccessAction, ConversationError, ConversationService, GrantedConversationRead,
-    PermissionRuleCatalog, ReadOpening,
+    ConversationError, ConversationService, GrantedConversationRead, PermissionRuleCatalog,
+    ReadOpening,
 };
 use nessa_gateway::product::{
     admission_code, admit_grant, admit_now, ChatAccess, NotRead, ProductRouteState,
 };
 use nessa_gateway_frame::{Caller, Routes};
+use nessa_gateway_project_files::{ProjectFilesArea, ServiceProjectFiles};
 use nessa_gateway_sessions::{voice::application::VoiceCalls, *};
 use nessa_peer_gateways::infrastructure::PeerLiveRecordSelection;
 use nessa_sdk::executions::AdmissionNotice;
-use nessa_session_view::{
-    domain::{ConversationApprovalMode, ConversationId},
-    view::ConversationEarlier,
-};
+use nessa_session_view::{domain::ConversationId, view::ConversationEarlier};
 use nessa_webhook_delivery::webhooks::{
     infrastructure::WebhookRuntime,
     places::{complete_place, complete_restart, retained, PlaceContext, WebhookRefused},
@@ -34,8 +32,6 @@ pub(super) fn sessions(
     let routes = SessionsArea {
         door: door.clone(),
         call_door: door.clone(),
-        upload_door: door.clone(),
-        phone: door.clone(),
         views: door.clone(),
         times: door.clone(),
         places: door.clone(),
@@ -52,6 +48,11 @@ pub(super) fn sessions(
         clock: product.clock.clone(),
     }
     .routes();
+    let project_files = ProjectFilesArea {
+        files: Arc::new(ServiceProjectFiles(
+            conversation.service.as_deref().cloned(),
+        )),
+    };
     let follows = SessionFollows {
         door,
         service: conversation.service.clone(),
@@ -62,7 +63,7 @@ pub(super) fn sessions(
         focus: product.follow_focus.clone(),
         event_readers: product.event_readers.clone(),
     };
-    (routes, follows)
+    (routes.join(project_files.routes()), follows)
 }
 
 struct Door(ChatAccess, Option<Arc<WebhookRuntime>>);
@@ -75,13 +76,8 @@ impl ChatDoor for Door {
         caller: &Caller,
         chat: ConversationId,
         request_id: String,
-        when_deleted: AccessAction,
     ) -> Result<Opened, Shut> {
-        match self
-            .0
-            .open(method, caller, &chat, request_id, when_deleted)
-            .await
-        {
+        match self.0.open(method, caller, &chat, request_id).await {
             Ok(acting) => Ok(Opened { chat, acting }),
             Err(code) => Err(Shut::told(code)),
         }
@@ -89,32 +85,6 @@ impl ChatDoor for Door {
 
     async fn may_read(&self, caller: &Caller, chat: &ConversationId) -> Result<(), Shut> {
         self.0.reads(caller, chat).await.map_err(Shut::told)
-    }
-}
-
-#[async_trait]
-impl PhoneDoor for Door {
-    async fn may_start_in(
-        &self,
-        caller: &Caller,
-        asked: Option<ConversationApprovalMode>,
-        otherwise: ConversationApprovalMode,
-    ) -> Result<(), Shut> {
-        self.0
-            .may_start_in(caller, asked, otherwise)
-            .await
-            .map_err(Shut::told)
-    }
-
-    async fn may_link_files(&self, caller: &Caller, files: usize) -> Result<(), Shut> {
-        self.0
-            .may_link_files(caller, files)
-            .await
-            .map_err(Shut::told)
-    }
-
-    async fn may_remember(&self, caller: &Caller) -> Result<(), Shut> {
-        self.0.may_remember(caller).await.map_err(Shut::told)
     }
 }
 
@@ -262,13 +232,6 @@ impl CallDoor for Door {
     }
 }
 
-#[async_trait]
-impl UploadDoor for Door {
-    async fn may_upload(&self, caller: &Caller, chat: &ConversationId) -> Result<(), Shut> {
-        self.0.may_upload(caller, chat).await.map_err(Shut::told)
-    }
-}
-
 #[rustfmt::skip]
 #[async_trait]
 impl FollowDoor for Door {
@@ -279,7 +242,6 @@ impl FollowDoor for Door {
     fn live_record_changes(&self) -> Option<watch::Receiver<u64>> { self.0.live_record_changes() }
     fn hold_live_record(&self, route: LiveRoute) -> Option<Box<dyn Send + 'static>> { self.0.hold_live_record(route.downcast_ref::<PeerLiveRecordSelection>()?.clone()) }
     async fn admit_list(&self, s: &AuthenticatedSession) -> Result<FollowListScope, &'static str> { self.0.admit_follow_list(s).await }
-    async fn admit_index_rows(&self, s: &AuthenticatedSession, ids: &[String]) -> Result<(), ConversationError> { self.0.admit_follow_index_rows(s, ids).await }
     fn access_policy_built_from(&self) -> String { self.0.access_policy_built_from() }
     async fn paired_grant_reach(&self, r: &str) -> Result<Option<Vec<PairedGrantEntry>>, ConversationError> { self.0.paired_grant_reach(r).await }
     async fn sees_shared_catalogue(&self, s: &AuthenticatedSession) -> Result<bool, ConversationError> { self.0.sees_shared_catalogue(s).await }

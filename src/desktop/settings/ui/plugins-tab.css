@@ -25,7 +25,8 @@
 
 .settings-plugins-heading {
   margin: 24px 0 8px;
-  font-size: var(--desktop-text-title);
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-body);
   font-weight: 500;
 }
 

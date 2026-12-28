@@ -147,13 +147,15 @@ fn a_folder_swapped_for_a_link_after_the_check_is_never_walked_through() {
     fs::write(outside.join("report.txt"), b"secret").unwrap();
     std::os::unix::fs::symlink(&outside, folder.join("out")).unwrap();
     let folder = folder.canonicalize().unwrap();
+    let swapped = nessa_local_storage::open_in_folder(&folder, Path::new("out/report.txt"));
     assert_eq!(
-        open_beneath(&folder, Path::new("out/report.txt")).err(),
+        swapped.err().map(open_refusal),
         Some(FolderFileRefusal::OutsideFolder)
     );
     fs::create_dir(folder.join("real")).unwrap();
     fs::write(folder.join("real/report.txt"), b"inside").unwrap();
-    let mut file = open_beneath(&folder, Path::new("real/report.txt")).unwrap();
+    let real = nessa_local_storage::open_in_folder(&folder, Path::new("real/report.txt"));
+    let mut file = real.unwrap();
     let mut bytes = Vec::new();
     file.read_to_end(&mut bytes).unwrap();
     assert_eq!(bytes, b"inside");

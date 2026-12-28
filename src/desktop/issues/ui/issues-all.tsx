@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from "react"
 import { useDispatch } from "react-redux"
 import { Button } from "@nessa-ui/react/button"
+import { EmptyArt } from "@nessa-ui/react/empty-art"
 import { EmptyState } from "@nessa-ui/react/empty-state"
 import { SearchField } from "@nessa-ui/react/search-field"
 import { Tabs, TabsList, TabsTrigger } from "@nessa-ui/react/tabs"
@@ -169,7 +170,7 @@ export function AllIssuesView({
             description="No gateway this window is connected to keeps tasks."
           />
         ) : cards.length === 0 && phase !== "live" ? null : cards.length === 0 ? (
-          <EmptyState title="No tasks yet" />
+          <EmptyState media={<EmptyArt scene="tasks" />} title="No tasks yet" />
         ) : rows.length === 0 ? (
           <NoRows query={query} />
         ) : (

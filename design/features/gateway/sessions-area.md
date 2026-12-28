@@ -163,8 +163,8 @@ use a temporary folder where the real store needs one.
   Required scenarios: same-as-the-service, not-theirs, git-said
 - **SESSAREA-067**: A guide is kept for the version it was written for. A guide that was sent and not answered may have been kept, and so may one of a chat that is not found: the chat may have gone while its guide was kept.
   Required scenarios: kept-and-told, lost-answer
-- **SESSAREA-068**: An upload is begun only in a chat the door lets this caller act in. A file the chat holds needs none. Each refusal has its code; only a missing record leaves open whether a ticket was given.
-  Required scenarios: stored-or-ticket, door-shut, codes
+- **SESSAREA-068**: An upload is begun only in a chat this caller may act in, which the upload service asks before it gives a ticket. A file the chat holds needs none. Each refusal has its code; only a missing record leaves open whether a ticket was given.
+  Required scenarios: stored-or-ticket, codes
 - **SESSAREA-069**: A file arrives in pieces, in order, under its ticket, whichever connection a piece comes on. A piece out of order ends the upload. A repeat of the last piece, whose file was kept, comes out of order, under a ticket that is spent, or while too many uploads run, so each of those is unknown. Any other refused piece kept nothing, unless its record is missing, the store gave no answer, the chat went meanwhile or the upload broke off without an end.
   Required scenarios: arrives, out-of-order, whole-file-again, too-few-bytes, unknown-ticket, not-a-piece
 - **SESSAREA-070**: Through a running gateway, a person's app makes a project once, changes its agent, its coordinator and its home, reads its icon, copies its folder into a twin, reads its change and keeps a guide for it, and attaches a picture whose pieces come on two connections. The agent sees that picture.
@@ -172,10 +172,10 @@ use a temporary folder where the real store needs one.
 
 - **SESSAREA-080**: Making, copying, sending, stopping, looking up and leaving a note do the same through the stand-in and through the conversation service: each is done once for one request, the same request with other words is a conflict, a receipt is found only for the request that was made, and nobody sends into or copies a chat that isn't theirs.
   Required scenarios: contract-on-the-stand-in, contract-on-the-service
-- **SESSAREA-081**: A chat is made only after a phone was asked about the approval mode it would start in: the one that was named, or the one a new chat gets. A copy is made only of a chat the caller may read. A refused one leaves no chat.
-  Required scenarios: a-chat-is-made-and-its-receipt-is-found, a-phone-may-not-start-every-chat, a-chat-that-may-not-be-read-is-not-copied
-- **SESSAREA-082**: A turn keeps what it was sent with: its artifact, the client it came from and whether it was spoken. A turn with files is sent only when a phone may link files. The time to its first word is measured from a send, never from a steer.
-  Required scenarios: a-turn-is-sent-stopped-and-looked-up, a-turn-keeps-the-artifact-it-names, a-turn-keeps-its-client-and-whether-it-was-spoken, a-steered-turn-is-not-timed, a-phone-that-may-not-link-files-sends-nothing
+- **SESSAREA-081**: A chat is made in the approval mode that was named, or the one a new chat gets. A copy is made only of a chat the caller may read. A refused one leaves no chat.
+  Required scenarios: a-chat-is-made-and-its-receipt-is-found, a-chat-that-may-not-be-read-is-not-copied
+- **SESSAREA-082**: A turn keeps what it was sent with: its artifact, the client it came from and whether it was spoken. The time to its first word is measured from a send, never from a steer.
+  Required scenarios: a-turn-is-sent-stopped-and-looked-up, a-turn-keeps-the-artifact-it-names, a-turn-keeps-its-client-and-whether-it-was-spoken, a-steered-turn-is-not-timed
 - **SESSAREA-083**: A turn offers to remember an answer only to someone whose membership, read for this request, makes them an owner here. A membership that can't be read takes the offer away and never the turn.
   Required scenarios: only-an-owner-is-offered-to-be-remembered
 - **SESSAREA-084**: A note is left once for one request and its state is told to who left it.
@@ -192,7 +192,7 @@ use a temporary folder where the real store needs one.
   Required scenarios: each-end-is-a-point-or-a-turn, an-end-named-twice-or-not-at-all-is-none
 - **SESSAREA-090**: An answer, a cancellation and the answers to a question reach exactly what was asked, once, in the caller's words. A part that is shown is at most 32 KiB.
   Required scenarios: an-answer-reaches-what-was-asked, what-a-question-was-answered-is-kept, what-was-asked-is-shown-in-parts
-- **SESSAREA-091**: A choice to be remembered is taken only from someone whom the phone's door and the policy of the rules let make it, and it says whether an owner or a member made it. An answer for this once asks neither.
+- **SESSAREA-091**: A choice to be remembered is taken only from someone whom the policy of the rules lets make it, and it says whether an owner or a member made it. An answer for this once asks neither.
   Required scenarios: a-choice-to-be-remembered-names-who-made-it, a-choice-that-may-not-be-remembered-answers-nothing, an-answer-for-this-once-asks-nobody-who-they-are
 - **SESSAREA-092**: Each of the nine reads looks once at what it names, after the door that belongs to it: the view a person watches, the files they may open, or the record they may read. The answer is what was found, unchanged.
   Required scenarios: each-read-looks-once-at-what-it-names, a-chat-is-read-as-it-is-shown, a-turn-under-way-is-named
@@ -204,6 +204,21 @@ use a temporary folder where the real store needs one.
   Required scenarios: the-newest-is-looked-up-only-when-asked-for, starting-over-keeps-the-request-it-answers, a-malformed-request-reaches-nothing, a-refusal-says-whether-the-place-may-have-moved
 - **SESSAREA-096**: Through a running gateway, a person's app makes a chat, sends a turn and finds its receipt, answers what the agent asked, reads the chat, its earlier part, its transcript and its list, leaves a note, and copies the chat.
   Required scenarios: a-chat-is-talked-in-from-the-app
+
+- **SESSAREA-100**: Nothing outside a project's folder is ever told, and nothing of its `.git`. A path that leaves the folder, by `..`, by being absolute or through a link, is not found. A link is followed as long as what it leads to is inside.
+  Required scenarios: path-leaves, history, only-a-folder, link-outside, link-inside, link-round
+- **SESSAREA-101**: A folder is listed folders first, then by name whatever the case, over as many answers as it needs. The next answer goes on after the last entry told, also when that entry is gone. What git ignores is left out, unless git tracks it. A folder in no repository is read the same way, by the `.gitignore` files in it. An entry is marked as the changes of the project's folder tell it; a folder is marked when something in it changed, and a deleted file or folder is still listed. An entry carries no mark when the changes can't be read or take over 5 seconds, and when it is past the files those changes are cut at.
+  Required scenarios: order, sizes, ignored, tracked-though-ignored, marks-from-changes, goes-on-after, cursor-of-another-folder, ignored-without-a-repository, deleted-folder, too-long-for-one-answer
+- **SESSAREA-102**: A search finds a file by its path, or by a line, that holds all of the words. The best names come first, then the lines, and what git ignores is not looked at. Words are never read as a pattern or an option. When a limit cut something, or git took over 10 seconds, the answer says there is more.
+  Required scenarios: best-names-first, all-words, long-line, not-ignored, tracked-though-ignored, repository-in-a-folder, ignored-without-a-repository, line-break-in-a-name, not-deleted, no-pattern-no-option, too-many, too-long-for-one-answer
+- **SESSAREA-103**: A file is read in ranges, each with the whole size and a version that differs once its size or its time of change does; a file that keeps changing while it is read is unavailable. A file with a zero byte near its start is told without its bytes. What is no file inside the folder is missing.
+  Required scenarios: ranges, past-the-end, changed-between, binary, missing
+- **SESSAREA-104**: The branch of a project's folder is told with its repository on GitHub: of the branch's own remote, else of `origin`, else of the first remote that is on GitHub. A folder in no repository has neither.
+  Required scenarios: each-kind-of-address, not-github, branchs-own-remote, detached, no-repository
+- **SESSAREA-105**: The branches of a project's repository are its local ones: the one that is checked out first, then the one with the newest commit. More than 200 are cut, and the answer says so.
+  Required scenarios: current-first, newest-next, no-commit-yet, too-many, too-long-for-one-answer, no-repository
+- **SESSAREA-106**: The files of a project are told only to who may read the project; to anyone else the project is not found and its folder is not touched. Each refusal has its code and changed nothing. Without git 2.44 or newer, folders are listed and names are searched, with nothing left out as ignored, and branches are unavailable.
+  Required scenarios: same-as-the-service, not-theirs, the-projects-own-folder, codes, without-git
 
 ## Plan
 
@@ -253,17 +268,22 @@ use a temporary folder where the real store needs one.
   the gateway runs an agent is the service's alone to say.
 - `changes`: `ChatChanges` and its four handlers. The service asks Cedar and
   records the decision itself, so there is no door.
-- `attachments`: `UploadDoor` (may this caller act in the chat), `Uploads` and
-  two handlers. A ticket is the whole authority for a piece, so a piece asks no
-  door. The area keeps the uploads in progress, one set for the gateway.
+- `project_files`: `FilesOfProjects` and its five handlers. Cedar decides inside
+  the service with the project's own `channel.read`. `ProjectFiles` in
+  nessa-changes puts an answer together and takes the marks from
+  `ChangesService`, the one owner of what changed. nessa-changes-git reads the
+  folder, with the git it reads changes with. No agent or app of a conversation
+  reaches these calls, so they have no story.
+- `attachments`: `Uploads` and two handlers. The service asks whether the caller may
+  act in the chat, so there is no door. A ticket is the whole authority for a
+  piece. The area keeps the uploads in progress, one set for the gateway.
 - `sending`: `NewChats` (create, look up, fork, profile), `Turns` (submit, stop,
   look either up), `Notes` and nine handlers. `ReplyTimes` starts the clock for
   the first word. A command takes a `Commanded`: the chat as the door opened it,
   who sent it and what started it.
 - `answering`: `Reviews` and `Questions` with five handlers. The policy of
   remembered rules is asked through `KeptRules`.
-- `standings.rs`: `PhoneDoor` (may this phone start in that mode, link files,
-  remember) and `Standings`, the one place that reads what a caller is now. The
+- `standings.rs`: `Standings`, the one place that reads what a caller is now. The
   permission rules, sending and answering ask it.
 - `reading`: `ChatViews`, answered by the gateway because a person's view, the
   list and what a share shows are built there and shared with following a chat,
@@ -290,9 +310,8 @@ use a temporary folder where the real store needs one.
   without conversations gets the same area over `NoConversations`.
 - `product/call_access.rs` beside it answers `CallDoor`: reading a chat, and
   starting one by voice, are still the gateway's questions to Cedar.
-- `product/send_access.rs`, `product/chat_views.rs` and
-  `product/webhook_places.rs` beside it answer `PhoneDoor`, `ChatViews` and
-  `WebhookPlaces`.
+- `product/chat_views.rs` and `product/webhook_places.rs` beside it answer
+  `ChatViews` and `WebhookPlaces`.
 - Four chat methods are still answered by the socket itself: the ones that
   follow a chat. So are the five that read saved records and the catalogue
   (`sessions.getRecordsHead` and `recordsPage`, `sessions.getCatalogHead`,
@@ -378,7 +397,7 @@ use a temporary folder where the real store needs one.
 | SESSAREA-063, 065 | `src/conversation_service/projects.rs`, `tests/projects.rs`, `tests/projects_and_changes_contract.rs`, `src/projects/request_tests.rs` |
 | SESSAREA-064 | `src/projects/icon.rs`, `tests/projects.rs`, `tests/projects_and_changes_contract.rs` |
 | SESSAREA-066, 067 | `tests/changes.rs`, `tests/projects_and_changes_contract.rs` |
-| SESSAREA-068, 069 | `tests/uploads.rs`, `tests/uploads_contract.rs`, `src/attachments/answers_tests.rs`; the door behind them in `crates/nessa-gateway/tests/attachments/gateway.rs` |
+| SESSAREA-068, 069 | `tests/uploads.rs`, `tests/uploads_contract.rs`, `src/attachments/answers_tests.rs`; whose chat it is, in `crates/nessa-gateway/tests/attachments/gateway.rs` |
 | SESSAREA-070 | `verification/eval/turns/stories/sessarea-a-project-its-change-and-a-picture.ts` |
 | SESSAREA-080, 085 | `tests/sending_and_answering_contract.rs` |
 | SESSAREA-081 to 084 | `tests/sending.rs` |
@@ -388,6 +407,10 @@ use a temporary folder where the real store needs one.
 | SESSAREA-092 to 094 | `tests/reading.rs` |
 | SESSAREA-095 | `tests/webhook_places.rs`; the work behind it in `crates/nessa-server/tests/webhooks/infrastructure/product_delivery` |
 | SESSAREA-096 | `verification/eval/turns/stories/sessarea-a-chat-is-talked-in-from-the-app.ts` |
+| SESSAREA-100 | `crates/nessa-changes/tests/domain/project_folder.rs`, `crates/nessa-changes-git/tests/project_folder.rs` |
+| SESSAREA-101 to 103 | the same two, `crates/nessa-gateway-project-files/src/fit_tests.rs`, `crates/nessa-gateway-project-files/tests/project_files.rs` |
+| SESSAREA-104, 105 | the same two, `crates/nessa-gateway-project-files/tests/project_files.rs`, `crates/nessa-gateway-project-files/src/fit_tests.rs` |
+| SESSAREA-106 | `tests/projects_and_changes_contract.rs`, `crates/nessa-gateway-project-files/tests/project_files.rs`, `crates/nessa-changes-git/tests/project_folder.rs` |
 
 ## Adversarial review
 

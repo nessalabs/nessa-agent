@@ -48,8 +48,8 @@ export default story(
       }
 
       const pane = page.locator(".project-tab-body > .project-chat")
-      await pane.getByRole("button", { name: "Pane Actions" }).first().click()
-      await page.getByRole("menuitem", { name: "Open Simulator" }).click()
+      await pane.getByRole("button", { name: "Pane actions" }).first().click()
+      await page.getByRole("menuitem", { name: "Open simulator" }).click()
       const big = page.locator('[data-companion-view="simulator"]')
       await big.getByRole("button", { name: "Start iPhone 17" }).click()
       const access = big.locator("[data-agent-may]")

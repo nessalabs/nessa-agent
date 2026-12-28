@@ -50,8 +50,8 @@ The directory only helps the phone find `K` and the relay. It never grants.
    names the exact statement it was admitted with without storing it.
 3. **Checking the account is identity proof; capping is capacity.** Both stay
    in Rust (CODING_STANDARDS, "What is not policy"). No Cedar bundle changes.
-   An owner-phone purpose session is refused `pairing.pending`,
-   `pairing.approve` and `pairing.deny` by the existing default deny.
+   A phone that is already paired may answer it as the owner
+   ([#3101](https://github.com/nessalabs/nessa-agent/issues/3101)).
 4. **One approval authority.** The desktop uses the existing `pairing.pending`,
    `pairing.approve` and `pairing.deny`. The new `pairing.waiting` event is a
    snapshot of the same records, pushed when introductions change.

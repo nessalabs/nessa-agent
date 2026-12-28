@@ -49,6 +49,9 @@ pub fn comes_before_the_work(error: &ConversationError) -> bool {
         | Code::AgentSignInRequired
         | Code::SessionNotFound
         | Code::ProjectNotFound
+        | Code::NotARepository
+        | Code::BranchNotFound
+        | Code::FolderOnOtherBranch
         | Code::SessionLimitReached
         | Code::ImageInputUnsupported
         | Code::AttachmentNotFound

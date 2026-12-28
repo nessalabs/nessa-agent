@@ -4,7 +4,6 @@ mod companions;
 mod decision_book;
 mod decisions;
 mod door;
-mod phone;
 mod project_rules;
 mod projects;
 mod reading;
@@ -22,7 +21,6 @@ pub use companions::KeptCompanions;
 pub use decision_book::{BookFault, Came, KeptDecisionBook, SENT_BACK};
 pub use decisions::{KeptDecisions, Paused, StandInCallDoor};
 pub use door::{Asked, StandInDoor};
-pub use phone::{PhoneAsked, StandInPhone};
 pub use project_rules::KeptProjectRules;
 pub use projects::{
     offered_agent, KeptIssueOrigins, StandInProjects, OFFERED_MODEL, REPOSITORY_ID,
@@ -33,5 +31,5 @@ pub use running::{KeptRunning, RunningChat};
 pub use sending::{KeptNote, KeptSending, KeptTurn, SentChat, StandInTimes};
 pub use step_agents::{KeptStepAgents, StepFault};
 pub use upkeep::{Chat, Fault, KeptUpkeep};
-pub use uploads::{StandInUploadDoor, StandInUploads, EXPIRES_AT_MS};
+pub use uploads::{StandInUploads, EXPIRES_AT_MS};
 pub use webhook_places::{PlaceAsked, StandInPlaces};

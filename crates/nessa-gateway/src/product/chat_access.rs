@@ -5,11 +5,11 @@ use nessa_session_view::domain::ConversationId;
 
 use super::acting::ActsAs;
 use super::method_list::ProductMethod;
-use super::read_access::{admit_command_target, paired_use, shared_use};
+use super::read_access::{paired_use, shared_use};
 use super::shared_chat::refuse_write;
 use super::state::ProductRouteState;
 use crate::conversation::application::{
-    error_code, trace_refusal_causes, AccessAction, ConversationCaller, ConversationError,
+    error_code, trace_refusal_causes, ConversationCaller, ConversationError,
 };
 
 const ANSWERED_FOR_A_GRANTED_CHAT: [&str; 4] = [
@@ -36,7 +36,6 @@ impl ChatAccess {
         caller: &Caller,
         chat: &ConversationId,
         request_id: String,
-        when_deleted: AccessAction,
     ) -> Result<ConversationCaller, &'static str> {
         let state = self.state();
         let session = caller.session();
@@ -64,7 +63,6 @@ impl ChatAccess {
             | AdmittedAs::App { .. }
             | AdmittedAs::Visitor { .. } => return Err("not_allowed"),
         };
-        admit_command_target(state, session, chat, when_deleted).await?;
         if !ANSWERED_FOR_A_GRANTED_CHAT.contains(&method) {
             refuse_write(state, session, chat).await.map_err(told)?;
         }

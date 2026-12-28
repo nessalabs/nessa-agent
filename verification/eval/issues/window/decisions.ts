@@ -28,7 +28,7 @@ export async function openDecisionsOn(
   abort: AbortSignal,
 ): Promise<void> {
   const trigger = page
-    .locator('button.issues-side-row[aria-label^="Needs you"], .decisions-entry')
+    .locator('button.issues-side-row[aria-label^="Decisions"], .decisions-entry')
     .first()
   const view = page.locator("[data-decisions-view]")
   const row = view.locator(`[data-decisions-row="${askId}"]`)

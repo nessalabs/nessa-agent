@@ -46,6 +46,7 @@ nessa-away-core = { path = "../nessa-away-core" }
 nessa-gateway-live = { path = "../nessa-gateway-live" }
 nessa-gateway-machines = { path = "../nessa-gateway-machines" }
 nessa-gateway-simulators = { path = "../nessa-gateway-simulators" }
+nessa-gateway-project-files = { path = "../nessa-gateway-project-files" }
 nessa-gateway-sessions = { path = "../nessa-gateway-sessions" }
 nessa-gateway-work = { path = "../nessa-gateway-work" }
 nessa-product-values = { path = "../nessa-product-values" }
@@ -114,6 +115,7 @@ nessa-sync = { workspace = true }
 nessa-images = { path = "../nessa-images" }
 nessa-data = { path = "../nessa-data", features = ["encryption", "postgres"] }
 zeroize = "=1.9.0"
+nessa-local-pages = { path = "../nessa-local-pages" }
 nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
 nessa-gateway-endpoint = { path = "../nessa-gateway-endpoint" }
 nessa-browser-session-store = { path = "../nessa-browser-session-store" }

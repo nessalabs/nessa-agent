@@ -2,7 +2,6 @@ use std::sync::{Mutex, PoisonError};
 
 use async_trait::async_trait;
 use nessa_auth_ports::domain::PrincipalId;
-use nessa_conversation::application::AccessAction;
 use nessa_gateway_frame::Caller;
 use nessa_session_view::domain::ConversationId;
 
@@ -14,7 +13,6 @@ pub struct Asked {
     pub principal: String,
     pub chat: ConversationId,
     pub request_id: String,
-    pub when_deleted: AccessAction,
 }
 
 #[derive(Debug, Default)]
@@ -78,7 +76,6 @@ impl ChatDoor for StandInDoor {
         caller: &Caller,
         chat: ConversationId,
         request_id: String,
-        when_deleted: AccessAction,
     ) -> Result<Opened, Shut> {
         self.asked
             .lock()
@@ -88,7 +85,6 @@ impl ChatDoor for StandInDoor {
                 principal: caller.principal().as_str().to_owned(),
                 chat: chat.clone(),
                 request_id: request_id.clone(),
-                when_deleted,
             });
         if let Some(why) = self.shuts {
             return Err(why);

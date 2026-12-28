@@ -6,7 +6,7 @@ import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { chatRow } from "../pages/rows.ts"
 import { newChat, sendText } from "../../src/client-steps.ts"
 
-const PANE_ACTIONS = 'button[aria-label="Pane Actions"]'
+const PANE_ACTIONS = 'button[aria-label="Pane actions"]'
 const ADDRESS_BAR = 'button[aria-label="Web address"]'
 const ADDRESS_FIELD = 'input[aria-label="Web address"]'
 
@@ -89,15 +89,15 @@ export default story(
         () => menu.count(),
         (count) => count === 1,
         abort,
-        "Pane Actions button to render",
+        "Pane actions button to render",
       )
       await menu.click()
-      const openBrowser = page.getByRole("menuitem", { name: /Open Browser Tab/ })
+      const openBrowser = page.getByRole("menuitem", { name: /Open browser tab/ })
       await waitFor(
         () => openBrowser.count(),
         (count) => count === 1,
         abort,
-        "Open Browser Tab menu item to render",
+        "Open browser tab menu item to render",
       )
       await openBrowser.click()
 
@@ -113,7 +113,7 @@ export default story(
         () => page.getByRole("menu").count(),
         (count) => count === 0,
         abort,
-        "Pane Actions menu to close",
+        "Pane actions menu to close",
       )
       assert.equal(
         await field.count(),

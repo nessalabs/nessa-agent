@@ -32,17 +32,25 @@ export function parseFeatureRules(text) {
       if (tags.includes("[model]")) kind = "model"
       else if (tags.includes("[provable]")) kind = "provable"
       else if (tags.includes("[property]")) kind = "property"
-      current = { id, prefix, kind, modelPages: [] }
+      current = { id, prefix, kind, modelPages: [], requiredScenarios: [] }
       rules.push(current)
       continue
     }
     const declMatch = line.match(declaration)
-    if (declMatch && declMatch[1].toLowerCase() === "model rules") {
-      for (const raw of declMatch[2].split(",")) {
-        const page = raw.trim().split("#")[0].trim()
-        if (!page) continue
-        modelPages.add(page)
-        if (current) current.modelPages.push(page)
+    if (declMatch) {
+      const declKind = declMatch[1].toLowerCase()
+      if (declKind === "model rules") {
+        for (const raw of declMatch[2].split(",")) {
+          const page = raw.trim().split("#")[0].trim()
+          if (!page) continue
+          modelPages.add(page)
+          if (current) current.modelPages.push(page)
+        }
+      } else if (declKind === "required scenarios" && current) {
+        for (const raw of declMatch[2].split(",")) {
+          const slug = raw.trim()
+          if (slug) current.requiredScenarios.push(slug)
+        }
       }
       continue
     }

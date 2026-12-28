@@ -62,7 +62,7 @@ export default story(
     await row(second).click()
     await page
       .locator("article[data-pane-key]:not([data-app-pane])")
-      .getByRole("button", { name: "Pane Actions" })
+      .getByRole("button", { name: "Pane actions" })
       .first()
       .click()
     await command.click()

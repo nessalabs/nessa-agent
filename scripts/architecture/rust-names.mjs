@@ -65,6 +65,14 @@ function readPaths(tokens, at, before) {
 }
 
 export function rustPaths(code, crates) {
+  let any = false
+  for (const crate of crates) {
+    if (code.includes(crate)) {
+      any = true
+      break
+    }
+  }
+  if (!any) return []
   const tokens = code.match(/\w+|::|\S/g) ?? []
   return tokens.flatMap((token, at) =>
     crates.has(token)

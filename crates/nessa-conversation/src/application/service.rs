@@ -91,6 +91,7 @@ use nessa_types::app_identity::ExtensionAppId;
 pub use publishing::artifacts::{AppArtifactSave, ArtifactRevise, MAX_APP_ARTIFACT_BYTES};
 pub use reading::changes::{ChangesFailure, ConversationChanges};
 pub use reading::list_feed::{ChangePage, ListChange, ListChanges, ListScope};
+pub use reading::project_folder::ProjectFolder;
 pub use reading::project_view::{
     ProjectThread, ProjectThreads, ProjectThreadsAsked, MAX_PROJECT_THREADS,
 };
@@ -285,6 +286,7 @@ pub struct RequestedConversation {
     pub channel: Option<crate::domain::ChannelId>,
     pub begun_by: Option<PrincipalId>,
     pub fork: bool,
+    pub base: Option<crate::application::Base>,
 }
 
 #[derive(Clone, Copy)]
@@ -1364,6 +1366,7 @@ impl ConversationService {
             fence_capture,
             changes,
             changes_audit,
+            project_files,
             folder_files,
             ownership,
             chat_parts,
@@ -1493,7 +1496,7 @@ impl ConversationService {
                         provider_sessions,
                         fence_capture,
                     ),
-                    reading: reading::ReadingState::new(changes, changes_audit),
+                    reading: reading::ReadingState::new(changes, changes_audit, project_files),
                     publishing: publishing::PublishingState::new(parts, agent_pages, folder_files),
                     tasks: nessa_deployment::TermTasks::new(),
                 }

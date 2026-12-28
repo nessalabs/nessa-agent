@@ -103,6 +103,10 @@
     {
       "method": "artifacts.follow",
       "reason": "Follows one artifact by a stream of events after the answer. One call would drop the stream."
+    },
+    {
+      "method": "github.mergePull",
+      "reason": "A person merges after reading the pull request in Nessa's own window or phone. An agent, a command line or an MCP call never merges with the person's GitHub sign-in."
     }
   ],
   "methods": [
@@ -412,6 +416,27 @@
       "params": "GithubGetDescriptionParams",
       "grant": "issues.manage",
       "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "github.getPull",
+      "params": "GithubGetPullParams",
+      "grant": "issues.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "github.listPullFiles",
+      "params": "GithubListPullFilesParams",
+      "grant": "issues.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "github.createIssue",
+      "params": "GithubCreateIssueParams",
+      "grant": "issues.manage",
+      "readOnly": false,
       "destructive": false
     },
     {

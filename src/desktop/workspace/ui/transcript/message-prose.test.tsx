@@ -2,6 +2,7 @@
 import { act } from "react"
 import { createRoot } from "react-dom/client"
 import { beforeAll, beforeEach, expect, it } from "vitest"
+import { preloadCodeHighlighter } from "@nessa-ui/react/code-block"
 import { preloadReplyMarkdown } from "@nessa-ui/react/reply-markdown"
 import { transcriptFrom } from "../../adapters/gateway/gateway-views"
 import { view } from "../../adapters/gateway/fake-gateway"
@@ -13,7 +14,9 @@ import {
 import { Message } from "./message"
 import { AgentProse } from "./rich-text"
 
-beforeAll(() => preloadReplyMarkdown())
+beforeAll(async () => {
+  await Promise.all([preloadReplyMarkdown(), preloadCodeHighlighter(["sh"])])
+}, 30_000)
 
 beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true

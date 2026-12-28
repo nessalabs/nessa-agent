@@ -94,8 +94,8 @@ impl Aways {
             ThreadStands::NeverMade if record.is_unused() => {
                 return self.take_back(&mut record, NO_THREAD, NESSA).await;
             }
-            ThreadStands::NeverMade => ThreadStands::Deleted,
-            ThreadStands::Moves => return Ok(()),
+            ThreadStands::NeverMade | ThreadStands::Deleting => ThreadStands::Deleted,
+            ThreadStands::BeingMade | ThreadStands::Moves => return Ok(()),
             stands => stands,
         };
         let mut hand = Hand::new(record, NESSA);

@@ -372,6 +372,12 @@
       "permission": "issues.manage",
       "right": null
     },
+    "github.createIssue": {
+      "area": "work",
+      "client": "issues.createGithubIssue",
+      "permission": "issues.manage",
+      "right": null
+    },
     "github.disconnect": {
       "area": "work",
       "client": "issues.disconnectGithub",
@@ -387,6 +393,12 @@
     "github.getFeed": {
       "area": "work",
       "client": "issues.getGithubFeed",
+      "permission": "issues.manage",
+      "right": null
+    },
+    "github.getPull": {
+      "area": "work",
+      "client": "issues.getGithubPull",
       "permission": "issues.manage",
       "right": null
     },
@@ -408,9 +420,21 @@
       "permission": "issues.manage",
       "right": null
     },
+    "github.listPullFiles": {
+      "area": "work",
+      "client": "issues.listGithubPullFiles",
+      "permission": "issues.manage",
+      "right": null
+    },
     "github.listRepositories": {
       "area": "work",
       "client": "issues.listGithubRepositories",
+      "permission": "issues.manage",
+      "right": null
+    },
+    "github.mergePull": {
+      "area": "work",
+      "client": "issues.mergeGithubPull",
       "permission": "issues.manage",
       "right": null
     },

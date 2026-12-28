@@ -338,6 +338,7 @@ export const screens = [
       "src/onboarding/ui/agent-mark.tsx",
       "src/onboarding/ui/onboarding.tsx",
       "src/onboarding/ui/setup-chrome.tsx",
+      "src/onboarding/ui/setup.css",
       "src/onboarding/ui/setup-gate.tsx",
     ],
   },

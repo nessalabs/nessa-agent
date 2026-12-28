@@ -661,6 +661,58 @@
       "answeredWithin": 120,
       "errors": ["vault_locked", "github_not_connected", "github_unreachable"]
     },
+    "github.getPull": {
+      "changes": false,
+      "repeat": "safe",
+      "answeredWithin": 120,
+      "errors": [
+        "vault_locked",
+        "github_not_connected",
+        "github_not_found",
+        "github_rejected",
+        "github_unreachable"
+      ]
+    },
+    "github.listPullFiles": {
+      "changes": false,
+      "repeat": "safe",
+      "answeredWithin": 120,
+      "errors": [
+        "vault_locked",
+        "github_not_connected",
+        "github_not_found",
+        "github_rejected",
+        "github_unreachable"
+      ]
+    },
+    "github.mergePull": {
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": 120,
+      "errors": [
+        "vault_locked",
+        "github_not_connected",
+        "github_not_found",
+        "github_rejected",
+        "github_unreachable",
+        "github_head_moved",
+        "github_not_mergeable",
+        "audit_unavailable"
+      ]
+    },
+    "github.createIssue": {
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": 120,
+      "errors": [
+        "vault_locked",
+        "github_not_connected",
+        "github_not_found",
+        "github_rejected",
+        "github_unreachable",
+        "audit_unavailable"
+      ]
+    },
     "github.listComments": {
       "changes": false,
       "repeat": "safe",

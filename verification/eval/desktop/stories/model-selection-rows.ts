@@ -352,7 +352,10 @@ export default story(
           .locator('[data-chat-context-open="decisions"]')
           .click({ timeout: STEP_MS })
         const dialog = page.locator("[data-decisions-dialog]")
-        await dialog.locator('[data-decisions-pick="0"]').click({ timeout: STEP_MS })
+        await dialog
+          .locator("[data-decisions-choice]")
+          .first()
+          .click({ timeout: STEP_MS })
         const answer = dialog.locator("[data-decisions-send]")
         await answer.click({ timeout: STEP_MS })
         const dialogStatus = dialog.locator("[data-decisions-waiting]")

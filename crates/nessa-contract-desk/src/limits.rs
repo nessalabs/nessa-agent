@@ -1,1 +1,5 @@
 pub const MAX_SAVED_TERMINAL_PROGRAMS: usize = 64;
+pub const MAX_BROWSER_PAGES: usize = 200;
+pub const MAX_BROWSER_PAGE_ID_CHARACTERS: usize = 256;
+pub const MAX_BROWSER_PAGE_TITLE_CHARACTERS: usize = 256;
+pub const MAX_BROWSER_PAGE_ADDRESS_CHARACTERS: usize = 2048;

@@ -4,6 +4,7 @@ import { gateway, mock, story } from "../../src/index.ts"
 import { runTurn } from "../artifacts.ts"
 import {
   chooseFilter,
+  openFilter,
   openLibrary,
   searchLibrary,
   waitForCards,
@@ -62,7 +63,7 @@ export default story(
       abort,
       "only the kinds there is something of, in the catalog's order",
     )
-    await page.locator('[data-library-filter="type"]').click()
+    await openFilter(page, "type")
     const iconed = await page
       .getByRole("menuitemradio")
       .evaluateAll((items) =>

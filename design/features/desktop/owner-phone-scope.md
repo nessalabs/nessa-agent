@@ -2,56 +2,43 @@
 
 ## User intent
 
-The owner pairs their own phone so it reads and drives their current and
-future chats and their tasks, and nothing more. The phone is the owner only
-while every fact of its pairing still names the same person, organization,
-membership, gateway and receiver, and only inside that organization. It may
-list, read, start and drive chats, see which agents are configured, and
-follow, open, create, move, hand off, edit and comment on the owner's tasks;
-it may not run the gateway's administration or a task board's (its source,
-sync, GitHub reads and helpers, or linking an existing task to an outside
-issue), link files from the owner's computer,
-start a chat in a looser mode than Ask, or remember a permission answer.
+The owner pairs their own phone and it is them: whatever they may do in the
+desktop app, they may do from the phone. That holds for chats in every approval
+mode, changed files, projects, GitHub, tasks, terminals and administration, with
+no list of what a phone may call and no switch per phone. The phone is the owner
+only while every fact of its pairing still names the same person, organization,
+membership, gateway and receiver, and only inside that organization. Removing it
+in Devices ends all of it at once.
 
 Sources, each quoted where a rule below rests on it:
 
-- [ADR 811, owner phone authorization](../../../docs/adr/todo/811-owner-phone-authorization.md):
-  "The purpose Cedar policy consumes published method/action facts and
-  default-denies ancillary administration; it also preserves configured Ask
-  approval and refuses owner-local path links." "Current signed purpose and
-  original receiver holding admit a first-party reader only after the
-  canonical linkage policy passes." "A phone `reviews.answer` may be one
-  shot. Remembering a permission rule [...] is a separate purpose decision,
-  `conversation.remember`, and this purpose forbids it."
-- [Access grants](../../../docs/design/access-grants.md), "Owner phone
-  (#811)": the phone reads and manages the owner's current and future
-  conversations.
-- [#2161, an owner's phone can read and change its owner's tasks](https://github.com/nessalabs/nessa-agent/issues/2161):
-  "Permit, for the owner phone only and under the action each method
-  publishes (`conversation.write`), exactly the methods the app calls:
-  `issue.subscribe`, `issue.unsubscribe`, `issue.page`, `issues.get`,
-  `issues.create`, `issues.setStatus`, `issues.setLead` [...], `issues.update`,
-  `issues.addComment`." "The administration of a task board (`issues.setSource`,
-  `issues.syncSource`, `issues.setExternalLink`, `issues.getGithub`, `issues.getSource`,
-  `issues.setHelper`) and the methods the app does not call (`issues.list`,
-  `issues.getText`) stay refused." The action each publishes is now `issues.read`
-  or `issues.change`. `issues.follow` and `issues.listChildren` replaced the first
-  three.
+- [#3101, a paired phone may do what its owner may do](https://github.com/nessalabs/nessa-agent/issues/3101):
+  every paired phone gets everything with pairing, and is connected through Nessa
+  Cloud so that it is seamless. This replaces the methods, the Ask-only start,
+  the linked files and the remembered answers that
+  [ADR 811](../../../docs/adr/todo/811-owner-phone-authorization.md) and
+  [#2161](https://github.com/nessalabs/nessa-agent/issues/2161) held back.
+- [ADR 811](../../../docs/adr/todo/811-owner-phone-authorization.md): "Current
+  signed purpose and original receiver holding admit a first-party reader only
+  after the canonical linkage policy passes."
 
 ## Observations and assumptions
 
-- The evaluator hands Cedar raw facts (the phone's credential, the signed
-  purpose and the remembered receiver) and the method's published action;
-  these rules hold for those facts as read. Whether the phone may act on one
-  particular chat is the shared conversation access policy's, not this one's.
+- The evaluator hands Cedar raw facts: the phone's credential, the signed
+  purpose and the remembered receiver. It asks one action, `phone.act`: is this
+  phone its owner now. What the owner may do is not this policy's. The gateway's
+  policy reads the permissions the phone's credential holds and the membership
+  behind it, and the shared conversation access policy, the issues board policy
+  and the rest see the owner's principal, as they do for the desktop.
+- The permissions a phone holds are every permission its owner holds, written by
+  the generator from the same table, so there is no second list to keep. The
+  order differs: `sessions.history` comes first, because a pairing's first grant
+  is what a paired reader holds too, and the desktop tells a phone from its own
+  window by the order.
 - The paired and receiver epochs reach Cedar as strings, so the full `u64`
   progress is kept as data; whether the receiver still holds the pairing,
   and its epoch, are settled by the receiver join before this policy is asked,
   so no rule compares epochs.
-- Nothing permits `conversation.remember`, so dropping the forbid
-  `owner-phone.remember` changes no answer today; ADR 811 states the refusal
-  (":79 Cedar forbid `owner-phone.remember`"). The table pins it as the one
-  accepted survivor.
 - The table starts from the attributes the evaluator's one mapping
   (`phone`, which `evaluate` uses) makes from a really paired phone's facts
   (`owner_phone_test_support::fixture`), and changes single attributes for
@@ -60,97 +47,43 @@ Sources, each quoted where a rule below rests on it:
   so the two cannot disagree. Which fact feeds which attribute is checked
   through `evaluate` by `owner_phone_policy.rs` (receiver fields, a bootstrap
   context in place of the delegated one, another gateway), not by the table.
-- Rows expect allow or deny, because that is all the product reads:
-  `OwnerPhoneReader` refuses any deny the same way, whatever rule made it.
-  Each method's published action comes from `action_for_method`, the
-  protocol's own map, except in the rows that pair a method with a wrong one
-  on purpose. Every method the policy lists has a row.
-- Mutants are per policy, per `when` clause, per top-level operand and per
-  string member of a set. Dropping a `context has` guard does not build
-  under strict validation; the table pins those eleven as not building.
-- Which methods the phone may call beyond chats, reads, its session, the
-  agent list and tasks is not in a source above: rows D1 to D3 hold the
-  policy's answer until they are signed.
-- Whether the phone may act on one particular task is the issues handler's,
-  not this policy's: it reads the phone as its owner (the credential's
-  principal, which OPHONE-001 holds equal to the purpose's owner) and asks
-  the issues board policy, the Ask-only creation check for a lead thread it
-  starts, and the conversation viewer check for a lead thread it names, as it
-  does for the owner's own desktop.
-- `issues.follow` asks this policy, under its own name, when it opens, around
-  each read and each minute. It tells the project's source only to a session
-  this policy (and the grant) admits to `issues.getSource`, and GitHub work
-  only to one admitted to `issues.getGithub`, so a phone is told neither while
-  those methods stay refused. Task cards still carry each task's own outside
-  references (`external`, `mirrorOf`), as on the desktop; the source, its sync
-  state and what GitHub says about a linked issue are what stay with
-  `issues.getSource` and `issues.getGithub`. `issues.listChildren`, which reads the
-  tasks inside a task, took over the reading half of #2161's `issue.page`.
-- A thread the phone names as a task's lead is checked by the shared
-  conversation access policy for the phone's owner in the default app
-  namespace, as for the desktop. An owner phone's session is always in the
-  default namespace: only an app credential's session
-  (`AuthenticateAppSession`) carries another.
-- This policy does not name boards. The issues handler admits a board for
-  the person the phone acts as, so a group board is decided for the phone
-  as it is for its owner; no phone test covers a group board. A project
-  another person shares with the owner is reached by the phone as by the
-  owner's desktop: read under a Read share, commented on under a Comment
-  share, and told that project's source or GitHub work only if the issues
-  handler's board access for `issues.getSource` or `issues.getGithub` reaches
-  it, which a share does not. The feed half is tested for a
-  desktop session; no phone test covers a shared project.
-- A follow of every project tells the phone the open counts as well, under
-  `issues.follow`'s admission, as it does the owner's desktop.
-- A task the phone creates may carry the outside references
-  (`external`) that `issues.create` takes, as a task the owner's desktop
-  creates may. That is part of creating a task, not the board administration
-  `issues.setExternalLink` stands for, which links a task that already exists;
-  the phone does not call it, so it stays refused.
-- What the phone changes is recorded as its owner's, as on the desktop;
-  only a comment names the credential that wrote it.
+- Rows expect allow or deny, because that is all the product reads.
+- A phone paired before this change signed fewer permissions than its pairing
+  now gives. The gateway names it among the credentials to make again
+  ([AUTHZ-009](../enterprise/access-policy.md)), and it is paired once more.
+- A phone holds administration too: people, keys, pairing and removing devices,
+  terminals. A phone someone else can unlock is therefore the owner to the
+  gateway until it is removed.
+- What the phone changes is recorded as its owner's, as on the desktop; a turn
+  and a comment also name the credential they came with.
 
 ## Requirements
 
 - **OPHONE-001**: A phone acts only while its credential and its signed purpose agree on owner, organization, membership, gateway and credential, its remembered receiver is the purpose's and agrees on owner, organization and credential and is active, the purpose names this gateway, and the gateway is in the purpose's organization.
   Required scenarios: current-linkage, broken-linkage, inactive-receiver, foreign-organization
-- **OPHONE-002**: Besides the task methods OPHONE-004 lists, a phone calls only the chat, chat-reading, session and agent list methods, each under the action its method publishes; administration and a method under another action are refused, listing and making projects follow rows D1 and D2, and the gateway's health and reach and the agent list's subscription follow D3.
-  Required scenarios: chat-methods, read-methods, session-and-agents, administration-refused
-- **OPHONE-003**: A chat a phone starts runs in Ask, as asked or by default; a phone's message links no file from the owner's computer; a phone never remembers a permission answer.
-  Required scenarios: starts-in-ask, no-linked-files, never-remembers
-- **OPHONE-004**: A phone follows, opens, creates, moves, hands off, edits and comments on its owner's tasks (`issues.follow`, `issues.listChildren`, `issues.get`, `issues.create`, `issues.setStatus`, `issues.setLead`, `issues.update`, `issues.addComment`), each under the action its method publishes; every other task method, and a task method under another action, is refused.
-  Required scenarios: tasks, task-administration-refused
-
-## Expected outcomes
-
-Rows no source above decides, held at the policy's answer and waiting for
-Saurav's sign-off.
-
-| Row | Principal | Action | Resource | Context | Intent says | Code says | Source | Signed |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| D1 | the owner's phone | `projects.list` | the owner's gateway | `projects.read` | nothing | allowed (`owner-phone.channel-list`) | the policy's comment only | no |
-| D2 | the owner's phone | `projects.create` | the owner's gateway | its published action | nothing | refused: a project names a folder on the owner's computer | the policy's comment only | no |
-| D3 | the owner's phone | `gateway.getHealth`, `gateway.getReach`, `agents.follow` | the owner's gateway | `machines.read` for the first two, `agents.read` for the last | nothing | allowed (`owner-phone.configured-runtimes`) | the policy only | no |
+- **OPHONE-002**: While that holds, a phone is let in wherever its owner is: it starts a chat in any approval mode, its answers can be remembered, and it reads and administers a task board as its owner does. The checks that hold for the owner, such as whose chat a task's lead is and whose board it is, hold for the phone. A phone is no paired device: it shares its owner's chats and folders, and uses what is shared with its owner, while a paired gateway or reader does neither.
+  Required scenarios: a-phone-is-no-paired-device, a-phone-shares-its-owners-chats, a-phone-starts-a-chat-in-any-mode, a-phone-is-offered-to-have-its-answer-remembered, a-phone-does-with-its-owners-tasks-what-the-owner-may, a-lead-thread-the-phone-starts-or-names-keeps-its-viewer-checks
+- **OPHONE-003**: Whether the phone still is its owner is asked for each request, and one that no longer is gets refused before the handler does anything.
+  Required scenarios: a-request-is-refused-before-its-handler-once-the-phone-is-not-its-owner
 
 ## Plan
 
-- [x] `policy-table` Table tests over `CedarOwnerPhonePolicyEvaluator::from_sources`,
-  one per scenario, starting from a paired phone's real attributes, and a mutation test that every mutant but the dropped `owner-phone.remember` breaks a row or does not build.
+- [x] `one-question` One permit and two forbids in place of the method list, and
+  the phone's permissions from its owner's.
+- [x] `one-owner-path` `PairedDevices` alone says whether a credential is a paired
+  device, and for a phone it says no, so every handler treats it as its owner.
 
 ## Verification
 
-- `crates/nessa-conversation-stores/tests/conversation/owner_phone_table.rs`.
-- `crates/nessa-gateway/tests/conversation/owner_phone_tasks.rs`: a paired
-  phone's task requests through the request admission and the issues
-  handler, on its owner's board, refused on another person's board, and
-  refused for the methods it is not listed for; a lead it names is admitted
-  when it is the owner's thread and refused when it is another person's, a
-  lead it releases is gone, and a lead it starts is refused in an Auto
-  project and started in an Ask one, from `issues.create` and
-  `issues.setLead` alike.
-- `crates/nessa-gateway/tests/product/socket/following/issues.rs`: a
-  phone is told its owner's task changes and neither the project's source nor
-  its GitHub work, which the owner's desktop is told; a follow of a project
-  shared by someone else tells neither; a phone's follow ends for good once
-  this policy stops admitting `issues.follow`, and asks to follow again when
-  this policy cannot answer for `issues.getSource`.
+- OPHONE-001: `crates/nessa-conversation-stores/tests/conversation/owner_phone_table.rs`,
+  where every mutant breaks a row.
+- OPHONE-002: `owner_phone_channel.rs`, `owner_phone_remember.rs` and
+  `owner_phone_tasks.rs` in `crates/nessa-gateway/tests/conversation/`, with a really
+  paired phone through the request admission and the handlers. That a phone holds
+  each permission its owner does and that every method asks for one of them:
+  `spec_authz_008_phone_holds_what_its_owner_holds` in `owner_phone_policy.rs`, where
+  a really paired phone is also asked for as a device. Sharing as the phone:
+  `crates/nessa-gateway-people/tests/chat_grants.rs`.
+- OPHONE-003: `crates/nessa-server/tests/composition/owner_phone_method_admission.rs`,
+  over a native TLS connection. A follow ends in the same way:
+  [FOLLOW-026](../gateway/following.md).

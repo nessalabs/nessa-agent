@@ -1,6 +1,6 @@
 use super::chat_access::ChatAccess;
 use super::conversation::{read_view, ReadView};
-use super::read_access::{admit_conversation, admit_index_rows, admit_list, CatalogueReader};
+use super::read_access::{admit_conversation, admit_list, CatalogueReader};
 use super::shared_chat;
 use crate::conversation::application::{
     ConversationAccessPolicyEvaluator, ConversationError, ConversationService,
@@ -111,14 +111,6 @@ impl ChatAccess {
             policy,
         } = admit_list(self.state(), session).await?;
         Ok((reader, owner, policy))
-    }
-
-    pub async fn admit_follow_index_rows(
-        &self,
-        session: &AuthenticatedSession,
-        ids: &[String],
-    ) -> Result<(), ConversationError> {
-        admit_index_rows(self.state(), session, ids.iter().map(String::as_str)).await
     }
 
     pub fn access_policy_built_from(&self) -> String {

@@ -8,7 +8,7 @@ use nessa_contract_sessions::methods::{
 use nessa_contract_sessions::shapes::{
     SessionsArchiveParams, SessionsDeleteParams, SessionsRenameParams,
 };
-use nessa_conversation::application::{AccessAction, ConversationCaller};
+use nessa_conversation::application::ConversationCaller;
 use nessa_gateway_frame::testing::{owner, person};
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_gateway_sessions::stand_ins::{Asked, Chat, Fault, KeptUpkeep, StandInDoor};
@@ -186,11 +186,6 @@ async fn spec_sessarea_001_asked_once() {
                 principal: "person".to_owned(),
                 chat: chat(),
                 request_id: "request".to_owned(),
-                when_deleted: if method == Method::Delete {
-                    AccessAction::Erase
-                } else {
-                    AccessAction::Act
-                },
             }]
         );
     }

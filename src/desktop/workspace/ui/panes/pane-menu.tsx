@@ -41,10 +41,10 @@ const viewIcons: Record<TranscriptView, DesktopIconRole> = {
 }
 
 const moves: readonly [Direction, string, ShortcutCommand, DesktopIconRole][] = [
-  ["left", "Move Left", "moveLeft", "moveLeft"],
-  ["right", "Move Right", "moveRight", "moveRight"],
-  ["up", "Move Up", "moveUp", "moveUp"],
-  ["down", "Move Down", "moveDown", "moveDown"],
+  ["left", "Move left", "moveLeft", "moveLeft"],
+  ["right", "Move right", "moveRight", "moveRight"],
+  ["up", "Move up", "moveUp", "moveUp"],
+  ["down", "Move down", "moveDown", "moveDown"],
 ]
 
 export function PaneMenuItems({
@@ -95,12 +95,12 @@ export function PaneMenuItems({
       </HandoverItems>
       <MenuItem disabled={!fits("right")} onSelect={() => split("right")}>
         <DesktopIcon name="splitRight" />
-        Split Right
+        Split right
         {shortcut("splitRight")}
       </MenuItem>
       <MenuItem disabled={!fits("bottom")} onSelect={() => split("bottom")}>
         <DesktopIcon name="splitDown" />
-        Split Down
+        Split down
         {shortcut("splitDown")}
       </MenuItem>
       <MenuItem
@@ -110,7 +110,7 @@ export function PaneMenuItems({
         }}
       >
         <DesktopIcon name={besideFits ? "openBeside" : "open"} />
-        {besideFits ? "Open Beside…" : "Open Here…"}
+        {besideFits ? "Open beside…" : "Open here…"}
         {besideFits ? shortcut("openBeside") : null}
       </MenuItem>
       {terminals ? (
@@ -126,13 +126,13 @@ export function PaneMenuItems({
           }}
         >
           <DesktopIcon name="terminal" />
-          {besideFits ? "Open Terminal Beside" : "Open Terminal"}
+          {besideFits ? "Open terminal beside" : "Open terminal"}
         </MenuItem>
       ) : null}
       {openBrowser && (
         <MenuItem onSelect={openBrowser}>
           <DesktopIcon name="openBeside" />
-          Open Browser Tab
+          Open browser tab
         </MenuItem>
       )}
       <OpenSimulatorItem sessionId={sessionId} begun={listed} />
@@ -156,7 +156,7 @@ export function PaneMenuItems({
       {multi ? (
         <MenuItem onSelect={() => dispatch(equalizePanes())}>
           <DesktopIcon name="evenOut" />
-          Even Out Panes
+          Even out panes
         </MenuItem>
       ) : null}
       {listed ? (
@@ -167,7 +167,7 @@ export function PaneMenuItems({
           }}
         >
           <DesktopIcon name="sidebar" />
-          Show in Sidebar
+          Show in sidebar
         </MenuItem>
       ) : null}
       <MenuSeparator />
@@ -189,18 +189,18 @@ export function PaneMenuItems({
       <MenuSeparator />
       <MenuItem onSelect={onChooseHeaderPicture}>
         <DesktopIcon name="picture" />
-        Choose Header Picture…
+        Choose header picture…
       </MenuItem>
       {picture ? (
         <MenuItem onSelect={clearPicture}>
           <DesktopIcon name="delete" />
-          Remove Header Picture
+          Remove header picture
         </MenuItem>
       ) : null}
       <MenuSeparator />
       <MenuItem disabled={!closable} onSelect={() => dispatch(closePane({ pane }))}>
         <DesktopIcon name="closePane" />
-        Close Pane
+        Close pane
         {shortcut("closePane")}
       </MenuItem>
       <ChatCommandItems sessionId={sessionId} pane={pane} />

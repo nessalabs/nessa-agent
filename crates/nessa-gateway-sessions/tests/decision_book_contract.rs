@@ -19,7 +19,7 @@ struct Real {
 
 impl Real {
     fn new() -> Self {
-        let kept = OnDisk::new();
+        let kept = OnDisk::with_wiring(Default::default());
         Self {
             decisions: ServiceDecisions(kept.service.clone()),
             kept,

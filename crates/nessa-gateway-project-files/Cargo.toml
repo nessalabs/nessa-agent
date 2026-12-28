@@ -1,0 +1,31 @@
+[package]
+name = "nessa-gateway-project-files"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+description = "The gateway's handlers for the files and branches of a project's folder"
+
+[features]
+contract-tests = []
+
+[dependencies]
+nessa-changes = { path = "../nessa-changes" }
+nessa-contract-sessions = { path = "../nessa-contract-sessions" }
+nessa-conversation = { path = "../nessa-conversation" }
+nessa-gateway-frame = { path = "../nessa-gateway-frame" }
+nessa-issues = { path = "../nessa-issues" }
+nessa-product-values = { path = "../nessa-product-values" }
+async-trait = "0.1"
+base64 = "0.22"
+serde = "1"
+serde_json = "1"
+
+[dev-dependencies]
+nessa-gateway-frame = { path = "../nessa-gateway-frame", features = ["test-support"] }
+nessa-gateway-project-files = { path = ".", features = ["contract-tests"] }
+nessa-protocol = { path = "../nessa-protocol" }
+tokio = { version = "1", features = ["macros", "rt"] }
+
+[lints]
+workspace = true

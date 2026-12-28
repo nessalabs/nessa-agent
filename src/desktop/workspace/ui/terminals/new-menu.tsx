@@ -50,7 +50,7 @@ export function NewInChannelButton({
       <DropdownMenuContent align="end" sideOffset={6}>
         <MenuItem onSelect={startSession}>
           <DesktopIcon name="newSession" />
-          New Chat
+          New chat
           {shortcut(frame.shortcut("newSession"))}
         </MenuItem>
         <MenuItem
@@ -58,7 +58,7 @@ export function NewInChannelButton({
           onSelect={() => openTerminal(channelId ? { channelId } : {})}
         >
           <DesktopIcon name="terminal" />
-          New Terminal
+          New terminal
           {shortcut(frame.shortcut("newTerminal"))}
         </MenuItem>
       </DropdownMenuContent>

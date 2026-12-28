@@ -14,6 +14,10 @@ function toPosix(path) {
   return path.replace(/\\/g, "/")
 }
 
+function isRustTestFile(file) {
+  return file.endsWith(".rs") && /(?:^|\/)tests\//.test(file)
+}
+
 function walkFiles(dir, predicate, out = []) {
   if (!existsSync(dir)) return out
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -141,7 +145,9 @@ export function buildSpecIndex(root, { catalog = null } = {}) {
   const rustCratesByRule = new Map()
   const rustCratesByPrefix = new Map()
   const rustRuleIdsByCrate = new Map()
+  const rustRuleIdsByFile = new Map()
   const rustProofCratesByPrefix = new Map()
+  const rustProofFiles = new Set()
   const kaniCrates = new Set()
 
   const rustRoots = [join(root, "crates"), join(root, "src-tauri")]
@@ -151,7 +157,10 @@ export function buildSpecIndex(root, { catalog = null } = {}) {
       const crate = crateFromPath(rel)
       if (!crate) continue
       const text = readFileSync(abs, "utf8")
-      if (KANI_PROOF_PATTERN.test(text)) kaniCrates.add(crate)
+      if (KANI_PROOF_PATTERN.test(text)) {
+        kaniCrates.add(crate)
+        rustProofFiles.add(rel)
+      }
 
       CHECK_FN_PATTERN.lastIndex = 0
       let match
@@ -160,8 +169,10 @@ export function buildSpecIndex(root, { catalog = null } = {}) {
         const prefix = prefixLower.toUpperCase()
         const ruleId = `${prefix}-${num}`
         addMapSet(rustRuleIdsByCrate, crate, ruleId)
+        addMapSet(rustRuleIdsByFile, rel, ruleId)
         if (kind === "proof") {
           addMapSet(rustProofCratesByPrefix, prefix, crate)
+          rustProofFiles.add(rel)
           kaniCrates.add(crate)
         } else {
           addMapSet(rustCratesByRule, ruleId, crate)
@@ -209,7 +220,9 @@ export function buildSpecIndex(root, { catalog = null } = {}) {
     rustCratesByRule,
     rustCratesByPrefix,
     rustRuleIdsByCrate,
+    rustRuleIdsByFile,
     rustProofCratesByPrefix,
+    rustProofFiles,
     kaniCrates: [...kaniCrates].sort(),
     tsTestsByRule,
     tsTestsByPrefix,
@@ -227,6 +240,7 @@ export function planSpecForDiff(
   const features = new Set()
   const ruleIds = new Set()
   const rulePrefixes = new Set()
+  const expandedPrefixes = new Set()
   const rustCrates = new Set()
   const tsTestFiles = new Set()
   const kaniCrates = new Set()
@@ -245,6 +259,7 @@ export function planSpecForDiff(
       for (const rule of feat.rules) {
         ruleIds.add(rule.id)
         rulePrefixes.add(rule.prefix)
+        expandedPrefixes.add(rule.prefix)
       }
     }
     for (const page of feat.modelPages) modelPages.add(page)
@@ -292,13 +307,40 @@ export function planSpecForDiff(
     }
 
     const crate = crateFromPath(file)
-    if (crate) directCrateSet.add(crate)
+    if (crate) {
+      if (isRustTestFile(file)) {
+        const fileRules = index.rustRuleIdsByFile?.get(file)
+        if (fileRules && fileRules.size > 0) {
+          rustCrates.add(crate)
+          for (const id of fileRules) {
+            ruleIds.add(id)
+            rulePrefixes.add(id.split("-")[0])
+          }
+        } else {
+          const crateRules = index.rustRuleIdsByCrate.get(crate)
+          if (crateRules) {
+            rustCrates.add(crate)
+            for (const id of crateRules) {
+              ruleIds.add(id)
+              rulePrefixes.add(id.split("-")[0])
+            }
+          }
+        }
+        if (index.rustProofFiles?.has(file)) {
+          kaniCrates.add(crate)
+        }
+      } else {
+        directCrateSet.add(crate)
+      }
+    }
 
     if (index.tsRuleIdsByFile.has(file)) {
       tsTestFiles.add(file)
       for (const id of index.tsRuleIdsByFile.get(file)) {
+        const prefix = id.split("-")[0]
         ruleIds.add(id)
-        rulePrefixes.add(id.split("-")[0])
+        rulePrefixes.add(prefix)
+        expandedPrefixes.add(prefix)
         for (const feat of index.featuresByRule.get(id) ?? []) {
           addFeature(feat, { includeRules: false })
         }
@@ -326,8 +368,10 @@ export function planSpecForDiff(
     if (crateRules) {
       rustCrates.add(crate)
       for (const id of crateRules) {
+        const prefix = id.split("-")[0]
         ruleIds.add(id)
-        rulePrefixes.add(id.split("-")[0])
+        rulePrefixes.add(prefix)
+        expandedPrefixes.add(prefix)
         for (const feat of index.featuresByRule.get(id) ?? []) {
           addFeature(feat, { includeRules: false })
         }
@@ -335,7 +379,7 @@ export function planSpecForDiff(
     }
   }
 
-  for (const prefix of rulePrefixes) {
+  for (const prefix of expandedPrefixes) {
     for (const crate of index.rustCratesByPrefix.get(prefix) ?? []) rustCrates.add(crate)
     for (const crate of index.rustProofCratesByPrefix.get(prefix) ?? [])
       kaniCrates.add(crate)

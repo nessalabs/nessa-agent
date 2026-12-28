@@ -26,6 +26,7 @@ export function readsCatalogFile(path, text) {
   if (path.startsWith(CATALOG_OWNER)) return false
   if (!PRODUCT.some((pattern) => pattern.test(path))) return false
   if (NOT_PRODUCT.some((pattern) => pattern.test(path))) return false
+  if (!CATALOG_FILE.test(text)) return false
   const code = path.endsWith(".rs") ? withoutRustComments(text) : text
   return CATALOG_FILE.test(code)
 }

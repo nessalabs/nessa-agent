@@ -22,7 +22,7 @@ const actAsk: Approval = {
   origin: { kind: "app", server: "nessa-agents", tool: "browser_act" },
   options: [
     { id: "deny", label: "Deny", choice: "deny" },
-    { id: "always", label: "Always allow using expenses.test", choice: "always" },
+    { id: "always", label: "Always allow on expenses.test", choice: "always" },
     { id: "once", label: "Allow once", choice: "once" },
   ],
   ask: "tool",

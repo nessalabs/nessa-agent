@@ -817,7 +817,7 @@ async fn answer_request(
         return nothing_done(&frame.id, "already_authenticated");
     }
     if frame.method == "connection.get" {
-        if let Err(code) = super::owner_phone::admit_method(state, &session, &frame.method).await {
+        if let Err(code) = super::owner_phone::current(state, &session).await {
             return nothing_done(&frame.id, code);
         }
         if frame.params != json!({}) {

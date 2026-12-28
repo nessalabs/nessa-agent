@@ -209,7 +209,8 @@ fn source_error(error: GithubReadError) -> SourceError {
         | GithubReadError::Api(
             GithubReadFailure::Unreachable
             | GithubReadFailure::TooLarge
-            | GithubReadFailure::InvalidAnswer,
+            | GithubReadFailure::InvalidAnswer
+            | GithubReadFailure::NotWritten(_),
         ) => SourceError::Unreachable,
     }
 }

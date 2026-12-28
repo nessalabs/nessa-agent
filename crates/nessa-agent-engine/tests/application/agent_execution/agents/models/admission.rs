@@ -101,40 +101,30 @@ async fn saved_retry(mode: SubmissionMode, narrowing: Narrowing) {
 }
 
 #[tokio::test]
-async fn saved_queue_retry_after_context_narrowing() {
-    saved_retry(SubmissionMode::Queued, Narrowing::Context).await;
-}
-#[tokio::test]
-async fn saved_queue_retry_after_output_narrowing() {
-    saved_retry(SubmissionMode::Queued, Narrowing::Output).await;
-}
-#[tokio::test]
-async fn saved_queue_retry_after_image_removal() {
-    saved_retry(SubmissionMode::Queued, Narrowing::Images).await;
-}
-#[tokio::test]
-async fn saved_boundary_retry_after_context_narrowing() {
-    saved_retry(SubmissionMode::BoundarySteering, Narrowing::Context).await;
-}
-#[tokio::test]
-async fn saved_boundary_retry_after_output_narrowing() {
-    saved_retry(SubmissionMode::BoundarySteering, Narrowing::Output).await;
-}
-#[tokio::test]
-async fn saved_boundary_retry_after_image_removal() {
-    saved_retry(SubmissionMode::BoundarySteering, Narrowing::Images).await;
-}
-#[tokio::test]
-async fn saved_steer_retry_after_context_narrowing() {
-    saved_retry(SubmissionMode::Steering, Narrowing::Context).await;
-}
-#[tokio::test]
-async fn saved_steer_retry_after_output_narrowing() {
-    saved_retry(SubmissionMode::Steering, Narrowing::Output).await;
-}
-#[tokio::test]
-async fn saved_steer_retry_after_image_removal() {
-    saved_retry(SubmissionMode::Steering, Narrowing::Images).await;
+async fn saved_retry_after_narrowing_matrix() {
+    let modes = [
+        ("queue", SubmissionMode::Queued),
+        ("boundary", SubmissionMode::BoundarySteering),
+        ("steer", SubmissionMode::Steering),
+    ];
+    let narrowings = [
+        ("context", Narrowing::Context),
+        ("output", Narrowing::Output),
+        ("images", Narrowing::Images),
+    ];
+    let mut failures = Vec::new();
+    for (mode_name, mode) in modes {
+        for (narrowing_name, narrowing) in narrowings {
+            if let Err(error) = tokio::spawn(saved_retry(mode, narrowing)).await {
+                failures.push(format!("{mode_name}/{narrowing_name}: {error}"));
+            }
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "saved retry matrix failures:\n{}",
+        failures.join("\n")
+    );
 }
 
 #[derive(Clone, Copy)]
@@ -234,14 +224,27 @@ async fn selected_preparation(control: SelectedControl) {
     }
 }
 #[tokio::test]
-async fn selected_model_retains_admission_authority() {
-    selected_preparation(SelectedControl::Model).await;
-}
-#[tokio::test]
-async fn selected_preset_retains_admission_authority() {
-    selected_preparation(SelectedControl::Preset).await;
-}
-#[tokio::test]
-async fn selected_unchanged_preset_remains_supported() {
-    selected_preparation(SelectedControl::UnchangedPreset).await;
+async fn selected_preparation_matrix() {
+    let cases = [
+        ("model_retains_admission_authority", SelectedControl::Model),
+        (
+            "preset_retains_admission_authority",
+            SelectedControl::Preset,
+        ),
+        (
+            "unchanged_preset_remains_supported",
+            SelectedControl::UnchangedPreset,
+        ),
+    ];
+    let mut failures = Vec::new();
+    for (name, control) in cases {
+        if let Err(error) = tokio::spawn(selected_preparation(control)).await {
+            failures.push(format!("{name}: {error}"));
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "selected preparation matrix failures:\n{}",
+        failures.join("\n")
+    );
 }

@@ -119,30 +119,12 @@ impl OwnerPhoneReader {
         }
     }
 
-    pub fn admit_operation(&self, operation: OwnerPhoneOperation<'_>) -> Result<(), ReadRefusal> {
-        let operation_name = operation.name();
-        const MAX_METHOD_TRACE_BYTES: usize = 256;
-        let original_method = match &operation {
-            OwnerPhoneOperation::ProductMethod { method, .. } => Some(*method),
-            _ => None,
-        };
-        let method = original_method.map(|value| {
-            let mut end = value.len().min(MAX_METHOD_TRACE_BYTES);
-            while !value.is_char_boundary(end) {
-                end -= 1;
-            }
-            &value[..end]
-        });
-        let method_bytes = original_method.map(str::len);
-        let method_truncated = original_method
-            .zip(method)
-            .is_some_and(|(original, shown)| original.len() != shown.len());
+    fn admit_linkage(&self) -> Result<(), ReadRefusal> {
         match self.policy.evaluate(OwnerPhonePolicyFacts {
             gateway: &self.gateway,
             context: &self.context,
             purpose: &self.purpose,
             receiver: &self.receiver,
-            operation,
         }) {
             Ok(OwnerPhoneDecision::Allow { .. }) => Ok(()),
             Ok(OwnerPhoneDecision::Deny { mut rules }) => {
@@ -153,17 +135,17 @@ impl OwnerPhoneReader {
                 } else {
                     "policy_deny"
                 };
-                tracing::debug!(outcome, operation = operation_name, ?method, ?method_bytes, method_truncated, ?rules,
+                tracing::debug!(outcome, ?rules,
                     credential = %self.context.credential_id().as_str(), receiver = %self.receiver.receiver_id,
                     owner = %self.context.principal_id().as_str(), organization = %self.context.organization_id().as_str(),
-                    gateway = %self.gateway.id().as_str(), "owner phone purpose refused");
+                    gateway = %self.gateway.id().as_str(), "owner phone refused");
                 Err(ReadRefusal::WrongOwner)
             }
             Err(error) => {
-                tracing::error!(outcome = "policy_error", operation = operation_name, ?method, ?method_bytes, method_truncated, ?error,
+                tracing::error!(outcome = "policy_error", ?error,
                     credential = %self.context.credential_id().as_str(), receiver = %self.receiver.receiver_id,
                     owner = %self.context.principal_id().as_str(), organization = %self.context.organization_id().as_str(),
-                    gateway = %self.gateway.id().as_str(), "owner phone purpose could not be decided");
+                    gateway = %self.gateway.id().as_str(), "owner phone could not be decided");
                 Err(ReadRefusal::Unverifiable)
             }
         }
@@ -234,7 +216,7 @@ impl AdmitOwnerPhoneReader<'_> {
             self.policy.clone(),
             access_policy.clone(),
         );
-        reader.admit_operation(OwnerPhoneOperation::Linkage)?;
+        reader.admit_linkage()?;
         Ok(Some(reader))
     }
 }
@@ -246,41 +228,11 @@ pub trait OwnerPhoneReceiverAuthority: Send + Sync {
     ) -> Pin<Box<dyn Future<Output = Result<Option<ReceiverBinding>, ReadRefusal>> + Send + 'a>>;
 }
 
-#[derive(Clone, Copy, Debug)]
-pub enum OwnerPhoneOperation<'a> {
-    Linkage,
-    ProductMethod {
-        method: &'a str,
-        published_action: Option<&'a str>,
-    },
-    Creation {
-        requested_mode: Option<&'a str>,
-        default_mode: &'a str,
-    },
-    SubmissionInput {
-        linked_files: usize,
-    },
-    Remember,
-}
-
-impl OwnerPhoneOperation<'_> {
-    fn name(&self) -> &'static str {
-        match self {
-            Self::Linkage => "phone.context",
-            Self::ProductMethod { .. } => "product.request",
-            Self::Creation { .. } => "sessions.create",
-            Self::SubmissionInput { .. } => "conversation.input",
-            Self::Remember => "conversation.remember",
-        }
-    }
-}
-
 pub struct OwnerPhonePolicyFacts<'a> {
     pub gateway: &'a Resource,
     pub context: &'a AuthContext,
     pub purpose: &'a OwnerPhonePurpose,
     pub receiver: &'a ReceiverBinding,
-    pub operation: OwnerPhoneOperation<'a>,
 }
 
 pub enum OwnerPhoneDecision {

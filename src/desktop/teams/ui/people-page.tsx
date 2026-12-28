@@ -88,31 +88,8 @@ export function PeoplePage({
             </Button>,
           )
         : null}
-      <div className="teams-list-head">
-        <SearchField
-          size="sm"
-          className="teams-people-search"
-          placeholder="Find someone"
-          aria-label="Find someone"
-          value={query}
-          onValueChange={(next) => {
-            setQuery(next)
-            setLimit(peoplePageSize)
-          }}
-        />
-        {unmanagedLabel ? <span className="teams-quiet">{unmanagedLabel}</span> : null}
-      </div>
-
-      {invites.status === "failed" && invites.retry ? (
-        <div className="teams-section teams-people-list" data-team-invites="">
-          <div className="teams-card">
-            <ReadFailure text="Invites couldn’t be read." retry={invites.retry} />
-          </div>
-        </div>
-      ) : null}
-
-      {managed ? (
-        <div className="teams-people-bar">
+      <div className="teams-people-bar">
+        {managed ? (
           <SegmentedControl
             aria-label="Filter people"
             value={activeFilter}
@@ -130,6 +107,27 @@ export function PeoplePage({
                 : `Invited ${countLabel(invites.invites.length, !invites.whole || invites.hasMore)}`}
             </SegmentedControlOption>
           </SegmentedControl>
+        ) : unmanagedLabel ? (
+          <span className="teams-quiet">{unmanagedLabel}</span>
+        ) : null}
+        <SearchField
+          size="sm"
+          className="teams-people-search"
+          placeholder="Find someone"
+          aria-label="Find someone"
+          value={query}
+          onValueChange={(next) => {
+            setQuery(next)
+            setLimit(peoplePageSize)
+          }}
+        />
+      </div>
+
+      {invites.status === "failed" && invites.retry ? (
+        <div className="teams-section teams-people-list" data-team-invites="">
+          <div className="teams-card">
+            <ReadFailure text="Invites couldn’t be read." retry={invites.retry} />
+          </div>
         </div>
       ) : null}
 

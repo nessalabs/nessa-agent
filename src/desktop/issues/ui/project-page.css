@@ -17,7 +17,7 @@
 }
 
 .project-page .issues-page {
-  padding-top: 24px;
+  padding-top: 20px;
 }
 
 .project-chat .workspace-pane {
@@ -375,7 +375,7 @@
 .project-page
   .project-chat
   .workspace-pane:not(.workspace-app-pane)
-  :is(.workspace-pane-name, .workspace-pane-actions [aria-label^="Close Pane"]) {
+  :is(.workspace-pane-name, .workspace-pane-actions [aria-label^="Close pane"]) {
   display: none;
 }
 
@@ -418,7 +418,7 @@
     padding: 0;
   }
 
-  & .workspace-pane-actions [aria-label="End Terminal"],
+  & .workspace-pane-actions [aria-label="End terminal"],
   & .workspace-pane-actions [aria-label="Close"] {
     display: none;
   }

@@ -329,31 +329,22 @@ async fn nobody_else_can_start_a_conversation_in_a_channel() {
 }
 
 #[tokio::test]
-async fn a_creation_that_names_no_preset_is_judged_by_its_channels() {
+async fn a_channel_takes_new_chats_only_from_whoever_may_use_it() {
     let fixture = Fixture::new();
     let channel = fixture.channel("request-1", None).await;
     let asks = |who: &'static str, channel: Option<ChannelId>| {
         let service = &fixture.service;
         async move {
             service
-                .creation_default_mode(&caller(who, "create"), channel.as_ref())
+                .may_start_in(&caller(who, "create"), channel.as_ref())
                 .await
         }
     };
-    assert_eq!(
-        asks("person", Some(channel.id().clone())).await.unwrap(),
-        ConversationApprovalMode::Auto
-    );
-    assert_eq!(
-        asks("person", None).await.unwrap(),
-        ConversationApprovalMode::Ask
-    );
-    assert_eq!(
-        asks("person", Some(ChannelId::default_channel()))
-            .await
-            .unwrap(),
-        ConversationApprovalMode::Ask
-    );
+    assert!(asks("person", Some(channel.id().clone())).await.is_ok());
+    assert!(asks("person", None).await.is_ok());
+    assert!(asks("person", Some(ChannelId::default_channel()))
+        .await
+        .is_ok());
     assert!(matches!(
         asks("other", Some(channel.id().clone())).await,
         Err(ConversationError::ChannelNotFound)

@@ -170,7 +170,7 @@ describe("a draft from a grant", () => {
     ).toEqual({ ok: false, reason: "changed" })
   })
 
-  it("starts again from what its device holds, for Start Again", () => {
+  it("starts again from what its device holds, for Start again", () => {
     const draft = drive({ preset: "all" })
     expect(draftRestarted(draft, [grant()])).toEqual(draftFromGrant(grant()))
     expect(draftRestarted(draft, [])).toEqual(emptyDraft("phone"))

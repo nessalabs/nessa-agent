@@ -6,8 +6,8 @@ use nessa_attachments::test_support::digest_of;
 use nessa_contract_sessions::methods::{AttachmentsBeginUpload, AttachmentsWriteUpload};
 use nessa_gateway_frame::testing::{owner, person};
 use nessa_gateway_frame::{Handle, Refused};
-use nessa_gateway_sessions::stand_ins::{StandInUploadDoor, StandInUploads, EXPIRES_AT_MS};
-use nessa_gateway_sessions::{AttachmentsArea, Shut};
+use nessa_gateway_sessions::stand_ins::{StandInUploads, EXPIRES_AT_MS};
+use nessa_gateway_sessions::AttachmentsArea;
 use nessa_product_values::{Applied, ErrorCode, Method};
 use serde_json::{json, Value};
 
@@ -18,18 +18,15 @@ type Told = Result<Value, (&'static str, Applied)>;
 
 struct Setup {
     area: AttachmentsArea,
-    door: Arc<StandInUploadDoor>,
     kept: Arc<StandInUploads>,
 }
 
-fn setup(door: StandInUploadDoor) -> Setup {
-    let (door, kept) = (Arc::new(door), Arc::new(StandInUploads::default()));
+fn setup() -> Setup {
+    let kept = Arc::new(StandInUploads::default());
     Setup {
         area: AttachmentsArea {
-            door: door.clone(),
             uploads: Some(kept.clone()),
         },
-        door,
         kept,
     }
 }
@@ -62,7 +59,7 @@ async fn write(setup: &Setup, ticket: &str, offset: u64, data: &str, last: bool)
 
 #[tokio::test]
 async fn spec_sessarea_069_a_file_is_begun_and_arrives() {
-    let setup = setup(StandInUploadDoor::default());
+    let setup = setup();
     let begun = begin_in(&setup, CHAT).await.unwrap();
     assert_eq!(begun["state"], "upload_required");
     assert_eq!(begun["expiresAtMs"], EXPIRES_AT_MS);
@@ -85,25 +82,8 @@ async fn spec_sessarea_069_a_file_is_begun_and_arrives() {
 }
 
 #[tokio::test]
-async fn spec_sessarea_068_the_door_is_asked_about_the_chat() {
-    let shut = setup(StandInUploadDoor::shut(Shut::NotAllowed));
-    let told = begin_in(&shut, CHAT).await;
-    assert_eq!(told, Err(("not_allowed", Applied::No)));
-    assert!(shut.kept.begun_by().is_empty());
-    let asked = shut.door.asked();
-    assert_eq!(asked.len(), 1);
-    assert_eq!(
-        (asked[0].0.as_str(), asked[0].1.to_string()),
-        ("person", CHAT.to_owned())
-    );
-    let shut = setup(StandInUploadDoor::shut(Shut::told("session_not_found")));
-    let told = begin_in(&shut, CHAT).await;
-    assert_eq!(told, Err(("session_not_found", Applied::No)));
-}
-
-#[tokio::test]
 async fn spec_sessarea_068_an_upload_that_is_not_begun_says_why() {
-    let setup = setup(StandInUploadDoor::default());
+    let setup = setup();
     let invalid = Err(("invalid_request", Applied::No));
     assert_eq!(begin_in(&setup, "not a chat").await, invalid);
     setup.kept.refuse_to_begin(BeginError::Capacity);
@@ -116,7 +96,7 @@ async fn spec_sessarea_068_an_upload_that_is_not_begun_says_why() {
 
 #[tokio::test]
 async fn spec_sessarea_069_a_piece_that_is_no_piece_is_refused() {
-    let setup = setup(StandInUploadDoor::default());
+    let setup = setup();
     let ticket = "ab".repeat(32);
     let too_much = "AAAA".repeat(MAX_PIECE_BYTES / 3 + 1);
     let invalid = Err(("invalid_request", Applied::No));
@@ -132,7 +112,7 @@ async fn spec_sessarea_069_a_piece_that_is_no_piece_is_refused() {
 
 #[tokio::test]
 async fn spec_sessarea_012_no_uploads_are_kept_here() {
-    let mut setup = setup(StandInUploadDoor::default());
+    let mut setup = setup();
     setup.area.uploads = None;
     let none = Err(("not_supported", Applied::No));
     assert_eq!(begin_in(&setup, CHAT).await, none);
@@ -141,7 +121,7 @@ async fn spec_sessarea_012_no_uploads_are_kept_here() {
 
 #[test]
 fn the_area_answers_its_two_methods() {
-    let routes = setup(StandInUploadDoor::default()).area.routes();
+    let routes = setup().area.routes();
     assert!(routes.answers("attachments.beginUpload"));
     assert!(routes.answers("attachments.writeUpload"));
 }

@@ -206,7 +206,7 @@ function LetServersDialog({
         <Button size="lg" onClick={onAllow}>
           Allow
         </Button>
-        <Button size="lg" variant="ghost" onClick={onClose}>
+        <Button size="lg" variant="tinted" onClick={onClose}>
           Cancel
         </Button>
       </div>

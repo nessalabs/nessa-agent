@@ -78,9 +78,17 @@ async function draw(gateway: TerminalResumeGateway | undefined) {
 
 const toggle = () => container.querySelector<HTMLButtonElement>('[role="switch"]')
 const field = (name: string) =>
-  container.querySelector<HTMLInputElement>(
-    `[data-terminal-resume-${name}]`,
+  document.querySelector<HTMLInputElement>(
+    `[data-terminal-resume-field="${name}"]`,
   ) as HTMLInputElement
+const dialog = () => document.querySelector("[data-terminal-resume-dialog]")
+const openDialog = () => act(async () => button("Add…")?.click())
+const submit = () =>
+  act(async () => {
+    dialog()
+      ?.querySelector("form")
+      ?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+  })
 const type = (input: HTMLInputElement, text: string) =>
   act(() => {
     const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set
@@ -100,21 +108,21 @@ it("is off until the person turns it on, and says nothing comes back without a r
   const gateway = keeping(off)
   await draw(gateway)
   expect(toggle()?.getAttribute("aria-checked")).toBe("false")
-  expect(container.textContent).not.toContain("Older kept programs are hidden.")
   act(() => toggle()?.click())
   await settle()
   expect(gateway.set).toHaveBeenCalledWith({ enabled: true, rules: [] })
   expect(toggle()?.getAttribute("aria-checked")).toBe("true")
-  expect(container.textContent).toContain("Add a program below.")
+  expect(container.textContent).toContain("No programs yet")
 })
 
 it("adds a program rule with its folder and arguments, and removes it", async () => {
   const gateway = keeping({ ...off, settings: { enabled: true, rules: [] } })
   await draw(gateway)
+  await openDialog()
   type(field("program"), "codex")
   type(field("folder"), "/work")
   type(field("args"), "resume --last")
-  act(() => button("Add")?.click())
+  await submit()
   await settle()
   expect(gateway.set).toHaveBeenLastCalledWith({
     enabled: true,
@@ -123,29 +131,54 @@ it("adds a program rule with its folder and arguments, and removes it", async ()
     ],
   })
   const rule = container.querySelector('[data-terminal-resume-rule="codex"]')
-  expect(rule?.textContent).toContain("Allow · in /work · with resume --last")
-  expect(field("program").value).toBe("")
+  expect(rule?.textContent).toContain("In /work · With resume --last")
+  expect(dialog()).toBeNull()
   act(() => button("Remove")?.click())
   await settle()
   expect(gateway.set).toHaveBeenLastCalledWith({ enabled: true, rules: [] })
   expect(container.querySelector("[data-terminal-resume-rule]")).toBeNull()
 })
 
+it("changes a rule between allow and never on its row", async () => {
+  const gateway = keeping({
+    ...off,
+    settings: {
+      enabled: true,
+      rules: [{ program: "nvim", action: "allow", folder: "/a" }],
+    },
+  })
+  await draw(gateway)
+  const choice = container.querySelector<HTMLElement>("[data-terminal-resume-choice]")
+  await act(async () => {
+    choice?.focus()
+    choice?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+  })
+  const never = [...document.querySelectorAll<HTMLElement>('[role^="menuitem"]')].find(
+    (item) => item.textContent === "Never",
+  )
+  await act(async () => never?.click())
+  expect(gateway.set).toHaveBeenLastCalledWith({
+    enabled: true,
+    rules: [{ program: "nvim", action: "never", folder: "/a" }],
+  })
+})
+
 it("says why the gateway refused a rule and keeps it to fix", async () => {
   const gateway = keeping({ ...off, settings: { enabled: true, rules: [] } })
   await draw(gateway)
+  await openDialog()
   type(field("program"), "bin/claude")
-  act(() => button("Add")?.click())
+  await submit()
   await settle()
   expect(gateway.set).toHaveBeenCalledTimes(1)
-  expect(container.querySelector('[role="alert"]')?.textContent).toContain(
+  expect(dialog()?.querySelector('[role="alert"]')?.textContent).toContain(
     "starting with /",
   )
   expect(field("program").value).toBe("bin/claude")
   expect(container.querySelector("[data-terminal-resume-rule]")).toBeNull()
 })
 
-it("shows the overflow notice with a full page of kept programs", async () => {
+it("lists a full page of kept programs", async () => {
   const saved = Array.from(
     { length: productBounds.maxSavedTerminalPrograms },
     (_, index) => ({
@@ -158,10 +191,10 @@ it("shows the overflow notice with a full page of kept programs", async () => {
     }),
   )
   await draw(keeping({ settings: { enabled: true, rules: [] }, more: true, saved }))
-  expect(container.textContent).toContain("Older kept programs are hidden.")
   expect(container.querySelectorAll("[data-terminal-resume-kept]")).toHaveLength(
     saved.length,
   )
+  expect(container.textContent).toContain("Older kept programs are hidden.")
 })
 
 it("lists kept programs, whether each comes back, and forgets one", async () => {
@@ -190,7 +223,7 @@ it("lists kept programs, whether each comes back, and forgets one", async () => 
   await draw(gateway)
   const kept = container.querySelector('[data-terminal-resume-kept="t_1"]')
   expect(kept?.getAttribute("data-terminal-resume-comes-back")).toBe("true")
-  expect(kept?.textContent).toContain("nvim -S /tmp/s.vim · Comes back after a restart")
+  expect(kept?.textContent).toContain("nvim -S /tmp/s.vim")
   expect(
     container
       .querySelector('[data-terminal-resume-kept="t_2"]')

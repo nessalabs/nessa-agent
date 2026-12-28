@@ -159,4 +159,34 @@ export const areaMethodRules: { readonly [method: string]: ProductMethodRule } =
     requestId: false,
     errors: ["terminal_not_found", "terminal_resume_unavailable"],
   },
+  "localPages.request": {
+    changes: true,
+    repeat: "once",
+    requestId: true,
+    errors: [
+      "project_not_found",
+      "local_page_unreachable",
+      "local_page_timeout",
+      "local_page_port_refused",
+    ],
+    answeredWithin: { ms: 40000 },
+  },
+  "localPages.read": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    errors: ["local_page_answer_gone"],
+  },
+  "window.publishBrowserPages": {
+    changes: true,
+    repeat: "once",
+    requestId: true,
+    errors: [],
+  },
+  "browserPages.list": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    errors: ["project_not_found"],
+  },
 }

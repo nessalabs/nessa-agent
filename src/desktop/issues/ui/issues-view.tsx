@@ -3,6 +3,7 @@ import { boardGateway } from "../model/board-key"
 import { useDispatch } from "react-redux"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
+import { EmptyArt } from "@nessa-ui/react/empty-art"
 import { EmptyState } from "@nessa-ui/react/empty-state"
 import { SearchField } from "@nessa-ui/react/search-field"
 import {
@@ -511,6 +512,7 @@ export function IssuesView({
           />
         ) : empty ? (
           <EmptyState
+            media={<EmptyArt scene="tasks" />}
             title="No tasks yet"
             description={tracked ? "Open issues on GitHub show up here." : undefined}
           />
@@ -715,7 +717,7 @@ export function NewIssue({ project, onClose }: { project: string; onClose: () =>
             <DesktopIcon name="chevronDown" className="issues-chip-caret" />
           </label>
           <span className="issues-spacer" />
-          <Button type="button" variant="plain" size="30" onClick={onClose}>
+          <Button type="button" variant="tinted" size="30" onClick={onClose}>
             Cancel
           </Button>
           <Button

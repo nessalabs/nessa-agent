@@ -38,9 +38,7 @@ impl Handle<AttachmentsBeginUpload> for AttachmentsArea {
         params: AttachmentsBeginUploadParams,
     ) -> Answer<AttachmentsBeginUpload> {
         let uploads = self.uploads()?;
-        let chat = ConversationId::new(&params.session_id).map_err(|_| invalid())?;
-        let door = self.door.may_upload(caller, &chat).await;
-        door.map_err(|shut| shut.refused(|code| ReadBack::from_wire(code, None)))?;
+        ConversationId::new(&params.session_id).map_err(|_| invalid())?;
         let by = AttachmentCaller {
             organization_id: caller.organization().clone(),
             principal_id: caller.principal().clone(),

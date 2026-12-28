@@ -3,6 +3,8 @@ import { Button } from "@nessa-ui/react/button"
 import { Kbd } from "@nessa-ui/react/kbd"
 import { DesktopIcon } from "../../../ui/icons"
 import type { WaitingDecision } from "../../model/waiting-decisions"
+import type { ViewerDraft } from "../../model/decisions-viewer"
+import type { OwnerAsk } from "../../model/workspace-index"
 import { MicButton } from "./decision-reason"
 import { composing } from "../../../ui/composing"
 
@@ -24,6 +26,20 @@ export type PillMode =
   | { readonly kind: "held"; readonly words: string; readonly back?: true }
   | { readonly kind: "decided"; readonly words: string; readonly busy: boolean }
 
+export function draftMode(ask: OwnerAsk, draft: ViewerDraft | undefined): PillMode {
+  if (draft && "own" in draft)
+    return { kind: draft.rethink ? "rethink" : "own", text: draft.own }
+  if (!draft || !("choice" in draft) || !draft.noting) return { kind: "choose" }
+  const choice = ask.choices[draft.choice]
+  return {
+    kind: "note",
+    letter: optionLetter(draft.choice),
+    label: choice?.label ?? "",
+    text: draft.note ?? "",
+    ...(choice?.picks ? { needs: "folder" as const } : {}),
+  }
+}
+
 export function DecisionPill({
   decision,
   folded = false,
@@ -35,6 +51,7 @@ export function DecisionPill({
   multiple,
   ownAllowed,
   rethinkAllowed,
+  noteAllowed = rethinkAllowed,
   staleRule = false,
   onGo,
   onPick,
@@ -56,6 +73,7 @@ export function DecisionPill({
   multiple: boolean
   ownAllowed: boolean
   rethinkAllowed: boolean
+  noteAllowed?: boolean
   staleRule?: boolean
   onGo: () => void
   onPick: (index: number) => void
@@ -267,7 +285,7 @@ export function DecisionPill({
                   role={multiple ? "checkbox" : "radio"}
                   className="decision-pill-letter"
                   aria-checked={picked.includes(at)}
-                  aria-label={`${optionLetter(at)}: ${choice.label}${rethinkAllowed ? ", add a note" : ""}`}
+                  aria-label={`${optionLetter(at)}: ${choice.label}${noteAllowed ? ", add a note" : ""}`}
                   title={choice.label}
                   data-decisions-choice={choice.label}
                   data-suggested={

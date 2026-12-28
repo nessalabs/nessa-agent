@@ -467,6 +467,10 @@
     "nessa-local-storage": {
       "layer": "I/O tools"
     },
+    "nessa-local-pages": {
+      "layer": "I/O tools",
+      "only": ["nessa-contract-desk", "nessa-protocol", "nessa-telemetry", "nessa-timer"]
+    },
     "nessa-login-shell": {
       "layer": "I/O tools"
     },
@@ -600,6 +604,10 @@
       "layer": "adapters",
       "area": "people"
     },
+    "nessa-gateway-project-files": {
+      "layer": "adapters",
+      "area": "sessions"
+    },
     "nessa-gateway-sessions": {
       "layer": "adapters",
       "area": "sessions"
@@ -610,7 +618,7 @@
     },
     "nessa-changes-git": {
       "layer": "adapters",
-      "only": ["nessa-changes"]
+      "only": ["nessa-changes", "nessa-local-storage"]
     },
     "nessa-github-https": {
       "layer": "adapters",

@@ -5,6 +5,7 @@ use std::{
     io,
     path::{Component, Path, PathBuf},
 };
+mod folder_read;
 #[cfg(feature = "physical-operation")]
 pub mod physical_operation;
 #[cfg(feature = "physical-operation")]
@@ -20,6 +21,7 @@ mod windows;
 #[cfg(windows)]
 use windows as platform;
 
+pub use folder_read::open_in_folder;
 pub use platform::publish_new;
 pub use platform::{
     create_directory, create_directory_beneath, create_directory_exclusive, open, open_beneath,

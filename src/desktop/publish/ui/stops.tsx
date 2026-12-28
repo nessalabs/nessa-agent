@@ -85,7 +85,7 @@ function AccountNeeded({
               openSettings("accounts", gatewayId)
             }}
           >
-            {signedOut ? "Sign in with Nessa" : "Open Accounts"}
+            {signedOut ? "Sign in with Nessa" : "Open accounts"}
           </Button>
         </>
       }

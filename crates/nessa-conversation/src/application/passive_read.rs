@@ -65,6 +65,14 @@ pub trait ReceiverAuthority: Send + Sync {
         &'a self,
         credential_id: &'a CredentialId,
     ) -> Pin<Box<dyn Future<Output = Result<Option<ReceiverBinding>, ReadRefusal>> + Send + 'a>>;
+
+    fn paired_device<'a>(
+        &'a self,
+        credential_id: &'a CredentialId,
+    ) -> Pin<Box<dyn Future<Output = Result<Option<ReceiverBinding>, ReadRefusal>> + Send + 'a>>
+    {
+        self.resolve(credential_id)
+    }
 }
 
 pub struct AdmitPassiveRead<'a> {

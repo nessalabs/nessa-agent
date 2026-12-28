@@ -10,5 +10,5 @@ const heldBy = (holder: string): readonly string[] =>
 export const workPermissions = heldBy("work")
 export const readPermissions = heldBy("read")
 export const managePermissions = heldBy("manage")
-export const ownerPhonePermissions: readonly string[] = names.ownerPhone
+export { ownerPhonePermissions } from "../../../packages/nessa-client/src/generated/areas/shared/types.ts"
 export const pairedReaderPermissions: readonly string[] = names.pairedReader

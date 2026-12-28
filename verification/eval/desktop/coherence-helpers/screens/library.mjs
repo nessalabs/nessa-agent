@@ -9,6 +9,11 @@ import {
   openLibrary,
 } from "../shared.mjs"
 
+async function openFilter(page, filter) {
+  await page.locator("[data-library-filters]").click()
+  await page.locator(`[data-library-filter="${filter}"]`).click()
+}
+
 export const screens = [
   {
     name: "library-grid",
@@ -51,7 +56,7 @@ export const screens = [
     await page.getByRole("alert").waitFor()
   }),
   libraryActions("where-menu", async (page) => {
-    await page.locator('[data-library-filter="where"]').click()
+    await openFilter(page, "where")
     await page.getByRole("menuitemradio").first().waitFor()
   }),
   libraryActions("list", async (page) => {
@@ -74,7 +79,7 @@ export const screens = [
     size: { width: 1440, height: 900 },
     open: async (page) => {
       await openLibrary(page)
-      await page.locator('[data-library-filter="type"]').click()
+      await openFilter(page, "type")
       await page.getByRole("menuitemradio").first().waitFor()
     },
     sources: librarySources,
@@ -86,7 +91,7 @@ export const screens = [
     size: { width: 1440, height: 900 },
     open: async (page) => {
       await openLibrary(page)
-      await page.locator('[data-library-filter="app"]').click()
+      await openFilter(page, "app")
       await page.getByRole("menuitemradio").first().waitFor()
     },
     sources: librarySources,

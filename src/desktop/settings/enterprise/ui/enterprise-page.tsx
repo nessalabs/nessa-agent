@@ -1,3 +1,7 @@
+import { Button } from "@nessa-ui/react/button"
+import { EmptyArt } from "@nessa-ui/react/empty-art"
+import { EmptyState } from "@nessa-ui/react/empty-state"
+import { FailureState } from "@nessa-ui/react/failure-art"
 import { ReadFailure, TeamMark } from "../../../teams"
 import { DesktopIcon } from "../../../ui/icons"
 import {
@@ -91,6 +95,20 @@ function OrganizationRow({
   )
 }
 
+function EnterpriseFailure({ title, retry }: { title: string; retry: () => void }) {
+  return (
+    <FailureState
+      role="status"
+      title={title}
+      action={
+        <Button variant="tinted" size="sm" onClick={retry}>
+          Try again
+        </Button>
+      }
+    />
+  )
+}
+
 export function EnterprisePage({
   page,
   onOpen,
@@ -105,17 +123,21 @@ export function EnterprisePage({
       return <p className="settings-empty-line" role="status" />
     case "notConfigured":
       return (
-        <div className="settings-empty" data-enterprise="not-configured">
-          <DesktopIcon name="teams" />
-          <p>This gateway isn’t set up for an enterprise yet.</p>
-        </div>
+        <EmptyState
+          data-enterprise="not-configured"
+          media={<EmptyArt scene="handoffs" />}
+          title="This gateway isn’t set up for an enterprise yet"
+        />
       )
     case "noView":
       return (
-        <ReadFailure text="Can’t reach the enterprise right now." retry={page.retry} />
+        <EnterpriseFailure
+          title="Can’t reach the enterprise right now"
+          retry={page.retry}
+        />
       )
     case "failed":
-      return <ReadFailure text="Couldn’t read the enterprise." retry={page.retry} />
+      return <EnterpriseFailure title="Couldn’t read the enterprise" retry={page.retry} />
     case "ofOne":
       return (
         <div className="teams-page enterprise-page" data-enterprise="of-one">

@@ -32,7 +32,7 @@ describe("terminal resume rules", () => {
   })
 
   it("says what a rule does and whether a kept program comes back", () => {
-    expect(describeRule({ program: "*", action: "allow" })).toBe("Allow every program")
+    expect(describeRule({ program: "*", action: "allow" })).toBe("Every program")
     expect(
       describeRule({
         program: "codex",
@@ -40,7 +40,7 @@ describe("terminal resume rules", () => {
         folder: "/work",
         args: ["--yolo"],
       }),
-    ).toBe("Never · in /work · with --yolo")
+    ).toBe("In /work · With --yolo")
     const saved = {
       terminalId: "t_1",
       title: "zsh",
@@ -48,9 +48,7 @@ describe("terminal resume rules", () => {
       savedAtMs: 1,
       open: true,
     }
-    expect(savedProgramDetail({ ...saved, comesBack: true })).toBe(
-      "nvim -S /tmp/s.vim · Comes back after a restart",
-    )
+    expect(savedProgramDetail({ ...saved, comesBack: true })).toBe("nvim -S /tmp/s.vim")
     expect(savedProgramDetail({ ...saved, comesBack: false })).toContain(
       "Won’t come back",
     )

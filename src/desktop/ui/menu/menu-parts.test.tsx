@@ -130,7 +130,7 @@ it("draws an open submenu beside its menu, not inside the menu's own surface tha
     <DropdownMenu open modal={false}>
       <DropdownMenuTrigger>Menu</DropdownMenuTrigger>
       <DropdownMenuContent>
-        <MenuItem>New Chat</MenuItem>
+        <MenuItem>New chat</MenuItem>
         <MenuSub open>
           <MenuSubTrigger>Move To</MenuSubTrigger>
           <MenuSubContent>
@@ -142,7 +142,7 @@ it("draws an open submenu beside its menu, not inside the menu's own surface tha
   )
   const menus = [...document.querySelectorAll<HTMLElement>('[role="menu"]')]
   const sub = menus.find((each) => each.textContent?.startsWith("Left Column"))
-  const top = menus.find((each) => each.textContent?.startsWith("New Chat"))
+  const top = menus.find((each) => each.textContent?.startsWith("New chat"))
   expect(sub).toBeDefined()
   expect(top?.contains(sub ?? null)).toBe(false)
   expect(sub?.classList.contains("desktop-popover")).toBe(true)

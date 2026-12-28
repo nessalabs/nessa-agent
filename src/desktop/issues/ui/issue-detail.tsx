@@ -218,8 +218,12 @@ export function IssueDetail({
       aria-label={`#${card.number} ${card.title}`}
     >
       <p className="issue-meta">
-        <span className="issue-meta-number">#{card.number}</span>
-        <span aria-hidden="true">·</span>
+        {variant === "peek" ? (
+          <>
+            <span className="issue-meta-number">#{card.number}</span>
+            <span aria-hidden="true">·</span>
+          </>
+        ) : null}
         <span>{whose ?? channel?.name ?? "Tasks"}</span>
         <span aria-hidden="true">·</span>
         <span>
@@ -274,12 +278,6 @@ export function IssueDetail({
           aria-label={view === "comments" ? "Comments" : "Activity"}
         >
           <header className="issue-activity-head">
-            <h3>
-              {view === "comments" ? "Comments" : "Activity"}
-              <span className="issues-count nessa-count">
-                {view === "comments" ? comments.length : activity.length}
-              </span>
-            </h3>
             <SegmentedControl
               aria-label="Show"
               value={view}

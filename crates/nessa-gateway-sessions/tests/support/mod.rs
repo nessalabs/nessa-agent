@@ -71,10 +71,6 @@ pub struct OnDisk {
 }
 
 impl OnDisk {
-    pub fn new() -> Self {
-        Self::with_wiring(nessa_conversation::application::ConversationWiring::default())
-    }
-
     pub fn with_wiring(mut wiring: nessa_conversation::application::ConversationWiring) -> Self {
         let directory = tempfile::tempdir().unwrap();
         let root = directory.path().join("gateway");

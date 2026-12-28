@@ -41,8 +41,15 @@ const ATTRIBUTES = String.raw`((?:#\[[^\]]*\]\s*)*)`
 
 const MOD = String.raw`(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*`
 
+const testItemsCache = new Map()
+const MAX_TEST_ITEMS_CACHE = 16384
+
 export function withoutTestItems(text) {
-  const out = text.split("")
+  if (!text.includes("cfg")) return text
+  const cached = testItemsCache.get(text)
+  if (cached !== undefined) return cached
+  const parts = []
+  let copyFrom = 0
   const attributes = /((?:#\[[^\]]*\]\s*)+)/g
   for (let match; (match = attributes.exec(text));) {
     if (!hasTestCfg(match[1])) continue
@@ -55,42 +62,56 @@ export function withoutTestItems(text) {
         else if (text[index] === "}") depth -= 1
       }
     } else index += 1
-    for (let blank = match.index; blank < index; blank += 1)
-      if (out[blank] !== "\n") out[blank] = " "
+    if (match.index > copyFrom) parts.push(text.slice(copyFrom, match.index))
+    const slice = text.slice(match.index, index)
+    parts.push(
+      slice.includes("\n")
+        ? slice.replace(/[^\n]/g, " ")
+        : " ".repeat(index - match.index),
+    )
+    copyFrom = index
     attributes.lastIndex = index
   }
-  return out.join("")
+  let result
+  if (parts.length === 0) result = text
+  else {
+    if (copyFrom < text.length) parts.push(text.slice(copyFrom))
+    result = parts.join("")
+  }
+  if (testItemsCache.size >= MAX_TEST_ITEMS_CACHE) testItemsCache.clear()
+  testItemsCache.set(text, result)
+  return result
 }
 
 const DECLARATION = new RegExp(`${ATTRIBUTES}${MOD};`, "g")
-
-function braceDepths(text) {
-  const depths = new Array(text.length)
-  let depth = 0
-  for (let index = 0; index < text.length; index += 1) {
-    if (text[index] === "}") depth = Math.max(0, depth - 1)
-    depths[index] = depth
-    if (text[index] === "{") depth += 1
-  }
-  return depths
-}
 
 export function moduleDeclarations(
   path,
   source,
   { ownsDirectory = false, testOnly = false, isTestCfg = hasTestCfg } = {},
 ) {
+  if (!source.includes("mod")) return []
   const file = normalizedPath(path)
   const masked = maskRustNonCode(source)
   const dir = posix.dirname(file)
   const stem = posix.basename(file, ".rs")
   const owns =
     ownsDirectory || ["mod", "lib", "main"].includes(stem) ? dir : posix.join(dir, stem)
-  const depth = braceDepths(masked)
+  let scanIndex = 0
+  let depth = 0
+  const depthAt = (target) => {
+    while (scanIndex < target) {
+      const c = masked.charCodeAt(scanIndex)
+      if (c === 123) depth += 1
+      else if (c === 125) depth = Math.max(0, depth - 1)
+      scanIndex += 1
+    }
+    return masked.charCodeAt(target) === 125 ? Math.max(0, depth - 1) : depth
+  }
   const modules = []
   for (const match of source.matchAll(DECLARATION)) {
     const at = match.index + match[0].search(/\S/)
-    if (masked[at] !== source[at] || depth[at] !== 0) continue
+    if (masked[at] !== source[at] || depthAt(at) !== 0) continue
     const test = isTestCfg(match[1])
     if (testOnly && !test) continue
     const pathAttribute = /#\[path\s*=\s*"([^"]+)"\s*\]/.exec(match[1])
@@ -114,9 +135,11 @@ export function moduleDeclarations(
 
 export function testCodeFiles(sources, roots = [], { isTestCfg = hasTestCfg } = {}) {
   const byPath = new Set()
-  for (const [path, source] of sources)
+  for (const [path, source] of sources) {
+    if (!source.includes("path")) continue
     for (const candidates of moduleDeclarations(path, source, { isTestCfg }))
       for (const candidate of candidates) if (candidate.byPath) byPath.add(candidate.path)
+  }
   const declarations = new Map(
     [...sources].map(([path, source]) => [
       path,
@@ -153,6 +176,7 @@ export function testCodeFiles(sources, roots = [], { isTestCfg = hasTestCfg } = 
 export function policyEngineViolations(path, source, test = false) {
   const file = normalizedPath(path)
   if (ADAPTER.test(file)) return []
+  if (!source.includes("cedar_policy") && !source.includes("PolicyEvaluator")) return []
   const text = maskRustNonCode(source)
   const violations = []
   if (ENGINE.test(text))
