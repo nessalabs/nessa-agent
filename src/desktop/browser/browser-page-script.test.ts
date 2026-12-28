@@ -287,7 +287,7 @@ function topOf(framed = false) {
 }
 
 it("[BROWSERTINT-006|unit|page-asks] tells of any change at its top in the next frame, once more when it is still, and nothing else", () => {
-  const { page, layer, stack, asks, frames, settle } = topOf()
+  const { page, layer, body, stack, asks, frames, settle } = topOf()
   page.mutate()
   settle()
   const change = (what: string, make: () => void) => {
@@ -305,6 +305,13 @@ it("[BROWSERTINT-006|unit|page-asks] tells of any change at its top in the next 
   change("its colour", () => (shade.style.backgroundColor = "red"))
   change("its fade", () => (shade.style.opacity = "0.5"))
   change("a picture", () => (shade.style.backgroundImage = "url(a.png)"))
+  shade.style.backgroundColor = "rgba(0, 0, 0, 0)"
+  page.mutate()
+  settle()
+  change(
+    "what lies under a see-through picture",
+    () => (body.style.backgroundColor = "blue"),
+  )
   change("the box closing", () => stack.shift())
   const quiet = asks()
   page.mutate()

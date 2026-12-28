@@ -177,7 +177,7 @@
         parts.push(backgroundPosition, backgroundSize)
         parts.push(backgroundImage, source, Math.round(left), Math.round(top))
       }
-      return fade === 1 && (drawn || backgroundColor.startsWith("rgb("))
+      return fade === 1 && backgroundColor.startsWith("rgb(")
     }
     const coveredIn = (root, x) =>
       root
