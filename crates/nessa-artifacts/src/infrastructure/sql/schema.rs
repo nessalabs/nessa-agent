@@ -6,7 +6,8 @@ const TO_SECOND: SqlStep = SqlStep {
 CREATE INDEX IF NOT EXISTS comment_threads_by_resolved ON comment_threads(artifact, resolved);
 CREATE INDEX IF NOT EXISTS audit_by_artifact_action ON audit(artifact, action, principal, request);
 PRAGMA user_version = 2;",
-    postgres: "CREATE INDEX IF NOT EXISTS artifacts_by_project ON artifacts(project, id);
+    postgres:
+        "CREATE INDEX IF NOT EXISTS artifacts_by_project ON artifacts(project, id);
 CREATE INDEX IF NOT EXISTS comment_threads_by_resolved ON comment_threads(artifact, resolved);
 CREATE INDEX IF NOT EXISTS audit_by_artifact_action ON audit(artifact, action, principal, request);",
 };

@@ -400,7 +400,8 @@ function connect(
     try {
       await docs?.leave(liveId)
     } catch (cause) {
-      if (isGone || saveFailure(cause) !== "again" || !answered(cause) || tries === 1) return
+      if (isGone || saveFailure(cause) !== "again" || !answered(cause) || tries === 1)
+        return
       timers.set(
         timerKey,
         after(LEAVE_WAIT_MS, () => {
