@@ -1,25 +1,11 @@
 //! A refused opening closes the prepared owned Agent without inventing a lease.
 use super::*;
+use nessa_agent_domain::agent_execution::leases::*;
 use nessa_agent_domain::agent_execution::subagents::Initiator;
-use nessa_agent_domain::agent_execution::{leases::*, subagents::*};
 use nessa_agent_engine::agent_execution::{sessions::LeaseRecord, subagents::*};
 
 #[tokio::test]
 async fn owned_close_after_refused_lease_keeps_refusal_without_opening_provider() {
-    struct NoFactory;
-    #[async_trait::async_trait]
-    impl ChildFactory for NoFactory {
-        async fn prepare(&self, _: PrepareRequest) -> Result<PreparedChild, PrepareFailure> {
-            panic!("this prepared root does not create a child")
-        }
-    }
-    struct Accept;
-    #[async_trait::async_trait]
-    impl OwnershipAudit for Accept {
-        async fn record(&self, _: &OwnershipEvidence) -> Result<(), PortFailure> {
-            Ok(())
-        }
-    }
     let storage = MemoryStorage::default();
     let backend = workflow_backend();
     let agent = Agent::prepare(
@@ -31,8 +17,8 @@ async fn owned_close_after_refused_lease_keeps_refusal_without_opening_provider(
     .unwrap();
     let coordinator = OwnershipCoordinator::new(OwnershipDependencies {
         store: Arc::new(MemoryOwnershipStore::new()),
-        audit: Arc::new(Accept),
-        factory: Arc::new(NoFactory),
+        audit: Arc::new(AcceptingOwnershipAudit),
+        factory: Arc::new(NoChildFactory),
         room: Arc::new(LiveCapacity::new(1)),
     });
     let root = coordinator

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process"
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
-import { dirname, join } from "node:path"
+import { dirname, join, relative } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import { isForTests } from "./test-features.mjs"
 
@@ -11,20 +11,41 @@ export const REBUILD_BUDGETS = "scripts/architecture/rebuild-budgets.json"
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..")
 
+function countLines(text) {
+  return text.split("\n").length - (text === "" || text.endsWith("\n") ? 1 : 0)
+}
+
 function rustLines(directory) {
   let lines = 0
   for (const name of readdirSync(directory)) {
     const path = join(directory, name)
     if (statSync(path).isDirectory()) lines += rustLines(path)
     else if (name.endsWith(".rs")) {
-      const text = readFileSync(path, "utf8")
-      lines += text.split("\n").length - (text === "" || text.endsWith("\n") ? 1 : 0)
+      lines += countLines(readFileSync(path, "utf8"))
     }
   }
   return lines
 }
 
-export function crateSizes(packages) {
+export function crateSizes(packages, sources = null, workspaceRoot = root) {
+  if (sources) {
+    const byPrefix = new Map()
+    for (const [path, text] of sources) {
+      const marker = path.indexOf("/src/")
+      if (marker < 0 || !path.endsWith(".rs")) continue
+      const prefix = path.slice(0, marker + 4)
+      byPrefix.set(prefix, (byPrefix.get(prefix) ?? 0) + countLines(text))
+    }
+    return new Map(
+      packages.map((pkg) => {
+        const prefix = relative(
+          workspaceRoot,
+          join(dirname(pkg.manifest_path), "src"),
+        ).replaceAll("\\", "/")
+        return [pkg.name, byPrefix.get(prefix) ?? 0]
+      }),
+    )
+  }
   return new Map(
     packages.map((pkg) => {
       const source = join(dirname(pkg.manifest_path), "src")

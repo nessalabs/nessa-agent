@@ -140,7 +140,7 @@ mod tests {
         )
     }
     fn ready(watch: &mut CatalogueChangeWatch) -> CatalogueWatchState {
-        let mut wait = Box::pin(watch.changed());
+        let mut wait = std::pin::pin!(watch.changed());
         match wait.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
             Poll::Ready(state) => state,
             Poll::Pending => panic!("expected a committed source notice"),
@@ -148,7 +148,7 @@ mod tests {
     }
 
     fn pending(watch: &mut CatalogueChangeWatch) {
-        let mut wait = Box::pin(watch.changed());
+        let mut wait = std::pin::pin!(watch.changed());
         assert!(matches!(
             wait.as_mut().poll(&mut Context::from_waker(Waker::noop())),
             Poll::Pending

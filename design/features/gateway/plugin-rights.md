@@ -316,7 +316,7 @@ authorizes by, so it is never handed to that one.
 - APPRIGHT-004: `setup-sheet.test.ts`, `plugins-tab.test.tsx`,
   `spec_appright_004_*` in `crates/nessa-gateway-work/tests/installed_apps_use_cases.rs` (an
   install and an update that name no choice), and in
-  `crates/nessa-gateway/tests/product/socket/installed_apps.rs`
+  `crates/nessa-gateway/tests/product/socket/installed_apps/credentials.rs`
   (the gateway's answer and its audit, whatever the window sends), and eval story
   `verification/eval/desktop/stories/plugin-chat-access.ts`, and
   `verification/eval/desktop/stories/app-install-names-no-choice.ts` over a running
@@ -330,7 +330,7 @@ authorizes by, so it is never handed to that one.
 - APPRIGHT-007: `scripts/product-protocol/protocol-generation.test.mjs`
   (no-own-part), `spec_appright_007_*` in
   `crates/nessa-gateway/tests/product/app_session.rs` and
-  `crates/nessa-gateway/tests/product/socket/installed_apps.rs`, and eval story
+  `crates/nessa-gateway/tests/product/socket/installed_apps/admission/core.rs`, and eval story
   `verification/eval/desktop/stories/app-right-usage.ts` over a running gateway
   (usage-read-changes-nothing, limit-set-by-plugin). `spec_appright_007_*` in
   `crates/nessa-auth-adapters/src/local/registry/app_credentials.rs`
@@ -345,7 +345,7 @@ authorizes by, so it is never handed to that one.
   `spec_plugin_003_a_save_asks_for_the_project_it_names` in
   `crates/nessa-gateway/tests/product/app_session.rs`.
 - APPRIGHT-011: `spec_appright_011_*` in
-  `crates/nessa-gateway/tests/product/socket/installed_apps.rs`
+  `crates/nessa-gateway/tests/product/socket/installed_apps/admission/rights.rs`
   (read-changes-nothing, change-named-in-audit) and in
   `crates/nessa-gateway/tests/product/app_session.rs`; accounts-stay-closed in
   `spec_appright_001_*` there; `setup-sheet.test.ts` (change-is-critical); and
@@ -355,7 +355,7 @@ authorizes by, so it is never handed to that one.
   `crates/nessa-conversation/tests/conversation/app_projects.rs` (every project
   action against every right, whose project it is, and the service),
   `crates/nessa-gateway/tests/product/app_session.rs` and
-  `crates/nessa-gateway/tests/product/socket/installed_apps.rs`
+  `crates/nessa-gateway/tests/product/socket/installed_apps/admission/rights.rs`
   (made-for-the-person, refusal-journaled); `setup-sheet.test.ts` (the cards);
   and eval story `verification/eval/desktop/stories/app-projects.ts` over a
   running gateway.
@@ -363,7 +363,7 @@ authorizes by, so it is never handed to that one.
   `crates/nessa-auth-adapters/src/cedar/policy_table_tests.rs`, which takes
   `everything` as a right like the others; `spec_appright_013_*` in
   `crates/nessa-conversation/tests/conversation/app_projects.rs` and
-  `crates/nessa-gateway/tests/product/socket/installed_apps.rs`;
+  `crates/nessa-gateway/tests/product/socket/installed_apps/admission/rights.rs`;
   `protocol-generation.test.mjs` (no group takes the name); `setup-sheet.test.ts`
   (one-card-off-at-first); and eval story
   `verification/eval/desktop/stories/app-everything.ts` over a running gateway.
@@ -376,7 +376,7 @@ authorizes by, so it is never handed to that one.
   (plugin-arranges-window).
 - APPRIGHT-015: `spec_appright_015_*` in
   `crates/nessa-gateway/tests/product/app_session.rs` (no-credential-method-open)
-  and `crates/nessa-gateway/tests/product/socket/installed_apps.rs`
+  and `crates/nessa-gateway/tests/product/socket/installed_apps/admission/core.rs`
   (devices-read-changes-nothing, computer-forgotten-by-plugin), and eval story
   `verification/eval/desktop/stories/app-right-devices.ts` over a running gateway
   (devices-read-changes-nothing).
@@ -389,12 +389,12 @@ authorizes by, so it is never handed to that one.
   `crates/nessa-gateway/src/terminal/tests.rs` (read-cut-short, record-names-plugin),
   `crates/nessa-gateway/src/terminal/engine.rs` over the real screen (long-output-read),
   `crates/nessa-conversation/tests/conversation/app_chats.rs`
-  (only-its-persons-place) and `crates/nessa-gateway/tests/product/socket/installed_apps.rs`
+  (only-its-persons-place) and `crates/nessa-gateway/tests/product/socket/installed_apps/admission/core.rs`
   (unrecorded-change-not-made), and eval story
   `verification/eval/desktop/stories/app-right-terminals.ts` over a running gateway
   (plugin-runs-command, read-types-nothing).
 - APPRIGHT-018: `spec_appright_018_*` in
-  `crates/nessa-gateway/tests/product/socket/installed_apps.rs`
+  `crates/nessa-gateway/tests/product/socket/installed_apps/admission/rights.rs`
   (call-needs-the-chat, no-decisions-call), `app-call-changes-chats` and `app-call-is-its-chats` in the
   `nessa-auth` policy table, and eval story
   `verification/eval/desktop/stories/app-right-voice.ts` over a running gateway

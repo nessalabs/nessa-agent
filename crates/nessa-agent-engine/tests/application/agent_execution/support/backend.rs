@@ -1,49 +1,10 @@
-pub(super) use nessa_agent_domain::agent_execution::executions::*;
-pub(super) use nessa_agent_domain::agent_execution::permissions::*;
-pub(super) use nessa_agent_domain::agent_execution::prompts::*;
-pub(super) use nessa_agent_domain::agent_execution::sessions::*;
-pub(super) use nessa_agent_domain::agent_execution::tools::*;
-pub(super) use nessa_agent_domain::common::value_objects::TokenLimits;
-pub(super) use nessa_agent_domain::effective_capabilities::value_objects::{
-    BindingRestrictions, EffectiveCapabilities,
-};
-pub(super) use nessa_agent_domain::model_metadata::value_objects::{Modalities, ModelFeatures};
-pub(super) use nessa_agent_engine::agent_execution::agents::*;
-pub(super) use nessa_agent_engine::agent_execution::executions::*;
-pub(super) use nessa_agent_engine::agent_execution::permissions::*;
+use super::*;
 use nessa_agent_engine::agent_execution::providers::NativeExecutionHandoff;
-pub(super) use nessa_agent_engine::agent_execution::providers::*;
-pub(super) use nessa_agent_engine::agent_execution::sessions::*;
-pub(super) use nessa_agent_engine::agent_execution::tools::*;
-pub(super) use nessa_agent_engine::dto::{ModalitiesDto, ModelMetadataDto, ReasoningDto};
-pub(super) use std::sync::{
-    atomic::{AtomicUsize, Ordering},
-    Arc, Mutex,
-};
 
-pub(super) struct AcceptingAudit;
-impl ExecutionAudit for AcceptingAudit {
-    fn record(&self, _record: ExecutionAuditRecord) -> AgentFuture<'_, ()> {
-        Box::pin(async { Ok(()) })
-    }
+pub struct RecordingSession {
+    pub prompts: AtomicUsize,
 }
 
-pub(super) async fn attached_agent(
-    provider: Arc<dyn AgentProvider>,
-    manager: SessionManager,
-) -> Result<Agent, AgentError> {
-    let agent = Agent::prepare(provider, manager, Arc::new(AcceptingAudit))
-        .await
-        .map_err(|error| error.cause().clone())?;
-    let authorization =
-        agent.authorize_attachment(AttachmentRequest::CallerRequested(close_action()))?;
-    agent.start_attachment(authorization)?.wait().await?;
-    Ok(agent)
-}
-
-pub(super) struct RecordingSession {
-    pub(super) prompts: AtomicUsize,
-}
 impl ProviderSessionBackend for RecordingSession {
     fn prepare_invocation(&self) -> ProviderOperationFuture<'_, ()> {
         Box::pin(async { Ok(()) })
@@ -110,7 +71,9 @@ impl ProviderSessionBackend for RecordingSession {
         Box::pin(async { CleanupReport::confirmed(CloseOutcome { forced: false }) })
     }
 }
-pub(super) struct OfflineSession;
+
+pub struct OfflineSession;
+
 impl ProviderSessionBackend for OfflineSession {
     fn prepare_invocation(&self) -> ProviderOperationFuture<'_, ()> {
         Box::pin(async { Ok(()) })
@@ -179,74 +142,15 @@ impl ProviderSessionBackend for OfflineSession {
         })
     }
 }
-pub(super) fn capabilities() -> EffectiveCapabilities {
-    capabilities_within(TokenLimits::new(1000, 100).unwrap())
-}
-pub(super) fn capabilities_within(limits: TokenLimits) -> EffectiveCapabilities {
-    capabilities_of("fixture", limits, None)
-}
-/// A model that can think hard or not.
-pub(super) fn capabilities_thinking(model: &str) -> EffectiveCapabilities {
-    let efforts = ReasoningDto {
-        effort_levels: vec!["low".into(), "high".into()],
-    };
-    capabilities_of(model, TokenLimits::new(1000, 100).unwrap(), Some(efforts))
-}
-fn capabilities_of(
-    model: &str,
-    limits: TokenLimits,
-    reasoning: Option<ReasoningDto>,
-) -> EffectiveCapabilities {
-    let thinks = reasoning.is_some();
-    let text = ModalitiesDto {
-        text: true,
-        image: false,
-        audio: false,
-    };
-    let model = ModelMetadataDto::into_metadata(
-        ModelMetadataDto {
-            provider: "anthropic".into(),
-            model_id: model.into(),
-            display_name: model.into(),
-            input: text,
-            image_input: None,
-            output: text,
-            tool_use: true,
-            reasoning,
-            fast_mode: false,
-            max_context_window_tokens: limits.max_context_window(),
-            max_output_tokens: limits.max_output(),
-            knowledge_cutoff: "2026-01".into(),
-            documentation_url: "https://example.com".into(),
-            provider_ids: Vec::new(),
-        },
-        &nessa_types::agents::AgentRegistry::compiled(),
-    )
-    .unwrap();
-    let text = Modalities::new(true, false, false).unwrap();
-    EffectiveCapabilities::new(
-        &model,
-        BindingRestrictions::new(
-            ModelFeatures::new(text, text, true, thinks, false),
-            model.limits(),
-        ),
-        model.limits(),
-    )
-    .unwrap()
-}
 
-pub(super) fn capabilities_ref() -> &'static EffectiveCapabilities {
-    static CAPABILITIES: std::sync::OnceLock<EffectiveCapabilities> = std::sync::OnceLock::new();
-    CAPABILITIES.get_or_init(capabilities)
-}
-pub(super) fn attribution() -> ApprovalAttribution {
+pub fn attribution() -> ApprovalAttribution {
     ApprovalAttribution::new(
         ActionContext::new("nessa.binding-fixture", "nessa.cli", "fixture-answer").unwrap(),
         ApprovalBasis::Mode(ApprovalModeSnapshot::new("fixture-file-policy", "1").unwrap()),
     )
 }
 
-pub(super) fn pending_permission() -> PermissionRequest {
+pub fn pending_permission() -> PermissionRequest {
     PermissionRequest::new(
         PermissionId::new("permission").unwrap(),
         ExecutionId::new("execution").unwrap(),
@@ -264,7 +168,7 @@ pub(super) fn pending_permission() -> PermissionRequest {
     )
 }
 
-pub(super) fn pending_controller() -> ExecutionController {
+pub fn pending_controller() -> ExecutionController {
     let request = pending_permission();
     let mut controller = ExecutionController::new(ExecutionSessionId::new("fixture").unwrap());
     controller
@@ -287,11 +191,12 @@ pub(super) fn pending_controller() -> ExecutionController {
     controller
 }
 
-pub(super) struct InMemoryPermissionBackend {
-    pub(super) execution: Mutex<ExecutionController>,
-    pub(super) cancellations: Mutex<Vec<PermissionCancellation>>,
-    pub(super) closures: Mutex<Vec<SessionClosureRecord>>,
+pub struct InMemoryPermissionBackend {
+    pub execution: Mutex<ExecutionController>,
+    pub cancellations: Mutex<Vec<PermissionCancellation>>,
+    pub closures: Mutex<Vec<SessionClosureRecord>>,
 }
+
 impl ProviderSessionBackend for InMemoryPermissionBackend {
     fn prepare_invocation(&self) -> ProviderOperationFuture<'_, ()> {
         Box::pin(async { Ok(()) })
@@ -419,19 +324,18 @@ impl ProviderSessionBackend for InMemoryPermissionBackend {
     }
 }
 
-pub(super) fn review_input() -> ToolReviewInput {
+pub fn review_input() -> ToolReviewInput {
     ToolReviewInput {
         name: "fixture-write".into(),
         arguments_json: r#"{"target":"file.txt","text":"exact content"}"#.into(),
     }
 }
 
-pub(super) fn close_action() -> ActionContext {
+pub fn close_action() -> ActionContext {
     ActionContext::new("test-user", "test", "close").unwrap()
 }
 
-/// A fixture that has physically cleaned up but failed its independent evidence effect.
-pub(super) fn cleaned_with_error(error: AgentError) -> CleanupReport {
+pub fn cleaned_with_error(error: AgentError) -> CleanupReport {
     CleanupReport::new(
         ResourceCleanup::Confirmed(CloseOutcome { forced: false }),
         Err(error),

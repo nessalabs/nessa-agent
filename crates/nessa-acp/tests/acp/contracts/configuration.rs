@@ -74,40 +74,26 @@ async fn claude_verified_presets_are_selected_on_open_and_resume() {
 #[tokio::test]
 async fn claude_live_mode_requires_the_exact_reply_after_early_notification() {
     let _process_slot = process_test_slot().await;
-    let (root, binding) = test_acp_binding("live-approval", 16);
-    let opened = binding
-        .open(ProviderOpenRequest::without_startup_control(None))
-        .await
-        .unwrap();
-    opened
-        .session
+    let harness = SessionHarness::open_claude("live-approval", 16).await;
+    harness
+        .session()
         .set_approval_mode(ApprovalMode::Auto)
         .await
         .unwrap();
-    opened
-        .session
+    harness
+        .session()
         .set_approval_mode(ApprovalMode::Ask)
         .await
         .unwrap();
-    opened
-        .session
-        .shutdown(SessionCloseRequest::Explicit(close_action()))
-        .await
-        .into_result()
-        .unwrap();
-    assert_gone(&root, "pid");
+    harness.close().await;
 }
 
 #[tokio::test]
 async fn claude_live_fallback_does_not_acknowledge_the_requested_mode() {
     let _process_slot = process_test_slot().await;
-    let (root, binding) = test_acp_binding("live-approval-fallback", 16);
-    let opened = binding
-        .open(ProviderOpenRequest::without_startup_control(None))
-        .await
-        .unwrap();
-    let failure = opened
-        .session
+    let harness = SessionHarness::open_claude("live-approval-fallback", 16).await;
+    let failure = harness
+        .session()
         .set_approval_mode(ApprovalMode::Auto)
         .await
         .unwrap_err();
@@ -115,39 +101,28 @@ async fn claude_live_fallback_does_not_acknowledge_the_requested_mode() {
         failure.error(),
         &AgentError::Protocol("provider permission mode did not match selection".into())
     );
-    opened
-        .session
-        .shutdown(SessionCloseRequest::Explicit(close_action()))
-        .await;
-    assert_gone(&root, "pid");
+    let _ = harness.close_report().await;
 }
 
 #[tokio::test]
 async fn stale_claude_mode_notification_after_verified_change_fails_the_generation() {
     let _process_slot = process_test_slot().await;
-    let (root, binding) = test_acp_binding("live-approval-stale-update", 16);
-    let mut opened = binding
-        .open(ProviderOpenRequest::without_startup_control(None))
-        .await
-        .unwrap();
-    opened
-        .session
+    let mut harness = SessionHarness::open_claude("live-approval-stale-update", 16).await;
+    harness
+        .session()
         .set_approval_mode(ApprovalMode::Auto)
         .await
         .unwrap();
     assert!(matches!(
-        opened
+        harness
+            .opened
             .events
             .next()
             .await
             .map_err(|failure| failure.into_error()),
         Err(AgentError::Protocol(_))
     ));
-    opened
-        .session
-        .shutdown(SessionCloseRequest::Explicit(close_action()))
-        .await;
-    assert_gone(&root, "pid");
+    let _ = harness.close_report().await;
 }
 
 #[test]
@@ -1490,14 +1465,10 @@ fn mcp_launch_configuration_rejects_ambiguous_names_and_disabled_tools() {
 #[tokio::test]
 async fn a_permission_mode_reported_while_it_is_still_being_set_is_not_the_settled_one() {
     let _slot = process_test_slot().await;
-    let (root, binding) = test_acp_binding("startup-update-mode-option", 16);
-    let opened = binding
-        .open(ProviderOpenRequest::without_startup_control(None))
-        .await
-        .unwrap();
+    let harness = SessionHarness::open_claude("startup-update-mode-option", 16).await;
     assert_eq!(
-        opened
-            .session
+        harness
+            .session()
             .execute(
                 prompt("after the startup notification"),
                 Arc::new(|| Ok(()))
@@ -1507,13 +1478,7 @@ async fn a_permission_mode_reported_while_it_is_still_being_set_is_not_the_settl
             .unwrap(),
         ExecutionOutcome::Completed
     );
-    opened
-        .session
-        .shutdown(SessionCloseRequest::Explicit(close_action()))
-        .await
-        .into_result()
-        .unwrap();
-    assert_gone(&root, "pid");
+    harness.close().await;
 }
 
 #[test]

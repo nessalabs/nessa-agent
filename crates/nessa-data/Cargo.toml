@@ -21,7 +21,7 @@ nessa-local-storage = { path = "../nessa-local-storage" }
 nessa-postgres = { path = "../nessa-postgres", optional = true }
 # `backup` and `serialize` copy an export read snapshot into memory after
 # admission has been released. The copy is not a file in the temp directory.
-rusqlite = { version = "0.40", default-features = false, features = [
+rusqlite = { version = "0.44", default-features = false, features = [
     "bundled",
     "backup",
     "cache",

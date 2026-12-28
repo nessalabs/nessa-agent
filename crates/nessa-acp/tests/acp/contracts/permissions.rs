@@ -960,15 +960,12 @@ async fn a_refusal_reaches_the_agent_even_when_its_audit_cannot_be_recorded() {
 async fn a_refusal_that_cannot_be_written_keeps_its_decision_and_its_delivery_failure() {
     let _process_slot = process_test_slot().await;
     let audit = Arc::new(RecordingAudit::default());
-    let (root, binding) = test_acp_binding_with_audit("declined-write-failure", 16, audit.clone());
-    let mut opened = binding
-        .open(ProviderOpenRequest::without_startup_control(None))
-        .await
-        .unwrap();
-    let active = start(&opened, "write").await;
-    assert!(matches!(next(&mut opened).await, ExecutionUpdate::Tool(_)));
+    let mut harness =
+        SessionHarness::open_claude_with_audit("declined-write-failure", 16, audit.clone()).await;
+    let active = harness.start("write").await;
+    assert!(matches!(harness.next().await, ExecutionUpdate::Tool(_)));
     assert_eq!(
-        declined_updates(&mut opened).await.2,
+        declined_updates(&mut harness.opened).await.2,
         ReviewDeclineStage::WriteUnconfirmed
     );
     let outcome = timeout(Duration::from_secs(5), active)
@@ -988,11 +985,7 @@ async fn a_refusal_that_cannot_be_written_keeps_its_decision_and_its_delivery_fa
         &PermissionAnswerDelivery::Failed(failure)
     );
     assert_eq!(declines[0].decline(), declines[1].decline());
-    let _ = opened
-        .session
-        .shutdown(SessionCloseRequest::Explicit(close_action()))
-        .await;
-    wait_until_gone(&root, "pid").await;
+    let _ = harness.close_and_wait_until_gone().await;
 }
 
 /// Both failures at once keep both causes, as an answered review's do.
@@ -1007,15 +1000,12 @@ async fn a_refusal_failing_to_write_and_to_record_preserves_both_causes() {
         reject: true,
         ..RecordingAudit::default()
     });
-    let (root, binding) = test_acp_binding_with_audit("declined-write-failure", 16, audit);
-    let mut opened = binding
-        .open(ProviderOpenRequest::without_startup_control(None))
-        .await
-        .unwrap();
-    let active = start(&opened, "write").await;
-    assert!(matches!(next(&mut opened).await, ExecutionUpdate::Tool(_)));
+    let mut harness =
+        SessionHarness::open_claude_with_audit("declined-write-failure", 16, audit).await;
+    let active = harness.start("write").await;
+    assert!(matches!(harness.next().await, ExecutionUpdate::Tool(_)));
     assert_eq!(
-        declined_updates(&mut opened).await.2,
+        declined_updates(&mut harness.opened).await.2,
         ReviewDeclineStage::WriteUnconfirmed
     );
     let outcome = timeout(Duration::from_secs(5), active)
@@ -1035,11 +1025,7 @@ async fn a_refusal_failing_to_write_and_to_record_preserves_both_causes() {
         ])),
         "both causes and both later audits are required"
     );
-    let _ = opened
-        .session
-        .shutdown(SessionCloseRequest::Explicit(close_action()))
-        .await;
-    wait_until_gone(&root, "pid").await;
+    let _ = harness.close_and_wait_until_gone().await;
 }
 
 /// The recorded name is the provider's claim about its own frame, and the
@@ -1052,17 +1038,14 @@ async fn a_refusal_failing_to_write_and_to_record_preserves_both_causes() {
 async fn a_declared_name_is_recorded_as_a_claim_and_does_not_decide_the_refusal() {
     let _process_slot = process_test_slot().await;
     let audit = Arc::new(RecordingAudit::default());
-    let (root, binding) = test_acp_binding_with_audit("declined-divergent-name", 16, audit.clone());
-    let mut opened = binding
-        .open(ProviderOpenRequest::without_startup_control(None))
-        .await
-        .unwrap();
-    let active = start(&opened, "write").await;
-    assert!(matches!(next(&mut opened).await, ExecutionUpdate::Tool(_)));
-    let (_, notice, delivery) = declined_updates(&mut opened).await;
+    let mut harness =
+        SessionHarness::open_claude_with_audit("declined-divergent-name", 16, audit.clone()).await;
+    let active = harness.start("write").await;
+    assert!(matches!(harness.next().await, ExecutionUpdate::Tool(_)));
+    let (_, notice, delivery) = declined_updates(&mut harness.opened).await;
     assert_eq!(delivery, ReviewDeclineStage::WriteConfirmed);
     assert_eq!(notice.declared(), Some("Read"));
-    let ExecutionUpdate::Message(chunk) = next(&mut opened).await else {
+    let ExecutionUpdate::Message(chunk) = harness.next().await else {
         panic!("expected the turn to continue after the decline");
     };
     assert_eq!(chunk.as_str(), "declined and carried on");
@@ -1081,11 +1064,7 @@ async fn a_declared_name_is_recorded_as_a_claim_and_does_not_decide_the_refusal(
         ReviewDeclineReason::ToolNotReviewable
     );
     assert_eq!(declines[0].decline().declared(), Some("Read"));
-    let _ = opened
-        .session
-        .shutdown(SessionCloseRequest::Explicit(close_action()))
-        .await;
-    wait_until_gone(&root, "pid").await;
+    let _ = harness.close_and_wait_until_gone().await;
 }
 
 /// An agent asks, a host answers, and the agent hears exactly what was chosen.
@@ -1337,17 +1316,14 @@ async fn two_asks_whose_ids_share_their_text_are_answered_separately() {
 async fn a_withdrawn_ask_closes_is_recorded_and_can_no_longer_be_answered() {
     let _process_slot = process_test_slot().await;
     let audit = Arc::new(RecordingAudit::default());
-    let (root, binding) = test_acp_binding_with_audit("ask-withdrawn", 16, audit.clone());
-    let mut opened = binding
-        .open(ProviderOpenRequest::without_startup_control(None))
-        .await
-        .unwrap();
-    let active = start(&opened, "write").await;
+    let mut harness =
+        SessionHarness::open_claude_with_audit("ask-withdrawn", 16, audit.clone()).await;
+    let active = harness.start("write").await;
 
-    let ExecutionUpdate::QuestionAsked { id, .. } = next(&mut opened).await else {
+    let ExecutionUpdate::QuestionAsked { id, .. } = harness.next().await else {
         panic!("expected the ask");
     };
-    let ExecutionUpdate::QuestionClosed { id: closed } = next(&mut opened).await else {
+    let ExecutionUpdate::QuestionClosed { id: closed } = harness.next().await else {
         panic!("a withdrawn ask must close as its own observation");
     };
     assert_eq!(closed, id);
@@ -1359,7 +1335,7 @@ async fn a_withdrawn_ask_closes_is_recorded_and_can_no_longer_be_answered() {
         Ok(ExecutionOutcome::Completed)
     );
 
-    let answers = provider_answers(&root);
+    let answers = provider_answers(&harness.root);
     assert_eq!(answers.len(), 1, "{answers:?}");
     assert_eq!(answers[0]["id"], "ask");
     assert_eq!(answers[0]["result"]["action"], "cancel");
@@ -1374,8 +1350,8 @@ async fn a_withdrawn_ask_closes_is_recorded_and_can_no_longer_be_answered() {
     assert_eq!(records[0].question().message(), "Which environment?");
     assert_eq!(records[0].delivery(), &PermissionAnswerDelivery::Written);
 
-    let late = opened
-        .session
+    let late = harness
+        .session()
         .answer_question(QuestionAnswer {
             key: None,
             actor: answerer(),
@@ -1386,10 +1362,7 @@ async fn a_withdrawn_ask_closes_is_recorded_and_can_no_longer_be_answered() {
         .await
         .map_err(ProviderOperationFailure::into_error);
     assert!(matches!(late, Err(AgentError::InvalidInput(_))), "{late:?}");
-    let _ = opened
-        .session
-        .shutdown(SessionCloseRequest::Explicit(close_action()))
-        .await;
+    let _ = harness.close_report().await;
 }
 
 /// No more asks are admitted than a surface can show.
@@ -1401,16 +1374,13 @@ async fn a_withdrawn_ask_closes_is_recorded_and_can_no_longer_be_answered() {
 async fn asks_beyond_what_a_surface_can_show_are_answered_rather_than_stranded() {
     let _process_slot = process_test_slot().await;
     let audit = Arc::new(RecordingAudit::default());
-    let (root, binding) = test_acp_binding_with_audit("asks-overflow", 32, audit.clone());
-    let mut opened = binding
-        .open(ProviderOpenRequest::without_startup_control(None))
-        .await
-        .unwrap();
-    let active = start(&opened, "write").await;
+    let mut harness =
+        SessionHarness::open_claude_with_audit("asks-overflow", 32, audit.clone()).await;
+    let active = harness.start("write").await;
 
     let mut asked = 0;
     loop {
-        match next(&mut opened).await {
+        match harness.next().await {
             ExecutionUpdate::QuestionAsked { .. } => asked += 1,
             ExecutionUpdate::Message(chunk) if chunk.as_str() == "done asking" => break,
             other => panic!("unexpected {other:?}"),
@@ -1424,7 +1394,7 @@ async fn asks_beyond_what_a_surface_can_show_are_answered_rather_than_stranded()
             .unwrap(),
         Ok(ExecutionOutcome::Completed)
     );
-    let overflow = provider_answers(&root)
+    let overflow = provider_answers(&harness.root)
         .into_iter()
         .find(|answer| answer["id"] == "a8")
         .expect("the ninth ask was answered");
@@ -1439,10 +1409,7 @@ async fn asks_beyond_what_a_surface_can_show_are_answered_rather_than_stranded()
         );
         assert_eq!(record.actor(), None);
     }
-    let _ = opened
-        .session
-        .shutdown(SessionCloseRequest::Explicit(close_action()))
-        .await;
+    let _ = harness.close_report().await;
 }
 
 /// The one refusal an ask can meet, decided and then written, both on record.

@@ -540,49 +540,104 @@ fn every_setting_and_level_is_listed_once() {
 }
 
 #[test]
-fn owner_locate_tells_the_owner_about_a_deleted_conversation_and_nobody_else() {
-    let policy = policy();
-    let deleted = conversation("org", "owner", true);
-    assert_eq!(
-        allowed_by(&person(
-            &policy,
-            AccessAction::Locate,
-            &deleted,
-            "org",
-            "owner"
-        )),
-        Some(&["owner.locate".to_owned()][..])
-    );
-    assert_eq!(
-        person(&policy, AccessAction::Locate, &deleted, "org", "other"),
-        AccessDecision::Deny(AccessDenial::NotPermitted)
-    );
-}
-
-#[test]
-fn sandbox_reset_admits_an_owner_of_a_live_conversation_in_its_organization_only() {
+fn owner_actions_answer_their_stateless_truth_table() {
     let policy = policy();
     let live = conversation("org", "owner", false);
-    assert_eq!(
-        allowed_by(&person(
-            &policy,
-            AccessAction::SandboxReset,
-            &live,
-            "org",
-            "owner"
-        )),
-        Some(&["sandbox.reset".to_owned()][..])
-    );
-    for (conversation, org, who) in [
-        (&live, "org", "other"),
-        (&live, "elsewhere", "owner"),
-        (&conversation("org", "owner", true), "org", "owner"),
+    let deleted = conversation("org", "owner", true);
+    let mut failures = Vec::new();
+
+    for (action, policy_id, allow_live, allow_deleted) in [
+        (AccessAction::Locate, "owner.locate", true, true),
+        (AccessAction::SandboxReset, "sandbox.reset", true, false),
+        (AccessAction::Act, "owner.act", true, false),
+        (AccessAction::TerminalUse, "owner.terminal_run", true, false),
+        (AccessAction::Erase, "owner.erase", false, true),
+        (AccessAction::Read, "owner.read", true, false),
+        (
+            AccessAction::ArtifactRead,
+            "owner.artifact_read",
+            true,
+            false,
+        ),
     ] {
-        assert_eq!(
-            person(&policy, AccessAction::SandboxReset, conversation, org, who),
-            AccessDecision::Deny(AccessDenial::NotPermitted)
-        );
+        for (is_deleted, record, allowed_for_owner) in
+            [(false, &live, allow_live), (true, &deleted, allow_deleted)]
+        {
+            for (org, who) in [("org", "owner"), ("org", "other"), ("elsewhere", "owner")] {
+                let decision = person(&policy, action, record, org, who);
+                let expect_allow = allowed_for_owner && org == "org" && who == "owner";
+                if expect_allow {
+                    if allowed_by(&decision) != Some(&[policy_id.to_owned()][..]) {
+                        failures.push(format!(
+                            "{} deleted={is_deleted} ({org}, {who}): expected allow [{policy_id}], got {decision:?}",
+                            action.name()
+                        ));
+                    }
+                } else if decision != AccessDecision::Deny(AccessDenial::NotPermitted) {
+                    failures.push(format!(
+                        "{} deleted={is_deleted} ({org}, {who}): expected NotPermitted, got {decision:?}",
+                        action.name()
+                    ));
+                }
+            }
+        }
     }
+
+    let (org, elsewhere, owner, other) = (
+        organization("org"),
+        organization("elsewhere"),
+        principal("owner"),
+        principal("other"),
+    );
+    for (action, policy_id) in [
+        (AccessAction::WorkspaceRead, "owner.workspace_read"),
+        (AccessAction::WorkspaceControl, "owner.workspace_control"),
+    ] {
+        let workspace = AccessResource::Workspace {
+            organization: &org,
+            owner: &owner,
+        };
+        for (caller_org, caller_principal, expect_allow) in [
+            (&org, &owner, true),
+            (&org, &other, false),
+            (&elsewhere, &owner, false),
+        ] {
+            let decision = policy.evaluate(&AccessAsk {
+                subject: AccessSubject::Person {
+                    organization: caller_org,
+                    principal: caller_principal,
+                    app_namespace: &nessa_auth_ports::domain::AppNamespace::DEFAULT,
+                },
+                action,
+                resource: workspace,
+                held: None,
+                request: RequestShape::default(),
+                target: None,
+            });
+            if expect_allow {
+                if allowed_by(&decision) != Some(&[policy_id.to_owned()][..]) {
+                    failures.push(format!(
+                        "{} ({caller_org:?}, {caller_principal:?}): expected allow [{policy_id}], got {decision:?}",
+                        action.name()
+                    ));
+                }
+            } else if decision != AccessDecision::Deny(AccessDenial::NotPermitted) {
+                failures.push(format!(
+                    "{} ({caller_org:?}, {caller_principal:?}): expected NotPermitted, got {decision:?}",
+                    action.name()
+                ));
+            }
+        }
+        let paired_decision = paired(&policy, action, workspace, &Paired::default());
+        if paired_decision != AccessDecision::Deny(AccessDenial::Unavailable) {
+            failures.push(format!(
+                "{} paired: expected Unavailable, got {paired_decision:?}",
+                action.name()
+            ));
+        }
+    }
+
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
 #[test]
@@ -605,118 +660,6 @@ fn spec_chatmove_010_only_the_person_who_owns_a_live_chat_moves_it() {
             person(&policy, AccessAction::Move, chat, org, who),
             AccessDecision::Deny(AccessDenial::NotPermitted)
         );
-    }
-}
-
-#[test]
-fn owner_act_admits_the_owner_until_the_conversation_is_deleted() {
-    let policy = policy();
-    assert_eq!(
-        allowed_by(&person(
-            &policy,
-            AccessAction::Act,
-            &conversation("org", "owner", false),
-            "org",
-            "owner"
-        )),
-        Some(&["owner.act".to_owned()][..])
-    );
-    assert!(!allowed(&person(
-        &policy,
-        AccessAction::Act,
-        &conversation("org", "owner", true),
-        "org",
-        "owner"
-    )));
-}
-
-#[test]
-fn owner_terminal_run_admits_the_owner_until_the_conversation_is_deleted() {
-    let policy = policy();
-    assert_eq!(
-        allowed_by(&person(
-            &policy,
-            AccessAction::TerminalUse,
-            &conversation("org", "owner", false),
-            "org",
-            "owner"
-        )),
-        Some(&["owner.terminal_run".to_owned()][..])
-    );
-    for (conversation, org, who) in [
-        (conversation("org", "owner", true), "org", "owner"),
-        (conversation("org", "owner", false), "org", "someone"),
-        (conversation("org", "owner", false), "other", "owner"),
-    ] {
-        assert!(!allowed(&person(
-            &policy,
-            AccessAction::TerminalUse,
-            &conversation,
-            org,
-            who
-        )));
-    }
-}
-
-#[test]
-fn owner_erase_admits_only_the_owner_of_a_tombstone() {
-    let policy = policy();
-    let deleted = conversation("org", "owner", true);
-    let live = conversation("org", "owner", false);
-    assert_eq!(
-        allowed_by(&person(
-            &policy,
-            AccessAction::Erase,
-            &deleted,
-            "org",
-            "owner"
-        )),
-        Some(&["owner.erase".to_owned()][..])
-    );
-    assert!(!allowed(&person(
-        &policy,
-        AccessAction::Erase,
-        &live,
-        "org",
-        "owner"
-    )));
-    assert_eq!(
-        person(&policy, AccessAction::Erase, &deleted, "org", "other"),
-        AccessDecision::Deny(AccessDenial::NotPermitted)
-    );
-}
-
-#[test]
-fn owner_read_and_artifact_read_admit_the_owner_until_deleted() {
-    let policy = policy();
-    for (action, id) in [
-        (AccessAction::Read, "owner.read"),
-        (AccessAction::ArtifactRead, "owner.artifact_read"),
-    ] {
-        assert_eq!(
-            allowed_by(&person(
-                &policy,
-                action,
-                &conversation("org", "owner", false),
-                "org",
-                "owner"
-            )),
-            Some(&[id.to_owned()][..])
-        );
-        assert!(!allowed(&person(
-            &policy,
-            action,
-            &conversation("org", "owner", true),
-            "org",
-            "owner"
-        )));
-        assert!(!allowed(&person(
-            &policy,
-            action,
-            &conversation("org", "owner", false),
-            "elsewhere",
-            "owner"
-        )));
     }
 }
 
@@ -756,92 +699,6 @@ fn owner_and_device_lists_ask_their_own_catalogue_policies() {
         )),
         Some(&["grant.list".to_owned()][..])
     );
-}
-
-#[test]
-fn owner_workspace_read_is_the_owners_own_windows_and_nobody_elses() {
-    let policy = policy();
-    let (org, elsewhere, owner, other) = (
-        organization("org"),
-        organization("elsewhere"),
-        principal("owner"),
-        principal("other"),
-    );
-    let read = |organization: &OrganizationId, principal: &PrincipalId| {
-        policy.evaluate(&AccessAsk {
-            subject: AccessSubject::Person {
-                organization,
-                principal,
-                app_namespace: &nessa_auth_ports::domain::AppNamespace::DEFAULT,
-            },
-            action: AccessAction::WorkspaceRead,
-            resource: AccessResource::Workspace {
-                organization: &org,
-                owner: &owner,
-            },
-            held: None,
-            request: RequestShape::default(),
-            target: None,
-        })
-    };
-    assert_eq!(
-        allowed_by(&read(&org, &owner)),
-        Some(&["owner.workspace_read".to_owned()][..])
-    );
-    assert!(!allowed(&read(&org, &other)));
-    assert!(!allowed(&read(&elsewhere, &owner)));
-    assert!(!allowed(&paired(
-        &policy,
-        AccessAction::WorkspaceRead,
-        AccessResource::Workspace {
-            organization: &org,
-            owner: &owner,
-        },
-        &Paired::default()
-    )));
-}
-
-#[test]
-fn owner_workspace_control_is_the_owners_own_windows_and_nobody_elses() {
-    let policy = policy();
-    let (org, elsewhere, owner, other) = (
-        organization("org"),
-        organization("elsewhere"),
-        principal("owner"),
-        principal("other"),
-    );
-    let control = |organization: &OrganizationId, principal: &PrincipalId| {
-        policy.evaluate(&AccessAsk {
-            subject: AccessSubject::Person {
-                organization,
-                principal,
-                app_namespace: &nessa_auth_ports::domain::AppNamespace::DEFAULT,
-            },
-            action: AccessAction::WorkspaceControl,
-            resource: AccessResource::Workspace {
-                organization: &org,
-                owner: &owner,
-            },
-            held: None,
-            request: RequestShape::default(),
-            target: None,
-        })
-    };
-    assert_eq!(
-        allowed_by(&control(&org, &owner)),
-        Some(&["owner.workspace_control".to_owned()][..])
-    );
-    assert!(!allowed(&control(&org, &other)));
-    assert!(!allowed(&control(&elsewhere, &owner)));
-    assert!(!allowed(&paired(
-        &policy,
-        AccessAction::WorkspaceControl,
-        AccessResource::Workspace {
-            organization: &org,
-            owner: &owner,
-        },
-        &Paired::default()
-    )));
 }
 
 #[test]
@@ -1689,32 +1546,6 @@ fn owner_unshare_and_shares_need_ownership_alone() {
 }
 
 #[test]
-fn owner_share_needs_a_reader_paired_by_the_owner() {
-    let policy = policy();
-    let live = conversation("org", "owner", false);
-    let reads = [grant("sessions.history", gateway())];
-    assert_eq!(
-        allowed_by(&share(&policy, &live, "owner", "org", "owner", &reads)),
-        Some(&["owner.share".to_owned()][..])
-    );
-    assert!(!allowed(&share(
-        &policy,
-        &live,
-        "owner",
-        "org",
-        "owner",
-        &[grant("environment.serve", gateway())]
-    )));
-    assert!(!allowed(&person(
-        &policy,
-        AccessAction::Share,
-        &live,
-        "org",
-        "owner"
-    )));
-}
-
-#[test]
 fn grant_artifact_read_follows_the_read_capability() {
     let policy = policy();
     let peer = Paired {
@@ -1751,153 +1582,6 @@ fn grant_artifact_read_follows_the_read_capability() {
 }
 
 #[test]
-fn grant_read_reads_its_grantors_live_conversation_with_any_role() {
-    let policy = policy();
-    assert_eq!(
-        allowed_by(&paired(
-            &policy,
-            AccessAction::Read,
-            on(&conversation("org", "owner", false)),
-            &Paired::default()
-        )),
-        Some(&["grant.read".to_owned()][..])
-    );
-    assert!(!allowed(&paired(
-        &policy,
-        AccessAction::Read,
-        on(&conversation("org", "owner", false)),
-        &Paired {
-            held: None,
-            ..Paired::default()
-        }
-    )));
-}
-
-#[test]
-fn grant_catalogue_entry_shows_a_granted_tombstone() {
-    let policy = policy();
-    assert_eq!(
-        allowed_by(&paired(
-            &policy,
-            AccessAction::CatalogueEntry,
-            on(&conversation("org", "owner", true)),
-            &Paired::default()
-        )),
-        Some(&["grant.catalogue_entry".to_owned()][..])
-    );
-    assert!(!allowed(&paired(
-        &policy,
-        AccessAction::CatalogueEntry,
-        on(&conversation("org", "other", false)),
-        &Paired::default()
-    )));
-}
-
-#[test]
-fn grant_comment_and_drive_need_their_capability() {
-    let policy = policy();
-    let live = conversation("org", "owner", false);
-    for (action, role, id) in [
-        (
-            AccessAction::Comment,
-            Capabilities::comment(),
-            "grant.comment",
-        ),
-        (AccessAction::Drive, Capabilities::drive(), "grant.drive"),
-    ] {
-        assert_eq!(
-            allowed_by(&paired(
-                &policy,
-                action,
-                on(&live),
-                &Paired {
-                    held: Some(role),
-                    ..Paired::default()
-                }
-            )),
-            Some(&[id.to_owned()][..])
-        );
-        assert_eq!(
-            paired(&policy, action, on(&live), &Paired::default()),
-            AccessDecision::Deny(AccessDenial::NotPermitted)
-        );
-    }
-}
-
-#[test]
-fn a_peer_comments_and_drives_when_the_grant_names_the_capability() {
-    let policy = policy();
-    let live = conversation("org", "owner", false);
-    let peer = |held| Paired {
-        signed_in_as: "gateway:peer",
-        held,
-        ..Paired::default()
-    };
-    for (action, id) in [
-        (AccessAction::Comment, "grant.comment"),
-        (AccessAction::Drive, "grant.drive"),
-    ] {
-        assert_eq!(
-            allowed_by(&paired(
-                &policy,
-                action,
-                on(&live),
-                &peer(Some(Capabilities::drive()))
-            )),
-            Some(&[id.to_owned()][..])
-        );
-    }
-    assert_eq!(
-        paired(
-            &policy,
-            AccessAction::Drive,
-            on(&live),
-            &peer(Some(Capabilities::read()))
-        ),
-        AccessDecision::Deny(AccessDenial::NotPermitted)
-    );
-    assert!(allowed(&paired(
-        &policy,
-        AccessAction::Read,
-        on(&live),
-        &peer(Some(Capabilities::read()))
-    )));
-}
-
-#[test]
-fn drive_text_only_refuses_what_a_driver_could_name_unshared() {
-    let policy = policy();
-    let live = conversation("org", "owner", false);
-    let driver = Paired {
-        held: Some(Capabilities::drive()),
-        ..Paired::default()
-    };
-    assert!(allowed(&paired(
-        &policy,
-        AccessAction::Drive,
-        on(&live),
-        &driver
-    )));
-    assert_eq!(
-        paired(
-            &policy,
-            AccessAction::Drive,
-            on(&live),
-            &Paired {
-                request: RequestShape {
-                    files: true,
-                    ..RequestShape::default()
-                },
-                ..driver
-            }
-        ),
-        AccessDecision::Deny(AccessDenial::Forbidden {
-            policies: vec!["drive.text_only".into()]
-        })
-    );
-}
-
-#[test]
 fn grant_note_deliver_needs_comment_or_drive_on_a_live_conversation() {
     let policy = policy();
     let deliver = |held: Option<Capabilities>, deleted: bool| {
@@ -1919,27 +1603,6 @@ fn grant_note_deliver_needs_comment_or_drive_on_a_live_conversation() {
     assert!(!allowed(&deliver(Some(Capabilities::read()), false)));
     assert!(!allowed(&deliver(Some(Capabilities::drive()), true)));
     assert!(!allowed(&deliver(None, false)));
-}
-
-#[test]
-fn a_paired_reader_writes_nothing_else() {
-    let policy = policy();
-    let (org, owner) = (organization("org"), principal("owner"));
-    assert_eq!(
-        paired(
-            &policy,
-            AccessAction::Write,
-            AccessResource::Catalogue {
-                owner: &nessa_auth_ports::domain::Owner::person(org.clone(), owner.clone()),
-                app_namespace: &nessa_auth_ports::domain::AppNamespace::DEFAULT,
-            },
-            &Paired {
-                held: Some(Capabilities::drive()),
-                ..Paired::default()
-            }
-        ),
-        AccessDecision::Deny(AccessDenial::NotPermitted)
-    );
 }
 
 #[test]
@@ -2068,6 +1731,7 @@ fn owner_access_the_policy_cannot_decide_is_unavailable() {
 #[test]
 fn paired_access_answers_its_truth_table() {
     let policy = policy();
+    let mut failures = Vec::new();
     for deleted in [false, true] {
         let record = conversation("org", "owner", deleted);
         for (org, binding_owner) in PEOPLE {
@@ -2083,40 +1747,69 @@ fn paired_access_answers_its_truth_table() {
                     let (borg, bowner) = (organization(org), principal(binding_owner));
                     let grantors = (org, binding_owner) == ("org", "owner");
                     let owned = grantors && !deleted;
-                    assert_eq!(
-                        allowed(&paired(&policy, AccessAction::Read, on(&record), &facts)),
-                        owned && held.is_some(),
-                        "read {org} {binding_owner} {signed_in_as} {held:?} deleted={deleted}"
-                    );
-                    for (action, roles) in [
+                    let read = paired(&policy, AccessAction::Read, on(&record), &facts);
+                    if owned && held.is_some() {
+                        if allowed_by(&read) != Some(&["grant.read".to_owned()][..]) {
+                            failures.push(format!(
+                                "read {org} {binding_owner} {signed_in_as} {held:?} deleted={deleted}: expected [grant.read], got {read:?}"
+                            ));
+                        }
+                    } else if read != AccessDecision::Deny(AccessDenial::NotPermitted) {
+                        failures.push(format!(
+                            "read {org} {binding_owner} {signed_in_as} {held:?} deleted={deleted}: expected NotPermitted, got {read:?}"
+                        ));
+                    }
+                    for (action, policy_id, roles) in [
                         (
                             AccessAction::Comment,
+                            "grant.comment",
                             &[Capabilities::comment(), Capabilities::drive()][..],
                         ),
-                        (AccessAction::Drive, &[Capabilities::drive()][..]),
+                        (
+                            AccessAction::Drive,
+                            "grant.drive",
+                            &[Capabilities::drive()][..],
+                        ),
                     ] {
-                        assert_eq!(
-                            allowed(&paired(&policy, action, on(&record), &facts)),
-                            owned && held.is_some_and(|held| roles.contains(&held)),
-                            "{} {org} {binding_owner} {signed_in_as} {held:?} deleted={deleted}",
-                            action.name()
-                        );
+                        let decision = paired(&policy, action, on(&record), &facts);
+                        if owned && held.is_some_and(|held| roles.contains(&held)) {
+                            if allowed_by(&decision) != Some(&[policy_id.to_owned()][..]) {
+                                failures.push(format!(
+                                    "{} {org} {binding_owner} {signed_in_as} {held:?} deleted={deleted}: expected [{policy_id}], got {decision:?}",
+                                    action.name()
+                                ));
+                            }
+                        } else if decision != AccessDecision::Deny(AccessDenial::NotPermitted) {
+                            failures.push(format!(
+                                "{} {org} {binding_owner} {signed_in_as} {held:?} deleted={deleted}: expected NotPermitted, got {decision:?}",
+                                action.name()
+                            ));
+                        }
                     }
-                    assert_eq!(
-                        allowed(&paired(
-                            &policy,
-                            AccessAction::CatalogueEntry,
-                            on(&record),
-                            &facts
-                        )),
-                        grantors && held.is_some(),
-                    );
+                    let entry = paired(&policy, AccessAction::CatalogueEntry, on(&record), &facts);
+                    if grantors && held.is_some() {
+                        if allowed_by(&entry) != Some(&["grant.catalogue_entry".to_owned()][..]) {
+                            failures.push(format!(
+                                "catalogue_entry {org} {binding_owner} {signed_in_as} {held:?} deleted={deleted}: expected [grant.catalogue_entry], got {entry:?}"
+                            ));
+                        }
+                    } else if entry != AccessDecision::Deny(AccessDenial::NotPermitted) {
+                        failures.push(format!(
+                            "catalogue_entry {org} {binding_owner} {signed_in_as} {held:?} deleted={deleted}: expected NotPermitted, got {entry:?}"
+                        ));
+                    }
                     for action in [
                         AccessAction::Share,
                         AccessAction::Unshare,
                         AccessAction::Shares,
                     ] {
-                        assert!(!allowed(&paired(&policy, action, on(&record), &facts)));
+                        let decision = paired(&policy, action, on(&record), &facts);
+                        if decision != AccessDecision::Deny(AccessDenial::NotPermitted) {
+                            failures.push(format!(
+                                "{} {org} {binding_owner} {signed_in_as} {held:?} deleted={deleted}: expected NotPermitted, got {decision:?}",
+                                action.name()
+                            ));
+                        }
                     }
                     let catalogue = AccessResource::Catalogue {
                         owner: &nessa_auth_ports::domain::Owner::person(
@@ -2125,16 +1818,17 @@ fn paired_access_answers_its_truth_table() {
                         ),
                         app_namespace: &nessa_auth_ports::domain::AppNamespace::DEFAULT,
                     };
-                    assert!(!allowed(&paired(
-                        &policy,
-                        AccessAction::Write,
-                        catalogue,
-                        &facts
-                    )));
+                    let write = paired(&policy, AccessAction::Write, catalogue, &facts);
+                    if write != AccessDecision::Deny(AccessDenial::NotPermitted) {
+                        failures.push(format!(
+                            "write {org} {binding_owner} {signed_in_as} {held:?} deleted={deleted}: expected NotPermitted, got {write:?}"
+                        ));
+                    }
                 }
             }
         }
     }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
 #[test]
@@ -2144,6 +1838,7 @@ fn drive_text_only_answers_its_truth_table() {
     }
     let policy = policy();
     let live = conversation("org", "owner", false);
+    let mut failures = Vec::new();
     for attachments in [false, true] {
         for files in [false, true] {
             for receipt_operation in [None, Some("create"), Some("send"), Some("stop")] {
@@ -2163,11 +1858,21 @@ fn drive_text_only_answers_its_truth_table() {
                         ..Paired::default()
                     },
                 );
-                assert_eq!(
-                    allowed(&decision),
-                    drives_only_text(attachments, files, receipt_operation),
-                    "{attachments} {files} {receipt_operation:?}"
-                );
+                if drives_only_text(attachments, files, receipt_operation) {
+                    if allowed_by(&decision) != Some(&["grant.drive".to_owned()][..]) {
+                        failures.push(format!(
+                            "drive {attachments} {files} {receipt_operation:?}: expected [grant.drive], got {decision:?}"
+                        ));
+                    }
+                } else if decision
+                    != AccessDecision::Deny(AccessDenial::Forbidden {
+                        policies: vec!["drive.text_only".into()],
+                    })
+                {
+                    failures.push(format!(
+                        "drive {attachments} {files} {receipt_operation:?}: expected Forbidden [drive.text_only], got {decision:?}"
+                    ));
+                }
                 let comment = paired(
                     &policy,
                     AccessAction::Comment,
@@ -2184,10 +1889,15 @@ fn drive_text_only_answers_its_truth_table() {
                         ..Paired::default()
                     },
                 );
-                assert!(allowed(&comment));
+                if allowed_by(&comment) != Some(&["grant.comment".to_owned()][..]) {
+                    failures.push(format!(
+                        "comment {attachments} {files} {receipt_operation:?}: expected [grant.comment], got {comment:?}"
+                    ));
+                }
             }
         }
     }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
 #[test]
@@ -2209,6 +1919,19 @@ fn owner_share_answers_its_truth_table() {
             grant("sessions.history", gateway()),
         ],
     ];
+    let mut failures = Vec::new();
+    let no_target = person(
+        &policy,
+        AccessAction::Share,
+        &conversation("org", "owner", false),
+        "org",
+        "owner",
+    );
+    if no_target != AccessDecision::Deny(AccessDenial::NotPermitted) {
+        failures.push(format!(
+            "share without target: expected NotPermitted, got {no_target:?}"
+        ));
+    }
     for deleted in [false, true] {
         let record = conversation("org", "owner", deleted);
         for who in ["owner", "other"] {
@@ -2222,22 +1945,23 @@ fn owner_share_answers_its_truth_table() {
                             grant.action().as_str() == "sessions.history"
                                 && grant.resource() == &gateway()
                         });
-                    assert_eq!(
-                        allowed(&share(
-                            &policy,
-                            &record,
-                            who,
-                            target_org,
-                            target_owner,
-                            grants
-                        )),
-                        expected,
-                        "{who} {target_org} {target_owner} {grants:?} deleted={deleted}"
-                    );
+                    let decision = share(&policy, &record, who, target_org, target_owner, grants);
+                    if expected {
+                        if allowed_by(&decision) != Some(&["owner.share".to_owned()][..]) {
+                            failures.push(format!(
+                                "{who} {target_org} {target_owner} {grants:?} deleted={deleted}: expected [owner.share], got {decision:?}"
+                            ));
+                        }
+                    } else if decision != AccessDecision::Deny(AccessDenial::NotPermitted) {
+                        failures.push(format!(
+                            "{who} {target_org} {target_owner} {grants:?} deleted={deleted}: expected NotPermitted, got {decision:?}"
+                        ));
+                    }
                 }
             }
         }
     }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
 #[test]

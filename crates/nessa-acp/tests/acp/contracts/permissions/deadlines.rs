@@ -20,16 +20,22 @@ struct PendingReview {
     deadline: PermissionReviewDeadline,
 }
 
+impl PendingReview {
+    async fn close(&self) {
+        close_session_report(&self.root, &self.opened, Some(&self.clock))
+            .await
+            .into_result()
+            .unwrap();
+    }
+}
+
 async fn pending(mode: &str) -> PendingReview {
     let audit = Arc::new(RecordingAudit::default());
-    let (root, binding, clock) = test_acp_binding_on_clock(mode, audit.clone(), None);
-    let mut opened = binding
-        .open(ProviderOpenRequest::without_startup_control(None))
-        .await
-        .unwrap();
-    let active = start(&opened, "write").await;
-    assert!(matches!(next(&mut opened).await, ExecutionUpdate::Tool(_)));
-    let ExecutionUpdate::PermissionRequested { id, deadline, .. } = next(&mut opened).await else {
+    let mut harness = SessionHarness::open_claude_on_clock(mode, audit.clone(), None).await;
+    let clock = harness.clock().clone();
+    let active = harness.start("write").await;
+    assert!(matches!(harness.next().await, ExecutionUpdate::Tool(_)));
+    let ExecutionUpdate::PermissionRequested { id, deadline, .. } = harness.next().await else {
         panic!("expected permission");
     };
     let deadline = deadline.expect("a pending review names the deadline that will answer it");
@@ -40,8 +46,8 @@ async fn pending(mode: &str) -> PendingReview {
         "dueAtMs is the injected clock plus the wait"
     );
     PendingReview {
-        root,
-        opened,
+        root: harness.root,
+        opened: harness.opened,
         active,
         clock,
         audit,
@@ -165,7 +171,7 @@ async fn an_unanswered_review_is_denied_at_its_deadline_and_the_turn_continues()
         ]
     );
     assert_eq!(
-        promptly(review.active).await.unwrap(),
+        promptly(&mut review.active).await.unwrap(),
         Ok(ExecutionOutcome::Completed)
     );
     assert_deadline_decided(
@@ -182,8 +188,7 @@ async fn an_unanswered_review_is_denied_at_its_deadline_and_the_turn_continues()
     .unwrap();
     assert_eq!(wire["outcome"]["optionId"], "deny-one");
     assert_eq!(wire["_meta"]["deadlineReason"], DENY_REASON);
-    close(&review.clock, &review.opened).await;
-    assert_gone(&review.root, "pid");
+    review.close().await;
 }
 
 #[tokio::test]
@@ -223,7 +228,7 @@ async fn a_read_is_allowed_at_its_deadline(mode: &str) {
         ]
     );
     assert_eq!(
-        promptly(review.active).await.unwrap(),
+        promptly(&mut review.active).await.unwrap(),
         Ok(ExecutionOutcome::Completed)
     );
     assert_deadline_decided(
@@ -234,8 +239,7 @@ async fn a_read_is_allowed_at_its_deadline(mode: &str) {
         ALLOW_REASON,
         "approve-one",
     );
-    close(&review.clock, &review.opened).await;
-    assert_gone(&review.root, "pid");
+    review.close().await;
 }
 
 #[tokio::test]
@@ -319,7 +323,7 @@ async fn a_human_answer_before_the_deadline_is_the_one_that_stands() {
         .iter()
         .all(|update| !matches!(update, ExecutionUpdate::DeadlineAnswered { .. })));
     assert_eq!(
-        promptly(review.active).await.unwrap(),
+        promptly(&mut review.active).await.unwrap(),
         Ok(ExecutionOutcome::Completed)
     );
     assert!(review.root.path().join("fixture.txt").exists());
@@ -348,8 +352,7 @@ async fn a_human_answer_before_the_deadline_is_the_one_that_stands() {
     )
     .unwrap();
     assert_eq!(choice["optionId"], "approve-one");
-    close(&review.clock, &review.opened).await;
-    assert_gone(&review.root, "pid");
+    review.close().await;
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -394,7 +397,7 @@ async fn an_answer_already_waiting_at_the_deadline_beats_the_deadline() {
         .iter()
         .all(|update| !matches!(update, ExecutionUpdate::DeadlineAnswered { .. })));
     assert_eq!(
-        promptly(review.active).await.unwrap(),
+        promptly(&mut review.active).await.unwrap(),
         Ok(ExecutionOutcome::Completed)
     );
     assert!(review.root.path().join("fixture.txt").exists());
@@ -402,8 +405,7 @@ async fn an_answer_already_waiting_at_the_deadline_beats_the_deadline() {
         record.resolution().attribution().basis(),
         ApprovalBasis::Explicit
     )));
-    close(&review.clock, &review.opened).await;
-    assert_gone(&review.root, "pid");
+    review.close().await;
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -461,8 +463,7 @@ async fn an_unrelated_command_already_queued_does_not_hold_a_due_deadline() {
         "a queued prompt held the deadline: {updates:?}"
     );
     drop(second);
-    close(&review.clock, &review.opened).await;
-    assert_gone(&review.root, "pid");
+    review.close().await;
 }
 
 #[tokio::test]
@@ -535,41 +536,18 @@ async fn a_configured_read_deadline_replaces_the_standard_allow() {
     assert_gone(&root, "pid");
 }
 
-/// Answer records fail. Everything else is kept. The deadline must still
-/// answer the provider: a person is not there to retry the audit.
-struct AnswerAuditThatFails;
-impl ExecutionAudit for AnswerAuditThatFails {
-    fn record(&self, record: ExecutionAuditRecord) -> AgentFuture<'_, ()> {
-        Box::pin(async move {
-            if matches!(record, ExecutionAuditRecord::Answered(_)) {
-                Err(AgentError::AuditFailure)
-            } else {
-                Ok(())
-            }
-        })
-    }
-}
-
 #[tokio::test(flavor = "current_thread")]
 async fn an_admitted_command_outlives_a_deadline_batch_that_stops() {
     let _slot = process_test_slot().await;
-    let (root, mut config, model) = test_acp_configuration("permission", 16);
-    config.execution_timeout = None;
-    let clock = manual_clock(&mut config);
-    let binding = AcpBinding::<Claude>::new(
-        config,
-        &model,
-        TokenLimits::new(900, 100).unwrap(),
-        Arc::new(AnswerAuditThatFails),
-    )
-    .unwrap();
-    let mut opened = binding
-        .open(ProviderOpenRequest::without_startup_control(None))
-        .await
-        .unwrap();
-    let _active = start(&opened, "write").await;
-    assert!(matches!(next(&mut opened).await, ExecutionUpdate::Tool(_)));
-    let ExecutionUpdate::PermissionRequested { id, .. } = next(&mut opened).await else {
+    let audit = Arc::new(
+        RecordingAudit::default()
+            .with_fail_on(|record| matches!(record, ExecutionAuditRecord::Answered(_))),
+    );
+    let mut harness = SessionHarness::open_claude_on_clock("permission", audit, None).await;
+    let clock = harness.clock().clone();
+    let _active = harness.start("write").await;
+    assert!(matches!(harness.next().await, ExecutionUpdate::Tool(_)));
+    let ExecutionUpdate::PermissionRequested { id, .. } = harness.next().await else {
         panic!("expected permission");
     };
     timeout(Duration::from_secs(5), async {
@@ -583,14 +561,12 @@ async fn an_admitted_command_outlives_a_deadline_batch_that_stops() {
     })
     .await
     .expect("the review's deadline was never armed");
-
     let mut context = Context::from_waker(Waker::noop());
-    let mut first = opened.session.answer_permission(human_allow(id.clone()));
+    let mut first = harness.session().answer_permission(human_allow(id.clone()));
     assert!(first.as_mut().poll(&mut context).is_pending());
-    let mut second = opened.session.answer_permission(human_allow(id));
+    let mut second = harness.session().answer_permission(human_allow(id));
     assert!(second.as_mut().poll(&mut context).is_pending());
     clock.advance(Duration::from_secs(30));
-
     let first = timeout(Duration::from_secs(5), first)
         .await
         .expect("the first answer was not taken")
@@ -606,40 +582,29 @@ async fn an_admitted_command_outlives_a_deadline_batch_that_stops() {
         "the admitted answer was dropped: {second:?}"
     );
     assert_ne!(second.error(), &AgentError::Closed, "{second:?}");
-    let closing = opened
-        .session
-        .shutdown(SessionCloseRequest::Explicit(close_action()));
-    let _ = promptly(clock.passing(a_grace, closing)).await;
-    assert_gone(&root, "pid");
+    let _ = harness.close_report().await;
 }
 
 #[tokio::test]
 async fn a_failed_answer_audit_still_denies_and_the_turn_continues() {
     let _slot = process_test_slot().await;
-    let (root, mut config, model) = test_acp_configuration("permission-deadline", 16);
-    config.execution_timeout = None;
-    let clock = manual_clock(&mut config);
-    let binding = AcpBinding::<Claude>::new(
-        config,
-        &model,
-        TokenLimits::new(900, 100).unwrap(),
-        Arc::new(AnswerAuditThatFails),
-    )
-    .unwrap();
-    let mut opened = binding
-        .open(ProviderOpenRequest::without_startup_control(None))
-        .await
-        .unwrap();
-    let active = start(&opened, "write").await;
-    assert!(matches!(next(&mut opened).await, ExecutionUpdate::Tool(_)));
+    let audit = Arc::new(
+        RecordingAudit::default()
+            .with_fail_on(|record| matches!(record, ExecutionAuditRecord::Answered(_))),
+    );
+    let mut harness =
+        SessionHarness::open_claude_on_clock("permission-deadline", audit, None).await;
+    let clock = harness.clock().clone();
+    let active = harness.start("write").await;
+    assert!(matches!(harness.next().await, ExecutionUpdate::Tool(_)));
     assert!(matches!(
-        next(&mut opened).await,
+        harness.next().await,
         ExecutionUpdate::PermissionRequested { .. }
     ));
     clock
         .run_out(|wait| wait.limit() == Duration::from_secs(30))
         .await;
-    let updates = until_finished(&mut opened).await;
+    let updates = until_finished(&mut harness.opened).await;
     assert!(updates.iter().any(|update| matches!(
         update,
         ExecutionUpdate::Message(chunk) if chunk.as_str() == DENY_REASON
@@ -652,17 +617,11 @@ async fn a_failed_answer_audit_still_denies_and_the_turn_continues() {
         promptly(active).await.unwrap(),
         Ok(ExecutionOutcome::Completed)
     );
-    let closing = opened
-        .session
-        .shutdown(SessionCloseRequest::Explicit(close_action()));
-    let closed = promptly(clock.passing(a_grace, closing))
-        .await
-        .into_result();
+    let closed = harness.close_report().await.into_result();
     assert!(
         matches!(closed, Err(AgentError::MultipleOperationFailures { .. })),
         "{closed:?}"
     );
-    assert_gone(&root, "pid");
 }
 
 #[tokio::test]
@@ -826,15 +785,14 @@ async fn a_turn_that_ends_with_a_request_pending_does_not_answer_it_later() {
         "turn 1's deadline wrote an audit record"
     );
     assert_eq!(
-        promptly(review.active).await.unwrap(),
+        promptly(&mut review.active).await.unwrap(),
         Ok(ExecutionOutcome::Completed)
     );
     assert_eq!(
         promptly(second).await.unwrap(),
         Ok(ExecutionOutcome::Completed)
     );
-    close(&review.clock, &review.opened).await;
-    assert_gone(&review.root, "pid");
+    review.close().await;
 }
 
 #[tokio::test]
@@ -1150,8 +1108,7 @@ async fn two_reviews_settle_in_deadline_order_then_id_order() {
         update,
         ExecutionUpdate::Finished(ExecutionOutcome::Completed)
     )));
-    close(&review.clock, &review.opened).await;
-    assert_gone(&review.root, "pid");
+    review.close().await;
 
     let mut same = both_pending("permission-deadline-same").await;
     same.clock.advance(Duration::from_secs(30));
@@ -1168,38 +1125,21 @@ async fn two_reviews_settle_in_deadline_order_then_id_order() {
     assert_gone(&same.root, "pid");
 }
 
-/// Records like `RecordingAudit`, and moves the clock the first time an
-/// answer is recorded: time passing while an audit write is awaited.
-struct SlowFirstAnswer {
-    inner: RecordingAudit,
-    clock: std::sync::OnceLock<Arc<ManualClock>>,
-    by: Duration,
-    moved: std::sync::atomic::AtomicBool,
-}
-impl ExecutionAudit for SlowFirstAnswer {
-    fn record(&self, record: ExecutionAuditRecord) -> AgentFuture<'_, ()> {
-        if matches!(record, ExecutionAuditRecord::Answered(_))
-            && !self.moved.swap(true, std::sync::atomic::Ordering::SeqCst)
-        {
-            self.clock.get().expect("clock set").advance(self.by);
-        }
-        self.inner.record(record)
-    }
-}
-
 #[tokio::test(flavor = "current_thread")]
 async fn a_review_due_during_another_settlement_keeps_its_queued_answer() {
     let _slot = process_test_slot().await;
-    let audit = Arc::new(SlowFirstAnswer {
-        inner: RecordingAudit::default(),
-        clock: std::sync::OnceLock::new(),
-        by: Duration::from_secs(22),
-        moved: std::sync::atomic::AtomicBool::new(false),
-    });
     let (root, mut config, model) = test_acp_configuration("permission-deadline-pair", 16);
     config.execution_timeout = None;
     let clock = manual_clock(&mut config);
-    assert!(audit.clock.set(clock.clone()).is_ok());
+    let moved = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let audit_clock = clock.clone();
+    let audit = Arc::new(RecordingAudit::default().with_on_record(move |record| {
+        if matches!(record, ExecutionAuditRecord::Answered(_))
+            && !moved.swap(true, std::sync::atomic::Ordering::SeqCst)
+        {
+            audit_clock.advance(Duration::from_secs(22));
+        }
+    }));
     let binding = AcpBinding::<Claude>::new(
         config,
         &model,
@@ -1207,14 +1147,11 @@ async fn a_review_due_during_another_settlement_keeps_its_queued_answer() {
         audit.clone(),
     )
     .unwrap();
-    let mut opened = binding
-        .open(ProviderOpenRequest::without_startup_control(None))
-        .await
-        .unwrap();
-    let _active = start(&opened, "write").await;
+    let mut harness = SessionHarness::open_on_clock(root, &binding, clock.clone()).await;
+    let _active = harness.start("write").await;
     let mut permissions = 0;
     while permissions < 2 {
-        if let ExecutionUpdate::PermissionRequested { .. } = next(&mut opened).await {
+        if let ExecutionUpdate::PermissionRequested { .. } = harness.next().await {
             permissions += 1;
         }
     }
@@ -1235,11 +1172,11 @@ async fn a_review_due_during_another_settlement_keeps_its_queued_answer() {
         PermissionId::new("2").unwrap(),
     );
     let mut context = Context::from_waker(Waker::noop());
-    let mut read_answer = opened.session.answer_permission(human_allow(read));
+    let mut read_answer = harness.session().answer_permission(human_allow(read));
     assert!(read_answer.as_mut().poll(&mut context).is_pending());
     let mut deny = human_allow(write.clone());
     deny.option_id = PermissionOptionId::new("deny-one").unwrap();
-    let mut write_answer = opened.session.answer_permission(deny);
+    let mut write_answer = harness.session().answer_permission(deny);
     assert!(write_answer.as_mut().poll(&mut context).is_pending());
     clock.advance(Duration::from_secs(8));
 
@@ -1254,15 +1191,11 @@ async fn a_review_due_during_another_settlement_keeps_its_queued_answer() {
         decided.is_ok(),
         "the deadline took the write first: {decided:?}"
     );
-    assert!(answered(&audit.inner).iter().all(|record| matches!(
+    assert!(answered(&audit).iter().all(|record| matches!(
         record.resolution().attribution().basis(),
         ApprovalBasis::Explicit
     )));
-    let closing = opened
-        .session
-        .shutdown(SessionCloseRequest::Explicit(close_action()));
-    let _ = promptly(clock.passing(a_grace, closing)).await;
-    assert_gone(&root, "pid");
+    let _ = harness.close_report().await;
 }
 
 #[tokio::test]

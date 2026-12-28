@@ -1192,9 +1192,19 @@ worked example.
   `scripts/state-docs/replays/`.
 - **Behavior.** Plain rules with `Required scenarios:`, each rule on one line
   with its scenarios on the next. Name Rust tests
-  `spec_<prefix>_<number>_<scenario>` and TypeScript/Playwright tests
+  `spec_<prefix>_<number>_<scenario>` (matching the kebab-case scenario slug
+  with `-` replaced by `_`) and TypeScript/Playwright tests
   `[ID|test|scenario] title`. Conversation-facing behavior still requires its
   [evaluation check](#evaluation-checks).
+- **Test harnesses and repetition.** Reuse or extend the owning crate's
+  canonical `tests/support/` builder instead of writing bespoke port trait
+  mocks. Use table-driven loops only for fast, stateless synchronous matrices
+  via a `check(case)` helper that collects every failure in a `Vec<String>` and
+  asserts it is empty at the end. For repeated async integration scenarios,
+  generate separate `#[tokio::test]` functions with `macro_rules!` so `nextest`
+  parallelism, per-test failure isolation, and verbatim `spec_*` names are
+  preserved. See [testing layout](docs/structure/testing.md) for harness
+  locations and test invocation.
 
 The `state-models` job runs `scripts/spec-scope.mjs` and
 `scripts/spec-evidence.sh` on diff-affected feature files, `*_proofs.rs` crates,
@@ -1250,11 +1260,13 @@ three runners if placed in the platform steps).
   - **Kani & TLA+ (`scripts/spec-scope.mjs`).** Selects only the affected
     `nessa-*-core` Kani crates and TLA+ state pages/replays for the diff.
 - **Local diff-scoped checks (`just test`).** `just test` (backed by
-  `scripts/just-test.mjs`, delegating to `ci-plan.mjs`, `ts-plan.mjs`, and
-  `spec-scope.mjs`) runs only what your diff affects and prints step timings:
+  `scripts/just-test.mjs`, delegating to `ci-plan.mjs`, `ts-plan.mjs`,
+  `spec-scope.mjs`, and `spec-index.mjs`) runs only what your diff affects and
+  prints step timings:
   ```sh
   just test plan     # dry-run: list affected Rust crates, TS suites, Kani & TLA+
   just test unit     # fastest inner loop: affected Rust tests + vitest related
+  just test spec     # affected spec checks: scenario slugs, Rust spec_/prop_, TS/node specs, Kani & TLA+
   just test          # default (changed): unit + affected Kani & TLA+
   just test ci       # local PR gate for your diff (fmt, clippy, lint, arch, tests)
   just test kani     # affected nessa-*-core Kani proofs (--all for all)

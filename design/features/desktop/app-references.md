@@ -66,7 +66,7 @@ Sources:
   own chat seen; the person's chat and no chat both not found),
   `crates/nessa-gateway-desk/tests/references.rs` (each refusal, a person's session among them; what is not a
   reference refused) and
-  `crates/nessa-gateway/tests/product/socket/installed_apps.rs` (over an app's
+  `crates/nessa-gateway/tests/product/socket/installed_apps/admission/core.rs` and `crates/nessa-gateway/tests/product/socket/installed_apps/admission/rights.rs` (over an app's
   own session: `not_allowed` and journaled
   without `window.change`), and the `app-calls-its-right` rows of the app-call
   policy table in `nessa-auth`.

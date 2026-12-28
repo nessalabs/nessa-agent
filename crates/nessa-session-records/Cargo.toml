@@ -14,7 +14,7 @@ test-support = ["nessa-agent-ports/test-support"]
 [dependencies]
 base64 = "0.22"
 # Record values only. Without `sqlite` it names no database.
-event-stream = { git = "https://github.com/nessalabs/event-stream", rev = "6fd3752517f5ddb7492fa897bf0e415ff20cf6b1", default-features = false, features = ["codec"] }
+event-stream = { git = "https://github.com/nessalabs/event-stream", rev = "d514862bcc4a3f914bd282c023bd80ed89caa3f5", default-features = false, features = ["codec"] }
 nessa-agent-domain = { path = "../nessa-agent-domain" }
 nessa-agent-ports = { path = "../nessa-agent-ports" }
 nessa-sync.workspace = true

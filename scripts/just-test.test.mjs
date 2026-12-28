@@ -1,11 +1,12 @@
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import test from "node:test"
 import { fileURLToPath } from "node:url"
 
+import { checkSpecScenarios } from "./check-spec-scenarios.mjs"
 import {
   buildSteps,
   buildTestPlan,
@@ -359,4 +360,75 @@ test("cargoStepEnv enables sccache for cargo steps unless RUSTC_WRAPPER is alrea
     undefined,
   )
   assert.equal(cargoStepEnv("pnpm", ["test"], base, true), undefined)
+})
+
+test("checkSpecScenarios verifies Rust, TS, and story scenarios and catches slug typos", () => {
+  const dir = mkdtempSync(join(tmpdir(), "spec-scenarios-"))
+  try {
+    mkdirSync(join(dir, "design/features/demo"), { recursive: true })
+    mkdirSync(join(dir, "crates/demo/tests"), { recursive: true })
+    mkdirSync(join(dir, "src/demo"), { recursive: true })
+    mkdirSync(join(dir, "scripts"), { recursive: true })
+    mkdirSync(join(dir, "verification/eval/turns/stories"), { recursive: true })
+
+    writeFileSync(
+      join(dir, "design/features/demo/alpha.md"),
+      [
+        "# Alpha",
+        "- **ALPHA-001**: Rust rule.",
+        "  Required scenarios: rust-works, typo-slug",
+        "- **ALPHA-002**: TS, script, and story rule.",
+        "  Required scenarios: ts-works, script-works, story-works",
+      ].join("\n"),
+    )
+    writeFileSync(
+      join(dir, "crates/demo/tests/alpha.rs"),
+      "#[test]\nfn spec_alpha_001_rust_works() {}\n",
+    )
+    writeFileSync(
+      join(dir, "src/demo/alpha.test.ts"),
+      'test("[ALPHA-002|test|ts-works] works", () => {})\n',
+    )
+    writeFileSync(
+      join(dir, "scripts/alpha.test.mjs"),
+      'test("[ALPHA-002|test|script-works] works", () => {})\n',
+    )
+    writeFileSync(
+      join(dir, "verification/eval/turns/stories/alpha.ts"),
+      'export default story({ rule: "ALPHA-002", scenario: "story-works" }, async () => {})\n',
+    )
+
+    const result = checkSpecScenarios(dir, ["design/features/demo/alpha.md"])
+    assert.equal(result.checked, 5)
+    assert.deepEqual(result.missing, [
+      {
+        file: "design/features/demo/alpha.md",
+        ruleId: "ALPHA-001",
+        slug: "typo-slug",
+        expectedRust: "spec_alpha_001_typo_slug",
+      },
+    ])
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+
+  const bread = checkSpecScenarios(ROOT, [
+    "design/features/desktop/browser-bridge-reads.md",
+    "design/features/gateway/data-crate.md",
+  ])
+  assert.ok(bread.checked > 0)
+  assert.deepEqual(bread.missing, [])
+})
+
+test("buildSteps schedules spec-scenarios first when feature files changed", () => {
+  const plan = buildTestPlan(["design/features/desktop/browser-bridge-reads.md"], ROOT)
+  const steps = buildSteps("spec", plan, { useNextest: false })
+  assert.deepEqual(steps[0], {
+    name: "spec-scenarios (1 file)",
+    cmd: process.execPath,
+    args: [
+      "scripts/check-spec-scenarios.mjs",
+      "design/features/desktop/browser-bridge-reads.md",
+    ],
+  })
 })

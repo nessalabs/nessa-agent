@@ -14,6 +14,7 @@ export function namesAuthForStores(path, text) {
   if (!path.endsWith(".rs")) return false
   if (!path.startsWith("crates/") && !path.startsWith("src-tauri/")) return false
   if (ALLOWED.some((crate) => path.startsWith(crate))) return false
+  if (!text.includes("nessa_auth")) return false
   const code = withoutRustCommentsAndStrings(text)
   return GUARDED_CRATES.some((crate) => namesRustPath(code, crate, ["for_stores"]))
 }
