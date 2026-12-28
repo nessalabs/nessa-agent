@@ -187,7 +187,7 @@ fn service_admitted_by(
     if let Some(store) = store {
         provider_sessions.register(AgentId::CLAUDE, store);
     }
-    ConversationService::new(
+    let service = ConversationService::new(
         ConversationDependencies {
             input_files: None,
             access_policy: policy,
@@ -217,7 +217,9 @@ fn service_admitted_by(
         ConversationLimits::default(),
         None,
     )
-    .unwrap()
+    .unwrap();
+    service.disable_artifacts();
+    service
 }
 fn deleting() -> Deleting {
     deleting_with(true)
@@ -916,7 +918,7 @@ fn service_with(
     metadata: Arc<dyn ConversationRepository>,
     storage: Arc<dyn SessionStorage>,
 ) -> ConversationService {
-    ConversationService::new(
+    let service = ConversationService::new(
         ConversationDependencies {
             input_files: None,
             access_policy: crate::conversation_test_support::access_policy(),
@@ -946,7 +948,9 @@ fn service_with(
         ConversationLimits::default(),
         None,
     )
-    .unwrap()
+    .unwrap();
+    service.disable_artifacts();
+    service
 }
 
 enum Fault {
@@ -1595,6 +1599,7 @@ async fn a_history_that_cannot_be_opened_at_all_is_left_not_carried_on() {
         None,
     )
     .unwrap();
+    service.disable_artifacts();
     let failures = incomplete(service.delete(id.clone(), caller("delete-1")).await);
     assert!(matches!(
         failures.history,
@@ -2347,6 +2352,7 @@ async fn a_create_racing_a_delete_cannot_republish_it() {
         None,
     )
     .unwrap();
+    service.disable_artifacts();
     let id = new_id();
     service
         .create(
@@ -2493,6 +2499,7 @@ async fn deleting_on_the_local_stores_erases_what_it_owns_and_leaves_every_audit
         None,
     )
     .unwrap();
+    service.disable_artifacts();
     let id = new_id();
     service
         .create(
@@ -3145,6 +3152,7 @@ async fn a_history_that_names_another_session_is_refused_and_nothing_is_erased()
         None,
     )
     .unwrap();
+    service.disable_artifacts();
     let id = new_id();
     repository.records.lock().unwrap().insert(
         id.clone(),
@@ -3292,6 +3300,7 @@ async fn deleting_a_conversation_that_never_opened_creates_no_history_lock() {
         None,
     )
     .unwrap();
+    service.disable_artifacts();
     let id = new_id();
     repository
         .create(Conversation::new(
@@ -3393,6 +3402,7 @@ async fn an_unmarked_chat_cannot_be_read_and_can_be_deleted() {
         None,
     )
     .unwrap();
+    service.disable_artifacts();
     let sibling = new_id();
     service
         .create(
@@ -3573,6 +3583,7 @@ async fn a_turn_saved_with_its_grants_role_closes_only_its_own_chat() {
             None,
         )
         .unwrap();
+        service.disable_artifacts();
         (storage, service)
     }
     async fn refused(service: &ConversationService, id: &ConversationId, action: &str) {
@@ -3668,6 +3679,7 @@ async fn an_unreadable_chat_stays_until_its_deletion_is_recorded() {
         None,
     )
     .unwrap();
+    service.disable_artifacts();
     let id = new_id();
     service
         .create(
@@ -4072,6 +4084,7 @@ async fn a_reopen_racing_a_delete_is_not_recorded_after_the_deletion() {
         None,
     )
     .unwrap();
+    service.disable_artifacts();
     let id = new_id();
     service
         .create(
@@ -4215,6 +4228,7 @@ async fn a_delete_spends_the_stop_and_lease_budgets_it_is_given() {
         None,
     )
     .unwrap();
+    service.disable_artifacts();
     fixture.service.shutdown().await.unwrap();
     let id = new_id();
     service
@@ -4261,7 +4275,7 @@ fn over_with(
 ) -> ConversationService {
     let mut provider_sessions = ProviderSessionErasers::default();
     provider_sessions.register(AgentId::CLAUDE, eraser);
-    ConversationService::new(
+    let service = ConversationService::new(
         ConversationDependencies {
             input_files: None,
             access_policy: crate::conversation_test_support::access_policy(),
@@ -4291,7 +4305,9 @@ fn over_with(
         ConversationLimits::default(),
         None,
     )
-    .unwrap()
+    .unwrap();
+    service.disable_artifacts();
+    service
 }
 
 #[tokio::test]

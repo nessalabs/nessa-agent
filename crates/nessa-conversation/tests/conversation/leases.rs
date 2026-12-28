@@ -483,6 +483,7 @@ fn harness_working_in(
         workspace,
     )
     .unwrap();
+    service.disable_artifacts();
     Harness {
         service,
         storage,

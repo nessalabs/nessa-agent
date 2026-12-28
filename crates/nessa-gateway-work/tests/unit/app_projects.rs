@@ -10,6 +10,7 @@ struct Rooms {
 
 fn rooms() -> Rooms {
     let (service, _, _, _) = conversation_test_support::fixture(ConversationLimits::default());
+    service.disable_artifacts();
     let folder = tempfile::tempdir().unwrap();
     let root = folder.path().join("gateway");
     nessa_local_storage::create_directory(&root).unwrap();

@@ -134,7 +134,7 @@ fn service_stored(
     storage: Arc<dyn SessionStorage>,
 ) -> ConversationService {
     let provider = Arc::new(ProviderFactory::default());
-    ConversationService::new(
+    let service = ConversationService::new(
         ConversationDependencies {
             input_files: None,
             access_policy: crate::conversation_test_support::access_policy(),
@@ -158,7 +158,9 @@ fn service_stored(
         ConversationLimits::default(),
         None,
     )
-    .unwrap()
+    .unwrap();
+    service.disable_artifacts();
+    service
 }
 
 struct AdminOnly;

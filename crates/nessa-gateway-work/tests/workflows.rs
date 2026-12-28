@@ -102,6 +102,7 @@ fn lab() -> Lab {
     let (service, provider, _, _, _) = conversation_test_support::mode_fixture();
     let commands = RecordStorage::new(root.join("records")).unwrap();
     service.bind_commands(Arc::new(commands));
+    service.disable_artifacts();
     let service = Arc::new(service);
     let database = WorkflowDatabase::open(&root.join("workflows.sqlite3")).unwrap();
     let store = Arc::new(SqlWorkflows::new(database.clone()));

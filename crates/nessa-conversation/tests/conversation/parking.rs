@@ -249,6 +249,7 @@ impl Fixture {
             None,
         )
         .unwrap();
+        service.disable_artifacts();
         let id = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
         service
             .create(

@@ -62,6 +62,19 @@ impl nessa_conversation::application::ProviderSessionEraser for Erased {
     }
 }
 
+struct RunningClock;
+
+impl nessa_auth::application::ports::Clock for RunningClock {
+    fn unix_milliseconds(&self) -> u64 {
+        nessa_timer::clock::wall_now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_millis()
+            .try_into()
+            .unwrap()
+    }
+}
+
 async fn published_over(
     bind: impl FnOnce(&ConversationService) -> (ArtifactStore, Arc<ChatArtifacts>),
 ) -> Published {
@@ -103,7 +116,7 @@ async fn published_over(
             provider_sessions,
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(RuntimeMessageCommitClock::new()),
-            clock: Arc::new(TestClock),
+            clock: Arc::new(RunningClock),
             environment: nessa_conversation_stores::infrastructure::in_process_environment().into(),
         },
         ConversationLimits::default(),

@@ -829,6 +829,7 @@ async fn spec_tprof_003_inherit_profile() {
 async fn spec_tprof_003_transfer_moves_then_binds() {
     use nessa_auth::domain::{Owner, OwnerRef};
     let team = team(crate::infrastructure::CedarConversationAccessPolicy::new().unwrap());
+    team.stored.service.disable_artifacts();
     let ours = profile(1, "team");
     let org = profile(2, "root");
     for each in [&ours, &org] {
@@ -912,6 +913,7 @@ async fn a_profile_that_goes_after_the_chat_moved_does_not_say_that_nothing_move
     use nessa_auth::domain::{Owner, OwnerRef};
     let policy = crate::infrastructure::CedarConversationAccessPolicy::new().unwrap();
     let team = team_binding(policy, |store| Arc::new(GoneWhenMoved(store)));
+    team.stored.service.disable_artifacts();
     let org = profile(2, "root");
     save(&team, MembershipRole::Admin, &org).await.unwrap();
     let chat = stored_owned(&team.stored, "org", ("group", "team"), 1, false, |n| n + 1)
