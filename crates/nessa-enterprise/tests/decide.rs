@@ -4,9 +4,10 @@ use common::*;
 use nessa_auth::domain::OrganizationId;
 use nessa_enterprise::domain::{
     decide, Acceptance, Actor, AdminSet, Admins, Change, ChangeFacts, Commit, Decision,
-    EnterpriseName, EnterpriseRecord, InviteStatus, JoiningPeople, JoiningPerson, Milliseconds,
-    OrgHolder, OrgName, OrgPolicy, OrgState, Permission, PersonId, PersonRecord, ProviderListing,
-    Refusal, Revision, ServedEnterprise, ShareSubject, Standing, LEAVE_MARGIN_MS,
+    EnterpriseName, EnterpriseRecord, IdentitySource, InviteStatus, JoiningPeople, JoiningPerson,
+    MembershipSource, Milliseconds, OrgHolder, OrgName, OrgPolicy, OrgState, Permission, PersonId,
+    PersonRecord, ProviderListing, Refusal, Revision, ServedEnterprise, ShareSubject, Standing,
+    LEAVE_MARGIN_MS,
 };
 use nessa_types::http_origin::HttpOrigin;
 use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
@@ -487,10 +488,17 @@ fn founding_join() -> (Actor, Change) {
 }
 
 fn awaiting_first_join() -> EnterpriseRecord {
+    awaiting_first_join_with(identity().membership)
+}
+
+fn awaiting_first_join_with(membership: MembershipSource) -> EnterpriseRecord {
     EnterpriseRecord::served(ServedEnterprise {
         id: enterprise("ent-e"),
         name: EnterpriseName::new("Acme").unwrap(),
-        identity: identity(),
+        identity: IdentitySource {
+            membership,
+            ..identity()
+        },
         founder: None,
     })
 }
@@ -1882,6 +1890,24 @@ fn spec_entorg_034_first_join_needs_a_listed_active_person() {
         joined_by(&waiting, suspended),
         Decision::Refused(Refusal::AcceptanceStale)
     ));
+}
+
+#[test]
+fn spec_entorg_034_first_admin_can_act_before_a_directory_lists_anyone() {
+    for membership in [MembershipSource::Feed, MembershipSource::Listing] {
+        let waiting = invited(&awaiting_first_join_with(membership), "i1");
+        let first = Acceptance {
+            accepted_by: pa(),
+            ..acceptance(
+                "i1",
+                &o1(),
+                vec![joining(pa(), "sub-a"), joining(pb(), "sub-b")],
+            )
+        };
+        let founded = committed(joined_by(&waiting, first));
+        assert_eq!(founded.active_admins(), BTreeSet::from([pa()]));
+        assert_eq!(founded.standing(&pb()), Some(Standing::Suspended));
+    }
 }
 
 #[test]

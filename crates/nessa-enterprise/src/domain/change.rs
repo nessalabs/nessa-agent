@@ -760,14 +760,20 @@ fn join(mut draft: EnterpriseRecord, acceptance: &Acceptance, facts: &ChangeFact
     } else {
         ProviderListing::Listed
     };
+    let founder = (draft.admins == Admins::FirstToJoin).then_some(&acceptance.accepted_by);
     for joining in to_adopt {
         let standing = brought(joining);
+        let listing = if founder == Some(&joining.person) {
+            ProviderListing::Listed
+        } else {
+            provider_listing
+        };
         draft.people.insert(
             joining.person.clone(),
             PersonRecord::from_split_parts(
                 joining.person.clone(),
                 BTreeSet::from([joining.binding.clone()]),
-                provider_listing,
+                listing,
                 None,
                 None,
                 PersonName::unnamed(),
@@ -777,10 +783,8 @@ fn join(mut draft: EnterpriseRecord, acceptance: &Acceptance, facts: &ChangeFact
             ),
         );
     }
-    if draft.admins == Admins::FirstToJoin {
-        let founder = &acceptance.accepted_by;
-        let active = draft.people.get(founder).map(PersonRecord::admin_standing);
-        if !listed.contains(founder) || active != Some(Standing::Active) {
+    if let Some(founder) = founder {
+        if !listed.contains(founder) || draft.standing(founder) != Some(Standing::Active) {
             return Err(Refusal::AcceptanceStale);
         }
         draft.admins = Admins::Named(BTreeSet::from([founder.clone()]));
