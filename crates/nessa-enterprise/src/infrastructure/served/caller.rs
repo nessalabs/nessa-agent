@@ -3,8 +3,8 @@ use crate::application::{
     SessionRefused,
 };
 use crate::domain::{
-    CallerProof, Digest, EnterpriseId, EnterpriseRecord, Milliseconds, Nonce, Observed, OrgState,
-    Standing,
+    open_invite, CallerProof, Digest, EnterpriseId, EnterpriseRecord, Milliseconds, Nonce,
+    Observed, OrgState, Refusal, Standing,
 };
 use crate::infrastructure::caller_proof::{admin_intent, claim};
 use crate::infrastructure::wire::encode_bytes;
@@ -25,6 +25,12 @@ pub struct ServedCallerCheck {
     store: Arc<dyn EnterpriseStore>,
     sessions: Arc<dyn AdminSessions>,
     seen: Mutex<BTreeMap<(OrganizationId, Nonce), u64>>,
+}
+
+struct Holding {
+    record: EnterpriseRecord,
+    keys: Vec<DeviceKey>,
+    spent: Option<Refusal>,
 }
 
 impl ServedCallerCheck {
@@ -53,7 +59,8 @@ impl ServedCallerCheck {
         &self,
         organization: &OrganizationId,
         call: &Call,
-    ) -> Result<(EnterpriseRecord, Vec<DeviceKey>), CallerRefused> {
+        now_ms: u64,
+    ) -> Result<Holding, CallerRefused> {
         let holder = self
             .store
             .holder_of(organization)
@@ -62,10 +69,16 @@ impl ServedCallerCheck {
         let holder = match (holder, call) {
             (None, Call::Join { acceptance }) if &acceptance.organization == organization => {
                 let record = self.record(&acceptance.enterprise).await?;
-                return match record.invite(&acceptance.invite) {
-                    Some(_) => Ok((record, acceptance.keys.keys().to_vec())),
-                    None => Err(CallerRefused::Unauthenticated),
-                };
+                let invite = record.invite(&acceptance.invite);
+                if invite.is_none() {
+                    return Err(CallerRefused::Unauthenticated);
+                }
+                let spent = open_invite(invite, now_ms).err();
+                return Ok(Holding {
+                    record,
+                    keys: acceptance.keys.keys().to_vec(),
+                    spent,
+                });
             }
             (Some(holder), Call::Join { acceptance })
                 if &acceptance.organization != organization
@@ -85,7 +98,11 @@ impl ServedCallerCheck {
             .filter(|row| matches!(row.state(), OrgState::Joined | OrgState::Leaving))
             .ok_or(CallerRefused::Unauthenticated)?;
         let keys = row.keys().keys().to_vec();
-        Ok((record, keys))
+        Ok(Holding {
+            record,
+            keys,
+            spent: None,
+        })
     }
 
     fn first_use(
@@ -156,7 +173,11 @@ impl CallerCheck for ServedCallerCheck {
             .current(now_ms)
             .map_err(|_| CallerRefused::Unauthenticated)?;
         let organization = statement.organization().clone();
-        let (record, keys) = self.holding(&organization, &frame.call).await?;
+        let Holding {
+            record,
+            keys,
+            spent,
+        } = self.holding(&organization, &frame.call, now_ms).await?;
         let claimed = accept_enterprise_call(
             &verified,
             &OrgTrust {
@@ -195,6 +216,9 @@ impl CallerCheck for ServedCallerCheck {
             now_ms,
         ) {
             return Err(CallerRefused::Unauthenticated);
+        }
+        if let Some(refusal) = spent {
+            return Err(CallerRefused::Invite(refusal));
         }
         match (&frame.call, intent) {
             (Call::Admin { session, .. }, Some(intent)) => {

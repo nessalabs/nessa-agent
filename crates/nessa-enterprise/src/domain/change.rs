@@ -590,7 +590,7 @@ pub fn decide(
     }
 }
 
-fn open_invite(invite: Option<&Invite>, now_ms: u64) -> Result<&Invite, Refusal> {
+pub(crate) fn open_invite(invite: Option<&Invite>, now_ms: u64) -> Result<&Invite, Refusal> {
     let invite = invite.ok_or(Refusal::UnknownInvite)?;
     match invite.status(now_ms) {
         InviteStatus::Open => Ok(invite),
@@ -742,7 +742,7 @@ fn join(mut draft: EnterpriseRecord, acceptance: &Acceptance, facts: &ChangeFact
         held_people
             .get(&joining.person)
             .copied()
-            .unwrap_or(joining.standing)
+            .unwrap_or_else(|| joining.standing.min(Standing::Suspended))
     };
     let relaxed = acceptance.people.iter().any(|joining| {
         draft

@@ -717,9 +717,12 @@ fn oracle(
                         || joining.standing == Standing::Active
                 });
             let relaxed = acceptance.people.iter().any(|joining| {
-                let held = held_people
-                    .get(&joining.person)
-                    .unwrap_or(&joining.standing);
+                let brought = if joining.standing == Standing::Active {
+                    Standing::Active
+                } else {
+                    Standing::Suspended
+                };
+                let held = held_people.get(&joining.person).unwrap_or(&brought);
                 record
                     .standing(&joining.person)
                     .is_some_and(|here| here < *held)
@@ -1906,6 +1909,24 @@ fn spec_entorg_034_unknown_organization_keeps_the_standings_it_brings() {
         joined_by(&founded, stricter),
         Decision::Refused(Refusal::StandingRelaxed)
     ));
+}
+
+#[test]
+fn spec_entorg_034_removed_by_the_organization_joins_suspended() {
+    let waiting = invited(&awaiting_first_join(), "i1");
+    let first = Acceptance {
+        accepted_by: pa(),
+        ..acceptance(
+            "i1",
+            &o1(),
+            vec![
+                joining(pa(), "sub-a"),
+                joining_as(pb(), "sub-b", Standing::Removed),
+            ],
+        )
+    };
+    let founded = committed(joined_by(&waiting, first));
+    assert_eq!(founded.standing(&pb()), Some(Standing::Suspended));
 }
 
 #[test]

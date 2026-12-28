@@ -73,7 +73,7 @@ Acceptance          { invite: InviteId, enterprise: EnterpriseId, organization,
                       accepted_by: PersonId }
                     (`accepted_by` is the person who joined, one of `people` when they are
                     the enterprise's first admin; the frame's caller proof, section 6, is
-                    the only proof)
+                    the only proof. A person listed as Removed joins Suspended)
 Admins              FirstToJoin | Named([PersonId]) | OfOrganization(OrganizationId):
                     a new served enterprise waits for the first join (`FirstToJoin`), which
                     makes its `accepted_by` the only named admin
@@ -422,7 +422,9 @@ request hash covers it: a join has no separate proof.
    join installs. An organization the store does not hold may only `join`: the
    record of `acceptance.enterprise` must have `acceptance.invite`, in any state,
    and the signer must be one of `acceptance.keys`, since the store has no other
-   key for it. The join itself then refuses a used, withdrawn or expired invite.
+   key for it. A used, withdrawn or expired
+   invite is then refused with its own reason once the proof passes, before
+   the join is decided or audited.
    No such invite, no holder for another call, or a holder of the wrong kind is
    `unauthenticated` and writes nothing; a store that cannot be read is
    `unavailable`.
@@ -650,6 +652,8 @@ old one. An organization that fetched no view in that window fails TLS
   200 frame with its id, so `unauthenticated`, `not_allowed` and `unavailable` (a
   store fault, or the lease lost mid-call) are frames. A missing client
   certificate fails the handshake. Losing the lease closes the listener.
+  Anyone may connect, so serve holds a bounded number of connections, each for a
+  bounded time, and a bounded number of request bytes at once (`ServeLimits`).
   Each term start begins the leave finisher (ENT-1c-vii), reconciles the
   rotation audit and empties the nonce seen set. Serve neither reads nor
   refuses `NESSA_IDENTITY_*`; section 1's refusal is a served enterprise's

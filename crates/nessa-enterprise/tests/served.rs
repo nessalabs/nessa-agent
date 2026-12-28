@@ -718,6 +718,39 @@ async fn spec_entorg_034_unknown_organization_joins_with_an_invite() {
 }
 
 #[tokio::test]
+async fn spec_entorg_034_spent_invite_leaves_no_audit() {
+    let world = World::joined_a().await;
+    let inv_b = world.invite_for_b().await;
+    let signer = OrgSigner::from_seed(30);
+    let checker = world.checker(FakeAdminSessions::default());
+    let audited = || async { world.store.audit(&enterprise("ent-e")).await.unwrap().len() };
+    let before = audited().await;
+    let late = newcomer_frame(inv_b.as_str(), &signer, &signer, NONCE_1);
+    let mut late = late;
+    let expired_at = NOW + 60_000;
+    late.proof = seal_proof(ProofInput {
+        signer: &signer,
+        statement_org: &org("org-c"),
+        channel: CHANNEL_B,
+        aud: AUDIENCE,
+        request: late.request,
+        intent: None,
+        issued_at_ms: expired_at,
+        nonce: NONCE_1,
+    });
+    assert_eq!(
+        checker.check(&CHANNEL_B, &late, expired_at).await,
+        Err(CallerRefused::Invite(Refusal::InviteExpired))
+    );
+    let used = newcomer_frame("invite-1", &signer, &signer, NONCE_2);
+    assert_eq!(
+        checker.check(&CHANNEL_B, &used, NOW).await,
+        Err(CallerRefused::Invite(Refusal::InviteSpent))
+    );
+    assert_eq!(audited().await, before);
+}
+
+#[tokio::test]
 async fn spec_entorg_034_unknown_organization_needs_an_invite_and_its_own_keys() {
     let world = World::joined_a().await;
     let inv_b = world.invite_for_b().await;
@@ -1560,6 +1593,10 @@ async fn spawn_real_authority_server(
                                         Err(CallerRefused::Unauthenticated) => Answer::Error {
                                             code: ErrorCode::Unauthenticated,
                                             message: "unauthenticated".to_owned(),
+                                        },
+                                        Err(CallerRefused::Invite(refusal)) => Answer::Error {
+                                            code: ErrorCode::Refused(refusal),
+                                            message: refusal.as_str().to_owned(),
                                         },
                                         Err(CallerRefused::SessionInvalid) => Answer::Error {
                                             code: ErrorCode::SessionInvalid,

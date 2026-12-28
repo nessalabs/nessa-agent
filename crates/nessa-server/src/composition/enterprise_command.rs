@@ -16,7 +16,7 @@ use nessa_enterprise::domain::{
 use nessa_enterprise::infrastructure::cedar::CedarEnterprisePolicy;
 use nessa_enterprise::infrastructure::served::caller::ServedCallerCheck;
 use nessa_enterprise::infrastructure::served::oidc::OidcAdminSessions;
-use nessa_enterprise::infrastructure::served::server::{serve_on, ServedEndpoint};
+use nessa_enterprise::infrastructure::served::server::{serve_on, ServeLimits, ServedEndpoint};
 use nessa_enterprise::infrastructure::served::tls;
 use nessa_enterprise::infrastructure::signer::AuthoritySigner;
 use nessa_enterprise::infrastructure::sql::SqlEnterpriseStore;
@@ -302,6 +302,7 @@ async fn serve_leading(
         calls: Arc::new(calls),
         clock: clock.clone(),
         leading: leading.clone(),
+        limits: ServeLimits::default(),
         #[cfg(feature = "eval")]
         eval_boot: Some(eval_boot.clone()),
     });

@@ -28,7 +28,7 @@ use nessa_enterprise::infrastructure::cedar::CedarEnterprisePolicy;
 use nessa_enterprise::infrastructure::served::caller::ServedCallerCheck;
 use nessa_enterprise::infrastructure::served::client::ServedAuthority;
 use nessa_enterprise::infrastructure::served::oidc::OidcAdminSessions;
-use nessa_enterprise::infrastructure::served::server::{serve_on, ServedEndpoint};
+use nessa_enterprise::infrastructure::served::server::{serve_on, ServeLimits, ServedEndpoint};
 use nessa_enterprise::infrastructure::served::tls::{self, TlsRootPins};
 use nessa_enterprise::infrastructure::signer::{receive, AuthoritySigner};
 use nessa_enterprise::infrastructure::sql::{SqlEnterpriseStore, SCHEMA};
@@ -45,6 +45,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::Arc;
 use tempfile::TempDir;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::oneshot;
 use tokio_rustls::TlsConnector;
@@ -164,6 +165,17 @@ async fn start_replica(
     pki: &Pki,
     clock: Arc<TestClock>,
 ) -> RunningReplica {
+    start_limited_replica(dir, ep, wraps, pki, clock, ServeLimits::default()).await
+}
+
+async fn start_limited_replica(
+    dir: &Path,
+    ep: u64,
+    wraps: KeyWraps,
+    pki: &Pki,
+    clock: Arc<TestClock>,
+    limits: ServeLimits,
+) -> RunningReplica {
     let state_dir = dir.join("enterprise");
     nessa_local_storage::create_directory(&state_dir).unwrap();
     let ent_sql =
@@ -207,6 +219,7 @@ async fn start_replica(
         calls,
         clock,
         leading: Arc::new(move || leading_flag.load(Ordering::SeqCst)),
+        limits,
         #[cfg(feature = "eval")]
         eval_boot: None,
     });
@@ -862,6 +875,7 @@ async fn leadership_lost_mid_view_returns_unavailable() {
         calls,
         clock: clock.clone(),
         leading: Arc::new(move || leading_flag.load(Ordering::SeqCst)),
+        limits: ServeLimits::default(),
         #[cfg(feature = "eval")]
         eval_boot: None,
     });
@@ -879,4 +893,91 @@ async fn leadership_lost_mid_view_returns_unavailable() {
 
     let _ = tx.send(());
     let _ = task.await;
+}
+
+async fn stranger(
+    pki: &Pki,
+    addr: SocketAddr,
+) -> tokio_rustls::client::TlsStream<tokio::net::TcpStream> {
+    let dialing = tls::dialing_pinned(TlsRootPins::single(pki.root_spki)).unwrap();
+    let tcp = tokio::net::TcpStream::connect(addr).await.unwrap();
+    tokio_rustls::TlsConnector::from(dialing.config)
+        .connect("enterprise.example".try_into().unwrap(), tcp)
+        .await
+        .unwrap()
+}
+
+async fn answered(stream: &mut tokio_rustls::client::TlsStream<tokio::net::TcpStream>) -> String {
+    let mut out = Vec::new();
+    let _ = stream.read_to_end(&mut out).await;
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+#[tokio::test]
+async fn spec_entorg_025_stalled_stranger_is_dropped() {
+    let dir = TempDir::new().unwrap();
+    let pki = make_pki();
+    let replica = start_limited_replica(
+        dir.path(),
+        1,
+        wraps(),
+        &pki,
+        Arc::new(TestClock::default()),
+        ServeLimits {
+            connections: 1,
+            connection_time: std::time::Duration::from_millis(400),
+            ..ServeLimits::default()
+        },
+    )
+    .await;
+    let mut stalled = stranger(&pki, replica.addr).await;
+    stalled
+        .write_all(b"POST /call HTTP/1.1\r\nhost: a\r\ncontent-length: 10\r\n\r\n{")
+        .await
+        .unwrap();
+    let mut second = tokio::net::TcpStream::connect(replica.addr).await.unwrap();
+    assert!(matches!(second.read(&mut [0u8; 1]).await, Ok(0) | Err(_)));
+    assert_eq!(answered(&mut stalled).await, "");
+    let mut third = stranger(&pki, replica.addr).await;
+    third
+        .write_all(b"GET / HTTP/1.1\r\nhost: a\r\nconnection: close\r\n\r\n")
+        .await
+        .unwrap();
+    assert!(answered(&mut third).await.starts_with("HTTP/1.1 404"));
+    replica.stop().await;
+}
+
+#[tokio::test]
+async fn spec_entorg_025_bodies_at_once_are_bounded() {
+    let dir = TempDir::new().unwrap();
+    let pki = make_pki();
+    let replica = start_limited_replica(
+        dir.path(),
+        1,
+        wraps(),
+        &pki,
+        Arc::new(TestClock::default()),
+        ServeLimits {
+            body_bytes_at_once: 8,
+            ..ServeLimits::default()
+        },
+    )
+    .await;
+    for (body, status) in [("12345678", "400"), ("123456789", "503"), ("{}", "400")] {
+        let mut stream = stranger(&pki, replica.addr).await;
+        let length = body.len();
+        stream
+            .write_all(
+                format!("POST /call HTTP/1.1\r\nhost: a\r\nconnection: close\r\ncontent-length: {length}\r\n\r\n{body}")
+                    .as_bytes(),
+            )
+            .await
+            .unwrap();
+        let answer = answered(&mut stream).await;
+        assert!(
+            answer.starts_with(&format!("HTTP/1.1 {status}")),
+            "{answer}"
+        );
+    }
+    replica.stop().await;
 }

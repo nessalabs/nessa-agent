@@ -47,7 +47,7 @@ as several entries forever.
   Required scenarios: restart-keeps-bound-person-id, record-lost-with-link-refused, revision-rollback-refused, keyring-missing-with-link-refused, keyring-rotated-reaches-new-key-and-rollback-refused, link-lost-alone-repins, settings-change-updates-identity
 - **ENTID-012**: A person whose sign-in or provider gives no name is called "Unnamed person", and an organization with no name "Organization", never by an internal ID. A name the enterprise already holds is kept when a later sign-in gives none.
 
-- **ENTID-013** [property]: A person's id is derived from the sign-in they were first seen with, so every organization that sees the same sign-in gives the same id before any of them joins, and a person with an account at two organizations never stops the second from joining. Different sign-ins give different ids. A person an enterprise already holds keeps their id whatever sign-ins they add.
+- **ENTID-013** [property]: A person's id is derived from the sign-in they were first seen with, so every organization that sees the same sign-in gives the same id before any of them joins, and a person with an account at two organizations does not stop the second from joining by being held already (only ENTORG-034's standing rule can). Different sign-ins give different ids. A person an enterprise already holds keeps their id whatever sign-ins they add.
   Required scenarios: one-sign-in-is-one-person-everywhere, second-organization-joins-with-a-shared-person
 
 ## Plan

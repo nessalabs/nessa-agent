@@ -1,5 +1,5 @@
 use crate::application::{Call, Caller};
-use crate::domain::{Binding, Digest, IdentitySource, Nonce};
+use crate::domain::{Binding, Digest, IdentitySource, Nonce, Refusal};
 use async_trait::async_trait;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -20,6 +20,7 @@ pub enum CallerRefused {
     Unauthenticated,
     SessionInvalid,
     Unavailable,
+    Invite(Refusal),
 }
 
 #[async_trait]
