@@ -107,6 +107,8 @@ interface Prompt {
   readonly byReply: boolean
 }
 
+const BY_REPLY = { prompted_by: "agent_reply" } as const
+
 interface Call {
   readonly generation: number
   readonly sessionId: string | null
@@ -122,7 +124,7 @@ interface Call {
   stopWatching: (() => void) | null
   readonly order: string[]
   readonly heard: Map<string, Heard>
-  prompt: Prompt
+  promptHeard: string | null
   replyTold: boolean
   readonly acting: Set<Promise<void>>
   readonly heldAnswers: Set<string>
@@ -255,7 +257,7 @@ export class VoiceController {
       stopWatching: null,
       order: [],
       heard: new Map(),
-      prompt: { heard: null, byReply: false },
+      promptHeard: null,
       replyTold: false,
       acting: new Set(),
       heldAnswers: new Set(),
@@ -675,7 +677,7 @@ export class VoiceController {
         this.update(call, { hearing: "" })
         return
       case "response.created":
-        call.prompt = { heard: call.order.at(-1) ?? null, byReply: call.replyTold }
+        call.promptHeard = call.order.at(-1) ?? null
         call.responding = true
         call.responseSpeech = ""
         this.update(call, { saying: "" })
@@ -693,8 +695,10 @@ export class VoiceController {
         call.responding = false
         call.awaitingCreated = null
         const tools = completedCalls(event)
+        const prompt = { heard: call.promptHeard, byReply: promptedByReply(event) }
+        if (prompt.byReply && tools.length > 0) call.replyTold = true
         for (const tool of tools)
-          if (tool.name !== VoiceToolName.EndCall) this.act(call, tool, call.prompt)
+          if (tool.name !== VoiceToolName.EndCall) this.act(call, tool, prompt)
         if (tools.some((tool) => tool.name === VoiceToolName.EndCall)) {
           void this.endWhenDone(call)
           return
@@ -1040,7 +1044,11 @@ export class VoiceController {
     call.responding = true
     const eventId = `voice_response_${++call.responses}`
     call.awaitingCreated = eventId
-    call.connection?.send({ type: "response.create", event_id: eventId })
+    call.connection?.send({
+      type: "response.create",
+      event_id: eventId,
+      ...(call.replyTold ? { response: { metadata: BY_REPLY } } : {}),
+    })
     this.update(call)
   }
 
@@ -1075,6 +1083,12 @@ interface FunctionCall {
 function responseCompleted(event: RealtimeEvent): boolean {
   const response = event.response as { status?: unknown } | undefined
   return response?.status === "completed"
+}
+
+function promptedByReply(event: RealtimeEvent): boolean {
+  const response = event.response as
+    { metadata?: { prompted_by?: unknown } | null } | undefined
+  return response?.metadata?.prompted_by === BY_REPLY.prompted_by
 }
 
 function completedCalls(event: RealtimeEvent): FunctionCall[] {
