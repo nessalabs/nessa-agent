@@ -48,15 +48,7 @@ jobs:
           node-version: 24
       - name: Enable pinned pnpm
         id: pnpm
-        shell: bash
-        run: |
-          set -euo pipefail
-          corepack enable
-          for attempt in 1 2 3 4; do
-            if corepack install; then exit 0; fi
-            [ "$attempt" = 4 ] && exit 1
-            sleep $((attempt * 10))
-          done
+        uses: ./.github/actions/pnpm-setup
       - name: Audit root pnpm workspace
         if: ${{ !cancelled() && steps.pnpm.outcome == 'success' }}
         shell: bash
