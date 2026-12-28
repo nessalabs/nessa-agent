@@ -63,13 +63,34 @@ NESSA_ENTERPRISE_PUBLIC_ORIGIN=https://$NESSA_GATEWAY_ADDRESS:$NESSA_ENTERPRISE_
 ENTERPRISE
 }
 
+runs_release() {
+  local pid
+  pid=$(systemctl show --property MainPID --value "$1")
+  [ "${pid:-0}" != 0 ] || return 1
+  [ "$(readlink -f "/proc/$pid/exe")" = "/opt/nessa/$NESSA_VERSION/nessa" ]
+}
 
 serves_release() {
-  local pid
-  pid=$(systemctl show --property MainPID --value nessa-gateway.service)
-  [ "${pid:-0}" != 0 ] || return 1
-  [ "$(readlink -f "/proc/$pid/exe")" = "/opt/nessa/$NESSA_VERSION/nessa" ] || return 1
+  runs_release nessa-gateway.service || return 1
   curl --fail --silent --output /dev/null --max-time 5 "http://127.0.0.1:$GATEWAY_PORT/health"
+}
+
+enterprise_serves_release() {
+  runs_release nessa-enterprise.service || return 1
+  timeout 5 bash -c ": < /dev/tcp/127.0.0.1/$NESSA_ENTERPRISE_PORT" 2>/dev/null
+}
+
+write_front() {
+  cat > "$CADDYFILE" <<CADDY
+{
+  email $NESSA_ADMIN_EMAIL
+}
+$NESSA_GATEWAY_ADDRESS {
+  $1
+  reverse_proxy 127.0.0.1:$GATEWAY_PORT
+}
+CADDY
+  systemctl restart caddy.service
 }
 
 switch_front() {
@@ -80,17 +101,12 @@ switch_front() {
     [ "$asked" -lt 120 ] || return 1
     sleep 5
   done
-  cat > "$CADDYFILE" <<CADDY
-{
-  email $NESSA_ADMIN_EMAIL
-}
-$NESSA_GATEWAY_ADDRESS {
-  @health path /health
-  header @health X-Nessa-Release "$NESSA_VERSION"
-  reverse_proxy 127.0.0.1:$GATEWAY_PORT
-}
-CADDY
-  systemctl restart caddy.service
+  if [ -n "$NESSA_ENTERPRISE_NAME" ] && ! enterprise_serves_release; then
+    write_front ""
+    echo "waiting for the enterprise server; journalctl -u nessa-enterprise says why it does not start"
+    until enterprise_serves_release; do sleep 5; done
+  fi
+  write_front "header /health X-Nessa-Release \"$NESSA_VERSION\""
 }
 
 id -u nessa >/dev/null 2>&1 || useradd --system --home-dir /var/lib/nessa --create-home --shell /sbin/nologin nessa

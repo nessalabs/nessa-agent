@@ -263,6 +263,11 @@ therefore means the bundle is in place, the name resolves with a
 certificate, and a gateway of that release answers behind it. If the gateway
 does not come up within twenty minutes the script stops and the front keeps
 what it had.
+In a stack that names an enterprise, the front serves people as soon as the
+gateway answers, but the header waits until the enterprise server runs that
+release and listens. The setup script checks this once, each time the
+instance starts, and waits for as long as it takes: look again in the app after
+the server came up. `journalctl -u nessa-enterprise` says why it does not start.
 `/var/log/cloud-init-output.log` on the instance says why.
 
 The outputs name what the hosted gateway and the EC2 sandbox provider read:

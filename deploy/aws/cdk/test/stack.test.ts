@@ -787,8 +787,19 @@ test("[AWSDEP-006|test|brings-in-a-sandbox-root-before-it-starts] a gateway told
   )
 })
 
-function switched(gateway: string, health: string, start = "starts") {
-  const functions = ["serves_release", "switch_front"].map((name) => {
+function switched(
+  gateway: string,
+  health: string,
+  start = "starts",
+  enterprise = "none",
+) {
+  const functions = [
+    "runs_release",
+    "serves_release",
+    "enterprise_serves_release",
+    "write_front",
+    "switch_front",
+  ].map((name) => {
     const found = setupScript.match(
       new RegExp(`^${name}\\(\\) \\{\\n[\\s\\S]*?\\n\\}(?=\\n\\n)`, "m"),
     )
@@ -798,20 +809,33 @@ function switched(gateway: string, health: string, start = "starts") {
   const room = mkdtempSync(join(tmpdir(), "nessa-front-"))
   const harness = `
 set -euo pipefail
-NESSA_VERSION=0.3.0 NESSA_ADMIN_EMAIL=a@example.com NESSA_GATEWAY_ADDRESS=gw.example.com GATEWAY_PORT=7420
+NESSA_VERSION=0.3.0 NESSA_ADMIN_EMAIL=a@example.com NESSA_GATEWAY_ADDRESS=gw.example.com GATEWAY_PORT=7420 NESSA_ENTERPRISE_PORT=8443
+if [ "$ENTERPRISE" = none ]; then NESSA_ENTERPRISE_NAME=; else NESSA_ENTERPRISE_NAME=Acme; fi
 CADDYFILE="$ROOM/Caddyfile"
 polled() { wc -l < "$ROOM/polls" | tr -d " "; }
 : > "$ROOM/polls"
-front() { if [ -s "$CADDYFILE" ]; then echo written; else echo unwritten; fi; }
+front() {
+  if grep -qs X-Nessa-Release "$CADDYFILE"; then echo written
+  elif [ -s "$CADDYFILE" ]; then echo unnamed
+  else echo unwritten; fi
+}
 systemctl() {
   case "$1" in
-    show) echo poll >> "$ROOM/polls"; echo 41 ;;
+    show)
+      if [ "$5" = nessa-enterprise.service ]; then
+        echo poll >> "$ROOM/enterprise"
+        if [ "$ENTERPRISE" = stopped ] && [ "$(wc -l < "$ROOM/enterprise")" -lt 4 ]; then echo 0; else echo 42; fi
+      else echo poll >> "$ROOM/polls"; echo 41; fi ;;
     restart)
       echo "restart $2 front=$(front)" >> "$ROOM/log"
       if [ "$2" = nessa-gateway.service ] && [ "$START" = fails ]; then return 1; fi ;;
   esac
 }
 readlink() {
+  if [ "$2" = /proc/42/exe ]; then
+    if [ "$ENTERPRISE" = old ] && [ "$(wc -l < "$ROOM/enterprise")" -lt 4 ]; then echo /opt/nessa/0.2.2/nessa; else echo /opt/nessa/0.3.0/nessa; fi
+    return
+  fi
   case "$GATEWAY" in
     old) echo /opt/nessa/0.2.2/nessa ;;
     late) if [ "$(polled)" -lt 3 ]; then echo /opt/nessa/0.2.2/nessa; else echo /opt/nessa/0.3.0/nessa; fi ;;
@@ -819,6 +843,7 @@ readlink() {
   esac
 }
 curl() { [ "$HEALTH" = up ]; }
+timeout() { echo "$4" > "$ROOM/probe"; [ "$ENTERPRISE" != deaf ] || [ "$(wc -l < "$ROOM/enterprise")" -ge 4 ]; }
 sleep() { :; }
 ${functions.join("\n")}
 trap 'echo "refused polls=$(polled)" >> "$ROOM/log"' ERR
@@ -833,12 +858,16 @@ echo "switched polls=$(polled)" >> "$ROOM/log"
         GATEWAY: gateway,
         HEALTH: health,
         START: start,
+        ENTERPRISE: enterprise,
       },
     })
     const front = join(room, "Caddyfile")
     return {
       left: run.status,
       log: readFileSync(join(room, "log"), "utf8").trim().split("\n"),
+      probe: existsSync(join(room, "probe"))
+        ? readFileSync(join(room, "probe"), "utf8").trim()
+        : undefined,
       front: existsSync(front) ? readFileSync(front, "utf8") : undefined,
     }
   } finally {
@@ -876,13 +905,36 @@ test("[AWSDEP-011|test|the-health-answer-names-the-installed-release] the front 
     "restart caddy.service front=written",
     "switched polls=3",
   ])
-  assert.ok(late.front?.includes("@health path /health"))
-  assert.ok(late.front?.includes('header @health X-Nessa-Release "0.3.0"'))
+  assert.ok(late.front?.includes('header /health X-Nessa-Release "0.3.0"'))
   assert.ok(late.front?.includes("reverse_proxy 127.0.0.1:7420"))
 
   assert.ok(setupScript.includes("switch_front() {"))
   assert.ok(setupScript.endsWith("nessa-gateway.service\nswitch_front\n"))
   assert.ok(!setupScript.includes("restart caddy.service nessa-gateway.service"))
+})
+
+test("[AWSDEP-025|test|ready-waits-for-the-enterprise] the front serves people at once and names the release only when the enterprise server runs it too", () => {
+  for (const held of ["stopped", "old", "deaf"]) {
+    const waited = switched("new", "up", "starts", held)
+    assert.deepEqual(waited.log, [
+      "restart nessa-gateway.service front=unwritten",
+      "restart caddy.service front=unnamed",
+      "restart caddy.service front=written",
+      "switched polls=1",
+    ])
+    assert.equal(waited.left, 0)
+    assert.equal(waited.probe, ": < /dev/tcp/127.0.0.1/8443")
+  }
+
+  const running = switched("new", "up", "starts", "running")
+  assert.deepEqual(running.log, [
+    "restart nessa-gateway.service front=unwritten",
+    "restart caddy.service front=written",
+    "switched polls=1",
+  ])
+
+  const down = switched("new", "down", "starts", "running")
+  assert.equal(down.front, undefined)
 })
 
 test("[AWSDEP-002|test|private-and-encrypted] the database and the blobs are private, encrypted and reached over TLS", () => {
