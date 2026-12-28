@@ -57,6 +57,10 @@ impl Watched {
         news
     }
 
+    pub fn rests_are_known(&mut self) {
+        self.resting.clear();
+    }
+
     pub fn not_told(&mut self, news: News, now_ms: u64) {
         match news {
             News::Waits(waiting) => {

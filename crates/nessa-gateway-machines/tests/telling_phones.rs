@@ -293,6 +293,30 @@ async fn spec_phonealerts_007_a_look_that_fails_loses_nothing() {
 }
 
 #[tokio::test]
+async fn spec_phonealerts_008_an_end_a_connected_phone_saw_is_not_told_once_it_left() {
+    let mut stage = Stage::new();
+    *stage.world.ends.lock().unwrap() = Some(AlertKind::Finished);
+    stage.at(0, runs(&["a"])).await;
+    let here = connection(&stage, "phone");
+    assert_eq!(stage.at(1_000, runs(&[])).await, NOTHING);
+    drop(here);
+    assert_eq!(stage.look(3_000).await, NOTHING);
+}
+
+#[tokio::test]
+async fn spec_phonealerts_007_a_look_that_fails_waits_before_the_next_and_keeps_the_end() {
+    let mut stage = Stage::new();
+    *stage.world.ends.lock().unwrap() = Some(AlertKind::Finished);
+    stage.at(0, runs(&["a"])).await;
+    stage.at(1_000, runs(&[])).await;
+    *stage.world.unreadable.lock().unwrap() = true;
+    stage.world.now_ms.store(5_000, Ordering::SeqCst);
+    assert_eq!(stage.tells.look().await, Duration::from_secs(60));
+    *stage.world.unreadable.lock().unwrap() = false;
+    assert_eq!(stage.look(6_000).await, ["Finished a"]);
+}
+
+#[tokio::test]
 async fn spec_phonealerts_010_a_chat_that_rests_is_told_once() {
     let mut stage = Stage::new();
     *stage.world.ends.lock().unwrap() = Some(AlertKind::Failed);

@@ -19,6 +19,7 @@ use super::{
 
 const GATHERS: Duration = Duration::from_secs(1);
 const LOOKS_AGAIN: Duration = Duration::from_secs(60);
+const READS_AGAIN: Duration = Duration::from_secs(10);
 const LONGEST_ID: usize = 256;
 const MOST_DOUBLINGS: u32 = 5;
 
@@ -86,8 +87,9 @@ impl Told {
     }
 
     fn next_look_ms(&self, now_ms: u64) -> Option<u64> {
-        let quiet_ends = Some(self.quiet_until_ms).filter(|at| *at > now_ms);
-        quiet_ends.or_else(|| self.watched.next_rest_ms())
+        let to_come = |at: &u64| *at > now_ms;
+        let quiet_ends = Some(self.quiet_until_ms).filter(to_come);
+        quiet_ends.or_else(|| self.watched.next_rest_ms().filter(to_come))
     }
 }
 
@@ -170,10 +172,12 @@ impl TellsPhones {
             self.told.insert(phone.to_owned(), told);
             return;
         };
-        for news in told.watched.take(moment, now_ms) {
-            if self.connected.is_here(&credential) {
-                continue;
-            }
+        let news = told.watched.take(moment, now_ms);
+        if self.connected.is_here(&credential) {
+            told.watched.rests_are_known();
+            return;
+        }
+        for news in news {
             if now_ms < told.quiet_until_ms {
                 told.watched.not_told(news, now_ms);
                 continue;
@@ -183,6 +187,7 @@ impl TellsPhones {
                 Ok(None) => continue,
                 Err(Unreadable) => {
                     told.watched.not_told(news, now_ms);
+                    told.quiet_for(READS_AGAIN, now_ms);
                     continue;
                 }
             };
