@@ -33,12 +33,13 @@ model:
   config: tla/services/host/startup/OnboardingChoice.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-11-03T03:28:29.452Z
+  date: 2026-12-28T20:01:08.612Z
   config: tla/services/host/startup/OnboardingChoice.cfg
-  modelDigest: 35bc8671544dd1fb9743eae3c7f3ebac8ec88fe44c95e0734403216e03370488
-  states: 9
+  modelDigest: e0aea2cb595e1fae3cde45ace024920d1c664ef1add39e52545f8c8ab091179d
+  states: 17
   held:
-    - PickerHasReadyChoice
+    - PickerHoldsNoRuledOutChoice
+    - SummonNeedsAChoiceThatStood
     - CompletionHasChoice
   broke: []
   unchecked: []
