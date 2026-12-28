@@ -519,7 +519,6 @@
   font: inherit;
   font-size: var(--desktop-text-body);
   line-height: 1.5;
-  resize: none;
   outline: none;
 }
 

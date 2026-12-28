@@ -1187,7 +1187,6 @@ html
   color: var(--foreground);
   font: inherit;
   font-size: 12.5px;
-  resize: vertical;
 }
 
 .settings-input:focus-visible {
@@ -1205,7 +1204,6 @@ html
 
 .settings-input-wrapped {
   field-sizing: content;
-  resize: none;
   overflow-wrap: anywhere;
 }
 
@@ -1614,7 +1612,6 @@ html
   font-size: var(--desktop-text-read);
   letter-spacing: -0.005em;
   line-height: 1.55;
-  resize: none;
 }
 
 .settings-style-writer-field::placeholder {
