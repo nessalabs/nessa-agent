@@ -114,6 +114,10 @@
   );
 }
 
+[data-details] > .workspace-conversation .workspace-transcript {
+  scrollbar-width: none;
+}
+
 @container workspace-pane (width >= 860px) {
   [data-details] > .workspace-conversation {
     margin-inline-end: calc(20rem + 10px);
