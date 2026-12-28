@@ -10,7 +10,7 @@ use nessa_contract_sessions::methods::{
     SessionsSend, SessionsSetProfile, SessionsSteer, TurnsStop,
 };
 use nessa_conversation::application::{
-    error_code, AccessAction, ConversationError, SentFrom, SubmittedArtifact, SubmittedMessage,
+    error_code, ConversationError, SentFrom, SubmittedArtifact, SubmittedMessage,
 };
 use nessa_gateway_frame::testing::{
     admitted, ask, owner, owner_using, person, Happened, Said, SignedIn,
@@ -425,7 +425,6 @@ async fn spec_sessarea_086_the_door_is_asked_once_and_names_the_method() {
                     principal: "person".to_owned(),
                     chat: chat(),
                     request_id: "request".to_owned(),
-                    when_deleted: AccessAction::Act,
                 }]
             );
             assert_eq!(setup.kept.commands(), []);

@@ -98,7 +98,7 @@ async fn spec_ophone_002_a_phone_is_offered_to_have_its_answer_remembered() {
     .with_conversations(Arc::new(service))
     .with_permission_rules(rules.clone())
     .with_passive_read(
-        phone.receivers.clone(),
+        phone.paired_devices(),
         repository.clone(),
         Arc::new(EveryConversationGranted),
         conversation_test_support::access_policy(),

@@ -61,8 +61,8 @@ Sources, each quoted where a rule below rests on it:
 
 - **OPHONE-001**: A phone acts only while its credential and its signed purpose agree on owner, organization, membership, gateway and credential, its remembered receiver is the purpose's and agrees on owner, organization and credential and is active, the purpose names this gateway, and the gateway is in the purpose's organization.
   Required scenarios: current-linkage, broken-linkage, inactive-receiver, foreign-organization
-- **OPHONE-002**: While that holds, a phone is let in wherever its owner is: it starts a chat in any approval mode, its answers can be remembered, and it reads and administers a task board as its owner does. The checks that hold for the owner, such as whose chat a task's lead is and whose board it is, hold for the phone.
-  Required scenarios: a-phone-starts-a-chat-in-any-mode, a-phone-is-offered-to-have-its-answer-remembered, a-phone-does-with-its-owners-tasks-what-the-owner-may, a-lead-thread-the-phone-starts-or-names-keeps-its-viewer-checks
+- **OPHONE-002**: While that holds, a phone is let in wherever its owner is: it starts a chat in any approval mode, its answers can be remembered, and it reads and administers a task board as its owner does. The checks that hold for the owner, such as whose chat a task's lead is and whose board it is, hold for the phone. A phone is no paired device: it shares its owner's chats and folders, and uses what is shared with its owner, while a paired gateway or reader does neither.
+  Required scenarios: a-phone-is-no-paired-device, a-phone-shares-its-owners-chats, a-phone-starts-a-chat-in-any-mode, a-phone-is-offered-to-have-its-answer-remembered, a-phone-does-with-its-owners-tasks-what-the-owner-may, a-lead-thread-the-phone-starts-or-names-keeps-its-viewer-checks
 - **OPHONE-003**: Whether the phone still is its owner is asked for each request, and one that no longer is gets refused before the handler does anything.
   Required scenarios: a-request-is-refused-before-its-handler-once-the-phone-is-not-its-owner
 
@@ -70,6 +70,8 @@ Sources, each quoted where a rule below rests on it:
 
 - [x] `one-question` One permit and two forbids in place of the method list, and
   the phone's permissions from its owner's.
+- [x] `one-owner-path` `PairedDevices` alone says whether a credential is a paired
+  device, and for a phone it says no, so every handler treats it as its owner.
 
 ## Verification
 
@@ -79,7 +81,9 @@ Sources, each quoted where a rule below rests on it:
   `owner_phone_tasks.rs` in `crates/nessa-gateway/tests/conversation/`, with a really
   paired phone through the request admission and the handlers. That a phone holds
   each permission its owner does and that every method asks for one of them:
-  `spec_authz_008_phone_holds_what_its_owner_holds` in `owner_phone_policy.rs`.
+  `spec_authz_008_phone_holds_what_its_owner_holds` in `owner_phone_policy.rs`, where
+  a really paired phone is also asked for as a device. Sharing as the phone:
+  `crates/nessa-gateway-people/tests/chat_grants.rs`.
 - OPHONE-003: `crates/nessa-server/tests/composition/owner_phone_method_admission.rs`,
   over a native TLS connection. A follow ends in the same way:
   [FOLLOW-026](../gateway/following.md).

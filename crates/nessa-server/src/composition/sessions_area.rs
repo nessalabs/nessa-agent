@@ -2,8 +2,8 @@ use async_trait::async_trait;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_contract_sessions::{methods::names, shapes::*};
 use nessa_conversation::application::{
-    AccessAction, ConversationError, ConversationService, GrantedConversationRead,
-    PermissionRuleCatalog, ReadOpening,
+    ConversationError, ConversationService, GrantedConversationRead, PermissionRuleCatalog,
+    ReadOpening,
 };
 use nessa_gateway::product::{
     admission_code, admit_grant, admit_now, ChatAccess, NotRead, ProductRouteState,
@@ -31,7 +31,6 @@ pub(super) fn sessions(
     let routes = SessionsArea {
         door: door.clone(),
         call_door: door.clone(),
-        upload_door: door.clone(),
         views: door.clone(),
         times: door.clone(),
         places: door.clone(),
@@ -71,13 +70,8 @@ impl ChatDoor for Door {
         caller: &Caller,
         chat: ConversationId,
         request_id: String,
-        when_deleted: AccessAction,
     ) -> Result<Opened, Shut> {
-        match self
-            .0
-            .open(method, caller, &chat, request_id, when_deleted)
-            .await
-        {
+        match self.0.open(method, caller, &chat, request_id).await {
             Ok(acting) => Ok(Opened { chat, acting }),
             Err(code) => Err(Shut::told(code)),
         }
@@ -232,13 +226,6 @@ impl CallDoor for Door {
     }
 }
 
-#[async_trait]
-impl UploadDoor for Door {
-    async fn may_upload(&self, caller: &Caller, chat: &ConversationId) -> Result<(), Shut> {
-        self.0.may_upload(caller, chat).await.map_err(Shut::told)
-    }
-}
-
 #[rustfmt::skip]
 #[async_trait]
 impl FollowDoor for Door {
@@ -249,7 +236,6 @@ impl FollowDoor for Door {
     fn live_record_changes(&self) -> Option<watch::Receiver<u64>> { self.0.live_record_changes() }
     fn hold_live_record(&self, route: LiveRoute) -> Option<Box<dyn Send + 'static>> { self.0.hold_live_record(route.downcast_ref::<PeerLiveRecordSelection>()?.clone()) }
     async fn admit_list(&self, s: &AuthenticatedSession) -> Result<FollowListScope, &'static str> { self.0.admit_follow_list(s).await }
-    async fn admit_index_rows(&self, s: &AuthenticatedSession, ids: &[String]) -> Result<(), ConversationError> { self.0.admit_follow_index_rows(s, ids).await }
     fn access_policy_built_from(&self) -> String { self.0.access_policy_built_from() }
     async fn paired_grant_reach(&self, r: &str) -> Result<Option<Vec<PairedGrantEntry>>, ConversationError> { self.0.paired_grant_reach(r).await }
     async fn sees_shared_catalogue(&self, s: &AuthenticatedSession) -> Result<bool, ConversationError> { self.0.sees_shared_catalogue(s).await }

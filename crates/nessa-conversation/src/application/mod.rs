@@ -70,7 +70,7 @@ pub use launched_deletions::LaunchedDeletions;
 mod mcp_apps;
 mod metadata_target;
 mod setup_steps;
-pub use metadata_target::{load_conversation, load_conversations};
+pub use metadata_target::load_conversation;
 mod agent_switches;
 mod model_changes;
 mod owner_phone_policy;

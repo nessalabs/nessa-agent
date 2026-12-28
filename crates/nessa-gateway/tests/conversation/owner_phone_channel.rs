@@ -1,5 +1,4 @@
 use super::{fixture, ActualHolding};
-use crate::conversation::application::ConversationLimits;
 use crate::conversation::domain::{
     ChannelDefaults, ChannelName, ChannelNotes, ChannelPath, ChannelRequest, ChannelResources,
 };
@@ -99,8 +98,7 @@ async fn spec_ophone_002_a_phone_starts_a_chat_in_any_mode() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("gateway");
     nessa_local_storage::create_directory(&root).unwrap();
-    let (service, _, repository, _) = conversation_test_support::fixture_with_wiring(
-        ConversationLimits::default(),
+    let (service, _, repository, _, _) = conversation_test_support::mode_fixture_with_wiring(
         crate::conversation::application::ConversationWiring {
             commands: Some(command_store()),
             channels: Some(crate::conversation::application::ChannelsWiring {
@@ -169,7 +167,7 @@ async fn spec_ophone_002_a_phone_starts_a_chat_in_any_mode() {
     )
     .with_conversations(Arc::new(service))
     .with_passive_read(
-        phone.receivers.clone(),
+        phone.paired_devices(),
         repository,
         Arc::new(EveryConversationGranted),
         conversation_test_support::access_policy(),
@@ -187,15 +185,15 @@ async fn spec_ophone_002_a_phone_starts_a_chat_in_any_mode() {
             "00000000-0000-4000-8000-0000000000c3",
             json!({"projectId": ask.id().as_str(), "approvalMode": "auto"}),
         ),
+        (
+            "00000000-0000-4000-8000-0000000000c4",
+            json!({"projectId": ask.id().as_str(), "approvalMode": "full"}),
+        ),
     ] {
         let mut params = params;
         params["sessionId"] = json!(id);
         params["requestId"] = json!(id);
         let admitted = call(&state, &phone.session, id, "sessions.create", params).await;
-        assert_ne!(
-            admitted.error.map(|error| error.code).as_deref(),
-            Some("not_allowed"),
-            "{id}"
-        );
+        assert!(admitted.ok, "{id}: {admitted:?}");
     }
 }

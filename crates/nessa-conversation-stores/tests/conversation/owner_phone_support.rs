@@ -1,4 +1,7 @@
-use crate::{domain::ReceiverBinding, infrastructure::LocalReceiverAuthority};
+use crate::{
+    domain::ReceiverBinding,
+    infrastructure::{LocalReceiverAuthority, PairedDevices},
+};
 use nessa_auth_adapters::{
     cedar::CedarPolicyEvaluator,
     local::{BootstrapRequest, DeviceStore, RegistryFile, SignInStore},
@@ -42,6 +45,14 @@ pub struct Fixture {
     pub registry: Arc<SignInStore>,
     pub devices: Arc<DeviceStore>,
     pub receivers: Arc<LocalReceiverAuthority>,
+}
+impl Fixture {
+    pub fn paired_devices(&self) -> Arc<PairedDevices> {
+        Arc::new(PairedDevices::new(
+            self.receivers.clone(),
+            self.devices.clone(),
+        ))
+    }
 }
 pub async fn fixture() -> Fixture {
     let directory = tempfile::tempdir().unwrap();

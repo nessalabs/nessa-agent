@@ -53,7 +53,7 @@ Sources, each quoted where a rule below rests on it:
   orders Recents and the delete that takes a mark with its row then sit in one
   transaction.
 - `artifacts.markOpened` admits the same readers as `artifacts.list` (a
-  person's own window, one check `library_reader` in `read_access.rs` for
+  person's own window or phone, one check `library_reader` in `read_access.rs` for
   both) and the chat by Cedar `ArtifactRead`. Plan 3b asked for a Cedar
   forbid for guests; Cedar already refuses them: `guest_call.methods`
   permits only methods the manifest marks `guest`, and `artifacts.markOpened` is

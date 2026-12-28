@@ -4,7 +4,7 @@ use nessa_product_values::shapes::SessionErrorCode;
 use nessa_session_view::domain::ConversationId;
 
 use super::chat_access::ChatAccess;
-use super::read_access::{admit_command_target, admit_conversation};
+use super::read_access::admit_conversation;
 use super::state::ProductRouteState;
 use crate::conversation::application::{
     load_conversation, AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource,
@@ -28,14 +28,6 @@ impl ChatAccess {
             .map(|_| ())
     }
 
-    pub async fn may_upload(
-        &self,
-        caller: &Caller,
-        chat: &ConversationId,
-    ) -> Result<(), &'static str> {
-        admit_command_target(self.state(), caller.session(), chat, AccessAction::Act).await
-    }
-
     pub async fn may_call_about(
         &self,
         caller: &Caller,
@@ -47,7 +39,6 @@ impl ChatAccess {
             as_owner(caller)?;
         }
         self.reads(caller, chat).await?;
-        admit_command_target(state, session, chat, AccessAction::Act).await?;
         let Some((_, conversations, _)) = state.reads.passive_read.as_ref() else {
             return Err(SessionErrorCode::NotSupported.as_str());
         };
@@ -105,9 +96,7 @@ async fn admit_start(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
 ) -> Result<(), &'static str> {
-    if super::owner_phone::current(state, session).await?.is_some() {
-        return Ok(());
-    }
+    super::owner_phone::current(state, session).await?;
     let policy = state
         .reads
         .conversation_access

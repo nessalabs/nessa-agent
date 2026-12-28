@@ -585,7 +585,7 @@ pub(super) async fn phone_feed(policy: Arc<dyn OwnerPhonePolicyEvaluator>) -> Ph
         },
     )
     .with_passive_read(
-        phone.receivers.clone(),
+        phone.paired_devices(),
         repository,
         Arc::new(EveryConversationGranted),
         conversation_test_support::access_policy(),
@@ -596,7 +596,7 @@ pub(super) async fn phone_feed(policy: Arc<dyn OwnerPhonePolicyEvaluator>) -> Ph
         nessa_gateway_frame::FollowOpeners::new()
             .and(work_opener)
             .and(Arc::new(nessa_gateway_people::GrantsFollow::new(Some((
-                phone.receivers.clone(),
+                phone.paired_devices(),
                 Arc::new(EveryConversationGranted),
             ))))),
     );
@@ -686,40 +686,48 @@ async fn spec_follow_026_an_owner_phone_is_told_the_source_and_github_as_its_own
     client.close().await;
 }
 
+async fn an_owner_phones_follow_ends_when(
+    then: fn() -> Result<OwnerPhoneDecision, AccessError>,
+    code: &str,
+    again: bool,
+) {
+    let changed = Arc::new(AtomicBool::new(false));
+    let policy = ChangesItsMind {
+        policy: CedarOwnerPhonePolicyEvaluator::new().unwrap(),
+        changed: changed.clone(),
+        then,
+    };
+    let PhoneFeed {
+        state,
+        phone,
+        issues,
+        _directory,
+        ..
+    } = phone_feed(Arc::new(policy)).await;
+    let (board, author) = phone_owner(&phone);
+    let mut client = connect(state, &phone.session);
+    client.follow_issues("tasks", default_project()).await;
+    create(&issues, &board, &author, "default", "Before").await;
+    client.shown_with("tasks", "Before").await;
+    changed.store(true, Ordering::SeqCst);
+    create(&issues, &board, &author, "default", "After").await;
+    let told = client.told("tasks").await;
+    assert_eq!(told["event"], "follows.ended", "{told}");
+    assert_eq!(told["payload"]["refusal"]["code"], code, "{told}");
+    assert_eq!(told["payload"]["again"], again, "{told}");
+    client.close().await;
+}
+
 #[tokio::test]
 async fn spec_follow_026_an_owner_phones_follow_ends_once_the_phone_is_no_longer_its_owner() {
-    type Then = fn() -> Result<OwnerPhoneDecision, AccessError>;
-    let refused: Then = || Ok(OwnerPhoneDecision::Deny { rules: Vec::new() });
-    let unsure: Then = || Err(AccessError::Unavailable);
-    for (then, code, again) in [
-        (refused, "not_allowed", false),
-        (unsure, "unavailable", true),
-    ] {
-        let changed = Arc::new(AtomicBool::new(false));
-        let policy = ChangesItsMind {
-            policy: CedarOwnerPhonePolicyEvaluator::new().unwrap(),
-            changed: changed.clone(),
-            then,
-        };
-        let PhoneFeed {
-            state,
-            phone,
-            issues,
-            _directory,
-            ..
-        } = phone_feed(Arc::new(policy)).await;
-        let (board, author) = phone_owner(&phone);
-        let mut client = connect(state, &phone.session);
-        client.follow_issues("tasks", default_project()).await;
-        create(&issues, &board, &author, "default", "Before").await;
-        client.shown_with("tasks", "Before").await;
-        changed.store(true, Ordering::SeqCst);
-        create(&issues, &board, &author, "default", "After").await;
-        let told = client.told("tasks").await;
-        assert_eq!(refusal(&told), code, "{told}");
-        assert_eq!(told["payload"]["again"], again, "{told}");
-        client.close().await;
-    }
+    let refused = || Ok(OwnerPhoneDecision::Deny { rules: Vec::new() });
+    an_owner_phones_follow_ends_when(refused, "not_allowed", false).await;
+}
+
+#[tokio::test]
+async fn spec_follow_026_a_follow_that_can_not_learn_what_it_may_tell_is_asked_for_again() {
+    let unsure = || Err(AccessError::Unavailable);
+    an_owner_phones_follow_ends_when(unsure, "busy", true).await;
 }
 
 #[tokio::test]

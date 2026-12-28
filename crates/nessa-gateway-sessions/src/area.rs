@@ -8,7 +8,7 @@ use nessa_gateway_frame::Routes;
 use nessa_issues::application::IssueSources;
 
 use crate::answering::{AnsweringArea, Questions, Reviews};
-use crate::attachments::{AttachmentsArea, ServiceUploads, UploadDoor, Uploads};
+use crate::attachments::{AttachmentsArea, ServiceUploads, Uploads};
 use crate::changes::{ChangesArea, ChatChanges};
 use crate::companions::{ChatCompanions, CompanionsArea};
 use crate::conversation_service::{
@@ -36,7 +36,6 @@ use crate::webhook_places::{WebhookPlaces, WebhookPlacesArea};
 pub struct SessionsArea {
     pub door: Arc<dyn ChatDoor>,
     pub call_door: Arc<dyn CallDoor>,
-    pub upload_door: Arc<dyn UploadDoor>,
     pub views: Arc<dyn ChatViews>,
     pub times: Arc<dyn ReplyTimes>,
     pub places: Arc<dyn WebhookPlaces>,
@@ -236,10 +235,7 @@ impl SessionsArea {
             let in_pieces = SocketUploads::default();
             Arc::new(ServiceUploads { service, in_pieces }) as Arc<dyn Uploads>
         });
-        AttachmentsArea {
-            door: self.upload_door.clone(),
-            uploads,
-        }
+        AttachmentsArea { uploads }
     }
 
     pub fn running(&self) -> RunningArea {

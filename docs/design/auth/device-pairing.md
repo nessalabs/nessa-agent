@@ -594,7 +594,7 @@ their own there
 
 Ingress/egress byte limits and library buffer limits are distinct from a measured
 whole-connection memory bound. The corrected 4 KiB TLS ingress/egress handshake
-budgets and 4 KiB plaintext frame limit are enforced; final 128 KiB memory
+budgets and 8 KiB plaintext frame limit are enforced; final 128 KiB memory
 acceptance still requires accounting for retained TLS/config/codec allocations.
 
 | Row | Native client physical ordering | Required result | Enforcing evidence |
@@ -698,7 +698,7 @@ that disproves using the old wire ceiling as the proposed connection heap bound.
 | P65 | Fixed TLS 1.3/RPK handshake ingress or egress reaches its cumulative 4096-byte ceiling | The existing stream budget owner refuses before reading/writing any further wire bytes. No custom TLS parser, dependency bump or alternate clock/proof owner. Actual selected native handshake and OPAQUE enrollment remain accepted. Malformed oversized ALPN/fragmented input refuses; near-boundary complete ALPN heap amplification is measured separately | actual accepted enrollment and external near-boundary/oversized allocator cases; public NativeTransport ingress refusal; egress-at-ceiling is not currently proved at the public boundary. Prior private budget probes remain historical implementation evidence |
 
 The engineering correction initially sets the cumulative handshake wire ceiling
-to 4 KiB in each direction; it leaves the 4-KiB application frame and separate
+to 4 KiB in each direction; it leaves the 8-KiB application frame and separate
 KSF cost unchanged. The final connection heap/resident accounting remains open
 until the actual valid/hostile measurements and retained/cancelled worker classes
 are recorded. [Pinned rustls buffer-limit documentation](https://docs.rs/rustls/0.23.45/rustls/struct.ConnectionCommon.html#method.set_buffer_limit)

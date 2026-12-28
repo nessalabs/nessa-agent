@@ -12,8 +12,7 @@ use nessa_contract_sessions::methods::{
 };
 use nessa_conversation::application::ReviewError;
 use nessa_conversation::application::{
-    error_code, AccessAction, ConversationCaller, ConversationError, ListedPermissionRule,
-    RulePrincipal,
+    error_code, ConversationCaller, ConversationError, ListedPermissionRule, RulePrincipal,
 };
 use nessa_gateway_frame::testing::{admitted, ask, owner, person, Happened, Said, SignedIn};
 use nessa_gateway_frame::{AdmittedAs, Caller};
@@ -330,7 +329,6 @@ async fn spec_sessarea_086_the_door_is_asked_once_and_names_the_method() {
                     principal: "person".to_owned(),
                     chat: chat(),
                     request_id: request_id.to_owned(),
-                    when_deleted: AccessAction::Act,
                 }]
             );
             assert_eq!(setup.kept.came(), []);

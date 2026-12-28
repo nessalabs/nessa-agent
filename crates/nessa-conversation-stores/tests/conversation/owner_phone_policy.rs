@@ -426,3 +426,16 @@ async fn owner_phone_access_owner_availability_follows_canonical_classification(
         Err(ReadRefusal::Unverifiable)
     ));
 }
+
+#[tokio::test]
+async fn spec_ophone_002_a_phone_is_no_paired_device() {
+    use crate::application::{binding_of, ReceiverAuthority};
+    let f = fixture().await;
+    let devices = f.paired_devices();
+    let phone = f.session.context();
+    assert_eq!(binding_of(devices.as_ref(), phone).await.unwrap(), None);
+    let known = devices.resolve(phone.credential_id()).await.unwrap();
+    assert_eq!(known.as_ref(), Some(&f.receiver));
+    let device = binding_of(f.receivers.as_ref(), phone).await.unwrap();
+    assert_eq!(device.as_ref(), Some(&f.receiver));
+}

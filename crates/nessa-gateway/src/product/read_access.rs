@@ -3,11 +3,10 @@ use std::sync::Arc;
 use super::{conversation::conversation_id, socket::admit_grant, state::ProductRouteState};
 use crate::conversation::application::PublishedReview;
 use crate::conversation::application::{
-    binding_of, load_conversation, load_conversations, paired_facts, AccessAction,
-    AuditedReviewSelection, CommandStanding, ConversationAccessPolicyEvaluator, ConversationError,
-    GrantUse, GrantedConversationRead, PairedAccess, PairedParty, PairedRefusal, Reader,
-    ReceiverBinding, RequestShape, ReviewNoticeAuditCause, ReviewNoticeAuditFailure,
-    SelectReviewNotice, SharedRefusal, SharedUse,
+    binding_of, paired_facts, AccessAction, AuditedReviewSelection, CommandStanding,
+    ConversationAccessPolicyEvaluator, GrantUse, GrantedConversationRead, PairedAccess,
+    PairedParty, PairedRefusal, Reader, ReceiverBinding, RequestShape, ReviewNoticeAuditCause,
+    ReviewNoticeAuditFailure, SelectReviewNotice, SharedRefusal, SharedUse,
 };
 use crate::product::method_list::action_for_method;
 use nessa_agent_domain::agent_execution::{
@@ -34,15 +33,6 @@ pub(super) async fn paired_binding(
         .map_err(refusal_code)
 }
 
-pub(super) async fn reader(
-    state: &ProductRouteState,
-    session: &AuthenticatedSession,
-) -> Result<Reader, &'static str> {
-    catalogue_reader(state, session)
-        .await
-        .map(|scope| scope.reader)
-}
-
 pub(super) struct CatalogueReader {
     pub reader: Reader,
     pub owner: PrincipalId,
@@ -53,14 +43,7 @@ pub(super) async fn catalogue_reader(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
 ) -> Result<CatalogueReader, &'static str> {
-    if let Some(phone) = super::owner_phone::current(state, session).await? {
-        let owner = phone.receiver().owner_id.clone();
-        return Ok(CatalogueReader {
-            reader: Reader::OwnerPhone(Box::new(phone)),
-            owner,
-            policy: None,
-        });
-    }
+    super::owner_phone::current(state, session).await?;
     Ok(match paired_binding(state, session).await? {
         Some(binding) => CatalogueReader {
             reader: Reader::PairedDevice {
@@ -88,8 +71,8 @@ pub(super) async fn library_reader(
     session: &AuthenticatedSession,
 ) -> Result<(), &'static str> {
     match catalogue_reader(state, session).await?.reader {
-        Reader::Owner | Reader::OwnerPhone(_) => Ok(()),
-        Reader::PairedDevice { .. } => Err("not_allowed"),
+        Reader::Owner => Ok(()),
+        _ => Err("not_allowed"),
     }
 }
 
@@ -123,6 +106,9 @@ pub(super) async fn may_see_review(
     session: &AuthenticatedSession,
     review: &PublishedReview,
 ) -> Result<ReviewNoticeVisibility, ReviewNoticeAuditFailure> {
+    if super::owner_phone::current(state, session).await.is_err() {
+        return Ok(ReviewNoticeVisibility::Hidden);
+    }
     match paired_binding(state, session).await {
         Ok(Some(_)) => {
             let Ok(id) = conversation_id(&review.conversation_id) else {
@@ -220,20 +206,7 @@ pub(super) async fn admit_conversation(
     session: &AuthenticatedSession,
     id: &ConversationId,
 ) -> Result<Option<GrantedConversationRead>, &'static str> {
-    let reader = reader(state, session).await?;
-    if let Reader::OwnerPhone(phone) = &reader {
-        let Some((_, conversations, _)) = state.reads.passive_read.as_ref() else {
-            return Err("busy");
-        };
-        let target = load_conversation(conversations.as_ref(), id)
-            .await
-            .map_err(|_| "busy")?
-            .ok_or("session_not_found")?;
-        return phone
-            .admit_conversation(&target, AccessAction::Read)
-            .map(|()| None)
-            .map_err(refusal_code);
-    }
+    super::owner_phone::current(state, session).await?;
     let Some(binding) = paired_binding(state, session).await? else {
         return Ok(None);
     };
@@ -302,76 +275,13 @@ pub(super) async fn peer_artifact_read(
         .map_err(paired_code)
 }
 
-pub(super) async fn admit_command_target(
-    state: &ProductRouteState,
-    session: &AuthenticatedSession,
-    id: &ConversationId,
-    when_deleted: AccessAction,
-) -> Result<(), &'static str> {
-    let Reader::OwnerPhone(phone) = reader(state, session).await? else {
-        return Ok(());
-    };
-    let Some((_, repository, _)) = state.reads.passive_read.as_ref() else {
-        return Err("busy");
-    };
-    if let Some(target) = load_conversation(repository.as_ref(), id)
-        .await
-        .map_err(|_| "busy")?
-    {
-        let action = if target.deletion().is_some() {
-            when_deleted
-        } else {
-            AccessAction::Act
-        };
-        phone
-            .admit_conversation(&target, action)
-            .map_err(refusal_code)?;
-    }
-    Ok(())
-}
-
-pub(super) async fn admit_index_rows<'a>(
-    state: &ProductRouteState,
-    session: &AuthenticatedSession,
-    ids: impl IntoIterator<Item = &'a str>,
-) -> Result<(), ConversationError> {
-    let Some(phone) = super::owner_phone::current(state, session)
-        .await
-        .map_err(|_| ConversationError::Metadata)?
-    else {
-        return Ok(());
-    };
-    let Some((_, repository, _)) = state.reads.passive_read.as_ref() else {
-        return Err(ConversationError::Metadata);
-    };
-    let ids: Vec<ConversationId> = ids
-        .into_iter()
-        .map(conversation_id)
-        .collect::<Result<_, _>>()?;
-    let targets = load_conversations(repository.as_ref(), &ids).await?;
-    for target in targets {
-        let target = target.ok_or(ConversationError::Metadata)?;
-        phone
-            .admit_entry(
-                target.owner(),
-                target.app_namespace(),
-                target.deletion().is_some(),
-            )
-            .map_err(|_| ConversationError::Metadata)?;
-    }
-    Ok(())
-}
-
 pub(super) async fn admit_list(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
 ) -> Result<CatalogueReader, &'static str> {
     let scope = catalogue_reader(state, session).await?;
-    match &scope.reader {
-        Reader::OwnerPhone(phone) => phone
-            .admit_catalogue(&phone.receiver().owner(), AccessAction::List)
-            .map_err(refusal_code)?,
-        Reader::PairedDevice { receiver_id } => PairedAccess::new(
+    if let Reader::PairedDevice { receiver_id } = &scope.reader {
+        PairedAccess::new(
             scope
                 .policy
                 .as_deref()
@@ -384,8 +294,7 @@ pub(super) async fn admit_list(
             },
         )
         .admit_catalogue(AccessAction::List)
-        .map_err(paired_code)?,
-        Reader::Owner => {}
+        .map_err(paired_code)?;
     }
     Ok(scope)
 }
@@ -432,9 +341,7 @@ pub(super) async fn admit_request(
         admit_grant(state, session, action).await?;
         Ok(Initiation::owner())
     };
-    if super::owner_phone::current(state, session).await?.is_some() {
-        return as_owner().await;
-    }
+    super::owner_phone::current(state, session).await?;
     if admit_paired_read(state, session, method).await? {
         return Ok(Initiation::owner());
     }

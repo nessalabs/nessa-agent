@@ -31,5 +31,5 @@ pub use running::{KeptRunning, RunningChat};
 pub use sending::{KeptNote, KeptSending, KeptTurn, SentChat, StandInTimes};
 pub use step_agents::{KeptStepAgents, StepFault};
 pub use upkeep::{Chat, Fault, KeptUpkeep};
-pub use uploads::{StandInUploadDoor, StandInUploads, EXPIRES_AT_MS};
+pub use uploads::{StandInUploads, EXPIRES_AT_MS};
 pub use webhook_places::{PlaceAsked, StandInPlaces};

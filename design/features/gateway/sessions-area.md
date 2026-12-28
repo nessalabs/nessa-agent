@@ -163,8 +163,8 @@ use a temporary folder where the real store needs one.
   Required scenarios: same-as-the-service, not-theirs, git-said
 - **SESSAREA-067**: A guide is kept for the version it was written for. A guide that was sent and not answered may have been kept, and so may one of a chat that is not found: the chat may have gone while its guide was kept.
   Required scenarios: kept-and-told, lost-answer
-- **SESSAREA-068**: An upload is begun only in a chat the door lets this caller act in. A file the chat holds needs none. Each refusal has its code; only a missing record leaves open whether a ticket was given.
-  Required scenarios: stored-or-ticket, door-shut, codes
+- **SESSAREA-068**: An upload is begun only in a chat this caller may act in, which the upload service asks before it gives a ticket. A file the chat holds needs none. Each refusal has its code; only a missing record leaves open whether a ticket was given.
+  Required scenarios: stored-or-ticket, codes
 - **SESSAREA-069**: A file arrives in pieces, in order, under its ticket, whichever connection a piece comes on. A piece out of order ends the upload. A repeat of the last piece, whose file was kept, comes out of order, under a ticket that is spent, or while too many uploads run, so each of those is unknown. Any other refused piece kept nothing, unless its record is missing, the store gave no answer, the chat went meanwhile or the upload broke off without an end.
   Required scenarios: arrives, out-of-order, whole-file-again, too-few-bytes, unknown-ticket, not-a-piece
 - **SESSAREA-070**: Through a running gateway, a person's app makes a project once, changes its agent, its coordinator and its home, reads its icon, copies its folder into a twin, reads its change and keeps a guide for it, and attaches a picture whose pieces come on two connections. The agent sees that picture.
@@ -253,9 +253,9 @@ use a temporary folder where the real store needs one.
   the gateway runs an agent is the service's alone to say.
 - `changes`: `ChatChanges` and its four handlers. The service asks Cedar and
   records the decision itself, so there is no door.
-- `attachments`: `UploadDoor` (may this caller act in the chat), `Uploads` and
-  two handlers. A ticket is the whole authority for a piece, so a piece asks no
-  door. The area keeps the uploads in progress, one set for the gateway.
+- `attachments`: `Uploads` and two handlers. The service asks whether the caller may
+  act in the chat, so there is no door. A ticket is the whole authority for a
+  piece. The area keeps the uploads in progress, one set for the gateway.
 - `sending`: `NewChats` (create, look up, fork, profile), `Turns` (submit, stop,
   look either up), `Notes` and nine handlers. `ReplyTimes` starts the clock for
   the first word. A command takes a `Commanded`: the chat as the door opened it,
@@ -376,7 +376,7 @@ use a temporary folder where the real store needs one.
 | SESSAREA-063, 065 | `src/conversation_service/projects.rs`, `tests/projects.rs`, `tests/projects_and_changes_contract.rs`, `src/projects/request_tests.rs` |
 | SESSAREA-064 | `src/projects/icon.rs`, `tests/projects.rs`, `tests/projects_and_changes_contract.rs` |
 | SESSAREA-066, 067 | `tests/changes.rs`, `tests/projects_and_changes_contract.rs` |
-| SESSAREA-068, 069 | `tests/uploads.rs`, `tests/uploads_contract.rs`, `src/attachments/answers_tests.rs`; the door behind them in `crates/nessa-gateway/tests/attachments/gateway.rs` |
+| SESSAREA-068, 069 | `tests/uploads.rs`, `tests/uploads_contract.rs`, `src/attachments/answers_tests.rs`; whose chat it is, in `crates/nessa-gateway/tests/attachments/gateway.rs` |
 | SESSAREA-070 | `verification/eval/turns/stories/sessarea-a-project-its-change-and-a-picture.ts` |
 | SESSAREA-080, 085 | `tests/sending_and_answering_contract.rs` |
 | SESSAREA-081 to 084 | `tests/sending.rs` |

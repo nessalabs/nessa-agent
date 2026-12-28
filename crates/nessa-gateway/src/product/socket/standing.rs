@@ -261,10 +261,8 @@ pub async fn admit_now(
             Err(_) => Err("busy"),
         };
     }
-    let phone = crate::product::owner_phone::current(state, &current).await?;
-    if phone.is_some()
-        || !crate::product::read_access::admit_paired_read(state, &current, method).await?
-    {
+    crate::product::owner_phone::current(state, &current).await?;
+    if !crate::product::read_access::admit_paired_read(state, &current, method).await? {
         admit_grant(
             state,
             &current,

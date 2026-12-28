@@ -14,7 +14,6 @@ use nessa_contract_sessions::shapes::{
     SessionsSetApprovalModeParams, SessionsSetApprovalModeResult, SessionsSetModelParams,
     SessionsSetModelResult, SessionsStartFreshParams, TurnsRemoveParams,
 };
-use nessa_conversation::application::AccessAction;
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_product_values::shapes::{ApprovalMode as WireMode, SessionMutationResult};
 use nessa_product_values::{Method, ReadBack, SharedRefusal};
@@ -101,8 +100,7 @@ impl RunningArea {
     where
         M::Error: ReadBack,
     {
-        let when_deleted = AccessAction::Act;
-        open::<M>(self.door.as_ref(), caller, chat, request_id, when_deleted)
+        open::<M>(self.door.as_ref(), caller, chat, request_id)
             .await
             .map_err(NotOpened::told)
     }

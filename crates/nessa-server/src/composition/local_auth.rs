@@ -111,7 +111,7 @@ use nessa_conversation_stores::infrastructure::{
 use nessa_conversation_stores::infrastructure::{
     CedarConversationAccessPolicy, DurableReviewNoticeAudit, LocalConversationStore,
     LocalReceiverAuthority, MonotonicReviewNoticeClock, NessaCatalogueReadSource,
-    NessaRecordReadSource,
+    NessaRecordReadSource, PairedDevices,
 };
 use nessa_data::local::OpenError;
 use nessa_gateway_cloud::nessa_cloud::{builders::PageKeysNotReady, publish::Approvers};
@@ -2434,7 +2434,8 @@ async fn conversations(
             &channels_path,
         ),
     ));
-    let receivers: Arc<dyn ReceiverAuthority> = receivers;
+    let receivers: Arc<dyn ReceiverAuthority> =
+        Arc::new(PairedDevices::new(receivers, credential_devices.clone()));
     let attachments = super::attachments::attachments(
         &directory
             .parent()

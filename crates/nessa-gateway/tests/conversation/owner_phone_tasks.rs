@@ -67,7 +67,7 @@ async fn spec_ophone_002_a_phone_does_with_its_owners_tasks_what_the_owner_may()
         },
     )
     .with_passive_read(
-        phone.receivers.clone(),
+        phone.paired_devices(),
         repository,
         Arc::new(EveryConversationGranted),
         conversation_test_support::access_policy(),
@@ -222,8 +222,7 @@ async fn spec_ophone_002_a_lead_thread_the_phone_starts_or_names_keeps_its_viewe
     ));
     let root = directory.path().join("gateway");
     nessa_local_storage::create_directory(&root).unwrap();
-    let (service, provider, repository, _) = conversation_test_support::fixture_with_wiring(
-        ConversationLimits::default(),
+    let (service, provider, repository, _, _) = conversation_test_support::mode_fixture_with_wiring(
         crate::conversation::application::ConversationWiring {
             commands: Some(super::channel::command_store()),
             channels: Some(crate::conversation::application::ChannelsWiring {
@@ -316,7 +315,7 @@ async fn spec_ophone_002_a_lead_thread_the_phone_starts_or_names_keeps_its_viewe
     )
     .with_conversations(service.clone())
     .with_passive_read(
-        phone.receivers.clone(),
+        phone.paired_devices(),
         repository,
         Arc::new(EveryConversationGranted),
         conversation_test_support::access_policy(),

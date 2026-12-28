@@ -32,7 +32,7 @@ mod webhook_places;
 
 pub use answering::{AnsweringArea, Asked, Questions, Range, Reviews, Shown};
 pub use area::SessionsArea;
-pub use attachments::{AttachmentsArea, Piece, ServiceUploads, UploadDoor, Uploads};
+pub use attachments::{AttachmentsArea, Piece, ServiceUploads, Uploads};
 pub use changes::{ChangesArea, ChangesRefused, ChatChanges};
 pub use companions::{
     ChatCompanions, CompanionFailed, CompanionsArea, MAX_AT_BYTES, MAX_STATUS_CHARS,
