@@ -70,12 +70,12 @@ function HandOff({ sessionId, onClose }: Props) {
       initialFocus={field}
       onReturnFocus={() => focusSessionRow(sessionId) || focusHandoffs()}
       onOpenChange={(open) => {
-        if (!open && !isBusy) onClose()
+        if (!open && !isSending) onClose()
       }}
       data-handover-dialog="hand-off"
       footer={
         <>
-          <Button variant="tinted" size="30" disabled={isBusy} onClick={onClose}>
+          <Button variant="tinted" size="30" disabled={isSending} onClick={onClose}>
             Cancel
           </Button>
           <Button

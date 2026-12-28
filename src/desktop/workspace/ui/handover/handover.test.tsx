@@ -248,4 +248,27 @@ describe("the Hand off dialog", () => {
     expect(dialog()?.querySelector("input")?.value).toBe("alex")
     expect(dialog()?.textContent).toContain("Hand Off")
   })
+
+  it("[HANDOVER-020|test|leaving-while-the-key-is-read] can be left while the key is looked up, and then sends nothing", async () => {
+    const { accountKey, around } = keyless({ hasRecoveryCode: true })
+    let answer = () => {}
+    const held = new Promise<void>((done) => (answer = done))
+    const standing = accountKey.standing.bind(accountKey)
+    accountKey.standing = async () => {
+      await held
+      return standing()
+    }
+    const page = await handedWindow(root, () => around(<HandoverDialogHost />))
+    await open(page)
+    await send("alex")
+    expect(dialog()?.textContent).toContain("Waiting for your key…")
+    const cancel = [...(dialog()?.querySelectorAll("button") ?? [])].find(
+      (each) => each.textContent === "Cancel",
+    )
+    await act(async () => cancel?.click())
+    expect(dialog()).toBe(null)
+    await act(async () => answer())
+    await act(() => settle())
+    expect(page.start).not.toHaveBeenCalled()
+  })
 })
