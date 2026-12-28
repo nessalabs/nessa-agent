@@ -14,7 +14,7 @@ export const appearancePage = {
         {
           id: "color-scheme",
           label: "Light or dark",
-          keywords: "theme mode night day system",
+          keywords: "theme colour color mode night day system",
         },
       ],
     },

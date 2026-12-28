@@ -90,7 +90,7 @@ colours in OKLab and derives the three theme colours from them, the edge from
 the colour both vivid and plentiful, the light from above in its hue, the
 light from below from a second hue or an analogous one, neutral for a
 colourless picture, all held within the built-in themes' ranges; the palette
-shows in the Customize menu, and the theme tints the window, over the chosen
+shows in the Customize menu, and the theme tints the window, over the
 light theme and fading in, unless "Tint app from picture" is turned off; the same picture shows as a quiet, still sliver at the top of each conversation pane — `HeaderSliver`, one decoded file shared by every reader in the window, a GIF moving only in the focused pane — unless Settings › Appearance › Header › "Show picture in conversations" is off), the greeting
 by the hour (`model/greeting.ts`)
 and the composer (`ui/composer.tsx`), which takes text but cannot send, and says so on its send button, until conversations
