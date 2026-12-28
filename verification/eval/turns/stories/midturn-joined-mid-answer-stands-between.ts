@@ -49,7 +49,9 @@ export default story(
     })
     const seen = await sendFromDock(client, conversationId, dock, FIRST)
     await window.page.getByText(BEFORE).first().waitFor({ timeout: STEP_MS })
-    await sendFromDock(client, conversationId, dock, JOINED)
+    const box = dock.locator("[data-composer-field]")
+    await box.fill(JOINED)
+    await box.press("Enter")
     await window.page.getByText(AFTER).first().waitFor({ timeout: STEP_MS })
 
     const wanted = [FIRST, BEFORE, JOINED, AFTER]
