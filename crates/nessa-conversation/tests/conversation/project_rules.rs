@@ -3814,6 +3814,7 @@ async fn project_with_chat(
             chat.clone(),
             caller("org", principal, &format!("create-{seed}")),
             crate::application::RequestedConversation {
+                side_of: None,
                 agent: None,
                 model: None,
                 approval_mode: None,
