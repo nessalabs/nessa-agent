@@ -30,7 +30,7 @@ use nessa_artifacts_core::{
 };
 use nessa_auth_ports::{
     application::{group_admin::GroupResources, ports::AccessError},
-    domain::{GroupRefusal, Owner},
+    domain::{GroupRefusal, OrganizationId, Owner},
 };
 use nessa_conversation_core::ConversationId;
 use nessa_data::{params, Dialect, SqlError, SqlStore, Tx};
@@ -1487,11 +1487,14 @@ impl ArtifactRecords for SqlArtifactRecords {
 
     async fn facets(
         &self,
+        organization: Option<OrganizationId>,
         name_holds: Option<FoldedName>,
         bound: FacetsBound,
     ) -> Result<Option<Vec<LibraryFacet>>, RecordsError> {
-        self.read_with(move |tx| library::facets(tx, name_holds.as_ref(), bound))
-            .await
+        self.read_with(move |tx| {
+            library::facets(tx, organization.as_ref(), name_holds.as_ref(), bound)
+        })
+        .await
     }
 
     async fn mark_opened(&self, mark: OpenedMark) -> Result<Marked, RecordsError> {

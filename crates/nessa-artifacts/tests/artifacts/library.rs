@@ -33,6 +33,7 @@ async fn walk(
     limit: usize,
 ) -> Vec<ListedArtifact> {
     let walk = LibraryWalk {
+        organization: None,
         person: person.into(),
         order,
         limit,
@@ -195,6 +196,7 @@ async fn spec_artstore_021_recents_page_through_ties_without_a_repeat_or_a_gap()
         assert_eq!(seen, expected, "{}", world.kind);
         for (limit, more) in [(6, true), (7, false)] {
             let walk = LibraryWalk {
+                organization: None,
                 person: "ann".into(),
                 order: LibraryOrder::Recent { below: None },
                 limit,
@@ -215,7 +217,12 @@ async fn spec_artstore_022_facets_name_each_kind_and_app_that_exists() {
             app: ExtensionAppId::new("charts").unwrap(),
         };
         world.store.write("page".into(), write).await.unwrap();
-        let facets = world.store.facets(None, ROOMY).await.unwrap().unwrap();
+        let facets = world
+            .store
+            .facets(None, None, ROOMY)
+            .await
+            .unwrap()
+            .unwrap();
         let mut kinds: Vec<(&str, bool)> = facets
             .iter()
             .map(|facet| (facet.media_type.as_str(), facet.app.is_some()))
@@ -230,7 +237,13 @@ async fn spec_artstore_022_facets_name_each_kind_and_app_that_exists() {
         let named = |holds: &str| {
             let holds = FoldedName::of(holds);
             let store = world.store.clone();
-            async move { store.facets(Some(holds), ROOMY).await.unwrap().unwrap() }
+            async move {
+                store
+                    .facets(None, Some(holds), ROOMY)
+                    .await
+                    .unwrap()
+                    .unwrap()
+            }
         };
         assert_eq!(named("οδος").await.len(), 1, "{}", world.kind);
         assert_eq!(named("CHART").await.len(), 1);
@@ -244,7 +257,7 @@ async fn spec_artstore_022_facets_name_each_kind_and_app_that_exists() {
             },
             FacetsBound { facets: 1, ..ROOMY },
         ] {
-            assert_eq!(world.store.facets(None, bound).await.unwrap(), None);
+            assert_eq!(world.store.facets(None, None, bound).await.unwrap(), None);
         }
     }
 }
@@ -265,7 +278,9 @@ async fn spec_artstore_020_a_place_past_every_row_reads_from_the_start() {
         ] {
             assert_eq!(walk(&world, "ann", order, 10).await.len(), 1);
         }
-        let facets = world.store.facets(Some(FoldedName::of("pl\0an")), ROOMY);
+        let facets = world
+            .store
+            .facets(None, Some(FoldedName::of("pl\0an")), ROOMY);
         assert_eq!(facets.await.unwrap(), Some(Vec::new()), "{}", world.kind);
     }
 }
@@ -307,6 +322,86 @@ async fn spec_artstore_006_a_chat_reads_only_the_files_of_artifacts_it_links() {
         assert_eq!(
             read(1, first).await,
             Err(ArtifactStoreError::NotFound),
+            "{}",
+            world.kind
+        );
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_artstore_034_walk_and_facets_isolate_organizations() {
+    use crate::support::{ann, publish_as};
+    use nessa_artifacts::application::ArtifactOwner;
+    use nessa_auth_ports::domain::{OrganizationId, Owner, PrincipalId};
+
+    let org_a = OrganizationId::new("org-a").unwrap();
+    let org_b = OrganizationId::new("org-b").unwrap();
+    let app = ann().app;
+    let owner_a = ArtifactOwner {
+        owner: Owner::person(org_a.clone(), PrincipalId::new("ann").unwrap()),
+        app: app.clone(),
+    };
+    let owner_b = ArtifactOwner {
+        owner: Owner::person(org_b.clone(), PrincipalId::new("bob").unwrap()),
+        app,
+    };
+
+    for world in worlds() {
+        let write_a = at(publish_as(1, "alpha.txt", owner_a.clone()), 1_000);
+        let id_a = world.store.write("a".into(), write_a).await.unwrap().id;
+
+        for idx in 0..4_u64 {
+            let write_b = at(
+                publish_as(2, &format!("beta-{idx}.txt"), owner_b.clone()),
+                2_000 + idx,
+            );
+            world
+                .store
+                .write(format!("b-{idx}").into(), write_b)
+                .await
+                .unwrap();
+        }
+
+        for order in [
+            LibraryOrder::Newest { below: None },
+            LibraryOrder::Recent { below: None },
+        ] {
+            let page = world
+                .store
+                .walk(LibraryWalk {
+                    organization: Some(org_a.clone()),
+                    person: "ann".into(),
+                    order,
+                    limit: 1,
+                })
+                .await
+                .unwrap();
+            assert_eq!(
+                page.rows.iter().map(|row| row.id).collect::<Vec<_>>(),
+                vec![id_a],
+                "{}",
+                world.kind
+            );
+            assert!(!page.more, "{}", world.kind);
+        }
+
+        let tight = FacetsBound {
+            artifacts: 2,
+            facets: 10,
+        };
+        let facets_a = world
+            .store
+            .facets(Some(org_a.clone()), None, tight)
+            .await
+            .unwrap();
+        assert_eq!(facets_a.as_ref().map(Vec::len), Some(1), "{}", world.kind);
+        assert_eq!(
+            world
+                .store
+                .facets(Some(org_b.clone()), None, tight)
+                .await
+                .unwrap(),
+            None,
             "{}",
             world.kind
         );

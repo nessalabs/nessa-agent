@@ -1118,10 +1118,13 @@ impl ArtifactRecords for MemoryRecords {
 
     async fn facets(
         &self,
+        organization: Option<nessa_auth_ports::domain::OrganizationId>,
         name_holds: Option<FoldedName>,
         bound: FacetsBound,
     ) -> Result<Option<Vec<LibraryFacet>>, RecordsError> {
-        Ok(self.state().facets(name_holds.as_ref(), bound))
+        Ok(self
+            .state()
+            .facets(organization.as_ref(), name_holds.as_ref(), bound))
     }
 
     async fn mark_opened(&self, mark: OpenedMark) -> Result<Marked, RecordsError> {
