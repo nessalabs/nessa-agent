@@ -258,10 +258,10 @@ impl ConversationService {
                 .map_err(ConversationError::from)?;
             Ok::<_, ConversationError>((proposed, steady))
         };
-        if let Some(base) = requested.base.clone() {
+        if requested.base.is_some() || service.has_own_copy(&id)? {
             drop(admitted().await?);
             service
-                .start_from(&id, base, channel.as_ref(), &caller)
+                .start_from(&id, requested.base.clone(), channel.as_ref(), &caller)
                 .await?;
         }
         let (proposed, steady) = admitted().await?;

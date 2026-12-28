@@ -12,7 +12,7 @@ pub struct Base {
 pub struct AskForBase {
     pub chat: ConversationId,
     pub folder: Option<PathBuf>,
-    pub base: Base,
+    pub base: Option<Base>,
     pub initiator: String,
 }
 

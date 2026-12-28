@@ -26,10 +26,9 @@ impl WorkingCopies for Copies {
 
     fn folder(&self, chat: &ConversationId) -> Result<Option<PathBuf>, ConversationError> {
         let asked = self.asked.lock().unwrap();
-        let has_one = asked
-            .iter()
-            .any(|ask| ask.chat == *chat && ask.base.own_copy);
-        Ok(has_one.then(|| COPY.into()))
+        let last = asked.iter().rfind(|ask| ask.chat == *chat);
+        let base = last.and_then(|ask| ask.base.as_ref());
+        Ok(base.filter(|base| base.own_copy).map(|_| COPY.into()))
     }
 }
 
@@ -188,6 +187,30 @@ async fn spec_chatbase_006_a_chat_works_in_its_own_copy() {
         .map(|ask| (&ask.chat, ask.initiator.as_str()))
         .collect();
     assert_eq!(asked, [(&own, "person"), (&shared, "person")]);
+    gateway.end().await;
+}
+
+#[tokio::test]
+async fn spec_chatbase_006_a_copy_left_from_a_chat_that_was_not_made() {
+    let gateway = Gateway::new();
+    for (request, wanted) in [
+        ("one", from("main", false)),
+        ("two", RequestedConversation::default()),
+    ] {
+        let chat = id();
+        let left = AskForBase {
+            chat: chat.clone(),
+            folder: None,
+            base: from("main", true).base,
+            initiator: "person".into(),
+        };
+        gateway.copies.start(left).await.unwrap();
+        gateway.create(&chat, request, wanted).await.unwrap();
+        assert_ne!(
+            gateway.service.conversation_folder(&chat).await.unwrap(),
+            ConversationFolder::Folder(COPY.into())
+        );
+    }
     gateway.end().await;
 }
 

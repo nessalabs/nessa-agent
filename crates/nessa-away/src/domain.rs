@@ -155,7 +155,7 @@ pub fn branch_of(thread: &str) -> String {
 }
 
 pub fn own_branch_of(chat: &str) -> String {
-    format!("nessa/chat-{}", short(chat))
+    format!("nessa/chat-{chat}")
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

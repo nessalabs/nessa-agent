@@ -17,7 +17,7 @@ pub use chats::{
     ParcelLock, Received, SignedInAs,
 };
 pub use folders::{Fetched, FolderCall, FolderCalls, FolderRunSettings, FolderRuns, FoldersHere};
-pub use own_copies::{AskForStart, NotStarted, OwnCopies};
+pub use own_copies::{AskForStart, NotStarted, OwnCopies, StartsFrom};
 pub use ports::{
     AskForSignIn, AsksFor, AwayAudit, AwayList, AwayRecords, CallsAs, CopyRecords, FarMachine,
     Files, Machines, MoveFailure, Opened, Project, SignIn, SignIns, ThreadStands, Threads, Told,

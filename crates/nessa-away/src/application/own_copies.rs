@@ -19,9 +19,14 @@ const HERE: &str = "here";
 pub struct AskForStart {
     pub chat: String,
     pub folder: Option<PathBuf>,
+    pub base: Option<StartsFrom>,
+    pub who: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StartsFrom {
     pub branch: String,
     pub own_copy: bool,
-    pub who: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -80,27 +85,33 @@ impl OwnCopies {
     }
 
     pub async fn start(&self, ask: AskForStart) -> Result<(), NotStarted> {
+        let lock = self.locks.of(&ask.chat);
+        let _held = lock.lock().await;
+        let Some(base) = ask.base else {
+            return Ok(self.has_no_copy(&ask.chat, &ask.who).await?);
+        };
         let folder = ask.folder.as_deref().ok_or(NotStarted::NotARepository)?;
         let project = self.worktrees.project(folder).await?;
         let (root, within) = (&project.root, &project.within);
-        if !self.worktrees.has_branch(root, &ask.branch).await?
-            || !self.worktrees.has_folder(root, &ask.branch, within).await?
+        if !self.worktrees.has_branch(root, &base.branch).await?
+            || !self
+                .worktrees
+                .has_folder(root, &base.branch, within)
+                .await?
         {
             return Err(NotStarted::BranchNotFound);
         }
-        if !ask.own_copy {
+        if !base.own_copy {
             let there = self.worktrees.branch_there(&project.root).await?;
-            return match there.as_ref() == Some(&ask.branch) {
-                true => Ok(()),
-                false => Err(NotStarted::FolderOnOtherBranch),
-            };
+            if there.as_ref() != Some(&base.branch) {
+                return Err(NotStarted::FolderOnOtherBranch);
+            }
+            return Ok(self.has_no_copy(&ask.chat, &ask.who).await?);
         }
-        let lock = self.locks.of(&ask.chat);
-        let _held = lock.lock().await;
         let copy = OwnCopy {
             project: project.root,
             within: project.within,
-            from: ask.branch,
+            from: base.branch,
             branch: own_branch_of(&ask.chat),
             folder: self.root.join(&ask.chat),
             made_by: ask.who,
@@ -110,14 +121,36 @@ impl OwnCopies {
         };
         if let Some(mut kept) = self.records.read(&copy.chat)? {
             let is_the_same = kept.project == copy.project && kept.from == copy.from;
-            if kept.is_made && is_the_same && kept.folder.is_dir() {
+            if kept.is_made && is_the_same && self.worktrees.is_there(&kept.folder).await {
                 kept.made_at_ms = copy.made_at_ms;
                 return Ok(self.records.save(&kept)?);
             }
-            self.take_back(&kept, "it is asked for again", &copy.made_by)
+            self.make_way(&kept, "it is asked for again", &copy.made_by)
                 .await?;
         }
         Ok(self.make(copy).await?)
+    }
+
+    async fn has_no_copy(&self, chat: &str, who: &str) -> Result<(), AwayError> {
+        match self.records.read(chat)? {
+            Some(kept) => {
+                let cause = "the chat works in its project's folder";
+                self.make_way(&kept, cause, who).await
+            }
+            None => Ok(()),
+        }
+    }
+
+    async fn make_way(&self, kept: &OwnCopy, cause: &str, who: &str) -> Result<(), AwayError> {
+        let chats = self.chats.get().ok_or(AwayError::AtWork)?;
+        match chats.stands(&kept.chat).await? {
+            ThreadStands::NeverMade => self.take_back(kept, cause, who).await,
+            ThreadStands::Deleted => self.forget(kept).await,
+            ThreadStands::Open
+            | ThreadStands::Closed
+            | ThreadStands::Moves
+            | ThreadStands::Deleting => Err(AwayError::AtWork),
+        }
     }
 
     async fn make(&self, mut copy: OwnCopy) -> Result<(), AwayError> {

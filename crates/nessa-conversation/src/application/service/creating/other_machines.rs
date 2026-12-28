@@ -33,7 +33,7 @@ impl ConversationService {
     pub(super) async fn start_from(
         &self,
         id: &ConversationId,
-        base: Base,
+        base: Option<Base>,
         channel: Option<&Channel>,
         caller: &ConversationCaller,
     ) -> Result<(), ConversationError> {
@@ -45,7 +45,7 @@ impl ConversationService {
         copies
             .start(AskForBase {
                 chat: id.clone(),
-                folder: self.project_folder(channel),
+                folder: self.start_folder(channel),
                 base,
                 initiator: caller.principal_id.as_str().to_owned(),
             })
@@ -53,7 +53,14 @@ impl ConversationService {
             .map_err(ConversationError::BaseRefused)
     }
 
-    pub(super) fn project_folder(&self, channel: Option<&Channel>) -> Option<PathBuf> {
+    pub(super) fn has_own_copy(&self, id: &ConversationId) -> Result<bool, ConversationError> {
+        match self.inner.environment.working_copies() {
+            Some(copies) => Ok(copies.folder(id)?.is_some()),
+            None => Ok(false),
+        }
+    }
+
+    pub(super) fn start_folder(&self, channel: Option<&Channel>) -> Option<PathBuf> {
         match channel.filter(|channel| !channel.id().is_default()) {
             Some(channel) => Some(channel.folder().path.as_path().to_path_buf()),
             None => self.inner.workspace.as_ref().map(PathBuf::from),

@@ -1,6 +1,9 @@
 use crate::support::*;
 use nessa_away::{
-    application::{AskForStart, CopyRecords, NotStarted, OwnCopies, ThreadStands, Worktrees},
+    application::{
+        AskForStart, CopyRecords, NotStarted, OwnCopies, StartsFrom, ThreadStands, Worktrees,
+    },
+    domain::AwayError,
     infrastructure::{FileCopyRecords, GitWorktrees},
 };
 use std::{
@@ -9,7 +12,7 @@ use std::{
 };
 
 const CHAT: &str = "99999999-2222-4333-8444-555555555555";
-const BRANCH: &str = "nessa/chat-99999999";
+const BRANCH: &str = "nessa/chat-99999999-2222-4333-8444-555555555555";
 
 struct Copies {
     world: World,
@@ -48,8 +51,10 @@ impl Copies {
         AskForStart {
             chat: CHAT.into(),
             folder: Some(self.world.project.clone()),
-            branch: branch.into(),
-            own_copy,
+            base: Some(StartsFrom {
+                branch: branch.into(),
+                own_copy,
+            }),
             who: "owner".into(),
         }
     }
@@ -175,6 +180,7 @@ async fn spec_chatbase_003_a_copy_begins_at_the_branch() {
 #[tokio::test]
 async fn spec_chatbase_003_another_branch_for_a_chat_that_was_not_made() {
     let copies = Copies::new();
+    *copies.chat.0.lock().unwrap() = ThreadStands::NeverMade;
     copies.own.start(copies.ask("later", true)).await.unwrap();
     copies.own.start(copies.ask("main", true)).await.unwrap();
     let folder = copies.own.folder(CHAT).unwrap().unwrap();
@@ -184,6 +190,42 @@ async fn spec_chatbase_003_another_branch_for_a_chat_that_was_not_made() {
     );
     let steps = ["copy_made", "copy_taken_back", "copy_made"].map(|step| (step, "owner"));
     assert_eq!(copies.actions(), noted(&steps));
+}
+
+#[tokio::test]
+async fn spec_chatbase_003_two_chats_never_share_a_branch() {
+    let copies = Copies::new();
+    copies.own.start(copies.ask("main", true)).await.unwrap();
+    let mut other = copies.ask("main", true);
+    other.chat = CHAT.replace("2222", "3333");
+    copies.own.start(other).await.unwrap();
+    assert_eq!(copies.branches().lines().count(), 2);
+}
+
+#[tokio::test]
+async fn spec_chatbase_004_a_copy_the_next_try_does_not_want() {
+    for own_copy in [Some(false), None] {
+        let copies = Copies::new();
+        let again = || {
+            let mut ask = copies.ask("main", false);
+            ask.base = ask.base.filter(|_| own_copy.is_some());
+            copies.own.start(ask)
+        };
+        copies.own.start(copies.ask("main", true)).await.unwrap();
+        let folder = copies.own.folder(CHAT).unwrap().unwrap();
+        assert_eq!(again().await, Err(NotStarted::Failed(AwayError::AtWork)));
+        assert!(folder.exists());
+        *copies.chat.0.lock().unwrap() = ThreadStands::NeverMade;
+        assert_eq!(again().await, Ok(()));
+        assert_eq!(copies.own.folder(CHAT), Ok(None));
+        assert!(!folder.exists());
+        assert_eq!(copies.branches(), "");
+        copies.own.start(copies.ask("main", true)).await.unwrap();
+        std::fs::write(folder.join("app/a.txt"), "work\n").unwrap();
+        *copies.chat.0.lock().unwrap() = ThreadStands::Deleted;
+        assert_eq!(again().await, Ok(()));
+        assert!(folder.exists());
+    }
 }
 
 #[tokio::test]

@@ -1,4 +1,4 @@
-use crate::application::{AskForStart, NotStarted, OwnCopies};
+use crate::application::{AskForStart, NotStarted, OwnCopies, StartsFrom};
 use nessa_conversation::application::{
     AskForBase, BaseRefused, ConversationError, EnvironmentFuture, WorkingCopies,
 };
@@ -14,8 +14,10 @@ impl WorkingCopies for ChatWorkingCopies {
             let asked = AskForStart {
                 chat: chat.clone(),
                 folder: ask.folder,
-                branch: ask.base.branch,
-                own_copy: ask.base.own_copy,
+                base: ask.base.map(|base| StartsFrom {
+                    branch: base.branch,
+                    own_copy: base.own_copy,
+                }),
                 who: ask.initiator,
             };
             self.0.start(asked).await.map_err(|why| match why {
@@ -23,7 +25,7 @@ impl WorkingCopies for ChatWorkingCopies {
                 NotStarted::BranchNotFound => BaseRefused::BranchNotFound,
                 NotStarted::FolderOnOtherBranch => BaseRefused::FolderOnOtherBranch,
                 NotStarted::Failed(error) => {
-                    tracing::warn!(%error, chat, "a chat can't start from a branch");
+                    tracing::warn!(%error, chat, "a chat can't start where it was asked to");
                     BaseRefused::NotMade
                 }
             })

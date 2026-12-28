@@ -309,6 +309,10 @@ impl Worktrees for GitWorktrees {
         Ok(())
     }
 
+    async fn is_there(&self, folder: &Path) -> bool {
+        folder.is_dir()
+    }
+
     async fn undo(&self, project: &Path, folder: &Path, branch: &str) -> Result<(), AwayError> {
         let home = self.home(project, folder).await;
         let force = OsStr::new("--force");

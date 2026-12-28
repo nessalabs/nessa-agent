@@ -233,7 +233,7 @@ impl ConversationService {
         let agent = agent.map(|name| AgentId::parse(name).ok_or(ConversationError::InvalidInput));
         let agent = self.agent_to_start(agent.transpose()?, channel.as_ref())?;
         let folder = match self.own_folder(parent)? {
-            None => self.project_folder(channel.as_ref()),
+            None => self.start_folder(channel.as_ref()),
             own => own,
         };
         self.place_on_a_machine(id, place, folder, agent, caller)
