@@ -62,7 +62,7 @@ and only the packing and the record are shared.
 - **HANDOVER-020**: Handing off and accepting need the person's account key on this computer. When it isn't here, the window makes or opens it first, in place, and then goes on with what was asked. When the person puts that off, nothing is sent and what they typed stays. While it waits the person can still leave, and then nothing is sent.
   Required scenarios: handing-off-opens-the-key, a-key-put-off-sends-nothing, leaving-while-the-key-is-read, accepting-opens-the-key
 - **HANDOVER-021**: What one person does shows at the other at once. Nessa Cloud tells both computers to look when an invitation changes, the gateway looks and tells its windows, and a window reads again. Being told says only to look. A change that comes while the gateway is looking is looked at again. The gateway and the window also look by themselves about once a minute, for what they weren't told.
-  Required scenarios: a-change-shows-as-soon-as-the-service-says-look, a-change-during-a-look-is-not-missed, is-read-again-as-soon-as-the-gateway-says-that-it-changed; between two computers `pnpm local:check-handover` in nessa-pages (LOCAL-042)
+  Required scenarios: a-change-shows-as-soon-as-the-service-says-look, a-change-during-a-look-is-not-missed, is-read-again-as-soon-as-the-gateway-says-that-it-changed; with two windows a-person-hands-a-chat-over-and-gets-it-back (HANDOVER-016), which waits at most 15 seconds for each change; between two computers `pnpm local:check-handover` in nessa-pages (LOCAL-042)
 
 ## Rules of the later steps
 

@@ -532,6 +532,7 @@ impl Handovers {
         if stands != InvitationState::Declined {
             return Err(over());
         }
+        self.changed();
         ledger.note(&step("chat_declined", ENDED))
     }
 

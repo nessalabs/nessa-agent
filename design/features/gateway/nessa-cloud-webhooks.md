@@ -27,7 +27,7 @@ A person signed in to Nessa Cloud opens `Settings › Connections › Webhooks` 
   Required scenarios: a-stop-while-the-turn-starts-holds-nothing-back, each-refusal-is-set-aside-with-its-chat, a-chat-that-is-gone-before-the-first-try-is-never-tried, only-what-can-pass-makes-a-webhook-wait, the-issue-moves-between-two-tries, a-used-event-id-with-another-message-is-set-aside, a-repeat-without-an-event-id-starts-one-turn, the-same-event-sent-again-starts-nothing-and-says-nothing, a-chat-that-stays-away-holds-for-one-day-at-most, a-day-with-the-computer-off-does-not-count-as-trying, a-day-with-the-vault-locked-does-not-count-as-trying, a-gateway-that-never-runs-long-still-gives-up-in-the-end, a-clock-that-is-set-back-does-not-make-the-day-longer
   Model rules: gateway-webhook-turn#OneTurnInOneChat, gateway-webhook-turn#StartedIsTrue, gateway-webhook-turn#AsideIsTrue, gateway-webhook-turn#AlwaysAWayOn
 - **NCHOOK-011**: The inbox's socket also says when an invitation changed, so the gateway keeps it open while someone is signed in and the vault is open, also without an address. A ring says where to look: at webhooks, at invitations, or everywhere when the socket opens. A word this gateway doesn't know is passed over. Without an address nothing is asked for.
-  Required scenarios: invitations-are-heard-of-also-without-an-address, the-bell-rings-and-says-when-it-no-longer-can
+  Required scenarios: invitations-are-heard-of-also-without-an-address, news-of-an-invitation-takes-no-webhooks, the-bell-rings-and-says-when-it-no-longer-can
 
 A webhook from Nessa Cloud's GitHub App is signed for an id that the website and the
 gateway both derive from the address: SHA-256 of its secret part, as base64url.

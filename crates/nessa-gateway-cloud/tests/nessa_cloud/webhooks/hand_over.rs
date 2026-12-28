@@ -503,3 +503,20 @@ fn spec_nchook_011_invitations_are_heard_of_also_without_an_address() {
         assert_eq!(world.cloud.state().taken, 0);
     });
 }
+
+#[test]
+fn spec_nchook_011_news_of_an_invitation_takes_no_webhooks() {
+    let (world, _) = World::with_a_hook();
+    world.lives(None, async |life| {
+        let told = Arc::new(Told::default());
+        life.hooks.tells_of_invitations(told.clone());
+        waits_until("it listens", || world.cloud.is_listened_to()).await;
+        world.settles().await;
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        let taken = world.cloud.state().taken;
+        world.cloud.rings_about(RingAbout::Invitations);
+        waits_until("it is told", || told.0.load(Ordering::SeqCst) == 1).await;
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        assert_eq!(world.cloud.state().taken, taken);
+    });
+}

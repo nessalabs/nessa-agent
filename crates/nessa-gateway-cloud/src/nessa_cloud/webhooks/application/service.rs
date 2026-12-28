@@ -769,19 +769,28 @@ impl Working {
                     now
                 }
             };
-            let heard = tokio::select! {
-                heard = listens(bell) => heard,
-                () = pass.leaves() => return Followed::Ended,
-                () = hooks.wake.notified() => Ok(RingAbout::Webhooks),
-                () = nessa_timer::clock::sleep(waits) => {
-                    *reopens_after = hooks.first_wait;
-                    Ok(RingAbout::Webhooks)
+            let waited = nessa_timer::clock::sleep(waits);
+            tokio::pin!(waited);
+            loop {
+                let heard = tokio::select! {
+                    heard = listens(bell) => heard,
+                    () = pass.leaves() => return Followed::Ended,
+                    () = hooks.wake.notified() => Ok(RingAbout::Webhooks),
+                    () = &mut waited => {
+                        *reopens_after = hooks.first_wait;
+                        Ok(RingAbout::Webhooks)
+                    }
+                };
+                match heard {
+                    Ok(RingAbout::Invitations) => hooks.tells_the_news(),
+                    Ok(RingAbout::Unknown) => {}
+                    Ok(RingAbout::Anything) => {
+                        hooks.tells_the_news();
+                        break;
+                    }
+                    Ok(RingAbout::Webhooks) => break,
+                    Err(_) => return Followed::Broke,
                 }
-            };
-            match heard {
-                Ok(RingAbout::Anything | RingAbout::Invitations) => hooks.tells_the_news(),
-                Ok(RingAbout::Webhooks | RingAbout::Unknown) => {}
-                Err(_) => return Followed::Broke,
             }
         }
     }
