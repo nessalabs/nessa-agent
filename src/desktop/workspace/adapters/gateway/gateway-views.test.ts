@@ -596,6 +596,193 @@ describe("a conversation view as a transcript", () => {
     expect(ask("failed", false)).toEqual({ executions: ["e1"], working: false })
   })
 
+  describe("[MIDTURN-009] a message that joined a running turn", () => {
+    const joined = (turnId: string, steeringOffset: number, userText = turnId) =>
+      turn({
+        turnId,
+        turn: 1,
+        userText,
+        status: "injected",
+        steeringTarget: "run",
+        steeringOffset,
+      })
+    const drawn = (
+      messages: SessionMessage[],
+      tools: SessionTool[] = [],
+      change: Partial<SessionView> = {},
+    ) => transcriptFrom(view("c", { messages, tools, ...change }), 1, at, GATEWAY_NOW_MS)
+    const rows = (transcript: ReturnType<typeof transcriptFrom>) =>
+      transcript.messages.map((message) => [message.role, messageText(message)])
+    const run = (change: Partial<SessionMessage> = {}) =>
+      turn({
+        turnId: "run",
+        userText: "mine is PC PNP",
+        parts: [toolPart("t1", 0), textPart("Got it.", 62, "m")],
+        ...change,
+      })
+    const search = tool({ turnId: "run", title: "Web search" })
+
+    it("[MIDTURN-009|test|joined-before-the-answer-stands-above-it] stands above the answer when it was sent before the answer began", () => {
+      const transcript = drawn([run(), joined("and express entry", 0)], [search])
+      expect(rows(transcript)).toEqual([
+        ["user", "mine is PC PNP"],
+        ["user", "and express entry"],
+        ["agent", "Got it."],
+      ])
+    })
+
+    it("stands between what was written before and after it, in the order sent", () => {
+      const transcript = drawn(
+        [
+          run({
+            parts: [
+              textPart("Looking.", 0, "a"),
+              toolPart("t1", 1),
+              textPart("Got it.", 9, "b"),
+            ],
+          }),
+          joined("second", 8),
+          joined("first", 5),
+        ],
+        [search],
+      )
+      expect(rows(transcript)).toEqual([
+        ["user", "mine is PC PNP"],
+        ["agent", "Looking."],
+        ["user", "first"],
+        ["user", "second"],
+        ["agent", "Got it."],
+      ])
+      const ids = transcript.messages.map((message) => message.id)
+      expect(new Set(ids).size).toBe(ids.length)
+      expect(ids[1]).toBe(replyId("run"))
+      expect(ids[4]).toBe(replyId("second"))
+    })
+
+    it("[MIDTURN-009|test|how-it-ended-stands-last] puts how the turn ended after the last of it", () => {
+      const transcript = drawn(
+        [run({ status: "cancelled" }), joined("wait", 63)],
+        [search],
+      )
+      const [, before, , after] = transcript.messages as TurnMessage[]
+      expect(rows(transcript).map(([role]) => role)).toEqual([
+        "user",
+        "agent",
+        "user",
+        "agent",
+      ])
+      expect(before?.terminal).toBeUndefined()
+      expect(after).toMatchObject({ terminal: { status: "cancelled" }, parts: [] })
+    })
+
+    it("[MIDTURN-009|test|what-came-after-the-turn-stands-below-it] puts a note and a switch left after it below the whole answer", () => {
+      const transcript = drawn(
+        [
+          run({ parts: [textPart("One.", 0, "a"), textPart("Two.", 5, "b")] }),
+          joined("wait", 5),
+        ],
+        [],
+        {
+          notes: [note("left", { afterTurnId: "wait" })],
+          handoffs: [
+            {
+              handoffId: "h",
+              kind: "switch",
+              atMs: 2,
+              afterTurnId: "wait",
+              from: { model: "old" },
+              to: { model: "new" },
+            },
+          ],
+          unreadable: [{ id: "u", afterTurnId: "wait" }],
+        },
+      )
+      expect(transcript.messages.map((message) => message.role)).toEqual([
+        "user",
+        "agent",
+        "user",
+        "agent",
+        "unreadable",
+        "note",
+        "handoff",
+      ])
+    })
+
+    it("keeps the call that was running when it arrived alive, and nothing finished", () => {
+      const live = (status: SessionTool["status"]) =>
+        drawn(
+          [run({ status: "running", parts: [toolPart("t1", 0)] }), joined("wait", 1)],
+          [{ ...search, status }],
+        )
+      const calling = live("running")
+      expect(calling.messages.map((message) => message.role)).toEqual([
+        "user",
+        "agent",
+        "user",
+      ])
+      expect(calling.messages[1]).toMatchObject({ working: true })
+      const called = live("completed")
+      expect(called.messages[1]).not.toHaveProperty("working")
+      expect(called.messages[1]).toMatchObject({
+        splitAnswer: { turnId: "run", ended: false },
+      })
+      expect(called.activity).not.toBeNull()
+    })
+
+    it("stays in its own place when its turn is not listed", () => {
+      const transcript = drawn([turn({ userText: "other" }), joined("late", 3)])
+      expect(rows(transcript)).toEqual([
+        ["user", "other"],
+        ["user", "late"],
+      ])
+    })
+
+    it("cuts nothing when there is nothing of it to show", () => {
+      const transcript = drawn([run(), joined("hidden", 62, "")], [search])
+      expect(rows(transcript)).toEqual([
+        ["user", "mine is PC PNP"],
+        ["agent", "Got it."],
+      ])
+    })
+
+    it("joins the try it arrived in when the turn was sent again", () => {
+      const transcript = drawn(
+        [
+          run({ status: "failed", parts: [textPart("One.", 0, "a")] }),
+          joined("wait", 1),
+          turn({
+            turnId: "again",
+            turn: 2,
+            userText: "mine is PC PNP",
+            retried: true,
+            resumedFrom: "run",
+            resumeAttempt: 1,
+            parts: [textPart("Two.", 0, "b")],
+          }),
+        ],
+        [],
+        {
+          notes: [
+            note("first", { afterTurnId: "wait" }),
+            note("second", { afterTurnId: "again" }),
+          ],
+        },
+      )
+      expect(rows(transcript)).toEqual([
+        ["user", "mine is PC PNP"],
+        ["agent", "One."],
+        ["user", "wait"],
+        ["agent", "Two."],
+        ["note", ""],
+        ["note", ""],
+      ])
+      expect(transcript.messages.slice(-2).map((message) => message.id)).toEqual([
+        noteId("first"),
+        noteId("second"),
+      ])
+    })
+  })
+
   it("[ARTIFACT-020] follows a thread ask steered into a running turn", () => {
     const transcript = transcriptFrom(
       view("c", {
@@ -607,6 +794,7 @@ describe("a conversation view as a transcript", () => {
             userText: "Shorten this",
             status: "injected",
             steeringTarget: "run",
+            steeringOffset: 0,
             artifact: {
               artifactId: "a".repeat(32),
               version: 1,

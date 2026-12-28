@@ -1,4 +1,4 @@
-# An app asks the person for a folder or a model
+# An app asks the person for a folder, a model or an account
 
 ## User intent
 
@@ -7,6 +7,9 @@ composer, so we don't need to update several places", and agents and apps should
 be able to show "a Finder-like" picker when they ask for a place: "show it as a
 modal", with a new folder that appears in the list as in Finder, and the computer
 chosen "at the bottom corner in a drop down".
+
+Saurav, 2026-12-28, on an app that needs Boat, Modal or Lambda: "show me the option
+to sign in ... there itself", instead of telling a person to find it in Settings.
 
 Issue: [#2951](https://github.com/nessalabs/nessa-agent/issues/2951).
 
@@ -17,9 +20,10 @@ Issue: [#2951](https://github.com/nessalabs/nessa-agent/issues/2951).
 | [A computer's folders](../gateway/machine-folders.md) | One gateway lists, searches and makes folders for its owner |
 | The folder window (`src/desktop/folder-picker/`) | Shows the folders of the computers this window is connected to, and answers with one |
 | The composer's model picker (`src/desktop/ui/catalogue-model-picker.tsx`) | The one list of models, with stars and thinking levels |
-| `pick`, on the page's `nessa` | A page asks for one of the two and is told what the person chose, or null |
+| Connecting an account (`src/desktop/settings/ui/connect-account.tsx`) | Signs in to Boat, or takes a Modal or Lambda key, with the dialogs Settings uses |
+| `pick`, on the page's `nessa` | A page asks for one of the three and is told what the person chose, or null |
 
-A page draws neither. It never learns what else was in the list, only the choice.
+A page draws none of them. It never learns what else was in the list, only the choice.
 
 ## Decisions
 
@@ -27,6 +31,12 @@ A page draws neither. It never learns what else was in the list, only the choice
   Whoever uses it later is checked by its own owner, such as a new project or a
   [linked folder](../agents/linked-folders.md). So asking needs no permission of
   its own.
+- **An account is connected in Nessa, never in the page.** The page names the
+  service and hears that it is connected. The key or sign-in goes from Nessa's own
+  dialog to the vault, so no page ever holds one. What the page may do with the
+  account is still the gateway's to decide, such as `compute.change.everywhere`.
+- **One that is connected already is answered at once**, so a page can ask before it
+  goes on without looking first.
 - **Only a press asks.** As with [a tab](app-tabs.md), each press in the page lets
   it ask once. This is about the person's attention, so the window owns it.
 - **The window makes no new folder before it has a name.** New folder shows a row
@@ -68,6 +78,8 @@ stateDiagram-v2
   Required scenarios: needs-a-press, one-at-a-time, unknown-ask
 - **APPPICK-003**: When the page goes, its picker closes, and nobody is told what was chosen after that.
   Required scenarios: page-left
+- **APPPICK-007**: A page may ask for an account at Boat, Modal or Lambda. Nessa answers with the service when it is connected already. Otherwise it opens its own dialog to sign in or take a key, and answers once that is done, or null when the person closes it. A locked vault is unlocked first. An account that can't be read says why in the dialog and can be asked again. Closing the dialog during a browser sign-in cancels that sign-in. The page is never told a key.
+  Required scenarios: connected-already, connects-here, closed-is-null, locked-first, cannot-be-read, unknown-service
 - **APPPICK-004**: The folder window starts at the folder it was given, else at home. It chooses the folder pressed last, and never a file. During a search it chooses only a folder that was found.
   Required scenarios: starts-at-home, never-a-file, by-keyboard, only-what-is-found
 - **APPPICK-005**: A new folder appears where its name belongs, is made once it is named, and is then the chosen one. Escape makes nothing. A refused name stays to be changed, with the reason beside it. One whose answer was lost is asked for again as the same request, so it is made once.
@@ -84,6 +96,11 @@ stateDiagram-v2
 | Where the folder window is, and back and forward | `folder-picker/model/folder-view.ts` |
 | What is in a folder | The gateway of that computer, through `folder-picker/adapters/gateway/machine-folders.ts` |
 | Which computers there are | `folder-picker/model/picker-machines.ts`, from the window's gateways |
+
+## Verification of APPPICK-007
+
+- `src/desktop/settings/ui/connect-account.test.tsx`, `src/desktop/installed-apps/model/app-pick.test.ts`.
+- `verification/eval/desktop/stories/app-picks-account.ts`: a page connects Lambda with a stand-in provider.
 
 ## Not here
 

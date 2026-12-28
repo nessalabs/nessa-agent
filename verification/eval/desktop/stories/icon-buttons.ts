@@ -51,7 +51,13 @@ export default story(
         const text = button.dataset.tooltip ?? ""
         const chord = button.dataset.tooltipShortcut ?? ""
         const named = chord ? `${text} (${chord})` : text
-        if (!button.disabled && name !== named) {
+        const [action] = text.split(" ")
+        const owner = button.closest(".project-tab, .project-park-row")
+        const item = owner
+          ?.querySelector(".project-tab-label, .project-park-row-title")
+          ?.textContent?.trim()
+        const namesItem = !!item && name.startsWith(`${action} `) && name.includes(item)
+        if (!button.disabled && name !== named && !namesItem) {
           failures.push(`${name || "(unnamed)"}: tooltip ${text}, shortcut ${chord}`)
         }
       }

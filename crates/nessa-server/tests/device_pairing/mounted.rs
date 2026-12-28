@@ -513,7 +513,7 @@ async fn mounted_gateway_issues_a_device_credential_and_revokes_it() {
     tokio::task::block_in_place(|| {
         let mut owner = gateway.owner();
         let refused = owner.call("phoneAlerts.remove", json!({"requestId": "not-a-phone"}));
-        assert_eq!(refused["error"]["code"], "not_supported", "{refused}");
+        assert_eq!(refused["error"]["code"], "device_not_paired", "{refused}");
         owner.ok(
             "credentials.revoke",
             json!({"requestId": "revoke-device", "credentialId": credential}),

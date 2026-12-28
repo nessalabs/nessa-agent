@@ -46,7 +46,9 @@ A chat runs on one gateway, and that gateway decides which models its agents
 can run: its compiled catalog, plus any override written beside it
 ([catalog snapshot](../../gateway/agent-runtimes/catalog-snapshot.md) owns that). The window
 compiles in no list of models. Every picker, chip and model name in the window
-reads the listing of the gateway the chat is on.
+reads the listing of the gateway the chat is on. A model the listing marks
+`unlisted` keeps its name and levels everywhere, and a picker shows it only
+while it is the one in use (`pickerModels`).
 
 ## Who owns what
 

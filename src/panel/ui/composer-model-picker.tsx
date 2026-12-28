@@ -1,6 +1,7 @@
 import * as React from "react"
 import { ModelPicker, type ModelPickerGroup } from "@nessa-ui/react/model-picker"
 import type { AgentsListResult } from "@nessa/client/internal"
+import { pickerModels } from "../../agents/picker-models"
 import { agentChoice } from "../../onboarding/model/onboarding"
 import { AgentMark } from "../../onboarding/ui/agent-mark"
 
@@ -36,7 +37,10 @@ function groups(
       id: entry.agent,
       label: entry.launchSource === "mock" ? `${name} mock` : name,
       icon: mark,
-      models: entry.models.map((model) => ({
+      models: pickerModels(
+        entry.models,
+        (model) => entry.agent === value.agent && model.modelId === value.model,
+      ).map((model) => ({
         id: model.modelId,
         label: model.displayName,
         description: `${contextLabel(model.maxContextWindowTokens)} model max`,

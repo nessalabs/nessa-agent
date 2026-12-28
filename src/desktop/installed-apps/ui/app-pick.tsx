@@ -1,6 +1,7 @@
 import { Suspense, useContext, useMemo, useRef, useState } from "react"
 import { MachineFoldersContext } from "../../folder-picker/ui/machine-folders-context"
 import { SurfaceBoundary, lazySurface } from "../../lazy/lazy-surface"
+import { BoatContext, RentedMachinesContext } from "../../settings/ui/settings-wiring"
 import type { FramePicks } from "../adapters/frame-bridge-driver"
 import type { AppPick as Ask } from "../model/app-pick"
 import type { PickAnswer } from "../model/frame-bridge"
@@ -10,6 +11,10 @@ const chooseFolder = lazySurface(
   () => import("../../folder-picker/ui/choose-folder"),
 )
 const chooseModel = lazySurface("Choose a model", () => import("./choose-model"))
+const connectAccount = lazySurface(
+  "Connect an account",
+  () => import("../../settings/ui/connect-account"),
+)
 
 interface Picking {
   readonly ask: Ask
@@ -19,31 +24,37 @@ interface Picking {
 export function useAppPicks() {
   const folders = useContext(MachineFoldersContext) !== undefined
   const [picking, setPicking] = useState<Picking | null>(null)
-  const canPick = useRef(folders)
-  canPick.current = folders
+  const boat = useContext(BoatContext) !== undefined
+  const machines = useContext(RentedMachinesContext) !== undefined
+  const canPick = useRef<(ask: Ask) => boolean>(() => false)
+  canPick.current = (ask) =>
+    ask.kind === "folder"
+      ? folders
+      : ask.kind === "model" || (ask.service === "boat" ? boat : machines)
   const picks = useMemo<FramePicks>(
     () => ({
       ask: (ask, answer) => {
-        if (ask.kind === "folder" && !canPick.current)
-          return answer({ kind: "refused", code: "unavailable" })
+        if (!canPick.current(ask)) return answer({ kind: "refused", code: "unavailable" })
         setPicking({ ask, answer })
       },
       dropped: () => setPicking(null),
     }),
     [],
   )
-  return { picks, picking, closed: () => setPicking(null) }
+  const closed = (mine: Picking) => setPicking((now) => (now === mine ? null : now))
+  return { picks, picking, closed }
 }
 
 export function AppPick({
-  picking: { ask, answer },
+  picking,
   closed,
 }: {
   picking: Picking
-  closed: () => void
+  closed: (picking: Picking) => void
 }) {
+  const { ask, answer } = picking
   const settle = (given: PickAnswer) => {
-    closed()
+    closed(picking)
     answer(given)
   }
   return (
@@ -65,6 +76,16 @@ export function AppPick({
                   machineName: chosen.machineName,
                   path: chosen.path,
                 },
+              })
+            }
+          />
+        ) : ask.kind === "account" ? (
+          <connectAccount.Surface
+            service={ask.service}
+            onDone={(connected) =>
+              settle({
+                kind: "picked",
+                picked: connected ? { service: ask.service } : null,
               })
             }
           />

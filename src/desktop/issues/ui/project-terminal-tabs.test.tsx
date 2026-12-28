@@ -45,6 +45,7 @@ import { generalSpaceOf } from "../model/general-tabs"
 import { terminalTabId } from "../model/project-tabs"
 import { IssuesProvider } from "./issues-context"
 import { IssuesLayout } from "./issues-layout"
+import { KeptPagesProvider } from "./kept-pages"
 import { ProjectPage } from "./project-page"
 
 let host: HTMLDivElement
@@ -158,10 +159,12 @@ async function mountProjectPage(terminalSource?: TerminalSource) {
                 timers={timers}
                 newId={() => `issue-${++next}`}
               >
-                <ProjectPage
-                  project="desktop"
-                  panes={<div data-testid="pane-slot">panes</div>}
-                />
+                <KeptPagesProvider>
+                  <ProjectPage
+                    project="desktop"
+                    panes={<div data-testid="pane-slot">panes</div>}
+                  />
+                </KeptPagesProvider>
                 <Toaster />
               </IssuesProvider>
             </TerminalSourceProvider>

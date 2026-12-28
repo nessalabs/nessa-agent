@@ -67,14 +67,29 @@ pub(super) fn folder(tx: &mut dyn Tx, id: &FolderId) -> Result<Option<Folder>, R
 pub(super) fn walk(tx: &mut dyn Tx, walk: &FolderWalk) -> Result<Vec<ListedFolder>, RecordsError> {
     let after = reachable(walk.after);
     let limit = walk.limit as u64;
-    let found = match &walk.project {
-        Some(project) => tx.query(
+    let org = walk.organization.as_ref().map(|org| org.as_str());
+    let found = match (org, &walk.project) {
+        (Some(org), Some(project)) => tx.query(
+            &format!(
+                "SELECT {FOLDER} FROM folders
+                 WHERE organization = ? AND project = ? AND seq > ? ORDER BY seq LIMIT ?"
+            ),
+            params![org, project.as_str(), after, limit],
+        )?,
+        (Some(org), None) => tx.query(
+            &format!(
+                "SELECT {FOLDER} FROM folders
+                 WHERE organization = ? AND seq > ? ORDER BY seq LIMIT ?"
+            ),
+            params![org, after, limit],
+        )?,
+        (None, Some(project)) => tx.query(
             &format!(
                 "SELECT {FOLDER} FROM folders WHERE project = ? AND seq > ? ORDER BY seq LIMIT ?"
             ),
             params![project.as_str(), after, limit],
         )?,
-        None => tx.query(
+        (None, None) => tx.query(
             &format!("SELECT {FOLDER} FROM folders WHERE seq > ? ORDER BY seq LIMIT ?"),
             params![after, limit],
         )?,

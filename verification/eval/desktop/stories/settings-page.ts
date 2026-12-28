@@ -24,6 +24,11 @@ const SIZES = [
   { width: 600, height: 700 },
 ] as const
 
+const CONDENSING_SIZES = [
+  { width: 1000, height: 520 },
+  { width: 600, height: 520 },
+] as const
+
 const STACKED_PAGES = ["Appearance", "Workspace", "Privacy and permissions"] as const
 
 async function showCategory(
@@ -241,7 +246,7 @@ export default story(
       }
     }
 
-    for (const size of [SIZES[1], SIZES[3]]) {
+    for (const size of CONDENSING_SIZES) {
       await page.setViewportSize(size)
       await showCategory(page, "Appearance", abort)
       const { safe } = await readSafeCorner(page)

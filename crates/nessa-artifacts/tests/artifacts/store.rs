@@ -2007,3 +2007,24 @@ async fn spec_copy_022_an_owners_artifacts_are_walked_once_each_through_every_ap
         }
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_artstore_035_single_version_lookup_matches_history() {
+    for world in worlds() {
+        let first = world.publish(1, "notes.md", "v1 body").await;
+        world.publish(1, "notes.md", "v2 body longer").await;
+        let all = world.store.versions(first.id).await.unwrap();
+        assert_eq!(all.len(), 2, "{}", world.kind);
+        for expected in &all {
+            let got = world
+                .store
+                .version(first.id, expected.number)
+                .await
+                .unwrap();
+            assert_eq!(got.as_ref(), Some(expected), "{}", world.kind);
+        }
+        assert_eq!(world.store.version(first.id, 0).await.unwrap(), None);
+        assert_eq!(world.store.version(first.id, 3).await.unwrap(), None);
+        assert_eq!(world.store.version(fresh(), 1).await.unwrap(), None);
+    }
+}

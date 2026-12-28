@@ -7,6 +7,15 @@ export type TabPageEvent =
   | { kind: "pictured"; tab: string; picture: TabPicture }
   | { kind: "gone"; tab: string }
 
+export function placesPlaying(
+  open: readonly { readonly place: string; readonly tab: { readonly id: string } }[],
+  pages: TabPages,
+): ReadonlySet<string> {
+  return new Set(
+    open.flatMap(({ place, tab }) => (pages.get(tab.id)?.audible ? [place] : [])),
+  )
+}
+
 export function stepTabPages(pages: TabPages, event: TabPageEvent): TabPages {
   const before = pages.get(event.tab)
   switch (event.kind) {

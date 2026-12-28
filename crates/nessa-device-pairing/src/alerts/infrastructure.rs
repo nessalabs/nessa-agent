@@ -52,6 +52,30 @@ struct Stored {
     kinds: BTreeSet<StoredKind>,
 }
 
+impl From<StoredKind> for AlertKind {
+    fn from(kind: StoredKind) -> Self {
+        match kind {
+            StoredKind::NeedsYou => Self::NeedsYou,
+            StoredKind::Finished => Self::Finished,
+            StoredKind::Failed => Self::Failed,
+            StoredKind::Handoff => Self::Handoff,
+        }
+    }
+}
+
+impl Stored {
+    fn wanted(&self) -> Option<WantedAlerts> {
+        Some(WantedAlerts {
+            token: DeviceToken::new(&self.token)?,
+            service: match self.service {
+                StoredService::Development => PushService::Development,
+                StoredService::Production => PushService::Production,
+            },
+            kinds: self.kinds.iter().copied().map(AlertKind::from).collect(),
+        })
+    }
+}
+
 impl From<WantedAlerts> for Stored {
     fn from(wanted: WantedAlerts) -> Self {
         Self {
@@ -238,6 +262,28 @@ impl FilePhoneAlerts {
             .map_err(|_| AlertsRefused::NotConfirmed)
     }
 
+    fn drop_phone(
+        &self,
+        change: &AlertChange<'_>,
+        cause: &'static str,
+        must: bool,
+        is_it: impl FnOnce(&Stored) -> bool,
+    ) -> Result<(), AlertsRefused> {
+        let mut owed = self.owed.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut after = self.phones()?;
+        let dropped = after.remove(change.credential).filter(is_it);
+        let Some(dropped) = dropped else {
+            return self.unchanged(&mut owed);
+        };
+        let moves = [Move {
+            credential: change.credential,
+            before: Some(&dropped),
+            after: None,
+            cause,
+        }];
+        self.carry_out(&mut owed, &after, must, &moves, change)
+    }
+
     fn unchanged(&self, owed: &mut Vec<u8>) -> Result<(), AlertsRefused> {
         self.settle(owed).map_err(|error| {
             tracing::warn!(%error, "how a change of a phone's alerts ended can't be recorded");
@@ -283,29 +329,28 @@ impl PhoneAlerts for FilePhoneAlerts {
     }
 
     fn forget(&self, change: AlertChange<'_>, cause: Forgotten) -> Result<(), AlertsRefused> {
-        let mut owed = self.owed.lock().unwrap_or_else(PoisonError::into_inner);
-        let before = self.phones()?;
-        let mut after = before.clone();
-        if after.remove(change.credential).is_none() {
-            return self.unchanged(&mut owed);
-        }
-        let moves = [Move {
-            credential: change.credential,
-            before: before.get(change.credential),
-            after: None,
-            cause: match cause {
-                Forgotten::Asked => "removed",
-                Forgotten::CredentialRevoked => "credential_revoked",
-                Forgotten::Unpaired => "unpaired",
-            },
-        }];
-        self.carry_out(
-            &mut owed,
-            &after,
-            cause != Forgotten::Asked,
-            &moves,
-            &change,
-        )
+        let said = match cause {
+            Forgotten::Asked => "removed",
+            Forgotten::CredentialRevoked => "credential_revoked",
+            Forgotten::Unpaired => "unpaired",
+        };
+        self.drop_phone(&change, said, cause != Forgotten::Asked, |_| true)
+    }
+
+    fn forget_gone(
+        &self,
+        change: AlertChange<'_>,
+        token: &DeviceToken,
+    ) -> Result<(), AlertsRefused> {
+        let is_it = |stored: &Stored| stored.token == token.expose();
+        self.drop_phone(&change, "gone_at_apple", true, is_it)
+    }
+
+    fn kept(&self) -> Result<Vec<(String, WantedAlerts)>, AlertsRefused> {
+        let _one_at_a_time = self.owed.lock().unwrap_or_else(PoisonError::into_inner);
+        let phones = self.phones()?.into_iter();
+        let wanted = phones.map(|(credential, stored)| Some((credential, stored.wanted()?)));
+        wanted.collect::<Option<_>>().ok_or(AlertsRefused::NotKept)
     }
 }
 

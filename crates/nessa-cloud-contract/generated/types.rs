@@ -1884,6 +1884,46 @@ pub struct PersonIsGoneRequest {
     pub gone_at_ms: TimeMs,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PhoneAlertAnswer {
+    pub outcome: PhoneAlertOutcome,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Copy, Serialize, Deserialize)]
+pub enum PhoneAlertEnvironment {
+    #[serde(rename = "development")]
+    Development,
+    #[serde(rename = "production")]
+    Production,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Copy, Serialize, Deserialize)]
+pub enum PhoneAlertKind {
+    #[serde(rename = "needs_you")]
+    NeedsYou,
+    #[serde(rename = "finished")]
+    Finished,
+    #[serde(rename = "failed")]
+    Failed,
+    #[serde(rename = "handoff")]
+    Handoff,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Copy, Serialize, Deserialize)]
+pub enum PhoneAlertOutcome {
+    #[serde(rename = "sent")]
+    Sent,
+    #[serde(rename = "phone_gone")]
+    PhoneGone,
+    #[serde(rename = "not_offered")]
+    NotOffered,
+}
+
+pub type PhoneAlertPlace = String;
+
+pub type PhoneToken = String;
+
 #[derive(Clone, Debug, PartialEq, Eq, Copy, Serialize, Deserialize)]
 pub enum Plan {
     #[serde(rename = "free")]
@@ -2235,6 +2275,17 @@ pub struct SavedContent {
 pub struct Sealed {
     pub key: KeyRef,
     pub sealed: Base64Url,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SendPhoneAlertRequest {
+    pub token: PhoneToken,
+    pub environment: PhoneAlertEnvironment,
+    pub kind: PhoneAlertKind,
+    pub computer: PhoneAlertPlace,
+    pub chat: Option<PhoneAlertPlace>,
+    pub thing: PhoneAlertPlace,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Copy, Serialize, Deserialize)]
@@ -2829,6 +2880,11 @@ pub const READ_OWN_SETTINGS: Route = Route {
 pub const CHANGE_OWN_SETTINGS: Route = Route {
     method: "PUT",
     path: "/_api/v1/accounts/{account}/settings",
+};
+
+pub const SEND_PHONE_ALERT: Route = Route {
+    method: "POST",
+    path: "/_api/v1/alerts/send",
 };
 
 pub const LIST_BLOCKED_PEOPLE: Route = Route {

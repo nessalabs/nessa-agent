@@ -213,7 +213,8 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   it, and `issues/ui/use-app-places.ts` puts an allowed one in the app's place.
   What it asks the person for (APPPICK) goes through the same bridge:
   `installed-apps/model/app-pick.ts` reads the ask and
-  `installed-apps/ui/app-pick.tsx` opens the composer's model picker or the
+  `installed-apps/ui/app-pick.tsx` opens the composer's model picker, the
+  dialog that connects an account (`settings/ui/connect-account.tsx`) or the
   folder window. That window is `src/desktop/folder-picker/`: `ui/choose-folder.tsx`
   is what others open, `model/folder-view.ts` owns where it is and
   `adapters/gateway/machine-folders.ts` reads the folders of a computer from its

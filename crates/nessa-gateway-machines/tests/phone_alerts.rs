@@ -5,7 +5,7 @@ use nessa_auth_ports::application::ports::{AccessError, PortFuture};
 use nessa_auth_ports::domain::{CredentialId, MembershipRole};
 use nessa_contract_machines::methods::{PhoneAlertsRemove, PhoneAlertsSet};
 use nessa_device_pairing::alerts::application::{
-    AlertChange, AlertsRefused, Forgotten, PhoneAlerts, WantedAlerts,
+    AlertChange, AlertsRefused, DeviceToken, Forgotten, PhoneAlerts, WantedAlerts,
 };
 use nessa_gateway_frame::testing::{ask, owner, person, Happened, Said, SignedIn};
 use nessa_gateway_frame::Caller;
@@ -41,6 +41,14 @@ impl PhoneAlerts for Kept {
     fn forget(&self, change: AlertChange<'_>, cause: Forgotten) -> Result<(), AlertsRefused> {
         self.note(change, format!("{cause:?}"))?;
         self.keeps.lock().unwrap().map_or(Ok(()), Err)
+    }
+
+    fn forget_gone(&self, change: AlertChange<'_>, _: &DeviceToken) -> Result<(), AlertsRefused> {
+        self.note(change, "gone".into())
+    }
+
+    fn kept(&self) -> Result<Vec<(String, WantedAlerts)>, AlertsRefused> {
+        Ok(Vec::new())
     }
 }
 

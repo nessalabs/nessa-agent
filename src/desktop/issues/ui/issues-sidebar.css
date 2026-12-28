@@ -309,10 +309,22 @@
   text-align: center;
 }
 
+.issues-side-playing {
+  color: var(--desktop-muted);
+}
+
+.issues-side-count .issues-side-playing {
+  margin-inline-end: 1px;
+}
+
 .issues-side-space-count[data-signs] {
+  box-sizing: border-box;
+  align-items: center;
+  width: var(--desktop-tab-action);
+  padding-inline-end: calc((var(--desktop-tab-action) - 16px) / 2);
   grid-auto-columns: 16px;
   grid-auto-flow: column;
-  justify-content: center;
+  justify-content: end;
   gap: 2px;
 }
 

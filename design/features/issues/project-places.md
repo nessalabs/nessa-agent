@@ -100,7 +100,7 @@ lead chat starts on the gateway that holds the issue (project-place-starts:
   Check: `src/desktop/issues/ui/project-terminal-tabs.test.tsx`, `src/desktop/issues/ui/tab-keys.test.ts`, `src-tauri/src/app_menu.rs`.
   Tier: full
 - **PROJ-021**: A tab looks the same in the row above the page and in Recents: as tall, with the same corners, and its icon and name as far from its left edge. The stacked icon of a Recents row that holds several tabs leaves the names of all rows on one line and does not touch its own. Its close button is a rounded square as far from the tab's top and bottom as from its right edge, its corners following the tab's, and is drawn over nothing. A name too long for the room fades out before the button and never ends in dots (Saurav, 2026-12-28: "the cross button is not fully occupying everything … make out tabs look like this please", "would be nice to have a consistent UI").
-  Required scenarios: tab-and-recents-row-share-their-measures
+  Required scenarios: tab-and-recents-row-share-their-measures, tab-and-recents-row-share-their-measures-webkit
   Check: the stacked icon by the visual coherence review.
   Tier: full
 

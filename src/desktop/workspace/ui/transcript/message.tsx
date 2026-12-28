@@ -34,6 +34,7 @@ import { useSessionModels } from "../../adapters/store/remembered-session"
 import { LOCAL_GATEWAY_ID } from "../../model/gateway-id"
 import { paneItemKey, widgetItem } from "../../model/pane-item"
 import {
+  endsBelow,
   visibleGroups,
   runSettled,
   terminalLabel,
@@ -271,8 +272,7 @@ function MessageRow({
     groups.every(
       (group) => !Array.isArray(group) && group.kind === "text" && !group.text,
     ) &&
-    (!message.terminal || message.terminal.onMessage) &&
-    (message.plan === undefined || message.working === true)
+    !endsBelow(message)
   )
     return null
   return (

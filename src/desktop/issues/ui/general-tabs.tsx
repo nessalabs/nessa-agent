@@ -59,6 +59,7 @@ import { useStripShown } from "./strip-shown"
 import { useTabLabel } from "./tab-label"
 import { selectMayOpen } from "../adapters/store/places-slice"
 import { type WithIssues, useIssuesSelector } from "./issues-selector"
+import { PlayingSign, usePlacesPlaying } from "./kept-pages"
 import { PageRowCard, usePageRowCard, type PageRowHover } from "./page-row-card"
 import { dragRow, type RowDrop } from "./recents-drag"
 
@@ -255,7 +256,8 @@ function GeneralRow({
   const isSigned = useWorkspaceSelector(
     (state) => chat !== undefined && selectHasChatSign(state, chat),
   )
-  const signs = Number(isSigned) + Number(pinned)
+  const playing = usePlacesPlaying().has(space)
+  const signs = Number(isSigned) + Number(pinned) + Number(playing)
   const row = (
     <SidebarMenuItem
       size="xs"
@@ -265,7 +267,9 @@ function GeneralRow({
       style={
         {
           "--issues-count-chars":
-            more > 0 ? Math.max(2, String(more + 1).length) : signs * 2.5,
+            more > 0
+              ? Math.max(2, String(more + 1).length) + Number(playing) * 3
+              : signs * 2.5,
         } as CSSProperties
       }
       aria-current={current ? "page" : undefined}
@@ -281,11 +285,17 @@ function GeneralRow({
       trailing={
         <span className="issues-side-space-end">
           {more > 0 ? (
-            <span className="issues-side-space-count" aria-label={`${more + 1} tabs`}>
+            <span
+              className="issues-side-space-count"
+              data-signs={playing ? "" : undefined}
+              aria-label={`${more + 1} tabs${playing ? ", playing sound" : ""}`}
+            >
+              {playing ? <PlayingSign /> : null}
               {more + 1}
             </span>
           ) : signs > 0 ? (
             <span className="issues-side-space-count" data-signs="">
+              {playing ? <PlayingSign /> : null}
               {chat ? <ChatSign sessionId={chat} /> : null}
               {pinned ? (
                 <DesktopIcon

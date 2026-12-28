@@ -68,11 +68,11 @@ const catalog: AgentsListResult = {
   ],
 }
 
-function render(onChoose = vi.fn()) {
+function render(onChoose = vi.fn(), shown = catalog) {
   act(() => {
     root.render(
       <ComposerModelPicker
-        catalog={catalog}
+        catalog={shown}
         value={{ agent: "claude", model: "claude-sonnet-5" }}
         onChoose={onChoose}
       />,
@@ -264,4 +264,26 @@ it("wears no mock mark for an agent started from its own program", () => {
   expect(container.querySelector(".nessa-model-hint")?.hasAttribute("data-mock")).toBe(
     false,
   )
+})
+
+it("leaves out what the agent no longer lists, and keeps the one in use (CATALOG-038)", () => {
+  const [claude, ...others] = catalog.items
+  render(vi.fn(), {
+    ...catalog,
+    items: [
+      {
+        ...claude,
+        models: [
+          model("claude-fable-5-2", "Fable 5.2", 1_000_000),
+          ...claude.models.map((each) => ({ ...each, unlisted: true as const })),
+        ],
+      },
+      ...others,
+    ],
+  })
+  open()
+
+  expect(trigger().getAttribute("aria-label")).toBe("Model: Sonnet 5")
+  expect(document.body.textContent).toContain("Fable 5.2")
+  expect(document.body.textContent).not.toContain("Opus 5")
 })

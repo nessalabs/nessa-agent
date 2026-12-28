@@ -24,8 +24,10 @@ restore, `owner_commands.rs`, the owner-only handle the
 product socket holds, and `owner_admission.rs`, the lease every owner command
 holds until shutdown drains it. The crate's `tunnel/` is the public URL a
 paired device reaches the gateway through. `alerts/` keeps which alerts a
-paired phone asked for, and `phone_alerts.rs` in `nessa-gateway-machines` answers its
-calls; [its rules](../../design/features/gateway/phone-alerts.md). The receiver port over the
+paired phone asked for. `phone_alerts/` in `nessa-gateway-machines` answers its
+calls and decides what a phone that is away is told of, and
+`nessa-server/src/composition/phone_alerts/` reads what the phone may see and sends
+through Nessa Cloud; [its rules](../../design/features/gateway/phone-alerts.md). The receiver port over the
 conversation context's `LocalReceiverAuthority` is
 `crates/nessa-server/src/composition/conversation_receivers.rs`, so the
 conversation crate does not depend on enrollment. The native device client is

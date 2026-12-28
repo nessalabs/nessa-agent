@@ -3,9 +3,10 @@
 ## User intent
 
 Every desktop icon button uses the unified `.desktop-icon-button` component at
-one of the three square sizes (`sm` 26 px, `md` 28 px, `lg` 32 px), either
+one of the square sizes (`tab` 22 px, `sm` 26 px, `md` 28 px, `lg` 32 px), either
 `rounded` or `pill` shape, with an `aria-label` matching its tooltip text and
-shortcut, no legacy icon-button classes remaining, `--desktop-hover-strong`
+shortcut or, on a button repeated along a list, the tooltip's action and the
+item it acts on ("Close" and the tab's name), no legacy icon-button classes remaining, `--desktop-hover-strong`
 background fill on hover, and a visible focus outline on keyboard focus.
 
 Sources, each quoted where a rule below rests on it:
@@ -22,7 +23,7 @@ Sources, each quoted where a rule below rests on it:
 
 ## Requirements
 
-- **ICONBTN-001**: Every visible `.desktop-icon-button` is square at its declared size (22, 26, 28, or 32 px), matches its rounded or pill radius, carries an `aria-label` matching its tooltip and shortcut when enabled, leaves no legacy icon-button classes mounted, fills with `--desktop-hover-strong` on hover, and draws a visible outline on keyboard focus.
+- **ICONBTN-001**: Every visible `.desktop-icon-button` is square at its declared size (22, 26, 28, or 32 px), matches its rounded or pill radius, carries an `aria-label` matching its tooltip and shortcut when enabled, or starting with the tooltip's action and naming the tab or row it acts on, leaves no legacy icon-button classes mounted, fills with `--desktop-hover-strong` on hover, and draws a visible outline on keyboard focus.
   Required scenarios: icon-buttons-contract-hover-and-focus
 
 ## Plan

@@ -1,6 +1,6 @@
 import type { HostKind } from "../../host/features"
 import { useMotionInEffect } from "../adapters/motion-preference"
-import { useThemeOnDocument } from "../adapters/theme-preference"
+import { useThemeOnDocument } from "../adapters/theme-on-document"
 import { useWebviewMenu } from "../adapters/use-webview-menu"
 import { useWindowTooltips } from "../adapters/use-window-tooltips"
 import { useDriftInEffect } from "../adapters/window-preferences"
@@ -23,6 +23,7 @@ import { composerEditorSurface } from "./composer-editor-surface"
 import {
   DecisionAnswersProvider,
   DecisionsHost,
+  JoinOrganizationHost,
   PlaceAttentionProvider,
   PlaceContentProvider,
   SessionsInSidebar,
@@ -235,6 +236,7 @@ export function DesktopWindow({
         {...settings.at}
         onClose={settings.close}
       />
+      <JoinOrganizationHost />
       <DecisionsHost
         open={
           decisions.open &&

@@ -29,12 +29,17 @@ impl AgentProbe for SignIn {
 }
 
 #[test]
-fn spec_catalog_018_beside_team_turns_only_a_whole_account_list_is_read() {
-    let read = |beside_team_turns| {
-        [AgentId::CLAUDE, AgentId::CODEX].map(|agent| supported(agent, beside_team_turns))
-    };
-    assert_eq!(read(false), [true, true]);
-    assert_eq!(read(true), [false, true]);
+fn spec_catalog_037_claude_and_codex_are_asked_for_their_models() {
+    assert_eq!(
+        [
+            AgentId::CLAUDE,
+            AgentId::CODEX,
+            AgentId::OPENCODE,
+            AgentId::KIRO
+        ]
+        .map(supported),
+        [true, true, false, false]
+    );
 }
 
 #[tokio::test]
