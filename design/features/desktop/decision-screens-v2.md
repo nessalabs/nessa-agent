@@ -62,9 +62,9 @@ Sources:
   Required scenarios: rule-basis-read-live
 - **DSCR-007**: The Overview's project filter is a searchable dropdown (All projects and each project with its count); Esc closes it.
   Required scenarios: project-filter-search
-- **DSCR-008**: A project with no helper settings of its own shows the defaults from All projects as inherited, read-only, until "Use the defaults" is turned off.
+- **DSCR-008**: A project with no helper settings of its own shows the defaults from All projects as inherited, read-only, until the person picks settings just for that project.
   Required scenarios: inherited-settings
-- **DSCR-009**: The Overview shows Decided, Against the recommendation, Helper guessed your pick, and Rules (or Sent back), decisions per day as one button per day with its date and counts (arrow keys move), and, for All projects, the projects table, the helper's default settings and its notes; for one project, its rules (Edit, Retire), proposals (Make it a rule, Edit, Not a rule), where agents still guess with the next rule question, recent decisions and its helper settings.
+- **DSCR-009**: The Overview shows Decided, Against the recommendation, Helper guessed your pick, and Rules (or Sent back), decisions per day as one button per day with its date and counts (arrow keys move), and, for All projects, the projects table; for one project, its rules (Edit, Retire), proposals (Make it a rule, Edit, Not a rule), where agents still guess with the next rule question, and recent decisions. The Decision helper button opens the helper's own screen: one line per topic says how it is set and opens to its controls, one at a time, for All projects or the chosen project. That screen also holds the helper's notes (All projects) and the project's rules, where a person can add one.
   Required scenarios: overview
 - **DSCR-010**: The queue shows when the helper is screening new asks, the answers it gave (Decided for you, with why and Change, which sends a change of plan) and the asks it sent back (with why and Show me anyway).
   Required scenarios: helper-rows
@@ -92,8 +92,8 @@ Sources:
 
 Preview for review: `decisions-preview.html?state=…` (queue, folded,
 listening, filled, held, transcript, rethink, why, offer, saved, overview,
-overview-filter, overview-project, overview-gateway, overview-own,
-helper-change; `&theme=light`).
+overview-filter, overview-project, overview-gateway, helper-settings,
+helper-project, helper-rules, helper-change; `&theme=light`).
 
 ## Left to the backend
 
@@ -126,9 +126,9 @@ Contracts the stubs fix for the backend:
   settings before the person tries again. The window never sends a whole
   settings object. The helper's answers and auto-pick both answer without the
   person, so they are one setting, `easyChoices`, kept with the helper's.
-  Settings (`DecisionSettingsGateway`) and the Overview edit that record.
+  Settings (`DecisionSettingsGateway`) and the helper's screen edit that record.
 - **Rules.** `projects.listRules` is the only read of a project's rules; the
-  Overview's rule list and Rules tile, the assumption lines and "Now a rule"
+  rule list (`ProjectRules`, on the Overview and the helper's screen) and Rules tile, the assumption lines and "Now a rule"
   all derive from it. A rule made from an ask carries `from {askId,
   assumption?}`, and "Now a rule" matches on that, never on text. The
   per-project rule counts in the All projects table are the overview's.

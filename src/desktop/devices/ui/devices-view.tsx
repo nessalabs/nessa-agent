@@ -49,7 +49,7 @@ interface Read {
   readonly cloud?: CloudState | null
   readonly linked?: readonly LinkedDevice[] | null
   readonly introduced?: readonly IntroducedPhone[]
-  readonly listening?: string
+  readonly listening?: string | null
   readonly aws?: AwsSetupView
   readonly unreachable: boolean
 }
@@ -79,7 +79,7 @@ function useDevices(gateway: DevicesGateway | undefined): Read & { reload: () =>
         hub: list.ok && list.value.hub ? hubCard(list.value.hub) : (last.hub ?? null),
         cloud: cloud.ok ? cloud.value : null,
         linked: linked.ok ? linked.value : null,
-        listening: list.ok ? list.value.listening : last.listening,
+        listening: list.ok ? (list.value.listening ?? null) : last.listening,
         aws: aws === undefined ? undefined : aws.ok ? aws.value : last.aws,
         unreachable: !list.ok,
       }))
@@ -177,7 +177,8 @@ export default function DevicesView() {
       <AddGateway
         gateway={gateway.gatewayPairing}
         onBack={list}
-        port={listeningPort(devices.listening)}
+        port={listeningPort(devices.listening ?? undefined)}
+        linking={devices.listening !== null}
       />
     )
   if (page.kind === "ssh-host") return <SshHostPage alias={page.alias} onBack={list} />

@@ -13,8 +13,7 @@
 }
 
 .workspace-message-link .desktop-icon-button {
-  --icon-button-size: 22px;
-  --icon-button-glyph: 16px;
+  --icon-button-glyph: 13px;
 }
 
 .workspace-message[data-role="agent"] > .workspace-message-link {

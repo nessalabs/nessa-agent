@@ -26,6 +26,9 @@ const states = [
   "overview-filter",
   "overview-project",
   "overview-gateway",
+  "helper-settings",
+  "helper-project",
+  "helper-rules",
   "helper-change",
 ] as const
 

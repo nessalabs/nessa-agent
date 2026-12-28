@@ -413,7 +413,7 @@ it cannot recover a lost code or change an invitation’s saved choice.
 | Abort while primary/identity/setup is pending | Reject the scope promptly without closing shared panel work; close a late owned client before exposing commands | Scoped pairing adapter tests |
 | Double submit or read overlaps mutation | One operation at a time; reads cannot replace a newer command answer | Gateway pairing view tests |
 | Create answer is lost | Show unconfirmed outcome, read pending; no automatic create replay | Gateway pairing adapter/view tests |
-| Refresh / reopen | Resume owner invitations reauthenticates without asking the choice again; resume panel invitations uses the panel; both read saved choices | Gateway pairing browser check |
+| Refresh / reopen | Continue with the same choice lists the unfinished invitations of the identity that made them: the owner's token for a same-person one, the panel otherwise; both read saved choices | Gateway pairing browser check |
 | Claim / approve | Compare claimed key fingerprint, approve exact key; render canonical status and activationStopped | Gateway pairing adapter/browser tests |
 | Approval stops retryably / permanently | Keep the protocol discriminant; retryable offers another approval, permanent offers cancellation/new pairing and no retry. Polling the same invitation does not erase that result | Gateway pairing view/browser tests |
 | An operation answer is unavailable | Say unconfirmed and direct the person through the always-visible Back action to reopen Gateway and resume canonical invitations; no inferred delivery result. Only a read or a cancel is asked again by itself, when the connection drops with it in flight and comes back while the page is open | Gateway pairing view tests |

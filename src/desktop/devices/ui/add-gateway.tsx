@@ -1,5 +1,6 @@
 import { Button } from "@nessa-ui/react/button"
 import { PageHeader } from "@nessa-ui/react/page-header"
+import { PairingRefusalCode, refusalCode } from "@nessa/client/internal"
 import { useEffect, useReducer, useRef, useState } from "react"
 import {
   gatewayInvitation,
@@ -12,23 +13,22 @@ import {
   type GatewayInvitationReceipt,
   type GatewayInvitationStatus,
 } from "./gateway-invitation"
-import { gatewayEnrollmentCommand } from "../model/gateway-pairing"
 import { bytesToHex, deviceKeyFingerprint } from "../../settings/model/device-key"
-import { sentences } from "../../settings/model/linked-device-words"
+import { openSettings } from "../../settings"
+import { DesktopIcon } from "../../ui/icons"
+import { BackButton } from "./back-button"
+import {
+  LinkingOff,
+  NewInvitation,
+  OwnerChoice,
+  SelectedInvitation,
+  UnfinishedInvitations,
+} from "./add-gateway-cards"
 
 type PairingOwnerStatus = GatewayInvitationStatus
 
 const SESSION_MS = 10 * 60 * 1_000
 const PEER_READ = "peer-gateway-conversation-read"
-const phaseText: Record<PairingOwnerStatus["phase"], string> = {
-  available: "Waiting for the other gateway",
-  claimed: "Waiting for fingerprint approval",
-  approved: "Approval saved; activating",
-  staging: "Activating",
-  active: "Active",
-  terminal: "Ended",
-}
-
 export const NATIVE_PORT = 47650
 
 export function listeningPort(listening: string | undefined): number {
@@ -40,22 +40,23 @@ export function AddGateway({
   gateway,
   onBack,
   port,
+  linking,
 }: {
   gateway: GatewayPairing
   onBack: () => void
   port: number
+  linking: boolean
 }) {
   const [samePerson, setSamePerson] = useState(false)
-  const [recovering, setRecovering] = useState(false)
   const [token, setToken] = useState("")
   const [signedIn, setSignedIn] = useState(false)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState("")
   const [needsRead, setNeedsRead] = useState(true)
+  const [readFailed, setReadFailed] = useState(false)
   const [pending, setPending] = useState<readonly PairingOwnerStatus[]>([])
   const [selection, select] = useReducer(reduceGatewayInvitation, undefined)
   const status = selection?.status
-  const code = selection?.code
   const fingerprint = selection?.fingerprint
   const activationStopped = selection?.activationStopped
   const page = useRef<HTMLDivElement | null>(null)
@@ -77,12 +78,13 @@ export function AddGateway({
     deadline.current = undefined
   }
   const invitation = status && bytesToHex(status.invitationId)
-  const canCreate = signedIn && !status && !recovering && !needsRead && !busy
+  const canCreate = signedIn && !status && !needsRead && !busy
+  const hasUnfinished = pending.length > 0
   const permanentStop = activationStopped === "permanent"
   useEffect(() => {
-    if (canCreate) createButton.current?.focus()
+    if (canCreate && !hasUnfinished) createButton.current?.focus()
     else page.current?.focus()
-  }, [canCreate, invitation, signedIn, recovering, permanentStop])
+  }, [canCreate, hasUnfinished, invitation, signedIn, permanentStop])
   useEffect(() => {
     const hide = () => {
       retire()
@@ -91,7 +93,7 @@ export function AddGateway({
       setBusy(false)
       select({ type: "clear" })
       setPending([])
-      setMessage("Pairing sign-in ended. Continue again to read pending invitations.")
+      setMessage("Pairing sign-in ended. Continue to pick up where you left off.")
     }
     window.addEventListener("pagehide", hide)
     return () => {
@@ -111,8 +113,9 @@ export function AddGateway({
     } catch {
       if (current === generation.current) {
         setNeedsRead(true)
+        setReadFailed(true)
         setMessage(
-          "Not confirmed. Go back and reopen Gateway to resume saved invitations.",
+          "Not confirmed. Go back and reopen Gateway with the same choice to find saved invitations.",
         )
       }
     } finally {
@@ -123,8 +126,8 @@ export function AddGateway({
     }
   }
 
-  async function connect(owner = samePerson || recovering) {
-    const credential = owner ? token.trim() : undefined
+  async function connect() {
+    const credential = samePerson ? token.trim() : undefined
     setToken("")
     const current = generation.current
     const abort = new AbortController()
@@ -133,6 +136,7 @@ export function AddGateway({
     if (current !== generation.current) return opened.close()
     scope.current = opened
     setSignedIn(true)
+    setReadFailed(false)
     setMessage("")
     deadline.current = gateway.after(SESSION_MS, () => {
       retire()
@@ -140,7 +144,7 @@ export function AddGateway({
       setBusy(false)
       select({ type: "clear" })
       setPending([])
-      setMessage("Pairing sign-in ended. Continue again to read pending invitations.")
+      setMessage("Pairing sign-in ended. Continue to pick up where you left off.")
     })
     await readPending(opened, current)
   }
@@ -154,9 +158,12 @@ export function AddGateway({
     if (!opened) return
     const reply = await opened.pairing.pending()
     if (current !== generation.current) return
-    setPending(reply.items.filter((each) => each.class === PEER_READ))
+    const items = reply.items.filter((each) => each.class === PEER_READ)
+    setPending(items)
     setNeedsRead(false)
+    setReadFailed(false)
     setMessage("")
+    return items
   }
 
   function finishReceipt() {
@@ -224,6 +231,43 @@ export function AddGateway({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [signedIn, invitation])
 
+  function startOver() {
+    retire()
+    setSignedIn(false)
+    setBusy(false)
+    select({ type: "clear" })
+    setPending([])
+    setMessage("")
+  }
+
+  async function create() {
+    const current = generation.current
+    try {
+      const made = await currentScope().pairing.create(gatewayInvitation(samePerson))
+      if (current !== generation.current) return
+      apply({ type: "create", reply: made })
+    } catch (error) {
+      if (current !== generation.current) return
+      if (refusalCode(error) !== PairingRefusalCode.PairingSlotOccupied) throw error
+      const items = await readPending()
+      if (!items) return
+      setMessage(
+        items.some((each) => each.phase === "available")
+          ? "A code is already open. Resume it above to cancel it first."
+          : "Another code is already open. Try the other choice, or cancel a phone’s code in Settings.",
+      )
+    }
+  }
+
+  function resume(invitationId: number[]) {
+    void run(async () => {
+      const current = generation.current
+      const next = await currentScope().pairing.status(invitationId)
+      if (current !== generation.current) return
+      apply({ type: "resume", status: next })
+    })
+  }
+
   return (
     <div
       ref={page}
@@ -233,288 +277,150 @@ export function AddGateway({
       className="devices-page devices-add-page devices-gateway-page"
       data-devices-page="add-gateway"
     >
-      <button className="devices-back" type="button" onClick={onBack}>
-        Back
-      </button>
+      <BackButton onBack={onBack} />
       <div className="devices-heading">
         <PageHeader title="Pair a gateway" />
-        <p className="devices-muted">
-          Connect another gateway to read chats you share with it.
-        </p>
+        <p className="devices-muted">It reads only the chats you share with it.</p>
       </div>
-      <p className="devices-muted">{sentences.linkingForGateway}</p>
+      {!linking && <LinkingOff onTurnOn={() => openSettings("devices")} />}
       {!signedIn && !status && (
         <form
-          className="devices-card"
+          className="devices-gateway-step"
           onSubmit={(event) => {
             event.preventDefault()
             void run(() => connect())
           }}
         >
-          {!recovering && (
-            <label>
-              <input
-                type="checkbox"
-                checked={samePerson}
-                disabled={busy}
-                onChange={(event) => setSamePerson(event.target.checked)}
-              />
-              Both gateways belong to me
-            </label>
-          )}
-          {!recovering && (
-            <p className="devices-muted">
-              Records the same person. Gives no access to chats.
-            </p>
-          )}
-          {recovering && <p>Read existing invitations.</p>}
-          {(samePerson || recovering) && (
-            <label className="devices-gateway-field">
-              Owner access token
-              <input
-                type="password"
-                className="devices-gateway-input"
-                value={token}
-                autoComplete="off"
-                spellCheck={false}
-                disabled={busy}
-                onChange={(event) => setToken(event.target.value)}
-              />
-              <span className="devices-muted">
-                Owner sign-in for pairing only. The token isn’t saved.
-              </span>
-            </label>
-          )}
-          <Button
-            className="devices-primary"
-            variant="inverse"
-            size="30"
-            type="submit"
-            disabled={busy || ((samePerson || recovering) && !token.trim())}
-          >
-            Continue
-          </Button>
-          {!recovering ? (
-            <>
-              <Button
-                variant="tinted"
-                size="30"
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  setRecovering(true)
-                  setToken("")
-                }}
-              >
-                Resume owner invitations
-              </Button>
-              <Button
-                variant="tinted"
-                size="30"
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  setRecovering(true)
-                  void run(() => connect(false))
-                }}
-              >
-                Resume panel invitations
-              </Button>
-            </>
-          ) : (
+          <OwnerChoice
+            samePerson={samePerson}
+            token={token}
+            busy={busy}
+            onSamePerson={(next) => {
+              setSamePerson(next)
+              setToken("")
+            }}
+            onToken={setToken}
+          />
+          <div className="devices-actions">
             <Button
-              variant="tinted"
+              className="devices-primary"
+              variant="inverse"
               size="30"
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                setRecovering(false)
-                setToken("")
-              }}
+              type="submit"
+              disabled={busy || (samePerson && !token.trim())}
             >
-              New invitation
+              Continue
             </Button>
-          )}
+          </div>
         </form>
       )}
       {signedIn && !status && (
-        <div>
-          {!recovering && (
-            <>
-              <p>New invitation: {samePerson ? "same person" : "no person link"}.</p>
+        <>
+          {hasUnfinished && (
+            <UnfinishedInvitations invitations={pending} busy={busy} onResume={resume} />
+          )}
+          <div className="devices-gateway-step">
+            <NewInvitation samePerson={samePerson} onChange={startOver} />
+            <div className="devices-actions">
               <Button
                 ref={createButton}
                 className="devices-primary"
                 variant="inverse"
                 size="30"
                 disabled={!canCreate}
-                onClick={() =>
-                  void run(async () => {
-                    const current = generation.current
-                    const made = await currentScope().pairing.create(
-                      gatewayInvitation(samePerson),
-                    )
-                    if (current !== generation.current) return
-                    apply({ type: "create", reply: made })
-                  })
-                }
+                onClick={() => void run(create)}
               >
                 Create invitation
               </Button>
-            </>
-          )}
-          <Button
-            variant="tinted"
-            size="30"
-            disabled={busy}
-            onClick={() => void run(() => readPending())}
-          >
-            Read pending invitations
-          </Button>
-          {pending.map((each) => (
-            <Button
-              key={bytesToHex(each.invitationId)}
-              variant="tinted"
-              size="30"
-              disabled={busy}
-              onClick={() =>
-                void run(async () => {
-                  const current = generation.current
-                  const next = await currentScope().pairing.status(each.invitationId)
-                  if (current !== generation.current) return
-                  apply({ type: "resume", status: next })
-                })
-              }
-            >
-              Resume {bytesToHex(each.invitationId)} —{" "}
-              {each.samePerson === undefined
-                ? "choice unknown"
-                : each.samePerson
-                  ? "same person"
-                  : "no person link"}{" "}
-              — {phaseText[each.phase]}
-            </Button>
-          ))}
-        </div>
-      )}
-      {status && (
-        <div className="devices-card" data-gateway-invitation={invitation}>
-          <p data-gateway-choice>
-            Saved choice:{" "}
-            {status.samePerson === undefined
-              ? "unknown"
-              : status.samePerson
-                ? "same person"
-                : "no person link"}
-          </p>
-          <p data-gateway-phase>Pairing: {phaseText[status.phase]}</p>
-          {code ? (
-            <div>
-              <p>
-                On the other gateway, run this with this gateway’s IP and port in place of
-                GATEWAY_IP:{port}:
-              </p>
-              <pre className="devices-gateway-command">
-                {gatewayEnrollmentCommand(port, code)}
-              </pre>
-              <p>
-                One-use code: <code data-gateway-code>{code}</code>
-              </p>
+              {readFailed && (
+                <Button
+                  variant="tinted"
+                  size="30"
+                  aria-disabled={busy}
+                  onClick={() =>
+                    void run(async () => {
+                      await readPending()
+                    })
+                  }
+                >
+                  <DesktopIcon name="refresh" size={14} />
+                  Try again
+                </Button>
+              )}
             </div>
-          ) : status.phase === "terminal" ? (
-            <p>This invitation has ended. Its code can no longer be used.</p>
-          ) : status.phase !== "active" ? (
-            <p>The code is shown once. Cancel to get a new one.</p>
-          ) : null}
-          {fingerprint && (
-            <p>
-              Check it matches the other gateway:{" "}
-              <code data-gateway-fingerprint>{fingerprint}</code>
-            </p>
-          )}
-          {activationStopped === "retryable" && (
-            <p role="status">Activation needs another try.</p>
-          )}
-          {activationStopped === "permanent" && (
-            <p role="status">Activation can’t finish. Cancel and pair again.</p>
-          )}
-          {status.phase === "active" && (
-            <p>Pairing is active. Reads still need a share.</p>
-          )}
-          {status.cleanupPending && <p>Cleanup is pending. Resume to finish.</p>}
-          {signedIn && (
-            <div>
-              {status.claimedDeviceKey &&
-                status.phase !== "terminal" &&
-                activationStopped !== "permanent" && (
-                  <Button
-                    className="devices-primary"
-                    variant="inverse"
-                    size="30"
-                    disabled={!fingerprint}
-                    aria-disabled={busy || !fingerprint}
-                    onClick={() => {
-                      if (busy || !fingerprint) return
-                      void run(async () => {
-                        const current = generation.current
-                        const key = status.claimedDeviceKey
-                        if (!key) return
-                        const reply = await currentScope().pairing.approve(
-                          status.invitationId,
-                          key,
-                        )
-                        if (current !== generation.current) return
-                        apply({ type: "approve", reply })
-                        if (reply.status.phase === "active" && !reply.activationStopped) {
-                          finishReceipt()
-                        }
-                      })
-                    }}
-                  >
-                    {status.phase === "claimed"
-                      ? "Approve matching fingerprint"
-                      : "Retry activation"}
-                  </Button>
-                )}
-              <Button
-                variant="tinted"
-                size="30"
-                aria-disabled={busy}
-                onClick={() => {
-                  if (busy) return
-                  void run(async () => {
-                    const current = generation.current
-                    const next = await currentScope().pairing.cancel(status.invitationId)
-                    if (current !== generation.current) return
-                    apply({ type: "read", status: next })
-                  })
-                }}
-              >
-                {status.phase === "terminal" ? "Finish removal" : "Cancel invitation"}
+          </div>
+        </>
+      )}
+      {selection && status && (
+        <div className="devices-gateway-step">
+          <SelectedInvitation selection={selection} port={port} />
+          <div className="devices-actions">
+            {signedIn ? (
+              <>
+                {status.claimedDeviceKey &&
+                  status.phase !== "terminal" &&
+                  activationStopped !== "permanent" && (
+                    <Button
+                      className="devices-primary"
+                      variant="inverse"
+                      size="30"
+                      disabled={!fingerprint}
+                      aria-disabled={busy || !fingerprint}
+                      onClick={() => {
+                        if (busy || !fingerprint) return
+                        void run(async () => {
+                          const current = generation.current
+                          const key = status.claimedDeviceKey
+                          if (!key) return
+                          const reply = await currentScope().pairing.approve(
+                            status.invitationId,
+                            key,
+                          )
+                          if (current !== generation.current) return
+                          apply({ type: "approve", reply })
+                          if (
+                            reply.status.phase === "active" &&
+                            !reply.activationStopped
+                          ) {
+                            finishReceipt()
+                          }
+                        })
+                      }}
+                    >
+                      {status.phase === "claimed" ? "Approve" : "Retry activation"}
+                    </Button>
+                  )}
+                <Button
+                  variant="tinted"
+                  size="30"
+                  aria-disabled={busy}
+                  onClick={() => {
+                    if (busy) return
+                    void run(async () => {
+                      const current = generation.current
+                      const next = await currentScope().pairing.cancel(
+                        status.invitationId,
+                      )
+                      if (current !== generation.current) return
+                      apply({ type: "read", status: next })
+                    })
+                  }}
+                >
+                  {status.phase === "terminal" ? "Finish removal" : "Cancel invitation"}
+                </Button>
+              </>
+            ) : (
+              <Button key="again" variant="tinted" size="30" onClick={startOver}>
+                {status.cleanupPending ? "Find unfinished" : "Pair another"}
               </Button>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       )}
-      {message && <p role="alert">{message}</p>}
-      {signedIn && (
-        <Button
-          variant="tinted"
-          size="30"
-          onClick={() => {
-            retire()
-            setSignedIn(false)
-            setBusy(false)
-            select({ type: "clear" })
-            setPending([])
-            setRecovering(false)
-            setMessage(
-              "Signed out of pairing. Unfinished invitations remain recoverable.",
-            )
-          }}
-        >
-          End pairing sign-in
-        </Button>
+      {message && (
+        <p className="devices-muted" role="alert">
+          {message}
+        </p>
       )}
     </div>
   )

@@ -134,7 +134,6 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
             shortcuts::load_shortcuts,
             attachments::choose_attachment_files,
             attachments::read_attachment_bytes,
-            channel_paths::choose_channel_folder,
             channel_paths::choose_channel_resources,
             channel_paths::choose_agent_program,
             channel_paths::home_folder,

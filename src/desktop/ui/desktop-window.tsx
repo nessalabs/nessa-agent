@@ -234,6 +234,7 @@ export function DesktopWindow({
         {...props}
         open={settings.open && startup === null && !connecting && !firstLaunch}
         {...settings.at}
+        opened={settings.opened}
         onClose={settings.close}
       />
       <JoinOrganizationHost />

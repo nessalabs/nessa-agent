@@ -263,8 +263,8 @@ sequenceDiagram
     Flow->>Host: home_folder (once)
     Person->>Flow: name, then Return
     Person->>Flow: Choose a folder…
-    Flow->>Host: choose_channel_folder
-    Host-->>Flow: /Users/me/site (or nothing: cancelled)
+    Flow->>Gateway: machines.listMachineFolders, as the folder window is browsed
+    Flow-->>Person: /Users/me/site (or nothing: cancelled)
     Person->>Flow: model, notes, Add files…
     Flow->>Host: choose_channel_resources {folders}
     Person->>Flow: Create (⌘↩)
@@ -284,12 +284,15 @@ drives it with the same commands a person's clicks dispatch. A Create keeps
 its request id while the draft stays as sent, so asking again after no answer
 makes one channel; any change to the draft takes a fresh id.
 
-The paths come only from the system's pickers: the host's
-`choose_channel_folder` and `choose_channel_resources` commands
-(`src-tauri/src/channel_paths.rs`), composed in `main.tsx` on macOS and
+The folder comes from [the folder window](../../design/features/desktop/app-pickers.md),
+which shows the folders of the computer the project is on. So it works on Linux,
+in a browser, and for a project on another computer. A project on a team server
+is not asked for one: it works in a folder made for it.
+
+Files come only from the system's picker: the host's `choose_channel_resources`
+command (`src-tauri/src/channel_paths.rs`), composed in `main.tsx` on macOS and
 Windows. Linux has no picker of its own yet, and a browser none at all, so
-there the flow does not ask for a folder or files: the channel works in a
-folder made for it.
+there the flow does not ask for files.
 
 ### Dropping files and folders
 

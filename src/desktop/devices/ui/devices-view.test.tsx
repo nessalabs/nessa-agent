@@ -441,3 +441,28 @@ it("lists no AWS tile when no setup is open or the gateway sets none up", async 
     await act(async () => root.unmount())
   }
 })
+
+it.each([
+  ["unanswered", { ok: false } as const, false],
+  ["answered without a listener", { ok: true, value: listed } as const, true],
+  [
+    "answered with a listener",
+    { ok: true, value: { ...listed, listening: "0.0.0.0:47650" } } as const,
+    false,
+  ],
+])("says linking is off only once the hub says so: %s", async (_name, answer, off) => {
+  const { host, root } = await mount(
+    fakeGateway({
+      list: async () => answer,
+      gatewayPairing: { after: () => () => {}, open: () => new Promise(() => {}) },
+    }).gateway,
+  )
+  await act(async () =>
+    (host.querySelector('[data-devices-action="add"]') as HTMLElement).click(),
+  )
+  await act(async () =>
+    (host.querySelector('[data-devices-add="gateway"]') as HTMLElement).click(),
+  )
+  expect(host.querySelector('[data-gateway-linking="off"]') !== null).toBe(off)
+  await act(async () => root.unmount())
+})

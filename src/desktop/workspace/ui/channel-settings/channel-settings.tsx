@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useRef } from "react"
 import { lazySurface, SurfaceBoundary } from "../../../lazy/lazy-surface"
-import { IconButton } from "../../../ui/icon-button"
+import { IconButton, type IconButtonSize } from "../../../ui/icon-button"
 import { useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectChannel } from "../../adapters/store/selectors"
 import { isDefaultChannel } from "../../application/workspace-state"
@@ -58,9 +58,11 @@ export function ChannelSettingsHost({
 export function ChannelSettingsButton({
   channelId,
   name,
+  size = "sm",
 }: {
   channelId: string
   name: string
+  size?: IconButtonSize
 }) {
   const frame = useWorkspaceFrame()
   const trigger = useRef<HTMLButtonElement>(null)
@@ -71,7 +73,7 @@ export function ChannelSettingsButton({
       data-channel-settings-open={channelId}
       icon="preferences"
       label={`Settings for ${name}`}
-      size="sm"
+      size={size}
       onClick={(event) => {
         event.stopPropagation()
         frame.openChannelSettings(channelId, {

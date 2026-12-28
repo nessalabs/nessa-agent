@@ -246,8 +246,9 @@ impl UserMessage {
     /// each, at most 64 KiB of note text goes with one turn.
     pub const MAX_NOTES: usize = 8;
 
-    /// Most confirmed project rules one message carries per turn.
-    pub const MAX_PROJECT_RULES: usize = 64;
+    /// Most confirmed rules one message carries per turn: a project's own and
+    /// the person's own for all projects.
+    pub const MAX_PROJECT_RULES: usize = 128;
 
     /// Most messages of the person's one agent message passes on: with
     /// [`PersonWords::MAX_TEXT_BYTES`] each, at most 32 KiB of their words.

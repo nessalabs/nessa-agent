@@ -76,6 +76,7 @@ describe("voiceDecisionsCallAdapter", () => {
         webrtc: { connect: vi.fn(async () => connection) },
         scripted: { connect: vi.fn(async () => connection) },
       },
+      window: { openBrowserTab: () => "opened", openPlace: async () => "opened" },
       conversations: () => ({
         recentTurns: () => "",
         send: async () => ({ result: "sent" as const, turn: "t1" }),

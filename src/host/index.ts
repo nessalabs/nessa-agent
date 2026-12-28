@@ -78,7 +78,6 @@ export {
   chooseAttachmentFiles,
   chooseAgentProgram,
   chooseAppFolder,
-  chooseChannelFolder,
   chooseChannelResources,
   homeFolder,
   openGatewayConfig,

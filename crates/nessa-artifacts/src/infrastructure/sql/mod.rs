@@ -36,7 +36,7 @@ use nessa_conversation_core::ConversationId;
 use nessa_data::{params, Dialect, SqlError, SqlStore, Tx};
 use rows::{Head, Kept};
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     sync::Arc,
 };
 use tokio::sync::Semaphore;
@@ -80,16 +80,15 @@ impl SqlArtifactRecords {
         at_ms: u64,
     ) -> Result<(), RecordsError> {
         self.store.write(|tx| {
+            let mut quotas = QuotaBatch::default();
             for chat in fenced {
-                release_fenced(tx, chat, by, at_ms)?;
+                release_fenced(tx, chat, by, at_ms, &mut quotas)?;
             }
-            match to {
-                Some(to) => {
-                    give_all(tx, to, by, at_ms)?;
-                    folders::give_all(tx, to, by, at_ms)
-                }
-                None => Ok(()),
+            if let Some(to) = to {
+                give_all(tx, to, by, at_ms, &mut quotas)?;
+                folders::give_all(tx, to, by, at_ms)?;
             }
+            quotas.apply(tx)
         })
     }
 
@@ -298,17 +297,19 @@ fn chat_links(tx: &mut dyn Tx, conversation: &ConversationId) -> Result<u64, Rec
 
 fn made_held(tx: &mut dyn Tx, conversation: &ConversationId) -> Result<u64, RecordsError> {
     Ok(tx
-        .query_one(
-            "SELECT CAST(COALESCE(SUM(held), 0) AS BIGINT) FROM artifacts WHERE made_in = ?",
+        .query_opt(
+            "SELECT held FROM chat_quotas WHERE conversation = ?",
             params![conversation.to_string()],
         )?
-        .get(0)?)
+        .map(|row| row.get(0))
+        .transpose()?
+        .unwrap_or(0))
 }
 
 fn owner_held(tx: &mut dyn Tx, owner: &Owner) -> Result<u64, RecordsError> {
     Ok(tx
-        .query_one(
-            "SELECT CAST(COALESCE(SUM(held), 0) AS BIGINT) FROM artifacts
+        .query_opt(
+            "SELECT held FROM owner_quotas
              WHERE organization = ? AND owner_kind = ? AND owner = ?",
             params![
                 owner.organization().as_str(),
@@ -316,7 +317,148 @@ fn owner_held(tx: &mut dyn Tx, owner: &Owner) -> Result<u64, RecordsError> {
                 owner.subject().id()
             ],
         )?
-        .get(0)?)
+        .map(|row| row.get(0))
+        .transpose()?
+        .unwrap_or(0))
+}
+
+fn add_chat_held_key(tx: &mut dyn Tx, id: &str, delta: u64) -> Result<(), RecordsError> {
+    if delta == 0 {
+        return Ok(());
+    }
+    tx.execute(
+        "INSERT INTO chat_quotas(conversation, held) VALUES (?, ?)
+         ON CONFLICT(conversation) DO UPDATE SET held = chat_quotas.held + excluded.held",
+        params![id, delta],
+    )?;
+    Ok(())
+}
+
+fn sub_chat_held_key(tx: &mut dyn Tx, id: &str, delta: u64) -> Result<(), RecordsError> {
+    if delta == 0 {
+        return Ok(());
+    }
+    tx.execute(
+        "UPDATE chat_quotas
+         SET held = CASE WHEN held > ? THEN held - ? ELSE 0 END
+         WHERE conversation = ?",
+        params![delta, delta, id],
+    )?;
+    tx.execute(
+        "DELETE FROM chat_quotas WHERE conversation = ? AND held = 0",
+        params![id],
+    )?;
+    Ok(())
+}
+
+fn add_owner_held_key(
+    tx: &mut dyn Tx,
+    org: &str,
+    kind: &str,
+    id: &str,
+    delta: u64,
+) -> Result<(), RecordsError> {
+    if delta == 0 {
+        return Ok(());
+    }
+    tx.execute(
+        "INSERT INTO owner_quotas(organization, owner_kind, owner, held) VALUES (?, ?, ?, ?)
+         ON CONFLICT(organization, owner_kind, owner)
+         DO UPDATE SET held = owner_quotas.held + excluded.held",
+        params![org, kind, id, delta],
+    )?;
+    Ok(())
+}
+
+fn sub_owner_held_key(
+    tx: &mut dyn Tx,
+    org: &str,
+    kind: &str,
+    id: &str,
+    delta: u64,
+) -> Result<(), RecordsError> {
+    if delta == 0 {
+        return Ok(());
+    }
+    tx.execute(
+        "UPDATE owner_quotas
+         SET held = CASE WHEN held > ? THEN held - ? ELSE 0 END
+         WHERE organization = ? AND owner_kind = ? AND owner = ?",
+        params![delta, delta, org, kind, id],
+    )?;
+    tx.execute(
+        "DELETE FROM owner_quotas
+         WHERE organization = ? AND owner_kind = ? AND owner = ? AND held = 0",
+        params![org, kind, id],
+    )?;
+    Ok(())
+}
+
+#[derive(Default)]
+struct QuotaBatch {
+    owners: BTreeMap<(String, String, String), i128>,
+    chats: BTreeMap<String, i128>,
+}
+
+impl QuotaBatch {
+    fn owner_key(owner: &Owner) -> (String, String, String) {
+        (
+            owner.organization().as_str().to_owned(),
+            owner.subject().kind().to_owned(),
+            owner.subject().id().to_owned(),
+        )
+    }
+
+    fn add_owner(&mut self, owner: &Owner, delta: u64) {
+        if delta > 0 {
+            *self.owners.entry(Self::owner_key(owner)).or_default() += i128::from(delta);
+        }
+    }
+
+    fn sub_owner(&mut self, owner: &Owner, delta: u64) {
+        if delta > 0 {
+            *self.owners.entry(Self::owner_key(owner)).or_default() -= i128::from(delta);
+        }
+    }
+
+    fn add_chat(&mut self, conversation: &ConversationId, delta: u64) {
+        if delta > 0 {
+            *self.chats.entry(conversation.to_string()).or_default() += i128::from(delta);
+        }
+    }
+
+    fn sub_chat(&mut self, conversation: &ConversationId, delta: u64) {
+        if delta > 0 {
+            *self.chats.entry(conversation.to_string()).or_default() -= i128::from(delta);
+        }
+    }
+
+    fn owner_delta(&self, owner: &Owner) -> i128 {
+        self.owners
+            .get(&Self::owner_key(owner))
+            .copied()
+            .unwrap_or(0)
+    }
+
+    // Applies all coalesced quota deltas in deterministic key order (owner_quotas then chat_quotas)
+    // only after all artifact rows in the transaction have been locked, preventing lock-order cycles.
+    fn apply(self, tx: &mut dyn Tx) -> Result<(), RecordsError> {
+        for ((org, kind, id), delta) in self.owners {
+            if delta > 0 {
+                add_owner_held_key(tx, &org, &kind, &id, delta as u64)?;
+            } else if delta < 0 {
+                sub_owner_held_key(tx, &org, &kind, &id, (-delta) as u64)?;
+            }
+        }
+        for (chat, delta) in self.chats {
+            if delta > 0 {
+                add_chat_held_key(tx, &chat, delta as u64)?;
+            } else if delta < 0 {
+                sub_chat_held_key(tx, &chat, (-delta) as u64)?;
+            }
+        }
+        Ok(())
+    }
 }
 
 fn held(
@@ -451,6 +593,7 @@ fn write(
             return Err(RecordsError::Refused(Refusal::RequestConflict));
         }
     }
+    let mut quotas = QuotaBatch::default();
     if let (false, Some((conversation, owner))) = (chat_gone, chat) {
         let event = Event {
             conversation: Some(conversation),
@@ -458,7 +601,7 @@ fn write(
             by: &write.version.author,
             at_ms: write.version.recorded_at_ms,
         };
-        follow_chat(tx, conversation, owner, &event)?;
+        follow_chat(tx, conversation, owner, &event, &mut quotas)?;
     }
     let named = match &write.target {
         WriteTarget::Named {
@@ -509,14 +652,19 @@ fn write(
         }
         (None, WriteTarget::Artifact { .. }) => None,
     };
+    let mut room_held = held(
+        tx,
+        head.as_ref(),
+        conversation,
+        owner.as_ref().map(|owner| &owner.owner),
+    )?;
+    if let Some(owner) = owner.as_ref() {
+        let adjusted = i128::from(room_held.owner) + quotas.owner_delta(&owner.owner);
+        room_held.owner = adjusted.clamp(0, i128::from(u64::MAX)) as u64;
+    }
     let room = Room {
         size: file.size,
-        held: held(
-            tx,
-            head.as_ref(),
-            conversation,
-            owner.as_ref().map(|owner| &owner.owner),
-        )?,
+        held: room_held,
         chat_links: match conversation {
             Some(conversation) => chat_links(tx, conversation)?,
             None => 0,
@@ -548,12 +696,13 @@ fn write(
     let written = match (decision, &head) {
         (WriteDecision::Refused(refusal), _) => return Err(RecordsError::Refused(refusal)),
         (WriteDecision::Answered(kept), _) => {
+            quotas.apply(tx)?;
             return Ok(Written {
                 id: kept.artifact,
                 version: kept.version,
                 change: kept.change,
                 added: false,
-            })
+            });
         }
         (WriteDecision::Unchanged { newest }, Some(head)) => Written {
             id: head.id,
@@ -589,6 +738,10 @@ fn write(
                     head.id.to_string()
                 ],
             )?;
+            quotas.add_owner(&head.owner.owner, file.size);
+            if let Some(chat) = &head.made_in {
+                quotas.add_chat(chat, file.size);
+            }
             Written {
                 id: head.id,
                 version,
@@ -596,13 +749,16 @@ fn write(
                 added: true,
             }
         }
-        (WriteDecision::Create, None) => create(tx, write, file, others.as_ref(), &event)?,
+        (WriteDecision::Create, None) => {
+            create(tx, write, file, others.as_ref(), &event, &mut quotas)?
+        }
         (WriteDecision::Create, Some(_))
         | (WriteDecision::Unchanged { .. } | WriteDecision::Add { .. }, None) => {
             return Err(RecordsError::Refused(Refusal::NotFound))
         }
     };
     keep_answer(tx, &scope, principal, request, &written)?;
+    quotas.apply(tx)?;
     Ok(written)
 }
 
@@ -612,6 +768,7 @@ fn create(
     file: &StoredFile,
     named: Option<&Head>,
     event: &Event<'_>,
+    quotas: &mut QuotaBatch,
 ) -> Result<Written, RecordsError> {
     let (conversation, owner, name, id, place) = match &write.target {
         WriteTarget::Named {
@@ -665,6 +822,10 @@ fn create(
             write.version.recorded_at_ms
         ],
     )?;
+    quotas.add_owner(&owner.owner, file.size);
+    if let Some(chat) = conversation {
+        quotas.add_chat(chat, file.size);
+    }
     rows::insert_version(tx, id, 1, write, file)?;
     if let Some(conversation) = conversation {
         if let Some(other) = named {
@@ -877,6 +1038,7 @@ fn remove(
     tx: &mut dyn Tx,
     head: &Head,
     event: &Event<'_>,
+    quotas: &mut QuotaBatch,
 ) -> Result<RemovedArtifact, RecordsError> {
     let id = head.id.to_string();
     let removed = RemovedArtifact {
@@ -923,6 +1085,10 @@ fn remove(
         params![artifact_scope(&head.id)],
     )?;
     tx.execute("DELETE FROM artifacts WHERE id = ?", params![id])?;
+    quotas.sub_owner(&head.owner.owner, head.held);
+    if let Some(chat) = &head.made_in {
+        quotas.sub_chat(chat, head.held);
+    }
     event.keep(
         tx,
         AuditAction::Deleted,
@@ -939,7 +1105,10 @@ fn delete(
     event: &Event<'_>,
 ) -> Result<RemovedArtifact, RecordsError> {
     if let Some(head) = lock_artifact(tx, id)? {
-        return remove(tx, &head, event);
+        let mut quotas = QuotaBatch::default();
+        let removed = remove(tx, &head, event, &mut quotas)?;
+        quotas.apply(tx)?;
+        return Ok(removed);
     }
     let change: u64 = tx
         .query_opt(
@@ -1012,6 +1181,7 @@ fn release_chat(
     if lock_scope(tx, &chat_scope(conversation))? {
         return released_before(tx, conversation);
     }
+    let mut quotas = QuotaBatch::default();
     follow_chat(
         tx,
         conversation,
@@ -1020,8 +1190,11 @@ fn release_chat(
             chat_deleted: false,
             ..*event
         },
+        &mut quotas,
     )?;
-    take_chat(tx, conversation, Some(owner), artifacts, event)
+    let released = take_chat(tx, conversation, Some(owner), artifacts, event, &mut quotas)?;
+    quotas.apply(tx)?;
+    Ok(released)
 }
 
 fn take_chat(
@@ -1030,6 +1203,7 @@ fn take_chat(
     owner: Option<&ArtifactOwner>,
     artifacts: ChatArtifacts,
     event: &Event<'_>,
+    quotas: &mut QuotaBatch,
 ) -> Result<Released, RecordsError> {
     let scope = chat_scope(conversation);
     if lock_scope(tx, &scope)? {
@@ -1063,7 +1237,7 @@ fn take_chat(
             same_owner: Some(&head.owner) == owner,
             other_chats,
         }) {
-            Release::Delete => released.removed.push(remove(tx, &head, event)?),
+            Release::Delete => released.removed.push(remove(tx, &head, event, quotas)?),
             Release::Unlink => {
                 released
                     .unlinked
@@ -1083,7 +1257,10 @@ fn move_owner(
     if lock_scope(tx, &chat_scope(conversation))? {
         return Ok(Vec::new());
     }
-    follow_chat(tx, conversation, to, event)
+    let mut quotas = QuotaBatch::default();
+    let moved = follow_chat(tx, conversation, to, event, &mut quotas)?;
+    quotas.apply(tx)?;
+    Ok(moved)
 }
 
 fn release_fenced(
@@ -1091,6 +1268,7 @@ fn release_fenced(
     chat: &FencedChat,
     by: &ActionContext,
     at_ms: u64,
+    quotas: &mut QuotaBatch,
 ) -> Result<(), RecordsError> {
     let owner = match tx.query_opt(
         "SELECT id FROM artifacts WHERE made_in = ? ORDER BY id LIMIT 1",
@@ -1113,6 +1291,7 @@ fn release_fenced(
         owner.as_ref(),
         chat.artifacts,
         &event,
+        quotas,
     )
     .map(drop)
 }
@@ -1122,6 +1301,7 @@ fn give_all(
     to: &Owner,
     by: &ActionContext,
     at_ms: u64,
+    quotas: &mut QuotaBatch,
 ) -> Result<(), RecordsError> {
     let others = tx.query(
         "SELECT id, made_in FROM artifacts
@@ -1144,7 +1324,7 @@ fn give_all(
             by,
             at_ms,
         };
-        give(tx, &id, to, Folders::GoAlong, &event)?;
+        give(tx, &id, to, Folders::GoAlong, &event, quotas)?;
     }
     Ok(())
 }
@@ -1161,6 +1341,7 @@ fn give(
     to: &Owner,
     with_folder: Folders,
     event: &Event<'_>,
+    quotas: &mut QuotaBatch,
 ) -> Result<Option<Changed>, RecordsError> {
     let Some(mut head) = lock_artifact(tx, id)?.filter(|head| &head.owner.owner != to) else {
         return Ok(None);
@@ -1177,6 +1358,8 @@ fn give(
             id.to_string()
         ],
     )?;
+    quotas.sub_owner(&head.owner.owner, head.held);
+    quotas.add_owner(to, head.held);
     let changed = bump(tx, &head)?;
     event.keep(
         tx,
@@ -1193,6 +1376,7 @@ fn follow_chat(
     conversation: &ConversationId,
     to: &Owner,
     event: &Event<'_>,
+    quotas: &mut QuotaBatch,
 ) -> Result<Vec<Changed>, RecordsError> {
     let made = tx.query(
         "SELECT id FROM artifacts
@@ -1208,7 +1392,7 @@ fn follow_chat(
     let mut moved = Vec::new();
     for row in made {
         let id = rows::artifact_id(&row.get::<String>(0)?)?;
-        moved.extend(give(tx, &id, to, Folders::StayBehind, event)?);
+        moved.extend(give(tx, &id, to, Folders::StayBehind, event, quotas)?);
     }
     Ok(moved)
 }

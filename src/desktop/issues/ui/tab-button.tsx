@@ -1,5 +1,6 @@
 import { type ReactNode, useRef, useState } from "react"
 import { DesktopIcon } from "../../ui/icons/icon-provider"
+import { IconButton } from "../../ui/icon-button"
 import { tooltip } from "../../ui/tooltip"
 import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
 import { pageTabOf } from "../adapters/store/places-slice"
@@ -162,19 +163,19 @@ export function TabButton({
         />
       ) : null}
       {onClose ? (
-        <button
-          type="button"
+        <IconButton
+          icon="close"
+          size="tab"
           className="project-tab-close"
+          label="Close tab"
+          shortcut={closeChord}
           aria-label={`Close ${label}`}
-          {...(closeChord ? tooltip("Close tab", { shortcut: closeChord }) : {})}
           tabIndex={-1}
           onClick={(event) => {
             event.stopPropagation()
             onClose(id)
           }}
-        >
-          <DesktopIcon name="close" size={11} />
-        </button>
+        />
       ) : null}
     </div>
   )

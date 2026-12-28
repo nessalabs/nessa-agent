@@ -103,7 +103,12 @@ impl Handle<VoiceStartCall> for VoiceArea {
                     .map_err(|_| Refused::Shared(SharedRefusal::InvalidRequest))?;
                 let admitted = self.door.may_call_about(caller, &chat).await;
                 admitted.map_err(shut_out)?;
-                let started = calls.start_call(who(caller), id).await;
+                let setup = if params.window_tools == Some(true) {
+                    CallSetup::chat_in_window()
+                } else {
+                    CallSetup::chat()
+                };
+                let started = calls.start_call(who(caller), id, setup).await;
                 Ok(answer(started.map_err(not_started)?, None))
             }
             (None, Some(VoiceCallPlace::Decisions)) => {

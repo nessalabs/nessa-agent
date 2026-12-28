@@ -40,7 +40,6 @@ import {
   askReviewNoticeAccess,
   chooseAgentProgram,
   chooseAppFolder,
-  chooseChannelFolder,
   chooseChannelResources,
   homeFolder,
   openGatewayConfig,
@@ -124,6 +123,7 @@ import {
   keepCallChat,
   lazyTransports,
   storeConversations,
+  windowActs,
   useVoiceStartDecisions,
   VoiceController,
   voiceDecisionsCallAdapter,
@@ -305,7 +305,6 @@ function startWindow(
   const channelPaths: PathPicker | undefined = pickers
     ? {
         home: homeFolder,
-        folder: chooseChannelFolder,
         resources: chooseChannelResources,
         drops: (watch) => {
           let stop: (() => void) | null = null
@@ -323,7 +322,6 @@ function startWindow(
     : projectMockOn
       ? {
           home: async () => "/Users/you",
-          folder: async () => "/Users/you/code/studio-site",
           resources: async () => [],
         }
       : undefined
@@ -408,6 +406,7 @@ function startWindow(
         gateway: dependencies.voice,
         transports: lazyTransports(createCaptureArbiter()),
         conversations: storeConversations(store),
+        window: windowActs(store),
         timers: {
           setTimeout: (run, ms) => window.setTimeout(run, ms),
           clearTimeout: (handle) => window.clearTimeout(handle as number),

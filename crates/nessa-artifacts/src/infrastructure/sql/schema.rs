@@ -30,9 +30,54 @@ PRAGMA user_version = 4;",
 CREATE INDEX IF NOT EXISTS folders_by_org_project_seq ON folders(organization, project, seq);",
 };
 
+const TO_FIFTH: SqlStep = SqlStep {
+    from: 4,
+    sqlite: "CREATE TABLE IF NOT EXISTS owner_quotas(
+    organization TEXT NOT NULL,
+    owner_kind TEXT NOT NULL CHECK(owner_kind IN ('person', 'group')),
+    owner TEXT NOT NULL,
+    held INTEGER NOT NULL CHECK(held >= 0),
+    PRIMARY KEY(organization, owner_kind, owner));
+CREATE TABLE IF NOT EXISTS chat_quotas(
+    conversation TEXT PRIMARY KEY,
+    held INTEGER NOT NULL CHECK(held >= 0));
+INSERT INTO owner_quotas(organization, owner_kind, owner, held)
+SELECT organization, owner_kind, owner, CAST(SUM(held) AS BIGINT)
+FROM artifacts
+GROUP BY organization, owner_kind, owner
+ON CONFLICT(organization, owner_kind, owner) DO UPDATE SET held = excluded.held;
+INSERT INTO chat_quotas(conversation, held)
+SELECT made_in, CAST(SUM(held) AS BIGINT)
+FROM artifacts
+WHERE made_in IS NOT NULL
+GROUP BY made_in
+ON CONFLICT(conversation) DO UPDATE SET held = excluded.held;
+PRAGMA user_version = 5;",
+    postgres: "CREATE TABLE IF NOT EXISTS owner_quotas(
+    organization text NOT NULL,
+    owner_kind text NOT NULL CHECK(owner_kind IN ('person', 'group')),
+    owner text NOT NULL,
+    held bigint NOT NULL CHECK(held >= 0),
+    PRIMARY KEY(organization, owner_kind, owner));
+CREATE TABLE IF NOT EXISTS chat_quotas(
+    conversation text PRIMARY KEY,
+    held bigint NOT NULL CHECK(held >= 0));
+INSERT INTO owner_quotas(organization, owner_kind, owner, held)
+SELECT organization, owner_kind, owner, CAST(SUM(held) AS BIGINT)
+FROM artifacts
+GROUP BY organization, owner_kind, owner
+ON CONFLICT(organization, owner_kind, owner) DO UPDATE SET held = excluded.held;
+INSERT INTO chat_quotas(conversation, held)
+SELECT made_in, CAST(SUM(held) AS BIGINT)
+FROM artifacts
+WHERE made_in IS NOT NULL
+GROUP BY made_in
+ON CONFLICT(conversation) DO UPDATE SET held = excluded.held;",
+};
+
 pub const SCHEMA: SqlSchema = SqlSchema {
     name: "artifacts",
-    sqlite: "PRAGMA user_version = 4;
+    sqlite: "PRAGMA user_version = 5;
 CREATE TABLE scopes(
     scope TEXT PRIMARY KEY,
     gone_at INTEGER);
@@ -223,7 +268,16 @@ CREATE TABLE audit(
     after_text TEXT);
 CREATE INDEX audit_by_artifact ON audit(artifact, position);
 CREATE INDEX audit_by_chat ON audit(conversation, position);
-CREATE INDEX audit_by_artifact_action ON audit(artifact, action, principal, request);",
+CREATE INDEX audit_by_artifact_action ON audit(artifact, action, principal, request);
+CREATE TABLE owner_quotas(
+    organization TEXT NOT NULL,
+    owner_kind TEXT NOT NULL CHECK(owner_kind IN ('person', 'group')),
+    owner TEXT NOT NULL,
+    held INTEGER NOT NULL CHECK(held >= 0),
+    PRIMARY KEY(organization, owner_kind, owner));
+CREATE TABLE chat_quotas(
+    conversation TEXT PRIMARY KEY,
+    held INTEGER NOT NULL CHECK(held >= 0));",
     postgres: "CREATE TABLE scopes(
     scope text PRIMARY KEY,
     gone_at bigint);
@@ -414,6 +468,15 @@ CREATE TABLE audit(
     after_text text);
 CREATE INDEX audit_by_artifact ON audit(artifact, position);
 CREATE INDEX audit_by_chat ON audit(conversation, position);
-CREATE INDEX audit_by_artifact_action ON audit(artifact, action, principal, request);",
-    steps: &[TO_SECOND, TO_THIRD, TO_FOURTH],
+CREATE INDEX audit_by_artifact_action ON audit(artifact, action, principal, request);
+CREATE TABLE owner_quotas(
+    organization text NOT NULL,
+    owner_kind text NOT NULL CHECK(owner_kind IN ('person', 'group')),
+    owner text NOT NULL,
+    held bigint NOT NULL CHECK(held >= 0),
+    PRIMARY KEY(organization, owner_kind, owner));
+CREATE TABLE chat_quotas(
+    conversation text PRIMARY KEY,
+    held bigint NOT NULL CHECK(held >= 0));",
+    steps: &[TO_SECOND, TO_THIRD, TO_FOURTH, TO_FIFTH],
 };

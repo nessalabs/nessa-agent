@@ -135,18 +135,6 @@ export function removeChannelResource({ path }: { path: string }): WorkspaceComm
   }
 }
 
-export function chooseChannelFolder(): WorkspaceCommand<Promise<void>> {
-  return async (dispatch, getState, { paths }) => {
-    const opening = openingOf(getState())
-    if (!opening || !paths) return
-    const folder = await paths.folder().catch((error: unknown) => {
-      console.error("The folder picker failed", error)
-      return null
-    })
-    if (folder !== null) dispatch(channelDrafted({ opening, change: { folder } }))
-  }
-}
-
 export function addChannelResources({
   kind,
 }: {

@@ -84,7 +84,7 @@ it("starts a call about a chat or about decisions, and names a refusal's fix", a
   expect(await voice.renewCall("g")).toBe(9)
   await voice.endCall("g")
   expect(asked.map(({ params }) => params)).toEqual([
-    { sessionId: "chat" },
+    { sessionId: "chat", windowTools: true },
     { place: "decisions" },
     { grantId: "g" },
     { grantId: "g" },

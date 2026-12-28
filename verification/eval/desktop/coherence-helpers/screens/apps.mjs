@@ -38,6 +38,21 @@ export const screens = [
     sources: [...appPickSources, "src/desktop/folder-picker/"],
   },
   {
+    name: "app-folder-pick-path",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      await openAppPick(page, "Choose a folder", '[data-folder-window] [role="option"]')
+      await page.getByRole("button", { name: "As icons" }).click()
+      await page.locator("[data-folder-here]").click()
+      await page.getByRole("textbox", { name: "Path of the folder" }).fill("~/nowhere")
+      await page.keyboard.press("Enter")
+      await page.locator(".folder-typed[aria-invalid]").waitFor()
+    },
+    sources: ["src/desktop/folder-picker/"],
+  },
+  {
     name: "app-model-pick",
     page: "/desktop.html",
     ready: css.workspace,

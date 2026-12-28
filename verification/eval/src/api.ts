@@ -213,7 +213,7 @@ export type HostAsks = {
     readonly request: string
     readonly on: boolean
   }[]
-  readonly picked: readonly ("folder" | "folders" | "files" | "program" | "appFolder")[]
+  readonly picked: readonly ("folders" | "files" | "program" | "appFolder")[]
   readonly zooms: readonly number[]
   readonly windowActs: readonly ("move" | "zoom")[]
   readonly replays: number
@@ -230,7 +230,6 @@ export type DesktopHost = {
   asked(): Promise<HostAsks>
   answerApps(answers: readonly boolean[]): Promise<void>
   queuePicks(picks: {
-    readonly folders?: readonly (string | null)[]
     readonly resources?: readonly (readonly string[])[]
     readonly programs?: readonly (string | null)[]
     readonly appFolders?: readonly (AppFolderPick | null)[]

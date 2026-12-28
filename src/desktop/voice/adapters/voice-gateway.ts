@@ -60,7 +60,12 @@ export function voiceGateway(connected: () => Promise<VoiceCalls>): VoiceGateway
   return {
     async startCall(conversationId: string): Promise<VoiceCall> {
       try {
-        return await (await connected()).voice.startCall({ sessionId: conversationId })
+        return await (
+          await connected()
+        ).voice.startCall({
+          sessionId: conversationId,
+          windowTools: true,
+        })
       } catch (error) {
         throw new VoiceStartRefused(voiceRefusalSentence(error), fixFor(error))
       }
