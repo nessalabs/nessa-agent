@@ -15,7 +15,7 @@ impl ConversationService {
         let beside = self.inner.metadata.side_chats(source).await?;
         Ok(beside
             .into_iter()
-            .find(|side| side.creator == caller.principal_id)
+            .find(|side| side.begun && side.creator == caller.principal_id)
             .map(|side| side.id.to_string()))
     }
 
@@ -32,8 +32,20 @@ impl ConversationService {
         if record.side_of().is_some() {
             return Err(ConversationError::InvalidInput);
         }
-        if self.side_chat_of(source, caller).await?.is_some() {
-            return Err(ConversationError::RequestConflict);
+        let summary = self.inner.summaries.load(source).await?;
+        if summary.is_some_and(|summary| summary.archived()) {
+            return Err(ConversationError::InvalidInput);
+        }
+        for side in self.inner.metadata.side_chats(source).await? {
+            if side.creator != caller.principal_id {
+                continue;
+            }
+            if side.begun {
+                return Err(ConversationError::RequestConflict);
+            }
+            self.close_beside(side.id, caller.clone(), ChatArtifacts::Keep)
+                .await
+                .or_else(ended)?;
         }
         Ok(held)
     }
@@ -46,14 +58,9 @@ impl ConversationService {
     ) -> Result<(), ConversationError> {
         let mut left = Ok(());
         for side in self.inner.metadata.side_chats(source).await? {
-            match self.close_beside(side.id, by.clone(), artifacts).await {
-                Ok(_)
-                | Err(
-                    ConversationError::NotFound
-                    | ConversationError::Deleted
-                    | ConversationError::DeletionIncomplete(_),
-                ) => {}
-                Err(error) => left = Err(error),
+            let closed = self.close_beside(side.id, by.clone(), artifacts).await;
+            if let Err(error) = closed.or_else(ended) {
+                left = Err(error);
             }
         }
         left
@@ -66,6 +73,15 @@ impl ConversationService {
         artifacts: ChatArtifacts,
     ) -> Pin<Box<dyn Future<Output = Result<bool, ConversationError>> + Send>> {
         let service = self.clone();
-        Box::pin(async move { service.delete_with(side, by, artifacts).await })
+        Box::pin(async move { service.delete_beside(side, by, artifacts).await })
+    }
+}
+
+fn ended(error: ConversationError) -> Result<bool, ConversationError> {
+    match error {
+        ConversationError::NotFound
+        | ConversationError::Deleted
+        | ConversationError::DeletionIncomplete(_) => Ok(false),
+        error => Err(error),
     }
 }

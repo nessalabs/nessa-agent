@@ -214,7 +214,7 @@ impl Conversation {
             None => deletion,
         };
         let initiator_contradicts = match self.owner.subject() {
-            OwnerRef::Person(owner) => owner != deletion.initiator(),
+            OwnerRef::Person(owner) => self.side_of.is_none() && owner != deletion.initiator(),
             OwnerRef::Group(_) => false,
         };
         if deletion.organization() != self.owner.organization() || initiator_contradicts {

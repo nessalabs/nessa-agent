@@ -252,6 +252,7 @@ pub struct SettledChoice {
 pub struct SideChat {
     pub id: ConversationId,
     pub creator: PrincipalId,
+    pub begun: bool,
 }
 
 pub trait ConversationRepository: Send + Sync {
@@ -1321,6 +1322,7 @@ pub trait VoiceLeaseAuthority: Send + Sync {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WaitingPersonAsk {
+    pub beside: bool,
     pub conversation: ConversationId,
     pub title: String,
     pub running: bool,

@@ -35,6 +35,12 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{watch, OwnedSemaphorePermit};
 
+#[derive(Clone, Copy)]
+enum Standing {
+    Own,
+    Source,
+}
+
 struct AgentSlot {
     permit: Option<OwnedSemaphorePermit>,
     retries: Arc<DeletionRetries>,
@@ -135,11 +141,34 @@ impl ConversationService {
         caller: ConversationCaller,
         artifacts: ChatArtifacts,
     ) -> Result<bool, ConversationError> {
+        self.delete_standing(id, caller, artifacts, Standing::Own)
+            .await
+    }
+
+    pub(in crate::application::service) async fn delete_beside(
+        &self,
+        id: ConversationId,
+        caller: ConversationCaller,
+        artifacts: ChatArtifacts,
+    ) -> Result<bool, ConversationError> {
+        self.delete_standing(id, caller, artifacts, Standing::Source)
+            .await
+    }
+
+    async fn delete_standing(
+        &self,
+        id: ConversationId,
+        caller: ConversationCaller,
+        artifacts: ChatArtifacts,
+        standing: Standing,
+    ) -> Result<bool, ConversationError> {
         let service = self.clone();
         supervised(async move {
             let _admission = service.admit().await?;
             let mode = service.inner.records.mode_changes().lock(&id).await;
-            let fenced = service.fence(&id, &caller, artifacts).await?;
+            let fenced = service
+                .fence_standing(&id, &caller, artifacts, standing)
+                .await?;
             drop(mode);
             service.inner.companions.forget(&id).await;
             service.record_inventory().await;
@@ -208,16 +237,31 @@ impl ConversationService {
         caller: &ConversationCaller,
         artifacts: ChatArtifacts,
     ) -> Result<Fence, FenceFailure> {
+        self.fence_standing(id, caller, artifacts, Standing::Own)
+            .await
+    }
+
+    async fn fence_standing(
+        &self,
+        id: &ConversationId,
+        caller: &ConversationCaller,
+        artifacts: ChatArtifacts,
+        standing: Standing,
+    ) -> Result<Fence, FenceFailure> {
         caller.actor().map_err(|_| FenceFailure::InvalidInput)?;
         let requested_at_ms = self.inner.clock.unix_milliseconds();
         let record = load_conversation(self.inner.metadata.as_ref(), id)
             .await
             .map_err(RepositoryFailure::from_load)?
             .ok_or(FenceFailure::NotFound)?;
-        match self
-            .access()
-            .locates(&record, &caller.organization_id, &caller.principal_id)
-        {
+        let located = match standing {
+            Standing::Own => {
+                self.access()
+                    .locates(&record, &caller.organization_id, &caller.principal_id)
+            }
+            Standing::Source => Ok(record.side_of().is_some()),
+        };
+        match located {
             Ok(true) => {}
             Ok(false) => return Err(FenceFailure::NotFound),
             Err(_) => return Err(FenceFailure::Repository(RepositoryFailure::Metadata)),

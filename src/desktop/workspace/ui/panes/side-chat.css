@@ -12,8 +12,7 @@
   flex: none;
   align-items: center;
   justify-content: space-between;
-  padding: var(--desktop-control-inset) var(--desktop-control-inset) 0
-    var(--workspace-dock-gutter, 16px);
+  padding: var(--desktop-control-inset) 8px 0 var(--workspace-dock-gutter, 16px);
 }
 
 .workspace-side-chat-header h3 {
@@ -28,6 +27,10 @@
   flex: 1;
   flex-direction: column;
   container: workspace-pane / size;
+}
+
+.workspace-pane-body[data-side-chat] > .workspace-conversation {
+  container: workspace-docked workspace-pane / size;
 }
 
 .workspace-side-chat .workspace-heading {

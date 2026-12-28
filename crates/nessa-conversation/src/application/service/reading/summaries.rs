@@ -190,11 +190,20 @@ impl ConversationService {
         supervised(async move {
             let _admission = service.admit().await?;
             caller.actor()?;
-            let _writes = service.inner.records.summary_writes().lock(&id).await;
             let record = load_conversation(service.inner.metadata.as_ref(), &id)
                 .await?
                 .ok_or(ConversationError::NotFound)?;
             service.access().admit(&record, &caller)?;
+            let _starts = if archived {
+                let starts = service.inner.records.creation().lock(&id).await;
+                service
+                    .close_side_chats(&id, &caller, ChatArtifacts::Keep)
+                    .await?;
+                Some(starts)
+            } else {
+                None
+            };
+            let _writes = service.inner.records.summary_writes().lock(&id).await;
             let Some(previous) = service.inner.summaries.load(&id).await? else {
                 return Ok(false);
             };
@@ -207,11 +216,6 @@ impl ConversationService {
                 .summaries
                 .record(&id, previous.after_archiving(archived), &project_id, None)
                 .await?;
-            if archived {
-                service
-                    .close_side_chats(&id, &caller, ChatArtifacts::Keep)
-                    .await?;
-            }
             Ok(true)
         })
         .await

@@ -3149,7 +3149,7 @@ export interface SessionsForkParams {
   sourceSessionId: string
   /** What the new session is called, as sessions.rename takes a title. Omitted, it has the source's title. A retry of the request does not change it. */
   title?: string
-  /** Make it a side chat of the source: its agent is given the copied turns, and its view names the source as `sideOf` and shows only what is said in it. No list names it; the source's view does, as `sideSession`, to the person who made it. It is deleted with the source, and when the source is archived. A person has one of a session at a time, and a side chat has none: another is refused. Omitted, it is false. A retry of the request does not change it. */
+  /** Make it a side chat of the source: its agent is given the copied turns, and its view names the source as `sideOf` and shows only what is said in it. No list names it; the source's view does, as `sideSession`, to the person who made it. It is deleted with the source, and when the source is archived. A person has one of a session at a time, and a side chat has none: another is refused. An archived session takes none. Made by an app it is an ordinary session, which lists name and which outlives its source. Omitted, it is false. A retry of the request does not change it. */
   side?: boolean
 }
 /** Durably confirmed model and approval preset, with native effect timing. */

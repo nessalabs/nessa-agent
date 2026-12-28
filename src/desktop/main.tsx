@@ -149,6 +149,7 @@ import {
   loadWorkspace,
   memoryActiveWorkspaceStore,
   openSession,
+  sessionOf,
   workspaceActions,
   type ActiveWorkspacePort,
   type ActiveWorkspaceRegistry,
@@ -398,10 +399,8 @@ function startWindow(
     ),
   )
   bindConversationTitles((conversationId) => {
-    const sessions = store.getState().workspace.sessions
-    if (!Object.hasOwn(sessions, conversationId)) return null
-    const title = sessions[conversationId].title.trim()
-    return title.length > 0 ? title : null
+    const title = sessionOf(store.getState().workspace, conversationId)?.title.trim()
+    return title ? title : null
   })
   const voice = dependencies.voice
     ? new VoiceController({
@@ -419,8 +418,11 @@ function startWindow(
       call: voice,
       hold: (sessionId) => void store.dispatch(holdSession({ sessionId })),
       has: (sessionId) => {
-        const { sessions, drafts } = store.getState().workspace
-        return Object.hasOwn(sessions, sessionId) || Object.hasOwn(drafts, sessionId)
+        const { workspace } = store.getState()
+        return (
+          sessionOf(workspace, sessionId) !== undefined ||
+          Object.hasOwn(workspace.drafts, sessionId)
+        )
       },
       onChats: (listener) => store.subscribe(listener),
     })
@@ -441,10 +443,8 @@ function startWindow(
           }
         },
       },
-      title: (sessionId) => {
-        const sessions = store.getState().workspace.sessions
-        return Object.hasOwn(sessions, sessionId) ? sessions[sessionId].title : null
-      },
+      title: (sessionId) =>
+        sessionOf(store.getState().workspace, sessionId)?.title ?? null,
       onTitles: (listener) => store.subscribe(listener),
       showChat: (sessionId) => void store.dispatch(openSession({ sessionId })),
     })

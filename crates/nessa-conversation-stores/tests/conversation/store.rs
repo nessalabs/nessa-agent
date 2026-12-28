@@ -1284,6 +1284,17 @@ async fn spec_sidechat_002_no_list_names_a_side_chat_and_its_chat_does_until_it_
     let beside = store.side_chats(&source).await.unwrap();
     assert_eq!(beside.len(), 1);
     assert_eq!(beside[0].id, side);
+    assert!(beside[0].begun);
+    let unlisted = new_id();
+    let halfway = owned(&unlisted).beside(Some(source.clone()));
+    store.create(halfway).await.unwrap();
+    let beside = store.side_chats(&source).await.unwrap();
+    let begun: Vec<_> = beside.iter().filter(|side| side.begun).collect();
+    assert_eq!((beside.len(), begun.len()), (2, 1));
+    store
+        .record_deletion(&unlisted, deletion("close"))
+        .await
+        .unwrap();
     assert!(store.side_chats(&side).await.unwrap().is_empty());
     store
         .record_deletion(&side, deletion("close"))

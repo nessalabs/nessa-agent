@@ -858,6 +858,7 @@ impl ConversationRepository for MemoryRepository {
             .map(|record| crate::application::SideChat {
                 id: record.id().clone(),
                 creator: record.creation().creator().clone(),
+                begun: true,
             })
             .collect();
         beside.sort_by_key(|side| side.id.to_string());
@@ -1711,6 +1712,7 @@ impl ConversationSummaries for MemorySummaries {
                     out.push(crate::application::WaitingPersonAsk {
                         conversation: id.clone(),
                         title: title.clone(),
+                        beside: false,
                         running: false,
                         updated_at_ms: decision.ask.asked_at_ms,
                         ask: decision.ask.clone(),

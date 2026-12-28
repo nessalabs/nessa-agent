@@ -38,20 +38,22 @@ forks.").
 - A side chat was a plugin before this. Those chats were ordinary chats in the
   list and stay so: they have no record of whose they are, and nothing deletes
   them. Nessa no longer ships the plugin. A copy a person installed stays until
-  they remove it, since removing a plugin deletes the chats it made.
+  they remove it, since removing a plugin deletes the chats it made. Until then
+  what it starts is an ordinary chat too: only a person's own side chat belongs
+  to its chat.
 - A chat that moves to another machine leaves its side chat where it was. It is
   deleted with the chat like any other.
 
 ## Requirements
 
-- **SIDECHAT-001**: Start side chat, in a chat's menu, opens a side chat inside that chat's pane with the composer ready to type in. The first chat gets no message and stays as it was. Its view names the side chat, to the person who started it, until it is closed; closing it deletes it. One chat has one side chat per person: picked again, the menu goes to it, and a second start is refused. A close that is refused keeps it, says so and can be asked again. Anything that opens a side chat by its id opens its chat.
-  Required scenarios: opens-inside-its-chat, first-chat-unchanged, one-at-a-time, close-deletes, close-refused, opens-its-chat
-- **SIDECHAT-002**: No list, search or Needs you names a side chat.
-  Required scenarios: not-listed
+- **SIDECHAT-001**: Start side chat, in a chat's menu, opens a side chat inside that chat's pane with the composer ready to type in; started from the chat's row in the list, the list keeps the keyboard. The first chat gets no message and stays as it was. Its view names the side chat, to the person who started it, until it is closed; closing it deletes it. One chat has one side chat per person: picked again, the menu goes to it, and a second start is refused. A close that is refused keeps it, says so and can be asked again. A start that failed halfway is not named, and the next start replaces it. An archived chat starts none. Anything that opens a side chat by its id opens its chat.
+  Required scenarios: opens-inside-its-chat, first-chat-unchanged, one-at-a-time, failed-start-replaced, close-deletes, close-refused, opens-its-chat
+- **SIDECHAT-002**: No list, search or Needs you names a side chat, and neither a voice call's waiting decisions nor the decision helper's view of a project does. A call can be held in one. A fork an app asks for as a side chat is an ordinary chat, which lists name.
+  Required scenarios: not-listed, not-told, an-apps-is-ordinary
 - **SIDECHAT-003**: A side chat shows only what is said in it: none of the first chat's messages, and no line that says it was forked. Its agent knows what the first chat said, as many of the newest turns as a copy holds. Its view names the first chat as `sideOf`; an ordinary fork has no `sideOf` and shows what it copied. Before anything is said, its composer asks for a question, not a reply.
   Required scenarios: only-its-own-messages, names-its-chat, plain-fork-unchanged, asks-first
-- **SIDECHAT-004**: A side chat is deleted when its chat is archived or deleted. A deletion that stops part way finishes at the next start, side chat included. Nessa started on data from before side chats keeps every chat, and none becomes a side chat.
-  Required scenarios: goes-with-its-chat, older-data-kept
+- **SIDECHAT-004**: A side chat is deleted when its chat is archived or deleted, whoever does that. If it can't be, the archive is refused and can be asked again. A deletion that stops part way finishes at the next start, side chat included. Nessa started on data from before side chats keeps every chat, and none becomes a side chat.
+  Required scenarios: goes-with-its-chat, archive-refused, someone-elses, cut-short, older-data-kept
 
 ## Orderings
 
@@ -61,7 +63,12 @@ forks.").
 | The answer to a start is lost and the same start is asked again | The side chat it made | the same test |
 | Started, then a view of the chat from before it arrives | It stays | gateway-source.test.ts, "stays when a view from before it started arrives late" |
 | Closed in one window while open in another | The chat's view stops naming it and the other window lets it go | gateway-source.test.ts, "comes and goes with what its chat's view says" |
-| Its chat is deleted while it is open | It is deleted too, before the chat's deletion counts as finished | `spec_sidechat_004_a_side_chat_goes_with_its_chat` |
+| The agent fails to open, or Nessa stops, after a start is recorded | It is not named; the next start deletes it and makes another | `spec_sidechat_001_a_start_that_failed_halfway_is_replaced_by_the_next` |
+| Its chat is archived while it starts | The chat's creation gate orders them: archived first, the start is refused; started first, the archive deletes it | `spec_sidechat_004_archiving_while_a_side_chat_starts_leaves_none_open` |
+| Archiving can't record the side chat's deletion | The chat is not archived, and archiving again finishes it | `spec_sidechat_004_an_archive_that_cannot_close_the_side_chat_is_refused_and_can_be_retried` |
+| Its chat is deleted while it is open | The side chat's own deletion is recorded and retried like any other; the chat's deletion isn't finished until it is recorded | `spec_sidechat_004_a_side_chat_goes_with_its_chat` |
+| Nessa stops after the chat's deletion is recorded and before the side chat's | The next start finishes both | `spec_sidechat_004_a_deletion_cut_short_before_the_side_chat_is_finished_later` |
+| Its chat went to a group, and another member deletes it | It is deleted too, by that member | `spec_sidechat_004_a_side_chat_of_someone_else_goes_with_its_chat` |
 
 ## Verification
 
@@ -72,6 +79,8 @@ forks.").
   `src/desktop/workspace/adapters/gateway/gateway-source.test.ts` and
   `verification/eval/desktop/stories/side-chat.ts`.
 - SIDECHAT-002: `spec_sidechat_002_*` in
+  `crates/nessa-conversation/tests/conversation/handoffs.rs`,
+  `crates/nessa-conversation/tests/conversation/decision_helper.rs`,
   `crates/nessa-conversation-stores/tests/conversation/store.rs`,
   `src/desktop/workspace/adapters/store/side-chat-commands.test.ts` and
   `verification/eval/desktop/stories/side-chat.ts`.

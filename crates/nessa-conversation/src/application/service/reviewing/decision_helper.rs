@@ -1806,11 +1806,18 @@ impl ConversationService {
         if binding.project_id != ChannelId::DEFAULT {
             let project =
                 ChannelId::new(&binding.project_id).map_err(|_| ConversationError::NotFound)?;
-            let threads = self
+            let placed = self
                 .channel_store()
                 .ok_or(ConversationError::Unavailable)?
                 .conversations_in(&project)
                 .await?;
+            let mut threads = Vec::with_capacity(placed.len());
+            for thread in placed {
+                let record = self.inner.metadata.load(&thread).await?;
+                if record.is_some_and(|record| record.side_of().is_none()) {
+                    threads.push(thread);
+                }
+            }
             return Ok((threads, false));
         }
         let owner = Owner::person(binding.organization_id.clone(), binding.owner_id.clone());

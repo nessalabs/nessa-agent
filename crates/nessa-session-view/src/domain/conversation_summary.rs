@@ -207,7 +207,7 @@ impl ConversationSummary {
         side: bool,
         at_ms: u64,
     ) -> Option<Self> {
-        if source.is_none() && title.is_none() {
+        if source.is_none() && title.is_none() && !side {
             return None;
         }
         Some(Self {

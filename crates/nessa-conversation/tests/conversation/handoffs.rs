@@ -1090,6 +1090,194 @@ async fn spec_sidechat_004_a_side_chat_goes_with_its_chat() {
     fixture.retire().await;
 }
 
+fn database(fixture: &Fixture) -> Connection {
+    Connection::open(fixture._directory.path().join("gateway/metadata.sqlite3")).unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_sidechat_001_a_start_that_failed_halfway_is_replaced_by_the_next() {
+    let fixture = Fixture::new();
+    let source = fixture.create().await;
+    fixture.turn(&source, "first").await;
+    *fixture.claude.open_failure.lock().unwrap() =
+        Some(AgentError::Protocol("will not open".into()));
+    let halfway = new_id();
+    assert!(beside(&fixture, &source, &halfway).await.is_err());
+    assert!(!is_deleted(&fixture, &halfway).await);
+    assert_eq!(side_chat(&fixture, &source).await, None);
+
+    let side = new_id();
+    beside(&fixture, &source, &side).await.unwrap();
+    assert_eq!(side_chat(&fixture, &source).await, Some(side.to_string()));
+    assert!(is_deleted(&fixture, &halfway).await);
+    fixture.retire().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_sidechat_004_an_archive_that_cannot_close_the_side_chat_is_refused_and_can_be_retried(
+) {
+    let fixture = Fixture::new();
+    let source = fixture.create().await;
+    fixture.turn(&source, "first").await;
+    let side = new_id();
+    beside(&fixture, &source, &side).await.unwrap();
+    let archive = || {
+        fixture
+            .service
+            .archive(source.clone(), caller("archive"), true)
+    };
+    let is_archived = async || {
+        let summary = fixture.service.inner.summaries.load(&source).await.unwrap();
+        summary.unwrap().archived()
+    };
+    database(&fixture)
+        .execute_batch("CREATE TRIGGER no_deletion BEFORE INSERT ON deletions BEGIN SELECT RAISE(ABORT, 'injected'); END;")
+        .unwrap();
+    assert!(archive().await.is_err());
+    assert!(!is_archived().await);
+    assert_eq!(side_chat(&fixture, &source).await, Some(side.to_string()));
+
+    database(&fixture)
+        .execute_batch("DROP TRIGGER no_deletion;")
+        .unwrap();
+    assert!(archive().await.unwrap());
+    assert!(is_archived().await);
+    assert!(is_deleted(&fixture, &side).await);
+    assert!(matches!(
+        beside(&fixture, &source, &new_id()).await,
+        Err(CreationFailure::Target(ConversationError::InvalidInput))
+    ));
+    fixture.retire().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_sidechat_004_archiving_while_a_side_chat_starts_leaves_none_open() {
+    let fixture = Fixture::new();
+    for _ in 0..8 {
+        let source = fixture.create().await;
+        fixture.turn(&source, "first").await;
+        let side = new_id();
+        let (started, archived) = tokio::join!(
+            beside(&fixture, &source, &side),
+            fixture
+                .service
+                .archive(source.clone(), caller("archive"), true)
+        );
+        assert!(archived.unwrap());
+        let open = fixture.metadata.side_chats(&source).await.unwrap();
+        assert!(open.is_empty(), "{started:?}");
+    }
+    fixture.retire().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_sidechat_004_a_side_chat_of_someone_else_goes_with_its_chat() {
+    let fixture = Fixture::new();
+    let source = fixture.create().await;
+    fixture.turn(&source, "first").await;
+    let side = new_id();
+    beside(&fixture, &source, &side).await.unwrap();
+    let owner = |name: &str| {
+        nessa_auth_ports::domain::Owner::person(
+            OrganizationId::new("org").unwrap(),
+            PrincipalId::new(name).unwrap(),
+        )
+    };
+    let transfer = crate::application::OwnerTransfer {
+        from: owner("person"),
+        to: owner("another"),
+        initiator: PrincipalId::new("person").unwrap(),
+        surface: "panel".into(),
+        action: "move".into(),
+        at_ms: 1,
+    };
+    let moving = fixture.service.inner.owner_moves.moving().await;
+    let moved =
+        ConversationRepository::transfer(fixture.metadata.as_ref(), &side, &transfer, &moving);
+    assert!(moved.await.unwrap());
+    drop(moving);
+    let theirs = fixture.service.delete(side.clone(), caller("close")).await;
+    assert!(matches!(theirs, Err(ConversationError::NotFound)));
+
+    let deleted = fixture.service.delete(source.clone(), caller("delete"));
+    assert!(deleted.await.unwrap());
+    let record = fixture.record(&side).await;
+    let deletion = record.deletion().unwrap();
+    assert!(deletion.erased());
+    assert_eq!(deletion.initiator().as_str(), "person");
+    fixture.retire().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_sidechat_004_a_deletion_cut_short_before_the_side_chat_is_finished_later() {
+    let fixture = Fixture::new();
+    let source = fixture.create().await;
+    fixture.turn(&source, "first").await;
+    let side = new_id();
+    beside(&fixture, &source, &side).await.unwrap();
+    database(&fixture)
+        .execute_batch(&format!("CREATE TRIGGER no_deletion BEFORE INSERT ON deletions WHEN NEW.conversation_id = '{side}' BEGIN SELECT RAISE(ABORT, 'injected'); END;"))
+        .unwrap();
+    let deleted = fixture.service.delete(source.clone(), caller("delete"));
+    assert!(matches!(
+        deleted.await,
+        Err(ConversationError::DeletionIncomplete(_))
+    ));
+    assert!(is_deleted(&fixture, &source).await);
+    assert!(!is_deleted(&fixture, &side).await);
+
+    database(&fixture)
+        .execute_batch("DROP TRIGGER no_deletion;")
+        .unwrap();
+    let left = fixture.service.finish_deletions().await.unwrap();
+    assert!(left.unfinished.is_empty());
+    assert!(is_deleted(&fixture, &side).await);
+    assert!(fixture
+        .record(&source)
+        .await
+        .deletion()
+        .is_some_and(|deletion| deletion.erased()));
+    fixture.retire().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_sidechat_002_an_apps_side_chat_stays_an_ordinary_chat() {
+    let fixture = Fixture::new();
+    let app = |action: &str| ConversationCaller {
+        principal_id: PrincipalId::new("app:org:side-chat").unwrap(),
+        ..caller(action)
+    };
+    let source = new_id();
+    fixture
+        .service
+        .create(
+            source.clone(),
+            app("create"),
+            RequestedConversation::default(),
+        )
+        .await
+        .unwrap();
+    for _ in 0..2 {
+        let side = new_id();
+        fixture
+            .service
+            .fork(
+                fixture.service.commands().unwrap(),
+                side.clone(),
+                app(&format!("fork {side}")),
+                source.clone(),
+                None,
+                true,
+            )
+            .await
+            .unwrap();
+        assert_eq!(fixture.record(&side).await.side_of(), None);
+    }
+    let view = fixture.service.read(source, app("read")).await.unwrap();
+    assert_eq!(view.side_session, None);
+    fixture.retire().await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_fork_is_listed_under_the_title_it_was_given() {
     let fixture = Fixture::new();

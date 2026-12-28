@@ -17,6 +17,7 @@ use nessa_agent_ports::agent_execution::{
     providers::ProviderIdentity,
     sessions::{HandoffIntent, HandoffKind, StorageError},
 };
+use nessa_auth_ports::application::app_credential::is_app_principal;
 use nessa_session_view::domain::{
     ConversationApprovalMode, ConversationModelId, ConversationSummary, ConversationTitle,
 };
@@ -896,6 +897,9 @@ impl ConversationService {
                         .await?;
                     let at_ms = self.inner.clock.unix_milliseconds();
                     self.list_fork(&id, None, title, side, at_ms).await;
+                    if existing.side_of().is_some() {
+                        self.inner.live_changes.publish(&source);
+                    }
                     return Ok(created);
                 }
             }
@@ -943,6 +947,7 @@ impl ConversationService {
         let channel = self.channel_id_of(&source).await.map_err(target)?;
         let actor = caller.actor().map_err(target)?;
         let at_ms = self.inner.clock.unix_milliseconds();
+        let beside = side && !is_app_principal(&caller.principal_id);
         let request = caller.action_id.clone();
         let seeded = NEXT_SEED.fetch_add(1, Ordering::Relaxed);
         let mut seed = Some(ForkSeed {
@@ -987,7 +992,7 @@ impl ConversationService {
                     channel,
                     begun_by: None,
                     fork: true,
-                    side_of: side.then(|| source.clone()),
+                    side_of: beside.then(|| source.clone()),
                     effort: None,
                     base: None,
                 },

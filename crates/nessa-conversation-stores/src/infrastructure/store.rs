@@ -1708,7 +1708,10 @@ impl ConversationRepository for LocalConversationStore {
         self.run(move |connection| {
             let mut statement = connection
                 .prepare_cached(
-                    "SELECT id, creator_id FROM conversations
+                    "SELECT id, creator_id,
+                            EXISTS (SELECT 1 FROM summaries AS s
+                                    WHERE s.conversation_id = conversations.id)
+                     FROM conversations
                      WHERE side_of = ?1
                        AND NOT EXISTS (SELECT 1 FROM deletions AS d
                                        WHERE d.conversation_id = conversations.id)
@@ -1717,14 +1720,19 @@ impl ConversationRepository for LocalConversationStore {
                 .map_err(failed)?;
             let rows = statement
                 .query_map([source], |row| {
-                    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, bool>(2)?,
+                    ))
                 })
                 .map_err(failed)?;
             rows.map(|row| {
-                let (id, creator) = row.map_err(failed)?;
+                let (id, creator, begun) = row.map_err(failed)?;
                 Ok(SideChat {
                     id: ConversationId::new(&id).map_err(|_| ConversationError::Metadata)?,
                     creator: PrincipalId::new(creator).map_err(|_| ConversationError::Metadata)?,
+                    begun,
                 })
             })
             .collect()
@@ -2545,7 +2553,7 @@ impl ConversationSummaries for LocalConversationStore {
                 .prepare_cached(
                     "SELECT d.conversation_id, COALESCE(s.title, ''),
                          (ut.conversation_id IS NOT NULL), d.ask, d.call_pause_ended_at_ms,
-                         COALESCE(s.updated_at_ms, d.asked_at_ms)
+                         COALESCE(s.updated_at_ms, d.asked_at_ms), c.side_of IS NOT NULL
                      FROM owner_decisions d
                      JOIN conversations c ON c.id = d.conversation_id
                      LEFT JOIN deletions del ON del.conversation_id = d.conversation_id
@@ -2568,12 +2576,13 @@ impl ConversationSummaries for LocalConversationStore {
                         row.get::<_, String>(3)?,
                         row.get::<_, Option<i64>>(4)?,
                         row.get::<_, i64>(5)?,
+                        row.get::<_, bool>(6)?,
                     ))
                 })
                 .map_err(failed)?;
             let mut waiting = Vec::new();
             for row in rows {
-                let (conversation, title, running, ask, call_pause_ended, updated_at) =
+                let (conversation, title, running, ask, call_pause_ended, updated_at, beside) =
                     row.map_err(failed)?;
                 let Ok(conversation) = ConversationId::new(&conversation) else {
                     unreadable("owner_decisions", &conversation);
@@ -2594,6 +2603,7 @@ impl ConversationSummaries for LocalConversationStore {
                 }
                 let updated_at_ms = u64::try_from(updated_at).unwrap_or(ask.asked_at_ms);
                 waiting.push(crate::application::WaitingPersonAsk {
+                    beside,
                     conversation,
                     title,
                     running,
