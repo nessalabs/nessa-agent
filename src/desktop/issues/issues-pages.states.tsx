@@ -35,7 +35,11 @@ const pages: Record<string, Play> = {
     await press(/^Library/)
     await click('[role="radio"][aria-label="List"]')
   },
-  "Library type filter": then(/^Library/, /^Type:/),
+  "Library type filter": async ({ press, click }) => {
+    await press(/^Library/)
+    await click("[data-library-filters]")
+    await click('[data-library-filter="type"]')
+  },
   "Artifact opened": then(/^Library/, /^Open Pane layout/),
   Projects: then("Projects"),
   Decisions: then(/^Decisions/),

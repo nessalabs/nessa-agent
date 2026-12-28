@@ -102,9 +102,9 @@ the window, so a rare place can read the whole listing, a page at a time.
 ## What changes without any folder or cloud part
 
 - Right-click works on a card, and the page's right-click menu has nothing to show.
-- Recents says "Updated 2h ago". An empty Library says "No artifacts yet."
-- One press on another filter closes the open menu and opens that one.
-- On a narrow page the search field has its own row, the filters wrap, and list
+- Recents says "Updated 2h ago". An empty Library says "Nothing here yet"
+- One Filter menu holds Type, App, From and Where, each a submenu.
+- On a narrow page the search field has its own row, the tabs and the Filter menu share one, and list
   titles are shown. List rows start 6 px further in, in line with folder tiles.
 - The Library's buttons show a ring when the keyboard reaches them.
 

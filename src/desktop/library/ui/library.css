@@ -583,8 +583,9 @@
 }
 
 .library-own-folders .glass-folder {
-  width: 36px;
-  height: 30px;
+  width: 30px;
+  height: 25px;
+  margin-inline: 1px 5px;
 }
 
 .library-folders-failed,
