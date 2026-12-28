@@ -657,3 +657,46 @@ fn a_project_file_is_read_only_beneath_its_folder_and_only_to_the_bound() {
         assert_eq!(read("link.md"), Err(FolderRefusal::Refused));
     }
 }
+
+#[tokio::test]
+async fn bulk_channels_of_chunks_queries_across_parameter_bound() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = store(directory.path());
+    let design = made("request-design", "design", 1);
+    let ops = made("request-ops", "ops", 2);
+    store.create(design.clone()).await.unwrap();
+    store.create(ops.clone()).await.unwrap();
+
+    let mut asked = Vec::with_capacity(270);
+    let mut expected = HashMap::new();
+    for index in 0..265 {
+        let id = conversation();
+        let channel = if index % 2 == 0 {
+            design.id().clone()
+        } else {
+            ops.id().clone()
+        };
+        store.place(&id, &channel).await.unwrap();
+        expected.insert(id.clone(), channel);
+        asked.push(id);
+    }
+    let unplaced_a = conversation();
+    let unplaced_b = conversation();
+    asked.push(unplaced_a.clone());
+    asked.push(unplaced_b.clone());
+    asked.push(asked[0].clone());
+
+    assert_eq!(store.take_channels_of_query_count(), 0);
+    assert!(store.channels_of(Vec::new()).await.unwrap().is_empty());
+    assert_eq!(store.take_channels_of_query_count(), 0);
+
+    let placed = store.channels_of(asked.clone()).await.unwrap();
+    assert_eq!(store.take_channels_of_query_count(), 2);
+    assert_eq!(placed, expected);
+    assert!(!placed.contains_key(&unplaced_a));
+    assert!(!placed.contains_key(&unplaced_b));
+
+    let small = store.channels_of(asked[..10].to_vec()).await.unwrap();
+    assert_eq!(store.take_channels_of_query_count(), 1);
+    assert_eq!(small.len(), 10);
+}

@@ -22,6 +22,7 @@ pub(super) struct Inputs<'a> {
     pub(super) account: &'a AccountKey,
     pub(super) locks: &'a CloudCopyLocks,
     pub(super) artifacts: Arc<StoredArtifacts>,
+    pub(super) scheduler: &'a dyn nessa_deployment::application::Scheduler,
 }
 
 pub(super) fn compose(inputs: Inputs<'_>) -> Arc<CopyKeeper> {
@@ -31,6 +32,7 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Arc<CopyKeeper> {
         account,
         locks,
         artifacts,
+        scheduler,
     } = inputs;
     let ports = CopyPorts {
         sign_ins: Arc::new(CopySignIns {
@@ -52,10 +54,13 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Arc<CopyKeeper> {
     connections.add_departure(Arc::downgrade(&departure));
     let watcher: Arc<dyn CloudConnectionWatcher> = keeper.clone();
     connections.add_watcher(Arc::downgrade(&watcher));
-    tokio::spawn(
-        keeper
-            .clone()
-            .run(account.keys.ready(), account.keys.keys_replaced()),
+    scheduler.spawn(
+        "cloud_copies",
+        Box::pin(
+            keeper
+                .clone()
+                .run(account.keys.ready(), account.keys.keys_replaced()),
+        ),
     );
     keeper
 }

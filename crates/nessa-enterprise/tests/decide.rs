@@ -4,9 +4,10 @@ use common::*;
 use nessa_auth::domain::OrganizationId;
 use nessa_enterprise::domain::{
     decide, Acceptance, Actor, AdminSet, Admins, Change, ChangeFacts, Commit, Decision,
-    EnterpriseRecord, InviteStatus, JoiningPeople, JoiningPerson, Milliseconds, OrgHolder, OrgName,
-    OrgPolicy, OrgState, Permission, PersonId, PersonRecord, ProviderListing, Refusal, Revision,
-    ShareSubject, Standing, LEAVE_MARGIN_MS,
+    EnterpriseName, EnterpriseRecord, IdentitySource, InviteStatus, JoiningPeople, JoiningPerson,
+    MembershipSource, Milliseconds, OrgHolder, OrgName, OrgPolicy, OrgState, Permission, PersonId,
+    PersonRecord, ProviderListing, Refusal, Revision, ServedEnterprise, ShareSubject, Standing,
+    LEAVE_MARGIN_MS,
 };
 use nessa_types::http_origin::HttpOrigin;
 use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
@@ -16,6 +17,7 @@ const BEFORE: u64 = 0;
 const AFTER: u64 = 2_000;
 const MAX_AGES: [u64; 2] = [1_000, 7_000];
 const MAX_DEPTH: usize = 5;
+const FOUNDING_DEPTH: usize = 2;
 
 fn provider_listing(before: Option<&PersonRecord>, listed: bool) -> ProviderListing {
     if listed {
@@ -60,6 +62,7 @@ fn acceptance(
         keys: keys(9),
         origin: None,
         people: JoiningPeople::new(people).unwrap(),
+        accepted_by: person(1),
     }
 }
 
@@ -157,6 +160,7 @@ fn alphabet() -> Vec<(Actor, Change)> {
                     vec![JoiningPerson {
                         person: pb(),
                         binding: binding("sub-b"),
+                        standing: Standing::Active,
                     }],
                 ),
             },
@@ -170,6 +174,7 @@ fn alphabet() -> Vec<(Actor, Change)> {
                     vec![JoiningPerson {
                         person: pc(),
                         binding: binding("sub-b"),
+                        standing: Standing::Active,
                     }],
                 ),
             },
@@ -473,17 +478,66 @@ fn two_joined() -> EnterpriseRecord {
     )
 }
 
+fn founding_join() -> (Actor, Change) {
+    let people = vec![joining(pa(), "sub-a")];
+    let acceptance = Acceptance {
+        accepted_by: pa(),
+        ..acceptance("i1", &o1(), people)
+    };
+    (Actor::Organization(o1()), Change::Join { acceptance })
+}
+
+fn awaiting_first_join() -> EnterpriseRecord {
+    awaiting_first_join_with(identity().membership)
+}
+
+fn awaiting_first_join_with(membership: MembershipSource) -> EnterpriseRecord {
+    EnterpriseRecord::served(ServedEnterprise {
+        id: enterprise("ent-e"),
+        name: EnterpriseName::new("Acme").unwrap(),
+        identity: IdentitySource {
+            membership,
+            ..identity()
+        },
+        founder: None,
+    })
+}
+
+fn awaits_founder(record: &EnterpriseRecord) -> bool {
+    !record.is_of_one() && record.admins().is_empty()
+}
+
 fn reachable() -> Vec<EnterpriseRecord> {
-    let starts = [served("ent-e", pa(), "sub-a"), two_joined()];
+    let starts = [
+        served("ent-e", pa(), "sub-a"),
+        two_joined(),
+        awaiting_first_join(),
+    ];
     let mut seen: HashSet<String> = starts.iter().map(|start| format!("{start:?}")).collect();
-    let mut queue: VecDeque<_> = starts.iter().map(|start| (start.clone(), 0)).collect();
+    let mut queue: VecDeque<_> = starts
+        .iter()
+        .map(|start| {
+            (
+                start.clone(),
+                if awaits_founder(start) {
+                    FOUNDING_DEPTH
+                } else {
+                    0
+                },
+            )
+        })
+        .collect();
     let mut found = starts.to_vec();
     let changes = alphabet();
+    let founding = founding_join();
     while let Some((record, depth)) = queue.pop_front() {
         if depth == MAX_DEPTH {
             continue;
         }
-        for (actor, change) in &changes {
+        for (actor, change) in changes
+            .iter()
+            .chain(awaits_founder(&record).then_some(&founding))
+        {
             let permission = Permission {
                 allowed: true,
                 checked_at: record.revision(),
@@ -591,7 +645,8 @@ fn standing_expect(record: &EnterpriseRecord, person: &PersonId, standing: Stand
         Some(Standing::Removed) => Expect::Refused(Refusal::PersonRemoved),
         Some(current) if current == standing => Expect::Unchanged,
         Some(_)
-            if (!record.is_of_one() || !record.active_admins().is_empty())
+            if (!record.is_of_one() && !awaits_founder(record)
+                || !record.active_admins().is_empty())
                 && !active_admins_after(record, person, standing) =>
         {
             Expect::Refused(Refusal::LastEnterpriseAdmin)
@@ -654,9 +709,32 @@ fn oracle(
                     .any(|joining| joining.person == *person)
             });
             let mismatch = !acceptance.people.iter().all(resolves_here) || !everyone_listed;
-            let relaxed = held_people
+            let founder = &acceptance.accepted_by;
+            let founds = acceptance
+                .people
                 .iter()
-                .any(|(person, held)| record.standing(person).is_some_and(|here| here < *held));
+                .any(|joining| joining.person == *founder)
+                && record
+                    .standing(founder)
+                    .or(held_people.get(founder).copied())
+                    .is_none_or(|standing| standing == Standing::Active)
+                && acceptance.people.iter().all(|joining| {
+                    joining.person != *founder
+                        || record.standing(founder).is_some()
+                        || held_people.contains_key(founder)
+                        || joining.standing == Standing::Active
+                });
+            let relaxed = acceptance.people.iter().any(|joining| {
+                let brought = if joining.standing == Standing::Active {
+                    Standing::Active
+                } else {
+                    Standing::Suspended
+                };
+                let held = held_people.get(&joining.person).unwrap_or(&brought);
+                record
+                    .standing(&joining.person)
+                    .is_some_and(|here| here < *held)
+            });
             refused(
                 first(&[
                     (
@@ -670,11 +748,12 @@ fn oracle(
                     ),
                     (
                         acceptance.enterprise != *record.id()
-                            || of_one != Some(&acceptance.current_enterprise),
+                            || of_one.is_some_and(|held| *held != acceptance.current_enterprise),
                         Refusal::AcceptanceStale,
                     ),
                     (mismatch, Refusal::IdentitySourceMismatch),
                     (relaxed, Refusal::StandingRelaxed),
+                    (awaits_founder(record) && !founds, Refusal::AcceptanceStale),
                 ]),
                 Expect::Commit,
             )
@@ -801,7 +880,7 @@ fn oracle(
                 (removed, Refusal::PersonRemoved),
             ]) {
                 Expect::Refused(refusal)
-            } else if Admins::Named(record.admins()) == Admins::Named(admins.clone()) {
+            } else if !awaits_founder(record) && record.admins() == *admins {
                 Expect::Unchanged
             } else if none_active {
                 Expect::Refused(Refusal::LastEnterpriseAdmin)
@@ -966,6 +1045,13 @@ fn holds_after_commit(
         assert!(
             !after.active_admins().is_empty(),
             "no active enterprise admin after {change:?}"
+        );
+    }
+    if let (true, Change::Join { acceptance }) = (awaits_founder(before), change) {
+        assert_eq!(
+            after.admins(),
+            BTreeSet::from([acceptance.accepted_by.clone()]),
+            "the first join makes the person who accepted the only admin"
         );
     }
     if !before.active_admins().is_empty() && !matches!(change, Change::Publish { .. }) {
@@ -1375,6 +1461,8 @@ fn holds_carry_exactly(
 fn before_admins(record: &EnterpriseRecord) -> Admins {
     if record.is_of_one() {
         Admins::OfOrganization(org("unused"))
+    } else if awaits_founder(record) && record.orgs().next().is_none() {
+        Admins::FirstToJoin
     } else {
         Admins::Named(record.admins())
     }
@@ -1450,7 +1538,7 @@ fn check_all(records: &[EnterpriseRecord], person_rule: bool) -> usize {
     let mut checked = 0;
     for record in records {
         let previous = Revision::new(record.revision().get().saturating_sub(1).max(1)).unwrap();
-        for (actor, change) in alphabet() {
+        for (actor, change) in alphabet().into_iter().chain([founding_join()]) {
             let is_person_rule = matches!(
                 change,
                 Change::Bind { .. }
@@ -1702,4 +1790,185 @@ fn spec_entdir_007_person_stamps_never_pass_the_record() {
             );
         }
     }
+}
+
+fn joining(person: PersonId, subject: &str) -> JoiningPerson {
+    joining_as(person, subject, Standing::Active)
+}
+
+fn joining_as(person: PersonId, subject: &str, standing: Standing) -> JoiningPerson {
+    JoiningPerson {
+        person,
+        binding: binding(subject),
+        standing,
+    }
+}
+
+fn invited(record: &EnterpriseRecord, name: &str) -> EnterpriseRecord {
+    let change = Change::Invite {
+        invite: invite(name),
+        organization_name: OrgName::new("Org").unwrap(),
+        expires_at_ms: Milliseconds::new(EXPIRES).unwrap(),
+    };
+    let actor = Actor::Person(pa());
+    committed(applied(record, &actor, &change))
+}
+
+fn applied(record: &EnterpriseRecord, actor: &Actor, change: &Change) -> Decision {
+    let permission = Permission {
+        allowed: true,
+        checked_at: record.revision(),
+    };
+    let when = (BEFORE, MAX_AGES[0]);
+    let nobody = |_: &OrganizationId| OrgHolder::Unknown;
+    run(
+        record,
+        record.revision(),
+        actor,
+        change,
+        permission,
+        when,
+        &nobody,
+    )
+}
+
+fn joined_by(record: &EnterpriseRecord, acceptance: Acceptance) -> Decision {
+    let actor = Actor::Organization(acceptance.organization.clone());
+    applied(record, &actor, &Change::Join { acceptance })
+}
+
+fn committed(decision: Decision) -> EnterpriseRecord {
+    match decision {
+        Decision::Committed(commit) => commit.record,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn spec_entorg_034_first_join_names_the_admin_and_later_joins_do_not() {
+    let waiting = invited(&invited(&awaiting_first_join(), "i1"), "i2");
+    assert!(waiting.admins().is_empty());
+    let first = Acceptance {
+        accepted_by: pb(),
+        ..acceptance(
+            "i1",
+            &o1(),
+            vec![joining(pa(), "sub-a"), joining(pb(), "sub-b")],
+        )
+    };
+    let founded = committed(joined_by(&waiting, first));
+    assert_eq!(founded.admins(), BTreeSet::from([pb()]));
+    let second = Acceptance {
+        accepted_by: pc(),
+        ..acceptance("i2", &o2(), vec![joining(pc(), "sub-c")])
+    };
+    let both = committed(joined_by(&founded, second));
+    assert!(both.is_joined(&o1()) && both.is_joined(&o2()));
+    assert_eq!(both.admins(), BTreeSet::from([pb()]));
+}
+
+#[test]
+fn spec_entorg_034_first_join_needs_a_listed_active_person() {
+    let waiting = invited(&awaiting_first_join(), "i1");
+    let by_a_stranger = Acceptance {
+        accepted_by: pb(),
+        ..acceptance("i1", &o1(), vec![joining(pa(), "sub-a")])
+    };
+    assert!(matches!(
+        joined_by(&waiting, by_a_stranger),
+        Decision::Refused(Refusal::AcceptanceStale)
+    ));
+    let suspended = Acceptance {
+        accepted_by: pa(),
+        ..acceptance(
+            "i1",
+            &o1(),
+            vec![joining_as(pa(), "sub-a", Standing::Suspended)],
+        )
+    };
+    assert!(matches!(
+        joined_by(&waiting, suspended),
+        Decision::Refused(Refusal::AcceptanceStale)
+    ));
+}
+
+#[test]
+fn spec_entorg_034_first_admin_can_act_before_a_directory_lists_anyone() {
+    for membership in [MembershipSource::Feed, MembershipSource::Listing] {
+        let waiting = invited(&awaiting_first_join_with(membership), "i1");
+        let first = Acceptance {
+            accepted_by: pa(),
+            ..acceptance(
+                "i1",
+                &o1(),
+                vec![joining(pa(), "sub-a"), joining(pb(), "sub-b")],
+            )
+        };
+        let founded = committed(joined_by(&waiting, first));
+        assert_eq!(founded.active_admins(), BTreeSet::from([pa()]));
+        assert_eq!(founded.standing(&pb()), Some(Standing::Suspended));
+    }
+}
+
+#[test]
+fn spec_entorg_034_unknown_organization_keeps_the_standings_it_brings() {
+    let waiting = invited(&invited(&awaiting_first_join(), "i1"), "i2");
+    let first = Acceptance {
+        accepted_by: pa(),
+        ..acceptance(
+            "i1",
+            &o1(),
+            vec![
+                joining(pa(), "sub-a"),
+                joining_as(pb(), "sub-b", Standing::Suspended),
+            ],
+        )
+    };
+    let founded = committed(joined_by(&waiting, first));
+    assert_eq!(founded.standing(&pb()), Some(Standing::Suspended));
+    let stricter = acceptance(
+        "i2",
+        &o2(),
+        vec![joining_as(pa(), "sub-a", Standing::Suspended)],
+    );
+    assert!(matches!(
+        joined_by(&founded, stricter),
+        Decision::Refused(Refusal::StandingRelaxed)
+    ));
+}
+
+#[test]
+fn spec_entorg_034_removed_by_the_organization_joins_suspended() {
+    let waiting = invited(&awaiting_first_join(), "i1");
+    let first = Acceptance {
+        accepted_by: pa(),
+        ..acceptance(
+            "i1",
+            &o1(),
+            vec![
+                joining(pa(), "sub-a"),
+                joining_as(pb(), "sub-b", Standing::Removed),
+            ],
+        )
+    };
+    let founded = committed(joined_by(&waiting, first));
+    assert_eq!(founded.standing(&pb()), Some(Standing::Suspended));
+}
+
+#[test]
+fn spec_entid_013_second_organization_joins_with_a_shared_person() {
+    let shared = PersonId::of(&binding("sub-both"));
+    let with_shared = |name: &str, organization: &OrganizationId| Acceptance {
+        accepted_by: shared.clone(),
+        ..acceptance(
+            name,
+            organization,
+            vec![joining(PersonId::of(&binding("sub-both")), "sub-both")],
+        )
+    };
+    let waiting = invited(&invited(&awaiting_first_join(), "i1"), "i2");
+    let first = committed(joined_by(&waiting, with_shared("i1", &o1())));
+    let both = committed(joined_by(&first, with_shared("i2", &o2())));
+    assert_eq!(both.people().count(), 1);
+    assert!(both.carry_of(&o1()).contains(&shared) && both.carry_of(&o2()).contains(&shared));
 }

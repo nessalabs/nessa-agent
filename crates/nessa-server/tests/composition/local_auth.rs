@@ -16,8 +16,6 @@ use nessa_auth::{
 use nessa_auth_adapters::local::BootstrapRequest;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use nessa_conversation_local::desktop_runtime::ConversationDirectory;
-use nessa_enterprise::application::EnterpriseIdSource;
-use nessa_enterprise::link::infrastructure::RandomIds;
 use nessa_gateway_host::env::MockEnv;
 use std::{
     future::Future,
@@ -438,7 +436,9 @@ async fn startup_records_offline_credential_rotations_once() {
         .unwrap(),
     );
     let store = SignInStore::new(std::sync::Arc::clone(&file));
-    let owner_person = EnterpriseIdSource::person_id(&RandomIds);
+    let owner_person = nessa_enterprise::domain::PersonId::of(
+        &super::super::enterprise_link::local_owner_binding("gateway").unwrap(),
+    );
     let now = SystemClock.unix_seconds();
     store
         .bootstrap(BootstrapRequest {

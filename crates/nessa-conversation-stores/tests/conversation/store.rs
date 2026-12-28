@@ -6033,3 +6033,117 @@ async fn spec_dovr_001_decision_log_pages_newest_first_and_filters_group_asked_o
     assert_eq!(teammate_page.rows[0].ask.ask_id, format!("{:032x}", 4));
     assert_eq!(teammate_page.rows[1].ask.ask_id, format!("{:032x}", 2));
 }
+
+#[tokio::test]
+async fn bulk_listed_chunks_queries_and_preserves_input_order() {
+    use crate::application::{ConversationListing, Reader};
+    let opened = opened();
+    let store = &opened.store;
+    let mut created = Vec::with_capacity(265);
+    for index in 0..265u64 {
+        let id = new_id();
+        store.create(owned(&id)).await.unwrap();
+        let archived = index == 263;
+        let summary = ConversationSummary::new(
+            Some(ConversationTitle::new(&format!("chat-{index}")).unwrap()),
+            None,
+            1000 + index,
+            archived,
+        )
+        .unwrap();
+        store.record(&id, summary, "default", None).await.unwrap();
+        if index == 264 {
+            store
+                .record_deletion(&id, deletion("delete-last"))
+                .await
+                .unwrap();
+        }
+        created.push(id);
+    }
+    let missing = new_id();
+    let mut asked: Vec<ConversationId> = created.iter().rev().cloned().collect();
+    asked.insert(3, missing);
+    asked.push(created[0].clone());
+
+    assert_eq!(store.take_listed_query_count(), 0);
+    let empty = ConversationListing::listed(store, &[], false, &Reader::Owner)
+        .await
+        .unwrap();
+    assert!(empty.is_empty());
+    assert_eq!(store.take_listed_query_count(), 0);
+
+    let active = ConversationListing::listed(store, &asked, false, &Reader::Owner)
+        .await
+        .unwrap();
+    assert_eq!(store.take_listed_query_count(), 2);
+
+    let mut expected: Vec<ConversationId> = created[..263].iter().rev().cloned().collect();
+    expected.push(created[0].clone());
+    let actual: Vec<ConversationId> = active
+        .iter()
+        .map(|row| row.conversation.id().clone())
+        .collect();
+    assert_eq!(actual, expected);
+
+    let small = ConversationListing::listed(store, &created[..12], false, &Reader::Owner)
+        .await
+        .unwrap();
+    assert_eq!(store.take_listed_query_count(), 1);
+    assert_eq!(
+        small
+            .iter()
+            .map(|row| row.conversation.id().clone())
+            .collect::<Vec<_>>(),
+        created[..12].to_vec()
+    );
+
+    let archived = ConversationListing::listed(store, &asked, true, &Reader::Owner)
+        .await
+        .unwrap();
+    assert_eq!(store.take_listed_query_count(), 2);
+    assert_eq!(archived.len(), 1);
+    assert_eq!(archived[0].conversation.id(), &created[263]);
+}
+
+#[tokio::test]
+async fn bulk_load_many_chunks_queries_preserves_order_and_includes_deletions() {
+    let opened = opened();
+    let store = &opened.store;
+    let mut created = Vec::with_capacity(265);
+    for _ in 0..265 {
+        let id = new_id();
+        store.create(owned(&id)).await.unwrap();
+        created.push(id);
+    }
+    let deleted_id = created[264].clone();
+    store
+        .record_deletion(&deleted_id, deletion("delete-last"))
+        .await
+        .unwrap();
+    let missing_id = new_id();
+
+    let mut asked: Vec<ConversationId> = created.iter().rev().cloned().collect();
+    asked.insert(5, missing_id.clone());
+    asked.push(created[1].clone());
+
+    assert_eq!(store.take_load_many_query_count(), 0);
+    let empty = ConversationRepository::load_many(store, &[]).await.unwrap();
+    assert!(empty.is_empty());
+    assert_eq!(store.take_load_many_query_count(), 0);
+
+    let loaded = ConversationRepository::load_many(store, &asked)
+        .await
+        .unwrap();
+    assert_eq!(store.take_load_many_query_count(), 2);
+    assert_eq!(loaded.len(), asked.len());
+
+    for (requested, record) in asked.iter().zip(&loaded) {
+        if requested == &missing_id {
+            assert!(record.is_none());
+        } else {
+            let record = record.as_ref().expect("existing conversation");
+            assert_eq!(record.id(), requested);
+            assert_eq!(record.deletion().is_some(), requested == &deleted_id);
+        }
+    }
+}

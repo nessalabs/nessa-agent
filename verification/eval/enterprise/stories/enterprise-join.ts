@@ -49,21 +49,9 @@ export default story(
 
       const keysA = await ownerA.organization.listKeys()
       const keysB = await ownerB.organization.listKeys()
-      const keyA = keysA.items[0]
-      const keyB = keysB.items[0]
-      assert.ok(keyA, "org A exposes a signing key")
-      assert.ok(keyB, "org B exposes a signing key")
 
-      const inviteA = await harness.invite(keysA.organizationName, {
-        organization: keysA.organizationId,
-        key: keyA,
-        ofOne: beforeA.enterpriseId,
-      })
-      const inviteB = await harness.invite(keysB.organizationName, {
-        organization: keysB.organizationId,
-        key: keyB,
-        ofOne: beforeB.enterpriseId,
-      })
+      const inviteA = await harness.invite(keysA.organizationName)
+      const inviteB = await harness.invite(keysB.organizationName)
 
       const inspectedA = await ownerA.organization.getEnterpriseInvite({
         token: inviteA.token,
@@ -101,6 +89,8 @@ export default story(
         abort,
         "org B sees both joined organizations in its served enterprise view",
       )
+      assert.equal(afterA.role, "admin", "who joined first runs the enterprise")
+      assert.equal(afterB.role, "member", "who joined later is a member of it")
 
       const orgIdsA = afterA.organizations.map((org) => org.organizationId).sort()
       const orgIdsB = afterB.organizations.map((org) => org.organizationId).sort()

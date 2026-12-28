@@ -64,9 +64,9 @@ async fn mode_holds(live: &LiveConversation) -> bool {
     })
 }
 
-fn completed_reply(snapshot: Option<&SessionSnapshot>, execution: &str) -> Option<String> {
-    let start = nessa_projection::reply_from(snapshot?, execution)?;
-    let record = snapshot?
+fn completed_reply(snapshot: &SessionSnapshot, execution: &str) -> Option<String> {
+    let start = nessa_projection::reply_from(snapshot, execution)?;
+    let record = snapshot
         .invocations
         .iter()
         .find(|record| record.request.execution_id.as_str() == execution)?;
@@ -589,18 +589,23 @@ impl ConversationService {
                     reopened = true;
                 }
                 service.finish_agent_switch_before_submission(&id).await?;
-                let original = live.agent.session().snapshot().await.and_then(|snapshot| {
-                    snapshot
-                        .invocations
-                        .iter()
-                        .find(|record| record.request.execution_id == execution)
-                        .map(|record| {
-                            (
-                                record.request.user_message.clone(),
-                                (record.initiation.clone(), record.host_facts.clone()),
-                            )
-                        })
-                });
+                let original = live
+                    .agent
+                    .session()
+                    .read_snapshot(|snapshot| {
+                        snapshot
+                            .invocations
+                            .iter()
+                            .find(|record| record.request.execution_id == execution)
+                            .map(|record| {
+                                (
+                                    record.request.user_message.clone(),
+                                    (record.initiation.clone(), record.host_facts.clone()),
+                                )
+                            })
+                    })
+                    .await
+                    .flatten();
                 if original.is_none() {
                     if let Some(expected) = &expected_selection {
                         if !matches!(
@@ -1193,13 +1198,13 @@ impl ConversationService {
                         answer_writes,
                     )
                     .await;
-                let (service, id, live) = (service.clone(), id.clone(), live.clone());
+                let (post_service, id, live) = (service.clone(), id.clone(), live.clone());
                 let execution = execution.clone();
-                tokio::spawn(async move {
+                service.spawn_task(async move {
                     let post = live.agent.session().last_post_since(&execution).await;
                     drop(live);
                     if let (Some(said_at), Some(post)) = (said_at, post) {
-                        service
+                        post_service
                             .summarize_post_over(&id, said_at, post.as_str())
                             .await;
                     }
@@ -1248,15 +1253,27 @@ impl ConversationService {
         let id = turn.run().to_owned();
         if turn.result().now_or_never().is_some() {
             self.turns_ended(conversation);
-            let snapshot = live.agent.session().snapshot().await;
+            let (sign_in, reply) = if new_submission {
+                live.agent
+                    .session()
+                    .read_snapshot(|snapshot| {
+                        (
+                            super::sign_in::settled_sign_in(snapshot, &id),
+                            completed_reply(snapshot, &id),
+                        )
+                    })
+                    .await
+                    .unwrap_or((None, None))
+            } else {
+                (None, None)
+            };
             if new_submission {
-                self.report_sign_in(live.opened_agent, snapshot.as_ref(), &id);
+                self.report_sign_in(live.opened_agent, sign_in);
             }
-            let reply = completed_reply(snapshot.as_ref(), &id).filter(|_| new_submission);
             let service = self.clone();
             let settled_in = conversation.clone();
             let settled = live.clone();
-            tokio::spawn(async move { service.after_settle(&settled_in, settled).await });
+            self.spawn_task(async move { service.after_settle(&settled_in, settled).await });
             drop(live);
             if let Some(reply) = reply {
                 self.summarize_reply(conversation, &reply).await;
@@ -1270,12 +1287,21 @@ impl ConversationService {
         }
         let service = self.clone();
         let conversation = conversation.clone();
-        tokio::spawn(async move {
+        self.spawn_task(async move {
             let _result = turn.result().await;
             service.turns_ended(&conversation);
-            let snapshot = live.agent.session().snapshot().await;
-            service.report_sign_in(live.opened_agent, snapshot.as_ref(), &id);
-            let reply = completed_reply(snapshot.as_ref(), &id);
+            let (sign_in, reply) = live
+                .agent
+                .session()
+                .read_snapshot(|snapshot| {
+                    (
+                        super::sign_in::settled_sign_in(snapshot, &id),
+                        completed_reply(snapshot, &id),
+                    )
+                })
+                .await
+                .unwrap_or((None, None));
+            service.report_sign_in(live.opened_agent, sign_in);
             live.watched.lock().await.remove(&id);
             service.after_settle(&conversation, live).await;
             if let Some(reply) = reply {

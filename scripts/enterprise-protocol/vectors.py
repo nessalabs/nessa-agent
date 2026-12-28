@@ -55,7 +55,7 @@ def build(codes):
     identity={"issuer":"https://sign-in.example","client":"nessa","membership":"tokenClaim"}
     pub={"organization":"o1","revision":2,"policy":policy,"members":[pa,pb],"admins":[pa],"teams":[{"group":"t1","name":"Design"}],
          "teamMembers":[{"group":"t1","members":[pb]}],"needs":[{"kind":"person","person":pb},{"kind":"team","organization":"o2","group":"t2"}],"keys":[k(1)],"origin":"https://o1.example"}
-    acc={"invite":"i1","enterprise":"ent-e","organization":"o1","currentEnterprise":"solo-o1","keys":[k(1),k(2)],"origin":None,"people":[{"person":pa,"binding":binding}]}
+    acc={"invite":"i1","enterprise":"ent-e","organization":"o1","currentEnterprise":"solo-o1","keys":[k(1),k(2)],"origin":None,"people":[{"person":pa,"binding":binding,"standing":"active"}],"acceptedBy":pa}
     proof={"statement":"e30.c2ln","nonce":b64(bytes([3])*16)}
     token_body={"v":1,"enterprise":"ent-e","enterpriseName":"Acme","invite":"i1","organizationName":"Org Three",
                 "expiresAtMs":5000,"issuedAtMs":1000,"authority":{"origin":"https://authority.example","tlsRootSha256":k(9)},"viewKey":k(1)}
@@ -106,8 +106,11 @@ def build(codes):
      R("a proof with another field is refused","enterprise.view",{"organization":"o1"},False,False,frame_proof={**proof,"extra":1}),
      R("join with the same key twice is refused","enterprise.join",{"acceptance":{**acc,"keys":[k(1),k(1)]}},False,False),
      R("join listing one person twice is refused","enterprise.join",{"acceptance":{**acc,"people":[acc["people"][0],acc["people"][0]]}},False,False),
-     R("join listing one person under two bindings (the schema cannot say)","enterprise.join",{"acceptance":{**acc,"people":[acc["people"][0],{"person":pa,"binding":{**binding,"subject":"sub-2"}}]}},True,False),
+     R("join listing one person under two bindings (the schema cannot say)","enterprise.join",{"acceptance":{**acc,"people":[acc["people"][0],{"person":pa,"binding":{**binding,"subject":"sub-2"},"standing":"active"}]}},True,False),
      R("join without an origin field is refused","enterprise.join",{"acceptance":{k2:v for k2,v in acc.items() if k2!="origin"}},False,False),
+     R("join that does not say who accepted is refused","enterprise.join",{"acceptance":{k2:v for k2,v in acc.items() if k2!="acceptedBy"}},False,False),
+     R("join bringing a suspended person","enterprise.join",{"acceptance":{**acc,"people":[acc["people"][0],{"person":pb,"binding":{**binding,"subject":"sub-2"},"standing":"suspended"}]}}),
+     R("join that leaves out a person's standing is refused","enterprise.join",{"acceptance":{**acc,"people":[{"person":pa,"binding":binding}]}},False,False),
      R("publish without a policy field is refused","enterprise.publish",{"publication":{k2:v for k2,v in pub.items() if k2!="policy"}},False,False),
      R("publish with a member twice is refused","enterprise.publish",{"publication":{**pub,"members":[pa,pa,pb]}},False,False),
      R("publish with a need twice is refused","enterprise.publish",{"publication":{**pub,"needs":[{"kind":"person","person":pb},{"kind":"person","person":pb}]}},False,False),

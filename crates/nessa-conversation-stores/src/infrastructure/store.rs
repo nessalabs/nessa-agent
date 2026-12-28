@@ -59,7 +59,8 @@ use nessa_auth::domain::{
 };
 use nessa_conversation_core::ConversationId;
 use nessa_data::local::rusqlite::{
-    params, Connection, Error, OptionalExtension, Row, TransactionBehavior,
+    params, params_from_iter, types::Value as SqlValue, Connection, Error, OptionalExtension, Row,
+    TransactionBehavior,
 };
 use nessa_data::local::{rusqlite, OpenError, Schema};
 use nessa_session_view::domain::{
@@ -77,12 +78,15 @@ use nessa_sync::replication::domain::{Id, Scope, MAX_ID_BYTES};
 use nessa_types::agents::AgentId;
 use nessa_types::app_identity::DEFAULT_APP_NAMESPACE;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::num::NonZeroU64;
 use std::path::Path;
-use std::sync::{Arc, Mutex};
 #[cfg(any(test, feature = "test-support"))]
-use std::sync::{Condvar, MutexGuard, PoisonError};
+use std::sync::{
+    atomic::{AtomicUsize, Ordering},
+    Condvar, MutexGuard, PoisonError,
+};
+use std::sync::{Arc, Mutex};
 #[cfg(any(test, feature = "test-support"))]
 use std::time::Duration;
 
@@ -171,6 +175,8 @@ pub fn list_query() -> String {
     )
 }
 
+const BULK_READ_CHUNK_SIZE: usize = 256;
+
 pub const UNFINISHED: &str =
     "SELECT conversation_id FROM deletions WHERE erased = 0 ORDER BY conversation_id";
 
@@ -188,6 +194,10 @@ pub struct LocalConversationStore {
     list_snapshot_pause: Mutex<Option<ListSnapshotPause>>,
     #[cfg(any(test, feature = "test-support"))]
     admission_snapshot_pause: Mutex<Option<AdmissionSnapshotPause>>,
+    #[cfg(any(test, feature = "test-support"))]
+    listed_queries: Arc<AtomicUsize>,
+    #[cfg(any(test, feature = "test-support"))]
+    load_many_queries: Arc<AtomicUsize>,
 }
 #[cfg(any(test, feature = "test-support"))]
 type ListSnapshotPause = (Arc<std::sync::Barrier>, Arc<std::sync::Barrier>);
@@ -242,6 +252,10 @@ impl LocalConversationStore {
             list_snapshot_pause: Mutex::new(None),
             #[cfg(any(test, feature = "test-support"))]
             admission_snapshot_pause: Mutex::new(None),
+            #[cfg(any(test, feature = "test-support"))]
+            listed_queries: Arc::new(AtomicUsize::new(0)),
+            #[cfg(any(test, feature = "test-support"))]
+            load_many_queries: Arc::new(AtomicUsize::new(0)),
         })
     }
     pub fn with_access_policy(
@@ -257,6 +271,16 @@ impl LocalConversationStore {
             .grant_write_pause
             .lock()
             .unwrap_or_else(PoisonError::into_inner) = Some(pause);
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn take_listed_query_count(&self) -> usize {
+        self.listed_queries.swap(0, Ordering::Relaxed)
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn take_load_many_query_count(&self) -> usize {
+        self.load_many_queries.swap(0, Ordering::Relaxed)
     }
 
     pub fn export_facts(&self) -> ConversationFuture<'_, ExportFacts> {
@@ -804,6 +828,10 @@ impl StoredProviderErasure {
 }
 
 fn deletion_columns() -> Result<String, ConversationError> {
+    deletion_columns_with("")
+}
+
+fn deletion_columns_with(prefix: &str) -> Result<String, ConversationError> {
     let erasure_max = StoredProviderErasure::ALL
         .iter()
         .try_fold(0, |max, variant| match serde_json::to_value(variant) {
@@ -820,17 +848,30 @@ fn deletion_columns() -> Result<String, ConversationError> {
     .map(|name| name.len())
     .max()
     .unwrap_or(0);
+    let col = |name: &str| format!("{prefix}{name}");
     Ok([
-        acquisition::text("organization", MAX_IDENTIFIER_BYTES, false),
-        acquisition::text("initiator", MAX_IDENTIFIER_BYTES, false),
-        acquisition::text("surface", Conversation::MAX_CREATOR_CONTEXT_BYTES, false),
-        acquisition::text("request", Conversation::MAX_CREATOR_CONTEXT_BYTES, false),
-        "requested_at_ms".into(),
-        acquisition::text("provider_session", link_max, false),
-        acquisition::text("provider_session_id", ExecutionSessionId::MAX_BYTES, true),
-        acquisition::text("provider_erasure", erasure_max, true),
-        "erased".into(),
-        "with_artifacts".into(),
+        acquisition::text(&col("organization"), MAX_IDENTIFIER_BYTES, false),
+        acquisition::text(&col("initiator"), MAX_IDENTIFIER_BYTES, false),
+        acquisition::text(
+            &col("surface"),
+            Conversation::MAX_CREATOR_CONTEXT_BYTES,
+            false,
+        ),
+        acquisition::text(
+            &col("request"),
+            Conversation::MAX_CREATOR_CONTEXT_BYTES,
+            false,
+        ),
+        col("requested_at_ms"),
+        acquisition::text(&col("provider_session"), link_max, false),
+        acquisition::text(
+            &col("provider_session_id"),
+            ExecutionSessionId::MAX_BYTES,
+            true,
+        ),
+        acquisition::text(&col("provider_erasure"), erasure_max, true),
+        col("erased"),
+        col("with_artifacts"),
     ]
     .join(", "))
 }
@@ -866,35 +907,39 @@ fn erasure_named(name: String) -> Option<ProviderSessionErasure> {
     })
 }
 
-fn read_deletion(
-    connection: &Connection,
-    id: &ConversationId,
-) -> Result<Option<ConversationDeletion>, ConversationError> {
-    let row = connection
-        .cached_row(
-            &format!(
-                "SELECT {} FROM deletions WHERE conversation_id = ?1",
-                deletion_columns()?
-            ),
-            [id.to_string()],
-            |row| {
-                Ok((
-                    row.get::<_, String>(0)?,
-                    row.get::<_, String>(1)?,
-                    row.get::<_, String>(2)?,
-                    row.get::<_, String>(3)?,
-                    row.get::<_, i64>(4)?,
-                    row.get::<_, String>(5)?,
-                    row.get::<_, Option<String>>(6)?,
-                    row.get::<_, Option<String>>(7)?,
-                    row.get::<_, bool>(8)?,
-                    row.get::<_, bool>(9)?,
-                ))
-            },
-        )
-        .optional()
-        .map_err(failed)?;
-    let Some((
+type StoredDeletion = (
+    String,
+    String,
+    String,
+    String,
+    i64,
+    String,
+    Option<String>,
+    Option<String>,
+    bool,
+    bool,
+);
+
+fn stored_deletion(row: &Row<'_>, offset: usize) -> rusqlite::Result<StoredDeletion> {
+    Ok((
+        row.get(offset)?,
+        row.get(offset + 1)?,
+        row.get(offset + 2)?,
+        row.get(offset + 3)?,
+        row.get(offset + 4)?,
+        row.get(offset + 5)?,
+        row.get(offset + 6)?,
+        row.get(offset + 7)?,
+        row.get(offset + 8)?,
+        row.get(offset + 9)?,
+    ))
+}
+
+fn decode_deletion(
+    id: &str,
+    row: StoredDeletion,
+) -> Result<ConversationDeletion, ConversationError> {
+    let (
         organization,
         initiator,
         surface,
@@ -905,11 +950,8 @@ fn read_deletion(
         provider_erasure,
         erased,
         with_artifacts,
-    )) = row
-    else {
-        return Ok(None);
-    };
-    let refused = || unreadable("deletions", &id.to_string());
+    ) = row;
+    let refused = || unreadable("deletions", id);
     let provider_session = match (provider_session.as_str(), provider_session_id) {
         (PROVIDER_SESSION_UNREAD, None) => ProviderSessionLink::Unread,
         (PROVIDER_SESSION_ABSENT, None) => ProviderSessionLink::Absent,
@@ -932,8 +974,41 @@ fn read_deletion(
     .map_err(|_| refused())?
     .with_artifacts(with_artifacts);
     ConversationDeletion::restore(decision, provider_session, provider_erasure, erased)
-        .map(Some)
         .map_err(contradicted)
+}
+
+fn unique_ids(ids: &[String]) -> Vec<&str> {
+    let mut seen = HashSet::with_capacity(ids.len());
+    ids.iter()
+        .map(String::as_str)
+        .filter(|id| seen.insert(*id))
+        .collect()
+}
+
+fn numbered_placeholders(start: usize, count: usize) -> String {
+    (start..start + count)
+        .map(|index| format!("?{index}"))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+fn read_deletion(
+    connection: &Connection,
+    id: &ConversationId,
+) -> Result<Option<ConversationDeletion>, ConversationError> {
+    let row = connection
+        .cached_row(
+            &format!(
+                "SELECT {} FROM deletions WHERE conversation_id = ?1",
+                deletion_columns()?
+            ),
+            [id.to_string()],
+            |row| stored_deletion(row, 0),
+        )
+        .optional()
+        .map_err(failed)?;
+    row.map(|row| decode_deletion(&id.to_string(), row))
+        .transpose()
 }
 
 fn read(
@@ -1322,6 +1397,60 @@ impl ConversationRepository for LocalConversationStore {
     fn load(&self, id: &ConversationId) -> ConversationFuture<'_, Option<Conversation>> {
         let id = id.clone();
         self.run(move |connection| read(connection, &id))
+    }
+    fn load_many(
+        &self,
+        ids: &[ConversationId],
+    ) -> ConversationFuture<'_, Vec<Option<Conversation>>> {
+        if ids.is_empty() {
+            return Box::pin(async { Ok(Vec::new()) });
+        }
+        let ids: Vec<String> = ids.iter().map(ToString::to_string).collect();
+        #[cfg(any(test, feature = "test-support"))]
+        let query_count = self.load_many_queries.clone();
+        self.run(move |connection| {
+            let transaction = connection.transaction().map_err(failed)?;
+            let conversation_columns = acquisition::conversation("c.");
+            let deletion_columns = deletion_columns_with("d.")?;
+            let width = StoredConversation::WIDTH;
+            let unique = unique_ids(&ids);
+            let mut by_id = HashMap::with_capacity(unique.len());
+            for chunk in unique.chunks(BULK_READ_CHUNK_SIZE) {
+                #[cfg(any(test, feature = "test-support"))]
+                query_count.fetch_add(1, Ordering::Relaxed);
+                let sql = format!(
+                    "SELECT {conversation_columns}, d.conversation_id, {deletion_columns}
+                     FROM conversations AS c
+                     LEFT JOIN deletions AS d ON d.conversation_id = c.id
+                     WHERE c.id IN ({})",
+                    numbered_placeholders(1, chunk.len()),
+                );
+                let mut statement = transaction.prepare(&sql).map_err(failed)?;
+                let mut rows = statement
+                    .query(params_from_iter(chunk.iter().copied()))
+                    .map_err(failed)?;
+                while let Some(row) = rows.next().map_err(failed)? {
+                    let stored = StoredConversation::from_row(row).map_err(failed)?;
+                    let stored_id = stored.id.clone();
+                    let conversation = stored
+                        .read()
+                        .ok_or_else(|| unreadable("conversations", &stored_id))?;
+                    let has_deletion: Option<String> = row.get(width).map_err(failed)?;
+                    let conversation = match has_deletion {
+                        Some(_) => {
+                            let deletion = decode_deletion(
+                                &stored_id,
+                                stored_deletion(row, width + 1).map_err(failed)?,
+                            )?;
+                            conversation.deleted(deletion).map_err(contradicted)?
+                        }
+                        None => conversation,
+                    };
+                    by_id.insert(stored_id, conversation);
+                }
+            }
+            Ok(ids.iter().map(|id| by_id.get(id).cloned()).collect())
+        })
     }
     fn transfer(
         &self,
@@ -3345,59 +3474,77 @@ impl ConversationListing for LocalConversationStore {
         archived: bool,
         reader: &Reader,
     ) -> ConversationFuture<'_, Vec<ListedConversation>> {
+        if ids.is_empty() {
+            return Box::pin(async { Ok(Vec::new()) });
+        }
         let ids: Vec<String> = ids.iter().map(ToString::to_string).collect();
         let reader = reader.clone();
+        #[cfg(any(test, feature = "test-support"))]
+        let query_count = self.listed_queries.clone();
         self.run(move |connection| {
             let transaction = connection.transaction().map_err(failed)?;
-            let mut statement = transaction
-                .prepare_cached(&format!(
-                    "SELECT {}, {}, {}
+            let conversation_columns = acquisition::conversation("c.");
+            let summary_columns = acquisition::summary("s.");
+            let held_capabilities = share_grants::held_capabilities("c.id", "?2");
+            let granted = share_grants::granted("c.id", "?2");
+            let granted_reader = granted_to(&reader);
+            let width = StoredConversation::WIDTH;
+            let unique = unique_ids(&ids);
+            let mut by_id = HashMap::with_capacity(unique.len());
+            for chunk in unique.chunks(BULK_READ_CHUNK_SIZE) {
+                #[cfg(any(test, feature = "test-support"))]
+                query_count.fetch_add(1, Ordering::Relaxed);
+                let sql = format!(
+                    "SELECT {conversation_columns}, {summary_columns}, {held_capabilities}
                      FROM conversations AS c
                      JOIN summaries AS s ON s.conversation_id = c.id
-                     WHERE c.id = ?1 AND c.app_namespace = '{DEFAULT_APP_NAMESPACE}'
+                     WHERE c.id IN ({}) AND c.app_namespace = '{DEFAULT_APP_NAMESPACE}'
                        AND c.role = 'standard'
-                       AND s.archived = ?2
+                       AND s.archived = ?1
                        AND NOT EXISTS (SELECT 1 FROM deletions AS d WHERE d.conversation_id = c.id)
-                       AND (?3 IS NULL OR {})",
-                    acquisition::conversation("c."),
-                    acquisition::summary("s."),
-                    share_grants::held_capabilities("c.id", "?3"),
-                    share_grants::granted("c.id", "?3"),
-                ))
-                .map_err(failed)?;
-            let width = StoredConversation::WIDTH;
-            let mut listed = Vec::new();
-            for id in &ids {
-                let mut found = statement
-                    .query(params![id, archived, granted_to(&reader)])
-                    .map_err(failed)?;
-                let Some(row) = found.next().map_err(failed)? else {
-                    continue;
-                };
-                let conversation =
-                    cells(StoredConversation::from_row(row))?.and_then(StoredConversation::read);
-                let summary = cells((|| {
-                    Ok(StoredSummary {
-                        title: row.get(width)?,
-                        preview: row.get(width + 1)?,
-                        updated_at_ms: row.get(width + 2)?,
-                        archived: row.get(width + 3)?,
-                        ask: row.get(width + 4)?,
-                    })
-                })())?
-                .and_then(StoredSummary::read);
-                if let (Some(conversation), Some(summary)) = (conversation, summary) {
-                    listed.push(ListedConversation {
-                        held: share_grants::stored_capabilities(
+                       AND (?2 IS NULL OR {granted})",
+                    numbered_placeholders(3, chunk.len()),
+                );
+                let mut params = Vec::with_capacity(chunk.len() + 2);
+                params.push(SqlValue::Integer(i64::from(archived)));
+                params.push(match &granted_reader {
+                    Some(receiver) => SqlValue::Text(receiver.clone()),
+                    None => SqlValue::Null,
+                });
+                params.extend(chunk.iter().map(|id| SqlValue::Text((*id).to_owned())));
+                let mut statement = transaction.prepare(&sql).map_err(failed)?;
+                let mut found = statement.query(params_from_iter(params)).map_err(failed)?;
+                while let Some(row) = found.next().map_err(failed)? {
+                    let conversation = cells(StoredConversation::from_row(row))?
+                        .and_then(StoredConversation::read);
+                    let summary = cells((|| {
+                        Ok(StoredSummary {
+                            title: row.get(width)?,
+                            preview: row.get(width + 1)?,
+                            updated_at_ms: row.get(width + 2)?,
+                            archived: row.get(width + 3)?,
+                            ask: row.get(width + 4)?,
+                        })
+                    })())?
+                    .and_then(StoredSummary::read);
+                    if let (Some(conversation), Some(summary)) = (conversation, summary) {
+                        let id = conversation.id().to_string();
+                        let held = share_grants::stored_capabilities(
                             row.get(width + 5).map_err(failed)?,
+                            &id,
+                        )?;
+                        by_id.insert(
                             id,
-                        )?,
-                        conversation,
-                        summary,
-                    });
+                            ListedConversation {
+                                held,
+                                conversation,
+                                summary,
+                            },
+                        );
+                    }
                 }
             }
-            Ok(listed)
+            Ok(ids.iter().filter_map(|id| by_id.get(id).cloned()).collect())
         })
     }
 

@@ -1341,3 +1341,330 @@ async fn a_parent_hears_that_a_thread_ended_when_its_agent_is_stopped_for_good()
     reported(&durable, ": cancelled.").await;
     second.shutdown().await.unwrap();
 }
+
+mod turn_snapshot_clones {
+    use super::*;
+    use crate::application::{
+        AgentSignInReports, ConversationLimits, RequestedConversation, SubmittedMessage, TurnSignIn,
+    };
+    use crate::conversation_test_support::fixture;
+    use nessa_agent_domain::agent_execution::executions::{Initiation, Initiator, MessageChunk};
+    use nessa_agent_engine::handles::{HostTurn, NewTurn};
+    use nessa_agent_ports::agent_execution::executions::ExecutionUpdate;
+    use nessa_agent_ports::agent_execution::sessions::{NoteDelivery, NoteState};
+    use nessa_auth::domain::{OrganizationId, PrincipalId};
+    use nessa_session_view::view::ConversationDisposition;
+    use nessa_types::agents::AgentId;
+    use std::sync::{Arc, Mutex};
+    use tokio::sync::oneshot;
+    use uuid::Uuid;
+
+    #[derive(Default)]
+    struct RecordingSignIn {
+        reports: Mutex<Vec<(AgentId, u64, TurnSignIn)>>,
+        notified: tokio::sync::Notify,
+    }
+
+    impl AgentSignInReports for RecordingSignIn {
+        fn turn_settled(&self, agent: AgentId, settled_at_ms: u64, outcome: TurnSignIn) {
+            self.reports
+                .lock()
+                .unwrap()
+                .push((agent, settled_at_ms, outcome));
+            self.notified.notify_waiters();
+        }
+    }
+
+    fn caller(action: &str) -> ConversationCaller {
+        ConversationCaller {
+            organization_id: OrganizationId::new("org").unwrap(),
+            principal_id: PrincipalId::new("person").unwrap(),
+            surface_id: "panel".into(),
+            action_id: action.into(),
+            person: None,
+        }
+    }
+
+    fn text_message(text: &str) -> SubmittedMessage {
+        SubmittedMessage {
+            text: text.into(),
+            ..SubmittedMessage::default()
+        }
+    }
+
+    async fn wait_for_sign_in_count(reports: &RecordingSignIn, expected: usize) {
+        loop {
+            let notified = reports.notified.notified();
+            if reports.reports.lock().unwrap().len() >= expected {
+                return;
+            }
+            notified.await;
+        }
+    }
+
+    #[tokio::test]
+    async fn queued_turn_without_notes_clones_no_snapshot_on_delayed_and_immediate_settlement() {
+        let (service, provider, _, _) = fixture(ConversationLimits::default());
+        let sign_in = Arc::new(RecordingSignIn::default());
+        service.bind_sign_in_reports(sign_in.clone());
+
+        let id = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
+        service
+            .create(
+                id.clone(),
+                caller("create"),
+                RequestedConversation::default(),
+            )
+            .await
+            .unwrap();
+        let live = service.resolve(&id, &caller("resolve")).await.unwrap();
+        live.agent.session().reset_snapshot_clones();
+
+        *provider.execution_updates.lock().unwrap() =
+            vec![ExecutionUpdate::Message(MessageChunk::text("reply text"))];
+        let (release_tx, release_rx) = oneshot::channel();
+        *provider.execution_gate.lock().unwrap() = Some(release_rx);
+
+        let receipt = service
+            .submit(
+                id.clone(),
+                caller("submit-1"),
+                "exec-delayed".into(),
+                text_message("hello delayed"),
+                SubmissionMode::Queue,
+            )
+            .await
+            .unwrap();
+        assert_eq!(receipt.disposition, ConversationDisposition::Queued);
+        assert_eq!(live.agent.session().snapshot_clones(), 0);
+
+        let _ = release_tx.send(());
+        wait_for_sign_in_count(&sign_in, 1).await;
+        while !live.watched.lock().await.is_empty() {
+            tokio::task::yield_now().await;
+        }
+        assert_eq!(live.agent.session().snapshot_clones(), 0);
+        assert_eq!(sign_in.reports.lock().unwrap()[0].2, TurnSignIn::Worked);
+
+        let actor = caller("immediate").actor().unwrap();
+        let (_, message) = ConversationService::canonical_user_message(
+            service.inner.limits.max_input_bytes,
+            "exec-immediate",
+            text_message("hello immediate"),
+        )
+        .unwrap();
+        let turn = live
+            .agent
+            .acting_as(actor.into())
+            .send(
+                NewTurn::built(message)
+                    .id("exec-immediate")
+                    .host(HostTurn::new(Initiation::owner())),
+            )
+            .await
+            .unwrap();
+        let _ = turn.result().await;
+        live.agent.session().reset_snapshot_clones();
+
+        let settled = service.watch_turn(&id, live.clone(), turn, true).await;
+        assert!(settled);
+        assert_eq!(live.agent.session().snapshot_clones(), 0);
+        assert_eq!(sign_in.reports.lock().unwrap().len(), 2);
+        assert_eq!(sign_in.reports.lock().unwrap()[1].2, TurnSignIn::Worked);
+    }
+
+    #[tokio::test]
+    async fn queued_turn_with_pending_notes_and_leave_note_clones_no_snapshot() {
+        let (service, provider, _, _) = fixture(ConversationLimits::default());
+        let sign_in = Arc::new(RecordingSignIn::default());
+        service.bind_sign_in_reports(sign_in.clone());
+
+        let id = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
+        service
+            .create(
+                id.clone(),
+                caller("create"),
+                RequestedConversation::default(),
+            )
+            .await
+            .unwrap();
+        let live = service.resolve(&id, &caller("resolve")).await.unwrap();
+        live.agent.session().reset_snapshot_clones();
+
+        let (note, state) = service
+            .leave_note(
+                id.clone(),
+                caller("note-1"),
+                Initiator::Owner,
+                "remember this".into(),
+                NoteDelivery::NextTurn,
+            )
+            .await
+            .unwrap();
+        assert_eq!(state, NoteState::Pending);
+        assert_eq!(live.agent.session().snapshot_clones(), 0);
+
+        *provider.execution_updates.lock().unwrap() =
+            vec![ExecutionUpdate::Message(MessageChunk::text("noted"))];
+        service
+            .submit(
+                id.clone(),
+                caller("submit-note"),
+                "exec-with-note".into(),
+                text_message("use the note"),
+                SubmissionMode::Queue,
+            )
+            .await
+            .unwrap();
+        wait_for_sign_in_count(&sign_in, 1).await;
+        while !live.watched.lock().await.is_empty() {
+            tokio::task::yield_now().await;
+        }
+
+        let final_state = live
+            .agent
+            .session()
+            .read_snapshot(|snapshot| snapshot.note_state(&note))
+            .await
+            .unwrap();
+        assert!(matches!(final_state, NoteState::Assigned(_)));
+        assert_eq!(live.agent.session().snapshot_clones(), 0);
+    }
+
+    #[tokio::test]
+    async fn duplicate_submission_clones_no_snapshot_and_reuses_original() {
+        let (service, provider, _, _) = fixture(ConversationLimits::default());
+        let sign_in = Arc::new(RecordingSignIn::default());
+        service.bind_sign_in_reports(sign_in.clone());
+
+        let id = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
+        service
+            .create(
+                id.clone(),
+                caller("create"),
+                RequestedConversation::default(),
+            )
+            .await
+            .unwrap();
+        let live = service.resolve(&id, &caller("resolve")).await.unwrap();
+        live.agent.session().reset_snapshot_clones();
+
+        *provider.execution_updates.lock().unwrap() =
+            vec![ExecutionUpdate::Message(MessageChunk::text("done"))];
+        service
+            .submit(
+                id.clone(),
+                caller("submit-first"),
+                "exec-dup".into(),
+                text_message("same prompt"),
+                SubmissionMode::Queue,
+            )
+            .await
+            .unwrap();
+        wait_for_sign_in_count(&sign_in, 1).await;
+        while !live.watched.lock().await.is_empty() {
+            tokio::task::yield_now().await;
+        }
+        assert_eq!(live.agent.session().snapshot_clones(), 0);
+
+        let duplicate = service
+            .submit(
+                id.clone(),
+                caller("submit-first"),
+                "exec-dup".into(),
+                text_message("same prompt"),
+                SubmissionMode::Queue,
+            )
+            .await
+            .unwrap();
+        assert_eq!(duplicate.disposition, ConversationDisposition::Settled);
+        assert_eq!(live.agent.session().snapshot_clones(), 0);
+        assert_eq!(sign_in.reports.lock().unwrap().len(), 1);
+
+        let conflict = service
+            .submit(
+                id.clone(),
+                caller("submit-second"),
+                "exec-dup".into(),
+                text_message("same prompt"),
+                SubmissionMode::Queue,
+            )
+            .await;
+        assert!(matches!(conflict, Err(ConversationError::IdTaken)));
+        assert_eq!(live.agent.session().snapshot_clones(), 0);
+    }
+
+    #[tokio::test]
+    async fn queued_turn_with_unsaved_observations_clones_no_snapshot_and_reads_committed_state() {
+        let (service, provider, _, _) = fixture(ConversationLimits::default());
+        let sign_in = Arc::new(RecordingSignIn::default());
+        service.bind_sign_in_reports(sign_in.clone());
+
+        let id = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
+        service
+            .create(
+                id.clone(),
+                caller("create"),
+                RequestedConversation::default(),
+            )
+            .await
+            .unwrap();
+        let live = service.resolve(&id, &caller("resolve")).await.unwrap();
+        live.agent.session().reset_snapshot_clones();
+
+        *provider.execution_updates.lock().unwrap() = vec![ExecutionUpdate::Message(
+            MessageChunk::text("unsaved stream"),
+        )];
+        let (after_tx, after_rx) = oneshot::channel();
+        *provider.after_updates_gate.lock().unwrap() = Some(after_rx);
+
+        let updates_sent = provider.updates_sent.notified();
+        let first = service
+            .submit(
+                id.clone(),
+                caller("submit-1"),
+                "exec-streaming".into(),
+                text_message("first turn"),
+                SubmissionMode::Queue,
+            )
+            .await
+            .unwrap();
+        assert_eq!(first.disposition, ConversationDisposition::Queued);
+        updates_sent.await;
+
+        let committed_events = live
+            .agent
+            .session()
+            .read_snapshot(|snapshot| {
+                snapshot
+                    .invocations
+                    .iter()
+                    .find(|record| record.request.execution_id.as_str() == "exec-streaming")
+                    .map(|record| record.events.len())
+            })
+            .await
+            .flatten();
+        assert_eq!(committed_events, Some(0));
+        assert_eq!(live.agent.session().snapshot_clones(), 0);
+
+        let second = service
+            .submit(
+                id.clone(),
+                caller("submit-2"),
+                "exec-queued-behind".into(),
+                text_message("second turn"),
+                SubmissionMode::Queue,
+            )
+            .await
+            .unwrap();
+        assert_eq!(second.disposition, ConversationDisposition::Queued);
+        assert_eq!(live.agent.session().snapshot_clones(), 0);
+
+        let _ = after_tx.send(());
+        wait_for_sign_in_count(&sign_in, 2).await;
+        while !live.watched.lock().await.is_empty() {
+            tokio::task::yield_now().await;
+        }
+        assert_eq!(live.agent.session().snapshot_clones(), 0);
+    }
+}

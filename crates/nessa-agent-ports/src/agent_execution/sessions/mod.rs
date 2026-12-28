@@ -151,6 +151,9 @@ pub use transcript::CommittedTransactionState;
 
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
+pub use queue_validation::QUEUE_REPLAY_CALLS;
+#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
 pub use retained::SNAPSHOT_ACCOUNTING_CALLS;
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]

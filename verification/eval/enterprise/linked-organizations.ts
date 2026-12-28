@@ -12,12 +12,7 @@ export type LinkedOrganization = {
 
 async function signedIn(url: string, user: string, now: () => number) {
   const { client } = await signInHostedSession(url, user, now, "eval-linked")
-  const [enterprise, keys] = await Promise.all([
-    client.organization.getEnterprise(),
-    client.organization.listKeys(),
-  ])
-  assert.ok(keys.items[0], `${user}'s organization has a key`)
-  return { client, enterprise, keys, key: keys.items[0] }
+  return { client, keys: await client.organization.listKeys() }
 }
 
 export async function linkOrganizations(
@@ -32,12 +27,8 @@ export async function linkOrganizations(
     await signedIn(urls[0], "admin_a", now),
     await signedIn(urls[1], "admin_b", now),
   ]
-  for (const { client, enterprise, keys, key } of [first, second]) {
-    const { token } = await harness.invite(keys.organizationName, {
-      organization: keys.organizationId,
-      key,
-      ofOne: enterprise.enterpriseId,
-    })
+  for (const { client, keys } of [first, second]) {
+    const { token } = await harness.invite(keys.organizationName)
     const joined = await client.organization.joinEnterprise({ token })
     assert.equal(joined.state, "joined")
   }

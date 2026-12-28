@@ -25,7 +25,7 @@ use std::{
     collections::HashMap,
     sync::{
         atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering},
-        mpsc, Arc, Mutex, PoisonError,
+        mpsc, Arc, Mutex,
     },
     thread,
     time::Duration,
@@ -55,6 +55,12 @@ pub(super) struct CommittedReadGate {
     pub(super) point: CommittedReadPoint,
     pub(super) entered: mpsc::Sender<()>,
     pub(super) release: mpsc::Receiver<()>,
+}
+
+#[cfg(test)]
+pub(super) enum CommittedPageProbe {
+    Observe(mpsc::Sender<(thread::ThreadId, thread::ThreadId, Option<String>)>),
+    PanicOnce,
 }
 
 pub(super) struct CachedCommittedRead {
@@ -285,12 +291,6 @@ enum Command {
         PageRequest,
         mpsc::Sender<Result<RecordReadStatus<Page>, SourceError>>,
     ),
-    CommittedPage(
-        Scope,
-        u64,
-        Option<u64>,
-        mpsc::Sender<Result<CommittedPhysicalPage, SourceError>>,
-    ),
     Shutdown,
 }
 
@@ -368,11 +368,6 @@ impl NessaRecordSource {
                         }
                         Command::BoundedPage(request, reply) => {
                             let _ = reply.send(handle.block_on(state.bounded_page(&request)));
-                        }
-                        Command::CommittedPage(scope, after, through, reply) => {
-                            let _ = reply.send(
-                                handle.block_on(state.committed_page(&scope, after, through)),
-                            );
                         }
                         Command::Shutdown => break,
                     }
@@ -478,6 +473,7 @@ impl NessaRecordSource {
         result.recv().map_err(|_| SourceError::Unavailable)?
     }
 
+    #[cfg(test)]
     fn finish(self) -> Result<(), StorageError> {
         let mut worker = Arc::try_unwrap(self.worker)
             .map_err(|_| StorageError::Corrupt("owned committed source was cloned".into()))?;
@@ -488,7 +484,7 @@ impl NessaRecordSource {
         if let Some(thread) = worker
             .thread
             .get_mut()
-            .unwrap_or_else(PoisonError::into_inner)
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .take()
         {
             thread
@@ -504,18 +500,6 @@ impl NessaRecordSource {
     /// receiver checkpoint handling.
     pub fn scope(&self, receiver: Id, access_epoch: Id) -> Scope {
         self.identity.scope(receiver, access_epoch)
-    }
-
-    fn committed_page(
-        &self,
-        scope: &Scope,
-        after: u64,
-        through: Option<u64>,
-    ) -> Result<CommittedPhysicalPage, SourceError> {
-        let (reply, result) = mpsc::channel();
-        self.worker
-            .enqueue(Command::CommittedPage(scope.clone(), after, through, reply))?;
-        result.recv().map_err(|_| SourceError::Unavailable)?
     }
 }
 
@@ -914,9 +898,22 @@ impl RecordStorage {
         let terminal_cache = self.terminal_cache.clone();
         #[cfg(test)]
         let mut gate = self.committed_read_gate.lock().unwrap().take();
+        #[cfg(test)]
+        let probe = {
+            let mut guard = self.committed_page_probe.lock().unwrap();
+            match guard.as_ref() {
+                Some(CommittedPageProbe::Observe(sender)) => {
+                    Some(CommittedPageProbe::Observe(sender.clone()))
+                }
+                Some(CommittedPageProbe::PanicOnce) => guard.take(),
+                None => None,
+            }
+        };
         let receipt = self
             .owner
             .read(move || {
+                #[cfg(test)]
+                let worker_thread = thread::current().id();
                 let discovered = handle.block_on(runtime.find_stream(&stream_id));
                 #[cfg(test)]
                 if gate
@@ -936,17 +933,19 @@ impl RecordStorage {
                     }
                     Err(error) => return Err(super::record::store_error(error)),
                 };
-                let source = NessaRecordSource::start(
-                    runtime.clone(),
-                    stream.clone(),
-                    Id::new("gateway-local").expect("fixed origin ID is valid"),
-                    handle.clone(),
-                    terminal_cache,
-                )?;
-                let scope = source.scope(
+                let origin = Id::new("gateway-local").expect("fixed origin ID is valid");
+                let identity = RecordStreamIdentity::observed(stream.clone(), origin.clone());
+                let scope = identity.scope(
                     Id::new("gateway-view").expect("fixed receiver ID is valid"),
                     Id::new("local-access").expect("fixed access epoch is valid"),
                 );
+                let reader = ReaderState {
+                    runtime: runtime.clone(),
+                    stream: stream.clone(),
+                    origin,
+                    head: 0,
+                    terminal_cache,
+                };
                 let entry = match cached_receiver(&cache, scope.clone(), stream.clone()) {
                     Err(StorageError::ReadCapacity) => {
                         retire_invalid_receivers(&cache, &runtime, &handle)?;
@@ -958,7 +957,7 @@ impl RecordStorage {
                     .receiver
                     .lock()
                     .map_err(|_| StorageError::Io("committed receiver lock poisoned".into()))?;
-                let result = (|| {
+                let page_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     if entry.lifetime.is_obsolete() {
                         return Err(StorageError::IdentityMismatch);
                     }
@@ -968,8 +967,31 @@ impl RecordStorage {
                             target: head,
                             observed_head: tail,
                             records,
-                        } = source
-                            .committed_page(&scope, receiver.fold.downloaded(), receiver.through)
+                        } = handle
+                            .block_on(async {
+                                #[cfg(test)]
+                                if let Some(probe) = &probe {
+                                    match probe {
+                                        CommittedPageProbe::Observe(sender) => {
+                                            let _ = sender.send((
+                                                worker_thread,
+                                                thread::current().id(),
+                                                thread::current().name().map(str::to_owned),
+                                            ));
+                                        }
+                                        CommittedPageProbe::PanicOnce => {
+                                            panic!("injected committed page panic");
+                                        }
+                                    }
+                                }
+                                reader
+                                    .committed_page(
+                                        &scope,
+                                        receiver.fold.downloaded(),
+                                        receiver.through,
+                                    )
+                                    .await
+                            })
                             .map_err(committed_source_error)?;
                         observed = observed.max(tail);
                         receiver.through.get_or_insert(head);
@@ -994,8 +1016,12 @@ impl RecordStorage {
                         let _ = entry.lifetime.pin(false);
                     }
                     Ok(())
-                })();
-                let result = finish_owned_read(&mut receiver, &entry, result, source.finish());
+                }));
+                let (result, worker) = match page_result {
+                    Ok(result) => (result, Ok(())),
+                    Err(_) => (Ok(()), Err(StorageError::ReadWorkerPanicked)),
+                };
+                let result = finish_owned_read(&mut receiver, &entry, result, worker);
                 #[cfg(test)]
                 if let Some(gate) = gate {
                     assert!(gate.point == CommittedReadPoint::Joined);
@@ -3750,5 +3776,286 @@ mod tests {
             }
             storage.shutdown().await.unwrap();
         }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn committed_read_paging_runs_directly_on_admitted_read_worker() {
+        let directory = tempfile::tempdir().unwrap();
+        let storage = RecordStorage::new(directory.path().join("records")).unwrap();
+        let session = SessionId::new("single-worker-committed-read").unwrap();
+        let lease = storage.open(session.clone()).await.unwrap();
+        let first = lease
+            .save_changes(
+                lease.load().await.unwrap().binding().clone(),
+                vec![SessionSaveUnit::new(vec![opening(&session)]).unwrap()],
+            )
+            .await
+            .unwrap();
+        let (observed_tx, observed_rx) = mpsc::channel();
+        *storage.committed_page_probe.lock().unwrap() =
+            Some(CommittedPageProbe::Observe(observed_tx));
+
+        let cold = storage
+            .read_committed(session.clone())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(cold.position(), 2);
+        assert_eq!(cold.status().freshness(), CommittedFreshness::Current);
+
+        let warm = storage
+            .read_committed(session.clone())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(warm.position(), 2);
+        assert_eq!(warm.status().freshness(), CommittedFreshness::Current);
+
+        let updated_context =
+            ProviderContext::recorded_after(ExecutionSessionId::new("tail-context").unwrap(), 0);
+        lease
+            .save_changes(
+                first.next().clone(),
+                vec![SessionSaveUnit::new(vec![SessionChange::ProviderContext {
+                    before: ProviderContext::Absent,
+                    after: updated_context.clone(),
+                }])
+                .unwrap()],
+            )
+            .await
+            .unwrap();
+
+        let changed = storage
+            .read_committed(session.clone())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(changed.position(), 4);
+        assert_eq!(changed.status().freshness(), CommittedFreshness::Current);
+        assert_eq!(
+            changed.snapshot().unwrap().provider_context,
+            updated_context
+        );
+
+        *storage.committed_page_probe.lock().unwrap() = None;
+        let observations: Vec<_> = observed_rx.try_iter().collect();
+        assert!(observations.len() >= 3);
+        for (worker_tid, page_tid, thread_name) in observations {
+            assert_eq!(page_tid, worker_tid);
+            assert_eq!(thread_name.as_deref(), Some("nessa-committed-read"));
+        }
+
+        drop(lease);
+        storage.shutdown().await.unwrap();
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn committed_reads_warm_and_changed_tail_at_concurrency_1_and_32() {
+        for concurrency in [1usize, 32usize] {
+            let directory = tempfile::tempdir().unwrap();
+            let storage = Arc::new(RecordStorage::new(directory.path().join("records")).unwrap());
+            let session = SessionId::new(format!("concurrency-{concurrency}")).unwrap();
+            let lease = storage.open(session.clone()).await.unwrap();
+            let first = lease
+                .save_changes(
+                    lease.load().await.unwrap().binding().clone(),
+                    vec![SessionSaveUnit::new(vec![opening(&session)]).unwrap()],
+                )
+                .await
+                .unwrap();
+            let (observed_tx, observed_rx) = mpsc::channel();
+            *storage.committed_page_probe.lock().unwrap() =
+                Some(CommittedPageProbe::Observe(observed_tx));
+
+            let initial = storage
+                .read_committed(session.clone())
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(initial.position(), 2);
+            assert_eq!(initial.status().freshness(), CommittedFreshness::Current);
+            assert_eq!(
+                initial.status().completeness(),
+                CommittedCompleteness::Complete
+            );
+
+            let mut warm_tasks = Vec::with_capacity(concurrency);
+            for _ in 0..concurrency {
+                let storage = storage.clone();
+                let session = session.clone();
+                warm_tasks.push(tokio::spawn(async move {
+                    storage.read_committed(session).await
+                }));
+            }
+            for task in warm_tasks {
+                let view = task.await.unwrap().unwrap().unwrap();
+                assert_eq!(view.position(), 2);
+                assert_eq!(view.status().freshness(), CommittedFreshness::Current);
+                assert_eq!(
+                    view.status().completeness(),
+                    CommittedCompleteness::Complete
+                );
+                assert_eq!(view.snapshot(), initial.snapshot());
+            }
+
+            let updated_context = ProviderContext::recorded_after(
+                ExecutionSessionId::new(format!("updated-{concurrency}")).unwrap(),
+                0,
+            );
+            lease
+                .save_changes(
+                    first.next().clone(),
+                    vec![SessionSaveUnit::new(vec![SessionChange::ProviderContext {
+                        before: ProviderContext::Absent,
+                        after: updated_context.clone(),
+                    }])
+                    .unwrap()],
+                )
+                .await
+                .unwrap();
+
+            let mut changed_tasks = Vec::with_capacity(concurrency);
+            for _ in 0..concurrency {
+                let storage = storage.clone();
+                let session = session.clone();
+                changed_tasks.push(tokio::spawn(async move {
+                    storage.read_committed(session).await
+                }));
+            }
+            for task in changed_tasks {
+                let view = task.await.unwrap().unwrap().unwrap();
+                assert_eq!(view.position(), 4);
+                assert_eq!(view.status().freshness(), CommittedFreshness::Current);
+                assert_eq!(
+                    view.status().completeness(),
+                    CommittedCompleteness::Complete
+                );
+                assert_eq!(view.snapshot().unwrap().provider_context, updated_context);
+            }
+
+            *storage.committed_page_probe.lock().unwrap() = None;
+            let observations: Vec<_> = observed_rx.try_iter().collect();
+            assert!(observations.len() > 2 * concurrency);
+            for (worker_tid, page_tid, thread_name) in observations {
+                assert_eq!(page_tid, worker_tid);
+                assert_eq!(thread_name.as_deref(), Some("nessa-committed-read"));
+            }
+
+            drop(lease);
+            storage.shutdown().await.unwrap();
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn committed_read_page_panic_reports_and_preserves_receiver_and_shutdown_failure() {
+        let directory = tempfile::tempdir().unwrap();
+        let storage = RecordStorage::new(directory.path().join("records")).unwrap();
+        let session = SessionId::new("page-panic-session").unwrap();
+        let lease = storage.open(session.clone()).await.unwrap();
+        lease
+            .save_changes(
+                lease.load().await.unwrap().binding().clone(),
+                vec![SessionSaveUnit::new(vec![opening(&session)]).unwrap()],
+            )
+            .await
+            .unwrap();
+        let primed = storage
+            .read_committed(session.clone())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(primed.position(), 2);
+
+        let entry = storage
+            .committed_views
+            .lock()
+            .unwrap()
+            .values()
+            .next()
+            .unwrap()
+            .clone();
+        *storage.committed_page_probe.lock().unwrap() = Some(CommittedPageProbe::PanicOnce);
+
+        let panicked = storage.read_committed(session.clone()).await;
+        assert!(matches!(panicked, Err(StorageError::ReadWorkerPanicked)));
+
+        {
+            let receiver = entry.receiver.lock().unwrap();
+            assert!(receiver.through.is_none());
+            assert!(!entry.lifetime.is_pinned());
+            assert_eq!(
+                receiver.fold.status().freshness(),
+                CommittedFreshness::Unknown
+            );
+        }
+
+        let recovered = storage
+            .read_committed(session.clone())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(recovered.position(), 2);
+        assert_eq!(recovered.status().freshness(), CommittedFreshness::Current);
+
+        drop(lease);
+        assert_eq!(
+            storage.shutdown().await,
+            Err(StorageError::ReadWorkerPanicked)
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn cancelled_committed_read_drains_cleanly_before_shutdown() {
+        let directory = tempfile::tempdir().unwrap();
+        let storage = Arc::new(RecordStorage::new(directory.path().join("records")).unwrap());
+        let session = SessionId::new("cancel-drain-session").unwrap();
+        let lease = storage.open(session.clone()).await.unwrap();
+        lease
+            .save_changes(
+                lease.load().await.unwrap().binding().clone(),
+                vec![SessionSaveUnit::new(vec![opening(&session)]).unwrap()],
+            )
+            .await
+            .unwrap();
+
+        let (entered, waiting) = mpsc::channel();
+        let (release, gate) = mpsc::channel();
+        *storage.committed_read_gate.lock().unwrap() = Some(CommittedReadGate {
+            point: CommittedReadPoint::Joined,
+            entered,
+            release: gate,
+        });
+
+        let reading = tokio::spawn({
+            let storage = storage.clone();
+            let session = session.clone();
+            async move { storage.read_committed(session).await }
+        });
+        tokio::time::timeout(
+            Duration::from_secs(3),
+            tokio::task::spawn_blocking(move || waiting.recv()),
+        )
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+
+        reading.abort();
+        assert!(reading.await.unwrap_err().is_cancelled());
+
+        let shutdown = tokio::spawn({
+            let storage = storage.clone();
+            async move { storage.shutdown().await }
+        });
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert!(!shutdown.is_finished());
+
+        release.send(()).unwrap();
+        tokio::time::timeout(Duration::from_secs(3), shutdown)
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        drop(lease);
     }
 }

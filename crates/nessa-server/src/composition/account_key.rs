@@ -30,6 +30,7 @@ pub(super) struct Inputs<'a> {
     pub(super) calls: CloudCalls,
     pub(super) clock: Arc<dyn Clock>,
     pub(super) copies: Arc<dyn LockedCopies>,
+    pub(super) scheduler: &'a dyn nessa_deployment::application::Scheduler,
 }
 
 pub(super) struct AccountKey {
@@ -51,6 +52,7 @@ pub(super) fn compose(inputs: Inputs<'_>) -> AccountKey {
         calls,
         clock,
         copies,
+        scheduler,
     } = inputs;
     let signed_in = connections.signed_in.clone();
     let entropy = Arc::new(OsEntropy);
@@ -78,10 +80,10 @@ pub(super) fn compose(inputs: Inputs<'_>) -> AccountKey {
         entropy: entropy.clone(),
     }));
     let keeper = Arc::new(AccountKeeper::new(keys.clone(), signed_in.clone()));
-    tokio::spawn(nessa_telemetry::background(
+    scheduler.spawn(
         "account_key",
-        AccountKeeper::run(Arc::downgrade(&keeper)),
-    ));
+        Box::pin(AccountKeeper::run(Arc::downgrade(&keeper))),
+    );
     let machine = Arc::new(HostMachineName);
     AccountKey {
         parts: Arc::new(AccountKeyParts {

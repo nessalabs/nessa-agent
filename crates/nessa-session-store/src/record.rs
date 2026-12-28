@@ -1,7 +1,7 @@
 #![deny(missing_docs)]
 
 #[cfg(test)]
-use super::record_source::CommittedReadGate;
+use super::record_source::{CommittedPageProbe, CommittedReadGate};
 use super::{
     paths::SessionPaths,
     record_changes::RecordChanges,
@@ -64,6 +64,8 @@ pub struct RecordStorage {
     lose_reset_reply: Arc<AtomicBool>,
     #[cfg(test)]
     pub(super) committed_read_gate: Mutex<Option<CommittedReadGate>>,
+    #[cfg(test)]
+    pub(super) committed_page_probe: Mutex<Option<CommittedPageProbe>>,
 }
 
 const RECORDS_FILE: &str = "records.sqlite3";
@@ -91,6 +93,8 @@ impl RecordStorage {
             lose_reset_reply: Arc::new(AtomicBool::new(false)),
             #[cfg(test)]
             committed_read_gate: Mutex::new(None),
+            #[cfg(test)]
+            committed_page_probe: Mutex::new(None),
         })
     }
 

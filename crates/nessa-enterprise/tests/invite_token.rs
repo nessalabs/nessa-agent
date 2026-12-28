@@ -12,7 +12,7 @@ use nessa_enterprise::application::{
 use nessa_enterprise::domain::{
     Acceptance, Actor, AuthorityAddress, AuthorityTlsRoots, Digest, Dropped, EnterpriseId,
     EnterpriseName, Fingerprint, InviteId, InviteRef, InviteToken, JoiningPeople, Milliseconds,
-    OrgName, PersonId, Refusal, Revision, ViewApplied, DEFAULT_MAX_AGE_MS, DIGEST_BYTES,
+    OrgName, Refusal, Revision, ViewApplied, DEFAULT_MAX_AGE_MS, DIGEST_BYTES,
 };
 use nessa_enterprise::infrastructure::cedar::CedarEnterprisePolicy;
 use nessa_enterprise::infrastructure::memory::MemoryAuthority;
@@ -33,10 +33,6 @@ const ROOT_2: Digest = [0x22; DIGEST_BYTES];
 struct Counter(AtomicU8, AtomicU8);
 
 impl EnterpriseIdSource for Counter {
-    fn person_id(&self) -> PersonId {
-        person(100 + self.0.fetch_add(1, Ordering::SeqCst))
-    }
-
     fn enterprise_id(&self) -> EnterpriseId {
         enterprise(&format!("solo-{}", self.0.fetch_add(1, Ordering::SeqCst)))
     }
@@ -164,6 +160,7 @@ async fn spec_entorg_023_token_pins_its_key() {
                         keys: keys(10),
                         origin: None,
                         people: JoiningPeople::new(Vec::new()).unwrap(),
+                        accepted_by: person(1),
                     },
                 },
                 NOW,
@@ -245,6 +242,7 @@ async fn spec_entorg_023_first_view_other_key_dropped() {
                     keys: keys(10),
                     origin: None,
                     people: JoiningPeople::new(Vec::new()).unwrap(),
+                    accepted_by: person(1),
                 },
             },
             NOW,
@@ -330,6 +328,7 @@ async fn spec_entorg_023_token_after_rotation_followed() {
                     keys: keys(10),
                     origin: None,
                     people: JoiningPeople::new(Vec::new()).unwrap(),
+                    accepted_by: person(1),
                 },
             },
             NOW,
@@ -536,6 +535,7 @@ async fn spec_entorg_023_tls_root_followed_from_view() {
                     keys: keys(10),
                     origin: None,
                     people: JoiningPeople::new(Vec::new()).unwrap(),
+                    accepted_by: person(1),
                 },
             },
             NOW,
@@ -949,6 +949,7 @@ async fn withdraw_invite_edge_cases_go_through_authority_rules() {
                         keys: keys(10),
                         origin: None,
                         people: JoiningPeople::new(Vec::new()).unwrap(),
+                        accepted_by: person(1),
                     },
                 },
                 NOW,
@@ -1124,6 +1125,7 @@ async fn view_invites_excludes_expired_used_withdrawn_and_sorts_open_by_ref() {
                         keys: keys(10),
                         origin: None,
                         people: JoiningPeople::new(Vec::new()).unwrap(),
+                        accepted_by: person(1),
                     },
                 },
                 NOW,

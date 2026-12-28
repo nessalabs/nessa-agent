@@ -18,10 +18,6 @@ const SEED_TWO: u8 = 12;
 struct Counter(AtomicU8);
 
 impl EnterpriseIdSource for Counter {
-    fn person_id(&self) -> PersonId {
-        person(100 + self.0.fetch_add(1, Ordering::SeqCst))
-    }
-
     fn enterprise_id(&self) -> EnterpriseId {
         enterprise(&format!("next-{}", self.0.fetch_add(1, Ordering::SeqCst)))
     }
@@ -143,10 +139,12 @@ impl World {
                     .map(|seed| JoiningPerson {
                         person: person(*seed),
                         binding: binding(&subject_of(*seed)),
+                        standing: Standing::Active,
                     })
                     .collect(),
             )
             .unwrap(),
+            accepted_by: person(1),
         };
         self.apply(&self.e, &by(organization), Change::Join { acceptance })
             .await

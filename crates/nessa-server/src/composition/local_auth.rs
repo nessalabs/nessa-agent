@@ -592,7 +592,7 @@ pub(super) async fn product_state(
         .and_then(super::tunnel::PreparedTunnel::setting)
         .is_none()
     {
-        super::tunnel::release_kept(namespace);
+        super::tunnel::release_kept_on(namespace, leader.scheduler().as_ref());
     }
     let credential_namespace = CredentialNamespace::new(
         config.stage.as_str().to_owned(),
@@ -670,6 +670,7 @@ pub(super) async fn product_state(
         copies_store: leader
             .sql(&super::leader::CLOUD_COPIES)
             .map(|opened| opened.store),
+        scheduler: leader.scheduler().as_ref(),
     });
     let remote_gateways = super::remote_gateways::compose(namespace, vault.vault.clone());
     let apps = super::installed_apps::compose(namespace);
@@ -716,6 +717,7 @@ pub(super) async fn product_state(
         linked_work,
         closures.clone(),
         share_rows.clone(),
+        leader.scheduler().as_ref(),
     );
     if let (Some(cloud), Some(composed_issues)) = (nessa_cloud.as_ref(), issues.as_ref()) {
         cloud
@@ -1275,27 +1277,6 @@ pub(super) async fn product_state(
                 .await?
             }
         };
-    let enterprise_identity: Option<Arc<dyn nessa_deployment::application::WorkloadIdentity>> =
-        config
-            .shared_deployment()
-            .map(|shared| {
-                Arc::new(nessa_relay::leader_relay::FileIdentity::new(
-                    shared.identity_directory.clone(),
-                    shared.deployment.replica_name(),
-                )) as Arc<dyn nessa_deployment::application::WorkloadIdentity>
-            })
-            .or_else(|| {
-                std::env::var("NESSA_ENTERPRISE_IDENTITY_DIR")
-                    .ok()
-                    .filter(|dir| !dir.is_empty())
-                    .map(|dir| {
-                        Arc::new(nessa_relay::leader_relay::FileIdentity::new(
-                            std::path::PathBuf::from(dir),
-                            organization.as_str().to_owned(),
-                        ))
-                            as Arc<dyn nessa_deployment::application::WorkloadIdentity>
-                    })
-            });
     let registry_members: Vec<nessa_auth::domain::PrincipalId> =
         nessa_auth::application::org_publication::OrganizationRegistry::snapshot(
             org_registry.as_ref(),
@@ -1325,7 +1306,6 @@ pub(super) async fn product_state(
         },
         leader,
         config,
-        enterprise_identity.clone(),
         statement_signer.clone(),
     )
     .await?;
@@ -1366,14 +1346,11 @@ pub(super) async fn product_state(
             nessa_enterprise::domain::DEFAULT_MAX_AGE_MS,
         )),
     );
-    let connector = enterprise_identity.map(|identity| {
-        super::enterprise_link::served_connector(
-            organization.clone(),
-            identity,
-            statement_signer.clone(),
-            product.clock.clone(),
-        )
-    });
+    let connector = Some(super::enterprise_link::served_connector(
+        organization.clone(),
+        statement_signer.clone(),
+        product.clock.clone(),
+    ));
     let enterprise_policy = Arc::new(CedarEnterprisePolicy::new().map_err(setup_error)?);
     let linked = Arc::new(nessa_enterprise::link::application::LinkedOrganization {
         link: enterprise.link.clone(),
@@ -1565,7 +1542,10 @@ pub(super) async fn product_state(
                 ),
             );
             if let Some(copies) = copies {
-                tokio::spawn(copies.follows_artifacts(changes));
+                leader.scheduler().spawn(
+                    "cloud_copies_artifacts",
+                    Box::pin(copies.follows_artifacts(changes)),
+                );
             }
         }
         if let Some((ref admitter, ref hooks)) = nessa_cloud_hooks_admitter {
@@ -2954,10 +2934,10 @@ async fn conversations(
         tools.attach(service.clone());
     }
     if let Some(notes) = issue_notes {
-        notes.attach(service.clone());
+        notes.attach(service.clone(), leader.scheduler().as_ref());
     }
     if let Some(briefs) = issue_briefs {
-        briefs.attach(service.clone());
+        briefs.attach(service.clone(), leader.scheduler().as_ref());
     }
     if let Some(tools) = github_tools {
         tools.attach(service.clone());

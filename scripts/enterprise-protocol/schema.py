@@ -11,7 +11,7 @@ def build(codes, transport):
     defs={
      "EnterpriseId":{**token,"description":"Opaque, minted with the enterprise (nessa_enterprise::domain::EnterpriseId)."},
      "InviteId":{**token,"description":"Opaque, minted with the invite."},
-     "PersonId":{"type":"string","pattern":"^pe_[a-z2-7]{26}$","description":"Minted by the enterprise: pe_ and 26 lowercase base32 characters."},
+     "PersonId":{"type":"string","pattern":"^pe_[a-z2-7]{26}$","description":"Derived from the sign-in the person was first seen with: pe_ and 26 lowercase base32 characters."},
      "OrganizationId":{"type":"string","minLength":1,"maxLength":256,"pattern":"^\\S([\\s\\S]*\\S)?$","description":"nessa_auth::domain::OrganizationId: no surrounding whitespace, at most 256 bytes; the decoder also refuses control characters."},
      "GroupId":{"type":"string","minLength":1,"maxLength":256,"pattern":"^\\S([\\s\\S]*\\S)?$"},
      "PersonName":personname,
@@ -43,9 +43,9 @@ def build(codes, transport):
      "OrgPublication":obj({"organization":ref("OrganizationId"),"revision":ref("Counter"),"policy":{"oneOf":[ref("OrgPolicy"),{"type":"null"}]},
        "members":arr(ref("PersonId"),10000,None,True),"admins":arr(ref("PersonId"),10000,None,True),"teams":arr(ref("Team"),1000,None,True),"teamMembers":arr(ref("TeamMembers"),1000,None,True),
        "needs":arr(ref("ShareSubject"),10000,None,True),"keys":ref("Keys"),"origin":{"oneOf":[ref("Origin"),{"type":"null"}]}}),
-     "JoiningPerson":obj({"person":ref("PersonId"),"binding":ref("Binding")}),
+     "JoiningPerson":obj({"person":ref("PersonId"),"binding":ref("Binding"),"standing":ref("Standing")}),
      "Acceptance":obj({"invite":ref("InviteId"),"enterprise":ref("EnterpriseId"),"organization":ref("OrganizationId"),"currentEnterprise":ref("EnterpriseId"),
-       "keys":ref("Keys"),"origin":{"oneOf":[ref("Origin"),{"type":"null"}]},"people":arr(ref("JoiningPerson"),10000,None,True)}),
+       "keys":ref("Keys"),"origin":{"oneOf":[ref("Origin"),{"type":"null"}]},"people":arr(ref("JoiningPerson"),10000,None,True),"acceptedBy":ref("PersonId")}),
      "AdminChange":{"oneOf":[
        obj({"kind":{"const":"invite"},"organizationName":ref("OrgName"),"expiresAtMs":ref("Milliseconds")}),
        obj({"kind":{"const":"withdrawInvite"},"invite":ref("InviteRef")}),
