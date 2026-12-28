@@ -21,6 +21,7 @@ nessa-conversation-core = { path = "../nessa-conversation-core" }
 nessa-mcp-authorization = { path = "../nessa-mcp-authorization" }
 nessa-mcp-protocol = { path = "../nessa-mcp-protocol" }
 nessa-mcp-servers = { path = "../nessa-mcp-servers" }
+nessa-types = { path = "../nessa-types" }
 nessa-agent-domain = { path = "../nessa-agent-domain" }
 nessa-agent-ports = { path = "../nessa-agent-ports" }
 nessa-auth = { path = "../nessa-auth" }

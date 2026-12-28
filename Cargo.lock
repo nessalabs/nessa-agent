@@ -5061,6 +5061,7 @@ dependencies = [
  "nessa-session-view",
  "nessa-telemetry",
  "nessa-timer",
+ "nessa-types",
  "reqwest 0.13.4",
  "serde",
  "serde_json",
@@ -6188,6 +6189,7 @@ version = "0.1.0"
 dependencies = [
  "nessa-local-storage",
  "nessa-timer",
+ "nessa-types",
  "serde",
  "serde_json",
  "shepherd",

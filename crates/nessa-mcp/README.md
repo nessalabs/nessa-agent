@@ -30,7 +30,8 @@ changing its tool configuration; saved conversations reopen with the new one
 `shell` accepts `command` and optional `timeoutSeconds` (1–3600, default 120).
 Commands run in the configured workspace using `/bin/bash --noprofile --norc -c`.
 They receive only the explicitly composed PATH, HOME, USER, LOGNAME, TMPDIR, LANG
-and LC_ALL values. This is process ownership, not a filesystem or network sandbox.
+and LC_ALL values, and the chat's pass to the tools it is lent (`NESSA_TOOL_SOCKET`
+and `NESSA_TOOL_PASS`) when the gateway gave one. This is process ownership, not a filesystem or network sandbox.
 The executable currently requires Unix, matching Nessa's ACP process adapter.
 
 Each connection permits one active command. The result includes its command ID,

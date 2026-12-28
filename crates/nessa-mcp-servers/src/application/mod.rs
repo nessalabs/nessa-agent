@@ -4,8 +4,8 @@ mod settings;
 mod team;
 
 pub use lent_tools::{
-    LentToolAnswer, LentToolInputWords, LentToolUse, LentToolWords, LentToolsFailure,
-    LentToolsListed, LENT_TOOLS_SERVER, LIST_LENT_TOOLS, USE_LENT_TOOL,
+    lent_tool_named, LentToolAnswer, LentToolInputWords, LentToolUse, LentToolWords,
+    LentToolsFailure, LentToolsListed, LENT_TOOLS_SERVER, LIST_LENT_TOOLS, USE_LENT_TOOL,
 };
 pub use ports::{
     AuditUnavailable, AuditedServer, BuiltInAnswer, BuiltInFuture, BuiltInServer, InspectBounds,

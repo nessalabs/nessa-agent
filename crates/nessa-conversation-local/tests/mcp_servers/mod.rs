@@ -2,7 +2,7 @@ use super::infrastructure::{
     read_line, relay, write_line, Answer, ConversationGrants, Hello, ListedToolUis, OsTokens,
     Refusal, Relay, RelayFailure, StandInOrigin, TokenSource, HELLO_TIMEOUT, MAX_HELLO_BYTES,
 };
-use nessa_acp::sessions::{StandInGrant, StandInGrants, StdioMcpServer};
+use nessa_acp::sessions::{StandInGrant, StandInGrants, StandInSessions, StdioMcpServer};
 use nessa_agent_domain::agent_execution::sessions::SessionId;
 use nessa_agent_domain::agent_execution::tools::McpTool;
 use nessa_agent_ports::clock::RuntimeClock;
@@ -277,6 +277,59 @@ async fn a_stand_in_without_a_token_the_gateway_issued_is_refused_and_starts_not
     assert!(unknown_session(answered(&relay, &other, "forged").await));
     assert!(!unknown_session(answered(&relay, &marking, &token).await));
     assert!(mark.exists());
+}
+
+#[tokio::test]
+async fn spec_lent_005_nessas_own_shell_is_given_the_chats_pass_and_no_other_server_is() {
+    let folder = tempfile::tempdir().unwrap();
+    let telling = |name: &str| StdioMcpServer {
+        name: name.into(),
+        command: PathBuf::from("/bin/sh"),
+        args: vec![
+            "-c".into(),
+            format!("env > {}", folder.path().join(name).display()),
+        ],
+    };
+    let servers = [telling("nessa"), telling("other")];
+    let launches = servers.iter().map(|server| McpServerLaunch {
+        server: server.clone(),
+        working_directory: std::env::temp_dir(),
+        environment: BTreeMap::new(),
+    });
+    let mcp = McpServers::new(launches.collect(), Arc::new(RuntimeClock::new())).unwrap();
+    let grants = ConversationGrants::lending(Arc::new(OsTokens), "/run/relay.sock".into());
+    let relay = Arc::new(Relay::new(Arc::new(mcp), grants.clone(), key()));
+    let (opened, grant) = StandInSessions::granted_by(Arc::new(grants.clone()))
+        .opened(Some(&SessionId::new("conversation").unwrap()));
+    let token = grant.as_ref().unwrap().environment()[0].1.clone();
+    let (_another, _) = granted(&grants, "another");
+    let given = |name: &str| {
+        let told = std::fs::read_to_string(folder.path().join(name)).unwrap();
+        let lent = |line: &&str| line.starts_with("NESSA_");
+        let mut lent: Vec<_> = told.lines().filter(lent).map(str::to_owned).collect();
+        lent.sort();
+        lent
+    };
+    for server in &servers {
+        answered(&relay, server, &token).await;
+    }
+    let mut pass: Vec<_> = opened.agent_environment().iter().collect();
+    pass.sort();
+    let pass: Vec<_> = pass
+        .iter()
+        .map(|(name, value)| format!("{name}={value}"))
+        .collect();
+    assert_eq!(given("nessa"), pass);
+    assert_eq!(given("other"), [""; 0]);
+
+    let origin = StandInOrigin {
+        conversation: "conversation".into(),
+        server: "nessa".into(),
+    };
+    answered_from(&relay, origin, &servers[0], &token).await;
+    assert_eq!(given("nessa"), [""; 0]);
+    drop(grant);
+    assert!(grants.shell_environment(&token).is_empty());
 }
 
 async fn answered_from(

@@ -4,6 +4,8 @@ mod mcp;
 #[cfg(unix)]
 mod shell;
 
+#[cfg(any(unix, test))]
+use nessa_types::mcp::{LENT_TOOLS_PASS_VARIABLE, LENT_TOOLS_SOCKET_VARIABLE};
 #[cfg(unix)]
 use shell::application::ShellService;
 #[cfg(unix)]
@@ -59,8 +61,16 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
 fn command_environment(
     variables: impl Iterator<Item = (std::ffi::OsString, std::ffi::OsString)>,
 ) -> Vec<(std::ffi::OsString, std::ffi::OsString)> {
-    const KEPT: [&str; 7] = [
-        "PATH", "HOME", "USER", "LOGNAME", "TMPDIR", "LANG", "LC_ALL",
+    const KEPT: [&str; 9] = [
+        "PATH",
+        "HOME",
+        "USER",
+        "LOGNAME",
+        "TMPDIR",
+        "LANG",
+        "LC_ALL",
+        LENT_TOOLS_SOCKET_VARIABLE,
+        LENT_TOOLS_PASS_VARIABLE,
     ];
     variables
         .filter(|(key, _)| key.to_str().is_some_and(|key| KEPT.contains(&key)))
@@ -77,9 +87,13 @@ mod tests {
     use super::command_environment;
 
     #[test]
-    fn commands_drop_the_github_sign_in_and_other_credentials() {
+    fn spec_lent_005_commands_keep_the_chats_pass_and_drop_the_github_sign_in_and_other_credentials(
+    ) {
         let given = [
             ("PATH", "/bin"),
+            ("NESSA_TOOL_SOCKET", "/run/relay.sock"),
+            ("NESSA_TOOL_PASS", "chat"),
+            ("NESSA_MCP_SESSION", "x"),
             ("GH_TOKEN", "ghu_x"),
             ("GIT_CONFIG_COUNT", "2"),
             ("GIT_CONFIG_KEY_0", "credential.https://github.com.helper"),
@@ -94,6 +108,6 @@ mod tests {
             .into_iter()
             .map(|(key, _)| key.into_string().unwrap())
             .collect();
-        assert_eq!(kept, ["PATH"]);
+        assert_eq!(kept, ["PATH", "NESSA_TOOL_SOCKET", "NESSA_TOOL_PASS"]);
     }
 }

@@ -751,10 +751,20 @@ impl McpServers {
             return Err(McpError::Closed);
         }
         let deadline = inner.clock.now() + INITIALIZE_TIMEOUT;
-        let given = owner
+        let mut given = owner
             .is_some()
             .then(|| self.with_open_credentials(launch))
             .flatten();
+        let handed = owner.as_ref().map_or(&[][..], McpOwner::environment);
+        if !handed.is_empty() {
+            let handed = handed
+                .iter()
+                .map(|(name, value)| (name.into(), value.into()));
+            given
+                .get_or_insert_with(|| launch.clone())
+                .environment
+                .extend(handed);
+        }
         let Launched {
             output,
             input,

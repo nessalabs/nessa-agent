@@ -102,6 +102,9 @@ async fn spec_lent_006_a_name_shows_what_it_takes_or_uses_what_takes_nothing() {
     assert!(shown.output.contains("  x (integer)  A point.\n"));
     assert!(shown.output.contains("  times (integer, optional)"));
     assert_eq!(chat.asked.lock().unwrap().len(), 1);
+    let own = lent_tool(Some(&chat), &Saved::default(), named("tap")).await;
+    assert_eq!(own.unwrap(), shown);
+    chat.asked.lock().unwrap().pop();
     let used = lent_tool(Some(&chat), &Saved::default(), named("phones/home"))
         .await
         .unwrap();

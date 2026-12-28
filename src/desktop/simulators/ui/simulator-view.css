@@ -134,6 +134,54 @@
   }
 }
 
+.agent-arrow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transition: transform var(--arrow-ms) cubic-bezier(0.32, 0.72, 0, 1);
+  animation: agent-arrow-comes var(--desktop-medium) cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.agent-arrow[data-agent-arrow="dragging"] {
+  transition-timing-function: linear;
+}
+
+.agent-arrow-glass {
+  position: absolute;
+  top: -3.3px;
+  left: -3.6px;
+  width: 34px;
+  height: 35.89px;
+  overflow: visible;
+  transform-origin: 3.6px 3.3px;
+  transition: transform var(--desktop-medium) cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.agent-arrow[data-agent-arrow="dragging"] .agent-arrow-glass {
+  transform: scale(0.92);
+}
+
+.agent-arrow[data-taps][data-agent-arrow="resting"] .agent-arrow-glass {
+  animation: agent-arrow-taps 200ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.agent-arrow[data-agent-arrow="leaving"] {
+  opacity: 0;
+  transition: opacity var(--desktop-medium) cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@keyframes agent-arrow-taps {
+  50% {
+    transform: scale(0.88);
+  }
+}
+
+@keyframes agent-arrow-comes {
+  from {
+    opacity: 0;
+  }
+}
+
 .phone-picture-first,
 .phone-looking {
   color: var(--muted-foreground);
@@ -501,7 +549,18 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .phone-touched {
+  .phone-touched,
+  .agent-arrow {
+    animation: none;
+  }
+
+  .agent-arrow,
+  .agent-arrow[data-agent-arrow="leaving"],
+  .agent-arrow-glass {
+    transition: none;
+  }
+
+  .agent-arrow[data-taps][data-agent-arrow="resting"] .agent-arrow-glass {
     animation: none;
   }
 

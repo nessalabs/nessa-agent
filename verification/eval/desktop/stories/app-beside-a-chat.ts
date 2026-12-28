@@ -187,6 +187,7 @@ export default story(
         at: "shelf/3",
         title: "Incubator",
         status: "4 degrees",
+        lends: "everything",
       },
     ])
 
