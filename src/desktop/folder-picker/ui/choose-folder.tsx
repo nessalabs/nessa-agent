@@ -1,15 +1,10 @@
 import { useContext, useRef, useState } from "react"
 import { useClock } from "../../../clock"
 import { useOwnProjects } from "../../issues/ui/own-projects"
-import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
-import {
-  selectGatewaysById,
-  selectReadableGateways,
-} from "../../workspace/adapters/store/selectors"
 import { LOCAL_GATEWAY_ID } from "../../workspace/model/gateway-id"
-import { pickerMachines } from "../model/picker-machines"
 import FolderWindow from "./folder-window"
 import { MachineFoldersContext } from "./machine-folders-context"
+import { usePickerMachines } from "./use-picker-machines"
 
 export interface ChosenFolder {
   readonly machineId: string
@@ -17,33 +12,27 @@ export interface ChosenFolder {
   readonly path: string
 }
 
+export interface FolderChoice {
+  readonly asks?: string
+  readonly on?: string
+  readonly start?: { readonly machineId: string; readonly path?: string }
+  readonly leavesFocus?: boolean
+  readonly onDone: (chosen: ChosenFolder | null) => void
+}
+
 export default function ChooseFolder({
   asks,
-  here = false,
+  on,
   start,
   leavesFocus = false,
   onDone,
-}: {
-  asks?: string
-  here?: boolean
-  start?: { readonly machineId: string; readonly path?: string }
-  leavesFocus?: boolean
-  onDone: (chosen: ChosenFolder | null) => void
-}) {
+}: FolderChoice) {
   const source = useContext(MachineFoldersContext)
-  const gateways = useWorkspaceSelector(selectGatewaysById)
-  const readable = useWorkspaceSelector(selectReadableGateways)
+  const machines = usePickerMachines(on)
   const projects = useOwnProjects()
   const clock = useClock()
   const [now] = useState(clock)
   const chose = useRef(false)
-  const machines = pickerMachines(
-    readable.map(
-      (gatewayId) =>
-        gateways[gatewayId] ?? { gatewayId, label: "This Mac", isLocal: true },
-    ),
-    here,
-  )
   if (!source) return null
   return (
     <FolderWindow
@@ -58,7 +47,7 @@ export default function ChooseFolder({
       start={
         start && machines.some(({ machineId }) => machineId === start.machineId)
           ? start
-          : { machineId: machines[0]?.machineId ?? LOCAL_GATEWAY_ID }
+          : { machineId: machines[0]?.machineId ?? on ?? LOCAL_GATEWAY_ID }
       }
       now={now}
       onCancel={() => onDone(null)}

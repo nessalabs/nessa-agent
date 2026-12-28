@@ -237,7 +237,7 @@ export default function FolderWindow({
             onChoose={choose}
           />
           <div className="folder-foot">
-            <p role="alert">
+            <p role="alert" className={view.typed?.refused ? "sr-only" : undefined}>
               {view.typed?.refused != null
                 ? typedRefusalNotes[view.typed.refused]
                 : note === null

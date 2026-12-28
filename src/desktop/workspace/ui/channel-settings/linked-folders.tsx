@@ -1,8 +1,10 @@
 import { useCallback, useState } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { Group, ItemRow } from "../../../settings/ui/settings-controls"
+import { ChoosingFolder } from "../../../folder-picker/ui/choosing-folder"
+import { useCanChooseFolder } from "../../../folder-picker/ui/use-picker-machines"
 import { useTeamRead } from "../../../teams"
-import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
+import { useWorkspaceDispatch } from "../../adapters/store/hooks"
 import {
   linkedFolderFailure,
   linkFolder,
@@ -10,6 +12,7 @@ import {
   unlinkFolder,
 } from "../../adapters/store/linked-folder-commands"
 import { folderName } from "../../model/folder-name"
+import { parseQualifiedId } from "../../model/gateway-id"
 import { linkedFolderFailureText } from "../linked-folder-failure"
 
 export function LinkedFoldersSetting({ channelId }: { channelId: string }) {
@@ -18,9 +21,9 @@ export function LinkedFoldersSetting({ channelId }: { channelId: string }) {
     useCallback(() => dispatch(readLinkedFolders(channelId)), [channelId, dispatch]),
     channelId,
   )
-  const isPickable = useWorkspaceSelector(
-    (state) => state.workspace.channelMaking.pickable,
-  )
+  const machineId = parseQualifiedId(channelId).gatewayId
+  const isPickable = useCanChooseFolder(machineId)
+  const [isChoosing, setChoosing] = useState(false)
   const [isBusy, setBusy] = useState(false)
   const [why, setWhy] = useState<string | null>(null)
   const change = async (work: () => Promise<unknown>) => {
@@ -99,7 +102,7 @@ export function LinkedFoldersSetting({ channelId }: { channelId: string }) {
                 size="28"
                 disabled={isBusy}
                 data-link-folder=""
-                onClick={() => void change(() => dispatch(linkFolder(channelId)))}
+                onClick={() => setChoosing(true)}
               >
                 Choose…
               </Button>
@@ -111,6 +114,17 @@ export function LinkedFoldersSetting({ channelId }: { channelId: string }) {
         <p role="alert" className="channel-settings-failure">
           {why}
         </p>
+      ) : null}
+      {isChoosing ? (
+        <ChoosingFolder
+          asks="Which folder should this project use?"
+          on={machineId}
+          onDone={(chosen) => {
+            setChoosing(false)
+            if (chosen)
+              void change(() => dispatch(linkFolder({ channelId, path: chosen.path })))
+          }}
+        />
       ) : null}
     </div>
   )

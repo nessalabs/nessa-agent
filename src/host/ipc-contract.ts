@@ -180,7 +180,6 @@ export interface HostCommands {
     result: ArrayBuffer
     role: "both"
   }
-  choose_channel_folder: { args: undefined; result: string | null; role: "nessa" }
   choose_channel_resources: {
     args: { folders: boolean }
     result: string[]

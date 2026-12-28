@@ -18,5 +18,12 @@ it("offers this computer first, then the person's others, and no team server", (
 })
 
 it("[APPPICK-001|unit|only-here] offers only this computer to an app that asks for one here", () => {
-  expect(pickerMachines(reached, true).map(({ name }) => name)).toEqual(["This Mac"])
+  expect(pickerMachines(reached, "local").map(({ name }) => name)).toEqual(["This Mac"])
+})
+
+it("[APPPICK-009|unit|its-computer] offers only the computer a project is on, and none for a team server's", () => {
+  const names = (on: string) => pickerMachines(reached, on).map(({ name }) => name)
+  expect(names("ssh")).toEqual(["Studio"])
+  expect(names("team")).toEqual([])
+  expect(names("gone")).toEqual([])
 })

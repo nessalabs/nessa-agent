@@ -407,7 +407,7 @@ function Assumptions({
                       : assumption.basis === "fact"
                         ? "Found by the agent"
                         : state === "current" && rule
-                          ? `From the ${project}rule “${rule.text}”`
+                          ? `From ${rule.allProjectsId ? "your " : `the ${project}`}rule “${rule.text}”`
                           : state === "changed" || state === "retired"
                             ? "Rule changed since this was asked"
                             : `From a ${project}rule`}

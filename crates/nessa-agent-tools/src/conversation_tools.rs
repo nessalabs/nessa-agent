@@ -25,10 +25,10 @@ use nessa_conversation::application::{
     WindowTarget, CREATE_STEP, MAX_EVENT_READERS, PLACE_REFUSED,
 };
 use nessa_conversation::application::{
-    format_stale_rule_basis, AccessRequestOutcome, ChainEnd, DecisionScreenInput,
-    DecisionScreenOutcome, DirectoryToolAnswer, DirectoryToolRequest, HelperNotesEditInput,
-    HelperProposeRuleInput, TurnChain, TurnOrigin, TurnReading, ACCESS_ABOVE_CALLER,
-    ASK_OWNER_TOOL, DECISION_SCREEN_TOOL, HELPER_LIST_PROJECT_ARTIFACTS_TOOL,
+    format_stale_rule_basis, rule_told_to_agent, AccessRequestOutcome, ChainEnd,
+    DecisionScreenInput, DecisionScreenOutcome, DirectoryToolAnswer, DirectoryToolRequest,
+    HelperNotesEditInput, HelperProposeRuleInput, TurnChain, TurnOrigin, TurnReading,
+    ACCESS_ABOVE_CALLER, ASK_OWNER_TOOL, DECISION_SCREEN_TOOL, HELPER_LIST_PROJECT_ARTIFACTS_TOOL,
     HELPER_NOTES_EDIT_TOOL, HELPER_PROPOSE_RULE_TOOL, HELPER_READ_CHAT_TOOL,
     HELPER_READ_PROJECT_ARTIFACT_TOOL, HELPER_READ_PROJECT_CONTEXT_TOOL, MAX_CHAT_READ_TURNS,
     MAX_DIRECTORY_WRITE_BYTES, MAX_EARLIER_TURNS, MAX_TURN_HOPS, MOST_TURNS_WITHOUT_PERSON,
@@ -347,7 +347,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
             }),
             json!({
                 "name": PROJECT_RULES_TOOL,
-                "description": "Read the confirmed project rules and their current revisions for this conversation's project. Follow these rules without asking, and cite exact {id, rev} when an ask_owner assumption rests on one.",
+                "description": "Read the confirmed project rules and their current revisions for this conversation's project. Follow these rules without asking, and cite exact {id, rev} when an ask_owner assumption rests on one. A rule marked forAllProjects is the person's own for every project.",
                 "inputSchema": {
                     "type": "object",
                     "properties": {},
@@ -1736,12 +1736,8 @@ async fn run(
             Ok(json!({
                 "projectId": project_id,
                 "rules": rules
-                    .into_iter()
-                    .map(|rule| json!({
-                        "id": rule.id,
-                        "rev": rule.rev,
-                        "text": rule.text,
-                    }))
+                    .iter()
+                    .map(rule_told_to_agent)
                     .collect::<Vec<_>>(),
             }))
         }

@@ -63,7 +63,6 @@ export function gatewayHost({
   window.__fakeHostSetupFinishes = []
   window.__fakeHostTrayAsks = 0
   window.__fakeHostPicks = {
-    folders: [],
     resources: [],
     programs: [],
     appFolders: [],
@@ -173,10 +172,6 @@ export function gatewayHost({
       if (notices) {
         const answered = noticeHost(command, args)
         if (answered) return answered
-      }
-      if (command === "choose_channel_folder") {
-        window.__fakeHostPicked.push("folder")
-        return Promise.resolve(window.__fakeHostPicks.folders.shift() ?? null)
       }
       if (command === "installed_app_from_folder") {
         window.__fakeHostPicked.push("appFolder")

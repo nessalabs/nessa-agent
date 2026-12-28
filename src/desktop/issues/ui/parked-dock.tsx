@@ -1,8 +1,8 @@
 import { type CSSProperties, useEffect, useRef, useState } from "react"
 import { SearchField } from "@nessa-ui/react/search-field"
 import { createPortal } from "react-dom"
+import { IconButton } from "../../ui/icon-button"
 import { DesktopIcon } from "../../ui/icons/icon-provider"
-import { tooltip } from "../../ui/tooltip"
 import {
   useWorkspaceDispatch,
   useWorkspaceSelector,
@@ -314,26 +314,25 @@ function ParkedRow({
         </span>
         {working ? <span className="project-park-live" aria-label="Working" /> : null}
       </button>
-      <button
-        type="button"
+      <IconButton
+        icon="newTab"
+        size="tab"
         className="project-park-move"
+        label="Move to tabs"
         aria-label={`Move ${label.text} to tabs`}
-        {...tooltip("Move to tabs")}
         onClick={() => {
           onPicked()
           dispatch(unparkTab(project, each.key))
         }}
-      >
-        <DesktopIcon name="newTab" size={12} />
-      </button>
-      <button
-        type="button"
+      />
+      <IconButton
+        icon="close"
+        size="tab"
         className="project-park-close"
+        label="Close tab"
         aria-label={`Close ${label.text}`}
         onClick={() => dispatch(issuesActions.parkedClosed({ key: each.key }))}
-      >
-        <DesktopIcon name="close" size={10} />
-      </button>
+      />
     </div>
   )
 }

@@ -79,3 +79,21 @@ isolation). Within each cell:
   into a new cell or dedicated cell when a tenant exceeds cell write budgets)
   and Yjs snapshot size growth on very long-lived documents (enforce periodic
   compaction and document byte bounds).
+
+## Delivery progress
+
+### Completed (Phase 0 & Phase 1 storage/hot-path foundation)
+- **#3137**: ADR 3132, Postgres semaphore scaling (4 -> 16), hot-path SQL indexes, bounded `LiveDocs::versioned` retries, idle `KeyKeeper::turns` pruning, linear `O(n)` chunk reassembly, `tellLost()`/`leaveTimers` fixes, bounded `createArtifactDrafts`, rAF-throttled `MutationObserver` & scroll tracking.
+- **#3151** (closes #3142): Organization-scoped SQL library `walk()` and `facets()` + composite indexes (`artifacts_by_org_seq`, `artifacts_by_org_recent`).
+- **#3157** (closes #3154): Batched SQL comment reply counts & windowed `ROW_NUMBER()` newest-reply previews (4 constant queries vs up to 66).
+- **#3164** (closes #3160): Organization-scoped SQL `FolderWalk` + composite indexes (`folders_by_org_seq`, `folders_by_org_project_seq`).
+- **#3166** (closes #3165): O(1) `ArtifactStore::version()` lookup in `version_text` & eliminated redundant `admit_comment()` calls on replies, resolves, and unanchored threads.
+- **#3170** (closes #3168): Materialized `owner_quotas` & `chat_quotas` tables replacing `SUM(held)` scans, updated atomically via `QuotaBatch` in strict global lock order (`artifacts` -> `owner_quotas` -> `chat_quotas`).
+- **#3173** (closes #3171): Coalesced `TickState` background tending queue with bounded `TEND_CONCURRENCY = 32` worker pool + skipping future-scheduled idle recovery slots.
+- **#3175** (closes #3174): 2-level hex prefix sharding in `ArtifactFiles` with mutex-guarded ancestor fsync tracking and boundary flat-to-sharded migration.
+
+### Remaining (Phase 1 cloud/protocol + Phase 2 multi-tenant cells)
+- Object-storage (`S3/R2/GCS`) `ArtifactBytes` adapter with DB-leased GC.
+- Unified CRDT WAL (200ms batching) + S3 snapshot checkpoints (removing `MAX_VERSIONS = 200` and `owed`/`settle_held`).
+- Yjs `RelativePosition` comment anchors and retiring legacy Markdown draft/3-way merge fallback.
+- Native binary WebSocket Yjs sync (retiring `DocsGetPart` chunking and `SIGNAL_LANE = 16`, which must stay bounded at 16 under the legacy chunked protocol to satisfy `LIVEDOC-014` access-revocation cutoff), stateless WS Edge + consistent-hash `DocWorker` pool with distributed epoch leases, direct Cedar-gated room sharing (retiring cloud-to-cloud `SharedDocs` mirroring), and `organization_id -> Cell` edge routing.

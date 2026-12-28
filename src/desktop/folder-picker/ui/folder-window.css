@@ -27,6 +27,7 @@
   border-radius: inherit;
   background: var(--folder-surface);
   font-size: var(--desktop-text-body);
+  letter-spacing: normal;
   line-height: 18px;
   -webkit-user-select: none;
   user-select: none;
@@ -474,6 +475,11 @@
   border-radius: var(--desktop-radius-pill);
 }
 
+.folder-window :is(.folder-foot, .folder-refused) > button {
+  font-size: var(--desktop-text-footnote);
+  font-weight: 500;
+}
+
 .folder-foot p {
   flex: 1 0 100%;
   margin: 0;
@@ -494,6 +500,10 @@
   box-shadow: inset 0 0 0 2px var(--folder-chosen);
   -webkit-user-select: text;
   user-select: text;
+}
+
+.folder-typed[aria-invalid] {
+  box-shadow: inset 0 0 0 2px var(--destructive);
 }
 
 .folder-typed::selection {

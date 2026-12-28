@@ -66,12 +66,12 @@
   display: flex;
   flex: none;
   align-items: center;
-  gap: 7px;
+  gap: var(--desktop-tab-gap);
   width: var(--project-tab-width, 200px);
   overflow: hidden;
-  height: 30px;
-  padding: 0 10px;
-  border-radius: var(--desktop-radius-sm);
+  height: var(--desktop-tab-height);
+  padding: 0 var(--desktop-tab-pad);
+  border-radius: var(--desktop-tab-radius);
   color: var(--desktop-muted);
   font-size: var(--desktop-text-body);
   white-space: nowrap;
@@ -139,7 +139,7 @@
 
 .project-tab-icon[data-stacked] {
   cursor: pointer;
-  margin-right: 8px;
+  margin-right: 4px;
 }
 
 .project-tab-stack {
@@ -169,13 +169,13 @@
 .project-tab-stack-face[data-depth="1"] {
   z-index: 2;
   filter: brightness(0.7);
-  transform: translateX(3px) scale(0.88);
+  transform: translateX(2.5px) scale(0.88);
 }
 
 .project-tab-stack-face[data-depth="2"] {
   z-index: 1;
   filter: brightness(0.5);
-  transform: translateX(5.5px) scale(0.76);
+  transform: translateX(4.5px) scale(0.76);
 }
 
 .project-tab-stack-face > .app-face {
@@ -195,7 +195,7 @@
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  mask-image: linear-gradient(90deg, #000 calc(100% - 14px), transparent);
+  mask-image: var(--desktop-tab-fade);
 }
 
 .project-tab + .project-tab::before {
@@ -223,20 +223,15 @@
   transition-property: background-color, color;
 }
 
-.project-tab-close {
+.project-tab .project-tab-close {
   display: none;
-  flex: none;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  margin-right: -5px;
-  border-radius: 5px;
-  color: var(--desktop-muted);
+  margin: 0 calc(var(--desktop-tab-inset) - var(--desktop-tab-pad)) 0
+    calc(var(--desktop-tab-inset) - var(--desktop-tab-gap));
 }
 
 .project-tab[aria-selected="true"] .project-tab-close,
 .project-tab:focus-within .project-tab-close {
-  display: grid;
+  display: inline-flex;
 }
 
 .project-tabs-rule {
@@ -259,17 +254,12 @@
   }
 
   .project-tab:hover .project-tab-close {
-    display: grid;
+    display: inline-flex;
   }
 
   .project-tab:hover::before,
   .project-tab:hover + .project-tab::before {
     opacity: 0;
-  }
-
-  .project-tab-close:hover {
-    background: var(--issues-hover);
-    color: var(--foreground);
   }
 }
 
@@ -610,8 +600,7 @@
   color: var(--foreground);
 }
 
-.project-park-pill:focus-visible,
-.project-park-close:focus-visible {
+.project-park-pill:focus-visible {
   border-color: var(--issues-line-2);
   outline: none;
 }
@@ -858,39 +847,15 @@
   font-size: var(--desktop-text-caption);
 }
 
-.project-park-close {
+.project-park-row :is(.project-park-close, .project-park-move) {
   position: absolute;
-  top: 50%;
+  top: calc(50% - var(--desktop-tab-action) / 2);
   right: 8px;
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  color: var(--desktop-muted);
   opacity: 0;
-  transform: translateY(-50%);
-  transition: opacity var(--desktop-fast) ease;
 }
 
-.project-park-move {
-  position: absolute;
-  top: 50%;
-  right: 32px;
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  color: var(--desktop-muted);
-  opacity: 0;
-  transform: translateY(-50%);
-  transition: opacity var(--desktop-fast) ease;
-}
-
-.project-park-move:focus-visible {
-  outline: var(--desktop-focus-outline);
-  outline-offset: 1px;
+.project-park-row .project-park-move {
+  right: calc(8px + var(--desktop-tab-action) + var(--desktop-tab-inset));
 }
 
 .project-park-row:focus-within :is(.project-park-close, .project-park-move) {
@@ -998,12 +963,6 @@ body.is-parking * {
 
   .project-park-row:hover :is(.project-park-close, .project-park-move) {
     opacity: 1;
-  }
-
-  .project-park-move:hover,
-  .project-park-close:hover {
-    color: var(--foreground);
-    background: var(--issues-hover);
   }
 }
 

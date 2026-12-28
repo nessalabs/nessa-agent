@@ -6,8 +6,8 @@ use crate::application::{
 };
 use nessa_conversation_core::decision_helper::EasyChoices;
 use nessa_conversation_core::project_rules::{
-    next_rule_transition, normalize_topic_key, RuleMutationKind, RuleState, RuleWriteError,
-    MAX_PROJECT_RULES, MAX_RULE_HISTORY_PER_RULE, MAX_RULE_PROPOSALS,
+    next_rule_transition, normalize_topic_key, rules_are_personal, RuleMutationKind, RuleState,
+    RuleWriteError, ALL_PROJECTS, MAX_PROJECT_RULES, MAX_RULE_HISTORY_PER_RULE, MAX_RULE_PROPOSALS,
 };
 use nessa_conversation_core::ConversationId;
 use nessa_data::local::rusqlite::{
@@ -265,13 +265,18 @@ pub(super) fn list_org_project_rules(
             "SELECT {RULE_COLUMNS}
              FROM project_rules
              WHERE organization_id = ?1
-               AND ((project_id <> ?2 AND owner_scope = '')
-                    OR (project_id = ?2 AND owner_scope = ?3))
+               AND ((project_id NOT IN (?2, ?4) AND owner_scope = '')
+                    OR (project_id IN (?2, ?4) AND owner_scope = ?3))
              ORDER BY created_at_ms ASC, rule_id ASC"
         ))
         .map_err(failed)?;
     let mut query_rows = statement
-        .query(params![organization, ChannelId::DEFAULT, owner_principal])
+        .query(params![
+            organization,
+            ChannelId::DEFAULT,
+            owner_principal,
+            ALL_PROJECTS
+        ])
         .map_err(failed)?;
     let mut rules = Vec::new();
     while let Some(row) = query_rows.next().map_err(failed)? {
@@ -290,7 +295,7 @@ pub(super) fn list_project_rule_proposals(
 ) -> Result<Vec<StoredProjectRuleProposal>, ConversationError> {
     let mut proposals = Vec::new();
     if let Some(project_id) = project_id {
-        let owner_scope = if project_id == ChannelId::DEFAULT {
+        let owner_scope = if rules_are_personal(project_id) {
             owner_principal
         } else {
             ""
@@ -320,14 +325,19 @@ pub(super) fn list_project_rule_proposals(
                 "SELECT {PROPOSAL_COLUMNS}
                  FROM project_rule_proposals
                  WHERE organization_id = ?1
-                   AND ((project_id <> ?2 AND owner_scope = '')
-                        OR (project_id = ?2 AND owner_scope = ?3))
+                   AND ((project_id NOT IN (?2, ?4) AND owner_scope = '')
+                        OR (project_id IN (?2, ?4) AND owner_scope = ?3))
                    AND state = 'open'
                  ORDER BY created_at_ms ASC, proposal_id ASC"
             ))
             .map_err(failed)?;
         let mut query_rows = statement
-            .query(params![organization, ChannelId::DEFAULT, owner_principal])
+            .query(params![
+                organization,
+                ChannelId::DEFAULT,
+                owner_principal,
+                ALL_PROJECTS
+            ])
             .map_err(failed)?;
         while let Some(row) = query_rows.next().map_err(failed)? {
             if let Some(proposal) = decode_proposal_row(row)? {
@@ -1114,7 +1124,7 @@ pub(super) fn open_rule_questions(
 ) -> Result<Vec<StoredRuleQuestion>, ConversationError> {
     let mut questions = Vec::new();
     if let Some(project_id) = project_id {
-        let owner_scope = if project_id == ChannelId::DEFAULT {
+        let owner_scope = if rules_are_personal(project_id) {
             owner_principal
         } else {
             ""
@@ -1144,14 +1154,19 @@ pub(super) fn open_rule_questions(
                 "SELECT {QUESTION_COLUMNS}
                  FROM project_rule_questions
                  WHERE organization_id = ?1
-                   AND ((project_id <> ?2 AND owner_scope = '')
-                        OR (project_id = ?2 AND owner_scope = ?3))
+                   AND ((project_id NOT IN (?2, ?4) AND owner_scope = '')
+                        OR (project_id IN (?2, ?4) AND owner_scope = ?3))
                    AND state = 'open'
                  ORDER BY created_at_ms ASC, ask_id ASC"
             ))
             .map_err(failed)?;
         let mut rows = stmt
-            .query(params![organization, ChannelId::DEFAULT, owner_principal])
+            .query(params![
+                organization,
+                ChannelId::DEFAULT,
+                owner_principal,
+                ALL_PROJECTS
+            ])
             .map_err(failed)?;
         while let Some(row) = rows.next().map_err(failed)? {
             if let Some(question) = decode_question_row(row)? {
@@ -1248,14 +1263,14 @@ pub(super) fn waiting_ask_conversations_in_project(
                  FROM owner_decisions od
                  JOIN conversations c ON c.id = od.conversation_id
                  WHERE od.organization_id = ?1
-                   AND od.project_id = ?2
+                   AND (od.project_id = ?2 OR ?2 = ?4)
                    AND od.outcome IS NULL
                    AND c.owner_kind = 'person'
                    AND c.owner_id = ?3",
             )
             .map_err(failed)?;
         let mut rows = stmt
-            .query(params![organization, project_id, owner])
+            .query(params![organization, project_id, owner, ALL_PROJECTS])
             .map_err(failed)?;
         while let Some(row) = rows.next().map_err(failed)? {
             let raw: String = row.get(0).map_err(failed)?;

@@ -219,8 +219,9 @@ export default story(
         .locator("[data-decisions-projects]")
         .getByRole("button", { name: PROJECT, exact: true })
         .click({ timeout: STEP_MS })
+      await settings.locator("[data-decisions-helper-open]").click({ timeout: STEP_MS })
       await settings
-        .getByRole("heading", { name: `Decision helper in ${PROJECT}` })
+        .getByRole("heading", { name: "Decision helper", exact: true })
         .waitFor({ state: "visible", timeout: STEP_MS })
       assert.equal(
         await settings
@@ -229,6 +230,9 @@ export default story(
         "wait",
         "the helper answers for nobody until they choose it",
       )
+      await settings
+        .locator('[data-decisions-helper-line="asks"]')
+        .click({ timeout: STEP_MS })
       const sendBack = settings.locator('[data-decisions-helper-setting="sendBack"]')
       assert.equal(await sendBack.getAttribute("aria-checked"), "false")
       await sendBack.click({ timeout: STEP_MS })

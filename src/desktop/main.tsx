@@ -40,7 +40,6 @@ import {
   askReviewNoticeAccess,
   chooseAgentProgram,
   chooseAppFolder,
-  chooseChannelFolder,
   chooseChannelResources,
   homeFolder,
   openGatewayConfig,
@@ -305,7 +304,6 @@ function startWindow(
   const channelPaths: PathPicker | undefined = pickers
     ? {
         home: homeFolder,
-        folder: chooseChannelFolder,
         resources: chooseChannelResources,
         drops: (watch) => {
           let stop: (() => void) | null = null
@@ -323,7 +321,6 @@ function startWindow(
     : projectMockOn
       ? {
           home: async () => "/Users/you",
-          folder: async () => "/Users/you/code/studio-site",
           resources: async () => [],
         }
       : undefined
