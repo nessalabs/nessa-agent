@@ -5,7 +5,11 @@ import type { VisitorConnectOptions } from "../application/options.js"
 import { visitorDial, visitorProofBytes } from "../application/visitor-dial.js"
 import type { VisitorOffer } from "../generated/product.js"
 import type { Wire, WireEvents } from "../ports/wire.js"
-import { visitorOffers, visitorReaches } from "../presentation/visitor-reach.js"
+import {
+  visitorOffers,
+  visitorReaches,
+  type VisitorHome,
+} from "../presentation/visitor-reach.js"
 import { DialedWire } from "../transport/dialed-wire.js"
 import { newWindowKey } from "../transport/window-key.js"
 
@@ -384,8 +388,8 @@ describe("visiting another organization", () => {
         attestVisitor: vi.fn(),
       },
     })
-    const homes = [refusing("sharing_in_off"), at.home, at.home] as never[]
-    const listed = async (homes: never[], away: string[] = []) => {
+    const homes = [refusing("sharing_in_off"), at.home, at.home] as VisitorHome[]
+    const listed = async (homes: VisitorHome[], away: string[] = []) => {
       const read = await visitorOffers({ homes, away })
       const names = read.items.map(
         ({ home, offer: each }) => `${home.id} ${each.organization.organization}`,
@@ -394,8 +398,8 @@ describe("visiting another organization", () => {
     }
     const once = ["home#1 b", "home#1 c"]
     expect(await listed(homes)).toEqual([[...once, ...once], []])
-    const unread = [refusing("view_too_old"), at.home] as never[]
+    const unread = [refusing("view_too_old"), at.home] as VisitorHome[]
     expect(await listed(unread)).toEqual([once, ["view_too_old"]])
-    expect(await listed([at.home] as never[], ["x"])).toEqual([once, ["x"]])
+    expect(await listed([at.home] as VisitorHome[], ["x"])).toEqual([once, ["x"]])
   })
 })
