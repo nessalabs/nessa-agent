@@ -29,7 +29,6 @@ import type {
   ProfileQuery,
   Release,
   ReviewNoticeText,
-  RuntimeCopy,
   SaveBegun,
   SshForward,
   VaultBiometricsRequest,
@@ -158,7 +157,6 @@ export interface HostCommands {
   provider_login_available: { args: undefined; result: boolean; role: "both" }
   gateway_startup: { args: undefined; result: GatewayStartup; role: "both" }
   retry_gateway_startup: { args: undefined; result: void; role: "both" }
-  runtime_copy: { args: undefined; result: RuntimeCopy | null; role: "nessa" }
   load_surface_credential: {
     args: { stage: string; url: string }
     result: string
@@ -335,7 +333,6 @@ export interface HostEvents {
   "nessa://paths-drop-began": { drop: string }
   "nessa://paths-dropped": { drop: string; paths: DroppedPath[]; unread: number }
   "nessa://gateway-startup": GatewayStartup
-  "nessa://runtime-copy": RuntimeCopy
   "nessa://review-notice-opened": unknown
   "nessa://setup-recorded": void
   "nessa://call-pill-picture": unknown

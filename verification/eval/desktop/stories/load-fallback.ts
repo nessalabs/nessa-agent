@@ -320,7 +320,7 @@ export default story(
             `${scenario.name}: at least one script held back`,
           )
           assert.ok(
-            measured.text.includes("Nessa couldn’t start"),
+            measured.text.includes("Nessa can’t start"),
             `${scenario.name}: calm startup screen line`,
           )
           assert.equal(measured.code, "STARTUP_MODULE")

@@ -4,14 +4,16 @@ import * as React from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import type { AgentReadinessSource } from "../application/ports"
+import type { AgentReadinessAnswer, AgentReadinessSource } from "../application/ports"
 import type { LingerSource } from "../adapters/linger"
+import type { LingerView } from "../model/linger"
 import {
   beginOnboarding,
   chooseAgent,
   confirmAgent,
   recordReadiness,
   startAgentChoice,
+  type OnboardingState,
 } from "../model/onboarding"
 import { Onboarding } from "./onboarding"
 import { useOnboarding } from "./use-onboarding"
@@ -49,8 +51,16 @@ function button(name: string) {
   return found
 }
 
-function Surface({ linger }: { linger: LingerSource }) {
-  const onboarding = useOnboarding(agents, atSummon, linger)
+function Surface({
+  linger,
+  source = agents,
+  initial = atSummon,
+}: {
+  linger: LingerSource
+  source?: AgentReadinessSource
+  initial?: OnboardingState
+}) {
+  const onboarding = useOnboarding(source, initial, linger)
   return (
     <div data-step={onboarding.state.step}>
       <Onboarding
@@ -131,6 +141,34 @@ describe("linger at the end of setup", () => {
     expect(accepts).toBe(0)
     expect(container.querySelector("[data-step]")?.getAttribute("data-step")).toBe("done")
     expect(container.textContent).not.toContain("keeps running")
+  })
+
+  it("still finishes after the first answer sent an early finish back to the picker", async () => {
+    const statuses: ((view: LingerView) => void)[] = []
+    const linger: LingerSource = {
+      status: () => new Promise((settle) => statuses.push(settle)),
+      accept: async () => ({ shown: "enabled" }),
+    }
+    let answer: (value: AgentReadinessAnswer) => void = () => undefined
+    const source: AgentReadinessSource = {
+      read: () => new Promise((settle) => (answer = settle)),
+    }
+    const early = confirmAgent(chooseAgent(startAgentChoice(beginOnboarding()), "claude"))
+    const step = () => container.querySelector("[data-step]")?.getAttribute("data-step")
+    await React.act(async () => {
+      root.render(<Surface linger={linger} source={source} initial={early} />)
+    })
+    await React.act(async () => button("Skip this step").click())
+    await React.act(async () => answer({ ok: true, agents: { codex: "ready" } }))
+    expect(step()).toBe("agent")
+    await React.act(async () => button("Codex").click())
+    await React.act(async () => button("Continue").click())
+    expect(step()).toBe("summon")
+    await React.act(async () => statuses[0]?.({ shown: "not-applicable" }))
+    expect(step()).toBe("summon")
+    await React.act(async () => button("Skip this step").click())
+    await React.act(async () => statuses[1]?.({ shown: "not-applicable" }))
+    expect(step()).toBe("done")
   })
 
   it("shows the next read when the enable reply is lost", async () => {
