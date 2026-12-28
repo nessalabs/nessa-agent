@@ -1,6 +1,6 @@
 use super::{SourceError, SourceFuture, WallClock};
 use crate::domain::{GithubIssueRef, IssueId, LinkedWork, ProjectId};
-use nessa_auth::domain::Owner;
+use nessa_auth_ports::domain::Owner;
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex, PoisonError};
 use tokio::sync::Semaphore;
@@ -462,7 +462,7 @@ impl LinkedWorkReads {
 mod tests {
     use super::*;
     use crate::domain::{CheckSummary, LinkedIssue, PullRequest, PullState, ReviewState};
-    use nessa_auth::domain::{OrganizationId, PrincipalId};
+    use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
     use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
     use tokio::sync::Notify;
 

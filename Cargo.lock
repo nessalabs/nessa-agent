@@ -4229,7 +4229,7 @@ dependencies = [
  "nessa-agent-ports",
  "nessa-artifacts",
  "nessa-attachments",
- "nessa-auth",
+ "nessa-auth-ports",
  "nessa-browser-contracts",
  "nessa-changes",
  "nessa-chat-artifacts",
@@ -4369,7 +4369,7 @@ dependencies = [
  "nessa-agent-ports",
  "nessa-artifacts",
  "nessa-artifacts-core",
- "nessa-auth",
+ "nessa-auth-ports",
  "nessa-conversation-core",
  "nessa-data",
  "nessa-local-storage",
@@ -4396,7 +4396,7 @@ dependencies = [
  "image",
  "nessa-agent-domain",
  "nessa-agent-ports",
- "nessa-auth",
+ "nessa-auth-ports",
  "nessa-conversation-core",
  "nessa-images",
  "nessa-local-storage",
@@ -4425,6 +4425,7 @@ dependencies = [
  "getrandom 0.3.4",
  "nessa-auth",
  "nessa-auth-core",
+ "nessa-auth-ports",
  "nessa-local-storage",
  "nessa-product-values",
  "nessa-types",
@@ -4470,6 +4471,17 @@ dependencies = [
 [[package]]
 name = "nessa-auth-core"
 version = "0.1.0"
+
+[[package]]
+name = "nessa-auth-ports"
+version = "0.1.0"
+dependencies = [
+ "nessa-auth-core",
+ "nessa-types",
+ "serde",
+ "serde_json",
+ "tokio",
+]
 
 [[package]]
 name = "nessa-away"
@@ -4566,7 +4578,7 @@ dependencies = [
  "getrandom 0.3.4",
  "hmac 0.12.1",
  "libc",
- "nessa-auth",
+ "nessa-auth-ports",
  "nessa-data",
  "nessa-local-storage",
  "nessa-timer",
@@ -4616,8 +4628,8 @@ version = "0.1.0"
 name = "nessa-browser-session-store"
 version = "0.1.0"
 dependencies = [
- "nessa-auth",
  "nessa-auth-adapters",
+ "nessa-auth-ports",
  "nessa-browser-session-store",
  "nessa-browser-sessions",
  "nessa-data",
@@ -4635,7 +4647,7 @@ name = "nessa-browser-sessions"
 version = "0.1.0"
 dependencies = [
  "http",
- "nessa-auth",
+ "nessa-auth-ports",
  "nessa-types",
  "sha2 0.10.9",
  "tokio",
@@ -4729,8 +4741,8 @@ dependencies = [
  "nessa-agent-domain",
  "nessa-agent-ports",
  "nessa-artifacts",
- "nessa-auth",
  "nessa-auth-core",
+ "nessa-auth-ports",
  "nessa-chat-ports",
  "nessa-conversation",
  "nessa-conversation-core",
@@ -5052,7 +5064,7 @@ dependencies = [
  "nessa-acp",
  "nessa-agent-domain",
  "nessa-agent-ports",
- "nessa-auth",
+ "nessa-auth-ports",
  "nessa-conversation",
  "nessa-conversation-core",
  "nessa-conversation-stores",
@@ -5285,7 +5297,7 @@ dependencies = [
  "nessa-agent-domain",
  "nessa-agent-ports",
  "nessa-artifacts",
- "nessa-auth",
+ "nessa-auth-ports",
  "nessa-data",
  "nessa-docs-core",
  "nessa-local-storage",
@@ -5525,7 +5537,7 @@ dependencies = [
  "futures-util",
  "hex",
  "libc",
- "nessa-auth",
+ "nessa-auth-ports",
  "nessa-client-core",
  "nessa-contract-desk",
  "nessa-gateway-frame",
@@ -5594,8 +5606,8 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "futures-util",
- "nessa-auth",
  "nessa-auth-adapters",
+ "nessa-auth-ports",
  "nessa-gateway-follows",
  "nessa-gateway-frame",
  "nessa-gateway-frame-core",
@@ -5807,7 +5819,7 @@ dependencies = [
  "nessa-agent-ports",
  "nessa-artifacts",
  "nessa-attachments",
- "nessa-auth",
+ "nessa-auth-ports",
  "nessa-changes",
  "nessa-contract-sessions",
  "nessa-conversation",
@@ -5850,7 +5862,7 @@ dependencies = [
  "async-trait",
  "base64 0.22.1",
  "futures-util",
- "nessa-auth",
+ "nessa-auth-ports",
  "nessa-contract-machines",
  "nessa-gateway-frame",
  "nessa-local-storage",
@@ -5880,7 +5892,7 @@ dependencies = [
  "nessa-app-package",
  "nessa-apps-core",
  "nessa-artifacts",
- "nessa-auth",
+ "nessa-auth-ports",
  "nessa-chat-artifacts",
  "nessa-chat-ports",
  "nessa-contract-work",
@@ -6061,7 +6073,7 @@ dependencies = [
  "hex",
  "nessa-app-package",
  "nessa-apps-core",
- "nessa-auth",
+ "nessa-auth-ports",
  "nessa-timer",
  "nessa-types",
  "sha2 0.10.9",
@@ -6075,7 +6087,7 @@ name = "nessa-issues"
 version = "0.1.0"
 dependencies = [
  "cedar-policy",
- "nessa-auth",
+ "nessa-auth-ports",
  "nessa-data",
  "nessa-issues-core",
  "nessa-local-storage",
@@ -6099,7 +6111,7 @@ version = "0.1.0"
 name = "nessa-issues-wire"
 version = "0.1.0"
 dependencies = [
- "nessa-auth",
+ "nessa-auth-core",
  "nessa-contract-work",
  "nessa-issues",
  "nessa-product-values",
@@ -6279,7 +6291,7 @@ dependencies = [
  "base64 0.22.1",
  "hmac 0.12.1",
  "nessa-agent-domain",
- "nessa-auth",
+ "nessa-auth-core",
  "nessa-mcp-authorization",
  "nessa-product-values",
  "nessa-telemetry",
@@ -6593,7 +6605,7 @@ dependencies = [
  "nessa-agent-domain",
  "nessa-agent-launch",
  "nessa-agent-ports",
- "nessa-auth",
+ "nessa-auth-ports",
  "nessa-browser-sessions",
  "nessa-conversation",
  "nessa-conversation-stores",
@@ -6879,7 +6891,8 @@ dependencies = [
  "hex",
  "nessa-account-key",
  "nessa-account-key-core",
- "nessa-auth",
+ "nessa-auth-core",
+ "nessa-auth-ports",
  "nessa-cloud-client",
  "nessa-cloud-contract",
  "nessa-cloud-sealing",
@@ -7032,8 +7045,8 @@ dependencies = [
  "futures-util",
  "nessa-agent-domain",
  "nessa-agent-ports",
- "nessa-auth",
  "nessa-auth-adapters",
+ "nessa-auth-ports",
  "nessa-contract-desk",
  "nessa-contract-sessions",
  "nessa-conversation",
@@ -7063,8 +7076,8 @@ dependencies = [
  "async-trait",
  "fs2",
  "hmac 0.12.1",
- "nessa-auth",
  "nessa-auth-adapters",
+ "nessa-auth-ports",
  "nessa-contract-sessions",
  "nessa-conversation-core",
  "nessa-data",

@@ -1,6 +1,6 @@
 use super::{ResourceTicketStore, TicketEvent, TicketEvents, TokenSource};
-use nessa_auth::application::ports::Clock;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::application::ports::Clock;
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_conversation::application::{
     ConversationError, ConversationFuture, HeldResource, McpAppAsk, McpAppAudit, McpAppAuditPhase,
     McpAppAuditRecord, McpAppInitiator, McpAppRef, ResourceTickets,

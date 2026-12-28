@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use nessa_artifacts::application::Folder;
-use nessa_auth::domain::OwnerRef;
+use nessa_auth_ports::domain::OwnerRef;
 use nessa_chat_artifacts::library_wire::place_told;
 use nessa_contract_work::methods::{FoldersList, FoldersListError};
 use nessa_contract_work::shapes::{

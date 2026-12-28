@@ -8,8 +8,8 @@ mod request;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_auth::application::ports::AccessAdmission;
-use nessa_auth::domain::Owner;
+use nessa_auth_ports::application::ports::AccessAdmission;
+use nessa_auth_ports::domain::Owner;
 use nessa_contract_sessions::shapes::ProjectIcon;
 use nessa_conversation::application::{
     ChannelError, ChannelListing, ConversationCaller, FolderPack, PlacedChannel, SeedChunk,

@@ -1,9 +1,9 @@
-use super::wire_values::{DEVICE_KEY_BYTES, IDENTITY_BYTES};
-use crate::domain::lower_hex;
+use super::wire_values::IDENTITY_BYTES;
 use crate::domain::{
-    models::ENVIRONMENT_SERVE, Action, AudienceId, Grant, Initiator, MembershipId, OrganizationId,
-    Principal, PrincipalId, PrincipalKind, Resource,
+    Action, AudienceId, Grant, Initiator, MembershipId, OrganizationId, Principal, PrincipalId,
+    PrincipalKind, Resource,
 };
+use nessa_auth_ports::for_stores::ENVIRONMENT_SERVE;
 use nessa_types::permissions::{OWNER_PHONE, PAIRED_READER};
 use std::{error::Error, fmt};
 
@@ -12,10 +12,9 @@ const DEVICE_READ_CLASS: &str = "gateway-conversation-read";
 const PEER_READ_CLASS: &str = "peer-gateway-conversation-read";
 const PEER_ENVIRONMENT_CLASS: &str = "peer-gateway-environment-serve";
 const OWNER_PHONE_CLASS: &str = "gateway-owner-conversation-read-write";
-/// Prefix of the principal id a peer gateway's credential names. The
-/// registry reserves it: a principal's id has it exactly when its kind is a
-/// gateway.
-pub const PEER_PRINCIPAL_PREFIX: &str = "gateway:";
+pub use nessa_auth_ports::domain::{DeviceKey, PEER_PRINCIPAL_PREFIX};
+
+const _: () = assert!(DeviceKey::LENGTH == super::wire_values::DEVICE_KEY_BYTES);
 
 /// Expected pairing refusal; operational adapter failures are separate.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -77,30 +76,6 @@ identity!(
     ConsentIntentId,
     "Opaque random identity of one immutable full consent intent."
 );
-
-/// Fixed Ed25519 public key bytes; construction is not a proof of possession.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct DeviceKey([u8; DEVICE_KEY_BYTES]);
-impl DeviceKey {
-    /// Published fixed key width, derived from owner contract data.
-    pub const LENGTH: usize = DEVICE_KEY_BYTES;
-    /// Preserve public key bytes already decoded by the canonical boundary codec.
-    pub fn new(bytes: [u8; DEVICE_KEY_BYTES]) -> Self {
-        Self(bytes)
-    }
-    /// Borrow key bytes for exact binding comparisons.
-    pub fn bytes(&self) -> &[u8; DEVICE_KEY_BYTES] {
-        &self.0
-    }
-    /// The key in lowercase hex, as principal ids and statements name it.
-    pub fn hex(&self) -> String {
-        lower_hex::encode(&self.0)
-    }
-    /// The key lowercase hex names; `None` for any other text.
-    pub fn from_hex(text: &str) -> Option<Self> {
-        lower_hex::decode(text).map(Self)
-    }
-}
 
 /// Who an enrollment enrolls, and the capabilities the credential it issues
 /// holds.

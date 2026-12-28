@@ -3,8 +3,7 @@ use crate::domain::{
     org_statement::{
         accept_registration, OrgTrust, StatementRefusal, VerifiedStatement, MAX_ORG_KEYS,
     },
-    pairing::DeviceKey,
-    OrganizationId, PrincipalId,
+    DeviceKey, OrganizationId, PrincipalId,
 };
 
 pub const MAX_ORG_NAME_CHARS: usize = 120;

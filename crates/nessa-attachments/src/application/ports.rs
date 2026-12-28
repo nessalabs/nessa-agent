@@ -1,6 +1,6 @@
 use crate::domain::{Attachment, Caller, Hold, HoldState, ImageModel, RetiredFrom, UploadTicket};
 use nessa_agent_domain::common::value_objects::Sha256Digest;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
 use std::{future::Future, pin::Pin};
 

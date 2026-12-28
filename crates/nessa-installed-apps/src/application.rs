@@ -24,9 +24,9 @@ use nessa_apps_core::source_request::{next_step, HeldRequest, RequestStep, Sourc
 use nessa_apps_core::update::{
     decide, trust_of, widens, UpdateDecision, UpdateFacts, VersionTrust,
 };
-use nessa_auth::application::app_credential::{AppCredentials, AppRights};
-use nessa_auth::application::ports::PortFuture;
-use nessa_auth::application::session::AuthenticatedSession;
+use nessa_auth_ports::application::app_credential::{AppCredentials, AppRights};
+use nessa_auth_ports::application::ports::PortFuture;
+use nessa_auth_ports::application::session::AuthenticatedSession;
 use nessa_types::app_identity::{ExtensionAppId, MAX_EXTENSION_APP_ID_BYTES};
 use nessa_types::app_rights::PluginRight;
 use tokio::sync::watch;

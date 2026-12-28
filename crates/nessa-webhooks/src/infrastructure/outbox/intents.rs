@@ -8,7 +8,9 @@ use crate::application::{
 };
 use crate::domain::{Destination, MAX_DESTINATION_BYTES};
 use async_trait::async_trait;
-use nessa_auth::application::credential_admin::{CredentialIssuePurpose, IssueCredentialRequest};
+use nessa_auth_ports::application::credential_admin::{
+    CredentialIssuePurpose, IssueCredentialRequest,
+};
 use nessa_data::local::rusqlite::{
     params, Connection, OptionalExtension, Result as SqlResult, Row,
 };

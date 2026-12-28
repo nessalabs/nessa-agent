@@ -1,5 +1,5 @@
 use super::{AdmissionFailure, AdmitDelivery};
-use nessa_auth::domain::CredentialId;
+use nessa_auth_ports::domain::CredentialId;
 use nessa_conversation::application::{
     load_conversation, AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource,
     AccessSubject, ConversationCaller, ConversationError, GrantedShare, OwnerAccess, RequestShape,
@@ -60,7 +60,7 @@ impl ShareWebhookConversation<'_> {
             subject: AccessSubject::Person {
                 organization: &caller.organization_id,
                 principal: &caller.principal_id,
-                app_namespace: &nessa_auth::domain::AppNamespace::DEFAULT,
+                app_namespace: &nessa_auth_ports::domain::AppNamespace::DEFAULT,
             },
             action: AccessAction::Share,
             resource: AccessResource::of(&conversation),

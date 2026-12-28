@@ -1,4 +1,4 @@
-use nessa_auth::domain::OrganizationId;
+use nessa_auth_core::OrganizationId;
 use nessa_mcp_authorization::application::team_connectors::ConnectorId;
 use url::Url;
 

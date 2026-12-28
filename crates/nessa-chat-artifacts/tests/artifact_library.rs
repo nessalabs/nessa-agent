@@ -16,10 +16,12 @@ use nessa_artifacts::{
     },
     infrastructure::{Faults, FaultyRecords, Gate, MemoryBytes, MemoryRecords, RecordsFault},
 };
-use nessa_auth::application::group_admin::{GroupClosure, GroupClosureReader};
-use nessa_auth::application::ports::AccessError;
-use nessa_auth::application::resource_shares::{ShareRole, ShareRow, ShareRows, SharedResource};
-use nessa_auth::domain::{AppNamespace, GroupId, OrganizationId, Owner, PrincipalId};
+use nessa_auth_ports::application::group_admin::{GroupClosure, GroupClosureReader};
+use nessa_auth_ports::application::ports::AccessError;
+use nessa_auth_ports::application::resource_shares::{
+    ShareRole, ShareRow, ShareRows, SharedResource,
+};
+use nessa_auth_ports::domain::{AppNamespace, GroupId, OrganizationId, Owner, PrincipalId};
 use nessa_chat_artifacts::{
     ArtifactKind, ArtifactReach, ChatArtifacts, ChatCaller, ChatPortError, CommentAsk,
     CommentReader, LibraryAsk, LibraryCursor, LibraryPage, LibraryReach, LibrarySort, LIBRARY_APPS,
@@ -181,7 +183,9 @@ impl ShareRows for Shared {
             .iter()
             .filter(|(id, _)| id.as_str() == resource.id)
             .map(|(_, ends_at_ms)| ShareRow {
-                subject: nessa_auth::domain::OwnerRef::Person(PrincipalId::new(READER).unwrap()),
+                subject: nessa_auth_ports::domain::OwnerRef::Person(
+                    PrincipalId::new(READER).unwrap(),
+                ),
                 role: ShareRole::Read,
                 ends_at_ms: *ends_at_ms,
             })

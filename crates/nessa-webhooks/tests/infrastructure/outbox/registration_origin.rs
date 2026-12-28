@@ -1,5 +1,5 @@
 use super::*;
-use nessa_auth::application::{
+use nessa_auth_ports::application::{
     credential_admin::{CredentialAdmin, CredentialListing, RevokeCredentialOutcome},
     ports::{
         AccessError, AccessReader, CredentialEvidence, CredentialVerifier, PortFuture,
@@ -7,7 +7,7 @@ use nessa_auth::application::{
     },
     session::{AuthenticateSession, ResumeSession},
 };
-use nessa_auth::domain::{AudienceId, IssuanceCause};
+use nessa_auth_ports::domain::{AudienceId, IssuanceCause};
 
 struct OpaqueSession(CredentialId);
 impl SessionVerifier for OpaqueSession {

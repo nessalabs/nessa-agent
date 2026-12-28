@@ -12,7 +12,7 @@ description = "Files a person attaches: upload tickets, private holds, model-fit
 test-support = []
 
 [dependencies]
-nessa-auth = { path = "../nessa-auth" }
+nessa-auth-ports = { path = "../nessa-auth-ports" }
 nessa-images = { path = "../nessa-images" }
 nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
 nessa-conversation-core = { path = "../nessa-conversation-core" }

@@ -1010,7 +1010,7 @@ async fn spec_appright_017_a_plugin_works_on_its_persons_terminals_under_its_own
         let session = nessa_gateway_frame::testing::person("app:notes", "acme");
         let admitted_as = AdmittedAs::App {
             app: ExtensionAppId::new("notes").unwrap(),
-            person: nessa_auth::domain::PrincipalId::new(person).unwrap(),
+            person: nessa_auth_ports::domain::PrincipalId::new(person).unwrap(),
             project: None,
         };
         let mut place = setup.window("app:notes");

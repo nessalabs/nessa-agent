@@ -1,5 +1,5 @@
 use super::*;
-use nessa_auth::{
+use nessa_auth_ports::{
     application::{
         ports::{
             AccessReader, AccessSnapshot, Clock, CredentialEvidence, CredentialVerifier,
@@ -94,23 +94,23 @@ async fn session(expires_at: Option<u64>) -> BrowserSessionState {
                 MembershipStatus::Active,
             );
             let revision = 1;
-            let original = nessa_auth::domain::CredentialTransition::new(
+            let original = nessa_auth_ports::domain::CredentialTransition::new(
                 credential.id().clone(),
                 None,
-                nessa_auth::domain::CredentialLifecycle {
+                nessa_auth_ports::domain::CredentialLifecycle {
                     issued_at: credential.issued_at(),
                     expires_at: credential.expires_at(),
                     revoked_at: None,
                 },
-                nessa_auth::domain::TransitionCause::Issued(
-                    nessa_auth::domain::IssuanceCause::AdminIssue,
+                nessa_auth_ports::domain::TransitionCause::Issued(
+                    nessa_auth_ports::domain::IssuanceCause::AdminIssue,
                 ),
-                nessa_auth::domain::Initiator::LocalOperator,
+                nessa_auth_ports::domain::Initiator::LocalOperator,
                 credential.issued_at(),
             )
             .unwrap();
-            let origin = nessa_auth::application::origin::CredentialOrigin::restore(
-                nessa_auth::application::dto::CredentialTransitionDto::record(
+            let origin = nessa_auth_ports::application::origin::CredentialOrigin::restore(
+                nessa_auth_ports::application::dto::CredentialTransitionDto::record(
                     &original, 1, 1, None,
                 ),
                 &credential,
@@ -120,8 +120,8 @@ async fn session(expires_at: Option<u64>) -> BrowserSessionState {
                 revocation: None,
                 credential,
                 membership,
-                principal_kind: nessa_auth::domain::PrincipalKind::Human,
-                standing: nessa_auth::application::ports::PersonStanding::Active,
+                principal_kind: nessa_auth_ports::domain::PrincipalKind::Human,
+                standing: nessa_auth_ports::application::ports::PersonStanding::Active,
                 view_revision: None,
                 revision,
                 origin,

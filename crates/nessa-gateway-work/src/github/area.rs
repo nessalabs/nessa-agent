@@ -2,7 +2,7 @@ use nessa_product_values::SharedRefusal;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_auth::application::ports::Clock;
+use nessa_auth_ports::application::ports::Clock;
 use nessa_contract_work::methods::{
     GithubAddComment, GithubAddReaction, GithubCancelConnect, GithubConnect, GithubDisconnect,
     GithubGetDescription, GithubGetFeed, GithubGetStatus, GithubListComments, GithubListIssues,

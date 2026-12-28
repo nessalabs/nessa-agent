@@ -2,7 +2,7 @@ use std::{sync::Arc, time::Duration};
 
 use async_trait::async_trait;
 use nessa_agent_ports::agent_execution::sessions::ArtifactId;
-use nessa_auth::application::session::AuthenticatedSession;
+use nessa_auth_ports::application::session::AuthenticatedSession;
 use nessa_chat_artifacts::{ArtifactIndexEntry, ArtifactReach, ChatArtifacts, CommentReader};
 use nessa_chat_ports::{ChatCaller, ChatPortError};
 use nessa_contract_work::shapes::ArtifactsFollowed;

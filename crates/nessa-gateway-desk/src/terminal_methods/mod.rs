@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_auth::domain::PrincipalId;
+use nessa_auth_ports::domain::PrincipalId;
 use nessa_contract_desk::methods::{
     TerminalsAttach, TerminalsClose, TerminalsDeleteSaved, TerminalsDetach, TerminalsFit,
     TerminalsFocus, TerminalsGetHistory, TerminalsGetResumeSettings, TerminalsGetText,

@@ -3,7 +3,7 @@ use crate::infrastructure::outbox::{
     codec::RowTooLarge, publication::SavedAudit, registry::StoredRegistration, stop::SavedStop,
 };
 use crate::{application::RegistrationStop, domain::ExpiryObserver};
-use nessa_auth::domain::CredentialId;
+use nessa_auth_ports::domain::CredentialId;
 use nessa_data::local::rusqlite::{Error, StatementStatus};
 
 #[test]

@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use nessa_artifacts::application::ChatArtifacts;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_contract_sessions::methods::{
     SessionsArchive, SessionsDelete, SessionsRename, SessionsUnarchive,
 };

@@ -1,6 +1,6 @@
 use super::*;
 use crate::application::{RegistrationConfig, RegistrationIntent, RegistrationIntents};
-use nessa_auth::application::{
+use nessa_auth_ports::application::{
     credential_admin::{CredentialIssuePurpose, IssueCredentialRequest},
     dto::{
         CredentialGrantDto, CredentialTransitionDto, MembershipInputDto, MembershipRoleDto,
@@ -8,7 +8,7 @@ use nessa_auth::application::{
     },
     revocation::RevocationRecord,
 };
-use nessa_auth::domain::{
+use nessa_auth_ports::domain::{
     CredentialLifecycle, CredentialTransition, Initiator, RevocationCause, TransitionCause,
 };
 

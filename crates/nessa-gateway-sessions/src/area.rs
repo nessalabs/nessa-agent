@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use nessa_attachments::application::AttachmentService;
 use nessa_attachments::entrypoint::socket::SocketUploads;
-use nessa_auth::application::ports::{AccessAdmission, AccessReader, Clock};
+use nessa_auth_ports::application::ports::{AccessAdmission, AccessReader, Clock};
 use nessa_conversation::application::{ConversationService, PermissionRuleCatalog};
 use nessa_gateway_frame::Routes;
 use nessa_issues::application::IssueSources;

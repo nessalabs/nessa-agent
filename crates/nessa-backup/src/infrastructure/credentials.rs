@@ -1,4 +1,4 @@
-use nessa_auth::application::dto::CredentialMetadataDto;
+use nessa_auth_ports::application::dto::CredentialMetadataDto;
 use serde_json::Value;
 
 use crate::domain::{CredentialKind, Fingerprint};

@@ -5,8 +5,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use nessa_auth::application::session::AuthenticatedSession;
-use nessa_auth::domain::PrincipalId;
+use nessa_auth_ports::application::session::AuthenticatedSession;
+use nessa_auth_ports::domain::PrincipalId;
 use nessa_gateway_follows::{Followed, NotRead, Place, Read, Row, Then, Woken};
 use nessa_product_values::{ErrorCode, SharedRefusal};
 use nessa_types::app_identity::ExtensionAppId;

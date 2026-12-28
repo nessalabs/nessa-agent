@@ -8,7 +8,7 @@ description = "Stored MCP server rules, settings use cases, stand-in admission, 
 
 [dependencies]
 nessa-agent-domain = { path = "../nessa-agent-domain" }
-nessa-auth = { path = "../nessa-auth" }
+nessa-auth-core = { path = "../nessa-auth-core" }
 nessa-mcp-authorization = { path = "../nessa-mcp-authorization" }
 nessa-product-values = { path = "../nessa-product-values" }
 nessa-telemetry = { path = "../nessa-telemetry" }

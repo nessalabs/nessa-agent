@@ -1,5 +1,5 @@
-use nessa_auth::application::ports::AccessSnapshot;
-use nessa_auth::domain::{CredentialId, OrganizationId, PrincipalId, Resource};
+use nessa_auth_ports::application::ports::AccessSnapshot;
+use nessa_auth_ports::domain::{CredentialId, OrganizationId, PrincipalId, Resource};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Target {

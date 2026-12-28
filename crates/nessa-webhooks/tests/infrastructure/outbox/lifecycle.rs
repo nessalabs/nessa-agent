@@ -1,6 +1,6 @@
 use super::super::Fixture;
 use super::*;
-use nessa_auth::application::ports::AccessAdmission;
+use nessa_auth_ports::application::ports::AccessAdmission;
 
 #[tokio::test]
 async fn lifecycle_expiry_before_a_delivery_retains_original_observer_through_lost_ack_and_restore()
@@ -140,7 +140,7 @@ fn automatic_expiry_observer_decoding_is_closed_and_canonical() {
         ("restart".to_owned(), ExpiryObserver::Restart),
         (
             "owner:owner".to_owned(),
-            ExpiryObserver::Owner(nessa_auth::domain::PrincipalId::new("owner").unwrap()),
+            ExpiryObserver::Owner(nessa_auth_ports::domain::PrincipalId::new("owner").unwrap()),
         ),
         (
             format!("delivery:{delivery}"),
@@ -457,8 +457,8 @@ async fn owed_observation_and_retired_stop_refuse_cross_record_substitutions_bef
 
 #[tokio::test]
 async fn first_expiry_and_actual_auth_revocation_remain_distinct_after_retirement() {
-    use nessa_auth::application::ports::{AccessAdmission, AccessReader};
-    use nessa_auth::domain::{Initiator, RevocationCause, TransitionCause};
+    use nessa_auth_ports::application::ports::{AccessAdmission, AccessReader};
+    use nessa_auth_ports::domain::{Initiator, RevocationCause, TransitionCause};
     for first in [
         ExpiryObserver::Owner(PrincipalId::new("owner").unwrap()),
         ExpiryObserver::Restart,

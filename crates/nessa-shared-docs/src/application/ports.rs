@@ -1,7 +1,7 @@
 use super::locked::Bytes;
 use async_trait::async_trait;
 use nessa_account_key::application::{Initiator, KeySecret};
-use nessa_auth::domain::OrganizationId;
+use nessa_auth_core::OrganizationId;
 use nessa_cloud_contract::{
     ChangePart, KeyRef, LiveMessage, LiveMessageRequest, LivePage, Person, Refusal, RoomKeyRequest,
     UploadedContent,

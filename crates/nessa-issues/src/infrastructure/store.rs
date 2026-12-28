@@ -10,7 +10,7 @@ use crate::domain::{
     Issue, IssueEvent, IssueId, IssueNumber, Label, Labels, OpenedValues, Priority, ProjectId,
     Role, Status, Tally, ThreadId, Title,
 };
-use nessa_auth::domain::{OrganizationId, Owner, OwnerRef, PrincipalId};
+use nessa_auth_ports::domain::{OrganizationId, Owner, OwnerRef, PrincipalId};
 use nessa_data::local::{
     rusqlite::{params, Connection, OptionalExtension, Row, Transaction, TransactionBehavior},
     OpenError, Schema, Upgrade,
@@ -273,12 +273,14 @@ impl LocalIssueStore {
     }
 }
 
-impl nessa_auth::application::group_admin::GroupResources for LocalIssueStore {
+impl nessa_auth_ports::application::group_admin::GroupResources for LocalIssueStore {
     fn keeps(
         &self,
         owner: &Owner,
-    ) -> Result<Option<nessa_auth::domain::GroupRefusal>, nessa_auth::application::ports::AccessError>
-    {
+    ) -> Result<
+        Option<nessa_auth_ports::domain::GroupRefusal>,
+        nessa_auth_ports::application::ports::AccessError,
+    > {
         let (organization, kind, id) = owner_values(owner);
         let connection = self
             .connection
@@ -293,8 +295,8 @@ impl nessa_auth::application::group_admin::GroupResources for LocalIssueStore {
                 params![organization, kind, id],
                 |row| row.get::<_, bool>(0),
             )
-            .map(|owns| owns.then_some(nessa_auth::domain::GroupRefusal::OwnsResources))
-            .map_err(|_| nessa_auth::application::ports::AccessError::Unavailable)
+            .map(|owns| owns.then_some(nessa_auth_ports::domain::GroupRefusal::OwnsResources))
+            .map_err(|_| nessa_auth_ports::application::ports::AccessError::Unavailable)
     }
 }
 

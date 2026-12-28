@@ -4,7 +4,7 @@ use nessa_agent_ports::agent_execution::{
     permissions::ActionContext,
     sessions::{ArtifactId, ArtifactName, ArtifactReplacement, ArtifactSource, PublishedFile},
 };
-use nessa_auth::domain::{AppNamespace, Owner};
+use nessa_auth_ports::domain::{AppNamespace, Owner};
 use nessa_conversation_core::ConversationId;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]

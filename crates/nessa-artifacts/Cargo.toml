@@ -12,7 +12,7 @@ test-support = []
 
 [dependencies]
 nessa-artifacts-core = { path = "../nessa-artifacts-core" }
-nessa-auth = { path = "../nessa-auth" }
+nessa-auth-ports = { path = "../nessa-auth-ports" }
 nessa-local-storage = { path = "../nessa-local-storage" }
 nessa-conversation-core = { path = "../nessa-conversation-core" }
 nessa-agent-domain = { path = "../nessa-agent-domain" }

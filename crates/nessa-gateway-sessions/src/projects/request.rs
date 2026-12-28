@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use nessa_auth::domain::{Owner, OwnerRef};
+use nessa_auth_ports::domain::{Owner, OwnerRef};
 use nessa_contract_sessions::shapes::{ProjectTwin as WireTwin, ProjectsCreateParams};
 use nessa_conversation::domain::{
     ChannelDefaults, ChannelId, ChannelName, ChannelNotes, ChannelPath, ChannelRequest,

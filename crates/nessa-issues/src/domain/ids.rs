@@ -1,4 +1,4 @@
-use nessa_auth::domain::PrincipalId;
+use nessa_auth_ports::domain::PrincipalId;
 use nessa_types::app_identity::ExtensionAppId;
 use std::fmt;
 

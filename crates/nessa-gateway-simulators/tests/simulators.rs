@@ -26,7 +26,7 @@ const PHONE: &str = "4F2E1B6A-0000-4000-8000-000000000001";
 
 struct Fixed;
 
-impl nessa_auth::application::ports::Clock for Fixed {
+impl nessa_auth_ports::application::ports::Clock for Fixed {
     fn unix_milliseconds(&self) -> u64 {
         7
     }

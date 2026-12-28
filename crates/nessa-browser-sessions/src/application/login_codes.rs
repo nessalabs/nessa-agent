@@ -1,7 +1,7 @@
 use crate::domain::value_objects::{
     LoginCode, LoginGrant, LOGIN_CODE_SECONDS, WINDOW_CREDENTIAL_SECONDS,
 };
-use nessa_auth::application::{
+use nessa_auth_ports::application::{
     credential_admin::{
         CredentialAdminError, IssueCredentialOutcome, IssueWindowRequest, WindowCredentials,
     },

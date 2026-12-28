@@ -3275,7 +3275,7 @@
         },
         "items": {
           "type": "array",
-          "x-whole": "crates/nessa-auth/src/domain/org_statement.rs#MAX_ORG_KEYS",
+          "x-whole": "crates/nessa-auth-ports/src/domain/org_statement.rs#MAX_ORG_KEYS",
           "minItems": 1,
           "maxItems": 4,
           "items": {

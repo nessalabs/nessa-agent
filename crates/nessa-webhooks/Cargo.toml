@@ -15,7 +15,7 @@ test-support = ["dep:rcgen", "dep:time"]
 [dependencies]
 nessa-routing-core = { path = "../nessa-routing-core" }
 nessa-https-archives = { path = "../nessa-https-archives" }
-nessa-auth = { path = "../nessa-auth" }
+nessa-auth-ports = { path = "../nessa-auth-ports" }
 nessa-data = { path = "../nessa-data", features = ["encryption"] }
 nessa-local-storage = { path = "../nessa-local-storage" }
 nessa-conversation-core = { path = "../nessa-conversation-core" }

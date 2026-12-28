@@ -5,7 +5,7 @@ use nessa_agent_ports::agent_execution::{
     providers::ProviderIdentity,
     sessions::{ProviderContext, SessionChange, SessionSaveUnit, SessionStorage},
 };
-use nessa_auth::application::credential_admin::CredentialAdmin;
+use nessa_auth_ports::application::credential_admin::CredentialAdmin;
 use nessa_contract_sessions::limits::{MAX_RECORD_PAGE_PAYLOAD_BYTES, MAX_RECORD_PAGE_RECORDS};
 use nessa_conversation::application::{
     PrincipalRecordReadSource, PrincipalRecordScope, RecordReadError, RecordReadFuture,

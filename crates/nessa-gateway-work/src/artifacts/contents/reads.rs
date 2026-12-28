@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use async_trait::async_trait;
 use nessa_artifacts::domain::{ArtifactCommentLimits, CommentId};
-use nessa_auth::domain::PrincipalId;
+use nessa_auth_ports::domain::PrincipalId;
 use nessa_chat_artifacts::artifact_wire::{
     artifact_people, comments_told, name_artifacts, people_in, reply_told, version_told,
 };

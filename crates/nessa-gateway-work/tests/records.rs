@@ -6,7 +6,7 @@ use nessa_app_package::{
     MAX_RECORD_KEY_BYTES,
 };
 use nessa_apps_core::record::{MAX_RECORDS, MAX_RECORD_BYTES};
-use nessa_auth::domain::PrincipalId;
+use nessa_auth_ports::domain::PrincipalId;
 use nessa_gateway_frame::testing::{connected, person, KeptEnds, StandInGate, StandInWire, Told};
 use nessa_gateway_frame::{AdmittedAs, LaneSizes, Lanes, Refusal, WayIn};
 use nessa_gateway_frame_core::Happened;

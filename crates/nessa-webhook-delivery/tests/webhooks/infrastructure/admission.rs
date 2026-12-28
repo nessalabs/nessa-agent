@@ -1,5 +1,9 @@
 use crate::webhooks::application::{AdmissionFailure, AdmitDelivery};
-use nessa_auth::{
+use nessa_auth_adapters::{
+    cedar::CedarPolicyEvaluator,
+    local::{BootstrapRequest, SignInStore},
+};
+use nessa_auth_ports::{
     application::{
         credential_admin::{
             CredentialIssuePurpose, IssueCredentialRequest, RevokeCredentialRequest,
@@ -11,10 +15,6 @@ use nessa_auth::{
         ports::{AccessReader, Clock},
     },
     domain::{CredentialId, OrganizationId, PrincipalId, Resource, ResourceId},
-};
-use nessa_auth_adapters::{
-    cedar::CedarPolicyEvaluator,
-    local::{BootstrapRequest, SignInStore},
 };
 use nessa_conversation::domain::Creation;
 use nessa_conversation::{
@@ -142,7 +142,7 @@ impl Fixture {
                 .create(Conversation::new(
                     id.clone(),
                     Creation::new(
-                        nessa_auth::domain::Owner::person(org.clone(), owner.clone()),
+                        nessa_auth_ports::domain::Owner::person(org.clone(), owner.clone()),
                         owner.clone(),
                         "test".into(),
                         format!("create-{id}"),
@@ -284,13 +284,15 @@ async fn webhook_cedar_subject_has_no_send_or_owner_authority() {
     let f = Fixture::new().await;
     let metadata = f.grants.load(&f.a).await.unwrap().unwrap();
     let snapshot = f.credentials.read(&f.target.credential).await.unwrap();
-    let owner =
-        nessa_auth::domain::Owner::person(f.target.organization.clone(), f.target.owner.clone());
+    let owner = nessa_auth_ports::domain::Owner::person(
+        f.target.organization.clone(),
+        f.target.owner.clone(),
+    );
     for action in AccessAction::ALL {
         let resource = match action {
             AccessAction::List | AccessAction::Write => AccessResource::Catalogue {
                 owner: &owner,
-                app_namespace: &nessa_auth::domain::AppNamespace::DEFAULT,
+                app_namespace: &nessa_auth_ports::domain::AppNamespace::DEFAULT,
             },
             AccessAction::WorkspaceRead | AccessAction::WorkspaceControl => {
                 AccessResource::Workspace {
