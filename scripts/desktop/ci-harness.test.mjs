@@ -81,7 +81,15 @@ test("local and CI aggregate the same named frontend and native checks", () => {
     workflow,
     /run: node scripts\/rust-packages\.mjs tested node scripts\/cargo-test-parallel\.mjs --concurrency 2 --partition \$\{\{ matrix\.partition \}\} -- CRATES\r?\n\s+timeout-minutes: \d+\r?\n/,
   )
-  assert.doesNotMatch(workflow, /rust-packages\.mjs tested cargo test\b/)
+  assert.doesNotMatch(workflow, /rust-packages\.mjs tested cargo test\b(?! --doc\b)/)
+  assert.match(
+    workflow,
+    /node scripts\/rust-packages\.mjs tested cargo nextest run --profile ci /,
+  )
+  assert.match(
+    workflow,
+    /node scripts\/rust-packages\.mjs tested cargo test --doc CRATES/,
+  )
   assert.match(
     workflow,
     /run: node scripts\/rust-packages\.mjs tested node scripts\/cargo-test-parallel\.mjs --concurrency 2 --partition \$\{\{ matrix\.partition \}\} -- CRATES\r?\n/,
