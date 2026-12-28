@@ -161,7 +161,10 @@ impl ConversationService {
         &self,
         audit: Arc<dyn crate::application::WindowControlAudit>,
     ) {
-        let _ = self.inner.tools.window_control_audit.set(audit);
+        assert!(
+            self.inner.tools.window_control_audit.set(audit).is_ok(),
+            "window_control_audit wired once"
+        );
     }
 
     pub async fn control_window(

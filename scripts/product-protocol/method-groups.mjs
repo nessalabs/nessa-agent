@@ -30,23 +30,3 @@ export function methodGroups({ methods, handshakeMethod, names }) {
   }
   return { groups, plugins, pluginFollows, internal }
 }
-
-const table = (groups) =>
-  `{ ${Object.entries(groups)
-    .map(([group, calls]) => `${group}: ${JSON.stringify(calls)}`)
-    .join(", ")} } as const`
-
-export function typescriptGroups({ groups, plugins, pluginFollows, internal }) {
-  return `/** Every call of the client by its group, with the method it sends. */
-export const productGroups = ${table(groups)}
-
-/** The calls a plugin may make: the methods that name a right, or that are every caller's. */
-export const pluginGroups = ${table(plugins)}
-
-/** What a plugin may follow: the follows that name a right. */
-export const pluginFollows = ${table(pluginFollows)}
-
-/** The methods no group has, and what uses them. */
-export const internalMethods = ${JSON.stringify(internal)} as const
-`
-}

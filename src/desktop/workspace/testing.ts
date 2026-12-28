@@ -132,6 +132,12 @@ export function fakeSource(index: WorkspaceIndex = testIndex()): FakeSource {
       summaries.set(update.session.id, update.session)
       archived.delete(update.session.id)
     }
+    if (update.kind === "sessions") {
+      for (const session of update.sessions) {
+        summaries.set(session.id, session)
+        archived.delete(session.id)
+      }
+    }
     if (
       update.kind === "transcript" &&
       update.transcript.revision >

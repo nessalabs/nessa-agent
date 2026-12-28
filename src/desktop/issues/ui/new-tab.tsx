@@ -397,7 +397,12 @@ function askFirst(general: boolean, rows: readonly NewTabRow[]): readonly NewTab
   return ask ? [ask, ...rows.filter((row) => row !== ask)] : rows
 }
 
-const openStatuses = new Set(["backlog", "todo", "working", "review"])
+const openStatuses: ReadonlySet<string> = new Set([
+  "backlog",
+  "todo",
+  "working",
+  "review",
+])
 
 function useOpenTasks(project: string): number {
   const copy = useWorkspaceSelector((root) =>

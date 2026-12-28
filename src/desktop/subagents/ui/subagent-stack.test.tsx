@@ -10,12 +10,13 @@ import {
   type SubagentRead,
   type SubagentSource,
 } from "../application/ports"
-import { clearSubagentChoices, selectedSubagent } from "../application/selection"
+import { createSubagentSelection, type SubagentSelection } from "../application/selection"
 import type { Subagent, SubagentActivity } from "../model/subagent"
 import { SubagentStackAccessory } from "./subagent-stack"
 
 let root: Root
 let host: HTMLDivElement
+let selection: SubagentSelection
 
 beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -52,13 +53,12 @@ beforeEach(() => {
   host = document.createElement("div")
   document.body.append(host)
   root = createRoot(host)
-  clearSubagentChoices()
+  selection = createSubagentSelection()
 })
 
 afterEach(async () => {
   await act(async () => root.unmount())
   host.remove()
-  clearSubagentChoices()
   vi.unstubAllGlobals()
 })
 
@@ -96,7 +96,7 @@ async function render(
 ) {
   await act(async () =>
     root.render(
-      <SubagentsProvider source={source(read)}>
+      <SubagentsProvider source={source(read)} selection={selection}>
         <div
           onClick={() => {
             host.dataset.headerClick = "yes"
@@ -135,6 +135,7 @@ describe("the pane header's subagents", () => {
             },
             subscribe: () => () => {},
           }}
+          selection={selection}
         >
           <SubagentStackAccessory sessionId="b" openWidget={() => {}} />
         </SubagentsProvider>,
@@ -180,7 +181,7 @@ describe("the pane header's subagents", () => {
     const stack = host.querySelector<HTMLButtonElement>("[data-subagent-stack]")
     await act(async () => stack?.click())
     expect(opened).toEqual([[{ plugin: subagentsPluginId, id: "a" }, "panel"]])
-    expect(selectedSubagent("a")).toBeNull()
+    expect(selection.selected("a")).toBeNull()
     expect(host.dataset.headerClick).toBeUndefined()
   })
 })

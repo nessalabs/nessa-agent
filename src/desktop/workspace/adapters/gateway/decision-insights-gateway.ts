@@ -300,33 +300,50 @@ export function decisionInsightsGateway({
     refreshQueues()
     notify()
   }
+  const noteSession = (
+    session: Extract<WorkspaceUpdate, { kind: "session" }>["session"],
+  ) => {
+    const gatewayId = session.gatewayId ?? chats.runsOn(session.id).gatewayId
+    if (!matchesWorkspace(gatewayId)) return undefined
+    const nextAskId = session.ask?.askId
+    const nextShownAtMs = session.ask?.shownAtMs
+    const nextScreeningDeadlineMs = session.ask?.screeningDeadlineMs
+    const nextUpdatedAt = session.updatedAt
+    const previous = seenSessions.get(session.id)
+    seenSessions.set(session.id, {
+      askId: nextAskId,
+      shownAtMs: nextShownAtMs,
+      screeningDeadlineMs: nextScreeningDeadlineMs,
+      updatedAt: nextUpdatedAt,
+    })
+    if (
+      previous !== undefined &&
+      previous.askId === nextAskId &&
+      previous.shownAtMs === nextShownAtMs &&
+      previous.screeningDeadlineMs === nextScreeningDeadlineMs &&
+      previous.updatedAt === nextUpdatedAt
+    ) {
+      return undefined
+    }
+    return gatewayId
+  }
   const onWorkspaceUpdate = (update: WorkspaceUpdate) => {
     switch (update.kind) {
       case "session": {
-        const gatewayId =
-          update.session.gatewayId ?? chats.runsOn(update.session.id).gatewayId
-        if (!matchesWorkspace(gatewayId)) return
-        const nextAskId = update.session.ask?.askId
-        const nextShownAtMs = update.session.ask?.shownAtMs
-        const nextScreeningDeadlineMs = update.session.ask?.screeningDeadlineMs
-        const nextUpdatedAt = update.session.updatedAt
-        const previous = seenSessions.get(update.session.id)
-        seenSessions.set(update.session.id, {
-          askId: nextAskId,
-          shownAtMs: nextShownAtMs,
-          screeningDeadlineMs: nextScreeningDeadlineMs,
-          updatedAt: nextUpdatedAt,
-        })
-        if (
-          previous !== undefined &&
-          previous.askId === nextAskId &&
-          previous.shownAtMs === nextShownAtMs &&
-          previous.screeningDeadlineMs === nextScreeningDeadlineMs &&
-          previous.updatedAt === nextUpdatedAt
-        ) {
-          return
-        }
+        const gatewayId = noteSession(update.session)
+        if (!gatewayId) return
         refreshQueue(gatewayId)
+        notify()
+        return
+      }
+      case "sessions": {
+        const changed = new Set<string>()
+        for (const session of update.sessions) {
+          const gatewayId = noteSession(session)
+          if (gatewayId) changed.add(gatewayId)
+        }
+        if (changed.size === 0) return
+        for (const gatewayId of changed) refreshQueue(gatewayId)
         notify()
         return
       }

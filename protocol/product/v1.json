@@ -22870,10 +22870,32 @@
         "sizes": {
           "$ref": "#/$defs/AwsSetupSizes",
           "description": "The sizes written into the CloudFormation file."
+        },
+        "signIn": {
+          "$ref": "#/$defs/AwsSetupSignIn",
+          "description": "The company's own sign-in. Absent: the stack makes accounts for the team in AWS."
         }
       },
       "required": ["gatewayAddress", "adminEmail", "sizes"],
       "description": "What the admin fills in for a first setup."
+    },
+    "AwsSetupSignIn": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "issuer": {
+          "type": "string",
+          "description": "The https address of the company's OpenID Connect sign-in.",
+          "minLength": 1
+        },
+        "clientId": {
+          "type": "string",
+          "description": "The client id Nessa has there. It has no secret.",
+          "minLength": 1
+        }
+      },
+      "required": ["issuer", "clientId"],
+      "description": "A sign-in the company already has, such as Okta or Microsoft Entra."
     },
     "AwsGatewaySize": {
       "type": "string",
@@ -23053,6 +23075,11 @@
         "recorded": {
           "type": "boolean",
           "description": "Whether the stack made the name's DNS record. When false, the name must be pointed at pointAt by hand."
+        },
+        "issuer": {
+          "type": "string",
+          "description": "The company's own sign-in the stack uses, absent when it made accounts in AWS.",
+          "minLength": 1
         }
       },
       "required": ["recorded"],

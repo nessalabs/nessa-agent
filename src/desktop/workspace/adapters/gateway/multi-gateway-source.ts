@@ -156,6 +156,19 @@ export function multiGatewaySource(
         const session = qualifySession(gatewayId, update.session)
         return keep(rowHeard(rows, routes(), { kind: "session", session }))
       }
+      case "sessions": {
+        const currentRoutes = routes()
+        const sessions: SessionSummary[] = []
+        for (const incoming of update.sessions) {
+          const session = qualifySession(gatewayId, incoming)
+          const heard = keep(rowHeard(rows, currentRoutes, { kind: "session", session }))
+          if (heard?.kind === "session") sessions.push(heard.session)
+        }
+        if (sessions.length === 0) return null
+        return sessions.length === 1
+          ? { kind: "session", session: sessions[0] }
+          : { kind: "sessions", sessions }
+      }
       case "session-removed": {
         const sessionId = qualifyEntityId(gatewayId, update.sessionId)
         return keep(rowHeard(rows, routes(), { ...update, sessionId }))
@@ -368,8 +381,11 @@ export function multiGatewaySource(
       const follow = () => {
         const before = followed
         followed = routes()
-        for (const session of keep(chatsMoved(rows, before, followed)))
-          listener({ kind: "session", session })
+        const movedSessions = keep(chatsMoved(rows, before, followed))
+        if (movedSessions.length === 1)
+          listener({ kind: "session", session: movedSessions[0] })
+        else if (movedSessions.length > 1)
+          listener({ kind: "sessions", sessions: movedSessions })
         const moved = movedBetween(before, followed)
         if (kept !== null && moved.includes(kept)) followKept()
         return moved.length > 0

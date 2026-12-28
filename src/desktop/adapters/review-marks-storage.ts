@@ -29,7 +29,6 @@ export function withReviewMark(
 
 const reviewMarks = storedPreference<readonly string[]>({
   key: "nessa.changes.reviewMarks",
-  event: "nessa:review-marks",
   parse: parseReviewMarks,
   serialize: (marks) => JSON.stringify(marks),
 })

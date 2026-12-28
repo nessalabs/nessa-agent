@@ -14,12 +14,8 @@ import { coverRegion } from "../../../ui/cover"
 import { IconButton } from "../../../ui/icon-button"
 import type { DesktopIconRole } from "../../../ui/icons"
 import { focusInFront, performanceFocusClock } from "../../adapters/dom/focus"
-import {
-  libraryToOpen,
-  openLibraryEventName,
-  type LibraryOpening,
-} from "../../../library/open-library"
-import { openPlaceEventName, placeToOpen } from "../../adapters/open-place"
+import { desktopEventBus } from "../../../adapters/desktop-event-bus"
+import type { LibraryOpening } from "../../../library/open-library"
 import { useWorkspaceStore } from "../../adapters/store/hooks"
 import { selectChannelCreation, selectInFront } from "../../adapters/store/selectors"
 import { sameContent } from "../../application/workspace-state"
@@ -92,19 +88,15 @@ export function useSidebarViewState(
     })
   }, [store, places, dispatch])
   useEffect(() => {
-    const open = (event: Event) => {
-      const place = placeToOpen(event)
-      if (place) dispatch({ type: "pick", place })
-    }
-    const showLibrary = (event: Event) => {
-      const at = libraryToOpen(event)
-      if (at) dispatch({ type: "showLibrary", at: { ...at } })
-    }
-    window.addEventListener(openPlaceEventName, open)
-    window.addEventListener(openLibraryEventName, showLibrary)
+    const stopPlace = desktopEventBus.on("open-place", (place) => {
+      dispatch({ type: "pick", place })
+    })
+    const stopLibrary = desktopEventBus.on("open-library", (at) => {
+      dispatch({ type: "showLibrary", at: { ...at } })
+    })
     return () => {
-      window.removeEventListener(openPlaceEventName, open)
-      window.removeEventListener(openLibraryEventName, showLibrary)
+      stopPlace()
+      stopLibrary()
     }
   }, [dispatch])
   return useMemo(() => ({ state, dispatch }), [state, dispatch])

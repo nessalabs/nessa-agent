@@ -18,6 +18,7 @@ import { GATEWAY_NOW_MS, view } from "../../adapters/gateway/fake-gateway"
 import { workspaceActions } from "../../adapters/store/slice"
 import { ClockProvider } from "../../../../clock"
 import { ClipboardProvider } from "../../../../conversation"
+import { desktopEventBus } from "../../../adapters/desktop-event-bus"
 import {
   emptyTranscript,
   type Transcript as TranscriptValue,
@@ -452,9 +453,7 @@ describe("a transcript", () => {
       approvals: [],
     }
     const opened: unknown[] = []
-    const onOpen = (event: Event) =>
-      opened.push((event as CustomEvent<{ tab?: string }>).detail.tab)
-    window.addEventListener("nessa:open-settings", onOpen)
+    const stop = desktopEventBus.on("open-settings", (at) => opened.push(at.tab))
     await shown(fakeSource(), stopped)
     const line = host.querySelector<HTMLElement>("[data-usage-stop]")
     expect(line?.dataset.usageStop).toBe("team")
@@ -463,7 +462,7 @@ describe("a transcript", () => {
     )
     expect(host.querySelector("[data-turn-terminal]")).toBeNull()
     await act(async () => line?.querySelector("button")?.click())
-    window.removeEventListener("nessa:open-settings", onOpen)
+    stop()
     expect(opened).toEqual(["usage"])
 
     act(() => root.unmount())
@@ -588,12 +587,11 @@ describe("a transcript", () => {
     expect(card()?.querySelectorAll("[data-question-list] li")).toHaveLength(2)
     expect(card()?.querySelector('input[type="radio"]')).toBeNull()
     const opened: unknown[] = []
-    const listen = (event: Event) => opened.push((event as CustomEvent).detail)
-    window.addEventListener("nessa:open-decisions", listen)
+    const stop = desktopEventBus.on("open-decisions", (target) => opened.push(target))
     await act(async () =>
       card()?.querySelector<HTMLButtonElement>("[data-question-answer]")?.click(),
     )
-    window.removeEventListener("nessa:open-decisions", listen)
+    stop()
     expect(opened).toEqual([{ sessionId: "b", askId: "k-place" }])
     expect(source.calls.filter((call) => call[0] === "answerQuestion")).toHaveLength(0)
   })

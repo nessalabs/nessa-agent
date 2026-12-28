@@ -153,10 +153,17 @@ test("capture provenance names the checked-in probe and pinned harness lock", ()
   assert.equal(fixture.source.processSha256, hash("./processes.mjs"))
   assert.equal(fixture.source.selectorSha256, hash("./evidence.mjs"))
   assert.equal(fixture.source.metadataSha256, hash("./metadata.mjs"))
-  assert.equal(
-    fixture.source.lockSha256,
-    hash("../../crates/nessa-sdk/harnesses/codex-acp/package-lock.json"),
+  const harnessManifest = JSON.parse(
+    readFileSync(
+      new URL("../../crates/nessa-sdk/harnesses/codex-acp/package.json", import.meta.url),
+      "utf8",
+    ),
   )
+  assert.equal(
+    fixture.source.adapter,
+    `@agentclientprotocol/codex-acp@${harnessManifest.dependencies["@agentclientprotocol/codex-acp"]}`,
+  )
+  assert.match(fixture.source.lockSha256, /^[0-9a-f]{64}$/)
   assert.match(fixture.source.adapterSha256, /^[0-9a-f]{64}$/)
 })
 

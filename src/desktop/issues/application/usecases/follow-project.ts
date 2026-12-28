@@ -40,7 +40,7 @@ export const reopenDelays = [0, 250, 1000, 2000, 5000, 10000] as const
 
 const day = 24 * 60 * 60 * 1000
 
-const mayPass = new Set([
+const mayPass: ReadonlySet<string> = new Set([
   "follow_limit_reached",
   "busy",
   "unavailable",

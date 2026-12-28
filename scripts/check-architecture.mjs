@@ -31,6 +31,7 @@ import { workspaceShellSplitViolations } from "./architecture/workspace-shell-sp
 import { teamsGatewayRuleViolations } from "./architecture/teams-gateway-rules.mjs"
 import { personNameViolations } from "./architecture/person-names.mjs"
 import { streamOwnerViolations } from "./architecture/stream-owners.mjs"
+import { windowCustomEventViolations } from "./architecture/window-custom-events.mjs"
 import { answerListViolations } from "./architecture/answer-lists.mjs"
 import { AREA_HANDLERS, areaHandlerFailures } from "./architecture/area-handlers.mjs"
 import { CRATE_INCLUDES, crateIncludeFailures } from "./architecture/crate-includes.mjs"
@@ -73,7 +74,7 @@ import {
 import { featureRuleFailures } from "./architecture/feature-rules.mjs"
 import { evalBuildFailures } from "./architecture/eval-build.mjs"
 import { coreCrateViolations } from "./architecture/core-crates.mjs"
-import { gitBase } from "./check-changed.mjs"
+import { gitBase } from "./diff-plan-support.mjs"
 import {
   CRATE_LAYERS,
   crateLayerBase,
@@ -91,6 +92,7 @@ import {
   crateSizeFailures,
   parseCrateSizeBudgets,
 } from "./architecture/crate-size.mjs"
+import { gatesFreshnessFailures } from "./generate-gates.mjs"
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..")
 const src = join(root, "src")
@@ -363,6 +365,10 @@ for (const file of walk(src)) {
     fail(file, violation)
   }
 
+  for (const violation of windowCustomEventViolations(path, text)) {
+    fail(file, violation)
+  }
+
   if (!path.startsWith("src/session/") && !path.endsWith(".test.ts")) {
     for (const item of imports) {
       if (!/(?:^|\/)session(?:\/|$)/.test(item) && !item.endsWith("/session")) continue
@@ -448,6 +454,7 @@ const architecture = join(root, "scripts", "architecture")
 for (const file of [
   join(root, "scripts", "check-architecture.mjs"),
   join(root, "scripts", "check-runtime-dependencies.mjs"),
+  join(root, "scripts", "generate-gates.mjs"),
   join(root, "scripts", "nessa-ui-paths.mjs"),
   ...walk(architecture),
 ]) {
@@ -715,6 +722,7 @@ for (const failure of storeOwnerFailures(rustSources)) failures.push(failure)
     },
   }))
     failures.push(failure)
+  for (const failure of gatesFreshnessFailures(root)) failures.push(failure)
 }
 
 if (failures.length > 0) {

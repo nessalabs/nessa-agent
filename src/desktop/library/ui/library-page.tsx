@@ -54,7 +54,6 @@ import "./library.css"
 
 export const layoutPreference = storedPreference<LibraryLayout>({
   key: "nessa.desktop.library-layout",
-  event: "nessa:library-layout",
   parse: (stored) => (stored === "list" ? "list" : "grid"),
   serialize: (layout) => layout,
 })

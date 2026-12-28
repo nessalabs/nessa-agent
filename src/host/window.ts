@@ -1175,85 +1175,90 @@ export interface OutputWindowFile {
 const ASK = "output-window:ask"
 const FILE = "output-window:file"
 const OPENER = "desktop"
-const pending = new Map<string, OutputWindowFile>()
-let answering: Promise<void> | undefined
 
 export function outputWindowLabel(token: string): string {
   return `output-${token}`
 }
 
-export async function openOutputWindow(file: OutputWindowFile): Promise<void> {
-  const token = crypto.randomUUID()
-  pending.set(token, file)
-  try {
-    await answerAsks()
-    const url = `/output.html#${token}`
-    if (inTauri) {
-      const { WebviewWindow } = await import("@tauri-apps/api/webviewWindow")
-      const opened = new WebviewWindow(outputWindowLabel(token), {
-        url,
-        title: file.name,
-        width: 960,
-        height: 720,
-        minWidth: 360,
-        minHeight: 240,
-      })
-      await new Promise<void>((resolve, reject) => {
-        void opened.once("tauri://created", () => resolve())
-        void opened.once("tauri://error", (event) =>
-          reject(new Error(String(event.payload))),
+export function createOutputWindowOpener(): (file: OutputWindowFile) => Promise<void> {
+  const pending = new Map<string, OutputWindowFile>()
+  let answering: Promise<void> | undefined
+
+  function take(token: unknown): OutputWindowFile | undefined {
+    if (typeof token !== "string") return undefined
+    const file = pending.get(token)
+    pending.delete(token)
+    return file
+  }
+
+  function answerAsks(): Promise<void> {
+    answering ??= (async () => {
+      if (inTauri) {
+        const { listen, emitTo } = await import("@tauri-apps/api/event")
+        await listen<unknown>(
+          ASK,
+          ({ payload }) => {
+            const token = isRecord(payload) ? payload.token : undefined
+            const file = take(token)
+            void emitTo(outputWindowLabel(String(token)), FILE, {
+              token,
+              file: file && {
+                name: file.name,
+                mimeType: file.mimeType,
+                bytes: toBase64(file.bytes),
+              },
+            })
+          },
+          { target: { kind: "WebviewWindow", label: OPENER } },
+        )
+        return
+      }
+      window.addEventListener("message", (event) => {
+        if (event.origin !== window.location.origin || !isRecord(event.data)) return
+        if (event.data.kind !== ASK || !event.source) return
+        const file = take(event.data.token)
+        ;(event.source as Window).postMessage(
+          { kind: FILE, token: event.data.token, file },
+          window.location.origin,
         )
       })
-    } else if (!window.open(url, "_blank", "popup,width=960,height=720")) {
-      throw new Error("The window was not allowed to open")
+    })()
+    return answering
+  }
+
+  return async function openOutputWindow(file: OutputWindowFile): Promise<void> {
+    const token = crypto.randomUUID()
+    pending.set(token, file)
+    try {
+      await answerAsks()
+      const url = `/output.html#${token}`
+      if (inTauri) {
+        const { WebviewWindow } = await import("@tauri-apps/api/webviewWindow")
+        const opened = new WebviewWindow(outputWindowLabel(token), {
+          url,
+          title: file.name,
+          width: 960,
+          height: 720,
+          minWidth: 360,
+          minHeight: 240,
+        })
+        await new Promise<void>((resolve, reject) => {
+          void opened.once("tauri://created", () => resolve())
+          void opened.once("tauri://error", (event) =>
+            reject(new Error(String(event.payload))),
+          )
+        })
+      } else if (!window.open(url, "_blank", "popup,width=960,height=720")) {
+        throw new Error("The window was not allowed to open")
+      }
+    } catch (error) {
+      pending.delete(token)
+      throw error
     }
-  } catch (error) {
-    pending.delete(token)
-    throw error
   }
 }
 
-function take(token: unknown): OutputWindowFile | undefined {
-  if (typeof token !== "string") return undefined
-  const file = pending.get(token)
-  pending.delete(token)
-  return file
-}
-
-function answerAsks(): Promise<void> {
-  answering ??= (async () => {
-    if (inTauri) {
-      const { listen, emitTo } = await import("@tauri-apps/api/event")
-      await listen<unknown>(
-        ASK,
-        ({ payload }) => {
-          const token = isRecord(payload) ? payload.token : undefined
-          const file = take(token)
-          void emitTo(outputWindowLabel(String(token)), FILE, {
-            token,
-            file: file && {
-              name: file.name,
-              mimeType: file.mimeType,
-              bytes: toBase64(file.bytes),
-            },
-          })
-        },
-        { target: { kind: "WebviewWindow", label: OPENER } },
-      )
-      return
-    }
-    window.addEventListener("message", (event) => {
-      if (event.origin !== window.location.origin || !isRecord(event.data)) return
-      if (event.data.kind !== ASK || !event.source) return
-      const file = take(event.data.token)
-      ;(event.source as Window).postMessage(
-        { kind: FILE, token: event.data.token, file },
-        window.location.origin,
-      )
-    })
-  })()
-  return answering
-}
+export const openOutputWindow = createOutputWindowOpener()
 
 export async function receiveOutputFile(
   token: string,

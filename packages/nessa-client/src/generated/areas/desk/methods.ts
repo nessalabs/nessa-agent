@@ -1,0 +1,324 @@
+/* eslint-disable */
+/* Generated from protocol/product/manifest.json. Do not edit. */
+import type {
+  FollowsStopParams,
+  GatewayDrainResult,
+  GatewayGetActivityResult,
+  GatewayGetReachResult,
+  GatewaySetAutoContinueParams,
+  GatewaySetAutoContinueResult,
+  PreviewOpenResult,
+  PreviewsOpenParams,
+  ServerHealthResult,
+  TerminalResumeState,
+  TerminalViewParams,
+  TerminalsCloseParams,
+  TerminalsDeleteSavedParams,
+  TerminalsDetachParams,
+  TerminalsGetHistoryParams,
+  TerminalsGetTextParams,
+  TerminalsGetTextResult,
+  TerminalsListResult,
+  TerminalsOpenParams,
+  TerminalsOpenResult,
+  TerminalsRenameParams,
+  TerminalsSetResumeSettingsParams,
+  TerminalsWriteParams,
+  WindowAnswerParams,
+  WindowAnswerResult,
+  WindowArrangeParams,
+  WindowClosePaneParams,
+  WindowOpenTabParams,
+  WindowOpenTabResult,
+  WindowPublishParams,
+  WindowPublishResult,
+  WindowShowParams,
+  WindowShowResult,
+  WorkspaceControlResult,
+  WorkspaceReadResult,
+} from "./types.js"
+import type {
+  ConnectionAuthenticateParams,
+  ConnectionReady,
+  ConnectionRefreshParams,
+  EmptyResult,
+} from "../shared/types.js"
+
+export interface AreaMethods {
+  "connection.authenticate": {
+    params: ConnectionAuthenticateParams
+    result: ConnectionReady
+  }
+  "connection.get": { params: Record<string, never>; result: ConnectionReady }
+  "connection.refresh": { params: ConnectionRefreshParams; result: ConnectionReady }
+  "gateway.getHealth": {
+    params: Record<string, never>
+    result: ServerHealthResult
+    errors: never
+  }
+  "gateway.getReach": {
+    params: Record<string, never>
+    result: GatewayGetReachResult
+    errors: never
+  }
+  "gateway.getActivity": {
+    params: Record<string, never>
+    result: GatewayGetActivityResult
+    errors: never
+  }
+  "gateway.drain": {
+    params: Record<string, never>
+    result: GatewayDrainResult
+    errors: never
+  }
+  "gateway.reopen": { params: Record<string, never>; result: EmptyResult; errors: never }
+  "window.openTab": { params: WindowOpenTabParams; result: WindowOpenTabResult }
+  "window.show": {
+    params: WindowShowParams
+    result: WindowShowResult
+    errors: "not_found"
+  }
+  "follows.stop": { params: FollowsStopParams; result: EmptyResult; errors: never }
+  "gateway.setAutoContinue": {
+    params: Omit<GatewaySetAutoContinueParams, "requestId">
+    result: GatewaySetAutoContinueResult
+    requestId: true
+    errors: never
+  }
+  "window.publish": {
+    params: WindowPublishParams
+    result: WindowPublishResult
+    errors: never
+  }
+  "window.answer": {
+    params: WindowAnswerParams
+    result: WindowAnswerResult
+    errors: never
+  }
+  "window.get": {
+    params: Record<string, never>
+    result: WorkspaceReadResult
+    errors: never
+  }
+  "window.arrange": {
+    params: WindowArrangeParams
+    result: WorkspaceControlResult
+    errors:
+      | "session_not_found"
+      | "window_unavailable"
+      | "window_busy"
+      | "window_not_answering"
+      | "audit_unavailable"
+      | "session_not_listed"
+      | "not_on_screen"
+      | "tab_not_found"
+      | "no_session_list"
+      | "no_session_focused"
+      | "no_room"
+      | "covered"
+  }
+  "window.closePane": {
+    params: WindowClosePaneParams
+    result: WorkspaceControlResult
+    errors:
+      | "session_not_found"
+      | "window_unavailable"
+      | "window_busy"
+      | "window_not_answering"
+      | "audit_unavailable"
+      | "session_not_listed"
+      | "not_on_screen"
+      | "tab_not_found"
+      | "no_session_list"
+      | "no_session_focused"
+      | "no_room"
+      | "covered"
+  }
+  "previews.open": {
+    params: PreviewsOpenParams
+    result: PreviewOpenResult
+    errors: "preview_unavailable" | "preview_service_unavailable" | "preview_limit"
+  }
+  "terminals.open": {
+    params: Omit<TerminalsOpenParams, "requestId">
+    result: TerminalsOpenResult
+    requestId: true
+    errors:
+      | "project_not_found"
+      | "session_not_found"
+      | "terminal_folder_missing"
+      | "terminal_limit_reached"
+      | "terminal_start_failed"
+      | "terminal_not_found"
+  }
+  "terminals.list": {
+    params: Record<string, never>
+    result: TerminalsListResult
+    errors: never
+  }
+  "terminals.attach": {
+    params: TerminalViewParams
+    result: EmptyResult
+    errors: "terminal_not_found" | "terminal_limit_reached"
+  }
+  "terminals.focus": {
+    params: TerminalViewParams
+    result: EmptyResult
+    errors: "terminal_not_found"
+  }
+  "terminals.fit": {
+    params: TerminalViewParams
+    result: EmptyResult
+    errors: "terminal_not_found"
+  }
+  "terminals.detach": {
+    params: TerminalsDetachParams
+    result: EmptyResult
+    errors: "terminal_not_found"
+  }
+  "terminals.write": {
+    params: TerminalsWriteParams
+    result: EmptyResult
+    errors: "terminal_not_found"
+  }
+  "terminals.getHistory": {
+    params: TerminalsGetHistoryParams
+    result: EmptyResult
+    errors: "terminal_not_found"
+  }
+  "terminals.getText": {
+    params: TerminalsGetTextParams
+    result: TerminalsGetTextResult
+    errors: "terminal_not_found" | "terminal_limit_reached"
+  }
+  "terminals.close": {
+    params: TerminalsCloseParams
+    result: EmptyResult
+    errors: "terminal_not_found" | "terminal_resume_unavailable"
+  }
+  "terminals.rename": {
+    params: TerminalsRenameParams
+    result: EmptyResult
+    errors: "terminal_not_found" | "terminal_closing" | "terminal_resume_unavailable"
+  }
+  "terminals.getResumeSettings": {
+    params: Record<string, never>
+    result: TerminalResumeState
+    errors: never
+  }
+  "terminals.setResumeSettings": {
+    params: TerminalsSetResumeSettingsParams
+    result: TerminalResumeState
+    errors:
+      | "terminal_resume_unavailable"
+      | "terminal_resume_rule_limit_reached"
+      | "terminal_resume_rule_invalid"
+  }
+  "terminals.deleteSaved": {
+    params: TerminalsDeleteSavedParams
+    result: TerminalResumeState
+    errors: "terminal_not_found" | "terminal_resume_unavailable"
+  }
+}
+
+export const areaMethodNames = {
+  ConnectionAuthenticate: "connection.authenticate",
+  ConnectionGet: "connection.get",
+  ConnectionRefresh: "connection.refresh",
+  GatewayGetHealth: "gateway.getHealth",
+  GatewayGetReach: "gateway.getReach",
+  GatewayGetActivity: "gateway.getActivity",
+  GatewayDrain: "gateway.drain",
+  GatewayReopen: "gateway.reopen",
+  WindowOpenTab: "window.openTab",
+  WindowShow: "window.show",
+  FollowsStop: "follows.stop",
+  GatewaySetAutoContinue: "gateway.setAutoContinue",
+  WindowPublish: "window.publish",
+  WindowAnswer: "window.answer",
+  WindowGet: "window.get",
+  WindowArrange: "window.arrange",
+  WindowClosePane: "window.closePane",
+  PreviewsOpen: "previews.open",
+  TerminalsOpen: "terminals.open",
+  TerminalsList: "terminals.list",
+  TerminalsAttach: "terminals.attach",
+  TerminalsFocus: "terminals.focus",
+  TerminalsFit: "terminals.fit",
+  TerminalsDetach: "terminals.detach",
+  TerminalsWrite: "terminals.write",
+  TerminalsGetHistory: "terminals.getHistory",
+  TerminalsGetText: "terminals.getText",
+  TerminalsClose: "terminals.close",
+  TerminalsRename: "terminals.rename",
+  TerminalsGetResumeSettings: "terminals.getResumeSettings",
+  TerminalsSetResumeSettings: "terminals.setResumeSettings",
+  TerminalsDeleteSaved: "terminals.deleteSaved",
+} as const
+export const areaReadyMethods = [
+  "connection.get",
+  "connection.refresh",
+  "gateway.getHealth",
+  "gateway.getReach",
+  "gateway.getActivity",
+  "gateway.drain",
+  "gateway.reopen",
+  "window.openTab",
+  "window.show",
+  "follows.stop",
+  "gateway.setAutoContinue",
+  "window.publish",
+  "window.answer",
+  "window.get",
+  "window.arrange",
+  "window.closePane",
+  "previews.open",
+  "terminals.open",
+  "terminals.list",
+  "terminals.attach",
+  "terminals.focus",
+  "terminals.fit",
+  "terminals.detach",
+  "terminals.write",
+  "terminals.getHistory",
+  "terminals.getText",
+  "terminals.close",
+  "terminals.rename",
+  "terminals.getResumeSettings",
+  "terminals.setResumeSettings",
+  "terminals.deleteSaved",
+] as const
+export const areaMethodGrants = {
+  "connection.authenticate": null,
+  "connection.get": null,
+  "connection.refresh": null,
+  "gateway.getHealth": "machines.read",
+  "gateway.getReach": "machines.read",
+  "gateway.getActivity": "machines.manage",
+  "gateway.drain": "machines.manage",
+  "gateway.reopen": "machines.manage",
+  "window.openTab": "window.change",
+  "window.show": "window.change",
+  "follows.stop": null,
+  "gateway.setAutoContinue": "machines.manage",
+  "window.publish": "window.change",
+  "window.answer": "window.change",
+  "window.get": "window.read",
+  "window.arrange": "window.change",
+  "window.closePane": "window.change",
+  "previews.open": "window.manage",
+  "terminals.open": "terminals.manage",
+  "terminals.list": "terminals.manage",
+  "terminals.attach": "terminals.manage",
+  "terminals.focus": "terminals.manage",
+  "terminals.fit": "terminals.manage",
+  "terminals.detach": "terminals.manage",
+  "terminals.write": "terminals.manage",
+  "terminals.getHistory": "terminals.manage",
+  "terminals.getText": "terminals.manage",
+  "terminals.close": "terminals.manage",
+  "terminals.rename": "terminals.manage",
+  "terminals.getResumeSettings": "terminals.manage",
+  "terminals.setResumeSettings": "terminals.manage",
+  "terminals.deleteSaved": "terminals.manage",
+} as const

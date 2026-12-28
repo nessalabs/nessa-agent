@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import { sendChatAnswer, stepChatApproval, useChatApproval } from "./access-approvals"
+import { useChatApproval, useChatApprovals } from "./access-approvals"
 import {
   atLeast,
   type ApprovalEvent,
@@ -81,22 +81,23 @@ export function AccessRequestHost<Ask extends AccessAsk>({
   raise: (mode: "auto" | "full") => Promise<RaiseOutcome>
   answer: (text: string) => Promise<boolean>
 }) {
+  const approvals = useChatApprovals()
   const approval = useChatApproval<Ask>(chat)
-  const dispatch = (event: ApprovalEvent<Ask>) => stepChatApproval(chat, event)
+  const dispatch = (event: ApprovalEvent<Ask>) => approvals.step(chat, event)
   const askId = ask?.askId
   const snapshot: ApprovalSnapshot = { askId, runsAt, underway, working, revision }
   const latest = useRef(snapshot)
   latest.current = snapshot
   useEffect(() => {
-    stepChatApproval<Ask>(chat, {
+    approvals.step<Ask>(chat, {
       kind: "snapshot",
       snapshot: { askId, runsAt, underway, working, revision },
     })
-  }, [chat, askId, runsAt, underway, working, revision])
+  }, [approvals, chat, askId, runsAt, underway, working, revision])
   useEffect(() => {
-    sendChatAnswer(chat, answer)
+    approvals.sendAnswer(chat, answer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chat, approval])
+  }, [approvals, chat, approval])
 
   const declined = useState<{ askId: string; failed: boolean } | null>(null)
   const [decline, setDecline] = declined

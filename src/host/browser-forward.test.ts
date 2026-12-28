@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest"
-import { acquireForward } from "./browser-forward"
+import { createBrowserForwards } from "./browser-forward"
 import { onBrowserForwardClosed, startBrowserForward, stopBrowserForward } from "./window"
 
 vi.mock("./window", () => ({
@@ -9,12 +9,13 @@ vi.mock("./window", () => ({
 }))
 
 it("lets a closed tab detach from a shared listener while another tab uses it", async () => {
+  const forwards = createBrowserForwards()
   const authorize = vi.fn(async () => ({
     endpoint: "wss://gateway.test",
     ticket: "test",
   }))
-  const first = acquireForward("same", 3000, authorize)
-  const second = acquireForward("same", 3000, authorize)
+  const first = forwards.acquire("same", 3000, authorize)
+  const second = forwards.acquire("same", 3000, authorize)
   expect(await Promise.all([first.local, second.local])).toEqual([51000, 51000])
   expect(authorize).toHaveBeenCalledOnce()
   expect(onBrowserForwardClosed).toHaveBeenCalledOnce()

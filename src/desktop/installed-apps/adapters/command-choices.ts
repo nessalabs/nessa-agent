@@ -9,7 +9,6 @@ import {
 
 const preference = storedPreference<readonly CommandChoice[]>({
   key: "nessa.desktop.plugin-commands",
-  event: "nessa:desktop-plugin-commands",
   parse: (stored) => parseCommandChoices(stored, isMac),
   serialize: JSON.stringify,
 })

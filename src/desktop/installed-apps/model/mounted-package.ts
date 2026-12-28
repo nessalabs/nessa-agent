@@ -53,7 +53,13 @@ const MIME_BY_EXT: Readonly<Record<string, string>> = {
   ".webm": "video/webm",
 }
 
-const FONT_EXTS = new Set([".woff", ".woff2", ".ttf", ".otf", ".eot"])
+const FONT_EXTS: ReadonlySet<string> = new Set([
+  ".woff",
+  ".woff2",
+  ".ttf",
+  ".otf",
+  ".eot",
+])
 
 function decodeBase64(encoded: string): Uint8Array<ArrayBuffer> {
   const binary = atob(encoded)
@@ -153,7 +159,7 @@ function escapeCloseTag(content: string, tag: "style" | "script"): string {
   return content.replace(pattern, `<\\/${tag}`)
 }
 
-const LINK_ONLY_ATTRS = new Set([
+const LINK_ONLY_ATTRS: ReadonlySet<string> = new Set([
   "rel",
   "href",
   "as",

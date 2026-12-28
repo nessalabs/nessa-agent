@@ -96,20 +96,24 @@ const sameChord = (a: Chord, b: Chord) =>
   Boolean(a.alt) === Boolean(b.alt) &&
   Boolean(a.control) === Boolean(b.control)
 
-const resolved = new Map<string, readonly Binding<TabCommand>[]>()
+const resolved: ReadonlyMap<string, readonly Binding<TabCommand>[]> = new Map(
+  (Object.keys(closeKeys) as TabSurface[]).flatMap((surface) =>
+    (Object.keys(tabKeys) as TabKind[]).map((kind) => {
+      const own = [...tabKeys[kind], ...closeKeys[surface]]
+      const keys = [
+        ...own,
+        ...pageKeys.filter(
+          (page) => !own.some((each) => sameChord(each.chord, page.chord)),
+        ),
+      ]
+      return [`${surface}:${kind}`, keys] as const
+    }),
+  ),
+)
 
 export function keysFor(
   kind: TabKind,
   surface: TabSurface = "window",
 ): readonly Binding<TabCommand>[] {
-  const key = `${surface}:${kind}`
-  const known = resolved.get(key)
-  if (known) return known
-  const own = [...tabKeys[kind], ...closeKeys[surface]]
-  const keys = [
-    ...own,
-    ...pageKeys.filter((page) => !own.some((each) => sameChord(each.chord, page.chord))),
-  ]
-  resolved.set(key, keys)
-  return keys
+  return resolved.get(`${surface}:${kind}`) ?? pageKeys
 }

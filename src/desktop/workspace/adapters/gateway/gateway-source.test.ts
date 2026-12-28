@@ -6389,4 +6389,43 @@ describe("the subscription after a model receipt", () => {
       },
     )
   })
+
+  describe("batched list frame publication", () => {
+    it("emits bounded sessions chunks of at most 128 for large list frames and skips unchanged frames", async () => {
+      const { gateway, source, updates, follow } = started()
+      follow()
+      await source.index()
+      updates.length = 0
+      const total = 300
+      for (let i = 0; i < total; i += 1) {
+        const id = `batch-${i}`
+        gateway.rows.set(id, row(id, { updatedAtMs: 20_000 + i }))
+      }
+      gateway.publishList()
+      await flush()
+      const sessionUpdates = updates.filter(
+        (update) => update.kind === "session" || update.kind === "sessions",
+      )
+      expect(sessionUpdates).toHaveLength(3)
+      const sizes = sessionUpdates.map((update) =>
+        update.kind === "sessions" ? update.sessions.length : 1,
+      )
+      expect(sizes).toEqual([128, 128, 44])
+      const emittedIds = sessionUpdates.flatMap((update) =>
+        update.kind === "sessions"
+          ? update.sessions.map((session) => session.id)
+          : [update.session.id],
+      )
+      expect(new Set(emittedIds).size).toBe(total)
+      updates.length = 0
+      gateway.publishList()
+      await flush()
+      expect(
+        updates.filter(
+          (update) => update.kind === "session" || update.kind === "sessions",
+        ),
+      ).toEqual([])
+      source.dispose()
+    })
+  })
 })

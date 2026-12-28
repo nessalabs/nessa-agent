@@ -72,6 +72,8 @@ jobs:
           tar -xz -C /usr/local/bin -f "$archive" actionlint
           rm -f "$archive"
       - run: actionlint
+      - name: Generated merge gates are fresh
+        run: node scripts/generate-gates.mjs --check
 
   # Everything below this is `rustc`, and a change that edits prose cannot make
   # any of it fail. This job is what lets such a change say so, and, for a
@@ -312,7 +314,7 @@ jobs:
           pnpm test
           pipx install cfn-lint==1.61.0
           cfn-lint template/nessa.template.json
-          shellcheck --shell=bash lib/boot/gateway-boot.sh
+          shellcheck --shell=bash lib/boot/gateway-boot.sh lib/boot/gateway-setup.sh
       - run: cargo test -p nessa-secrets
         if: ${{ !cancelled() }}
       - run: cargo clippy -p nessa-secrets --all-targets -- -D warnings

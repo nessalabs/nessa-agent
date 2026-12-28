@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { pathToFileURL } from "node:url"
 
-import { runScripts } from "./check-changed.mjs"
+import { runScripts } from "./diff-plan-support.mjs"
 
 export function runEach(scripts, run) {
   return scripts.filter((script) => run(script) !== 0)

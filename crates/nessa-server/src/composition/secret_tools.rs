@@ -44,7 +44,10 @@ impl SecretTools {
     }
 
     pub(super) fn attach(&self, service: ConversationService, runners: Runners) {
-        let _ = self.attached.set((service, Arc::new(runners)));
+        assert!(
+            self.attached.set((service, Arc::new(runners))).is_ok(),
+            "attached wired once"
+        );
     }
 }
 

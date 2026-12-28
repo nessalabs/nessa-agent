@@ -64,7 +64,10 @@ impl ConversationService {
     }
 
     pub fn bind_channel_work(&self, work: ChannelWorkStores) {
-        let _ = self.inner.moving.channel_work.set(work);
+        assert!(
+            self.inner.moving.channel_work.set(work).is_ok(),
+            "channel_work wired once"
+        );
     }
 
     pub fn owner_moves(&self) -> &OwnerMoves {
@@ -86,11 +89,17 @@ impl ConversationService {
     }
 
     pub fn bind_group_closure(&self, groups: Arc<dyn GroupClosureReader>) {
-        let _ = self.inner.moving.group_closure.set(groups);
+        assert!(
+            self.inner.moving.group_closure.set(groups).is_ok(),
+            "group_closure wired once"
+        );
     }
 
     pub fn bind_app_reaches(&self, apps: Arc<dyn AppReaches>) {
-        let _ = self.inner.moving.app_reaches.set(apps);
+        assert!(
+            self.inner.moving.app_reaches.set(apps).is_ok(),
+            "app_reaches wired once"
+        );
     }
 
     fn app_reach(

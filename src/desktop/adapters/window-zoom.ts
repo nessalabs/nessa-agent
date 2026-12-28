@@ -20,7 +20,6 @@ export const WindowZoomProvider = WindowZoomContext.Provider
 
 const zoomPreference = storedPreference({
   key: "nessa.desktop.zoom",
-  event: "nessa:desktop-zoom",
   parse: parseZoom,
 })
 

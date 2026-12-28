@@ -1,22 +1,28 @@
 #!/usr/bin/env node
-import { spawnSync } from "node:child_process"
 import { readFileSync } from "node:fs"
 import path from "node:path"
 import { pathToFileURL } from "node:url"
 
+import {
+  changedPaths,
+  gitOutput,
+  PNPM_SCRIPT_TOKEN,
+  readStdin,
+  runScripts,
+} from "./diff-plan-support.mjs"
 import { inertPath } from "./documentation-only.mjs"
 import { productAreas } from "./product-protocol/areas.mjs"
 import { SDK_CRATES } from "./sdk-crates.mjs"
-
-const PNPM_SCRIPT = /^pnpm ([A-Za-z0-9:_-]+)$/
 
 export function parseCheckScript(script) {
   if (typeof script !== "string" || script.length === 0) return null
   const commands = []
   for (const part of script.split("&&")) {
-    const match = part.trim().match(PNPM_SCRIPT)
-    if (!match) return null
-    commands.push(match[1])
+    const trimmed = part.trim()
+    if (!trimmed.startsWith("pnpm ")) return null
+    const name = trimmed.slice("pnpm ".length)
+    if (!PNPM_SCRIPT_TOKEN.test(name)) return null
+    commands.push(name)
   }
   return commands.length > 0 ? commands : null
 }
@@ -171,70 +177,6 @@ export function plan(paths, { git = false } = {}) {
   }
 }
 
-const BUILD_BRANCHES = "refs/remotes/origin/build"
-
-export function gitBase(git) {
-  const mergeBase = (branch) => git(["merge-base", "HEAD", branch])?.trim() || null
-  const onBuildBranch = git(["symbolic-ref", "HEAD"])?.startsWith("refs/heads/build/")
-  const builds = onBuildBranch
-    ? ""
-    : (git(["for-each-ref", "--format=%(refname)", BUILD_BRANCHES]) ?? "")
-  const own = (base) => Number(git(["rev-list", "--count", `${base}..HEAD`]) ?? Infinity)
-  const bases = [
-    mergeBase("origin/main") ?? mergeBase("main"),
-    ...builds.split("\n").filter(Boolean).map(mergeBase),
-  ].filter((base) => base !== null)
-  return bases.reduce(
-    (nearest, base) => (nearest !== null && own(nearest) <= own(base) ? nearest : base),
-    null,
-  )
-}
-
-export function changedPaths(git, base = gitBase(git)) {
-  if (!base) return []
-  const diff = git(["diff", "--name-only", "--no-renames", "-z", base])
-  const untracked = git(["ls-files", "--others", "--exclude-standard", "-z"])
-  if (diff === null || untracked === null) return []
-  return [...new Set([...diff.split("\0"), ...untracked.split("\0")].filter(Boolean))]
-}
-
-export function gitOutput(args) {
-  const result = spawnSync("git", args, { encoding: "utf8" })
-  if (result.status !== 0) return null
-  return result.stdout
-}
-
-async function readStdin(stream) {
-  let text = ""
-  stream.setEncoding("utf8")
-  for await (const chunk of stream) text += chunk
-  return text.split("\n")
-}
-
-export function pnpmInvocation(command, platform = process.platform) {
-  if (!PNPM_SCRIPT.test(`pnpm ${command}`)) {
-    throw new Error(`pnpm script name is not one token: ${command}`)
-  }
-  if (platform === "win32") {
-    return {
-      file: process.env.comspec || process.env.ComSpec || "cmd.exe",
-      args: ["/d", "/s", "/c", `"pnpm ${command}"`],
-      options: { stdio: "inherit", windowsVerbatimArguments: true },
-    }
-  }
-  return { file: "pnpm", args: [command], options: { stdio: "inherit" } }
-}
-
-export function runScripts(commands, spawn = spawnSync, platform = process.platform) {
-  for (const command of commands) {
-    const launch = pnpmInvocation(command, platform)
-    const result = spawn(launch.file, launch.args, launch.options)
-    if (result.error) throw result.error
-    if ((result.status ?? 1) !== 0) return result.status ?? 1
-  }
-  return 0
-}
-
 const invoked = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href
 if (invoked) {
   const argv = process.argv.slice(2)
@@ -253,7 +195,7 @@ if (invoked) {
   } else if (rest.length > 0) {
     paths = rest
   } else if (!process.stdin.isTTY) {
-    paths = await readStdin(process.stdin)
+    paths = (await readStdin(process.stdin)).split("\n")
   } else {
     paths = changedPaths(gitOutput)
     git = true

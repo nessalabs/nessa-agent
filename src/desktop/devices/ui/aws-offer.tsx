@@ -12,7 +12,9 @@ import {
 } from "@nessa/client/internal"
 import { useId, useRef, useState, type ReactNode } from "react"
 import { ChoiceMenu } from "../../ui/choice-menu"
+import { IconButton } from "../../ui/icon-button"
 import { DesktopIcon } from "../../ui/icons"
+import { copyIcon, useCopy } from "../../ui/use-copy"
 import {
   dollars,
   estimate,
@@ -26,7 +28,13 @@ import {
   type AwsEstimate,
   type AwsUse,
 } from "../model/aws-costs"
-import type { AwsFormFields, Read } from "../model/aws-setup"
+import {
+  isMicrosoft,
+  returnAddresses,
+  signInWords,
+  type AwsFormFields,
+  type Read,
+} from "../model/aws-setup"
 import { awsGroups, sizeWords, type AwsStack } from "../model/aws-stack"
 import { AwsCount } from "./aws-count"
 import { AwsField } from "./aws-field"
@@ -41,6 +49,11 @@ export const awsSizesOffered = {
 const zones = [
   { id: "one", label: "One zone" },
   { id: "two", label: "Two zones, with a standby" },
+] as const
+
+const signsInWith = [
+  { id: "aws", label: signInWords(undefined) },
+  { id: "company", label: "Your company’s sign-in" },
 ] as const
 
 export function useAwsEstimate(stack: AwsStack | undefined, region: string | undefined) {
@@ -203,6 +216,21 @@ export function AwsOffer({
             data-aws-field="admin-email"
           />
         </AwsField>
+        <Setting label="Sign-in">
+          <ChoiceMenu
+            label="Sign-in"
+            tone="quiet"
+            align="end"
+            value={fields.signsIn}
+            options={signsInWith}
+            onChange={(signsIn) => onFields({ ...fields, signsIn })}
+            disabled={held}
+            data-aws-field="signs-in"
+          />
+        </Setting>
+        {fields.signsIn === "company" && (
+          <CompanyFields fields={fields} onFields={onFields} held={held} />
+        )}
       </form>
       {stack.state === "failed" && (
         <div className="devices-actions" data-aws-stack-unread>
@@ -327,10 +355,95 @@ export function AwsOffer({
             </h2>
             <SaveStack text={known.text} current={current} onSave={onSave} />
           </header>
+          {fields.signsIn === "company" && (
+            <p className="devices-muted aws-note">
+              To use the file yourself, fill in its <code>IdentityIssuer</code> and{" "}
+              <code>IdentityClientId</code>.
+            </p>
+          )}
           <AwsResources stack={known} costs={estimated?.costs} />
         </section>
       )}
     </>
+  )
+}
+
+function CompanyFields({
+  fields,
+  onFields,
+  held,
+}: {
+  fields: AwsFormFields
+  onFields: (fields: AwsFormFields) => void
+  held: boolean
+}) {
+  const addresses = returnAddresses(fields.gatewayAddress)
+  return (
+    <>
+      <div className="aws-cost-note aws-returns" data-aws-returns>
+        {addresses.length === 0 ? (
+          <p>Type the gateway address to see what to set up in your sign-in.</p>
+        ) : (
+          <>
+            <p>
+              In Okta, Microsoft or similar, add an app without a secret, with these
+              return addresses:
+            </p>
+            <ul>
+              {addresses.map((address) => (
+                <ReturnAddress key={address} address={address} />
+              ))}
+            </ul>
+          </>
+        )}
+      </div>
+      <AwsField label="Sign-in address" note="Where your company signs in.">
+        <Input
+          value={fields.issuer}
+          placeholder="https://company.okta.com"
+          autoComplete="off"
+          spellCheck={false}
+          disabled={held}
+          onChange={(event) => onFields({ ...fields, issuer: event.target.value })}
+          data-aws-field="issuer"
+        />
+      </AwsField>
+      <AwsField label="Client ID" note="From the app you added.">
+        <Input
+          value={fields.clientId}
+          placeholder="0oa1b2c3d4"
+          autoComplete="off"
+          spellCheck={false}
+          disabled={held}
+          onChange={(event) => onFields({ ...fields, clientId: event.target.value })}
+          data-aws-field="client-id"
+        />
+      </AwsField>
+      {isMicrosoft(fields.issuer) && (
+        <p className="devices-muted aws-note" data-aws-microsoft>
+          In Microsoft, add the optional claims <code>email</code> and{" "}
+          <code>xms_edov</code> to the app’s ID token.
+        </p>
+      )}
+    </>
+  )
+}
+
+function ReturnAddress({ address }: { address: string }) {
+  const copying = useCopy(address)
+  return (
+    <li>
+      <span className="devices-mono">{address}</span>
+      {copying && (
+        <IconButton
+          icon={copyIcon(copying.said)}
+          label={copying.said === "copied" ? "Copied" : `Copy ${address}`}
+          size="sm"
+          tone="faint"
+          onClick={copying.copy}
+        />
+      )}
+    </li>
   )
 }
 

@@ -3,6 +3,12 @@
   "loopbackHost": "127.0.0.1",
   "loopbackPort": 27420,
   "callbackPath": "/callback",
+  "registeredReturns": [
+    "{loopback}",
+    "https://{gateway}/?gateway",
+    "https://{gateway}/hosted-return.html",
+    "nessa://hosted/callback"
+  ],
   "errors": {
     "portInUse": "port-in-use",
     "cancelled": "cancelled",

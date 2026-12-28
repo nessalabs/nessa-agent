@@ -88,6 +88,7 @@ impl GatewayOrigin for World {
             origin: "https://team.example.com".to_owned(),
             address: Some("203.0.113.10".to_owned()),
             recorded: true,
+            issuer: Some("https://company.okta.com".to_owned()),
         }))
     }
 }
@@ -235,6 +236,7 @@ async fn a_setup_is_planned_by_who_pressed_and_shown_before_anything_is_applied(
         "gatewayAddress": "team.example.com",
         "adminEmail": "admin@example.com",
         "sizes": { "gateway": "t3.medium", "database": "db.t4g.small", "twoZones": true },
+        "signIn": { "issuer": "https://login.example.com", "clientId": "nessa" },
     });
     let planning = ask::<AwsSetupPlan>(&area, &caller(), plan).await.unwrap();
     assert_eq!(planning["setup"]["step"], "planning");
@@ -242,6 +244,10 @@ async fn a_setup_is_planned_by_who_pressed_and_shown_before_anything_is_applied(
     assert_eq!(shown["changes"][0]["logicalId"], "GatewayInstance");
     assert_eq!(shown["changes"][0]["action"], "add");
     assert_eq!(shown["form"]["sizes"]["gateway"], "t3.medium");
+    assert_eq!(
+        shown["form"]["signIn"],
+        json!({ "issuer": "https://login.example.com", "clientId": "nessa" })
+    );
     assert_eq!(shown["made"], json!([]));
     assert!(world.cloud.executions().is_empty());
     let back = ask::<AwsSetupGoBack>(&area, &caller(), names(&shown)).await;
@@ -362,6 +368,7 @@ async fn where_the_gateway_answers_is_told_for_the_open_setup_only() {
             "origin": "https://team.example.com",
             "pointAt": "203.0.113.10",
             "recorded": true,
+            "issuer": "https://company.okta.com",
         })
     );
     let other = json!({ "setup": setup.as_u64().unwrap() + 1 });

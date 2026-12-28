@@ -1,2 +1,9 @@
+[test-groups.acp-contracts]
+max-threads = 2
+
+[[profile.default.overrides]]
+filter = 'package(nessa-acp) & test(/^tests::contracts::/)'
+test-group = 'acp-contracts'
+
 [profile.spec.junit]
 path = "junit.xml"

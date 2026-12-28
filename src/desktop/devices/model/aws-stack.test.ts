@@ -12,6 +12,7 @@ import {
   shortId,
   sizesOf,
   sizeWords,
+  withCompanySignIn,
   type AwsResource,
 } from "./aws-stack"
 
@@ -39,6 +40,17 @@ it("spec_awsdep_020_puts every resource of the released stack in a part and name
     return glyph === unknown.glyph && hue === unknown.hue
   })
   expect([...new Set(unnamed.map(({ kind }) => kind))]).toEqual([])
+})
+
+it("spec_awsdep_023_lists no accounts in AWS for a company's own sign-in", () => {
+  const stack = stackOf(released)
+  const kept = new Set(withCompanySignIn(stack).resources.map(({ id }) => id))
+  const left = stack.resources.filter(({ id }) => !kept.has(id))
+  expect(left.length).toBe(6)
+  expect(left.every(({ kind }) => kind.startsWith("AWS::Cognito::"))).toBe(true)
+  expect(
+    stack.resources.some(({ id, kind }) => kept.has(id) && kind.includes("Cognito")),
+  ).toBe(false)
 })
 
 it("spec_awsdep_020_reads the sizes the file was written with", () => {

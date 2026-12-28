@@ -661,4 +661,35 @@ describe("CHATMOVE-009: one row for a chat that moved to a box", () => {
     expect(cloud.source.keepFollowing).toHaveBeenLastCalledWith(CHAT)
     expect(local.source.keepFollowing).toHaveBeenLastCalledWith(null)
   })
+
+  it("forwards batched sessions updates while qualifying each session", async () => {
+    const { source, cloud, heard } = setUp("there")
+    await source.index()
+    heard.length = 0
+    const row = (id: string, revision: number): SessionSummary => ({
+      id,
+      channelId: "default",
+      title: id,
+      model: { provider: "anthropic", modelId: "claude-sonnet-4-5" },
+      status: "idle",
+      startedAt: 1,
+      updatedAt: 500 + revision,
+      preview: "",
+      pinned: false,
+      unread: false,
+      revision,
+    })
+    cloud.emit({
+      kind: "sessions",
+      sessions: [row("b1", 2), row("b2", 3)],
+    })
+    expect(heard).toHaveLength(1)
+    expect(heard[0]).toMatchObject({
+      kind: "sessions",
+      sessions: [
+        { id: qualifyEntityId("cloud-1", "b1"), gatewayId: "cloud-1" },
+        { id: qualifyEntityId("cloud-1", "b2"), gatewayId: "cloud-1" },
+      ],
+    })
+  })
 })

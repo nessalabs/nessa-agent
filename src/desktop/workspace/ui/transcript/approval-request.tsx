@@ -108,7 +108,14 @@ function shortOf(label: string): string {
   return space === -1 ? label : label.slice(0, space)
 }
 
-const stepEndingOperators = new Set(["|", "||", "&&", ";", "&", "\\"])
+const stepEndingOperators: ReadonlySet<string> = new Set([
+  "|",
+  "||",
+  "&&",
+  ";",
+  "&",
+  "\\",
+])
 
 function commandWords(text: string, key: string) {
   const parts = text.split(/( +)/)

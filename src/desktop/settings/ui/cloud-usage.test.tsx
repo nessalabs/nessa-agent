@@ -21,7 +21,7 @@ import { NessaCloudRow } from "./nessa-cloud-row"
 import { testStore } from "../../workspace/testing"
 import type { PublishSource } from "../../publish/application/ports"
 import { LeaveSettings, NessaCloudProvider } from "./settings-wiring"
-import { libraryToOpen, openLibraryEventName } from "../../library/open-library"
+import { desktopEventBus } from "../../adapters/desktop-event-bus"
 
 const vault = vi.hoisted(() => ({
   opens: true,
@@ -182,8 +182,7 @@ describe("plan and usage in Accounts", () => {
     const part = cloud()
     const publish = {} as PublishSource
     const seen: unknown[] = []
-    const opened = (event: Event) => seen.push(libraryToOpen(event))
-    window.addEventListener(openLibraryEventName, opened)
+    const stopLibrary = desktopEventBus.on("open-library", (at) => seen.push(at))
     await act(async () =>
       root.render(
         <LeaveSettings.Provider value={() => seen.push("left")}>
@@ -203,7 +202,7 @@ describe("plan and usage in Accounts", () => {
     await press(figure("stored"))
     expect(seen).toEqual(["left", { where: "published" }, "left", { where: "synced" }])
     expect(figure("live")).toBeNull()
-    window.removeEventListener(openLibraryEventName, opened)
+    stopLibrary()
   })
 
   it("[CLOUDPLAN-008|test|nothing-to-filter-by] opens nothing where the Library can't tell which artifacts count", async () => {
