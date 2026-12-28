@@ -15,6 +15,7 @@ sources:
   - src/desktop/issues/model/tab-card.ts
   - src/desktop/issues/model/tab-pages.ts
   - src/desktop/issues/ui/browser-tab.tsx
+  - src/desktop/issues/ui/kept-pages.tsx
   - src/desktop/issues/ui/browser-tab-card.tsx
   - src/desktop/issues/ui/page-row-card.tsx
   - src/desktop/issues/ui/tab-strip.tsx
@@ -66,7 +67,7 @@ its host.
 | A picture of the page | the native page | a `snapshot`, answered with a PNG or JPEG data URL |
 | The colour at the page's top edge | the native page; the header's tint is changed only by `stepTint` (`src/desktop/browser/model/page-tint.ts`) | the same `read`, asked for at once when the shown page says its top may have changed; see [the header's colour](../../../../../design/features/desktop/browser-page-tint.md) |
 | Which request a picture answers | the browser surface (`asked`, `navigation`) | stamped on the request, checked on the reply |
-| A tab's address, sound and picture, for its card and speaker | the project page, changed only by `stepTabPages` (`model/tab-pages.ts`) | `moved` from each location report, `pictured` from `onPicture`, `gone` from `onPageGone`, sent where the browser view lets its native page go |
+| A tab's address, sound and picture, for its card and speaker | the window's kept pages (`ui/kept-pages.tsx`), for every project and Recents row at once, changed only by `stepTabPages` (`model/tab-pages.ts`) | `moved` from each location report, `pictured` from `onPicture`, `gone` from `onPageGone`, sent where the browser view lets its native page go |
 | Whether a card is open, waiting or warm | the tab strip (`stepCard` in `model/tab-card.ts`) | pointer, timer and tab events |
 
 The window never guesses a page's address or sound.
@@ -77,8 +78,9 @@ gone from the one place that lets the page go, and the tab forgets its
 address, speaker and picture at once; the model's `Close` covers all of
 these. `tab-pages.test.ts` runs random
 orders of these events. A hidden page is still
-read, because its tab shows its sound and its title, and a hidden read that
-fails ends the page the same way a shown one does; a parked tab
+read, because its tab shows its sound and its title. A hidden read that fails
+lets the page go without a failure screen, and showing the tab loads it again;
+a shown one that fails shows the failure screen. A parked tab
 (one hidden long enough that its native view was let go) has no page and
 reports no sound.
 

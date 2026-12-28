@@ -94,7 +94,7 @@ it("mounts outside the sidebar, parks its hidden webview, and restores the last 
   })
   await render(false)
   invoke.mockClear()
-  await act(async () => vi.advanceTimersByTimeAsync(299999))
+  await act(async () => vi.advanceTimersByTimeAsync(3_599_999))
   expect(new Set(invoke.mock.calls.map(([, a]) => a.kind))).toEqual(new Set(["read"]))
   invoke.mockClear()
   await act(async () => vi.advanceTimersByTimeAsync(1))
@@ -578,7 +578,7 @@ it("shows a blocked page as a sentence", async () => {
   expect(host.textContent?.toLowerCase()).not.toContain("badge")
 })
 
-it("reports a hidden page gone when its background read fails", async () => {
+it("[BROWTAB-005|component|lost-out-of-sight] lets a hidden page go when its background read fails, and loads it again on return", async () => {
   let fails = false
   invoke.mockImplementation(async (_, action) => {
     if (action.kind !== "read") return null
@@ -607,6 +607,12 @@ it("reports a hidden page gone when its background read fails", async () => {
   fails = true
   await act(async () => vi.advanceTimersByTimeAsync(1_500))
   expect(gone).toHaveBeenCalled()
+  expect(host.querySelector('[role="alert"]')).toBeNull()
+  fails = false
+  invoke.mockClear()
+  await render(true)
+  expect(host.querySelector('[role="alert"]')).toBeNull()
+  expect(invoke.mock.calls.filter(([, a]) => a.kind === "show")).toHaveLength(1)
 })
 
 it("starts a private tab as a private view", async () => {
@@ -940,7 +946,7 @@ it("[BROWSERMARK-009] keeps a cloud page's own address known in the bar and once
     )
     expect(mark()?.disabled).toBe(true)
     await render(false)
-    await act(async () => vi.advanceTimersByTimeAsync(300_000))
+    await act(async () => vi.advanceTimersByTimeAsync(3_600_000))
     expect(changed).toHaveBeenLastCalledWith(
       expect.objectContaining({
         url: passing,

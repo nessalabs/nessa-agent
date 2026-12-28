@@ -3,18 +3,18 @@ import { BrowserResidency } from "./browser-residency"
 
 afterEach(() => vi.useRealTimers())
 
-it("parks after five continuous minutes hidden, cancelling on reveal and close", () => {
+it("parks after an hour hidden, cancelling on reveal and close", () => {
   vi.useFakeTimers()
   const pool = new BrowserResidency()
   const park = vi.fn()
   pool.attach(park)
   pool.visibility(park, false)
-  vi.advanceTimersByTime(299999)
+  vi.advanceTimersByTime(3_599_999)
   pool.visibility(park, true)
-  vi.advanceTimersByTime(300000)
+  vi.advanceTimersByTime(3_600_000)
   expect(park).not.toHaveBeenCalled()
   pool.visibility(park, false)
-  vi.advanceTimersByTime(300000)
+  vi.advanceTimersByTime(3_600_000)
   expect(park).toHaveBeenCalledTimes(1)
   pool.attach(park)
   pool.visibility(park, false)

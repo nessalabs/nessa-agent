@@ -4,7 +4,7 @@ export class BrowserResidency {
 
   constructor(
     private readonly budget = 10,
-    private readonly idleMs = 5 * 60_000,
+    private readonly idleMs = 60 * 60_000,
   ) {}
 
   attach(park: () => void, visible = true) {

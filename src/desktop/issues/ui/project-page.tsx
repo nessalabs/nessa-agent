@@ -6,12 +6,10 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
-  useReducer,
   useRef,
   useState,
 } from "react"
 import { useDispatch } from "react-redux"
-import type { BrowserControls } from "../../browser/browser-view"
 import { useBrowserRuntime } from "../../browser/browser-runtime"
 import { newTabView } from "../../installed-apps/model/app-views"
 import { InstalledAppsContext } from "../../installed-apps/ui/installed-apps-context"
@@ -65,7 +63,6 @@ import {
   keysFor,
   tabNumberOf,
 } from "./tab-keys"
-import { type TabPages, stepTabPages } from "../model/tab-pages"
 import {
   fileOf,
   LibraryHost,
@@ -80,7 +77,7 @@ import { hasHome, homeOf, projectOfPlace, spaceOf } from "../model/space"
 import { channelOfPlace } from "../adapters/store/project-tabs-root"
 import { selectAppProjects, selectKeepsChats } from "../adapters/store/places-slice"
 import { keepFocusIn } from "./keep-focus"
-import { BrowserTab } from "./browser-tab"
+import { useKeptPages } from "./kept-pages"
 import { type WithIssues, useIssuesSelector } from "./issues-selector"
 import { isStripless, stripShown, useHeldPages } from "./strip-shown"
 import { panelId, tabId } from "./tab-ids"
@@ -166,28 +163,7 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
     [dispatch, project],
   )
   const openThread = useOpenThread(() => undefined)
-  const [favicons, setFavicons] = useState<ReadonlyMap<string, string | null>>(
-    () => new Map(),
-  )
-  const faviconMoved = useCallback((tab: string, icon: string | null | undefined) => {
-    setFavicons((previous) => {
-      if (icon === undefined ? !previous.has(tab) : previous.get(tab) === icon)
-        return previous
-      const next = new Map(previous)
-      if (icon === undefined) next.delete(tab)
-      else next.set(tab, icon)
-      return next
-    })
-  }, [])
-  const [pages, pageEvent] = useReducer(stepTabPages, new Map() as TabPages)
-  const addresses = useRef(new Map<string, BrowserControls>())
-  const addressRef = useCallback(
-    (tab: string) => (controls: BrowserControls | null) => {
-      if (controls) addresses.current.set(tab, controls)
-      else addresses.current.delete(tab)
-    },
-    [],
-  )
+  const { favicons, pages, addresses, controlsOf } = useKeptPages()
   const chatOf = useChatOfRow()
   const openArtifact = useCallback(
     (row: LibraryArtifact) => {
@@ -256,7 +232,7 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
       } else {
         const shown = shownTabOf((now as unknown as WithIssues).issues.places)
         const at = shown?.project === project ? (frontPage ?? shown.tab?.id) : null
-        const controls = at ? addresses.current.get(at) : undefined
+        const controls = at ? addresses.get(at) : undefined
         if (command === "bookmarkPage") controls?.bookmark?.()
         else controls?.focusAddress()
       }
@@ -306,7 +282,7 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
           pages={pages}
           pageDrawn={pageDrawn !== null}
           prepareFront={() => {
-            for (const controls of addresses.current.values()) controls.prepareCover?.()
+            for (const controls of addresses.values()) controls.prepareCover?.()
           }}
           closeChord={chordLabel(closeKeys[tabSurface][0].chord, isMac)}
           tools={
@@ -347,7 +323,7 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
             project={bodyProject}
             tab={front.id}
             query={front.query}
-            controlRef={addressRef(front.id)}
+            controlRef={controlsOf(front.id)}
           />
         ) : front.kind === "chats" ? (
           <ProjectChats project={bodyProject} peek={front.peek} panes={panes} />
@@ -388,27 +364,6 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
             onOpen={(url) => workspaceDispatch(openTabFrom(project, { url }))}
           />
         ) : null}
-        {[
-          ...state.tabs.map((tab) => ({ tab, project, parkedKey: undefined })),
-          ...parking.parked.map((each) => ({
-            tab: each.tab,
-            project: each.project,
-            parkedKey: each.key,
-          })),
-        ].map(({ tab, project: home, parkedKey: key }) =>
-          tab.kind === "browser" ? (
-            <BrowserTab
-              key={tab.id}
-              project={home}
-              tab={tab}
-              parkedKey={key}
-              ownTab={!held.has(tab.id)}
-              onFavicon={faviconMoved}
-              onPage={pageEvent}
-              controlRef={addressRef(tab.id)}
-            />
-          ) : null,
-        )}
       </div>
     </div>
   )

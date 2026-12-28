@@ -92,6 +92,12 @@ A page may stand beside the coordinator, whose tab keeps a chat of the same
 project out: that chat gets a tab of its own. `page-slot.tsx` moves the page's
 element between panes without mounting it again, so the page stays loaded.
 
+Every open page is mounted once, by `ui/kept-pages.tsx`, above the project that
+is shown. A project page only offers the slot, so showing another project, a
+Recents row or Tasks hides the page and coming back shows the same one.
+`browser-residency.ts` alone lets a hidden page go: after an hour, or the one
+hidden longest once more than ten are open.
+
 ## Bounded rule model
 
 Project p has two chats with tabs, d and e. x is a chat of another project.

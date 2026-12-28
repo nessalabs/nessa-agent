@@ -218,6 +218,18 @@ function OwnedBrowser({
     [disconnect, tell],
   )
   const detach = useCallback(() => residency.release(park), [park])
+  const shown = useRef(active)
+  useLayoutEffect(() => {
+    shown.current = active
+  }, [active])
+  const failing = useRef<(cause: unknown) => void>(() => undefined)
+  const failed = useCallback(
+    (cause: unknown) => {
+      if (shown.current) failing.current(cause)
+      else park()
+    },
+    [park],
+  )
   useLayoutEffect(() => {
     residency.visibility(park, active)
     if (active) setParked(false)
@@ -231,41 +243,44 @@ function OwnedBrowser({
       bar={bar}
       trailing={trailing}
     >
-      {(fail) => (
-        <BrowserSurface
-          {...region}
-          cloud={!!forwardSource}
-          initialError={
-            disconnect && !address.current
-              ? "Cloud connection closed. Enter the cloud localhost address to reconnect."
-              : ""
-          }
-          active={active}
-          initialUrl={address.current}
-          onLocationChange={remember}
-          onPicture={onPicture}
-          onPageGone={onPageGone}
-          controlRef={controlRef}
-          tabId={tabId}
-          takes={takes}
-          peek={peek}
-          trailing={trailing}
-          bar={bar}
-          privateTab={privateTab}
-          onOpenTab={onOpenTab}
-          onOpenPreview={onOpenPreview}
-          onPagePress={onPagePress}
-          onPageKey={onPageKey}
-          onPrivateChange={onPrivateChange}
-          onOpenHistory={onOpenHistory}
-          {...(onAsk ? { onAsk } : {})}
-          pageAsk={pageAsk}
-          resolveAddress={resolveAddress}
-          onAttach={attach}
-          onDetach={detach}
-          onFailure={fail}
-        />
-      )}
+      {(fail) => {
+        failing.current = fail
+        return (
+          <BrowserSurface
+            {...region}
+            cloud={!!forwardSource}
+            initialError={
+              disconnect && !address.current
+                ? "Cloud connection closed. Enter the cloud localhost address to reconnect."
+                : ""
+            }
+            active={active}
+            initialUrl={address.current}
+            onLocationChange={remember}
+            onPicture={onPicture}
+            onPageGone={onPageGone}
+            controlRef={controlRef}
+            tabId={tabId}
+            takes={takes}
+            peek={peek}
+            trailing={trailing}
+            bar={bar}
+            privateTab={privateTab}
+            onOpenTab={onOpenTab}
+            onOpenPreview={onOpenPreview}
+            onPagePress={onPagePress}
+            onPageKey={onPageKey}
+            onPrivateChange={onPrivateChange}
+            onOpenHistory={onOpenHistory}
+            {...(onAsk ? { onAsk } : {})}
+            pageAsk={pageAsk}
+            resolveAddress={resolveAddress}
+            onAttach={attach}
+            onDetach={detach}
+            onFailure={failed}
+          />
+        )
+      }}
     </BrowserBoundary>
   )
 }

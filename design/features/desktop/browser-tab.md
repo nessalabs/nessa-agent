@@ -25,6 +25,12 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: browser-tab-open-hide-restore-and-close
 - **BROWTAB-002**: The browser view loads with the first browser tab, not with the window: while its code loads, the front browser tab shows an empty busy panel and a background browser tab shows nothing; a failed load shows the window's failure card on the front tab only, and each other browser tab shows its own card when brought to front; Try again opens a fresh window, where a new browser tab loads the view, in Chromium and WebKit.
   Required scenarios: browser-tab-cold-load, browser-tab-cold-load-webkit
+- **BROWTAB-003**: A browser page stays open while its tab is out of sight, whichever tab, project, Recents row or place is shown instead. Coming back draws the same live page and loads nothing. It is let go only when its tab closes, when it has been out of sight for an hour, or when more than ten pages are open and it has been out of sight the longest (Saurav, 2026-12-28: "if i create a new tab and go back it takes so much to load that website again").
+  Required scenarios: browser-pages-kept-chromium, browser-pages-kept-webkit
+- **BROWTAB-004**: A page whose place is not on screen may ask for a new tab, but the tab opens behind in that page's own place and changes nothing on screen.
+  Check: `src/desktop/issues/ui/kept-pages.test.tsx`.
+- **BROWTAB-005**: A page that stops working while out of sight is let go without a failure screen, and loads again when its tab is shown.
+  Check: `src/desktop/browser/browser-view.test.tsx`.
 
 ## Plan
 
@@ -36,3 +42,4 @@ Sources, each quoted where a rule below rests on it:
 
 - `verification/eval/desktop/stories/browser-tab.ts`
 - BROWTAB-002: `verification/eval/desktop/stories/browser-tab-cold-load.ts` (Chromium) and `browser-tab-cold-load-webkit.ts` (WebKit, full tier), flow in `verification/eval/desktop/cold-load.ts`: the browser view's chunk is held, then refused, then let through, and Try again's fresh window loads it.
+- BROWTAB-003: `verification/eval/desktop/stories/browser-pages-kept-chromium.ts` and `browser-pages-kept-webkit.ts`, flow in `verification/eval/desktop/browser-pages-kept.ts`; places and closing in `src/desktop/issues/ui/kept-pages.test.tsx`; the hour and the ten in `src/desktop/browser/browser-residency.test.ts`.
