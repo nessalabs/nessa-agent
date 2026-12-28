@@ -239,7 +239,13 @@ impl ConversationService {
         offset: u64,
         max_bytes: usize,
     ) -> Result<(Vec<u8>, u64), ConversationError> {
-        let shown = self.waiting_review(id, caller, &review).await?;
+        let mut shown = self
+            .waiting_review(id.clone(), caller.clone(), &review)
+            .await?;
+        if let Some(push) = self.push_shown(&id, &caller, &shown, offset).await? {
+            shown = self.waiting_review(id, caller, &review).await?;
+            shown.push = Some(push);
+        }
         range_of(&shown, offset, max_bytes)
     }
 

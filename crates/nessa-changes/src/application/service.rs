@@ -5,8 +5,9 @@ use super::ports::{
 };
 use crate::domain::{
     blob_id, check_range, is_binary, line_count, ChangeVersion, ChangedFile, ChangedStatus,
-    GuideRefusal, Listing, NewSide, RangeCheck, RepoPath, Side, GITLINK_MODE, MAX_GUIDE_BYTES,
-    MAX_HASHED_BYTES, MAX_LISTED_FILES, MAX_PATH_BYTES, MAX_TEXT_BYTES, MAX_UNTRACKED_FILES,
+    GuideRefusal, Listing, NewSide, Push, PushCommand, RangeCheck, RepoPath, Side, GITLINK_MODE,
+    MAX_GUIDE_BYTES, MAX_HASHED_BYTES, MAX_LISTED_FILES, MAX_PATH_BYTES, MAX_TEXT_BYTES,
+    MAX_UNTRACKED_FILES,
 };
 use serde_json::Value;
 use std::collections::HashMap;
@@ -165,6 +166,17 @@ impl ChangesService {
             Opened::Repository(repository) => {
                 Ok(ChangesRead::Ready(self.listed(repository).await?))
             }
+        }
+    }
+
+    pub async fn push(
+        &self,
+        folder: &Path,
+        command: &PushCommand,
+    ) -> Result<Option<Push>, ChangesError> {
+        match self.reader.open(folder).await? {
+            Opened::FolderMissing | Opened::NotRepository => Ok(None),
+            Opened::Repository(repository) => Ok(self.reader.push(&repository, command).await?),
         }
     }
 

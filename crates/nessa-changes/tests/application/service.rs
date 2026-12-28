@@ -64,6 +64,13 @@ impl RepositoryReader for Disk {
             })
         })
     }
+    fn push<'a>(
+        &'a self,
+        _: &'a RepositoryRoot,
+        _: &'a PushCommand,
+    ) -> ChangesFuture<'a, Option<Push>> {
+        Box::pin(async { Ok(None) })
+    }
     fn tracked<'a>(
         &'a self,
         repository: &'a RepositoryRoot,

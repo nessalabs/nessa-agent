@@ -5,7 +5,8 @@ use nessa_changes::application::{
     Tracked, TrackedRow, Untracked, UntrackedPath, WorktreeKind, WorktreeRead,
 };
 use nessa_changes::domain::{
-    BlobHasher, ChangedStatus, ObjectFormat, ObjectId, RepoPath, GITLINK_MODE,
+    sends_only_what_is_named, BlobHasher, ChangedStatus, ObjectFormat, ObjectId, Push, PushCommand,
+    PushSource, PushedCommit, RepoPath, GITLINK_MODE, MAX_PUSHED_COMMITS,
 };
 use std::collections::HashMap;
 use std::ffi::OsStr;
@@ -37,6 +38,12 @@ const SCRUBBED_ENV: [&str; 8] = [
 
 #[derive(Clone)]
 pub struct GitRepositoryReader(pub(crate) Arc<Git>);
+
+struct Pushing {
+    remote: String,
+    from: String,
+    to: String,
+}
 
 pub(crate) struct Git {
     program: PathBuf,
@@ -261,6 +268,198 @@ impl Git {
             base_ref: base_commit.as_ref().map(|_| base_ref),
             base_commit,
         })
+    }
+
+    fn as_the_person_runs_it(
+        &self,
+        repository: &RepositoryRoot,
+        args: &[&str],
+    ) -> Result<String, SourceError> {
+        let output = self
+            .command(&repository.root, None)
+            .env_remove("GIT_CONFIG_NOSYSTEM")
+            .args(args)
+            .output()
+            .map_err(spawn_failure)?;
+        if !output.status.success() {
+            return Err(failed(&output.stderr));
+        }
+        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    }
+
+    fn settings(&self, repository: &RepositoryRoot) -> Result<Vec<(String, String)>, SourceError> {
+        let listed = self.as_the_person_runs_it(repository, &["config", "--null", "--list"])?;
+        let entries = listed.split('\0').filter(|entry| !entry.is_empty());
+        Ok(entries
+            .map(|entry| entry.split_once('\n').unwrap_or((entry, "true")))
+            .map(|(key, value)| (key.to_owned(), value.to_owned()))
+            .collect())
+    }
+
+    fn goes_where_it_comes_from(
+        &self,
+        repository: &RepositoryRoot,
+        remote: &str,
+    ) -> Result<bool, SourceError> {
+        let url = |args: &[&str]| self.as_the_person_runs_it(repository, args);
+        let from = url(&["remote", "get-url", "--all", remote])?;
+        Ok(from == url(&["remote", "get-url", "--push", "--all", remote])?)
+    }
+
+    fn configured_push(
+        &self,
+        repository: &RepositoryRoot,
+        named: Option<&str>,
+    ) -> Result<Option<Pushing>, SourceError> {
+        let Some(from) = self.current_branch(&repository.root, Some(repository.format))? else {
+            return Ok(None);
+        };
+        let output = self.must(
+            &repository.root,
+            Some(repository.format),
+            &[
+                "for-each-ref",
+                "--format=%(push:remotename)%00%(push)",
+                &format!("refs/heads/{from}"),
+            ],
+        )?;
+        let text = String::from_utf8_lossy(&output);
+        let Some((remote, tracking)) = text
+            .lines()
+            .next()
+            .and_then(|line| line.trim_end().split_once('\0'))
+        else {
+            return Ok(None);
+        };
+        let to = tracking
+            .strip_prefix("refs/remotes/")
+            .and_then(|rest| rest.strip_prefix(remote))
+            .and_then(|rest| rest.strip_prefix('/'));
+        Ok(to
+            .filter(|_| named.is_none_or(|named| named == remote))
+            .map(|to| Pushing {
+                remote: remote.to_owned(),
+                to: to.to_owned(),
+                from,
+            }))
+    }
+
+    fn named_push(
+        &self,
+        repository: &RepositoryRoot,
+        remote: &str,
+        from: &PushSource,
+        to: Option<&str>,
+        settings: &[(String, String)],
+    ) -> Result<Option<Pushing>, SourceError> {
+        let remotes = self.must(&repository.root, Some(repository.format), &["remote"])?;
+        if !String::from_utf8_lossy(&remotes)
+            .lines()
+            .any(|known| known == remote)
+        {
+            return Ok(None);
+        }
+        let follows = |(key, value): &(String, String)| {
+            key == "push.default" && matches!(value.as_str(), "upstream" | "tracking")
+        };
+        if to.is_none() && settings.iter().any(follows) {
+            return Ok(None);
+        }
+        if let PushSource::Branch(name) = from {
+            let tag = format!("refs/tags/{name}");
+            let format = Some(repository.format);
+            if self.commit(&repository.root, format, &tag)?.is_some() {
+                return Ok(None);
+            }
+        }
+        let from = match from {
+            PushSource::Head => self.current_branch(&repository.root, Some(repository.format))?,
+            PushSource::Branch(name) => Some(name.clone()),
+        };
+        Ok(from.map(|from| Pushing {
+            remote: remote.to_owned(),
+            to: to.unwrap_or(&from).to_owned(),
+            from,
+        }))
+    }
+
+    fn push_now(
+        &self,
+        repository: &RepositoryRoot,
+        command: &PushCommand,
+    ) -> Result<Option<Push>, SourceError> {
+        let settings = self.settings(repository)?;
+        let pushing = match command {
+            PushCommand::AsConfigured { remote } => {
+                self.configured_push(repository, remote.as_deref())?
+            }
+            PushCommand::Named { remote, from, to } => {
+                self.named_push(repository, remote, from, to.as_deref(), &settings)?
+            }
+        };
+        let Some(Pushing { remote, from, to }) = pushing else {
+            return Ok(None);
+        };
+        let (root, format) = (repository.root.as_path(), Some(repository.format));
+        let Some(tip) = self.commit(root, format, &format!("refs/heads/{from}"))? else {
+            return Ok(None);
+        };
+        if !sends_only_what_is_named(&settings, &remote)
+            || !self.goes_where_it_comes_from(repository, &remote)?
+        {
+            return Ok(None);
+        }
+        let count = |tip: &str, without: &str| {
+            let counted = self.must(
+                root,
+                format,
+                &["rev-list", "--count", tip, "--not", without],
+            )?;
+            trimmed(&counted)
+                .parse::<u64>()
+                .map_err(|_| SourceError::GitFailed("rev-list answered no count".into()))
+        };
+        let there = self.commit(root, format, &format!("refs/remotes/{remote}/{to}"))?;
+        let already_there = match &there {
+            Some(there) if count(there.as_str(), tip.as_str())? > 0 => return Ok(None),
+            Some(there) => there.as_str().to_owned(),
+            None => format!("--remotes={remote}"),
+        };
+        let total = count(tip.as_str(), &already_there)?;
+        let logged = self.must(
+            root,
+            format,
+            &[
+                "log",
+                "-z",
+                "--no-show-signature",
+                "--no-color",
+                &format!("--max-count={MAX_PUSHED_COMMITS}"),
+                "--format=%H %s",
+                tip.as_str(),
+                "--not",
+                &already_there,
+            ],
+        )?;
+        let commits = logged
+            .split(|byte| *byte == 0)
+            .filter(|entry| !entry.is_empty())
+            .map(|entry| {
+                let text = String::from_utf8_lossy(entry);
+                let (id, title) = text.split_once(' ')?;
+                Some(PushedCommit::new(ObjectId::parse(id)?, title))
+            })
+            .collect::<Option<Vec<_>>>()
+            .ok_or_else(|| {
+                SourceError::GitFailed("git log answered what this cannot read".into())
+            })?;
+        let more = total.saturating_sub(commits.len() as u64);
+        Ok(Some(Push {
+            remote,
+            branch: to,
+            commits,
+            more,
+        }))
     }
 
     fn tracked_now(
@@ -773,6 +972,15 @@ impl RepositoryReader for GitRepositoryReader {
     fn base<'a>(&'a self, repository: &'a RepositoryRoot) -> ChangesFuture<'a, BaseFacts> {
         let (reader, repository) = (self.0.clone(), repository.clone());
         Box::pin(blocking(move || reader.base_now(&repository)))
+    }
+
+    fn push<'a>(
+        &'a self,
+        repository: &'a RepositoryRoot,
+        command: &'a PushCommand,
+    ) -> ChangesFuture<'a, Option<Push>> {
+        let (reader, repository, command) = (self.0.clone(), repository.clone(), command.clone());
+        Box::pin(blocking(move || reader.push_now(&repository, &command)))
     }
 
     fn tracked<'a>(

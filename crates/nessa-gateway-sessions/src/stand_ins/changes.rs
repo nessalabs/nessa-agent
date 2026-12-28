@@ -8,7 +8,9 @@ use nessa_changes::application::{
     FileRequest, GuideStore, Opened, RepositoryReader, RepositoryRoot, SourceError, StoreError,
     StoreFuture, StoredGuide, Tracked, Untracked, UntrackedPath, WorktreeRead,
 };
-use nessa_changes::domain::{blob_id, ChangeVersion, ObjectFormat, ObjectId, RepoPath};
+use nessa_changes::domain::{
+    blob_id, ChangeVersion, ObjectFormat, ObjectId, Push, PushCommand, RepoPath,
+};
 use nessa_conversation::application::{ChangesFailure, ConversationCaller, ConversationChanges};
 use nessa_conversation::changes_wire::SchemaGuideShape;
 use nessa_product_values::Applied;
@@ -94,6 +96,14 @@ impl RepositoryReader for SmallRepository {
             base_ref: None,
             base_commit: None,
         })
+    }
+
+    fn push<'a>(
+        &'a self,
+        _: &'a RepositoryRoot,
+        _: &'a PushCommand,
+    ) -> ChangesFuture<'a, Option<Push>> {
+        self.told(|_| None)
     }
 
     fn tracked<'a>(

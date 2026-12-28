@@ -1,4 +1,6 @@
-use crate::domain::{ChangeVersion, ChangedStatus, GuideOutline, ObjectFormat, ObjectId, RepoPath};
+use crate::domain::{
+    ChangeVersion, ChangedStatus, GuideOutline, ObjectFormat, ObjectId, Push, PushCommand, RepoPath,
+};
 use serde_json::Value;
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -93,6 +95,11 @@ pub enum BlobRead {
 pub trait RepositoryReader: Send + Sync {
     fn open<'a>(&'a self, folder: &'a Path) -> ChangesFuture<'a, Opened>;
     fn base<'a>(&'a self, repository: &'a RepositoryRoot) -> ChangesFuture<'a, BaseFacts>;
+    fn push<'a>(
+        &'a self,
+        repository: &'a RepositoryRoot,
+        command: &'a PushCommand,
+    ) -> ChangesFuture<'a, Option<Push>>;
     fn tracked<'a>(
         &'a self,
         repository: &'a RepositoryRoot,

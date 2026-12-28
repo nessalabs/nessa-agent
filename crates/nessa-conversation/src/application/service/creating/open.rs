@@ -454,6 +454,7 @@ impl ConversationService {
                                 admitted_policies,
                                 unsettled_raise: super::super::reviewing::raised_access::UnsettledRaise::default(),
                                 opened_agent,
+                                shown_pushes: Default::default(),
                             });
                             Ok(live)
                         };

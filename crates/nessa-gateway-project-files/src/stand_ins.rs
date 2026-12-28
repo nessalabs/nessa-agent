@@ -11,7 +11,7 @@ use nessa_changes::application::{
     WorktreeRead,
 };
 use nessa_changes::domain::{
-    is_binary, EntryKind, FolderPath, NameMatch, ObjectId, RepoPath, SearchWords,
+    is_binary, EntryKind, FolderPath, NameMatch, ObjectId, Push, PushCommand, RepoPath, SearchWords,
 };
 use nessa_conversation::application::ConversationCaller;
 use nessa_conversation::changes_wire::SchemaGuideShape;
@@ -69,6 +69,14 @@ impl RepositoryReader for NoRepository {
         _: &'a ObjectId,
         _: u64,
     ) -> ChangesFuture<'a, BlobRead> {
+        no_repository()
+    }
+
+    fn push<'a>(
+        &'a self,
+        _: &'a RepositoryRoot,
+        _: &'a PushCommand,
+    ) -> ChangesFuture<'a, Option<Push>> {
         no_repository()
     }
 }
