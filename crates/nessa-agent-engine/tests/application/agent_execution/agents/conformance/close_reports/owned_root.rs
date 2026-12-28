@@ -4,20 +4,6 @@ use nessa_agent_domain::agent_execution::subagents::Initiator;
 use nessa_agent_domain::agent_execution::subagents::*;
 use nessa_agent_engine::agent_execution::{agents::OwnedLifetime, subagents::*};
 
-struct NoFactory;
-#[async_trait::async_trait]
-impl ChildFactory for NoFactory {
-    async fn prepare(&self, _: PrepareRequest) -> Result<PreparedChild, PrepareFailure> {
-        panic!("the bare-root regression never prepares a child")
-    }
-}
-struct Accept;
-#[async_trait::async_trait]
-impl OwnershipAudit for Accept {
-    async fn record(&self, _: &OwnershipEvidence) -> Result<(), PortFailure> {
-        Ok(())
-    }
-}
 #[derive(Default)]
 struct RootRoom {
     reservations: AtomicUsize,
@@ -53,8 +39,8 @@ async fn owned_root() -> RootFixture {
     .unwrap();
     let coordinator = OwnershipCoordinator::new(OwnershipDependencies {
         store: Arc::new(MemoryOwnershipStore::new()),
-        audit: Arc::new(Accept),
-        factory: Arc::new(NoFactory),
+        audit: Arc::new(AcceptingOwnershipAudit),
+        factory: Arc::new(NoChildFactory),
         room: room.clone(),
     });
     let root = coordinator

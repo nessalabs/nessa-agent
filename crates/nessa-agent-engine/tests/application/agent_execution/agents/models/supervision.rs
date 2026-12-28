@@ -174,32 +174,27 @@ async fn check(model: bool, panics: bool, audit_fails: bool, hostile: bool) {
     }
 }
 #[tokio::test]
-async fn shared_supervision_before_model_panic() {
-    check(true, true, false, false).await;
-}
-#[tokio::test]
-async fn shared_supervision_before_approval_panic() {
-    check(false, true, false, false).await;
-}
-#[tokio::test]
-async fn shared_supervision_before_model_positive() {
-    check(true, false, false, false).await;
-}
-#[tokio::test]
-async fn shared_supervision_before_approval_positive() {
-    check(false, false, false, false).await;
-}
-#[tokio::test]
-async fn shared_supervision_model_panic_audit_failure() {
-    check(true, true, true, false).await;
-}
-#[tokio::test]
-async fn shared_supervision_approval_panic_audit_failure() {
-    check(false, true, true, false).await;
-}
-#[tokio::test]
-async fn shared_supervision_hostile_payload() {
-    check(true, true, false, true).await;
+async fn shared_supervision_matrix() {
+    let cases = [
+        ("before_model_panic", true, true, false, false),
+        ("before_approval_panic", false, true, false, false),
+        ("before_model_positive", true, false, false, false),
+        ("before_approval_positive", false, false, false, false),
+        ("model_panic_audit_failure", true, true, true, false),
+        ("approval_panic_audit_failure", false, true, true, false),
+        ("hostile_payload", true, true, false, true),
+    ];
+    let mut failures = Vec::new();
+    for (name, model, panics, audit_fails, hostile) in cases {
+        if let Err(error) = tokio::spawn(check(model, panics, audit_fails, hostile)).await {
+            failures.push(format!("{name}: {error}"));
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "shared supervision matrix failures:\n{}",
+        failures.join("\n")
+    );
 }
 
 async fn refused_model(
