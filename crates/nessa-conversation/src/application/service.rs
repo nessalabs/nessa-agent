@@ -90,7 +90,9 @@ use nessa_types::agents::AgentId;
 use nessa_types::app_identity::ExtensionAppId;
 pub use publishing::artifacts::{AppArtifactSave, ArtifactRevise, MAX_APP_ARTIFACT_BYTES};
 pub use reading::changes::{ChangesFailure, ConversationChanges};
-pub use reading::list_feed::{ChangePage, ListChange, ListChanges, ListScope, OpenRow};
+pub use reading::list_feed::{
+    AwaitedReview, ChangePage, ListChange, ListChanges, ListScope, OpenRow,
+};
 pub use reading::project_folder::ProjectFolder;
 pub use reading::project_view::{
     ProjectThread, ProjectThreads, ProjectThreadsAsked, MAX_PROJECT_THREADS,
@@ -1193,14 +1195,27 @@ fn recorded_reviews(
     reviews
 }
 
+fn shown_reviews(recorded: &[Permission]) -> impl Iterator<Item = &PendingReview> {
+    recorded
+        .iter()
+        .filter_map(Permission::waits)
+        .filter(|review| agent_review(review).is_some())
+}
+
+fn awaited_reviews(live: &LiveConversation, snapshot: &SessionSnapshot) -> Vec<AwaitedReview> {
+    let of_agent = recorded_reviews(live, Some(snapshot));
+    let of_agent = shown_reviews(&of_agent).map(|review| AwaitedReview {
+        execution: review.execution_id.as_str().to_owned(),
+        permission: review.id.as_str().to_owned(),
+    });
+    of_agent.chain(live.app_reviews.awaited()).collect()
+}
+
 fn agent_review_entries(
     live: &LiveConversation,
     snapshot: Option<&SessionSnapshot>,
 ) -> Vec<ConversationReviewEntry> {
-    recorded_reviews(live, snapshot)
-        .iter()
-        .filter_map(Permission::waits)
-        .filter(|review| agent_review(review).is_some())
+    shown_reviews(&recorded_reviews(live, snapshot))
         .map(|review| {
             review_entry(
                 &review.content.key(),
@@ -2037,7 +2052,7 @@ struct LiveTurn {
     since_ms: Option<u64>,
     plan: Option<ListedPlan>,
     questions: Vec<ConversationQuestionEntry>,
-    reviews: Vec<String>,
+    reviews: Vec<AwaitedReview>,
     initiator: Option<String>,
     of_a_guest: bool,
 }

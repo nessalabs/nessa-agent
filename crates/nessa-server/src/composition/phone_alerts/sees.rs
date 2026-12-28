@@ -62,11 +62,11 @@ impl Offers {
         }
         match self.handovers.received().await {
             Ok(received) => {
-                let ids = received.items.into_iter().map(|one| one.between.invitation);
-                *last = LastOffers {
-                    known: Some(ids.collect()),
-                    failed_at: None,
-                };
+                last.failed_at = None;
+                if received.is_whole {
+                    let ids = received.items.into_iter().map(|one| one.between.invitation);
+                    last.known = Some(ids.collect());
+                }
             }
             Err(error) => {
                 if !matches!(error, AwayError::NoSignIn(_)) {
@@ -196,7 +196,10 @@ impl PhoneSees for OwnerSees {
             let asks = ask.map(|ask| format!("ask/{}", ask.ask_id));
             let questions = chat.questions.into_iter();
             let questions = questions.map(|one| format!("question/{}", one.question));
-            let reviews = row.reviews.into_iter().map(|one| format!("review/{one}"));
+            let reviews = row
+                .reviews
+                .into_iter()
+                .map(|one| format!("{}/{}", one.execution, one.permission));
             let asked = asks.into_iter().chain(questions).chain(reviews);
             moment.waiting.extend(asked.map(|asked| Waiting {
                 chat: id.clone(),

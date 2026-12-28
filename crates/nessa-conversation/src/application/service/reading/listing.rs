@@ -1,5 +1,5 @@
 use super::super::{
-    agent_review_entries, asked_of, is_of_a_guest, list_entries, listed_ids, question_entries,
+    asked_of, awaited_reviews, is_of_a_guest, list_entries, listed_ids, question_entries,
     ConversationCaller, ConversationService, LiveConversation, LiveTurn, ObservationPage,
     MAX_LISTED_CONVERSATIONS,
 };
@@ -324,11 +324,7 @@ impl ConversationService {
                 .session()
                 .read_snapshot(|snapshot| LiveTurn {
                     questions: question_entries(&pending, Some(snapshot), &|_| true),
-                    reviews: agent_review_entries(&live, Some(snapshot))
-                        .into_iter()
-                        .chain(live.app_reviews.entries())
-                        .map(|entry| entry.review)
-                        .collect(),
+                    reviews: awaited_reviews(&live, snapshot),
                     ..live_turn(snapshot)
                 })
                 .await;

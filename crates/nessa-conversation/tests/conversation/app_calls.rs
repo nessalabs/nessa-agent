@@ -5,7 +5,7 @@ use crate::application::mcp_apps::TicketEnd;
 use crate::application::service::companions::with_companions;
 use crate::application::DeletionFailures;
 use crate::application::MAX_COMPANIONS;
-use crate::application::{ListScope, Reader};
+use crate::application::{AwaitedReview, ListScope, Reader};
 use nessa_agent_domain::agent_execution::permissions::MAX_OPEN_REVIEWS;
 use nessa_agent_domain::agent_execution::questions::MAX_OPEN_QUESTIONS;
 use nessa_agent_domain::mcp_apps::{ToolHints, ToolUi, UiCsp, UiResource, UiVisibility};
@@ -716,7 +716,11 @@ async fn spec_phonealerts_009_an_open_row_names_the_app_reviews_its_chat_waits_o
     assert!(!changes.has_changed().unwrap());
     let (task, asked) = fixture.held(fixture.call("delete_rows", None)).await;
     changes.changed().await.unwrap();
-    assert_eq!(look().await, [asked.review]);
+    let awaited = AwaitedReview {
+        execution: asked.execution_id,
+        permission: asked.permission_id,
+    };
+    assert_eq!(look().await, [awaited]);
     task.abort();
     let _ = task.await;
     changes.changed().await.unwrap();

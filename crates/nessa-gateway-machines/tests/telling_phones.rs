@@ -366,6 +366,21 @@ async fn spec_phonealerts_012_what_was_not_sent_is_tried_again_while_true() {
 }
 
 #[tokio::test]
+async fn spec_phonealerts_008_what_came_while_connected_is_not_told_after_a_failed_send() {
+    let mut stage = Stage::new();
+    stage.at(0, Moment::default()).await;
+    stage.answers(Sent::Later(Duration::from_secs(30)));
+    let first = ("c1", "t1/p1");
+    assert_eq!(stage.at(1_000, waits(&[first])).await.len(), 1);
+    let both = [first, ("c2", "t2/p2")];
+    let here = connection(&stage, "phone");
+    assert!(stage.at(2_000, waits(&both)).await.is_empty());
+    drop(here);
+    assert!(stage.at(3_000, waits(&both)).await.is_empty());
+    assert!(stage.at(40_000, waits(&both)).await.is_empty());
+}
+
+#[tokio::test]
 async fn spec_phonealerts_012_a_phone_that_can_not_be_told_holds_up_no_other() {
     let mut stage = Stage::new();
     let mut other = wanted(&EVERY);

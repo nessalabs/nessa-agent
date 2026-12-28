@@ -153,10 +153,6 @@ impl TellsPhones {
         let Ok(credential) = CredentialId::new(phone) else {
             return;
         };
-        let quiet = self.told.get(phone).map(|told| told.quiet_until_ms);
-        if quiet.is_some_and(|until_ms| now_ms < until_ms) {
-            return;
-        }
         let moment = match self.sees.moment(&credential).await {
             Ok(Some(moment)) => moment,
             Ok(None) => {

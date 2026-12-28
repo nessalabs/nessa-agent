@@ -34,7 +34,7 @@ goes out before the owner says so.
   Required scenarios: a-credential-that-ended-is-told-nothing, a-standing-session-is-refused-as-a-sign-in-is
 - **PHONEALERTS-010**: That a chat finished or failed is told once, after it has not run or waited for two seconds, by how its last turn ended. A turn a person stopped, or one that goes on by itself, is not told.
   Required scenarios: a-chat-that-rests-is-told-once, a-chat-that-goes-on-has-not-ended, how-the-last-turn-ended-is-told
-- **PHONEALERTS-011**: An alert carries the phone's token, the kind, and the ids of the computer, the chat and the thing, and no text. An id Nessa Cloud would not take is replaced by its fingerprint.
+- **PHONEALERTS-011**: An alert carries the phone's token, the kind, and the ids of the computer, the chat and the thing, and no text. What waits is named by its chat and then, for a review, its turn and permission, for a question or an agent's own ask, that word and its id: the phone names its own alert so, and shows one of the two. An id Nessa Cloud would not take is replaced by its fingerprint.
   Required scenarios: only-ids-go-out, an-id-that-is-not-plain-goes-as-its-fingerprint
 - **PHONEALERTS-012**: An alert that could not be sent is tried again while it is still true, each time after a longer wait, and that phone is sent nothing else until then. A phone Apple no longer knows is forgotten, unless it gave a new token meanwhile. When Nessa Cloud doesn't offer alerts, or nobody is signed in to it, the alert is dropped.
   Required scenarios: what-was-not-sent-is-tried-again-while-true, a-phone-that-can-not-be-told-holds-up-no-other, a-phone-apple-does-not-know-is-forgotten, a-new-token-is-not-forgotten-for-an-old-one, what-is-not-offered-is-dropped
@@ -82,9 +82,16 @@ stateDiagram-v2
     Held --> Seen: no longer true
 ```
 
-Two things are not covered. What happens while the gateway is not running is not
-told. A phone that loses its network without closing its connection counts as
-connected until the gateway notices.
+A look during the wait after a failed send still counts what a connected phone saw.
+
+Not covered:
+
+- What happens while the gateway is not running is not told.
+- A phone that loses its network without closing its connection counts as connected
+  until the gateway notices.
+- A connected phone doesn't make its own alert for a review of one of Nessa's own
+  tools, since neither its list nor the announced reviews name those.
+- When Nessa Cloud can't give the whole list of offered chats, no offer is told from it.
 
 ## Verification
 

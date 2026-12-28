@@ -19,9 +19,15 @@ pub enum ListChange {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+pub struct AwaitedReview {
+    pub execution: String,
+    pub permission: String,
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub struct OpenRow {
     pub entry: ConversationListEntry,
-    pub reviews: Vec<String>,
+    pub reviews: Vec<AwaitedReview>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
