@@ -54,6 +54,8 @@ export function latestSender<Client extends WatchedClient, Value>(options: {
       owed = true
       return
     }
+    cancelRetry?.()
+    cancelRetry = undefined
     sending = true
     try {
       do {

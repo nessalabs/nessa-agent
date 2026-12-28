@@ -124,6 +124,18 @@ describe("telling the gateway what the browser shows", () => {
     warned.mockRestore()
   })
 
+  it("[BROWSERPAGES-007|test|once-after-a-failure] tells a connection that came back once, not again when the retry was due", async () => {
+    const desk = setup()
+    desk.refuse(new Error("gone"))
+    desk.teller.show([tab("https://a.com/")])
+    await desk.settle()
+    desk.refuse(undefined)
+    desk.connection({ status: "connected" } as ConnectionState)
+    await desk.settle()
+    await desk.settle()
+    expect(desk.sent).toHaveLength(2)
+  })
+
   it("[BROWSERPAGES-007|test|only-titles] waits longer while only titles change, and not for a new page", async () => {
     const desk = setup()
     desk.teller.show([tab("https://a.com/", "1")])
