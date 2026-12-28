@@ -344,6 +344,18 @@ pub fn removal_fingerprint(scope: &BudgetScope, period: LimitPeriod, actor: &Lim
     }
 }
 
+pub fn legacy_app_fingerprint_matches(stored: &str, current: &str) -> bool {
+    let Some((prefix, _)) = current.rsplit_once('\n') else {
+        return false;
+    };
+    let expected_lines = match current.split('\n').next() {
+        Some("set") => 7,
+        Some("remove") => 6,
+        _ => return false,
+    };
+    current.split('\n').count() == expected_lines && stored == prefix
+}
+
 pub fn validate_limit_changes(changes: &[CostLimitChange]) -> Result<(), &'static str> {
     let mut last_revision = 0u64;
     let mut requests = std::collections::BTreeSet::new();

@@ -301,6 +301,141 @@ async fn a_corrupt_audit_history_is_rejected_without_repairing_or_erasing() {
     assert_eq!(count, 2);
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn nul_prefixed_request_ids_are_accepted_by_cost_limit_changes() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("egress").join("ledger.sqlite");
+    let ledger = sqlite_ledger(&path);
+    let ada = LimitActor::direct("user_ada");
+    ledger.set_store_clock(Some(1_000));
+    assert_eq!(
+        ledger
+            .put(
+                "\0set-req",
+                0,
+                &BudgetScope::Organization,
+                LimitPeriod::Day,
+                CostMicros::new(5_000).unwrap(),
+                &ada,
+            )
+            .await
+            .unwrap(),
+        LimitApplied::Applied { revision: 1 }
+    );
+    ledger.set_store_clock(Some(2_000));
+    assert_eq!(
+        ledger
+            .remove(
+                "\0rm-req",
+                1,
+                &BudgetScope::Organization,
+                LimitPeriod::Day,
+                &ada,
+            )
+            .await
+            .unwrap(),
+        LimitApplied::Applied { revision: 2 }
+    );
+    assert_eq!(ledger.changes().await.unwrap().len(), 2);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn upgraded_v1_app_receipts_replay_while_v2_receipts_distinguish_acting_for() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("egress").join("ledger.sqlite");
+    let ledger = sqlite_ledger(&path);
+    let raw =
+        nessa_data::SqlStore::sqlite(&path, SCHEMA, nessa_deployment_core::Epoch::FIRST).unwrap();
+    let set_legacy = "set\norganization\n\nday\n5000\napp:budgeter";
+    let remove_legacy = "remove\norganization\n\nday\napp:budgeter";
+    raw.write(|tx| {
+        tx.execute(
+            "INSERT INTO limit_requests (request_id, revision, command) VALUES (?1, ?2, ?3)",
+            nessa_data::params!["v1-set", 1_i64, set_legacy],
+        )?;
+        tx.execute(
+            "INSERT INTO limit_requests (request_id, revision, command) VALUES (?1, ?2, ?3)",
+            nessa_data::params!["v1-remove", 2_i64, remove_legacy],
+        )?;
+        tx.execute(
+            "UPDATE limits_revision SET revision = 2 WHERE singleton = 1",
+            nessa_data::params![],
+        )?;
+        Ok::<_, nessa_data::SqlError>(())
+    })
+    .unwrap();
+
+    let plugin_ada = LimitActor::plugin("app:budgeter", "user_ada");
+    let plugin_bob = LimitActor::plugin("app:budgeter", "user_bob");
+    let set_fp = nessa_model_egress::domain::set_fingerprint(
+        &BudgetScope::Organization,
+        LimitPeriod::Day,
+        CostMicros::new(5_000).unwrap(),
+        &plugin_ada,
+    );
+    assert_eq!(
+        ledger.replayed("v1-set", &set_fp).await.unwrap(),
+        Some(LimitApplied::Applied { revision: 1 })
+    );
+    assert_eq!(
+        ledger
+            .put(
+                "v1-set",
+                0,
+                &BudgetScope::Organization,
+                LimitPeriod::Day,
+                CostMicros::new(5_000).unwrap(),
+                &plugin_ada,
+            )
+            .await
+            .unwrap(),
+        LimitApplied::Applied { revision: 1 }
+    );
+    assert_eq!(
+        ledger
+            .remove(
+                "v1-remove",
+                1,
+                &BudgetScope::Organization,
+                LimitPeriod::Day,
+                &plugin_ada,
+            )
+            .await
+            .unwrap(),
+        LimitApplied::Applied { revision: 2 }
+    );
+
+    ledger.set_store_clock(Some(3_000));
+    assert_eq!(
+        ledger
+            .put(
+                "v2-set",
+                2,
+                &BudgetScope::Organization,
+                LimitPeriod::Day,
+                CostMicros::new(7_000).unwrap(),
+                &plugin_ada,
+            )
+            .await
+            .unwrap(),
+        LimitApplied::Applied { revision: 3 }
+    );
+    assert_eq!(
+        ledger
+            .put(
+                "v2-set",
+                2,
+                &BudgetScope::Organization,
+                LimitPeriod::Day,
+                CostMicros::new(7_000).unwrap(),
+                &plugin_bob,
+            )
+            .await
+            .unwrap(),
+        LimitApplied::Reused
+    );
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn postgres_ledger_holds_the_contract() {
     let Ok(url) = std::env::var("NESSA_POSTGRES_URL") else {

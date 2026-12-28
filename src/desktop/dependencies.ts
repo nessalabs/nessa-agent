@@ -579,17 +579,23 @@ export function createDesktopDependencies(
           registrations: async () =>
             (await (await source.connected()).machines.listRemoteGateways()).items,
           onRegistrationsChanged: (changed) => {
-            let off = () => {}
+            let offEvent = () => {}
+            let offState = () => {}
             let seen = false
             const stop = source.followClient((client) => {
-              off()
-              off = client.on("remoteGateways.listChanged", () => changed())
+              offEvent()
+              offState()
+              offEvent = client.on("remoteGateways.listChanged", () => changed())
+              offState = client.onConnectionStateChange((state) => {
+                if (state.status === "connected") changed()
+              })
               if (seen) changed()
               seen = true
             })
             return () => {
               stop()
-              off()
+              offEvent()
+              offState()
             }
           },
           credential: async (id) =>

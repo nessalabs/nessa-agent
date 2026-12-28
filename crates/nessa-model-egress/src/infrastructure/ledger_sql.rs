@@ -1090,7 +1090,15 @@ impl SqlLedger {
         };
         let revision: i64 = done.get(0)?;
         let command: String = done.get(1)?;
-        if command != fingerprint {
+        let matches = command == fingerprint
+            || (crate::domain::legacy_app_fingerprint_matches(&command, fingerprint)
+                && tx
+                    .query_opt(
+                        "SELECT 1 FROM cost_limit_changes WHERE request_id = ?1",
+                        params![request],
+                    )?
+                    .is_none());
+        if !matches {
             return Ok(Some(LimitApplied::Reused));
         }
         Ok(Some(LimitApplied::Applied {
