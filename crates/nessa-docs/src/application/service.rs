@@ -11,11 +11,12 @@ use nessa_timer::clock::{self, Instant};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
-use tokio::sync::broadcast;
+use tokio::sync::{broadcast, Semaphore};
 use tokio::task::JoinHandle;
 
 const RECOVERY_PAGE: usize = 128;
 const MADE_WAITING: usize = 256;
+const TEND_CONCURRENCY: usize = 32;
 const PAGE_WAIT: Duration = Duration::from_secs(5);
 pub(super) const LOOK_AGAIN: Duration = Duration::from_secs(60);
 
@@ -124,12 +125,20 @@ impl Slot {
     fn finished(&self) {
         *self.look() = None;
     }
+
+    fn needs_tick(&self, now: Instant) -> bool {
+        match self.session.try_lock() {
+            Ok(session) if session.is_none() => self.look().is_some_and(|look| look.at <= now),
+            Ok(_) | Err(_) => true,
+        }
+    }
 }
 
 pub struct LiveDocs {
     ports: DocPorts,
     slots: Mutex<HashMap<DocId, Arc<Slot>>>,
     made: broadcast::Sender<DocId>,
+    tend_permits: Arc<Semaphore>,
 }
 
 async fn opened<'a>(
@@ -215,6 +224,7 @@ impl LiveDocs {
             ports,
             slots: Mutex::default(),
             made: broadcast::Sender::new(MADE_WAITING),
+            tend_permits: Arc::new(Semaphore::new(TEND_CONCURRENCY)),
         }
     }
 
@@ -512,23 +522,50 @@ impl LiveDocs {
     }
 
     pub(super) fn start_tick(self: &Arc<Self>) -> Vec<JoinHandle<()>> {
-        self.slots().retain(|_, slot| {
-            Arc::strong_count(slot) > 1
-                || slot.look().is_some()
-                || slot
-                    .session
-                    .try_lock()
-                    .is_ok_and(|session| session.is_some())
-        });
-        self.start_tending(self.all())
+        let now = clock::now();
+        let due: Vec<(DocId, Arc<Slot>)> = {
+            let mut slots = self.slots();
+            slots.retain(|_, slot| {
+                Arc::strong_count(slot) > 1
+                    || slot.look().is_some()
+                    || slot
+                        .session
+                        .try_lock()
+                        .is_ok_and(|session| session.is_some())
+            });
+            slots
+                .iter()
+                .filter(|(_, slot)| slot.needs_tick(now))
+                .map(|(doc, slot)| (doc.clone(), slot.clone()))
+                .collect()
+        };
+        self.start_tending(due)
     }
 
     fn start_tending(self: &Arc<Self>, slots: Vec<(DocId, Arc<Slot>)>) -> Vec<JoinHandle<()>> {
-        let tended = slots.into_iter().map(|(doc, slot)| {
-            let live = self.clone();
-            tokio::spawn(async move { live.tend(&doc, &slot).await })
-        });
-        tended.collect()
+        if slots.is_empty() {
+            return Vec::new();
+        }
+        let workers = slots.len().min(TEND_CONCURRENCY);
+        let queue = Arc::new(Mutex::new(slots.into_iter()));
+        (0..workers)
+            .map(|_| {
+                let live = self.clone();
+                let queue = Arc::clone(&queue);
+                tokio::spawn(async move {
+                    loop {
+                        let next = queue.lock().unwrap_or_else(PoisonError::into_inner).next();
+                        let Some((doc, slot)) = next else {
+                            return;
+                        };
+                        let Ok(_permit) = live.tend_permits.acquire().await else {
+                            return;
+                        };
+                        live.tend(&doc, &slot).await;
+                    }
+                })
+            })
+            .collect()
     }
 
     async fn tend(&self, doc: &DocId, slot: &Slot) {
@@ -659,5 +696,24 @@ impl LiveDocs {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn idle_slot_with_future_look_is_skipped_by_tick() {
+        let now = clock::now();
+        let slot = Slot::default();
+        assert!(!slot.needs_tick(now));
+
+        slot.look_from(now + Duration::from_secs(30), false);
+        assert!(!slot.needs_tick(now));
+        assert!(slot.needs_tick(now + Duration::from_secs(30)));
+
+        let _held = slot.session.lock().await;
+        assert!(slot.needs_tick(now));
     }
 }
