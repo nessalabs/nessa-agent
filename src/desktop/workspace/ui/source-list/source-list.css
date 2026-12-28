@@ -281,7 +281,8 @@
   color: var(--desktop-waiting);
 }
 
-.workspace-smart {
+.workspace-smart,
+.workspace-smart .workspace-top-rows {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 1px;

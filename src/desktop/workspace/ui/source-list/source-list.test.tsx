@@ -9,6 +9,7 @@ import { useEdgePeek, type EdgePeekControls } from "../../../adapters/use-edge-p
 import { panesOf } from "../../../split-panes/model/pane-layout"
 import {
   loadWorkspace,
+  pinOutput,
   terminalsListed,
   toggleChannel,
 } from "../../adapters/store/commands"
@@ -142,3 +143,41 @@ it("opens a focused TerminalBranchRow beside on modifier-Enter in the sidebar tr
   expect(panesOf(panes)).toHaveLength(2)
   expect(paneShowingItem(panes, terminalItem(entry.id))).toBeDefined()
 })
+
+it.each(["channels", "tree"] as const)(
+  "keeps every row of the %s sidebar inside a list",
+  async (variant) => {
+    const store = testStore()
+    await store.dispatch(loadWorkspace())
+    const [session] = Object.keys(store.getState().workspace.sessions)
+    store.dispatch(
+      pinOutput({
+        sessionId: session,
+        file: {
+          kind: "file",
+          artifactId: "a1",
+          version: 1,
+          name: "report.html",
+          digest: "1",
+          mediaType: "text/html",
+          size: 1,
+        },
+      }),
+    )
+    act(() =>
+      react.render(
+        <ClockProvider now={() => 0} elapsed={() => 0}>
+          <Provider store={store}>
+            <OverviewQuietProvider store={store} root={{ current: host }}>
+              <SourceList variant={variant} open />
+            </OverviewQuietProvider>
+          </Provider>
+        </ClockProvider>,
+      ),
+    )
+    const rows = [...host.querySelectorAll("li")]
+    expect(host.querySelector("li .agents-overview-entry")).not.toBeNull()
+    expect(host.querySelector('[aria-label="Pinned files"] li')).not.toBeNull()
+    expect(rows.filter((row) => !row.parentElement?.matches("ul, ol"))).toEqual([])
+  },
+)

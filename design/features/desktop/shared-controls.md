@@ -27,13 +27,20 @@ Sources, each quoted where a rule below rests on it:
 
 - **SHAREDCTL-001**: Identity buttons, empty states, `Kbd` key caps, sidebar/list rows, and the overview’s group heading buttons match their component slots and window token scale. The identity row's icon stands as far from the window's left edge as from its bottom edge, on a row as tall as the titlebar, in the workspace and in Settings, with no line above it.
   Required scenarios: shared-controls-identity-empty-state-keycaps-rows-and-segmented
+- **SHAREDCTL-002**: Every list item of the workspace sidebar (the top rows, pinned files, projects and chats, not the section headings) sits in a list and shows no bullet, in the columns and the sidebar layout. Agents, Decisions and Library are in the top list. The top rows and pinned files keep one left edge and width; rows of the columns layout's top list stand 1px apart, those of the sidebar layout touch.
+  Required scenarios: sidebar-rows-show-no-bullets, sidebar-rows-show-no-bullets-webkit
 
 ## Plan
 
 - [x] `eval` Story `verification/eval/desktop/stories/shared-controls.ts` on a
   local world with the Chromium desktop-host window. It replaces
   `verification/desktop/scripts/shared-controls.mjs`.
+- [x] `eval` Stories `verification/eval/desktop/stories/sidebar-rows.ts` and
+  `verification/eval/desktop/stories/sidebar-rows-webkit.ts` measure the sidebar's
+  rows in Chromium and WebKit.
 
 ## Verification
 
 - `verification/eval/desktop/stories/shared-controls.ts`
+- `verification/eval/desktop/stories/sidebar-rows.ts`
+- `verification/eval/desktop/stories/sidebar-rows-webkit.ts`

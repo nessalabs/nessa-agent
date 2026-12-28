@@ -111,9 +111,7 @@ export const SourceList = memo(function SourceList({
 function ChannelsTop() {
   return (
     <div className="workspace-smart">
-      <OverviewRow />
-      <DecisionsRow />
-      <SidebarTopRows />
+      <TopRows />
       <PinnedOutputs />
     </div>
   )
@@ -133,11 +131,19 @@ function TreeTop() {
         <span>Search</span>
         {shortcut ? <Kbd>{shortcut}</Kbd> : null}
       </button>
+      <TopRows />
+      <PinnedOutputs />
+    </>
+  )
+}
+
+function TopRows() {
+  return (
+    <ul role="list" className="workspace-top-rows">
       <OverviewRow />
       <DecisionsRow />
       <SidebarTopRows />
-      <PinnedOutputs />
-    </>
+    </ul>
   )
 }
 

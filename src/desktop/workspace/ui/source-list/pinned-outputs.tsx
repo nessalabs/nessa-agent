@@ -10,11 +10,11 @@ export function PinnedOutputs() {
   const pins = useWorkspaceSelector(selectOutputPins)
   if (pins.length === 0) return null
   return (
-    <div className="workspace-pinned-outputs" role="list" aria-label="Pinned files">
+    <ul role="list" className="workspace-pinned-outputs" aria-label="Pinned files">
       {pins.map((pin) => (
         <PinnedOutput key={`${pin.sessionId}|${pin.artifactId}`} pin={pin} />
       ))}
-    </div>
+    </ul>
   )
 }
 
@@ -39,35 +39,33 @@ function PinnedOutput({ pin }: { pin: OutputPin }) {
       : null,
   )
   return (
-    <div role="listitem" data-pinned-output={key}>
-      <SidebarRow
-        icon="file"
-        label={name}
-        title={title ? `${name} · ${title}` : name}
-        active={shown}
-        current={shown}
-        actions={
-          <IconButton
-            data-pinned-output-unpin=""
-            icon="unpin"
-            label={`Unpin ${name}`}
-            size="sm"
-            onClick={(event) => {
-              event.stopPropagation()
-              dispatch(unpinOutput({ sessionId: pin.sessionId, file: pin }))
-            }}
-          />
-        }
-        onClick={() => {
-          const { sessionId } = pin
-          dispatch(
-            isListed
-              ? openView({ kind: "outputs", sessionId, file: key })
-              : openArtifact({ sessionId, gatewayId, artifactId: key }),
-          )
-        }}
-      />
-    </div>
+    <SidebarRow
+      icon="file"
+      label={name}
+      title={title ? `${name} · ${title}` : name}
+      active={shown}
+      current={shown}
+      actions={
+        <IconButton
+          data-pinned-output-unpin=""
+          icon="unpin"
+          label={`Unpin ${name}`}
+          size="sm"
+          onClick={(event) => {
+            event.stopPropagation()
+            dispatch(unpinOutput({ sessionId: pin.sessionId, file: pin }))
+          }}
+        />
+      }
+      onClick={() => {
+        const { sessionId } = pin
+        dispatch(
+          isListed
+            ? openView({ kind: "outputs", sessionId, file: key })
+            : openArtifact({ sessionId, gatewayId, artifactId: key }),
+        )
+      }}
+    />
   )
 }
 

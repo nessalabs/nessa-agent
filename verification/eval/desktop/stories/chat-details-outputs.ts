@@ -199,7 +199,10 @@ export default story(
     assert.deepEqual(actions, ["openWindow", "pin", "installApp", "refresh", "delete"])
 
     await page.locator('[data-output-action="pin"]').click()
-    const pinned = page.locator("[data-pinned-output]", { hasText: HTML_NAME })
+    const pinned = page
+      .getByRole("list", { name: "Pinned files" })
+      .getByRole("listitem")
+      .filter({ hasText: HTML_NAME })
     await waitFor(
       () => pinned.count(),
       (count) => count === 1,
