@@ -1,3 +1,4 @@
+use super::transcript::OTHER_CHAT;
 use async_trait::async_trait;
 use nessa_agent_domain::agent_execution::permissions::PermissionEffect;
 use nessa_agent_ports::agent_execution::permissions::{ActionContext, PermissionCaller};
@@ -43,7 +44,37 @@ pub enum RuleSettlement {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PermissionRuleUnavailable;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HistoryRead<'a> {
+    pub server: &'a str,
+    pub tool: &'a str,
+    pub names_a_chat: bool,
+}
+
+impl<'a> HistoryRead<'a> {
+    pub fn of(server: &'a str, tool: &'a str, arguments_json: &str) -> Self {
+        Self {
+            server,
+            tool,
+            names_a_chat: names_a_chat(arguments_json),
+        }
+    }
+}
+
+fn names_a_chat(arguments_json: &str) -> bool {
+    let Ok(serde_json::Value::Object(call)) = serde_json::from_str(arguments_json) else {
+        return true;
+    };
+    call.contains_key(OTHER_CHAT)
+}
+
 pub trait PermissionRulePolicyEvaluator: Send + Sync {
+    fn may_read_own_history(
+        &self,
+        principal: RulePrincipal,
+        read: HistoryRead<'_>,
+    ) -> Result<bool, PermissionRuleUnavailable>;
+
     fn settle(
         &self,
         principal: RulePrincipal,

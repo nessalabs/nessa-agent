@@ -122,10 +122,6 @@ impl Chats {
         }
     }
 
-    async fn restarted(self) -> Self {
-        self.restarted_with_wiring(|_, _, _| {}).await
-    }
-
     async fn restarted_with_wiring(
         self,
         configure: impl FnOnce(

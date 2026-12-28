@@ -209,10 +209,10 @@ pub use owner_phone_policy::{
 pub use passive_read::access_refusal;
 pub use passive_read::{AdmitPassiveRead, PassiveRead, PassiveReadGrants, ReceiverAuthority};
 pub use permission_rules::{
-    rule_principal, ListedPermissionRule, PermissionRuleCatalog, PermissionRulePolicyEvaluator,
-    PermissionRuleUnavailable, PublishedReview, RememberedRules, ReviewBoard, RuleCatalogError,
-    RuleChange, RulePrincipal, RuleSettlement, RuleSubject, StoredPermissionRule,
-    MAX_WAITING_REVIEWS,
+    rule_principal, HistoryRead, ListedPermissionRule, PermissionRuleCatalog,
+    PermissionRulePolicyEvaluator, PermissionRuleUnavailable, PublishedReview, RememberedRules,
+    ReviewBoard, RuleCatalogError, RuleChange, RulePrincipal, RuleSettlement, RuleSubject,
+    StoredPermissionRule, MAX_WAITING_REVIEWS,
 };
 pub use placement::{ConversationPlaces, Environments, PlacementError, SandboxEnvironments};
 pub use ports::{

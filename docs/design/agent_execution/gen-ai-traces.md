@@ -122,7 +122,7 @@ only when that fact was observed.
 | `nessa.permission.id` | Tool span, or the agent span when the decline names no open tool or more than one open tool has that name | The review id |
 | `nessa.permission.effect` | Tool span | `allow` or `deny`, once a decision exists |
 | `nessa.permission.state` | Tool span | `requested`, `answered`, `cancelled`, `declined`, or `deadline` |
-| `nessa.permission.decider` | Tool span | `person` for an explicit choice, `rule` for a remembered rule, `mode` for the host's approval mode, `hook` for a permission-review hook, `deadline` when the deadline answered, or `provider` or `runtime` when that side withdrew the review |
+| `nessa.permission.decider` | Tool span | `person` for an explicit choice, `rule` for a remembered rule or one of Nessa's own, `mode` for the host's approval mode, `hook` for a permission-review hook, `deadline` when the deadline answered, or `provider` or `runtime` when that side withdrew the review |
 | `nessa.grant.id` | Agent span | The share grant the turn was started under |
 | `nessa.grant.policy_revision` | Agent span | The revision of that grant the host checked |
 | `nessa.grant.tools_checked` | Agent span | Whether the host checked the turn's tool calls against the grant |

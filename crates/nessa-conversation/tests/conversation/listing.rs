@@ -160,19 +160,6 @@ fn stored_under_with_wiring(
     )
 }
 
-fn stored_with_agents(
-    limits: ConversationLimits,
-    policy: Arc<dyn ConversationAccessPolicyEvaluator>,
-    agents: impl FnOnce(Arc<ProviderFactory>) -> crate::application::ConversationAgents,
-) -> Stored {
-    stored_with_agents_and_wiring(
-        limits,
-        policy,
-        agents,
-        crate::application::ConversationWiring::default(),
-    )
-}
-
 fn stored_with_agents_and_wiring(
     limits: ConversationLimits,
     policy: Arc<dyn ConversationAccessPolicyEvaluator>,

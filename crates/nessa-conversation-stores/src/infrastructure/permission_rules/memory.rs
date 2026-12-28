@@ -3,7 +3,7 @@ use nessa_agent_domain::agent_execution::executions::ExecutionId;
 use nessa_agent_domain::agent_execution::permissions::{PermissionEffect, PermissionId};
 use nessa_agent_ports::agent_execution::permissions::{
     ActionContext, ApprovalRuleReference, PermissionCaller, PermissionRules, RememberError,
-    RememberRequest, ReviewNotice, ReviewNotices, SettledRule,
+    RememberRequest, ReviewNotice, ReviewNotices, ReviewedMcpCall, SettledRule,
 };
 use nessa_auth_ports::application::ports::Clock;
 use nessa_data::local::OpenError;
@@ -13,14 +13,15 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use tokio::sync::watch;
 
 use crate::application::{
-    rule_principal, ListedPermissionRule, PermissionRuleCatalog, PermissionRulePolicyEvaluator,
-    PublishedReview, ReviewBoard, RuleCatalogError, RuleChange, RulePrincipal, RuleSettlement,
-    RuleSubject, StoredPermissionRule, MAX_WAITING_REVIEWS,
+    rule_principal, HistoryRead, ListedPermissionRule, PermissionRuleCatalog,
+    PermissionRulePolicyEvaluator, PublishedReview, ReviewBoard, RuleCatalogError, RuleChange,
+    RulePrincipal, RuleSettlement, RuleSubject, StoredPermissionRule, MAX_WAITING_REVIEWS,
 };
 
 use super::cedar::CedarPermissionRuleEvaluator;
 use super::store::{LoadError, RememberWrite, RuleStore, WriteError};
 
+const OWN_HISTORY_RULE: &str = "nessa.own-history";
 const MAX_ARMS: usize = 1024;
 const MAX_RULES: usize = 256;
 
@@ -206,6 +207,31 @@ impl PermissionRules for PermissionMemory {
         let reference =
             ApprovalRuleReference::new(&rule.id, &rule.revision, rule.granted_by.clone()).ok()?;
         Some(SettledRule::new(reference, effect))
+    }
+
+    fn settle_own_history(
+        &self,
+        caller: PermissionCaller,
+        workspace: &str,
+        source: &str,
+        call: &ReviewedMcpCall,
+    ) -> Option<SettledRule> {
+        let who = rule_principal(caller);
+        let rules = lock(&self.rules).rows.clone();
+        let person = self
+            .evaluator
+            .settle(who, workspace, source, &call.name, None, &rules)
+            .ok()?;
+        if matches!(person, RuleSettlement::Deny { .. }) {
+            return None;
+        }
+        let read = HistoryRead::of(call.tool.server(), call.tool.tool(), &call.arguments_json);
+        if !self.evaluator.may_read_own_history(who, read).ok()? {
+            return None;
+        }
+        let nessa = ActionContext::new("nessa", "host", OWN_HISTORY_RULE).ok()?;
+        let reference = ApprovalRuleReference::new(OWN_HISTORY_RULE, "1", nessa).ok()?;
+        Some(SettledRule::new(reference, PermissionEffect::Allow))
     }
 
     fn offers_remember(&self, conversation: &str, execution: &ExecutionId) -> bool {

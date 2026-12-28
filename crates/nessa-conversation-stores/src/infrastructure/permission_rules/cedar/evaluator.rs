@@ -8,8 +8,8 @@ use std::str::FromStr;
 use std::sync::{Arc, LazyLock};
 
 use crate::application::{
-    PermissionRulePolicyEvaluator, PermissionRuleUnavailable, RuleChange, RulePrincipal,
-    RuleSettlement, RuleSubject, StoredPermissionRule,
+    HistoryRead, PermissionRulePolicyEvaluator, PermissionRuleUnavailable, RuleChange,
+    RulePrincipal, RuleSettlement, RuleSubject, StoredPermissionRule,
 };
 use crate::infrastructure::validated::Validated;
 use nessa_agent_domain::agent_execution::permissions::PermissionEffect;
@@ -20,6 +20,7 @@ const PREFIX: &str = "permission.rule.";
 const OWNER: &str = "Nessa::Owner";
 const GRANT: &str = "Nessa::Grant";
 const TOOL: &str = "Nessa::Tool";
+const HISTORY_READ: &str = "Nessa::HistoryRead";
 const ACTION: &str = "Nessa::Action";
 
 struct Bundle {
@@ -93,6 +94,36 @@ impl CedarPermissionRuleEvaluator {
 }
 
 impl PermissionRulePolicyEvaluator for CedarPermissionRuleEvaluator {
+    fn may_read_own_history(
+        &self,
+        who: RulePrincipal,
+        read: HistoryRead<'_>,
+    ) -> Result<bool, PermissionRuleUnavailable> {
+        let bundle = &self.loaded.bundle;
+        let text = |text: &str| RestrictedExpression::new_string(text.to_owned());
+        let resource = entity(
+            HISTORY_READ,
+            "read",
+            [
+                ("server", text(read.server)),
+                ("tool", text(read.tool)),
+                (
+                    "namesAChat",
+                    RestrictedExpression::new_bool(read.names_a_chat),
+                ),
+            ],
+        )?;
+        let response = authorized(
+            bundle,
+            &bundle.policies,
+            principal(who)?,
+            "history.read_own",
+            resource,
+            Context::empty(),
+        )?;
+        Ok(response.decision() == Decision::Allow)
+    }
+
     fn settle(
         &self,
         principal_kind: RulePrincipal,
@@ -532,6 +563,44 @@ mod tests {
         );
     }
 
+    type HistoryAsk = (
+        RulePrincipal,
+        HistoryRead<'static>,
+        nessa_policy_table::Decision,
+    );
+
+    fn history_asks() -> Vec<HistoryAsk> {
+        use nessa_policy_table::Decision;
+        let own = r#"{"limit":5}"#;
+        let mut asks = Vec::new();
+        let mut ask = |server, tool, arguments, expected| {
+            for who in [RulePrincipal::Owner, RulePrincipal::Grant] {
+                asks.push((who, HistoryRead::of(server, tool, arguments), expected));
+            }
+        };
+        for tool in ["read_transcript", "search_transcript", "read_attachment"] {
+            ask("nessa-agents", tool, own, Decision::Allow);
+            ask("other", tool, own, Decision::Deny);
+        }
+        ask("nessa-agents", "send_message", own, Decision::Deny);
+        for arguments in [r#"{"threadId":"c"}"#, r#"{"threadId":null}"#, "[]", ""] {
+            ask("nessa-agents", "read_transcript", arguments, Decision::Deny);
+        }
+        asks
+    }
+
+    #[test]
+    fn spec_review_011_only_a_read_of_its_own_history_needs_no_review() {
+        let evaluator = CedarPermissionRuleEvaluator::validated().unwrap();
+        for (who, read, expected) in history_asks() {
+            assert_eq!(
+                evaluator.may_read_own_history(who, read).unwrap(),
+                expected == nessa_policy_table::Decision::Allow,
+                "{who:?} {read:?}"
+            );
+        }
+    }
+
     #[test]
     fn only_the_owner_may_change_rules() {
         let evaluator = CedarPermissionRuleEvaluator::validated().unwrap();
@@ -566,6 +635,11 @@ mod tests {
     fn spec_review_007_only_owner_changes_rules() {
         use nessa_policy_table::{Decision, Row};
         #[derive(Clone, Copy)]
+        enum Asked {
+            Change(Ask),
+            History(RulePrincipal, HistoryRead<'static>),
+        }
+        #[derive(Clone, Copy)]
         struct Ask {
             who: RulePrincipal,
             change: RuleChange,
@@ -577,12 +651,12 @@ mod tests {
             for change in [RuleChange::Grant, RuleChange::Revoke, RuleChange::List] {
                 rows.push(Row::new(
                     format!("{who:?} {change:?}"),
-                    Ask {
+                    Asked::Change(Ask {
                         who,
                         change,
                         tool: "Bash",
                         site: None,
-                    },
+                    }),
                     intended(who),
                 ));
             }
@@ -597,65 +671,81 @@ mod tests {
         ] {
             rows.push(Row::new(
                 format!("owner grant {tool} without a site"),
-                Ask {
+                Asked::Change(Ask {
                     who: RulePrincipal::Owner,
                     change: RuleChange::Grant,
                     tool,
                     site: None,
-                },
+                }),
                 Decision::Deny,
             ));
         }
         for tool in ["browser_read", "browser_navigate", "browser_act"] {
             rows.push(Row::new(
                 format!("owner grant {tool} for one site"),
-                Ask {
+                Asked::Change(Ask {
                     who: RulePrincipal::Owner,
                     change: RuleChange::Grant,
                     tool,
                     site: wiki,
-                },
+                }),
                 Decision::Allow,
             ));
             rows.push(Row::new(
                 format!("a shared user grants {tool} for one site"),
-                Ask {
+                Asked::Change(Ask {
                     who: RulePrincipal::Grant,
                     change: RuleChange::Grant,
                     tool,
                     site: wiki,
-                },
+                }),
                 Decision::Deny,
             ));
         }
         for tool in ["browser_tabs", "browser_screenshot"] {
             rows.push(Row::new(
                 format!("owner grant {tool} for one site"),
-                Ask {
+                Asked::Change(Ask {
                     who: RulePrincipal::Owner,
                     change: RuleChange::Grant,
                     tool,
                     site: wiki,
-                },
+                }),
                 Decision::Deny,
             ));
         }
         rows.push(Row::new(
             "owner grant Bash for one site",
-            Ask {
+            Asked::Change(Ask {
                 who: RulePrincipal::Owner,
                 change: RuleChange::Grant,
                 tool: "Bash",
                 site: wiki,
-            },
+            }),
             Decision::Deny,
         ));
+        for (who, read, expected) in history_asks() {
+            rows.push(Row::new(
+                format!("{who:?} {read:?}"),
+                Asked::History(who, read),
+                expected,
+            ));
+        }
         let report = nessa_policy_table::check(
             RULES,
             |rules| CedarPermissionRuleEvaluator::from_sources(SCHEMA, rules),
             &rows,
             |evaluator, row| {
-                let ask = row.request;
+                let ask = match row.request {
+                    Asked::Change(ask) => ask,
+                    Asked::History(who, read) => {
+                        return if evaluator.may_read_own_history(who, read).unwrap() {
+                            Decision::Allow
+                        } else {
+                            Decision::Deny
+                        };
+                    }
+                };
                 let subject = match ask.change {
                     RuleChange::Grant => Some(RuleSubject {
                         tool: ask.tool,

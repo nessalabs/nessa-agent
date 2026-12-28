@@ -60,7 +60,7 @@ use nessa_agent_ports::agent_execution::permissions::{
     PermissionAnswerDelivery, PermissionAnswerRecord, PermissionCaller, PermissionCancellation,
     PermissionCancellationRequest, PermissionResolution, PermissionSelectionState, QuestionAnswer,
     QuestionAnswerRecord, QuestionRefusalRecord, RefusedAsk, RememberError, RememberRequest,
-    ReviewDeclineRecord, ReviewNotice, StopKind,
+    ReviewDeclineRecord, ReviewNotice, ReviewedMcpCall, StopKind,
 };
 use nessa_agent_ports::agent_execution::providers::{
     ApprovalMode, CleanupReport, ExecutionReport, ImageInputRefusal, ModelChange, ModelChangeCause,
@@ -516,6 +516,8 @@ struct PermissionContext {
     /// the tool and no rule answers it. A rule that answers it never starts
     /// that deadline.
     awaiting_consult: bool,
+    /// The MCP call under review, on a server this session was opened with.
+    mcp: Option<ReviewedMcpCall>,
 }
 
 /// The once option a remember choice may store, when this review offered it
@@ -3315,6 +3317,14 @@ impl<P: AcpProfile> Worker<P> {
             .execution_id
             .clone();
         let observed = execution.observation_after(&tool);
+        let mcp = observed
+            .mcp_tool()
+            .filter(|_| self.profile.session_servers_win())
+            .map(|tool| ReviewedMcpCall {
+                name: input.name.clone(),
+                tool: tool.clone(),
+                arguments_json: input.arguments_json.clone(),
+            });
         let class = bounded_review_class(
             &*self.config.clock,
             &self.path_classification,
@@ -3359,7 +3369,20 @@ impl<P: AcpProfile> Worker<P> {
             })
         } else {
             None
-        };
+        }
+        .or_else(|| {
+            let caller = if owner_turn {
+                PermissionCaller::Owner
+            } else {
+                PermissionCaller::Grant
+            };
+            self.config.permission_rules.settle_own_history(
+                caller,
+                workspace,
+                source?,
+                mcp.as_ref().filter(|_| !hold)?,
+            )
+        });
         let [once_allow, once_deny] = [PermissionEffect::Allow, PermissionEffect::Deny]
             .map(|effect| once_option(options.choices(), effect).map(|option| option.id().clone()));
         let once = ruled.as_ref().and_then(|rule| match rule.effect() {
@@ -3385,6 +3408,7 @@ impl<P: AcpProfile> Worker<P> {
                     once_deny,
                     specific,
                     awaiting_consult: false,
+                    mcp,
                 },
             );
             let answer = PermissionAnswer {
@@ -3420,6 +3444,7 @@ impl<P: AcpProfile> Worker<P> {
                 once_deny,
                 specific,
                 awaiting_consult: hold,
+                mcp,
             },
         );
         if armed {
@@ -3453,9 +3478,6 @@ impl<P: AcpProfile> Worker<P> {
     /// turn is the owner, and any other turn is a grant.
     fn consult_remembered(&self, id: &PermissionId) -> Option<PermissionAnswer> {
         let context = self.permission_context.get(id)?;
-        if !context.specific {
-            return None;
-        }
         let source = self.profile.native_hooks_launch().map(|(name, _)| name)?;
         let workspace = self.config.workspace.to_str().unwrap_or("");
         let caller = if self
@@ -3467,10 +3489,14 @@ impl<P: AcpProfile> Worker<P> {
         } else {
             PermissionCaller::Grant
         };
-        let rule =
-            self.config
-                .permission_rules
-                .settle(caller, workspace, source, &context.tool, None)?;
+        let rules = &self.config.permission_rules;
+        let rule = context
+            .specific
+            .then(|| rules.settle(caller, workspace, source, &context.tool, None))
+            .flatten()
+            .or_else(|| {
+                rules.settle_own_history(caller, workspace, source, context.mcp.as_ref()?)
+            })?;
         let once = match rule.effect() {
             PermissionEffect::Allow => context.once_allow.clone(),
             PermissionEffect::Deny => context.once_deny.clone(),
@@ -5183,6 +5209,7 @@ mod remember_tests {
             once_deny: once_deny.then(|| PermissionOptionId::new("deny-once").unwrap()),
             specific: true,
             awaiting_consult: false,
+            mcp: None,
         }
     }
 

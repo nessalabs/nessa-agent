@@ -176,6 +176,7 @@ impl ChannelFolders for TableFolders {
 }
 
 struct Bound {
+    channel_store: Option<Arc<dyn ChannelStore>>,
     policy: Arc<dyn crate::application::ConversationAccessPolicyEvaluator>,
     attachments: Option<Arc<dyn crate::application::ConversationAttachments>>,
 }
@@ -314,15 +315,6 @@ impl Fixture {
         )
     }
 
-    fn knowing_apps<T>(apps: Arc<T>) -> Self
-    where
-        T: nessa_auth_ports::application::app_credential::AppReaches
-            + nessa_auth_ports::application::group_admin::GroupClosureReader
-            + 'static,
-    {
-        Self::knowing_apps_with_wiring(apps, |_, _, _| {})
-    }
-
     fn knowing_apps_with_wiring<T>(
         apps: Arc<T>,
         configure: impl FnOnce(
@@ -403,9 +395,9 @@ impl Fixture {
             source,
             TableFolders::default(),
             provider_sessions,
-            channel_store,
             environment,
             Bound {
+                channel_store,
                 policy,
                 attachments: None,
             },
@@ -452,9 +444,9 @@ impl Fixture {
             self.source,
             self.folders,
             ProviderSessionErasers::default(),
-            None,
             |_| crate::infrastructure::in_process_environment().into(),
             Bound {
+                channel_store: None,
                 policy,
                 attachments: None,
             },
@@ -517,9 +509,9 @@ impl Fixture {
             source,
             TableFolders::default(),
             ProviderSessionErasers::default(),
-            None,
             |_| crate::infrastructure::in_process_environment().into(),
             Bound {
+                channel_store: None,
                 policy,
                 attachments: Some(attachments),
             },
@@ -532,9 +524,9 @@ impl Fixture {
         source: Arc<RecordingSource>,
         folders: TableFolders,
         provider_sessions: ProviderSessionErasers,
-        channel_store: Option<Arc<dyn ChannelStore>>,
         environment: impl FnOnce(&std::path::Path) -> crate::application::Environments,
         Bound {
+            channel_store,
             policy,
             attachments,
         }: Bound,

@@ -20,6 +20,7 @@ use nessa_agent_domain::agent_execution::executions::ExecutionId;
 use nessa_agent_domain::agent_execution::permissions::{
     PermissionEffect, PermissionId, PermissionOption, PermissionScope,
 };
+use nessa_agent_domain::agent_execution::tools::McpTool;
 
 /// Option id of Nessa's "always allow in this project" choice.
 pub const REMEMBER_ALLOW: &str = "nessa.remember.allow";
@@ -124,6 +125,17 @@ pub enum RememberError {
     Unavailable,
 }
 
+/// A review's tool, as the agent announced it, on an MCP server.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReviewedMcpCall {
+    /// The name the review shows, which is what a person's rule is about.
+    pub name: String,
+    /// The server, one the session was opened with, and the tool on it.
+    pub tool: McpTool,
+    /// The arguments the review carries.
+    pub arguments_json: String,
+}
+
 /// Host store of scoped permission rules.
 ///
 /// `settle` returns a live rule or nothing. Nothing means ask the person.
@@ -144,6 +156,19 @@ pub trait PermissionRules: Send + Sync {
         tool: &str,
         site: Option<&str>,
     ) -> Option<SettledRule>;
+
+    /// Nessa's own rule for an agent reading the history of the chat it runs
+    /// in, when `call` is such a read. It never allows a call that a person's
+    /// rule denies. The default is a host without that rule.
+    fn settle_own_history(
+        &self,
+        _caller: PermissionCaller,
+        _workspace: &str,
+        _source: &str,
+        _call: &ReviewedMcpCall,
+    ) -> Option<SettledRule> {
+        None
+    }
 
     /// Whether this execution in `conversation_id` may be offered Nessa's
     /// remember choices. The same execution id in another conversation is not.

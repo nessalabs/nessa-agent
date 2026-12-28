@@ -1095,6 +1095,7 @@ async fn cancelling_the_wires_clears_the_waiting_notice() {
             once_deny: None,
             specific: true,
             awaiting_consult: false,
+            mcp: None,
         },
     );
     promptly(worker.cancel_wire_requests())

@@ -19,6 +19,7 @@ remove the command rewrite: no additional receipt state or correlation exception
 | Ordinary offered choice | Controller resolves the exact submitted command; worker audits selection, writes the same provider option, audits delivery | Exact session, execution, permission, option and attribution match |
 | Remember allow or deny | Rule port authorizes and commits the rule with grant audit; controller resolves the original Explicit remember choice; worker audits that choice, writes the mapped provider once option, audits delivery | Original choice is confirmed; rule grant remains separate evidence |
 | Later automatic rule match | Existing rule settlement selects the provider once option with Rule attribution | Effective rule and original grantor remain in audit |
+| The agent reads its own chat's history | No person's rule denies the call; Cedar `history.read_own` permits it; the worker selects the provider once option with Rule attribution | Rule `nessa.own-history`, granted by the host |
 | Rule refusal or storage failure | Rule port refuses before controller selection or provider response | Permission remains pending; no success or replay |
 | Selection or delivery audit fails after rule commit | Existing worker cleanup retains selected target, actor and actual delivery stage | Grant is retained; typed consumed/uncertain failure stays explicit |
 | Caller disappears | Existing worker and supervised service retain admitted work | Publication and audit finish without a second answer |
