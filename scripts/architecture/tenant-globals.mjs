@@ -18,6 +18,12 @@ export const TENANT_GLOBALS = {
       "counts work for tests; only `test-support` builds compile it",
     ),
   },
+  "crates/nessa-agent-ports/src/agent_execution/sessions/queue_validation.rs": {
+    QUEUE_REPLAY_CALLS: numbers(
+      "Cell<usize>",
+      "counts work for tests; only `test-support` builds compile it",
+    ),
+  },
   "crates/nessa-agent-ports/src/agent_execution/sessions/retained.rs": {
     SNAPSHOT_ACCOUNTING_CALLS: numbers(
       "Cell<usize>",

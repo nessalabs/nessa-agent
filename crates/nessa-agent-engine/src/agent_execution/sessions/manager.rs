@@ -43,7 +43,7 @@ use nessa_agent_domain::agent_execution::{
 use nessa_agent_ports::{
     agent_execution::agents::{saved_resumption::resumed_turn_id, saved_turns},
     host_context::{carried, HostContext, NoHostContext},
-    runner::checked_load,
+    runner::{checked_load, checked_load_continuation},
 };
 use std::{
     collections::HashMap,
@@ -654,15 +654,15 @@ impl SessionManager {
         if saved.state() == SessionLoadState::Unfinished {
             return Err(AgentError::Storage(StorageError::Unresolved));
         }
-        let (saved, generation) = checked_load(saved, &self.id).map_err(AgentError::Storage)?;
-        let Some(snapshot) = saved else {
+        let (continuation, generation) =
+            checked_load_continuation(saved, &self.id).map_err(AgentError::Storage)?;
+        let Some(snapshot) = continuation.snapshot.as_ref() else {
             return Ok(());
         };
         if &snapshot.provider != change.before() {
             return Err(AgentError::Storage(StorageError::IdentityMismatch));
         }
-        let pending = super::queue_validation::replay(&snapshot).map_err(AgentError::Storage)?;
-        if !pending.is_empty()
+        if !continuation.queue_is_empty()
             || snapshot.invocations.iter().any(|record| {
                 record.scheduling.last().is_some_and(|edge| {
                     matches!(
@@ -771,9 +771,8 @@ impl SessionManager {
             .map_err(StorageError::bounded)
             .map_err(AgentError::Storage)?;
         let unfinished = saved.state() == SessionLoadState::Unfinished;
-        let (saved, mut save_generation) =
-            checked_load(saved, &self.id).map_err(AgentError::Storage)?;
-        let compacted = saved;
+        let (mut observed, mut save_generation) =
+            checked_load_continuation(saved, &self.id).map_err(AgentError::Storage)?;
         let identity = provider.identity();
         let intent = if preparation == Preparation::Provider {
             self.open_fresh_context.store(false, Ordering::Relaxed);
@@ -782,7 +781,7 @@ impl SessionManager {
         } else {
             None
         };
-        match (&intent, &compacted) {
+        match (&intent, &observed.snapshot) {
             (Some(HandoffIntent::Switch { .. }), None) => {
                 return Err(AgentError::InvalidInput(
                     "a conversation with no history has nothing to switch".into(),
@@ -819,7 +818,7 @@ impl SessionManager {
             }
             _ => {}
         }
-        let moved = match (&compacted, preparation) {
+        let moved = match (&observed.snapshot, preparation) {
             (Some(snapshot), Preparation::Provider) if snapshot.provider != identity => {
                 if super::handoffs::switches(&snapshot.provider, &identity) {
                     let Some(HandoffIntent::Switch { actor, at_ms, .. }) = &intent else {
@@ -846,15 +845,8 @@ impl SessionManager {
                 at_ms: *at_ms,
             });
         }
-        let created = compacted.is_none();
-        let restore_queue = preparation == Preparation::Provider
-            && match &compacted {
-                Some(snapshot) => !super::queue_validation::replay(snapshot)
-                    .map_err(AgentError::Storage)?
-                    .is_empty(),
-                None => false,
-            };
-        let mut observed = Continuation::restore(compacted).map_err(AgentError::Storage)?;
+        let created = observed.snapshot.is_none();
+        let restore_queue = preparation == Preparation::Provider && !observed.queue_is_empty();
         let mut changes = if created {
             vec![SessionChange::Opened {
                 id: self.id.clone(),

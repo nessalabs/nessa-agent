@@ -6,6 +6,16 @@ use nessa_agent_domain::agent_execution::executions::{
     QueueOrderChange, QueueRemovalCause, SchedulingCause,
 };
 use std::collections::{HashMap, HashSet};
+
+#[cfg(any(test, feature = "test-support"))]
+use std::cell::Cell;
+
+#[cfg(any(test, feature = "test-support"))]
+std::thread_local! {
+    #[doc(hidden)]
+    pub static QUEUE_REPLAY_CALLS: Cell<usize> = const { Cell::new(0) };
+}
+
 fn corrupt(message: &str) -> StorageError {
     StorageError::Corrupt(message.into())
 }
@@ -39,7 +49,13 @@ impl QueueReplay {
         }
     }
 
+    pub(super) fn is_empty(&self) -> bool {
+        self.queue.is_empty()
+    }
+
     pub(super) fn from_snapshot(snapshot: &SessionSnapshot) -> Result<Self, StorageError> {
+        #[cfg(any(test, feature = "test-support"))]
+        QUEUE_REPLAY_CALLS.with(|calls| calls.set(calls.get() + 1));
         let maximum = QueueHistoryRecord::maximum_entries(snapshot.invocations.len());
         if snapshot.queue_history.len() > maximum
             || snapshot.queue_history.capacity() > maximum.saturating_mul(2)

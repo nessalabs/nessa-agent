@@ -4,7 +4,7 @@ use crate::agent_execution::{
     providers::{ProviderIdentity, ProviderSessionState},
     sessions::{
         validation::VALIDATION_CALLS, MessageCommitSleep, SessionLoad, SessionSaveReceipt,
-        StorageFuture,
+        StorageFuture, QUEUE_REPLAY_CALLS,
     },
 };
 use nessa_agent_domain::agent_execution::{
@@ -1001,9 +1001,187 @@ fn text(id: &ExecutionId) -> ExecutionEvent {
 }
 fn reset_counts() {
     VALIDATION_CALLS.with(|calls| calls.set((0, 0)));
+    QUEUE_REPLAY_CALLS.with(|calls| calls.set(0));
 }
 fn counts() -> (usize, usize) {
     VALIDATION_CALLS.with(|calls| calls.get())
+}
+fn queue_replay_counts() -> usize {
+    QUEUE_REPLAY_CALLS.with(|calls| calls.get())
+}
+
+#[tokio::test]
+async fn reopen_validates_history_and_replays_queue_once() {
+    struct ReopenProvider;
+    impl AgentProvider for ReopenProvider {
+        fn harness_host_identity(
+            &self,
+        ) -> crate::agent_execution::providers::HarnessHostIdentity<'_> {
+            panic!("evidence preparation does not acquire a host")
+        }
+        fn identity(&self) -> ProviderIdentity {
+            ProviderIdentity::new("fixture", "model", "workspace").unwrap()
+        }
+        fn capabilities(
+            &self,
+        ) -> &nessa_agent_domain::effective_capabilities::value_objects::EffectiveCapabilities
+        {
+            panic!("evidence preparation does not inspect capabilities")
+        }
+        fn open(
+            &self,
+            _: ProviderOpenRequest,
+        ) -> crate::agent_execution::providers::ProviderOpenFuture<'_> {
+            panic!("evidence preparation does not open a provider")
+        }
+    }
+
+    struct DirectReceiptLease {
+        snapshot: SessionSnapshot,
+        binding: SessionSaveGeneration,
+        saved_units: std::sync::Mutex<Vec<Vec<SessionChange>>>,
+    }
+    impl SessionStorageLease for DirectReceiptLease {
+        fn load(&self) -> StorageFuture<'_, SessionLoad> {
+            let load = SessionLoad::new(
+                Some(self.snapshot.clone()),
+                self.binding.clone(),
+                SessionLoadState::Published,
+            );
+            Box::pin(async move { Ok(load) })
+        }
+        fn save_changes(
+            &self,
+            binding: SessionSaveGeneration,
+            units: Vec<SessionSaveUnit>,
+        ) -> StorageFuture<'_, SessionSaveReceipt> {
+            self.saved_units.lock().unwrap().push(
+                units
+                    .iter()
+                    .flat_map(|unit| unit.changes().iter().cloned())
+                    .collect(),
+            );
+            let next = match binding.backend() {
+                super::super::SessionSaveBackend::Record {
+                    stream,
+                    incarnation,
+                } => SessionSaveGeneration::record(
+                    stream.clone(),
+                    *incarnation,
+                    binding.base() + units.len() as u64,
+                    binding.generation() + 1,
+                ),
+                super::super::SessionSaveBackend::Snapshot {
+                    session,
+                    incarnation,
+                } => SessionSaveGeneration::snapshot(
+                    session.clone(),
+                    *incarnation,
+                    binding.base() + 1,
+                ),
+            };
+            let receipt = SessionSaveReceipt::new(binding, next, units.len() as u64, [0; 32]);
+            Box::pin(async move { receipt })
+        }
+        fn erase(&self) -> StorageFuture<'_, ()> {
+            Box::pin(async { Ok(()) })
+        }
+    }
+
+    let (mut manager, lease, _) = manager(8).await;
+    let saved_turns = manager.snapshot().await.unwrap().invocations.len();
+    assert_eq!(saved_turns, 9);
+
+    reset_counts();
+    let context = manager.prepare(&ReopenProvider).await.unwrap();
+    assert_eq!(
+        context,
+        lease
+            .load()
+            .await
+            .unwrap()
+            .snapshot()
+            .unwrap()
+            .provider_context
+    );
+    assert_eq!(
+        counts(),
+        (1, saved_turns),
+        "reopening an idle saved chat validates history once"
+    );
+    assert_eq!(
+        queue_replay_counts(),
+        1,
+        "reopening an idle saved chat replays the queue once"
+    );
+
+    let queued_actor = ActionContext::new("person", "panel", "queued-reopen").unwrap();
+    manager
+        .begin_record(
+            ExecutionRequest {
+                execution_id: ExecutionId::new("queued-reopen").unwrap(),
+                user_message: UserMessage::text_only(PromptText::new("later").unwrap()),
+                estimated_input_tokens: 1,
+                reserved_output_tokens: 1,
+            },
+            Submitter::owner(queued_actor.clone()),
+            SubmissionMode::Queued,
+            vec![InvocationSchedulingEvent {
+                kind: InvocationKind::Queued,
+                target: None,
+                before: None,
+                stage: InvocationStage::Queued,
+                cause: SchedulingCause::Submitted,
+                actor: Some(queued_actor.clone()),
+                steering_failure: None,
+                at_ms: None,
+            }],
+            NoteIntake::default(),
+            None,
+        )
+        .await
+        .unwrap();
+    manager
+        .record_queue_admission(
+            ExecutionId::new("queued-reopen").unwrap(),
+            InvocationKind::Queued,
+            queued_actor,
+        )
+        .await
+        .unwrap();
+    let queued_snapshot = manager.snapshot().await.unwrap();
+    let queued_turns = queued_snapshot.invocations.len();
+    assert_eq!(queued_turns, 10);
+    let loaded = lease.load().await.unwrap();
+    let direct_lease = Arc::new(DirectReceiptLease {
+        snapshot: queued_snapshot,
+        binding: loaded.binding().clone(),
+        saved_units: std::sync::Mutex::new(Vec::new()),
+    });
+    manager.storage_lease = direct_lease.clone();
+
+    reset_counts();
+    manager.prepare(&ReopenProvider).await.unwrap();
+    assert_eq!(
+        counts(),
+        (1, queued_turns),
+        "reopening a queued saved chat validates history once"
+    );
+    assert_eq!(
+        queue_replay_counts(),
+        1,
+        "reopening a queued saved chat replays the queue once"
+    );
+    assert!(manager.evidence.lock().await.observed.queue_is_empty());
+    let saved_units = direct_lease.saved_units.lock().unwrap();
+    assert_eq!(saved_units.len(), 1);
+    assert!(matches!(
+        saved_units[0].as_slice(),
+        [SessionChange::QueueDecision(QueueHistoryRecord {
+            mutation: QueueMutation::Restored,
+            ..
+        })]
+    ));
 }
 
 #[tokio::test]
