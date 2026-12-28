@@ -159,6 +159,7 @@ impl crate::application::StartableAgents for Offered {
             models: vec![crate::domain::StartableModel {
                 model,
                 name: "Offered".to_owned(),
+                listed: true,
                 modes: vec![ConversationApprovalMode::Auto],
                 efforts: Vec::new(),
             }],

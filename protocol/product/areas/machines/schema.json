@@ -73,6 +73,11 @@
         "fastMode": {
           "type": "boolean",
           "description": "Whether the model offers a fast mode."
+        },
+        "unlisted": {
+          "type": "boolean",
+          "const": true,
+          "description": "Present when the agent no longer puts this model forward. It still runs, so a conversation or a setting that names it keeps it; a picker leaves it out of the choices."
         }
       },
       "required": [

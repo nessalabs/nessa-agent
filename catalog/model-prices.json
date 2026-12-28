@@ -1,5 +1,5 @@
 {
-  "version": "2026-12-05.2",
+  "version": "2026-12-28.1",
   "models": [
     {
       "provider": "anthropic",
@@ -33,6 +33,21 @@
     },
     {
       "provider": "anthropic",
+      "model": "claude-opus-5-6",
+      "input": 4000000,
+      "cacheRead": 200000,
+      "cacheWrite": {
+        "5m": 5000000,
+        "1h": 8000000
+      },
+      "output": 20000000,
+      "serverToolUse": 10000000000,
+      "maxOutputTokens": 128000,
+      "maxServerToolUses": 20,
+      "maxInputTokens": 1000000
+    },
+    {
+      "provider": "anthropic",
       "model": "claude-opus-5-5",
       "input": 4000000,
       "cacheRead": 200000,
@@ -41,6 +56,21 @@
         "1h": 8000000
       },
       "output": 20000000,
+      "serverToolUse": 10000000000,
+      "maxOutputTokens": 128000,
+      "maxServerToolUses": 20,
+      "maxInputTokens": 1000000
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-6",
+      "input": 2000000,
+      "cacheRead": 100000,
+      "cacheWrite": {
+        "5m": 2500000,
+        "1h": 4000000
+      },
+      "output": 10000000,
       "serverToolUse": 10000000000,
       "maxOutputTokens": 128000,
       "maxServerToolUses": 20,
@@ -243,7 +273,82 @@
     },
     {
       "provider": "openai",
+      "model": "gpt-6.3-astra",
+      "input": 8000000,
+      "cacheRead": 400000,
+      "cacheWrite": {
+        "30m": 10000000,
+        "12h": 20000000
+      },
+      "output": 40000000,
+      "serverToolUse": 10000000000,
+      "maxOutputTokens": 128000,
+      "maxServerToolUses": 20,
+      "maxInputTokens": 1050000,
+      "longContext": {
+        "aboveInputTokens": 272000,
+        "input": 16000000,
+        "cacheRead": 800000,
+        "cacheWrite": {
+          "30m": 20000000,
+          "12h": 40000000
+        },
+        "output": 60000000
+      }
+    },
+    {
+      "provider": "openai",
+      "model": "gpt-6.2-sol",
+      "input": 2000000,
+      "cacheRead": 100000,
+      "cacheWrite": {
+        "30m": 2500000,
+        "12h": 5000000
+      },
+      "output": 10000000,
+      "serverToolUse": 10000000000,
+      "maxOutputTokens": 128000,
+      "maxServerToolUses": 20,
+      "maxInputTokens": 1050000,
+      "longContext": {
+        "aboveInputTokens": 272000,
+        "input": 4000000,
+        "cacheRead": 200000,
+        "cacheWrite": {
+          "30m": 5000000,
+          "12h": 10000000
+        },
+        "output": 15000000
+      }
+    },
+    {
+      "provider": "openai",
       "model": "gpt-6.1-sol",
+      "input": 2000000,
+      "cacheRead": 100000,
+      "cacheWrite": {
+        "30m": 2500000,
+        "12h": 5000000
+      },
+      "output": 10000000,
+      "serverToolUse": 10000000000,
+      "maxOutputTokens": 128000,
+      "maxServerToolUses": 20,
+      "maxInputTokens": 1050000,
+      "longContext": {
+        "aboveInputTokens": 272000,
+        "input": 4000000,
+        "cacheRead": 200000,
+        "cacheWrite": {
+          "30m": 5000000,
+          "12h": 10000000
+        },
+        "output": 15000000
+      }
+    },
+    {
+      "provider": "openai",
+      "model": "gpt-6.1-terra",
       "input": 1000000,
       "cacheRead": 50000,
       "cacheWrite": {
@@ -254,37 +359,42 @@
       "serverToolUse": 10000000000,
       "maxOutputTokens": 128000,
       "maxServerToolUses": 20,
-      "maxInputTokens": 1050000
-    },
-    {
-      "provider": "openai",
-      "model": "gpt-6.1-terra",
-      "input": 500000,
-      "cacheRead": 25000,
-      "cacheWrite": {
-        "30m": 625000,
-        "12h": 1250000
-      },
-      "output": 2500000,
-      "serverToolUse": 10000000000,
-      "maxOutputTokens": 128000,
-      "maxServerToolUses": 20,
-      "maxInputTokens": 1050000
+      "maxInputTokens": 1050000,
+      "longContext": {
+        "aboveInputTokens": 272000,
+        "input": 2000000,
+        "cacheRead": 100000,
+        "cacheWrite": {
+          "30m": 2500000,
+          "12h": 5000000
+        },
+        "output": 7500000
+      }
     },
     {
       "provider": "openai",
       "model": "gpt-6-luna",
-      "input": 50000,
-      "cacheRead": 5000,
+      "input": 100000,
+      "cacheRead": 10000,
       "cacheWrite": {
-        "30m": 62500,
-        "12h": 125000
+        "30m": 125000,
+        "12h": 250000
       },
-      "output": 250000,
+      "output": 500000,
       "serverToolUse": 10000000000,
       "maxOutputTokens": 128000,
       "maxServerToolUses": 20,
-      "maxInputTokens": 1050000
+      "maxInputTokens": 1050000,
+      "longContext": {
+        "aboveInputTokens": 272000,
+        "input": 200000,
+        "cacheRead": 20000,
+        "cacheWrite": {
+          "30m": 250000,
+          "12h": 500000
+        },
+        "output": 750000
+      }
     },
     {
       "provider": "openai",

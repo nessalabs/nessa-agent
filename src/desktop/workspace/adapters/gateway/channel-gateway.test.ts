@@ -188,7 +188,7 @@ describe("the flow's bounds", () => {
   })
 
   it("[WHODOES-009|component|the-window-reads-and-saves] reads and saves who does what", async () => {
-    const claude = { agent: "claude", model: "claude-opus-5-5", effort: "medium" }
+    const claude = { agent: "claude", model: "claude-opus-5-6", effort: "medium" }
     const steps = (picked?: typeof claude) => ({
       projectId: made.projectId,
       steps: (["planning", "plan_review", "work", "work_review", "docs"] as const).map(
@@ -197,12 +197,12 @@ describe("the flow's bounds", () => {
             ? { step }
             : {
                 step,
-                suggested: { agent: "codex", model: "gpt-6.1-sol" },
+                suggested: { agent: "codex", model: "gpt-6.2-sol" },
                 ...(picked && step === "work" ? { picked } : {}),
                 used:
                   picked && step === "work"
                     ? picked
-                    : { agent: "codex", model: "gpt-6.1-sol" },
+                    : { agent: "codex", model: "gpt-6.2-sol" },
               },
       ),
     })
@@ -210,9 +210,9 @@ describe("the flow's bounds", () => {
       "stepAgents.get": () => steps(),
       "stepAgents.set": ({ pick }) => steps(pick as typeof claude | undefined),
     })
-    const gpt = { model: { provider: "openai", modelId: "gpt-6.1-sol" } }
+    const gpt = { model: { provider: "openai", modelId: "gpt-6.2-sol" } }
     const opus = {
-      model: { provider: "anthropic", modelId: "claude-opus-5-5" },
+      model: { provider: "anthropic", modelId: "claude-opus-5-6" },
       level: "medium",
     }
     const read = await source.stepAgents?.(made.projectId)

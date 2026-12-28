@@ -73,12 +73,32 @@ describe("agentForProvider", () => {
 
 describe("defaultComposerModel", () => {
   it("opens on the composer default of the first agent setup offers", () => {
-    expect(defaultComposerModel(listedModels())?.modelId).toBe("claude-opus-5")
+    expect(defaultComposerModel(listedModels())?.modelId).toBe("claude-opus-5-6")
   })
 
   it("falls back to the first model when that one is absent, and to none when empty", () => {
     expect(defaultComposerModel([model("openai", "a")])?.modelId).toBe("a")
     expect(defaultComposerModel([])).toBeUndefined()
+  })
+})
+
+describe("defaultComposerModel, once Claude has listed its models (CATALOG-038)", () => {
+  const unlisted = { unlisted: true as const }
+
+  it("opens on Claude's own default when the composer default is no longer listed", () => {
+    const own = { ...model("anthropic", "claude-opus-5-9"), agentDefault: true as const }
+    const models = [
+      model("openai", "a"),
+      model("anthropic", "claude-fable-5-2"),
+      { ...model("anthropic", "claude-opus-5-6"), ...unlisted },
+      own,
+    ]
+    expect(defaultComposerModel(models)).toBe(own)
+  })
+
+  it("still opens on something when nothing is listed", () => {
+    const only = { ...model("anthropic", "old"), ...unlisted }
+    expect(defaultComposerModel([only])).toBe(only)
   })
 })
 

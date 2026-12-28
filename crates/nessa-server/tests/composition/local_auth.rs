@@ -284,6 +284,7 @@ fn agent_catalog_uses_binding_choices_for_each_catalog_model() {
                 ],
                 _ if !cfg!(target_os = "macos") => vec![WireApprovalMode::Ask],
                 "claude-haiku-4-5-20251001" => vec![WireApprovalMode::Ask, WireApprovalMode::Full],
+                "claude-opus-5-5" | "gpt-6-luna" | "gpt-6.1-sol" => vec![WireApprovalMode::Ask],
                 _ => vec![
                     WireApprovalMode::Ask,
                     WireApprovalMode::Auto,
@@ -1658,6 +1659,63 @@ fn spec_catalog_010_discovered_model_listing_agrees_with_launch_and_upload() {
     let upload = image_limits_for(&snapshot, agent, &choice.model_id).unwrap();
     assert_eq!(launched.image_input(), Some(&upload));
     assert_eq!(upload.max_encoded_bytes(), 5_000_000);
+}
+
+#[test]
+fn spec_catalog_038_the_listing_marks_what_claude_no_longer_lists() {
+    use nessa_catalog::application::{Catalog, CatalogInputs, CatalogReader, CatalogSources};
+    use nessa_catalog::domain::OverrideState;
+    use nessa_catalog::infrastructure::CompiledBaseline;
+    use nessa_sdk::acp::vendors::discovery::read_model_choices;
+    use serde_json::json;
+
+    let inputs = CompiledBaseline::load().unwrap();
+    let agent = AgentId::CLAUDE;
+    let session = json!({"configOptions":[{"id":"model","type":"select","currentValue":"opus","options":[
+        {"value":"fable","name":"Fable 5.2"},{"value":"opus","name":"Opus 5.9"}
+    ]}]});
+    let native = json!([
+        {"value":"fable","resolvedModel":"claude-fable-5-2"},
+        {"value":"opus","resolvedModel":"claude-opus-5-9"}
+    ]);
+    let choices = read_model_choices(agent, &session, true, Some(&native)).unwrap();
+    let sources = CatalogSources {
+        discovery: [(agent, choices)].into(),
+        ..Default::default()
+    };
+    let snapshot = Catalog::start(
+        inputs.revision(),
+        inputs.source(),
+        inputs.members_with(None, &sources).unwrap(),
+        OverrideState::None,
+    )
+    .current();
+    let config: AgentsConfig = serde_json::from_value(json!({
+        "workspace":"/workspace","selected":"claude",
+        "runtimes":{"claude":{"command":"/claude","model":"claude-sonnet-5","toolsEnabled":true}}
+    }))
+    .unwrap();
+    let offered = listed(&config, &HashSet::from([agent]), agent, &snapshot);
+    let shown: Vec<&str> = offered.items[0]
+        .models
+        .iter()
+        .filter(|model| model.unlisted.is_none())
+        .map(|model| model.model_id.as_str())
+        .collect();
+    assert_eq!(shown, ["claude-fable-5-2", "claude-opus-5-9"]);
+    assert_eq!(offered.items[0].default_model, "claude-opus-5-9");
+    let older = offered.items[0]
+        .models
+        .iter()
+        .find(|model| model.model_id == "claude-opus-5-5")
+        .unwrap();
+    assert_eq!(older.unlisted, Some(true));
+    assert_eq!(older.display_name, "Claude Opus 5.5");
+    let runtime = super::super::agent::AgentRuntime {
+        model: older.model_id.clone(),
+        ..config.runtime(agent).unwrap().clone()
+    };
+    assert!(super::super::agent::model(agent, &snapshot, &runtime).is_ok());
 }
 
 #[test]

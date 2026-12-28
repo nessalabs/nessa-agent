@@ -31,6 +31,8 @@ export interface AgentModelOption {
   startLevels: string[]
   /** Whether the model offers a fast mode. */
   fastMode: boolean
+  /** Present when the agent no longer puts this model forward. It still runs, so a conversation or a setting that names it keeps it; a picker leaves it out of the choices. */
+  unlisted?: true
 }
 /** One agent configured on this gateway. */
 export interface AgentOption {
